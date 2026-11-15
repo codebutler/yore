@@ -26,7 +26,7 @@ interface TNode {
 class FakeErrnoError extends Error {
   errno: number;
   constructor(errno: number) {
-    super("errno:" + errno);
+    super("errno:" + String(errno));
     this.errno = errno;
   }
 }
@@ -50,9 +50,15 @@ function client(): SyncFsClient {
     list: (p) => mem.list(p),
     read: (p, o, l) => mem.read(p, o, l),
     write: (p, o, b) => mem.write(p, o, b),
-    truncate: (p, s) => mem.truncate(p, s),
-    mkdir: (p) => mem.mkdir(p),
-    remove: (p) => mem.remove(p),
+    truncate: (p, s) => {
+      mem.truncate(p, s);
+    },
+    mkdir: (p) => {
+      mem.mkdir(p);
+    },
+    remove: (p) => {
+      mem.remove(p);
+    },
     move: (src, dst) => {
       const st = mem.stat(src);
       if (!st) throw new VfsError("ENOENT", src);

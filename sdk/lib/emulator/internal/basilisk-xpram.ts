@@ -54,13 +54,16 @@ export function isXpramImage(bytes: Uint8Array | null | undefined): bytes is Uin
  */
 export function factoryXpram(opts: { nodeHint?: number } = {}): Uint8Array {
   const x = new Uint8Array(XPRAM_BYTES);
-  const set = (at: number, ...bytes: number[]) => x.set(bytes, at);
+  const set = (at: number, ...bytes: number[]) => {
+    x.set(bytes, at);
+  };
   set(0x01, 0x80); // InternalWaitFlags = DynWait (don't wait for SCSI at boot)
   set(0x08, 0x13, 0x88, 0x00, 0xcc);
   set(0x0c, 0x4e, 0x75, 0x4d, 0x63); // "NuMc" signature
   set(0x10, 0xa8, 0x00); // standard PRAM values
   const hint = opts.nodeHint;
-  const node = Number.isInteger(hint) && hint! >= 1 && hint! <= 253 ? hint! : 1;
+  const node =
+    typeof hint === "number" && Number.isInteger(hint) && hint >= 1 && hint <= 253 ? hint : 1;
   set(0x12, node); // AppleTalk node ID hint (port B: EtherTalk here)
   set(0x13, 0x21); // SPConfig: port A async, port B AppleTalk
   set(0x14, 0xcc, 0x0a, 0xcc, 0x0a);
@@ -92,8 +95,11 @@ const PRAM_CHANGE = /^PRAM\[([0-9a-f]{1,2})\] changed from ([0-9a-f]{2}) to ([0-
 export function applyPramReport(image: Uint8Array, line: string): boolean {
   const m = PRAM_CHANGE.exec(line.trim());
   if (!m) return false;
-  const at = parseInt(m[1]!, 16);
+  const offset = m[1],
+    value = m[3];
+  if (offset === undefined || value === undefined) throw new Error("Missing PRAM report capture");
+  const at = parseInt(offset, 16);
   if (at >= image.length) return false;
-  image[at] = parseInt(m[3]!, 16);
+  image[at] = parseInt(value, 16);
   return true;
 }

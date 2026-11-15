@@ -1,6 +1,9 @@
+import { itemAt } from "../../../std/array.ts";
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { Window } from "../../../gui/toolkit.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
 import {
   AppRuntimeDuplicateOwnershipError,
@@ -28,7 +31,6 @@ import {
   WindowMountOwnershipStaleError,
 } from "../../windows/internal/window-mount-bridge.ts";
 
-type Timer = ReturnType<typeof setTimeout>;
 const unusedVfs = Object.freeze({}) as AppVfs;
 
 function deferred<T>() {
@@ -48,12 +50,18 @@ class ManualScheduler {
 
   readonly scheduling: AppRuntimeOptions["scheduling"] = {
     setTimeout: (callback, milliseconds) => this.add(callback, milliseconds, null),
-    clearTimeout: (timer) => this.tasks.delete(timer as number),
+    clearTimeout: (timer) => this.tasks.delete(typeof timer === "number" ? timer : NaN),
     setInterval: (callback, milliseconds) => this.add(callback, milliseconds, milliseconds),
-    clearInterval: (timer) => this.tasks.delete(timer as number),
+    clearInterval: (timer) => this.tasks.delete(typeof timer === "number" ? timer : NaN),
     scheduleFrame: (callback) => {
-      const timer = this.add(() => callback(this.now), 16, null);
-      return () => this.tasks.delete(timer as number);
+      const timer = this.add(
+        () => {
+          callback(this.now);
+        },
+        16,
+        null,
+      );
+      return () => this.tasks.delete(typeof timer === "number" ? timer : NaN);
     },
   };
 
@@ -63,10 +71,13 @@ class ManualScheduler {
 
   advance(milliseconds: number) {
     const target = this.now + milliseconds;
-    while (true) {
-      const next = [...this.tasks.entries()]
-        .filter(([, task]) => task.due <= target)
-        .sort((a, b) => a[1].due - b[1].due || a[0] - b[0])[0];
+    for (;;) {
+      const next = itemAt(
+        [...this.tasks.entries()]
+          .filter(([, task]) => task.due <= target)
+          .sort((a, b) => a[1].due - b[1].due || a[0] - b[0]),
+        0,
+      );
       if (!next) break;
       const [id, task] = next;
       this.now = task.due;
@@ -77,10 +88,10 @@ class ManualScheduler {
     this.now = target;
   }
 
-  private add(callback: () => void, milliseconds: number, interval: number | null): Timer {
+  private add(callback: () => void, milliseconds: number, interval: number | null): number {
     const id = this.nextId++;
     this.tasks.set(id, { callback, due: this.now + milliseconds, interval });
-    return id as Timer;
+    return id;
   }
 }
 
@@ -92,7 +103,7 @@ function emptyDevelopmentHost(): AppRuntimeDevelopmentHost {
   return {
     isInstanceWindow: () => false,
     currentPath: () => null,
-    stat: async () => null,
+    stat: () => fixturePromise(() => null),
     activeWindow: () => null,
     minimizeWindow: () => {},
     showWindowGroup: () => {},
@@ -103,14 +114,16 @@ function emptyDevelopmentHost(): AppRuntimeDevelopmentHost {
 
 function factoryContext(scope: AppProcessScope, catalog: AppCatalogContext): AppFactoryContext {
   const windows: AppFactoryContext["windows"] = Object.freeze({
-    mount: async () => {
-      throw new Error("No window host in the runtime unit harness");
+    mount: () => {
+      return fixturePromise(() => {
+        throw new Error("No window host in the runtime unit harness");
+      });
     },
     windows: () => scope.windows(),
     frontmost: () => null,
     show: () => {},
     hide: () => {},
-    close: async () => true,
+    close: () => fixturePromise(() => true),
     onBeforeClose: () => () => {},
   });
   return Object.freeze({
@@ -118,17 +131,22 @@ function factoryContext(scope: AppProcessScope, catalog: AppCatalogContext): App
     windows,
     vfs: unusedVfs,
     catalog,
+    lifecycle: { onSuspend: () => () => {} },
     content: Object.freeze({
-      readText: async () => {
-        throw new Error("No content assets in the runtime unit harness");
+      readText: () => {
+        return fixturePromise(() => {
+          throw new Error("No content assets in the runtime unit harness");
+        });
       },
     }),
     urls: Object.freeze({
-      openHttp: async () =>
-        Object.freeze({
-          disposition: "unavailable" as const,
-          reason: "web-content-unavailable" as const,
-        }),
+      openHttp: () =>
+        fixturePromise(() =>
+          Object.freeze({
+            disposition: "unavailable" as const,
+            reason: "web-content-unavailable" as const,
+          }),
+        ),
     }),
   });
 }
@@ -169,10 +187,11 @@ function harness(
     scheduling: scheduler.scheduling,
     windows: {
       showHideMilliseconds: 500,
-      close: options.close ?? (async () => true),
+      close: options.close ?? (() => fixturePromise(() => true)),
     },
     createFactoryContext: options.createFactoryContext ?? factoryContext,
-    loadDevelopmentHost: typeof development === "function" ? development : async () => development,
+    loadDevelopmentHost:
+      typeof development === "function" ? development : () => fixturePromise(() => development),
   });
   return {
     runtime,
@@ -203,7 +222,7 @@ async function captureUnhandled(run: () => Promise<void>) {
 describe("application runtime ownership", () => {
   test("a tracked service keeps a windowless process until its receipt is released", async () => {
     const { runtime } = harness({
-      probe: manifest(async () => ({ create: () => ({}) })),
+      probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))),
     });
     try {
       const first = await runtime.loadAppModule("probe");
@@ -244,7 +263,9 @@ describe("application runtime ownership", () => {
     let scopeA!: AppProcessScope;
     let scopeB!: AppProcessScope;
     const catalog = {
-      probe: manifest(async () => ({ create: () => ({ generation: ++creates }) as AppInstance })),
+      probe: manifest(() =>
+        fixturePromise(() => ({ create: () => ({ generation: ++creates }) as AppInstance })),
+      ),
     };
     const a = harness(catalog, {
       createFactoryContext: (scope, catalogContext) => {
@@ -268,15 +289,16 @@ describe("application runtime ownership", () => {
       icon: "",
       fileIcon: "",
       description: "",
-      module: async () => ({
-        create: () => ({
-          show: async () => {},
-          hide: () => {},
-          isVisible: () => false,
-          openFile: async () => {},
-          onQuit: () => {},
-        }),
-      }),
+      module: () =>
+        fixturePromise(() => ({
+          create: () => ({
+            show: async () => {},
+            hide: () => {},
+            isVisible: () => false,
+            openFile: async () => {},
+            onQuit: () => {},
+          }),
+        })),
     });
     expect(a.runtime.APPS.droplet).toBeDefined();
     expect(b.runtime.APPS.droplet).toBeUndefined();
@@ -287,8 +309,10 @@ describe("application runtime ownership", () => {
     expect(scopeB.current()).toBe(true);
     a.runtime.registerService("only-a", {
       isActive: () => true,
-      quit: async () => {
-        serviceQuitA++;
+      quit: () => {
+        return fixturePromise(() => {
+          serviceQuitA++;
+        });
       },
     });
     const instanceB = await b.runtime.loadAppModule("probe");
@@ -308,7 +332,7 @@ describe("application runtime ownership", () => {
   test("a quitting app lets a window that is already leaving finish, then disposes it", async () => {
     const scopes: AppProcessScope[] = [];
     const owned = harness(
-      { probe: manifest(async () => ({ create: () => ({}) })) },
+      { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
         createFactoryContext: (scope, catalogContext) => {
           scopes.push(scope);
@@ -320,12 +344,12 @@ describe("application runtime ownership", () => {
     const leaving = windowFixture("probe", false);
     scopes[0].ownWindow(leaving.semantic);
     // A dialog's sheet sliding away as the program that showed it ends.
-    const gone = deferred<void>();
+    const gone = deferred<undefined>();
     noteWindowDeparture(leaving.semantic, gone.promise);
     await owned.runtime.retireApp("probe");
     expect(owned.runtime.listRunningProcesses().some((p) => p.id === "probe")).toBe(false);
     expect(leaving.semantic.lifecycle).toBe("mounted");
-    gone.resolve();
+    gone.resolve(undefined);
     await gone.promise;
     await Promise.resolve();
     await Promise.resolve();
@@ -336,19 +360,21 @@ describe("application runtime ownership", () => {
 
   test("retireApp waits for onQuit before releasing the app's windows", async () => {
     const scopes: AppProcessScope[] = [];
-    const saved = deferred<void>();
+    const saved = deferred<undefined>();
     const seen: string[] = [];
     const owned = harness(
       {
-        probe: manifest(async () => ({
-          create: () => ({
-            onQuit: async () => {
-              seen.push(`onQuit: window ${scopes.at(-1)?.windows()[0]?.lifecycle}`);
-              await saved.promise;
-              seen.push(`saved: window ${scopes.at(-1)?.windows()[0]?.lifecycle}`);
-            },
-          }),
-        })),
+        probe: manifest(() =>
+          fixturePromise(() => ({
+            create: () => ({
+              onQuit: async () => {
+                seen.push(`onQuit: window ${String(scopes.at(-1)?.windows()[0]?.lifecycle)}`);
+                await saved.promise;
+                seen.push(`saved: window ${String(scopes.at(-1)?.windows()[0]?.lifecycle)}`);
+              },
+            }),
+          })),
+        ),
       },
       {
         createFactoryContext: (scope, catalogContext) => {
@@ -363,7 +389,7 @@ describe("application runtime ownership", () => {
     const retired = owned.runtime.retireApp("probe");
     await Promise.resolve();
     expect(page.semantic.lifecycle).toBe("mounted");
-    saved.resolve();
+    saved.resolve(undefined);
     await retired;
     expect(seen).toEqual(["onQuit: window mounted", "saved: window mounted"]);
     expect(page.semantic.lifecycle).toBe("disposed");
@@ -377,12 +403,14 @@ describe("application runtime ownership", () => {
     const contexts: AppFactoryContext[] = [];
     const owned = harness(
       {
-        probe: manifest(async () => ({
-          create: (context) => {
-            contexts.push(context);
-            return {};
-          },
-        })),
+        probe: manifest(() =>
+          fixturePromise(() => ({
+            create: (context) => {
+              contexts.push(context);
+              return {};
+            },
+          })),
+        ),
       },
       {
         createFactoryContext: (scope, catalogContext) => {
@@ -419,7 +447,9 @@ describe("application runtime ownership", () => {
   });
 
   test("mount composition captures only known apps and never reuses a replaced record scope", async () => {
-    const owned = harness({ probe: manifest(async () => ({ create: () => ({}) })) });
+    const owned = harness({
+      probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))),
+    });
     expect(owned.runtime.captureProcessScope("service-only")).toBeNull();
 
     const first = owned.runtime.captureProcessScope("probe");
@@ -435,7 +465,9 @@ describe("application runtime ownership", () => {
   });
 
   test("the lazy browser mount bridge cannot attribute an old instance mount to its replacement", async () => {
-    const owned = harness({ probe: manifest(async () => ({ create: () => ({}) })) });
+    const owned = harness({
+      probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))),
+    });
     const loader = deferred<ProcessOwnedWindowMounts>();
     const delegated: Array<AppProcessScope | null> = [];
     const mounted = new Window({ frame: { name: "Mounted" } });
@@ -449,13 +481,18 @@ describe("application runtime ownership", () => {
     owned.runtime.killApp("probe");
     const replacementScope = owned.runtime.captureProcessScope("probe");
     loader.resolve({
-      mountWindowOwned: async (_manifest, scope) => {
-        delegated.push(scope);
-        return mounted;
+      mountWindowOwned: (_manifest, scope) => {
+        return fixturePromise(() => {
+          delegated.push(scope);
+          return mounted;
+        });
       },
     });
 
-    await expect(staleMount).rejects.toBeInstanceOf(WindowMountOwnershipStaleError);
+    {
+      expect(staleMount).rejects.toBeInstanceOf(WindowMountOwnershipStaleError);
+      await Promise.resolve();
+    }
     expect(firstScope?.current()).toBe(false);
     expect(delegated).toEqual([]);
     expect(await mount({ app: "probe", title: "Probe" })).toBe(mounted);
@@ -470,9 +507,11 @@ describe("application runtime ownership", () => {
     let replacement!: Promise<AppInstance>;
     owned = harness(
       {
-        probe: manifest(async () => ({
-          create: () => ({}),
-        })),
+        probe: manifest(() =>
+          fixturePromise(() => ({
+            create: () => ({}),
+          })),
+        ),
       },
       {
         createFactoryContext: (scope, catalogContext) => {
@@ -514,7 +553,7 @@ describe("application runtime ownership", () => {
     let throwOnNotification = false;
     let scope!: AppProcessScope;
     const owned = harness(
-      { probe: manifest(async () => ({ create: () => ({}) })) },
+      { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
         createFactoryContext: (value, catalogContext) => {
           scope = value;
@@ -552,7 +591,7 @@ describe("application runtime ownership", () => {
     let replaceOnNotification = false;
     let replacementRelease!: () => void;
     owned = harness(
-      { probe: manifest(async () => ({ create: () => ({}) })) },
+      { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
         createFactoryContext: (value, catalogContext) => {
           scope = value;
@@ -587,7 +626,7 @@ describe("application runtime ownership", () => {
   test("an old receipt cannot release a legacy unregister-register replacement", async () => {
     let scope!: AppProcessScope;
     const owned = harness(
-      { probe: manifest(async () => ({ create: () => ({}) })) },
+      { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
         createFactoryContext: (value, catalogContext) => {
           scope = value;
@@ -616,7 +655,7 @@ describe("application runtime ownership", () => {
     let scope!: AppProcessScope;
     let teardowns = 0;
     const owned = harness(
-      { probe: manifest(async () => ({ create: () => ({}) })) },
+      { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
         createFactoryContext: (value, catalogContext) => {
           scope = value;
@@ -656,7 +695,7 @@ describe("application runtime ownership", () => {
   test("window ownership is mounted-record identity independent of retained visibility", async () => {
     let scope!: AppProcessScope;
     const owned = harness(
-      { probe: manifest(async () => ({ create: () => ({}) })) },
+      { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
         createFactoryContext: (value, catalogContext) => {
           scope = value;
@@ -668,7 +707,7 @@ describe("application runtime ownership", () => {
     const fixture = windowFixture("probe", false);
 
     const firstRelease = scope.ownWindow(fixture.semantic);
-    fixture.semantic.applyFrameState({ closed: true, visible: false });
+    windowSystem(fixture.semantic).applyFrameState({ closed: true, visible: false });
     expect(scope.windows()).toEqual([]);
     expect(scope.ownsWindow(fixture.semantic)).toBe(true);
 
@@ -687,7 +726,7 @@ describe("application runtime ownership", () => {
   test("same-id process recreation cannot alias old window ownership", async () => {
     const scopes: AppProcessScope[] = [];
     const owned = harness(
-      { probe: manifest(async () => ({ create: () => ({}) })) },
+      { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
         createFactoryContext: (scope, catalogContext) => {
           scopes.push(scope);
@@ -721,7 +760,7 @@ describe("application runtime ownership", () => {
     let cleanups = 0;
     const scopes: AppProcessScope[] = [];
     const owned = harness(
-      { probe: manifest(async () => ({ create: () => ({}) })) },
+      { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
         createFactoryContext: (scope, catalogContext) => {
           scopes.push(scope);
@@ -732,7 +771,10 @@ describe("application runtime ownership", () => {
       },
     );
 
-    await expect(owned.runtime.loadAppModule("probe")).rejects.toThrow("context failed");
+    {
+      expect(owned.runtime.loadAppModule("probe")).rejects.toThrow("context failed");
+      await Promise.resolve();
+    }
     expect({ attempts, cleanups, running: owned.runtime.listRunningProcesses() }).toEqual({
       attempts: 1,
       cleanups: 1,
@@ -740,7 +782,10 @@ describe("application runtime ownership", () => {
     });
     expect(scopes[0].current()).toBe(false);
 
-    await expect(owned.runtime.loadAppModule("probe")).resolves.toBeDefined();
+    {
+      expect(owned.runtime.loadAppModule("probe")).resolves.toBeDefined();
+      await Promise.resolve();
+    }
     expect(attempts).toBe(2);
     expect(scopes[1].current()).toBe(true);
     await owned.runtime.dispose();
@@ -754,7 +799,7 @@ describe("application runtime ownership", () => {
     let notificationsBefore = 0;
     const scopes: AppProcessScope[] = [];
     const owned = harness(
-      { probe: manifest(async () => ({ create: () => ({}) })) },
+      { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
         processChanged: () => notificationsBefore++,
         createFactoryContext: (scope, catalogContext) => {
@@ -770,9 +815,10 @@ describe("application runtime ownership", () => {
     );
     runtime = owned.runtime;
 
-    await expect(runtime.loadAppModule("probe")).rejects.toBeInstanceOf(
-      AppRuntimeStaleOperationError,
-    );
+    {
+      expect(runtime.loadAppModule("probe")).rejects.toBeInstanceOf(AppRuntimeStaleOperationError);
+      await Promise.resolve();
+    }
     expect({ attempts, cleanups, notificationsBefore }).toEqual({
       attempts: 1,
       cleanups: 1,
@@ -780,7 +826,10 @@ describe("application runtime ownership", () => {
     });
     expect(scopes[0].current()).toBe(false);
 
-    await expect(runtime.loadAppModule("probe")).resolves.toBeDefined();
+    {
+      expect(runtime.loadAppModule("probe")).resolves.toBeDefined();
+      await Promise.resolve();
+    }
     expect(scopes[1].current()).toBe(true);
     await runtime.dispose();
     expect(cleanups).toBe(2);
@@ -791,7 +840,7 @@ describe("application runtime ownership", () => {
     let cleanup = 0;
     let scope!: AppProcessScope;
     const owned = harness(
-      { probe: manifest(async () => ({ create: () => ({}) })) },
+      { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
         createFactoryContext: (value, catalogContext) => {
           scope = value;
@@ -804,7 +853,10 @@ describe("application runtime ownership", () => {
     runtime = owned.runtime;
 
     await captureUnhandled(async () => {
-      await expect(runtime.loadAppModule("probe")).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+      {
+        expect(runtime.loadAppModule("probe")).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+        await Promise.resolve();
+      }
       await runtime.dispose();
     });
     expect(scope.current()).toBe(false);
@@ -819,7 +871,10 @@ describe("application runtime ownership", () => {
       await captureUnhandled(async () => {
         const load = runtime.loadAppModule("probe");
         const disposed = runtime.dispose();
-        await expect(load).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+        {
+          expect(load).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+          await Promise.resolve();
+        }
         await disposed;
         if (settle === "resolve") module.resolve({ create: () => (creates++, {}) });
         else module.reject(new Error("late loader failure"));
@@ -832,15 +887,24 @@ describe("application runtime ownership", () => {
     let runtime!: AppRuntime;
     let quits = 0;
     ({ runtime } = harness({
-      probe: manifest(async () => ({
-        create: () => {
-          void runtime.dispose();
-          return { onQuit: () => quits++ };
-        },
-      })),
+      probe: manifest(() =>
+        fixturePromise(() => ({
+          create: () => {
+            void runtime.dispose();
+            return {
+              onQuit: () => {
+                quits++;
+              },
+            };
+          },
+        })),
+      ),
     }));
     await captureUnhandled(async () => {
-      await expect(runtime.loadAppModule("probe")).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+      {
+        expect(runtime.loadAppModule("probe")).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+        await Promise.resolve();
+      }
       await runtime.dispose();
     });
     expect(quits).toBe(1);
@@ -851,7 +915,17 @@ describe("application runtime ownership", () => {
     let quits = 0;
     let killOnNotification = true;
     ({ runtime } = harness(
-      { probe: manifest(async () => ({ create: () => ({ onQuit: () => quits++ }) })) },
+      {
+        probe: manifest(() =>
+          fixturePromise(() => ({
+            create: () => ({
+              onQuit: () => {
+                quits++;
+              },
+            }),
+          })),
+        ),
+      },
       {
         processChanged: () => {
           if (!killOnNotification) return;
@@ -860,9 +934,10 @@ describe("application runtime ownership", () => {
         },
       },
     ));
-    await expect(runtime.loadAppModule("probe")).rejects.toBeInstanceOf(
-      AppRuntimeStaleOperationError,
-    );
+    {
+      expect(runtime.loadAppModule("probe")).rejects.toBeInstanceOf(AppRuntimeStaleOperationError);
+      await Promise.resolve();
+    }
     expect(quits).toBe(1);
     await runtime.dispose();
   });
@@ -879,8 +954,10 @@ describe("application runtime ownership", () => {
     proc.registerTeardown(() => teardown++);
     owned.runtime.registerService("probe-service", {
       isActive: () => true,
-      quit: async () => {
-        serviceQuit++;
+      quit: () => {
+        return fixturePromise(() => {
+          serviceQuit++;
+        });
       },
     });
     expect(scheduler.size).toBe(3);
@@ -908,10 +985,14 @@ describe("application runtime ownership", () => {
     Object.assign(scheduler.scheduling, {
       clearInterval: () => {
         intervalAttempts++;
+        // Retain the original failure value in this propagation/cleanup regression.
+        // oxlint-disable-next-line typescript/only-throw-error
         throw "";
       },
       clearTimeout: () => {
         timeoutAttempts++;
+        // Retain the original failure value in this propagation/cleanup regression.
+        // oxlint-disable-next-line typescript/only-throw-error
         throw Number.NaN;
       },
       scheduleFrame: () => () => {
@@ -922,29 +1003,41 @@ describe("application runtime ownership", () => {
     const owned = harness(
       {
         probe: manifest(
-          async () => ({
-            create: () => ({
-              onQuit: () => Promise.reject(undefined),
-              stop: () => {
-                stopped++;
-                throw null;
-              },
-            }),
-          }),
+          () =>
+            fixturePromise(() => ({
+              create: () => ({
+                // Retain the original failure value in this propagation/cleanup regression.
+                // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+                onQuit: () => Promise.reject(undefined),
+                stop: () => {
+                  stopped++;
+                  // Retain the original failure value in this propagation/cleanup regression.
+                  // oxlint-disable-next-line typescript/only-throw-error
+                  throw null;
+                },
+              }),
+            })),
           "wallpaper",
         ),
       },
       { scheduler },
     );
     await owned.runtime.loadAppModule("probe");
-    owned.runtime.registerWindow("probe", {
-      dispose: () => {
-        windowAttempts++;
-        throw 0;
-      },
-    } as Window);
+    owned.runtime.registerWindow(
+      "probe",
+      new (class extends Window {
+        override dispose() {
+          windowAttempts++;
+          // Retain the original failure value in this propagation/cleanup regression.
+          // oxlint-disable-next-line typescript/only-throw-error
+          throw 0;
+        }
+      })(),
+    );
     owned.runtime.registerTrayIcon("probe", {}, () => {
       trayAttempts++;
+      // Retain the original failure value in this propagation/cleanup regression.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw false;
     });
     const proc = owned.runtime.getProc("probe");
@@ -953,12 +1046,16 @@ describe("application runtime ownership", () => {
     proc.scheduleFrame(() => {});
     proc.registerTeardown(() => {
       teardownAttempts++;
+      // Retain the original failure value in this propagation/cleanup regression.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw teardownFailure;
     });
     owned.runtime.registerService("failing-service", {
       isActive: () => true,
       quit: () => {
         serviceAttempts++;
+        // Retain the original failure value in this propagation/cleanup regression.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         return Promise.reject(false);
       },
     });
@@ -1022,28 +1119,37 @@ describe("launch transactions", () => {
       const method = kind === "app" ? "show" : "start";
       ({ runtime } = harness({
         probe: manifest(
-          async () => ({
-            create: () => {
-              creates++;
-              return {
-                [method]: () => {
-                  runtime.getProc("probe").registerTeardown(() => cleanups++);
-                  throw new Error("mount failed");
-                },
-                onQuit: () => quits++,
-              };
-            },
-          }),
+          () =>
+            fixturePromise(() => ({
+              create: () => {
+                creates++;
+                return {
+                  [method]: () => {
+                    runtime.getProc("probe").registerTeardown(() => cleanups++);
+                    throw new Error("mount failed");
+                  },
+                  onQuit: () => {
+                    quits++;
+                  },
+                };
+              },
+            })),
           kind,
         ),
       }));
-      await expect(launch(runtime)).rejects.toThrow("mount failed");
+      {
+        expect(launch(runtime)).rejects.toThrow("mount failed");
+        await Promise.resolve();
+      }
       expect({ cleanups, quits, processes: runtime.listRunningProcesses() }).toEqual({
         cleanups: 1,
         quits: 1,
         processes: [],
       });
-      await expect(runtime.loadAppModule("probe")).resolves.toBeDefined();
+      {
+        expect(runtime.loadAppModule("probe")).resolves.toBeDefined();
+        await Promise.resolve();
+      }
       expect(creates).toBe(2);
       await runtime.dispose();
     }
@@ -1060,11 +1166,18 @@ describe("launch transactions", () => {
         if (calls === 1) runtime.getProc("probe").registerTeardown(() => cleanups++);
         else throw new Error("later failure");
       },
-      onQuit: () => quits++,
+      onQuit: () => {
+        quits++;
+      },
     };
-    ({ runtime } = harness({ probe: manifest(async () => ({ create: () => instance })) }));
+    ({ runtime } = harness({
+      probe: manifest(() => fixturePromise(() => ({ create: () => instance }))),
+    }));
     await runtime.openApp("probe");
-    await expect(runtime.openApp("probe")).rejects.toThrow("later failure");
+    {
+      expect(runtime.openApp("probe")).rejects.toThrow("later failure");
+      await Promise.resolve();
+    }
     expect(await runtime.loadAppModule("probe")).toBe(instance);
     expect({ cleanups, quits }).toEqual({ cleanups: 0, quits: 0 });
     await runtime.dispose();
@@ -1072,7 +1185,7 @@ describe("launch transactions", () => {
   });
 
   test("a concurrent successful launch commits the generation before its owner fails", async () => {
-    const firstShow = deferred<void>();
+    const firstShow = deferred<undefined>();
     let showCalls = 0;
     let quits = 0;
     const instance: AppInstance = {
@@ -1080,14 +1193,21 @@ describe("launch transactions", () => {
         showCalls++;
         if (showCalls === 1) return firstShow.promise;
       },
-      onQuit: () => quits++,
+      onQuit: () => {
+        quits++;
+      },
     };
-    const { runtime } = harness({ probe: manifest(async () => ({ create: () => instance })) });
+    const { runtime } = harness({
+      probe: manifest(() => fixturePromise(() => ({ create: () => instance }))),
+    });
     const first = runtime.openApp("probe");
     await Promise.resolve();
     await runtime.openApp("probe");
     firstShow.reject(new Error("first failed"));
-    await expect(first).rejects.toThrow("first failed");
+    {
+      expect(first).rejects.toThrow("first failed");
+      await Promise.resolve();
+    }
     expect(await runtime.loadAppModule("probe")).toBe(instance);
     expect(quits).toBe(0);
     await runtime.dispose();
@@ -1099,17 +1219,23 @@ describe("launch transactions", () => {
       let quits = 0;
       const owned = harness(
         {
-          probe: manifest(async () => ({
-            create: () => ({
-              onQuit: () => {
-                quits++;
-              },
-            }),
-          })),
+          probe: manifest(() =>
+            fixturePromise(() => ({
+              create: () => ({
+                onQuit: () => {
+                  quits++;
+                },
+              }),
+            })),
+          ),
         },
         {
-          close: async () => {
-            throw failure;
+          close: () => {
+            return fixturePromise(() => {
+              // Retain the original failure value in this propagation/cleanup regression.
+              // oxlint-disable-next-line typescript/only-throw-error
+              throw failure;
+            });
           },
         },
       );
@@ -1130,25 +1256,29 @@ describe("launch transactions", () => {
 
   test("graceful quit owns close notifications, awaits lifecycle and preserves falsey failures", async () => {
     for (const failure of [undefined, new Error("owned quit failed")]) {
-      const release = deferred<void>();
+      const release = deferred<undefined>();
       let calls = 0;
       let swept = 0;
       let owned!: ReturnType<typeof harness>;
       owned = harness(
         {
-          probe: manifest(async () => ({
-            create: () => ({
-              onQuit() {
-                calls++;
-                return release.promise;
-              },
-            }),
-          })),
+          probe: manifest(() =>
+            fixturePromise(() => ({
+              create: () => ({
+                onQuit() {
+                  calls++;
+                  return release.promise;
+                },
+              }),
+            })),
+          ),
         },
         {
-          close: async (window) => {
-            owned.emitClosed(window);
-            return true;
+          close: (window) => {
+            return fixturePromise(() => {
+              owned.emitClosed(window);
+              return true;
+            });
           },
         },
       );
@@ -1186,17 +1316,19 @@ describe("launch transactions", () => {
   });
 
   test("runtime disposal joins an already accepted quit hook instead of invoking it twice", async () => {
-    const release = deferred<void>();
+    const release = deferred<undefined>();
     let calls = 0;
     const { runtime, scheduler } = harness({
-      probe: manifest(async () => ({
-        create: () => ({
-          onQuit: () => {
-            calls++;
-            return release.promise;
-          },
-        }),
-      })),
+      probe: manifest(() =>
+        fixturePromise(() => ({
+          create: () => ({
+            onQuit: () => {
+              calls++;
+              return release.promise;
+            },
+          }),
+        })),
+      ),
     });
     await runtime.loadAppModule("probe");
     const quit = runtime.quitApp("probe").catch((error: unknown) => error);
@@ -1212,7 +1344,7 @@ describe("launch transactions", () => {
     expect(await quit).toBeInstanceOf(AppRuntimeDisposedError);
     expect(disposed).toBe(false);
     expect(calls).toBe(1);
-    release.resolve();
+    release.resolve(undefined);
     await disposal;
     expect(disposed).toBe(true);
     expect(calls).toBe(1);
@@ -1221,7 +1353,15 @@ describe("launch transactions", () => {
   test("disposal releases both a pending quit and its waiting relaunch", async () => {
     let quits = 0;
     const { runtime, scheduler } = harness({
-      probe: manifest(async () => ({ create: () => ({ onQuit: () => quits++ }) })),
+      probe: manifest(() =>
+        fixturePromise(() => ({
+          create: () => ({
+            onQuit: () => {
+              quits++;
+            },
+          }),
+        })),
+      ),
     });
     await runtime.loadAppModule("probe");
     const quit = runtime.quitApp("probe");
@@ -1242,12 +1382,18 @@ describe("launch transactions", () => {
     const quits: number[] = [];
     const { runtime } = harness(
       {
-        probe: manifest(async () => ({
-          create: () => {
-            const current = ++generation;
-            return { onQuit: () => quits.push(current) };
-          },
-        })),
+        probe: manifest(() =>
+          fixturePromise(() => ({
+            create: () => {
+              const current = ++generation;
+              return {
+                onQuit: () => {
+                  quits.push(current);
+                },
+              };
+            },
+          })),
+        ),
       },
       { scheduler },
     );
@@ -1272,9 +1418,11 @@ describe("launch transactions", () => {
     let replacement!: Promise<AppInstance>;
     owned = harness(
       {
-        probe: manifest(async () => ({
-          create: () => ({ generation: ++generation }) as AppInstance,
-        })),
+        probe: manifest(() =>
+          fixturePromise(() => ({
+            create: () => ({ generation: ++generation }) as AppInstance,
+          })),
+        ),
       },
       {
         scheduler,
@@ -1306,18 +1454,26 @@ describe("launch transactions", () => {
     const instance: AppInstance = {
       show: () => {
         shows++;
-        fixture.semantic.applyFrameState({ closed: false, minimized: false, visible: true });
+        windowSystem(fixture.semantic).applyFrameState({
+          closed: false,
+          minimized: false,
+          visible: true,
+        });
       },
     };
     const owned = harness(
-      { probe: manifest(async () => ({ create: () => instance })) },
+      { probe: manifest(() => fixturePromise(() => ({ create: () => instance }))) },
       { scheduler },
     );
     const trayToken = {};
     await owned.runtime.loadAppModule("probe");
     owned.runtime.registerWindow("probe", fixture.semantic);
     owned.runtime.registerTrayIcon("probe", trayToken);
-    fixture.semantic.applyFrameState({ closed: true, minimized: true, visible: false });
+    windowSystem(fixture.semantic).applyFrameState({
+      closed: true,
+      minimized: true,
+      visible: false,
+    });
 
     owned.emitClosed(fixture.semantic, "retained");
     scheduler.advance(0);
@@ -1339,12 +1495,19 @@ describe("launch transactions", () => {
     let generation = 0;
     const quits: number[] = [];
     const catalog = {
-      probe: manifest(async () => ({
-        create: () => {
-          const current = ++generation;
-          return { generation: current, onQuit: () => quits.push(current) } as AppInstance;
-        },
-      })),
+      probe: manifest(() =>
+        fixturePromise(() => ({
+          create: () => {
+            const current = ++generation;
+            return {
+              generation: current,
+              onQuit: () => {
+                quits.push(current);
+              },
+            } as AppInstance;
+          },
+        })),
+      ),
     };
     const a = harness(catalog);
     const b = harness(catalog);
@@ -1396,7 +1559,7 @@ describe("launch transactions", () => {
 
   test("forceful sweep disposes real recording mounts and continues after a throwing window", async () => {
     const owned = harness({
-      probe: manifest(async () => ({ create: () => ({}) })),
+      probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))),
     });
     const first = windowFixture("probe", false);
     const second = windowFixture("probe", false);
@@ -1430,9 +1593,11 @@ describe("launch transactions", () => {
     let generation = 0;
     let replacement!: Promise<AppInstance>;
     ({ runtime } = harness({
-      probe: manifest(async () => ({
-        create: () => ({ generation: ++generation }) as AppInstance,
-      })),
+      probe: manifest(() =>
+        fixturePromise(() => ({
+          create: () => ({ generation: ++generation }) as AppInstance,
+        })),
+      ),
     }));
     await runtime.loadAppModule("probe");
     runtime.getProc("probe").registerTeardown(() => (replacement = runtime.loadAppModule("probe")));
@@ -1444,25 +1609,32 @@ describe("launch transactions", () => {
   });
 
   test("disposing during an unresolved show cancels the caller and owns late rejection", async () => {
-    const show = deferred<void>();
-    const entered = deferred<void>();
+    const show = deferred<undefined>();
+    const entered = deferred<undefined>();
     let quits = 0;
     const { runtime } = harness({
-      probe: manifest(async () => ({
-        create: () => ({
-          show: () => {
-            entered.resolve();
-            return show.promise;
-          },
-          onQuit: () => quits++,
-        }),
-      })),
+      probe: manifest(() =>
+        fixturePromise(() => ({
+          create: () => ({
+            show: () => {
+              entered.resolve(undefined);
+              return show.promise;
+            },
+            onQuit: () => {
+              quits++;
+            },
+          }),
+        })),
+      ),
     });
     await captureUnhandled(async () => {
       const opening = runtime.openApp("probe");
       await entered.promise;
       await runtime.dispose();
-      await expect(opening).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+      {
+        expect(opening).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+        await Promise.resolve();
+      }
       show.reject(new Error("late show failure"));
     });
     expect(quits).toBe(1);
@@ -1473,7 +1645,7 @@ function windowFixture(id: string, document: boolean) {
   const { environment, renderer } = recordingEnvironment();
   const semantic = new Window({ frame: { name: id, document } });
   environment.mount(semantic);
-  semantic.configure({ app: id, instanceKey: document ? "doc-1" : null });
+  windowSystem(semantic).configure({ app: id, instanceKey: document ? "doc-1" : null });
   return { semantic, environment, renderer };
 }
 
@@ -1496,12 +1668,14 @@ describe("development replacement ownership", () => {
     };
     const owned = harness(
       {
-        probe: manifest(async () => ({
-          create: (context) => {
-            contexts.push(context);
-            return previous;
-          },
-        })),
+        probe: manifest(() =>
+          fixturePromise(() => ({
+            create: (context) => {
+              contexts.push(context);
+              return previous;
+            },
+          })),
+        ),
       },
       {
         createFactoryContext: (value, catalogContext) => {
@@ -1518,19 +1692,24 @@ describe("development replacement ownership", () => {
       instance: next,
       owns: (window) => window === fixture.semantic,
       release: () => {},
-      adopt: async (window) => {
-        expect(window).toBe(fixture.semantic);
-        adopts++;
+      adopt: (window) => {
+        return fixturePromise(() => {
+          expect(window).toBe(fixture.semantic);
+          adopts++;
+        });
       },
     };
-    await expect(
-      owned.runtime.replaceAppModuleForDevelopment("probe", {
-        create: (context) => {
-          contexts.push(context);
-          return next;
-        },
-      }),
-    ).resolves.toBe(true);
+    {
+      expect(
+        owned.runtime.replaceAppModuleForDevelopment("probe", {
+          create: (context) => {
+            contexts.push(context);
+            return next;
+          },
+        }),
+      ).resolves.toBe(true);
+      await Promise.resolve();
+    }
 
     expect(contexts).toHaveLength(2);
     expect(contexts[1]).toBe(contexts[0]);
@@ -1559,7 +1738,11 @@ describe("development replacement ownership", () => {
     let nextCreates = 0;
     let shows = 0;
 
-    const previous: AppInstance = { onQuit: () => previousQuits++ };
+    const previous: AppInstance = {
+      onQuit: () => {
+        previousQuits++;
+      },
+    };
     previous.development = {
       instance: previous,
       owns: (window) => window === fixture.semantic,
@@ -1568,12 +1751,14 @@ describe("development replacement ownership", () => {
     };
     const owned = harness(
       {
-        probe: manifest(async () => ({
-          create: (context) => {
-            contexts.push(context);
-            return previous;
-          },
-        })),
+        probe: manifest(() =>
+          fixturePromise(() => ({
+            create: (context) => {
+              contexts.push(context);
+              return previous;
+            },
+          })),
+        ),
       },
       {
         createFactoryContext: (scope, catalogContext) => {
@@ -1589,8 +1774,17 @@ describe("development replacement ownership", () => {
       create: (context) => {
         contexts.push(context);
         nextCreates++;
-        if (nextCreates === 1) return { onQuit: () => probeQuits++ };
-        return { show: () => shows++ };
+        if (nextCreates === 1)
+          return {
+            onQuit: () => {
+              probeQuits++;
+            },
+          };
+        return {
+          show: () => {
+            shows++;
+          },
+        };
       },
     });
     owned.scheduler.advance(0);
@@ -1625,10 +1819,16 @@ describe("development replacement ownership", () => {
       },
       adopt: async () => {},
     };
-    ({ runtime } = harness({ probe: manifest(async () => ({ create: () => previous })) }));
+    ({ runtime } = harness({
+      probe: manifest(() => fixturePromise(() => ({ create: () => previous }))),
+    }));
     await runtime.loadAppModule("probe");
     runtime.registerWindow("probe", semantic);
-    const next: AppInstance = { onQuit: () => nextQuits++ };
+    const next: AppInstance = {
+      onQuit: () => {
+        nextQuits++;
+      },
+    };
     next.development = {
       instance: next,
       owns: () => true,
@@ -1636,9 +1836,12 @@ describe("development replacement ownership", () => {
       adopt: async () => {},
     };
     await captureUnhandled(async () => {
-      await expect(
-        runtime.replaceAppModuleForDevelopment("probe", { create: () => next }),
-      ).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+      {
+        expect(
+          runtime.replaceAppModuleForDevelopment("probe", { create: () => next }),
+        ).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+        await Promise.resolve();
+      }
       await runtime.dispose();
     });
     expect(nextQuits).toBe(1);
@@ -1653,23 +1856,31 @@ describe("development replacement ownership", () => {
       ...emptyDevelopmentHost(),
       isInstanceWindow: () => true,
       currentPath: () => "/doc",
-      stat: async () => ({ path: "/doc" }),
+      stat: () => fixturePromise(() => ({ path: "/doc" })),
       releaseInstanceWindow: () => {
         void runtime.dispose();
       },
     };
     ({ runtime } = harness(
-      { probe: manifest(async () => ({ create: () => ({}) })) },
+      { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       { development },
     ));
     await runtime.loadAppModule("probe");
     runtime.registerWindow("probe", semantic);
     await captureUnhandled(async () => {
-      await expect(
-        runtime.replaceAppModuleForDevelopment("probe", {
-          create: () => ({ openFile: async () => {}, onQuit: () => nextQuits++ }),
-        }),
-      ).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+      {
+        expect(
+          runtime.replaceAppModuleForDevelopment("probe", {
+            create: () => ({
+              openFile: async () => {},
+              onQuit: () => {
+                nextQuits++;
+              },
+            }),
+          }),
+        ).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+        await Promise.resolve();
+      }
       await runtime.dispose();
     });
     expect(nextQuits).toBe(1);
@@ -1680,7 +1891,7 @@ describe("development replacement ownership", () => {
     const { semantic, environment } = windowFixture("probe", true);
     const development = deferred<AppRuntimeDevelopmentHost>();
     const { runtime } = harness(
-      { probe: manifest(async () => ({ create: () => ({}) })) },
+      { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       { development: () => development.promise },
     );
     await runtime.loadAppModule("probe");
@@ -1690,7 +1901,10 @@ describe("development replacement ownership", () => {
         create: () => ({ onQuit: () => {} }),
       });
       await runtime.dispose();
-      await expect(replacing).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+      {
+        expect(replacing).rejects.toBeInstanceOf(AppRuntimeDisposedError);
+        await Promise.resolve();
+      }
       development.reject(new Error("late development host failure"));
     });
     environment.dispose();
@@ -1704,7 +1918,10 @@ test("stopping a visual cancels its pending module before it can start, without 
   const { runtime } = harness({ probe: manifest(() => load.promise, "saver") });
   const pending = runtime.startApp("probe");
   runtime.stopApp("probe");
-  await expect(pending).rejects.toBeInstanceOf(AppRuntimeStaleOperationError);
+  {
+    expect(pending).rejects.toBeInstanceOf(AppRuntimeStaleOperationError);
+    await Promise.resolve();
+  }
   load.resolve({
     create: () => ({
       start() {
@@ -1728,25 +1945,26 @@ test("stopping a visual cancels its pending module before it can start, without 
 });
 
 test("a cancelled visual's late start rejection cannot retire its replacement", async () => {
-  const firstStart = deferred<void>();
+  const firstStart = deferred<undefined>();
   let starts = 0;
   const { runtime } = harness({
     probe: manifest(
-      async () => ({
-        create: () => {
-          let active = false;
-          return {
-            start() {
-              active = true;
-              return ++starts === 1 ? firstStart.promise : undefined;
-            },
-            stop() {
-              active = false;
-            },
-            isActive: () => active,
-          };
-        },
-      }),
+      () =>
+        fixturePromise(() => ({
+          create: () => {
+            let active = false;
+            return {
+              start() {
+                active = true;
+                return ++starts === 1 ? firstStart.promise : undefined;
+              },
+              stop() {
+                active = false;
+              },
+              isActive: () => active,
+            };
+          },
+        })),
       "saver",
     ),
   });
@@ -1755,7 +1973,10 @@ test("a cancelled visual's late start rejection cannot retire its replacement", 
     for (let n = 0; n < 20 && !starts; n++) await Promise.resolve();
     expect(starts).toBe(1);
     runtime.stopApp("probe");
-    await expect(original).rejects.toBeInstanceOf(AppRuntimeStaleOperationError);
+    {
+      expect(original).rejects.toBeInstanceOf(AppRuntimeStaleOperationError);
+      await Promise.resolve();
+    }
     await runtime.startApp("probe");
     firstStart.reject(new Error("late original start"));
     await Promise.resolve();
@@ -1763,4 +1984,164 @@ test("a cancelled visual's late start rejection cannot retire its replacement", 
     expect(starts).toBe(2);
     await runtime.dispose();
   });
+});
+
+test("runtime retirement waits for teardowns from a killed record without retiring its replacement twice", async () => {
+  const { runtime } = harness({});
+  const cleanup = deferred<undefined>();
+  let oldCalls = 0;
+  let newCalls = 0;
+  runtime.getProc("probe").registerTeardown(() => {
+    oldCalls++;
+    return cleanup.promise;
+  });
+  runtime.killApp("probe");
+  expect(oldCalls).toBe(1);
+  runtime.getProc("probe").registerTeardown(() => {
+    newCalls++;
+  });
+  let finished = false;
+  const closing = runtime.dispose().then(() => {
+    finished = true;
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(finished).toBe(false);
+  cleanup.resolve(undefined);
+  await closing;
+  expect({ oldCalls, newCalls }).toEqual({ oldCalls: 1, newCalls: 1 });
+});
+
+test("runtime disposal waits for all asynchronous teardowns and retains the original rejection", async () => {
+  const { runtime } = harness({});
+  const first = deferred<undefined>();
+  const second = deferred<undefined>();
+  const started = deferred<undefined>();
+  const failure = new Error("worker retirement failed");
+  runtime.getProc("probe").registerTeardown(() => first.promise);
+  runtime.getProc("probe").registerTeardown(() => {
+    started.resolve(undefined);
+    return second.promise;
+  });
+  let finished = false;
+  const closing = runtime.dispose().then(
+    () => {
+      finished = true;
+      return undefined;
+    },
+    (error: unknown) => {
+      finished = true;
+      return error;
+    },
+  );
+  await started.promise;
+  first.reject(failure);
+  await Promise.resolve();
+  expect(finished).toBe(false);
+  second.resolve(undefined);
+  const result = await closing;
+  expect(result).toBeInstanceOf(AggregateError);
+  if (!(result instanceof AggregateError)) throw new Error("Expected disposal failure");
+  expect(result.errors).toEqual([failure]);
+});
+
+test("retireApp waits for its process teardown and propagates its exact failure", async () => {
+  const { runtime } = harness({});
+  const cleanup = deferred<undefined>();
+  const started = deferred<undefined>();
+  const failure = new Error("VM close failed");
+  runtime.getProc("probe").registerTeardown(() => {
+    started.resolve(undefined);
+    return cleanup.promise;
+  });
+  const closing = runtime.retireApp("probe").then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  await started.promise;
+  cleanup.reject(failure);
+  expect(await closing).toBe(failure);
+  await runtime.dispose();
+});
+
+test("a stopped visual's asynchronous retirement stays owned after its replacement starts", async () => {
+  const ended = deferred<undefined>();
+  let created = 0;
+  const stops: number[] = [];
+  const { runtime } = harness({
+    probe: manifest(
+      () =>
+        fixturePromise(() => ({
+          create() {
+            const generation = ++created;
+            let active = false;
+            return {
+              start() {
+                active = true;
+              },
+              isActive: () => active,
+              stop() {
+                active = false;
+                stops.push(generation);
+                return generation === 1 ? ended.promise : undefined;
+              },
+            };
+          },
+        })),
+      "saver",
+    ),
+  });
+  await runtime.startApp("probe");
+  runtime.stopApp("probe");
+  expect(stops).toEqual([1]);
+  await runtime.startApp("probe");
+  let finished = false;
+  const closing = runtime.dispose().then(() => {
+    finished = true;
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(finished).toBe(false);
+  ended.resolve(undefined);
+  await closing;
+  expect(stops).toEqual([1, 2]);
+});
+
+test("runtime disposal waits for visual stop and retains its asynchronous failure", async () => {
+  const ended = deferred<undefined>();
+  const started = deferred<undefined>();
+  const failure = new Error("visual VM disposal failed");
+  const { runtime } = harness({
+    probe: manifest(
+      () =>
+        fixturePromise(() => ({
+          create() {
+            let active = false;
+            return {
+              start() {
+                active = true;
+              },
+              isActive: () => active,
+              stop() {
+                active = false;
+                started.resolve(undefined);
+                return ended.promise;
+              },
+            };
+          },
+        })),
+      "saver",
+    ),
+  });
+  await runtime.startApp("probe");
+  const closing = runtime.dispose().then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  await started.promise;
+  ended.reject(failure);
+  const result = await closing;
+  expect(result).toBeInstanceOf(AggregateError);
+  if (!(result instanceof AggregateError)) throw new Error("Expected disposal failure");
+  expect(result.errors).toEqual([failure]);
 });

@@ -1,3 +1,4 @@
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 // dialogs.ts — Buzz's small secondary windows on the toolkit: Preferences,
 // Edit Away Message, Get Info, Chat Invitation, and Join a Chat. Each is mounted
 // by index.ts in a utility window via mountToolkitWindow; this file builds the
@@ -33,6 +34,28 @@ const dialogTitle = (t: string) =>
 const fieldLabel = (t: string) =>
   new Text().style("inline").size(12).uppercase().letterSpacing(0.05).foreground(fg(0.55)).text(t);
 
+// Some dialog notifications discard return values. Capture their owner once
+// before a callback can close the window, including multi-step actions.
+function dialogDispatch(window: Window) {
+  const owner = mountedEnvironmentOf(window);
+  return (run: () => unknown): unknown => {
+    const completion = run();
+    if (completion instanceof Promise) {
+      const pending: Promise<unknown> = completion;
+      if (owner) owner.retirement.own(pending);
+      else
+        void pending.then(undefined, (error: unknown) => {
+          try {
+            console.error("[buzz] dialog action failed:", error);
+          } catch {
+            /* diagnostic sink */
+          }
+        });
+    }
+    return completion;
+  };
+}
+
 export interface PrefsSnapshot {
   screenName: string;
   profile: string;
@@ -46,14 +69,14 @@ export interface PrefsSnapshot {
 
 export interface PrefsViewOpts {
   read: () => PrefsSnapshot;
-  onSave: (next: PrefsSnapshot) => void | Promise<void>;
-  onClose: () => void;
+  onSave: (next: PrefsSnapshot) => unknown;
+  onClose: () => unknown;
 }
 
 export interface AwayViewOpts {
   read: () => string;
-  onConfirm: (message: string) => void | Promise<void>;
-  onClose: () => void;
+  onConfirm: (message: string) => unknown;
+  onClose: () => unknown;
 }
 
 export interface GetinfoViewOpts {
@@ -126,7 +149,7 @@ export function buildPrefsView(
           .justify("end")
           .gap(8)
           .child(new Button().text("Cancel").onClick(() => opts.onClose()))
-          .child(new Button().text("Save").onClick(() => void save())),
+          .child(new Button().text("Save").onClick(save)),
       );
     refresh();
     return { root, refresh };
@@ -184,7 +207,7 @@ export function buildAwayView(
           .padT(4)
           .borderTop(accent(0.2))
           .child(new Button().text("Cancel").onClick(() => opts.onClose()))
-          .child(new Button().text("I'm Away").onClick(() => void confirm())),
+          .child(new Button().text("I'm Away").onClick(confirm)),
       );
     refresh();
     return { root, refresh, focus: () => setTimeout(() => area.focus(), 80) };
@@ -201,11 +224,19 @@ export function buildGetinfoView(
     void cx;
     const pubkey = opts.pubkey;
     const icon = new Image().w(48).h(48);
-    opts.iconSvg.then((svg: string) => {
-      icon.source("data:image/svg+xml;utf8," + encodeURIComponent(svg));
-    });
+    const dispatch = dialogDispatch(window);
+    dispatch(() =>
+      opts.iconSvg.then((svg: string) => {
+        if (icon.lifecycle !== "disposed")
+          icon.source("data:image/svg+xml;utf8," + encodeURIComponent(svg));
+      }),
+    );
     const warn = signal("…");
-    opts.warningLevel.then((level) => warn.set(level + "%"));
+    dispatch(() =>
+      opts.warningLevel.then((level) => {
+        if (icon.lifecycle !== "disposed") warn.set(String(level) + "%");
+      }),
+    );
 
     const section = (label: string, body: Box | Text) =>
       new Box()
@@ -298,8 +329,8 @@ export function buildInviteView(
     fromName: string;
     roomSlug: string;
     password: string | null;
-    onAccept: (info: { roomSlug: string; password: string | null }) => void;
-    onClose: () => void;
+    onAccept: (info: { roomSlug: string; password: string | null }) => unknown;
+    onClose: () => unknown;
   },
 ): { root: Window; dispose(): void } {
   const h = mountView(window, (cx: ViewCx) => {
@@ -333,8 +364,9 @@ export function buildInviteView(
           .child(new Button().text("Block").onClick(() => opts.onClose()))
           .child(
             new Button().text("Accept").onClick(() => {
-              opts.onAccept({ roomSlug: opts.roomSlug, password: opts.password });
-              opts.onClose();
+              const dispatch = dialogDispatch(window);
+              dispatch(() => opts.onAccept({ roomSlug: opts.roomSlug, password: opts.password }));
+              dispatch(() => opts.onClose());
             }),
           ),
       );
@@ -346,24 +378,29 @@ export function buildInviteView(
 // ── Join a Chat ──────────────────────────────────────────────────────────────
 export function buildJoinChatView(
   window: Window,
-  opts: { onJoin: (slug: string, password: string | null) => void; onClose: () => void },
+  opts: { onJoin: (slug: string, password: string | null) => unknown; onClose: () => unknown },
 ): { root: Window; dispose(): void; focus(): void } {
   const h = mountView(window, (cx: ViewCx) => {
     void cx;
     const nameInput = new Input().wFull().placeholder("#cool-lounge");
     const pwInput = new Input().wFull().password();
     function go(): void {
+      const dispatch = dialogDispatch(window);
       const raw = nameInput.getValue().trim();
       if (!raw) return;
       const slug = slugifyRoomName(raw);
       const password = pwInput.getValue() || null;
       nameInput.value("");
       pwInput.value("");
-      opts.onJoin(slug, password);
-      opts.onClose();
+      dispatch(() => opts.onJoin(slug, password));
+      dispatch(() => opts.onClose());
     }
-    nameInput.onEnter(() => go());
-    pwInput.onEnter(() => go());
+    nameInput.onEnter(() => {
+      go();
+    });
+    pwInput.onEnter(() => {
+      go();
+    });
     const root = window;
     root.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
     root
@@ -382,7 +419,11 @@ export function buildJoinChatView(
           .justify("end")
           .gap(8)
           .child(new Button().text("Cancel").onClick(() => opts.onClose()))
-          .child(new Button().text("Go Chat").onClick(() => go())),
+          .child(
+            new Button().text("Go Chat").onClick(() => {
+              go();
+            }),
+          ),
       );
     return { root, focus: () => setTimeout(() => nameInput.focus(), 80) };
   });

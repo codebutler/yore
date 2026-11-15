@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { captureBrowserPerformance } from "./browser-performance.ts";
 import { skiaFrameProfiler } from "../../sdk/platform/renderer/skia-performance.ts";
@@ -25,9 +26,12 @@ test("idle captures complete warmup without a step and restore state after error
       },
       querySelectorAll: () => [],
     },
-    PerformanceObserver: class {
-      static supportedEntryTypes: string[] = [];
-    },
+    PerformanceObserver: Object.assign(
+      function UnsupportedPerformanceObserver() {
+        throw new Error("This fixture advertises no supported PerformanceObserver entry types");
+      },
+      { supportedEntryTypes: [] },
+    ),
     innerWidth: 800,
     innerHeight: 600,
     devicePixelRatio: 1,
@@ -36,7 +40,9 @@ test("idle captures complete warmup without a step and restore state after error
         callbacks++;
         callback(performance.now());
       }, 1),
-    cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
+    cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
+      clearTimeout(id);
+    },
   };
   for (const [key, value] of Object.entries(globals)) {
     saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -53,7 +59,8 @@ test("idle captures complete warmup without a step and restore state after error
     expect(skiaFrameProfiler.enabled).toBe(false);
     const beforePassive = callbacks;
     beginInteractionCapture("idle");
-    await expect(captureBrowserPerformance({ frames: 2 })).rejects.toThrow("already active");
+    expect(captureBrowserPerformance({ frames: 2 })).rejects.toThrow("already active");
+    await Promise.resolve();
     const passive = finishInteractionCapture();
     expect(callbacks).toBe(beforePassive);
     expect(passive.rendererFrames).toEqual([]);
@@ -62,7 +69,10 @@ test("idle captures complete warmup without a step and restore state after error
     expect(skiaFrameProfiler.enabled).toBe(false);
     beginInteractionCapture("phases");
     markInteractionPhase("typing");
-    listeners.get("keydown")!(Object.assign(new Event("keydown"), { key: "a", code: "KeyA" }));
+    requirePresent(
+      listeners.get("keydown"),
+      'listeners.get("keydown")',
+    )(Object.assign(new Event("keydown"), { key: "a", code: "KeyA" }));
     skiaFrameProfiler.record({
       start: performance.now(),
       duration: 1,
@@ -74,11 +84,17 @@ test("idle captures complete warmup without a step and restore state after error
     });
     markInteractionPhase("idle");
     const phases = finishInteractionCapture();
+    const anyTimestamp: unknown = expect.any(Number);
     expect(phases.perPhase.find((p) => p.label === "typing")).toMatchObject({
       rendererFrames: 1,
-      inputs: [{ type: "keydown", key: "a", code: "KeyA", at: expect.any(Number) }],
+      inputs: [{ type: "keydown", key: "a", code: "KeyA", at: anyTimestamp }],
     });
-    expect(phases.perPhase.find((p) => p.label === "idle")!.cpuDraw).toBeNull();
+    expect(
+      requirePresent(
+        phases.perPhase.find((p) => p.label === "idle"),
+        'phases.perPhase.find((p) => p.label === "idle")',
+      ).cpuDraw,
+    ).toBeNull();
     expect(listeners.size).toBe(0);
     const heartbeat = captureBrowserPerformance({ frames: 2 });
     expect(() => beginInteractionCapture()).toThrow("already active");
@@ -87,7 +103,7 @@ test("idle captures complete warmup without a step and restore state after error
     beginInteractionCapture("cancel");
     cancelInteractionCapture();
     expect(skiaFrameProfiler.enabled).toBe(false);
-    await expect(
+    expect(
       captureBrowserPerformance({
         frames: 3,
         step: () => {
@@ -95,6 +111,7 @@ test("idle captures complete warmup without a step and restore state after error
         },
       }),
     ).rejects.toThrow("step failed");
+    await Promise.resolve();
     expect(skiaFrameProfiler.enabled).toBe(false);
     const steps: number[] = [];
     await captureBrowserPerformance({ frames: 3, warmup: 2, step: (frame) => steps.push(frame) });

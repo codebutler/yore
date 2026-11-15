@@ -12,7 +12,7 @@
 // never arm a new lwIP sys_timeout, so nothing broke until the gateway grew
 // TCP listeners; the full story + the corruption regression test live in
 // ./tap-pool.js + ./tap-pool.test.js.
-import { createStack, createDhcp, createDns } from "../../vendor/tcpip/tcpip.mjs";
+import * as tcpip from "../../vendor/tcpip/tcpip.mjs";
 import { HostScopeError, HostScopeRegistry } from "./vnet/internal/scope-registry.ts";
 import {
   DEFAULT_CONFIG,
@@ -21,7 +21,7 @@ import {
   dhcpServeOptions,
   validateConfig,
   resolveGatewayCidr6,
-  migrateGatewayCidr6,
+  storedConfig,
   GATEWAY_CIDR6_AUTO,
   LEGACY_GATEWAY_CIDR6,
 } from "./vnet/internal/config.ts";
@@ -83,6 +83,8 @@ import { isOscarHijackName } from "./chat-proxy/internal/oscar-hosts.ts";
 
 /** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
 type StreamPair = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
+// The pinned lwIP connection also owns full-duplex shutdown.
+type TcpConnection = StreamPair & { close(): Promise<void> };
 
 interface NetworkInterface {
   readonly addresses: readonly string[];
@@ -91,14 +93,17 @@ interface NetworkInterface {
   removeAddress(cidr: string): Promise<void>;
   setMtu(mtu: number): Promise<void>;
   setRouterAdvertisements(
-    options: {
-      prefixes: readonly {
-        prefix: string;
-        validLifetime?: number;
-        preferredLifetime?: number;
-        initialOnly?: boolean;
-      }[];
-    } | null,
+    options:
+      | {
+          prefixes: readonly {
+            prefix: string;
+            validLifetime?: number;
+            preferredLifetime?: number;
+            initialOnly?: boolean;
+          }[];
+        }
+      | { prefix: string }
+      | null,
   ): Promise<void>;
 }
 
@@ -154,7 +159,7 @@ interface UdpSocket {
  * `undefined` (mirrored from tcpip.js's own inferred signature) — callers
  * already guard on it (see `disable()`).
  */
-interface NetworkStack {
+export interface NetworkStack {
   interfaces: {
     createTap(opts: { mac: string }): Promise<TapInterface>;
     createTun(opts: { ip?: string }): Promise<TunInterface>;
@@ -170,24 +175,53 @@ interface NetworkStack {
   routes: {
     add(opts: { destination: string; via: NetworkInterface; metric?: number }): RouteHandle;
     list(): readonly { destination: string }[];
-    lookup(address: string): unknown | null;
-    lookupOnInterface(address: string, netInterface: NetworkInterface): unknown | null;
+    lookup(address: string): unknown;
+    lookupOnInterface(address: string, netInterface: NetworkInterface): unknown;
   };
   udp: {
     open(opts?: { host?: string; port?: number }): Promise<UdpSocket>;
   };
   tcp: {
-    listen(opts: { host?: string; port: number }): Promise<AsyncIterable<StreamPair>>;
+    listen(opts: { host?: string; port: number }): Promise<AsyncIterable<TcpConnection>>;
     connect(opts: {
       host: string;
       port: number;
       interface?: NetworkInterface;
-    }): Promise<StreamPair>;
+    }): Promise<TcpConnection>;
   };
   ping: {
     createSession(opts: { host: string; timeout: number }): Promise<PingSession>;
   };
 }
+
+interface TcpipApi {
+  createStack: () => Promise<NetworkStack>;
+  createDhcp: (transport: NetworkStack["udp"]) => Promise<{
+    serve(options: ReturnType<typeof dhcpServeOptions>): Promise<DhcpServer>;
+  }>;
+  createDns: (transport: NetworkStack["udp"]) => Promise<{
+    serve(options: {
+      host: string;
+      request: ReturnType<typeof buildDnsRequestHandler>;
+    }): Promise<unknown>;
+  }>;
+}
+// The pinned vendor has no declarations. Check its export boundary before
+// applying the transport signatures exercised by the real lwIP tests.
+const rawTcpip: unknown = tcpip;
+if (
+  typeof rawTcpip !== "object" ||
+  rawTcpip === null ||
+  !("createStack" in rawTcpip) ||
+  typeof rawTcpip.createStack !== "function" ||
+  !("createDhcp" in rawTcpip) ||
+  typeof rawTcpip.createDhcp !== "function" ||
+  !("createDns" in rawTcpip) ||
+  typeof rawTcpip.createDns !== "function"
+) {
+  throw new Error("tcpip is missing its transport factories");
+}
+const { createStack, createDhcp, createDns } = rawTcpip as TcpipApi;
 
 /** A registered tap port (addPort's bookkeeping record). */
 interface PortRecord {
@@ -211,8 +245,12 @@ const STORE_KEY = "yore.vnet.config";
 // TCP/IP control panel; an explicit "0" (the user turned it off) stays off.
 const ENABLED_KEY = "yore.vnet.enabled";
 
-let config = loadConfig();
+let config: VnetConfig = loadConfig();
 let stack: NetworkStack | null = null;
+// Calls and awaits can replace the shared stack after a caller narrowed it.
+function currentStack(): NetworkStack | null {
+  return stack;
+}
 let hostScopes: HostScopeRegistry<NetworkInterface> | null = null;
 let bridge: BridgeInterface | null = null;
 let dhcpServer: DhcpServer | null = null;
@@ -241,7 +279,7 @@ let enabled = false;
 // stacks. Every transition runs to completion, in call order, on this chain.
 let lifecycle: Promise<void> = Promise.resolve();
 let enableGeneration = 0;
-const enableCancelled = Symbol("vnet enable cancelled");
+const enableCancelled = new Error("vnet enable cancelled");
 function serializeLifecycle(step: () => Promise<void>): Promise<void> {
   const run = lifecycle.then(step);
   lifecycle = run.catch(() => {});
@@ -286,12 +324,7 @@ let hostStation: HostStationRecord | null = null;
 
 function loadConfig() {
   try {
-    const raw = readLocalStorage(STORE_KEY);
-    const cfg = raw ? { ...DEFAULT_CONFIG, ...JSON.parse(raw) } : { ...DEFAULT_CONFIG };
-    // Migration: a stored gatewayCidr6 equal to the pre-keyed default is
-    // treated as "auto" (the user never chose it) — see config.ts.
-    cfg.gatewayCidr6 = migrateGatewayCidr6(cfg.gatewayCidr6);
-    return cfg;
+    return storedConfig(readLocalStorage(STORE_KEY));
   } catch {
     return { ...DEFAULT_CONFIG };
   }
@@ -467,7 +500,7 @@ async function enableNow(generation: number) {
   // tcpip.js is vendored/minified with no shipped .d.ts (see the NetworkStack
   // comment above) — cast once at this boundary, then everything below reads
   // through our own hand-declared interface.
-  const netStack = (await createStack()) as NetworkStack;
+  const netStack = await createStack();
   stack = netStack;
   checkCurrent();
   routeHandles = [];
@@ -550,7 +583,7 @@ async function enableNow(generation: number) {
     (await netStack.interfaces.createBridge({
       ports: [...tapPool.map((s) => s.tap), stationSlot.tap],
       mac: GW_MAC,
-      ip: `${gw}/${prefix}`,
+      ip: `${gw}/${String(prefix)}`,
     })) ?? null;
 
   if (bridge) {
@@ -560,17 +593,17 @@ async function enableNow(generation: number) {
     // Scoped host connections need this on-link route on the LAN interface.
     routeHandles.push(netStack.routes.add({ destination: "fe80::/64", via: bridge }));
     const cidr6 = parseCidr6(cidr6Text);
-    if (config.routerAdvertisementsEnabled !== false) {
+    if (config.routerAdvertisementsEnabled) {
       const prefixes: Array<{
         prefix: string;
         validLifetime?: number;
         preferredLifetime?: number;
         initialOnly?: boolean;
-      }> = [{ prefix: `${cidr6.networkText}/${cidr6.prefix}` }];
+      }> = [{ prefix: `${cidr6.networkText}/${String(cidr6.prefix)}` }];
       const legacy = parseCidr6(LEGACY_GATEWAY_CIDR6);
       if (cidr6.networkText !== legacy.networkText) {
         prefixes.push({
-          prefix: `${legacy.networkText}/${legacy.prefix}`,
+          prefix: `${legacy.networkText}/${String(legacy.prefix)}`,
           validLifetime: 0,
           preferredLifetime: 0,
           initialOnly: true,
@@ -588,9 +621,9 @@ async function enableNow(generation: number) {
   // it out the wan0 TUN — no separate router address is advertised (pc#714).
   // Opt-out via "Enable DHCP Server" on the TCP/IP panel — this host is a
   // router; the server is a feature, not an always-on assumption.
-  if (config.dhcpServerEnabled !== false) {
+  if (config.dhcpServerEnabled) {
     const dhcp = await createDhcp(netStack.udp);
-    dhcpServer = (await dhcp.serve(dhcpServeOptions(config))) as DhcpServer;
+    dhcpServer = await dhcp.serve(dhcpServeOptions(config));
   } else {
     dhcpServer = null;
   }
@@ -715,7 +748,10 @@ async function disableNow() {
       failures.push(error);
     }
   };
-  for (const p of ports.values()) await release(() => detachFromSlot(p));
+  for (const p of ports.values())
+    await release(() => {
+      detachFromSlot(p);
+    });
   tapPool = [];
   const station = hostStation;
   if (station) {
@@ -729,7 +765,10 @@ async function disableNow() {
     const overlay = await import("./neighbors/internal/overlay.ts");
     overlay.clearOverlayFlowState();
   });
-  for (const route of closingRoutes) await release(() => route.dispose());
+  for (const route of closingRoutes)
+    await release(() => {
+      route.dispose();
+    });
   await release(disableProxy);
   await release(services.detachAll);
 
@@ -841,8 +880,12 @@ export function dnsQueryOverStack(
           }
           if (expected >= 0 && total >= expected + 2) finish(joined().subarray(2, 2 + expected));
         };
-        sock.onClose = () => finish(null);
-        const timer = setTimeout(() => finish(null), timeoutMs);
+        sock.onClose = () => {
+          finish(null);
+        };
+        const timer = setTimeout(() => {
+          finish(null);
+        }, timeoutMs);
         // DNS-over-TCP: 2-byte big-endian length prefix on the query.
         const query = encodeQuery(name, 0, qtype);
         const framed = new Uint8Array(2 + query.length);
@@ -899,7 +942,7 @@ async function forwardUpstream(
  * @param cidr6Text the resolved (possibly identity-derived) gateway CIDR6
  * @returns {Function}
  */
-function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG, cidr6Text: string): Function {
+function buildDnsRequestHandler(cfg: VnetConfig, cidr6Text: string) {
   /** @type {Map<string, string>} */
   const aRecords: Map<string, string> = new Map();
   for (const r of cfg.dnsRecords || []) {
@@ -930,12 +973,14 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG, cidr6Text: string): 
       const gw6 = parseCidr6(cidr6Text).ip;
       // VM names for our own key resolve from the per-port learning table.
       // Foreign guest names are not advertised out of band.
-      const ans = await answerProxyDns(name, type, {
-        gatewayIp: gw4,
-        gatewayIp6: gw6,
-        ownPubkey: identityPubkeySync() ?? undefined,
-        resolveVmLabel: (label) => resolveVmLabel(label, getPortAddrs),
-      });
+      const ans = await Promise.resolve(
+        answerProxyDns(name, type, {
+          gatewayIp: gw4,
+          gatewayIp6: gw6,
+          ownPubkey: identityPubkeySync() ?? undefined,
+          resolveVmLabel: (label) => resolveVmLabel(label, getPortAddrs),
+        }),
+      );
       if (ans) {
         dbg("dns yore6", name, type, "→", ans.ip);
         return { type: ans.type, ip: ans.ip, ttl: ans.ttl };
@@ -980,7 +1025,7 @@ function attachPort(p: PortRecord) {
   if (!slot) {
     p.waiting = true;
     console.warn(
-      `vnet: no free tap slot for ${p.id} (pool of ${POOL_SIZE} in use) — queued for the next free slot`,
+      `vnet: no free tap slot for ${p.id} (pool of ${String(POOL_SIZE)} in use) — queued for the next free slot`,
     );
     return;
   }
@@ -1020,7 +1065,7 @@ export function addPort(
   opts: { mac?: string } = {},
 ): { id: string; detach(): void } {
   const n = nextPortId++;
-  const id = `port${n}`;
+  const id = `port${String(n)}`;
   const mac = opts.mac || `52:54:00:cb:01:${String(n).padStart(2, "0")}`;
   // Passive address learning (plan L5): tee every guest→bridge frame through
   // the learner ONCE, here — the wrapped readable is what gets leased, so a
@@ -1138,12 +1183,12 @@ export function getStatus() {
   const gw4Cfg = parseCidr(config.gatewayCidr).ip;
   const cidr6Text = activeCidr6();
   let gateway6: string | null = null;
-  let prefix6 = `${WAN_LAN6_PREFIX}/${WAN_LAN6_PREFIX_LEN}`;
+  let prefix6 = `${WAN_LAN6_PREFIX}/${String(WAN_LAN6_PREFIX_LEN)}`;
   let wan6 = WAN_ROUTER_IP6;
   try {
     const v6 = parseCidr6(cidr6Text);
     gateway6 = v6.ip;
-    prefix6 = `${v6.networkText}/${v6.prefix}`;
+    prefix6 = `${v6.networkText}/${String(v6.prefix)}`;
     wan6 = formatIp(wanUla6Bytes(cidr6Text));
   } catch {
     // keep defaults
@@ -1167,8 +1212,8 @@ export function getStatus() {
     // Whether the IPv6 addressing is identity-derived ("auto") vs manual.
     gateway6Auto: config.gatewayCidr6 === GATEWAY_CIDR6_AUTO,
     identityAddress,
-    dhcpServerEnabled: config.dhcpServerEnabled !== false,
-    routerAdvertisementsEnabled: config.routerAdvertisementsEnabled !== false,
+    dhcpServerEnabled: config.dhcpServerEnabled,
+    routerAdvertisementsEnabled: config.routerAdvertisementsEnabled,
     // wan0 TUN's ULA (`<prefix>::2`) — not advertised to guests; surfaced so
     // dual-stack is visible.
     wan6,
@@ -1179,7 +1224,7 @@ export function getStatus() {
       id: p.id,
       mac: p.mac,
       attached: !!p.release,
-      waiting: !!p.waiting,
+      waiting: p.waiting,
       // Learned guest addresses behind this tap (plan L5), flattened across
       // MACs. Link-local v6 is deliberately omitted from the status shape —
       // the full per-MAC snapshot (incl. link-local) is getPortAddrs(id).
@@ -1274,7 +1319,7 @@ export async function pingEcho(
 }
 
 /** Local DNS records (name→ip) as a lowercased Map. */
-function recordMap(cfg: typeof DEFAULT_CONFIG): Map<string, string> {
+function recordMap(cfg: VnetConfig): Map<string, string> {
   const m = new Map<string, string>();
   for (const r of cfg.dnsRecords || []) m.set(r.name.toLowerCase(), r.ip);
   return m;
@@ -1416,7 +1461,7 @@ export async function hostConnect(
   const scopedInterface =
     scopeIndex === undefined ? undefined : admittedScopes?.resolve(scopeIndex);
   if (scopeIndex !== undefined && !scopedInterface) {
-    throw new HostScopeError(`vnet: unknown or stale scope index ${scopeIndex}`, "ENODEV");
+    throw new HostScopeError(`vnet: unknown or stale scope index ${String(scopeIndex)}`, "ENODEV");
   }
   const ip = await hostResolve(host);
   if (!ip) throw new Error(`vnet: cannot resolve ${host}`);
@@ -1433,26 +1478,29 @@ export async function hostConnect(
       );
     }
   }
-  let liveStack: NetworkStack | null = stack;
+  let liveStack = currentStack();
+  if (!liveStack) throw new Error("vnet: network is down");
   if (scopeIndex !== undefined) {
     if (!ip.includes(":")) {
       throw new HostScopeError("vnet: scope requires an IPv6 destination", "EINVAL");
     }
-    if (!enabled || liveStack !== admittedStack || admittedScopes !== hostScopes) {
+    if (!isEnabled() || liveStack !== admittedStack || admittedScopes !== hostScopes) {
       throw new HostScopeError("vnet: network changed while resolving scope", "ENODEV");
     }
     if (!scopedInterface) {
-      throw new HostScopeError(`vnet: unknown or stale scope index ${scopeIndex}`, "ENODEV");
+      throw new HostScopeError(
+        `vnet: unknown or stale scope index ${String(scopeIndex)}`,
+        "ENODEV",
+      );
     }
     if (!liveStack.routes.lookupOnInterface(ip, scopedInterface)) {
-      throw new HostScopeError(`vnet: no route to ${ip} on scope ${scopeIndex}`, "ENODEV");
+      throw new HostScopeError(`vnet: no route to ${ip} on scope ${String(scopeIndex)}`, "ENODEV");
     }
   } else if (!liveStack.routes.lookup(ip)) {
     await ensureDefaultGateway(host);
-    liveStack = stack;
+    liveStack = currentStack();
     if (!liveStack?.routes.lookup(ip)) throw new Error(`vnet: no route to ${ip}`);
   }
-  if (!liveStack) throw new Error("vnet: network is down");
   // A host-originated connection to this desktop's own YoreNet /128 must use
   // the local listener. Hairpinning it through the TUN strands simultaneous
   // responses even though the same server works over the gateway address.
@@ -1475,7 +1523,7 @@ export async function hostConnect(
     localDestination &&
     !services.listServices().some((service) => service.protocol === "tcp" && service.port === port)
   ) {
-    throw Object.assign(new Error(`vnet: connection refused at ${ip}:${port}`), {
+    throw Object.assign(new Error(`vnet: connection refused at ${ip}:${String(port)}`), {
       code: "ECONNREFUSED",
     });
   }
@@ -1484,7 +1532,9 @@ export async function hostConnect(
   const timedOut = await Promise.race([
     duplexP.then((d) => ({ ok: true as const, d })),
     new Promise<{ ok: false }>((resolve) => {
-      timer = setTimeout(() => resolve({ ok: false }), HOST_CONNECT_MS);
+      timer = setTimeout(() => {
+        resolve({ ok: false });
+      }, HOST_CONNECT_MS);
     }),
   ]);
   if (timer) clearTimeout(timer);
@@ -1505,7 +1555,7 @@ export async function hostConnect(
         }
       })
       .catch(() => {});
-    throw new Error(`vnet: connect to ${ip}:${port} timed out`);
+    throw new Error(`vnet: connect to ${ip}:${String(port)} timed out`);
   }
   return adaptByteStream(timedOut.d);
 }
@@ -1514,10 +1564,11 @@ export async function hostUdpConnect(host: string, port: number): Promise<HostSo
   if (!enabled || !stack) throw new Error("vnet: network is down");
   const ip = await hostResolve(host);
   if (!ip) throw new Error(`vnet: cannot resolve ${host}`);
-  let liveStack = stack;
+  let liveStack = currentStack();
+  if (!liveStack) throw new Error("vnet: network is down");
   if (!liveStack.routes.lookup(ip)) {
     await ensureDefaultGateway(host);
-    liveStack = stack;
+    liveStack = currentStack();
     if (!liveStack?.routes.lookup(ip)) throw new Error(`vnet: no route to ${ip}`);
   }
   const raw = await liveStack.udp.open();
@@ -1538,24 +1589,25 @@ export async function hostUdpConnect(host: string, port: number): Promise<HostSo
       void raw.close();
     },
   };
-  queueMicrotask(async () => {
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        if (!value) continue;
-        // Connected filter — accept replies from the peer (or any, if WAN NAT
-        // rewrites the source). Prefer exact host+port match.
-        if (value.host === ip && value.port === port) {
-          sock.onData?.(value.data);
-        } else if (value.port === port) {
-          sock.onData?.(value.data);
+  queueMicrotask(() => {
+    void (async () => {
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          // Connected filter — accept replies from the peer (or any, if WAN NAT
+          // rewrites the source). Prefer exact host+port match.
+          if (value.host === ip && value.port === port) {
+            sock.onData?.(value.data);
+          } else if (value.port === port) {
+            sock.onData?.(value.data);
+          }
         }
+        if (!closed) sock.onClose?.(false);
+      } catch {
+        if (!closed) sock.onClose?.(true);
       }
-      if (!closed) sock.onClose?.(false);
-    } catch {
-      if (!closed) sock.onClose?.(true);
-    }
+    })();
   });
   return sock;
 }

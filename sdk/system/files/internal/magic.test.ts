@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { expect, test } from "bun:test";
 import { createMagicSniffer } from "./magic.ts";
 import {
@@ -9,9 +10,9 @@ import {
 import { workerService, type HostWorker } from "../../../platform/host-worker.ts";
 import { nativeWorkerFactories } from "../../../../scripts/native/worker-factories.ts";
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
+function deferredSignal() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
     resolve = done;
   });
   return { promise, resolve };
@@ -30,7 +31,7 @@ function controlled(terminate: () => Promise<void> = () => Promise.resolve()) {
   const detached: (readonly ArrayBuffer[])[] = [];
   const waiting: ((request: MagicRequest) => void)[] = [];
   const unread: MagicRequest[] = [];
-  const terminationStarted = deferred<void>();
+  const terminationStarted = deferredSignal();
   let terminations = 0;
   const raw: HostWorker<MagicRequest, MagicReply> = {
     postMessage(message, transfer = []) {
@@ -145,13 +146,13 @@ test("subviews and shared inputs retain their bytes while transferred heads are 
 });
 
 test("shutdown drains queued work, rejects late admission, and awaits the exact thread exit", async () => {
-  const exited = deferred<void>();
+  const exited = deferredSignal();
   const host = controlled(() => exited.promise);
   const sniffer = createMagicSniffer(host.spawn);
   const pending = sniffer.sniff(new Uint8Array([1]));
   const disposal = sniffer.dispose();
   expect(sniffer.dispose()).toBe(disposal);
-  await expect(sniffer.sniff(new Uint8Array([2]))).rejects.toThrow("session has ended");
+  await rejects(sniffer.sniff(new Uint8Array([2])), /session has ended/);
   const batch = await host.next();
   expect(host.terminations).toBe(0);
   host.deliver({ id: batch.id, results: [result("accepted")] });
@@ -170,7 +171,7 @@ test("shutdown drains queued work, rejects late admission, and awaits the exact 
 });
 
 test("crash replacement ignores stale replies and session disposal owns both retirements", async () => {
-  const oldExit = deferred<void>();
+  const oldExit = deferredSignal();
   const first = controlled(() => oldExit.promise),
     second = controlled();
   let starts = 0;
@@ -203,9 +204,13 @@ test("crash replacement ignores stale replies and session disposal owns both ret
 
 test("failed crash retirement survives replacement and does not skip its exit barrier", async () => {
   const retirement = { failed: "old thread exit" },
-    replacementExit = deferred<void>();
-  const first = controlled(() => Promise.reject(retirement)),
-    second = controlled(() => replacementExit.promise);
+    replacementExit = deferredSignal();
+  const first = controlled(() => {
+    // This invalid-input oracle must retain the exact arbitrary rejection object.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+    return Promise.reject(retirement);
+  });
+  const second = controlled(() => replacementExit.promise);
   let starts = 0;
   const sniffer = createMagicSniffer(() => (++starts === 1 ? first.spawn() : second.spawn()));
   const pending = sniffer.sniff(new Uint8Array([1])).catch((error: unknown) => error);
@@ -265,9 +270,12 @@ test("an already-aborted owned worker preserves its reason and awaits retirement
   const host = controlled();
   const owned = host.spawn();
   host.exit();
-  const reason = owned.signal.reason;
+  const reason: unknown = owned.signal.reason;
   const sniffer = createMagicSniffer(() => owned);
-  await expect(sniffer.sniff(new Uint8Array([1]))).rejects.toBe(reason);
+  await rejects(sniffer.sniff(new Uint8Array([1])), (actualFailure: unknown) => {
+    expect(actualFailure).toBe(reason);
+    return true;
+  });
   await sniffer.dispose();
   expect(host.terminations).toBe(1);
   expect(host.sent).toHaveLength(0);
@@ -279,14 +287,17 @@ test("failure during subscription rejects with the host error and removes late s
   const host = controlled();
   const failure = new Error("subscription failed");
   const owned = host.spawn();
-  const onError = owned.worker.onError;
+  const onError = owned.worker.onError.bind(undefined);
   owned.worker.onError = (listener) => {
     const remove = onError(listener);
     listener(failure);
     return remove;
   };
   const sniffer = createMagicSniffer(() => owned);
-  await expect(sniffer.sniff(new Uint8Array([1]))).rejects.toBe(failure);
+  await rejects(sniffer.sniff(new Uint8Array([1])), (actualFailure: unknown) => {
+    expect(actualFailure).toBe(failure);
+    return true;
+  });
   await sniffer.dispose();
   expect(host.terminations).toBe(1);
   expect(host.sent).toHaveLength(0);

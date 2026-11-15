@@ -39,6 +39,7 @@ import {
   type Window,
   Text,
 } from "../../sdk/gui/toolkit.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { Command } from "../../sdk/gui/commands.ts";
 
 // Tool ids match the classic data-tool values / setTool names. Icons are bare
@@ -84,27 +85,27 @@ const BURST_DEFAULT_LAYOUT = closePanel(
 );
 
 export interface BurstViewOpts {
-  onToolPick: (tool: string) => void;
-  onSnapToggle: () => void;
-  onPlace: () => void;
-  onExitSymbol: () => void;
+  onToolPick: (tool: string) => unknown;
+  onSnapToggle: () => unknown;
+  onPlace: () => unknown;
+  onExitSymbol: () => unknown;
   /** Delete the selected objects. */
-  onDelete: () => void;
-  onGroup: () => void;
-  onUngroup: () => void;
+  onDelete: () => unknown;
+  onGroup: () => unknown;
+  onUngroup: () => unknown;
   /** Move the selection in the stacking order. */
-  onReorder: (where: "up" | "down" | "front" | "back") => void;
+  onReorder: (where: "up" | "down" | "front" | "back") => unknown;
   /** Select every object on the visible, unlocked layers. */
-  onSelectAll: () => void;
-  onUndo: () => void;
-  onRedo: () => void;
+  onSelectAll: () => unknown;
+  onUndo: () => unknown;
+  onRedo: () => unknown;
   /** Start or stop YoreLink sharing. */
-  onShare: () => void;
+  onShare: () => unknown;
   /** A joining peer's window cannot start a share of its own. */
   canShare: boolean;
-  onShareStatusClick: () => void;
+  onShareStatusClick: () => unknown;
   /** An Artboard handle drag — preview/commit/cancel of a new document size. */
-  onDocResize: (change: ArtboardResize) => void;
+  onDocResize: (change: ArtboardResize) => unknown;
   /** Bounds for the handles (the model's). */
   docMin: number;
   docMax: number;
@@ -140,7 +141,38 @@ export interface BurstViewHandle {
   clearShareStatus(): void;
 }
 
+const reportedBurstActions = new WeakSet<Promise<unknown>>();
+function reportDetachedAction(completion: Promise<unknown>): void {
+  if (reportedBurstActions.has(completion)) return;
+  reportedBurstActions.add(completion);
+  void completion.then(
+    () => {
+      reportedBurstActions.delete(completion);
+    },
+    async (error: unknown) => {
+      const logger: { error(...args: unknown[]): unknown } = console;
+      try {
+        await logger.error("[burst] view action failed:", error);
+      } catch {
+        // Diagnostic failure cannot create another detached rejection.
+      } finally {
+        reportedBurstActions.delete(completion);
+      }
+    },
+  );
+}
+
 export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHandle {
+  // These notifications ignore scalar replies. Native async work still
+  // belongs to the real window that admitted it, even if the callback closes it.
+  function notifyAction(launch: () => unknown): void {
+    const owner = mountedEnvironmentOf(window);
+    const result = launch();
+    if (!(result instanceof Promise)) return;
+    if (owner) owner.retirement.own(result);
+    else reportDetachedAction(result);
+  }
+
   const activeTool = signal("select");
   const snap = signal(true);
   const statusText = signal("Ready");
@@ -165,25 +197,31 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
       .group("Tools")
       .bindChecked(computed(() => activeTool.get() === tool.id))
       .bindEnabled(editableNow)
-      .onRun(() => opts.onToolPick(tool.id));
+      .onRun(() => {
+        return opts.onToolPick(tool.id);
+      });
     return tool.shortcut ? command.shortcut(tool.shortcut.toLowerCase()) : command;
   });
   const placeCommand = new Command("burst.place-image", "Place Image…")
     .icon("image")
     .group("Insert")
     .bindEnabled(editableNow)
-    .onRun(() => opts.onPlace());
+    .onRun(() => {
+      return opts.onPlace();
+    });
   const snapCommand = new Command("burst.snap", "Snap to Pixel Grid")
     .icon("wrench-align-grid")
     .group("View")
     .bindChecked(snap)
-    .onRun(() => opts.onSnapToggle());
+    .onRun(() => {
+      return opts.onSnapToggle();
+    });
   const arrange = (
     id: string,
     label: string,
     icon: string,
     chords: [string, ...string[]],
-    run: () => void,
+    run: () => unknown,
   ): Command =>
     new Command(`burst.${id}`, label)
       .icon(icon)
@@ -210,7 +248,9 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     .group("Arrange")
     .shortcut("delete", "backspace")
     .bindEnabled(editableNow)
-    .onRun(() => opts.onDelete());
+    .onRun(() => {
+      return opts.onDelete();
+    });
   // A joining peer's window has no YoreLink command: it leaves by closing.
   const shareCommand = opts.canShare
     ? new Command("burst.share", "YoreLink…")
@@ -249,9 +289,15 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
       },
     ])
     .bindValue(activeTool)
-    .onPick((tool) => opts.onToolPick(tool))
-    .onAction(() => opts.onPlace())
-    .onToggle(() => opts.onSnapToggle())
+    .onPick((tool) => {
+      notifyAction(() => opts.onToolPick(tool));
+    })
+    .onAction(() => {
+      notifyAction(() => opts.onPlace());
+    })
+    .onToggle(() => {
+      notifyAction(() => opts.onSnapToggle());
+    })
     .grow()
     .minH(0);
   toolbox.own(effect(() => toolbox.toggled("snap", snap.get())));
@@ -296,9 +342,9 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     )
     .onEditCommand((operation) => {
       if (!editable.get()) return;
-      if (operation === "select-all") opts.onSelectAll();
-      else if (operation === "undo") opts.onUndo();
-      else if (operation === "redo") opts.onRedo();
+      if (operation === "select-all") notifyAction(() => opts.onSelectAll());
+      else if (operation === "undo") notifyAction(() => opts.onUndo());
+      else if (operation === "redo") notifyAction(() => opts.onRedo());
     });
   const host = () => new Box().flexCol().items("stretch").grow().minH(0);
   const propsHost = host();
@@ -314,7 +360,9 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     .background(fg(0.06))
     .surface(canvas)
     .bindSurfaceSize(docSize)
-    .onSurfaceResize((change) => opts.onDocResize(change));
+    .onSurfaceResize((change) => {
+      notifyAction(() => opts.onDocResize(change));
+    });
 
   const dock = new DockLayout({ persistKey: "burst.dock", defaultLayout: BURST_DEFAULT_LAYOUT })
     .panel({
@@ -366,7 +414,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     around
       .bindEditOperations(computed(() => (editable.get() ? ["select-all" as const] : [])))
       .onEditCommand((operation) => {
-        if (editable.get() && operation === "select-all") opts.onSelectAll();
+        if (editable.get() && operation === "select-all") notifyAction(() => opts.onSelectAll());
       });
 
   const root = window;
@@ -378,17 +426,31 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     propsHost,
     layersHost,
     layerToolsHost,
-    setActiveTool: (tool) => activeTool.set(tool),
-    setSnap: (on) => snap.set(on),
-    setEditable: (on) => editable.set(on),
+    setActiveTool: (tool) => {
+      activeTool.set(tool);
+    },
+    setSnap: (on) => {
+      snap.set(on);
+    },
+    setEditable: (on) => {
+      editable.set(on);
+    },
     setHistoryState: (undo, redo) => {
       canUndo.set(undo);
       canRedo.set(redo);
     },
-    setSharing: (on) => sharing.set(on),
-    setStatus: (text) => statusText.set(text),
-    setCoords: (text) => coordsText.set(text),
-    setEditBanner: (name) => editName.set(name ? `Editing symbol: ${name}` : ""),
+    setSharing: (on) => {
+      sharing.set(on);
+    },
+    setStatus: (text) => {
+      statusText.set(text);
+    },
+    setCoords: (text) => {
+      coordsText.set(text);
+    },
+    setEditBanner: (name) => {
+      editName.set(name ? `Editing symbol: ${name}` : "");
+    },
     setDocResizable: (on) => {
       if (on === resizable) return;
       resizable = on;

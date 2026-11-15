@@ -37,6 +37,10 @@ export interface SearchFieldOptions {
  */
 export class SearchField extends Widget {
   readonly #input: Input;
+  // Overridden typography setters also run during base construction.
+  #constructionInput(): Input | undefined {
+    return this.#input;
+  }
   readonly #value = signal("");
   readonly #onInput: ((value: string) => void)[] = [];
 
@@ -59,7 +63,9 @@ export class SearchField extends Widget {
       .placeholder(placeholder)
       .ariaLabel(placeholder)
       .bindValue(this.#value)
-      .onInput((next) => this.#typed(next));
+      .onInput((next) => {
+        this.#typed(next);
+      });
     this.child(this.#input);
     this.child(
       new Button()
@@ -147,14 +153,14 @@ export class SearchField extends Widget {
   /** Sets the text size, the field's included. */
   override size(value: number | Length | "inherit"): this {
     super.size(value);
-    this.#input?.size(value);
+    this.#constructionInput()?.size(value);
     return this;
   }
 
   /** Sets the text, the field's included, in the code face. */
   override codeFont(): this {
     super.codeFont();
-    this.#input?.codeFont();
+    this.#constructionInput()?.codeFont();
     return this;
   }
 

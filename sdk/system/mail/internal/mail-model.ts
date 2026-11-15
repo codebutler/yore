@@ -123,11 +123,11 @@ export function relTime(ts: number, nowMs: number): string {
   const diff = nowMs - ts;
   const mins = Math.floor(diff / 60_000);
   if (mins < 1) return "just now";
-  if (mins < 60) return mins + "m ago";
+  if (mins < 60) return String(mins) + "m ago";
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return hrs + "h ago";
+  if (hrs < 24) return String(hrs) + "h ago";
   const days = Math.floor(hrs / 24);
-  if (days < 7) return days + "d ago";
+  if (days < 7) return String(days) + "d ago";
   return new Date(ts).toLocaleDateString();
 }
 
@@ -193,7 +193,7 @@ export function forwardBody(env: MailEnvelope, whenText: string): string {
  * ```
  */
 export function isMailPubkey(s: string | undefined | null): boolean {
-  return /^[0-9a-f]{64}$/.test(String(s || ""));
+  return /^[0-9a-f]{64}$/.test(s || "");
 }
 
 /** An Inbox deduplication key scoped to one sender. */

@@ -104,11 +104,11 @@ export const HISTORY_BASE_LABEL = HISTORY_START_LABEL;
 // Row ids. A version can sit in several places (named, a session's end and
 // the next session's start), so its rows carry where they are.
 const BASE_ROW = "start";
-const stepRow = (id: number) => `step:${id}`;
-const namedRow = (id: number) => `named:${id}`;
+const stepRow = (id: number) => `step:${String(id)}`;
+const namedRow = (id: number) => `named:${String(id)}`;
 const sessionRow = (sid: string) => `session:${sid}`;
-const inSessionRow = (sid: string, id: number) => `in:${sid}:${id}`;
-const olderRow = (id: number) => `older:${id}`;
+const inSessionRow = (sid: string, id: number) => `in:${sid}:${String(id)}`;
+const olderRow = (id: number) => `older:${String(id)}`;
 const NONE = "";
 
 function glyph(icon: string | undefined, indent = 0): WidgetNode {
@@ -273,7 +273,7 @@ export class HistoryPanel extends Widget {
       .bindText(
         computed(() => {
           const n = timeline.get().dropped;
-          return `${n} older step${n === 1 ? "" : "s"} discarded.`;
+          return `${String(n)} older step${n === 1 ? "" : "s"} discarded.`;
         }),
       )
       .bindVisible(computed(() => timeline.get().dropped > 0));
@@ -337,7 +337,7 @@ export class HistoryPanel extends Widget {
         computed(() => {
           const g = pickedSession.get();
           if (!g) return "";
-          return expanded.get().has(g.id) ? "Show Less" : `Show All (${g.versions.length})`;
+          return expanded.get().has(g.id) ? "Show Less" : `Show All (${String(g.versions.length)})`;
         }),
       )
       .bindVisible(

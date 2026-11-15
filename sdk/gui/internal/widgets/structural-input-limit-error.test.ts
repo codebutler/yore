@@ -6,7 +6,7 @@ import { StructuralInputLimitError } from "./structural-input-limit-error.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
 import { ToolPalette } from "./tool-palette.ts";
 
-const labels = Array.from({ length: 129 }, (_, i) => `item-${i}`);
+const labels = Array.from({ length: 129 }, (_, i) => `item-${String(i)}`);
 
 test("structural controls reject oversized lists before replacing normal content", () => {
   const segments = new Segmented().segmentLabels(["one", "two"]);

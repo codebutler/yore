@@ -5,6 +5,7 @@ import { dispatchProxyConnection, yore6ActiveConnections } from "./dispatch.ts";
 import { registerService } from "../services.ts";
 import type { ProxyBinding, ProxyManifest } from "./types.ts";
 import { APPS } from "../../../apps.ts";
+import { promiseFrom } from "../../../../std/promise.ts";
 
 export type { ProxyManifest, ProxyModule, ProxyConn, ProxyBinding } from "./types.ts";
 export {
@@ -32,22 +33,26 @@ let serviceHandles: { unregister(): void }[] = [];
  * Scan APPS for proxy: manifests and arm dispatch.
  * Safe to call on every vnet enable(); idempotent table rebuild.
  */
-export async function enableProxy(): Promise<void> {
-  try {
-    rebuildProxyTable(APPS as Record<string, { proxy?: ProxyManifest }>);
-    for (const handle of serviceHandles) handle.unregister();
-    serviceHandles = listProxyBindings().map((binding) =>
-      registerService({
-        port: binding.port,
-        label: `${binding.appId} ${binding.protocol}`,
-        onConnection: (conn) => dispatchProxyConnection(conn, binding),
-      }),
-    );
-    enabled = true;
-  } catch (err) {
-    console.warn("[vnet-yore6] enableProxy failed:", err);
-    enabled = false;
-  }
+export function enableProxy(): Promise<void> {
+  return promiseFrom(() => {
+    try {
+      rebuildProxyTable(APPS as Record<string, { proxy?: ProxyManifest }>);
+      for (const handle of serviceHandles) handle.unregister();
+      serviceHandles = listProxyBindings().map((binding) =>
+        registerService({
+          port: binding.port,
+          label: `${binding.appId} ${binding.protocol}`,
+          onConnection: (conn) => {
+            dispatchProxyConnection(conn, binding);
+          },
+        }),
+      );
+      enabled = true;
+    } catch (err) {
+      console.warn("[vnet-yore6] enableProxy failed:", err);
+      enabled = false;
+    }
+  });
 }
 
 export function disableProxy(): void {

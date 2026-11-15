@@ -1,6 +1,8 @@
 // Fluent mixed-tree composition, toolbar geometry, interaction, lifecycle,
 // and visual proof for the #950 child() compatibility boundary.
 
+/** @import { Locator } from "playwright" */
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
@@ -8,6 +10,7 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const referenceOnly = process.env.YORE_E2E_REFERENCE === "1";
+/** @type {string[]} */
 const errors = [];
 mkdirSync(out, { recursive: true });
 
@@ -15,11 +18,17 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1380, height: 920 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => {
+  errors.push(String(error.stack || error.message || error));
+});
 
+/** @param {Locator} win @param {string} anchorIcon */
 async function toolbarMetrics(win, anchorIcon) {
   return win.evaluate((windowElement, icon) => {
-    const root = windowElement.$root || windowElement.shadowRoot;
+    const inspection = window.__pcE2E;
+    if (!inspection) throw new Error("Browser inspection was not initialized");
+    const root = inspection.root(windowElement);
     const anchor = root?.querySelector(`button .px-${icon}`)?.closest("button");
     const toolbar = anchor?.parentElement;
     if (!toolbar) return null;
@@ -27,21 +36,21 @@ async function toolbarMetrics(win, anchorIcon) {
     const toolbarRect = toolbar.getBoundingClientRect();
     const buttonRects = [...toolbar.children]
       .filter((child) => child instanceof HTMLButtonElement)
-      .map((button) => button.getBoundingClientRect().toJSON());
+      .map((button) => inspection.box(button.getBoundingClientRect()));
     const separators = [...toolbar.children]
       .map((child) => ({ child, style: getComputedStyle(child) }))
       .filter(({ style }) => style.width === "1px" && style.height === "20px")
-      .map(({ child }) => child.getBoundingClientRect().toJSON());
+      .map(({ child }) => inspection.box(child.getBoundingClientRect()));
     const icons = [...toolbar.querySelectorAll(".px-icon")].map((icon) => {
       const style = getComputedStyle(icon);
       return {
-        rect: icon.getBoundingClientRect().toJSON(),
+        rect: inspection.box(icon.getBoundingClientRect()),
         computedWidth: Number.parseFloat(style.width),
         computedHeight: Number.parseFloat(style.height),
       };
     });
     return {
-      toolbar: toolbarRect.toJSON(),
+      toolbar: inspection.box(toolbarRect),
       computedHeight: Number.parseFloat(toolbarStyle.height),
       buttons: buttonRects,
       separators,
@@ -50,7 +59,9 @@ async function toolbarMetrics(win, anchorIcon) {
   }, anchorIcon);
 }
 
+/** @param {Awaited<ReturnType<typeof toolbarMetrics>>} metrics @param {number} expectedSize */
 function assertToolbarIconGeometry(metrics, expectedSize) {
+  assert.ok(metrics, "toolbar should be discoverable from its icon button");
   assert.ok(metrics.icons.length > 0, "toolbar should contain painted icons");
   for (const icon of metrics.icons) {
     assert.equal(icon.computedWidth, expectedSize);
@@ -62,6 +73,7 @@ function assertToolbarIconGeometry(metrics, expectedSize) {
   }
 }
 
+/** @param {Awaited<ReturnType<typeof toolbarMetrics>>} metrics @param {number} separatorCount @param {number} expectedHeight */
 function assertToolbarGeometry(metrics, separatorCount, expectedHeight) {
   assert.ok(metrics, "toolbar should be discoverable from its icon button");
   assert.equal(metrics.computedHeight, expectedHeight);
@@ -75,8 +87,13 @@ function assertToolbarGeometry(metrics, separatorCount, expectedHeight) {
   }
 }
 
+/** @param {"sheet"|"slide"|"viewer"|"menu"} name */
 async function activateWindow(name) {
-  await page.evaluate((key) => window.__retainedComposition[key].win.activate(), name);
+  await page.evaluate((key) => {
+    const fixture = window.__retainedComposition;
+    if (!fixture) throw new Error("Composition fixture was not initialized");
+    fixture[key].win.activate();
+  }, name);
   await page.waitForTimeout(50);
 }
 
@@ -99,6 +116,7 @@ try {
     const toolkit = await import("/sdk/gui/toolkit.ts");
     const { Window, Toolbar, Button } = toolkit;
 
+    /** @type {Record<"sheet"|"slide"|"viewer"|"menu",string[]>} */
     const events = { sheet: [], slide: [], viewer: [], menu: [] };
     const sheet = await mountToolkitWindow(
       {
@@ -139,7 +157,7 @@ try {
           onNext: () => events.slide.push("next"),
           onCardLabelClick: () => events.slide.push("card-label"),
           onPaintToolPick: (value) => events.slide.push(`paint:${value}`),
-          onPaintSize: (value) => events.slide.push(`size:${value}`),
+          onPaintSize: (value) => events.slide.push(`size:${String(value)}`),
           onShareStatusClick: () => events.slide.push("share"),
         }),
     );
@@ -162,8 +180,8 @@ try {
           onZoomChange: (value) => events.viewer.push(`zoom:${value}`),
           onOutlineSelect: (value) => events.viewer.push(`outline:${value}`),
           onSearchInput: (value) => events.viewer.push(`search:${value}`),
-          onSearchEnter: (shift) => events.viewer.push(`enter:${shift}`),
-          onMatchClick: (value) => events.viewer.push(`match:${value}`),
+          onSearchEnter: (shift) => events.viewer.push(`enter:${String(shift)}`),
+          onMatchClick: (value) => events.viewer.push(`match:${String(value)}`),
         }),
     );
     const menu = await mountToolkitWindow(
@@ -221,7 +239,7 @@ try {
   await page.waitForTimeout(400);
 
   if (!referenceOnly) {
-    assert.deepEqual(await page.evaluate(() => window.__retainedComposition.apiIdentity), {
+    assert.deepEqual(await page.evaluate(() => window.__retainedComposition?.apiIdentity), {
       sidebar: true,
       searchField: true,
       tabs: true,
@@ -265,25 +283,31 @@ try {
     await viewer.locator("button:has(.px-search)").click();
 
     await activateWindow("slide");
-    await page.evaluate(() => window.__retainedComposition.slide.value.setPaintActive(true));
+    await page.evaluate(() => {
+      const slide = window.__retainedComposition?.slide.value;
+      if (!slide) throw new Error("Slide fixture was not initialized");
+      slide.setPaintActive(true);
+    });
     const paintSize = slide.locator('input[type="range"]');
     await paintSize.waitFor();
     await paintSize.fill("7");
 
-    assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.sheet), [
+    assert.deepEqual(await page.evaluate(() => window.__retainedComposition?.events.sheet), [
       "cmd:bold",
       "fancy",
     ]);
-    assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.slide), [
+    assert.deepEqual(await page.evaluate(() => window.__retainedComposition?.events.slide), [
       "tool:text",
       "new-card",
       "size:7",
     ]);
-    assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.viewer), [
+    assert.deepEqual(await page.evaluate(() => window.__retainedComposition?.events.viewer), [
       "search:",
       "find",
     ]);
-    assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.menu), ["open"]);
+    assert.deepEqual(await page.evaluate(() => window.__retainedComposition?.events.menu), [
+      "open",
+    ]);
 
     await activateWindow("sheet");
     await page.waitForTimeout(800);
@@ -298,7 +322,11 @@ try {
     });
   }
 
-  await page.evaluate(() => window.__retainedComposition.close());
+  await page.evaluate(() => {
+    const fixture = window.__retainedComposition;
+    if (!fixture) throw new Error("Composition fixture was not initialized");
+    return fixture.close();
+  });
   await Promise.all(
     [sheet, slide, viewer, menuWindow].map((win) =>
       win.waitFor({ state: "detached", timeout: 10_000 }),

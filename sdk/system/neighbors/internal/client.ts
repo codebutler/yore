@@ -128,6 +128,8 @@ function sendAndWait(
     }, REQ_TIMEOUT_MS);
     pending.set(reqId, { resolve, timer });
     try {
+      // Fabric's wrappedSend catches native send rejection; the response owns settlement.
+      // oxlint-disable-next-line typescript/no-floating-promises
       actions.sendReq(req, target);
     } catch {
       clearTimeout(timer);
@@ -167,7 +169,7 @@ export async function list(pubkey: string, remotePath: string) {
   if (hit && Date.now() - hit.ts < LIST_TTL_MS) return hit.data;
   const resp = await sendAndWait(pubkey, { kind: KIND_LIST, path: remotePath });
   if (!resp.ok) throw new YoreError(`Unable to list ${remotePath}`, resp.error || "EIO");
-  const data = Array.isArray(resp.data) ? resp.data : [];
+  const data: unknown[] = Array.isArray(resp.data) ? resp.data : [];
   // Watches usually evict bodies on a change push. A refreshed listing must
   // also invalidate them: polling is the fallback when that push is missed.
   if (hit) {

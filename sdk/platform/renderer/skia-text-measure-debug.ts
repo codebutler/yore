@@ -53,7 +53,10 @@ export function textMeasureTrace(event: string, detail: Record<string, unknown>)
 
 export function textMeasureLayout(layout: () => void, length: number, width: number): void {
   initialize();
-  if (!enabled) return layout();
+  if (!enabled) {
+    layout();
+    return;
+  }
   const started = performance.now();
   layouts++;
   totalLayouts++;

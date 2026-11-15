@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 import type { RenderPatch, RenderSnapshot, WidgetId, WidgetState, WidgetKind } from "./types.ts";
 import { copyWindowFramePaperAppearance } from "./window-frame-contract.ts";
 import { plainEqual } from "./plain-equal.ts";
@@ -136,7 +137,7 @@ export class RetainedScene {
   changesSince(revision: number): ReadonlySet<WidgetId> | null {
     this.#assertLive();
     if (revision === this.#revision) return new Set();
-    const first = this.#log[0];
+    const first = itemAt(this.#log, 0);
     if (revision > this.#revision || !first || first.revision > revision + 1) return null;
     const changed = new Set<WidgetId>();
     for (const entry of this.#log)
@@ -147,7 +148,7 @@ export class RetainedScene {
   get(id: WidgetId): SceneNode {
     this.#assertLive();
     const node = this.#nodes.get(id);
-    if (!node) throw new Error(`Unknown scene node ${id}`);
+    if (!node) throw new Error(`Unknown scene node ${String(id)}`);
     return node;
   }
 
@@ -184,11 +185,12 @@ export class RetainedScene {
   #validate(snapshots: readonly RenderSnapshot[], ancestors: readonly WidgetId[] = []): void {
     const seen = new Set<WidgetId>(ancestors);
     const visit = (snapshot: RenderSnapshot) => {
-      if (seen.has(snapshot.id)) throw new Error(`Duplicate or cyclic scene node ${snapshot.id}`);
+      if (seen.has(snapshot.id))
+        throw new Error(`Duplicate or cyclic scene node ${String(snapshot.id)}`);
       seen.add(snapshot.id);
       const existing = this.#nodes.get(snapshot.id);
       if (existing && existing.kind !== snapshot.kind)
-        throw new Error(`Scene node ${snapshot.id} changed kind`);
+        throw new Error(`Scene node ${String(snapshot.id)} changed kind`);
       for (const child of snapshot.children) visit(child);
     };
     for (const snapshot of snapshots) visit(snapshot);
@@ -282,7 +284,7 @@ export class RetainedScene {
           continue;
         }
         const node = this.#nodes.get(patch.id);
-        if (!node) throw new Error(`Patch targets unknown scene node ${patch.id}`);
+        if (!node) throw new Error(`Patch targets unknown scene node ${String(patch.id)}`);
         if (patch.type === "release") {
           this.#structureRevision++;
           this.#markStructure(patch.id);
@@ -355,8 +357,11 @@ export class RetainedScene {
   #record(touched: ReadonlySet<WidgetId>): void {
     this.#log.push({ revision: this.#revision, ids: [...touched] });
     this.#logged += touched.size;
-    while (this.#log.length > 1 && (this.#log.length > 256 || this.#logged > 100_000))
-      this.#logged -= this.#log.shift()!.ids.length;
+    while (this.#log.length > 1 && (this.#log.length > 256 || this.#logged > 100_000)) {
+      const oldest = this.#log.shift();
+      if (!oldest) throw new Error("Scene revision log lost its oldest entry");
+      this.#logged -= oldest.ids.length;
+    }
   }
 
   /** Only attached nodes participate in layout/paint/input; detached nodes are retained. */

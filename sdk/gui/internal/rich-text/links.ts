@@ -1,3 +1,5 @@
+import { propertyAt } from "../../../std/record.ts";
+import { requiredValue } from "../invariant.ts";
 import { buildOffsetMap } from "../../../platform/text-offsets.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import type {
@@ -57,11 +59,11 @@ export function richLinkAt(
 ): RichTextLinkInfo | null {
   const { node, map } = anchorAt(document, at, options);
   if (!node) return null;
-  const span = map.spanOf(node)!;
+  const span = requiredValue(map.spanOf(node), "links.ts: expected map.spanOf(node)");
   return {
     from: span.start,
     to: span.end,
-    href: node.attributes.href ?? "",
+    href: propertyAt(node.attributes, "href") ?? "",
     text: textContent(node),
   };
 }
@@ -89,12 +91,18 @@ export function setRichLink(
     original.treeSelection ??
     richSelectionPoints(original.root, original.selection, options.offsets);
   if (!existing) {
-    const leaf = richTextLeaf(command.text ?? command.href!);
+    const leaf = richTextLeaf(
+      command.text ?? requiredValue(command.href, "links.ts: expected command.href"),
+    );
     const anchor: RichHtmlNode = {
       nodeType: 1,
       namespace: "http://www.w3.org/1999/xhtml",
       tagName: "A",
-      attributes: { href: command.href!, target: "_blank", rel: "noopener noreferrer" },
+      attributes: {
+        href: requiredValue(command.href, "links.ts: expected command.href"),
+        target: "_blank",
+        rel: "noopener noreferrer",
+      },
       childNodes: [leaf],
     };
     const exact =
@@ -114,7 +122,11 @@ export function setRichLink(
     );
     const inserted = replaced.copyOf(leaf);
     if (!inserted) throw new Error("Rich link insertion lost its text");
-    const point = richTreePoint(replaced.root, inserted, leaf.data!.length);
+    const point = richTreePoint(
+      replaced.root,
+      inserted,
+      requiredValue(leaf.data, "links.ts: expected leaf.data").length,
+    );
     const treeSelection = { anchor: point, focus: point };
     return transactRichDocument(
       state,
@@ -162,9 +174,11 @@ export function setRichLink(
         },
         options,
       );
-    const leaf = richTextLeaf(command.text!);
-    const point = { path: [...path, 0], offset: command.text!.length };
-    const caret = map.spanOf(existing)!.start + command.text!.length;
+    const leaf = richTextLeaf(command.text);
+    const point = { path: [...path, 0], offset: command.text.length };
+    const caret =
+      requiredValue(map.spanOf(existing), "links.ts: expected map.spanOf(existing)").start +
+      command.text.length;
     return transactRichDocument(
       state,
       {
@@ -182,10 +196,10 @@ export function setRichLink(
   }
   const attributes = { ...existing.attributes };
   for (const name of ["href", "target", "rel", "download", "ping", "hreflang", "referrerpolicy"])
-    delete attributes[name];
+    Reflect.deleteProperty(attributes, name);
   const retainWrapper = Object.keys(attributes).length > 0;
   const parentPath = path.slice(0, -1),
-    index = path.at(-1)!;
+    index = requiredValue(path.at(-1), "links.ts: expected path.at(-1)");
   const children = retainWrapper
     ? [{ ...existing, tagName: "SPAN", attributes }]
     : existing.childNodes;

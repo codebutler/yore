@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { Box, Button, Input, accentColor, foregroundColor, Text } from "../../../gui/toolkit.ts";
 import { customDialog, type DialogParent } from "./open-dialog.ts";
@@ -62,7 +63,7 @@ export async function dateTimeDialog(options: DateTimeDialogOptions): Promise<st
     for (let index = 0; index < cells.length; index++) {
       const date = new Date(start + index * 86400000);
       const day = dateString(date);
-      const cell = cells[index]!;
+      const cell = checkedInvariant(cells[index], "required cells[index]");
       widgetKernel(cell.text(String(date.getUTCDate()))).semantics({
         label: day,
         pressed: field.getValue().startsWith(day),

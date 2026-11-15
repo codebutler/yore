@@ -1,10 +1,11 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import { ScreensaverBackdrop } from "./screensaver-backdrop.ts";
 
 test("ScreensaverBackdrop is a black sheet over the desktop that fades in while active", () => {
   const backdrop = new ScreensaverBackdrop();
-  expect(backdrop.snapshot()).toMatchObject({
+  expect(widgetKernel(backdrop).snapshot()).toMatchObject({
     kind: "box",
     state: {
       layout: { position: "fixed", zIndex: Z_LAYERS.saver },
@@ -16,7 +17,7 @@ test("ScreensaverBackdrop is a black sheet over the desktop that fades in while 
       },
     },
   });
-  expect(backdrop.showing(true).snapshot().state.paint).toMatchObject({
+  expect(widgetKernel(backdrop.showing(true)).snapshot().state.paint).toMatchObject({
     opacity: 1,
     pointerEvents: "auto",
   });

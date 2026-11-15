@@ -1,10 +1,12 @@
 #!/usr/bin/env bun
+import { z } from "zod";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const resultRecord = z.record(z.string(), z.unknown());
 const repository = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const sources = resolve(repository, "sdk/platform/native/macos-helper");
 const outputDirectory = "/private/tmp/yore-native-helper-phase2-sdl";
@@ -13,13 +15,14 @@ let sdlBuildDirectory;
 for (let index = 2; index < process.argv.length; index++) {
   if (process.argv[index] === "--sdl-build" && index + 1 < process.argv.length)
     sdlBuildDirectory = resolve(process.argv[++index]);
-  else throw new Error(`Unknown or incomplete option: ${process.argv[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(process.argv[index])}`);
 }
 assert.ok(sdlBuildDirectory, "--sdl-build is required");
 assert.equal(process.platform, "darwin");
 assert.equal(process.arch, "arm64");
 await mkdir(outputDirectory, { recursive: true });
 
+/** @param {string[]} command */
 function run(command) {
   const result = Bun.spawnSync(command, {
     cwd: repository,
@@ -36,8 +39,21 @@ function run(command) {
 }
 
 run(["/opt/homebrew/bin/bun", "scripts/native/build-macos-helper-phase1.mjs"]);
-const phase1Build = JSON.parse(await readFile(resolve(phase1Output, "build.json"), "utf8"));
-const sdlBuild = JSON.parse(await readFile(resolve(sdlBuildDirectory, "build.json"), "utf8"));
+const phase1Build = z
+  .looseObject({
+    protocolResult: z.looseObject({ assertions: z.number() }),
+    transportCoreResult: z.looseObject({ assertions: z.number() }),
+    dependencies: z.looseObject({ addon: z.array(z.string()) }),
+    outputs: z.looseObject({
+      helper: z.looseObject({ path: z.string(), sha256: z.string() }),
+      addon: z.looseObject({ path: z.string(), sha256: z.string() }),
+    }),
+    toolchain: z.record(z.string(), z.unknown()),
+  })
+  .parse(JSON.parse(await readFile(resolve(phase1Output, "build.json"), "utf8")));
+const sdlBuild = z
+  .looseObject({ classification: z.string(), version: z.string(), deploymentTarget: z.string() })
+  .parse(JSON.parse(await readFile(resolve(sdlBuildDirectory, "build.json"), "utf8")));
 assert.equal(sdlBuild.classification, "pinned-sdl3-source-build");
 assert.equal(sdlBuild.version, "3.4.16");
 assert.equal(sdlBuild.deploymentTarget, "macOS 14.0 arm64");
@@ -96,7 +112,7 @@ const catalogInputFixtureCommand = [
   catalogInputFixtureTest,
 ];
 run(catalogInputFixtureCommand);
-const catalogInputFixtureResult = JSON.parse(run([catalogInputFixtureTest]));
+const catalogInputFixtureResult = resultRecord.parse(JSON.parse(run([catalogInputFixtureTest])));
 assert.equal(catalogInputFixtureResult.classification, "desktop-catalog-input-fixture-pass");
 const catalogCheckpointCommand = [
   clang,
@@ -108,14 +124,15 @@ const catalogCheckpointCommand = [
   catalogCheckpointTest,
 ];
 run(catalogCheckpointCommand);
-const catalogCheckpointResult = JSON.parse(run([catalogCheckpointTest]));
+const catalogCheckpointResult = resultRecord.parse(JSON.parse(run([catalogCheckpointTest])));
 assert.equal(catalogCheckpointResult.classification, "desktop-catalog-checkpoint-pass");
 
+/** @param {string} binary */
 function dependencies(binary) {
   return run(["/usr/bin/otool", "-L", binary])
     .split("\n")
     .slice(1)
-    .map((line) => line.trim().split(" (")[0])
+    .map(/** @param {string} line */ (line) => line.trim().split(" (")[0])
     .filter(Boolean);
 }
 const helperDependencies = dependencies(helper);
@@ -125,19 +142,20 @@ for (const dependency of helperDependencies) {
     dependency === "@rpath/libSDL3.0.dylib" ||
       dependency.startsWith("/System/Library/") ||
       dependency.startsWith("/usr/lib/"),
-    `Unapproved SDL helper dependency: ${dependency}`,
+    `Unapproved SDL helper dependency: ${String(dependency)}`,
   );
 }
 const rpaths = run(["/usr/bin/otool", "-l", helper]);
 assert.match(rpaths, /@executable_path\/\.\.\/Frameworks/);
 const buildVersion = run(["/usr/bin/vtool", "-show-build", helper]);
 assert.match(buildVersion, /minos 14\.0/);
-const calcFrameQueueResult = JSON.parse(
-  run(["/opt/homebrew/bin/bun", "scripts/native/test-calc-frame-queue.mjs"]),
+const calcFrameQueueResult = resultRecord.parse(
+  JSON.parse(run(["/opt/homebrew/bin/bun", "scripts/native/test-calc-frame-queue.mjs"])),
 );
 assert.equal(calcFrameQueueResult.classification, "calc-frame-queue-pass");
 assert.equal(calcFrameQueueResult.assertions, 36);
 
+/** @param {string | NodeJS.ArrayBufferView} bytes */
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const sourceFiles = [
   "transport-core.h",
@@ -181,6 +199,7 @@ const sourceFiles = [
   "helper-process.cc",
   "helper-sdl-main.cc",
 ];
+/** @type {Record<string,string>} */
 const sourceHashes = {};
 for (const name of sourceFiles) sourceHashes[name] = sha256(await readFile(resolve(sources, name)));
 const evidence = {

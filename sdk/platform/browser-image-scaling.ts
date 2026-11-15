@@ -15,7 +15,8 @@ export const browserImageScaling: ImageScalingHost = {
       ctx.drawImage(bitmap, 0, 0, width, height);
       return { width, height, data: ctx.getImageData(0, 0, width, height).data };
     } finally {
-      bitmap.close?.();
+      const closable: Partial<ImageBitmap> = bitmap;
+      closable.close?.();
     }
   },
   async scaleImage(source, { maxDim, type = "image/jpeg", quality = 0.85 }) {
@@ -31,7 +32,8 @@ export const browserImageScaling: ImageScalingHost = {
       const blob = await canvas.convertToBlob({ type, quality });
       return { blob, width, height };
     } finally {
-      bitmap.close?.();
+      const closable: Partial<ImageBitmap> = bitmap;
+      closable.close?.();
     }
   },
 };

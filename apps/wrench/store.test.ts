@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   addControl,
@@ -23,10 +24,10 @@ describe("createWrenchStore", () => {
     expect(store.hasMobileOverride("text")).toBe(true);
     expect(store.sections.get()[0]?.specs?.map((spec) => spec.key)).toContain("mobile:text");
     expect(store.editProperty({ key: "mobile:text", value: "Phone", phase: "commit" })).toBeNull();
-    expect(store.doc.get().controls[0]!.mobile?.text).toBe("Phone");
-    expect(store.doc.get().controls[0]!.props.text).not.toBe("Phone");
+    expect(store.doc.get().controls[0].mobile?.text).toBe("Phone");
+    expect(store.doc.get().controls[0].props.text).not.toBe("Phone");
     expect(store.history.undo()).toBe(true);
-    expect(store.doc.get().controls[0]!.mobile?.text).not.toBe("Phone");
+    expect(store.doc.get().controls[0].mobile?.text).not.toBe("Phone");
     expect(store.setMobileOverride("text", false)).toBeNull();
     expect(store.sections.get()[0]?.specs?.map((spec) => spec.key)).not.toContain("mobile:text");
   });
@@ -51,12 +52,12 @@ describe("createWrenchStore", () => {
       }),
     ).toBeNull();
     expect(labels().at(-1)).toBe("Selected Background → accent@0.28");
-    expect(store.doc.get().controls[0]!.states?.selected?.background).toBe("accent@0.28");
+    expect(store.doc.get().controls[0].states?.selected?.background).toBe("accent@0.28");
     const steps = labels().length;
     expect(store.setStateLook("selected", false)).toBeNull();
     expect(labels()).toHaveLength(steps + 1);
     expect(labels().at(-1)).toBe("Remove Selected Look");
-    expect(store.doc.get().controls[0]!.states).toBeUndefined();
+    expect(store.doc.get().controls[0].states).toBeUndefined();
     expect(store.history.undo()).toBe(true);
     expect(store.hasStateLook("selected")).toBe(true);
 
@@ -95,7 +96,7 @@ describe("createWrenchStore", () => {
     store.running.set(false);
     store.readOnly.set(true);
     expect(store.setStateLook("hover", true)).toMatch(/read-only/);
-    expect(store.doc.get().controls[0]!.states).toBeUndefined();
+    expect(store.doc.get().controls[0].states).toBeUndefined();
   });
 
   test("click-to-place creates at the default size, selects it, and returns to the pointer", () => {
@@ -115,10 +116,16 @@ describe("createWrenchStore", () => {
     });
     const [control] = store.doc.get().controls;
     expect(control).toMatchObject({ name: "text1", x: 30, y: 40, width: 100, height: 20 });
-    expect(store.selection.get()).toEqual([control!.id]);
+    expect(store.selection.get()).toEqual([control.id]);
     expect(store.tool.get()).toEqual({ kind: "pointer" });
     expect(edits).toHaveLength(1);
     expect(store.status.get()).toBe("text1 — 30, 40 × 100 × 20");
+  });
+
+  test("click operations may omit dimensions and still use the registry default size", () => {
+    const store = createWrenchStore(blankForm());
+    store.applyChange({ type: "create", token: "Text", x: 30, y: 40, dragged: false });
+    expect(store.doc.get().controls[0]).toMatchObject({ x: 30, y: 40, width: 100, height: 20 });
   });
 
   test("draw-to-size keeps the rubber-banded rect", () => {
@@ -147,7 +154,11 @@ describe("createWrenchStore", () => {
     doc = setProp(doc, "c_kid", "colSpan", 2);
     doc = setProp(doc, "c_box", "flow", "column");
     const store = createWrenchStore(doc);
-    const kid = () => store.items.get().find((item) => item.id === "c_kid")!;
+    const kid = () =>
+      requiredFixtureValue(
+        store.items.get().find((item) => item.id === "c_kid"),
+        "an item's span is its Column Span, and only for a grid's child requires store.items.get().find((item) => item.id === \"c_kid\")",
+      );
     expect(kid().span).toBeUndefined();
     store.selection.set(["c_box"]);
     expect(store.editProperty({ key: "flow", value: "grid", phase: "commit" })).toBeNull();
@@ -158,12 +169,12 @@ describe("createWrenchStore", () => {
 
   test("move/resize/resizeForm commit through form-model and keep item identity", () => {
     const store = createWrenchStore(seeded());
-    const before = store.items.get()[0]!;
+    const before = store.items.get()[0];
     store.applyChange({ type: "move", ids: ["c_a"], dx: 10, dy: 20 });
-    const afterMove = store.items.get()[0]!;
+    const afterMove = store.items.get()[0];
     expect(afterMove).toBe(before);
     expect(afterMove).toMatchObject({ x: 50, y: 80 });
-    expect(afterMove.control).toBe(store.doc.get().controls[0]!);
+    expect(afterMove.control).toBe(store.doc.get().controls[0]);
     store.applyChange({
       type: "resize",
       id: "c_a",
@@ -238,7 +249,9 @@ describe("createWrenchStore", () => {
     expect(store.tool.get()).toEqual({ kind: "pointer" });
     expect(edits).toBe(0);
     expect(store.serialize()).toContain("name: button1\n");
-    expect(() => store.armCreate("gizmo")).toThrow(/Unknown control type/);
+    expect(() => {
+      store.armCreate("gizmo");
+    }).toThrow(/Unknown control type/);
   });
 });
 
@@ -262,7 +275,7 @@ describe("history", () => {
       height: 0,
       dragged: false,
     });
-    const id = store.doc.get().controls[0]!.id;
+    const id = store.doc.get().controls[0].id;
     store.applyChange({ type: "move", ids: [id], dx: 10, dy: 10 });
     store.applyChange({ type: "resize", id, handle: "se", x: 50, y: 70, width: 120, height: 40 });
     store.resizeForm(600, 400);
@@ -382,15 +395,15 @@ describe("Properties window signals", () => {
       dragged: false,
     });
     const [a, b] = store.doc.get().controls.map((c) => c.id);
-    store.selection.set([a!]);
+    store.selection.set([a]);
     const first = store.sections.get();
     // Properties, then Events.
     expect(first).toHaveLength(2);
     expect(first[0]?.specs?.[0]?.label).toBe("(Name)");
-    store.selection.set([b!]);
+    store.selection.set([b]);
     expect(store.sections.get()).toBe(first); // same type → same sections object
     expect(store.values.get().left).toBe(200);
-    store.selection.set([a!, b!]);
+    store.selection.set([a, b]);
     expect(store.sections.get()).not.toBe(first);
     expect([...store.mixed.get()].sort()).toEqual(["left", "tabIndex", "text", "top"]);
     expect(store.selectedObject.get()).toBe("*multi");
@@ -401,14 +414,14 @@ describe("Properties window signals", () => {
     const shared = store.sections.get()[0]?.specs ?? [];
     expect(shared.some((spec) => spec.key === "name")).toBe(false);
     expect(shared.some((spec) => spec.key === "allowDrop")).toBe(true);
-    store.selectObject(a!);
+    store.selectObject(a);
     expect(store.selection.get()).toEqual([a]);
     expect(store.selectedObject.get()).toBe(a);
     store.selectObject("");
     expect(store.selection.get()).toEqual([]);
     expect(store.values.get()).toMatchObject({ name: "Form1", width: 480 });
     // A multi-selection edit applies to all.
-    store.selection.set([a!, b!]);
+    store.selection.set([a, b]);
     store.editProperty({ key: "text", value: "Both", phase: "commit" });
     expect(store.doc.get().controls.map((c) => c.props.text)).toEqual(["Both", "Both"]);
     expect(store.mixed.get().includes("text")).toBe(false);
@@ -464,7 +477,10 @@ describe("edit and format commands", () => {
     expect(store.doc.get().controls.at(-1)).toMatchObject({ name: "button3", x: 300 });
     store.selection.set(["a"]);
     expect(store.duplicate()).toBe(true);
-    const copy = store.doc.get().controls.at(-1)!;
+    const copy = requiredFixtureValue(
+      store.doc.get().controls.at(-1),
+      "cut removes and fills the clipboard; duplicate offsets and selects the copy requires store.doc.get().controls.at(-1)",
+    );
     expect(copy).toMatchObject({ name: "button4", x: 20, y: 21 });
     expect(store.selection.get()).toEqual([copy.id]);
     store.history.undo();
@@ -498,7 +514,7 @@ describe("edit and format commands", () => {
     store.selection.set(["a", "b"]);
     expect(store.formatEnabled("align-top")).toBe(false);
     store.nudge({ dx: 1, dy: 0, ctrl: false, shift: false });
-    expect(store.doc.get().controls[0]!.x).toBe(10);
+    expect(store.doc.get().controls[0].x).toBe(10);
     store.history.undo();
     expect(store.doc.get().form.locked).toBe(false);
     expect(store.items.get().some((item) => item.locked)).toBe(false);
@@ -507,7 +523,7 @@ describe("edit and format commands", () => {
   test("a sticky tool stays armed after placing; the pointer tool clears it", () => {
     const store = createWrenchStore(blankForm());
     store.armCreate("Text", true);
-    const place = (x: number) =>
+    const place = (x: number) => {
       store.applyChange({
         type: "create",
         token: "Text",
@@ -517,6 +533,7 @@ describe("edit and format commands", () => {
         height: 0,
         dragged: false,
       });
+    };
     place(0);
     place(120);
     expect(store.doc.get().controls.map((c) => c.name)).toEqual(["text1", "text2"]);
@@ -580,7 +597,7 @@ describe("code (F4)", () => {
   test("ensureHandler wires the event to a new, typed method in one step; after that it finds it", () => {
     const store = withButton();
     const caret = store.ensureHandler("button1", "Click");
-    expect(store.doc.get().controls[0]!.handlers).toEqual({ Click: "button1Click" });
+    expect(store.doc.get().controls[0].handlers).toEqual({ Click: "button1Click" });
     const code = store.code.get();
     expect(code).toContain('import "gui/toolkit" for PressSample, Button\n');
     expect(code).toContain("  button1Click(e as PressSample(of Button)) {\n    \n  }");
@@ -600,7 +617,7 @@ describe("code (F4)", () => {
     // Undo takes the wiring back; the method stays (code is the editor's,
     // with its own undo).
     store.history.undo();
-    expect(store.doc.get().controls[0]!.handlers).toBeUndefined();
+    expect(store.doc.get().controls[0].handlers).toBeUndefined();
     expect(store.code.get()).toContain("button1Click");
   });
 
@@ -608,7 +625,7 @@ describe("code (F4)", () => {
     const store = withButton();
     store.ensureHandler("button1", "Click");
     store.editProperty({ key: "name", value: "go", phase: "commit" });
-    expect(store.doc.get().controls[0]!.handlers).toEqual({ Click: "button1Click" });
+    expect(store.doc.get().controls[0].handlers).toEqual({ Click: "button1Click" });
     expect(store.code.get()).toContain("  button1Click(e as PressSample(of Button)) {");
     expect(store.code.get()).not.toContain("go");
   });
@@ -676,7 +693,7 @@ describe("Outline panel", () => {
     const store = three();
     store.ensureHandler("button1", "Click");
     expect(store.renameObject("c_a", "go")).toBeNull();
-    expect(store.doc.get().controls[0]!.name).toBe("go");
+    expect(store.doc.get().controls[0].name).toBe("go");
     // Its handler is a method like any other: its name stays.
     expect(store.code.get()).toContain("  button1Click(e as PressSample(of Button)) {");
     // Not bound to the selection: nothing was selected.
@@ -690,10 +707,10 @@ describe("Outline panel", () => {
     store.history.undo();
     expect(store.doc.get().form.name).toBe("Form1");
     store.history.undo();
-    expect(store.doc.get().controls[0]!.name).toBe("button1");
+    expect(store.doc.get().controls[0].name).toBe("button1");
     // Then the step that wired the handler.
     store.history.undo();
-    expect(store.doc.get().controls[0]!.handlers).toBeUndefined();
+    expect(store.doc.get().controls[0].handlers).toBeUndefined();
     expect(store.history.canUndo()).toBe(false);
   });
 
@@ -738,7 +755,7 @@ describe("Outline panel", () => {
     const [a, b] = store.items.get();
     expect(store.setDesignFlag("c_a", "locked", true)).toBe(true);
     expect(store.setDesignFlag("c_b", "hidden", true)).toBe(true);
-    expect(store.items.get()[0]).toBe(a!);
+    expect(store.items.get()[0]).toBe(a);
     expect(a).toMatchObject({ locked: true, hidden: false });
     expect(b).toMatchObject({ locked: false, hidden: true });
     // A locked control does not nudge; the others do.
@@ -789,15 +806,25 @@ describe("containers (F8)", () => {
       dragged: true,
       parent: "g",
     });
-    const radio = store.doc.get().controls[1]!;
+    const radio = store.doc.get().controls[1];
     expect(radio).toMatchObject({ parent: "g", x: 10, y: 20 });
     expect(store.items.get()[1]).toMatchObject({ parent: "g" });
     store.applyChange({ type: "move", ids: [radio.id], dx: 100, dy: 50, parent: null });
     expect(store.doc.get().controls.at(-1)).toMatchObject({ x: 110, y: 70 });
-    expect(store.doc.get().controls.at(-1)!.parent).toBeUndefined();
-    expect(store.items.get().find((i) => i.id === radio.id)!.parent).toBeUndefined();
+    expect(
+      requiredFixtureValue(
+        store.doc.get().controls.at(-1),
+        "design items carry parent/container; draw-into and drag-out are one step each requires store.doc.get().controls.at(-1)",
+      ).parent,
+    ).toBeUndefined();
+    expect(
+      requiredFixtureValue(
+        store.items.get().find((i) => i.id === radio.id),
+        "design items carry parent/container; draw-into and drag-out are one step each requires store.items.get().find((i) => i.id === radio.id)",
+      ).parent,
+    ).toBeUndefined();
     store.history.undo();
-    expect(store.doc.get().controls[1]!.parent).toBe("g");
+    expect(store.doc.get().controls[1].parent).toBe("g");
   });
 
   test("paste lands in the one selected container; the Outline nests and reparents", () => {
@@ -808,31 +835,38 @@ describe("containers (F8)", () => {
     store.copy();
     store.selection.set(["g"]);
     store.paste();
-    const pasted = store.doc.get().controls.at(-1)!;
+    const pasted = requiredFixtureValue(
+      store.doc.get().controls.at(-1),
+      "paste lands in the one selected container; the Outline nests and reparents requires store.doc.get().controls.at(-1)",
+    );
     expect(pasted.parent).toBe("g");
     expect(store.outline.get().map((e) => e.control.id)).toEqual(["g", "b"]);
-    expect(store.outline.get()[0]!.children.map((e) => e.control.id)).toEqual([pasted.id]);
+    expect(store.outline.get()[0].children.map((e) => e.control.id)).toEqual([pasted.id]);
     // Outline drag of button1 into the Frame keeps it where it is on the form, clamped.
     expect(store.placeInStack(["b"], 0, "g")).toBe(true);
-    const moved = store.doc.get().controls.find((c) => c.id === "b")!;
+    const moved = requiredFixtureValue(
+      store.doc.get().controls.find((c) => c.id === "b"),
+      'paste lands in the one selected container; the Outline nests and reparents requires store.doc.get().controls.find((c) => c.id === "b")',
+    );
     expect(moved.parent).toBe("g");
-    expect(store.outline.get()[0]!.children.map((e) => e.control.id)).toEqual(["b", pasted.id]);
+    expect(store.outline.get()[0].children.map((e) => e.control.id)).toEqual(["b", pasted.id]);
   });
 });
 
 describe("named history steps", () => {
   test("every designer step carries a name through undo and redo", () => {
     const store = createWrenchStore(blankForm());
-    const place = (type: string, x: number) =>
+    const place = (type: string, x: number) => {
       store.applyChange({ type: "create", token: type, x, y: 10, dragged: false });
+    };
     place("Button", 10);
     place("Text", 100);
     const [button, label] = store.doc.get().controls;
-    store.applyChange({ type: "move", ids: [button!.id], dx: 10, dy: 0 });
-    store.selection.set([button!.id]);
+    store.applyChange({ type: "move", ids: [button.id], dx: 10, dy: 0 });
+    store.selection.set([button.id]);
     store.editProperty({ key: "text", value: "Go", phase: "commit" });
-    store.renameObject(button!.id, "ok");
-    store.selection.set([button!.id, label!.id]);
+    store.renameObject(button.id, "ok");
+    store.selection.set([button.id, label.id]);
     store.format("align-left");
     store.deleteSelection();
     const labels = () => store.history.timeline().steps.map((s) => s.label);
@@ -854,7 +888,7 @@ describe("named history steps", () => {
   test("drag and drop settings are named steps (F17)", () => {
     const store = createWrenchStore(blankForm());
     store.applyChange({ type: "create", token: "ListView", x: 10, y: 10, dragged: false });
-    store.selection.set([store.doc.get().controls[0]!.id]);
+    store.selection.set([store.doc.get().controls[0].id]);
     store.editProperty({ key: "draggable", value: true, phase: "commit" });
     store.editProperty({ key: "allowDrop", value: true, phase: "commit" });
     store.selection.set([]);
@@ -884,13 +918,22 @@ describe("named history steps", () => {
 
   test("command edits are named History steps; undo and redo them", () => {
     const store = createWrenchStore(blankForm());
-    const file = store.addCommand(null, 0)!;
+    const file = requiredFixtureValue(
+      store.addCommand(null, 0),
+      "command edits are named History steps; undo and redo them requires store.addCommand(null, 0)",
+    );
     store.setCommandProp(file, "text", "File");
-    const open = store.addCommand(file, 0)!;
+    const open = requiredFixtureValue(
+      store.addCommand(file, 0),
+      "command edits are named History steps; undo and redo them requires store.addCommand(file, 0)",
+    );
     store.setCommandProp(open, "text", "Open");
     store.setCommandProp(open, "shortcut", "ctrl+o");
     store.setCommandProp(open, "checked", true);
-    const save = store.addCommand(file, 1)!;
+    const save = requiredFixtureValue(
+      store.addCommand(file, 1),
+      "command edits are named History steps; undo and redo them requires store.addCommand(file, 1)",
+    );
     store.stepCommand(save, "up");
     store.deleteCommands([save]);
     expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
@@ -919,19 +962,22 @@ describe("named history steps", () => {
 
   test("a command's handler is wired, not named; a control can't take its name", () => {
     const store = createWrenchStore(blankForm());
-    const id = store.addCommand(null, 0)!;
+    const id = requiredFixtureValue(
+      store.addCommand(null, 0),
+      "a command's handler is wired, not named; a control can't take its name requires store.addCommand(null, 0)",
+    );
     store.setCommandProp(id, "name", "item");
     // View Code wires the command's Run to a new method and writes it, typed.
     expect(store.ensureCommandHandler(id)).not.toBeNull();
-    expect(store.doc.get().commands[0]!.handler).toBe("itemRun");
+    expect(store.doc.get().commands[0].handler).toBe("itemRun");
     expect(store.doc.get().code).toContain("  itemRun(e as CommandRunEvent) {");
     expect(store.doc.get().code).toContain('import "gui/commands" for CommandRunEvent');
     // Renaming the command leaves the method alone.
     store.setCommandProp(id, "name", "quit");
-    expect(store.doc.get().commands[0]!.handler).toBe("itemRun");
+    expect(store.doc.get().commands[0].handler).toBe("itemRun");
     expect(store.doc.get().code).not.toContain("quit");
     store.applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
-    const button = store.doc.get().controls[0]!.id;
+    const button = store.doc.get().controls[0].id;
     expect(store.renameObject(button, "quit")).toMatch(/command/);
     // Found the next time, not written again.
     expect(store.ensureCommandHandler(id)).not.toBeNull();
@@ -940,24 +986,36 @@ describe("named history steps", () => {
 
   test("Events for a command: ensureHandler(name, Run) wires and writes the same stub", () => {
     const store = createWrenchStore(blankForm());
-    const id = store.addCommand(null, 0)!;
+    const id = requiredFixtureValue(
+      store.addCommand(null, 0),
+      "Events for a command: ensureHandler(name, Run) wires and writes the same stub requires store.addCommand(null, 0)",
+    );
     store.setCommandProp(id, "name", "save");
     expect(store.eventObjects.get().find((o) => o.name === "save")).toMatchObject({
       events: ["Run"],
       samples: { Run: "CommandRunEvent" },
     });
     expect(store.ensureHandler("save", "Run")).not.toBeNull();
-    expect(store.doc.get().commands[0]!.handler).toBe("saveRun");
+    expect(store.doc.get().commands[0].handler).toBe("saveRun");
     expect(store.doc.get().code).toContain("saveRun(e as CommandRunEvent)");
   });
 
   test("deleting a command drops it from the toolbar, title list and popups in one step", () => {
     const store = createWrenchStore(blankForm());
-    const a = store.addCommand(null, 0)!;
+    const a = requiredFixtureValue(
+      store.addCommand(null, 0),
+      "deleting a command drops it from the toolbar, title list and popups in one step requires store.addCommand(null, 0)",
+    );
     store.setCommandProp(a, "name", "open");
-    const b = store.addCommand(null, 1)!;
+    const b = requiredFixtureValue(
+      store.addCommand(null, 1),
+      "deleting a command drops it from the toolbar, title list and popups in one step requires store.addCommand(null, 1)",
+    );
     store.setCommandProp(b, "name", "save");
-    const popup = store.addPopup()!;
+    const popup = requiredFixtureValue(
+      store.addPopup(),
+      "deleting a command drops it from the toolbar, title list and popups in one step requires store.addPopup()",
+    );
     store.setPopupItems(popup, ["open", "separator", "save"]);
     expect(store.setToolbar({ entries: ["open", "save"], labels: "icons" })).toBe(true);
     expect(store.setTitleCommands(["save", "separator", "open"])).toBe(true);
@@ -966,38 +1024,55 @@ describe("named history steps", () => {
     expect(store.history.timeline().steps).toHaveLength(before + 1);
     expect(store.toolbar.get().entries).toEqual(["save"]);
     expect(store.titleCommands.get()).toEqual(["save", "separator"]);
-    expect(store.popups.get()[0]!.items).toEqual(["separator", "save"]);
+    expect(store.popups.get()[0].items).toEqual(["separator", "save"]);
     store.history.undo();
     expect(store.toolbar.get().entries).toEqual(["open", "save"]);
-    expect(store.popups.get()[0]!.items).toEqual(["open", "separator", "save"]);
+    expect(store.popups.get()[0].items).toEqual(["open", "separator", "save"]);
   });
 
   test("renaming a command or popup follows into the toolbar, title list and popups", () => {
     const store = createWrenchStore(blankForm());
-    const a = store.addCommand(null, 0)!;
+    const a = requiredFixtureValue(
+      store.addCommand(null, 0),
+      "renaming a command or popup follows into the toolbar, title list and popups requires store.addCommand(null, 0)",
+    );
     store.setCommandProp(a, "name", "open");
-    const popup = store.addPopup()!;
+    const popup = requiredFixtureValue(
+      store.addPopup(),
+      "renaming a command or popup follows into the toolbar, title list and popups requires store.addPopup()",
+    );
     store.setPopupItems(popup, ["open"]);
     store.setToolbar({ entries: ["open"], labels: "icons" });
     store.setTitleCommands(["open"]);
     expect(store.setCommandProp(a, "name", "openFile")).toBeNull();
     expect(store.toolbar.get().entries).toEqual(["openFile"]);
     expect(store.titleCommands.get()).toEqual(["openFile"]);
-    expect(store.popups.get()[0]!.items).toEqual(["openFile"]);
+    expect(store.popups.get()[0].items).toEqual(["openFile"]);
     expect(store.renamePopup(popup, "context")).toBeNull();
-    expect(store.popups.get()[0]!.name).toBe("context");
+    expect(store.popups.get()[0].name).toBe("context");
     // A control cannot take a popup's name, nor a popup a command's.
     expect(store.renamePopup(popup, "openFile")).toMatch(/command/);
-    expect(store.history.timeline().steps.at(-1)!.label).toBe("Rename popup → context");
+    expect(
+      requiredFixtureValue(
+        store.history.timeline().steps.at(-1),
+        "renaming a command or popup follows into the toolbar, title list and popups requires store.history.timeline().steps.at(-1)",
+      ).label,
+    ).toBe("Rename popup → context");
   });
 
   test("a refused text-led rename keeps command references intact", () => {
     const store = createWrenchStore(blankForm(), {
       rename: () => () => "Rename refused",
     });
-    const id = store.addCommand(null, 0)!;
-    const name = store.commands.get()[0]!.name;
-    const popup = store.addPopup()!;
+    const id = requiredFixtureValue(
+      store.addCommand(null, 0),
+      "a refused text-led rename keeps command references intact requires store.addCommand(null, 0)",
+    );
+    const name = store.commands.get()[0].name;
+    const popup = requiredFixtureValue(
+      store.addPopup(),
+      "a refused text-led rename keeps command references intact requires store.addPopup()",
+    );
     store.setPopupItems(popup, [name]);
     store.setToolbar({ entries: [name], labels: "icons" });
     store.setTitleCommands([name]);
@@ -1005,20 +1080,26 @@ describe("named history steps", () => {
     expect(store.commands.get()[0]).toMatchObject({ name, text: "Open" });
     expect(store.toolbar.get().entries).toEqual([name]);
     expect(store.titleCommands.get()).toEqual([name]);
-    expect(store.popups.get()[0]!.items).toEqual([name]);
+    expect(store.popups.get()[0].items).toEqual([name]);
     store.history.undo();
-    expect(store.commands.get()[0]!.name).toBe(name);
+    expect(store.commands.get()[0].name).toBe(name);
     expect(store.toolbar.get().entries).toEqual([name]);
     store.setCommandProp(id, "text", null);
-    expect(store.commands.get()[0]!.text).toBe("");
+    expect(store.commands.get()[0].text).toBe("");
     expect(store.toolbar.get().entries).toEqual([name]);
   });
 
   test("a toolbar, title list or popup naming no command is refused with a reason", () => {
     const store = createWrenchStore(blankForm());
-    const a = store.addCommand(null, 0)!;
+    const a = requiredFixtureValue(
+      store.addCommand(null, 0),
+      "a toolbar, title list or popup naming no command is refused with a reason requires store.addCommand(null, 0)",
+    );
     store.setCommandProp(a, "name", "go");
-    const popup = store.addPopup()!;
+    const popup = requiredFixtureValue(
+      store.addPopup(),
+      "a toolbar, title list or popup naming no command is refused with a reason requires store.addPopup()",
+    );
     const base = store.history.timeline().steps.length;
     expect(() => store.setTitleCommands(["go", "gone"])).toThrow(/no command named "gone"/);
     expect(() => store.setToolbar({ entries: ["nope"], labels: "icons" })).toThrow(/"nope"/);
@@ -1039,14 +1120,20 @@ describe("named history steps", () => {
 
   test("toolbar, title list and popup edits are single named steps; unchanged is no step", () => {
     const store = createWrenchStore(blankForm());
-    const a = store.addCommand(null, 0)!;
+    const a = requiredFixtureValue(
+      store.addCommand(null, 0),
+      "toolbar, title list and popup edits are single named steps; unchanged is no step requires store.addCommand(null, 0)",
+    );
     store.setCommandProp(a, "name", "go");
     const base = store.history.timeline().steps.length;
     expect(store.setToolbar({ entries: ["go"], labels: "icons-and-text" })).toBe(true);
     expect(store.setToolbar({ entries: ["go"], labels: "icons-and-text" })).toBe(false);
     expect(store.setTitleCommands(["go"])).toBe(true);
     expect(store.setTitleCommands(["go"])).toBe(false);
-    const popup = store.addPopup()!;
+    const popup = requiredFixtureValue(
+      store.addPopup(),
+      "toolbar, title list and popup edits are single named steps; unchanged is no step requires store.addPopup()",
+    );
     expect(store.setPopupItems(popup, ["go"])).toBe(true);
     expect(store.setPopupItems(popup, ["go"])).toBe(false);
     expect(store.deletePopup(popup)).toBe(true);
@@ -1091,7 +1178,7 @@ describe("shared handlers in the designer (F11)", () => {
     });
     // One step; undo takes the wiring back (the method is the code's).
     store.history.undo();
-    expect(store.doc.get().controls[0]!.handlers).toBeUndefined();
+    expect(store.doc.get().controls[0].handlers).toBeUndefined();
   });
 
   test("New handler… with nothing selected wires the form's own event", () => {
@@ -1152,13 +1239,13 @@ describe("sizing (Fixed / Hug / Fill)", () => {
       id: "l",
     }).doc;
     const store = createWrenchStore(base);
-    expect(store.items.get()[0]!.sizing).toEqual({ width: "fixed", height: "fixed" });
+    expect(store.items.get()[0].sizing).toEqual({ width: "fixed", height: "fixed" });
     store.hugContents("l", ["width", "height"]);
-    expect(store.doc.get().controls[0]!.props).toMatchObject({
+    expect(store.doc.get().controls[0].props).toMatchObject({
       widthSizing: "hug",
       heightSizing: "hug",
     });
-    expect(store.items.get()[0]!.sizing).toEqual({ width: "hug", height: "hug" });
+    expect(store.items.get()[0].sizing).toEqual({ width: "hug", height: "hug" });
     store.applyChange({
       type: "resize",
       id: "l",
@@ -1175,7 +1262,7 @@ describe("sizing (Fixed / Hug / Fill)", () => {
     const labels = store.history.timeline().steps.map((s) => s.label);
     expect(labels.slice(-2)).toEqual(["Size → Hug: text1", "Resize text1"]);
     store.history.undo();
-    expect(store.doc.get().controls[0]!.props.widthSizing).toBe("hug");
+    expect(store.doc.get().controls[0].props.widthSizing).toBe("hug");
   });
 
   test("a hugging Frame is as big as what is placed in it", () => {
@@ -1208,10 +1295,15 @@ describe("grid Row Sizes in the designer", () => {
 
   test("the item's flow carries a grid's Row Sizes", () => {
     const store = createWrenchStore(gridForm());
-    expect(store.items.get()[0]!.flow).toMatchObject({ direction: "grid", rowSizes: "1 2" });
+    expect(store.items.get()[0].flow).toMatchObject({ direction: "grid", rowSizes: "1 2" });
     store.selection.set(["g"]);
     store.editProperty({ key: "gridRowSizes", value: "", phase: "commit" });
-    expect(store.items.get()[0]!.flow!.rowSizes).toBeUndefined();
+    expect(
+      requiredFixtureValue(
+        store.items.get()[0].flow,
+        "the item's flow carries a grid's Row Sizes requires store.items.get()[0].flow",
+      ).rowSizes,
+    ).toBeUndefined();
   });
 
   test("Properties refuses Row Sizes that are not shares and leaves the document alone", () => {
@@ -1230,24 +1322,34 @@ describe("grid Row Sizes in the designer", () => {
     expect(
       store.editProperty({ key: "gridRowSizes", value: " 1  3 ", phase: "commit" }),
     ).toBeNull();
-    expect(store.doc.get().controls[0]!.props.gridRowSizes).toBe("1 3");
+    expect(store.doc.get().controls[0].props.gridRowSizes).toBe("1 3");
     expect(
       store.editProperty({ key: "mobile:gridRowSizes", value: "2", phase: "commit" }),
     ).toBeNull();
-    expect(store.doc.get().controls[0]!.mobile?.gridRowSizes).toBe("2");
+    expect(store.doc.get().controls[0].mobile?.gridRowSizes).toBe("2");
     // The mobile override is normalized as the desktop value is.
     expect(
       store.editProperty({ key: "mobile:gridRowSizes", value: " 2   1 ", phase: "commit" }),
     ).toBeNull();
-    expect(store.doc.get().controls[0]!.mobile?.gridRowSizes).toBe("2 1");
+    expect(store.doc.get().controls[0].mobile?.gridRowSizes).toBe("2 1");
   });
 
   test("the mobile preview shows the mobile document's flow", () => {
     const doc = setMobileOverride(gridForm(), "g", "gridRowSizes", "3 1");
     const store = createWrenchStore(doc);
-    expect(store.items.get()[0]!.flow!.rowSizes).toBe("1 2");
+    expect(
+      requiredFixtureValue(
+        store.items.get()[0].flow,
+        "the mobile preview shows the mobile document's flow requires store.items.get()[0].flow",
+      ).rowSizes,
+    ).toBe("1 2");
     const shown = mobilePreviewItems(store.items.get(), withMobileOverrides(doc));
-    expect(shown[0]!.flow!.rowSizes).toBe("3 1");
+    expect(
+      requiredFixtureValue(
+        shown[0].flow,
+        "the mobile preview shows the mobile document's flow requires shown[0].flow",
+      ).rowSizes,
+    ).toBe("3 1");
     expect(shown[0]).toMatchObject({ locked: true, resizable: false });
   });
 
@@ -1256,7 +1358,11 @@ describe("grid Row Sizes in the designer", () => {
     doc = setProp(doc, "k", "colSpan", 2);
     doc = setMobileOverride(doc, "k", "colSpan", 3);
     const store = createWrenchStore(doc);
-    const kid = (items: ReturnType<typeof mobilePreviewItems>) => items.find((i) => i.id === "k")!;
+    const kid = (items: ReturnType<typeof mobilePreviewItems>) =>
+      requiredFixtureValue(
+        items.find((i) => i.id === "k"),
+        'the mobile preview spans a grid\'s child by the mobile Column Span, and only in a mobile grid requires items.find((i) => i.id === "k")',
+      );
     expect(kid(store.items.get()).span).toBe(2);
     expect(kid(mobilePreviewItems(store.items.get(), withMobileOverrides(doc))).span).toBe(3);
     const column = setMobileOverride(doc, "g", "flow", "column");
@@ -1271,7 +1377,10 @@ describe("the component tray (F16.3)", () => {
     const store = createWrenchStore(seeded());
     const edits: FormDoc[] = [];
     store.onEdit((doc) => edits.push(doc));
-    const id = store.addTrayItem("Signal")!;
+    const id = requiredFixtureValue(
+      store.addTrayItem("Signal"),
+      'add selects the item; its rows edit, rename and delete as single steps; a control pick clears it requires store.addTrayItem("Signal")',
+    );
     expect(store.doc.get().tray).toMatchObject([{ id, kind: "Signal", name: "signal1" }]);
     expect(store.selectedTray.get()).toBe(id);
     expect(store.selectedObject.get()).toBe(id);
@@ -1285,18 +1394,41 @@ describe("the component tray (F16.3)", () => {
     expect(store.editProperty({ key: "value", value: "0", phase: "preview" })).toBeNull();
     expect(store.editProperty({ key: "value", value: "0", phase: "commit" })).toBeNull();
     expect(store.editProperty({ key: "type", value: "Num", phase: "commit" })).toBeNull();
-    expect(store.doc.get().tray![0]).toMatchObject({ type: "Num", value: "0" });
+    expect(
+      requiredFixtureValue(
+        store.doc.get().tray,
+        "add selects the item; its rows edit, rename and delete as single steps; a control pick clears it requires store.doc.get().tray",
+      )[0],
+    ).toMatchObject({ type: "Num", value: "0" });
     // (Name) renames through the same funnel as a control's.
     expect(store.editProperty({ key: "name", value: "button1", phase: "commit" })).toMatch(
       /already a control/,
     );
     expect(store.editProperty({ key: "name", value: "count", phase: "commit" })).toBeNull();
-    expect(store.doc.get().tray![0]!.name).toBe("count");
+    expect(
+      requiredFixtureValue(
+        store.doc.get().tray,
+        "add selects the item; its rows edit, rename and delete as single steps; a control pick clears it requires store.doc.get().tray",
+      )[0].name,
+    ).toBe("count");
     expect(store.setObjectProperty(id, "value", "1")).toBeNull();
-    expect(store.doc.get().tray![0]!.value).toBe("1");
+    expect(
+      requiredFixtureValue(
+        store.doc.get().tray,
+        "add selects the item; its rows edit, rename and delete as single steps; a control pick clears it requires store.doc.get().tray",
+      )[0].value,
+    ).toBe("1");
     // A Timer: its rows and its Tick event row.
-    const tick = store.addTrayItem("Timer")!;
-    expect(store.doc.get().tray![1]).toMatchObject({
+    const tick = requiredFixtureValue(
+      store.addTrayItem("Timer"),
+      'add selects the item; its rows edit, rename and delete as single steps; a control pick clears it requires store.addTrayItem("Timer")',
+    );
+    expect(
+      requiredFixtureValue(
+        store.doc.get().tray,
+        "add selects the item; its rows edit, rename and delete as single steps; a control pick clears it requires store.doc.get().tray",
+      )[1],
+    ).toMatchObject({
       name: "timer1",
       props: { enabled: true, interval: 1000 },
     });
@@ -1309,17 +1441,32 @@ describe("the component tray (F16.3)", () => {
     expect(store.editProperty({ key: "interval", value: 100, phase: "commit" })).toBeNull();
     // Events ▸ New handler… wires Tick and writes the typed stub, one step.
     expect("caret" in store.newHandler("Tick", "ticked")).toBe(true);
-    expect(store.doc.get().tray![1]).toMatchObject({
+    expect(
+      requiredFixtureValue(
+        store.doc.get().tray,
+        "add selects the item; its rows edit, rename and delete as single steps; a control pick clears it requires store.doc.get().tray",
+      )[1],
+    ).toMatchObject({
       props: { enabled: true, interval: 100 },
       handlers: { Tick: "ticked" },
     });
     expect(store.doc.get().code).toContain("ticked(e as TimerTickEvent)");
     expect(store.values.get()["on:Tick"]).toBe("ticked");
     expect(store.editProperty({ key: "on:Tick", value: "", phase: "commit" })).toBeNull();
-    expect(store.doc.get().tray![1]!.handlers).toBeUndefined();
+    expect(
+      requiredFixtureValue(
+        store.doc.get().tray,
+        "add selects the item; its rows edit, rename and delete as single steps; a control pick clears it requires store.doc.get().tray",
+      )[1].handlers,
+    ).toBeUndefined();
     // ensureHandler reaches a tray item by name (a double-click on the chip).
     expect(store.ensureHandler("timer1", "Tick")).not.toBeNull();
-    expect(store.doc.get().tray![1]!.handlers).toEqual({ Tick: "timer1Tick" });
+    expect(
+      requiredFixtureValue(
+        store.doc.get().tray,
+        "add selects the item; its rows edit, rename and delete as single steps; a control pick clears it requires store.doc.get().tray",
+      )[1].handlers,
+    ).toEqual({ Tick: "timer1Tick" });
     expect(store.eventObjects.get().map((o) => o.name)).toContain("timer1");
     // Picking a control drops the tray selection; picking the chip back clears controls.
     store.selection.set(["c_a"]);
@@ -1374,7 +1521,7 @@ describe("bound rows (F16.4)", () => {
     });
     expect(edits).toHaveLength(1);
     store.history.undo();
-    expect(store.doc.get().controls[0]!.binds).toBeUndefined();
+    expect(store.doc.get().controls[0].binds).toBeUndefined();
   });
 
   test("bind, rebind, two-way and unbind are single steps on the selected control; the grid's bound map follows", () => {
@@ -1388,7 +1535,7 @@ describe("bound rows (F16.4)", () => {
     expect(store.bindFormula("text", "   ", false)).toMatch(/Write a formula/);
     expect(store.bindFormula("text", '"%(count.value) left"', false)).toBeNull();
     expect(store.bound.get()).toEqual([{ key: "text", formula: '"%(count.value) left"' }]);
-    expect(store.doc.get().controls[0]!.props.text).toBe("button1");
+    expect(store.doc.get().controls[0].props.text).toBe("button1");
     expect(edits).toHaveLength(1);
     expect(store.bindFormula("text", "label", true)).toBeNull();
     expect(store.bound.get()).toEqual([{ key: "text", formula: "label", twoWay: true }]);

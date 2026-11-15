@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
@@ -23,10 +24,12 @@ function build(
 ): SurfView {
   const window = new Window({ frame: { name: "surf-commands", noResize: true } });
   const mounted = window.mount(renderer, "surf-commands");
-  window.own(() => mounted.unmount());
+  window.own(() => {
+    mounted.unmount();
+  });
   let seq = 0;
   return buildSurfView(window, {
-    mintId: () => `surf-${++seq}`,
+    mintId: () => `surf-${String(++seq)}`,
     newWindow: () => void calls.push("new-window"),
     adopt: () => {},
     windowHost: () => {},
@@ -96,7 +99,10 @@ test("Surf declares its commands, a title list and the old toolbar as the defaul
   // Each item has a glyph of its own in Customize Toolbar's well.
   expect(win.toolbarItems().map((i) => i.getIcon())).toEqual(["link", "globe"]);
   // The throbber sits in the slot like any item: no tinted, ruled tile.
-  const { paint } = win.toolbarItems()[1].getContent()!.state;
+  const { paint } = requiredFixtureValue(
+    win.toolbarItems()[1].getContent(),
+    "Surf declares its commands, a title list and the old toolbar as the default slot requires win.toolbarItems()[1].getContent()",
+  ).state;
   expect([paint.background, paint.borderLeft, paint.borderBottom]).toEqual([
     undefined,
     undefined,
@@ -120,7 +126,10 @@ test("labels, icons, groups and chords", () => {
     ["surf.view-source", "View Source", "code", "View", ["mod+u"]],
   ];
   for (const [id, label, icon, group, chords] of spec) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "labels, icons, groups and chords requires win.command(id)",
+    );
     expect([
       command.getLabel(),
       command.getIcon(),
@@ -133,14 +142,44 @@ test("labels, icons, groups and chords", () => {
 test("Back and Forward are disabled without history, and Close Tab without a tab", async () => {
   const view = build();
   const win = view.root;
-  expect(win.command("surf.back")!.isEnabled()).toBe(false);
-  expect(win.command("surf.forward")!.isEnabled()).toBe(false);
-  expect(win.command("surf.close-tab")!.isEnabled()).toBe(false);
-  expect(win.command("surf.view-source")!.isEnabled()).toBe(false);
+  expect(
+    requiredFixtureValue(
+      win.command("surf.back"),
+      'Back and Forward are disabled without history, and Close Tab without a tab requires win.command("surf.back")',
+    ).isEnabled(),
+  ).toBe(false);
+  expect(
+    requiredFixtureValue(
+      win.command("surf.forward"),
+      'Back and Forward are disabled without history, and Close Tab without a tab requires win.command("surf.forward")',
+    ).isEnabled(),
+  ).toBe(false);
+  expect(
+    requiredFixtureValue(
+      win.command("surf.close-tab"),
+      'Back and Forward are disabled without history, and Close Tab without a tab requires win.command("surf.close-tab")',
+    ).isEnabled(),
+  ).toBe(false);
+  expect(
+    requiredFixtureValue(
+      win.command("surf.view-source"),
+      'Back and Forward are disabled without history, and Close Tab without a tab requires win.command("surf.view-source")',
+    ).isEnabled(),
+  ).toBe(false);
   await view.openTab();
   // A blank tab shows a status screen, not a page: no source to show.
-  expect(win.command("surf.view-source")!.isEnabled()).toBe(false);
-  expect(win.command("surf.close-tab")!.isEnabled()).toBe(true);
+  expect(
+    requiredFixtureValue(
+      win.command("surf.view-source"),
+      'Back and Forward are disabled without history, and Close Tab without a tab requires win.command("surf.view-source")',
+    ).isEnabled(),
+  ).toBe(false);
+  expect(
+    requiredFixtureValue(
+      win.command("surf.close-tab"),
+      'Back and Forward are disabled without history, and Close Tab without a tab requires win.command("surf.close-tab")',
+    ).isEnabled(),
+  ).toBe(true);
 });
 
 test("mod+t opens one tab, and plain t typed in the address field opens none", () => {
@@ -180,8 +219,18 @@ test("Alt+Arrow is left to the address field, so the caret still moves by word",
     .filter((chord) => /alt\+arrow/i.test(chord));
   expect(altArrows).toEqual([]);
   // Back and Forward are ⌘[ and ⌘] instead.
-  expect(win.command("surf.back")!.getShortcuts()).toEqual(["mod+["]);
-  expect(win.command("surf.forward")!.getShortcuts()).toEqual(["mod+]"]);
+  expect(
+    requiredFixtureValue(
+      win.command("surf.back"),
+      'Alt+Arrow is left to the address field, so the caret still moves by word requires win.command("surf.back")',
+    ).getShortcuts(),
+  ).toEqual(["mod+["]);
+  expect(
+    requiredFixtureValue(
+      win.command("surf.forward"),
+      'Alt+Arrow is left to the address field, so the caret still moves by word requires win.command("surf.forward")',
+    ).getShortcuts(),
+  ).toEqual(["mod+]"]);
 });
 
 test("the titlebar menu is gone from the app and the view", () => {

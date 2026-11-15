@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { test, expect, describe } from "bun:test";
 import {
   MemVfs,
@@ -10,10 +9,10 @@ import {
   toAsyncVfs,
 } from "./sync-vfs.ts";
 
-const dec = (b) => new TextDecoder().decode(b);
-const enc = (s) => new TextEncoder().encode(s);
-function expectCode(fn, code) {
-  let error;
+const dec = (b: Uint8Array) => new TextDecoder().decode(b);
+const enc = (s: string) => new TextEncoder().encode(s);
+function expectCode(fn: () => unknown, code: string): void {
+  let error: unknown;
   try {
     fn();
   } catch (caught) {
@@ -114,8 +113,12 @@ describe("MemVfs mkdir/remove", () => {
     const fs = MemVfs.from({ Home: {} });
     fs.mkdir("/Home/sub");
     expect(fs.stat("/Home/sub")).toEqual({ type: "dir", size: 0 });
-    expectCode(() => fs.mkdir("/Home/sub"), "EEXIST");
-    expectCode(() => fs.mkdir("/nope/x"), "ENOENT");
+    expectCode(() => {
+      fs.mkdir("/Home/sub");
+    }, "EEXIST");
+    expectCode(() => {
+      fs.mkdir("/nope/x");
+    }, "ENOENT");
   });
 
   test("remove unlinks a file and an empty dir", () => {
@@ -128,8 +131,12 @@ describe("MemVfs mkdir/remove", () => {
 
   test("remove a non-empty dir → ENOTEMPTY; missing → ENOENT", () => {
     const fs = MemVfs.from({ Home: { sub: { "a.txt": "x" } } });
-    expectCode(() => fs.remove("/Home/sub"), "ENOTEMPTY");
-    expectCode(() => fs.remove("/nope"), "ENOENT");
+    expectCode(() => {
+      fs.remove("/Home/sub");
+    }, "ENOTEMPTY");
+    expectCode(() => {
+      fs.remove("/nope");
+    }, "ENOENT");
   });
 });
 
@@ -146,6 +153,9 @@ describe("VfsError + toAsyncVfs", () => {
     const a = toAsyncVfs(fs);
     expect(await a.stat("/Home/a.txt")).toEqual({ type: "file", size: 2 });
     expect(dec(await a.read("/Home/a.txt", 0))).toBe("hi");
-    await expect(a.read("/missing")).rejects.toMatchObject({ code: "ENOENT" });
+    {
+      expect(a.read("/missing")).rejects.toMatchObject({ code: "ENOENT" });
+      await Promise.resolve();
+    }
   });
 });

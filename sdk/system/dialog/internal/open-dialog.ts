@@ -1,3 +1,4 @@
+import type * as Toolkit from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { SheetOwnerRetired } from "../../windows/internal/window-presentation-contract.ts";
@@ -70,7 +71,7 @@ export type DialogResize = {
 // root than where it'd need to be adopted).
 //
 // The toolkit import is memoized and resolved only when a dialog is opened.
-let toolkitPromise = null;
+let toolkitPromise: Promise<typeof Toolkit> | null = null;
 export function loadToolkit() {
   return (toolkitPromise ??= import("../../../gui/toolkit.ts"));
 }
@@ -251,7 +252,9 @@ export function openDialog({
     // this module's dialogs.)
     const dismissWindow = (w: Window): Promise<unknown> =>
       floating
-        ? import("../../windows.ts").then(({ destroyWindowGroup }) => destroyWindowGroup(w))
+        ? import("../../windows.ts").then(({ destroyWindowGroup }) => {
+            destroyWindowGroup(w);
+          })
         : closeWindowPresentation(w);
 
     // Single settle path: clears the concurrency slot, drops the key handler,
@@ -261,7 +264,11 @@ export function openDialog({
     let offKeys: (() => void) | null = null;
     let win: Window | null = null;
     let mounting: Promise<Window>;
-    const slot = { reject: () => resolveWith(cancelValue) };
+    const slot = {
+      reject: () => {
+        resolveWith(cancelValue);
+      },
+    };
     // Closes the window and frees the slot and keys. Returns the teardown's
     // completion (a sheet's genie runs before the promise it resolves).
     function close(): Promise<unknown> {
@@ -285,7 +292,9 @@ export function openDialog({
           value,
         });
       if (settled) return;
-      const finish = () => resolve(value);
+      const finish = () => {
+        resolve(value);
+      };
       close().then(() => {
         if (readLocalStorage("yore.window.presentationDebug") === "1")
           console.debug("[window-presentation] dialog closed", {
@@ -301,7 +310,9 @@ export function openDialog({
     // which after a kill mounts a window for an app that is no longer running.
     function withdraw() {
       if (settled) return;
-      close().catch((error) => console.error("[dialog] withdrawal cleanup failed:", error));
+      close().catch((error: unknown) => {
+        console.error("[dialog] withdrawal cleanup failed:", error);
+      });
     }
     signal?.addEventListener("abort", withdraw, { once: true });
     if (parentWin) sheetDialogs.set(parentWin, slot);
@@ -312,19 +323,21 @@ export function openDialog({
     // selected → primaryEnabled: false); setEnabled()/accept() are then
     // live for as long as the dialog is open, no matter when the caller
     // invokes them relative to the async mount below.
-    let primaryOn = !!primaryEnabled;
+    let primaryOn = primaryEnabled;
     let okBtnRef: { enabled: (enabled: boolean) => void; focus(): void } | null = null;
     function applyPrimaryEnabled() {
       okBtnRef?.enabled(primaryOn);
     }
     primaryControl.setEnabled = (v: boolean) => {
-      primaryOn = !!v;
+      primaryOn = v;
       applyPrimaryEnabled();
     };
     primaryControl.accept = () => {
       if (primaryOn) resolveWith(okValue);
     };
-    dismiss = () => resolveWith(cancelValue);
+    dismiss = () => {
+      resolveWith(cancelValue);
+    };
 
     // Dynamic imports break the static cycle dialog → app-mount → window-actions
     // → dialog (mountWindow) and the boot-graph hazard above (toolkit.ts).
@@ -365,12 +378,16 @@ export function openDialog({
         }
         if ((mode === "confirm" || mode === "custom") && showCancel) {
           const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
-          cancelBtn.onClick(() => resolveWith(false));
+          cancelBtn.onClick(() => {
+            resolveWith(false);
+          });
           btnsBox.child(cancelBtn);
         }
         for (const extra of extraButtons || []) {
           const btn = new Button(extra.label).dialog({ mobile });
-          btn.onClick(() => resolveWith(extra.value));
+          btn.onClick(() => {
+            resolveWith(extra.value);
+          });
           if (extra.leading) btnsBox.insert(btn, 0);
           else btnsBox.child(btn);
         }
@@ -383,7 +400,9 @@ export function openDialog({
         const okBtn = new Button(okLabel || "OK")
           .dialog({ primary: true, mobile })
           .defaultButton(!floating);
-        okBtn.onClick(() => resolveWith(okValue));
+        okBtn.onClick(() => {
+          resolveWith(okValue);
+        });
         btnsBox.child(okBtn);
         okBtnRef = okBtn;
         applyPrimaryEnabled();
@@ -442,9 +461,13 @@ export function openDialog({
           return;
         }
         // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.
-        setDialogDismiss(win, () => resolveWith(cancelValue));
+        setDialogDismiss(win, () => {
+          resolveWith(cancelValue);
+        });
         // Titlebar × → closeWindow → this action.
-        setWindowCloseAction(win, () => resolveWith(cancelValue));
+        setWindowCloseAction(win, () => {
+          resolveWith(cancelValue);
+        });
         // Enter accepts; Escape cancels. A sheet only responds while its parent
         // is the active window (so a background sheet doesn't eat the keystroke)
         // — EXCEPT when the parent is a transient no-activate overlay (e.g. Run),
@@ -481,25 +504,36 @@ export function openDialog({
         const stopFocus = environment.services.scheduler.frame(() => {
           if (settled || win?.lifecycle !== "mounted") return;
           if (initialFocus) initialFocus.focus();
-          else if (!focusFirstDialogField(bodyContent ?? null)) okBtnRef!.focus();
+          else if (!focusFirstDialogField(bodyContent ?? null)) {
+            const primaryButton = okBtnRef;
+            if (!primaryButton) throw new Error("Mounted dialog is missing its primary button");
+            primaryButton.focus();
+          }
         });
         win.own(stopFocus);
         win.own(() => {
           if (!settled) resolveWith(cancelValue);
         });
       })
-      .catch((error) => {
+      .catch((error: unknown) => {
         const cancelled = error instanceof SheetOwnerRetired && error.owner === parentWin;
         void close().then(
-          () => (cancelled ? resolve(cancelValue) : reject(error)),
-          (cleanup) =>
-            cancelled && cleanup === error
-              ? resolve(cancelValue)
-              : reject(
-                  cleanup === error
-                    ? error
-                    : new AggregateError([error, cleanup], "Dialog mount failed"),
-                ),
+          () => {
+            if (cancelled) resolve(cancelValue);
+            // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Forward the mount rejection unchanged, including non-Error reasons.
+            else reject(error);
+          },
+          (cleanup: unknown) => {
+            if (cancelled && cleanup === error) resolve(cancelValue);
+            else {
+              // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve rejection identity when cleanup forwards the same failure.
+              reject(
+                cleanup === error
+                  ? error
+                  : new AggregateError([error, cleanup], "Dialog mount failed"),
+              );
+            }
+          },
         );
       });
   });
@@ -515,7 +549,9 @@ export function openDialog({
     dialogWindow(): Window | null;
   };
   dialogPromise.primary = primaryControl;
-  dialogPromise.dismiss = () => dismiss();
+  dialogPromise.dismiss = () => {
+    dismiss();
+  };
   // The dialog's own window once it is mounted: what a dialog opened from
   // inside this one hangs from as a sheet (only one screen modal shows at a
   // time, so a second parentless one would replace this one).

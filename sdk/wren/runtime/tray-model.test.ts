@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A form's component tray (F16 § 4): its file form round-trips, and when the
 // form loads its items exist — made in order, before Load — so a handler
 // reads a tray Signal and a Computed over it by name.
@@ -117,7 +118,10 @@ describe("the catalog", () => {
       "Share",
       "Timer",
     ]);
-    const timer = TRAY_KINDS_ALL.find((k) => k.kind === "Timer")!;
+    const timer = requireFixture(
+      TRAY_KINDS_ALL.find((k) => k.kind === "Timer"),
+      'tray-model.test.ts:120: expected TRAY_KINDS_ALL.find((k) => k.kind === "Timer")',
+    );
     expect(timer.icon).toBe("clock");
     expect(timer.rows.map((r) => [r.key, r.kind])).toEqual([
       ["enabled", "boolean"],
@@ -134,7 +138,7 @@ describe("on the VM", () => {
     let p = blankProject();
     const form = {
       ...setCode(
-        p.forms[0]!.doc,
+        p.forms[0].doc,
         `import "gui/form" for Form
 class Form1 is Form {
   Form_Load() {
@@ -153,7 +157,7 @@ class Form1 is Form {
       expect(run.vm.errors()).toEqual([]);
       expect(run.vm.output()).toBe("0 0\n42\n");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
@@ -161,7 +165,7 @@ class Form1 is Form {
     let p = blankProject();
     const form = {
       ...setCode(
-        p.forms[0]!.doc,
+        p.forms[0].doc,
         `import "gui/form" for Form
 class Form1 is Form {
   Form_Load() { System.print("%(tick.interval) %(tick.enabled)") }
@@ -183,13 +187,13 @@ class Form1 is Form {
       // item is a "timer" of the form's, and `tick` fires its Tick blocks.
       const [timer] = run.timers();
       expect(timer).toMatchObject({ kind: "timer", ms: 20, enabled: true, formId: "f_1" });
-      await run.tick(timer!.id);
+      await run.tick(timer.id);
       expect(run.vm.output()).toBe("20 true\ntick\n");
       expect(run.vm.errors()).toEqual([]);
       // ticked cancelled it.
       expect(run.timers()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });
@@ -218,7 +222,12 @@ describe("editing the tray", () => {
     expect(trayItemById(doc, t.item.id)).toBe(t.item);
     // Rename: the control namespace (a control may not take a tray name).
     doc = renameTrayItem(doc, a.item.id, "count");
-    expect(trayItemById(doc, a.item.id)!.name).toBe("count");
+    expect(
+      requireFixture(
+        trayItemById(doc, a.item.id),
+        "tray-model.test.ts:221: expected trayItemById(doc, a.item.id)",
+      ).name,
+    ).toBe("count");
     expect(() => renameTrayItem(doc, t.item.id, "count")).toThrow(/already a component/);
     expect(validateControlName(doc, "tick")).toMatch(/already a component/);
     // Fields: a Signal's type and value; a Timer's props; an unchanged write is identity.
@@ -228,15 +237,36 @@ describe("editing the tray", () => {
     expect(setTrayField(doc, a.item.id, "value", "0")).toBe(doc);
     doc = setTrayField(doc, t.item.id, "interval", 100);
     doc = setTrayField(doc, t.item.id, "enabled", false);
-    expect(trayItemById(doc, t.item.id)!.props).toEqual({ enabled: false, interval: 100 });
+    expect(
+      requireFixture(
+        trayItemById(doc, t.item.id),
+        "tray-model.test.ts:231: expected trayItemById(doc, t.item.id)",
+      ).props,
+    ).toEqual({ enabled: false, interval: 100 });
     // An empty type/value clears the key, so the file leaves it out.
     doc = setTrayField(doc, a.item.id, "type", "");
-    expect("type" in trayItemById(doc, a.item.id)!).toBe(false);
+    expect(
+      "type" in
+        requireFixture(
+          trayItemById(doc, a.item.id),
+          "tray-model.test.ts:234: expected trayItemById(doc, a.item.id)",
+        ),
+    ).toBe(false);
     // Handlers as a control's; null unwires.
     doc = setTrayHandler(doc, t.item.id, "Tick", "ticked");
-    expect(trayItemById(doc, t.item.id)!.handlers).toEqual({ Tick: "ticked" });
+    expect(
+      requireFixture(
+        trayItemById(doc, t.item.id),
+        "tray-model.test.ts:237: expected trayItemById(doc, t.item.id)",
+      ).handlers,
+    ).toEqual({ Tick: "ticked" });
     doc = setTrayHandler(doc, t.item.id, "Tick", null);
-    expect(trayItemById(doc, t.item.id)!.handlers).toBeUndefined();
+    expect(
+      requireFixture(
+        trayItemById(doc, t.item.id),
+        "tray-model.test.ts:239: expected trayItemById(doc, t.item.id)",
+      ).handlers,
+    ).toBeUndefined();
     // The whole thing round-trips byte-stable.
     const text = serializeForm(doc);
     expect(serializeForm(parseFormRecord(formRecord(doc) as never, "f"))).toBe(text);

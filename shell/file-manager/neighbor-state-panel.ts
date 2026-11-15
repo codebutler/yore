@@ -98,7 +98,11 @@ export function neighborStatePanel(host: NeighborHostStatus, spec: NeighborPanel
   }
   if (spec.action) {
     const { run } = spec.action;
-    panel.child(new Button(spec.action.label).mT(4).onClick(() => run()));
+    panel.child(
+      new Button(spec.action.label).mT(4).onClick(() => {
+        run();
+      }),
+    );
   }
   return panel;
 }

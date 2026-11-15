@@ -1,3 +1,6 @@
+import type { SyncVfsClient as SyncClient } from "../../sdk/system/kernel/futex.ts";
+import type { createVfsFs as makeVfsFs } from "../../sdk/lib/emscripten-vfs-fs.ts";
+import type { workerFramePublisher as framePublisher } from "../../sdk/lib/worker-frame-publisher.ts";
 import type {
   DosboxCanvasTransfer,
   DosboxCommandInterface,
@@ -33,7 +36,20 @@ import type {
 let hostReady: Promise<DosboxWorkerHost> | null = null;
 function loadHost(base: string): Promise<DosboxWorkerHost> {
   hostReady ??= import(new URL("sdk/platform/vendors/dosbox-worker-host.ts", base).href).then(
-    ({ installDosboxWorkerHost }) => installDosboxWorkerHost(),
+    (namespace: unknown) => {
+      if (
+        namespace === null ||
+        typeof namespace !== "object" ||
+        !("installDosboxWorkerHost" in namespace) ||
+        typeof namespace.installDosboxWorkerHost !== "function"
+      ) {
+        throw new TypeError("Missing installDosboxWorkerHost worker entry point");
+      }
+      // This URL names our pinned worker host; validate its entry point before
+      // applying the host ABI, retaining the original factory and return value.
+      const install = namespace.installDosboxWorkerHost as () => DosboxWorkerHost;
+      return install();
+    },
   );
   return hostReady;
 }
@@ -90,9 +106,18 @@ let ci: DosboxCommandInterface | null = null; // js-dos command interface once m
 
 async function boot(msg: BootMessage): Promise<void> {
   const host = await loadHost(msg.base);
-  const { workerFramePublisher } = await import(
+  const publisherNamespace: unknown = await import(
     new URL("sdk/lib/worker-frame-publisher.ts", msg.base).href
   );
+  if (
+    publisherNamespace === null ||
+    typeof publisherNamespace !== "object" ||
+    !("workerFramePublisher" in publisherNamespace) ||
+    typeof publisherNamespace.workerFramePublisher !== "function"
+  ) {
+    throw new TypeError("Missing workerFramePublisher worker entry point");
+  }
+  const workerFramePublisher = publisherNamespace.workerFramePublisher as typeof framePublisher;
   const { base, sab, mount } = msg;
   const program = msg.program;
   // Push-driven, like every emulator here: commit only, no frame callbacks.
@@ -110,68 +135,98 @@ async function boot(msg: BootMessage): Promise<void> {
 
   // Live VFSFS client over the shared SAB (classic worker → dynamic import).
   const here = msg.base;
-  const [{ SyncVfsClient }, { createVfsFs }] = await Promise.all([
+  const [clientNamespace, fsNamespace] = await Promise.all<[unknown, unknown]>([
     import(new URL("sdk/system/kernel/futex.ts", here).href),
     import(new URL("sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
   ]);
+  if (
+    clientNamespace === null ||
+    typeof clientNamespace !== "object" ||
+    !("SyncVfsClient" in clientNamespace) ||
+    typeof clientNamespace.SyncVfsClient !== "function"
+  ) {
+    throw new TypeError("Missing SyncVfsClient worker entry point");
+  }
+  if (
+    fsNamespace === null ||
+    typeof fsNamespace !== "object" ||
+    !("createVfsFs" in fsNamespace) ||
+    typeof fsNamespace.createVfsFs !== "function"
+  ) {
+    throw new TypeError("Missing createVfsFs worker entry point");
+  }
+  const SyncVfsClient = clientNamespace.SyncVfsClient as typeof SyncClient;
+  const createVfsFs = fsNamespace.createVfsFs as typeof makeVfsFs;
   const client = sab
-    ? new SyncVfsClient(sab, { onGo: () => self.postMessage({ type: "go" }) })
+    ? new SyncVfsClient(sab, {
+        onGo: () => {
+          self.postMessage({ type: "go" });
+        },
+      })
     : null;
 
   const Dos = await host.loadDos(base);
-  if (!Dos) throw new Error("dosbox: Dos global missing after load");
 
   const dos = Dos(offscreen, {
     wdosboxUrl: base + "vendor/dosbox/wdosbox.js",
     // Providing onprogress suppresses js-dos's UI builder entirely.
     onprogress: () => {},
     log: () => {},
-    onerror: (message: string) => self.postMessage({ type: "err", text: "js-dos: " + message }),
+    onerror: (message: string) => {
+      self.postMessage({ type: "err", text: "js-dos: " + message });
+    },
   });
 
   ci = await new Promise<DosboxCommandInterface>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error("dosbox: wasm runtime never initialized")),
-      45_000,
-    );
-    dos.ready(
-      async (
-        fs: DosboxFileSystem,
-        main: (args: string[]) => DosboxCommandInterface | PromiseLike<DosboxCommandInterface>,
-      ) => {
-        try {
-          const FS = fs.fs;
-          let args: string[] = [];
-          if (mount && client) {
-            // Persistent C: → live VFSFS view of /Home/Library/DOS. js-dos's
-            // main() hardcodes `-c "mount c ." -c "c:"` (C: = emscripten root /).
-            // Mount VFSFS at /vfs, then append args that unmount C: and remount it
-            // onto /vfs, so C: is the live host drive with no bulk copy.
-            FS.mkdir("/vfs");
-            FS.mount(createVfsFs(FS, client), {}, "/vfs");
-            args = ["-c", "mount -u c", "-c", "mount c /vfs -t dir", "-c", "c:"];
-          } else if (program && "zipBytes" in program) {
-            const url = URL.createObjectURL(new Blob([program.zipBytes]));
-            await fs.extract(url);
-            URL.revokeObjectURL(url);
-          } else if (program && "bytes" in program) {
-            fs.createFile("C:/" + program.name, program.bytes);
-            if (program.run) args = ["-c", program.run];
+    const timer = setTimeout(() => {
+      reject(new Error("dosbox: wasm runtime never initialized"));
+    }, 45_000);
+    dos
+      .ready(
+        async (
+          fs: DosboxFileSystem,
+          main: (args: string[]) => DosboxCommandInterface | PromiseLike<DosboxCommandInterface>,
+        ) => {
+          try {
+            const FS = fs.fs;
+            let args: string[] = [];
+            if (mount && client) {
+              // Persistent C: → live VFSFS view of /Home/Library/DOS. js-dos's
+              // main() hardcodes `-c "mount c ." -c "c:"` (C: = emscripten root /).
+              // Mount VFSFS at /vfs, then append args that unmount C: and remount it
+              // onto /vfs, so C: is the live host drive with no bulk copy.
+              FS.mkdir("/vfs");
+              FS.mount(createVfsFs(FS, client), {}, "/vfs");
+              args = ["-c", "mount -u c", "-c", "mount c /vfs -t dir", "-c", "c:"];
+            } else if (program && "zipBytes" in program) {
+              const url = URL.createObjectURL(new Blob([program.zipBytes]));
+              await fs.extract(url);
+              URL.revokeObjectURL(url);
+            } else if (program && "bytes" in program) {
+              fs.createFile("C:/" + program.name, program.bytes);
+              if (program.run) args = ["-c", program.run];
+            }
+            clearTimeout(timer);
+            Promise.resolve(main(args)).then(resolve, reject);
+          } catch (e) {
+            clearTimeout(timer);
+            // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve the exact vendor/FS rejection reason for the owning boot promise.
+            reject(e);
           }
-          clearTimeout(timer);
-          Promise.resolve(main(args)).then(resolve, reject);
-        } catch (e) {
-          clearTimeout(timer);
-          reject(e);
-        }
-      },
-    );
+        },
+      )
+      .catch((error: unknown) => {
+        clearTimeout(timer);
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Forward the engine initialization failure without replacing its identity.
+        reject(error);
+      });
   });
 
   // Route the DOSBox window title (set via the guest) out to the host chrome.
   try {
-    if (ci && typeof ci.on === "function")
-      ci.on("title", (t) => self.postMessage({ type: "title", text: t }));
+    ci.on("title", (t) => {
+      self.postMessage({ type: "title", text: t });
+    });
   } catch {}
   self.postMessage({ type: "ready" });
 }
@@ -203,12 +258,12 @@ self.onmessage = async (e: MessageEvent<DosboxMessage>): Promise<void> => {
       break;
     case "rescan":
       try {
-        ci?.shell?.("rescan");
+        ci?.shell("rescan");
       } catch {}
       break;
     case "quit":
       try {
-        ci?.exit?.();
+        ci?.exit();
       } catch {}
       self.postMessage({ type: "exit" });
       break;

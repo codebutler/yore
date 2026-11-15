@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { describe, expect, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { Box } from "./widgets/box.ts";
@@ -62,7 +64,7 @@ function mountDragHost() {
     presses.push(host.id);
   });
   const renderer = new RecordingRenderer();
-  host.mount(renderer, "root");
+  widgetKernel(host).mount(renderer, "root");
   return { renderer, host, child, blocked, drags, presses };
 }
 
@@ -150,7 +152,10 @@ describe("shared drag recognition", () => {
     const { renderer, host, drags } = mountDragHost();
     renderer.emit(pointer(host.id, "down", 10));
     renderer.emit(pointer(host.id, "move", 50));
-    renderer.mounts.at(-1)!.inputs.cancelPointerGestures(null);
+    requiredFixtureValue(
+      renderer.mounts.at(-1),
+      "a host-cancelled stream cancels the drag at its last position requires renderer.mounts.at(-1)",
+    ).inputs.cancelPointerGestures(null);
     expect(drags.map((event) => event.phase)).toEqual(["start", "move", "cancel"]);
     expect(drags[2]).toMatchObject({ clientX: 50, deltaX: 40, stepX: 0 });
     // The stream is over: later samples on it drag nothing.

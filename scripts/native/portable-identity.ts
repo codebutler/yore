@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import type { SqliteFileHost } from "../../sdk/system/files/internal/backends/sqlite-host.ts";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
 import type { IdentityRecord } from "../../sdk/system/identity/internal/identity-storage.ts";
@@ -88,28 +89,40 @@ export function createPortableIdentity(options: {
     // Validate the data snapshot, not caller-owned accessors or mutable views.
     const snapshot = decodePortableValue(encodePortableValue(value));
     validate(key, snapshot);
-    records.transaction("readwrite", (tx) => tx.put([], key, snapshot));
+    records.transaction("readwrite", (tx) => {
+      tx.put([], key, snapshot);
+    });
   }
   return {
-    async getIdentity() {
-      const value = read("identity");
-      if (value === null) return null;
-      if (!identity(value)) throw new TypeError("Invalid portable identity record");
-      return value;
+    getIdentity() {
+      return promiseFrom(() => {
+        const value = read("identity");
+        if (value === null) return null;
+        if (!identity(value)) throw new TypeError("Invalid portable identity record");
+        return value;
+      });
     },
-    async setIdentity(value) {
-      write("identity", value);
+    setIdentity(value) {
+      return promiseFrom(() => {
+        write("identity", value);
+      });
     },
-    async readNeighborIdentity() {
-      const value = read("neighbors");
-      if (value === null) return null;
-      if (!neighbors(value)) throw new TypeError("Invalid portable neighbor identity record");
-      return value;
+    readNeighborIdentity() {
+      return promiseFrom(() => {
+        const value = read("neighbors");
+        if (value === null) return null;
+        if (!neighbors(value)) throw new TypeError("Invalid portable neighbor identity record");
+        return value;
+      });
     },
-    async writeNeighborIdentity(value) {
-      write("neighbors", value);
+    writeNeighborIdentity(value) {
+      return promiseFrom(() => {
+        write("neighbors", value);
+      });
     },
-    dispose: () => records.dispose(),
+    dispose: () => {
+      records.dispose();
+    },
     disposeAsync: () => records.disposeAsync(),
   };
 }

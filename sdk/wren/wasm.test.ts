@@ -1,3 +1,6 @@
+import { rejects } from "node:assert/strict";
+import { promiseFrom } from "../std/promise.ts";
+import { required as strictFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
@@ -34,7 +37,7 @@ const IMPORTS = [
 test("wren.wasm imports exactly what the loader implements", () => {
   const module = new WebAssembly.Module(readFileSync(WREN_WASM_URL));
   const imports = WebAssembly.Module.imports(module).map((i) => `${i.module}.${i.name}`);
-  expect(imports.toSorted()).toEqual(IMPORTS);
+  expect(imports.slice().sort((a, b) => a.localeCompare(b))).toEqual(IMPORTS);
   const exports = new Set(WebAssembly.Module.exports(module).map((e) => e.name));
   for (const name of [
     "memory",
@@ -69,7 +72,7 @@ function countingHost(): WasmHost & { calls: number; growths: number } {
     growths: 0,
     instantiate(url: URL, imports: WasmImports) {
       counter.calls++;
-      const env = imports.env!;
+      const env = strictFixture(imports.env, "expected imports.env");
       const notify = env.emscripten_notify_memory_growth;
       if (typeof notify !== "function") throw new Error("no growth import");
       return inner.instantiate(url, {
@@ -78,7 +81,7 @@ function countingHost(): WasmHost & { calls: number; growths: number } {
           ...env,
           emscripten_notify_memory_growth: (index: number): unknown => {
             counter.growths++;
-            return notify(index);
+            return (notify as (index: number) => unknown)(index);
           },
         },
       });
@@ -94,9 +97,9 @@ function callbacks(out: string[], answer: (name: string, arg: string) => Promise
   const result: WrenCallbacks = {
     write: (_id, text) => out.push(text),
     error: (_id, type, module, line, message) =>
-      out.push(`error ${type} ${module}:${line} ${message}`),
+      out.push(`error ${String(type)} ${module}:${String(line)} ${message}`),
     call: (_id, name, arg) => answer(name, arg),
-    callBin: async (_id, _name, bytes) => bytes.toReversed(),
+    callBin: (_id, _name, bytes) => promiseFrom(() => bytes.slice().reverse()),
     callSync: unused,
     callBinSync: unused,
     loadModule: () => null,
@@ -155,7 +158,7 @@ test("an interpret suspends on each host call and resumes with its answer", asyn
   expect(out.filter((line) => line.startsWith("error"))).toEqual([]);
   expect(code).toBe(0);
   const lines = out.join("").trimEnd().split("\n");
-  expect(lines.slice(0, 20)).toEqual(Array.from({ length: 20 }, (_, i) => `echo:ü${i}`));
+  expect(lines.slice(0, 20)).toEqual(Array.from({ length: 20 }, (_, i) => `echo:ü${String(i)}`));
   expect(lines.slice(20)).toEqual(["cba", "20"]);
   expect(host.growths).toBeGreaterThan(0);
   // A later interpret on the same module still runs (the stack was released).
@@ -173,7 +176,9 @@ test("a second interpret while one is suspended is refused", async () => {
       out,
       () =>
         new Promise((resolve) => {
-          release = () => resolve("done");
+          release = () => {
+            resolve("done");
+          };
         }),
     ),
   );
@@ -183,7 +188,7 @@ test("a second interpret while one is suspended is refused", async () => {
   const ptr = wren.malloc(size);
   wren.writeUtf8(source, ptr, size);
   const first = wren.interpret(id, ptr);
-  await expect(wren.interpret(id, ptr)).rejects.toThrow("already running");
+  await rejects(wren.interpret(id, ptr), /already running/);
   release();
   expect(await first).toBe(0);
   expect(out.join("")).toBe("done\n");

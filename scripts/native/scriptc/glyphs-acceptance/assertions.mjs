@@ -4,15 +4,23 @@ import {
   assertRevealedTile,
   assertVisibleAssets,
   nativeState,
+  snapshotDimensions as dimensions,
 } from "./native-state.mjs";
 
 // Report every independent observation: a successful input cannot hide clipped
 // status text, and a successful process exit cannot hide a failed key command.
+/**
+ * @param {string} app
+ * @param {Record<string, unknown>} snapshots
+ * @param {{total?:number,sets?:unknown[],pairs?:{setId:string,path:string}[]}} assets
+ */
 export function verifyNativeScenario(app, snapshots, assets) {
   const states = Object.fromEntries(
     Object.entries(snapshots).map(([name, snapshot]) => [name, nativeState(snapshot)]),
   );
+  /** @type {{name:string,passed:boolean,status:string,missing?:string[],error?:string}[]} */
   const checks = [];
+  /** @param {string} name @param {() => void} assertion @param {string[]} [required] */
   function check(name, assertion, required = []) {
     const missing = required.filter((checkpoint) => !states[checkpoint]);
     if (missing.length) {
@@ -26,6 +34,7 @@ export function verifyNativeScenario(app, snapshots, assets) {
       checks.push({ name, passed: false, status: "failed", error: String(error) });
     }
   }
+  /** @param {unknown} condition @param {string} message */
   const require = (condition, message) => {
     if (!condition) throw new Error(message);
   };
@@ -42,28 +51,40 @@ export function verifyNativeScenario(app, snapshots, assets) {
   if (app === "toolkit") {
     check(
       "native text input",
-      () =>
+      () => {
         require(states.edited?.field?.value ===
-          "Accepted native input", "Field did not adopt actual text input"),
+          "Accepted native input", "Field did not adopt actual text input");
+      },
       ["edited"],
     );
     check(
       "native Apply click",
-      () =>
+      () => {
         require(states.applied?.texts.includes(
           "Accepted native input",
-        ), "Apply did not update result text"),
+        ), "Apply did not update result text");
+      },
       ["applied"],
     );
     check(
       "decoder close",
-      () => require(states.closed?.mounted === false, "Toolkit window did not close"),
+      () => {
+        require(states.closed?.mounted === false, "Toolkit window did not close");
+      },
       ["closed"],
     );
   } else {
     check(
       "populated real corpus and painted status",
-      () => assertInitialGlyphs(states.initial, assets),
+      () => {
+        if (assets.total === undefined || !assets.sets || !assets.pairs)
+          throw new Error("Missing Glyphs asset inventory");
+        assertInitialGlyphs(states.initial, {
+          total: assets.total,
+          sets: assets.sets,
+          pairs: assets.pairs,
+        });
+      },
       ["initial"],
     );
     check(
@@ -116,37 +137,44 @@ export function verifyNativeScenario(app, snapshots, assets) {
       },
       ["empty", "cleared"],
     );
-    const model = assets.pairs.filter((pair) => pair.setId === "pixelarticons");
+    const model = (assets.pairs ?? []).filter((pair) => pair.setId === "pixelarticons");
     const home = states.home;
     const firstTop = home?.tiles[0]?.rect.top;
     const columns = home?.tiles.filter((tile) => tile.rect.top === firstTop).length;
-    for (const [name, index] of [
+    /** @type {[string,number | undefined][]} */
+    const selectionSteps = [
       ["home", 0],
       ["right", 1],
       ["left", 0],
       ["down", columns],
       ["up", 0],
       ["end", model.length - 1],
-    ]) {
+    ];
+    for (const [name, index] of selectionSteps) {
       check(
         `decoder ${name} selects and reveals model item`,
-        () => assertRevealedTile(states[name], model[index]?.path),
+        () => {
+          if (index === undefined) throw new Error("Missing grid column count");
+          assertRevealedTile(states[name], model[index]?.path);
+        },
         [name],
       );
     }
     check(
       "decoder wheel",
-      () =>
-        require(states.wheel?.grid?.scrollTop > 0 &&
-          states.wheel.tiles.length > 0, "Wheel did not move/repopulate virtualized grid"),
+      () => {
+        require((states.wheel?.grid?.scrollTop ?? 0) > 0 &&
+          states.wheel.tiles.length > 0, "Wheel did not move/repopulate virtualized grid");
+      },
       ["wheel"],
     );
     check(
       "native resize",
-      () =>
-        require(states.resized?.geometry.geometry.width === 740 &&
-          states.resized.geometry.geometry.height === 600 &&
-          states.resized.tiles.length > 0, "Native resize lost geometry/content"),
+      () => {
+        require(dimensions(states.resized?.geometry).width === 740 &&
+          dimensions(states.resized?.geometry).height === 600 &&
+          states.resized.tiles.length > 0, "Native resize lost geometry/content");
+      },
       ["resized"],
     );
     check(
@@ -157,7 +185,7 @@ export function verifyNativeScenario(app, snapshots, assets) {
           states.hidden.lifecycleCommands.includes("hide"), "Hide did not release realized tiles");
         require(states.shown?.visible === true &&
           states.shown.tiles.length > 0 &&
-          states.shown.status === states.resized.status &&
+          states.shown.status === states.resized?.status &&
           states.shown.lifecycleCommands.includes("show"), "Show lost selected state");
       },
       ["hidden", "shown", "resized"],
@@ -167,14 +195,16 @@ export function verifyNativeScenario(app, snapshots, assets) {
       () => {
         const initial = states.initial;
         const restored = states["restored-size"];
-        require(restored.geometry.geometry.width === initial.geometry.geometry.width &&
-          restored.geometry.geometry.height ===
-            initial.geometry.geometry
+        require(dimensions(restored?.geometry).width === dimensions(initial?.geometry).width &&
+          dimensions(restored?.geometry).height ===
+            dimensions(initial?.geometry)
               .height, "Window was not restored to baseline dimensions before close");
-        require(restored.close &&
-          initial.close &&
-          ["left", "top", "width", "height"].every(
-            (key) => restored.close[key] === initial.close[key],
+        const restoredClose = restored?.close;
+        const initialClose = initial?.close;
+        require(restoredClose &&
+          initialClose &&
+          rectKeys.every(
+            (key) => restoredClose[key] === initialClose[key],
           ), "Restored close geometry differs from the decoder click target");
       },
       ["initial", "restored-size"],
@@ -193,9 +223,13 @@ export function verifyNativeScenario(app, snapshots, assets) {
     );
     for (const [name, state] of Object.entries(states)) {
       if (state.visible && state.status)
-        check(`${name} status text paints inside bar`, () => assertPaintedStatus(state));
+        check(`${name} status text paints inside bar`, () => {
+          assertPaintedStatus(state);
+        });
       if (state.visible && state.tiles.length)
-        check(`${name} visible assets have actual backing`, () => assertVisibleAssets(state));
+        check(`${name} visible assets have actual backing`, () => {
+          assertVisibleAssets(state);
+        });
     }
   }
   return {
@@ -206,3 +240,6 @@ export function verifyNativeScenario(app, snapshots, assets) {
     checks,
   };
 }
+
+/** @type {('left'|'top'|'width'|'height')[]} */
+const rectKeys = ["left", "top", "width", "height"];

@@ -20,13 +20,16 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
 page.setDefaultTimeout(30_000);
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
+/** @param {Buffer} buffer */
 function colorCount(buffer) {
   const png = PNG.sync.read(buffer);
   const colors = new Set();
   for (let i = 0; i < png.data.length; i += 4) {
-    colors.add(`${png.data[i]},${png.data[i + 1]},${png.data[i + 2]},${png.data[i + 3]}`);
+    colors.add(
+      `${String(png.data[i])},${String(png.data[i + 1])},${String(png.data[i + 2])},${String(png.data[i + 3])}`,
+    );
     if (colors.size >= 16) break;
   }
   return colors.size;
@@ -67,7 +70,7 @@ try {
   }
   assert(
     (await canvases.count()) >= expectedSurfaces,
-    `Executor ${mode} did not mount ${expectedSurfaces} visible canvases`,
+    `Executor ${mode} did not mount ${String(expectedSurfaces)} visible canvases`,
   );
 
   let painted = null;
@@ -90,6 +93,7 @@ try {
   assert(painted, `Executor ${mode} never painted a non-blank canvas`);
 
   const geometry = await painted.evaluate((canvas) => {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Executor surface is not a canvas");
     const canvasBox = canvas.getBoundingClientRect();
     const root = canvas.getRootNode();
     const win = root instanceof ShadowRoot ? root.host.closest(".yore-window") : null;

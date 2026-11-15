@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -36,10 +37,15 @@ function tile(widget: Widget, id: string) {
 
 function fixture(virtual: boolean, width: number, scale: number) {
   const height = 180;
-  const surface = kit.MakeSurface(width * scale, height * scale)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width * scale, height * scale),
+    "skia-tile-grid.test.ts:39: expected kit.MakeSurface(width * scale, height * scale)",
+  );
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
-  const grid = new TileGrid().overscan(0).onTileNeeded((id, widget) => tile(widget, id));
+  const grid = new TileGrid().overscan(0).onTileNeeded((id, widget) => {
+    tile(widget, id);
+  });
   const scroller = virtual
     ? grid.keys(ids)
     : new Box()
@@ -88,7 +94,7 @@ function fixture(virtual: boolean, width: number, scale: number) {
     replace(next: string[]) {
       if (virtual) grid.keys(next);
       else
-        scroller.childNodes[0]!.replaceChildren(
+        scroller.childNodes[0].replaceChildren(
           next.map((id) => {
             const item = new Box();
             tile(item, id);
@@ -112,13 +118,16 @@ function fixture(virtual: boolean, width: number, scale: number) {
         renderer.draw(tree);
         await Promise.resolve();
       }
-      return surface.getCanvas().readPixels(0, 0, {
-        width: width * scale,
-        height: height * scale,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      return requireFixture(
+        surface.getCanvas().readPixels(0, 0, {
+          width: width * scale,
+          height: height * scale,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-tile-grid.test.ts:115: expected surface.getCanvas().readPixels(0, 0, { width: width * scale, height: height * scale, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpr",
+      );
     },
     dispose() {
       mounted.dispose();
@@ -130,7 +139,7 @@ function fixture(virtual: boolean, width: number, scale: number) {
 
 for (const scale of [1, 1.5, 2])
   for (const width of [120, 132, 156, 320]) {
-    test(`windowed fixed tiles match the full auto-fill grid at ${width}px, scale ${scale}`, async () => {
+    test(`windowed fixed tiles match the full auto-fill grid at ${String(width)}px, scale ${String(scale)}`, async () => {
       const full = fixture(false, width, scale),
         windowed = fixture(true, width, scale);
       try {

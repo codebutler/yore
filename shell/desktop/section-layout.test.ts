@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { test, expect, describe } from "bun:test";
 import {
   MARGIN,
@@ -17,7 +16,14 @@ import {
   resolvePositions,
 } from "./section-layout.ts";
 
-const area = (width, height) => ({ width, height, top: 0, left: 0, right: width, bottom: height });
+const area = (width: number, height: number) => ({
+  width,
+  height,
+  top: 0,
+  left: 0,
+  right: width,
+  bottom: height,
+});
 
 describe("trash band", () => {
   test("sits one cell above the bottom edge", () => {
@@ -96,8 +102,8 @@ describe("nextFreeSlot — column-major fill that wraps", () => {
   test("fills the first column top-to-bottom, then wraps to the next column", () => {
     const a = area(1000, 900);
     const rows = mainRows(a);
-    const occupied = new Set();
-    const placed = [];
+    const occupied = new Set<string>();
+    const placed: Array<ReturnType<typeof cellOf>> = [];
     for (let i = 0; i < rows + 2; i++) {
       const p = nextFreeSlot(occupied, a);
       occupied.add(cellKey(p));
@@ -119,7 +125,7 @@ describe("nextFreeSlot — column-major fill that wraps", () => {
 
   test("never places an auto icon into the trash band", () => {
     const a = area(800, 500);
-    const occupied = new Set();
+    const occupied = new Set<string>();
     for (let i = 0; i < 40; i++) {
       const p = nextFreeSlot(occupied, a);
       occupied.add(cellKey(p));
@@ -129,8 +135,8 @@ describe("nextFreeSlot — column-major fill that wraps", () => {
 
   test("shrinking the viewport forces more columns for the same icon count", () => {
     const count = 8;
-    const colsFor = (a) => {
-      const occ = new Set();
+    const colsFor = (a: ReturnType<typeof area>) => {
+      const occ = new Set<string>();
       let maxCol = 0;
       for (let i = 0; i < count; i++) {
         const p = nextFreeSlot(occ, a);
@@ -144,10 +150,10 @@ describe("nextFreeSlot — column-major fill that wraps", () => {
 });
 
 // Returns true if no two positions share a pixel spot.
-function noPiles(positions) {
-  const seen = new Set();
+function noPiles(positions: readonly { x: number; y: number }[]) {
+  const seen = new Set<string>();
   for (const p of positions) {
-    const k = p.x + "|" + p.y;
+    const k = `${String(p.x)}|${String(p.y)}`;
     if (seen.has(k)) return false;
     seen.add(k);
   }

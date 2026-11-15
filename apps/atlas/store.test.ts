@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   bestCityMatch,
@@ -102,7 +103,9 @@ describe("road routing graph", () => {
   test("nearestGraphNode finds the closest vertex", () => {
     const g = buildRoadGraph(ROADS);
     const k = nearestGraphNode(g, 0.01, 0.01);
-    expect(g.nodes.get(k!)).toMatchObject({ lon: 0, lat: 0 });
+    expect(
+      g.nodes.get(requiredFixtureValue(k, "nearestGraphNode finds the closest vertex requires k")),
+    ).toMatchObject({ lon: 0, lat: 0 });
   });
 
   test("nearestGraphNode returns null for an empty graph", () => {
@@ -112,29 +115,61 @@ describe("road routing graph", () => {
 
   test("findRoute finds a path along connected segments", () => {
     const g = buildRoadGraph(ROADS);
-    const start = nearestGraphNode(g, 0, 0)!;
-    const goal = nearestGraphNode(g, 1, 1)!;
+    const start = requiredFixtureValue(
+      nearestGraphNode(g, 0, 0),
+      "findRoute finds a path along connected segments requires nearestGraphNode(g, 0, 0)",
+    );
+    const goal = requiredFixtureValue(
+      nearestGraphNode(g, 1, 1),
+      "findRoute finds a path along connected segments requires nearestGraphNode(g, 1, 1)",
+    );
     const res = findRoute(g, start, goal);
     expect(res).not.toBeNull();
-    expect(res!.coords[0]).toEqual([0, 0]);
-    expect(res!.coords[res!.coords.length - 1]).toEqual([1, 1]);
+    expect(
+      requiredFixtureValue(res, "findRoute finds a path along connected segments requires res")
+        .coords[0],
+    ).toEqual([0, 0]);
+    expect(
+      requiredFixtureValue(res, "findRoute finds a path along connected segments requires res")
+        .coords[
+        requiredFixtureValue(res, "findRoute finds a path along connected segments requires res")
+          .coords.length - 1
+      ],
+    ).toEqual([1, 1]);
     // 1 degree lon (~54mi at this projection's implied latitude via
     // haversine) + 1 degree lat, roughly 138mi total for this synthetic grid.
-    expect(res!.miles).toBeGreaterThan(0);
+    expect(
+      requiredFixtureValue(res, "findRoute finds a path along connected segments requires res")
+        .miles,
+    ).toBeGreaterThan(0);
   });
 
   test("findRoute returns null when start and goal are disconnected", () => {
     const g = buildRoadGraph(ROADS);
-    const start = nearestGraphNode(g, 0, 0)!;
-    const goal = nearestGraphNode(g, 5, 5)!;
+    const start = requiredFixtureValue(
+      nearestGraphNode(g, 0, 0),
+      "findRoute returns null when start and goal are disconnected requires nearestGraphNode(g, 0, 0)",
+    );
+    const goal = requiredFixtureValue(
+      nearestGraphNode(g, 5, 5),
+      "findRoute returns null when start and goal are disconnected requires nearestGraphNode(g, 5, 5)",
+    );
     expect(findRoute(g, start, goal)).toBeNull();
   });
 
   test("findRoute returns a zero-length route from a node to itself", () => {
     const g = buildRoadGraph(ROADS);
-    const start = nearestGraphNode(g, 0, 0)!;
+    const start = requiredFixtureValue(
+      nearestGraphNode(g, 0, 0),
+      "findRoute returns a zero-length route from a node to itself requires nearestGraphNode(g, 0, 0)",
+    );
     const res = findRoute(g, start, start);
     expect(res).not.toBeNull();
-    expect(res!.miles).toBe(0);
+    expect(
+      requiredFixtureValue(
+        res,
+        "findRoute returns a zero-length route from a node to itself requires res",
+      ).miles,
+    ).toBe(0);
   });
 });

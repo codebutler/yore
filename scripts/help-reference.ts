@@ -119,7 +119,7 @@ export function firstSentence(text: string): string {
   const para = (text.split(/\n\s*\n/)[0] ?? "").replace(/\s+/g, " ").trim();
   if (para.startsWith("```")) return "";
   const m = /^(.+?[.!?])(\s|$)/.exec(para);
-  return (m ? m[1]! : para).trim();
+  return (m?.at(1) ?? para).trim();
 }
 
 /** A type or signature string made readable: no `import("…").` prefixes,
@@ -150,14 +150,21 @@ function stripCommentMarkers(block: string[]): string {
 export function fileHeader(source: string): string {
   const lines = source.split("\n");
   let i = 0;
-  while (i < lines.length && (lines[i]!.trim() === "" || lines[i]!.startsWith("#!"))) i++;
+  while (lines.at(i)?.trim() === "" || lines.at(i)?.startsWith("#!")) i++;
   const block: string[] = [];
   if (lines[i]?.trim().startsWith("//")) {
-    while (i < lines.length && lines[i]!.trim().startsWith("//")) block.push(lines[i++]!);
+    for (;;) {
+      const line = lines.at(i);
+      if (line === undefined || !line.trim().startsWith("//")) break;
+      block.push(line);
+      i++;
+    }
   } else if (lines[i]?.trim().startsWith("/*")) {
     while (i < lines.length) {
-      block.push(lines[i]!);
-      if (lines[i]!.includes("*/")) break;
+      const line = lines.at(i);
+      if (line === undefined) break;
+      block.push(line);
+      if (line.includes("*/")) break;
       i++;
     }
   }
@@ -205,7 +212,7 @@ interface TsModule {
 }
 
 function readTypeScript(root: string, files: readonly string[]): Map<string, TsModule> {
-  const config = ts.readConfigFile(join(root, "tsconfig.json"), ts.sys.readFile);
+  const config = ts.readConfigFile(join(root, "tsconfig.json"), (path) => ts.sys.readFile(path));
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
   const program = ts.createProgram(
     files.map((f) => join(root, f)),
@@ -222,7 +229,7 @@ function readTypeScript(root: string, files: readonly string[]): Map<string, TsM
    *  module, not the statement. */
   const moduleDocs = new Set<ts.Node>();
   function moduleDocOf(sf: ts.SourceFile): string {
-    const first = sf.statements[0];
+    const first = sf.statements.at(0);
     const attached = first
       ? ((first as ts.Node & { readonly jsDoc?: readonly ts.JSDoc[] }).jsDoc ?? [])
       : [];
@@ -238,8 +245,11 @@ function readTypeScript(root: string, files: readonly string[]): Map<string, TsM
       // The first block IS the first statement's JSDoc unless another
       // follows it.
       if (attached.length > 1) {
-        moduleDocs.add(attached[0]!);
-        return jsDocText([attached[0]!]);
+        const leading = attached.at(0);
+        if (leading) {
+          moduleDocs.add(leading);
+          return jsDocText([leading]);
+        }
       }
       return "";
     }
@@ -358,7 +368,7 @@ function readTypeScript(root: string, files: readonly string[]): Map<string, TsM
         (ts.getCombinedModifierFlags(m as ts.Declaration) & ts.ModifierFlags.Static) !== 0;
       const key = `${isStatic ? "static " : ""}${name}`;
       const statik = isStatic ? "static " : "";
-      const sym = checker.getSymbolAtLocation(m.name!);
+      const sym = m.name ? checker.getSymbolAtLocation(m.name) : undefined;
       if (ts.isMethodDeclaration(m) || ts.isMethodSignature(m)) {
         const type = sym ? checker.getTypeOfSymbolAtLocation(sym, m) : checker.getTypeAtLocation(m);
         add(key, {
@@ -394,11 +404,11 @@ function readTypeScript(root: string, files: readonly string[]): Map<string, TsM
           isStatic,
           signatures: [
             tidy(
-              `${statik}${readonly}${name}${optional}: ${
+              `${statik}${readonly}${name}${optional}: ${String(
                 calls.length && !m.type
                   ? callSignatures("", type, m)[0]
-                  : checker.typeToString(type, m, FORMAT)
-              }`,
+                  : checker.typeToString(type, m, FORMAT),
+              )}`,
             ),
           ],
           ...docOf(m),
@@ -428,9 +438,7 @@ function readTypeScript(root: string, files: readonly string[]): Map<string, TsM
       const t = checker.getTypeOfSymbolAtLocation(p, d);
       const optional = p.flags & ts.SymbolFlags.Optional ? "?" : "";
       const readonly =
-        ts.getCombinedModifierFlags(d as ts.Declaration) & ts.ModifierFlags.Readonly
-          ? "readonly "
-          : "";
+        ts.getCombinedModifierFlags(d) & ts.ModifierFlags.Readonly ? "readonly " : "";
       return [
         {
           name: p.name,
@@ -611,7 +619,7 @@ function descriptorDoc(name: string): { description: string; docs: string } | nu
   for (const m of GENERATED_MODULES)
     for (const d of m.descriptors)
       if (d.kind !== "topic" && d.name === name)
-        return { description: d.description, docs: d.docs ?? "" };
+        return { description: d.description, docs: d.docs };
   return null;
 }
 
@@ -621,8 +629,9 @@ type Claim = { wren: string; isStatic: boolean; only?: "getter" | "setter" };
 function claimsOf(cls: ClassIR): Map<string, Claim[]> {
   const claims = new Map<string, Claim[]>();
   const add = (ts: string, c: Claim) => {
-    if (!claims.has(ts)) claims.set(ts, []);
-    claims.get(ts)!.push(c);
+    const existing = claims.get(ts);
+    if (existing) existing.push(c);
+    else claims.set(ts, [c]);
   };
   for (const m of cls.methods) add(m.tsName, { wren: m.name, isStatic: false });
   for (const p of cls.props) {
@@ -649,7 +658,8 @@ function matches(s: WrenSig, c: Claim): boolean {
 // ── Joining ─────────────────────────────────────────────────────────────
 
 function wrenSide(sigs: readonly WrenSig[]): RefMember["wren"] {
-  const first = sigs[0]!;
+  const first = sigs.at(0);
+  if (!first) throw new Error("Cannot describe an empty Wren signature group");
   return {
     name: first.name,
     kind: first.kind,
@@ -682,8 +692,9 @@ function wrenOnly(sigs: readonly WrenSig[], used: Set<WrenSig>): RefMember[] {
   for (const s of sigs) {
     if (used.has(s)) continue;
     const key = `${s.isStatic ? "static " : ""}${s.name}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(s);
+    const existing = groups.get(key);
+    if (existing) existing.push(s);
+    else groups.set(key, [s]);
   }
   return [...groups.values()].map((g) => joined(null, g));
 }
@@ -824,14 +835,14 @@ export function buildReferenceCatalog(root: string, options: BuildOptions = {}):
           (s) => !(s.isStatic && ic.statics.some((f) => f.moduleFunction && f.name === s.name)),
         );
         claims = claimsOf(ic);
-      } else if (hw) {
+      } else if (hw && twin) {
         twinned.add(hw.cls.name);
         wren = { name: hw.cls.name, crossing: "class", extends: hw.cls.superclass };
         // Statics the module's functions already stand for (`signal` is
         // `Signal.new`) are listed with them, not again here.
         const taken = new Set([...moduleUsed].map((x) => x.display));
         sigs = handWrittenSigs(hw.cls, hw.doc).filter((x) => !taken.has(x.display));
-        for (const t of twin!.members) {
+        for (const t of twin.members) {
           const [cls, member] = t.ts.split(".") as [string, string?];
           if (cls !== tc.name || !member || t.wrenClass !== hw.cls.name) continue;
           const m = hw.cls.members.find((x) => x.signature === t.signature);
@@ -952,8 +963,10 @@ export function buildReferenceCatalog(root: string, options: BuildOptions = {}):
   for (const [name, hw] of handWritten) {
     if (twinned.has(name)) continue;
     const module = hw.module ?? "wren/builtin";
-    if (!wrenModules.has(module)) wrenModules.set(module, []);
-    wrenModules.get(module)!.push(handWrittenClass(hw.cls, hw.doc));
+    const existing = wrenModules.get(module);
+    const next = handWrittenClass(hw.cls, hw.doc);
+    if (existing) existing.push(next);
+    else wrenModules.set(module, [next]);
   }
   if (!options.files || options.files.length === 0 || wrenModules.size)
     for (const [module, classes] of wrenModules) {

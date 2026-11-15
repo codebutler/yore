@@ -31,6 +31,11 @@ import { hasDesktopWindowSystem } from "../sdk/system/windows/internal/desktop-w
 import { pdfEngine, type PdfEngine } from "../sdk/platform/pdf.ts";
 import { storageHost } from "../sdk/platform/storage-host.ts";
 
+// Promise rejection handlers preserve the logger's opaque completion and receiver.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
 /** Throws unless the desktop's window system is up to take a window. */
 function requireDesktop(): void {
   if (!hasDesktopWindowSystem()) throw new Error("there is no desktop to show the window on");
@@ -60,7 +65,13 @@ const desktopWindows: WindowHost = {
             ? { modal: true }
             : {}),
         ...(position ? { position } : center ? { center: true } : {}),
-        ...(closeRequest ? { onClose: () => closeRequest() } : {}),
+        ...(closeRequest
+          ? {
+              onClose: () => {
+                closeRequest();
+              },
+            }
+          : {}),
         ...documentWindowConfig(win),
       },
       win,
@@ -82,7 +93,10 @@ const desktopWindows: WindowHost = {
   close(win) {
     // A sheet or modal leaves through its presentation, which disposes it;
     // any other window through the close the window system animates.
-    if (hasWindowPresentation(win)) void closeWindowPresentation(win).catch(() => win.dispose());
+    if (hasWindowPresentation(win))
+      void closeWindowPresentation(win).catch(() => {
+        win.dispose();
+      });
     else {
       destroyWindowGroup(win);
       // It declined (mid-animation, or no longer registered): a window a
@@ -139,7 +153,7 @@ export function composeDesktopHostServices(
     // The bound file system; a reader treats a rejection (none bound, a file
     // that is gone) as nothing.
     files: {
-      fileUrl: async (path) => (await readURL(path)) ?? null,
+      fileUrl: async (path) => await readURL(path),
       listFolder: async (path) =>
         (await list(path)).map((entry) => ({ name: entry.name ?? "", type: entry.type })),
     },
@@ -149,9 +163,9 @@ export function composeDesktopHostServices(
       import: async (files) =>
         (await import("./file-manager/external-drop.ts")).importOutsideDrop(files),
       reportError: (error) =>
-        void import("./file-manager/external-drop.ts").then((drops) =>
-          drops.reportOutsideDropError(error),
-        ),
+        void import("./file-manager/external-drop.ts").then((drops) => {
+          drops.reportOutsideDropError(error);
+        }),
     },
     sessions: {
       ...engines,

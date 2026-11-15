@@ -82,8 +82,9 @@ workerCanvas()
     p.drawCircle(geom.cx, geom.cy, geom.r0 - 2, hubFill);
     p.drawCircle(geom.cx, geom.cy, geom.r0 - 2, hubRim);
     const text = new Paint().color(ink);
-    const centred = (s: string, y: number, font: Font) =>
+    const centred = (s: string, y: number, font: Font) => {
       p.drawText(s, geom.cx - p.measureText(s, font) / 2, y, text, font);
+    };
     centred(f.hub.name, geom.cy - 3, NAME_FONT);
     centred(f.hub.size, geom.cy + 12, SIZE_FONT);
   });

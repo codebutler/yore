@@ -44,7 +44,7 @@ export function projectTableBorders(table: WidgetNode, rows: readonly WidgetNode
   const insets = { ...outer };
   rows.forEach((row, r) => {
     const rowCells = matrix[r];
-    if (!rowCells) throw new RangeError(`Table row ${r} has no cell matrix`);
+    if (!rowCells) throw new RangeError(`Table row ${String(r)} has no cell matrix`);
     let column = 0;
     const painted: {
       cell: WidgetNode;
@@ -112,13 +112,9 @@ export function projectTableBorders(table: WidgetNode, rows: readonly WidgetNode
     for (const side of ["top", "bottom"] as const) {
       const first = painted[0];
       const last = painted.at(-1);
-      const stroke = first?.strokes[side];
-      if (
-        stroke &&
-        first &&
-        last &&
-        painted.every(({ strokes }) => plainEqual(stroke, strokes[side]))
-      ) {
+      if (!first || !last) continue;
+      const stroke = first.strokes[side];
+      if (stroke && painted.every(({ strokes }) => plainEqual(stroke, strokes[side]))) {
         rowStrokes[side] = {
           ...stroke,
           startOutset: (first.borders.left?.width ?? 0) / 2,

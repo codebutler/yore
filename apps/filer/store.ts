@@ -36,15 +36,21 @@ const ICON_SIZE_KEY = "yore.filer.iconSize";
 /** The step of `ICON_SIZES` nearest `px`. */
 export function iconSizeStep(px: number): number {
   let best = 0;
+  let bestSize: number = ICON_SIZES[0];
   ICON_SIZES.forEach((size, i) => {
-    if (Math.abs(size - px) < Math.abs(ICON_SIZES[best]! - px)) best = i;
+    if (Math.abs(size - px) < Math.abs(bestSize - px)) {
+      best = i;
+      bestSize = size;
+    }
   });
   return best;
 }
 
 /** The icon size the user last chose (every Filer window shares it). */
 export function loadIconSize(): number {
-  return ICON_SIZES[iconSizeStep(storage.getNumber(ICON_SIZE_KEY, DEFAULT_FILER_ICON_SIZE))]!;
+  const size = ICON_SIZES[iconSizeStep(storage.getNumber(ICON_SIZE_KEY, DEFAULT_FILER_ICON_SIZE))];
+  if (size === undefined) throw new RangeError("Unknown Filer icon size step");
+  return size;
 }
 
 export function saveIconSize(px: number): void {
@@ -59,9 +65,9 @@ export interface NavController {
   goBack(): Promise<void>;
   goForward(): Promise<void>;
   goUp(): Promise<void>;
-  canGoBack(): boolean;
-  canGoForward(): boolean;
-  canGoUp(): boolean;
+  canGoBack(this: void): boolean;
+  canGoForward(this: void): boolean;
+  canGoUp(this: void): boolean;
   currentPath(): string;
   currentId(): string;
   /** Inode ids in traversal order — for pruning dead entries (recoverPath). */
@@ -87,7 +93,8 @@ export function createNav(
   const history: string[] = restored?.ids.length ? [...restored.ids] : [startId];
   const historyIdAt = (at: number): string => {
     const id = history[at];
-    if (id === undefined) throw new RangeError(`Navigation history index ${at} is out of range`);
+    if (id === undefined)
+      throw new RangeError(`Navigation history index ${String(at)} is out of range`);
     return id;
   };
   let index = restored ? Math.max(0, Math.min(restored.index, history.length - 1)) : 0;
@@ -251,7 +258,7 @@ export function findStatus(
   const where = pathLabel(root);
   if (count === null || (count === 0 && opts.searching)) return `Searching ${where}…`;
   if (count === 0) return `No matches in ${where}`;
-  return `${count}${opts.capped ? "+" : ""} ${count === 1 ? "match" : "matches"} in ${where}`;
+  return `${String(count)}${opts.capped ? "+" : ""} ${count === 1 ? "match" : "matches"} in ${where}`;
 }
 
 // Recursive walk, yielding to the event loop periodically so the UI stays

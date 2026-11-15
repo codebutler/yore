@@ -24,18 +24,7 @@ export const membersDocumentKind = (o: M.DocumentKind): ClassImpl<typeof D.Docum
     },
     events: {
       Open: (fire) => {
-        o.onOpen((p0) =>
-          fire({
-            e: {
-              document: wrapDocument.wrap(
-                ((value) => {
-                  if (value === undefined) throw new Error("Missing document in onOpen event");
-                  return value;
-                })(p0.document),
-              ),
-            },
-          }),
-        );
+        o.onOpen((p0) => fire({ e: { document: wrapDocument.wrap(p0.document) } }));
       },
     },
   };

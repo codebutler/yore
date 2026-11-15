@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -26,7 +27,10 @@ test("a move from one link straight onto another asks for a draw", async () => {
         run("second").link("x:b").hover(run().underline()),
       ).onLink(() => {}),
     );
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "skia-link-hover.test.ts:29: expected kit.MakeSurface(width, height)",
+  );
   const font = await Bun.file(
     fileURLToPath(new URL("../../../fonts/gf-22.woff2", import.meta.url)),
   ).arrayBuffer();
@@ -65,10 +69,10 @@ test("a move from one link straight onto another asks for a draw", async () => {
     }
     expect(over[0]).toBeDefined();
     expect(over[1]).toBeDefined();
-    move(over[0]!);
+    move(requireFixture(over[0], "skia-link-hover.test.ts:68: expected over[0]"));
     expect(tree.hoverLink?.link).toBe(0);
     const before = draws;
-    move(over[1]!);
+    move(requireFixture(over[1], "skia-link-hover.test.ts:71: expected over[1]"));
     expect(tree.hoverLink?.link).toBe(1);
     expect(draws).toBeGreaterThan(before);
   } finally {

@@ -54,7 +54,7 @@ export async function migrateLegacyNotes(dirIcon: FileIcon): Promise<void> {
   try {
     await vfsMkdir(STICKIES_DIR, { icon: dirIcon });
   } catch (err) {
-    const code = (err as { code?: string })?.code;
+    const code = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
     if (code !== "EEXIST" && code !== "EISDIR") {
       console.warn("[stickies] mkdir failed:", err);
     }
@@ -143,8 +143,8 @@ export async function nextStickyName(): Promise<string> {
   }
   const names = new Set(items.map((i) => i.name));
   let n = 1;
-  while (names.has("Sticky " + n)) n++;
-  return "Sticky " + n;
+  while (names.has("Sticky " + String(n))) n++;
+  return "Sticky " + String(n);
 }
 
 // Pick a cascade placement that doesn't directly overlap any already-open
@@ -154,11 +154,11 @@ export function pickPlacement(taken: ReadonlyArray<{ x: number; y: number }>): {
   x: number;
   y: number;
 } {
-  const occupied = new Set(taken.map((p) => p.x + "," + p.y));
+  const occupied = new Set(taken.map((p) => String(p.x) + "," + String(p.y)));
   for (let i = 0; i < 12; i++) {
     const x = snap(PLACEMENT_BASE_X + i * PLACEMENT_STEP);
     const y = snap(PLACEMENT_BASE_Y + i * PLACEMENT_STEP);
-    if (!occupied.has(x + "," + y)) return { x, y };
+    if (!occupied.has(String(x) + "," + String(y))) return { x, y };
   }
   return { x: snap(PLACEMENT_BASE_X), y: snap(PLACEMENT_BASE_Y) };
 }

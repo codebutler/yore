@@ -1,10 +1,7 @@
-// The /Neighbors backend as YoreNet peers see it. This was a frozen
-// characterization of netFS through the move to a composite over neighbor
-// sources; when YoreNet joined the connect → volumes → mount model its
-// expectations changed on purpose (a peer is contacted only once opened, its
-// shared folders are volumes, and a share is read only while mounted). Ids,
-// paths, the drop-box write rule and the error codes callers see stay as they
-// were.
+import { rejects } from "node:assert/strict";
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { requiredProperty as requiredFixtureCapability } from "../../../std/testing/required.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 const SELF = "a".repeat(64);
@@ -23,34 +20,42 @@ let listResult: (remote: string) => unknown[] = () => [];
 let readResult: () => unknown = () => null;
 let shareListListener: ((pubkey: string) => void) | null = null;
 
-mock.module("./lobby.ts", () => ({ getRoster: () => roster }));
-mock.module("../identity.ts", () => ({
+await mock.module("./lobby.ts", () => ({ getRoster: () => roster }));
+await mock.module("../identity.ts", () => ({
   getIdentitySync: () => identity,
   getSharingEnabledSync: () => sharing,
   getSharedPathsSync: () => sharedPaths,
 }));
-mock.module("./bootstrap.ts", () => ({
+await mock.module("./bootstrap.ts", () => ({
   ensureNetworkForBrowse: () => {
     kicks++;
   },
 }));
-mock.module("./client.ts", () => ({
-  list: async (pubkey: string, remote: string) => {
-    calls.push(`list ${pubkey.slice(0, 1)} ${remote}`);
-    return listResult(remote);
+await mock.module("./client.ts", () => ({
+  list: (pubkey: string, remote: string) => {
+    return fixturePromise(() => {
+      calls.push(`list ${pubkey.slice(0, 1)} ${remote}`);
+      return listResult(remote);
+    });
   },
-  read: async (pubkey: string, remote: string) => {
-    calls.push(`read ${pubkey.slice(0, 1)} ${remote}`);
-    return readResult();
+  read: (pubkey: string, remote: string) => {
+    return fixturePromise(() => {
+      calls.push(`read ${pubkey.slice(0, 1)} ${remote}`);
+      return readResult();
+    });
   },
-  write: async (pubkey: string, remote: string, payload: unknown) => {
-    calls.push(`write ${pubkey.slice(0, 1)} ${remote} ${JSON.stringify(payload)}`);
+  write: (pubkey: string, remote: string, payload: unknown) => {
+    return fixturePromise(() => {
+      calls.push(`write ${pubkey.slice(0, 1)} ${remote} ${JSON.stringify(payload)}`);
+    });
   },
   watchOpen: (pubkey: string, path: string) => {
     watches.push(`open ${pubkey.slice(0, 1)} ${path}`);
   },
-  watchClose: async (pubkey: string, path: string) => {
-    watches.push(`close ${pubkey.slice(0, 1)} ${path}`);
+  watchClose: (pubkey: string, path: string) => {
+    return fixturePromise(() => {
+      watches.push(`close ${pubkey.slice(0, 1)} ${path}`);
+    });
   },
   evictForPubkey: () => {},
   onShareListChange: (fn: (pubkey: string) => void) => {
@@ -67,7 +72,9 @@ const { yoreNetSource } = await import("./yorenet-source.ts");
 // The desktop's netFS subscribed when it was built, maybe with another test
 // file's client mock (bun shares modules between files): subscribe once more
 // so this file's mock hears the share-list hook.
-yoreNetSource.onChange!(() => {});
+requiredFixtureCapability(yoreNetSource, "onChange", "Missing fixture capability")["onChange"](
+  () => {},
+);
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const sharedFolder = { id: "theirs", name: "Shared", type: "folder", path: "/Shared" };
@@ -116,12 +123,20 @@ describe("netFS root", () => {
 
   test("leaves self out when sharing is off", async () => {
     sharing = false;
-    expect((await netFS.list("/")).map((e) => e.name)).toEqual(["Bob", "Carol"]);
+    expect(
+      (await netFS.list("/")).map((e) => {
+        const name: unknown = Reflect.get(e, "name");
+        return name;
+      }),
+    ).toEqual(["Bob", "Carol"]);
   });
 
   test("suffixes a colliding hostname with the later pubkey's prefix", async () => {
     roster.push({ hostname: "Bob", pubkey: DAVE, peerId: "p-d" });
-    const names = (await netFS.list("/")).map((e) => e.name);
+    const names = (await netFS.list("/")).map((e) => {
+      const name: unknown = Reflect.get(e, "name");
+      return name;
+    });
     expect(names).toEqual(["Me", "Bob", "Bob·bbbb", "Carol"]);
     expect(folderNameForPubkey(DAVE)).toBe("Bob");
     expect(folderNameForPubkey(BOB)).toBe("Bob·bbbb");
@@ -193,7 +208,9 @@ describe("connect → volumes → mount", () => {
     expect(await netFS.connect("Bob")).toEqual({ ok: true });
     expect(calls).toEqual(["list b /"]);
     expect(watches).toEqual(["open b /"]);
-    expect(netFS.hostAt("Bob")!.state).toBe("connected");
+    expect(
+      requiredFixtureValue(netFS.hostAt("Bob"), "Expected fixture value in netfs.test.ts").state,
+    ).toBe("connected");
     expect(await netFS.list("/Bob")).toEqual([
       {
         id: `netfs:${BOB}:/Shared`,
@@ -240,7 +257,9 @@ describe("connect → volumes → mount", () => {
     watches.length = 0;
     await netFS.unmountVolume("Bob", "/Shared");
     expect(watches).toEqual(["close b /Shared", "close b /"]);
-    expect(netFS.hostAt("Bob")!.state).toBe("available");
+    expect(
+      requiredFixtureValue(netFS.hostAt("Bob"), "Expected fixture value in netfs.test.ts").state,
+    ).toBe("available");
     expect(netFS.mountedVolumes()).toEqual([]);
   });
 
@@ -268,7 +287,10 @@ describe("connect → volumes → mount", () => {
     listResult = () => {
       throw Object.assign(new Error("Unable to list /Shared/sub"), { code: "ETIMEDOUT" });
     };
-    await expect(netFS.list("/Bob/Shared/sub")).rejects.toMatchObject({ code: "ETIMEDOUT" });
+    await rejects(netFS.list("/Bob/Shared/sub"), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "ETIMEDOUT" });
+      return true;
+    });
   });
 
   test("a peer that leaves takes its mounts with it and comes back available", async () => {
@@ -278,7 +300,9 @@ describe("connect → volumes → mount", () => {
     await settle();
     expect(netFS.mountedVolumes()).toEqual([]);
     roster.push({ hostname: "Bob", pubkey: BOB, peerId: "p-b2" });
-    expect(netFS.hostAt("Bob")!.state).toBe("available");
+    expect(
+      requiredFixtureValue(netFS.hostAt("Bob"), "Expected fixture value in netfs.test.ts").state,
+    ).toBe("available");
   });
 
   test("a peer's share list changing is asked again, once", async () => {
@@ -286,7 +310,7 @@ describe("connect → volumes → mount", () => {
     calls.length = 0;
     listResult = (remote) =>
       remote === "/" ? [sharedFolder, { name: "Photos", type: "folder", path: "/Photos" }] : [];
-    shareListListener!(BOB);
+    requiredFixtureValue(shareListListener, "Expected fixture value in netfs.test.ts")(BOB);
     await settle();
     expect((await netFS.volumes("Bob")).map((v) => v.name)).toEqual(["Shared", "Photos"]);
     expect(calls).toEqual(["list b /"]);
@@ -364,7 +388,9 @@ describe("explicit actions mount; nothing else does", () => {
     await mountVolume("/Neighbors/Bob/Shared", { holder: "calendar" });
     await unmountVolume("/Neighbors/Bob/Shared");
     expect(mountedVolumes.get()).toEqual([]);
-    expect(netFS.hostAt("Bob")!.state).toBe("available");
+    expect(
+      requiredFixtureValue(netFS.hostAt("Bob"), "Expected fixture value in netfs.test.ts").state,
+    ).toBe("available");
   });
 });
 
@@ -380,7 +406,9 @@ describe("this desktop's own entry", () => {
     // Nothing to eject, and not listed with what you mounted.
     await netFS.unmountVolume("Me", "/Shared");
     await netFS.disconnect("Me");
-    expect(netFS.hostAt("Me")!.state).toBe("connected");
+    expect(
+      requiredFixtureValue(netFS.hostAt("Me"), "Expected fixture value in netfs.test.ts").state,
+    ).toBe("connected");
     expect(netFS.mountedVolumes()).toEqual([]);
     expect(watches).toEqual([]);
   });
@@ -412,20 +440,26 @@ describe("netFS inside a mounted share", () => {
       throw Object.assign(new Error("gone"), { code: "ENOENT" });
     };
     expect(await netFS.stat("/Bob/Shared/x")).toBeNull();
-    await expect(netFS.read("/Bob/Shared/x")).rejects.toMatchObject({
-      code: "ENOENT",
-      message: "No such file: /Bob/Shared/x",
+    await rejects(netFS.read("/Bob/Shared/x"), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({
+        code: "ENOENT",
+        message: "No such file: /Bob/Shared/x",
+      });
+      return true;
     });
     readResult = () => {
       throw Object.assign(new Error("slow"), { code: "ETIMEDOUT" });
     };
-    await expect(netFS.stat("/Bob/Shared/x")).rejects.toMatchObject({ code: "ETIMEDOUT" });
+    await rejects(netFS.stat("/Bob/Shared/x"), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "ETIMEDOUT" });
+      return true;
+    });
   });
 });
 
 describe("netFS writes", () => {
   test("only files directly inside a mounted share are writable", async () => {
-    const { isWritablePath } = netFS;
+    const isWritablePath = netFS.isWritablePath.bind(undefined);
     expect(isWritablePath("/Bob/Shared/a.txt")).toBe(false);
     await openShare();
     expect(isWritablePath("/")).toBe(false);
@@ -458,36 +492,72 @@ describe("netFS writes", () => {
   });
 
   test("write refuses read-only paths, unmounted shares and offline peers", async () => {
-    await expect(netFS.write("/", {})).rejects.toMatchObject({ code: "EROFS" });
-    await expect(netFS.write("/Bob/Shared/a", {})).rejects.toMatchObject({
-      code: "EROFS",
-      message: "Read-only path: /Bob/Shared/a",
+    await rejects(netFS.write("/", {}), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
+    });
+    await rejects(netFS.write("/Bob/Shared/a", {}), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({
+        code: "EROFS",
+        message: "Read-only path: /Bob/Shared/a",
+      });
+      return true;
     });
     await openShare();
-    await expect(netFS.write("/Bob/Shared", {})).rejects.toMatchObject({
-      code: "EROFS",
-      message: "Read-only path: /Bob/Shared",
+    await rejects(netFS.write("/Bob/Shared", {}), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({
+        code: "EROFS",
+        message: "Read-only path: /Bob/Shared",
+      });
+      return true;
     });
-    await expect(netFS.write("/Nobody/Shared/a", {})).rejects.toMatchObject({
-      code: "EOFFLINE",
-      message: "Peer is not online",
+    await rejects(netFS.write("/Nobody/Shared/a", {}), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({
+        code: "EOFFLINE",
+        message: "Peer is not online",
+      });
+      return true;
     });
     expect(calls.filter((c) => c.startsWith("write"))).toEqual([]);
   });
 
   test("every other mutation is read-only", async () => {
     await openShare();
-    await expect(netFS.mkdir("/Bob/Shared/d")).rejects.toMatchObject({ code: "EROFS" });
-    await expect(netFS.patch("/Bob/Shared/a")).rejects.toMatchObject({ code: "EROFS" });
-    await expect(netFS.move("/Bob/Shared/a")).rejects.toMatchObject({ code: "EROFS" });
-    await expect(netFS.remove("/Bob/Shared/a")).rejects.toMatchObject({ code: "EROFS" });
-    const id = `netfs:${BOB}:/Shared/a`;
-    await expect(netFS.writeById(id)).rejects.toMatchObject({
-      message: `Read-only path: id ${id}`,
+    await rejects(netFS.mkdir("/Bob/Shared/d"), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
     });
-    await expect(netFS.patchById(id)).rejects.toMatchObject({ code: "EROFS" });
-    await expect(netFS.removeById(id)).rejects.toMatchObject({ code: "EROFS" });
-    await expect(netFS.renameById(id)).rejects.toMatchObject({ code: "EROFS" });
+    await rejects(netFS.patch("/Bob/Shared/a"), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
+    });
+    await rejects(netFS.move("/Bob/Shared/a"), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
+    });
+    await rejects(netFS.remove("/Bob/Shared/a"), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
+    });
+    const id = `netfs:${BOB}:/Shared/a`;
+    await rejects(netFS.writeById(id), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({
+        message: `Read-only path: id ${id}`,
+      });
+      return true;
+    });
+    await rejects(netFS.patchById(id), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
+    });
+    await rejects(netFS.removeById(id), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
+    });
+    await rejects(netFS.renameById(id), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
+    });
   });
 });
 
@@ -513,8 +583,11 @@ describe("netFS ids", () => {
     });
     expect(await netFS.statById(`netfs:${"9".repeat(64)}:/`)).toBeNull();
     expect(await netFS.statById("netfs:nocolon")).toBeNull();
-    await expect(netFS.readById(`netfs:${"9".repeat(64)}:/`)).rejects.toMatchObject({
-      code: "ENOENT",
+    await rejects(netFS.readById(`netfs:${"9".repeat(64)}:/`), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({
+        code: "ENOENT",
+      });
+      return true;
     });
     expect(await netFS.pathFor("netfs:")).toBe("/");
     expect(await netFS.pathFor(`netfs:${BOB}:/`)).toBe("/Bob");
@@ -524,7 +597,7 @@ describe("netFS ids", () => {
   });
 
   test("a renamed peer keeps its ids", async () => {
-    roster[1]!.hostname = "Robert";
+    requiredFixtureValue(roster[1], "Expected fixture value in netfs.test.ts").hostname = "Robert";
     expect(await netFS.pathFor(`netfs:${BOB}:/Shared`)).toBe("/Robert/Shared");
     expect(folderNameForPubkey(BOB)).toBe("Robert");
   });

@@ -55,7 +55,8 @@ export function visibleTextTiles(
     clip = canvas.getDeviceClipBounds();
   const numberAt = (values: ArrayLike<number>, index: number, label: string): number => {
     const value = values[index];
-    if (value === undefined) throw new RangeError(`${label} index ${index} is out of bounds`);
+    if (value === undefined)
+      throw new RangeError(`${label} index ${String(index)} is out of bounds`);
     return value;
   };
   const matrix = [
@@ -224,8 +225,11 @@ export class SkiaTextTiles {
       }
       return entry;
     }
-    while (this.#entries.size && (this.#entries.size >= 64 || this.#units + cost > MAX_INPUT))
-      this.#evict(this.#entries.values().next().value!);
+    while (this.#entries.size && (this.#entries.size >= 64 || this.#units + cost > MAX_INPUT)) {
+      const oldest = this.#entries.values().next().value;
+      if (!oldest) throw new Error("Text tile cache has no eviction candidate");
+      this.#evict(oldest);
+    }
     entry = {
       input: snapshot,
       context,
@@ -236,7 +240,10 @@ export class SkiaTextTiles {
       owners: new Map(),
     };
     let contexts = this.#texts.get(text);
-    if (!contexts) this.#texts.set(text, (contexts = new Map()));
+    if (!contexts) {
+      contexts = new Map();
+      this.#texts.set(text, contexts);
+    }
     contexts.set(context, entry);
     this.#entries.add(entry);
     this.#units += cost;
@@ -405,8 +412,10 @@ export class SkiaTextTiles {
     selection: ParagraphSelection | null,
     paint: StyledParagraphPaint | null,
   ): void {
-    const data = tile.painted!,
-      rect = tile.rect;
+    const data = tile.painted,
+      rect = tile.rect,
+      paintedImage = tile.image;
+    if (!data || !paintedImage) throw new Error("Text tile has no painted image");
     const hover = input.styled?.hoverLink;
     const format = hover == null ? undefined : input.styled?.state.links[hover]?.hover;
     const fill = new this.kit.Paint();
@@ -437,7 +446,7 @@ export class SkiaTextTiles {
         try {
           canvas.translate(x + rect.left, y + rect.top);
           canvas.scale(1 / rect.scale, 1 / rect.scale);
-          canvas.drawImage(tile.image!, 0, 0, imagePaint);
+          canvas.drawImage(paintedImage, 0, 0, imagePaint);
         } finally {
           canvas.restore();
         }
@@ -584,12 +593,18 @@ export class SkiaTextTiles {
             return;
           this.#recover();
           if (this.measured(input, result.metrics))
-            for (const owner of this.#owners(tile.entry)) (owner.measured ?? owner.changed)();
+            for (const owner of this.#owners(tile.entry)) {
+              if (owner.measured) owner.measured();
+              else owner.changed();
+            }
           tile.result = result;
           tile.resultRevision = revision;
           this.#charge(tile);
-          while (this.#images.size > 1 && this.#bytes > MAX_PIXELS)
-            this.#release(this.#images.values().next().value!);
+          while (this.#images.size > 1 && this.#bytes > MAX_PIXELS) {
+            const oldest = this.#images.values().next().value;
+            if (!oldest) throw new Error("Text tile image cache has no eviction candidate");
+            this.#release(oldest);
+          }
           textMeasureTrace("tile-ready", {
             length: input.text.length,
             top: tile.rect.top,
@@ -627,7 +642,8 @@ export class SkiaTextTiles {
     this.#entries.delete(entry);
     this.#units -= entry.cost;
     const text = entry.input.styled?.state.text ?? entry.input.text;
-    const contexts = this.#texts.get(text)!;
+    const contexts = this.#texts.get(text);
+    if (!contexts) throw new Error("Text tile cache lost its context index");
     contexts.delete(entry.context);
     if (!contexts.size) this.#texts.delete(text);
     const errors: unknown[] = [];

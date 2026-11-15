@@ -36,7 +36,9 @@ describe("buildToolCallSchema", () => {
     expect(open.additionalProperties).toBe(false);
     // arguments carries the tool's own properties + additionalProperties:false
     // so a mangled/extra key (Qwen's "app: ") can't pass the grammar.
-    expect(open.properties.arguments.properties.app.type).toBe("string");
+    expect(open.properties.arguments).toMatchObject({
+      properties: { app: { type: "string" } },
+    });
     expect(open.properties.arguments.additionalProperties).toBe(false);
     expect(open.properties.arguments.required).toEqual(["app"]);
   });

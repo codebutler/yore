@@ -7,6 +7,7 @@ import { chromium } from "playwright";
 
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
+/** @type {string[]} */
 const errors = [];
 mkdirSync(out, { recursive: true });
 
@@ -14,7 +15,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1120, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Paragraph ${Date.now().toString(36)}`;
@@ -89,7 +90,7 @@ try {
   await menu.getByText("Lock", { exact: true }).click();
   await page.waitForFunction(
     () =>
-      window.__retainedParagraphDescription.textContent ===
+      window.__retainedParagraphDescription?.textContent ===
       "Lock the screen — your session stays open.",
   );
   assert.equal(await description.textContent(), "Lock the screen — your session stays open.");
@@ -110,7 +111,10 @@ try {
   assert.equal(await page.evaluate(() => window.__retainedParagraphDialogResult), true);
   await dialog.waitFor({ state: "detached", timeout: 10_000 });
   await page.waitForFunction(() => !document.querySelector(".boot-curtain"));
-  assert.equal(await page.evaluate(() => window.__retainedParagraphDescription.isConnected), false);
+  assert.equal(
+    await page.evaluate(() => window.__retainedParagraphDescription?.isConnected),
+    false,
+  );
   assert.deepEqual(errors, []);
   console.log("PASS retained paragraph public API, Log Off interaction, geometry, and lifecycle");
 } finally {

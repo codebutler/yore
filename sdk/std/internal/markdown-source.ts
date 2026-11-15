@@ -18,16 +18,18 @@ export function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c: string) => HTML_ESCAPES[c] ?? c);
 }
 
-export function mdToHtml(md: string) {
-  // Synchronous by default (no `async` option); GFM is on by default.
-  return marked.parse(md ?? "") as string;
+export function mdToHtml(md: string | null | undefined): string {
+  // GFM is on by default; this export deliberately uses the synchronous parser.
+  return marked.parse(md ?? "", { async: false });
 }
 
 /** HTML tokens require an HTML reader, including inline tags and nested blocks.
  * Code, escaped tags and autolinks are not HTML tokens. */
-export function markdownContainsHtml(md: string): boolean {
+export function markdownContainsHtml(md: string | null | undefined): boolean {
   let found = false;
-  marked.walkTokens(marked.lexer(md ?? ""), (token: { type: string; raw: string }) => {
+  // This callback is synchronous and returns undefined; the walker
+  // result list therefore contains no asynchronous work to retain.
+  void marked.walkTokens(marked.lexer(md ?? ""), (token: { type: string; raw: string }) => {
     if (token.type === "html" && token.raw.replace(/<!--[\s\S]*?-->/g, "").trim()) found = true;
   });
   return found;
@@ -162,7 +164,7 @@ export const ARTICLE_CSS = `
 `;
 
 export function wrapMarkdownHtml(
-  bodyHtml: string | Promise<string>,
+  bodyHtml: string,
   extraCss = "",
   assets?: { fonts: string; title?: string },
 ) {
@@ -193,7 +195,7 @@ ${bodyHtml}
 // raw HTML and rendered without the Markdown pass (the chrome wrapper still
 // applies); anything else is treated as Markdown.
 export function isHtmlPath(path: string) {
-  return /\.html?$/i.test(String(path || ""));
+  return /\.html?$/i.test(path || "");
 }
 
 // Wrap a page body in the standard chrome. Markdown bodies go through the

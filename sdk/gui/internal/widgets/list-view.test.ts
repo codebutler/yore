@@ -1,3 +1,6 @@
+import { objectContaining } from "../testing/matchers.test.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { ListView, AUTO_VIRTUAL_ROWS } from "./list-view.ts";
@@ -25,8 +28,8 @@ test("a ListView draws a row per item, picks by key, and reports the pick", () =
   expect(list.childNodes).toHaveLength(2);
   expect(list.getValue()).toBeNull();
   list.value("b");
-  expect(list.childNodes[1]!.state.semantics.selected).toBe(true);
-  expect(list.childNodes[0]!.state.semantics.selected).toBe(false);
+  expect(widgetKernel(list.childNodes[1]).state.semantics.selected).toBe(true);
+  expect(widgetKernel(list.childNodes[0]).state.semantics.selected).toBe(false);
   list.rows([{ id: "b", label: "Banana" }]);
   expect(list.childNodes).toHaveLength(1);
   expect(list.keyAt(0)).toBe("b");
@@ -42,8 +45,8 @@ test("a draggable list picks on press while a plain list still picks on click", 
     .draggable()
     .onChange(() => dragChanges++);
   const plain = new ListView().options(["Apple", "Banana"]);
-  draggable.mount(dragRenderer, "drag-root");
-  plain.mount(plainRenderer, "plain-root");
+  widgetKernel(draggable).mount(dragRenderer, "drag-root");
+  widgetKernel(plain).mount(plainRenderer, "plain-root");
   const down = (renderer: RecordingRenderer, id: string) =>
     renderer.emit({
       type: "pointer",
@@ -61,8 +64,8 @@ test("a draggable list picks on press while a plain list still picks on click", 
       modifiers: { shift: false, alt: false, ctrl: false, meta: false },
     });
 
-  down(dragRenderer, draggable.childNodes[1]!.id);
-  down(plainRenderer, plain.childNodes[1]!.id);
+  down(dragRenderer, draggable.childNodes[1].id);
+  down(plainRenderer, plain.childNodes[1].id);
   expect(draggable.getSelectedIndex()).toBe(1);
   expect(dragChanges).toBe(1);
   expect(plain.getSelectedIndex()).toBeNull();
@@ -77,27 +80,27 @@ test("a draggable list picks on press while a plain list still picks on click", 
       bounds: { left: 0, top: 0, right: 100, bottom: 24, width: 100, height: 24 },
       modifiers: { shift: false, alt: false, ctrl: false, meta: false },
     });
-  press(dragRenderer, draggable.childNodes[1]!.id);
+  press(dragRenderer, draggable.childNodes[1].id);
   expect(dragChanges).toBe(1);
-  press(plainRenderer, plain.childNodes[1]!.id);
+  press(plainRenderer, plain.childNodes[1].id);
   expect(plain.getSelectedIndex()).toBe(1);
 });
 
 test("marked label stays one text node with bold accent ranges", () => {
   const list = new ListView([{ id: "symbol", label: "Go to Symbol", marks: [6, 7, 8] }]);
-  const label = list.childNodes[0]!.childNodes[0]!;
+  const label = list.childNodes[0].childNodes[0];
   expect(label.kind).toBe("text");
   expect(label.childNodes).toHaveLength(0);
-  expect(label.state.content.text).toBe("Go to Symbol");
-  expect(label.state.content.styledText?.ranges).toEqual([
+  expect(widgetKernel(label).state.content.text).toBe("Go to Symbol");
+  expect(widgetKernel(label).state.content.styledText?.ranges).toEqual([
     {
       start: 6,
       end: 9,
-      format: { weight: "bold", foreground: expect.objectContaining({ token: "accent" }) },
+      format: { weight: "bold", foreground: objectContaining({ token: "accent" }) },
     },
   ]);
   list.rows([{ id: "symbol", label: "Go to Symbol" }]);
-  expect(list.childNodes[0]!.childNodes[0]!.state.content.styledText).toBeUndefined();
+  expect(widgetKernel(list.childNodes[0].childNodes[0]).state.content.styledText).toBeUndefined();
 });
 
 test("string items are keyed by index; the options face is the classic list box", () => {
@@ -121,13 +124,13 @@ test("a program fills its rows: a ListViewRow with slots and a rule", () => {
       row
         .leading(new Text("•").style("inline"))
         .rule()
-        .child(new Text(`${key}@${index}`));
+        .child(new Text(`${key}@${String(index)}`));
     })
     .rows([{ id: "ada", label: "Ada" }]);
-  const row = list.childNodes[0]!;
+  const row = list.childNodes[0];
   expect(row.kind).toBe("box");
-  expect(row.childNodes.map((c) => c.state.content.text)).toEqual(["•", "ada@0"]);
-  expect(row.state.paint.borderBottom).toBeDefined();
+  expect(row.childNodes.map((c) => widgetKernel(c).state.content.text)).toEqual(["•", "ada@0"]);
+  expect(widgetKernel(row).state.paint.borderBottom).toBeDefined();
   expect(list.keyAt(0)).toBe("ada");
   expect(asked).toEqual(["ada"]);
 });
@@ -135,19 +138,21 @@ test("a program fills its rows: a ListViewRow with slots and a rule", () => {
 test("an empty list shows its note; a long list windows its rows", () => {
   const empty = new ListView([]).empty("Nothing here");
   expect(empty.childNodes).toHaveLength(1);
-  expect(empty.childNodes[0]!.state.content.text).toBe("Nothing here");
+  expect(widgetKernel(empty.childNodes[0]).state.content.text).toBe("Nothing here");
   const renderer = new RecordingRenderer();
-  const long = new ListView(Array.from({ length: AUTO_VIRTUAL_ROWS + 1 }, (_, i) => `row ${i}`));
-  long.mount(renderer, "root");
+  const long = new ListView(
+    Array.from({ length: AUTO_VIRTUAL_ROWS + 1 }, (_, i) => `row ${String(i)}`),
+  );
+  widgetKernel(long).mount(renderer, "root");
   expect(long.visibleRange().end).toBeLessThan(AUTO_VIRTUAL_ROWS);
   expect(long.visibleRange().end).toBeGreaterThan(0);
   const templated = new ListView<number>()
     .onRowNeeded(({ key, row }) => row.child(new Text(String(key))))
     .rows(Array.from({ length: AUTO_VIRTUAL_ROWS + 1 }, (_, i) => ({ id: i, label: String(i) })));
-  templated.mount(renderer, "root");
+  widgetKernel(templated).mount(renderer, "root");
   expect(templated.visibleRange()).toEqual({ start: 0, end: AUTO_VIRTUAL_ROWS + 1 });
   const explicit = new ListView().options(["a", "b", "c"]).virtual({ estimateSize: 20 });
-  explicit.mount(renderer, "root");
+  widgetKernel(explicit).mount(renderer, "root");
   expect(explicit.visibleRange()).toEqual({ start: 0, end: 3 });
 });
 
@@ -160,7 +165,14 @@ test("a row is asked for again only when its item says something new", () => {
   const list = new ListView<string>()
     .onRowNeeded(({ key, row }) => {
       asks++;
-      row.child(new Text(items.get().find((item) => item.id === key)!.label));
+      row.child(
+        new Text(
+          requiredFixtureValue(
+            items.get().find((item) => item.id === key),
+            "a row is asked for again only when its item says something new requires items.get().find((item) => item.id === key)",
+          ).label,
+        ),
+      );
     })
     .bindRows(items);
   const [apple] = list.childNodes;
@@ -168,11 +180,11 @@ test("a row is asked for again only when its item says something new", () => {
   // New objects saying the same (what a Wren program's items are): kept.
   items.set(items.get().map((item) => ({ ...item })));
   expect(asks).toBe(2);
-  expect(list.childNodes[0]).toBe(apple!);
-  items.set([items.get()[0]!, { id: "b", label: "Blueberry" }]);
+  expect(list.childNodes[0]).toBe(apple);
+  items.set([items.get()[0], { id: "b", label: "Blueberry" }]);
   expect(asks).toBe(3);
-  expect(list.childNodes[0]).toBe(apple!);
-  expect(list.childNodes[1]!.childNodes[0]!.state.content.text).toBe("Blueberry");
+  expect(list.childNodes[0]).toBe(apple);
+  expect(widgetKernel(list.childNodes[1].childNodes[0]).state.content.text).toBe("Blueberry");
 });
 
 test("keys publish a large on-request list and refresh visible content for unchanged keys", () => {
@@ -182,7 +194,7 @@ test("keys publish a large on-request list and refresh visible content for uncha
     asks++;
     row.child(new Text(`${key}: ${label}`));
   });
-  const keys = Array.from({ length: 5000 }, (_, i) => `task-${i}`);
+  const keys = Array.from({ length: 5000 }, (_, i) => `task-${String(i)}`);
   list.keys(keys, keys);
   expect(list.getRows()).toHaveLength(5000);
   expect(list.keyAt(4999)).toBe("task-4999");
@@ -194,9 +206,9 @@ test("keys publish a large on-request list and refresh visible content for uncha
     keys.map((key) => `${key}: ${label}`),
   );
   expect(asks).toBeGreaterThan(before);
-  expect(list.childNodes[0]!.childNodes[0]!.childNodes[0]!.childNodes[0]!.state.content.text).toBe(
-    "task-0: updated",
-  );
+  expect(
+    widgetKernel(list.childNodes[0].childNodes[0].childNodes[0].childNodes[0]).state.content.text,
+  ).toBe("task-0: updated");
 });
 
 test("keys preserve Unicode and separators", () => {

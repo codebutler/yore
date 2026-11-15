@@ -12,6 +12,9 @@
 // together. This is the deliberate DOM adaptation: GPUI's authoring structure
 // without the immediate-mode redraw that would blow away live DOM state.
 
+import { mountedEnvironmentOf } from "./environment.ts";
+import { observeActionFailure } from "./internal/action-completion.ts";
+import { itemAt } from "../std/array.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "../std/signal.ts";
 import type { Window } from "./internal/widgets/window.ts";
 import { Command } from "./commands.ts";
@@ -84,7 +87,7 @@ export interface ViewCx {
    *  it a `Command` on `cx.window` (named `name`), which a palette lists and
    *  whose keys `bindKeys` gives it. Registering the same labeled name again
    *  replaces its command. */
-  action(name: string, run: () => void, meta?: ActionMeta): void;
+  action(name: string, run: () => unknown, meta?: ActionMeta): void;
   /** Run a registered action by name; false if none. Buttons dispatch on click,
    *  the keymap dispatches on keydown, scripting can dispatch programmatically. */
   dispatch(name: string): boolean;
@@ -121,7 +124,7 @@ export function mountView<H extends { root: ViewRoot }>(
   window: Window,
   setup: ViewSetup<H>,
 ): H & { dispose: Dispose } {
-  const actions = new Map<string, () => void>();
+  const actions = new Map<string, () => unknown>();
   const bindings: Array<{ chord: Chord; action: string; source: string }> = [];
   let keysBound = false;
 
@@ -130,7 +133,8 @@ export function mountView<H extends { root: ViewRoot }>(
   const commandKeys = (name: string): string[] =>
     bindings.filter((b) => b.action === name).map((b) => b.source);
   const setKeys = (command: Command, chords: string[]): void => {
-    const [first, ...rest] = chords;
+    const [, ...rest] = chords;
+    const first = itemAt(chords, 0);
     command.shortcut(first ?? null, ...rest);
   };
 
@@ -142,7 +146,9 @@ export function mountView<H extends { root: ViewRoot }>(
       // A hot rebuild registers a name again: the new command replaces the old.
       if (untrack(() => window.command(name))) window.removeCommand(name);
       if (!meta) return;
-      const command = new Command(name, meta.label).onRun(() => void cx.dispatch(name));
+      const command = new Command(name, meta.label).onRun(() => {
+        cx.dispatch(name);
+      });
       if (meta.icon) command.icon(meta.icon);
       setKeys(command, commandKeys(name));
       window.addCommand(command);
@@ -150,9 +156,17 @@ export function mountView<H extends { root: ViewRoot }>(
     dispatch: (name) => {
       const run = actions.get(name);
       if (!run) return false;
+      // Capture ownership before the callback: it may dispose or remount its window.
+      const environment = mountedEnvironmentOf(window);
       // An action's writes drive signals; run untracked so a dispatching effect
       // (should one ever call it) doesn't subscribe to those writes.
-      untrack(run);
+      const completion = untrack(run);
+      if (completion instanceof Promise) {
+        // Preserve the original native Promise identity for retirement deduplication.
+        const pending: Promise<unknown> = completion;
+        if (environment) environment.retirement.own(pending);
+        else observeActionFailure(pending, "[view] action rejected:");
+      }
       return true;
     },
     bindKeys: (map) => {
@@ -181,8 +195,9 @@ export function mountView<H extends { root: ViewRoot }>(
     },
     listener:
       <E>(fn: (event: E, cx: ViewCx) => void) =>
-      (event: E) =>
-        fn(event, cx),
+      (event: E) => {
+        fn(event, cx);
+      },
   };
 
   // The view is one content generation of the window: `dispose` discards the

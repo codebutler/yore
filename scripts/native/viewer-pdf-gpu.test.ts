@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { startPageJourney } from "./page-journey.ts";
@@ -8,13 +9,17 @@ const gpu = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.ski
 gpu(
   "Viewer opens and paints a PDF through the native PDFKit engine",
   async () => {
-    const journey = await startPageJourney(library!, "viewer-pdf-gpu");
+    const journey = await startPageJourney(
+      required(library, "scripts/native/viewer-pdf-gpu.test.ts:11"),
+      "viewer-pdf-gpu",
+    );
     try {
       const path = "/Home/Documents/welcome.pdf";
       const bytes = readFileSync(new URL("../../documents/welcome.pdf", import.meta.url));
       await journey.files.writeBlob(path, bytes, { mime: "application/pdf" });
       const viewer = await (await import("../../sdk/system/apps.ts")).loadAppModule("viewer");
-      await viewer.openFile!({ path });
+      if (!viewer.openFile) throw new Error("Viewer openFile handler is absent");
+      await viewer.openFile({ path });
       await journey.until(
         "Viewer page count",
         () => !!journey.find((content) => content.text === "of 2"),

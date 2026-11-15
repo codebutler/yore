@@ -6,7 +6,7 @@ export class StructuralInputLimitError extends RangeError {
     readonly count: number,
     readonly limit: number,
   ) {
-    super(`${widget} accepts at most ${limit} items; received ${count}`);
+    super(`${widget} accepts at most ${String(limit)} items; received ${String(count)}`);
   }
 }
 

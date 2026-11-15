@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { createNativeRenderer } from "./desktop.ts";
@@ -12,7 +13,10 @@ gpuTest(
   "native editor transfer retains observed document bytes and moved breakpoints",
   async () => {
     const host = await createNativeRenderer({
-      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      library: required(
+        process.env.YORE_SKIA_FFI_LIBRARY,
+        "scripts/native/text-remount.test.ts:15",
+      ),
       repository: fileURLToPath(new URL("../../", import.meta.url)),
       preferences: {
         read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),

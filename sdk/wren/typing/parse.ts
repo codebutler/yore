@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // A written type → a Type (./model.ts). The notation is the fork's grammar
 // (docs/superpowers/plans/2026-09-29-wren-type-hints.md § 2.3):
 //
@@ -104,7 +105,7 @@ export class TypeReader {
     const negative = this.punct("-") && this.peek(1)?.kind === "number";
     if (negative || t.kind === "number") {
       if (negative) this.at++;
-      const value = Number(this.peek()!.text);
+      const value = Number(defined(this.peek(), "this.peek() must exist").text);
       this.at++;
       return Number.isFinite(value) ? literal(negative ? -value : value) : null;
     }

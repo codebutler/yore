@@ -3,6 +3,8 @@
 // This module owns no native representation. Concrete widgets extend Widget
 // from their own modules; the DOM renderer lowers its typed state privately.
 
+import { requiredValue } from "../invariant.ts";
+import { observeActionFailure } from "../action-completion.ts";
 import {
   sampleMotion,
   validateMotion,
@@ -93,7 +95,7 @@ export type PressSample = Omit<PressEvent, "pointerId"> &
      *
      * @wren-local
      */
-    preventDefault(): void;
+    preventDefault(this: void): void;
     /**
      * Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the
      * handler honours it after the handler returns.
@@ -138,7 +140,7 @@ export type PointerPressSample = PointerSample &
      *
      * @wren-local
      */
-    preventDefault(): void;
+    preventDefault(this: void): void;
     /**
      * Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the
      * handler honours it after the handler returns.
@@ -214,7 +216,7 @@ export interface KeySample extends KeyStrokeSample {
    *
    * @wren-local
    */
-  preventDefault(): void;
+  preventDefault(this: void): void;
   /**
    * Stops the key reaching the widgets around this one. From Wren, prevents a held key's default and commands until the block
    * first waits or for one second. Handlers already reached still run.
@@ -252,7 +254,7 @@ export interface MouseSample {
    *
    * @wren-local
    */
-  preventDefault(): void;
+  preventDefault(this: void): void;
   /**
    * Stops the event reaching the widgets around this one. From Wren it is
    * recorded, and the embedder that runs the handler honours it after the
@@ -662,8 +664,11 @@ export class Widget extends WidgetNode {
   }
 
   #keyframePresentation(): Partial<PaintState> {
-    const { transform, opacity, saturation } = this.#keyframeRest!;
-    const pose = this.#keyframePose!;
+    const { transform, opacity, saturation } = requiredValue(
+      this.#keyframeRest,
+      "widget.ts: expected this.#keyframeRest",
+    );
+    const pose = requiredValue(this.#keyframePose, "widget.ts: expected this.#keyframePose");
     return {
       motion: undefined,
       transform: {
@@ -1210,8 +1215,8 @@ export class Widget extends WidgetNode {
     axis: AnchorAxis,
     changes: { readonly start?: number; readonly size?: number },
   ): AnchoredPlacement {
-    const placement = this.anchoringValue!;
-    const box = this.anchoredBox()!;
+    const placement = requiredValue(this.anchoringValue, "widget.ts: expected this.anchoringValue");
+    const box = requiredValue(this.anchoredBox(), "widget.ts: expected this.anchoredBox()");
     const current =
       axis === "x" ? { start: box.x, size: box.width } : { start: box.y, size: box.height };
     const value = rebaseAxis(
@@ -1716,7 +1721,7 @@ export class Widget extends WidgetNode {
   }
 
   /** The height of rows the grid makes as it needs them. */
-  gridAutoRows(value: LengthValue | "min-content" | "max-content"): this {
+  gridAutoRows(value: LengthValue): this {
     return this.layout({
       mode: "grid",
       autoRowTrack: value === "min-content" || value === "max-content" ? value : length(value),
@@ -1987,7 +1992,7 @@ export class Widget extends WidgetNode {
         active = false;
         cancelFrame();
         unsubscribe();
-        const resting = this.#keyframeRest!;
+        const resting = requiredValue(this.#keyframeRest, "widget.ts: expected this.#keyframeRest");
         this.#keyframeRest = null;
         this.#keyframePose = null;
         this.#cancelKeyframes = null;
@@ -2691,7 +2696,7 @@ export class Widget extends WidgetNode {
     this.#reorderMime =
       options.mime ??
       this.#reorderMime ??
-      `application/x-yore-retained-reorder-${++Widget.#reorderMimeSequence}`;
+      `application/x-yore-retained-reorder-${String(++Widget.#reorderMimeSequence)}`;
     if (!this.#reorderRegistered) {
       this.#reorderRegistered = true;
       Widget.#reorderHosts.add(this);
@@ -2809,9 +2814,9 @@ export class Widget extends WidgetNode {
    * and the widgets it hit, nearest first.
    */
   onOutsidePress(handler: (sample: OutsidePressSample) => void): this {
-    return this.onOutsidePressEvent((event) =>
-      handler({ x: event.clientX, y: event.clientY, targets: event.targetWidgets }),
-    );
+    return this.onOutsidePressEvent((event) => {
+      handler({ x: event.clientX, y: event.clientY, targets: event.targetWidgets });
+    });
   }
 
   /** Follows a signal with whether the widget hears presses outside it. */
@@ -3046,7 +3051,9 @@ export class Widget extends WidgetNode {
   #forgetDragOnDispose(): void {
     if (this.#dragForgotten) return;
     this.#dragForgotten = true;
-    this.own(() => forgetDragWidget(this));
+    this.own(() => {
+      forgetDragWidget(this);
+    });
   }
 
   /** Whether things can be dropped on the widget. */
@@ -3137,7 +3144,12 @@ export class Widget extends WidgetNode {
    *
    * @wren-design
    */
-  onClick(handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>): this {
+  onClick(
+    handler:
+      | ((sample: PressSample) => WidgetEventResponse)
+      | ((sample: PressSample) => void)
+      | ((sample: PressSample) => Promise<void>),
+  ): this {
     return this.onPressEvent((event) => {
       // The release that ended a drag is part of the drag, not a click.
       if (swallowsClick(this)) return;
@@ -3159,9 +3171,11 @@ export class Widget extends WidgetNode {
           requested = { type: "consume" };
         },
       };
+      const environment = this.environment;
       const returned = handler(sample);
       if (returned instanceof Promise) {
-        void returned;
+        if (environment) environment.retirement.own(returned);
+        else observeActionFailure(returned, "[widget] action rejected:");
         return requested;
       }
       return requested ?? returned;
@@ -3174,7 +3188,10 @@ export class Widget extends WidgetNode {
    * @wren-design
    */
   onDoubleClick(
-    handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>,
+    handler:
+      | ((sample: PressSample) => WidgetEventResponse)
+      | ((sample: PressSample) => void)
+      | ((sample: PressSample) => Promise<void>),
   ): this {
     return this.onPressEvent((event) => {
       if (event.clickCount <= 1 || swallowsClick(this)) return;
@@ -3196,9 +3213,11 @@ export class Widget extends WidgetNode {
           requested = { type: "consume" };
         },
       };
+      const environment = this.environment;
       const returned = handler(sample);
       if (returned instanceof Promise) {
-        void returned;
+        if (environment) environment.retirement.own(returned);
+        else observeActionFailure(returned, "[widget] action rejected:");
         return requested;
       }
       return requested ?? returned;
@@ -3207,9 +3226,13 @@ export class Widget extends WidgetNode {
 
   /** The user right-clicked the widget (or pressed the menu key on it). */
   onRightClick(
-    handler: (sample: RightClickSample) => WidgetEventResponse | void | Promise<void>,
+    handler:
+      | ((sample: RightClickSample) => WidgetEventResponse)
+      | ((sample: RightClickSample) => void)
+      | ((sample: RightClickSample) => Promise<void>),
   ): this {
     return this.onContextPressEvent((sample) => {
+      const environment = this.environment;
       const bounds = this.measure();
       const response = handler({
         x: sample.clientX,
@@ -3219,7 +3242,8 @@ export class Widget extends WidgetNode {
         modifiers: sample.modifiers,
       });
       if (response instanceof Promise) {
-        void response;
+        if (environment) environment.retirement.own(response);
+        else observeActionFailure(response, "[widget] action rejected:");
         return { type: "prevent-default" };
       }
       return response ?? { type: "prevent-default" };
@@ -3229,9 +3253,9 @@ export class Widget extends WidgetNode {
   /** A scroll in this widget or a descendant changed: its content offset and
    * size. Scroll events bubble; use `onOwnScroll` for this widget alone. */
   onScroll(handler: (sample: ScrollSample) => void): this {
-    return this.onScrollEvent((event) =>
-      handler({ left: event.left, top: event.top, width: event.width, height: event.height }),
-    );
+    return this.onScrollEvent((event) => {
+      handler({ left: event.left, top: event.top, width: event.width, height: event.height });
+    });
   }
 
   /**
@@ -3249,13 +3273,19 @@ export class Widget extends WidgetNode {
   }
 
   /** A pointer entered, moved over, pressed, released or left the widget. */
-  onPointer(handler: (sample: PointerSample) => WidgetEventResponse | void): this {
+  onPointer(
+    handler: ((sample: PointerSample) => WidgetEventResponse) | ((sample: PointerSample) => void),
+  ): this {
     return this.onPointerEvent(handler);
   }
 
   /** Key strokes on this widget or anything inside it (keys bubble from the
    *  focused widget), as immutable values. Return a response to consume. */
-  onKeyStroke(handler: (sample: KeyStrokeSample) => WidgetEventResponse | void): this {
+  onKeyStroke(
+    handler:
+      | ((sample: KeyStrokeSample) => WidgetEventResponse)
+      | ((sample: KeyStrokeSample) => void),
+  ): this {
     return this.onKeyEvent((event) =>
       handler({
         kind: event.kind,
@@ -3379,7 +3409,9 @@ export class Widget extends WidgetNode {
 
   /** Focus entering (true) or leaving (false) this widget or a descendant. */
   onFocusChange(handler: (focused: boolean) => void): this {
-    return this.onFocusEvent((event) => handler(event.focused));
+    return this.onFocusEvent((event) => {
+      handler(event.focused);
+    });
   }
 
   /** Report entry and exit without exposing the renderer's native event. */
@@ -3392,7 +3424,10 @@ export class Widget extends WidgetNode {
 
   /** A pointer pressed the widget: which button, where, and the modifier keys. */
   onPointerPress(
-    handler: (sample: PointerPressSample) => WidgetEventResponse | void | Promise<void>,
+    handler:
+      | ((sample: PointerPressSample) => WidgetEventResponse)
+      | ((sample: PointerPressSample) => void)
+      | ((sample: PointerPressSample) => Promise<void>),
   ): this {
     return this.onPointer((event) => {
       if (event.phase !== "down") return;
@@ -3411,9 +3446,11 @@ export class Widget extends WidgetNode {
           response = { type: "consume" };
         },
       };
+      const environment = this.environment;
       const returned = handler(sample);
       if (returned instanceof Promise) {
-        void returned;
+        if (environment) environment.retirement.own(returned);
+        else observeActionFailure(returned, "[widget] action rejected:");
         return response;
       }
       return response ?? returned;
@@ -3421,7 +3458,9 @@ export class Widget extends WidgetNode {
   }
 
   /** The user turned the mouse wheel (or scrolled a trackpad) over the widget. */
-  onWheel(handler: (sample: WheelSample) => WidgetEventResponse | void): this {
+  onWheel(
+    handler: ((sample: WheelSample) => WidgetEventResponse) | ((sample: WheelSample) => void),
+  ): this {
     return this.onWheelEvent(handler);
   }
 
@@ -3433,7 +3472,9 @@ export class Widget extends WidgetNode {
    *
    * @wren-coalesce per=id
    */
-  onResize(handler: (sample: ResizeSample) => WidgetEventResponse | void): this {
+  onResize(
+    handler: ((sample: ResizeSample) => WidgetEventResponse) | ((sample: ResizeSample) => void),
+  ): this {
     return this.onResizeEvent(handler);
   }
 
@@ -3447,7 +3488,9 @@ export class Widget extends WidgetNode {
   }
 
   /** Something is being dragged over the widget, or was dropped on it. */
-  onDrag(handler: (sample: DragSample) => WidgetEventResponse | void): this {
+  onDrag(
+    handler: ((sample: DragSample) => WidgetEventResponse) | ((sample: DragSample) => void),
+  ): this {
     return this.onDragEvent(handler);
   }
 

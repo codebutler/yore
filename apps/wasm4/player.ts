@@ -18,6 +18,12 @@ import {
 import { wasm4Gamepads, wasm4Key } from "./wasm4-input.ts";
 import { decodeLegacyWasm4Disk } from "./wasm4-disk-codec.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
 const DISK_DIR = "/Home/Library/WASM-4";
 const inputDebug = () => storage.getBool("yore.wasm4.inputDebug");
 
@@ -54,7 +60,7 @@ export class Wasm4Console extends Canvas {
   #generation = 0;
   #stateHandler: ((state: Wasm4ConsoleState) => void) | null = null;
   #noticeHandler: ((message: string) => void) | null = null;
-  #diskWrites: Promise<void> = Promise.resolve();
+  #diskWrites: Promise<unknown> = Promise.resolve();
   #nextDiskRequest = 0;
   readonly #diskRequests = new Map<
     number,
@@ -138,7 +144,9 @@ export class Wasm4Console extends Canvas {
       },
       { signal: pointerRelease.signal },
     );
-    this.own(() => pointerRelease.abort());
+    this.own(() => {
+      pointerRelease.abort();
+    });
     this.own(() => this.stop());
   }
 
@@ -155,9 +163,10 @@ export class Wasm4Console extends Canvas {
   #sendInput(): void {
     const physical = wasm4Gamepads(gamepadSnapshots());
     const gamepads = this.#gamepads.map(
-      (buttons, index) => buttons | physical[index]! | (index === 0 ? this.#virtualGamepad : 0),
+      (buttons, index) =>
+        buttons | (physical[index] ?? 0) | (index === 0 ? this.#virtualGamepad : 0),
     );
-    const signature = `${gamepads.join(",")}:${this.#mouseX}:${this.#mouseY}:${this.#buttons}`;
+    const signature = `${gamepads.join(",")}:${String(this.#mouseX)}:${String(this.#mouseY)}:${String(this.#buttons)}`;
     if (signature === this.#lastInput) return;
     this.#lastInput = signature;
     if (inputDebug())

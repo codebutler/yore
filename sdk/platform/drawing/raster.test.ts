@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { afterAll, expect, test } from "bun:test";
 import { themePalette } from "../theme-palette.ts";
 import type { PainterCommand } from "./recording-surface.ts";
@@ -6,7 +7,9 @@ import { bindModuleWorkerFactory } from "../make-worker.ts";
 import type { PaintSpec } from "./surfaces.ts";
 
 const raster = createRasterizer();
-afterAll(() => raster.dispose());
+afterAll(() => {
+  raster.dispose();
+});
 
 function fill(color: string): PaintSpec {
   return {
@@ -63,7 +66,10 @@ test("drawText changes pixels (the UI face is loaded)", async () => {
     size,
     "light",
   );
-  expect(diffImages(blank, text)!.differing).toBeGreaterThan(0);
+  expect(
+    requireFixture(diffImages(blank, text), "raster.test.ts:66: expected diffImages(blank, text)")
+      .differing,
+  ).toBeGreaterThan(0);
 });
 
 test("encodePng writes a PNG that decodes back to the same pixels", async () => {
@@ -80,12 +86,14 @@ test("diffImages counts differing pixels and marks them red", () => {
   const a: RasterImage = { width: 2, height: 2, rgba: new Uint8Array(16).fill(200) };
   const b: RasterImage = { width: 2, height: 2, rgba: new Uint8Array(a.rgba) };
   b.rgba[4 * 3 + 1] = 0;
-  const result = diffImages(a, b)!;
+  const result = requireFixture(diffImages(a, b), "raster.test.ts:83: expected diffImages(a, b)");
   expect(result.differing).toBe(1);
   expect(pixel(result.diff, 1, 1)).toEqual([255, 0, 0, 255]);
   expect(pixel(result.diff, 0, 0)).toEqual([0, 0, 0, 0]);
   expect(pixel(result.diff, 1, 0)).toEqual([0, 0, 0, 0]);
-  expect(diffImages(a, a)!.differing).toBe(0);
+  expect(
+    requireFixture(diffImages(a, a), "raster.test.ts:88: expected diffImages(a, a)").differing,
+  ).toBe(0);
   expect(diffImages(a, { width: 1, height: 4, rgba: new Uint8Array(16) })).toBeNull();
 });
 
@@ -96,13 +104,21 @@ test("diff compares two images off the caller's thread, with the changed areas",
     { width: 40, height: 40 },
     "light",
   );
-  const found = (await raster.diff(a, b))!;
+  const found = requireFixture(
+    await raster.diff(a, b),
+    "raster.test.ts:99: expected (await raster.diff(a, b))",
+  );
   expect(found.differing).toBe(16);
   expect(found.regions).toEqual([{ x: 16, y: 16, width: 24, height: 24 }]);
   expect(pixel(found.diff as RasterImage, 31, 31)).toEqual([255, 0, 0, 255]);
   // The caller keeps its images.
   expect(a.rgba.length).toBe(40 * 40 * 4);
-  expect((await raster.diff(a, a))!).toMatchObject({ differing: 0, regions: [] });
+  expect(
+    requireFixture(
+      await raster.diff(a, a),
+      "raster.test.ts:105: expected (await raster.diff(a, a))",
+    ),
+  ).toMatchObject({ differing: 0, regions: [] });
   expect(await raster.diff(a, { width: 1, height: 1, rgba: new Uint8Array(4) })).toBeNull();
 });
 
@@ -142,11 +158,11 @@ test("a hung raster worker times out: in-flight requests reject, it is stopped, 
     expect(String((s as PromiseRejectedResult).reason)).toMatch(/did not answer within 30 ms/);
   }
   expect(spawned.length).toBe(1);
-  expect(spawned[0]!.terminated).toBe(true);
+  expect(spawned[0].terminated).toBe(true);
   // The next request respawns, and is answered.
   expect(Array.from(await worker.encodePng(image))).toEqual([1, 2, 3]);
   expect(spawned.length).toBe(2);
-  expect(spawned[1]!.sent.map((m) => m.op)).toEqual(["init", "encode"]);
+  expect(spawned[1].sent.map((m) => m.op)).toEqual(["init", "encode"]);
   worker.dispose();
 });
 
@@ -165,7 +181,7 @@ test("an answered request clears its timeout: the worker is kept", async () => {
   await new Promise((r) => setTimeout(r, 50));
   await worker.encodePng(image);
   expect(spawned.length).toBe(1);
-  expect(spawned[0]!.terminated).toBe(false);
+  expect(spawned[0].terminated).toBe(false);
   worker.dispose();
 });
 
@@ -181,10 +197,10 @@ test("the selected page worker factory chooses the worker rasterizer without ins
     const image: RasterImage = { width: 1, height: 1, rgba: new Uint8Array(4) };
     expect(Array.from(await rasterizer.encodePng(image))).toEqual([1, 2, 3]);
     expect(spawned).toHaveLength(1);
-    expect(spawned[0]!.sent.map((message) => message.op)).toEqual(["init", "encode"]);
+    expect(spawned[0].sent.map((message) => message.op)).toEqual(["init", "encode"]);
   } finally {
     rasterizer.dispose();
     await release();
   }
-  expect(spawned[0]!.terminated).toBe(true);
+  expect(spawned[0].terminated).toBe(true);
 });

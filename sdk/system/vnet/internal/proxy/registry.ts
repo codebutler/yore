@@ -10,13 +10,17 @@ export interface ProxyAppEntry {
 
 export type ProxyAppTable = Record<string, ProxyAppEntry | undefined>;
 
+function proxyForEntry(entry: ProxyAppEntry | undefined): ProxyManifest | undefined {
+  return entry?.proxy;
+}
+
 export class ProxyPortConflictError extends Error {
   constructor(
     public readonly port: number,
     public readonly a: string,
     public readonly b: string,
   ) {
-    super(`yore6 proxy: port ${port} claimed by both "${a}" and "${b}"`);
+    super(`yore6 proxy: port ${String(port)} claimed by both "${a}" and "${b}"`);
     this.name = "ProxyPortConflictError";
   }
 }
@@ -33,15 +37,15 @@ const moduleCache = new Map<string, Promise<ProxyModule>>();
 export function rebuildProxyTable(apps: ProxyAppTable): Map<number, ProxyBinding> {
   const next = new Map<number, ProxyBinding>();
   for (const [appId, entry] of Object.entries(apps)) {
-    const proxy = entry?.proxy;
+    const proxy = proxyForEntry(entry);
     if (!proxy) continue;
     if (!proxy.identity || typeof proxy.module !== "function") {
       throw new Error(`yore6 proxy: app "${appId}" has incomplete proxy manifest`);
     }
-    for (const listen of proxy.listen || []) {
+    for (const listen of proxy.listen) {
       const port = listen.port;
       if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-        throw new Error(`yore6 proxy: app "${appId}" has invalid port ${port}`);
+        throw new Error(`yore6 proxy: app "${appId}" has invalid port ${String(port)}`);
       }
       const prev = next.get(port);
       if (prev) throw new ProxyPortConflictError(port, prev.appId, appId);
@@ -99,15 +103,27 @@ export function loadProxy(appId: string): Promise<ProxyModule> {
     }
     moduleCache.set(
       appId,
-      Promise.resolve(binding.thunk()).then((m) => {
-        if (!m || typeof m.handleConnection !== "function") {
+      Promise.resolve(binding.thunk()).then((module: unknown) => {
+        if (!isProxyModule(module)) {
           throw new Error(`yore6 proxy: module for "${appId}" missing handleConnection`);
         }
-        return m;
+        return module;
       }),
     );
   }
-  return moduleCache.get(appId)!;
+  return (
+    moduleCache.get(appId) ??
+    Promise.reject(new Error(`yore6 proxy: missing cached module for "${appId}"`))
+  );
+}
+
+function isProxyModule(value: unknown): value is ProxyModule {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "handleConnection" in value &&
+    typeof value.handleConnection === "function"
+  );
 }
 
 /** Test helper — drop cached modules + table. */

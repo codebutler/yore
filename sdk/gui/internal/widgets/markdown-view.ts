@@ -36,7 +36,7 @@ import {
 import { run, type Run, type RunFont } from "../../styled-text.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
-import { Text } from "./text.ts";
+import { Text, type TextStyle } from "./text.ts";
 import { HEADING_SIZES } from "../type-scale.ts";
 import { Link } from "./link.ts";
 import { Image } from "./image.ts";
@@ -49,9 +49,18 @@ import { makeTableRow } from "./table-row.ts";
 import { accentColor, foregroundColor, Widget } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
+const HEADING_STYLES: Record<1 | 2 | 3 | 4 | 5 | 6, TextStyle> = {
+  1: "heading1",
+  2: "heading2",
+  3: "heading3",
+  4: "heading4",
+  5: "heading5",
+  6: "heading6",
+};
+
 function requiredAt<T>(items: readonly T[], index: number, label: string): T {
   const item = items[index];
-  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  if (item === undefined) throw new RangeError(`${label} ${String(index)} is missing`);
   return item;
 }
 
@@ -406,7 +415,7 @@ export class MarkdownView extends Widget {
         requiredAt(this.#offsets, index, "Markdown offset") + this.#estimate(block),
       );
     });
-    this.#corrections = Array(this.#document.blocks.length + 1).fill(0);
+    this.#corrections = Array<number>(this.#document.blocks.length + 1).fill(0);
     this.#measured.clear();
     this.#anchorDelta = 0;
   }
@@ -636,7 +645,7 @@ export class MarkdownView extends Widget {
       }
       case "heading": {
         const index = block.level - 1;
-        const heading = this.#text(new Text().style(`heading${block.level}`), block.text)
+        const heading = this.#text(new Text().style(HEADING_STYLES[block.level]), block.text)
           .size(requiredAt(look.headingSizes, index, "Markdown heading size"))
           .weight("bold");
         if (look.headingTracking !== null) heading.letterSpacing(look.headingTracking);
@@ -763,7 +772,7 @@ export class MarkdownView extends Widget {
       if (item.checked !== undefined) {
         marker.child(new Checkbox(undefined, item.checked).enabled(false));
       } else if (block.ordered) {
-        marker.child(new Text(`${(block.start ?? 1) + index}.`).flexNone());
+        marker.child(new Text(`${String((block.start ?? 1) + index)}.`).flexNone());
       } else {
         const shape = new Box()
           .flexNone()

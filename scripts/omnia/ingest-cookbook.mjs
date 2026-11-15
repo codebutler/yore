@@ -27,20 +27,21 @@ text = text.replace(/\[Illustration:[\s\S]*?\]/g, "");
 const INDENT = 6; // leading spaces that mark a "centered" (title/ingredient) line
 const lines = text.split("\n");
 
-function esc(t) {
+/** @param {string} t */ function esc(t) {
   return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 // _italics_ → <em> (Webster/Gutenberg convention), collapse whitespace.
-function inline(s) {
+/** @param {string} s */ function inline(s) {
   return esc(s.replace(/\s+/g, " ").trim()).replace(/_([^_]+)_/g, "<em>$1</em>");
 }
-const leading = (l) => l.match(/^ */)[0].length;
-const isBlank = (l) => l.trim() === "";
+const leading = /** @param {string} l */ (l) => l.match(/^ */)?.[0].length ?? 0;
+const isBlank = /** @param {string} l */ (l) => l.trim() === "";
+/** @param {string} l */
 const isCentered = (l) => !isBlank(l) && leading(l) >= INDENT;
-const isAllCaps = (s) => /[A-Z]/.test(s) && s === s.toUpperCase();
+const isAllCaps = /** @param {string} s */ (s) => /[A-Z]/.test(s) && s === s.toUpperCase();
 // A plausible recipe title: Title-Case (has a lowercase letter), not a chapter
 // header, short, doesn't start with a quantity digit/fraction.
-function isTitle(s) {
+/** @param {string} s */ function isTitle(s) {
   const t = s.trim();
   if (t.length < 2 || t.length > 60) return false;
   if (isAllCaps(t)) return false;
@@ -50,7 +51,9 @@ function isTitle(s) {
 }
 
 // Group into blocks separated by blank lines, tagged centered vs flush.
+/** @type {string[][]} */
 const blocks = [];
+/** @type {string[] | null} */
 let cur = null;
 for (const l of lines) {
   if (isBlank(l)) {
@@ -63,15 +66,16 @@ for (const l of lines) {
 }
 if (cur) blocks.push(cur);
 
-function slug(t) {
+/** @param {string} t */ function slug(t) {
   return t
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 60);
 }
+/** @param {string} t */
 function bucketOf(t) {
-  const c = t[0]?.toLowerCase() ?? "_";
+  const c = t.at(0)?.toLowerCase() ?? "_";
   return c >= "a" && c <= "z" ? c : "_misc";
 }
 
@@ -84,13 +88,14 @@ for (let i = 0; i < blocks.length; i++) {
 
   // Ingredients: the immediately-following block if it's all centered lines.
   let j = i + 1;
+  /** @type {string[]} */
   let ingredients = [];
   if (
     j < blocks.length &&
     blocks[j].every(isCentered) &&
     !blocks[j].some((l) => isTitle(l) && blocks[j].length === 1)
   ) {
-    ingredients = blocks[j].map((l) => l.trim()).filter(Boolean);
+    ingredients = blocks[j].map(/** @param {string} l */ (l) => l.trim()).filter(Boolean);
     j++;
   }
   // Method: following flush-left blocks, until the next centered title block
@@ -99,7 +104,7 @@ for (let i = 0; i < blocks.length; i++) {
   for (; j < blocks.length; j++) {
     const nb = blocks[j];
     if (nb.length === 1 && isCentered(nb[0]) && isTitle(nb[0])) break; // next recipe
-    if (nb.some((l) => isCentered(l) && isAllCaps(l.trim()))) break; // section header
+    if (nb.some(/** @param {string} l */ (l) => isCentered(l) && isAllCaps(l.trim()))) break; // section header
     if (nb.every(isCentered)) break; // a stray ingredient-shaped block → stop
     method.push(nb.join(" "));
   }
@@ -109,13 +114,14 @@ for (let i = 0; i < blocks.length; i++) {
   i = j - 1;
 }
 
+/** @type {Map<string,{id:string,title:string,html:string}[]>} */
 const buckets = new Map();
 const index = [];
 const seen = new Set();
 let n = 0;
 for (const r of recipes) {
-  let id = slug(r.title) || `r-${n}`;
-  if (seen.has(id)) id = `${id}-${n}`;
+  let id = slug(r.title) || `r-${String(n)}`;
+  if (seen.has(id)) id = `${id}-${String(n)}`;
   seen.add(id);
   n++;
   const ing = r.ingredients.length
@@ -124,8 +130,9 @@ for (const r of recipes) {
   const method = r.method.map((p) => `<p>${inline(p)}</p>`).join("\n");
   const html = ing + (ing && method ? "\n" : "") + method;
   const bucket = bucketOf(r.title);
-  if (!buckets.has(bucket)) buckets.set(bucket, []);
-  buckets.get(bucket).push({ id, title: r.title, html });
+  const articles = buckets.get(bucket) ?? [];
+  articles.push({ id, title: r.title, html });
+  buckets.set(bucket, articles);
   index.push({ id, title: r.title, bucket });
 }
 
@@ -135,4 +142,6 @@ for (const [bucket, arr] of buckets) {
 }
 index.sort((a, b) => a.title.localeCompare(b.title));
 writeFileSync(`${OUT}/index.json`, JSON.stringify(index));
-console.log(`Cookbook: ${index.length} recipes across ${buckets.size} buckets → ${OUT}`);
+console.log(
+  `Cookbook: ${String(index.length)} recipes across ${String(buckets.size)} buckets → ${OUT}`,
+);

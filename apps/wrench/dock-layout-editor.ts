@@ -47,6 +47,7 @@ export async function editDockLayout(
   // Reset returns to the layout a DockLayout makes when it is given none.
   // While nothing has moved since, OK stores that as "" (the default).
   let resetText: string | null = null;
+  const readResetText = () => resetText;
   // The body is disposed when the dialog settles: keep the text as it goes.
   const opened = dock.layoutText();
   let text = opened;
@@ -79,6 +80,7 @@ export async function editDockLayout(
     parent,
   });
   if ((await dialog.result()) !== true) return null;
-  const next = resetText !== null && text === resetText ? "" : text;
+  const resetValue = readResetText();
+  const next = resetValue !== null && text === resetValue ? "" : text;
   return next === current || (next === text && text === opened) ? null : next;
 }

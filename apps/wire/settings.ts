@@ -33,7 +33,7 @@ function read<T>(key: string, fallback: T[]): T[] {
   }
 }
 
-function write<T>(key: string, value: T[]) {
+function write(key: string, value: unknown[]) {
   try {
     storage.set(key, JSON.stringify(value));
   } catch {

@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../sdk/std/promise.ts";
 // S.1: the real desktop/Calc session graph. S.3/S.4 supply its native hosts;
 // running this entry before then fails with the missing capability's name.
 import { createDesktopSession } from "../desktop-composition.ts";
@@ -32,8 +33,8 @@ export interface SliceHostBindings {
 /** No empty filesystem, fake renderer, or browser fallback stands in for
  * the native bindings. This is the first required host still to implement. */
 export const SCRIPTC_HOSTS: SliceHostBindings = {
-  bind: async () => unavailable("native desktop host bindings"),
-  dispose: async () => {},
+  bind: () => promiseFrom(() => unavailable("native desktop host bindings")),
+  dispose: () => Promise.resolve(),
 };
 
 export async function createSliceSession(bindings: SliceHostBindings = SCRIPTC_HOSTS) {

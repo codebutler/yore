@@ -18,7 +18,7 @@ System.print(nul.bytes.toList.toString == "[97, 0, 98]")
       expect(vm.output()).toBe("true\n".repeat(3));
       expect(vm.errors()).toEqual([]);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -64,7 +64,7 @@ System.print(Host.callBin("ok", "").bytes.toList)
       expect(seen).toEqual(["fail", "ok", "bin fail", "bin ok"]);
       expect(vm.errors()).toEqual([]);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 }

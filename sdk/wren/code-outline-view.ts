@@ -28,8 +28,12 @@ export function codeOutlineTree(opts: CodeOutlineTreeOpts): Tree {
   };
   const tree = new Tree()
     .ariaLabel("Code Outline")
-    .onSelect((id) => go(id, false))
-    .onActivate((id) => go(id, true));
+    .onSelect((id) => {
+      go(id, false);
+    })
+    .onActivate((id) => {
+      go(id, true);
+    });
   // Typing inside a body leaves the rows as they were: hand the tree new
   // rows only when they differ, or every keystroke rebuilds every row (a
   // long module's outline cost tens of milliseconds a key).

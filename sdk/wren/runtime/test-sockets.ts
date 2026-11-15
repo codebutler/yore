@@ -53,7 +53,9 @@ export function createTestNetwork(): {
   serve(port: number): TestServer;
   reset(): void;
 } {
-  const later = (fn: () => void) => queueMicrotask(fn);
+  const later = (fn: () => void) => {
+    queueMicrotask(fn);
+  };
   const listeners = new Map<number, ((connection: Made) => void)[]>();
   /** Ports a test's page-side server (serve) answers: it takes each new
    *  connection's server end. */
@@ -81,7 +83,9 @@ export function createTestNetwork(): {
             else for (const fire of peer.data) fire({ e: { bytes: copy } });
           });
         },
-        close: () => close(false),
+        close: () => {
+          close(false);
+        },
       },
       events: {
         Data: (fire) => {
@@ -113,7 +117,7 @@ export function createTestNetwork(): {
       const accept = listeners.get(port);
       // As the stack says it: the code is what a program reads it by.
       if (!accept?.length)
-        throw Object.assign(new Error(`vnet: connection refused at ${host}:${port}`), {
+        throw Object.assign(new Error(`vnet: connection refused at ${host}:${String(port)}`), {
           code: "ECONNREFUSED",
         });
       const client = end();
@@ -129,7 +133,8 @@ export function createTestNetwork(): {
       return connection(client);
     },
     listen: ({ port }) => {
-      if (listeners.has(port)) throw new Error(`vnet service: port ${port} already registered`);
+      if (listeners.has(port))
+        throw new Error(`vnet service: port ${String(port)} already registered`);
       const accept: ((connection: Made) => void)[] = [];
       listeners.set(port, accept);
       let listening = true;
@@ -142,7 +147,11 @@ export function createTestNetwork(): {
           },
         },
         events: {
-          Connection: (fire) => void accept.push((c) => fire({ e: { connection: c } })),
+          Connection: (fire) => {
+            accept.push((c) => {
+              fire({ e: { connection: c } });
+            });
+          },
         },
       });
     },
@@ -163,7 +172,8 @@ export function createTestNetwork(): {
     },
   });
   const serve = (port: number): TestServer => {
-    if (listeners.has(port)) throw new Error(`vnet service: port ${port} already registered`);
+    if (listeners.has(port))
+      throw new Error(`vnet service: port ${String(port)} already registered`);
     const chunks: Uint8Array[] = [];
     const open: End[] = [];
     // Listening, as far as a connect is concerned; the page takes each

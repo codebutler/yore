@@ -21,6 +21,7 @@
 // it at boot through sdk/system/dialog/internal/file-picker-browse.ts. Tree reorganization: this file
 // becomes shell/file-manager/file-browse-view.ts (plan § 4.1 (7)).
 
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { createFolderView, type FolderViewMode } from "./folder-view.ts";
 import { PathField } from "../../sdk/system/files/path-field.ts";
 import { createTreeStore } from "./places-tree.ts";
@@ -52,6 +53,14 @@ function saveView(v: string) {
 }
 
 export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseView {
+  // The shell supplies this view after composing its desktop. Retain that
+  // owner even when a picker callback closes its dialog before returning.
+  const environment = desktopEnvironment();
+  let destroyed = false;
+  function ownAction(run: () => unknown): void {
+    const result = run();
+    if (result instanceof Promise) environment.retirement.own(result);
+  }
   let currentPath = opts.startPath || "/";
   const viewModeSig = signal(loadView());
 
@@ -109,8 +118,9 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   // Shared by navigateTo and Back/Forward (which move the cursor within the
   // existing stack instead of pushing).
   function showCurrent() {
+    if (destroyed) return;
     opts.onNavigate(currentPath);
-    void treeStore.setCurrentPath(currentPath);
+    ownAction(() => treeStore.setCurrentPath(currentPath));
     syncTree();
     pathField.setPath(currentPath);
     syncNav();
@@ -121,25 +131,39 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   // navigateTo is hoisted; the store's async rebuild fires onChange after
   // this synchronous setup, so `tree` is always assigned by then.
   const treeStore = createTreeStore({
-    onChange: () => syncTree(),
+    onChange: () => {
+      syncTree();
+    },
     ...(opts.dialogParent ? { sheetParent: () => opts.dialogParent?.() ?? null } : {}),
   });
   const tree = new Tree()
     .grow()
     .minH(0)
     .value(currentPath)
-    .onSelect(async (id) => {
-      // Normal nodes resolve to themselves; the Host slot picks + mounts a
-      // host folder and resolves to the new mount path.
-      const dest = await treeStore.activate(id);
-      if (dest) navigateTo(dest);
+    .onSelect((id) => {
+      ownAction(async () => {
+        // Normal nodes resolve to themselves; the Host slot picks + mounts a
+        // host folder and resolves to the new mount path.
+        const dest = await treeStore.activate(id);
+        if (!destroyed && dest) navigateTo(dest);
+      });
     })
-    .onToggle((id, expanded) => treeStore.toggle(id, expanded))
+    .onToggle((id, expanded) => {
+      ownAction(() => treeStore.toggle(id, expanded));
+    })
     .onContext((d) => {
-      if (d.kind !== "root" && d.id) treeStore.openNodeMenu(d.x, d.y, d.id, (p) => navigateTo(p));
+      if (d.kind !== "root" && d.id) {
+        const id = d.id;
+        ownAction(() =>
+          treeStore.openNodeMenu(d.x, d.y, id, (p) => {
+            if (!destroyed) navigateTo(p);
+          }),
+        );
+      }
     });
 
   function syncTree() {
+    if (destroyed) return;
     tree
       .nodes(treeStore.roots())
       .expanded([...treeStore.expanded()])
@@ -197,7 +221,9 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     { variant: "icons" },
   )
     .bindValue(viewModeSig)
-    .onChange((value) => viewModeSig.set(value))
+    .onChange((value) => {
+      viewModeSig.set(value);
+    })
     .onChange((v) => {
       saveView(v);
       view.setViewMode(v);
@@ -219,7 +245,9 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
       }
       opts.onOpenFile(entry);
     },
-    onSelectionChange: (paths: Set<string>) => opts.onSelectionChange(paths),
+    onSelectionChange: (paths: Set<string>) => {
+      opts.onSelectionChange(paths);
+    },
   });
 
   const viewHost = new Box().flexCol().growAuto().minH(0);
@@ -240,15 +268,19 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   // the places tree paints from its store's async rebuild via syncTree.)
   syncTree();
   syncNav();
-  void treeStore.setCurrentPath(currentPath);
+  ownAction(() => treeStore.setCurrentPath(currentPath));
 
   return {
     root,
-    setSelection: (paths) => view.setSelection(paths),
+    setSelection: (paths) => {
+      view.setSelection(paths);
+    },
     entryType: (path) => view.getEntry(path)?.type,
     browsedFolder: () => view.browsedFolder(),
     handleArrowKey: (key) => view.handleArrowKey(key),
     destroy() {
+      if (destroyed) return;
+      destroyed = true;
       view.destroy();
       treeStore.destroy();
     },

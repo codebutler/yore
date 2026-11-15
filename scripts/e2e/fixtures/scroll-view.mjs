@@ -1,3 +1,4 @@
+/** @import * as WidgetTypes from "../../../sdk/gui/internal/widgets/widget.ts" */
 import {
   transformedScrollCases,
   transformedScrollFixture,
@@ -8,37 +9,49 @@ import {
   scrollViewFixture,
   scrollAlignmentCases,
   nestedScrollViewFixture,
-} from "/sdk/gui/internal/fixtures/scroll-view.ts";
-import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
-import { Box } from "/sdk/gui/internal/widgets/box.ts";
-import { Window } from "/sdk/gui/internal/widgets/window.ts";
-import { WindowBody } from "/sdk/gui/internal/widgets/window-body.ts";
+} from "../../../sdk/gui/internal/fixtures/scroll-view.ts";
+import { createFixtureDomEnvironment as createDomUiEnvironment } from "./dom-owner.ts";
+import { Color } from "../../../sdk/std/color.ts";
+import { Box } from "../../../sdk/gui/internal/widgets/box.ts";
+import { Window } from "../../../sdk/gui/internal/widgets/window.ts";
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+// Renderer calls and native events can change these DOM properties between reads.
+/** @param {Element} element */
+const scrollTop = (element) => element.scrollTop;
+/** @param {Element} element */
+const scrollHeight = (element) => element.scrollHeight;
 
 export async function runWindowBodyScrollContract() {
   const host = document.createElement("div");
   host.style.cssText = "position:fixed;left:20px;top:20px;width:240px;height:180px";
   document.body.append(host);
   const environment = createDomUiEnvironment(host);
+  /** @type {WidgetTypes.ScrollSample[]} */
   const events = [];
   let bodyPresses = 0;
+  const pressCount = () => bodyPresses;
+  const eventCountNow = () => events.length;
+  /** @param {Window} body */
   const configureBody = (body) =>
     body
       .boxContent()
       .p(5)
-      .border({ rgb: [0, 0, 0], opacity: 1 }, 2)
+      .border(Color.rgb(0, 0, 0), 2)
       .overflow("auto")
-      .onScrollEvent((event) => events.push(event))
+      .onScroll((event) => {
+        events.push(event);
+      })
       .onClick(() => bodyPresses++)
       .child(new Box().w(60).h(250).flexNone());
+  /** @param {string} name */
   const makeWindow = (name) => {
     const root = new Window({ frame: { name, width: 100, height: 80 } });
-    configureBody(root.body);
+    configureBody(root);
     return root;
   };
   const elements = () => {
-    const outer = host.querySelector(".yore-window-body");
+    const outer = Array.from(host.querySelectorAll(".yore-window-body")).at(-1);
     const inner = outer?.shadowRoot?.querySelector("[data-yore-window-content]");
     if (!(outer instanceof HTMLElement) || !(inner instanceof HTMLElement))
       throw new Error("WindowBody host projection is missing");
@@ -49,25 +62,29 @@ export async function runWindowBodyScrollContract() {
     environment.mount(first);
     first.reveal(false);
     first.flush();
-    const initialMeasure = first.body.measureLayout();
+    const initialMeasure = first.measureLayout();
     const { outer: oldOuter, inner: oldInner } = elements();
     oldInner.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
-    if (bodyPresses !== 1)
+    if (pressCount() !== 1)
       throw new Error("body inner pointer route did not retain semantic identity");
-    first.body.scrollTo(0, 50);
-    if (oldInner.scrollTop !== 50 || oldOuter.scrollTop !== 0)
-      throw new Error(`body scroll-to routed to ${oldOuter.scrollTop}/${oldInner.scrollTop}`);
-    first.body.scrollToEnd();
+    first.scrollTo(0, 50);
+    if (scrollTop(oldInner) !== 50 || scrollTop(oldOuter) !== 0)
+      throw new Error(
+        `body scroll-to routed to ${String(scrollTop(oldOuter))}/${String(scrollTop(oldInner))}`,
+      );
+    first.scrollToEnd();
     const end = oldInner.scrollHeight - oldInner.clientHeight;
-    if (oldInner.scrollTop !== end || oldOuter.scrollTop !== 0)
-      throw new Error(`body scroll-to-end routed to ${oldOuter.scrollTop}/${oldInner.scrollTop}`);
+    if (scrollTop(oldInner) !== end || scrollTop(oldOuter) !== 0)
+      throw new Error(
+        `body scroll-to-end routed to ${String(scrollTop(oldOuter))}/${String(scrollTop(oldInner))}`,
+      );
     await nextFrame();
     await nextFrame();
     events.length = 0;
     oldInner.scrollTop = 30;
     await nextFrame();
     await nextFrame();
-    const observed = events[0];
+    const observed = events.at(0);
     if (
       events.length !== 1 ||
       observed?.top !== 30 ||
@@ -78,42 +95,47 @@ export async function runWindowBodyScrollContract() {
         `body native scroll observation used the wrong owner: ${JSON.stringify(observed)}`,
       );
 
-    const replacement = configureBody(new WindowBody());
-    if (!first.remove(first.body)) throw new Error("mounted frame did not detach its old body");
-    first.append(replacement);
-    first.flush();
+    // Window now IS its content host; replacing a separate frame-owned body
+    // is no longer a supported contract. Exercise an independent Window and
+    // retirement of the original owner instead of simulating that old API.
+    const independent = makeWindow("Body scroll independent");
+    environment.mount(independent);
+    independent.reveal(false);
+    independent.flush();
+    const independentMeasure = independent.measureLayout();
+    const { outer, inner } = elements();
+    if (inner === oldInner || scrollTop(inner) !== 0 || scrollTop(outer) !== 0)
+      throw new Error("independent Window reused stale scroll ownership");
+    const staleTop = scrollTop(oldInner);
+    independent.scrollTo(0, 40);
+    if (scrollTop(inner) !== 40 || scrollTop(oldInner) !== staleTop)
+      throw new Error("independent Window command reached the wrong inner node");
+    first.dispose();
+    // Settle the independent Window's legitimate native scroll notification
+    // before checking that the retired Window no longer routes events.
+    await nextFrame();
+    await nextFrame();
     const eventCount = events.length;
     oldInner.dispatchEvent(new Event("scroll"));
     oldInner.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
     await nextFrame();
-    if (events.length !== eventCount) throw new Error("disposed body retained scroll routing");
-    if (bodyPresses !== 1) throw new Error("disposed body retained pointer routing");
-    let detachedRejected = false;
-    try {
-      first.body.scrollTo(0, 1);
-    } catch {
-      detachedRejected = true;
-    }
-    if (!detachedRejected) throw new Error("detached body accepted a scroll command");
-    const { outer, inner } = elements();
-    if (inner === oldInner || inner.scrollTop !== 0 || outer.scrollTop !== 0)
-      throw new Error("replacement body reused stale scroll ownership");
-    const staleTop = oldInner.scrollTop;
-    replacement.scrollTo(0, 40);
-    if (inner.scrollTop !== 40 || oldInner.scrollTop !== staleTop)
-      throw new Error("replacement body command reached the wrong inner node");
-    const replacementMeasure = replacement.measureLayout();
-    first.dispose();
-    let disposedRejected = false;
-    try {
-      replacement.scrollTo(0, 1);
-    } catch {
-      disposedRejected = true;
-    }
-    if (!disposedRejected) throw new Error("disposed replacement body accepted a command");
+    if (eventCountNow() !== eventCount) throw new Error("disposed body retained scroll routing");
+    if (pressCount() !== 1) throw new Error("disposed body retained pointer routing");
+    // Disposed widgets deliberately make commands inert and keep fluent identity.
+    const retiredTop = scrollTop(oldInner);
+    if (
+      first.scrollTo(0, 1) !== first ||
+      scrollTop(oldInner) !== retiredTop ||
+      scrollTop(inner) !== 40
+    )
+      throw new Error("disposed Window command changed retired or independent scroll ownership");
+    independent.dispose();
+    const independentRetiredTop = scrollTop(inner);
+    if (independent.scrollTo(0, 1) !== independent || scrollTop(inner) !== independentRetiredTop)
+      throw new Error("disposed independent Window command retained scroll ownership");
     return {
       initialMeasure,
-      replacementMeasure,
+      independentMeasure,
       scrollEnd: end,
       bodyPresses,
       observed: { top: observed.top, width: observed.width, height: observed.height },
@@ -138,7 +160,7 @@ export async function runScrollViewContract() {
       rows[2].scrollIntoView(block);
       const relativeTop = rows[2].rect().top - root.rect().top;
       if (relativeTop !== 20 - top)
-        throw new Error(`${block}: row is at ${relativeTop}, expected ${20 - top}`);
+        throw new Error(`${block}: row is at ${String(relativeTop)}, expected ${String(20 - top)}`);
       results.push({ block, top: 20 - relativeTop });
     }
     root.scrollTo(0, 10);
@@ -155,7 +177,7 @@ export async function runScrollViewContract() {
     if (innerTop !== outerTop || rowTop - outerTop !== 10)
       throw new Error("Nested target was not revealed in both viewports");
     results.push({ block: "nested-nearest", top: 20, innerTop: 20 });
-    return results;
+    return await Promise.resolve(results);
   } finally {
     environment.dispose();
     host.remove();
@@ -181,6 +203,7 @@ export function mountWheelScrollContract() {
         inner: inner.rect().top - rows[0].rect().top,
       };
     },
+    /** @param {boolean} value */
     prevent(value) {
       prevent = value;
     },
@@ -205,7 +228,7 @@ export function runMixedOverflowContract() {
       const left = root.rect().left - child.rect().left;
       const top = root.rect().top - child.rect().top;
       if (left !== entry.left || top !== entry.top)
-        throw new Error(`Overflow ${entry.x}/${entry.y}: ${left},${top}`);
+        throw new Error(`Overflow ${String(entry.x)}/${entry.y}: ${String(left)},${String(top)}`);
       root.overflow("visible");
       root.flush();
       if (child.rect().left !== root.rect().left || child.rect().top !== root.rect().top)
@@ -245,7 +268,7 @@ export function runRoundedOverflowContract() {
         }),
       );
       if (presses - previous !== (point.child ? 1 : 0))
-        throw new Error(`Rounded overflow hit mismatch at ${point.x},${point.y}`);
+        throw new Error(`Rounded overflow hit mismatch at ${String(point.x)},${String(point.y)}`);
     }
     return roundedOverflowPoints.length;
   } finally {
@@ -267,18 +290,18 @@ export function runTransformedScrollContract() {
     root.flush();
     try {
       const element = host.querySelector("#transformed-scroll-fixture");
-      if (element.scrollHeight !== 80)
-        throw new Error(`${kind}: scrollHeight ${element.scrollHeight}`);
+      if (scrollHeight(element) !== 80)
+        throw new Error(`${kind}: scrollHeight ${String(element.scrollHeight)}`);
       child.scrollIntoView("nearest");
       if (
-        element.scrollTop !== expectedTop ||
+        scrollTop(element) !== expectedTop ||
         child.rect().top - root.rect().top !== expectedVisualTop
       )
         throw new Error(
-          `${kind}: scrollTop ${element.scrollTop}, relative visual top ${child.rect().top - root.rect().top}`,
+          `${kind}: scrollTop ${String(scrollTop(element))}, relative visual top ${String(child.rect().top - root.rect().top)}`,
         );
       root.scrollTo(0, 999);
-      if (element.scrollTop !== 40 || element.scrollHeight !== 80)
+      if (scrollTop(element) !== 40 || scrollHeight(element) !== 80)
         throw new Error(`${kind}: unstable transformed scroll range`);
       results.push(kind);
     } finally {

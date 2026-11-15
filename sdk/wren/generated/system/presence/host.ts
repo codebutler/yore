@@ -12,7 +12,13 @@ export const bindings: readonly ServiceBinding[] = [
     onBuddiesChange: (a, c) => {
       let live = false;
       const off = M.buddies.on((next, prev) => {
-        if (live) a.fn({ e: { value: [...next], previous: nul([...prev]) } });
+        if (live)
+          a.fn({
+            e: {
+              value: [...next],
+              previous: ((value) => (value == null ? null : [...value]))(prev),
+            },
+          });
       });
       live = true;
       c.signal.addEventListener(

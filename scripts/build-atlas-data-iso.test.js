@@ -1,6 +1,6 @@
 // scripts/build-atlas-data-iso.test.js
 import { test, expect } from "bun:test";
-import { buildIso } from "../sdk/system/files/internal/iso-builder.ts";
+import { buildIso } from "./lib/iso-builder.ts";
 import { sha256Hex } from "../sdk/system/packages/internal/verify.ts";
 import { buildAtlasDiscFiles, VOLUME_LABEL } from "./build-atlas-data-iso.mjs";
 

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -51,7 +52,10 @@ test("retained ellipsis text keeps natural contribution and paints within its su
     const layout = new SceneLayout();
     const text = new SkiaText(kit, { ui: face });
     const painter = new SkiaPainter(kit, text, palette);
-    const surface = kit.MakeSurface(100, 40)!;
+    const surface = requireFixture(
+      kit.MakeSurface(100, 40),
+      "skia-painter.test.ts:54: expected kit.MakeSurface(100, 40)",
+    );
     const typography = { family: "ui", size: 20, lineHeight: 1 } as const;
     try {
       layout.flush(scene, {
@@ -68,7 +72,15 @@ test("retained ellipsis text keeps natural contribution and paints within its su
         },
       });
       const item = layout.get(label.id);
-      expect(text.intrinsic(value, item.paint.typography!)).toMatchObject({
+      expect(
+        text.intrinsic(
+          value,
+          requireFixture(
+            item.paint.typography,
+            "skia-painter.test.ts:71: expected item.paint.typography",
+          ),
+        ),
+      ).toMatchObject({
         minWidth: 168,
         maxWidth: 168,
       });
@@ -80,13 +92,16 @@ test("retained ellipsis text keeps natural contribution and paints within its su
       const image = surface.makeImageSnapshot();
       try {
         return Uint8Array.from(
-          image.readPixels(0, 0, {
-            width: 100,
-            height: 40,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            image.readPixels(0, 0, {
+              width: 100,
+              height: 40,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-painter.test.ts:83: expected image.readPixels(0, 0, { width: 100, height: 40, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+          ),
         );
       } finally {
         image.delete();
@@ -124,7 +139,10 @@ const faultFixture = (paintState: Parameters<Box["paint"]>[0]) => {
   const layout = new SceneLayout();
   const text = new SkiaText(kit, { ui: face });
   const painter = new SkiaPainter(kit, text, palette);
-  const surface = kit.MakeSurface(20, 20)!;
+  const surface = requireFixture(
+    kit.MakeSurface(20, 20),
+    "skia-painter.test.ts:127: expected kit.MakeSurface(20, 20)",
+  );
   layout.flush(scene, {
     typography: { family: "ui", size: 14 },
     measureText: (value, style) => text.measure(value, style),
@@ -140,7 +158,9 @@ const faultFixture = (paintState: Parameters<Box["paint"]>[0]) => {
   });
   return {
     contentRect: layout.get(root.id).contentRect,
-    paint: () => painter.paint(surface.getCanvas(), scene, layout),
+    paint: () => {
+      painter.paint(surface.getCanvas(), scene, layout);
+    },
     pixels: () =>
       surface.getCanvas().readPixels(0, 0, {
         width: 20,
@@ -338,6 +358,8 @@ test("dashed border paint is released when native path-effect acquisition fails"
   const prototype = Object.getPrototypeOf(sample) as Pick<Paint, "delete">;
   sample.delete();
   const originalDelete = prototype.delete;
+  // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+  // oxlint-disable-next-line typescript/unbound-method
   const originalMakeDash = kit.PathEffect.MakeDash;
   let deletes = 0;
   prototype.delete = function () {
@@ -367,6 +389,8 @@ for (const inset of [false, true])
     const prototype = Object.getPrototypeOf(sample) as Pick<Paint, "delete">;
     sample.delete();
     const originalDelete = prototype.delete;
+    // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+    // oxlint-disable-next-line typescript/unbound-method
     const originalMakeBlur = kit.MaskFilter.MakeBlur;
     let deletes = 0;
     prototype.delete = function () {
@@ -393,7 +417,10 @@ test("retained scene painting updates actual pixels without rebuilding the widge
   const scene = new RetainedScene(root.snapshot()),
     layout = new SceneLayout();
   const text = new SkiaText(kit, { ui: face });
-  const surface = kit.MakeSurface(120, 60)!;
+  const surface = requireFixture(
+    kit.MakeSurface(120, 60),
+    "skia-painter.test.ts:396: expected kit.MakeSurface(120, 60)",
+  );
   const painter = new SkiaPainter(kit, text, palette);
   const environment: SceneLayoutEnvironment = {
     metrics: {
@@ -415,15 +442,16 @@ test("retained scene painting updates actual pixels without rebuilding the widge
     surface.flush();
     const image = surface.makeImageSnapshot();
     try {
-      return image
-        .readPixels(0, 0, {
+      return requireFixture(
+        image.readPixels(0, 0, {
           width: 120,
           height: 60,
           colorType: kit.ColorType.RGBA_8888,
           alphaType: kit.AlphaType.Unpremul,
           colorSpace: kit.ColorSpace.SRGB,
-        })!
-        .slice();
+        }),
+        "skia-painter.test.ts:418: expected image .readPixels(0, 0, { width: 120, height: 60, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SR",
+      ).slice();
     } finally {
       image.delete();
     }
@@ -488,7 +516,10 @@ test("frame bottom edge uses the private body viewport outside authored body pai
   const scene = new RetainedScene(frameOf(root).snapshot());
   const layout = new SceneLayout();
   const text = new SkiaText(kit, { ui: face, mono: face });
-  const surface = kit.MakeSurface(120, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(120, 80),
+    "skia-painter.test.ts:491: expected kit.MakeSurface(120, 80)",
+  );
   const painter = new SkiaPainter(kit, text, palette);
   const environment: SceneLayoutEnvironment = {
     metrics: {
@@ -513,13 +544,16 @@ test("frame bottom edge uses the private body viewport outside authored body pai
     try {
       const x = Math.floor((viewport.left + viewport.right) / 2);
       const y = Math.floor(viewport.bottom - 1);
-      return image.readPixels(x, y, {
-        width: 1,
-        height: 1,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })![0];
+      return requireFixture(
+        image.readPixels(x, y, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-painter.test.ts:516: expected image.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+      )[0];
     } finally {
       image.delete();
     }
@@ -540,13 +574,16 @@ test("frame bottom edge uses the private body viewport outside authored body pai
     surface.flush();
     const clipped = surface.makeImageSnapshot();
     try {
-      const aboveHost = clipped.readPixels(Math.floor((viewport.left + viewport.right) / 2), 18, {
-        width: 1,
-        height: 1,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const aboveHost = requireFixture(
+        clipped.readPixels(Math.floor((viewport.left + viewport.right) / 2), 18, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-painter.test.ts:543: expected clipped.readPixels(Math.floor((viewport.left + viewport.right) / 2), 18, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.Alp",
+      );
       expect(aboveHost[0]).toBeGreaterThan(0);
     } finally {
       clipped.delete();
@@ -616,7 +653,10 @@ test("every window-resize part paints the shared grip marks, in the scheme's col
     const scene = new RetainedScene(snapshot);
     const layout = new SceneLayout();
     const painter = new SkiaPainter(kit, text, palette, undefined, () => scheme);
-    const surface = kit.MakeSurface(160, 120)!;
+    const surface = requireFixture(
+      kit.MakeSurface(160, 120),
+      "skia-painter.test.ts:619: expected kit.MakeSurface(160, 120)",
+    );
     try {
       layout.flush(scene, environment);
       const find = (id: WidgetId): WidgetId | null => {
@@ -638,13 +678,16 @@ test("every window-resize part paints the shared grip marks, in the scheme's col
       const image = surface.makeImageSnapshot();
       const read = (x: number, y: number) =>
         Array.from(
-          image.readPixels(Math.floor(rect.left + x), Math.floor(rect.top + y), {
-            width: 1,
-            height: 1,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            image.readPixels(Math.floor(rect.left + x), Math.floor(rect.top + y), {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-painter.test.ts:641: expected image.readPixels(Math.floor(rect.left + x), Math.floor(rect.top + y), { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaT",
+          ),
         );
       try {
         return { mark: read(5, 5), clear: read(2, 2) };
@@ -722,7 +765,10 @@ test("text no widget colours inherits the window foreground at 90%, as on the DO
   const layout = new SceneLayout();
   const text = new SkiaText(kit, { ui: face });
   const painter = new SkiaPainter(kit, text, palette);
-  const surface = kit.MakeSurface(240, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(240, 80),
+    "skia-painter.test.ts:725: expected kit.MakeSurface(240, 80)",
+  );
   try {
     layout.flush(scene, {
       typography: { family: "ui", size: 60, lineHeight: 1 },
@@ -742,13 +788,16 @@ test("text no widget colours inherits the window foreground at 90%, as on the DO
     surface.flush();
     const image = surface.makeImageSnapshot();
     try {
-      const pixels = image.readPixels(0, 0, {
-        width: 240,
-        height: 80,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        image.readPixels(0, 0, {
+          width: 240,
+          height: 80,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-painter.test.ts:745: expected image.readPixels(0, 0, { width: 240, height: 80, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+      );
       let darkest = 255;
       for (let i = 0; i < pixels.length; i += 4) darkest = Math.min(darkest, pixels[i]);
       // Black at 90% over white is 255 * 0.1.

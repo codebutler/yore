@@ -51,6 +51,12 @@ import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 import { bindLegacyWorkerInput } from "../../sdk/lib/legacy-worker-input.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
 const USER_GAMES_DIR = "/Home/Games";
 const SAVE_DIR = "/Home/Library/ScummVM";
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
@@ -171,7 +177,9 @@ export async function bootEngine({
     const ready = new Promise<void>((res, rej) => {
       bootResolve = res;
       bootReject = rej;
-      setTimeout(() => rej(new Error("scummvm: worker never became ready")), 60_000);
+      setTimeout(() => {
+        rej(new Error("scummvm: worker never became ready"));
+      }, 60_000);
     });
     token.abort = () => {
       bootReject(new BootCancelledError("scummvm"));
@@ -230,9 +238,13 @@ export async function bootEngine({
           break;
         case "exit":
           // ScummVM quit itself (GMM "Quit") — close the yore-window.
-          setTimeout(async () => {
-            const { quitApp } = await import("../../sdk/system/apps.ts");
-            quitApp("scummvm");
+          setTimeout(() => {
+            (async () => {
+              const { quitApp } = await import("../../sdk/system/apps.ts");
+              return quitApp("scummvm");
+            })().catch((error: unknown) => {
+              console.warn("[scummvm] quit failed:", error);
+            });
           }, 0);
           break;
         case "log":
@@ -265,7 +277,9 @@ export async function bootEngine({
     const gamesWatch = vfs.watch(USER_GAMES_DIR, (e) => {
       if (e.path) backing.invalidatePath(e.path);
     });
-    cleanups.push(() => gamesWatch.cancel());
+    cleanups.push(() => {
+      gamesWatch.cancel();
+    });
 
     // The SDL worker still interprets its own keyboard and mouse ABI; this
     // binding only routes accepted desktop samples and releases held input.
@@ -336,8 +350,15 @@ export async function shutdownEngine(): Promise<void> {
       worker.removeEventListener("message", onMessage);
       resolve();
     }
-    function onMessage(event: MessageEvent) {
-      if (event.data?.type === "quit-done") finish();
+    function onMessage(event: MessageEvent<unknown>) {
+      const message = event.data;
+      if (
+        message &&
+        typeof message === "object" &&
+        "type" in message &&
+        message.type === "quit-done"
+      )
+        finish();
     }
     worker.addEventListener("message", onMessage);
     try {

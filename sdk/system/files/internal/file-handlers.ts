@@ -32,12 +32,14 @@ interface NamedEntry {
 }
 
 // The lowercased filename an extension matcher tests against.
-export function entryFilename(entry: NamedEntry) {
+export function entryFilename(entry: NamedEntry | null | undefined) {
+  // Labels are an extensible VFS value; preserve the existing String coercion, including custom toString.
+  // oxlint-disable-next-line typescript/no-base-to-string
   return String(entry?.origName || entry?.name || entry?.label || "").toLowerCase();
 }
 
 function normExt(ext: string) {
-  return String(ext).toLowerCase().replace(/^\.+/, "");
+  return ext.toLowerCase().replace(/^\.+/, "");
 }
 
 function extMatches(entry: NamedEntry, ext: string | string[]) {
@@ -50,7 +52,10 @@ function extMatches(entry: NamedEntry, ext: string | string[]) {
 }
 
 // Does a single `secondaryOpens` matcher apply to `entry`?
-export function matchesOpener(matcher: OpenerMatcher, entry: NamedEntry) {
+export function matchesOpener(
+  matcher: OpenerMatcher | null | undefined,
+  entry: NamedEntry | null | undefined,
+) {
   if (!matcher || !entry) return false;
   if (typeof matcher === "string") return entry.type === matcher;
   if (typeof matcher === "object") {

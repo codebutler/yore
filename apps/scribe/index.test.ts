@@ -1,0 +1,370 @@
+import { expect, spyOn, test } from "bun:test";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import type { RenderSnapshot, WidgetId } from "../../sdk/gui/widget-kernel.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
+import { required } from "../../sdk/std/testing/required.ts";
+import * as files from "../../sdk/system/files.ts";
+import * as mounts from "../../sdk/system/windows/mount.ts";
+import * as windows from "../../sdk/system/windows.ts";
+import * as toolkitWindows from "../../sdk/system/windows/toolkit-app.ts";
+import * as follow from "../../sdk/system/files/follow.ts";
+import * as views from "./view.ts";
+import * as state from "./store.ts";
+import { create } from "./index.ts";
+
+const realBuildView = views.buildScribeView;
+const realDiagnostics = state.createScribeDiagnostics;
+const realRelease = state.releaseVM;
+const file: files.FileEntry = {
+  id: "scribe-fixture",
+  path: "/Home/Documents/example.wren",
+  name: "example.wren",
+  type: "wren",
+  creator: "droplet:example",
+  body: "original source",
+};
+function fixture(
+  options: {
+    read?: Promise<files.FileEntry>;
+    write?: Promise<files.FileEntry>;
+    stat?: files.FileEntry;
+    mountFailure?: Error;
+  } = {},
+) {
+  const host = recordingEnvironment();
+  const documents = new Map<WidgetId, string>();
+  const observe = (snapshot: RenderSnapshot): void => {
+    const document = snapshot.state.content.codeEditor?.document;
+    if (document !== undefined) documents.set(snapshot.id, document);
+    for (const child of snapshot.children) observe(child);
+  };
+  const apply = host.renderer.apply.bind(host.renderer);
+  host.renderer.apply = (tree, patches) => {
+    apply(tree, patches);
+    for (const patch of patches) {
+      if (patch.type === "children") for (const child of patch.children) observe(child);
+      else if (patch.type === "content" && patch.changes.codeEditor)
+        documents.set(patch.id, patch.changes.codeEditor.document);
+      else if (patch.type === "dispose") documents.delete(patch.id);
+    }
+  };
+  const command = host.renderer.command.bind(host.renderer);
+  host.renderer.command = (tree, request) => {
+    if (request.type === "code-editor" && request.action.type === "read-document")
+      return {
+        type: "code-editor",
+        result: {
+          type: "string",
+          value: required(documents.get(request.id), "emitted code-editor document"),
+        },
+      };
+    return command(tree, request);
+  };
+  const window = new Window({ frame: { name: "scribe-index" } });
+  host.environment.mount(window);
+  window.setVisibility(true);
+  let view: views.ScribeView | undefined;
+  let callbacks: views.ScribeViewOpts | undefined;
+  let beforeClose: ((win: Window) => void) | undefined;
+  let built = false;
+  const events: string[] = [];
+  const viewSpies: Array<{ mockRestore(): void }> = [];
+  const mount: typeof toolkitWindows.mountToolkitWindow = (_manifest, build) => {
+    if (built) return Promise.resolve({ win: window, value: undefined });
+    built = true;
+    return Promise.resolve({ win: window, value: build(window) });
+  };
+  const write = spyOn(files, "writeById").mockImplementation(() => {
+    events.push("write");
+    return options.write ?? Promise.resolve(file);
+  });
+  const mocks = [
+    write,
+    spyOn(files, "stat").mockResolvedValue(options.stat ?? file),
+    spyOn(files, "readById").mockImplementation(() => options.read ?? Promise.resolve(file)),
+    spyOn(files, "isWritablePath").mockReturnValue(true),
+    spyOn(mounts, "getAllInstanceWindows").mockImplementation(() => (built ? [window] : [])),
+    spyOn(toolkitWindows, "mountToolkitWindow").mockImplementation(mount),
+    spyOn(toolkitWindows, "onWindowClose").mockImplementation((_window, callback) => {
+      beforeClose = callback;
+    }),
+    spyOn(windows, "showWindowGroup").mockImplementation(() => {
+      events.push("show");
+    }),
+    spyOn(follow, "followById").mockImplementation(() => () => {
+      events.push("unfollow");
+    }),
+    spyOn(state, "releaseVM").mockImplementation((entry) => {
+      events.push("releaseVM");
+      realRelease(entry);
+    }),
+    spyOn(state, "createScribeDiagnostics").mockImplementation((opts) => {
+      // The real compiler checker is lazy. Retire it unused and exercise
+      // diagnostics with a finite checker; this fixture never creates a VM/worker.
+      opts.checker.dispose();
+      return realDiagnostics({
+        ...opts,
+        checker: {
+          checkWren: () => Promise.resolve([]),
+          cancel() {},
+          dispose() {
+            events.push("checker-dispose");
+          },
+        },
+      });
+    }),
+    spyOn(views, "buildScribeView").mockImplementation((root, opts) => {
+      callbacks = opts;
+      view = realBuildView(root, opts);
+      const failure = options.mountFailure;
+      if (failure)
+        viewSpies.push(
+          spyOn(view, "mountEditor").mockImplementation(() => {
+            throw failure;
+          }),
+        );
+      const destroy = view.destroyEditor.bind(view);
+      viewSpies.push(
+        spyOn(view, "destroyEditor").mockImplementation(() => {
+          events.push("destroyEditor");
+          destroy();
+        }),
+      );
+      return view;
+    }),
+  ];
+  const app = create();
+  return {
+    host,
+    window,
+    app,
+    write,
+    events,
+    view: () => required(view, "Scribe view"),
+    callbacks: () => required(callbacks, "Scribe callbacks"),
+    close() {
+      required(beforeClose, "Scribe close callback")(window);
+    },
+    edit(source: string) {
+      required(view, "Scribe view").editor.setValue(source);
+      required(callbacks, "Scribe callbacks").onEditorChange(source);
+    },
+    async dispose() {
+      await Promise.allSettled([app.onQuit()]);
+      view?.dispose();
+      for (const mock of viewSpies) mock.mockRestore();
+      for (const mock of mocks) mock.mockRestore();
+      window.dispose();
+      host.environment.dispose();
+    },
+  };
+}
+async function drain() {
+  for (let i = 0; i < 12; i++) await Promise.resolve();
+}
+
+test("Scribe quit flushes the current editor with its original creator and waits after eager cleanup", async () => {
+  const pending = Promise.withResolvers<files.FileEntry>();
+  const f = fixture({ write: pending.promise });
+  try {
+    await f.app.show(file.path ?? undefined);
+    f.events.length = 0;
+    f.edit("final source");
+    const quit = f.app.onQuit();
+    expect(f.app.onQuit()).toBe(quit);
+    expect(f.events).toEqual([
+      "write",
+      "unfollow",
+      "releaseVM",
+      "checker-dispose",
+      "destroyEditor",
+    ]);
+    expect(f.write.mock.calls[0]).toEqual([
+      "scribe-fixture",
+      { type: "wren", creator: "droplet:example", body: "final source" },
+    ]);
+    let settled = false;
+    const complete = quit.then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    pending.resolve(file);
+    await complete;
+    f.app.hide();
+    expect(f.write).toHaveBeenCalledTimes(1);
+  } finally {
+    pending.resolve(file);
+    await f.dispose();
+  }
+});
+
+test("Scribe close before its initial read does not overwrite the file or initialize a retired editor", async () => {
+  const pending = Promise.withResolvers<files.FileEntry>();
+  const f = fixture({ read: pending.promise });
+  try {
+    const opened = f.app.openFile({ path: "/Home/Documents/example.wren" });
+    expect(opened).toBeInstanceOf(Promise);
+    await drain();
+    f.close();
+    pending.resolve(file);
+    await opened;
+    expect(f.write).not.toHaveBeenCalled();
+    expect(f.events.includes("show")).toBe(false);
+    expect(f.events).toContain("releaseVM");
+    expect(f.events).toContain("destroyEditor");
+    await f.app.onQuit();
+  } finally {
+    pending.resolve(file);
+    await f.dispose();
+  }
+});
+
+test("Scribe quit during the initial read waits for admission and never mounts, saves or shows the stale editor", async () => {
+  const pending = Promise.withResolvers<files.FileEntry>();
+  const f = fixture({ read: pending.promise });
+  try {
+    const opened = f.app.show("/Home/Documents/example.wren");
+    await drain();
+    let settled = false;
+    const quit = f.app.onQuit().then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    pending.resolve(file);
+    await opened;
+    await quit;
+    expect(f.write).not.toHaveBeenCalled();
+    expect(f.events.includes("show")).toBe(false);
+    const count = f.events.length;
+    await f.app.openFile({ path: "/Home/Documents/example.wren" });
+    expect(f.events).toHaveLength(count);
+  } finally {
+    pending.resolve(file);
+    await f.dispose();
+  }
+});
+
+test("Scribe closing a ready window flushes once and app retirement joins that exact pending write chain", async () => {
+  const pending = Promise.withResolvers<files.FileEntry>();
+  const f = fixture({ write: pending.promise });
+  try {
+    await f.app.show("/Home/Documents/example.wren");
+    f.edit("close-time source");
+    f.close();
+    f.close();
+    expect(f.write).toHaveBeenCalledTimes(1);
+    let settled = false;
+    const quit = f.app.onQuit().then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    pending.resolve(file);
+    await quit;
+    expect(f.write.mock.calls[0]?.[1].body).toBe("close-time source");
+  } finally {
+    pending.resolve(file);
+    await f.dispose();
+  }
+});
+
+test("Scribe owns an admitted Run completion and preserves it across eager VM release without running a VM", async () => {
+  const pending = Promise.withResolvers<undefined>();
+  const failure = { run: "callback failed" };
+  const run = spyOn(state, "runEditor").mockImplementation(() => pending.promise);
+  const f = fixture();
+  try {
+    await f.app.show("/Home/Documents/example.wren");
+    expect(f.callbacks().onRun()).toBe(pending.promise);
+    const quit = f.app.onQuit().catch((error: unknown) => error);
+    pending.reject(failure);
+    expect(await quit).toBe(failure);
+    expect(f.events).toContain("releaseVM");
+  } finally {
+    pending.resolve(undefined);
+    run.mockRestore();
+    await f.dispose();
+  }
+});
+
+test("Scribe retires every cleanup step after an editor failure and preserves both sync and admitted async failures", async () => {
+  const pending = Promise.withResolvers<undefined>();
+  const sync = new Error("editor read failed");
+  const asyncFailure = { run: "late failure" };
+  const run = spyOn(state, "runEditor").mockImplementation(() => pending.promise);
+  const f = fixture();
+  let read: { mockRestore(): void } | undefined;
+  try {
+    await f.app.show("/Home/Documents/example.wren");
+    f.events.length = 0;
+    f.callbacks().onRun();
+    read = spyOn(f.view(), "getEditorValue").mockImplementation(() => {
+      throw sync;
+    });
+    const quit = f.app.onQuit().catch((error: unknown) => error);
+    expect(f.events).toEqual(["unfollow", "releaseVM", "checker-dispose", "destroyEditor"]);
+    pending.reject(asyncFailure);
+    const error = await quit;
+    if (!(error instanceof AggregateError))
+      throw new Error("Expected both Scribe cleanup failures");
+    expect(error.errors).toEqual([sync, asyncFailure]);
+  } finally {
+    pending.resolve(undefined);
+    read?.mockRestore();
+    run.mockRestore();
+    await f.dispose();
+  }
+});
+
+test("Scribe keeps the existing logged save-failure policy while awaiting the handled write", async () => {
+  const pending = Promise.withResolvers<files.FileEntry>();
+  const failure = { save: "failed" };
+  const error = spyOn(console, "error").mockImplementation(() => {});
+  const f = fixture({ write: pending.promise });
+  try {
+    await f.app.show("/Home/Documents/example.wren");
+    f.edit("save failure source");
+    const quit = f.app.onQuit();
+    pending.reject(failure);
+    await quit;
+    expect(error.mock.calls[0]?.[1]).toBe(failure);
+  } finally {
+    pending.resolve(file);
+    error.mockRestore();
+    await f.dispose();
+  }
+});
+
+test("Scribe rejects missing VFS id metadata instead of fabricating a window key", async () => {
+  const f = fixture({ stat: { ...file, id: undefined } });
+  try {
+    const failure = await f.app
+      .show("/Home/Documents/example.wren")
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    if (!(failure instanceof Error)) throw new Error("Expected VFS id admission failure");
+    expect(failure.message).toBe("Scribe requires a VFS entry id");
+    expect(f.write).not.toHaveBeenCalled();
+    expect(await f.app.onQuit().catch((error: unknown) => error)).toBe(failure);
+  } finally {
+    await f.dispose();
+  }
+});
+
+test("Scribe records editor initialization failure once through the tracked public open", async () => {
+  const failure = new Error("editor initialization failed");
+  const f = fixture({ mountFailure: failure });
+  try {
+    expect(await f.app.show("/Home/Documents/example.wren").catch((error: unknown) => error)).toBe(
+      failure,
+    );
+    expect(await f.app.onQuit().catch((error: unknown) => error)).toBe(failure);
+    expect(f.events).toContain("checker-dispose");
+    expect(f.events).toContain("destroyEditor");
+    expect(f.write).not.toHaveBeenCalled();
+  } finally {
+    await f.dispose();
+  }
+});

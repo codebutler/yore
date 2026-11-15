@@ -1,3 +1,4 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // Live output, lifecycle, and visual proof for Buzz's script console.
 
 import assert from "node:assert/strict";
@@ -7,12 +8,14 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const referenceOnly = process.env.YORE_E2E_REFERENCE === "1";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 900, height: 620 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Buzz Console ${Date.now().toString(36)}`;
@@ -45,13 +48,8 @@ try {
     assert.deepEqual(errors, []);
     console.log("PASS Buzz Console reference render");
   } else {
-    assert.equal(
-      await win.evaluate((node) =>
-        Boolean(node.$root.querySelector('[data-yore-recipe="window"]')),
-      ),
-      true,
-    );
-    await page.evaluate(() => window.__buzzConsoleProof.append("greeter", "live append"));
+    assert.equal(await win.evaluate((node) => Boolean(window.__pcE2E?.root(node))), true);
+    await page.evaluate(() => window.__buzzConsoleProof?.append("greeter", "live append"));
     await win.getByText(/live append/).waitFor();
     await win.locator(".yore-close").click();
     await win.waitFor({ state: "detached", timeout: 5_000 });

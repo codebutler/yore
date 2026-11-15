@@ -79,3 +79,41 @@ export interface GeckoRemoteSource {
   readonly remote: number;
   readonly size: number;
 }
+
+/** Messages produced by the owned session host. Engine values stay unknown. */
+export type GeckoWorkerMessage =
+  | GeckoBoot
+  | GeckoCommand
+  | GeckoScopes
+  | {
+      readonly type: "reply";
+      readonly id: number;
+      readonly error?: string;
+      readonly value?: unknown;
+    }
+  | { readonly type: "sock"; readonly sid: number; readonly op: "data"; readonly bytes: Uint8Array }
+  | { readonly type: "sock"; readonly sid: number; readonly op: "close"; readonly error?: boolean }
+  | ({ readonly type: "input" } & Readonly<Record<string, unknown>>)
+  | { readonly type: "frame-due" }
+  | { readonly type: "park"; readonly parked: boolean }
+  | { readonly type: "quit" };
+
+/** Messages produced by the owned Gecko worker and its audio/frame hosts. */
+export type GeckoSessionMessage =
+  | GeckoCall
+  | { readonly type: "quit-done" | "frame" | "overlay-frame" }
+  | { readonly type: "ready"; readonly themeAssetBase: string | null }
+  | { readonly type: "fatal" | "log" | "thread-log"; readonly text: string }
+  | { readonly type: "event"; readonly event: GeckoEvent }
+  | {
+      readonly type: "done";
+      readonly id: number;
+      readonly error?: string;
+      readonly value?: unknown;
+    }
+  | { readonly type: "abort"; readonly id: number }
+  | { readonly type: "sock"; readonly sid: number; readonly op: "send"; readonly bytes: Uint8Array }
+  | { readonly type: "sock"; readonly sid: number; readonly op: "close" }
+  | ({ readonly type: "audio-resume" | "audio-close" | "audio-node" | "audio-port" } & Readonly<
+      Record<string, unknown>
+    >);

@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // Wren mirrors the TypeScript tree: a generated class is imported from the
 // Wren module named after the TypeScript module it was generated from.
 //
@@ -43,6 +44,6 @@ export function wrenServiceName(tsPath: string): string {
   return base
     .split(/[^A-Za-z0-9]+/)
     .filter(Boolean)
-    .map((w) => w[0]!.toUpperCase() + w.slice(1))
+    .map((w) => checkedInvariant(w[0], "required w[0]").toUpperCase() + w.slice(1))
     .join("");
 }

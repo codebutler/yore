@@ -74,7 +74,8 @@ export function encodePngWith(kit: CanvasKit, image: RasterImage): Uint8Array {
     image.rgba,
     image.width * 4,
   );
-  if (!img) throw new Error(`A ${image.width}×${image.height} image could not be made.`);
+  if (!img)
+    throw new Error(`A ${String(image.width)}×${String(image.height)} image could not be made.`);
   try {
     const png = img.encodeToBytes(kit.ImageFormat.PNG);
     if (!png) throw new Error("The image could not be encoded as PNG.");

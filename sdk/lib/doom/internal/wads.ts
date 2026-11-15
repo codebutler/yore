@@ -17,7 +17,7 @@ export function selectWads(shareware: Uint8Array, userWads: readonly WadFile[] =
   const seen = new Set(["doom1.wad"]);
   let iwad = "doom1.wad";
   for (const file of userWads) {
-    const name = file.path.split("/").pop()!;
+    const name = file.path.split("/").pop() ?? "";
     const key = name.toLowerCase();
     if (!name || seen.has(key)) continue;
     seen.add(key);

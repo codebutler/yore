@@ -86,7 +86,10 @@ function store(picture: DesktopPicture | null): void {
  * A dark-mode picture already set stays.
  */
 export function setDesktopPicture(path: string, fit?: DesktopPictureFit): void {
-  if (!path) return store(null);
+  if (!path) {
+    store(null);
+    return;
+  }
   const current = desktopPictureProp.get();
   const picture = { path, fit: parseFit(fit ?? current?.fit) };
   store(current?.dark ? { ...picture, dark: current.dark } : picture);
@@ -99,7 +102,10 @@ export function setDesktopPicture(path: string, fit?: DesktopPictureFit): void {
  */
 export function setDarkDesktopPicture(path: string): void {
   const current = desktopPictureProp.get();
-  if (!current) return setDesktopPicture(path);
+  if (!current) {
+    setDesktopPicture(path);
+    return;
+  }
   store({ path: current.path, dark: path, fit: current.fit });
 }
 

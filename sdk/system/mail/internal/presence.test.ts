@@ -75,9 +75,12 @@ test("a program cannot sign a system presence transcript", async () => {
     issuedAt: now,
     screenName: "Alice",
   };
-  await expect(sign(helloTranscript(fields), { program: {} as Program })).rejects.toMatchObject({
-    code: "PERMISSION_DENIED",
-  });
+  {
+    expect(sign(helloTranscript(fields), { program: {} as Program })).rejects.toMatchObject({
+      code: "PERMISSION_DENIED",
+    });
+    await Promise.resolve();
+  }
 });
 
 test("a long screen name is clamped before the hello is signed", async () => {

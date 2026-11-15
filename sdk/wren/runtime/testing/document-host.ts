@@ -1,3 +1,5 @@
+import { defined } from "../../invariants.ts";
+import { promiseFrom } from "../../../std/promise.ts";
 // Documents uses the shipped kind/value-document implementations. Only its
 // file system, clock, dialogs, session transport and presentation are private
 // to a fake set. No desktop service or ambient UI environment is installed.
@@ -65,14 +67,16 @@ export function createDocumentHost(options: {
     const body = files.read(path);
     if (body === null) return null;
     let id = ids.get(path);
-    if (!id) ids.set(path, (id = `document:${++serial}`));
+    if (!id) ids.set(path, (id = `document:${String(++serial)}`));
     return {
       id,
       path,
       name: path.slice(path.lastIndexOf("/") + 1),
       type: files.type(path) ?? "file",
       body,
-      ...(originalPaths.has(id) ? { originalPath: originalPaths.get(id)! } : {}),
+      ...(originalPaths.has(id)
+        ? { originalPath: defined(originalPaths.get(id), "document entry") }
+        : {}),
     };
   };
   const readById = (id: string) => {
@@ -97,13 +101,14 @@ export function createDocumentHost(options: {
     ids.delete(path);
     ids.set(destination, entry.id);
     for (const on of follows.get(entry.id) ?? []) on.onPath(destination);
-    return stat(destination)!;
+    return defined(stat(destination), "document entry");
   };
   const trash = (path: string): string => {
     const entry = stat(path);
     if (!entry) throw new YoreError(`There is no ${path}.`, "ENOENT");
     let destination = `/Home/Trash/${entry.name}`;
-    for (let n = 2; files.exists(destination); n++) destination = `/Home/Trash/${entry.name} ${n}`;
+    for (let n = 2; files.exists(destination); n++)
+      destination = `/Home/Trash/${entry.name} ${String(n)}`;
     originalPaths.set(entry.id, path);
     return move(path, destination).path;
   };
@@ -115,7 +120,7 @@ export function createDocumentHost(options: {
       typeof record.body === "string" ? record.body : "",
       typeof record.type === "string" ? record.type : (files.type(path) ?? undefined),
     );
-    return stat(path)!;
+    return defined(stat(path), "document entry");
   };
   /** The sandbox's close box uses the same authorization step as desktop
    * chrome. A programmatic close does not mark this as a user close. */
@@ -127,8 +132,8 @@ export function createDocumentHost(options: {
       !(await authorizeDocumentClose({
         draft: isDraftPath(doc.cfg, path),
         edited: isWindowDocumentEdited(win),
-        confirmDelete: async () =>
-          dialogs.take<string>("Delete this draft?", "Cancel") === "Delete",
+        confirmDelete: () =>
+          promiseFrom(() => dialogs.take<string>("Delete this draft?", "Cancel") === "Delete"),
         beforeClose: () => doc.cfg.beforeClose?.(win),
         current: () => !win.isClosed(),
       }))
@@ -142,9 +147,10 @@ export function createDocumentHost(options: {
       const signal = AbortSignal.any([caller.signal, scope]);
       const deps: KindDeps = {
         taskStarted,
-        readById: async (id) => (scope.aborted ? null : readById(id)),
-        writeById: async (id, record) => (scope.aborted ? undefined : writeById(id, record)),
-        pathFor: async (id) => pathFor(id),
+        readById: (id) => promiseFrom(() => (scope.aborted ? null : readById(id))),
+        writeById: (id, record) =>
+          promiseFrom(() => (scope.aborted ? undefined : writeById(id, record))),
+        pathFor: (id) => promiseFrom(() => pathFor(id)),
         follow: (id, on) => {
           const listeners = follows.get(id) ?? new Set();
           follows.set(id, listeners);
@@ -161,14 +167,16 @@ export function createDocumentHost(options: {
         clearTimeout: (handle) => {
           for (const timer of timers.list()) if (timer.instance === handle) timer.live = false;
         },
-        inodeOf: async (path) => stat(path)?.id ?? null,
-        createDraft: async (cfg) => {
-          const folder = `/Home/Library/${cfg.appLabel}/Drafts`;
-          let path = `${folder}/Draft`;
-          for (let n = 2; files.exists(path); n++) path = `${folder}/Draft ${n}`;
-          files.write(path, "", cfg.type);
-          stat(path);
-          return path;
+        inodeOf: (path) => promiseFrom(() => stat(path)?.id ?? null),
+        createDraft: (cfg) => {
+          return promiseFrom(() => {
+            const folder = `/Home/Library/${cfg.appLabel}/Drafts`;
+            let path = `${folder}/Draft`;
+            for (let n = 2; files.exists(path); n++) path = `${folder}/Draft ${String(n)}`;
+            files.write(path, "", cfg.type);
+            stat(path);
+            return path;
+          });
         },
         restoreDrafts: async (cfg) => {
           let opened = 0;
@@ -176,7 +184,7 @@ export function createDocumentHost(options: {
           const paths = [...files.map.keys()];
           for (const path of paths) {
             if (!isDraftPath(cfg, path)) continue;
-            const entry = stat(path)!;
+            const entry = defined(stat(path), "document entry");
             if (entry.body !== "") restoredEdited.add(entry.id);
             if ((await cfg.open(path)) !== false) opened++;
             else restoredEdited.delete(entry.id);
@@ -184,9 +192,11 @@ export function createDocumentHost(options: {
           return opened;
         },
         isDraftPath,
-        removeDraft: async (path, edited) => {
-          if (edited) trash(path);
-          else remove(path);
+        removeDraft: (path, edited) => {
+          return promiseFrom(() => {
+            if (edited) trash(path);
+            else remove(path);
+          });
         },
         install: (win, doc) => {
           installed.set(win, doc);
@@ -196,25 +206,35 @@ export function createDocumentHost(options: {
         },
         instanceKey: (win) => installed.get(win)?.inode ?? null,
         onDesktop: (win) => windowSystem(win).onDesktop(),
-        onLeave: (win, fn) => windowSystem(win).onLeave(fn),
+        onLeave: (win, fn) => {
+          windowSystem(win).onLeave(fn);
+        },
         pressCloseBox: (win) =>
-          void close(win).catch((error: unknown) => dialogs.record(String(error))),
+          void close(win).catch((error: unknown) => {
+            dialogs.record(String(error));
+          }),
         reshow: (win) => {
           void win.show(null, undefined, undefined, undefined, caller.environment);
         },
-        host: async (opts) => {
-          const session = sessions.host(opts);
-          signal.addEventListener("abort", () => void session.leave(), { once: true });
-          return session;
+        host: (opts) => {
+          return promiseFrom(() => {
+            const session = sessions.host(opts);
+            signal.addEventListener("abort", () => void session.leave(), { once: true });
+            return session;
+          });
         },
-        join: async (invite) => {
-          const session = sessions.join(invite);
-          signal.addEventListener("abort", () => void session.leave(), { once: true });
-          return session;
+        join: (invite) => {
+          return promiseFrom(() => {
+            const session = sessions.join(invite);
+            signal.addEventListener("abort", () => void session.leave(), { once: true });
+            return session;
+          });
         },
         noteParticipants: () => {},
-        showInvite: async (session) => {
-          invites.add(session);
+        showInvite: (session) => {
+          return promiseFrom(() => {
+            invites.add(session);
+          });
         },
         toggleInvite: (session) => {
           if (!invites.delete(session)) invites.add(session);
@@ -223,7 +243,9 @@ export function createDocumentHost(options: {
         askExport: (format, value) => askProgram(caller.program, "export", format, value),
         pdf: async (text) =>
           (await import("../../../platform/vendors/pdf-export.ts")).pdfFromText(text),
-        report: (message) => dialogs.record(message),
+        report: (message) => {
+          dialogs.record(message);
+        },
       };
       return wrapDocumentKind.wrap(makeDocumentKind(caller.program, spec, signal, deps));
     },

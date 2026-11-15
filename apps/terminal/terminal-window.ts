@@ -28,6 +28,7 @@ import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
 import { createTerminalFind } from "./find.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
 
 const enc = new TextEncoder();
 
@@ -70,7 +71,7 @@ const OPENERS: Record<string, (opts: OpenerOpts) => Promise<ShellSession>> = {
 async function openTerminalLink(url: string): Promise<void> {
   if (!url) return;
   if (isInternalUrl(url)) {
-    dispatchUrl(url);
+    await dispatchUrl(url);
     return;
   }
   if (/^https?:\/\//i.test(url)) {
@@ -82,7 +83,7 @@ async function openTerminalLink(url: string): Promise<void> {
 }
 
 export interface TerminalDriverCallbacks {
-  onEmpty(): void;
+  onEmpty(this: void): void;
 }
 
 export interface NewTabOpts {
@@ -215,7 +216,11 @@ export function createTerminalDriver(
     if (!rec || !tab) return null;
     // The tab is moving to another window, not closing: its record leaves this
     // store, and the layout holds the live pane for the window it lands in.
-    removeTab(rec, () => queueMicrotask(() => callbacks.onEmpty()));
+    removeTab(rec, () => {
+      queueMicrotask(() => {
+        callbacks.onEmpty();
+      });
+    });
     return { tab, heavy: rec };
   }
 
@@ -358,7 +363,11 @@ export function createTerminalDriver(
             mark.exit ? warningColor(0.9) : mark.running ? foregroundColor(0.4) : accentColor(0.65),
           )
           .tooltip(
-            mark.running ? "Running…" : mark.exit === undefined ? "Prompt" : `Exit ${mark.exit}`,
+            mark.running
+              ? "Running…"
+              : mark.exit === undefined
+                ? "Prompt"
+                : `Exit ${String(mark.exit)}`,
           )
           .onClick(() => {
             rec.terminal.scrollToLine(mark.line);
@@ -372,7 +381,9 @@ export function createTerminalDriver(
     size: TerminalSurfaceReady,
     options: NewTabOpts,
   ): Promise<void> {
-    if (rec.closed) return;
+    // Closing the tab can mutate this flag while its session is opening.
+    const isClosed = (): boolean => rec.closed === true;
+    if (isClosed()) return;
     if (rec.session) {
       rec.session.resize(size.cols, size.rows);
       if (rec.isActive() && !rec.find.isOpen()) rec.terminal.focusTerminal();
@@ -394,7 +405,7 @@ export function createTerminalDriver(
         cwd: provider?.cwd ? options.cwd : undefined,
         peer: options.peer,
       });
-      if (rec.closed) {
+      if (isClosed()) {
         session.kill();
         return;
       }
@@ -404,135 +415,152 @@ export function createTerminalDriver(
       if (rec.isActive() && !rec.find.isOpen()) rec.terminal.focusTerminal();
     } catch (error) {
       const message = (error as { message?: unknown } | null)?.message ?? error;
+      // Preserve native template coercion, including throwing for Symbol values.
+      // oxlint-disable-next-line typescript/restrict-template-expressions
       rec.terminal.write(enc.encode(`\r\n\x1b[31mterminal: ${message}\x1b[0m\r\n`));
     } finally {
       rec.opening = false;
     }
   }
 
-  async function newTab(options: NewTabOpts = {}): Promise<void> {
-    const defaults = store.tabDefaults();
-    const shell = options.session
-      ? "command"
-      : providerById(options.shell ?? "")
-        ? (options.shell as string)
-        : defaults.shell;
-    const n = store.nextNumber();
-    const id = store.mintId(n);
+  function newTab(options: NewTabOpts = {}): Promise<void> {
+    return promiseFrom(() => {
+      const defaults = store.tabDefaults();
+      const shell = options.session
+        ? "command"
+        : providerById(options.shell ?? "")
+          ? (options.shell as string)
+          : defaults.shell;
+      const n = store.nextNumber();
+      const id = store.mintId(n);
 
-    const gutter = new Box()
-      .absolute()
-      .top(0)
-      .bottom(0)
-      .left(0)
-      .w(9)
-      .noPointer()
-      .z(2)
-      .display("none");
-    const error = new Text("")
-      .absolute()
-      .inset(0)
-      .flexCol()
-      .items("center")
-      .justify("center")
-      .foreground(warningColor())
-      .display("none")
-      .z(4);
-    const terminal = new TerminalSurface().absolute().inset(0).background(inputColor());
-    const screen = new Box()
-      .absolute()
-      .inset(0)
-      .background(inputColor())
-      .child(terminal)
-      .child(gutter)
-      .child(error);
-    const find = createTerminalFind(terminal, gutter);
-    screen.child(find.panel);
-    const tab: TerminalTab = {
-      id,
-      n,
-      shell,
-      title: signal(options.title ?? String(n)),
-      icon: tabGlyph(shell),
-      tooltip: options.title ?? providerById(shell)?.label ?? shell,
-    };
-    const rec: TabHeavy = {
-      id,
-      terminal,
-      session: null,
-      opening: false,
-      screen,
-      gutter,
-      error,
-      find,
-      tab,
-      handleKey: () => true,
-      isActive: () => false,
-    };
-    bindOwner(rec);
+      const gutter = new Box()
+        .absolute()
+        .top(0)
+        .bottom(0)
+        .left(0)
+        .w(9)
+        .noPointer()
+        .z(2)
+        .display("none");
+      const error = new Text("")
+        .absolute()
+        .inset(0)
+        .flexCol()
+        .items("center")
+        .justify("center")
+        .foreground(warningColor())
+        .display("none")
+        .z(4);
+      const terminal = new TerminalSurface().absolute().inset(0).background(inputColor());
+      const screen = new Box()
+        .absolute()
+        .inset(0)
+        .background(inputColor())
+        .child(terminal)
+        .child(gutter)
+        .child(error);
+      const find = createTerminalFind(terminal, gutter);
+      screen.child(find.panel);
+      const tab: TerminalTab = {
+        id,
+        n,
+        shell,
+        title: signal(options.title ?? String(n)),
+        icon: tabGlyph(shell),
+        tooltip: options.title ?? providerById(shell)?.label ?? shell,
+      };
+      const rec: TabHeavy = {
+        id,
+        terminal,
+        session: null,
+        opening: false,
+        screen,
+        gutter,
+        error,
+        find,
+        tab,
+        handleKey: () => true,
+        isActive: () => false,
+      };
+      bindOwner(rec);
 
-    // A pane's own box settling is the only honest cue that a fit will measure
-    // something real. `activate()` fits synchronously, which is right for a
-    // pane that is already laid out but a tick too early for one that was just
-    // (re)parented — the cross-window adopt path, where the pane moves into
-    // another window's well and would otherwise keep the 1-cell backing store
-    // it measured while detached.
-    //
-    // The guards are rec-owned on purpose. An adopted pane outlives the driver
-    // that built it, so a `disposed` check here would silently kill the refit
-    // of a tab whose origin window closed behind it; `bindOwner` re-points
-    // `isActive` at whichever driver owns the tab now.
-    screen.onResize((size) => {
-      if (rec.closed || !rec.isActive()) return;
-      // A pane in flight between windows reports a 0-size resize on its way
-      // out, and its renderer attachment is gone until it lands again.
-      if (!size.width || !size.height || screen.lifecycle !== "mounted") {
-        fitDbg("skip", rec.id, `${size.width}x${size.height}`, screen.lifecycle);
-        return;
-      }
-      try {
-        const fitted = rec.terminal.fit();
-        fitDbg("fit", rec.id, `${size.width}x${size.height}`, `${fitted.cols}x${fitted.rows}`);
-      } catch (error) {
-        // Mid-move: the pane sits between renderer attachments. The resize that
-        // follows its landing is the one that fits it.
-        fitDbg("threw", rec.id, (error as { message?: unknown } | null)?.message ?? error);
-      }
-    });
-
-    terminal
-      .onData((bytes) => rec.session?.write(bytes))
-      .onTitle((title) => tab.title.set(title.trim() || String(tab.n)))
-      .onBell(() => {
-        beep({ freq: 660, type: "sine", volume: 0.06, decay: 0.18 });
-        flashBell(screen);
-      })
-      .onCwd((path) => {
-        rec.cwd = path;
-      })
-      .onClipboardRequest((text) => terminal.writeClipboard(text))
-      .onNotification(({ title, body }) => {
-        notify(body || title || "", { title: body ? title || "Terminal" : "Terminal" });
-      })
-      .onLink((url) => void openTerminalLink(url))
-      .onMarksChange(() => drawGutter(rec))
-      .onViewportChange(() => drawGutter(rec))
-      .onTerminalResize((size) => {
-        rec.session?.resize(size.cols, size.rows);
-        nextFrame(rec.terminal, () => drawGutter(rec));
-      })
-      .onKey((key) => {
-        if (!rec.handleKey(key)) key.consume();
-      })
-      .onReady((size) => void openShell(rec, size, options))
-      .onError((message) => {
-        console.error(`[terminal] initialization failed: ${message}`);
-        error.text(`Terminal renderer failed: ${message}`).display("flex");
+      // A pane's own box settling is the only honest cue that a fit will measure
+      // something real. `activate()` fits synchronously, which is right for a
+      // pane that is already laid out but a tick too early for one that was just
+      // (re)parented — the cross-window adopt path, where the pane moves into
+      // another window's well and would otherwise keep the 1-cell backing store
+      // it measured while detached.
+      //
+      // The guards are rec-owned on purpose. An adopted pane outlives the driver
+      // that built it, so a `disposed` check here would silently kill the refit
+      // of a tab whose origin window closed behind it; `bindOwner` re-points
+      // `isActive` at whichever driver owns the tab now.
+      screen.onResize((size) => {
+        if (rec.closed || !rec.isActive()) return;
+        // A pane in flight between windows reports a 0-size resize on its way
+        // out, and its renderer attachment is gone until it lands again.
+        if (!size.width || !size.height || screen.lifecycle !== "mounted") {
+          fitDbg("skip", rec.id, `${String(size.width)}x${String(size.height)}`, screen.lifecycle);
+          return;
+        }
+        try {
+          const fitted = rec.terminal.fit();
+          fitDbg(
+            "fit",
+            rec.id,
+            `${String(size.width)}x${String(size.height)}`,
+            `${String(fitted.cols)}x${String(fitted.rows)}`,
+          );
+        } catch (error) {
+          // Mid-move: the pane sits between renderer attachments. The resize that
+          // follows its landing is the one that fits it.
+          fitDbg("threw", rec.id, (error as { message?: unknown } | null)?.message ?? error);
+        }
       });
 
-    heavy.set(id, rec);
-    store.addTab(tab);
-    activate(id);
+      terminal
+        .onData((bytes) => rec.session?.write(bytes))
+        .onTitle((title) => {
+          tab.title.set(title.trim() || String(tab.n));
+        })
+        .onBell(() => {
+          beep({ freq: 660, type: "sine", volume: 0.06, decay: 0.18 });
+          flashBell(screen);
+        })
+        .onCwd((path) => {
+          rec.cwd = path;
+        })
+        .onClipboardRequest((text) => terminal.writeClipboard(text))
+        .onNotification(({ title, body }) => {
+          notify(body || title || "", { title: body ? title || "Terminal" : "Terminal" });
+        })
+        .onLink((url) => void openTerminalLink(url))
+        .onMarksChange(() => {
+          drawGutter(rec);
+        })
+        .onViewportChange(() => {
+          drawGutter(rec);
+        })
+        .onTerminalResize((size) => {
+          rec.session?.resize(size.cols, size.rows);
+          nextFrame(rec.terminal, () => {
+            drawGutter(rec);
+          });
+        })
+        .onKey((key) => {
+          if (!rec.handleKey(key)) key.consume();
+        })
+        .onReady((size) => void openShell(rec, size, options))
+        .onError((message) => {
+          console.error(`[terminal] initialization failed: ${message}`);
+          error.text(`Terminal renderer failed: ${message}`).display("flex");
+        });
+
+      heavy.set(id, rec);
+      store.addTab(tab);
+      activate(id);
+    });
   }
 
   function teardown(): void {
@@ -576,5 +604,7 @@ function flashBell(screen: Box): void {
     .opacity(0);
   screen.child(flash);
   flash.enter({ opacity: 1 }, 120);
-  setTimeout(() => flash.dispose(), 150);
+  setTimeout(() => {
+    flash.dispose();
+  }, 150);
 }

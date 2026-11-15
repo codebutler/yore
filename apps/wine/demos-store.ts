@@ -127,7 +127,7 @@ export async function installDemo(
       try {
         if (!(await stat(local).catch(() => null))) {
           const resp = await fetch(base + plan.remote);
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          if (!resp.ok) throw new Error(`HTTP ${String(resp.status)}`);
           const blob = await resp.blob();
           await write(local, {
             type: "file",
@@ -150,7 +150,7 @@ export async function installDemo(
     }
   });
   await Promise.all(workers);
-  if (failed && demo.requiredFiles) throw new Error(`${failed} file(s) failed to download`);
+  if (failed && demo.requiredFiles) throw new Error(`${String(failed)} file(s) failed to download`);
 }
 
 export async function removeDemo(demo: WineDemo): Promise<void> {

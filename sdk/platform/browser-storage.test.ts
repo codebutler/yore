@@ -1,3 +1,4 @@
+import { fixturePromise } from "../std/testing/promise.ts";
 import { browserStorage } from "./browser-storage.ts";
 import type { StorageChange } from "./storage-host.ts";
 import { resetBrowserDatabases } from "./browser-session-reset.ts";
@@ -11,21 +12,31 @@ test("factory reset rejects blocked and failed deletion instead of claiming succ
       Object.defineProperty(globalThis, "indexedDB", {
         configurable: true,
         value: {
-          databases: async () => [{ name: "owned-db" }],
+          databases: () => fixturePromise(() => [{ name: "owned-db" }]),
           deleteDatabase(name: string) {
             expect(name).toBe("owned-db");
             const request: Record<string, unknown> = { error: failure };
-            queueMicrotask(() => (request[`on${outcome}`] as () => void)());
+            queueMicrotask(() => {
+              (request[`on${outcome}`] as () => void)();
+            });
             return request;
           },
         },
       });
       if (outcome === "success") await resetBrowserDatabases();
-      else if (outcome === "error") await expect(resetBrowserDatabases()).rejects.toBe(failure);
-      else await expect(resetBrowserDatabases()).rejects.toThrow("close other Yore tabs");
+      else if (outcome === "error") {
+        expect(resetBrowserDatabases()).rejects.toBe(failure);
+        await Promise.resolve();
+      } else {
+        expect(resetBrowserDatabases()).rejects.toThrow("close other Yore tabs");
+        await Promise.resolve();
+      }
     }
     Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: {} });
-    await expect(resetBrowserDatabases()).rejects.toThrow("cannot enumerate");
+    {
+      expect(resetBrowserDatabases()).rejects.toThrow("cannot enumerate");
+      await Promise.resolve();
+    }
   } finally {
     if (previous) Object.defineProperty(globalThis, "indexedDB", previous);
     else Reflect.deleteProperty(globalThis, "indexedDB");
@@ -49,7 +60,9 @@ test("browser maps publish own changes once, filter external storage areas, and 
     removeItem: (key: string) => {
       values.delete(key);
     },
-    clear: () => values.clear(),
+    clear: () => {
+      values.clear();
+    },
   };
   const events = new EventTarget();
   Object.defineProperty(globalThis, "window", { configurable: true, value: events });

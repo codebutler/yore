@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../std/record.ts";
 // Walk a local sync root into SyncEntry records.
 
 import { list, readBlob, stat } from "../../files.ts";
@@ -55,7 +56,7 @@ export async function walkLocalTree(
         unavailable.add(rel);
         continue;
       }
-      const prev = prior[rel];
+      const prev = propertyAt(prior, rel);
       if (
         prev &&
         !prev.deleted &&

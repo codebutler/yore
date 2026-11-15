@@ -1,7 +1,7 @@
-// Sessions through the composite: connect and sign-in, volumes, mounting,
-// eject, a dropped session, and the rule that nothing but an explicit
-// connect ever opens one. Driven with the demo source (sign-in hosts with
-// volumes) at zero latency.
+import { rejects } from "node:assert/strict";
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { requiredProperty as requiredFixtureCapability } from "../../../std/testing/required.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createDemoSource, demoStreamByte } from "./demo-source.ts";
 import {
@@ -24,11 +24,16 @@ function setup(opts: { dropAfterMs?: number } = {}) {
     ...demo,
     connect: (host, creds) => {
       calls.push(`connect ${host} ${creds?.method ?? "-"}`);
-      return demo.connect!(host, creds);
+      return requiredFixtureCapability(demo, "connect", "Missing fixture capability")["connect"](
+        host,
+        creds,
+      );
     },
     mountVolume: (host, vol, pw) => {
       calls.push(`mount ${host} ${vol}`);
-      return demo.mountVolume!(host, vol, pw);
+      return requiredFixtureCapability(demo, "mountVolume", "Missing fixture capability")[
+        "mountVolume"
+      ](host, vol, pw);
     },
   };
   registry.register(spied);
@@ -51,17 +56,24 @@ function shareSource(opts: { permanent?: boolean } = {}): NeighborSource {
     idFor: (h, r) => `netfs:${h}:${r}`,
     parseId: () => null,
     hosts: () => [{ id: "b", name: "Bob", state: "connected", permanent: opts.permanent }],
-    connect: async () => ({ ok: true }),
-    disconnect: async () => {},
-    volumes: async () => [{ id: "/Shared", name: "Shared", root: "/Shared", mounted }],
-    mountVolume: async () => {
-      mounted = true;
-      return { ok: true };
+    connect: () => fixturePromise(() => ({ ok: true })),
+    disconnect: () => {
+      return fixturePromise(() => {});
     },
-    unmountVolume: async () => {
-      mounted = false;
+    volumes: () =>
+      fixturePromise(() => [{ id: "/Shared", name: "Shared", root: "/Shared", mounted }]),
+    mountVolume: () => {
+      return fixturePromise(() => {
+        mounted = true;
+        return { ok: true };
+      });
     },
-    fs: { list: async () => [], stat: async () => null },
+    unmountVolume: () => {
+      return fixturePromise(() => {
+        mounted = false;
+      });
+    },
+    fs: { list: () => fixturePromise(() => []), stat: () => fixturePromise(() => null) },
   };
 }
 
@@ -71,9 +83,11 @@ function asker(answers: (NeighborCredentials | null)[]) {
   const asked: NeighborSignInRequest[] = [];
   return {
     asked,
-    ask: async (request: NeighborSignInRequest) => {
-      asked.push(request);
-      return answers.shift() ?? null;
+    ask: (request: NeighborSignInRequest) => {
+      return fixturePromise(() => {
+        asked.push(request);
+        return answers.shift() ?? null;
+      });
     },
   };
 }
@@ -160,21 +174,29 @@ describe("connecting", () => {
         "demo",
       ],
     ]);
-    expect(fs.hostAt("Quadra 650")!.state).toBe("connected");
+    expect(
+      requiredFixtureValue(fs.hostAt("Quadra 650"), "Expected fixture value in sessions.test.ts")
+        .state,
+    ).toBe("connected");
   });
 
   test("without a way to ask, a needed sign-in is a result; cancelling is too", async () => {
     const { fs } = setup();
     expect(await fs.connect("Quadra 650")).toEqual({ needs: "sign-in", methods: ["password"] });
     expect(await fs.connect("Quadra 650", asker([null]))).toEqual({ cancelled: true });
-    expect(fs.hostAt("Quadra 650")!.state).toBe("needs-sign-in");
+    expect(
+      requiredFixtureValue(fs.hostAt("Quadra 650"), "Expected fixture value in sessions.test.ts")
+        .state,
+    ).toBe("needs-sign-in");
   });
 
   test("a guest who would see nothing is asked to sign in instead", async () => {
     const { fs, calls } = setup();
     const { ask, asked } = asker([user("demo", "yore")]);
     expect(await fs.connect("Lab 7100", { ask })).toEqual({ ok: true });
-    expect(asked[0]!.notice).toBe("A guest can see nothing on Lab 7100.");
+    expect(
+      requiredFixtureValue(asked[0], "Expected fixture value in sessions.test.ts").notice,
+    ).toBe("A guest can see nothing on Lab 7100.");
     expect(calls).toEqual(["connect lab guest", "connect lab password"]);
     expect((await fs.volumes("Lab 7100")).map((v) => v.name)).toEqual(["Lab"]);
   });
@@ -185,7 +207,9 @@ describe("connecting", () => {
     expect((await fs.volumes("Studio IIci")).map((v) => v.name)).toEqual(["Public"]);
     const { ask, asked } = asker([user("demo", "yore")]);
     expect(await fs.connect("Studio IIci", { ask, signInAs: true })).toEqual({ ok: true });
-    expect(asked[0]!.methods).toEqual(["guest", "password"]);
+    expect(
+      requiredFixtureValue(asked[0], "Expected fixture value in sessions.test.ts").methods,
+    ).toEqual(["guest", "password"]);
     expect((await fs.volumes("Studio IIci")).map((v) => v.name)).toEqual(["Public", "Studio"]);
   });
 
@@ -213,7 +237,10 @@ describe("connecting", () => {
     expect(await fs.connect("Studio IIci", { ...asker([null]), signInAs: true })).toEqual({
       cancelled: true,
     });
-    expect(fs.hostAt("Studio IIci")!.state).toBe("connected");
+    expect(
+      requiredFixtureValue(fs.hostAt("Studio IIci"), "Expected fixture value in sessions.test.ts")
+        .state,
+    ).toBe("connected");
     expect(fs.mountedVolumes().map((v) => v.name)).toEqual(["Public"]);
   });
 
@@ -248,7 +275,10 @@ describe("connecting", () => {
     const { fs } = setup();
     await fs.connect("Quadra 650", asker([user("demo", "yore")]));
     await fs.disconnect("Quadra 650");
-    expect(fs.hostAt("Quadra 650")!.state).toBe("available");
+    expect(
+      requiredFixtureValue(fs.hostAt("Quadra 650"), "Expected fixture value in sessions.test.ts")
+        .state,
+    ).toBe("available");
     // Reconnecting asks again: nothing was kept.
     const again = asker([null]);
     expect(await fs.connect("Quadra 650", again)).toEqual({ cancelled: true });
@@ -264,8 +294,14 @@ describe("streamed reads", () => {
     const movie = "/Front Desk SE30/Front Desk/Lobby Tour.mov";
     // Not connected: nothing reads, nothing connects.
     expect(fs.readsBytes(movie)).toBe(false);
-    await expect(fs.readBlob(movie)).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(fs.openReadSource(movie)).rejects.toMatchObject({ code: "ENOENT" });
+    await rejects(fs.readBlob(movie), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "ENOENT" });
+      return true;
+    });
+    await rejects(fs.openReadSource(movie), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "ENOENT" });
+      return true;
+    });
     expect(calls).toEqual([]);
     await fs.connect("Front Desk SE30", asker([]));
     expect(fs.readsBytes(movie)).toBe(true);
@@ -334,7 +370,11 @@ describe("volumes", () => {
       "/Neighbors/Front Desk SE30/Front Desk",
       "/Neighbors/Front Desk SE30/Forms",
     ]);
-    expect(mountedChanges.at(-1)!.map((v) => v.readOnly)).toEqual([false, true]);
+    expect(
+      requiredFixtureValue(mountedChanges.at(-1), "Expected fixture value in sessions.test.ts").map(
+        (v) => v.readOnly,
+      ),
+    ).toEqual([false, true]);
   });
 
   test("ejecting the last volume disconnects the host, quietly", async () => {
@@ -342,10 +382,20 @@ describe("volumes", () => {
     await fs.connect("Front Desk SE30", asker([]));
     await fs.volumes("Front Desk SE30");
     await fs.unmountVolume("Front Desk SE30", "/Forms");
-    expect(fs.hostAt("Front Desk SE30")!.state).toBe("connected");
+    expect(
+      requiredFixtureValue(
+        fs.hostAt("Front Desk SE30"),
+        "Expected fixture value in sessions.test.ts",
+      ).state,
+    ).toBe("connected");
     expect(fs.volumeAt("Front Desk SE30", "/Forms")).toMatchObject({ mounted: false });
     await fs.unmountVolume("Front Desk SE30", "/Front Desk");
-    expect(fs.hostAt("Front Desk SE30")!.state).toBe("available");
+    expect(
+      requiredFixtureValue(
+        fs.hostAt("Front Desk SE30"),
+        "Expected fixture value in sessions.test.ts",
+      ).state,
+    ).toBe("available");
     expect(fs.mountedVolumes()).toEqual([]);
     expect(notices).toEqual([]);
   });

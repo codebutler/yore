@@ -25,9 +25,9 @@ export function workerTransport(): StationTransport {
       worker.postMessage(message, transfer);
     },
     onMessage(listener) {
-      worker.addEventListener("message", (event: MessageEvent<FromStation>) =>
-        listener(event.data),
-      );
+      worker.addEventListener("message", (event: MessageEvent<FromStation>) => {
+        listener(event.data);
+      });
     },
     onError(listener) {
       worker.addEventListener("error", (event: ErrorEvent) => {
@@ -36,12 +36,18 @@ export function workerTransport(): StationTransport {
           event.error instanceof Error ? event.error : new Error(event.message || "worker failed"),
         );
       });
-      worker.addEventListener("messageerror", () =>
-        listener(new Error("station worker message could not be decoded")),
-      );
-      owned.signal.addEventListener("abort", () => listener(new Error("station worker ended")), {
-        once: true,
+      worker.addEventListener("messageerror", () => {
+        listener(new Error("station worker message could not be decoded"));
       });
+      owned.signal.addEventListener(
+        "abort",
+        () => {
+          listener(new Error("station worker ended"));
+        },
+        {
+          once: true,
+        },
+      );
     },
     terminate: () => owned.dispose(),
   };

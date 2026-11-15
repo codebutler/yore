@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 // The spreadsheet grid's behaviour, as pure values: its geometry (column
 // widths, row heights, which cells a viewport shows, where an anchored image
 // sits), its selection and keyboard navigation, the fill handle's axis and
@@ -70,7 +71,8 @@ export class GridAxis {
 
   #at(index: number): number {
     const value = this.#starts[index];
-    if (value === undefined) throw new RangeError(`Grid axis offset ${index} is out of range`);
+    if (value === undefined)
+      throw new RangeError(`Grid axis offset ${String(index)} is out of range`);
     return value;
   }
 
@@ -267,7 +269,7 @@ export function gridKeyIntent(
   // Where a move goes from (the active cell) or an extension from (the
   // selection's moving corner).
   const target = (from: GridPoint): GridPoint | null => {
-    const step = STEPS[key.key];
+    const step = propertyAt(STEPS, key.key);
     if (step)
       return primary ? edge(from, step) : { col: from.col + step[0], row: from.row + step[1] };
     switch (key.key) {
@@ -306,7 +308,7 @@ export function gridKeyIntent(
   if (key.key === "Delete" || key.key === "Backspace")
     return context.imageSelected ? { type: "delete-image" } : { type: "clear", selection: range };
   if (key.key === "F2" || key.key === "Enter") return { type: "edit", initial: null };
-  if ([...key.key].length === 1) return { type: "edit", initial: key.key };
+  if (Array.from(key.key).length === 1) return { type: "edit", initial: key.key };
   return null;
 }
 

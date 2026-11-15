@@ -33,7 +33,9 @@ test("leaving every YoreNet room releases polling and a later join can be closed
     console.log("ROOMS_CLOSED");
   `;
   const child = Bun.spawn([process.execPath, "--eval", script], { stdout: "pipe", stderr: "pipe" });
-  const watchdog = setTimeout(() => child.kill(), 5000);
+  const watchdog = setTimeout(() => {
+    child.kill();
+  }, 5000);
   try {
     const [exit, out, err] = await Promise.all([
       child.exited,
@@ -90,7 +92,9 @@ test("leaving a room releases Trystero's cached room before an immediate rejoin"
     console.log("REJOINED");
   `;
   const child = Bun.spawn([process.execPath, "--eval", script], { stdout: "pipe", stderr: "pipe" });
-  const watchdog = setTimeout(() => child.kill(), 5000);
+  const watchdog = setTimeout(() => {
+    child.kill();
+  }, 5000);
   try {
     const [exit, out, err] = await Promise.all([
       child.exited,

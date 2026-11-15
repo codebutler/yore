@@ -46,6 +46,8 @@ export function publishRichClipboard<Item>(
       new ClipboardItemType({ "text/plain": text, "text/html": html }),
     ]);
   } catch (error) {
+    // Propagate the original host/operation rejection identity, including nullable or non-Error reasons.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     publication = Promise.reject(error);
   }
   void publication.catch(() => {});
@@ -60,7 +62,7 @@ export function publishRichClipboard<Item>(
       reject(new Error("Rich clipboard selection is empty"));
       await publication.catch(() => {});
     },
-    async (error) => {
+    async (error: unknown) => {
       reject(error);
       await publication.catch(() => {});
       throw error;

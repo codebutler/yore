@@ -14,6 +14,9 @@ export const DESKTOP_BACKGROUND_SERVICES: DesktopBackgroundServices = [
   // with the desktop without loading or starting the transport at boot.
   {
     name: "mail transport",
-    stop: () => import("../sdk/system/mail/internal/net.ts").then((module) => module.stop()),
+    stop: async () => {
+      const module = await import("../sdk/system/mail/internal/net.ts");
+      module.stop();
+    },
   },
 ];

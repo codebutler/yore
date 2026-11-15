@@ -50,11 +50,12 @@ export function presentLinuxBootProgress(
     case "preparing":
       return { title, text: `Preparing ${mode} Linux…` };
     case "restoring": {
-      const hasBytes = progress.total != null && progress.total > 0 && progress.written != null;
+      const { total, written } = progress;
+      const hasBytes = total != null && total > 0 && written != null;
       return {
         title,
         text: hasBytes
-          ? `${progress.installed ? "Restoring" : "Creating"} the Linux system disk… ${mib(progress.written!)} / ${mib(progress.total!)}`
+          ? `${progress.installed ? "Restoring" : "Creating"} the Linux system disk… ${mib(written)} / ${mib(total)}`
           : progress.installed
             ? "Restoring the installed system disk…"
             : "Creating the Linux system disk…",
@@ -65,8 +66,9 @@ export function presentLinuxBootProgress(
     case "starting":
       return { title, text: `Starting ${mode} Linux…` };
     case "installing": {
+      const total = progress.total;
       const written = progress.written ?? 0;
-      const hasBytes = progress.total != null && progress.total > 0 && written > 0;
+      const hasBytes = total != null && total > 0 && written > 0;
       const label = progress.file ? progress.file : "boot files";
       const userspace = !!progress.detail && isUserspaceStatusLine(progress.detail);
       // Leftover kernel/initramfs from a previous attempt is not this boot's
@@ -90,7 +92,7 @@ export function presentLinuxBootProgress(
       if (hasBytes) {
         return {
           title,
-          text: `Copying ${label}… ${mib(written)} / ${mib(progress.total!)}`,
+          text: `Copying ${label}… ${mib(written)} / ${mib(total)}`,
           value: written,
           max: progress.total,
         };
@@ -106,11 +108,12 @@ export function presentLinuxBootProgress(
       };
     }
     case "saving": {
-      const hasBytes = progress.total != null && progress.total > 0 && progress.written != null;
+      const { total, written } = progress;
+      const hasBytes = total != null && total > 0 && written != null;
       return {
         title,
         text: hasBytes
-          ? `Saving the Linux system… ${mib(progress.written!)} / ${mib(progress.total!)}`
+          ? `Saving the Linux system… ${mib(written)} / ${mib(total)}`
           : "Saving the Linux system…",
         value: hasBytes ? progress.written : undefined,
         max: hasBytes ? progress.total : undefined,

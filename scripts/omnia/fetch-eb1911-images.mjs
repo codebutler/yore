@@ -20,6 +20,7 @@
 
 import { fetchCommonsImages } from "./fetch-commons-images.js";
 
+/** @param {string} flag @param {string} dflt */
 function arg(flag, dflt) {
   const i = process.argv.indexOf(flag);
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : dflt;

@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A non-window root (the desktop's icon layer, the taskbar, a popup surface)
 // is replayed from a display list while nothing it depends on changes, and
 // re-recorded when something does (#2013). Windows keep their raster cache
@@ -25,7 +27,10 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
   .buffer;
 
 test("display-list replay keeps sampled atlas pages recent without pinning them", async () => {
-  const surface = kit.MakeSurface(100, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 80),
+    "skia-display-list.test.ts:28: expected kit.MakeSurface(100, 80)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face });
   const renderer = new SkiaWidgetRenderer();
   const root = new Box().w(100).h(80);
@@ -50,8 +55,10 @@ test("display-list replay keeps sampled atlas pages recent without pinning them"
     },
   });
   const tree = renderer.tree(root.id);
-  const masks = new SkiaMasks<string>(kit, async () =>
-    new TextEncoder().encode('<svg viewBox="0 0 24 24"><path d="M0 0h12v24H0z"/></svg>'),
+  const masks = new SkiaMasks<string>(kit, () =>
+    fixturePromise(() =>
+      new TextEncoder().encode('<svg viewBox="0 0 24 24"><path d="M0 0h12v24H0z"/></svg>'),
+    ),
   );
   const source = "img/icons/pixelarticons/display-list-lru.svg";
   const color = { rgb: [23, 45, 67] as [number, number, number], opacity: 1 };
@@ -74,7 +81,10 @@ test("display-list replay keeps sampled atlas pages recent without pinning them"
   const warm = async (size: number) => {
     masks.draw(source, surface.getCanvas(), rect(size), color);
     await Promise.all(masks.cache.atlasJobs.values());
-    const page = masks.cache.atlas(source, size, size, 1)!;
+    const page = requireFixture(
+      masks.cache.atlas(source, size, size, 1),
+      "skia-display-list.test.ts:77: expected masks.cache.atlas(source, size, size, 1)",
+    );
     expect(page.sprite(source, true)).not.toBeNull();
     return page;
   };
@@ -127,7 +137,10 @@ test("display-list replay keeps the masks it drew recent in the picture budget",
   // still count as using its masks, or a budget over its limit evicts them
   // and the next re-record restores them, invalidating every root that
   // shares the icon (measured natively at scale 2).
-  const surface = kit.MakeSurface(100, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 80),
+    "skia-display-list.test.ts:130: expected kit.MakeSurface(100, 80)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face });
   const renderer = new SkiaWidgetRenderer();
   const root = new Box().w(100).h(80);
@@ -152,8 +165,10 @@ test("display-list replay keeps the masks it drew recent in the picture budget",
     },
   });
   const tree = renderer.tree(root.id);
-  const masks = new SkiaMasks<string>(kit, async () =>
-    new TextEncoder().encode('<svg viewBox="0 0 24 24"><path d="M0 0h12v24H0z"/></svg>'),
+  const masks = new SkiaMasks<string>(kit, () =>
+    fixturePromise(() =>
+      new TextEncoder().encode('<svg viewBox="0 0 24 24"><path d="M0 0h12v24H0z"/></svg>'),
+    ),
   );
   const source = "img/icons/pixelarticons/display-list-mask-lru.svg";
   const color = { rgb: [23, 45, 67] as [number, number, number], opacity: 1 };
@@ -178,7 +193,10 @@ test("display-list replay keeps the masks it drew recent in the picture budget",
   };
   try {
     await masks.set(source, source);
-    const entry = masks.cache.ready.get(source)!;
+    const entry = requireFixture(
+      masks.cache.ready.get(source),
+      "skia-display-list.test.ts:181: expected masks.cache.ready.get(source)",
+    );
     expect(entry.mask).not.toBeNull();
     draw();
     expect(walks).toBe(1);
@@ -197,7 +215,10 @@ test("display-list replay keeps the masks it drew recent in the picture budget",
 });
 
 test("a non-window root replays its display list until an input changes", () => {
-  const surface = kit.MakeSurface(320, 200)!;
+  const surface = requireFixture(
+    kit.MakeSurface(320, 200),
+    "skia-display-list.test.ts:200: expected kit.MakeSurface(320, 200)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face });
   const renderer = new SkiaWidgetRenderer();
   const caption = new Text("First");
@@ -287,7 +308,10 @@ test("a non-window root replays its display list until an input changes", () => 
 });
 
 test("a display list the whole budget cannot hold is drawn once and not kept", () => {
-  const surface = kit.MakeSurface(120, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(120, 80),
+    "skia-display-list.test.ts:290: expected kit.MakeSurface(120, 80)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face });
   const renderer = new SkiaWidgetRenderer();
   const root = new Box().w(120).h(80).child(new Text("Too big"));
@@ -307,7 +331,8 @@ test("a display list the whole budget cannot hold is drawn once and not kept", (
     }
   }
   const huge = new Proxy(kit, {
-    get: (target, key) => (key === "PictureRecorder" ? HugeRecorder : Reflect.get(target, key)),
+    get: (target, key): unknown =>
+      key === "PictureRecorder" ? HugeRecorder : Reflect.get(target, key),
   });
   const mounted = root.mount(renderer, {
     kit: huge,
@@ -357,24 +382,30 @@ test("a display list the whole budget cannot hold is drawn once and not kept", (
 // #2017: such a root paints directly, and goes back to a list once it samples
 // nothing.
 test("a root that samples a live surface paints directly, and records again once it stops", () => {
-  const surface = kit.MakeSurface(320, 200)!;
+  const surface = requireFixture(
+    kit.MakeSurface(320, 200),
+    "skia-display-list.test.ts:360: expected kit.MakeSurface(320, 200)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face });
   const renderer = new SkiaWidgetRenderer();
   const video = new VideoPlayer().w(320).h(200);
   const root = new Box().w(320).h(200).child(video);
   let samples = 0;
   let source: string | undefined;
-  const frame = kit.MakeImage(
-    {
-      width: 2,
-      height: 2,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Unpremul,
-      colorSpace: kit.ColorSpace.SRGB,
-    },
-    new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255]),
-    8,
-  )!;
+  const frame = requireFixture(
+    kit.MakeImage(
+      {
+        width: 2,
+        height: 2,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      },
+      new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255]),
+      8,
+    ),
+    "skia-display-list.test.ts:367: expected kit.MakeImage( { width: 2, height: 2, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, }, new U",
+  );
   const mounted = root.mount(renderer, {
     kit,
     surface,

@@ -30,10 +30,18 @@ export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost<Surfac
             {
               root: data.root,
               ...(data.kitModule ? { kitModule: data.kitModule } : {}),
-              ...(data.trace ? { trace: (text: string) => events.trace(text) } : {}),
+              ...(data.trace
+                ? {
+                    trace: (text: string) => {
+                      events.trace(text);
+                    },
+                  }
+                : {}),
               ...(data.software ? { software: true } : {}),
             },
-            (value) => events.picture(data.surface, value),
+            (value) => {
+              events.picture(data.surface, value);
+            },
             data.canvas ? workerFramePublisher(data, "canvas", data.canvas) : null,
           ),
       };

@@ -28,7 +28,7 @@ export async function verifyGhosttyScrollIndicator() {
       const pixels = context.getImageData(x, 0, 1, canvas.height).data;
       for (let i = 0; i < pixels.length; i += 4) {
         if (pixels[i] !== 255 || pixels[i + 1] !== 255 || pixels[i + 2] !== 255) {
-          throw Error(`${label}: unexpected scrollbar pixel at row ${i / 4}`);
+          throw Error(`${String(label)}: unexpected scrollbar pixel at row ${String(i / 4)}`);
         }
       }
       checks.push(label);

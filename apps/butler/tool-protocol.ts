@@ -176,6 +176,10 @@ export function buildReplyPrompt(persona: string, usedTools: boolean) {
   );
 }
 
+function argumentRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 /**
  * Parse the grammar-constrained decision output into tool calls. Because the
  * output was schema-constrained this is just `JSON.parse` + a defensive filter
@@ -185,20 +189,25 @@ export function buildReplyPrompt(persona: string, usedTools: boolean) {
  * @returns {ToolCall[]}
  */
 export function parseToolCalls(text: string): ToolCall[] {
-  let parsed;
+  let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
     return [];
   }
   if (!Array.isArray(parsed)) return [];
-  const calls = [];
-  for (const item of parsed) {
-    if (item && typeof item === "object" && typeof item.name === "string" && item.name) {
-      const args =
-        item.arguments && typeof item.arguments === "object" && !Array.isArray(item.arguments)
-          ? item.arguments
-          : {};
+  const calls: ToolCall[] = [];
+  const items: readonly unknown[] = parsed;
+  for (const item of items) {
+    if (
+      item &&
+      typeof item === "object" &&
+      "name" in item &&
+      typeof item.name === "string" &&
+      item.name
+    ) {
+      const raw = "arguments" in item ? item.arguments : undefined;
+      const args = argumentRecord(raw) ? raw : {};
       calls.push({ name: item.name, arguments: args });
     }
   }

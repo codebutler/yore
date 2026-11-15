@@ -34,7 +34,9 @@ export function create(context: AppFactoryContext) {
   // then (once it has mounted) the tab moves in, still on its page.
   async function openTornOff(request: DocumentTearOffRequest): Promise<void> {
     // The window takes its frame before it shows, so it does not jump.
-    const dest = await app.show((view) => view.place(request.rect));
+    const dest = await app.show((view) => {
+      view.place(request.rect);
+    });
     if (!dest) return;
     adoptTab(dest, request.tab);
     const win = views.get(dest);
@@ -47,9 +49,11 @@ export function create(context: AppFactoryContext) {
     { app: "surf", title: "Surf", width: 760, height: 520 },
     (window: Window) => {
       const view: SurfView = buildSurfView(window, {
-        mintId: () => `surf-${++tabSeq}`,
+        mintId: () => `surf-${String(++tabSeq)}`,
         newWindow: () => void openWindow(),
-        adopt: (request) => adoptTab(view, request.tab),
+        adopt: (request) => {
+          adoptTab(view, request.tab);
+        },
         windowHost,
         onEmpty: () => void closeWindow(window),
       });

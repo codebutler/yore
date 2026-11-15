@@ -31,28 +31,44 @@ export function create(context: AppFactoryContext) {
       const view = buildCamView(window, {
         filterIndex: () => driver.filterIdx(),
         noBackground: () => driver.noBg(),
-        onFilterSelect: (i) => void driver.selectFilter(i),
-        onNoBackgroundToggle: () => void driver.toggleNoBg(),
+        onFilterSelect: (i) => {
+          driver.selectFilter(i);
+        },
+        onNoBackgroundToggle: () => {
+          driver.toggleNoBg();
+        },
         onSnapshot: () => {
-          void driver.snapshot().catch((error) => {
+          return driver.snapshot().catch((error: unknown) => {
             console.warn("[cam] snapshot failed:", error);
             view.setStatus("SNAP FAILED");
           });
         },
-        onDetail: (v) => driver.setDetail(v),
+        onDetail: (v) => {
+          driver.setDetail(v);
+        },
       });
       driver = createCamDriver(view.output, {
-        onStatus: (m) => view.setStatus(m),
-        onFilterLabel: (l) => view.setFilterLabel(l),
-        onOverlay: (m) => view.setOverlay(m),
+        onStatus: (m) => {
+          view.setStatus(m);
+        },
+        onFilterLabel: (l) => {
+          view.setFilterLabel(l);
+        },
+        onOverlay: (m) => {
+          view.setOverlay(m);
+        },
       });
 
       return { driver: () => driver };
     },
     {
       onShow: (inst) => inst.driver().start(),
-      onHide: (inst) => inst.driver().stop(),
-      onQuit: (inst) => inst.driver().teardown(),
+      onHide: (inst) => {
+        inst.driver().stop();
+      },
+      onQuit: (inst) => {
+        inst.driver().teardown();
+      },
     },
   );
 }

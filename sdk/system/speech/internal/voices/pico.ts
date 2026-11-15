@@ -53,7 +53,7 @@ let ready: Promise<{ m: PicoModule; engine: number }> | null = null;
 async function fetchBin(name: string) {
   const url = new URL(`../../../../../vendor/pico/${name}`, import.meta.url).href;
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`pico lingware ${name}: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`pico lingware ${name}: HTTP ${String(res.status)}`);
   return new Uint8Array(await res.arrayBuffer());
 }
 
@@ -152,7 +152,7 @@ export default {
     for (let off = 0; off < textLen; ) {
       m.HEAP32[writtenP >>> 2] = 0;
       const put = m._pico_putTextUtf8(engine, textP + off, textLen - off, writtenP);
-      if (put !== 0) throw new Error(`Pico text input failed: ${put}`);
+      if (put !== 0) throw new Error(`Pico text input failed: ${String(put)}`);
       // Pull synthesized PCM until the engine reports idle.
       for (;;) {
         const code = m._pico_getData(engine, outBuf, OUT_BUF, outCountP, outTypeP);
@@ -161,7 +161,7 @@ export default {
           throw new RangeError("Pico output counter is outside the wasm heap");
         if (count > 0) chunks.push(m.HEAPU8.slice(outBuf, outBuf + count));
         if (code === STEP_IDLE) break;
-        if (code !== STEP_BUSY) throw new Error(`Pico synthesis failed: ${code}`);
+        if (code !== STEP_BUSY) throw new Error(`Pico synthesis failed: ${String(code)}`);
       }
       const written = m.HEAP32[writtenP >>> 2];
       if (written === undefined)

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { test, expect, describe } from "bun:test";
 import { computeTextDiff, applyTextDiff, adjustCaretAcrossDelta } from "./text-diff.ts";
 
@@ -35,19 +34,19 @@ describe("computeTextDiff", () => {
 
 // Minimal fake Y.Text: an internal string mutated by delete/insert inside a
 // transact, so we can assert applyTextDiff reproduces `next` exactly.
-function fakeYText(initial) {
+function fakeYText(initial: string) {
   const t = {
     s: initial,
-    delete(start, len) {
+    delete(start: number, len: number) {
       t.s = t.s.slice(0, start) + t.s.slice(start + len);
     },
-    insert(start, str) {
+    insert(start: number, str: string) {
       t.s = t.s.slice(0, start) + str + t.s.slice(start);
     },
-  };
-  t.doc = {
-    transact(fn) {
-      fn();
+    doc: {
+      transact(fn: () => void) {
+        fn();
+      },
     },
   };
   return t;
@@ -108,13 +107,13 @@ describe("adjustCaretAcrossDelta", () => {
 
 import { tokenSplices, applyTokenSplices } from "./text-diff.ts";
 
-function spliced(prev, splices) {
+function spliced(prev: string, splices: ReturnType<typeof tokenSplices>) {
   let s = prev;
   const t = {
-    delete(at, n) {
+    delete(at: number, n: number) {
       s = s.slice(0, at) + s.slice(at + n);
     },
-    insert(at, text) {
+    insert(at: number, text: string) {
       s = s.slice(0, at) + text + s.slice(at);
     },
   };
@@ -150,8 +149,8 @@ describe("tokenSplices", () => {
   });
 
   test("too many edits falls back to one splice that still round-trips", () => {
-    const prev = Array.from({ length: 50 }, (_, i) => `a${i}`).join(" ");
-    const next = Array.from({ length: 50 }, (_, i) => `b${i}`).join(" ");
+    const prev = Array.from({ length: 50 }, (_, i) => `a${String(i)}`).join(" ");
+    const next = Array.from({ length: 50 }, (_, i) => `b${String(i)}`).join(" ");
     const splices = tokenSplices(prev, next, 3);
     expect(splices.length).toBe(1);
     expect(spliced(prev, splices)).toBe(next);
@@ -160,7 +159,7 @@ describe("tokenSplices", () => {
 
 test("tokenSplices round-trips random edits", () => {
   let seed = 7;
-  const rand = (n) => {
+  const rand = (n: number) => {
     seed = (seed * 1103515245 + 12345) & 0x7fffffff;
     return seed % n;
   };

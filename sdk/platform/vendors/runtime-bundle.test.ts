@@ -1,11 +1,15 @@
+import { rejects } from "node:assert/strict";
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { bindRuntimeBundles, loadRuntimeBundle } from "./runtime-bundle.ts";
 
 test("runtime bundles require a host and do not share results across host lifetimes", async () => {
-  await expect(loadRuntimeBundle("same.js")).rejects.toThrow("unavailable");
+  await rejects(loadRuntimeBundle("same.js"), /unavailable/);
   const calls: string[] = [];
-  const load = async (url: string) => {
-    calls.push(url);
+  const load = (url: string) => {
+    return fixturePromise(() => {
+      calls.push(url);
+    });
   };
   const release = bindRuntimeBundles(load);
   try {
@@ -22,5 +26,5 @@ test("runtime bundles require a host and do not share results across host lifeti
   } finally {
     releaseAgain();
   }
-  await expect(loadRuntimeBundle("same.js")).rejects.toThrow("unavailable");
+  await rejects(loadRuntimeBundle("same.js"), /unavailable/);
 });

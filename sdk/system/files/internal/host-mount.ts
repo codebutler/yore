@@ -33,7 +33,7 @@ function volumeName(grant: HostDirectoryGrant): string {
 
 async function freeMountPath(name: string): Promise<string> {
   let candidate = "/" + name;
-  for (let n = 2; await stat(candidate); n++) candidate = "/" + name + " " + n;
+  for (let n = 2; await stat(candidate); n++) candidate = `/${name} ${String(n)}`;
   return candidate;
 }
 

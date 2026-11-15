@@ -1,3 +1,10 @@
+/** @import { z } from "zod" */
+import {
+  browserStateSchema,
+  restoreSchema,
+  closeSchema,
+  reopenSchema,
+} from "./browser-state-schema.mjs";
 // Browser reference only. All browser driving uses the repo-pinned CLI.
 // Usage: bun .../browser.mjs --port 8237 --out /private/tmp/glyphs-reference
 import { execFileSync } from "node:child_process";
@@ -10,18 +17,24 @@ import { sourceRecord } from "./provenance.mjs";
 import { cropPng, deviceRect } from "../../../visual/parity/images.mjs";
 
 const args = process.argv.slice(2);
+/** @param {string} name */
 const arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 if (!args.includes("--port") || !args.includes("--out"))
   throw new Error("Required: --port <scoped dev-server port> --out <scratch directory>");
-const out = resolve(arg("--out"));
+const outputArg = arg("--out");
+if (!outputArg) throw new Error("Missing --out value");
+const out = resolve(outputArg);
 if (out === repository || out.startsWith(repository + "/"))
   throw new Error("Evidence must be outside the checkout");
 mkdirSync(out, { recursive: true });
-const session = arg("--session") ?? `pc-glyphs-acceptance-${process.pid}`;
+const session = arg("--session") ?? `pc-glyphs-acceptance-${String(process.pid)}`;
+/** @type {{argv:string[]}[]} */
 const commands = [];
+/** @type {unknown[]} */
 const checkpoints = [];
 const assets = inventoryAssets();
 writeFileSync(join(out, "assets.json"), JSON.stringify(assets, null, 2) + "\n");
+/** @type {Record<string,unknown> & {runtime:string,result:string,url:string,limitations:string[]}} */
 const evidence = {
   schema: 1,
   runtime: "browser-dom-reference",
@@ -31,12 +44,13 @@ const evidence = {
   assetSha256: assets.sha256,
   browserDriver: "agent-browser@0.38.2",
   session,
-  url: `http://127.0.0.1:${arg("--port")}/?user=GlyphsAcceptance&saver=0&welcome=0`,
+  url: `http://127.0.0.1:${String(arg("--port"))}/?user=GlyphsAcceptance&saver=0&welcome=0`,
   commands,
   checkpoints,
   limitations: [],
   result: "running",
 };
+/** @param {...string} argv */
 function browser(...argv) {
   commands.push({ argv: ["bunx", "agent-browser", "--session", session, ...argv] });
   return execFileSync("bunx", ["agent-browser", "--session", session, ...argv], {
@@ -46,14 +60,22 @@ function browser(...argv) {
     maxBuffer: 16 * 1024 * 1024,
   }).trim();
 }
+/** @param {string} code @returns {unknown} */
 const evaluate = (code) => JSON.parse(browser("eval", "-b", Buffer.from(code).toString("base64")));
-const state = () => evaluate(`(${browserState.toString()})()`);
+const rawState = () => browserStateSchema.parse(evaluate(`(${browserState.toString()})()`));
+const state = () => {
+  const value = rawState();
+  if (!value.mounted) throw new Error("Glyphs window is missing");
+  return value;
+};
 const wait = (ms = 300) => browser("wait", String(ms));
+/** @param {unknown} condition @param {string} message @returns {asserts condition} */
 function check(condition, message) {
   if (!condition) throw new Error(message);
 }
+/** @param {string} name */
 function capture(name) {
-  const snapshot = state();
+  const snapshot = rawState();
   const image = `${name}.png`;
   browser("mouse", "move", "950", "700");
   browser("screenshot", join(out, image));
@@ -66,8 +88,15 @@ function capture(name) {
   checkpoints.push({ name, ...snapshot, image, imageSha256: sha256(bytes) });
   return snapshot;
 }
+/** @param {string} name */
+function captureMounted(name) {
+  const value = capture(name);
+  check(value.mounted, "Glyphs window is missing");
+  return value;
+}
+/** @param {{left:number,top:number,width:number,height:number} | undefined | null} rect */
 function clickRect(rect) {
-  check(rect?.width > 0 && rect.height > 0, "Missing input target geometry");
+  check(rect && rect.width > 0 && rect.height > 0, "Missing input target geometry");
   browser(
     "mouse",
     "move",
@@ -78,9 +107,11 @@ function clickRect(rect) {
   browser("mouse", "up");
   wait();
 }
+/** @param {string} label */
 function category(label) {
   clickRect(state().sidebar.find((row) => row.label === label)?.rect);
 }
+/** @param {string} value */
 function filter(value) {
   browser("find", "role", "textbox", "fill", value, "--name", "Filter by name…");
   wait(250);
@@ -108,10 +139,10 @@ try {
   evaluate(
     `(()=>{const sheet=new CSSStyleSheet();sheet.replaceSync('*{animation:none!important;transition:none!important}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];for(const element of document.querySelectorAll('*'))if(element.shadowRoot)element.shadowRoot.adoptedStyleSheets=[...element.shadowRoot.adoptedStyleSheets,sheet];return true})()`,
   );
-  const initial = capture("initial");
+  const initial = captureMounted("initial");
   check(initial.visible && initial.tiles.length > 0, "Glyphs must paint a nonempty grid");
   check(
-    initial.status.includes(`${assets.total} icons`),
+    initial.status.includes(`${String(assets.total)} icons`),
     "Corpus total differs from disk inventory",
   );
   check(initial.sidebar.length === assets.sets.length + 1, "Missing populated sidebar category");
@@ -123,7 +154,7 @@ try {
 
   category("Noun Project");
   clickRect(state().tiles[0]?.rect);
-  const credit = capture("attribution");
+  const credit = captureMounted("attribution");
   check(
     credit.status.includes("CC BY 3.0") && credit.tiles.some((tile) => tile.selected),
     "Selection attribution missing",
@@ -134,7 +165,7 @@ try {
   category("Dotto Emoji");
   wait(800);
   clickRect(state().tiles[0]?.rect);
-  const emoji = capture("emoji");
+  const emoji = captureMounted("emoji");
   check(
     emoji.status.includes("U+") && emoji.tiles.some((tile) => tile.imageLoaded),
     "Real emoji image/codepoints missing",
@@ -142,19 +173,23 @@ try {
   category("Cursors");
   wait(500);
   check(
-    capture("cursors").tiles.some((tile) => tile.imageLoaded),
+    captureMounted("cursors").tiles.some((tile) => tile.imageLoaded),
     "Color cursor images missing",
   );
 
   category("Icons v2");
   filter("arrow");
-  const filtered = capture("filtered");
+  const filtered = captureMounted("filtered");
   const expected = assets.pairs.filter(
     (pair) => pair.setId === "pixelarticons" && pair.file.includes("arrow"),
   );
-  const setTotal = assets.sets.find((set) => set.id === "pixelarticons").count;
+  const iconSet = assets.sets.find((set) => set.id === "pixelarticons");
+  check(iconSet, "Missing Icons v2 inventory");
+  const setTotal = iconSet.count;
   check(
-    filtered.status.includes(`${expected.length} of ${setTotal} icons match "arrow"`),
+    filtered.status.includes(
+      `${String(expected.length)} of ${String(setTotal)} icons match "arrow"`,
+    ),
     "Debounced filter count mismatch",
   );
   check(
@@ -162,7 +197,7 @@ try {
     "Filter did not update tiles",
   );
   filter("zzzz-no-such-glyph");
-  const empty = capture("empty");
+  const empty = captureMounted("empty");
   check(
     empty.tiles.length === 0 && empty.status.includes("0 of"),
     "No-match filter must empty the grid",
@@ -173,13 +208,14 @@ try {
   for (const key of keys) {
     browser("press", key);
     wait();
-    const next = capture(`key-${key.toLowerCase()}`);
+    const next = captureMounted(`key-${key.toLowerCase()}`);
     check(
       next.tiles.some((tile) => tile.selected),
       `${key} must reveal a selected tile`,
     );
   }
   const last = assets.pairs.filter((pair) => pair.setId === "pixelarticons").at(-1);
+  check(last, "Missing last model item");
   check(
     state().tiles.some((tile) => tile.selected && tile.path === last.path),
     "End must select last model item",
@@ -187,6 +223,7 @@ try {
   browser("press", "Home");
   wait();
   const beforeScroll = state();
+  check(beforeScroll.grid, "Missing scroll grid");
   browser(
     "mouse",
     "move",
@@ -195,7 +232,9 @@ try {
   );
   browser("mouse", "wheel", "540");
   wait();
-  if (state().grid.scrollTop <= beforeScroll.grid.scrollTop) {
+  const afterWheel = state();
+  check(afterWheel.grid, "Missing scroll grid after wheel input");
+  if (afterWheel.grid.scrollTop <= beforeScroll.grid.scrollTop) {
     evidence.limitations.push(
       "agent-browser 0.38.2 mouse wheel targets client (0,0) after mouse move; browser scroll reference uses grid.scrollBy, not wheel acceptance",
     );
@@ -204,8 +243,10 @@ try {
     );
     wait();
   }
+  const scrolled = captureMounted("scrolled");
+  check(scrolled.grid, "Missing scroll grid after scroll");
   check(
-    capture("scrolled").grid.scrollTop > beforeScroll.grid.scrollTop,
+    scrolled.grid.scrollTop > beforeScroll.grid.scrollTop,
     "Scroll did not move the real virtualized grid",
   );
 
@@ -225,7 +266,7 @@ try {
   );
   browser("mouse", "up");
   wait();
-  const resized = capture("resized");
+  const resized = captureMounted("resized");
   check(
     resized.frame.width > frame.width && resized.frame.height > frame.height,
     "Window resize did not change geometry",
@@ -238,45 +279,54 @@ try {
   // toolkitApp.hide(), whose desktop close settlement can retire a process.
   browser("click", '.yore-window[app="glyphs"] .yore-minimize');
   wait(700);
-  const minimized = capture("minimized");
-  check(minimized.mounted && !minimized.visible, "Minimize must retain the mounted window");
+  const minimized = captureMounted("minimized");
+  check(!minimized.visible, "Minimize must retain the mounted window");
   browser("find", "role", "button", "click", "--name", "Glyphs", "--exact");
   wait();
-  const restored = capture("restored");
+  const restored = captureMounted("restored");
   check(restored.visible && restored.tiles.length > 0, "Taskbar restore must reveal the grid");
   check(restored.status === resized.status, "Minimize/restore lost selected state");
-  evidence.lifecycle = evaluate(
-    "(async()=>{const apps=await import('/sdk/system/apps.ts');return {minimizeRestore:{sameInstance:globalThis.glyphsAcceptanceLifetime.instance===await apps.loadAppModule('glyphs'),sameProcess:globalThis.glyphsAcceptanceLifetime.signal===apps.getProc('glyphs').signal}}})()",
-  );
+  const lifecycle = {
+    ...restoreSchema.parse(
+      evaluate(
+        "(async()=>{const apps=await import('/sdk/system/apps.ts');return {minimizeRestore:{sameInstance:globalThis.glyphsAcceptanceLifetime.instance===await apps.loadAppModule('glyphs'),sameProcess:globalThis.glyphsAcceptanceLifetime.signal===apps.getProc('glyphs').signal}}})()",
+      ),
+    ),
+    close: /** @type {z.infer<typeof closeSchema> | undefined} */ (undefined),
+    reopen: /** @type {z.infer<typeof reopenSchema> | undefined} */ (undefined),
+  };
+  evidence.lifecycle = lifecycle;
   check(
-    evidence.lifecycle.minimizeRestore.sameInstance &&
-      evidence.lifecycle.minimizeRestore.sameProcess,
+    lifecycle.minimizeRestore.sameInstance && lifecycle.minimizeRestore.sameProcess,
     "Minimize/restore replaced the app lifetime",
   );
   browser("click", '.yore-window[app="glyphs"] .yore-close');
   wait(1000);
   check(!capture("closed").mounted, "Close must retire the last-window app");
-  evidence.lifecycle.close = evaluate(
-    "(async()=>{const apps=await import('/sdk/system/apps.ts');return {processGone:!apps.listRunningProcesses().some(row=>row.id==='glyphs'),signalAborted:globalThis.glyphsAcceptanceLifetime.signal.aborted,windows:apps.appWindows('glyphs').length}})()",
+  const closed = closeSchema.parse(
+    evaluate(
+      "(async()=>{const apps=await import('/sdk/system/apps.ts');return {processGone:!apps.listRunningProcesses().some(row=>row.id==='glyphs'),signalAborted:globalThis.glyphsAcceptanceLifetime.signal.aborted,windows:apps.appWindows('glyphs').length}})()",
+    ),
   );
-  check(
-    evidence.lifecycle.close.processGone && evidence.lifecycle.close.windows === 0,
-    "Close left a live process/window",
-  );
+  lifecycle.close = closed;
+  check(closed.processGone && closed.windows === 0, "Close left a live process/window");
   evaluate(
     "(async()=>{await (await import('/sdk/system/apps.ts')).openApp('glyphs');return true})()",
   );
   wait();
-  const reopened = capture("reopened");
+  const reopened = captureMounted("reopened");
   check(
-    reopened.visible && reopened.status.includes(`${assets.total} icons`),
+    reopened.visible && reopened.status.includes(`${String(assets.total)} icons`),
     "Reopen must load a fresh nonempty app",
   );
-  evidence.lifecycle.reopen = evaluate(
-    "(async()=>{const apps=await import('/sdk/system/apps.ts');return {freshInstance:globalThis.glyphsAcceptanceLifetime.instance!==await apps.loadAppModule('glyphs'),freshProcess:globalThis.glyphsAcceptanceLifetime.signal!==apps.getProc('glyphs').signal}})()",
+  const reopenedLifetime = reopenSchema.parse(
+    evaluate(
+      "(async()=>{const apps=await import('/sdk/system/apps.ts');return {freshInstance:globalThis.glyphsAcceptanceLifetime.instance!==await apps.loadAppModule('glyphs'),freshProcess:globalThis.glyphsAcceptanceLifetime.signal!==apps.getProc('glyphs').signal}})()",
+    ),
   );
+  lifecycle.reopen = reopenedLifetime;
   check(
-    evidence.lifecycle.reopen.freshInstance && evidence.lifecycle.reopen.freshProcess,
+    reopenedLifetime.freshInstance && reopenedLifetime.freshProcess,
     "Close/reopen reused a retired lifetime",
   );
   evaluate(

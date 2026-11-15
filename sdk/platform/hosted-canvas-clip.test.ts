@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   clipHostedCanvasBlit,
@@ -228,8 +229,14 @@ test("a canvas at a half-pixel offset stays whole-pixel after its own overflow c
   const box = { x: 40, y: 160.5, w: 640, h: 400 };
   const blit = clipHostedCanvasBlit(snapBlitRect(box), [snapBlitRect(box)], 640, 400);
   expect(blit).not.toBeNull();
-  for (const v of [blit!.dx, blit!.dy, blit!.dw, blit!.dh]) expect(Number.isInteger(v)).toBe(true);
-  expect(blit!.sh).toBe(400);
+  for (const v of [
+    requireFixture(blit, "hosted-canvas-clip.test.ts:231: expected blit").dx,
+    requireFixture(blit, "hosted-canvas-clip.test.ts:231: expected blit").dy,
+    requireFixture(blit, "hosted-canvas-clip.test.ts:231: expected blit").dw,
+    requireFixture(blit, "hosted-canvas-clip.test.ts:231: expected blit").dh,
+  ])
+    expect(Number.isInteger(v)).toBe(true);
+  expect(requireFixture(blit, "hosted-canvas-clip.test.ts:232: expected blit").sh).toBe(400);
 });
 
 test("objectFitRect letterboxes contain and centres it", () => {

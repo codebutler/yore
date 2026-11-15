@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Runs the REAL vendored uutils coreutils.wasm over a MemVfs — proving the
 // "real coreutils over our live SyncVfs" stack end-to-end, headless.
 import { test, expect, describe, beforeAll } from "bun:test";
@@ -7,17 +6,17 @@ import { loadCoreutils, makeCoreutilsRunner } from "./coreutils.ts";
 import { MemVfs } from "./sync-vfs.ts";
 import { pipeOf, run as runApplet } from "./applet-run.fixture.ts";
 
-const enc = (s) => new TextEncoder().encode(s);
-const dec = (b) => new TextDecoder().decode(b);
+const enc = (s: string) => new TextEncoder().encode(s);
+const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 
-let MOD;
-let APPLETS;
+let MOD: WebAssembly.Module;
+let APPLETS: string[];
 beforeAll(async () => {
   ({ module: MOD, applets: APPLETS } = await loadCoreutils());
 });
 
 /** Run one applet via runWasi over `mem`; return { out, err, code }. */
-function run(mem, argv, { stdin = new Uint8Array(0), cwd = "/" } = {}) {
+function run(mem: MemVfs, argv: string[], { stdin = new Uint8Array(0), cwd = "/" } = {}) {
   let out = "";
   let err = "";
   const code = runWasi({
@@ -114,6 +113,8 @@ describe("real uutils over a MemVfs (runWasi)", () => {
 describe("coreutils as a spawn runner", () => {
   test("ls runs over the VFS and writes its listing", async () => {
     const mem = MemVfs.from({ Home: { "x.txt": "1", "y.txt": "2" } });
+    // Compatibility coverage for the retained single-package runner.
+    // oxlint-disable-next-line typescript/no-deprecated
     const runner = makeCoreutilsRunner({ module: MOD, applets: APPLETS, syncVfs: mem });
     const { code, out } = await runApplet(runner, { argv: ["ls", "/Home"] });
     expect(code).toBe(0);
@@ -121,6 +122,8 @@ describe("coreutils as a spawn runner", () => {
   });
 
   test("wc -c counts piped stdin", async () => {
+    // Compatibility coverage for the retained single-package runner.
+    // oxlint-disable-next-line typescript/no-deprecated
     const runner = makeCoreutilsRunner({ module: MOD, applets: APPLETS, syncVfs: new MemVfs() });
     const { code, out } = await runApplet(runner, { argv: ["wc", "-c"], stdin: pipeOf("12345") });
     expect(code).toBe(0);
@@ -128,6 +131,8 @@ describe("coreutils as a spawn runner", () => {
   });
 
   test("an unknown command exits 127", async () => {
+    // Compatibility coverage for the retained single-package runner.
+    // oxlint-disable-next-line typescript/no-deprecated
     const runner = makeCoreutilsRunner({ module: MOD, applets: APPLETS, syncVfs: new MemVfs() });
     const { code, err } = await runApplet(runner, { argv: ["definitelynotacommand"] });
     expect(code).toBe(127);

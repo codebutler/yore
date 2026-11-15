@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../../std/testing/promise.ts";
 // net-backend.test.ts — the terminal's NetBackend is a thin adapter over the
 // vnet stack (sdk/system/vnet/internal hostConnect/hostResolve). It must: bring the stack up on
 // first use, delegate connect/resolve to vnet, and open NO socket of its own
@@ -19,17 +20,23 @@ function fakeVnet(over: Partial<VnetSeam> = {}) {
   let on = false;
   const v: VnetSeam = {
     isEnabled: () => on,
-    async enable() {
-      calls.enable++;
-      on = true;
+    enable() {
+      return fixturePromise(() => {
+        calls.enable++;
+        on = true;
+      });
     },
-    async hostConnect(host, port) {
-      calls.connect.push([host, port]);
-      return fakeSock();
+    hostConnect(host, port) {
+      return fixturePromise(() => {
+        calls.connect.push([host, port]);
+        return fakeSock();
+      });
     },
-    async hostResolve(host) {
-      calls.resolve.push(host);
-      return "93.184.216.34";
+    hostResolve(host) {
+      return fixturePromise(() => {
+        calls.resolve.push(host);
+        return "93.184.216.34";
+      });
     },
     ...over,
   };
@@ -39,7 +46,7 @@ function fakeVnet(over: Partial<VnetSeam> = {}) {
 describe("createVnetNetProvider", () => {
   test("connect enables the stack once, then delegates to hostConnect", async () => {
     const { v, calls } = fakeVnet();
-    const { backend } = createVnetNetProvider(async () => v);
+    const { backend } = createVnetNetProvider(() => fixturePromise(() => v));
     await backend.connect("example.com", 443);
     await backend.connect("10.0.2.100", 80);
     expect(calls.enable).toBe(1); // enabled on first use, not again
@@ -51,7 +58,7 @@ describe("createVnetNetProvider", () => {
 
   test("resolve delegates to hostResolve (and also ensures the stack is up)", async () => {
     const { v, calls } = fakeVnet();
-    const { backend } = createVnetNetProvider(async () => v);
+    const { backend } = createVnetNetProvider(() => fixturePromise(() => v));
     expect(await backend.resolve("example.com")).toBe("93.184.216.34");
     expect(calls.enable).toBe(1);
     expect(calls.resolve).toEqual(["example.com"]);
@@ -60,24 +67,31 @@ describe("createVnetNetProvider", () => {
   test("an already-enabled stack is not re-enabled", async () => {
     const base = fakeVnet();
     base.v.isEnabled = () => true;
-    const { backend } = createVnetNetProvider(async () => base.v);
+    const { backend } = createVnetNetProvider(() => fixturePromise(() => base.v));
     await backend.connect("h", 80);
     expect(base.calls.enable).toBe(0);
   });
 
   test("a hostConnect rejection propagates (declined uplink / no route)", async () => {
     const { v } = fakeVnet({
-      async hostConnect() {
-        throw new Error("vnet: no internet uplink");
+      hostConnect() {
+        return fixturePromise(() => {
+          throw new Error("vnet: no internet uplink");
+        });
       },
     });
-    const { backend } = createVnetNetProvider(async () => v);
-    await expect(backend.connect("example.com", 443)).rejects.toThrow(/no internet uplink/);
+    const { backend } = createVnetNetProvider(() => fixturePromise(() => v));
+    {
+      expect(backend.connect("example.com", 443)).rejects.toThrow(/no internet uplink/);
+      await Promise.resolve();
+    }
   });
 
   test("dispose is a no-op (the backend owns no socket)", () => {
     const { v } = fakeVnet();
-    const p = createVnetNetProvider(async () => v);
-    expect(() => p.dispose()).not.toThrow();
+    const p = createVnetNetProvider(() => fixturePromise(() => v));
+    expect(() => {
+      p.dispose();
+    }).not.toThrow();
   });
 });

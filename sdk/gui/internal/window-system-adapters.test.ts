@@ -23,7 +23,7 @@ test("registration keeps facade identity until release", () => {
   try {
     expect(registeredWindowSystemAdapter(fixture)).toBe(system);
     expect(windowSystem(fixture)).toBe(system);
-    expect(system.frameId).toBe(frameId);
+    expect(Object.getOwnPropertyDescriptor(system, "frameId")?.value).toBe(frameId);
     expect(system.frameId()).toBe(42);
     expect(() => system.frameMounted()).toThrow(TypeError);
   } finally {

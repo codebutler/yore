@@ -16,6 +16,8 @@ export async function downloadStorageSection(): Promise<void> {
     link.download = "yore-storage-section-v1.json";
     link.click();
   } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 0);
   }
 }

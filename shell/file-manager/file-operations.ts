@@ -49,10 +49,14 @@ export function duplicateFile(path: string, files: AppVfs = boundFileSystem()): 
       const staging = `${parent === "/" ? "" : parent}/.duplicate-${crypto.randomUUID()}`;
       const copy = await files.copy(path, staging);
       try {
-        await files.renameById(copy.id!, { name, overwrite: false });
+        const id = copy.id;
+        if (id === undefined) throw new Error("Duplicated staging entry has no file id");
+        await files.renameById(id, { name, overwrite: false });
       } catch (error) {
         try {
-          if ((await files.pathFor(copy.id!)) === staging) await files.remove(staging);
+          const id = copy.id;
+          if (id === undefined) throw new Error("Duplicated staging entry lost its file id");
+          if ((await files.pathFor(id)) === staging) await files.remove(staging);
         } catch (cleanup) {
           throw new AggregateError([error, cleanup], "Duplicate publication and cleanup failed");
         }
@@ -74,7 +78,7 @@ export async function confirmEmptyTrash(parent: DialogParent = null): Promise<vo
   if (!items.length) return;
   if (
     !(await confirmDialog(
-      `Permanently delete ${items.length} item${items.length === 1 ? "" : "s"} from Trash? This can’t be undone.`,
+      `Permanently delete ${String(items.length)} item${items.length === 1 ? "" : "s"} from Trash? This can’t be undone.`,
       { parent, title: "Empty Trash", okLabel: "Empty Trash" },
     ))
   )

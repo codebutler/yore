@@ -40,7 +40,9 @@ test("relay shutdown closes clients and a subsequent room gets fresh sockets", a
     } finally { server.stop(true); }
   `;
   const child = Bun.spawn([process.execPath, "--eval", script], { stdout: "pipe", stderr: "pipe" });
-  const watchdog = setTimeout(() => child.kill(), 5000);
+  const watchdog = setTimeout(() => {
+    child.kill();
+  }, 5000);
   try {
     const [exit, out, err] = await Promise.all([
       child.exited,
@@ -88,7 +90,9 @@ test("relay shutdown drops a socket that never closes", async () => {
     console.log("RELAY_STUCK_DROPPED");
   `;
   const child = Bun.spawn([process.execPath, "--eval", script], { stdout: "pipe", stderr: "pipe" });
-  const watchdog = setTimeout(() => child.kill(), 5000);
+  const watchdog = setTimeout(() => {
+    child.kill();
+  }, 5000);
   try {
     const [exit, out, err] = await Promise.all([
       child.exited,

@@ -4,10 +4,11 @@
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
 import * as M from "../../../../system/screen.ts";
 import * as D from "./index.ts";
+import type { ScreenRect as U_ScreenRect } from "../../../../system/screen.ts";
 import { wrapAppWindow } from "../scripting/apps/host.ts";
 
 function out_ScreenRect(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_ScreenRect;
   return { ...r, window: r.window == null ? r.window : wrapAppWindow.wrap(r.window) };
 }
 
@@ -20,7 +21,7 @@ export const bindings: readonly ServiceBinding[] = [
     cell: (_a, _c) => M.cell(),
     obstacles: async (_a, _c) => {
       const r = await M.obstacles();
-      return r.map((x) => (x == null ? x : out_ScreenRect(x)) as never);
+      return r.map((x) => out_ScreenRect(x) as never);
     },
     onPointer: (a, c) => {
       M.onPointer(

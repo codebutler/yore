@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Window } from "../../../gui/toolkit.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
@@ -25,7 +26,10 @@ test("title press listeners share one press without consuming each other", () =>
   });
   const find = (node: WidgetNode): WidgetNode | undefined =>
     node.kind === "window-title" ? node : node.childNodes.map(find).find(Boolean);
-  const title = find(windowFrameNode(win))!;
+  const title = requireFixture(
+    find(windowFrameNode(win)),
+    "window-title.test.ts:28: expected find(windowFrameNode(win))",
+  );
   const mounted = host.environment.mount(win);
   win.reveal(false);
   // The window's own tree (the palette a press opens is another).
@@ -72,7 +76,10 @@ test("a sheet shields its parent's title until it closes", () => {
   const registrations = [parent, sheet].map((win) => system.register(win));
   const find = (node: WidgetNode): WidgetNode | undefined =>
     node.kind === "window-title" ? node : node.childNodes.map(find).find(Boolean);
-  const title = find(windowFrameNode(parent))!;
+  const title = requireFixture(
+    find(windowFrameNode(parent)),
+    "window-title.test.ts:75: expected find(windowFrameNode(parent))",
+  );
   const tree = host.renderer.mounts[0];
   const press = () =>
     host.renderer.emit(

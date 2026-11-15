@@ -1,3 +1,4 @@
+import { required as strictFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -18,23 +19,36 @@ test("the public models retain the same readers and the catalog parses the real 
   const body = readFileSync(resolve(root, "apps/calc/calc.wap"), "utf8");
   const project = parseProject(body);
   expect(parseProject(serializeProject(project))).toEqual(project);
-  const catalog = NATIVE_BUNDLED_WAPS.find((wap) => wap.path === "/Apps/Accessories/Calc.wap")!;
-  expect(catalog.present?.(body)).toEqual({
+  const catalog = strictFixture(
+    NATIVE_BUNDLED_WAPS.find((wap) => wap.path === "/Apps/Accessories/Calc.wap"),
+    'expected NATIVE_BUNDLED_WAPS.find((wap) => wap.path === "/Apps/Accessories/Calc.wap")',
+  );
+  expect(catalog.present(body)).toEqual({
     appId: "calc",
     launchable: true,
     label: "Calc",
     icon: { base: "px-calculator" },
     appError: null,
   });
-  expect(project.forms[0]!.doc.controls.length).toBeGreaterThan(10);
-  expect(parseFormRecord(formRecord(project.forms[0]!.doc))).toEqual(project.forms[0]!.doc);
+  expect(
+    strictFixture(project.forms[0], "expected project.forms[0]").doc.controls.length,
+  ).toBeGreaterThan(10);
+  expect(
+    parseFormRecord(formRecord(strictFixture(project.forms[0], "expected project.forms[0]").doc)),
+  ).toEqual(strictFixture(project.forms[0], "expected project.forms[0]").doc);
 });
 
 test("stored control metadata shares live defaults without probing derived widget properties", () => {
   expect(CONTROL_METADATA.map((type) => type.type)).toEqual(CONTROL_TYPES.map((type) => type.type));
   for (const design of DESIGNER_CONTROLS.filter((control) => !control.tray)) {
-    const stored = builtinControlMetadata(design.widget)!;
-    const live = builtinControlType(design.widget)!;
+    const stored = strictFixture(
+      builtinControlMetadata(design.widget),
+      "expected builtinControlMetadata(design.widget)",
+    );
+    const live = strictFixture(
+      builtinControlType(design.widget),
+      "expected builtinControlType(design.widget)",
+    );
     expect(stored.props).toEqual(live.props);
     expect(stored.defaultProps("sampleName")).toEqual(live.defaultProps("sampleName"));
     expect(controlShape(design.widget).defaultSize).toEqual(design.size);
@@ -42,7 +56,10 @@ test("stored control metadata shares live defaults without probing derived widge
     for (const row of design.rows.filter((row) => row.derived))
       expect(stored.defaultProps("sampleName")).not.toHaveProperty(row.key);
   }
-  const button = builtinControlType("Button")!;
+  const button = strictFixture(
+    builtinControlType("Button"),
+    'expected builtinControlType("Button")',
+  );
   expect(effectiveDefaults(button, { look: "tool" }, "button1")).toHaveProperty("padX");
 });
 
@@ -55,7 +72,7 @@ test("the project reader has no live widget, prelude emitter or generated dispat
   });
   expect(result.success).toBe(true);
   expect(result.logs).toEqual([]);
-  const inputs = Object.keys(result.metafile!.inputs);
+  const inputs = Object.keys(strictFixture(result.metafile, "expected result.metafile").inputs);
   expect(inputs).toContain("sdk/wren/generated/designer/index.ts");
   expect(inputs).toContain("sdk/wren/generated/gui/form/Form.ts");
   for (const path of inputs) {

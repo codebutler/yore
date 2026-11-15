@@ -1,6 +1,5 @@
-// YoreNet as the first of several neighbor sources, on the desktop's own
-// registry: a second source appends its hosts without touching YoreNet's
-// records, and yfp:// links keep meaning YoreNet peers.
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { NeighborSource } from "./sources.ts";
 
@@ -9,23 +8,29 @@ const BOB = "b".repeat(64);
 
 let roster: { hostname: string; pubkey: string; peerId: string }[] = [];
 
-mock.module("./lobby.ts", () => ({ getRoster: () => roster }));
-mock.module("../identity.ts", () => ({
+await mock.module("./lobby.ts", () => ({ getRoster: () => roster }));
+await mock.module("../identity.ts", () => ({
   getIdentitySync: () => ({ pubkey: SELF, hostname: "Me" }),
   getSharingEnabledSync: () => true,
   getSharedPathsSync: () => ["/Shared"],
 }));
-mock.module("./bootstrap.ts", () => ({ ensureNetworkForBrowse: () => {} }));
+await mock.module("./bootstrap.ts", () => ({ ensureNetworkForBrowse: () => {} }));
 let listFails: { code: string } | null = null;
-mock.module("./client.ts", () => ({
-  list: async () => {
-    if (listFails) throw Object.assign(new Error("Unable to list"), listFails);
-    return [{ name: "Shared", type: "folder", path: "/Shared" }];
+await mock.module("./client.ts", () => ({
+  list: () => {
+    return fixturePromise(() => {
+      if (listFails) throw Object.assign(new Error("Unable to list"), listFails);
+      return [{ name: "Shared", type: "folder", path: "/Shared" }];
+    });
   },
-  read: async () => null,
-  write: async () => {},
+  read: () => fixturePromise(() => null),
+  write: () => {
+    return fixturePromise(() => {});
+  },
   watchOpen: () => {},
-  watchClose: async () => {},
+  watchClose: () => {
+    return fixturePromise(() => {});
+  },
   evictForPubkey: () => {},
   onShareListChange: () => () => {},
 }));
@@ -43,14 +48,18 @@ const macs: NeighborSource = {
     { id: "2", name: "Bob", state: "connected" },
     { id: "3", name: "Robert", state: "connected" },
   ],
-  connect: async () => ({ ok: true }),
-  disconnect: async () => {},
-  volumes: async () => [{ id: "HD", name: "HD", mounted: true }],
-  mountVolume: async () => ({ ok: true }),
-  unmountVolume: async () => {},
+  connect: () => fixturePromise(() => ({ ok: true })),
+  disconnect: () => {
+    return fixturePromise(() => {});
+  },
+  volumes: () => fixturePromise(() => [{ id: "HD", name: "HD", mounted: true }]),
+  mountVolume: () => fixturePromise(() => ({ ok: true })),
+  unmountVolume: () => {
+    return fixturePromise(() => {});
+  },
   fs: {
-    list: async () => [{ name: "HD", type: "folder", path: "/HD" }],
-    stat: async () => null,
+    list: () => fixturePromise(() => [{ name: "HD", type: "folder", path: "/HD" }]),
+    stat: () => fixturePromise(() => null),
   },
 };
 
@@ -59,7 +68,9 @@ beforeEach(() => {
   roster = [{ hostname: "Bob", pubkey: BOB, peerId: "p-b" }];
   listFails = null;
 });
-afterEach(() => unregister());
+afterEach(() => {
+  unregister();
+});
 
 test("YoreNet registers first, before anything else", () => {
   expect(neighborSources.sources().map((s) => s.id)).toEqual(["yorenet"]);
@@ -109,7 +120,13 @@ test("a peer that does not answer is reported unreachable, not empty", async () 
   expect(await netFS.list("/")).toEqual(before);
   listFails = null;
   expect(await netFS.connect("Bob")).toEqual({ ok: true });
-  expect(netFS.hostAt("Bob")!.state).toBe("connected");
+  expect(
+    requiredFixtureValue(netFS.hostAt("Bob"), "Expected fixture value in yorenet-source.test.ts")
+      .state,
+  ).toBe("connected");
   await netFS.disconnect("Bob");
-  expect(netFS.hostAt("Bob")!.state).toBe("available");
+  expect(
+    requiredFixtureValue(netFS.hostAt("Bob"), "Expected fixture value in yorenet-source.test.ts")
+      .state,
+  ).toBe("available");
 });

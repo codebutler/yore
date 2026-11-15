@@ -1,3 +1,5 @@
+import { rejects } from "node:assert/strict";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { workerService, type HostWorker } from "../../../platform/host-worker.ts";
 import { transferZip } from "./transfer-zip.ts";
@@ -9,6 +11,14 @@ import type {
 } from "./transfer-zip-contract.ts";
 import { webWorker } from "../../../platform/web-worker.ts";
 
+function deferredSignal() {
+  let resolve!: () => void, reject!: (error: unknown) => void;
+  const promise = new Promise<void>((done, no) => {
+    resolve = done;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (error: unknown) => void;
   const promise = new Promise<T>((yes, no) => {
@@ -26,8 +36,8 @@ const archive = (): TransferZipFile => ({
   bytes: new Uint8Array([1, 2, 3]),
 });
 function controlled(postFailure?: { value: unknown }) {
-  const exit = deferred<void>(),
-    started = deferred<void>();
+  const exit = deferredSignal(),
+    started = deferredSignal();
   const messages = new Set<(reply: TransferZipReply) => void>(),
     errors = new Set<(error: unknown) => void>();
   let terminations = 0;
@@ -97,7 +107,10 @@ test("success clones caller inputs and waits exact exit, ignoring subsequent rep
   expect(host.transfers).toEqual([]);
   expect(host.received).toEqual(files);
   expect(host.received).not.toBe(files);
-  expect([...files[0]!.bytes]).toEqual([0, 255, 3]);
+  expect([
+    ...requiredFixtureValue(files[0], "Expected fixture value in transfer-zip-ownership.test.ts")
+      .bytes,
+  ]).toEqual([0, 255, 3]);
   const file = archive();
   host.reply({ file });
   host.reply({ error: "late" });
@@ -164,7 +177,7 @@ for (const mode of ["already aborted", "synchronous registration error"])
       failure = owned.signal.reason;
     } else {
       failure = { reason: "subscription failed" };
-      const subscribe = owned.worker.onError;
+      const subscribe = owned.worker.onError.bind(undefined);
       owned.worker.onError = (listener) => {
         const remove = subscribe(listener);
         listener(failure);
@@ -195,7 +208,12 @@ test("worker runtime transfers only the fresh ZIP output", async () => {
     },
     postMessage(reply, transfer = []) {
       const received: TransferZipReply = structuredClone(reply, { transfer: [...transfer] });
-      detached = transfer.length === 1 && transfer[0]!.byteLength === 0;
+      detached =
+        transfer.length === 1 &&
+        requiredFixtureValue(
+          transfer[0],
+          "Expected fixture value in transfer-zip-ownership.test.ts",
+        ).byteLength === 0;
       ready.resolve(received);
     },
   });
@@ -205,7 +223,10 @@ test("worker runtime transfers only the fresh ZIP output", async () => {
     if ("error" in reply) throw new Error(reply.error);
     expect(reply.file.bytes.length).toBeGreaterThan(22);
     expect(detached).toBe(true);
-    expect([...files[0]!.bytes]).toEqual([0, 255, 3]);
+    expect([
+      ...requiredFixtureValue(files[0], "Expected fixture value in transfer-zip-ownership.test.ts")
+        .bytes,
+    ]).toEqual([0, 255, 3]);
   } finally {
     stop();
   }
@@ -226,8 +247,9 @@ test("a real worker reply-post failure reports an error and is retired", async (
     return worker;
   });
   try {
-    await expect(transferZip(input(), () => service.create())).rejects.toThrow(
-      "ZIP reply post failed",
+    await rejects(
+      transferZip(input(), () => service.create()),
+      /ZIP reply post failed/,
     );
     expect(exited).toBe(1);
   } finally {

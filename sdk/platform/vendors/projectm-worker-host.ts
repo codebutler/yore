@@ -107,7 +107,9 @@ export async function installProjectMWorkerHost(
   surface: WorkerSurfaceValue,
   options: ProjectMHostOptions,
 ): Promise<ProjectMWorkerHost> {
-  const log = options.log ?? (() => {});
+  const log = (text: string) => {
+    if (options.log) options.log(text);
+  };
   const openWebGL = options.openWebGL ?? openPlatformWorkerWebGL;
   const createModule = options.createModule ?? loadProjectM;
   const [openedResult, moduleResult] = await Promise.allSettled([
@@ -165,15 +167,18 @@ export async function installProjectMWorkerHost(
     if (!pm.GL.makeContextCurrent(handle))
       throw new Error("MilkDrop could not use its WebGL2 context");
     const failed = pm._pm_create(width, height);
-    if (failed) throw new Error(`projectM failed to start (${failed})`);
+    if (failed) throw new Error(`projectM failed to start (${String(failed)})`);
     pm._pm_set_soft_cut(SOFT_CUT_SECONDS);
   };
-  const pointTextures = () =>
-    withString(TEXTURE_DIR, (pointer) => pm._pm_set_texture_path(pointer));
+  const pointTextures = () => {
+    withString(TEXTURE_DIR, (pointer) => {
+      pm._pm_set_texture_path(pointer);
+    });
+  };
 
   sizeSurface();
   bind();
-  log(`projectM bound to a ${width}x${height} WebGL2 surface`);
+  log(`projectM bound to a ${String(width)}x${String(height)} WebGL2 surface`);
 
   view.onContextLost(() => {
     lost = true;
@@ -212,7 +217,7 @@ export async function installProjectMWorkerHost(
     }
     const failed = withString(text, (pointer) => pm._pm_load_preset(pointer, smooth ? 1 : 0));
     if (failed) {
-      log(`preset ${index} rejected`);
+      log(`preset ${String(index)} rejected`);
       options.onPresetFailed(index, "projectM could not read the preset");
       return;
     }
@@ -226,7 +231,7 @@ export async function installProjectMWorkerHost(
     if (++frames % GL_CHECK_FRAMES === 1) {
       const error = view.gl.getError();
       log(
-        `frame ${frames} (${width}x${height})${error ? `, GL error 0x${error.toString(16)}` : ""}`,
+        `frame ${String(frames)} (${String(width)}x${String(height)})${error ? `, GL error 0x${error.toString(16)}` : ""}`,
       );
     }
     if (!view.commit()) return false;
@@ -249,7 +254,7 @@ export async function installProjectMWorkerHost(
       }
       texturesSet = true;
       pointTextures();
-      log(`${textures.length} textures`);
+      log(`${String(textures.length)} textures`);
     },
     load: loadPreset,
     addAudio(pcm) {
@@ -289,7 +294,8 @@ async function loadProjectM(
   const [glue, bytes] = await Promise.all([
     import(moduleUrl) as Promise<{ default: ProjectMFactory }>,
     fetch(wasmUrl).then((response) => {
-      if (!response.ok) throw new Error(`MilkDrop's engine did not load (${response.status})`);
+      if (!response.ok)
+        throw new Error(`MilkDrop's engine did not load (${String(response.status)})`);
       return response.arrayBuffer();
     }),
   ]);
@@ -297,13 +303,16 @@ async function loadProjectM(
   const failed = new Promise<never>((_, reject) => (rejectInstance = reject));
   return Promise.race([
     glue.default({
-      print: (text) => log(text),
-      printErr: (text) => log(text),
+      print: (text) => {
+        log(text);
+      },
+      printErr: (text) => {
+        log(text);
+      },
       instantiateWasm(imports, done) {
-        WebAssembly.instantiate(bytes, imports).then(
-          (result) => done(result.instance),
-          rejectInstance,
-        );
+        WebAssembly.instantiate(bytes, imports).then((result) => {
+          done(result.instance);
+        }, rejectInstance);
         return {};
       },
     }),

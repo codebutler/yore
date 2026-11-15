@@ -96,8 +96,8 @@ export function installFrameClockDebug(): void {
       // throttled with nothing running — the case this exists to catch.
       setTimeout(() => {
         console.warn(
-          `[canvas-clock] frame gap ${stall.gapMs}ms visibility=${stall.visibility} ` +
-            `focused=${stall.focused} longestTask=${stall.longTaskMs}ms`,
+          `[canvas-clock] frame gap ${String(stall.gapMs)}ms visibility=${stall.visibility} ` +
+            `focused=${String(stall.focused)} longestTask=${String(stall.longTaskMs)}ms`,
         );
       }, 200);
     }
@@ -111,7 +111,9 @@ export function installFrameClockDebug(): void {
   ).yoreFrameClock = {
     stalls,
     frames,
-    dump: () => console.table(stalls),
+    dump: () => {
+      console.table(stalls);
+    },
   };
-  console.info(`[canvas-clock] watching for frame gaps over ${STALL_MS}ms`);
+  console.info(`[canvas-clock] watching for frame gaps over ${String(STALL_MS)}ms`);
 }

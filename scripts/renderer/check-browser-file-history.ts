@@ -9,12 +9,24 @@ export async function checkBrowserFileHistory() {
   const session = await userFS.beginSessionById(file.id, { app: "rollback-check" });
   const versions = await userFS.listVersionsById(file.id);
   const before = await userFS.getSession(session.sid);
+  // Preserve each real store receiver with original.call(this), then restore in finally.
+  // oxlint-disable-next-line typescript/unbound-method
   const original = IDBObjectStore.prototype.put;
   const failure = undefined;
   let rejected = false;
   try {
-    IDBObjectStore.prototype.put = function (value, ...rest) {
-      if (this.name === "files" && value.id === file.id) throw failure;
+    IDBObjectStore.prototype.put = function (value: unknown, ...rest) {
+      if (
+        this.name === "files" &&
+        typeof value === "object" &&
+        value !== null &&
+        "id" in value &&
+        value.id === file.id
+      ) {
+        // The rollback oracle deliberately verifies rejection identity for throw undefined.
+        // oxlint-disable-next-line typescript/only-throw-error
+        throw failure;
+      }
       return original.call(this, value, ...rest);
     };
     try {

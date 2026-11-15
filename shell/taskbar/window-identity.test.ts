@@ -7,15 +7,20 @@ import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 test("a task button's control id is keyed on the window's frame identity", () => {
   const win = new Window({ frame: { name: "notes", label: "Notes", width: 640, height: 420 } });
   // The window-effects host resolves its minimize target by this exact id.
-  expect(taskButtonControlId(win)).toBe(`yore-task-button-${windowSystem(win).frameId()}`);
+  expect(taskButtonControlId(win)).toBe(`yore-task-button-${String(windowSystem(win).frameId())}`);
   // Content id and frame id are distinct; keying on the content id is the bug.
   expect(String(windowSystem(win).frameId())).not.toBe(taskButtonIdentity(win));
 });
 
-function mountWin(frame: ConstructorParameters<typeof Window>[0]["frame"]) {
+function mountWin(frame: NonNullable<ConstructorParameters<typeof Window>[0]>["frame"]) {
   const win = new Window({ frame });
   const mounted = win.mount(new RecordingRenderer(), "desktop");
-  return { win, dispose: () => mounted.dispose() };
+  return {
+    win,
+    dispose: () => {
+      mounted.dispose();
+    },
+  };
 }
 
 test("ordinary windows stay on the taskbar and mobile switcher", () => {

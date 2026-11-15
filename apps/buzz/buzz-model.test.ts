@@ -48,17 +48,17 @@ test("smileyTokens splits text and emoticons", () => {
   const toks = smileyTokens("hi :) there");
   expect(toks.map((t) => t.kind)).toEqual(["text", "smiley", "text"]);
   const smiley = toks.find((t) => t.kind === "smiley");
-  expect(smiley && smiley.kind === "smiley" && smiley.code).toBe(":)");
+  expect(smiley).toMatchObject({ kind: "smiley", code: ":)" });
 });
 
 test("messageTokens marks mentions and self-mentions", () => {
   const toks = messageTokens("hey @Alice and @Bob", "alice");
   const mentions = toks.filter((t) => t.kind === "mention");
   expect(mentions.length).toBe(2);
-  const alice = mentions.find((m) => m.kind === "mention" && m.name === "Alice");
-  expect(alice && alice.kind === "mention" && alice.self).toBe(true);
-  const bob = mentions.find((m) => m.kind === "mention" && m.name === "Bob");
-  expect(bob && bob.kind === "mention" && bob.self).toBe(false);
+  const alice = mentions.find((m) => m.name === "Alice");
+  expect(alice).toMatchObject({ kind: "mention", name: "Alice", self: true });
+  const bob = mentions.find((m) => m.name === "Bob");
+  expect(bob).toMatchObject({ kind: "mention", name: "Bob", self: false });
 });
 
 test("containsMentionOf is case-insensitive and word-bounded", () => {

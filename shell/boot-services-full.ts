@@ -24,7 +24,9 @@ function createNetworkBootService(): DesktopBootService {
             if (active) return vnet.restore();
             return undefined;
           })
-          .catch((error) => console.error("[desktop] virtual network restore failed:", error));
+          .catch((error: unknown) => {
+            console.error("[desktop] virtual network restore failed:", error);
+          });
       }
     },
     beforeStartupItems(own) {

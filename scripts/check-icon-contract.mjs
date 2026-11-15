@@ -27,6 +27,7 @@ const ICON_PROPERTY_NAMES = new Set([
 
 /** @param {string} dir @returns {string[]} */
 function sourceFiles(dir) {
+  /** @type {string[]} */
   const files = [];
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
@@ -82,15 +83,17 @@ for (const file of SOURCE_ROOTS.flatMap(sourceFiles)) {
     true,
     file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
+  /** @param {string} value @param {ts.Node} node */
   const record = (value, node) => {
     const name = iconName(value);
     if (!name) return;
     const pos = source.getLineAndCharacterOfPosition(node.getStart(source));
-    const location = `${relative(ROOT, file)}:${pos.line + 1}`;
+    const location = `${relative(ROOT, file)}:${String(pos.line + 1)}`;
     const locations = requested.get(name) ?? new Set();
     locations.add(location);
     requested.set(name, locations);
   };
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (
       ts.isNewExpression(node) &&
@@ -148,5 +151,5 @@ execFileSync(
 );
 
 console.log(
-  `✓ icon contract gate: ${requested.size} literal names resolve through ${mappings.size} mapped assets.`,
+  `✓ icon contract gate: ${String(requested.size)} literal names resolve through ${String(mappings.size)} mapped assets.`,
 );

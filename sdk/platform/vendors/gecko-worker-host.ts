@@ -1,3 +1,5 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
+import { workerStack } from "./worker-host-values.ts";
 // Gecko's worker-only host: runs the gecko.js embedding wrapper (and the
 // Emscripten engine runtime it starts) inside a worker instead of a page.
 // The wrapper expects a page: a <canvas> with DOM listeners,
@@ -17,9 +19,7 @@
 // not see Node, and transfer lists without OffscreenCanvas
 // (gecko-pthread.ts).
 
-/* eslint-disable */
-// @ts-nocheck — compatibility adapter for the vendored Gecko embedding.
-
+import type { NativeWebGLWorkerSurface } from "../renderer/worker-surface-contract.ts";
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
 import { isNativeWebGLWorkerSurface } from "../renderer/worker-surface-contract.ts";
 
@@ -32,14 +32,14 @@ export interface GeckoHostOptions {
   /** Render with WebRender on the GPU: the canvas goes to the render thread. */
   readonly gpu?: boolean;
   /** The mouse cursor the page asked for, as a CSS keyword. */
-  onCursor(cursor: string): void;
+  onCursor(this: void, cursor: string): void;
   /** One painted frame reached the canvas. */
-  onCommit(): void;
+  onCommit(this: void): void;
   /** The popup overlay changed (GPU mode). */
-  onOverlayCommit?(): void;
+  onOverlayCommit?(this: void): void;
   /** A frame the render thread presented (GPU mode where the renderer takes
    *  frames over a port rather than showing the canvas itself). */
-  onRenderFrame?(bitmap: ImageBitmap): void;
+  onRenderFrame?(this: void, bitmap: ImageBitmap): void;
   /** Log every WebGL call on the render thread that the native binding does
    *  not answer, every getParameter and getExtension (native GPU bring-up). */
   readonly glTrace?: boolean;
@@ -51,7 +51,7 @@ export interface GeckoHostOptions {
     readText(): Promise<string>;
     writeText(text: string): Promise<void>;
   };
-  log?(text: string): void;
+  log?(this: void, text: string): void;
 }
 
 export interface GeckoWorkerHost {
@@ -75,6 +75,76 @@ export interface GeckoWorkerHost {
 }
 
 const noop = () => {};
+export function installGeckoGlobal(name: string, value: unknown): void {
+  if (!Reflect.set(globalThis, name, value)) throw new TypeError(`Cannot install Gecko ${name}`);
+}
+export function geckoRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+function text(value: unknown): string {
+  return String(value);
+}
+export function geckoTemplateText(value: unknown): string {
+  // oxlint-disable-next-line typescript/restrict-template-expressions -- Preserve the worker protocol's original template ToString, including arbitrary thrown values.
+  return `${value}`;
+}
+export function geckoErrorText(error: unknown): string {
+  const stack = workerStack(error);
+  return geckoTemplateText(stack ?? error);
+}
+export { text as geckoText };
+export function geckoWorkerFailure(error: unknown): void {
+  queueMicrotask(() => {
+    throw error;
+  });
+}
+interface GeckoSurface {
+  width: number;
+  height: number;
+}
+export function isGeckoNativeSurface(value: unknown): value is NativeWebGLWorkerSurface {
+  return (
+    geckoRecord(value) &&
+    value.type === "native-webgl-surface" &&
+    typeof value.surface === "number" &&
+    typeof value.width === "number" &&
+    typeof value.height === "number" &&
+    typeof value.library === "string" &&
+    typeof value.angleDirectory === "string" &&
+    typeof value.module === "string" &&
+    (value.version === undefined || value.version === 1 || value.version === 2)
+  );
+}
+
+function pixelCanvas(value: unknown): OffscreenCanvas | SoftwareCanvas {
+  if (
+    value instanceof SoftwareCanvas ||
+    (typeof OffscreenCanvas !== "undefined" && value instanceof OffscreenCanvas)
+  )
+    return value;
+  if (
+    geckoRecord(value) &&
+    value.type === "native-pixel-surface" &&
+    typeof value.width === "number" &&
+    typeof value.height === "number"
+  )
+    return new SoftwareCanvas(value.width, value.height);
+  throw new TypeError("Gecko requires a transferred canvas or native pixel surface");
+}
+function gpuSurface(value: unknown): GeckoSurface {
+  if (
+    isGeckoNativeSurface(value) ||
+    value instanceof SoftwareCanvas ||
+    (typeof OffscreenCanvas !== "undefined" && value instanceof OffscreenCanvas)
+  )
+    return value;
+  throw new TypeError("Gecko requires a transferred canvas or native WebGL surface");
+}
+interface GuestNode {
+  parentElement: GuestNode | null;
+  parentNode: GuestNode | null;
+}
+
 const ACTIVE_MS = 16;
 const IDLE_MS = 125;
 /** Frames without a change before the paint loop slows down. */
@@ -107,10 +177,13 @@ export function transferable(list: unknown): unknown {
 
 /** What a worker needs before the glue can tell it is a worker. */
 export function prepareGeckoWorkerScope(engineUrl: string): void {
-  if (typeof self.WorkerGlobalScope === "undefined") self.WorkerGlobalScope = function () {};
-  if (!self.location)
+  if (typeof Reflect.get(globalThis, "WorkerGlobalScope") === "undefined")
+    installGeckoGlobal("WorkerGlobalScope", function () {});
+  const location: unknown = Reflect.get(globalThis, "location");
+  if (!location)
     Object.defineProperty(self, "location", { value: new URL(engineUrl), configurable: true });
-  if (typeof self.OffscreenCanvas === "undefined") self.OffscreenCanvas = GeckoDecoyCanvas;
+  if (typeof Reflect.get(globalThis, "OffscreenCanvas") === "undefined")
+    installGeckoGlobal("OffscreenCanvas", GeckoDecoyCanvas);
 }
 
 function styleStub(onCursor: (cursor: string) => void) {
@@ -119,7 +192,7 @@ function styleStub(onCursor: (cursor: string) => void) {
     get cursor() {
       return cursor;
     },
-    set cursor(value) {
+    set cursor(value: string) {
       if (value === cursor) return;
       cursor = value;
       onCursor(value);
@@ -138,7 +211,8 @@ function fingerprint(data: Uint8ClampedArray): number {
   let hash = words.length | 0;
   const step = 61;
   for (let i = (hash * 7) % step; i < words.length; i += step)
-    hash = (Math.imul(hash ^ words[i], 0x01000193) + i) | 0;
+    hash =
+      (Math.imul(hash ^ checkedInvariant(words[i], "frame fingerprint word"), 0x01000193) + i) | 0;
   return hash;
 }
 
@@ -153,58 +227,67 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
   {
     const RealWorker = self.Worker;
     const bootstrap = new URL("./gecko-pthread.ts", import.meta.url).href;
-    self.Worker = class extends RealWorker {
-      constructor(url, init) {
-        const pthread = typeof init?.name === "string" && init.name.startsWith("em-pthread");
-        super(pthread ? bootstrap : url, pthread ? { type: "module", name: init.name } : init);
-        if (pthread) {
-          const channel = exportFrames ? new MessageChannel() : null;
-          if (channel) {
-            channel.port1.onmessage = ({ data }) => {
-              if (data?.type === "frame") exportFrames(data.bitmap);
-              else if (data?.type === "error") log(`frame export: ${data.text}`);
-            };
-            channel.port1.start();
+    installGeckoGlobal(
+      "Worker",
+      class extends RealWorker {
+        constructor(url: string | URL, init?: WorkerOptions) {
+          const pthread = typeof init?.name === "string" && init.name.startsWith("em-pthread");
+          super(pthread ? bootstrap : url, pthread ? { type: "module", name: init.name } : init);
+          if (pthread) {
+            const channel = exportFrames ? new MessageChannel() : null;
+            if (channel) {
+              channel.port1.onmessage = ({ data }: MessageEvent<unknown>) => {
+                if (!geckoRecord(data)) return;
+                if (data.type === "frame") {
+                  if (!(data.bitmap instanceof ImageBitmap))
+                    throw new TypeError("Gecko frame has no ImageBitmap");
+                  exportFrames?.(data.bitmap);
+                } else if (data.type === "error") log(`frame export: ${text(data.text)}`);
+              };
+              channel.port1.start();
+            }
+            super.postMessage(
+              {
+                type: "yore-gecko-pthread",
+                name: init.name,
+                engineUrl: options.engineUrl,
+                frames: channel?.port2,
+                glTrace: !!options.glTrace,
+                nativeWebGL: options.nativeWebGL,
+              },
+              channel ? [channel.port2] : [],
+            );
           }
-          super.postMessage(
-            {
-              type: "yore-gecko-pthread",
-              name: init.name,
-              engineUrl: options.engineUrl,
-              frames: channel?.port2,
-              glTrace: !!options.glTrace,
-              nativeWebGL: options.nativeWebGL,
-            },
-            channel ? [channel.port2] : [],
-          );
         }
-      }
-      postMessage(message, transfer) {
-        return super.postMessage(message, transferable(transfer));
-      }
-    };
+        override postMessage(message: unknown, transfer?: unknown): void {
+          const post: unknown = Reflect.get(RealWorker.prototype, "postMessage");
+          if (typeof post !== "function") throw new TypeError("Gecko Worker has no postMessage");
+          Reflect.apply(post, this, [message, transferable(transfer)]);
+        }
+      },
+    );
   }
 
   // Elements the wrapper makes: in GPU mode a <div> it wraps the canvas in
   // and the <canvas> it draws popups into. They keep their parents, which the
   // wrapper reads back; the popup canvas is the overlay surface.
-  let overlayElement = null;
-  const element = (tag) => {
+  let overlayElement: object | null = null;
+  const element = (tag: unknown) => {
     const node = {
-      tagName: String(tag).toUpperCase(),
+      tagName: text(tag).toUpperCase(),
       style: {},
       dataset: {},
-      parentElement: null,
-      parentNode: null,
-      appendChild(child) {
+      parentElement: null as GuestNode | null,
+      parentNode: null as GuestNode | null,
+      appendChild<T extends GuestNode>(child: T) {
         child.parentElement = child.parentNode = node;
         return child;
       },
-      insertBefore(child) {
+      insertBefore<T extends GuestNode>(child: T) {
         child.parentElement = child.parentNode = node;
         return child;
       },
-      removeChild(child) {
+      removeChild<T extends GuestNode>(child: T) {
         child.parentElement = child.parentNode = null;
         return child;
       },
@@ -215,21 +298,22 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
     };
     return node;
   };
-  self.document = {
+  installGeckoGlobal("document", {
     head: { appendChild: noop },
     body: { appendChild: noop },
     querySelector: () => null,
     getElementById: () => null,
-    createElement: (tag) =>
-      String(tag).toLowerCase() === "canvas" && overlayElement ? overlayElement : element(tag),
+    createElement: (tag: unknown) =>
+      text(tag).toLowerCase() === "canvas" && overlayElement ? overlayElement : element(tag),
     addEventListener: noop,
     removeEventListener: noop,
-  };
+  });
 
   // The wrapper converts wheel units with WheelEvent's constants.
   if (typeof self.WheelEvent === "undefined")
-    self.WheelEvent = { DOM_DELTA_PIXEL: 0, DOM_DELTA_LINE: 1, DOM_DELTA_PAGE: 2 };
-  if (!self.navigator) self.navigator = {};
+    installGeckoGlobal("WheelEvent", { DOM_DELTA_PIXEL: 0, DOM_DELTA_LINE: 1, DOM_DELTA_PAGE: 2 });
+  const navigator: unknown = Reflect.get(globalThis, "navigator");
+  if (!navigator) installGeckoGlobal("navigator", {});
   try {
     Object.defineProperty(self.navigator, "clipboard", {
       value: options.clipboard,
@@ -264,7 +348,7 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
       try {
         callback(now);
       } catch (error) {
-        log(`frame callback failed: ${error?.stack ?? error}`);
+        log(`frame callback failed: ${geckoErrorText(error)}`);
       }
     }
   };
@@ -301,24 +385,29 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
   let changes = 0;
   const rate = options.log
     ? setInterval(() => {
-        if (paints) log(`frames: ${paints} painted, ${changes} changed in the last second`);
+        if (paints)
+          log(`frames: ${String(paints)} painted, ${String(changes)} changed in the last second`);
         paints = changes = 0;
       }, 1000)
     : null;
   const listeners = new Map<string, Set<(event: object) => void>>();
-  let surface = null;
+  let surface: GeckoSurface | null = null;
+  const activeSurface = (): GeckoSurface => {
+    if (!surface) throw new Error("Gecko has no canvas");
+    return surface;
+  };
   // The size input is placed against: the surface's, or in GPU mode the
   // canvas's own (its surface has moved to the render thread).
-  let size = () => ({ width: surface.width, height: surface.height });
+  let size = () => ({ width: activeSurface().width, height: activeSurface().height });
   let lastPrint = 0;
 
   const listen = {
-    addEventListener(type, listener) {
+    addEventListener(type: string, listener: (event: object) => void) {
       let set = listeners.get(type);
       if (!set) listeners.set(type, (set = new Set()));
       set.add(listener);
     },
-    removeEventListener(type, listener) {
+    removeEventListener(type: string, listener: (event: object) => void) {
       listeners.get(type)?.delete(listener);
     },
   };
@@ -327,7 +416,8 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
   // the canvas to its render thread (transferControlToOffscreen), which then
   // draws into it; the size the wrapper sets after that goes to the engine,
   // not the transferred canvas.
-  const gpuCanvas = (value, overlay) => {
+  const gpuCanvas = (input: unknown, overlay: unknown) => {
+    const value = gpuSurface(input);
     surface = value;
     let width = value.width;
     let height = value.height;
@@ -342,16 +432,16 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
       get width() {
         return width;
       },
-      set width(next) {
+      set width(next: number) {
         width = next;
-        if (!transferred) surface.width = next;
+        if (!transferred) activeSurface().width = next;
       },
       get height() {
         return height;
       },
-      set height(next) {
+      set height(next: number) {
         height = next;
-        if (!transferred) surface.height = next;
+        if (!transferred) activeSurface().height = next;
       },
       getContext: () => null,
       transferControlToOffscreen() {
@@ -378,18 +468,16 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
 
     // The popup overlay: what the wrapper paints popups into (on native, a
     // pixel canvas the session publishes).
-    const target =
-      overlay?.type === "native-pixel-surface"
-        ? new SoftwareCanvas(overlay.width, overlay.height)
-        : (overlay ?? new OffscreenCanvas(1, 1));
+    const target = pixelCanvas(overlay ?? new OffscreenCanvas(1, 1));
     const context = target.getContext("2d");
+    if (!context) throw new Error("Gecko overlay has no 2D context");
     const putImageData = context.putImageData.bind(context);
-    context.putImageData = (image, x, y) => {
+    context.putImageData = (image: ImageData, x: number, y: number) => {
       putImageData(image, x, y);
       options.onOverlayCommit?.();
     };
     const clearRect = context.clearRect.bind(context);
-    context.clearRect = (...args) => {
+    context.clearRect = (...args: [number, number, number, number]) => {
       clearRect(...args);
       options.onOverlayCommit?.();
     };
@@ -399,16 +487,16 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
       get width() {
         return target.width;
       },
-      set width(next) {
+      set width(next: number) {
         target.width = Math.max(1, next);
       },
       get height() {
         return target.height;
       },
-      set height(next) {
+      set height(next: number) {
         target.height = Math.max(1, next);
       },
-      getContext: (kind) => (kind === "2d" ? context : null),
+      getContext: (kind: string) => (kind === "2d" ? context : null),
     };
     return { element: canvas, surface, overlay: target };
   };
@@ -416,14 +504,12 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
   const host: GeckoWorkerHost = {
     canvas(value, overlay) {
       if (options.gpu) return gpuCanvas(value, overlay);
-      surface =
-        value?.type === "native-pixel-surface"
-          ? new SoftwareCanvas(value.width, value.height)
-          : value;
-      const context = surface.getContext("2d");
+      const drawingSurface = pixelCanvas(value);
+      surface = drawingSurface;
+      const context = drawingSurface.getContext("2d");
       if (!context) throw new Error("Gecko: the canvas has no 2D context");
       const putImageData = context.putImageData.bind(context);
-      context.putImageData = (image, x, y) => {
+      context.putImageData = (image: ImageData, x: number, y: number) => {
         paints++;
         const print = fingerprint(image.data);
         if (print === lastPrint) {
@@ -441,43 +527,43 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
         id: "",
         tagName: "CANVAS",
         style: styleStub(options.onCursor),
-        parentElement: null,
-        parentNode: null,
+        parentElement: null as GuestNode | null,
+        parentNode: null as GuestNode | null,
         get width() {
-          return surface.width;
+          return activeSurface().width;
         },
-        set width(value) {
-          if (surface.width !== value) {
-            surface.width = value;
+        set width(value: number) {
+          if (activeSurface().width !== value) {
+            activeSurface().width = value;
             lastPrint = 0;
           }
         },
         get height() {
-          return surface.height;
+          return activeSurface().height;
         },
-        set height(value) {
-          if (surface.height !== value) {
-            surface.height = value;
+        set height(value: number) {
+          if (activeSurface().height !== value) {
+            activeSurface().height = value;
             lastPrint = 0;
           }
         },
-        getContext: (kind) => (kind === "2d" ? context : null),
+        getContext: (kind: string) => (kind === "2d" ? context : null),
         getBoundingClientRect: () => ({
           x: 0,
           y: 0,
           left: 0,
           top: 0,
-          right: surface.width,
-          bottom: surface.height,
-          width: surface.width,
-          height: surface.height,
+          right: activeSurface().width,
+          bottom: activeSurface().height,
+          width: activeSurface().width,
+          height: activeSurface().height,
         }),
-        addEventListener(type, listener) {
+        addEventListener(type: string, listener: (event: object) => void) {
           let set = listeners.get(type);
           if (!set) listeners.set(type, (set = new Set()));
           set.add(listener);
         },
-        removeEventListener(type, listener) {
+        removeEventListener(type: string, listener: (event: object) => void) {
           listeners.get(type)?.delete(listener);
         },
         focus: noop,
@@ -503,14 +589,14 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
         preventDefault: prevent,
         stopPropagation: noop,
       };
-      let type = String(data.kind);
-      let event;
+      const type = text(data.kind);
+      let event: Record<string, unknown> & { type: string; button?: number };
       if (data.ev === "key") {
         event = {
           ...mods,
           type,
-          key: String(data.key ?? ""),
-          code: String(data.code ?? ""),
+          key: text(data.key ?? ""),
+          code: text(data.code ?? ""),
           keyCode: Number(data.keyCode) || 0,
           repeat: !!data.repeat,
         };
@@ -543,12 +629,13 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
           };
         }
       }
-      const deliver = (name, value) => {
-        for (const listener of [...(listeners.get(name) ?? [])]) {
+      const deliver = (name: string, value: object) => {
+        const dueListeners = [...(listeners.get(name) ?? [])];
+        for (const listener of dueListeners) {
           try {
             listener(value);
           } catch (error) {
-            log(`${name} listener failed: ${error?.stack ?? error}`);
+            log(`${name} listener failed: ${geckoErrorText(error)}`);
           }
         }
       };

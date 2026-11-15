@@ -29,10 +29,8 @@ test("WebRTC transport binding retires once and preserves provider failures", ()
 test("browser transport reads the current constructor and explicitly reports absence", () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, "RTCPeerConnection");
   const release = bindPeerConnectionProvider(browserPeerConnection);
-  class PeerConnection {
-    constructor() {
-      throw new Error("reading the provider must not allocate a peer");
-    }
+  function PeerConnection(): never {
+    throw new Error("reading the provider must not allocate a peer");
   }
   try {
     Reflect.deleteProperty(globalThis, "RTCPeerConnection");

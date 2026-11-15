@@ -24,15 +24,26 @@
 //
 // Natural Earth is public domain (naturalearthdata.com) — free to vendor.
 
-// @ts-nocheck — build-time Node script (tippecanoe + xorriso shell-outs; not SDK).
 import { execFile } from "node:child_process";
+import { z } from "zod";
+/** @typedef {readonly [number,number,number,number]} Bbox */
+const collection = z.object({
+  features: z
+    .array(
+      z.object({
+        geometry: z.looseObject({ type: z.string(), coordinates: z.unknown() }).nullish(),
+        properties: z.record(z.string(), z.unknown()).nullish(),
+      }),
+    )
+    .optional(),
+});
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { buildIso } from "../../sdk/system/files/internal/iso-builder.ts";
+import { buildIso } from "../lib/iso-builder.ts";
 import { sha256Hex } from "../../sdk/system/packages/internal/verify.ts";
 
 const execFileP = promisify(execFile);
@@ -42,6 +53,7 @@ export const VOLUME_LABEL = "Atlas Terrain";
 const BASE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson";
 // layer → { files[], type, rank? }. rivers keep a per-feature LOD rank so major
 // rivers show nationwide and minor ones only when zoomed in.
+/** @type {Record<string,{files:readonly string[],rank?:(properties:Record<string,unknown>)=>number}>} */
 const SOURCES = {
   land: { files: ["ne_10m_land"] },
   water: { files: ["ne_10m_lakes"] },
@@ -52,28 +64,52 @@ const SOURCES = {
 };
 
 // CONUS clip for the --sample fixture (keeps the committed test .iso small).
+/** @type {Bbox} */
 const SAMPLE_BBOX = [-128, 22, -66, 50.5];
+/** @param {Bbox} b
+ * @param {number} lon
+ * @param {number} lat */
 const inBox = (b, lon, lat) => lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3];
-const anyIn = (b, c) =>
-  typeof c[0] === "number" ? inBox(b, c[0], c[1]) : c.some((x) => anyIn(b, x));
+/** @param {Bbox} b
+ * @param {unknown} c
+ * @returns {boolean} */
+function anyIn(b, c) {
+  if (!Array.isArray(c)) throw new TypeError("GeoJSON coordinates must be arrays");
+  /** @type {unknown} */
+  const longitude = c[0];
+  if (typeof longitude === "number") {
+    /** @type {unknown} */
+    const latitude = c[1];
+    if (typeof latitude !== "number")
+      throw new TypeError("GeoJSON position latitude must be numeric");
+    return inBox(b, longitude, latitude);
+  }
+  return c.some(/** @param {unknown} value */ (value) => anyIn(b, value));
+}
 
+/** @param {string} dir
+ * @param {string} name */
 async function fetchSource(dir, name) {
   const dest = join(dir, `${name}.geojson`);
   if (existsSync(dest)) return dest;
   process.stdout.write(`  fetching ${name}… `);
   const resp = await fetch(`${BASE}/${name}.geojson`);
-  if (!resp.ok) throw new Error(`${name}: HTTP ${resp.status}`);
+  if (!resp.ok) throw new Error(`${name}: HTTP ${String(resp.status)}`);
   writeFileSync(dest, Buffer.from(await resp.arrayBuffer()));
   console.log("ok");
   return dest;
 }
 
 // Clip (sample only) + emit tippecanoe NDJSON, one GeoJSON Feature per line.
+/** @param {readonly string[]} srcPaths
+ * @param {string} ndjsonPath
+ * @param {((properties:Record<string,unknown>)=>number) | undefined} rank
+ * @param {Bbox | null} clip */
 function toNdjson(srcPaths, ndjsonPath, rank, clip) {
   const lines = [];
   let n = 0;
   for (const srcPath of srcPaths) {
-    const gj = JSON.parse(readFileSync(srcPath, "utf8"));
+    const gj = collection.parse(JSON.parse(readFileSync(srcPath, "utf8")));
     for (const ft of gj.features || []) {
       if (!ft.geometry) continue;
       if (clip && !anyIn(clip, ft.geometry.coordinates)) continue;
@@ -100,6 +136,9 @@ function riverFilter() {
   });
 }
 
+/** @param {string} work
+ * @param {string[]} layerArgs
+ * @param {number} maxZoom */
 async function tileTerrain(work, layerArgs, maxZoom) {
   const pmtiles = join(work, "terrain.pmtiles");
   await execFileP(
@@ -129,6 +168,9 @@ async function tileTerrain(work, layerArgs, maxZoom) {
 // Pack the PMTiles + a streaming meta.json into a disc ISO (meta gzipped, read
 // via readMaybeGzText — matches the vintage disc layout so openTerrainSource's
 // readShard("/meta.json") + meta.tiles resolves the archive).
+/** @param {Uint8Array} pmtilesBytes
+ * @param {readonly number[]} bbox
+ * @param {string} builtFrom */
 export function packTerrainIso(pmtilesBytes, bbox, builtFrom) {
   const meta = {
     version: 1,
@@ -146,10 +188,12 @@ export function packTerrainIso(pmtilesBytes, bbox, builtFrom) {
 }
 
 // Shared build core (also imported by the determinism test).
+/** @param {{srcDir:string,sample:boolean}} options */
 export async function buildTerrainIso({ srcDir, sample }) {
   const work = mkdtempSync(join(tmpdir(), "atlas-terrain-work-"));
   const clip = sample ? SAMPLE_BBOX : null;
   const layerArgs = [];
+  /** @type {Record<string,number>} */
   const counts = {};
   for (const [layer, spec] of Object.entries(SOURCES)) {
     const paths = [];
@@ -174,6 +218,7 @@ async function main() {
   const sample = argv.includes("--sample");
   const srcArg = argv.indexOf("--src");
   const srcDir = srcArg >= 0 ? argv[srcArg + 1] : mkdtempSync(join(tmpdir(), "atlas-terrain-"));
+  if (!srcDir) throw new Error("--src requires a directory");
   mkdirSync(srcDir, { recursive: true });
   const outArg = argv.indexOf("--out");
   const out =
@@ -182,6 +227,7 @@ async function main() {
       : sample
         ? join(HERE, "../../test-fixtures/atlas-terrain-sample.iso")
         : join(HERE, "../../data/atlas/_dist/atlas-terrain.iso");
+  if (!out) throw new Error("--out requires a file path");
   mkdirSync(dirname(out), { recursive: true });
 
   console.log(`sources: ${srcDir}${sample ? " (CONUS sample)" : " (worldwide)"}`);
@@ -196,7 +242,7 @@ async function main() {
   );
   console.log(
     `  layers: ${Object.entries(counts)
-      .map(([k, v]) => `${k} ${v}`)
+      .map(([k, v]) => `${k} ${String(v)}`)
       .join(", ")}`,
   );
   console.log(`\n${out}\n  ${iso.length.toLocaleString()} bytes  sha256=${sha256}`);
@@ -204,8 +250,10 @@ async function main() {
 
 // Only run main() when invoked directly (the test imports buildTerrainIso).
 if (import.meta.main) {
-  main().catch((e) => {
-    console.error(e);
-    process.exit(1);
-  });
+  main().catch(
+    /** @param {unknown} e */ (e) => {
+      console.error(e);
+      process.exit(1);
+    },
+  );
 }

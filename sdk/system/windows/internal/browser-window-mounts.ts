@@ -45,7 +45,7 @@ export interface BrowserWindowMounts {
   getSingletonWindow(appId: string): SemanticWindow | null;
   clearInstanceCache(appId: string, instanceKey?: string | number | null): void;
   getAllInstanceWindows(appId: string): SemanticWindow[];
-  dispose(): void;
+  dispose(this: void): void;
 }
 interface BrowserWindowMountState {
   readonly dependencies: DesktopWindowMountDependencies;
@@ -98,15 +98,15 @@ export function createDesktopWindowMounts(
         completeBrowserNormalWindow(state, win, request, mobile),
     },
   };
-  const mounts = createSemanticWindowMounts(composition, dependencies.windowSystem, (error) =>
-    console.error("Late window mount cleanup failed", error),
-  );
+  const mounts = createSemanticWindowMounts(composition, dependencies.windowSystem, (error) => {
+    console.error("Late window mount cleanup failed", error);
+  });
   return Object.freeze({
     mountWindow: (manifest, scope) => mounts.mountWindow(manifest, scope),
     mountExistingWindow: (win, manifest, scope) => mounts.mountWindow(manifest, scope, win),
-    getInstanceWindow: mounts.get,
+    getInstanceWindow: mounts.get.bind(mounts),
     getSingletonWindow: (app) => mounts.get(app),
-    clearInstanceCache: mounts.clear,
+    clearInstanceCache: mounts.clear.bind(mounts),
     getAllInstanceWindows: (app) => mounts.values(app),
     dispose() {
       if (state.disposed) return;
@@ -139,7 +139,9 @@ async function completeBrowserNormalWindow(
         active = false;
       };
     },
-    microtask: (callback) => queueMicrotask(callback),
+    microtask: (callback) => {
+      queueMicrotask(callback);
+    },
     viewport,
     nextPosition: () => cascadePosition(state),
     geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
@@ -179,7 +181,7 @@ async function completeBrowserNormalWindow(
       reveal.reveal(sheet);
     },
   );
-  if (mobile && !request.modal && !request.sheet) maximizeWindow(appWindow, true);
+  if (mobile) maximizeWindow(appWindow, true);
 }
 
 export function setWindowIcon(win: SemanticWindow | null | undefined, imageUrl?: string | null) {

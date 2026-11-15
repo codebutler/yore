@@ -15,3 +15,11 @@ export {
   compareRelativePositions,
   relativePositionToJSON,
 } from "yjs";
+
+// YText.js implements this override, but the pinned upstream declaration omits it.
+// Keep the actual textual conversion instead of inheriting Object.toString.
+declare module "yjs" {
+  interface Text {
+    toString(): string;
+  }
+}

@@ -24,33 +24,35 @@ export function createNativeStoragePolicy(
       });
       return result;
     },
-    get(key) {
+    get(key: unknown) {
       let result: string | null = null;
       records.transaction("readonly", (tx) => {
         result = tx.get([], String(key));
       });
       return result;
     },
-    set(key, value) {
-      key = String(key);
-      value = String(value);
+    set(key: unknown, value: unknown) {
+      const stringKey = String(key);
+      const stringValue = String(value);
       let mutated = false;
       records.transaction("readwrite", (tx) => {
-        if (tx.get([], key) === value) return;
-        tx.put([], key, value);
+        if (tx.get([], stringKey) === stringValue) return;
+        tx.put([], stringKey, stringValue);
         mutated = true;
       });
-      if (mutated) changed(key);
+      const wasMutated = () => mutated;
+      if (wasMutated()) changed(stringKey);
     },
-    delete(key) {
-      key = String(key);
+    delete(key: unknown) {
+      const stringKey = String(key);
       let mutated = false;
       records.transaction("readwrite", (tx) => {
-        if (tx.get([], key) === null) return;
-        tx.delete([], key);
+        if (tx.get([], stringKey) === null) return;
+        tx.delete([], stringKey);
         mutated = true;
       });
-      if (mutated) changed(key);
+      const wasMutated = () => mutated;
+      if (wasMutated()) changed(stringKey);
     },
     clear() {
       let mutated = false;
@@ -59,7 +61,8 @@ export function createNativeStoragePolicy(
         tx.clear([]);
         mutated = true;
       });
-      if (mutated) changed(null);
+      const wasMutated = () => mutated;
+      if (wasMutated()) changed(null);
     },
   };
   const session: KeyValueStorage = {
@@ -67,15 +70,15 @@ export function createNativeStoragePolicy(
       live();
       return [...sessionValues].filter(([key]) => key.startsWith(prefix));
     },
-    get(key) {
+    get(key: unknown) {
       live();
       return sessionValues.get(String(key)) ?? null;
     },
-    set(key, value) {
+    set(key: unknown, value: unknown) {
       live();
       sessionValues.set(String(key), String(value));
     },
-    delete(key) {
+    delete(key: unknown) {
       live();
       sessionValues.delete(String(key));
     },

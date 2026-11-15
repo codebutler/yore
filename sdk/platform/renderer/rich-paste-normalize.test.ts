@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
@@ -23,8 +24,10 @@ async function admitted(source: string): Promise<true | string> {
     fontMetrics: () => {
       throw reached;
     },
-    editingLayoutAsync: async () => {
-      throw reached;
+    editingLayoutAsync: () => {
+      return fixturePromise(() => {
+        throw reached;
+      });
     },
   };
   try {

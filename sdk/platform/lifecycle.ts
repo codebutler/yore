@@ -133,7 +133,9 @@ export function faultFromEvent(event: FaultEventLike): BrowserFault {
     filename: inner.filename,
     line: inner.lineno,
     column: inner.colno,
-    rethrownAt: event.filename ? `${event.filename}:${event.lineno}:${event.colno}` : "",
+    rethrownAt: event.filename
+      ? `${event.filename}:${String(event.lineno)}:${String(event.colno)}`
+      : "",
   };
 }
 
@@ -157,7 +159,9 @@ export function errorFromRejection(reason: unknown): Error {
   if (reason instanceof Error) return reason;
   if (isFaultEventLike(reason)) {
     const fault = faultFromEvent(reason);
-    const where = fault.filename ? `${fault.filename}:${fault.line}:${fault.column}` : "";
+    const where = fault.filename
+      ? `${fault.filename}:${String(fault.line)}:${String(fault.column)}`
+      : "";
     const via = fault.rethrownAt ? `rethrown at ${fault.rethrownAt}` : "";
     const detail = [where, via].filter(Boolean).join("; ");
     const at = detail ? ` (${detail})` : "";
@@ -166,12 +170,16 @@ export function errorFromRejection(reason: unknown): Error {
     error.stack = fault.error?.stack ?? "";
     return error;
   }
+  // Rejection diagnostics intentionally retain String formatting for arbitrary thrown values.
+  // oxlint-disable-next-line typescript/no-base-to-string
   return new Error(String(reason ?? "Unhandled rejection"));
 }
 
 /** Observe unhandled promise failures normalized to Error. */
 export function onUnhandledError(fn: (error: Error) => void): Dispose {
-  return onUnhandledRejection((reason) => fn(errorFromRejection(reason)));
+  return onUnhandledRejection((reason) => {
+    fn(errorFromRejection(reason));
+  });
 }
 
 export function pageOrigin(): string {

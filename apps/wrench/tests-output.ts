@@ -33,7 +33,7 @@ export function testResultLine(project: ProjectDoc, r: TestResult): RunOutput {
     : "";
   return {
     kind: r.status === "fail" ? "error" : "info",
-    text: `${mark} ${where} (${Math.round(r.ms)} ms)${fresh}${message}`,
+    text: `${mark} ${where} (${String(Math.round(r.ms))} ms)${fresh}${message}`,
     ...(r.failure?.line ? { unit: r.file, line: r.failure.line } : {}),
   };
 }
@@ -46,7 +46,7 @@ export function testProblemLine(project: ProjectDoc, p: TestProblem): RunOutput 
   const where = p.file ? testName(project, p.file) : p.unit ? unitName(project, p.unit) : "project";
   return {
     kind: "error",
-    text: `Problem (${where}${p.line ? `, line ${p.line}` : ""}): ${p.message}`,
+    text: `Problem (${where}${p.line ? `, line ${String(p.line)}` : ""}): ${p.message}`,
     ...(unit && p.line ? { unit, line: p.line } : {}),
   };
 }

@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../../std/promise.ts";
 // sdk/lib/sh/internal/ash/desktop.js — the terminal's desktop handoff: the `desktop`
 // dependency injected into the shared host-command registry
 // (sdk/system/commands.js). `open` / `quit` go through the app registry (never a
@@ -34,16 +35,18 @@ export const desktop = {
       };
       if (context && module.runInTerminal) {
         const code = await module.runInTerminal(context, args);
-        if (code !== 0) throw new Error(`${target} exited with status ${code}`);
+        if (code !== 0) throw new Error(`${String(target)} exited with status ${String(code)}`);
         return;
       }
       return openApp(target as string);
     }
-    throw new Error(`${target}: not an app`);
+    throw new Error(`${String(target)}: not an app`);
   },
-  async quit(target: string | number) {
-    if ((APPS as Record<string | number, unknown>)[target]) return quitApp(target as string);
-    throw new Error(`${target}: not running`);
+  quit(target: string | number) {
+    return promiseFrom(() => {
+      if ((APPS as Record<string | number, unknown>)[target]) return quitApp(target as string);
+      throw new Error(`${String(target)}: not running`);
+    });
   },
 
   // ── `mount` / `umount` handoffs ────────────────────────────────────
@@ -59,14 +62,18 @@ export const desktop = {
   },
 
   // Available volume types (usage metadata for the mount command).
-  async listMounters() {
-    return listMounters();
+  listMounters() {
+    return promiseFrom(() => {
+      return listMounters();
+    });
   },
 
   // Picker-style mount by type name (`mount host`). Volume path, null
   // on cancel, undefined when `type` isn't a device-style mounter.
-  async mountType(type: string) {
-    return mountByType(type);
+  mountType(type: string) {
+    return promiseFrom(() => {
+      return mountByType(type);
+    });
   },
 
   // Mount a file entry by absolute VFS path with whichever mounter
@@ -83,7 +90,9 @@ export const desktop = {
   },
 
   // Eject a removable volume by mount path, whatever its type.
-  async unmount(path: string) {
-    return ejectVolume(path);
+  unmount(path: string) {
+    return promiseFrom(() => {
+      return ejectVolume(path);
+    });
   },
 };

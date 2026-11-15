@@ -22,11 +22,11 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 
 export interface ComposeViewOpts {
-  onPickRecipient: (bounds: { left: number; bottom: number }) => void;
+  onPickRecipient: (bounds: { left: number; bottom: number }) => unknown;
   onSubjectInput: () => void;
   onBodyInput: () => void;
-  onDiscard: () => void;
-  onSend: () => void;
+  onDiscard: () => unknown;
+  onSend: () => unknown;
 }
 
 export interface ComposeViewHandle {
@@ -76,7 +76,9 @@ function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHan
     .grow()
     .minW(0)
     .ariaLabel("Subject")
-    .onInput(() => opts.onSubjectInput());
+    .onInput(() => {
+      opts.onSubjectInput();
+    });
 
   const headers = new Box()
     .flexCol()
@@ -102,7 +104,9 @@ function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHan
     .resize("none")
     .p(8)
     .ariaLabel("Message body")
-    .onInput(() => opts.onBodyInput());
+    .onInput(() => {
+      opts.onBodyInput();
+    });
 
   const status = new Text().text("").grow().ellipsis().size(12).foreground(fg(0.6));
   const discardBtn = new Button().text("Discard").onClick(() => opts.onDiscard());

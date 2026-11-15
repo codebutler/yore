@@ -31,7 +31,9 @@ import { listProcessRows, processSummary, type ProcessRow } from "./catalog.ts";
 
 export function buildProcessesTab(): Box {
   const rows = signal<ProcessRow[]>([]);
-  const refresh = (): void => rows.set(listProcessRows());
+  const refresh = (): void => {
+    rows.set(listProcessRows());
+  };
   refresh();
   const empty = computed(() => rows.get().length === 0);
 
@@ -167,7 +169,9 @@ function actionsCell(r: ProcessRow): Widget {
   wrap.child(
     processKillButton("Kill")
       .mL(4)
-      .onClick(() => killApp(r.id)),
+      .onClick(() => {
+        killApp(r.id);
+      }),
   );
   return wrap;
 }

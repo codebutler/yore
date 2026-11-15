@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // Prepare the exact source a project runs. Readers and presentation choices
 // are supplied by its host; this module installs no environment and owns no VM.
 
@@ -168,10 +169,13 @@ export async function prepareProgram(
   }
   const runnable: ProjectDoc = {
     ...project,
-    forms: project.forms.map((f) => ({ id: f.id, doc: { ...f.doc, code: code.get(f.id)! } })),
+    forms: project.forms.map((f) => ({
+      id: f.id,
+      doc: { ...f.doc, code: defined(code.get(f.id), "required code.get(f.id)") },
+    })),
     userControls: project.userControls.map((u) => ({
       id: u.id,
-      doc: { ...u.doc, code: code.get(u.id)! },
+      doc: { ...u.doc, code: defined(code.get(u.id), "required code.get(u.id)") },
     })),
   };
   const units = [...project.forms.map((f) => f.doc), ...project.modules];

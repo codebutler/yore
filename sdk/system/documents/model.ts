@@ -33,7 +33,7 @@ export interface DocumentCfg {
   appLabel: string;
   fileIcon?: string;
   folderIcon?: string;
-  draftBody?: unknown | (() => unknown);
+  draftBody?: unknown;
   open: (path: string) => unknown;
   /** Readers can open existing files without offering a blank document. */
   canCreate?: boolean;
@@ -66,7 +66,7 @@ export interface DocumentTemplate {
   readonly icon: string;
   /** The record the draft is written with (the cfg's `draftBody` when
    *  absent). */
-  readonly draftBody?: () => unknown | Promise<unknown>;
+  readonly draftBody?: () => unknown;
 }
 
 /** A document a source lists. */
@@ -111,17 +111,20 @@ export interface SemanticDocumentPolicyServices {
 export const DOCUMENT_LIBRARY_ROOT = "/Home/Library";
 const pendingRestoredEdited = new WeakMap<AppVfs, Map<string, Set<string>>>();
 
+function restoredEditedIds(documentCfg: DocumentCfg, create: true): Set<string>;
+function restoredEditedIds(documentCfg: DocumentCfg, create: false): Set<string> | null;
 function restoredEditedIds(documentCfg: DocumentCfg, create: boolean): Set<string> | null {
   const vfs = requiredVfs(documentCfg);
   let byApp = pendingRestoredEdited.get(vfs);
-  if (!byApp && create) {
+  if (!byApp) {
+    if (!create) return null;
     byApp = new Map();
     pendingRestoredEdited.set(vfs, byApp);
   }
-  let ids = byApp?.get(documentCfg.appLabel);
+  let ids = byApp.get(documentCfg.appLabel);
   if (!ids && create) {
     ids = new Set();
-    byApp!.set(documentCfg.appLabel, ids);
+    byApp.set(documentCfg.appLabel, ids);
   }
   return ids ?? null;
 }
@@ -157,7 +160,7 @@ export async function ensureDraftsDir(documentCfg: DocumentCfg): Promise<string>
   const iconedIndex = segments.length - 2;
   let current = "";
   for (let index = 0; index < segments.length; index++) {
-    current += `/${segments[index]}`;
+    current += `/${String(segments[index])}`;
     if (current === "/Home") continue;
     const options =
       folderIcon && index === iconedIndex ? { icon: appFolderIcon(folderIcon) } : undefined;
@@ -181,10 +184,10 @@ export async function nextDraftName(appLabel: string, vfs: AppVfs): Promise<stri
   const used = new Set(entries.map((entry) => entry.name));
   if (!used.has("Draft")) return "Draft";
   for (let number = 2; number < 10_000; number++) {
-    const candidate = `Draft ${number}`;
+    const candidate = `Draft ${String(number)}`;
     if (!used.has(candidate)) return candidate;
   }
-  return `Draft ${Date.now()}`;
+  return `Draft ${String(Date.now())}`;
 }
 
 export async function createDraft(documentCfg: DocumentCfg): Promise<string> {
@@ -193,7 +196,9 @@ export async function createDraft(documentCfg: DocumentCfg): Promise<string> {
   const name = await nextDraftName(documentCfg.appLabel, vfs);
   const path = `${directory}/${name}`;
   const body =
-    typeof documentCfg.draftBody === "function" ? documentCfg.draftBody() : documentCfg.draftBody;
+    typeof documentCfg.draftBody === "function"
+      ? (documentCfg.draftBody as () => unknown)()
+      : documentCfg.draftBody;
   await vfs.write(path, body as object);
   return path;
 }
@@ -214,14 +219,16 @@ export async function currentPath(
 export function isDraftPath(
   documentCfg: Pick<DocumentCfg, "appLabel">,
   path: string | null,
-): path is string {
+): boolean {
   if (!path || !documentCfg.appLabel) return false;
   return path.startsWith(`${draftsDir(documentCfg.appLabel)}/`);
 }
 
 function defaultDraftBody(documentCfg: DocumentCfg): unknown {
   const body =
-    typeof documentCfg.draftBody === "function" ? documentCfg.draftBody() : documentCfg.draftBody;
+    typeof documentCfg.draftBody === "function"
+      ? (documentCfg.draftBody as () => unknown)()
+      : documentCfg.draftBody;
   return (body as { body?: unknown } | null | undefined)?.body;
 }
 
@@ -244,7 +251,7 @@ export async function restoreDrafts(documentCfg: DocumentCfg): Promise<number> {
       const record = (await vfs.read(path)) as { id?: string; body?: unknown };
       if (record.id && record.body !== initialBody) {
         restoredId = record.id;
-        restoredEditedIds(documentCfg, true)!.add(record.id);
+        restoredEditedIds(documentCfg, true).add(record.id);
       }
     } catch (error) {
       // Preserve the browser policy: an unreadable row remains present and is
@@ -291,7 +298,7 @@ export async function removeDocumentDraft(
   const vfs = requiredVfs(documentCfg);
   const path = await currentPath(windowSystem(win), vfs);
   if (!current()) return false;
-  if (!isDraftPath(documentCfg, path)) return false;
+  if (!path || !isDraftPath(documentCfg, path)) return false;
   if (isWindowDocumentEdited(win)) await vfs.moveToTrash(path);
   else await vfs.remove(path);
   return true;
@@ -308,6 +315,7 @@ export function installSemanticDocumentPolicy(
   const id = windowSystem(win).instanceKey();
   if (!id) throw new Error("Document window requires an inode instance key");
   let active = true;
+  const isActive = () => active;
   let latestApply: object | null = null;
 
   const applyDirty = async () => {
@@ -315,11 +323,11 @@ export function installSemanticDocumentPolicy(
     const receipt = {};
     latestApply = receipt;
     const path = await currentPath(windowSystem(win), vfs);
-    if (!active || latestApply !== receipt) return;
+    if (!isActive() || latestApply !== receipt) return;
     services.setDirty?.(win, isDraftPath(documentCfg, path) && isWindowDocumentEdited(win));
     services.notePath?.(path);
   };
-  const applyDirtyObserved = () => void applyDirty().catch(services.reportError);
+  const applyDirtyObserved = () => void applyDirty().catch(services.reportError.bind(services));
 
   if (consumeRestoredDocumentEdited(documentCfg, String(id))) setWindowDocumentEdited(win, true);
   setWindowDocumentDirtyApplier(win, applyDirty);
@@ -343,7 +351,7 @@ export function installSemanticDocumentPolicy(
   setWindowCloseAction(win, async () => {
     if (!active) return "handled" as const;
     await removeDocumentDraft(win, documentCfg, () => active);
-    if (!active) return "handled" as const;
+    if (!isActive()) return "handled" as const;
     return "continue-default" as const;
   });
 

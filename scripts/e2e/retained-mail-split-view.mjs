@@ -6,13 +6,14 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const baseline = process.env.YORE_E2E_BASELINE === "1";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1180, height: 800 } });
 page.on("pageerror", (error) => {
-  const message = String(error?.stack || error?.message || error);
+  const message = String(error.stack || error.message || error);
   errors.push(message);
   console.error(`BROWSER ${message}`);
 });
@@ -63,15 +64,12 @@ try {
         view.showFolder("Inbox", [{ id: "welcome", envelope }], envelope.sentAt + 60_000);
         view.setSelected("welcome");
         view.showPreview(envelope);
-        if (view.previewBodyHost) createMailPreview(view.previewBodyHost).setBody(envelope);
-        else
-          view.withPreviewBodyHost((host) => {
-            createMailPreview(host).setBody(envelope);
-          });
+        // The mounted preview owns asynchronous rendering, as in Mail itself.
+        void createMailPreview(view.previewBodyHost).setBody(envelope);
         return view;
       },
     );
-    mounted.win.setFrame?.({ left: 40, top: 50, width: 720, height: 440 });
+    mounted.win.move(40, 50, 720, 440);
     showWindowGroup(mounted.win);
   });
 

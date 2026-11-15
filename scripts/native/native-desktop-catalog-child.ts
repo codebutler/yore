@@ -1,3 +1,5 @@
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import type { CanvasKit, Surface } from "../../vendor/canvaskit/canvaskit.cjs";
 import type { Dispose } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
@@ -45,7 +47,7 @@ import {
   type NativeDesktopPendingFrame,
 } from "./native-desktop-frame-publisher.ts";
 
-type RuntimeTimer = ReturnType<typeof setTimeout>;
+type RuntimeTimer = Parameters<AppRuntimeScheduling["clearTimeout"]>[0];
 type DesktopRuntime = ReturnType<typeof createDesktopAppRuntime>;
 
 class NativeDesktopLifetimeEnded extends Error {
@@ -54,14 +56,13 @@ class NativeDesktopLifetimeEnded extends Error {
   }
 }
 
-function deferredPromise<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
+function deferredPromise() {
+  return Promise.withResolvers<undefined>();
+}
+
+/** Capture the resource while preserving the disposer receiver and completion. */
+function disposal<Result>(resource: { dispose(): Result } | null): (() => Result) | null {
+  return resource ? () => resource.dispose() : null;
 }
 
 export interface NativeDesktopSurfaceOffer {
@@ -80,7 +81,8 @@ export type NativeDesktopCatalogEvent =
   | Readonly<{ type: "retire-request"; generation: bigint }>
   | Readonly<{ type: "surface-retire"; generation: bigint }>
   | Readonly<{ type: "surface-rejected"; generation: bigint; reason: string }>
-  | Readonly<{ type: "shutdown-request"; reason: string }>
+  // Sequenced native helpers emit numeric wire reasons; semantic fixtures also use descriptive strings.
+  | Readonly<{ type: "shutdown-request"; reason: number | string }>
   | Readonly<{ type: "eof" }>
   | NativeInputBatch;
 
@@ -239,9 +241,11 @@ class RuntimeScheduler {
           callback();
         }),
       );
-      return id as RuntimeTimer;
+      return id;
     },
-    clearTimeout: (timer) => this.#cancel(timer),
+    clearTimeout: (timer) => {
+      this.#cancel(timer);
+    },
     setInterval: (callback, milliseconds) => {
       this.#assertLive();
       const id = ++this.#next;
@@ -251,9 +255,11 @@ class RuntimeScheduler {
         if (this.#timers.has(id)) this.#timers.set(id, this.#scheduler.delay(milliseconds, tick));
       };
       this.#timers.set(id, this.#scheduler.delay(milliseconds, tick));
-      return id as RuntimeTimer;
+      return id;
     },
-    clearInterval: (timer) => this.#cancel(timer),
+    clearInterval: (timer) => {
+      this.#cancel(timer);
+    },
     scheduleFrame: (callback) => {
       this.#assertLive();
       let active = true;
@@ -289,7 +295,8 @@ class RuntimeScheduler {
   }
 
   #cancel(timer: RuntimeTimer): void {
-    const id = timer as number;
+    if (typeof timer !== "number") return;
+    const id = timer;
     this.#timers.get(id)?.();
     this.#timers.delete(id);
   }
@@ -312,7 +319,7 @@ export class NativeDesktopCatalogChild {
   readonly #offerOperations = new Map<bigint, number>();
   readonly #pendingRejections = new Set<bigint>();
   readonly #lateCleanupFailures: unknown[] = [];
-  readonly #lifetimeEnd = deferredPromise<void>();
+  readonly #lifetimeEnd = deferredPromise();
   #latestEnqueuedOffer: NativeDesktopSurfaceOffer | null = null;
   #latestEnqueuedGeometry: { revision: bigint; generation: bigint } | null = null;
   #latestProcessedGeometry: { revision: bigint; generation: bigint } | null = null;
@@ -395,7 +402,7 @@ export class NativeDesktopCatalogChild {
   drain(): Promise<void> {
     this.#assertLive();
     if (this.#drain) return this.#drain;
-    const completion = deferredPromise<void>();
+    const completion = deferredPromise();
     this.#drain = completion.promise;
     void this.#runGuardedDrain(completion);
     return completion.promise;
@@ -518,8 +525,8 @@ export class NativeDesktopCatalogChild {
 
   /** Private acceptance evidence only. Coordinates and app labels remain in
    * the caller's finite fixture, outside generic composition and routing. */
-  inspectAcceptanceInputRoots(
-    points: readonly Readonly<{ point: string; x: number; y: number }>[],
+  inspectAcceptanceInputRoots<Point extends string>(
+    points: readonly Readonly<{ point: Point; x: number; y: number }>[],
   ) {
     this.#assertLive();
     if (!this.#host || !this.#windows)
@@ -564,7 +571,7 @@ export class NativeDesktopCatalogChild {
 
   dispose(): Promise<void> {
     if (this.#disposePromise) return this.#disposePromise;
-    const completion = deferredPromise<void>();
+    const completion = deferredPromise();
     this.#disposePromise = completion.promise;
     this.#disposed = true;
     this.#endLifetime();
@@ -572,7 +579,7 @@ export class NativeDesktopCatalogChild {
     return completion.promise;
   }
 
-  async #runDispose(completion: ReturnType<typeof deferredPromise<void>>): Promise<void> {
+  async #runDispose(completion: ReturnType<typeof deferredPromise>): Promise<void> {
     const failures: unknown[] = [];
     const failureCleanup = this.#failureCleanup;
     if (failureCleanup)
@@ -607,7 +614,7 @@ export class NativeDesktopCatalogChild {
     this.#releaseUntransferredService(this.#options.services, this.#servicesTransferred, failures);
     this.#queue.length = 0;
     this.#precompositionBatches.length = 0;
-    if (failures.length === 0) completion.resolve();
+    if (failures.length === 0) completion.resolve(undefined);
     else if (failures.length === 1) completion.reject(failures[0]);
     else
       completion.reject(
@@ -615,19 +622,26 @@ export class NativeDesktopCatalogChild {
       );
   }
 
-  async #runGuardedDrain(completion: ReturnType<typeof deferredPromise<void>>): Promise<void> {
+  async #runGuardedDrain(completion: ReturnType<typeof deferredPromise>): Promise<void> {
     try {
       try {
         await this.#drainLoop();
       } catch (error) {
         await this.#handleDrainFailure(error);
       }
-      completion.resolve();
+      completion.resolve(undefined);
     } catch (error) {
       completion.reject(error);
     } finally {
       if (this.#drain === completion.promise) this.#drain = null;
     }
+  }
+
+  #isDisposed(): boolean {
+    return this.#disposed;
+  }
+  #isTerminated(): boolean {
+    return this.#disposed || this.#failed;
   }
 
   async #drainLoop(): Promise<void> {
@@ -638,13 +652,14 @@ export class NativeDesktopCatalogChild {
     }
     while (!this.#disposed && this.#queue.length) {
       if (this.#blockedOffer && !(await this.#retryBlockedOffer())) return;
-      const event = this.#queue.shift()!;
+      const event = this.#queue.shift();
       try {
+        if (!event) throw new Error("Native desktop event queue became empty during retry");
         await this.#handleEvent(event);
       } catch (error) {
         await this.#handleDrainFailure(error);
       }
-      if (this.#disposed) return;
+      if (this.#isDisposed()) return;
       for (const generation of this.#terminalGenerations)
         this.#releaseGenerationReferences(generation);
       try {
@@ -807,7 +822,9 @@ export class NativeDesktopCatalogChild {
           postDraw,
         }),
         lifetime,
-        (lateHost) => lateHost.dispose(),
+        (lateHost) => {
+          lateHost.dispose();
+        },
       );
       this.#assertLifetime(lifetime);
       runtimeScheduler = new RuntimeScheduler(this.#options.scheduler);
@@ -839,7 +856,7 @@ export class NativeDesktopCatalogChild {
         environmentDesktopWindowComposition(host.environment, {
           install: (window, config) =>
             installSemanticDocumentPolicy(window, config, {
-              confirmDeleteDraft: async () => "unavailable",
+              confirmDeleteDraft: () => promiseFrom(() => "unavailable"),
               reportError: (error) => void this.#fail(error),
             }),
         }),
@@ -865,30 +882,36 @@ export class NativeDesktopCatalogChild {
         windows: { showHideMilliseconds: 500, close },
         appContext: {
           assets: host.environment.services.assets,
-          openHttp: async () =>
-            Object.freeze({
-              disposition: "unavailable" as const,
-              reason: "web-content-unavailable" as const,
-            }),
+          openHttp: () =>
+            promiseFrom(() =>
+              Object.freeze({
+                disposition: "unavailable" as const,
+                reason: "web-content-unavailable" as const,
+              }),
+            ),
         },
         appWindows: {
           mounts,
           windowSystem: windows,
           show: (window) => ownedWindows.show(window),
-          hide: (window) => ownedWindows.hide(window),
+          hide: (window) => {
+            ownedWindows.hide(window);
+          },
           close,
           onBeforeClose: (window, callback) => {
             let callbacks = this.#beforeClose.get(window);
             if (!callbacks) this.#beforeClose.set(window, (callbacks = new Set()));
             callbacks.add(callback);
             return () => {
-              callbacks?.delete(callback);
-              if (callbacks?.size === 0) this.#beforeClose.delete(window);
+              callbacks.delete(callback);
+              if (callbacks.size === 0) this.#beforeClose.delete(window);
             };
           },
         },
-        loadDevelopmentHost: async () => {
-          throw new Error("Native desktop catalog composition has no development host");
+        loadDevelopmentHost: () => {
+          return promiseFrom(() => {
+            throw new Error("Native desktop catalog composition has no development host");
+          });
         },
       });
       releaseRuntimeBinding = bindAppRuntime(runtime);
@@ -925,15 +948,15 @@ export class NativeDesktopCatalogChild {
           failures.push(cleanupError);
         }
       };
-      await attempt(adapter ? () => adapter!.dispose() : null);
-      await attempt(runtime ? () => runtime!.dispose() : null);
+      await attempt(disposal(adapter));
+      await attempt(disposal(runtime));
       await attempt(releaseRuntimeBinding);
       await attempt(releaseWindowBinding);
-      await attempt(mounts ? () => mounts!.dispose() : null);
-      await attempt(router ? () => router!.dispose() : null);
-      await attempt(windows ? () => windows!.dispose() : null);
-      await attempt(runtimeScheduler ? () => runtimeScheduler!.dispose() : null);
-      await attempt(host ? () => host!.dispose() : null);
+      await attempt(disposal(mounts));
+      await attempt(disposal(router));
+      await attempt(disposal(windows));
+      await attempt(disposal(runtimeScheduler));
+      await attempt(disposal(host));
       if (!this.#lifetimeCurrent(lifetime)) {
         this.#lateCleanupFailures.push(...failures);
         throw new NativeDesktopLifetimeEnded();
@@ -1004,10 +1027,11 @@ export class NativeDesktopCatalogChild {
           windowIndex >= exactWindows.length
         )
           throw new Error("Native desktop acceptance window index is invalid");
-        const window = exactWindows[windowIndex]!;
+        const window = exactWindows.at(windowIndex);
+        if (!window) throw new Error("Native desktop acceptance window receipt is absent");
         if (!windows.windows().includes(window))
           throw new Error("Native desktop acceptance window receipt is stale");
-        const tree = host.renderer.tree(window.frameId());
+        const tree = host.renderer.tree(windowSystem(window).frameId());
         const canvases: NativeDesktopCatalogAcceptanceCanvas[] = [];
         tree.scene.walk((node) => {
           if (node.kind !== "canvas" || node.state.content.canvasSurface?.profile !== "drawing")
@@ -1044,7 +1068,8 @@ export class NativeDesktopCatalogChild {
   #flushPrecompositionBatches(adapter: NativeDesktopValueAdapter, lifetime: number): void {
     while (this.#precompositionBatches.length) {
       this.#assertLifetime(lifetime);
-      const batch = this.#precompositionBatches.shift()!;
+      const batch = this.#precompositionBatches.shift();
+      if (!batch) throw new Error("Native desktop precomposition input batch is absent");
       this.#deliverInputBatch(adapter, batch, false);
     }
   }
@@ -1088,6 +1113,7 @@ export class NativeDesktopCatalogChild {
     const adapter = this.#adapter;
     const host = this.#host;
     let ownershipTransferred = false;
+    const transferCompleted = () => ownershipTransferred && frame.transferred;
     const binding = adapter.installGeometry({
       revision: observed.revision,
       generation: frame.offer.generation,
@@ -1102,8 +1128,7 @@ export class NativeDesktopCatalogChild {
     });
     this.#assertLifetime(lifetime);
     if (adapter !== this.#adapter || host !== this.#host) throw new NativeDesktopLifetimeEnded();
-    if (!ownershipTransferred || !frame.transferred)
-      throw new Error("Native desktop frame ownership did not transfer");
+    if (!transferCompleted()) throw new Error("Native desktop frame ownership did not transfer");
     frame.binding = binding;
     const identity = Object.freeze({
       generation: frame.offer.generation,
@@ -1126,50 +1151,54 @@ export class NativeDesktopCatalogChild {
     if (this.#pendingCheckpoint?.frame.generation === generation) this.#pendingCheckpoint = null;
   }
 
-  async #retryBlockedOffer(): Promise<boolean> {
-    const frame = this.#blockedOffer;
-    if (!frame) return true;
-    if (!this.#offerCurrent(frame.offer) || this.#failed) {
-      this.#pendingRejections.add(frame.offer.generation);
-      this.#blockedOffer = null;
-      return true;
-    }
-    const result = this.#options.transport.acceptSurface(frame.offer.generation);
-    if (this.#disposed || this.#failed) {
-      if (result.accepted) frame.accepted = true;
-      this.#blockedOffer = null;
-      throw new NativeDesktopLifetimeEnded();
-    }
-    if (!result.accepted) {
-      if (result.reason !== "backpressured")
-        throw new Error("Native desktop surface acceptance returned an unknown refusal");
-      return false;
-    }
-    frame.accepted = true;
-    this.#blockedOffer = null;
-    this.#maybeInstallLatest();
-    return true;
-  }
-
-  async #retryLifecycleTransactions(): Promise<boolean> {
-    for (const generation of this.#pendingRejections) {
-      const frame = this.#frames.get(generation);
-      if (frame?.accepted) {
-        this.#pendingRejections.delete(generation);
-        continue;
+  #retryBlockedOffer(): Promise<boolean> {
+    return promiseFrom(() => {
+      const frame = this.#blockedOffer;
+      if (!frame) return true;
+      if (!this.#offerCurrent(frame.offer) || this.#failed) {
+        this.#pendingRejections.add(frame.offer.generation);
+        this.#blockedOffer = null;
+        return true;
       }
-      const result = this.#options.transport.rejectSurface(generation);
-      if (!result.rejected) {
+      const result = this.#options.transport.acceptSurface(frame.offer.generation);
+      if (this.#isTerminated()) {
+        if (result.accepted) frame.accepted = true;
+        this.#blockedOffer = null;
+        throw new NativeDesktopLifetimeEnded();
+      }
+      if (!result.accepted) {
         if (result.reason !== "backpressured")
-          throw new Error("Native desktop surface rejection returned an unknown refusal");
+          throw new Error("Native desktop surface acceptance returned an unknown refusal");
         return false;
       }
-      this.#pendingRejections.delete(generation);
-      frame?.dispose();
-      this.#frames.delete(generation);
-      this.#releaseGenerationReferences(generation);
-    }
-    return true;
+      frame.accepted = true;
+      this.#blockedOffer = null;
+      this.#maybeInstallLatest();
+      return true;
+    });
+  }
+
+  #retryLifecycleTransactions(): Promise<boolean> {
+    return promiseFrom(() => {
+      for (const generation of this.#pendingRejections) {
+        const frame = this.#frames.get(generation);
+        if (frame?.accepted) {
+          this.#pendingRejections.delete(generation);
+          continue;
+        }
+        const result = this.#options.transport.rejectSurface(generation);
+        if (!result.rejected) {
+          if (result.reason !== "backpressured")
+            throw new Error("Native desktop surface rejection returned an unknown refusal");
+          return false;
+        }
+        this.#pendingRejections.delete(generation);
+        frame?.dispose();
+        this.#frames.delete(generation);
+        this.#releaseGenerationReferences(generation);
+      }
+      return true;
+    });
   }
 
   async #allocate(
@@ -1314,7 +1343,7 @@ export class NativeDesktopCatalogChild {
     this.#lifetime++;
     if (this.#lifetimeEnded) return;
     this.#lifetimeEnded = true;
-    this.#lifetimeEnd.resolve();
+    this.#lifetimeEnd.resolve(undefined);
   }
 
   async #awaitLifetime<T>(
@@ -1362,13 +1391,13 @@ export class NativeDesktopCatalogChild {
       this.#endLifetime();
     }
     if (this.#failureCleanup) return this.#failureCleanup;
-    const completion = deferredPromise<void>();
+    const completion = deferredPromise();
     this.#failureCleanup = completion.promise;
     void this.#runFailureCleanup(completion).catch(completion.reject);
     return completion.promise;
   }
 
-  async #runFailureCleanup(completion: ReturnType<typeof deferredPromise<void>>): Promise<void> {
+  async #runFailureCleanup(completion: ReturnType<typeof deferredPromise>): Promise<void> {
     const failures: unknown[] = [];
     const activeIdentity = this.#activeIdentity;
     if (activeIdentity)
@@ -1388,7 +1417,7 @@ export class NativeDesktopCatalogChild {
       if (!frame.accepted) this.#pendingRejections.add(generation);
     for (const generation of this.#terminalGenerations)
       this.#releaseGenerationReferences(generation);
-    completion.resolve();
+    completion.resolve(undefined);
   }
 
   async #disposeComposition(failures: unknown[]): Promise<void> {
@@ -1421,15 +1450,15 @@ export class NativeDesktopCatalogChild {
     this.#activeIdentity = null;
     this.#closedListeners.clear();
     this.#beforeClose.clear();
-    await attempt(adapter ? () => adapter.dispose() : null);
-    await attempt(runtime ? () => runtime.dispose() : null);
+    await attempt(disposal(adapter));
+    await attempt(disposal(runtime));
     await attempt(releaseRuntimeBinding);
     await attempt(releaseWindowBinding);
-    await attempt(mounts ? () => mounts.dispose() : null);
-    await attempt(router ? () => router.dispose() : null);
-    await attempt(windows ? () => windows.dispose() : null);
-    await attempt(runtimeScheduler ? () => runtimeScheduler.dispose() : null);
-    await attempt(host ? () => host.dispose() : null);
+    await attempt(disposal(mounts));
+    await attempt(disposal(router));
+    await attempt(disposal(windows));
+    await attempt(disposal(runtimeScheduler));
+    await attempt(disposal(host));
   }
 
   #releaseUntransferredService<T>(

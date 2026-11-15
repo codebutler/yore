@@ -31,10 +31,13 @@ const STRUCTURAL_MEMBERS = new Set([
 ]);
 
 // Exact finding ceilings at gate introduction. Delete-only.
-const STRUCTURAL_DOM_DEBT = new Map([]);
+/** @type {Map<string, number>} */
+const STRUCTURAL_DOM_DEBT = new Map();
 
 const root = process.cwd();
+/** @type {string[]} */
 const files = [];
+/** @param {string} directory @returns {void} */
 const walk = (directory) => {
   for (const entry of readdirSync(directory)) {
     const file = join(directory, entry);
@@ -44,6 +47,7 @@ const walk = (directory) => {
 };
 walk(join(root, "apps"));
 
+/** @param {ts.PropertyName | undefined} node */
 const propertyName = (node) => {
   if (!node) return null;
   if (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isNumericLiteral(node)) {
@@ -55,7 +59,9 @@ const propertyName = (node) => {
   return null;
 };
 
+/** @type {Map<string, number>} */
 const counts = new Map();
+/** @type {Map<string, string[]>} */
 const findings = new Map();
 for (const file of files) {
   const rel = relative(root, file);
@@ -66,24 +72,28 @@ for (const file of files) {
     true,
     file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
+  /** @param {ts.Node} node @param {string} name */
   const record = (node, name) => {
     counts.set(rel, (counts.get(rel) ?? 0) + 1);
     const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source));
     const entries = findings.get(rel) ?? [];
-    entries.push(`${rel}:${line + 1}:${character + 1}: defines browser-shaped \`${name}\``);
+    entries.push(
+      `${rel}:${String(line + 1)}:${String(character + 1)}: defines browser-shaped \`${name}\``,
+    );
     findings.set(rel, entries);
   };
+  /** @param {ts.Node} node @returns {void} */
   const visit = (node) => {
     if (
-      (ts.isPropertyAssignment(node) ||
-        ts.isMethodDeclaration(node) ||
-        ts.isMethodSignature(node) ||
-        ts.isPropertySignature(node) ||
-        ts.isGetAccessorDeclaration(node) ||
-        ts.isSetAccessorDeclaration(node)) &&
-      STRUCTURAL_MEMBERS.has(propertyName(node.name))
+      ts.isPropertyAssignment(node) ||
+      ts.isMethodDeclaration(node) ||
+      ts.isMethodSignature(node) ||
+      ts.isPropertySignature(node) ||
+      ts.isGetAccessorDeclaration(node) ||
+      ts.isSetAccessorDeclaration(node)
     ) {
-      record(node, propertyName(node.name));
+      const name = propertyName(node.name);
+      if (name !== null && STRUCTURAL_MEMBERS.has(name)) record(node, name);
     }
     if (
       ts.isBinaryExpression(node) &&
@@ -108,7 +118,7 @@ for (const [file, count] of counts) {
   if (ceiling === undefined || count > ceiling) {
     failed = true;
     console.error(
-      `✗ app structural-DOM gate: ${file} has ${count} finding(s), ceiling ${ceiling ?? 0}.`,
+      `✗ app structural-DOM gate: ${file} has ${String(count)} finding(s), ceiling ${String(ceiling ?? 0)}.`,
     );
     for (const finding of findings.get(file) ?? []) console.error(`  ${finding}`);
   }
@@ -125,6 +135,6 @@ if (failed) process.exit(1);
 
 const remaining = [...counts.values()].reduce((sum, count) => sum + count, 0);
 console.log(
-  `✓ app structural-DOM gate: ${files.length} production app files checked; ` +
-    `${STRUCTURAL_DOM_DEBT.size} debt files / ${remaining} definitions remain, no new facade.`,
+  `✓ app structural-DOM gate: ${String(files.length)} production app files checked; ` +
+    `${String(STRUCTURAL_DOM_DEBT.size)} debt files / ${String(remaining)} definitions remain, no new facade.`,
 );

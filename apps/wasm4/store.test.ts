@@ -1,12 +1,15 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { createWasm4Store } from "./store.ts";
 
 test("search filters the bundled catalog without changing item identity", async () => {
-  const store = createWasm4Store((async () =>
-    Response.json([
-      { label: "Snake", slug: "snake" },
-      { label: "Chess", slug: "chess" },
-    ])) as typeof fetch);
+  const store = createWasm4Store((() =>
+    fixturePromise(() =>
+      Response.json([
+        { label: "Snake", slug: "snake" },
+        { label: "Chess", slug: "chess" },
+      ]),
+    )) as typeof fetch);
   await store.start();
   const first = store.games.get()[0];
   store.query.set(" SNA ");
@@ -35,7 +38,8 @@ test("Back and disposal reject late cartridge downloads", async () => {
 });
 
 test("a failed cartridge download becomes an app error and Back recovers", async () => {
-  const store = createWasm4Store((async () => new Response(null, { status: 503 })) as typeof fetch);
+  const store = createWasm4Store((() =>
+    fixturePromise(() => new Response(null, { status: 503 }))) as typeof fetch);
   expect(await store.launch({ label: "Snake", slug: "snake" })).toBeNull();
   expect(store.mode.get()).toBe("error");
   expect(store.message.get()).toContain("HTTP 503");

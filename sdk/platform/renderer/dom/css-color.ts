@@ -12,7 +12,7 @@ export const PAPER_COLOR_PROPERTIES = {
 
 export function cssColor(value: ThemeColor): string {
   if ("mix" in value) {
-    return `color-mix(in srgb, ${cssColor(value.mix[0])} ${value.ratio * 100}%, ${cssColor(value.mix[1])})`;
+    return `color-mix(in srgb, ${cssColor(value.mix[0])} ${String(value.ratio * 100)}%, ${cssColor(value.mix[1])})`;
   }
   // `:root` declares `color-scheme: light dark`, so the browser picks the half
   // (and print pins it to light — see print-styles.ts).
@@ -20,10 +20,10 @@ export function cssColor(value: ThemeColor): string {
   if ("token" in value && value.token === "inherit") return "inherit";
   if ("rgb" in value) {
     const [red, green, blue] = value.rgb;
-    return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
+    return `rgb(${String(red)} ${String(green)} ${String(blue)} / ${String(value.opacity)})`;
   }
   if ("opacity" in value) {
-    return `rgb(var(${themeChannelVar(value.token)}) / ${value.opacity})`;
+    return `rgb(var(${themeChannelVar(value.token)}) / ${String(value.opacity)})`;
   }
   if (value.token === "paper" || value.token === "ink" || value.token === "paperLine") {
     const { property, fallback } = PAPER_COLOR_PROPERTIES[value.token];

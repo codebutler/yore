@@ -27,7 +27,7 @@ export class TerminalSession {
   /** A console's own size, or the system monospace face's terminal size,
    *  which follows a change of face. */
   get fontSize(): number {
-    return isInteractiveTerminal(this.options) ? terminalFontSize() : (this.options.fontSize ?? 15);
+    return isInteractiveTerminal(this.options) ? terminalFontSize() : this.options.fontSize;
   }
   readonly worker: HostWorker<{ serial: number; input: TerminalInput }, TerminalOutput>;
   readonly #owned: OwnedHostWorker<{ serial: number; input: TerminalInput }, TerminalOutput>;
@@ -53,19 +53,27 @@ export class TerminalSession {
   ) {
     this.#owned = terminalWorkerService.create();
     this.worker = this.#owned.worker;
-    this.#owned.signal.addEventListener("abort", () => this.#fail("Terminal worker stopped"), {
-      once: true,
-    });
+    this.#owned.signal.addEventListener(
+      "abort",
+      () => {
+        this.#fail("Terminal worker stopped");
+      },
+      {
+        once: true,
+      },
+    );
     void loadTerminalKeyEncoder()
       .then((encoder) => {
         if (this.#disposed || this.#failed) encoder.dispose();
         else this.#encoder = encoder;
       })
       .catch(() => {});
-    this.worker.onMessage((data) => this.#receive(data));
-    this.worker.onError((error) =>
-      this.#fail(error instanceof Error ? error.message : String(error)),
-    );
+    this.worker.onMessage((data) => {
+      this.#receive(data);
+    });
+    this.worker.onError((error) => {
+      this.#fail(error instanceof Error ? error.message : String(error));
+    });
     this.send({
       type: "init",
       options,

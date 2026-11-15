@@ -1,3 +1,4 @@
+/** @import {GuestFsConn,GuestFsDevice} from "../../sdk/lib/linux/internal/guest-fs.ts" */
 // guest-fs-shot.mjs — visual + behavioral verification for issue #472.
 //
 // Simulates the guest side ENTIRELY in the browser: a MemVfs seeded with a
@@ -16,7 +17,9 @@ const outDir = process.argv[3] || ".screenshots/claude/github-issue-472-jo031b";
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+page.on("pageerror", (e) => {
+  console.log("[pageerror]", e.message);
+});
 
 await page.goto(`http://localhost:${port}/?user=eric`, { waitUntil: "networkidle" });
 await page.waitForTimeout(1500);
@@ -28,7 +31,9 @@ await page.evaluate(() => {
     "*, *::before, *::after { animation: none !important; transition: none !important; }",
   );
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-  for (const w of document.querySelectorAll(".yore-window")) w.style.display = "none";
+  for (const w of document.querySelectorAll(".yore-window")) {
+    if (w instanceof HTMLElement) w.style.display = "none";
+  }
 });
 
 // ── Simulate the guest's ninepd dialing in, mounting /Linux for real ──────
@@ -38,6 +43,7 @@ const mounted = await page.evaluate(async () => {
   const { serveGuestFs } = await import("/sdk/lib/linux/internal/guest-fs.ts");
   const vfs = await import("/sdk/system/files.ts");
 
+  /** @param {string} name @param {string} exec @param {string} categories @param {string} [comment] */
   const desktop = (name, exec, categories, comment = "") =>
     `[Desktop Entry]\nType=Application\nName=${name}\nExec=${exec} %U\nComment=${comment}\nCategories=${categories}\n`;
   const guest = MemVfs.from({
@@ -97,19 +103,29 @@ const mounted = await page.evaluate(async () => {
   });
 
   const server = createNinePServer({ vfs: guest });
+  /** @type {Map<number,(conn:GuestFsConn)=>void>} */
   const listeners = new Map();
+  /** @type {GuestFsDevice} */
   const device = {
     listen: (p, cb) => listeners.set(p, cb),
     unlisten: (p) => listeners.delete(p),
   };
   serveGuestFs(device, { vfs });
   // Dial in as the guest.
+  /** @type {(bytes:Uint8Array)=>void} */
   let onData = () => {};
   const cb = listeners.get(1025);
+  if (!cb) throw new Error("Guest filesystem listener was not registered");
   cb({
-    onData: (fn) => (onData = fn),
+    onData: (fn) => {
+      onData = fn;
+    },
     onClose: () => {},
-    write: (bytes) => server.handle(bytes).then((r) => onData(r)),
+    write: (bytes) => {
+      void server.handle(bytes).then((r) => {
+        onData(r);
+      });
+    },
     close: () => {},
   });
   await new Promise((r) => setTimeout(r, 300));
@@ -137,10 +153,10 @@ await page.screenshot({ path: `${outDir}/filer-linux-mount.png` });
 // ── Shot 2: tray menu with the Applications category submenus ─────────────
 await page.evaluate(async () => {
   const win = document.querySelector('.yore-window[app="filer"]');
-  if (win) win.style.display = "none";
-  const { loadAppModule } = await import("/sdk/system/apps.ts");
-  const linux = await loadAppModule("linux");
-  linux.openTrayMenu({ clientX: 560, clientY: 590 });
+  if (win instanceof HTMLElement) win.style.display = "none";
+  const { loadLinuxApp } = await import("/scripts/e2e/lib/linux-app.ts");
+  const linux = await loadLinuxApp();
+  linux.openTrayMenu({ x: 560, y: 590 });
 });
 await page.waitForTimeout(400);
 // Hover "Applications" to open the category flyout, then "Games".

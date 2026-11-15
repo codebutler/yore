@@ -50,8 +50,8 @@ export function setServingEnabled(on: boolean) {
   } catch {
     /* private mode */
   }
-  servingEnabledProp.set(!!on);
-  return !!on;
+  servingEnabledProp.set(on);
+  return on;
 }
 
 // Machine identity for presence + self-detection. Thin pass-through to

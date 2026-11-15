@@ -14,8 +14,6 @@
 //
 // Requires the `xorriso` CLI on PATH (CI/local: `apt-get install xorriso`).
 
-// @ts-nocheck — build-time / test-only Node module (not part of the browser
-// SDK surface); imports node: builtins the browser-targeted tsconfig can't type.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,7 +33,12 @@ export function buildIso({
   files = {},
   joliet = true,
   rockRidge = true,
-}) {
+}: {
+  volumeLabel?: string;
+  files?: Readonly<Record<string, string | Uint8Array>>;
+  joliet?: boolean;
+  rockRidge?: boolean;
+}): Uint8Array {
   const work = mkdtempSync(join(tmpdir(), "pc-iso-"));
   const srcRoot = join(work, "root");
   mkdirSync(srcRoot, { recursive: true });

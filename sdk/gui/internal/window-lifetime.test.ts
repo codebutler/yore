@@ -68,19 +68,20 @@ test("a dialog retains its asking window and uses its established lifetime", asy
   }
 });
 
-test("ownership cannot change and an aborted lifetime cannot present", async () => {
+test("ownership cannot change and an aborted lifetime cannot present", () => {
   const host = desktop();
   const own = new AbortController();
   const win = new Window();
   establishWindowLifetime(win, own.signal);
   establishWindowLifetime(win, own.signal);
   expect(windowLifetime(win)).toBe(own.signal);
-  expect(() => establishWindowLifetime(win, new AbortController().signal)).toThrow("already");
+  expect(() => {
+    establishWindowLifetime(win, new AbortController().signal);
+  }).toThrow("already");
   own.abort();
   try {
-    expect(() => win.show(null, undefined, undefined, undefined, host.environment)).toThrow(
-      "ended",
-    );
+    const present = () => win.show(null, undefined, undefined, undefined, host.environment);
+    expect(present).toThrow("ended");
     expect(host.requests).toEqual([]);
     expect(windowsKeptBy(own.signal)).toEqual([]);
   } finally {
@@ -96,9 +97,9 @@ test("an ordinary window still ends with the caller that showed it", async () =>
   try {
     await win.show(null, caller.signal, undefined, undefined, host.environment);
     expect(windowsKeptBy(caller.signal)).toEqual([win]);
-    expect(() => establishWindowLifetime(win, new AbortController().signal)).toThrow(
-      "before showing",
-    );
+    expect(() => {
+      establishWindowLifetime(win, new AbortController().signal);
+    }).toThrow("before showing");
     caller.abort();
     expect(win.lifecycle).toBe("disposed");
   } finally {

@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../sdk/std/promise.ts";
 // tinyemu.ts — TinyEMU (RISC-V) backend. A lightweight system emulator (the
 // engine behind JSLinux), vendored at vendor/tinyemu/ and added to benchmark a
 // tiny RISC-V emulator head-to-head against the qemu-wasm riscv64 target (#645):
@@ -133,7 +134,9 @@ export const tinyemuBackend: Backend = {
     // The console opens once the monospace face has loaded (its cell grid is
     // measured from it), so the guest's initial winsize comes from onReady.
     const ready = new Promise<{ cols: number; rows: number }>((resolve, reject) => {
-      terminal.onReady(resolve).onError((message) => reject(new Error(message)));
+      terminal.onReady(resolve).onError((message) => {
+        reject(new Error(message));
+      });
     });
     container.child(terminal);
     terminal.focusTerminal();
@@ -147,15 +150,21 @@ export const tinyemuBackend: Backend = {
     // worker, so guest→host frames arrive as "net-send" and host→guest frames
     // go back as "net-recv" — the exact v86/qemu shape, so the shared bridge +
     // tcpip stream helper are reused unchanged. Both directions pulse the LED.
-    const postToWorker = { postMessage: (msg: unknown) => worker.postMessage(msg) };
+    const postToWorker = {
+      postMessage: (msg: unknown) => {
+        worker.postMessage(msg);
+      },
+    };
     const netBridge = config.net
-      ? createNetBridge(postToWorker, () => activity.pulse("network"))
+      ? createNetBridge(postToWorker, () => {
+          activity.pulse("network");
+        })
       : null;
     // The 9P reply path: R-message frames go back to the worker, which
     // heap-copies them into the engine and completes the virtio desc.
-    makeNinepBridge?.((id, bytes) =>
-      worker.postMessage({ type: "9p-reply", id, bytes }, [bytes.buffer]),
-    );
+    makeNinepBridge?.((id, bytes) => {
+      worker.postMessage({ type: "9p-reply", id, bytes }, [bytes.buffer]);
+    });
 
     let bootResolve!: () => void;
     let bootReject!: (err: Error) => void;
@@ -187,7 +196,9 @@ export const tinyemuBackend: Backend = {
           // to the shared server; the bridge posts the R-message back. Pulse
           // the yorevfs LED (independent of rootfs via device id).
           activity.pulse("hdd", "yorevfs");
-          ninepBridge?.handleRequest(m.id, m.bytes);
+          ninepBridge?.handleRequest(m.id, m.bytes).catch((error: unknown) => {
+            console.warn("[tinyemu worker] 9p reply failed:", error);
+          });
           break;
         case "save-disk-result": {
           const resolve = pendingDiskSaves.get(m.id);
@@ -205,7 +216,9 @@ export const tinyemuBackend: Backend = {
           break;
       }
     };
-    worker.onerror = (ev) => bootReject(new Error(ev.message || "tinyemu worker crashed"));
+    worker.onerror = (ev) => {
+      bootReject(new Error(ev.message || "tinyemu worker crashed"));
+    };
 
     // Keystrokes → the guest tty.
     terminal.onData((bytes) => {
@@ -276,7 +289,9 @@ export const tinyemuBackend: Backend = {
       ],
       // vnet attachment for the manager's per-VM Network section (plan L9).
       net: netPort && netMac ? { portId: netPort.id, mac: netMac } : null,
-      onActivity: (cb) => activity.onActivity(cb),
+      onActivity: (cb) => {
+        activity.onActivity(cb);
+      },
       pause() {
         worker.postMessage({ type: "pause" });
       },
@@ -295,8 +310,10 @@ export const tinyemuBackend: Backend = {
       // No RAM snapshot — only the rootfs COW overlay persists (saveDisk).
       // Empty Blob (not a rejection): the manager's power-off handler skips
       // destroy() if saveState throws, which would leak the worker.
-      async saveState(): Promise<Blob> {
-        return new Blob([]);
+      saveState(): Promise<Blob> {
+        return promiseFrom(() => {
+          return new Blob([]);
+        });
       },
       async saveDisk(): Promise<Blob> {
         const id = ++diskSaveSeq;
@@ -308,14 +325,16 @@ export const tinyemuBackend: Backend = {
         if (!result.buf || result.buf.byteLength === 0) return new Blob([]);
         return new Blob([result.buf]);
       },
-      async destroy(): Promise<void> {
-        if (destroyed) return;
-        destroyed = true;
-        ninepBridge?.close(); // late 9P server replies drop, don't post to a dead worker
-        unregisterVmDns?.();
-        netPort?.detach();
-        worker.terminate();
-        terminal.dispose();
+      destroy(): Promise<void> {
+        return promiseFrom(() => {
+          if (destroyed) return;
+          destroyed = true;
+          ninepBridge?.close(); // late 9P server replies drop, don't post to a dead worker
+          unregisterVmDns?.();
+          netPort?.detach();
+          worker.terminate();
+          terminal.dispose();
+        });
       },
     };
   },

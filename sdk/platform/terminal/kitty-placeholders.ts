@@ -25,7 +25,9 @@ const alphabet = [
 ];
 const coordinates = new Map(alphabet.map((codepoint, index) => [codepoint, index]));
 export function kittyPlaceholder(text: string, foreground: number) {
-  const points = [...text].map((c) => c.codePointAt(0)!);
+  // String iteration yields nonempty code points; the nullish arm is unreachable.
+  // oxlint-disable-next-line typescript/no-misused-spread -- Kitty encodes each coordinate as an individual Unicode scalar.
+  const points = [...text].map((c) => c.codePointAt(0) ?? 0);
   if (points[0] !== 0x10eeee || points.length < 3) return null;
   const rowCodepoint = points[1];
   const columnCodepoint = points[2];

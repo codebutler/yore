@@ -27,7 +27,7 @@ export function tabStripRecipe(variant: TabsVariant): (typeof STRIP_RECIPE)[Tabs
 export class Tab<T extends string> extends Widget {
   constructor(
     option: TabOption<T>,
-    current: Signal<T>,
+    current: Signal<T | "">,
     variant: TabsVariant,
     onActivate?: (value: T) => void,
     compact = false,

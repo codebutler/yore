@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // The document dialog: how a document app starts a new document or opens one.
 // Tabs over one dialog — New (the app's templates), each of the app's sources
 // (Wrench's installed apps), Existing (the file picker's browse view, filtered
@@ -125,7 +126,10 @@ export async function showDocumentDialog(
   // ── New: the app's templates ─────────────────────────────────────────
   if (templates.length) {
     const chosen = choiceSignal("new");
-    chosen.set({ kind: "template", template: templates[0]! });
+    chosen.set({
+      kind: "template",
+      template: checkedInvariant(templates[0], "required templates[0]"),
+    });
     const grid = new IconGrid()
       .tileWidth(TILE_WIDTH)
       .ariaLabel("New document templates")
@@ -166,7 +170,9 @@ export async function showDocumentDialog(
       .tileWidth(TILE_WIDTH)
       .ariaLabel(source.label)
       .onOpen(() => accept())
-      .onSelectionChange((ids) => chosen.set(ids[0] ? { kind: "file", path: ids[0] } : null));
+      .onSelectionChange((ids) => {
+        chosen.set(ids[0] ? { kind: "file", path: ids[0] } : null);
+      });
     grid.onKeyStroke((sample) => arrowKeys(grid, sample));
     for (const group of new Set(items.map((item) => item.group))) {
       if (group) grid.group(group);
@@ -199,7 +205,9 @@ export async function showDocumentDialog(
     selectableTypes: null,
     acceptFolders: false,
     fileAccept: cfg.fileAccept,
-    onNavigate: () => existingChoice.set(null),
+    onNavigate: () => {
+      existingChoice.set(null);
+    },
     onOpenFile: (entry) => {
       existingChoice.set({ kind: "file", path: entry.path });
       accept();
@@ -260,7 +268,9 @@ export async function showDocumentDialog(
         return c?.kind === "file" ? c.path : null;
       }),
     )
-    .onChange((path) => recentChoice.set({ kind: "file", path }))
+    .onChange((path) => {
+      recentChoice.set({ kind: "file", path });
+    })
     .onItemDoubleClick(() => accept())
     .empty("No recent documents yet. Documents you open appear here.")
     .grow()
@@ -273,9 +283,9 @@ export async function showDocumentDialog(
   // Connected tabs: the panes' frame is the only border around each tab's
   // content, so the grids and lists inside it carry none of their own, and
   // sit flush against it.
-  const pane = new TabbedPane<DocumentDialogTab>(tabs, { variant: "connected" })
-    .bindValue(tab)
-    .onChange((value) => tab.set(value));
+  const pane = new TabbedPane(tabs, { variant: "connected" }).bindValue(tab).onChange((value) => {
+    tab.set(value);
+  });
   for (const { value } of tabs) {
     const widget = panes.get(value);
     if (widget) pane.pane(value, widget);
@@ -296,7 +306,9 @@ export async function showDocumentDialog(
     signal: request.signal ?? null,
   });
   const opened = dialog;
-  const stopPrimary = effect(() => opened.setPrimaryEnabled(current.get() !== null));
+  const stopPrimary = effect(() => {
+    opened.setPrimaryEnabled(current.get() !== null);
+  });
   let first = true;
   const stopFocus = effect(() => {
     const value = tab.get();

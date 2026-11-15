@@ -1,6 +1,7 @@
 // Real SSH (OpenSSH-compatible) on vnet :22 via vendored Go WASM
 // (vendor/ssh-server/). Lazy-loads the engine on first enable.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import { registerService, type TcpConn } from "../../vnet/internal/services.ts";
 import { acceptConnection } from "./sessions.ts";
 import { getServingEnabledSync } from "../config.ts";
@@ -49,22 +50,28 @@ export function startSshTcp(opts: { port?: number } = {}): void {
     onConnection(conn: TcpConn) {
       if (!getServingEnabledSync()) {
         try {
-          conn.readable.cancel();
+          conn.readable.cancel().catch(() => {});
         } catch {
           /* */
         }
         try {
-          conn.writable.getWriter().close();
+          conn.writable
+            .getWriter()
+            .close()
+            .catch(() => {});
         } catch {
           /* */
         }
         return;
       }
-      void handleSshConn(conn).catch((err) => {
+      void handleSshConn(conn).catch((err: unknown) => {
         console.warn("[shell-server] ssh accept failed:", err);
         try {
-          conn.readable.cancel();
-          conn.writable.getWriter().close();
+          conn.readable.cancel().catch(() => {});
+          conn.writable
+            .getWriter()
+            .close()
+            .catch(() => {});
         } catch {
           /* */
         }
@@ -106,6 +113,8 @@ async function handleSshConn(conn: TcpConn): Promise<void> {
     } else if (b) inbound.push(b);
   };
 
+  // The reader owns stream failures in its catch below and runs alongside serve().
+  // oxlint-disable-next-line typescript/no-floating-promises
   (async () => {
     try {
       for (;;) {
@@ -115,7 +124,7 @@ async function handleSshConn(conn: TcpConn): Promise<void> {
           pushInbound(null);
           break;
         }
-        if (value?.length) pushInbound(value instanceof Uint8Array ? value : new Uint8Array(value));
+        if (value.length) pushInbound(value instanceof Uint8Array ? value : new Uint8Array(value));
       }
     } catch {
       eof = true;
@@ -128,8 +137,9 @@ async function handleSshConn(conn: TcpConn): Promise<void> {
     password,
     read: () =>
       new Promise<Uint8Array | null>((resolve) => {
-        if (inbound.length) {
-          resolve(inbound.shift()!);
+        const chunk = inbound.shift();
+        if (chunk) {
+          resolve(chunk);
           return;
         }
         if (eof) {
@@ -163,14 +173,18 @@ async function handleSshConn(conn: TcpConn): Promise<void> {
       acceptConnection({
         surface: shellSurface,
         transport: "ssh",
-        peer: `vnet:${SSH_PORT}`,
+        peer: `vnet:${String(SSH_PORT)}`,
         cols: session.cols || 80,
         rows: session.rows || 24,
-        wrapSurface: async (surf, ash) => {
-          session.onResize((cols: number, rows: number) => ash.resize(cols, rows));
-          return surf;
+        wrapSurface: (surf, ash) => {
+          return promiseFrom(() => {
+            session.onResize((cols: number, rows: number) => {
+              ash.resize(cols, rows);
+            });
+            return surf;
+          });
         },
-      }).catch((err) => {
+      }).catch((err: unknown) => {
         console.warn("[shell-server] ssh shell bridge failed:", err);
         session.close();
       });

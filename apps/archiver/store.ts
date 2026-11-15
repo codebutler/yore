@@ -1,3 +1,5 @@
+import { archiveErrorText } from "./archive-error.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 // Archiver's per-window session state — open archive, current folder,
 // selection, and the preview overlay. DOM-free (webworker lib): Blob/File/
 // URL.createObjectURL are all webworker-legal, and the archive engine
@@ -10,13 +12,8 @@
 // lifecycle (title, instance key) on top of `loadArchive`/`openFile`.
 
 import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
-import {
-  stat as vfsStat,
-  readBlob,
-  mkdir,
-  write as vfsWrite,
-  uniqueName,
-} from "../../sdk/system/files.ts";
+import { stat as vfsStat, readBlob, mkdir, uniqueName } from "../../sdk/system/files.ts";
+import { writeImportedRecord as vfsWrite } from "../../sdk/system/files/import.ts";
 import { alertDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -312,8 +309,8 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     if (!archiveOpen.get()) return "";
     const all = summarize(entries);
     const here = childrenOf(entries, cwd.get());
-    let msg = `${all.count} file${all.count === 1 ? "" : "s"} · ${formatSize(all.size)} total`;
-    msg += ` · ${here.folders.length} folder${here.folders.length === 1 ? "" : "s"}, ${here.files.length} file${here.files.length === 1 ? "" : "s"} here`;
+    let msg = `${String(all.count)} file${all.count === 1 ? "" : "s"} · ${formatSize(all.size)} total`;
+    msg += ` · ${String(here.folders.length)} folder${here.folders.length === 1 ? "" : "s"}, ${String(here.files.length)} file${here.files.length === 1 ? "" : "s"} here`;
     const sel = selected.get();
     if (sel) {
       msg += `  —  selected: ${sel.name}`;
@@ -347,7 +344,9 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     show(prev);
   }
   function goForward(): void {
-    const [next, ...rest] = forward.get();
+    const stack = forward.get();
+    const next = itemAt(stack, 0);
+    const rest = stack.slice(1);
     if (!next) return;
     forward.set(rest);
     back.set([...back.get(), cwd.get()]);
@@ -357,7 +356,8 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     return childrenOf(entries, at).folders.map((f) => f.name);
   }
   function isFolder(at: string[]): boolean {
-    return at.length === 0 || folderNames(at.slice(0, -1)).includes(at[at.length - 1]!);
+    const name = at.at(-1);
+    return name === undefined || folderNames(at.slice(0, -1)).includes(name);
   }
   function selectRow(row: ArcRow | null): void {
     selected.set(row);
@@ -376,7 +376,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     try {
       blob = await readBlob(path);
     } catch (err) {
-      await alertDialog(`Can't read "${name}" — ${(err as Error)?.message || "read failed"}.`, {
+      await alertDialog(`Can't read "${name}" — ${archiveErrorText(err, "read failed")}.`, {
         parent: win,
         title: "Archiver",
       });
@@ -419,13 +419,17 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     if (!handle) return;
     const sel = selected.get();
     let toExtract: ArchiveEntry[];
-    if (sel && sel.kind === "folder") {
-      const prefix = sel.path.join("/") + "/";
-      toExtract = entries.filter((e) => e.path.startsWith(prefix));
-    } else if (sel && sel.kind === "file") {
-      toExtract = [sel.entry];
-    } else {
-      toExtract = entries;
+    switch (sel?.kind) {
+      case "folder": {
+        const prefix = sel.path.join("/") + "/";
+        toExtract = entries.filter((e) => e.path.startsWith(prefix));
+        break;
+      }
+      case "file":
+        toExtract = [sel.entry];
+        break;
+      default:
+        toExtract = entries;
     }
     if (!toExtract.length) return;
 
@@ -438,16 +442,13 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
 
     // Extract into a fresh <archive-name>/ subfolder so we never clobber
     // existing files (WinRAR's "extract to <name>\" default).
-    const folderName = (await uniqueName(
-      dest as string,
-      baseNameNoExt(archiveName.get()),
-    )) as string;
-    const root = joinPath(dest as string, folderName);
+    const folderName = await uniqueName(dest, baseNameNoExt(archiveName.get()));
+    const root = joinPath(dest, folderName);
     try {
       await mkdir(root);
     } catch (err) {
       await alertDialog(
-        `Can't create "${folderName}" — ${(err as Error)?.message || "write failed"}.`,
+        `Can't create "${folderName}" — ${archiveErrorText(err, "write failed")}.`,
         { parent: win, title: "Archiver" },
       );
       return;
@@ -466,10 +467,10 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
         console.warn("[archiver] extract failed for", e.path, err);
         failed += 1;
       }
-      transientStatus.set(`Extracting… ${done + failed}/${toExtract.length}`);
+      transientStatus.set(`Extracting… ${String(done + failed)}/${String(toExtract.length)}`);
     }
     transientStatus.set(
-      `Extracted ${done} file${done === 1 ? "" : "s"} to ${root}${failed ? ` (${failed} failed)` : ""}`,
+      `Extracted ${String(done)} file${done === 1 ? "" : "s"} to ${root}${failed ? ` (${String(failed)} failed)` : ""}`,
     );
   }
 
@@ -481,7 +482,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
       file = await unlockedExtract(handle, entry, win);
     } catch (err) {
       await alertDialog(
-        `Can't read "${entry.name}" — ${(err as Error)?.message || "extract failed"}.`,
+        `Can't read "${entry.name}" — ${archiveErrorText(err, "extract failed")}.`,
         { parent: win, title: "Archiver" },
       );
       transientStatus.set(null);

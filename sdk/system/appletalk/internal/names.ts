@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // Names between Yore's files and a classic Mac's, both ways.
 //
 // A Mac file name is at most 31 bytes of MacRoman and never contains ':'
@@ -77,18 +78,26 @@ function swapSeparators(name: string, from: string, to: string): string {
 export function toMacName(name: string, max = MAC_NAME_MAX): string {
   const nfc = name.normalize("NFC");
   const swapped = swapSeparators(nfc, ":", "/");
-  const chars = [...swapped];
-  const fits = chars.every((c) => inMacRoman(c.codePointAt(0)!));
+  const chars = Array.from(swapped);
+  const fits = chars.every((c) =>
+    inMacRoman(checkedInvariant(c.codePointAt(0), "required c.codePointAt(0)")),
+  );
   if (fits && chars.length <= max && chars.length > 0) return swapped;
   // Mangle: unencodable → its letter without accents when MacRoman has
   // that, else '_' (a run of them one '_'); keep a short extension, cut
   // the stem.
   const clean: string[] = [];
   for (const c of chars) {
-    if (inMacRoman(c.codePointAt(0)!)) clean.push(c);
+    if (inMacRoman(checkedInvariant(c.codePointAt(0), "required c.codePointAt(0)"))) clean.push(c);
     else {
-      const plain = [...c.normalize("NFD").replace(/\p{M}+/gu, "")];
-      if (plain.length && plain.every((p) => inMacRoman(p.codePointAt(0)!))) clean.push(...plain);
+      const plain = Array.from(c.normalize("NFD").replace(/\p{M}+/gu, ""));
+      if (
+        plain.length &&
+        plain.every((p) =>
+          inMacRoman(checkedInvariant(p.codePointAt(0), "required p.codePointAt(0)")),
+        )
+      )
+        clean.push(...plain);
       else if (clean.at(-1) !== UNMAPPED) clean.push(UNMAPPED);
     }
   }
@@ -127,8 +136,13 @@ export function macNamesFor(names: readonly string[], max = MAC_NAME_MAX): strin
       const dot = mac.lastIndexOf(".");
       const ext = dot > 0 && mac.length - dot <= 6 ? mac.slice(dot) : "";
       const stem = ext ? mac.slice(0, dot) : mac;
-      const suffix = ` ${n}`;
-      mac = [...stem].slice(0, max - suffix.length - ext.length).join("") + suffix + ext;
+      const suffix = ` ${String(n)}`;
+      mac =
+        Array.from(stem)
+          .slice(0, max - suffix.length - ext.length)
+          .join("") +
+        suffix +
+        ext;
     }
     taken.push(mac);
     out.push(mac);
@@ -139,6 +153,8 @@ export function macNamesFor(names: readonly string[], max = MAC_NAME_MAX): strin
 /** Whether a name a Mac sent may name a Yore file. */
 export function isValidMacName(name: string): boolean {
   if (!name || name === "." || name === "..") return false;
-  if ([...name].length > MAC_NAME_MAX) return false;
-  return ![...name].some((c) => c === ":" || c.codePointAt(0)! < 0x20);
+  if (Array.from(name).length > MAC_NAME_MAX) return false;
+  return !Array.from(name).some(
+    (c) => c === ":" || checkedInvariant(c.codePointAt(0), "required c.codePointAt(0)") < 0x20,
+  );
 }

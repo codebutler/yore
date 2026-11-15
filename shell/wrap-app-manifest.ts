@@ -1,3 +1,4 @@
+import { itemAt } from "../sdk/std/array.ts";
 // An installed Wrap's YAML is its complete app manifest. This builder adds
 // only the runtime hooks that cannot be represented as YAML values.
 import { appPath, type AppManifest } from "../sdk/system/apps.ts";
@@ -56,7 +57,7 @@ export function installedWrapRows(path: string, project: ProjectDoc): Array<[str
   const schemeOwner = (
     target?.kind === "app"
       ? target
-      : (app.entries.find((entry) => entry.kind === "app") ?? target ?? app.entries[0])
+      : (app.entries.find((entry) => entry.kind === "app") ?? target ?? itemAt(app.entries, 0))
   )?.id;
   const { scheme: _scheme, ...appWithoutScheme } = app;
   return app.entries.map((entry) => {

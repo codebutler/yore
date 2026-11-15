@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { required } from "../std/testing/required.ts";
 import {
   fitInside,
   greekBars,
@@ -26,9 +27,11 @@ describe("greekBars", () => {
   test("one bar per line, the first a heading, blank lines leave gaps", () => {
     const bars = greekBars(["Title", "", "body text"], width, height);
     expect(bars.length).toBe(2);
-    expect(bars[0]!.heading).toBe(true);
-    expect(bars[1]!.heading).toBe(false);
-    expect(bars[1]!.y).toBeGreaterThan(bars[0]!.y + 1);
+    const first = required(bars[0], "expected the first Greek bar");
+    const second = required(bars[1], "expected the second Greek bar");
+    expect(first.heading).toBe(true);
+    expect(second.heading).toBe(false);
+    expect(second.y).toBeGreaterThan(first.y + 1);
   });
   test("a long line wraps, and bars stay inside the page's margins", () => {
     const bars = greekBars(["x".repeat(GREEK_COLUMNS * 2 + 5)], width, height);
@@ -37,7 +40,9 @@ describe("greekBars", () => {
       expect(bar.x).toBeGreaterThanOrEqual(0);
       expect(bar.x + bar.width).toBeLessThanOrEqual(width);
     }
-    expect(bars[2]!.width).toBeLessThan(bars[0]!.width);
+    const first = required(bars[0], "expected the first wrapped bar");
+    const third = required(bars[2], "expected the third wrapped bar");
+    expect(third.width).toBeLessThan(first.width);
   });
   test("stops at the bottom margin", () => {
     const bars = greekBars(

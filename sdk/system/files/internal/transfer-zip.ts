@@ -28,14 +28,18 @@ export async function transferZip(
     try {
       removeEvents = hostWorkerEvents(
         owned,
-        (reply) =>
+        (reply) => {
           finish(
             "file" in reply ? reply : { failure: new Error(reply.error || "Transfer ZIP failed") },
-          ),
-        (failure) => finish({ failure }),
+          );
+        },
+        (failure) => {
+          finish({ failure });
+        },
       );
       // A host can fail during subscription; never post to that retired owner.
-      if (!finished) owned.worker.postMessage(files);
+      const wasFinished = () => finished;
+      if (!wasFinished()) owned.worker.postMessage(files);
     } catch (failure) {
       finish({ failure });
     }

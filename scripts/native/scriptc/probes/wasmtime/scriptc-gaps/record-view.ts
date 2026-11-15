@@ -1,7 +1,7 @@
 // 12,000 entries, then 30 reads: a record built by Object.fromEntries vs by keyed writes.
 const N = 12000;
 const names: string[] = [];
-for (let i = 0; i < N; i++) names.push(`f${i}`);
+for (let i = 0; i < N; i++) names.push(`f${String(i)}`);
 const fn = (x: number): number => x + 1;
 
 let t = performance.now();

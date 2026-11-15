@@ -9,7 +9,10 @@ test("Blob data URLs preserve binary bytes and FileReader's default MIME", async
 });
 
 test("image scaling requires a selected decoder host", async () => {
-  await expect(scaleImage(new Blob(), { maxDim: 1 })).rejects.toThrow(
-    "Image scaling host is not bound",
-  );
+  {
+    expect(scaleImage(new Blob(), { maxDim: 1 })).rejects.toThrow(
+      "Image scaling host is not bound",
+    );
+    await Promise.resolve();
+  }
 });

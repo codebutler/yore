@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { CanvasBackingCommittedError } from "../canvas-surface-contract.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
@@ -96,7 +97,7 @@ test("DOM Canvas publishes accepted Skia backing before surfacing old cleanup fa
     undefined,
     undefined,
     undefined,
-    async () => ({ MakeSWCanvasSurface: () => surfaces.shift() }) as never,
+    () => fixturePromise(() => ({ MakeSWCanvasSurface: () => surfaces.shift() }) as never),
   );
   await host.whenReady();
 

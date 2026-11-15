@@ -7,6 +7,7 @@
 // retained widget in only once the new slot is live.
 
 import { createSplitDivider, type SplitDivider } from "./split-divider.ts";
+import { requiredItem } from "../../std/array.ts";
 import {
   isPixelSplit,
   type SplitAxis,
@@ -84,7 +85,8 @@ export function adoptSplitShell<L extends SplitLeaf>(
   policy: SplitSizePolicy<L>,
 ): boolean {
   if (shell.node.axis !== node.axis || shell.slots.length !== children.length) return false;
-  if (!shell.slots.every((slot, index) => children[index]!.parent === slot)) return false;
+  if (!shell.slots.every((slot, index) => requiredItem(children, index).parent === slot))
+    return false;
   shell.node = node;
   shell.sizes = [...node.sizes];
   applySplitSizes(shell, policy);
@@ -100,8 +102,8 @@ export function applySplitSizes<L extends SplitLeaf>(
   const pixel = isPixelSplit(node, policy);
   const total = shell.sizes.reduce((sum, size) => sum + size, 0) || 1;
   shell.slots.forEach((slot, index) => {
-    const size = shell.sizes[index]!;
-    if (pixel && policy.flexes(node.children[index]!)) {
+    const size = requiredItem(shell.sizes, index);
+    if (pixel && policy.flexes(requiredItem(node.children, index))) {
       widgetKernel(slot).layout({ grow: 1, shrink: 1, basis: px(0) });
     } else if (pixel) {
       widgetKernel(slot).layout({
@@ -115,15 +117,15 @@ export function applySplitSizes<L extends SplitLeaf>(
     }
   });
   shell.dividers.forEach((divider, index) => {
-    const before = node.children[index]!;
-    const after = node.children[index + 1]!;
+    const before = requiredItem(node.children, index);
+    const after = requiredItem(node.children, index + 1);
     // A pixel split stores the flexing child as the sentinel weight 1 and
     // every other child in pixels. When the flexing child sits before this
     // divider, the separator's position is the following fixed child's size.
     const now =
       pixel && policy.flexes(before) && !policy.flexes(after)
-        ? shell.sizes[index + 1]!
-        : shell.sizes[index]!;
+        ? requiredItem(shell.sizes, index + 1)
+        : requiredItem(shell.sizes, index);
     divider.value(Math.round(now), 0, undefined);
   });
 }
@@ -144,14 +146,14 @@ function buildDivider<L extends SplitLeaf>(
     return shell.node.axis === "x" ? rect.width : rect.height;
   };
   const begin = () => {
-    startA = extent(shell.slots[index]!);
-    startB = extent(shell.slots[index + 1]!);
+    startA = extent(requiredItem(shell.slots, index));
+    startB = extent(requiredItem(shell.slots, index + 1));
     startSizes = [...shell.sizes];
   };
   const move = (delta: number) => {
     const node = shell.node;
-    const a = node.children[index]!;
-    const b = node.children[index + 1]!;
+    const a = requiredItem(node.children, index);
+    const b = requiredItem(node.children, index + 1);
     const pair = startA + startB;
     if (pair <= 0) return;
     const minA = Math.min(options.minExtent(a, node.axis), pair / 2);
@@ -163,7 +165,7 @@ function buildDivider<L extends SplitLeaf>(
       if (!policy.flexes(a)) sizes[index] = Math.round(nextA);
       if (!policy.flexes(b)) sizes[index + 1] = Math.round(nextB);
     } else {
-      const weight = startSizes[index]! + startSizes[index + 1]!;
+      const weight = requiredItem(startSizes, index) + requiredItem(startSizes, index + 1);
       sizes[index] = (weight * nextA) / pair;
       sizes[index + 1] = (weight * nextB) / pair;
     }
@@ -185,8 +187,8 @@ function buildDivider<L extends SplitLeaf>(
       begin();
       const stride = big ? 80 : 8;
       const split = shell.node;
-      const before = split.children[index]!;
-      const after = split.children[index + 1]!;
+      const before = requiredItem(split.children, index);
+      const after = requiredItem(split.children, index + 1);
       // valueNow is the fixed child after a leading flexing child, while a
       // positive delta grows the leading child. Flip the key so ArrowRight/End
       // raise the announced size and ArrowLeft/Home lower it.
@@ -196,6 +198,8 @@ function buildDivider<L extends SplitLeaf>(
         key === "lower" ? -stride : key === "upper" ? stride : key === "home" ? -1e6 : 1e6;
       move(reportsFollowing ? -step : step);
     },
-    onCommit: () => options.onCommit(shell),
+    onCommit: () => {
+      options.onCommit(shell);
+    },
   });
 }

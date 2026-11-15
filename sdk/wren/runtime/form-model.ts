@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 import {
   blankForm,
   colorKeys,
@@ -397,7 +398,7 @@ export function validateControlName(
  *  `button`, `HSlider` → `hSlider`). */
 export function nameStem(type: string): string {
   const prefix = controlShape(type).namePrefix;
-  return prefix[0]!.toLowerCase() + prefix.slice(1);
+  return checkedInvariant(prefix[0], "required prefix[0]").toLowerCase() + prefix.slice(1);
 }
 
 /** `button1`, `button2`, … — the first ordinal for the type's stem the form
@@ -407,7 +408,7 @@ export function nextName(type: string, doc: FormDoc): string {
   const stem = nameStem(type);
   const members = formCodeMembers(doc);
   for (let n = 1; ; n++) {
-    const name = `${stem}${n}`;
+    const name = `${stem}${String(n)}`;
     if (validateControlName(doc, name, null, members) === null) return name;
   }
 }
@@ -527,10 +528,10 @@ export function trayItemById(doc: FormDoc, id: string): TrayItemSpec | undefined
 /** `signal1`, `timer2`, … — the first ordinal for the kind's stem the form
  *  can take (a control, command or code member already using it skips). */
 export function nextTrayName(kind: string, doc: FormDoc): string {
-  const stem = kind[0]!.toLowerCase() + kind.slice(1);
+  const stem = checkedInvariant(kind[0], "required kind[0]").toLowerCase() + kind.slice(1);
   const members = formCodeMembers(doc);
   for (let n = 1; ; n++) {
-    const name = `${stem}${n}`;
+    const name = `${stem}${String(n)}`;
     if (validateControlName(doc, name, null, members) === null) return name;
   }
 }
@@ -554,14 +555,14 @@ export function addTrayItem(
 }
 
 function mapTrayItem(doc: FormDoc, id: string, fn: (item: TrayItemSpec) => TrayItemSpec): FormDoc {
-  let changed = false;
+  const change = { happened: false };
   const tray = (doc.tray ?? []).map((t) => {
     if (t.id !== id) return t;
     const next = fn(t);
-    if (next !== t) changed = true;
+    if (next !== t) change.happened = true;
     return next;
   });
-  return changed ? { ...doc, tray } : doc;
+  return change.happened ? { ...doc, tray } : doc;
 }
 
 export function renameTrayItem(doc: FormDoc, id: string, name: string): FormDoc {
@@ -652,16 +653,16 @@ export function setHandler(
   if (method !== null && !HANDLER_RE.test(method))
     throw new Error(`${method} is not a method name: letters, digits and underscores.`);
   const wanted = new Set(ids);
-  let changed = false;
+  const change = { happened: false };
   const controls = doc.controls.map((c) => {
     if (!wanted.has(c.id) || !types.type(c.type).events.some((e) => e.name === event)) return c;
     if ((c.handlers?.[event] ?? null) === method) return c;
     const handlers = withHandler(c.handlers, event, method);
     const { handlers: _old, ...base } = c;
-    changed = true;
+    change.happened = true;
     return handlers ? { ...base, handlers } : base;
   });
-  return changed ? { ...doc, controls } : doc;
+  return change.happened ? { ...doc, controls } : doc;
 }
 
 // ── Geometry helpers ──────────────────────────────────────────────────────
@@ -742,7 +743,8 @@ export function fitHuggingBoxes(doc: FormDoc): FormDoc {
     const margin = Math.max(8, Math.min(...kids.map((c) => c.x)));
     const width = Math.max(...kids.map((c) => c.x + c.width)) + margin;
     const height = Math.max(...kids.map((c) => c.y + c.height)) + margin;
-    const current = controls.find((c) => c.id === box.id)!;
+    const current = controls.find((c) => c.id === box.id);
+    if (!current) throw new Error(`Missing hugging container ${box.id}`);
     const next = {
       ...current,
       ...(axisMode(current.props, "width") === "hug" ? { width } : {}),
@@ -823,7 +825,8 @@ export function absoluteRect(doc: FormDoc, id: string): Rect | null {
   let x = own.x,
     y = own.y;
   for (let up = parents.get(id) ?? null; up !== null; up = parents.get(up) ?? null) {
-    const c = controlById(doc, up)!;
+    const c = controlById(doc, up);
+    if (!c) throw new Error(`Missing parent control ${up}`);
     x += c.x;
     y += c.y;
   }
@@ -865,7 +868,7 @@ export function reparentControls(
   }
   const bounds = frameSize(doc, parent);
   const wanted = new Set(ids);
-  let changed = false;
+  const change = { happened: false };
   const controls = doc.controls.map((c) => {
     if (!wanted.has(c.id)) return c;
     const rect = clampRect({ ...c, x: c.x + dx, y: c.y + dy }, c.type, bounds);
@@ -875,10 +878,10 @@ export function reparentControls(
         ? { ...rest, ...rect }
         : { ...rest, ...rect, parent, ...(into !== null ? { slot: into } : {}) };
     if (sameRect(rect, c) && (c.parent ?? null) === parent && (c.slot ?? null) === into) return c;
-    changed = true;
+    change.happened = true;
     return next;
   });
-  if (!changed) return doc;
+  if (!change.happened) return doc;
   // Land on top of the new container's other children.
   return settleExclusive(bringToFront({ ...doc, controls }, ids), ids);
 }
@@ -888,14 +891,14 @@ function sameRect(a: Rect, b: Rect): boolean {
 }
 
 function mapControl(doc: FormDoc, id: string, fn: (c: ControlSpec) => ControlSpec): FormDoc {
-  let changed = false;
+  const change = { happened: false };
   const controls = doc.controls.map((c) => {
     if (c.id !== id) return c;
     const next = fn(c);
-    if (next !== c) changed = true;
+    if (next !== c) change.happened = true;
     return next;
   });
-  return changed ? { ...doc, controls } : doc;
+  return change.happened ? { ...doc, controls } : doc;
 }
 
 /** The controls in Tab order (TabIndex, then z-order for ties). */
@@ -914,14 +917,20 @@ export function setTabIndex(doc: FormDoc, id: string, index: number): FormDoc {
   const at = ordered.findIndex((c) => c.id === id);
   if (at < 0) return doc;
   const [moved] = ordered.splice(at, 1);
-  ordered.splice(Math.max(0, Math.min(Math.round(index), ordered.length)), 0, moved!);
+  ordered.splice(
+    Math.max(0, Math.min(Math.round(index), ordered.length)),
+    0,
+    checkedInvariant(moved, "required moved"),
+  );
   const next = new Map(ordered.map((c, i) => [c.id, i]));
   if (doc.controls.every((c) => c.tabIndex === next.get(c.id))) return doc;
   return {
     ...doc,
-    controls: doc.controls.map((c) =>
-      c.tabIndex === next.get(c.id) ? c : { ...c, tabIndex: next.get(c.id)! },
-    ),
+    controls: doc.controls.map((c) => {
+      const tabIndex = next.get(c.id);
+      if (tabIndex === undefined) throw new Error(`Missing tab-order control ${c.id}`);
+      return c.tabIndex === tabIndex ? c : { ...c, tabIndex };
+    }),
   };
 }
 
@@ -996,16 +1005,16 @@ export function moveControls(
   if ((!dx && !dy) || !ids.length) return doc;
   const wanted = new Set(ids);
   const parents = parentMap(doc.controls);
-  let changed = false;
+  const change = { happened: false };
   const controls = doc.controls.map((c) => {
     if (!wanted.has(c.id)) return c;
     const bounds = frameSize(doc, parents.get(c.id) ?? null);
     const rect = clampRect({ ...c, x: c.x + dx, y: c.y + dy }, c.type, bounds);
     if (sameRect(rect, c)) return c;
-    changed = true;
+    change.happened = true;
     return { ...c, ...rect };
   });
-  return changed ? { ...doc, controls } : doc;
+  return change.happened ? { ...doc, controls } : doc;
 }
 
 /** A container that shrinks pulls its children back inside, as the form does. */
@@ -1016,8 +1025,9 @@ export function resizeControl(doc: FormDoc, id: string, rect: Rect): FormDoc {
   });
   if (next === doc) return doc;
   const controls = [...next.controls];
-  const before = controlById(doc, id)!;
-  const after = controlById(next, id)!;
+  const before = controlById(doc, id);
+  const after = controlById(next, id);
+  if (!before || !after) throw new Error(`Missing resized control ${id}`);
   // Anchored children follow the container's edges (WinForms' designer).
   reanchor(controls, id, before, after);
   clampChildren(controls, id);
@@ -1100,7 +1110,7 @@ export function stateLooksOf(control: ControlSpec): StateLooks {
 /** Give a control a look for `state` (empty until a field is set), or take
  *  it away. */
 export function setStateLook(doc: FormDoc, id: string, state: StateName, on: boolean): FormDoc {
-  if (!isStateName(state)) throw new Error(`"${state}" is not a state.`);
+  if (!isStateName(state)) throw new Error(`"${String(state)}" is not a state.`);
   return mapControl(doc, id, (control) => {
     const states = control.states ?? {};
     if (on) return state in states ? control : { ...control, states: { ...states, [state]: {} } };
@@ -1122,7 +1132,7 @@ export function setStateValue(
   value: PropValue | undefined,
 ): FormDoc {
   // Refuse what the file would refuse on reopening.
-  if (!isStateName(state)) throw new Error(`"${state}" is not a state.`);
+  if (!isStateName(state)) throw new Error(`"${String(state)}" is not a state.`);
   const spec = stateField(field);
   if (!spec) throw new Error(`"${field}" is not a state field.`);
   if (value !== undefined) {
@@ -1261,7 +1271,7 @@ export function placeInStack(doc: FormDoc, ids: readonly string[], index: number
   const moving = doc.controls.filter((c) => wanted.has(c.id));
   if (!moving.length) return doc;
   const parents = parentMap(doc.controls);
-  const home = parents.get(moving[0]!.id) ?? null;
+  const home = parents.get(checkedInvariant(moving[0], "required moving[0]").id) ?? null;
   const rest = doc.controls.filter((c) => !wanted.has(c.id));
   const siblings = rest.filter((c) => (parents.get(c.id) ?? null) === home);
   const at = Math.max(0, Math.min(siblings.length, Math.trunc(index)));
@@ -1269,9 +1279,14 @@ export function placeInStack(doc: FormDoc, ids: readonly string[], index: number
   // very end when there is none).
   const pivot =
     at < siblings.length
-      ? rest.indexOf(siblings[at]!)
+      ? rest.indexOf(checkedInvariant(siblings[at], "required siblings[at]"))
       : siblings.length
-        ? rest.indexOf(siblings[siblings.length - 1]!) + 1
+        ? rest.indexOf(
+            checkedInvariant(
+              siblings[siblings.length - 1],
+              "required siblings[siblings.length - 1]",
+            ),
+          ) + 1
         : rest.length;
   const controls = [...rest.slice(0, pivot), ...moving, ...rest.slice(pivot)];
   return controls.every((c, i) => c === doc.controls[i]) ? doc : { ...doc, controls };
@@ -1357,7 +1372,7 @@ export function applyRects(
 ): FormDoc {
   const byId = new Map(rects.map((r) => [r.id, r]));
   const parents = parentMap(doc.controls);
-  let changed = false;
+  const change = { happened: false };
   const controls = doc.controls.map((c) => {
     const r = byId.get(c.id);
     if (!r) return c;
@@ -1372,13 +1387,23 @@ export function applyRects(
       frameSize(doc, parents.get(c.id) ?? null),
     );
     if (sameRect(rect, c)) return c;
-    changed = true;
+    change.happened = true;
     return { ...c, ...rect };
   });
-  return changed ? { ...doc, controls } : doc;
+  return change.happened ? { ...doc, controls } : doc;
 }
 
 // ── Serialization ─────────────────────────────────────────────────────────
+
+function compareSerializedEntries(
+  a: readonly [string, unknown],
+  b: readonly [string, unknown],
+): number {
+  // Preserve legacy Array#toString ordering, including the bind record's object suffix.
+  const left = a.join(",");
+  const right = b.join(",");
+  return left < right ? -1 : left > right ? 1 : 0;
+}
 
 const PROP_ORDER = [
   "text",
@@ -1422,7 +1447,7 @@ export function formSpecRecord(form: FormSpec): YamlRecord {
   for (const key of FORM_SWITCHES) if (form[key] !== blank[key]) out[key] = form[key];
   if (form.backColor) out.backColor = colorYaml(form.backColor);
   if (form.handlers && Object.keys(form.handlers).length)
-    out.handlers = Object.fromEntries(Object.entries(form.handlers).sort());
+    out.handlers = Object.fromEntries(Object.entries(form.handlers).sort(compareSerializedEntries));
   if (form.mobile && Object.keys(form.mobile).length)
     out.mobile = mobileRecord(form.mobile, new Set(["backColor"]));
   Object.assign(out, surfaceRecord(form));
@@ -1524,13 +1549,13 @@ export function controlRecord(c: ControlSpec, flowed = false): YamlRecord {
     ...(c.parent ? { parent: c.parent } : {}),
     ...(c.parent && c.slot ? { slot: c.slot } : {}),
     ...(c.handlers && Object.keys(c.handlers).length
-      ? { handlers: Object.fromEntries(Object.entries(c.handlers).sort()) }
+      ? { handlers: Object.fromEntries(Object.entries(c.handlers).sort(compareSerializedEntries)) }
       : {}),
     ...(c.binds && Object.keys(c.binds).length
       ? {
           binds: Object.fromEntries(
             Object.entries(c.binds)
-              .sort()
+              .sort(compareSerializedEntries)
               .map(([key, b]) => [
                 key,
                 b.twoWay ? { formula: b.formula, twoWay: true } : b.formula,
@@ -1584,7 +1609,7 @@ function yamlProps(c: ControlSpec): YamlRecord {
   if (builtinControlType(c.type))
     for (const key of ["widthSizing", "heightSizing"] as const) {
       const mode = c.props[key];
-      if (mode === undefined || mode === "fixed") delete props[key];
+      if (mode === undefined || mode === "fixed") Reflect.deleteProperty(props, key);
       else props[key] = mode;
     }
   return Object.fromEntries(
@@ -1632,7 +1657,7 @@ export function commandRecord(c: CommandSpec): YamlRecord {
       ? {
           binds: Object.fromEntries(
             Object.entries(c.binds)
-              .sort()
+              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
               .map(([k, b]) => [k, b.formula]),
           ),
         }
@@ -1675,12 +1700,12 @@ export function selectionLabel(
 ): string {
   const selected = doc.controls.filter((c) => selection.includes(c.id));
   if (selected.length === 1) {
-    const c = selected[0]!;
+    const c = checkedInvariant(selected[0], "required selected[0]");
     const size = laidOut?.(c.id) ?? c;
-    return `${c.name} — ${c.x}, ${c.y} × ${Math.round(size.width)} × ${Math.round(size.height)}`;
+    return `${c.name} — ${String(c.x)}, ${String(c.y)} × ${String(Math.round(size.width))} × ${String(Math.round(size.height))}`;
   }
-  if (selected.length > 1) return `${selected.length} controls selected`;
-  return `${doc.form.name} — ${doc.form.width} × ${doc.form.height}`;
+  if (selected.length > 1) return `${String(selected.length)} controls selected`;
+  return `${doc.form.name} — ${String(doc.form.width)} × ${String(doc.form.height)}`;
 }
 
 // ── Structural sharing ──────────────────────────────────────────────────────
@@ -1748,13 +1773,14 @@ export function shareForm(prev: FormDoc, next: FormDoc): FormDoc {
     sameList(prev.toolbar.entries, next.toolbar.entries)
       ? prev.toolbar
       : next.toolbar;
-  const trayBefore = new Map((prev.tray ?? []).map((t) => [t.id, t]));
+  const previousTray = prev.tray ?? [];
+  const trayBefore = new Map(previousTray.map((t) => [t.id, t]));
   const trayList = (next.tray ?? []).map((t) => {
     const was = trayBefore.get(t.id);
     return was && sameRecord(was, t) ? was : t;
   });
   const tray =
-    trayList.length === (prev.tray ?? []).length && trayList.every((t, i) => t === prev.tray![i])
+    trayList.length === previousTray.length && trayList.every((t, i) => t === previousTray[i])
       ? prev.tray
       : trayList;
   if (

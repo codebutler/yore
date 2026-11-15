@@ -90,6 +90,10 @@ export function slideObjectName(object: { kind: string; label?: string }): strin
 
 // …and for a selection: the one object's name, or "3 objects".
 export function slideObjectsName(objects: readonly { kind: string; label?: string }[]): string {
-  if (objects.length === 1) return slideObjectName(objects[0]!);
-  return `${objects.length} objects`;
+  if (objects.length === 1) {
+    const only = objects[0];
+    if (only === undefined) throw new Error("Single slide selection is empty");
+    return slideObjectName(only);
+  }
+  return `${String(objects.length)} objects`;
 }

@@ -15,7 +15,7 @@ test("an arbitrary flat patch tessellates with unit normals and valid triangle i
   expect(Array.from(mesh.indices).every((i) => i >= 0 && i < 25)).toBe(true);
   for (let i = 0; i < mesh.normals.length; i += 3) {
     expect(mesh.normals[i]).toBeCloseTo(0);
-    expect(Math.abs(mesh.normals[i + 1]!)).toBeCloseTo(1);
+    expect(Math.abs(mesh.normals[i + 1])).toBeCloseTo(1);
     expect(mesh.normals[i + 2]).toBeCloseTo(0);
   }
 });

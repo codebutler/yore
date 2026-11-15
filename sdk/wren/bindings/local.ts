@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 // The VM-thread half of the bindings: answers `LocalHost_.local(wire, …)`
 // for `@wren-thread vm` modules, synchronously, in whichever thread runs the
 // VM (the program's worker, or the page for a main-thread VM). emit-wren.ts
@@ -17,16 +18,9 @@
 //
 // Pure: no DOM, no page services.
 
-import {
-  ctorList,
-  type Caller,
-  type ClassDesc,
-  type MethodDesc,
-  type PropDesc,
-  type ServiceBinding,
-} from "./define.ts";
+import { ctorList, type Caller, type ClassDesc, type ServiceBinding } from "./define.ts";
 import type { LocalValue } from "../types.ts";
-import { localSlot, type Params, type WrenType } from "./types.ts";
+import { requiredElementType, localSlot, type Params, type WrenType } from "./types.ts";
 
 /** How many distinct encoded values stay parsed. */
 const WIRE_CACHE = 512;
@@ -92,7 +86,10 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
     }
     const parsed: unknown = JSON.parse(text);
     wires.set(text, parsed);
-    if (wires.size > WIRE_CACHE) wires.delete(wires.keys().next().value!);
+    if (wires.size > WIRE_CACHE) {
+      const first = wires.keys().next();
+      if (!first.done) wires.delete(first.value);
+    }
     return parsed;
   }
 
@@ -132,17 +129,23 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
         return out;
       }
       case "list":
-        return Array.isArray(value) ? value.map((v) => bytesIn(v, type.of!)) : value;
+        return Array.isArray(value)
+          ? value.map((v) => bytesIn(v, requiredElementType(type)))
+          : value;
       case "record":
       case "value": {
         if (typeof value !== "object") return value;
         const entries = Object.entries(value as Record<string, unknown>);
-        if (type.fields)
+        const fields = type.fields;
+        if (fields)
           return Object.fromEntries(
-            entries.map(([k, v]) => [k, type.fields![k] ? bytesIn(v, type.fields![k]!) : v]),
+            entries.map(([k, v]) => {
+              const field = propertyAt(fields, k);
+              return [k, field ? bytesIn(v, field) : v];
+            }),
           );
         return type.of
-          ? Object.fromEntries(entries.map(([k, v]) => [k, bytesIn(v, type.of!)]))
+          ? Object.fromEntries(entries.map(([k, v]) => [k, bytesIn(v, requiredElementType(type))]))
           : value;
       }
       default:
@@ -164,7 +167,10 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
         // Its next use arrives as this text: parse it into this object.
         if (!wires.has(text)) {
           wires.set(text, result);
-          if (wires.size > WIRE_CACHE) wires.delete(wires.keys().next().value!);
+          if (wires.size > WIRE_CACHE) {
+            const first = wires.keys().next();
+            if (!first.done) wires.delete(first.value);
+          }
         }
         return text;
       }
@@ -176,7 +182,9 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
           ids.set(instance, id);
           objects.set(id, { instance, refs: 0 });
         }
-        objects.get(id)!.refs++;
+        const entry = objects.get(id);
+        if (!entry) throw new TypeError("Missing interned Wren object");
+        entry.refs++;
         return id;
       }
       case "json":
@@ -216,7 +224,7 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
       string,
       ((a: Record<string, unknown>, c: Caller) => unknown) | undefined
     >;
-    for (const [name, m] of Object.entries(statics) as [string, MethodDesc][]) {
+    for (const [name, m] of Object.entries(statics)) {
       const fn = group[name];
       if (!fn || m.where !== "host") continue;
       add(`${d.wire}.${name}`, {
@@ -240,7 +248,7 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
         });
       }
     }
-    for (const [name, m] of Object.entries(d.methods) as [string, MethodDesc][]) {
+    for (const [name, m] of Object.entries(d.methods)) {
       const fn = impl.methods?.[name];
       if (!fn || m.where !== "host") continue;
       add(`${d.wire}.${name}`, {
@@ -250,12 +258,12 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
         run: (self, a) => fn({ ...a, self }, NO_CALLER),
       });
     }
-    for (const [name, p] of Object.entries(d.staticProps) as [string, PropDesc][]) {
+    for (const [name, p] of Object.entries(d.staticProps)) {
       const fn = impl.staticProps?.[name];
       if (!fn || p.where !== "host") continue;
       add(`${d.wire}.${name}`, { self: "none", params: [], returns: p.type, run: () => fn() });
     }
-    for (const [name, p] of Object.entries(d.props) as [string, PropDesc][]) {
+    for (const [name, p] of Object.entries(d.props)) {
       const fn = impl.props?.[name];
       if (!fn || p.where !== "host") continue;
       add(`${d.wire}.${name}`, {
@@ -270,29 +278,46 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
   /** A VM-thread class's instance members, run on the object its id names. */
   function bindClass(c: ClassDesc): void {
     const erased = (self: unknown) => self as Erased;
+    const accessor = (self: unknown, name: string) => {
+      const props = erased(self).props;
+      if (!props) throw new TypeError(`Wren object is missing properties for ${name}`);
+      const value = props[name];
+      if (!value) throw new TypeError(`Wren object is missing property ${name}`);
+      return value;
+    };
     for (const [name, p] of Object.entries(c.props)) {
       if (p.where !== "host") continue;
       add(`${c.wire}.${name}`, {
         self: "handle",
         params: [],
         returns: p.type,
-        run: (self) => erased(self).props![name]!.get(),
+        run: (self) => accessor(self, name).get(),
       });
       if (!p.readOnly)
         add(`${c.wire}.${name}=`, {
           self: "handle",
           params: [["value", p.type]],
           returns: { type: "void" },
-          run: (self, a) => erased(self).props![name]!.set!(a["value"]),
+          run: (self, a) => {
+            const slot = accessor(self, name);
+            if (!slot.set) throw new TypeError(`Wren property ${name} has no setter`);
+            return slot.set(a["value"]);
+          },
         });
     }
-    for (const [name, m] of Object.entries(c.methods) as [string, MethodDesc][]) {
+    for (const [name, m] of Object.entries(c.methods)) {
       if (m.where !== "host") continue;
       add(`${c.wire}.${name}`, {
         self: "handle",
         params: ordered(m.params),
         returns: m.returns,
-        run: (self, a) => erased(self).methods![name]!(a, NO_CALLER),
+        run: (self, a) => {
+          const methods = erased(self).methods;
+          if (!methods) throw new TypeError(`Wren object has no methods for ${name}`);
+          const method = methods[name];
+          if (!method) throw new TypeError(`Wren object has no method ${name}`);
+          return method.call(methods, a, NO_CALLER);
+        },
       });
     }
   }
@@ -328,7 +353,8 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
       return encode(member.run(self, a), member.returns);
     },
     binary(wire) {
-      if (binarySlots.has(wire)) return binarySlots.get(wire)!;
+      const cached = binarySlots.get(wire);
+      if (cached !== undefined) return cached;
       const member = members.get(wire);
       // Not bound yet (its module still to load): ask again next time.
       if (!member) return null;

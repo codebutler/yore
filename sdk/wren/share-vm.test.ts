@@ -1,3 +1,9 @@
+function readPersistedList(text: string): readonly unknown[] {
+  const parsed: unknown = JSON.parse(text);
+  if (!Array.isArray(parsed)) throw new TypeError("Persisted store must be a list");
+  return parsed;
+}
+import { required as requireFixture } from "../std/testing/required.ts";
 // lib/share (sdk/lib/share.wren) and Store.share on the real VM over the
 // in-memory YoreLink (test-session.ts): a host and a peer, each a VM of
 // its own on one fake network, share a Store's records by id — a remote
@@ -23,8 +29,8 @@ const item: RecordUnit = {
 };
 
 const vms: TestVM[] = [];
-afterEach(() => {
-  for (const vm of vms.splice(0)) vm.dispose();
+afterEach(async () => {
+  for (const vm of vms.splice(0)) await vm.dispose();
 });
 
 const PRELUDE = `import "std/signal" for Signal\nimport "lib/store" for Store\nimport "lib/share" for Share\n${recordSource(item)}\n`;
@@ -175,7 +181,14 @@ var items = Store.new(Item).persist("/Home/items.json").share(share, "items")
 `);
   expect(host.errors()).toEqual([]);
   await new Promise((resolve) => setTimeout(resolve, 500));
-  expect(JSON.parse(files.get("/Home/items.json")!).length).toBe(2);
+  expect(
+    readPersistedList(
+      requireFixture(
+        files.get("/Home/items.json"),
+        'share-vm.test.ts:178: expected files.get("/Home/items.json")',
+      ),
+    ).length,
+  ).toBe(2);
   expect(
     await print(
       host,
@@ -218,6 +231,20 @@ var items = Store.new(Item).share(share, "items")
   // Nothing wrote the file over with an empty list (a save lands 400 ms
   // after a change).
   await new Promise((resolve) => setTimeout(resolve, 500));
-  expect(JSON.parse(files.get("/Home/items.json")!).length).toBe(2);
-  expect(JSON.parse(files2.get("/Home/other.json")!).length).toBe(1);
+  expect(
+    readPersistedList(
+      requireFixture(
+        files.get("/Home/items.json"),
+        'share-vm.test.ts:221: expected files.get("/Home/items.json")',
+      ),
+    ).length,
+  ).toBe(2);
+  expect(
+    readPersistedList(
+      requireFixture(
+        files2.get("/Home/other.json"),
+        'share-vm.test.ts:222: expected files2.get("/Home/other.json")',
+      ),
+    ).length,
+  ).toBe(1);
 });

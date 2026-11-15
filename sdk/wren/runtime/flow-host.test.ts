@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { applyFlowLayout } from "../../gui/internal/flow-layout.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
@@ -102,7 +103,9 @@ async function designRects(flow: FlowProps, kids = children, boxModes = FIXED) {
     .bindDesignItems(signal<readonly DesignItem[]>(items));
   const mounted = surface.mount(new RecordingRenderer(), "test");
   await Promise.resolve();
-  const wrapperOf = (id: string) => contents.get(id)!.parent as Widget;
+  const wrapperOf = (id: string) =>
+    requireFixture(contents.get(id), "flow-host.test.ts:105: expected contents.get(id)")
+      .parent as Widget;
   try {
     return rectsWithin(surface, surface, [wrapperOf("box"), ...kids.map((c) => wrapperOf(c.id))]);
   } finally {

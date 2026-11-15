@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // Code actions (./actions.ts) through the real language service and the
 // real library: one fix per rule, applied, and the problem gone afterwards;
 // what a fix must not do (drop a call's effect); and the refactorings —
@@ -35,7 +36,7 @@ function at(source: string, needle: string, shift = 0): Position {
   if (i < 0) throw new Error(`no ${needle}`);
   const before = source.slice(0, i + shift);
   const lines = before.split("\n");
-  return { line: lines.length, col: lines[lines.length - 1]!.length + 1 };
+  return { line: lines.length, col: lines[lines.length - 1].length + 1 };
 }
 
 function actionsAt(source: string, from: Position, to: Position = from, extra = {}) {
@@ -43,8 +44,8 @@ function actionsAt(source: string, from: Position, to: Position = from, extra = 
 }
 
 function applied(action: CodeAction | undefined): string {
-  if (!action?.edit) throw new Error(`no edit: ${action?.title} ${action?.disabled ?? ""}`);
-  return action.edit.units[0]!.after;
+  if (!action?.edit) throw new Error(`no edit: ${String(action?.title)} ${action?.disabled ?? ""}`);
+  return action.edit.units[0].after;
 }
 
 /** The codes still reported after a fix. */
@@ -57,26 +58,26 @@ describe("quick fixes, one per rule", () => {
   test("unknown member: change to the suggestion", () => {
     const src = 'System.print("abc".cuont)\n';
     const list = actionsAt(src, at(src, "cuont"));
-    expect(list[0]!.title).toBe("Change to count");
-    expect(list[0]!.preferred).toBe(true);
+    expect(list[0].title).toBe("Change to count");
+    expect(list[0].preferred).toBe(true);
     expect(applied(list[0])).toBe('System.print("abc".count)\n');
     expect(codes(applied(list[0]))).toEqual([]);
   });
 
   test("unknown name: change to the member it probably is", () => {
     const src = "class A {\n  construct new() {}\n  total { 1 }\n  show() { totl }\n}\n";
-    const fix = actionsAt(src, at(src, "totl"))[0]!;
+    const fix = actionsAt(src, at(src, "totl"))[0];
     expect(fix.title).toBe("Change to total");
     expect(codes(applied(fix))).toEqual([]);
   });
 
   test("a property called with (): remove them; a method read without: add them", () => {
     const src = 'var n = "abc".count()\n';
-    const strip = actionsAt(src, at(src, "count"))[0]!;
+    const strip = actionsAt(src, at(src, "count"))[0];
     expect(strip.title).toBe("Remove the parentheses");
     expect(applied(strip)).toBe('var n = "abc".count\n');
     const src2 = "var l = [3, 1]\nl.clear\n";
-    const add = actionsAt(src2, at(src2, "clear"))[0]!;
+    const add = actionsAt(src2, at(src2, "clear"))[0];
     expect(add.title).toBe("Call it: clear()");
     expect(applied(add)).toBe("var l = [3, 1]\nl.clear()\n");
     expect(codes(applied(add))).toEqual([]);
@@ -85,11 +86,11 @@ describe("quick fixes, one per rule", () => {
   test("wrong arity: add the missing arguments, named after the parameters", () => {
     const src =
       "class A {\n  construct new() {}\n  area(w, h) { w * h }\n  show() { area(2) }\n}\n";
-    const fix = actionsAt(src, at(src, "area(2)"))[0]!;
+    const fix = actionsAt(src, at(src, "area(2)"))[0];
     expect(fix.title).toBe("Add missing argument h");
     expect(applied(fix)).toContain("show() { area(2, h) }");
     const src2 = 'var s = "abc".replace()\n';
-    const fix2 = actionsAt(src2, at(src2, "replace"))[0]!;
+    const fix2 = actionsAt(src2, at(src2, "replace"))[0];
     expect(fix2.title).toBe("Add missing arguments from, to");
     expect(applied(fix2)).toBe('var s = "abc".replace(from, to)\n');
   });
@@ -103,7 +104,7 @@ describe("quick fixes, one per rule", () => {
 
   test("unused variable: a pure one goes with its line; a call stays", () => {
     const src = "class A {\n  construct new() {\n    var n = [1, 2]\n    System.print(1)\n  }\n}\n";
-    const fix = actionsAt(src, at(src, "n ="))[0]!;
+    const fix = actionsAt(src, at(src, "n ="))[0];
     expect(fix.title).toBe("Remove unused variable n");
     expect(applied(fix)).toBe("class A {\n  construct new() {\n    System.print(1)\n  }\n}\n");
     const src2 =
@@ -145,8 +146,8 @@ describe("quick fixes, one per rule", () => {
             ]
           : [],
     });
-    expect(list[0]!.title).toBe("Rename names…");
-    expect(list[0]!.rename).toEqual({ unit: "s", at: { line: 3, col: 3 } });
+    expect(list[0].title).toBe("Rename names…");
+    expect(list[0].rename).toEqual({ unit: "s", at: { line: 3, col: 3 } });
   });
 
   test("the fixable lines are the ones with a fix", () => {
@@ -189,7 +190,7 @@ describe("refactorings", () => {
       ["Generate Event Handler", "KeyDown: namesKey(e as KeySample(of ListView))"],
     ]);
     // Unwired: a command the app runs (it writes the wiring and the method).
-    expect(list[0]!.command).toEqual({
+    expect(list[0].command).toEqual({
       id: "language.newHandler",
       args: { unit: "s", object: "names", event: "DblClick" },
     });
@@ -219,19 +220,22 @@ describe("refactorings", () => {
       'import "gui/toolkit" for PressSample\nclass Book {\n  typed(e as PressSample) {}\n  both(a, b) {}\n}\n';
     const found = service(src, extra)
       .diagnostics("s")
-      .map((d) => `${d.line}:${d.col} ${d.code} ${d.message}`);
+      .map((d) => `${String(d.line)}:${String(d.col)} ${d.code} ${d.message}`);
     expect(found).toEqual([
       "2:7 missing-handler go's Click is wired to go_, which Book does not declare.",
       "3:14 handler-mismatch box's KeyDown passes a KeySample, which is not a PressSample.",
       "4:3 handler-mismatch both handles two's Click, which passes one value: a handler takes one parameter.",
     ]);
-    const write = actionsAt(src, at(src, "Book"), undefined, extra).find((a) =>
-      a.title.startsWith("Write go_"),
-    )!;
+    const write = requireFixture(
+      actionsAt(src, at(src, "Book"), undefined, extra).find((a) =>
+        a.title.startsWith("Write go_"),
+      ),
+      'actions.test.ts:228: expected actionsAt(src, at(src, "Book"), undefined, extra).find((a) => a.title.startsWith("Write go_"), )',
+    );
     expect(write.title).toBe("Write go_(e as PressSample(of Button))");
     expect(applied(write)).toContain('import "gui/toolkit" for PressSample, Button\n');
     expect(applied(write)).toContain("  go_(e as PressSample(of Button)) {\n    \n  }\n}\n");
-    const retype = actionsAt(src, at(src, "PressSample)"), undefined, extra)[0]!;
+    const retype = actionsAt(src, at(src, "PressSample)"), undefined, extra)[0];
     expect(retype.title).toBe("Change to KeySample(of Input)");
     expect(applied(retype)).toContain("  typed(e as KeySample(of Input)) {}");
   });
@@ -248,7 +252,10 @@ describe("refactorings", () => {
 }
 `;
     const list = actionsAt(src, at(src, "var withTax"), at(src, "(1 + tax)", 9));
-    const extract = list.find((a) => a.title === "Extract Method")!;
+    const extract = requireFixture(
+      list.find((a) => a.title === "Extract Method"),
+      'actions.test.ts:251: expected list.find((a) => a.title === "Extract Method")',
+    );
     expect(extract.disabled).toBeUndefined();
     expect(applied(extract)).toBe(`class Bill {
   construct new() {}
@@ -271,9 +278,10 @@ describe("refactorings", () => {
 
   test("Extract Method: one expression", () => {
     const src = "class A {\n  construct new() {}\n  f(x) { System.print(x * x + 1) }\n}\n";
-    const e = actionsAt(src, at(src, "x * x"), at(src, "+ 1", 3)).find(
-      (a) => a.title === "Extract Method",
-    )!;
+    const e = requireFixture(
+      actionsAt(src, at(src, "x * x"), at(src, "+ 1", 3)).find((a) => a.title === "Extract Method"),
+      'actions.test.ts:274: expected actionsAt(src, at(src, "x * x"), at(src, "+ 1", 3)).find( (a) => a.title === "Extract Method", )',
+    );
     expect(applied(e)).toBe(
       "class A {\n  construct new() {}\n  f(x) { System.print(extracted(x)) }\n\n  extracted(x) {\n    return x * x + 1\n  }\n}\n",
     );
@@ -303,9 +311,12 @@ describe("refactorings", () => {
 
   test("Extract Function at the top level: the code's variables stay visible", async () => {
     const src = 'var name = "Ada"\nvar greeting = "Hello, %(name)"\nSystem.print(greeting)\n';
-    const e = actionsAt(src, at(src, "var greeting"), at(src, '(name)"', 7)).find(
-      (a) => a.title === "Extract Function",
-    )!;
+    const e = requireFixture(
+      actionsAt(src, at(src, "var greeting"), at(src, '(name)"', 7)).find(
+        (a) => a.title === "Extract Function",
+      ),
+      'actions.test.ts:306: expected actionsAt(src, at(src, "var greeting"), at(src, \'(name)"\', 7)).find( (a) => a.title === "Extract Function", )',
+    );
     expect(applied(e)).toBe(
       'var name = "Ada"\nvar extracted = Fn.new {\n  var greeting = "Hello, %(name)"\n  return greeting\n}\nvar greeting = extracted.call()\nSystem.print(greeting)\n',
     );
@@ -328,7 +339,12 @@ describe("symbols", () => {
         "variable .Count",
       ],
     );
-    expect(svc.workspaceSymbols().find((s) => s.name === "read")!.definition).toEqual({
+    expect(
+      requireFixture(
+        svc.workspaceSymbols().find((s) => s.name === "read"),
+        'actions.test.ts:331: expected svc.workspaceSymbols().find((s) => s.name === "read")',
+      ).definition,
+    ).toEqual({
       kind: "source",
       unit: "s",
       line: 6,

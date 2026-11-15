@@ -52,23 +52,23 @@ export function parseDataTableSpec(value: unknown, at: string): DataTableSpec {
     throw new Error(`${at}.columns and .rows must be lists.`);
   const names = new Set<string>();
   const columns: TableColumnSpec[] = value.columns.map((raw: unknown, i: number) => {
-    if (!object(raw)) throw new Error(`${at}.columns[${i}] must be an object.`);
+    if (!object(raw)) throw new Error(`${at}.columns[${String(i)}] must be an object.`);
     const { id, header, cell, sort, width, align, sortable, valueType } = raw;
     if (typeof id !== "string" || !/^[a-z][A-Za-z0-9_]*$/.test(id) || names.has(id))
-      throw new Error(`${at}.columns[${i}].id must be a unique identifier.`);
+      throw new Error(`${at}.columns[${String(i)}].id must be a unique identifier.`);
     names.add(id);
     if (typeof header !== "string" || typeof cell !== "string")
-      throw new Error(`${at}.columns[${i}] needs a header and cell expression.`);
+      throw new Error(`${at}.columns[${String(i)}] needs a header and cell expression.`);
     if (sort !== undefined && typeof sort !== "string")
-      throw new Error(`${at}.columns[${i}].sort must be text.`);
+      throw new Error(`${at}.columns[${String(i)}].sort must be text.`);
     if (typeof width !== "number" || !Number.isFinite(width) || width < 24)
-      throw new Error(`${at}.columns[${i}].width must be at least 24.`);
+      throw new Error(`${at}.columns[${String(i)}].width must be at least 24.`);
     if (align !== "left" && align !== "center" && align !== "right")
-      throw new Error(`${at}.columns[${i}].align must be left, center or right.`);
+      throw new Error(`${at}.columns[${String(i)}].align must be left, center or right.`);
     if (typeof sortable !== "boolean")
-      throw new Error(`${at}.columns[${i}].sortable must be true or false.`);
+      throw new Error(`${at}.columns[${String(i)}].sortable must be true or false.`);
     if (valueType !== undefined && valueType !== "text" && valueType !== "number")
-      throw new Error(`${at}.columns[${i}].valueType must be text or number.`);
+      throw new Error(`${at}.columns[${String(i)}].valueType must be text or number.`);
     return {
       id,
       header,
@@ -83,13 +83,13 @@ export function parseDataTableSpec(value: unknown, at: string): DataTableSpec {
   const rowIds = new Set<string>();
   const rows: TableStaticRowSpec[] = value.rows.map((raw: unknown, i: number) => {
     if (!object(raw) || typeof raw.id !== "string" || !raw.id || rowIds.has(raw.id))
-      throw new Error(`${at}.rows[${i}].id must be unique text.`);
+      throw new Error(`${at}.rows[${String(i)}].id must be unique text.`);
     rowIds.add(raw.id);
-    if (!object(raw.cells)) throw new Error(`${at}.rows[${i}].cells must be an object.`);
+    if (!object(raw.cells)) throw new Error(`${at}.rows[${String(i)}].cells must be an object.`);
     const cells: Record<string, string | number> = {};
     for (const [key, cell] of Object.entries(raw.cells)) {
       if (!names.has(key) || (typeof cell !== "string" && typeof cell !== "number"))
-        throw new Error(`${at}.rows[${i}].cells.${key} is not a table cell.`);
+        throw new Error(`${at}.rows[${String(i)}].cells.${key} is not a table cell.`);
       cells[key] = cell;
     }
     return { id: raw.id, cells };

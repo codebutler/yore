@@ -1,3 +1,5 @@
+import { requiredValue as checkedInvariant } from "../../platform/required-value.ts";
+import { propertyAt } from "../../std/record.ts";
 // Cross-app scripting dictionary — see docs/cross-app-scripting.md §7.
 //
 // Apps OPTIONALLY add two manifest fields:
@@ -211,8 +213,10 @@ function typeMatches(spec: TypeSpec, value: unknown): boolean {
       return typeof value === "number" && !Number.isNaN(value);
     case "bool":
       return typeof value === "boolean";
-    case "list":
-      return Array.isArray(value) && (!spec.of || value.every((v) => typeMatches(spec.of!, v)));
+    case "list": {
+      const element = spec.of;
+      return Array.isArray(value) && (!element || value.every((v) => typeMatches(element, v)));
+    }
     case "record":
       return fieldsMatch(spec, value);
     case "any":
@@ -228,7 +232,10 @@ function typeMatches(spec: TypeSpec, value: unknown): boolean {
 // present-or-optional and matching (undeclared extra keys are allowed).
 function fieldsMatch(spec: TypeSpec, value: unknown): boolean {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  if (!spec.fields) return !spec.of || Object.values(value).every((v) => typeMatches(spec.of!, v));
+  if (!spec.fields) {
+    const element = spec.of;
+    return !element || Object.values(value).every((v) => typeMatches(element, v));
+  }
   const rec = value as Record<string, unknown>;
   return Object.entries(spec.fields).every(([k, f]) => typeMatches(f, rec[k]));
 }
@@ -251,7 +258,7 @@ export function validateArgs(decl: { args?: Record<string, TypeSpec> }, args: un
     if (!has) {
       if (spec.default !== undefined) out[name] = spec.default;
       else if (!spec.optional && spec.type !== "any") {
-        fail("BAD_ARGS", `${ctx}: missing required arg "${name}" (${spec.type})`);
+        fail("BAD_ARGS", `${ctx}: missing required arg "${name}" (${String(spec.type)})`);
       }
       continue;
     }
@@ -294,7 +301,7 @@ export function pascalCaseLabel(
   label: string | null | undefined,
   appId: string | null | undefined,
 ) {
-  const src = (label || appId || "").toString();
+  const src = label || appId || "";
   let out = "";
   let upcaseNext = true;
   for (const ch of src) {
@@ -311,7 +318,7 @@ export function pascalCaseLabel(
 }
 
 export function scriptClassFor<T extends DictionaryApp>(apps: Record<string, T>, appId: string) {
-  const entry = apps[appId];
+  const entry = propertyAt(apps, appId);
   if (!entry) return null;
   return entry.scriptClass || pascalCaseLabel(entry.label, appId);
 }
@@ -330,7 +337,7 @@ export function assertNoClassCollisions(apps: AppsMap) {
     if (!className) continue;
     if (claimed.has(className)) {
       throw new Error(
-        `[dictionary] scriptClass collision: "${claimed.get(className)}" and ` +
+        `[dictionary] scriptClass collision: "${String(claimed.get(className))}" and ` +
           `"${appId}" both produce "${className}". Set \`scriptClass: "..."\` ` +
           `on one of the manifests to disambiguate.`,
       );
@@ -380,7 +387,7 @@ export function synthesizeAppClasses(apps: AppsMap) {
   assertNoClassCollisions(fixed);
   const taken = new Set(
     Object.keys(fixed)
-      .filter((id) => fixed[id]!.verbs)
+      .filter((id) => checkedInvariant(fixed[id], "required fixed[id]").verbs)
       .map((id) => scriptClassFor(fixed, id)),
   );
   apps = Object.fromEntries(
@@ -399,7 +406,7 @@ export function synthesizeAppClasses(apps: AppsMap) {
   for (const [appId, entry] of Object.entries(apps)) {
     if (!entry.verbs) continue;
     const className = scriptClassFor(apps, appId);
-    parts.push(`class ${className} {`);
+    parts.push(`class ${String(className)} {`);
     const declared = new Set(Object.keys(entry.verbs));
     for (const verb of declared) {
       parts.push(

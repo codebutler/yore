@@ -7,7 +7,9 @@ import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 function recordingWindow(renderer: RecordingRenderer): Window {
   const root = new Window({ frame: { name: "slide-test", noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, "slide-test");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }

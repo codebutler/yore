@@ -8,10 +8,10 @@ test("word-processor recipe preserves Page's link and clipart policy", () => {
   );
   const policy = options.policy;
 
-  expect(policy.allowUrl?.("href", " https://example.com ")).toBe(true);
-  expect(policy.allowUrl?.("href", "yore://Home/Documents")).toBe(true);
-  expect(policy.allowUrl?.("href", "data:text/html,bad")).toBe(false);
-  expect(policy.allowUrl?.("src", "javascript:alert(1)")).toBe(false);
+  expect(policy.allowUrl("href", " https://example.com ")).toBe(true);
+  expect(policy.allowUrl("href", "yore://Home/Documents")).toBe(true);
+  expect(policy.allowUrl("href", "data:text/html,bad")).toBe(false);
+  expect(policy.allowUrl("src", "javascript:alert(1)")).toBe(false);
 
   expect(
     policy.dropElement?.("IMG", (name) =>

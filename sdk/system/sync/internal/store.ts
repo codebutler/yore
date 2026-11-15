@@ -22,6 +22,12 @@ export interface ShareRecord {
   lastSyncAt: number | null;
 }
 
+// These fields were added after the original on-disk share format. Keep
+// their absence visible until loadShare applies the established migration.
+type BackfilledShareFields = "vectorClock" | "localSeq" | "synced" | "lastSyncAt" | "roomId";
+type StoredShareRecord = Omit<ShareRecord, BackfilledShareFields> &
+  Partial<Pick<ShareRecord, BackfilledShareFields>>;
+
 async function ensureLibrary(): Promise<void> {
   await mkdir("/Home/Library", { icon: { base: "px-library" } });
   await mkdir(LIBRARY_ROOT, { icon: appFolderIcon("px-sync") });
@@ -58,12 +64,16 @@ export async function loadShare(id: string): Promise<ShareRecord | null> {
   try {
     const blob = await readBlob(shareJsonPath(id));
     const text = await blob.text();
-    const rec = JSON.parse(text) as ShareRecord;
-    if (!rec?.id || !rec.secret || !rec.localRoot) return null;
-    rec.vectorClock = rec.vectorClock || {};
-    rec.localSeq = rec.localSeq || 0;
-    rec.synced = rec.synced || {};
-    rec.lastSyncAt = rec.lastSyncAt ?? null;
+    const stored = JSON.parse(text) as StoredShareRecord | null;
+    if (!stored?.id || !stored.secret || !stored.localRoot) return null;
+    const rec: ShareRecord = {
+      ...stored,
+      vectorClock: stored.vectorClock || {},
+      localSeq: stored.localSeq || 0,
+      synced: stored.synced || {},
+      lastSyncAt: stored.lastSyncAt ?? null,
+      roomId: stored.roomId ?? "",
+    };
     // Older records keep their local id, manifests, clocks and staging paths.
     // Rebuild the room identity from the invite secret if it is absent or stale.
     const roomId = await roomIdForSecret(rec.secret);

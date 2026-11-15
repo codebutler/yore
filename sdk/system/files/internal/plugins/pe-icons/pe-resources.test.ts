@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../../../std/testing/required.ts";
 import { describe, test, expect } from "bun:test";
 import { peIcon, peInfo, decodeIcoFile, decodeIconImage } from "./pe-resources.ts";
 
@@ -141,7 +142,10 @@ function buildIco(): Uint8Array {
 
 describe("peInfo", () => {
   test("reads machine/subsystem/linker from a synthetic PE", () => {
-    const info = peInfo(buildPe())!;
+    const info = requireFixture(
+      peInfo(buildPe()),
+      "pe-resources.test.ts:144: expected peInfo(buildPe())",
+    );
     expect(info.machine).toBe(0x014c);
     expect(info.subsystem).toBe(2);
     expect(info.linkerMajor).toBe(6);

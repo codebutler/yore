@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Command } from "../../commands.ts";
 import { computed, signal } from "../../../std/signal.ts";
@@ -80,8 +81,8 @@ test("push, back, back at root is a no-op", () => {
     expect(palette.depth()).toBe(2);
     expect(labels(palette)).toEqual(["Card", "", "New Card"]);
     // The back row is the list's title, ruled off; the first command is chosen.
-    expect(palette.entries()[0]!.kind).toBe("back");
-    expect(palette.entries()[2]!.chosen).toBe(true);
+    expect(palette.entries()[0].kind).toBe("back");
+    expect(palette.entries()[2].chosen).toBe(true);
     host.keyboard.dispatch(key("Backspace"));
     expect(palette.depth()).toBe(1);
     // → also opens; the back row pops.
@@ -116,7 +117,7 @@ test("nothing is chosen in the curated list; a query chooses its best match", ()
     expect(palette.lifecycle).toBe("mounted");
     // Typing chooses the best match, and Enter runs it.
     palette.type("clo");
-    expect(palette.entries()[0]!.chosen).toBe(true);
+    expect(palette.entries()[0].chosen).toBe(true);
     // Clearing the query goes back to no choice.
     palette.type("");
     expect(palette.entries().some((entry) => entry.chosen)).toBe(false);
@@ -190,7 +191,7 @@ test("picking a disabled row does nothing", () => {
   );
   try {
     const palette = open();
-    const save = palette.entries()[0]!;
+    const save = palette.entries()[0];
     expect(save.label).toBe("Save");
     expect(save.disabled).toBe(true);
     // The dimmed row says so to assistive technology too.
@@ -242,7 +243,7 @@ test("checked toggles show checked", () => {
     ]);
     // A toggle flipped while the palette is open shows at once.
     wrap.checked(false);
-    expect(palette.entries()[0]!.checked).toBe(false);
+    expect(palette.entries()[0].checked).toBe(false);
   } finally {
     host.environment.dispose();
   }
@@ -353,10 +354,13 @@ test("a window opens its palette with its commands and searches", async () => {
     // The last widget the renderer was asked to focus.
     const focusedId = () => host.renderer.focusRequests.at(-1)?.id ?? null;
     // The renderer reports the button focused.
-    host.renderer.mounts[0]!.inputs.observeFocus({ id: button.id, focused: true });
+    host.renderer.mounts[0].inputs.observeFocus({ id: button.id, focused: true });
     win.openCommandPalette();
     // It opens at once: nothing is read first.
-    const palette = windowSystem(win).commandPalette()!;
+    const palette = requiredFixtureValue(
+      windowSystem(win).commandPalette(),
+      "a window opens its palette with its commands and searches requires windowSystem(win).commandPalette()",
+    );
     expect(palette).not.toBeNull();
     expect(labels(palette)).toEqual(["Print…", "", "Window"]);
     palette.type("@app");
@@ -367,7 +371,7 @@ test("a window opens its palette with its commands and searches", async () => {
     expect(labels(palette)).toEqual(["Window", "", "Close"]);
     palette.pick(2);
     // The focus went back to the button before Close ran.
-    expect(log).toEqual([`close, focus ${button.id}`]);
+    expect(log).toEqual([`close, focus ${String(button.id)}`]);
     expect(palette.lifecycle).toBe("disposed");
   } finally {
     host.environment.dispose();
@@ -422,7 +426,7 @@ test("a palette closes with its window and with its view's generation", async ()
 
     // A view's generation adds a command and a search, opens the palette, then goes.
     const picked: string[] = [];
-    const endView = win.beginContentGeneration();
+    const endView = widgetKernel(win).beginContentGeneration();
     win.addCommand(cmd("view.go", "Go"));
     win.addPaletteSearch(
       new PaletteSearch("@", "Notes")
@@ -430,7 +434,10 @@ test("a palette closes with its window and with its view's generation", async ()
         .onPick(({ id }) => void picked.push(id)),
     );
     win.openCommandPalette({ query: "@" });
-    const palette = windowSystem(win).commandPalette()!;
+    const palette = requiredFixtureValue(
+      windowSystem(win).commandPalette(),
+      "a palette closes with its window and with its view's generation requires windowSystem(win).commandPalette()",
+    );
     expect(labels(palette)).toEqual(["Apples"]);
     endView();
     expect(palette.lifecycle).toBe("disposed");
@@ -440,7 +447,10 @@ test("a palette closes with its window and with its view's generation", async ()
 
     // Hiding the window closes its palette too.
     win.openCommandPalette();
-    const second = windowSystem(win).commandPalette()!;
+    const second = requiredFixtureValue(
+      windowSystem(win).commandPalette(),
+      "a palette closes with its window and with its view's generation requires windowSystem(win).commandPalette()",
+    );
     expect(second.lifecycle).toBe("mounted");
     win.setVisibility(false);
     expect(second.lifecycle).toBe("disposed");
@@ -449,7 +459,10 @@ test("a palette closes with its window and with its view's generation", async ()
     // So does disposing it.
     win.setVisibility(true);
     win.openCommandPalette();
-    const third = windowSystem(win).commandPalette()!;
+    const third = requiredFixtureValue(
+      windowSystem(win).commandPalette(),
+      "a palette closes with its window and with its view's generation requires windowSystem(win).commandPalette()",
+    );
     win.dispose();
     expect(third.lifecycle).toBe("disposed");
   } finally {
@@ -492,8 +505,8 @@ test("clicking a header or a rule leaves the choice where it was", () => {
     expect(palette.entries().findIndex((e) => e.chosen)).toBe(2);
     // A press on the rule's row: the list reports it as its change.
     // The frame holds the field, a rule and the list's clipping box.
-    const list = palette.childNodes[0]!.childNodes[0]!.childNodes[2]!.childNodes[0]!;
-    const rule = list.childNodes[1]!;
+    const list = palette.childNodes[0].childNodes[0].childNodes[2].childNodes[0];
+    const rule = list.childNodes[1];
     host.renderer.emit({
       type: "press",
       id: rule.id,
@@ -573,9 +586,23 @@ test("a window opens on its plain search with an empty query, else on the comman
     win.addCommand(cmd("go", "Go")).titleCommands(["go"]);
     win.addPaletteSearch(new PaletteSearch("", "Symbols").items([{ id: "a", label: "Apples" }]));
     win.openCommandPalette({ query: "" });
-    expect(labels(windowSystem(win).commandPalette()!)).toEqual(["Apples"]);
+    expect(
+      labels(
+        requiredFixtureValue(
+          windowSystem(win).commandPalette(),
+          "a window opens on its plain search with an empty query, else on the commands requires windowSystem(win).commandPalette()",
+        ),
+      ),
+    ).toEqual(["Apples"]);
     win.openCommandPalette();
-    expect(labels(windowSystem(win).commandPalette()!)).toEqual(["Go"]);
+    expect(
+      labels(
+        requiredFixtureValue(
+          windowSystem(win).commandPalette(),
+          "a window opens on its plain search with an empty query, else on the commands requires windowSystem(win).commandPalette()",
+        ),
+      ),
+    ).toEqual(["Go"]);
   } finally {
     host.environment.dispose();
   }
@@ -588,16 +615,23 @@ test("a query that matches nothing shows its note, in a list with room for it", 
     palette.type("zzzz");
     expect(labels(palette)).toEqual([]);
     // The frame holds the field, a rule and the list's clipping box.
-    const list = palette.childNodes[0]!.childNodes[0]!.childNodes[2]!.childNodes[0]!;
+    const list = palette.childNodes[0].childNodes[0].childNodes[2].childNodes[0];
     // The note is laid over the list: an empty list of no height hid it.
-    const minHeight = list.state.layout.minHeight as { unit: string; value: number };
+    const minHeight = widgetKernel(list).state.layout.minHeight as { unit: string; value: number };
     expect(minHeight.unit).toBe("px");
     expect(minHeight.value).toBeGreaterThanOrEqual(24);
     const note = list.childNodes.find(
-      (child) => child.state.content.text === "No matching commands",
+      (child) => widgetKernel(child).state.content.text === "No matching commands",
     );
     expect(note).toBeDefined();
-    expect(note!.state.layout.hidden).not.toBe(true);
+    expect(
+      widgetKernel(
+        requiredFixtureValue(
+          note,
+          "a query that matches nothing shows its note, in a list with room for it requires note",
+        ),
+      ).state.layout.hidden,
+    ).not.toBe(true);
   } finally {
     host.environment.dispose();
   }
@@ -622,7 +656,14 @@ test("a pushed or popped list eases the palette's height to its own", () => {
           rect: {
             ...rectangle.rect,
             height:
-              request.id === boxId ? (palette!.depth() === 1 ? 3 : 2) * 20 : rectangle.rect.height,
+              request.id === boxId
+                ? (requiredFixtureValue(
+                    palette,
+                    "a pushed or popped list eases the palette's height to its own requires palette",
+                  ).depth() === 1
+                    ? 3
+                    : 2) * 20
+                : rectangle.rect.height,
           },
         }
       : command(tree, request);
@@ -631,7 +672,7 @@ test("a pushed or popped list eases the palette's height to its own", () => {
       { window, at: { center: 200, top: 30 }, width: 400 },
       host.environment,
     );
-    const box = palette.childNodes[0]!.childNodes[0]!.childNodes[2]!;
+    const box = palette.childNodes[0].childNodes[0].childNodes[2];
     boxId = box.id;
     const layout = () => widgetKernel(box).snapshot().state;
     palette.pick(0);

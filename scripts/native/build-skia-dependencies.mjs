@@ -4,31 +4,84 @@ import { dirname, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
+/** @typedef {string | NodeJS.ArrayBufferView} HashInput */
+/** @import {SpawnSyncOptions, SpawnSyncReturns} from "node:child_process" */
+export const skiaPinSchema = z.looseObject({
+  repository: z.string(),
+  commit: z.string(),
+  patches: z.array(z.object({ path: z.string(), sha256: z.string() })),
+  outputs: z.record(z.string(), z.string()),
+  dependencies: z.record(z.string(), z.string()),
+  gn: z.looseObject({ sha256: z.string() }),
+  argsSha256: z.string(),
+  targets: z.array(z.string()),
+});
+export const skiaBuildRecordSchema = z.looseObject({
+  schema: z.literal(2),
+  kind: z.literal("native-skia"),
+  sourceCommit: z.string(),
+  patchSha256: z.string(),
+  argsSha256: z.string(),
+  sourceManifestSha256: z.string(),
+  artifacts: z.array(z.looseObject({ path: z.string(), sha256: z.string() })),
+});
+const graphSchema = z.record(
+  z.string(),
+  z.looseObject({
+    type: z.string().optional(),
+    deps: z.array(z.string()).optional(),
+    outputs: z.array(z.string()).optional(),
+  }),
+);
+/** @typedef {z.infer<typeof graphSchema>[string]} GnTarget */
 
 export const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+/** @param {HashInput} bytes */
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+/** @template {HashInput} T
+ * @param {T} bytes
+ * @param {string} expected
+ * @param {string} label */
 export function verifyBytes(bytes, expected, label) {
   if (sha256(bytes) !== expected) throw new Error(`SHA256 mismatch: ${label}`);
   return bytes;
 }
+/** @param {string} command
+ * @param {readonly string[]} args
+ * @param {SpawnSyncOptions} [options] */
 function run(command, args, options = {}) {
+  // Inherited stdout is null at runtime; preserve that boundary in Node's generic result type.
+  /** @type {SpawnSyncReturns<string|Buffer|null>} */
   const result = spawnSync(command, args, { stdio: "inherit", ...options });
   if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`${command} exited ${result.status}`);
+  if (result.status !== 0) throw new Error(`${command} exited ${String(result.status)}`);
   return result.stdout?.toString().trim();
 }
 
 const sourceRoot = join(repository, "vendor/skia");
 const manifestPath = join(sourceRoot, "manifest.json");
-const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+const manifest = skiaPinSchema.parse(JSON.parse(readFileSync(manifestPath, "utf8")));
+/** @type {SpawnSyncOptions} */
 const capture = { stdio: ["ignore", "pipe", "pipe"] };
 /** One hash naming the ordered patch set the native source carries. */
+/** @param {{patches:readonly {sha256:string}[]}} [pin] */
 export function patchSetSha256(pin = manifest) {
   return sha256(JSON.stringify(pin.patches.map((patch) => patch.sha256)));
 }
-const git = (cwd, ...args) =>
-  run("git", args, { cwd, ...capture, env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
+/** @param {string} cwd
+ * @param {string[]} args */
+const git = (cwd, ...args) => {
+  const output = run("git", args, {
+    cwd,
+    ...capture,
+    env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
+  });
+  if (output === undefined) throw new Error("Git did not provide captured output");
+  return output;
+};
 
+/** @param {string} skia */
 export function verifyNativeSource(skia) {
   if (git(skia, "rev-parse", "HEAD") !== manifest.commit)
     throw new Error("Skia source commit mismatch");
@@ -48,6 +101,8 @@ export function verifyNativeSource(skia) {
   verifyBytes(readFileSync(join(skia, "bin/gn")), manifest.gn.sha256, "GN executable");
 }
 
+/** @param {string} cache
+ * @param {boolean} fetchAllowed */
 function prepare(cache, fetchAllowed) {
   const skia = join(cache, "skia");
   const patches = manifest.patches.map(({ path, sha256: hash }) => {
@@ -55,15 +110,15 @@ function prepare(cache, fetchAllowed) {
     verifyBytes(readFileSync(file), hash, path);
     return file;
   });
-  const browser = JSON.parse(
-    readFileSync(join(repository, "vendor/canvaskit/manifest.json"), "utf8"),
-  );
+  const browser = z
+    .object({ sourceCommit: z.string(), patches: z.record(z.string(), z.string()).optional() })
+    .parse(JSON.parse(readFileSync(join(repository, "vendor/canvaskit/manifest.json"), "utf8")));
   // The browser build carries more patches (CanvasKit's heap, for one); every
   // Skia source patch native applies is one of them, byte for byte.
   if (
     browser.sourceCommit !== manifest.commit ||
     manifest.patches.some(
-      ({ path, sha256: hash }) => browser.patches?.[path.split("/").pop()] !== hash,
+      ({ path, sha256: hash }) => browser.patches?.[path.split("/").pop() ?? ""] !== hash,
     )
   )
     throw new Error("Browser/native Skia source or patch mismatch");
@@ -100,9 +155,16 @@ function prepare(cache, fetchAllowed) {
 
 // Collect only the requested GN targets' transitive static-library outputs.
 // A reused output directory may still contain archives from an older configuration.
-export function archivePathsFromGraph(graph, targets) {
+/** @param {unknown} input
+ * @param {readonly string[]} targets */
+export function archivePathsFromGraph(input, targets) {
+  /** @type {Record<string,GnTarget|undefined>} */
+  const graph = graphSchema.parse(input);
+  /** @type {Set<string>} */
   const visited = new Set();
+  /** @type {Set<string>} */
   const paths = new Set();
+  /** @param {string} label */
   const visit = (label) => {
     if (visited.has(label)) return;
     const target = graph[label];
@@ -117,16 +179,24 @@ export function archivePathsFromGraph(graph, targets) {
     }
   };
   for (const name of targets) {
-    const matches = Object.keys(graph).filter((label) => label.endsWith(`:${name}`));
-    if (matches.length !== 1) throw new Error(`Missing or ambiguous GN target: ${name}`);
-    visit(matches[0]);
+    const matches = Object.keys(graph).filter(
+      /** @param {string} label */ (label) => label.endsWith(`:${name}`),
+    );
+    const label = matches.at(0);
+    if (matches.length !== 1 || label === undefined)
+      throw new Error(`Missing or ambiguous GN target: ${name}`);
+    visit(label);
   }
   return [...paths].sort();
 }
 
-export function verifyArtifacts(cache, evidence) {
-  if (evidence.schema !== 2 || evidence.kind !== "native-skia")
+/** @param {string} cache
+ * @param {unknown} input */
+export function verifyArtifacts(cache, input) {
+  const header = z.record(z.string(), z.unknown()).parse(input);
+  if (header.schema !== 2 || header.kind !== "native-skia")
     throw new Error("Unsupported native build manifest");
+  const evidence = skiaBuildRecordSchema.parse(header);
   if (
     evidence.sourceCommit !== manifest.commit ||
     evidence.patchSha256 !== patchSetSha256() ||
@@ -153,7 +223,7 @@ function main() {
       continue;
     }
     if (args[i] !== "--build" && args[i] !== "--fetch")
-      throw new Error(`Unknown or incomplete option: ${args[i]}`);
+      throw new Error(`Unknown or incomplete option: ${String(args[i])}`);
   }
   const index = args.indexOf("--cache");
   if (index === -1 || !args[index + 1])
@@ -176,7 +246,7 @@ function main() {
       throw new Error("--fetch requires --build; verification never downloads");
     verifyNativeSource(join(cache, "skia"));
     console.log(
-      `Verified ${verifyArtifacts(cache, JSON.parse(readFileSync(evidencePath, "utf8")))} native artifacts`,
+      `Verified ${String(verifyArtifacts(cache, JSON.parse(readFileSync(evidencePath, "utf8"))))} native artifacts`,
     );
     return;
   }
@@ -186,12 +256,13 @@ function main() {
   writeFileSync(join(output, "args.gn"), argsBytes);
   run(join(skia, "bin/gn"), ["gen", "out/NativeMetal"], { cwd: skia });
   run("ninja", ["-C", output, "-j6", ...manifest.targets]);
-  const graph = JSON.parse(
-    run(join(skia, "bin/gn"), ["desc", "out/NativeMetal", "*", "--format=json"], {
-      cwd: skia,
-      ...capture,
-    }),
-  );
+  const graphOutput = run(join(skia, "bin/gn"), ["desc", "out/NativeMetal", "*", "--format=json"], {
+    cwd: skia,
+    ...capture,
+  });
+  if (graphOutput === undefined) throw new Error("GN did not provide a captured build graph");
+  /** @type {unknown} */
+  const graph = JSON.parse(graphOutput);
   const artifacts = archivePathsFromGraph(graph, manifest.targets).map((path) => {
     const bytes = readFileSync(join(cache, path));
     return { path, bytes: bytes.length, sha256: sha256(bytes) };
@@ -212,7 +283,7 @@ function main() {
   };
   writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + "\n");
   console.log(
-    `Built and verified ${verifyArtifacts(cache, evidence)} native artifacts: ${evidencePath}`,
+    `Built and verified ${String(verifyArtifacts(cache, evidence))} native artifacts: ${evidencePath}`,
   );
 }
 

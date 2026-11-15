@@ -17,8 +17,8 @@ import { buildAgendaView } from "./agenda.ts";
 export interface ViewRenderArgs {
   focusDate: Date;
   events: CalEvent[];
-  onCreate: (d: Date) => void;
-  onEdit: (e: CalEvent) => void;
+  onCreate: (d: Date) => unknown;
+  onEdit: (e: CalEvent) => unknown;
 }
 
 export function buildView(name: ViewName, args: ViewRenderArgs): Widget {

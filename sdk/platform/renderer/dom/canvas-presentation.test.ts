@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import type { CanvasKit } from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { FULL_DAMAGE, type OutputDamage } from "../output-damage.ts";
@@ -118,7 +119,10 @@ test("rect present clears and copies only those rects", () => {
 test("a backing whose size differs from the visible canvas presents in full", () => {
   const current = fixture();
   const presentation = current.make();
-  const backing = current.backings.at(-1)!;
+  const backing = requireFixture(
+    current.backings.at(-1),
+    "canvas-presentation.test.ts:121: expected current.backings.at(-1)",
+  );
   presentation.present();
   current.calls.length = 0;
   current.canvas.width = 300;

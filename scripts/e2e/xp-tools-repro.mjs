@@ -1,5 +1,6 @@
 // Drive VMware Tools (mouse-only, silent) on XP → reboot → assert seamless absolute mouse.
 // No SwiftShader: v86 is 2d ImageBitmap; software GL hung screenshots on this VM.
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync, copyFileSync } from "fs";
 import { spawnSync } from "child_process";
@@ -9,7 +10,11 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const OUT = process.env.SHOT_DIR || "/tmp/xp-tools-repro";
 mkdirSync(OUT, { recursive: true });
 
-const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+/** @param {...unknown} a */
+const log = (...a) => {
+  console.log(new Date().toISOString().slice(11, 19), ...a);
+};
+/** @type {string[]} */
 const notes = [];
 
 const browser = await chromium.launch({
@@ -25,6 +30,7 @@ page.on("console", (m) => {
   }
 });
 
+/** @param {string} name */
 const shot = async (name) => {
   const p = `${OUT}/${name}.png`;
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -36,10 +42,15 @@ const shot = async (name) => {
         timeout: 12_000,
         animations: "disabled",
       });
-      log("shot", name, `${Date.now() - t0}ms`);
+      log("shot", name, `${String(Date.now() - t0)}ms`);
       return p;
     } catch (err) {
-      log("shot retry", name, attempt, String(err?.message || err).slice(0, 80));
+      log(
+        "shot retry",
+        name,
+        attempt,
+        String(err instanceof Error ? err.message : err).slice(0, 80),
+      );
       await page.waitForTimeout(800 * attempt);
     }
   }
@@ -65,6 +76,7 @@ async function dismissHostModals() {
 
 /** OCR a screenshot (tesseract). Crop to the VM body first — full-page OCR
  *  was ~56s and hit the old 25s kill, returning "". */
+/** @param {string} path */
 function ocrPng(path) {
   try {
     const crop = `${path}.crop.png`;
@@ -76,14 +88,13 @@ function ocrPng(path) {
       timeout: 90_000,
       maxBuffer: 2 * 1024 * 1024,
     });
-    return String(r.stdout || "")
-      .replace(/\s+/g, " ")
-      .trim();
+    return (r.stdout || "").replace(/\s+/g, " ").trim();
   } catch {
     return "";
   }
 }
 
+/** @param {string} path */
 function pngStats(path) {
   const empty = { blueFrac: 0, blackFrac: 1, meanLuma: 0 };
   try {
@@ -92,7 +103,7 @@ function pngStats(path) {
       ["-v", "error", "-i", path, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
       { encoding: "buffer", maxBuffer: 20 * 1024 * 1024, timeout: 15_000 },
     );
-    if (r.status !== 0 || !r.stdout?.length) return empty;
+    if (r.status !== 0 || !r.stdout.length) return empty;
     const buf = r.stdout;
     let blue = 0,
       black = 0,
@@ -121,6 +132,7 @@ async function canvasStats() {
       return { blueFrac: 0, blackFrac: 1, meanLuma: 0, w: 0, h: 0, ok: false };
     }
     const ctx = c.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("VM inspection could not obtain a 2D context");
     let img;
     try {
       img = ctx.getImageData(0, 0, c.width, c.height);
@@ -129,6 +141,7 @@ async function canvasStats() {
       off.width = c.width;
       off.height = c.height;
       const octx = off.getContext("2d");
+      if (!octx) throw new Error("VM inspection could not obtain a fallback 2D context");
       octx.drawImage(c, 0, 0);
       try {
         img = octx.getImageData(0, 0, c.width, c.height);
@@ -162,11 +175,13 @@ async function canvasStats() {
   });
 }
 
+/** @param {Awaited<ReturnType<typeof canvasStats>>} st */
 function looksLikeDesktop(st) {
-  if (!st?.ok || st.w < 640 || st.h < 400) return false;
+  if (!st.ok || st.w < 640 || st.h < 400) return false;
   return st.blackFrac < 0.25 && st.blueFrac < 0.08 && st.meanLuma > 40 && st.meanLuma < 220;
 }
 
+await page.addInitScript(installBrowserInspection);
 await page.goto(`${BASE}/?user=E2E&mocknet=1`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
   localStorage["yore.machines.mouseDebug"] = "1";
@@ -174,7 +189,7 @@ await page.evaluate(async () => {
   // Decline uplink consent up front — XP NTP (time.windows.com) otherwise pops
   // "Connect to the Internet" mid-Run and steals Enter / clicks from the guest.
   localStorage["yore.vnet.uplinkOffered"] = "1";
-  await navigator.storage?.persist?.().catch(() => {});
+  await navigator.storage.persist().catch(() => {});
   await navigator.serviceWorker.register(new URL("/sw.js", location.href), {
     type: "module",
     updateViaCache: "none",
@@ -202,7 +217,7 @@ await page.evaluate(async () => {
   const { sha256Hex, verifyBytes } = await import("/sdk/system/packages/internal/verify.ts");
   const { installCore } = await import("/sdk/system/packages/internal/install.ts");
   const resp = await fetch("/.cache/vmware-tools.iso");
-  if (!resp.ok) throw new Error("iso " + resp.status);
+  if (!resp.ok) throw new Error("iso " + String(resp.status));
   const blob = await resp.blob();
   await vfs.write("/Home/vmware-tools.iso", { blob });
   const buf = new Uint8Array(await blob.arrayBuffer());
@@ -216,6 +231,7 @@ await page.evaluate(async () => {
     version: 1,
     volumeName: "VMware Tools",
   };
+  /** @param {string} dir */
   const mkdirp = async (dir) => {
     let cur = "";
     for (const p of dir.split("/").filter(Boolean)) {
@@ -227,21 +243,23 @@ await page.evaluate(async () => {
     stat: vfs.stat,
     mkdirp,
     write: vfs.write,
-    mountIso: async () => `/Home/Library/Discs/${entry.isoName}`,
+    mountIso: () => Promise.resolve(`/Home/Library/Discs/${entry.isoName}`),
     verify: verifyBytes,
     ui: {
-      async chooseComponents(o) {
-        return o.components.map((c) => c.pkgId);
+      chooseComponents(o) {
+        return Promise.resolve(o.components.map((c) => c.pkgId));
       },
       begin: () => ({ signal: new AbortController().signal }),
       progress() {},
-      async fail() {
-        return "cancel";
+      fail() {
+        return Promise.resolve("cancel");
       },
-      async confirmUpdate() {
-        return "update";
+      confirmUpdate() {
+        return Promise.resolve("update");
       },
-      async finish() {},
+      finish() {
+        return Promise.resolve();
+      },
     },
     fetchImpl: fetch,
   });
@@ -280,10 +298,10 @@ await manager.getByText("Start", { exact: true }).click({ timeout: 15_000 });
 }
 await page.evaluate(() => {
   const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
-    w.$root?.querySelector("canvas"),
+    window.__pcE2E?.root(w)?.querySelector("canvas"),
   );
-  window.__vmWin = vm;
-  window.__vmCanvas = vm?.$root?.querySelector("canvas");
+  window.__vmWin = vm instanceof HTMLElement ? vm : undefined;
+  window.__vmCanvas = window.__pcE2E?.root(vm)?.querySelector("canvas") ?? undefined;
 });
 
 log("waiting for XP desktop (canvas pixels, not host chrome)…");
@@ -296,7 +314,7 @@ for (let i = 0; i < 100; i++) {
   const pageBlue = pngStats(p).blueFrac;
   const st = await canvasStats();
   log(
-    `boot +${i * 3}s canvas ${st.w}x${st.h} blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageBlue.toFixed(3)}`,
+    `boot +${String(i * 3)}s canvas ${String(st.w)}x${String(st.h)} blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageBlue.toFixed(3)}`,
   );
   if (pageBlue > 0.45 || st.blueFrac > 0.55) {
     copyFileSync(p, `${OUT}/BSOD-boot.png`);
@@ -319,26 +337,32 @@ await dismissHostModals();
 await shot("02-desktop");
 await dismissHostModals();
 
+/** @type {{x:number,y:number}|null} */
 let resetBtnXY = null;
+/** @type {{x:number,y:number,width:number,height:number}|null} */
 let vmBox = null;
 {
   const info = await page.evaluate(() => {
     const w = [...document.querySelectorAll('.yore-window[app="machines"]')].find((el) =>
-      el.$root?.querySelector("canvas"),
+      window.__pcE2E?.root(el)?.querySelector("canvas"),
     );
-    const root = w?.$root;
+    const root = window.__pcE2E?.root(w);
     if (!root || !w) return null;
-    const tipOf = (el) =>
-      el.__cbTooltip || el.getAttribute("data-tooltip") || el.getAttribute("title") || "";
+    /** @param {Element} el */
+    const tipOf = (el) => {
+      const legacy = /** @type {unknown} */ (Reflect.get(el, "__cbTooltip"));
+      if (typeof legacy === "string" && legacy) return legacy;
+      return el.getAttribute("data-tooltip") || el.getAttribute("title") || "";
+    };
     const btns = [...root.querySelectorAll("button")].map((el) => {
       const r = el.getBoundingClientRect();
-      return { tip: String(tipOf(el)).trim(), x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      return { tip: tipOf(el).trim(), x: r.x + r.width / 2, y: r.y + r.height / 2 };
     });
     const wr = w.getBoundingClientRect();
     return { vm: { x: wr.x, y: wr.y, width: wr.width, height: wr.height }, btns };
   });
   vmBox = info?.vm || null;
-  const reset = info?.btns?.find((b) => /^Reset$/i.test(b.tip));
+  const reset = info?.btns.find((b) => /^Reset$/i.test(b.tip));
   if (reset) resetBtnXY = { x: reset.x, y: reset.y };
   log("toolbar", { resetBtnXY, vmBox });
 }
@@ -347,7 +371,7 @@ let vmBox = null;
 async function unlockPointer() {
   await page.evaluate(() => {
     try {
-      document.exitPointerLock?.();
+      document.exitPointerLock();
     } catch {
       /* ignore */
     }
@@ -363,9 +387,11 @@ async function hostReset() {
   log("clicked host Reset", resetBtnXY);
 }
 
+/** @param {string} text */
 async function typeText(text) {
   // ShiftLeft (not "Shift") — v86 keymap maps ShiftLeft; bare Shift is flaky
   // and turned D:\ into d; (colon → semicolon).
+  /** @param {string} key */
   const shift = async (key) => {
     await page.keyboard.down("ShiftLeft");
     await page.waitForTimeout(20);
@@ -398,6 +424,7 @@ async function guestKeysActive() {
     const c = window.__vmCanvas;
     if (!c) return false;
     const root = c.getRootNode();
+    if (!(root instanceof Document || root instanceof ShadowRoot)) return false;
     const locked = (root.pointerLockElement ?? document.pointerLockElement) === c;
     return locked || document.activeElement === c || c === root.activeElement;
   });
@@ -423,11 +450,12 @@ async function ensureGuestKeys() {
   await page.waitForTimeout(500);
   if (!(await guestKeysActive())) {
     // Fallback: focus the canvas element so isActive() sees focused=true.
-    await page.evaluate(() => window.__vmCanvas?.focus?.());
+    await page.evaluate(() => window.__vmCanvas?.focus());
     await page.waitForTimeout(200);
   }
 }
 
+/** @param {string} letter */
 async function altKey(letter) {
   await page.keyboard.down("AltLeft");
   await page.waitForTimeout(30);
@@ -441,6 +469,7 @@ async function altKey(letter) {
  * and steals focus while leaving Run showing the image's MRU (`sdelete -z` on
  * this XP gallery), so typeText never replaces the field.
  */
+/** @param {string} cmd */
 async function guestRun(cmd) {
   await dismissHostModals();
   await ensureGuestKeys();
@@ -480,11 +509,16 @@ let inserted = false;
 for (let attempt = 0; attempt < 8 && !inserted; attempt++) {
   await dismissHostModals();
   await page.evaluate(() => {
-    const root = window.__vmWin?.$root;
-    const tipOf = (el) =>
-      el.__cbTooltip || el.getAttribute("data-tooltip") || el.getAttribute("title") || "";
-    const hit = [...root.querySelectorAll("*")].find((el) => /CD\/DVD/i.test(String(tipOf(el))));
-    hit?.click?.();
+    const root = window.__pcE2E?.root(window.__vmWin);
+    if (!root) throw new Error("VM inspection root is unavailable");
+    /** @param {Element} el */
+    const tipOf = (el) => {
+      const legacy = /** @type {unknown} */ (Reflect.get(el, "__cbTooltip"));
+      if (typeof legacy === "string" && legacy) return legacy;
+      return el.getAttribute("data-tooltip") || el.getAttribute("title") || "";
+    };
+    const hit = [...root.querySelectorAll("*")].find((el) => /CD\/DVD/i.test(tipOf(el)));
+    if (hit instanceof HTMLElement) hit.click();
   });
   try {
     await page
@@ -494,7 +528,11 @@ for (let attempt = 0; attempt < 8 && !inserted; attempt++) {
     inserted = true;
     log("clicked Insert VMware Tools attempt", attempt);
   } catch (err) {
-    log("Insert Tools click retry", attempt, String(err?.message || err).slice(0, 60));
+    log(
+      "Insert Tools click retry",
+      attempt,
+      String(err instanceof Error ? err.message : err).slice(0, 60),
+    );
     await page.keyboard.press("Escape").catch(() => {});
     await page.waitForTimeout(400);
   }
@@ -504,7 +542,9 @@ if (!inserted) throw new Error("could not click Insert VMware Tools");
   const deadline = Date.now() + 90_000;
   while (Date.now() < deadline) {
     await dismissHostModals();
-    const st = await page.evaluate(() => window.__vmWin?.$root?.textContent?.slice(0, 200) || "");
+    const st = await page.evaluate(
+      () => window.__pcE2E?.root(window.__vmWin)?.textContent.slice(0, 200) || "",
+    );
     log("status", st.replace(/\s+/g, " ").slice(0, 120));
     if (/inserted/i.test(st) && !/fetching|inserting/i.test(st)) break;
     await page.waitForTimeout(1500);
@@ -553,7 +593,7 @@ for (let i = 0; i < 72; i++) {
     const pageSt = pngStats(p);
     const text = ocrPng(p);
     log(
-      `inst +${(i + 1) * 5}s blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} ocr=${JSON.stringify(text.slice(0, 80))}`,
+      `inst +${String((i + 1) * 5)}s blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} ocr=${JSON.stringify(text.slice(0, 80))}`,
     );
     if (pageSt.blueFrac > 0.45 || st.blueFrac > 0.55) {
       copyFileSync(p, `${OUT}/BSOD-install.png`);
@@ -636,7 +676,7 @@ for (let i = 0; i < 100; i++) {
   const st = await canvasStats();
   const pageSt = pngStats(p);
   log(
-    `reboot +${i * 3}s blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageSt.blueFrac.toFixed(3)}`,
+    `reboot +${String(i * 3)}s blue=${st.blueFrac.toFixed(3)} black=${st.blackFrac.toFixed(3)} luma=${st.meanLuma.toFixed(1)} pageBlue=${pageSt.blueFrac.toFixed(3)}`,
   );
   if (pageSt.blueFrac > 0.45 || st.blueFrac > 0.55) {
     copyFileSync(p, `${OUT}/BSOD-reboot.png`);
@@ -691,6 +731,7 @@ await page.waitForTimeout(3000);
 }
 
 log("probing seamless mouse…");
+/** @type {string[]} */
 const probeNotes = [];
 page.removeAllListeners("console");
 page.on("console", (m) => {
@@ -705,7 +746,7 @@ await dismissHostModals();
 // Refresh vm box (window may have moved).
 vmBox = await page.evaluate(() => {
   const w = [...document.querySelectorAll('.yore-window[app="machines"]')].find((el) =>
-    el.$root?.querySelector("canvas"),
+    window.__pcE2E?.root(el)?.querySelector("canvas"),
   );
   if (!w) return null;
   const wr = w.getBoundingClientRect();

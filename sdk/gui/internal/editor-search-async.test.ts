@@ -9,7 +9,9 @@ test("closing search cancels pending computation until explicitly reopened", asy
     "a".repeat(100) + "!",
     undefined,
     () => callbacks++,
-    (p) => retirement.own(p),
+    (p) => {
+      retirement.own(p);
+    },
   );
   try {
     session.apply({
@@ -33,12 +35,16 @@ test("closing search cancels pending computation until explicitly reopened", asy
 
 test("pending find uses current results and cannot move a subsequently changed selection", async () => {
   const retirement = new AsyncRetirement();
-  let ready = Promise.withResolvers<void>();
+  let ready = Promise.withResolvers<undefined>();
   const session = new TextEditingSession(
     "one two one",
     undefined,
-    () => ready.resolve(),
-    (p) => retirement.own(p),
+    () => {
+      ready.resolve(undefined);
+    },
+    (p) => {
+      retirement.own(p);
+    },
   );
   try {
     const pending = session.apply({
@@ -50,7 +56,7 @@ test("pending find uses current results and cannot move a subsequently changed s
       anchor: 4,
       focus: 7,
     });
-    ready = Promise.withResolvers<void>();
+    ready = Promise.withResolvers<undefined>();
     session.apply({
       input: { type: "search", input: { action: "update", query: { text: "one" } } },
     });
@@ -67,12 +73,16 @@ test("pending find uses current results and cannot move a subsequently changed s
 
 test("replace cannot consume stale matches while the changed document is being searched", async () => {
   const retirement = new AsyncRetirement();
-  const ready = Promise.withResolvers<void>();
+  const ready = Promise.withResolvers<undefined>();
   const session = new TextEditingSession(
     "old old",
     undefined,
-    () => ready.resolve(),
-    (p) => retirement.own(p),
+    () => {
+      ready.resolve(undefined);
+    },
+    (p) => {
+      retirement.own(p);
+    },
   );
   try {
     session.apply({

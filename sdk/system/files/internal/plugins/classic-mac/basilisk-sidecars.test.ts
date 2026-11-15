@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../../../std/testing/required.ts";
 import { describe, test, expect } from "bun:test";
 import {
   encodeFInfo,
@@ -21,7 +22,12 @@ describe("FInfo", () => {
   });
   test("short codes pad with spaces; short bytes decode null", () => {
     const bytes = encodeFInfo({ macType: "PRE", macCreator: "", finderFlags: 0 });
-    expect(decodeFInfo(bytes)!.macType).toBe("PRE ");
+    expect(
+      requireFixture(
+        decodeFInfo(bytes),
+        "basilisk-sidecars.test.ts:24: expected decodeFInfo(bytes)",
+      ).macType,
+    ).toBe("PRE ");
     expect(decodeFInfo(new Uint8Array(4))).toBeNull();
     expect(decodeFInfo(null)).toBeNull();
   });

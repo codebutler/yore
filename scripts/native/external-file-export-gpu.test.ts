@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { dlopen, FFIType } from "bun:ffi";
@@ -25,8 +26,15 @@ function input(path: string) {
 
 if (import.meta.main && process.argv[2] === "driver") {
   console.error("DRIVER_START", process.argv.slice(4));
-  const host = input(process.argv[3]!);
-  const [pid, x, y, tx, ty] = process.argv.slice(4, 9).map(Number);
+  const host = input(
+    required(process.argv[3], "scripts/native/external-file-export-gpu.test.ts:28"),
+  );
+  const values = process.argv.slice(4, 9).map(Number);
+  const pid = required(values[0], "expected pid"),
+    x = required(values[1], "expected start x"),
+    y = required(values[2], "expected start y"),
+    tx = required(values[3], "expected end x"),
+    ty = required(values[4], "expected end y");
   const pointer = (kind: number, px: number, py: number) =>
     host.symbols.pointer_global(kind, px, py, kind === 2 ? pid : 0);
   try {
@@ -51,8 +59,8 @@ if (import.meta.main && process.argv[2] === "driver") {
     host.close();
   }
 } else if (import.meta.main && process.argv[2] === "source") {
-  const root = process.argv[3]!;
-  const mode = process.argv[4]!;
+  const root = required(process.argv[3], "scripts/native/external-file-export-gpu.test.ts:54");
+  const mode = required(process.argv[4], "scripts/native/external-file-export-gpu.test.ts:55");
   const destination = join(root, "destination");
   await mkdir(destination);
   if (mode === "failure") await chmod(destination, 0o500);
@@ -64,7 +72,7 @@ if (import.meta.main && process.argv[2] === "driver") {
   storage.local.set("yore.welcome.disabled", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/external-file-export-gpu.test.ts:67"),
     profile,
     bootUser: "Export Test",
     rtcLibrary: join(profile, "missing-rtc.dylib"),
@@ -81,11 +89,17 @@ if (import.meta.main && process.argv[2] === "driver") {
   let expectedFailure = false;
   const failures: unknown[] = [];
   let admitted = false;
-  const exportFile = desktop.renderer.host.renderer.exportFile!;
+  const exportFile = required(
+    desktop.renderer.host.renderer.exportFile,
+    "scripts/native/external-file-export-gpu.test.ts:84",
+  );
   desktop.renderer.host.renderer.exportFile = (file) => {
     const result = exportFile(file);
     admitted ||= result;
-    if (result) assert.throws(() => desktop.renderer.window.dispose(), /pending file export/);
+    if (result)
+      assert.throws(() => {
+        desktop.renderer.window.dispose();
+      }, /pending file export/);
     return result;
   };
   try {
@@ -115,7 +129,8 @@ if (import.meta.main && process.argv[2] === "driver") {
           }
         });
       }
-      if (!point) await Bun.sleep(10);
+      const readPoint = (): typeof point => point;
+      if (!readPoint()) await Bun.sleep(10);
     }
     assert.ok(point, "shared desktop export icon missing");
     const position = desktop.renderer.window.windowInfo();

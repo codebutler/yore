@@ -38,7 +38,8 @@ module("shell/startup.ts", { runStartupItems: async () => {
   assert.ok(calls.includes("pins-ready"));
   calls.push("startup");
 } });
-module("sdk/system/apps.ts", { startAppProviders: async () => {} });
+// A started provider session always yields its async cleanup, even with no providers.
+module("sdk/system/apps.ts", { startAppProviders: async () => () => Promise.resolve() });
 module("sdk/system/screensaver/internal/policy.ts", { initScreensaver: install("saver") });
 module("shell/screensaver-runner.ts", {
   runSaver: () => {},

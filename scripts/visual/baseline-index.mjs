@@ -1,3 +1,4 @@
+import { z } from "zod";
 // Generate the browsable surface for a committed baseline gallery:
 //   bun baseline-index.mjs <shotsDir> <fullSha> <repoTreeAtSha>
 //
@@ -18,7 +19,16 @@ if (!dir || !sha || !tree) {
 }
 const sha8 = sha.slice(0, 8);
 const today = new Date().toISOString().slice(0, 10);
-const manifest = JSON.parse(await readFile(`${dir}/manifest.json`, "utf8"));
+const manifestValue = /** @type {unknown} */ (
+  JSON.parse(await readFile(`${dir}/manifest.json`, "utf8"))
+);
+const manifest = z
+  .looseObject({
+    suspect: z.record(z.string(), z.unknown()).optional(),
+    errors: z.record(z.string(), z.string()).optional(),
+  })
+  .parse(manifestValue);
+/** @param {string} p */
 const exists = (p) =>
   access(p).then(
     () => true,
@@ -27,9 +37,10 @@ const exists = (p) =>
 
 // Classify a shot: windowed app → toolkit (view.ts) / classic (template.html
 // or a template-less frame app); `sys-*` + the scene catalog → system scene.
+/** @param {string} name */
 async function classify(name) {
   const id = name.replace(/__\d+$/, "");
-  const app = `${tree}/apps/${id}`;
+  const app = `${String(tree)}/apps/${id}`;
   if (!(await exists(app)))
     return { id, kind: "scene", area: "system scene (see SCENES in shoot-windows.mjs)" };
   if (await exists(`${app}/view.ts`)) return { id, kind: "toolkit", area: `apps/${id}/` };
@@ -38,6 +49,7 @@ async function classify(name) {
 }
 
 const pngs = (await readdir(dir)).filter((f) => f.endsWith(".png")).sort();
+/** @type {{name:string,f:string,width:number,height:number,id:string,kind:string,area:string}[]} */
 const rows = [];
 for (const f of pngs) {
   const name = f.replace(/\.png$/, "");
@@ -59,11 +71,14 @@ for (const f of pngs) {
   );
 }
 
-const counts = rows.reduce((m, r) => ((m[r.kind] = (m[r.kind] || 0) + 1), m), {});
+/** @type {Record<string,number|undefined>} */
+const counts = {};
+for (const row of rows) counts[row.kind] = (counts[row.kind] ?? 0) + 1;
 const suspects = Object.entries(manifest.suspect || {});
 const errors = Object.entries(manifest.errors || {});
+/** @param {(typeof rows)[number]} r */
 const cell = (r) =>
-  `<td><b>${r.name}</b> <i>(${r.kind}, ${r.width}×${r.height})</i><br><img src="./${r.f}" width="260"></td>`;
+  `<td><b>${r.name}</b> <i>(${r.kind}, ${String(r.width)}×${String(r.height)})</i><br><img src="./${r.f}" width="260"></td>`;
 const grid = [];
 for (let i = 0; i < rows.length; i += 3)
   grid.push(
@@ -83,14 +98,14 @@ painted at commit \`${sha}\`, captured ${today} by
 of its own pre-port rev (see \`.claude/rules/gui-apps.md\`); this gallery is
 the eyeball reference — what "correct" looked like when the migration started.
 
-**${rows.length} windows** — ${Object.entries(counts)
-    .map(([k, n]) => `${n} ${k}`)
+**${String(rows.length)} windows** — ${Object.entries(counts)
+    .map(([k, n]) => `${String(n)} ${k}`)
     .join(", ")}.
-${suspects.length ? `\n> ⚠️ Flagged near-blank by the harness (verify by eye): ${suspects.map(([n]) => `\`${n}\``).join(", ")}\n` : ""}${errors.length ? `\n<details><summary>${errors.length} not captured (skipped/failed)</summary>\n\n${errors.map(([n, e]) => `- \`${n}\`: ${e}`).join("\n")}\n\n</details>\n` : ""}
+${suspects.length ? `\n> ⚠️ Flagged near-blank by the harness (verify by eye): ${suspects.map(([n]) => `\`${n}\``).join(", ")}\n` : ""}${errors.length ? `\n<details><summary>${String(errors.length)} not captured (skipped/failed)</summary>\n\n${errors.map(([n, e]) => `- \`${n}\`: ${e}`).join("\n")}\n\n</details>\n` : ""}
 <table>
 ${grid.join("\n")}
 </table>
 `,
 );
 
-console.log(`index.md + ${rows.length} sidecars → ${dir}`);
+console.log(`index.md + ${String(rows.length)} sidecars → ${dir}`);

@@ -1,3 +1,6 @@
+/** @import {ConsoleMessage} from "playwright" */
+/** @import {getStatus} from "../../sdk/system/vnet.ts" */
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // qemu-vnet.mjs — end-to-end proof of the QEMU backend's guest integration.
 //
 // Boots the vendored 64-bit Linux profile (qemu backend), whose rcS runs
@@ -29,6 +32,7 @@ const BASE = `http://localhost:${PORT}`;
 const SHOT_DIR = process.env.SHOT_DIR || "/tmp";
 const FILE_TOKEN = `hello-from-qemu-net-${Math.random().toString(36).slice(2, 8)}`;
 
+/** @param {string} msg */
 function fail(msg) {
   console.error(`E2E FAIL: ${msg}`);
   process.exit(1);
@@ -39,22 +43,27 @@ let page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // Boot windows (Tips / welcome sticky) composite above app windows and eat
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
+await page.addInitScript(installBrowserInspection);
 const T0 = Date.now();
-const stamp = (msg) => console.log(`[+${((Date.now() - T0) / 1000).toFixed(1)}s] ${msg}`);
+/** @param {string} msg */
+const stamp = (msg) => {
+  console.log(`[+${((Date.now() - T0) / 1000).toFixed(1)}s] ${msg}`);
+};
 // Heartbeat while awaiting page work that has no timeout of its own. The job is
 // killed at run-parallel's bound; these lines are what its log then shows.
+/** @template T @param {string} what @param {Promise<T>} promise @returns {Promise<T>} */
 async function watched(what, promise) {
   const started = Date.now();
-  const beat = setInterval(
-    () => stamp(`still waiting on ${what} (${Math.round((Date.now() - started) / 1000)}s)`),
-    20_000,
-  );
+  const beat = setInterval(() => {
+    stamp(`still waiting on ${what} (${String(Math.round((Date.now() - started) / 1000))}s)`);
+  }, 20_000);
   try {
     return await promise;
   } finally {
     clearInterval(beat);
   }
 }
+/** @param {ConsoleMessage} m */
 const onConsole = (m) => {
   const t = m.text();
   if (/^\[(machines-teardown|qemu-vnet)\]/.test(t)) stamp(`[page] ${t}`);
@@ -63,7 +72,9 @@ const onConsole = (m) => {
 };
 page.on("console", onConsole);
 // Trace the powered-off VM's flush + teardown stages (apps/machines/index.ts).
-await page.addInitScript(() => localStorage.setItem("yore.machines.teardownDebug", "1"));
+await page.addInitScript(() => {
+  localStorage.setItem("yore.machines.teardownDebug", "1");
+});
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 // Machines is a .ts app — the page must be SW-controlled before openApp fires
 // the manifest's import("./index.ts") thunk (same dance as
@@ -87,7 +98,8 @@ await page.waitForTimeout(1500);
 const status = await page.evaluate(async () => {
   const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable({ persist: false });
-  const listening = (s) => Object.fromEntries((s.services || []).map((x) => [x.port, x.listening]));
+  /** @param {ReturnType<typeof getStatus>} s */
+  const listening = (s) => Object.fromEntries(s.services.map((x) => [x.port, x.listening]));
   let s = vnet.getStatus();
   for (let i = 0; i < 60 && !listening(s)[564]; i++) {
     await new Promise((r) => setTimeout(r, 250));
@@ -97,7 +109,7 @@ const status = await page.evaluate(async () => {
 });
 console.log("vnet status:", JSON.stringify(status));
 if (!status.enabled) fail("vnet did not enable");
-const svc = Object.fromEntries((status.services || []).map((s) => [s.port, s.listening]));
+const svc = Object.fromEntries(status.services.map((s) => [s.port, s.listening]));
 if (!svc[564]) fail("9P service not listening on 564");
 
 // ── 2. boot the vendored 64-bit Linux guest via the real qemu backend ───────
@@ -124,11 +136,14 @@ await manager.getByText("Start", { exact: true }).click();
 await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 60_000 });
 await page.evaluate(() => {
   const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
-    w.$root?.querySelector("canvas"),
+    window.__pcE2E?.root(w)?.querySelector("canvas"),
   );
   if (!vm) throw new Error("no canvas in VM window");
+  const mountedCanvas = window.__pcE2E?.root(vm)?.querySelector("canvas");
+  if (!mountedCanvas || !(vm instanceof HTMLElement))
+    throw new Error("QEMU window/canvas is missing");
   window.__vmWin = vm;
-  window.__vmCanvas = vm.$root.querySelector("canvas");
+  window.__vmCanvas = mountedCanvas;
 });
 console.log("qemu worker constructed; waiting for guest boot…");
 
@@ -143,27 +158,33 @@ await page.waitForFunction(() => !!window.__qemuHandle?.serial(1), undefined, {
 });
 await page.evaluate(async () => {
   const { createQgaClient } = await import("/apps/machines/guest-agent/qga.ts");
-  window.__qga = createQgaClient(window.__qemuHandle.serial(1));
+  const channel = window.__qemuHandle?.serial(1);
+  if (!channel) throw new Error("QEMU guest-agent channel is missing");
+  window.__qga = createQgaClient(channel);
 });
 let ready = false;
 const bootDeadline = Date.now() + 240_000;
 while (!ready && Date.now() < bootDeadline) {
-  ready = await page.evaluate(() =>
-    window.__qga.sync({ timeoutMs: 3000 }).then(
+  ready = await page.evaluate(() => {
+    const qga = window.__qga;
+    if (!qga) throw new Error("QEMU guest agent is missing");
+    return qga.sync({ timeoutMs: 3000 }).then(
       () => true,
       () => false,
-    ),
-  );
+    );
+  });
 }
 if (!ready) fail("the guest agent never answered (boot timeout)");
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-booted.png` });
 stamp("guest agent answered; screenshot: qemu-net-booted.png");
 
-/** Run a shell line in the guest via guest-exec: { code, out, err }. */
+/** Run a shell line in the guest via guest-exec: { code, out, err }. @param {string} line */
 const guestSh = (line) =>
   page.evaluate(async (cmd) => {
     const qga = window.__qga;
+    if (!qga) throw new Error("QEMU guest agent is missing");
     const { pid } = await qga.exec("/bin/sh", ["-c", cmd]);
+    /** @param {Uint8Array|undefined} b */
     const text = (b) => (b ? new TextDecoder().decode(b) : "");
     for (let i = 0; i < 300; i++) {
       const st = await qga.execStatus(pid);
@@ -198,7 +219,8 @@ for (const end = Date.now() + 60_000; !mounted && Date.now() < end; ) {
 }
 if (!mounted) fail("/mnt/yore never auto-mounted");
 const wrote = await guestSh(`echo ${FILE_TOKEN} > /mnt/yore/Home/from-qemu-net.txt`);
-if (wrote.code !== 0) fail(`writing through /mnt/yore failed (exit ${wrote.code}): ${wrote.err}`);
+if (wrote.code !== 0)
+  fail(`writing through /mnt/yore failed (exit ${String(wrote.code)}): ${wrote.err}`);
 
 let text = null;
 for (const end = Date.now() + 20_000; Date.now() < end; ) {
@@ -217,7 +239,11 @@ if (text !== FILE_TOKEN) {
   fail(`/mnt/yore auto-mount write not visible on host (got: ${JSON.stringify(text)})`);
 }
 // Power Off's own agent client takes the channel over from here.
-await page.evaluate(() => window.__qga.dispose());
+await page.evaluate(() => {
+  const qga = window.__qga;
+  if (!qga) throw new Error("QEMU guest agent is missing");
+  qga.dispose();
+});
 console.log(`OK: guest wrote ${JSON.stringify(text)} into pc's VFS via the /mnt/yore auto-mount`);
 
 // ── 4. clean Power Off via qemu-guest-agent (#436) ──────────────────────────
@@ -228,7 +254,8 @@ console.log(`OK: guest wrote ${JSON.stringify(text)} into pc's VFS via the /mnt/
 // status). The window then closes after the grace period.
 // The status bar is a toolkit StatusBar (a plain div) — match on the window's
 // text rather than a tag.
-const statusText = () => page.evaluate(() => window.__vmWin?.$root?.textContent ?? "");
+const statusText = () =>
+  page.evaluate(() => window.__pcE2E?.root(window.__vmWin)?.textContent ?? "");
 // Scope to the VM window — the manager window has its own power button.
 await page
   .locator('.yore-window[app="machines"]:not([name="Machines"]) button:has(.px-power)')
@@ -247,7 +274,9 @@ await page.screenshot({ path: `${SHOT_DIR}/qemu-ga-shutdown.png` });
 // The VM window must close (grace period, then closeWindow).
 await page
   .waitForFunction(() => !window.__vmWin?.isConnected, { timeout: 30_000 })
-  .catch(() => fail("VM window did not close after guest shutdown"));
+  .catch(() => {
+    fail("VM window did not close after guest shutdown");
+  });
 console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
 // The window closes BEFORE the VM is gone: Machines then flushes the disk,
 // saves the snapshot and destroys the backend, and only then releases the
@@ -279,6 +308,7 @@ stamp("VM lock released");
 await page.close();
 page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 await suppressBootWindows(page);
+await page.addInitScript(installBrowserInspection);
 page.on("console", onConsole);
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 // SW control alone is not enough: the probe mounts through the desktop's UI
@@ -307,6 +337,7 @@ const clipOwns = await watched(
     const { desktopEnvironment } =
       await import("/sdk/system/environment/internal/ui-environment.ts");
     const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
+    if (!profile) throw new Error("qemu-linux-x86_64 profile is missing");
     // Mount through the toolkit: widgets no longer hand out their element
     // (`__deprecated_el` is gone), so a body-level Surface hosts the container.
     const containerWidget = new Box().w(720).h(400);
@@ -319,15 +350,15 @@ const clipOwns = await watched(
     // Deterministic clipboard source (headless readText would otherwise reject).
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
-      value: { readText: async () => token, writeText: async () => {} },
+      value: { readText: () => Promise.resolve(token), writeText: () => Promise.resolve() },
     });
     console.log("[qemu-vnet] booting the clipboard-probe qemu");
     const handle = await qemuBackend.boot(containerWidget, profile, null, () => {});
     console.log("[qemu-vnet] clipboard-probe qemu booted");
     const canvas = [...document.querySelectorAll("body > * canvas")].find(
-      (c) => !c.closest(".yore-window") && c.width === 720,
+      (c) => c instanceof HTMLCanvasElement && !c.closest(".yore-window") && c.width === 720,
     );
-    if (!canvas) throw new Error("qemu boot mounted no canvas");
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("qemu boot mounted no canvas");
     canvas.focus();
     // Retry: re-click (each is a fresh clipboard pull) and re-probe until the
     // hub reflects ownership — the display-refresh drain can lag a slow boot.

@@ -88,7 +88,7 @@ export async function setEnabled(name: unknown, enabled: boolean) {
   await reload();
 }
 
-const scripts = new Map(); // filename -> ScriptInstance
+const scripts = new Map<string, Awaited<ReturnType<typeof loadScript>>>(); // filename -> ScriptInstance
 
 let initialized = false;
 
@@ -108,10 +108,11 @@ export async function init(
   }
 }
 
-export function dispose() {
+export async function dispose() {
+  const retirements: Promise<void>[] = [];
   for (const s of scripts.values()) {
     try {
-      s.dispose();
+      retirements.push(s.dispose().catch(() => {}));
       noteUnloaded();
     } catch {
       /* ignore */
@@ -122,12 +123,14 @@ export function dispose() {
   disposeConsole();
   resetForReload();
   initialized = false;
+  await Promise.all(retirements);
 }
 
 export async function reload() {
+  const retirements: Promise<void>[] = [];
   for (const s of scripts.values()) {
     try {
-      s.dispose();
+      retirements.push(s.dispose().catch(() => {}));
       noteUnloaded();
     } catch {
       /* ignore */
@@ -136,6 +139,7 @@ export async function reload() {
   scripts.clear();
   setScriptVMs(scripts);
   resetForReload();
+  await Promise.all(retirements);
   try {
     await scan();
   } catch (e) {
@@ -199,12 +203,13 @@ export async function applyTransforms(chan: string, text: string) {
   for (const s of scripts.values()) {
     if (!s.hasTransforms) continue;
     try {
-      out = await s.applyTransform(chan, out);
+      const transformed = await s.applyTransform(chan, out);
+      if (transformed === null) return null;
+      out = transformed;
     } catch (e) {
       console.error(`[Buzz] transform in ${s.name} failed:`, e);
       continue;
     }
-    if (out == null) return null;
   }
   return out;
 }

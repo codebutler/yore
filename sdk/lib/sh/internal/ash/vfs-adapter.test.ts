@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { createVfsAdapter } from "./vfs-adapter.ts";
 
@@ -11,8 +12,8 @@ test("sync waits for pending VFS commits and stat preserves modification time", 
     commit = resolve;
   });
   const vfs = {
-    stat: async () => ({ type: "file", size: 4, modifiedAt: 1700000000123 }),
-    readBlob: async () => new Blob([]),
+    stat: () => fixturePromise(() => ({ type: "file", size: 4, modifiedAt: 1700000000123 })),
+    readBlob: () => fixturePromise(() => new Blob([])),
     write: async () => {
       started();
       await committed;
@@ -42,9 +43,10 @@ test("sync propagates an in-flight commit failure", async () => {
   const commit = new Promise<void>((_, reject) => {
     fail = reject;
   });
-  const vfs = { stat: async () => null, write: () => commit } as unknown as Parameters<
-    typeof createVfsAdapter
-  >[0];
+  const vfs = {
+    stat: () => fixturePromise(() => null),
+    write: () => commit,
+  } as unknown as Parameters<typeof createVfsAdapter>[0];
   const adapter = createVfsAdapter(vfs);
   const write = adapter.sync.write("/note", 0, new Uint8Array(4));
   const barrier = adapter.sync.sync();
@@ -62,11 +64,13 @@ test("range I/O preserves untouched bytes, zero-fills holes and never reads the 
   };
   noWholeRead();
   const vfs = {
-    stat: async () => ({ type: "file", size: blob.size }),
-    readBlob: async () => blob,
-    write: async (_path: string, record: { blob: Blob }) => {
-      blob = record.blob;
-      noWholeRead();
+    stat: () => fixturePromise(() => ({ type: "file", size: blob.size })),
+    readBlob: () => fixturePromise(() => blob),
+    write: (_path: string, record: { blob: Blob }) => {
+      return fixturePromise(() => {
+        blob = record.blob;
+        noWholeRead();
+      });
     },
   } as unknown as Parameters<typeof createVfsAdapter>[0];
   const { sync } = createVfsAdapter(vfs);
@@ -87,16 +91,23 @@ test("range I/O preserves untouched bytes, zero-fills holes and never reads the 
 test("a failed backing read cannot turn a partial write into file replacement", async () => {
   let writes = 0;
   const vfs = {
-    stat: async () => ({ type: "file", size: 20 }),
-    readBlob: async () => {
-      throw new Error("read failed");
+    stat: () => fixturePromise(() => ({ type: "file", size: 20 })),
+    readBlob: () => {
+      return fixturePromise(() => {
+        throw new Error("read failed");
+      });
     },
-    write: async () => {
-      writes++;
+    write: () => {
+      return fixturePromise(() => {
+        writes++;
+      });
     },
   } as unknown as Parameters<typeof createVfsAdapter>[0];
   const { sync } = createVfsAdapter(vfs);
-  await expect(sync.write("/note", 0, new Uint8Array([1]))).rejects.toThrow("read failed");
+  {
+    expect(sync.write("/note", 0, new Uint8Array([1]))).rejects.toThrow("read failed");
+    await Promise.resolve();
+  }
   expect(writes).toBe(0);
 });
 
@@ -105,10 +116,18 @@ test("stat reports the bytes of a file whose record carries no size, reading it 
   // field; POSIX stat must still report their length (`ls -l`, `file`).
   let reads = 0;
   const vfs = {
-    stat: async () => ({ type: "file", id: "teapot", modifiedAt: 7, file: "documents/teapot.obj" }),
-    readBlob: async () => {
-      reads++;
-      return new Blob(["v 0 0 0\n"]);
+    stat: () =>
+      fixturePromise(() => ({
+        type: "file",
+        id: "teapot",
+        modifiedAt: 7,
+        file: "documents/teapot.obj",
+      })),
+    readBlob: () => {
+      return fixturePromise(() => {
+        reads++;
+        return new Blob(["v 0 0 0\n"]);
+      });
     },
   } as unknown as Parameters<typeof createVfsAdapter>[0];
   const adapter = createVfsAdapter(vfs);

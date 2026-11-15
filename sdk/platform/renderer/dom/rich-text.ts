@@ -1,3 +1,5 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
+import { promiseFrom } from "../../../std/promise.ts";
 import { richRenderedText } from "../rich-rendered-text.ts";
 import { isEmptyRichPage } from "../rich-page-placeholder.ts";
 import { preparePastedText } from "../../clipboard.ts";
@@ -246,6 +248,10 @@ export const EMBED_SELECTED_CLASS = "selected";
 // ── implementation ───────────────────────────────────────────────────────
 
 type SelectionRoot = Document | ShadowRoot;
+// lib.dom describes a modern browser, while these paths also run on hosts
+// without the newer caret/highlight APIs. Preserve feature checks at runtime.
+type CaretDocument = Omit<Document, "caretPositionFromPoint" | "caretRangeFromPoint"> &
+  Partial<Pick<Document, "caretPositionFromPoint" | "caretRangeFromPoint">>;
 
 // Chromium implements ShadowRoot.getSelection() (ranges scoped to the shadow);
 // Safari/Firefox share document.getSelection() and expose shadow-spanning
@@ -255,7 +261,8 @@ function rootSelection(root: SelectionRoot): Selection | null {
   const get =
     root instanceof ShadowRoot
       ? (root as ShadowRoot & { getSelection?: () => Selection | null }).getSelection
-      : root.getSelection;
+      : // oxlint-disable-next-line typescript/unbound-method -- invoked with get.call(root) below.
+        root.getSelection;
   if (typeof get === "function") return get.call(root);
   return document.getSelection();
 }
@@ -275,8 +282,8 @@ function liveRangeWithin(root: SelectionRoot, container: HTMLElement): Range | n
       composed = null;
     }
     if (composed && composed.length) {
-      const sr = composed[0]!;
-      if (sr.startContainer && container.contains(sr.startContainer)) {
+      const sr = checkedInvariant(composed[0], "required composed[0]");
+      if (container.contains(sr.startContainer)) {
         try {
           const live = document.createRange();
           live.setStart(sr.startContainer, sr.startOffset);
@@ -323,26 +330,41 @@ export class RichTextSurface {
     projection: Awaited<ReturnType<typeof buildRichTextProjection>>;
   } | null = null;
   private sharedOwned = false;
+  private requireSharedInput(): RichTextInputReceiver {
+    if (!this.sharedInput) throw new TypeError("Rich text input is not attached");
+    return this.sharedInput;
+  }
+  private requireSharedOwner(): RichEditingHost {
+    if (!this.sharedOwner) throw new TypeError("Rich text owner is not attached");
+    return this.sharedOwner;
+  }
+  // Async host work can retire this surface after a prior check.
+  private isDisposed(): boolean {
+    return this.disposed;
+  }
+
   private sharedInput: RichTextInputReceiver | null = null;
   private sharedOwner: RichEditingHost | null = null;
   private sharedInputHandlers = new Set<(sample: InputSample) => void>();
   /** The shared session's selection, published at each presentation: the
    *  inert projection never holds it in the browser's Selection. */
   private readonly sharedSelection = new SelectionFanout<TextSelection>();
-  private sharedPasteHandlers = new Set<(sample: PasteSample) => PasteVerdict | void>();
+  private sharedPasteHandlers = new Set<
+    ((sample: PasteSample) => PasteVerdict) | ((sample: PasteSample) => void)
+  >();
   private editable = true;
   private disposed = false;
   private readonly retiredError = new Error("Rich text surface is retired");
 
   private assertBrowserOwner(): void {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (this.sharedOwned) throw new Error("Rich text document commands require the shared owner");
   }
 
   /** Transfer editing authority before any asynchronous presentation work starts.
    * This is one-way for this mounted surface; a remount creates a new surface. */
   attachSharedOwner(): void {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (this.sharedOwned) throw new Error("Rich text shared owner is already attached");
     this.sharedOwned = true;
     this.editor.style.userSelect = "text";
@@ -352,7 +374,7 @@ export class RichTextSurface {
   /** Bind browser OS input to the mounted owner, without making the rich DOM
    * editable. Commands and history still belong to the mounted shared port. */
   attachSharedInput(owner: RichEditingHost, failure: (error: unknown) => void): void {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedOwned) throw new Error("Rich input requires a shared owner attachment");
     if (this.sharedInput) throw new Error("Rich input is already attached");
     const host = this.editor.parentElement;
@@ -363,40 +385,43 @@ export class RichTextSurface {
       owner,
       failure,
       (direction, extend, granularity) =>
-        owner.selectFromHost(async (value, signal) => {
-          if (this.disposed) throw this.retiredError;
-          if (signal.aborted) throw signal.reason;
-          if (!this.sharedView || this.sharedView.revision !== value.state.revision)
-            throw new Error("Rich navigation requires the current presentation");
-          const projection = this.sharedView.projection;
-          const editable = this.editor.getAttribute("contenteditable");
-          // Canvas mode mounts the OS receiver in document.body, outside this
-          // shadow root. Selection.modify may move focus to the projection;
-          // restore whichever element owned it before navigation.
-          const focused = this.root.activeElement ?? this.editor.ownerDocument.activeElement;
-          try {
-            // Chromium's scoped Selection has no endpoints for the inert
-            // projection. Enable its selection geometry only for this single
-            // synchronous operation. No input event can run, no edit command
-            // is issued, and the shared worker remains the document owner.
-            this.editor.setAttribute("contenteditable", "true");
-            const selection = rootSelection(this.root);
-            if (!selection) throw new Error("Rich text host has no selection service");
-            projection.select(selection, value.selection);
-            selection.modify(extend ? "extend" : "move", direction, granularity);
-            projection.releaseSelectionEcho();
-            const current = rootSelection(this.root);
-            if (!current) throw new Error("Rich text host has no selection service");
-            const observed = projection.readSelection(current);
-            if (observed.type !== "selection") throw new Error("Rich navigation left its surface");
-            return observed.selection;
-          } finally {
-            if (editable === null) this.editor.removeAttribute("contenteditable");
-            else this.editor.setAttribute("contenteditable", editable);
-            if (focused instanceof HTMLElement && focused.isConnected)
-              focused.focus({ preventScroll: true });
-          }
-        }),
+        owner.selectFromHost((value, signal) =>
+          promiseFrom(() => {
+            if (this.isDisposed()) throw this.retiredError;
+            if (signal.aborted) throw signal.reason;
+            if (!this.sharedView || this.sharedView.revision !== value.state.revision)
+              throw new Error("Rich navigation requires the current presentation");
+            const projection = this.sharedView.projection;
+            const editable = this.editor.getAttribute("contenteditable");
+            // Canvas mode mounts the OS receiver in document.body, outside this
+            // shadow root. Selection.modify may move focus to the projection;
+            // restore whichever element owned it before navigation.
+            const focused = this.root.activeElement ?? this.editor.ownerDocument.activeElement;
+            try {
+              // Chromium's scoped Selection has no endpoints for the inert
+              // projection. Enable its selection geometry only for this single
+              // synchronous operation. No input event can run, no edit command
+              // is issued, and the shared worker remains the document owner.
+              this.editor.setAttribute("contenteditable", "true");
+              const selection = rootSelection(this.root);
+              if (!selection) throw new Error("Rich text host has no selection service");
+              projection.select(selection, value.selection);
+              selection.modify(extend ? "extend" : "move", direction, granularity);
+              projection.releaseSelectionEcho();
+              const current = rootSelection(this.root);
+              if (!current) throw new Error("Rich text host has no selection service");
+              const observed = projection.readSelection(current);
+              if (observed.type !== "selection")
+                throw new Error("Rich navigation left its surface");
+              return observed.selection;
+            } finally {
+              if (editable === null) this.editor.removeAttribute("contenteditable");
+              else this.editor.setAttribute("contenteditable", editable);
+              if (focused instanceof HTMLElement && focused.isConnected)
+                focused.focus({ preventScroll: true });
+            }
+          }),
+        ),
       (sample) => {
         for (const handler of this.sharedPasteHandlers) {
           const verdict = handler(sample) ?? "default";
@@ -434,15 +459,19 @@ export class RichTextSurface {
         root = root.host.getRootNode()
       )
         shadowRoots.push(root);
-      const doc = this.editor.ownerDocument;
+      const doc: CaretDocument = this.editor.ownerDocument;
+      // oxlint-disable-next-line typescript/no-deprecated -- Safari caret fallback; preserve native hit testing where the replacement is absent.
       if (!doc.caretPositionFromPoint && !doc.caretRangeFromPoint)
         throw new Error("Rich pointer hit testing is unavailable");
       const position = doc.caretPositionFromPoint?.(event.clientX, event.clientY, { shadowRoots });
+      // oxlint-disable-next-line typescript/no-deprecated -- Safari caret fallback; preserve native hit testing where the replacement is absent.
       const range = position ? null : doc.caretRangeFromPoint?.(event.clientX, event.clientY);
       const node = position?.offsetNode ?? range?.startContainer;
       if (!node || !this.editor.contains(node)) return null;
       if (!this.sharedView) throw new Error("Rich pointer has no presentation");
-      return this.sharedView.projection.point(node, position?.offset ?? range!.startOffset);
+      const offset = position?.offset ?? range?.startOffset;
+      if (offset === undefined) return null;
+      return this.sharedView.projection.point(node, offset);
     };
     const presses = new EditorClicks();
     const down = (event: PointerEvent) => {
@@ -498,9 +527,10 @@ export class RichTextSurface {
         };
         // A press on the selection keeps it painted: it may be a drag.
         if (!drag) this.paintSharedSelection(this.sharedRange(pointer));
-        this.sharedInput!.focus(false);
+        this.requireSharedInput().focus(false);
       } catch (error) {
-        this.sharedInput!.observeCommand(Promise.reject(error));
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Forward the original host rejection to the owner without changing identity.
+        this.requireSharedInput().observeCommand(Promise.reject(error));
       }
     };
     const move = (event: PointerEvent) => {
@@ -514,7 +544,10 @@ export class RichTextSurface {
           if (focus && (drag.drop || pastRichTextDragThreshold(drag.start, point))) {
             drag.drop = focus;
             // The receiver's caret marks the drop point while it drags.
-            this.sharedInput!.presentCaret(this.sharedRange({ anchor: focus, focus }), true);
+            this.requireSharedInput().presentCaret(
+              this.sharedRange({ anchor: focus, focus }),
+              true,
+            );
           }
           return;
         }
@@ -522,7 +555,8 @@ export class RichTextSurface {
         this.paintSharedSelection(this.sharedRange(pointer));
       } catch (error) {
         pointer = null;
-        this.sharedInput!.observeCommand(Promise.reject(error));
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Forward the original host rejection to the owner without changing identity.
+        this.requireSharedInput().observeCommand(Promise.reject(error));
       }
     };
     const up = (event: PointerEvent) => {
@@ -556,13 +590,16 @@ export class RichTextSurface {
         // Committed after input queued before it. If that input changes the
         // document before this turn, preserve its current selection rather
         // than applying points measured against the old presentation.
-        const accepted = owner.selectFromHost(async (value) => {
-          return value.presentation.html === captured.html ? selection : value.selection;
-        });
-        this.sharedInput!.observeCommand(accepted);
-        this.sharedInput!.focus(false);
+        const accepted = owner.selectFromHost((value) =>
+          promiseFrom(() => {
+            return value.presentation.html === captured.html ? selection : value.selection;
+          }),
+        );
+        this.requireSharedInput().observeCommand(accepted);
+        this.requireSharedInput().focus(false);
       } catch (error) {
-        this.sharedInput!.observeCommand(Promise.reject(error));
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Forward the original host rejection to the owner without changing identity.
+        this.requireSharedInput().observeCommand(Promise.reject(error));
       }
     };
     // Escape ends a text drag where it began; its release then does nothing.
@@ -598,7 +635,7 @@ export class RichTextSurface {
   }
 
   flushSharedInput(): Promise<void> {
-    if (this.disposed) return Promise.reject(this.retiredError);
+    if (this.isDisposed()) return Promise.reject(this.retiredError);
     if (!this.sharedInput) return Promise.reject(new Error("Rich input is not attached"));
     return this.sharedInput.flush();
   }
@@ -613,18 +650,18 @@ export class RichTextSurface {
       revision: value.revision,
       active: richTextActiveElement(this.editor.ownerDocument),
     });
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedOwned) throw new Error("Rich text surface requires a shared owner attachment");
     const projection = await buildRichTextProjection(this.editor.ownerDocument, value.root, {
       signal,
     });
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     return () => {
       richTextDebug("projection:commit-start", {
         revision: value.revision,
         active: richTextActiveElement(this.editor.ownerDocument),
       });
-      if (this.disposed) throw this.retiredError;
+      if (this.isDisposed()) throw this.retiredError;
       if (signal.aborted) throw signal.reason;
       const selection = rootSelection(this.root);
       if (!selection) throw new Error("Rich text host has no selection service");
@@ -677,14 +714,12 @@ export class RichTextSurface {
         revision: value.revision,
         active: richTextActiveElement(this.editor.ownerDocument),
       });
-      setTimeout(
-        () =>
-          richTextDebug("projection:next-task", {
-            revision: value.revision,
-            active: richTextActiveElement(this.editor.ownerDocument),
-          }),
-        0,
-      );
+      setTimeout(() => {
+        richTextDebug("projection:next-task", {
+          revision: value.revision,
+          active: richTextActiveElement(this.editor.ownerDocument),
+        });
+      }, 0);
     };
   }
 
@@ -714,16 +749,18 @@ export class RichTextSurface {
     if (target == null) return;
     const command = richTextDropCommand(snapshot.state.selection, target, copy);
     if (!command) return;
-    this.sharedInput!.observeCommand(
-      this.sharedOwner!.apply({
-        session: this.sharedOwner!.session,
-        baseRevision: snapshot.state.revision,
-        command,
-      }).then(() => {
-        if (this.disposed) throw this.retiredError;
-        for (const handler of this.sharedInputHandlers)
-          handler({ inputType: RICH_TEXT_DROP_INPUT_TYPE, data: null, composing: false });
-      }),
+    this.requireSharedInput().observeCommand(
+      this.requireSharedOwner()
+        .apply({
+          session: this.requireSharedOwner().session,
+          baseRevision: snapshot.state.revision,
+          command,
+        })
+        .then(() => {
+          if (this.isDisposed()) throw this.retiredError;
+          for (const handler of this.sharedInputHandlers)
+            handler({ inputType: RICH_TEXT_DROP_INPUT_TYPE, data: null, composing: false });
+        }),
     );
   }
 
@@ -737,7 +774,7 @@ export class RichTextSurface {
   }
 
   releaseSharedSelectionEcho(): void {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     this.sharedView?.projection.releaseSelectionEcho();
   }
 
@@ -745,7 +782,7 @@ export class RichTextSurface {
     readonly revision: number;
     readonly selection: RichTextTreeSelection;
   } | null {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedView) throw new Error("Rich text surface has no shared presentation");
     const selection = rootSelection(this.root);
     if (!selection) return null;
@@ -792,12 +829,13 @@ export class RichTextSurface {
   private sharedFindRanges: Range[] = [];
 
   private paintSharedSelection(range: Range): void {
+    const css: { highlights?: HighlightRegistry } = CSS;
     const name = `${this.highlightName}-selection`;
     if (range.collapsed) {
-      CSS.highlights?.delete(name);
+      css.highlights?.delete(name);
       return;
     }
-    if (typeof Highlight === "undefined" || !CSS.highlights)
+    if (typeof Highlight === "undefined" || !css.highlights)
       throw new Error("Rich selection highlight painting is unavailable");
     if (!this.selectionStyle) {
       const style = this.editor.ownerDocument.createElement("style");
@@ -809,12 +847,13 @@ export class RichTextSurface {
     }
     const highlight = new Highlight(range);
     highlight.priority = 2;
-    CSS.highlights.set(name, highlight);
+    css.highlights.set(name, highlight);
   }
 
   private clearSharedHighlights(): void {
-    CSS.highlights?.delete(this.highlightName);
-    CSS.highlights?.delete(`${this.highlightName}-active`);
+    const css: { highlights?: HighlightRegistry } = CSS;
+    css.highlights?.delete(this.highlightName);
+    css.highlights?.delete(`${this.highlightName}-active`);
     this.highlightStyle?.remove();
     this.highlightStyle = null;
     this.sharedFind = null;
@@ -822,6 +861,7 @@ export class RichTextSurface {
   }
 
   private paintSharedHighlights(): void {
+    const css: { highlights?: HighlightRegistry } = CSS;
     const find = this.sharedFind;
     if (!find) return;
     const map = this.map();
@@ -829,7 +869,7 @@ export class RichTextSurface {
       this.clearSharedHighlights();
       return;
     }
-    if (typeof Highlight === "undefined" || !CSS.highlights)
+    if (typeof Highlight === "undefined" || !css.highlights)
       throw new Error("Rich find highlight painting is unavailable");
     const ranges = find.ranges.map((value) => {
       const range = this.rangeFor(map, value);
@@ -845,11 +885,11 @@ export class RichTextSurface {
       this.highlightStyle = style;
     }
     this.sharedFindRanges = ranges;
-    CSS.highlights.set(this.highlightName, new Highlight(...ranges));
+    css.highlights.set(this.highlightName, new Highlight(...ranges));
     const activeRange = ranges[find.active];
     const active = new Highlight(...(activeRange ? [activeRange] : []));
     active.priority = 1;
-    CSS.highlights.set(`${this.highlightName}-active`, active);
+    css.highlights.set(`${this.highlightName}-active`, active);
   }
 
   private geometryHandlers = new Set<(e: { id: string; rect: Rect } | null) => void>();
@@ -895,7 +935,7 @@ export class RichTextSurface {
 
     // Shift tracking for the paste sample (see PasteSample.shift / #880).
     const onKeyState = (e: Event) => {
-      this.shiftHeld = (e as KeyboardEvent).shiftKey === true;
+      this.shiftHeld = (e as KeyboardEvent).shiftKey;
     };
     editor.addEventListener("keydown", onKeyState, true);
     editor.addEventListener("keyup", onKeyState, true);
@@ -1006,7 +1046,7 @@ export class RichTextSurface {
   }
 
   private sharedSnapshot() {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     const snapshot = this.sharedOwner?.presented;
     if (!snapshot) throw new Error("Rich read requires a presented shared owner");
     return snapshot;
@@ -1014,45 +1054,45 @@ export class RichTextSurface {
 
   /** Await document admission and its installed presentation. */
   async loadHtml(source: string): Promise<string> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedOwned) {
       this.setHtml(source);
       return this.getHtml();
     }
     if (!this.sharedOwner) throw new Error("Rich load requires a shared owner port");
     const snapshot = await this.sharedOwner.load(source);
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     return snapshot.current.source;
   }
 
   /** Structural load is supported only by the shared owner, whose worker can
    * admit the tree without a DOMParser round trip. */
   async loadTree(root: RichTextTreeNode): Promise<string> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedOwner) throw new Error("Rich tree load requires a shared owner port");
     const snapshot = await this.sharedOwner.loadTree(root);
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     return snapshot.current.source;
   }
 
   async receiveHtml(source: string): Promise<string> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedOwned) {
       this.setHtml(source);
       return this.getHtml();
     }
     const current = this.sharedSnapshot();
-    const received = await this.sharedOwner!.apply({
-      session: this.sharedOwner!.session,
+    const received = await this.requireSharedOwner().apply({
+      session: this.requireSharedOwner().session,
       baseRevision: current.state.revision,
       command: { type: "receive-document", source },
     });
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     return received.current.source;
   }
 
   async receiveTree(root: RichTextTreeNode, adoptEquivalentStructure = false): Promise<string> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedOwner) throw new Error("Rich tree receipt requires a shared owner port");
     const current = this.sharedSnapshot();
     const received = await this.sharedOwner.apply({
@@ -1064,14 +1104,14 @@ export class RichTextSurface {
         ...(adoptEquivalentStructure ? { adoptEquivalentStructure: true } : {}),
       },
     });
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     return received.current.source;
   }
 
   /** Capture the operations accepted before this call. Shared persistence uses
    * committed source bytes, never the provisional view or host serialization. */
   async checkpointHtml(standalone = false): Promise<string> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedOwned) return standalone ? this.getStandaloneHtml() : this.getHtml();
     if (!this.sharedOwner) throw new Error("Rich checkpoint requires a shared owner port");
     if (standalone)
@@ -1081,7 +1121,7 @@ export class RichTextSurface {
           snapshot.current.root,
           { signal },
         );
-        if (this.disposed) throw this.retiredError;
+        if (this.isDisposed()) throw this.retiredError;
         const host = this.editor.parentElement;
         if (!host) throw new Error("Rich standalone export requires a mounted host");
         const clone = this.editor.cloneNode(false) as HTMLElement;
@@ -1118,31 +1158,31 @@ export class RichTextSurface {
       });
     const checkpoint = this.sharedOwner.flush();
     const snapshot = await checkpoint;
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     return snapshot.current.source;
   }
 
   /** The committed shared model, without projecting it through DOM nodes. */
   async checkpointTree(): Promise<RichTextTreeNode> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedOwner) throw new Error("Rich tree checkpoint requires a shared owner port");
     const snapshot = await this.sharedOwner.flush();
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     return snapshot.current.root;
   }
 
   /** The HTML projection and tree are read from one committed worker revision. */
   async checkpointDocument(): Promise<{ readonly html: string; readonly tree: RichTextTreeNode }> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.sharedOwner) throw new Error("Rich document checkpoint requires a shared owner port");
     const snapshot = await this.sharedOwner.flush();
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     return { html: snapshot.current.source, tree: snapshot.current.root };
   }
 
   /** The currently presented immutable shared document tree. */
   getTree(): RichTextTreeNode {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     return this.sharedSnapshot().current.root;
   }
 
@@ -1153,7 +1193,7 @@ export class RichTextSurface {
     if (selected && this.editor.contains(selected.element)) {
       const index = Array.from(this.editor.querySelectorAll("*")).indexOf(selected.element);
       const copy = clone.querySelectorAll("*")[index];
-      if (!copy) throw new RangeError(`Selected rich embed clone ${index} is missing`);
+      if (!copy) throw new RangeError(`Selected rich embed clone ${String(index)} is missing`);
       if (selected.original === null) copy.removeAttribute("class");
       else copy.setAttribute("class", selected.original);
     }
@@ -1172,7 +1212,8 @@ export class RichTextSurface {
 
   private serializeClone(clone: HTMLElement): string {
     for (const span of clone.querySelectorAll("span." + HIT_CLASS)) {
-      const parent = span.parentNode!;
+      const parent = span.parentNode;
+      if (!parent) throw new Error("Find highlight is detached");
       while (span.firstChild) parent.insertBefore(span.firstChild, span);
       parent.removeChild(span);
     }
@@ -1190,7 +1231,7 @@ export class RichTextSurface {
     const copies = clone.querySelectorAll<HTMLElement>("[style]");
     originals.forEach((element, index) => {
       const copy = copies[index];
-      if (!copy) throw new RangeError(`Standalone rich text clone ${index} is missing`);
+      if (!copy) throw new RangeError(`Standalone rich text clone ${String(index)} is missing`);
       if (LIVE_COLOR.test(element.style.color)) copy.style.color = getComputedStyle(element).color;
     });
     for (const element of clone.querySelectorAll(`[${richTextColorAttribute}]`))
@@ -1231,15 +1272,15 @@ export class RichTextSurface {
 
   async historyAction(action: "undo" | "redo"): Promise<string> {
     this.sharedSnapshot();
-    const snapshot = await this.sharedOwner!.input({ type: action });
-    if (this.disposed) throw this.retiredError;
+    const snapshot = await this.requireSharedOwner().input({ type: action });
+    if (this.isDisposed()) throw this.retiredError;
     for (const handler of this.sharedInputHandlers)
       handler({ inputType: richHistoryInputType(action), data: null, composing: false });
     return snapshot.current.source;
   }
 
   history() {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     return this.sharedOwned ? this.sharedSnapshot().history : null;
   }
 
@@ -1291,8 +1332,8 @@ export class RichTextSurface {
   select(r: TextRange): void {
     if (this.sharedOwned) {
       const snapshot = this.sharedSnapshot();
-      this.sharedInput!.observeCommand(
-        this.sharedOwner!.selectText(snapshot.state.text, { anchor: r.from, focus: r.to }),
+      this.requireSharedInput().observeCommand(
+        this.requireSharedOwner().selectText(snapshot.state.text, { anchor: r.from, focus: r.to }),
       );
       return;
     }
@@ -1320,19 +1361,19 @@ export class RichTextSurface {
     if (this.sharedOwned) {
       this.sharedSnapshot();
       if (cmd === "copy" || cmd === "cut") {
-        this.sharedInput!.copy(cmd === "cut");
+        this.requireSharedInput().copy(cmd === "cut");
         return;
       }
       // The shared mapper validates the retained command vocabulary, including
       // explicit rejection of unsupported browser-only commands.
       const work =
         cmd === "insertText"
-          ? this.sharedOwner!.input({ type: "insert-text", text: value ?? "" })
-          : this.sharedOwner!.format(cmd as RichTextFormatCommand, value);
+          ? this.requireSharedOwner().input({ type: "insert-text", text: value ?? "" })
+          : this.requireSharedOwner().format(cmd as RichTextFormatCommand, value);
       const inputType = richFormatInputType(cmd);
-      this.sharedInput!.observeCommand(
+      this.requireSharedInput().observeCommand(
         work.then(() => {
-          if (this.disposed) throw this.retiredError;
+          if (this.isDisposed()) throw this.retiredError;
           for (const handler of this.sharedInputHandlers)
             handler({
               inputType,
@@ -1345,6 +1386,7 @@ export class RichTextSurface {
     }
     this.assertBrowserOwner();
     this.editor.focus();
+    // oxlint-disable-next-line typescript/no-deprecated -- Browser-owned contenteditable requires native undo/formatting semantics on this compatibility path.
     document.execCommand(cmd, false, value);
   }
 
@@ -1361,11 +1403,13 @@ export class RichTextSurface {
       return true;
     }
     const html = snapshot.presentation.html;
-    this.sharedInput!.observeCommand(
-      this.sharedOwner!.selectFromHost(async (value) => {
-        if (value.presentation.html !== html) throw new Error("Rich tab outlived its document");
-        return target.selection;
-      }),
+    this.requireSharedInput().observeCommand(
+      this.requireSharedOwner().selectFromHost((value) =>
+        promiseFrom(() => {
+          if (value.presentation.html !== html) throw new Error("Rich tab outlived its document");
+          return target.selection;
+        }),
+      ),
     );
     return true;
   }
@@ -1379,12 +1423,14 @@ export class RichTextSurface {
   textColor(color: ThemeColor): void {
     if (this.sharedOwned) {
       this.sharedSnapshot();
-      this.sharedInput!.observeCommand(
-        this.sharedOwner!.input({ type: "text-color", color }).then(() => {
-          if (this.disposed) throw this.retiredError;
-          for (const handler of this.sharedInputHandlers)
-            handler({ inputType: RICH_TEXT_COLOR_INPUT_TYPE, data: null, composing: false });
-        }),
+      this.requireSharedInput().observeCommand(
+        this.requireSharedOwner()
+          .input({ type: "text-color", color })
+          .then(() => {
+            if (this.isDisposed()) throw this.retiredError;
+            for (const handler of this.sharedInputHandlers)
+              handler({ inputType: RICH_TEXT_COLOR_INPUT_TYPE, data: null, composing: false });
+          }),
       );
       return;
     }
@@ -1431,6 +1477,7 @@ export class RichTextSurface {
     }
     for (const cmd of cmds) {
       try {
+        // oxlint-disable-next-line typescript/no-deprecated -- Browser-owned contenteditable requires native undo/formatting semantics on this compatibility path.
         if (document.queryCommandState(cmd)) active.add(cmd);
       } catch {
         /* unsupported */
@@ -1438,6 +1485,7 @@ export class RichTextSurface {
     }
     let block = "";
     try {
+      // oxlint-disable-next-line typescript/no-deprecated -- Browser-owned contenteditable requires native undo/formatting semantics on this compatibility path.
       block = (document.queryCommandValue("formatBlock") || "").toUpperCase();
     } catch {
       /* swallow */
@@ -1473,22 +1521,22 @@ export class RichTextSurface {
    *  in its place. Deliberately does NOT fire `input` — find's Replace has
    *  always scheduled its own save rather than going through the edit path. */
   async replaceRanges(values: readonly TextRange[], text: string): Promise<string> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.editable) throw new Error("Rich editing document is read only");
     const ranges = richReplacementRanges(values, this.length());
     if (this.sharedOwned) {
       const snapshot = this.sharedSnapshot();
-      const result = await this.sharedOwner!.apply({
-        session: this.sharedOwner!.session,
+      const result = await this.requireSharedOwner().apply({
+        session: this.requireSharedOwner().session,
         baseRevision: snapshot.state.revision,
         command: { type: "replace-ranges", ranges, text },
       });
-      if (this.disposed) throw this.retiredError;
+      if (this.isDisposed()) throw this.retiredError;
       return result.current.source;
     }
     for (let i = ranges.length - 1; i >= 0; i--) {
       const range = ranges[i];
-      if (!range) throw new RangeError(`Rich text range ${i} is missing`);
+      if (!range) throw new RangeError(`Rich text range ${String(i)} is missing`);
       this.replaceRange(range, text);
     }
     return this.getHtml();
@@ -1524,14 +1572,14 @@ export class RichTextSurface {
    *  `<br>` (a bare `\n` in a text node would render as a space), and the
    *  caret lands after the text. Like `insertHtml`, it fires no `input`. */
   async pasteText(text: string, at: TextRange, html = ""): Promise<string> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.editable) throw new Error("Rich editing document is read only");
     richReplacementRanges([at], this.length());
     if (!text && !html) return this.getHtml();
     if (this.sharedOwned) {
       const snapshot = this.sharedSnapshot();
-      const result = await this.sharedOwner!.apply({
-        session: this.sharedOwner!.session,
+      const result = await this.requireSharedOwner().apply({
+        session: this.requireSharedOwner().session,
         baseRevision: snapshot.state.revision,
         // The paste key's command: the session says foreign HTML in the
         // document's vocabulary and splits blocks, the same for both.
@@ -1541,7 +1589,7 @@ export class RichTextSurface {
           content: html ? { type: "html", html } : { type: "paste-text", text },
         },
       });
-      if (this.disposed) throw this.retiredError;
+      if (this.isDisposed()) throw this.retiredError;
       return result.current.source;
     }
     this.pasteBrowserText(text, at);
@@ -1572,7 +1620,7 @@ export class RichTextSurface {
    *  sandwich, so the caret can always be placed on either side of an
    *  otherwise unselectable inline object, with the caret left after it. */
   async insertInline(html: string, at?: TextRange, policy?: HtmlPolicy): Promise<string> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.editable) throw new Error("Rich editing document is read only");
     if (!this.sharedOwned) {
       this.insertBrowserInline(html, at, policy);
@@ -1580,12 +1628,12 @@ export class RichTextSurface {
     }
     if (policy) throw new Error("Shared rich insertion requires the mounted document policy");
     const snapshot = this.sharedSnapshot();
-    const result = await this.sharedOwner!.apply({
-      session: this.sharedOwner!.session,
+    const result = await this.requireSharedOwner().apply({
+      session: this.requireSharedOwner().session,
       baseRevision: snapshot.state.revision,
       command: { type: "insert-inline", html, ...(at ? { range: at } : {}) },
     });
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     return result.current.source;
   }
 
@@ -1641,7 +1689,7 @@ export class RichTextSurface {
           from: span?.start ?? pos,
           to: span?.end ?? pos,
           href: a.getAttribute("href") ?? "",
-          text: a.textContent ?? "",
+          text: a.textContent,
         };
       }
       cur = cur.parentNode;
@@ -1653,12 +1701,12 @@ export class RichTextSurface {
    *  existing anchor (leaving its text); otherwise an existing anchor is
    *  retargeted in place and a fresh one is inserted when there is none. */
   async setLink(r: TextRange, link: { href: string | null; text?: string }): Promise<string> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.editable) throw new Error("Rich editing document is read only");
     if (this.sharedOwned) {
       const snapshot = this.sharedSnapshot();
-      const result = await this.sharedOwner!.apply({
-        session: this.sharedOwner!.session,
+      const result = await this.requireSharedOwner().apply({
+        session: this.requireSharedOwner().session,
         baseRevision: snapshot.state.revision,
         command: {
           type: "set-link",
@@ -1667,7 +1715,7 @@ export class RichTextSurface {
           ...(link.text === undefined ? {} : { text: link.text }),
         },
       });
-      if (this.disposed) throw this.retiredError;
+      if (this.isDisposed()) throw this.retiredError;
       return result.current.source;
     }
     this.setBrowserLink(r, link);
@@ -1761,7 +1809,10 @@ export class RichTextSurface {
         span.className = HIT_CLASS;
         span.textContent = value.slice(piece.start, piece.end);
         frag.appendChild(span);
-        spansByRange[piece.rangeIdx]!.push(span);
+        checkedInvariant(
+          spansByRange[piece.rangeIdx],
+          "required spansByRange[piece.rangeIdx]",
+        ).push(span);
         cursor = piece.end;
       }
       if (cursor === 0) continue;
@@ -1787,7 +1838,8 @@ export class RichTextSurface {
     }
     this.assertBrowserOwner();
     for (const span of this.editor.querySelectorAll("span." + HIT_CLASS)) {
-      const parent = span.parentNode!;
+      const parent = span.parentNode;
+      if (!parent) throw new Error("Find highlight is detached");
       while (span.firstChild) parent.insertBefore(span.firstChild, span);
       parent.removeChild(span);
     }
@@ -1803,7 +1855,7 @@ export class RichTextSurface {
       if (!find?.ranges[index]) return;
       find.active = index;
       this.paintSharedHighlights();
-      const range = this.sharedFindRanges[index];
+      const range = index < 0 ? undefined : this.sharedFindRanges.at(index);
       const element =
         range?.startContainer.nodeType === 1
           ? (range.startContainer as Element)
@@ -1813,12 +1865,17 @@ export class RichTextSurface {
       return;
     }
     this.markActive(index);
-    const spans = this.hitSpans[index];
+    const spans = index < 0 ? undefined : this.hitSpans.at(index);
     if (!spans || spans.length === 0) return;
-    spans[0]!.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    checkedInvariant(spans[0], "required spans[0]").scrollIntoView({
+      block: "nearest",
+      behavior: "smooth",
+    });
     const range = document.createRange();
-    range.setStartBefore(spans[0]!);
-    range.setEndAfter(spans[spans.length - 1]!);
+    range.setStartBefore(checkedInvariant(spans[0], "required spans[0]"));
+    range.setEndAfter(
+      checkedInvariant(spans[spans.length - 1], "required spans[spans.length - 1]"),
+    );
     this.applyRange(range);
   }
 
@@ -1827,7 +1884,7 @@ export class RichTextSurface {
   private idFor(el: Element): string {
     let id = this.embedIds.get(el);
     if (!id) {
-      id = "e" + ++this.embedSeq;
+      id = "e" + String(++this.embedSeq);
       this.embedIds.set(el, id);
       this.embedById.set(id, el);
     }
@@ -1881,7 +1938,7 @@ export class RichTextSurface {
   }
 
   async replaceEmbed(id: string, html: string, policy?: HtmlPolicy): Promise<string | null> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.editable) throw new Error("Rich editing document is read only");
     const el = this.embedById.get(id);
     if (!el || !this.editor.contains(el)) throw new Error("Rich object identity is stale");
@@ -1890,12 +1947,12 @@ export class RichTextSurface {
       const snapshot = this.sharedSnapshot();
       const span = this.map().spanOf(asOffsetNode(el));
       if (!span) throw new Error("Rich object has no document span");
-      const result = await this.sharedOwner!.apply({
-        session: this.sharedOwner!.session,
+      const result = await this.requireSharedOwner().apply({
+        session: this.requireSharedOwner().session,
         baseRevision: snapshot.state.revision,
         command: { type: "replace-embed", html, range: { from: span.start, to: span.end } },
       });
-      if (this.disposed) throw this.retiredError;
+      if (this.isDisposed()) throw this.retiredError;
       if (result.state.revision === snapshot.state.revision) return null;
       if (this.sharedView?.revision !== result.state.revision)
         throw new Error("Rich object replacement presentation was superseded");
@@ -1913,7 +1970,7 @@ export class RichTextSurface {
   }
 
   async removeEmbed(id: string): Promise<string> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.editable) throw new Error("Rich editing document is read only");
     const el = this.embedById.get(id);
     if (!el || !this.editor.contains(el)) throw new Error("Rich object identity is stale");
@@ -1921,8 +1978,8 @@ export class RichTextSurface {
       const snapshot = this.sharedSnapshot();
       const span = this.map().spanOf(asOffsetNode(el));
       if (!span) throw new Error("Rich object has no document span");
-      const result = await this.sharedOwner!.apply({
-        session: this.sharedOwner!.session,
+      const result = await this.requireSharedOwner().apply({
+        session: this.requireSharedOwner().session,
         baseRevision: snapshot.state.revision,
         command: {
           type: "replace",
@@ -1931,7 +1988,7 @@ export class RichTextSurface {
           content: { type: "text", text: "" },
         },
       });
-      if (this.disposed) throw this.retiredError;
+      if (this.isDisposed()) throw this.retiredError;
       return result.current.source;
     }
     this.assertBrowserOwner();
@@ -1958,7 +2015,7 @@ export class RichTextSurface {
   }
 
   async setEmbedLayout(id: string, layout: "left" | "right" | "inline"): Promise<string> {
-    if (this.disposed) throw this.retiredError;
+    if (this.isDisposed()) throw this.retiredError;
     if (!this.editable) throw new Error("Rich editing document is read only");
     const element = this.embedById.get(id);
     if (!element || !this.editor.contains(element))
@@ -1968,12 +2025,12 @@ export class RichTextSurface {
       const snapshot = this.sharedSnapshot();
       const span = this.map().spanOf(asOffsetNode(element));
       if (!span) throw new Error("Rich object has no document span");
-      const result = await this.sharedOwner!.apply({
-        session: this.sharedOwner!.session,
+      const result = await this.requireSharedOwner().apply({
+        session: this.requireSharedOwner().session,
         baseRevision: snapshot.state.revision,
         command: { type: "set-embed-layout", layout, range: { from: span.start, to: span.end } },
       });
-      if (this.disposed) throw this.retiredError;
+      if (this.isDisposed()) throw this.retiredError;
       if (this.sharedView?.revision !== result.state.revision)
         throw new Error("Rich object layout presentation was superseded");
       const current = this.embedAt(span.start);
@@ -2020,7 +2077,10 @@ export class RichTextSurface {
     this.editor.setAttribute("contenteditable", on && !this.sharedOwned ? "true" : "false");
   }
   focus(): void {
-    if (this.sharedInput) return this.sharedInput.focus();
+    if (this.sharedInput) {
+      this.sharedInput.focus();
+      return;
+    }
     this.editor.focus();
   }
   isComposing(): boolean {
@@ -2030,7 +2090,9 @@ export class RichTextSurface {
   // ── typed events ───────────────────────────────────────────────────────
   private listen(target: EventTarget, type: string, handler: (e: Event) => void): Dispose {
     target.addEventListener(type, handler);
-    return () => target.removeEventListener(type, handler);
+    return () => {
+      target.removeEventListener(type, handler);
+    };
   }
 
   onInput(fn: (s: InputSample) => void): Dispose {
@@ -2041,7 +2103,7 @@ export class RichTextSurface {
       fn({
         inputType: typeof ie.inputType === "string" ? ie.inputType : "",
         data: typeof ie.data === "string" ? ie.data : null,
-        composing: ie.isComposing === true,
+        composing: ie.isComposing,
       });
     });
     return () => {
@@ -2062,10 +2124,14 @@ export class RichTextSurface {
       this.listen(this.editor, "compositionupdate", update),
       this.listen(this.editor, "compositionend", end),
     ];
-    return () => offs.forEach((off) => off());
+    return () => {
+      offs.forEach((off) => {
+        off();
+      });
+    };
   }
 
-  onPaste(fn: (s: PasteSample) => PasteVerdict | void): Dispose {
+  onPaste(fn: ((s: PasteSample) => PasteVerdict) | ((s: PasteSample) => void)): Dispose {
     this.sharedPasteHandlers.add(fn);
     const off = this.listen(this.editor, "paste", (evt) => {
       if (this.sharedOwned) return;
@@ -2120,7 +2186,11 @@ export class RichTextSurface {
       this.listen(this.editor, "click", click),
       this.listen(this.editor, "dblclick", dbl),
     ];
-    return () => offs.forEach((off) => off());
+    return () => {
+      offs.forEach((off) => {
+        off();
+      });
+    };
   }
 
   /** Geometry of the SELECTED embed, re-reported whenever it moves for any
@@ -2139,7 +2209,8 @@ export class RichTextSurface {
       const target = evt.target as HTMLElement | null;
       const anchor = target?.closest("a[href]");
       if (!anchor) return;
-      const href = anchor.getAttribute("href")!;
+      const href = anchor.getAttribute("href");
+      if (href === null) return;
       evt.preventDefault();
       evt.stopImmediatePropagation();
       if (!fn(href)) openLink(href);
@@ -2162,7 +2233,7 @@ export class RichTextSurface {
       shadowRoots.push(root);
       root = root.host.getRootNode();
     }
-    const doc = this.editor.ownerDocument;
+    const doc: CaretDocument = this.editor.ownerDocument;
     let node: Node | null = null;
     let offset = 0;
     const position = doc.caretPositionFromPoint?.(x, y, { shadowRoots });
@@ -2170,6 +2241,7 @@ export class RichTextSurface {
       node = position.offsetNode;
       offset = position.offset;
     } else {
+      // oxlint-disable-next-line typescript/no-deprecated -- Safari caret fallback; preserve native hit testing where the replacement is absent.
       const range = doc.caretRangeFromPoint?.(x, y);
       if (range) {
         node = range.startContainer;
@@ -2229,13 +2301,15 @@ export class RichTextSurface {
   }
 
   onKeys(fn: (k: KeySample) => void): Dispose {
-    return this.listen(this.editor, "keydown", (e) =>
-      fn(keySampleFrom(e as KeyboardEvent, "down")),
-    );
+    return this.listen(this.editor, "keydown", (e) => {
+      fn(keySampleFrom(e as KeyboardEvent, "down"));
+    });
   }
 
   onBlur(fn: () => void): Dispose {
-    return this.listen(this.editor, "blur", () => fn());
+    return this.listen(this.editor, "blur", () => {
+      fn();
+    });
   }
 
   /** A document-level mousedown that landed outside the editor and outside
@@ -2258,9 +2332,10 @@ export class RichTextSurface {
   }
 
   dispose(): void {
+    const css: { highlights?: HighlightRegistry } = CSS;
     this.disposed = true;
     this.sharedView = null;
-    CSS.highlights?.delete(`${this.highlightName}-selection`);
+    css.highlights?.delete(`${this.highlightName}-selection`);
     this.selectionStyle?.remove();
     this.selectionStyle = null;
     this.clearSharedHighlights();

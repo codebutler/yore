@@ -71,7 +71,7 @@ const MOUNTERS: Mounter[] = [
     summary: "mount a disc image as a volume",
     available: () => true,
     matchesEntry: (entry: VfsFileLike) =>
-      entry?.type === "file" && /\.iso$/i.test(entry.origName || entry.name || ""),
+      entry.type === "file" && /\.iso$/i.test(entry.origName || entry.name || ""),
     mountEntry: async (entry: VfsFileLike) => (await import("./iso-mount.ts")).mountIso(entry),
     eject: async (path: string) => (await import("./iso-mount.ts")).ejectIso(path),
   },
@@ -83,7 +83,7 @@ const MOUNTERS: Mounter[] = [
     argForm: "/Neighbors/<host>/<volume>",
     summary: "mount a neighbor's shared volume",
     available: () => true,
-    matchesEntry: (entry: VfsFileLike) => entry?.volume === true,
+    matchesEntry: (entry: VfsFileLike) => entry.volume === true,
     mountEntry: async (entry: VfsFileLike) => {
       const { mountVolume } = await import("../../neighbors/internal/service.ts");
       const result = await mountVolume(entry.path, { prompt: false });

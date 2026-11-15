@@ -13,7 +13,9 @@ export async function createDesktopSession(hosts: DesktopHosts) {
   const owner = await createDesktopRuntime(hosts);
   try {
     const presentation = createRetainedBootPresentation(hosts.environment);
-    await owner.ownShell(() => presentation.dispose());
+    await owner.ownShell(() => {
+      presentation.dispose();
+    });
     await owner.ownShell(bindBootPresentation(presentation));
     return {
       owner,

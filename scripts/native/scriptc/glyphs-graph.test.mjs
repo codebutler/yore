@@ -54,7 +54,10 @@ test("Glyphs type-only imports cannot reintroduce the broad toolkit or browser r
 });
 
 test("targeted Glyphs project excludes DOM, worker and implicit ambient globals", () => {
-  const config = ts.readConfigFile(join(root, "tsconfig.glyphs.nodom.json"), ts.sys.readFile);
+  const config = ts.readConfigFile(
+    join(root, "tsconfig.glyphs.nodom.json"),
+    ts.sys.readFile.bind(ts.sys),
+  );
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
   expect(parsed.errors).toEqual([]);
   expect(parsed.options.types).toEqual([]);

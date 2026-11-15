@@ -48,9 +48,9 @@ export interface GalleryViewOpts {
   entries: GalleryEntry[];
   /** Footer dropdown choices: `{ value: "" | backendId, label }`, "" first. */
   engineOptions: { value: string; label: string }[];
-  onCancel: () => void;
-  onOk: () => void;
-  onConfirm: (entry: GalleryEntry) => void;
+  onCancel: () => unknown;
+  onOk: () => unknown;
+  onConfirm: (entry: GalleryEntry) => unknown;
 }
 
 function bareIcon(cls: string): string {
@@ -79,11 +79,13 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
     if (sel && !filtered.get().includes(sel)) selected.set(null);
   });
   const count = computed(() => filtered.get().length);
-  const countText = computed(() => `${count.get()} system${count.get() === 1 ? "" : "s"}`);
+  const countText = computed(() => `${String(count.get())} system${count.get() === 1 ? "" : "s"}`);
 
   const searchField = new SearchField({ placeholder: "Search systems…" })
     .bindValue(query)
-    .onInput((value) => query.set(value))
+    .onInput((value) => {
+      query.set(value);
+    })
     .grow();
   const countLabel = new Text().opacity(0.6).size(13).flexNone().nowrap().bindText(countText);
   // Standard yore-toolbar band — gap/padding/border/tint come from the widget.
@@ -107,10 +109,12 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
       .hover(new Style().background(accent(0.14)).border(accent(0.5)))
       .bindSelected(isSelected)
       .selectedStyle(new Style().background(accent(0.85)).foreground(bgWindow()).border(accent(1)))
-      .onClick(() => selected.set(entry));
+      .onClick(() => {
+        selected.set(entry);
+      });
     tile.onDoubleClick(() => {
       selected.set(entry);
-      opts.onConfirm(entry);
+      return opts.onConfirm(entry);
     });
     tile.child(new Icon(bareIcon(entry.profile.icon)).w(28).h(28));
     // One line, the OS name — no engine subtitle (that's the footer dropdown's
@@ -123,7 +127,9 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
   // Engine selector (bottom-left): picks which emulator runs the launched OS,
   // and filters the grid to what that engine can boot. Automatic = every OS on
   // its default engine.
-  const engineSelect = new Select(opts.engineOptions).value("").onChange((v) => engine.set(v));
+  const engineSelect = new Select(opts.engineOptions).value("").onChange((v) => {
+    engine.set(v);
+  });
   const engineLabel = new Text().text("Engine").opacity(0.6).size(13).flexNone().nowrap();
   const engineGroup = new Box()
     .flexRow()
@@ -140,7 +146,8 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
     .bindEnabled(computed(() => selected.get() !== null))
     .onClick(() => {
       const s = selected.get();
-      if (s) opts.onOk();
+      if (s) return opts.onOk();
+      return;
     });
   const actions = new Box().flexRow().gap(8).children([cancelBtn, okBtn]);
   const foot = new Box()

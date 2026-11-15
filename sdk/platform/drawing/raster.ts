@@ -9,6 +9,7 @@
 // request. Without a page worker host CanvasKit runs in-process instead,
 // loaded from the vendored files on disk. Both paths draw through raster-core.ts.
 
+import { promiseFrom } from "../../std/promise.ts";
 import type { CanvasKit, Typeface } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { createModuleWorker, hasModuleWorkerFactory } from "../make-worker.ts";
 import type { RasterImage, RasterSize } from "./raster-core.ts";
@@ -140,7 +141,7 @@ function workerRasterizer(options: RasterizerOptions): Rasterizer {
       const timer = setTimeout(() => {
         if (!pending.has(id) || worker !== w) return;
         reset(
-          `The raster worker did not answer within ${timeoutMs} ms; it was stopped, and the next picture starts a fresh one.`,
+          `The raster worker did not answer within ${String(timeoutMs)} ms; it was stopped, and the next picture starts a fresh one.`,
         );
       }, timeoutMs);
       pending.set(id, { resolve, reject, timer });
@@ -202,8 +203,10 @@ function inProcessRasterizer(): Rasterizer {
       const [{ kit }, { decodePngWith }] = await Promise.all([loadInProcess(), core]);
       return decodePngWith(kit, png);
     },
-    async diff(a, b) {
-      return comparePixels(a, b);
+    diff(a, b) {
+      return promiseFrom(() => {
+        return comparePixels(a, b);
+      });
     },
     dispose() {},
   };

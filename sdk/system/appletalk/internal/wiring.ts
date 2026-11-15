@@ -34,7 +34,7 @@ const vfs: VolumeVfs = {
   statById: (id) => files.statById(id),
   writeById: (id, record, opts) => files.writeById(id, record, opts),
   patchById: (id, fields, opts) => files.patchById(id, fields, opts),
-  isWritablePath: (path) => files.isWritablePath(path) === true,
+  isWritablePath: (path) => files.isWritablePath(path),
   beginSession: (path) => files.beginSession(path, { app: "appletalk" }),
   quotaShortfall: (bytes) => files.storageQuotaShortfall(bytes),
   pathFor: (id) => files.pathFor(id),
@@ -43,7 +43,9 @@ const vfs: VolumeVfs = {
     // files.storageQuotaShortfall keeps, so the space a Mac is told of is
     // space a commit is allowed to use. No estimate: unknown (the volume
     // then offers the per-file cap).
-    const estimate = await globalThis.navigator?.storage?.estimate?.().catch(() => undefined);
+    const host: { navigator?: { storage?: { estimate?: StorageManager["estimate"] } } } =
+      globalThis;
+    const estimate = await host.navigator?.storage?.estimate?.().catch(() => undefined);
     if (!estimate?.quota) return null;
     return Math.max(0, estimate.quota - (estimate.usage ?? 0) - QUOTA_HEADROOM);
   },
@@ -68,9 +70,9 @@ export async function wireAppleTalk(
     console.warn("[appletalk] the virtual network is not available here:", error);
   }
   // The sharing record must be loaded before the props mean anything.
-  await getIdentity().catch((error: unknown) =>
-    console.warn("[appletalk] the sharing settings did not load:", error),
-  );
+  await getIdentity().catch((error: unknown) => {
+    console.warn("[appletalk] the sharing settings did not load:", error);
+  });
   const service = new AppleTalkService({
     lan,
     sharing: {
@@ -81,11 +83,21 @@ export async function wireAppleTalk(
       }),
       onChange(fn) {
         const offs = [
-          sharingEnabledProp.on(() => fn()),
-          sharedPathsProp.on(() => fn()),
-          hostnameProp.on(() => fn()),
+          sharingEnabledProp.on(() => {
+            fn();
+          }),
+          sharedPathsProp.on(() => {
+            fn();
+          }),
+          hostnameProp.on(() => {
+            fn();
+          }),
         ];
-        return () => offs.forEach((off) => off());
+        return () => {
+          offs.forEach((off) => {
+            off();
+          });
+        };
       },
     },
     vfs,

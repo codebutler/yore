@@ -1,3 +1,5 @@
+import { TestWidgetNode } from "./internal/test-widget-node.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { expect, spyOn, test } from "bun:test";
 import { KeyedChildren, RecordingRenderer, WidgetNode } from "./widget-kernel.ts";
 
@@ -12,21 +14,21 @@ function filterOperations(count: number): {
 } {
   const values = Array.from({ length: count }, (_, index) => index);
   const keyed = new KeyedChildren<number, number>();
-  const host = new WidgetNode("column");
+  const host = new TestWidgetNode("column");
   host.replaceChildren(
     keyed.reconcile(
       values,
       (value) => value,
       () => ({
-        node: new WidgetNode("row").append(new WidgetNode("text")),
+        node: new TestWidgetNode("row").append(new TestWidgetNode("text")),
       }),
     ),
   );
-  const mount = host.mount(new RecordingRenderer(), "scale");
+  const mount = widgetKernel(host).mount(new RecordingRenderer(), "scale");
   const siblings = host.childNodes;
   const operations = { reads: 0, writes: 0, indexOfs: 0, splices: 0, slices: 0 };
   const observed = new Proxy(siblings, {
-    get(target, key, receiver) {
+    get(target, key, receiver): unknown {
       if (typeof key === "string") {
         if (/^(0|[1-9]\d*)$/.test(key)) {
           operations.reads++;
@@ -83,11 +85,11 @@ test("keyed disposal compacts the parent once regardless of sibling count", () =
 
 test("release cancellation scans the ordered queue once at flush", () => {
   const renderer = new RecordingRenderer();
-  const host = new WidgetNode("column");
-  const mount = host.mount(renderer, "release-batch");
+  const host = new TestWidgetNode("column");
+  const mount = widgetKernel(host).mount(renderer, "release-batch");
   const root = host._root;
   if (!root) throw new Error("mounted root missing");
-  const ids = Array.from({ length: 200 }, () => new WidgetNode("row").id);
+  const ids = Array.from({ length: 200 }, () => new TestWidgetNode("row").id);
   const filter = spyOn(Array.prototype, "filter");
   try {
     for (const id of ids) {

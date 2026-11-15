@@ -8,7 +8,7 @@ test("the worker audio clock sends generated planar PCM and stops", async () => 
     sampleRate: 44100,
     bufferSize: 16,
     outputChannels: 2,
-    onFrame: (channels) => frames.push(channels.map((channel) => channel[0]!)),
+    onFrame: (channels) => frames.push(channels.map((channel) => channel[0])),
     onError: (error) => {
       throw error;
     },
@@ -40,7 +40,7 @@ test("Executor silence policy drops quiet buffers and reports callback failures"
     bufferSize: 16,
     outputChannels: 1,
     dropSilent: true,
-    onFrame: (channels) => frames.push(channels[0]![0]!),
+    onFrame: (channels) => frames.push(channels[0][0]),
     onError: (error) => errors.push(error),
   });
   let callbacks = 0;

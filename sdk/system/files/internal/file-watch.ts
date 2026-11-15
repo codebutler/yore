@@ -12,7 +12,14 @@ export class FileWatch {
   private constructor(stop: () => void, signal?: AbortSignal) {
     this.#stop = stop;
     if (signal?.aborted) this.cancel();
-    else signal?.addEventListener("abort", () => this.cancel(), { once: true });
+    else
+      signal?.addEventListener(
+        "abort",
+        () => {
+          this.cancel();
+        },
+        { once: true },
+      );
   }
 
   /** Whether it still reports changes. */

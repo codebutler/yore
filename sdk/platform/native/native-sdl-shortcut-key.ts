@@ -16,8 +16,8 @@ import type { NativeInputObservation } from "./native-desktop-value-adapter.ts";
 
 export type NativeNumericKeyObservation = Pick<
   Extract<NativeInputObservation, { kind: 5 }>,
-  "phase" | "location" | "scancode" | "keycode" | "raw" | "modifiers" | "repeat"
->;
+  "location" | "scancode" | "keycode" | "raw" | "modifiers" | "repeat"
+> & { readonly phase: number };
 
 /** Private SDL modifier diagnostics. Lock and Mode values are retained here;
  * this does not add them to the shared keyboard modifier contract. */
@@ -273,7 +273,7 @@ const LEGACY_NUMPAD_CODES = Object.freeze({
   NumpadEnter: 13,
 } as const);
 
-function own<T extends object>(value: T, key: PropertyKey): boolean {
+function own(value: object, key: PropertyKey): boolean {
   return Object.prototype.hasOwnProperty.call(value, key);
 }
 
@@ -289,12 +289,12 @@ function physicalKey(scancode: number): PhysicalKey | null {
   if (scancode >= 4 && scancode <= 29)
     return Object.freeze({ code: `Key${String.fromCharCode(65 + scancode - 4)}`, location: 0 });
   if (scancode >= 30 && scancode <= 38)
-    return Object.freeze({ code: `Digit${scancode - 29}`, location: 0 });
+    return Object.freeze({ code: `Digit${String(scancode - 29)}`, location: 0 });
   if (scancode === 39) return Object.freeze({ code: "Digit0", location: 0 });
   if (scancode >= 58 && scancode <= 69)
-    return Object.freeze({ code: `F${scancode - 57}`, location: 0 });
+    return Object.freeze({ code: `F${String(scancode - 57)}`, location: 0 });
   if (scancode >= 104 && scancode <= 115)
-    return Object.freeze({ code: `F${scancode - 91}`, location: 0 });
+    return Object.freeze({ code: `F${String(scancode - 91)}`, location: 0 });
 
   if (own(STANDARD_CODES, scancode))
     return Object.freeze({
@@ -317,9 +317,9 @@ function scancodeKeycode(scancode: number): number {
 
 function namedKey(keycode: number): string | null {
   if (keycode >= scancodeKeycode(58) && keycode <= scancodeKeycode(69))
-    return `F${keycode - scancodeKeycode(57)}`;
+    return `F${String(keycode - scancodeKeycode(57))}`;
   if (keycode >= scancodeKeycode(104) && keycode <= scancodeKeycode(115))
-    return `F${keycode - scancodeKeycode(91)}`;
+    return `F${String(keycode - scancodeKeycode(91))}`;
 
   const scancode = keycode - SDL_SCANCODE_MASK;
   if (own(NAMED_STANDARD_KEYS, scancode))
@@ -359,7 +359,7 @@ function legacyKeyCode(key: string, code: string, location: KeyLocation): number
   if (own(LEGACY_NAMED_KEY_CODES, key))
     return LEGACY_NAMED_KEY_CODES[key as keyof typeof LEGACY_NAMED_KEY_CODES];
   if (key.length === 1) {
-    const scalar = key.codePointAt(0)!;
+    const scalar = key.charCodeAt(0);
     if (scalar >= 48 && scalar <= 57) return scalar;
     if (scalar >= 65 && scalar <= 90) return scalar;
     if (scalar >= 97 && scalar <= 122) return scalar - 32;

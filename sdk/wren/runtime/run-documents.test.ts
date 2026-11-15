@@ -1,3 +1,5 @@
+import { promiseFrom } from "../../std/promise.ts";
+import { required as strictFixture } from "../../std/testing/required.ts";
 // A made document app on the real run host (runtime.ts, real windows mounted
 // by the desktop's window host on a recorded desktop, a real file system on
 // disk): its document kind (lib/documents.ts) opens its drafts and files in
@@ -47,11 +49,13 @@ const asked: string[] = [];
 // Module mocks are process-wide in Bun and other suites share the worker:
 // both are put back in afterAll, from copies taken before mocking.
 const realDialogs = { ...(await import("../../system/dialog.ts")) };
-mock.module("../../system/dialog.ts", () => ({
+await mock.module("../../system/dialog.ts", () => ({
   ...realDialogs,
-  confirmDialog: async (message: string) => {
-    asked.push(message);
-    return deleteDraft;
+  confirmDialog: (message: string) => {
+    return promiseFrom(() => {
+      asked.push(message);
+      return deleteDraft;
+    });
   },
 }));
 /** Who YoreLink.host / join act as: a session hub's users, not the network. */
@@ -60,10 +64,10 @@ const ADA = { pubkey: "a".repeat(64), screenName: "Ada" };
 const BOB = { pubkey: "b".repeat(64), screenName: "Bob" };
 let who = ADA;
 const realYoreLink = { ...(await import("../../net/yorelink.ts")) };
-mock.module("../../net/yorelink.ts", () => ({
+await mock.module("../../net/yorelink.ts", () => ({
   ...realYoreLink,
-  host: async (o: { name?: string; scheme?: string }) => hub.sessions(who).host(o),
-  join: async (invite: string) => hub.sessions(who).join(invite),
+  host: (o: { name?: string; scheme?: string }) => promiseFrom(() => hub.sessions(who).host(o)),
+  join: (invite: string) => promiseFrom(() => hub.sessions(who).join(invite)),
 }));
 
 const host = recordingWindowEnvironment(1024, 720, { host: desktopHostServices() });
@@ -97,10 +101,12 @@ beforeAll(async () => {
           clearInterval,
           scheduleFrame: () => () => {},
         },
-        windows: { showHideMilliseconds: 0, close: async () => true },
+        windows: { showHideMilliseconds: 0, close: () => promiseFrom(() => true) },
         createFactoryContext: (scope) => ({ appId: scope.appId }) as AppFactoryContext,
-        loadDevelopmentHost: async () => {
-          throw new Error("No development host");
+        loadDevelopmentHost: () => {
+          return promiseFrom(() => {
+            throw new Error("No development host");
+          });
         },
       }),
     ),
@@ -113,13 +119,17 @@ beforeAll(async () => {
   });
   releases.push(
     bindWindowMounts(mounts),
-    () => mounts.dispose(),
-    () => system.dispose(),
+    () => {
+      mounts.dispose();
+    },
+    () => {
+      system.dispose();
+    },
   );
 });
 afterAll(async () => {
-  mock.module("../../system/dialog.ts", () => realDialogs);
-  mock.module("../../net/yorelink.ts", () => realYoreLink);
+  await mock.module("../../system/dialog.ts", () => realDialogs);
+  await mock.module("../../net/yorelink.ts", () => realYoreLink);
   // Every run ended with its documents written (finish), so nothing is
   // left to write: the file system closes (its queue drained), then goes.
   for (const run of runs) await finish(run);
@@ -209,7 +219,11 @@ function project(label: string, share = false): ProjectDoc {
       app: {
         ...p.project.app,
         ...(share ? { scheme: "docapp" } : {}),
-        document: { ...p.project.app.document!, label, share },
+        document: {
+          ...strictFixture(p.project.app.document, "expected p.project.app.document"),
+          label,
+          share,
+        },
       },
     },
   };
@@ -241,8 +255,8 @@ describe("a made document app (R8)", () => {
     const run = start(project("Starts"));
     try {
       await run.pump(() => run.documents().length === 1, "a document window");
-      const win = run.documents()[0]!;
-      const doc = win.document!;
+      const win = strictFixture(run.documents()[0], "expected run.documents()[0]");
+      const doc = strictFixture(win.document, "expected win.document");
       expect(doc.path).toBe("/Home/Library/Starts/Drafts/Draft");
       expect([doc.isDraft, win.getTitle(), windowSystem(win).isDocument()]).toEqual([
         true,
@@ -250,7 +264,11 @@ describe("a made document app (R8)", () => {
         true,
       ]);
       expect(titleIcons(windowFrameNode(win))).toBe(1);
-      expect(String(typed(win))).toBe(String((await files.stat(doc.path))!.id));
+      expect(String(typed(win))).toBe(
+        String(
+          strictFixture(await files.stat(doc.path), "expected (await files.stat(doc.path))").id,
+        ),
+      );
       // Its history and revert are the document's (Undo, History, Revert to ▸).
       expect(getWindowHistory(win)).not.toBeNull();
       expect(getWindowRevert(win)?.enabled()).toBe(true);
@@ -262,7 +280,7 @@ describe("a made document app (R8)", () => {
       await settle(run);
       expect((await files.readById(String(typed(win)))).body).toBe("Hello from a document");
       // Undo is the document's own: the value goes back, and is saved.
-      getWindowHistory(win)!.undo();
+      strictFixture(getWindowHistory(win), "expected getWindowHistory(win)").undo();
       expect(doc.value).toBe("");
       expect(run.output.filter((o) => o.kind === "error")).toEqual([]);
     } finally {
@@ -272,7 +290,7 @@ describe("a made document app (R8)", () => {
 
   test("Load may initialize a draft without marking it edited or prompting on close", async () => {
     let p = project("Initialized");
-    const f = p.forms[0]!;
+    const f = strictFixture(p.forms[0], "expected p.forms[0]");
     p = replaceForm(
       p,
       f.id,
@@ -287,9 +305,11 @@ describe("a made document app (R8)", () => {
     const run = start(p);
     try {
       await run.pump(() => run.documents().length === 1, "the initialized draft's window");
-      const win = run.documents()[0]!;
+      const win = strictFixture(run.documents()[0], "expected run.documents()[0]");
       const inode = String(typed(win));
-      expect(win.document!.value).toBe("Initialized in Load");
+      expect(strictFixture(win.document, "expected win.document").value).toBe(
+        "Initialized in Load",
+      );
       expect(isDocumentEdited(win)).toBe(false);
       asked.length = 0;
       await userClose(win);
@@ -323,14 +343,16 @@ describe("a made document app (R8)", () => {
     try {
       await run.pump(() => run.documents().length === 1, "the launched file's window");
       await settle(run, 300);
-      expect(run.documents().map((w) => w.document!.value)).toEqual(["the plan"]);
-      const win = run.documents()[0]!;
+      expect(
+        run.documents().map((w) => strictFixture(w.document, "expected w.document").value),
+      ).toEqual(["the plan"]);
+      const win = strictFixture(run.documents()[0], "expected run.documents()[0]");
       // Opened again (Program.openFile, a second double-click): no second window.
       run.handle.deliver({ kind: "open", paths: [path] });
       await settle(run, 300);
       expect(run.documents()).toEqual([win]);
       // Edited, a saved file joins the recents.
-      win.document!.set("the new plan", "Typing");
+      strictFixture(win.document, "expected win.document").set("the new plan", "Typing");
       const recents = () => storedDocumentRecents({ appLabel: "Launched", open: () => {} });
       await run.pump(() => recents().includes(path), "the file in the recents");
     } finally {
@@ -342,14 +364,17 @@ describe("a made document app (R8)", () => {
     const run = start(project("Renames"));
     try {
       await run.pump(() => run.documents().length === 1, "a document window");
-      const win = run.documents()[0]!;
+      const win = strictFixture(run.documents()[0], "expected run.documents()[0]");
       await files.mkdir("/Home/Documents/Renames").catch(() => {});
-      await files.move(win.document!.path, "/Home/Documents/Renames/Shopping.wrench-doc");
-      await run.pump(() => win.getTitle() === "Shopping", "retitled");
-      expect([win.document!.path, win.document!.isDraft]).toEqual([
+      await files.move(
+        strictFixture(win.document, "expected win.document").path,
         "/Home/Documents/Renames/Shopping.wrench-doc",
-        false,
-      ]);
+      );
+      await run.pump(() => win.getTitle() === "Shopping", "retitled");
+      expect([
+        strictFixture(win.document, "expected win.document").path,
+        strictFixture(win.document, "expected win.document").isDraft,
+      ]).toEqual(["/Home/Documents/Renames/Shopping.wrench-doc", false]);
       expect(getWindowRevert(win)?.enabled()).toBe(true);
     } finally {
       await finish(run);
@@ -360,8 +385,8 @@ describe("a made document app (R8)", () => {
     const run = start(project("Closes"));
     try {
       await run.pump(() => run.documents().length === 1, "a document window");
-      const first = run.documents()[0]!;
-      const firstPath = first.document!.path;
+      const first = strictFixture(run.documents()[0], "expected run.documents()[0]");
+      const firstPath = strictFixture(first.document, "expected first.document").path;
       const firstId = String(typed(first));
       asked.length = 0;
       await userClose(first);
@@ -373,10 +398,10 @@ describe("a made document app (R8)", () => {
       const run2 = start(project("Closes"));
       try {
         await run2.pump(() => run2.documents().length === 1, "a new draft's window");
-        const win = run2.documents()[0]!;
-        const path = win.document!.path;
+        const win = strictFixture(run2.documents()[0], "expected run2.documents()[0]");
+        const path = strictFixture(win.document, "expected win.document").path;
         const inode = String(typed(win));
-        win.document!.set("worth keeping?", "Typing");
+        strictFixture(win.document, "expected win.document").set("worth keeping?", "Typing");
         deleteDraft = false;
         await userClose(win);
         expect(asked).toHaveLength(1);
@@ -404,7 +429,10 @@ describe("a made document app (R8)", () => {
     const run = start(project("Keeps"));
     try {
       await run.pump(() => run.documents().length === 1, "a document window");
-      const path = run.documents()[0]!.document!.path;
+      const path = strictFixture(
+        strictFixture(run.documents()[0], "expected run.documents()[0]").document,
+        "expected run.documents()[0]!.document",
+      ).path;
       run.handle.end();
       await settle(run, 300);
       expect(await files.stat(path)).not.toBeNull();
@@ -417,8 +445,8 @@ describe("a made document app (R8)", () => {
     const run = start(project("Reverts"));
     try {
       await run.pump(() => run.documents().length === 1, "a document window");
-      const win = run.documents()[0]!;
-      const doc = win.document!;
+      const win = strictFixture(run.documents()[0], "expected run.documents()[0]");
+      const doc = strictFixture(win.document, "expected win.document");
       doc.set("first", "Typing");
       await settle(run);
       await files.writeById(String(typed(win)), {
@@ -426,7 +454,7 @@ describe("a made document app (R8)", () => {
         creator: "document-app",
         body: "as it was",
       });
-      await getWindowRevert(win)!.apply();
+      await strictFixture(getWindowRevert(win), "expected getWindowRevert(win)").apply();
       expect(doc.value).toBe("as it was");
     } finally {
       await finish(run);
@@ -440,14 +468,20 @@ describe("a shared document app (R8, G7.3)", () => {
     const host = start(project("Shares", true));
     try {
       await host.pump(() => host.documents().length === 1, "the host's window");
-      const win = host.documents()[0]!;
-      win.document!.set("shared text", "Typing");
+      const win = strictFixture(host.documents()[0], "expected host.documents()[0]");
+      strictFixture(win.document, "expected win.document").set("shared text", "Typing");
       const share = win.command("document.share");
       expect(share?.getLabel()).toBe("YoreLink…");
-      share!.run();
+      strictFixture(share, "expected share").run();
       await host.pump(() => hub.hostedBy(ADA.pubkey).length === 1, "a session");
-      const invite = hub.hostedBy(ADA.pubkey)[0]!;
-      await host.pump(() => share!.getLabel() === "Stop YoreLink", "relabeled");
+      const invite = strictFixture(
+        hub.hostedBy(ADA.pubkey)[0],
+        "expected hub.hostedBy(ADA.pubkey)[0]",
+      );
+      await host.pump(
+        () => strictFixture(share, "expected share").getLabel() === "Stop YoreLink",
+        "relabeled",
+      );
 
       who = BOB;
       const peer = start(project("Shares", true));
@@ -459,9 +493,12 @@ describe("a shared document app (R8, G7.3)", () => {
       });
       try {
         await peer.pump(() => peer.documents().length === 1, "the peer's window");
-        const copy = peer.documents()[0]!;
+        const copy = strictFixture(peer.documents()[0], "expected peer.documents()[0]");
         await hub.drain();
-        await peer.pump(() => copy.document!.value === "shared text", "the host's text");
+        await peer.pump(
+          () => strictFixture(copy.document, "expected copy.document").value === "shared text",
+          "the host's text",
+        );
         expect(windowSystem(copy).isDocument()).toBe(false);
         expect(titleIcons(windowFrameNode(copy))).toBe(0);
         expect(getWindowClosePrompt(copy)).toBeNull();

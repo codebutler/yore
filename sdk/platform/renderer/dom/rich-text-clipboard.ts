@@ -38,7 +38,7 @@ export function writeRichClipboard(
       position: "fixed",
       opacity: "0",
       pointerEvents: "none",
-      width: `${editor.clientWidth}px`,
+      width: `${String(editor.clientWidth)}px`,
       height: "auto",
       left: "0",
       top: "0",
@@ -68,7 +68,7 @@ export function writeRichClipboard(
         const target = projection.nodeFor(node);
         if (!(target instanceof Element)) throw new Error("Missing rich clipboard element");
         const attributes = { ...node.attributes };
-        delete attributes[richTextColorAttribute];
+        Reflect.deleteProperty(attributes, richTextColorAttribute);
         const style = target.getAttribute("style");
         if (style === null) delete attributes.style;
         else attributes.style = style;

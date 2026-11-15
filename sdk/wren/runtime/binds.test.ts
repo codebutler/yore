@@ -1,3 +1,4 @@
+import { required as strictFixture } from "../../std/testing/required.ts";
 // A control's bound rows (F16 § 5): `binds:` in the file (a one-way formula
 // as a string, a two-way one as a map), and when the form loads its
 // bindings_() runs after tray_() and before Load — a Label follows a tray
@@ -51,7 +52,7 @@ describe("the file form", () => {
     let doc = fixture();
     doc = setBind(doc, "c_label", "text", { formula: '"%(count.value) left"' });
     doc = setBind(doc, "c_box", "checked", { formula: "done", twoWay: true });
-    const label = doc.controls[0]!;
+    const label = doc.controls[0];
     expect(label.binds).toEqual({ text: { formula: '"%(count.value) left"' } });
     // The stored Text went back to the type's default (the file leaves it out).
     expect(label.props.text).toBe("status");
@@ -64,7 +65,7 @@ describe("the file form", () => {
     // An unchanged write is identity; unbind drops the key (and `binds` when empty).
     expect(setBind(doc, "c_box", "checked", { formula: "done", twoWay: true })).toBe(doc);
     doc = setBind(doc, "c_box", "checked", null);
-    expect("binds" in doc.controls[1]!).toBe(false);
+    expect("binds" in doc.controls[1]).toBe(false);
     expect(setBind(doc, "c_box", "checked", null)).toBe(doc);
   });
 });
@@ -127,7 +128,10 @@ describe("a cycle", () => {
     };
     p = replaceForm(p, "f_1", setBind(doc, "c_label", "text", { formula: "a.value.toString" }));
     // The run refuses to start: the first flush finds the cycle and names it.
-    await expect(startRun(wireByName(p))).rejects.toThrow(/CycleError: a → b → a/);
+    {
+      expect(startRun(wireByName(p))).rejects.toThrow(/CycleError: a → b → a/);
+      await Promise.resolve();
+    }
   });
 });
 
@@ -166,7 +170,7 @@ class Form1 is Form {
       await run.vm.interpret("Forms.Form1.close()");
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });
@@ -195,7 +199,12 @@ describe("a command's rows", () => {
     };
     const file = serializeForm(doc);
     expect(file).toContain("binds:\n      checked: done.value\n      enabled: count.value > 2");
-    expect(parseFormRecord(formRecord(doc)).commands[0]!.binds?.enabled).toEqual({
+    expect(
+      strictFixture(
+        parseFormRecord(formRecord(doc)).commands[0],
+        "expected parseFormRecord(formRecord(doc)).commands[0]",
+      ).binds?.enabled,
+    ).toEqual({
       formula: "count.value > 2",
     });
     doc = setCode(doc, 'import "gui/form" for Form\nclass Form1 is Form {}\n');
@@ -216,7 +225,7 @@ describe("a command's rows", () => {
       expect(await read()).toBe("true true Stop close");
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 

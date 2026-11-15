@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { ResponsivenessPrompt } from "./responsiveness-prompt.ts";
 
@@ -19,8 +20,10 @@ function fixture() {
         answer = resolve;
       });
     },
-    quit: async (app) => {
-      quit.push(app);
+    quit: (app) => {
+      return fixturePromise(() => {
+        quit.push(app);
+      });
     },
     wait: () => waits++,
   });
@@ -28,7 +31,9 @@ function fixture() {
     prompt,
     shown,
     quit,
-    answer: (value: string | null) => answer(value),
+    answer: (value: string | null) => {
+      answer(value);
+    },
     signal: () => signal,
     waits: () => waits,
     hide: () => {

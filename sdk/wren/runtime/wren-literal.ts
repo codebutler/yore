@@ -7,7 +7,8 @@
 export function wrenString(text: string): string {
   let out = '"';
   for (const ch of text) {
-    const code = ch.codePointAt(0)!;
+    // Only ASCII controls need a numeric escape; all other code points pass through.
+    const code = ch.charCodeAt(0);
     if (ch === "\\") out += "\\\\";
     else if (ch === '"') out += '\\"';
     else if (ch === "%") out += "\\%";

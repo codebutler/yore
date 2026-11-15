@@ -69,37 +69,37 @@ import { codeOutlineTree } from "../../sdk/wren/code-outline-view.ts";
 
 export interface ScribeViewOpts {
   historyPanel(window: Window): Widget;
-  onRun(): void;
-  onStop(): void;
-  onResetVm(): void;
-  onClearOutput(): void;
-  onReplSubmit(line: string): void;
+  onRun(): unknown;
+  onStop(): unknown;
+  onResetVm(): unknown;
+  onClearOutput(): unknown;
+  onReplSubmit(line: string): unknown;
   onEditorChange(value: string): void;
-  onEditorUserEdit(): void;
-  onToggleBreakpoint(line: number): void;
+  onEditorUserEdit(): unknown;
+  onToggleBreakpoint(line: number): unknown;
   /** An edit moved the breakpoint marks; `lines` is the new set. */
-  onBreakpointsMoved(lines: readonly number[]): void;
-  onDebugResume(action: WrenDebugAction): void;
-  onDebugPause(): void;
+  onBreakpointsMoved(lines: readonly number[]): unknown;
+  onDebugResume(action: WrenDebugAction): unknown;
+  onDebugPause(): unknown;
   /** While stopped: a data tip's text for an expression in the selected
    *  frame, or null for none. */
   dataTip(expression: string, frame: number): Promise<string | null>;
   /** Read the current VM's globals while it is idle. */
   inspectGlobals(): Promise<WrenDebugVariable[] | null>;
   /** Save as Droplet: move the script into the Droplets folder and register it. */
-  onSaveAsDroplet(): void;
+  onSaveAsDroplet(): unknown;
   /** Ctrl+S: save now (formatted first when Format on Save is on). */
-  onSave(): void;
+  onSave(): unknown;
   /** Scribe's Format on Save setting (every Scribe window shares it). */
   readonly formatOnSave: ReadSignal<boolean>;
-  setFormatOnSave(on: boolean): void;
+  setFormatOnSave(on: boolean): unknown;
 }
 
 // ── Dictionary panel ─────────────────────────────────────────────────────
 
 function dictRowView(
   item: Extract<DictItem, { kind: "row" }>,
-  onInsert: (s: Snippet) => void,
+  onInsert: (s: Snippet) => unknown,
 ): Widget {
   const btn = new Button()
     .flexCol()
@@ -129,7 +129,7 @@ function dictRowView(
   return btn;
 }
 
-function dictItemView(item: DictItem, onInsert: (s: Snippet) => void): Widget {
+function dictItemView(item: DictItem, onInsert: (s: Snippet) => unknown): Widget {
   if (item.kind === "subhead") {
     return new Box()
       .padT(2)
@@ -155,7 +155,7 @@ function dictItemView(item: DictItem, onInsert: (s: Snippet) => void): Widget {
   return dictRowView(item, onInsert);
 }
 
-function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
+function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => unknown): Box {
   const open = signal(group.defaultOpen);
   const head = new Box()
     .flexRow()
@@ -166,7 +166,9 @@ function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
     .cursor("pointer")
     .noSelect()
     .hover(new Style().background(fg(0.04)))
-    .onClick(() => open.set(!open.get()))
+    .onClick(() => {
+      open.set(!open.get());
+    })
     .child(new Icon(group.icon))
     .child(new Text(group.label).style("inline").weight(700));
   if (group.idLabel) {
@@ -179,7 +181,7 @@ function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
   return new Box().borderBottom(fg(0.08)).child(head).child(body);
 }
 
-function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
+function dictionaryPaneView(onInsert: (s: Snippet) => unknown): Box {
   const tree = buildDictionaryTree(APPS);
   const list = new Box().grow().minH(0).scrollY().thinScrollbar();
   for (const group of tree) list.child(dictGroupView(group, onInsert));
@@ -327,7 +329,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .onUserEdit(() => opts.onEditorUserEdit())
     .onSelectionChange(({ line, col }) => {
       caretLine.set(line);
-      statusLineText.set(`Line ${line}, Col ${col}`);
+      statusLineText.set(`Line ${String(line)}, Col ${String(col)}`);
     });
 
   // Every class and member folds; a rule sits above each later member.
@@ -367,7 +369,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     openHelp: (help: HelpRef) => void openWrenHelp(help, "scribe"),
   };
   // The editor has already moved the caret to the pressed place.
-  const commandItem = (c: { icon: string; label: string; run(): void }): Menu =>
+  const commandItem = (c: { icon: string; label: string; run(): unknown }): Menu =>
     new Menu(c.label).icon(c.icon).onClick(() => c.run());
   // Find All References lists into the References tab under the editor (the
   // Console's neighbour); a rename is one step in this script's history.
@@ -384,7 +386,9 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     query: (symbol) => language.referencesOf(symbol),
   });
   // An edit or an undo re-asks a shown list, so its rows keep their lines.
-  editor.onChange(() => references.programChanged());
+  editor.onChange(() => {
+    references.programChanged();
+  });
   registerFindCommands(cx.window, editor);
   const code = wireCodeLanguage(editor, {
     service: language,
@@ -438,7 +442,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     },
   });
   const problemsText = computed(() => problemsSummary(code.problems.get()));
-  effect(() =>
+  effect(() => {
     problemsView.show(
       code.problems.get().map((d) => ({
         unit: SCRIPT_UNIT,
@@ -447,8 +451,8 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
         severity: d.severity,
         message: d.message,
       })),
-    ),
-  );
+    );
+  });
   function showProblems(): void {
     dock.show("problems").activatePanel("problems");
   }
@@ -494,9 +498,9 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     label: string,
     icon: string,
     enabled: ReadSignal<boolean>,
-    run: () => void,
+    run: () => unknown,
   ) => runCommand(`debug-${id}`, label, icon, "Debug").bindEnabled(enabled).onRun(run);
-  const codeCommand = (id: string, label: string, icon: string, run: () => void) =>
+  const codeCommand = (id: string, label: string, icon: string, run: () => unknown) =>
     runCommand(id, label, icon, "Code").onRun(run);
   const formatOnSaveCommand = codeCommand(
     "format-on-save",
@@ -512,15 +516,21 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       .shortcut("mod+r")
       .tooltip("Run editor source")
       .bindEnabled(notBusy)
-      .onRun(() => opts.onRun()),
+      .onRun(() => {
+        return opts.onRun();
+      }),
     runCommand("stop", "Stop", "stop", "Run")
       .tooltip("Stop the script and reset its VM")
       .bindEnabled(busy)
-      .onRun(() => opts.onStop()),
+      .onRun(() => {
+        return opts.onStop();
+      }),
     runCommand("reset-vm", "Reset VM", "reload", "Run")
       .tooltip("Reset the VM (clears all defined vars and classes)")
       .bindEnabled(notBusy)
-      .onRun(() => opts.onResetVm()),
+      .onRun(() => {
+        return opts.onResetVm();
+      }),
     debugCommand("continue", "Continue", "next", paused, () => opts.onDebugResume("continue")),
     debugCommand("pause", "Pause", "pause", running, () => opts.onDebugPause()),
     debugCommand("step-over", "Step Over", "redo", paused, () => opts.onDebugResume("stepOver")),
@@ -532,30 +542,21 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     ),
     runCommand("clear-output", "Clear Output", "trash", "Run")
       .tooltip("Clear the REPL output")
-      .onRun(() => opts.onClearOutput()),
-    runCommand("save-as-droplet", "Save as Droplet…", "script", "File").onRun(() =>
-      opts.onSaveAsDroplet(),
+      .onRun(() => {
+        return opts.onClearOutput();
+      }),
+    runCommand("save-as-droplet", "Save as Droplet…", "script", "File").onRun(() => {
+      return opts.onSaveAsDroplet();
+    }),
+    codeCommand("go-to-definition", "Go to Definition", "arrow-right", () => code.goToDefinition()),
+    codeCommand("find-references", "Find All References", "bulletlist", () =>
+      code.findReferences(),
     ),
-    codeCommand(
-      "go-to-definition",
-      "Go to Definition",
-      "arrow-right",
-      () => void code.goToDefinition(),
-    ),
-    codeCommand(
-      "find-references",
-      "Find All References",
-      "bulletlist",
-      () => void code.findReferences(),
-    ),
-    codeCommand("rename-symbol", "Rename Symbol…", "pencil", () => code.renameSymbol()),
-    codeCommand("next-problem", "Next Problem", "arrow-down", () => void code.goToProblem(true)),
-    codeCommand(
-      "previous-problem",
-      "Previous Problem",
-      "arrow-up",
-      () => void code.goToProblem(false),
-    ),
+    codeCommand("rename-symbol", "Rename Symbol…", "pencil", () => {
+      code.renameSymbol();
+    }),
+    codeCommand("next-problem", "Next Problem", "arrow-down", () => code.goToProblem(true)),
+    codeCommand("previous-problem", "Previous Problem", "arrow-up", () => code.goToProblem(false)),
     codeCommand("show-problems", "Problems", "warning-diamond", showProblems),
     formatOnSaveCommand,
   ])
@@ -621,7 +622,9 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // The prompt is a Wren editor on the same service as the script: hover,
   // completion, signature help and diagnostics; Go to Definition lands in
   // the script.
-  const replLanguage = wireCodeLanguage(replPane.promptEditor()!, {
+  const promptEditor = replPane.promptEditor();
+  if (!promptEditor) throw new Error("Scribe's configured REPL prompt has no editor");
+  const replLanguage = wireCodeLanguage(promptEditor, {
     service: language,
     unit: REPL_UNIT,
     window: cx.window,
@@ -631,15 +634,13 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   });
   // Find…, Find Next and Find Previous act on whichever editor was focused
   // last, the script or the Console's prompt.
-  registerFindCommands(cx.window, replPane.promptEditor()!);
+  registerFindCommands(cx.window, promptEditor);
   // Ctrl+. (the prompt's quick fixes) and Ctrl+T (the script's symbols).
-  replPane
-    .promptEditor()!
-    .onKeyStroke((key) =>
-      key.kind === "down" && !key.composing && replLanguage.handleKey(key)
-        ? { type: "consume" }
-        : undefined,
-    );
+  promptEditor.onKeyStroke((key) =>
+    key.kind === "down" && !key.composing && replLanguage.handleKey(key)
+      ? { type: "consume" }
+      : undefined,
+  );
   replPane.onPromptChange((text, replaced) => {
     replSource = text;
     if (replaced) replLanguage.documentReplaced();
@@ -859,7 +860,7 @@ function statusColor(state: "running" | "error" | null): Color {
   return fg(0.5);
 }
 
-export type ScribeView = ReturnType<typeof scribeView>;
+export type ScribeView = ReturnType<typeof mountView<ReturnType<typeof scribeView>>>;
 
 export function buildScribeView(window: Window, opts: ScribeViewOpts): ScribeView {
   return mountView(window, (cx) => scribeView(cx, opts));

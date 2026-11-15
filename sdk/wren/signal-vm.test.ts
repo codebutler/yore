@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 // std/signal (sdk/std/signal.wren) on the real VM: the reactive core a
 // script's bind<Prop>(signal) and each(signal) run on, and its parity with
 // sdk/std/signal.ts — every TypeScript export has its Wren spelling.
@@ -10,15 +11,15 @@ import { HAND_WRITTEN_TWINS, parseWrenClasses } from "./reference.ts";
 import { createTestVM, type TestVM } from "./test-vm.ts";
 
 let vm: TestVM | null = null;
-afterEach(() => {
-  vm?.dispose();
+afterEach(async () => {
+  await vm?.dispose();
   vm = null;
 });
 
 async function run(source: string): Promise<string> {
   vm = await createTestVM({ stdlib: true });
   await vm.interpret(`import "std/signal" for Signal, Computed\n${source}`);
-  const errors = vm.errors().map((e) => `${e.line}: ${e.message}`);
+  const errors = vm.errors().map((e) => `${String(e.line)}: ${e.message}`);
   expect(errors).toEqual([]);
   return vm.output();
 }
@@ -293,7 +294,10 @@ test("parity: every export of sdk/std/signal.ts has its Wren spelling", () => {
   // TypeScript → Wren (HAND_WRITTEN_TWINS, which Help's reference joins
   // by). A new TS export fails here until its Wren spelling exists and is
   // listed.
-  const twin = HAND_WRITTEN_TWINS.find((t) => t.file === "sdk/std/signal.ts")!;
+  const twin = requireFixture(
+    HAND_WRITTEN_TWINS.find((t) => t.file === "sdk/std/signal.ts"),
+    'signal-vm.test.ts:248: expected HAND_WRITTEN_TWINS.find((t) => t.file === "sdk/std/signal.ts")',
+  );
   const listed = new Set(twin.members.map((m) => m.ts));
   expect(exported.filter((e) => !listed.has(e))).toEqual([]);
   const classes = parseWrenClasses(readFileSync(join(root, "sdk/std/signal.wren"), "utf8"));
@@ -304,7 +308,10 @@ test("parity: every export of sdk/std/signal.ts has its Wren spelling", () => {
         ?.members.some((x) => x.signature === m.signature),
   );
   expect(missing).toEqual([]);
-  const computed = classes.find((c) => c.name === "Computed")!;
+  const computed = requireFixture(
+    classes.find((c) => c.name === "Computed"),
+    'signal-vm.test.ts:259: expected classes.find((c) => c.name === "Computed")',
+  );
   // A computed reads like a signal.
   expect(computed.members.map((m) => m.signature)).toContain("get");
 });

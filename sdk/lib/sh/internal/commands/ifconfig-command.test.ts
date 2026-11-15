@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 // Tests for the pure ifconfig leaves: netmask math, interface building, and
 // the argv → text renderer (sdk/lib/sh/internal/commands/ifconfig-command.ts). The live gatherer
 // (runIfconfig) is exercised in the browser; everything else is covered here.
@@ -54,7 +55,10 @@ describe("buildInterfaces", () => {
   });
 
   test("lan0 carries gateway addrs, ports and leases", () => {
-    const lan = buildInterfaces(snap()).find((i) => i.name === "lan0")!;
+    const lan = requireFixture(
+      buildInterfaces(snap()).find((i) => i.name === "lan0"),
+      'ifconfig-command.test.ts:57: expected buildInterfaces(snap()).find((i) => i.name === "lan0")',
+    );
     expect(lan.flags).toContain("UP");
     expect(lan.lines).toContain("inet 10.0.2.1 netmask 255.255.255.0");
     expect(lan.lines).toContain("inet6 fdcb:0:1:2::1 prefixlen 64");
@@ -66,15 +70,26 @@ describe("buildInterfaces", () => {
     s.vnet = { ...s.vnet, enabled: false };
     const ifaces = buildInterfaces(s);
     expect(ifaces.map((i) => i.name)).toEqual(["lo0", "lan0", "yore0"]);
-    const lan = ifaces.find((i) => i.name === "lan0")!;
+    const lan = requireFixture(
+      ifaces.find((i) => i.name === "lan0"),
+      'ifconfig-command.test.ts:69: expected ifaces.find((i) => i.name === "lan0")',
+    );
     expect(lan.flags).not.toContain("UP");
     expect(lan.lines).toEqual(["status: inactive (virtual network is down)"]);
     // Loopback rides the vnet gateway rewrite — down with it.
-    expect(ifaces.find((i) => i.name === "lo0")!.flags).toEqual(["LOOPBACK"]);
+    expect(
+      requireFixture(
+        ifaces.find((i) => i.name === "lo0"),
+        'ifconfig-command.test.ts:73: expected ifaces.find((i) => i.name === "lo0")',
+      ).flags,
+    ).toEqual(["LOOPBACK"]);
   });
 
   test("wan0 without an uplink is honest about it", () => {
-    const wan = buildInterfaces(snap()).find((i) => i.name === "wan0")!;
+    const wan = requireFixture(
+      buildInterfaces(snap()).find((i) => i.name === "wan0"),
+      'ifconfig-command.test.ts:77: expected buildInterfaces(snap()).find((i) => i.name === "wan0")',
+    );
     expect(wan.flags).not.toContain("UP");
     expect(wan.lines).toContain("inet6 fdcb:0:0:2::2 prefixlen 64");
     expect(wan.lines).toContain("status: no uplink configured");
@@ -86,7 +101,10 @@ describe("buildInterfaces", () => {
       ...s.vnet,
       wan: { endpoint: "wss://wisp.example/", connected: true, tcpFlows: 3, udpFlows: 0 },
     };
-    const wan = buildInterfaces(s).find((i) => i.name === "wan0")!;
+    const wan = requireFixture(
+      buildInterfaces(s).find((i) => i.name === "wan0"),
+      'ifconfig-command.test.ts:89: expected buildInterfaces(s).find((i) => i.name === "wan0")',
+    );
     expect(wan.flags).toEqual(["UP", "POINTOPOINT", "RUNNING"]);
     expect(wan.lines).toContain("wisp wss://wisp.example/");
     expect(wan.lines).toContain("status: connected (3 tcp / 0 udp flows)");
@@ -95,14 +113,20 @@ describe("buildInterfaces", () => {
   test("wan0 with a failed uplink reports the error, not 'no uplink'", () => {
     const s = snap();
     s.vnet = { ...s.vnet, wanError: "bad token" };
-    const wan = buildInterfaces(s).find((i) => i.name === "wan0")!;
+    const wan = requireFixture(
+      buildInterfaces(s).find((i) => i.name === "wan0"),
+      'ifconfig-command.test.ts:98: expected buildInterfaces(s).find((i) => i.name === "wan0")',
+    );
     expect(wan.flags).not.toContain("UP");
     expect(wan.lines).toContain("status: uplink error (bad token)");
     expect(wan.lines.join("\n")).not.toContain("no uplink configured");
   });
 
   test("yore0 carries the identity /128, keyed-LAN /64, hostname and key", () => {
-    const yore = buildInterfaces(snap()).find((i) => i.name === "yore0")!;
+    const yore = requireFixture(
+      buildInterfaces(snap()).find((i) => i.name === "yore0"),
+      'ifconfig-command.test.ts:105: expected buildInterfaces(snap()).find((i) => i.name === "yore0")',
+    );
     expect(yore.flags).toEqual(["UP", "POINTOPOINT", "RUNNING"]);
     expect(yore.lines).toContain(`inet6 ${toIpv6(IDENTITY_YORE, KEY)} prefixlen 128`);
     expect(yore.lines).toContain(`inet6 ${hostLanAddress(IDENTITY_YORE, KEY)} prefixlen 64`);
@@ -112,13 +136,17 @@ describe("buildInterfaces", () => {
   });
 
   test("yore0 without identity / with lobby down", () => {
-    const noId = buildInterfaces(snap({ identity: null })).find((i) => i.name === "yore0")!;
+    const noId = requireFixture(
+      buildInterfaces(snap({ identity: null })).find((i) => i.name === "yore0"),
+      'ifconfig-command.test.ts:115: expected buildInterfaces(snap({ identity: null })).find((i) => i.name === "yore0")',
+    );
     expect(noId.flags).toEqual(["POINTOPOINT"]);
     expect(noId.lines).toEqual(["status: inactive (no machine identity yet)"]);
 
-    const down = buildInterfaces(snap({ p2p: { started: false, peers: 0 } })).find(
-      (i) => i.name === "yore0",
-    )!;
+    const down = requireFixture(
+      buildInterfaces(snap({ p2p: { started: false, peers: 0 } })).find((i) => i.name === "yore0"),
+      'ifconfig-command.test.ts:119: expected buildInterfaces(snap({ p2p: { started: false, peers: 0 } })).find( (i) => i.name === "yore0", )',
+    );
     expect(down.flags).toEqual(["POINTOPOINT"]);
     expect(down.lines).toContain("status: inactive (YoreNet bridge is down)");
   });

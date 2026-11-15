@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -39,6 +40,7 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
       postMessage(data: TextRasterRequest | { type: "init" }) {
         if (data.type === "init") return;
         setTimeout(() => {
+          const requestId = "id" in data ? data.id : undefined;
           try {
             if (data.type === "editing-query" && failQuery) {
               failQuery = false;
@@ -58,13 +60,20 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
                 ? raster.measure(data.request, data.input)
                 : data.type === "editing-query"
                   ? data.calls.map((call) =>
-                      raster.query(layouts.get(data.layoutId)!, call.method, call.args),
+                      raster.query(
+                        requireFixture(
+                          layouts.get(data.layoutId),
+                          "skia-editor-worker.test.ts:61: expected layouts.get(data.layoutId)",
+                        ),
+                        call.method,
+                        call.args,
+                      ),
                     )
                   : raster.raster(data.input, data.tile, data.selection);
             // Exercise the real transport's clone boundary, including bidi enums.
-            worker.onmessage?.({ data: structuredClone({ id: data.id, result }) });
+            worker.onmessage?.({ data: structuredClone({ id: requestId, result }) });
           } catch (error) {
-            worker.onmessage?.({ data: { id: data.id, error: String(error) } });
+            worker.onmessage?.({ data: { id: requestId, error: String(error) } });
           }
         }, delay);
       },
@@ -99,7 +108,10 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
     },
   );
   editor.reducedMotion = true;
-  const surface = kit.MakeSurface(320, 200)!,
+  const surface = requireFixture(
+      kit.MakeSurface(320, 200),
+      "skia-editor-worker.test.ts:102: expected kit.MakeSurface(320, 200)",
+    ),
     canvas = surface.getCanvas();
   const draw = () => {
     text.beginFrame();
@@ -133,13 +145,16 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
     for (let frame = 0; frame < 100 && ink < 50; frame++) {
       draw();
       await Bun.sleep(2);
-      const pixels = canvas.readPixels(0, 0, {
-        width: 320,
-        height: 30,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        canvas.readPixels(0, 0, {
+          width: 320,
+          height: 30,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-editor-worker.test.ts:136: expected canvas.readPixels(0, 0, { width: 320, height: 30, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SR",
+      );
       ink = 0;
       for (let i = 0; i < pixels.length; i += 4)
         if (pixels[i] < 40 && pixels[i + 1] < 40 && pixels[i + 2] < 40) ink++;
@@ -260,7 +275,10 @@ test("persistent editor failure cannot hold font changes or repeatedly restart t
     (r) => session.apply(r),
     () => {},
   );
-  const surface = kit.MakeSurface(320, 200)!,
+  const surface = requireFixture(
+      kit.MakeSurface(320, 200),
+      "skia-editor-worker.test.ts:263: expected kit.MakeSurface(320, 200)",
+    ),
     canvas = surface.getCanvas();
   const deadline = async <T>(operation: Promise<T>): Promise<T> => {
     let timer: ReturnType<typeof setTimeout>;
@@ -268,11 +286,13 @@ test("persistent editor failure cannot hold font changes or repeatedly restart t
       return await Promise.race([
         operation,
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error("font barrier did not settle")), 300);
+          timer = setTimeout(() => {
+            reject(new Error("font barrier did not settle"));
+          }, 300);
         }),
       ]);
     } finally {
-      clearTimeout(timer!);
+      clearTimeout(requireFixture(timer, "skia-editor-worker.test.ts:275: expected timer"));
     }
   };
   try {
@@ -304,7 +324,7 @@ test("persistent editor failure cannot hold font changes or repeatedly restart t
     // The renderer also releases parked builds whose caller supplied no signal.
     const direct = text
       .deferredEditingLayout(() => {}, "y".repeat(100000), { family: "ui", size: 14 }, 320)
-      .catch((error) => error);
+      .catch((error: unknown) => error);
     await Bun.sleep(250);
     text.dispose();
     expect(await deadline(direct)).toBeInstanceOf(Error);

@@ -13,10 +13,7 @@ export function matchLocalFileHost(
   if (!hostHeader) return null;
   const host = stripHostPort(hostHeader).toLowerCase();
   for (const zone of zones) {
-    const z = String(zone || "")
-      .trim()
-      .toLowerCase()
-      .replace(/\.$/, "");
+    const z = (zone || "").trim().toLowerCase().replace(/\.$/, "");
     if (!z) continue;
     if (host === `${LOCAL_FILE_LABEL}.${z}`) return z;
   }
@@ -34,7 +31,7 @@ export function matchLocalFileHost(
  * this host at all) is `isSameLocalOrigin` below, not path shape.
  */
 export function vfsPathFromRequestPath(path: string): string {
-  let p = String(path || "/");
+  let p = path || "/";
   try {
     p = decodeURIComponent(p);
   } catch {

@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../std/promise.ts";
 // The YoreNet neighbor source: peers found through the yore-netfs lobby, and
 // this desktop itself while file sharing is on. Each host is a peer; its
 // files go through ./client.ts. It speaks the same connect → volumes → mount
@@ -84,7 +85,9 @@ type RemoteFolder = RemoteEntry & { path: string; name: string };
 
 function shapeRemoteEntry(remoteEntry: RemoteEntry, pubkey: string): NeighborRecord {
   const remotePath =
-    remoteEntry.path && remoteEntry.path !== "/" ? remoteEntry.path : "/" + remoteEntry.name;
+    remoteEntry.path && remoteEntry.path !== "/"
+      ? remoteEntry.path
+      : "/" + String(remoteEntry.name);
   return {
     ...remoteEntry,
     id: idFor(pubkey, remotePath),
@@ -110,8 +113,12 @@ function shapeRemoteEntry(remoteEntry: RemoteEntry, pubkey: string): NeighborRec
 // on load.
 function kickNetworkForBrowse() {
   import("./bootstrap.ts")
-    .then((m) => m.ensureNetworkForBrowse())
-    .catch((e) => console.warn("[net-fs] ensureNetworkForBrowse failed:", e));
+    .then((m) => {
+      m.ensureNetworkForBrowse();
+    })
+    .catch((e: unknown) => {
+      console.warn("[net-fs] ensureNetworkForBrowse failed:", e);
+    });
 }
 
 // What this desktop has open on each peer this session: its shared folders
@@ -265,13 +272,15 @@ export const yoreNetSource: NeighborSource = {
     return { ok: true };
   },
 
-  async disconnect(pubkey: string) {
-    if (isSelf(pubkey) || !connections.has(pubkey)) return;
-    connections.delete(pubkey);
-    // Best effort and not awaited: a peer that stopped answering must not
-    // hold an Eject or a Disconnect for the request's timeout.
-    void client.watchClose(pubkey, "/");
-    client.evictForPubkey(pubkey);
+  disconnect(pubkey: string) {
+    return promiseFrom(() => {
+      if (isSelf(pubkey) || !connections.has(pubkey)) return;
+      connections.delete(pubkey);
+      // Best effort and not awaited: a peer that stopped answering must not
+      // hold an Eject or a Disconnect for the request's timeout.
+      void client.watchClose(pubkey, "/");
+      client.evictForPubkey(pubkey);
+    });
   },
 
   // From the connect's listing (no request), or asked again once the peer
@@ -300,11 +309,13 @@ export const yoreNetSource: NeighborSource = {
     return { ok: true };
   },
 
-  async unmountVolume(pubkey: string, root: string) {
-    if (isSelf(pubkey)) return;
-    const conn = connections.get(pubkey);
-    if (!conn?.mounted.delete(root)) return;
-    void client.watchClose(pubkey, root);
+  unmountVolume(pubkey: string, root: string) {
+    return promiseFrom(() => {
+      if (isSelf(pubkey)) return;
+      const conn = connections.get(pubkey);
+      if (!conn?.mounted.delete(root)) return;
+      void client.watchClose(pubkey, root);
+    });
   },
 
   fs: {
@@ -336,10 +347,10 @@ export const yoreNetSource: NeighborSource = {
       // The host only accepts `body` (+ optional type/creator). Strip
       // anything else to keep the wire payload predictable.
       const payload: { type: string; body: unknown; creator?: string } = {
-        type: record?.type || "page",
-        body: record?.body,
+        type: record.type || "page",
+        body: record.body,
       };
-      if (typeof record?.creator === "string") payload.creator = record.creator;
+      if (typeof record.creator === "string") payload.creator = record.creator;
       await client.write(pubkey, remote, payload);
       // Synthesize the new entry locally — the host only echoes the path.
       return {

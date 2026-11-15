@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { test, expect } from "bun:test";
 import { t } from "../../wren/bindings/types.ts";
 import {
@@ -204,7 +203,9 @@ test("assertNoClassCollisions ignores apps without verbs", () => {
     one: { label: "Mail" }, // no verbs — not synthesized → no collision
     two: { label: "Mail", verbs: { x: {} } },
   };
-  expect(() => assertNoClassCollisions(apps)).not.toThrow();
+  expect(() => {
+    assertNoClassCollisions(apps);
+  }).not.toThrow();
 });
 
 test("scriptClass override resolves an otherwise-colliding pair", () => {
@@ -212,7 +213,9 @@ test("scriptClass override resolves an otherwise-colliding pair", () => {
     one: { label: "Settings", verbs: { x: {} }, scriptClass: "SettingsA" },
     two: { label: "Settings", verbs: { y: {} } },
   };
-  expect(() => assertNoClassCollisions(apps)).not.toThrow();
+  expect(() => {
+    assertNoClassCollisions(apps);
+  }).not.toThrow();
 });
 
 // ── Synthesis ───────────────────────────────────────────────────────────

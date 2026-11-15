@@ -92,15 +92,12 @@ export function mergeEditorRanges(overlays: readonly TextRangeState[]): readonly
   let previous = 0;
   for (const [position, event] of [...events].sort(([a], [b]) => a - b)) {
     if (position > previous && active.size) {
-      const format: TextRangeFormat = Object.assign(
-        {},
-        ...[...active]
-          .sort((a, b) => a - b)
-          .flatMap((i) => {
-            const overlay = overlays[i];
-            return overlay ? [overlay.format] : [];
-          }),
-      );
+      const format = [...active]
+        .sort((a, b) => a - b)
+        .reduce<TextRangeFormat>((combined, i) => {
+          const overlay = overlays[i];
+          return overlay ? { ...combined, ...overlay.format } : combined;
+        }, {});
       ranges.push({ start: previous, end: position, format });
     }
     for (const i of event.remove) active.delete(i);

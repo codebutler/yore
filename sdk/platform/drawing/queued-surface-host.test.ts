@@ -1,3 +1,5 @@
+import { templateText } from "../../std/value-text.ts";
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import {
   createQueuedSurfaceHost,
@@ -13,21 +15,21 @@ function fixture(attach: (data: SurfaceAttachMessage) => Promise<void>) {
   const operations: QueuedSurfaceOperations<SurfaceAttachMessage> = {
     attachSurface: attach,
     resizeSurface: (id) => {
-      calls.push(`resize:${id}`);
+      calls.push(`resize:${String(id)}`);
     },
     setSurfaceAppearance: (id) => {
-      calls.push(`appearance:${id}`);
+      calls.push(`appearance:${String(id)}`);
     },
     drawPicture: (id) => {
-      calls.push(`picture:${id}`);
+      calls.push(`picture:${String(id)}`);
       return true;
     },
     readSurface: (id) => {
-      calls.push(`read:${id}`);
+      calls.push(`read:${String(id)}`);
       return null;
     },
     detachSurface: (id) => {
-      calls.push(`detach:${id}`);
+      calls.push(`detach:${String(id)}`);
     },
     flushSurfaces: () => {
       calls.push("flush");
@@ -40,18 +42,20 @@ function fixture(attach: (data: SurfaceAttachMessage) => Promise<void>) {
       trace() {},
       picture() {},
       pictureDrawn: (id) => {
-        calls.push(`drawn:${id}`);
+        calls.push(`drawn:${String(id)}`);
       },
       pixels: (id, request, pixels) => {
-        calls.push(`pixels:${id}:${request}:${pixels}`);
+        calls.push(`pixels:${String(id)}:${String(request)}:${templateText(pixels)}`);
       },
       failed: (message) => {
         failures.push(message);
       },
     },
-    async () => {
-      loads++;
-      return operations;
+    () => {
+      return fixturePromise(() => {
+        loads++;
+        return operations;
+      });
     },
   );
   return { host, calls, failures, loads: () => loads };
@@ -100,8 +104,10 @@ test("surface requests wait for attach and preserve complete-frame callback orde
 
 test("attach refusal installs a named failure until detach and permits later reattach", async () => {
   let attempts = 0;
-  const value = fixture(async () => {
-    if (++attempts === 1) throw new Error("font unavailable");
+  const value = fixture(() => {
+    return fixturePromise(() => {
+      if (++attempts === 1) throw new Error("font unavailable");
+    });
   });
   value.host.handle({ type: "surface", op: "attach", surface: 8402 });
   value.host.handle({ type: "surface", op: "read", surface: 8402, request: 8 });
@@ -124,7 +130,7 @@ test("attach refusal installs a named failure until detach and permits later rea
 });
 
 for (const cleanupFails of [false, true])
-  test(`failed replacement detaches realized ownership even when cleanup throws=${cleanupFails}`, async () => {
+  test(`failed replacement detaches realized ownership even when cleanup throws=${String(cleanupFails)}`, async () => {
     let attempts = 0;
     let disposed = 0;
     const failures: string[] = [];
@@ -138,31 +144,34 @@ for (const cleanupFails of [false, true])
           failures.push(message);
         },
       },
-      async () => ({
-        async attachSurface(data) {
-          if (++attempts === 2) throw new Error("replacement failed before registration");
-          registerSurface(data.surface, {
-            begin() {
-              throw new Error("original owner");
-            },
-          });
-        },
-        resizeSurface() {},
-        setSurfaceAppearance() {},
-        drawPicture() {
-          return false;
-        },
-        readSurface() {
-          return null;
-        },
-        flushSurfaces() {
-          return [];
-        },
-        detachSurface() {
-          disposed++;
-          if (cleanupFails) throw new Error("old owner cleanup failed");
-        },
-      }),
+      () =>
+        fixturePromise(() => ({
+          attachSurface(data) {
+            return fixturePromise(() => {
+              if (++attempts === 2) throw new Error("replacement failed before registration");
+              registerSurface(data.surface, {
+                begin() {
+                  throw new Error("original owner");
+                },
+              });
+            });
+          },
+          resizeSurface() {},
+          setSurfaceAppearance() {},
+          drawPicture() {
+            return false;
+          },
+          readSurface() {
+            return null;
+          },
+          flushSurfaces() {
+            return [];
+          },
+          detachSurface() {
+            disposed++;
+            if (cleanupFails) throw new Error("old owner cleanup failed");
+          },
+        })),
     );
     host.handle({ type: "surface", op: "attach", surface: 8403 });
     host.handle({ type: "surface", op: "attach", surface: 8403 });
@@ -191,8 +200,10 @@ test("a rejected surface loader still allows failed-surface detach", async () =>
         failures.push(message);
       },
     },
-    async () => {
-      throw new Error("loader failed");
+    () => {
+      return fixturePromise(() => {
+        throw new Error("loader failed");
+      });
     },
   );
   host.handle({ type: "surface", op: "attach", surface: 8404 });

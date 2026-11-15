@@ -78,7 +78,12 @@ export function watchLibraries(deps: LibraryWatchDeps): LibraryWatch {
     for (const line of untrack(() => key.get()).split("\n"))
       if (line) files.add(line.slice(0, line.indexOf(" ")));
     unwatch();
-    for (const file of files) stops.push(deps.watch(file, () => changed.set(changed.get() + 1)));
+    for (const file of files)
+      stops.push(
+        deps.watch(file, () => {
+          changed.set(changed.get() + 1);
+        }),
+      );
     resolved.set(result);
   }
 

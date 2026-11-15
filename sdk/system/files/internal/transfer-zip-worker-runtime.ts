@@ -8,11 +8,14 @@ export function serveTransferZipWorker(
   return scope.onMessage((files) => {
     void encodeTransferZip(files)
       .then(
-        (file) => scope.postMessage({ file }, [file.bytes.buffer]),
-        (error) =>
-          scope.postMessage({ error: error instanceof Error ? error.message : String(error) }),
+        (file) => {
+          scope.postMessage({ file }, [file.bytes.buffer]);
+        },
+        (error: unknown) => {
+          scope.postMessage({ error: error instanceof Error ? error.message : String(error) });
+        },
       )
-      .catch((error) => {
+      .catch((error: unknown) => {
         // A broken reply channel must surface as a worker error, not an
         // unobserved promise rejection that leaves the caller waiting forever.
         queueMicrotask(() => {

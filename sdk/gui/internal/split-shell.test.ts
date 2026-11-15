@@ -1,12 +1,8 @@
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../widget-kernel.ts";
 import type { Rect, RenderResult, WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
-import {
-  adoptSplitShell,
-  createSplitShell,
-  type SplitShell,
-  type SplitShellOptions,
-} from "./split-shell.ts";
+import { adoptSplitShell, createSplitShell, type SplitShellOptions } from "./split-shell.ts";
 import type { SplitNode, SplitSizePolicy, SplitTree } from "./split-tree.ts";
 import { Box } from "./widgets/box.ts";
 
@@ -77,7 +73,7 @@ function drag(
 function separators(root: WidgetNode): WidgetNode[] {
   const out: WidgetNode[] = [];
   const walk = (node: WidgetNode) => {
-    if (node.state.semantics.role === "separator") out.push(node);
+    if (widgetKernel(node).state.semantics.role === "separator") out.push(node);
     node.childNodes.forEach(walk);
   };
   walk(root);
@@ -93,7 +89,7 @@ function build(node: SplitNode<Leaf>, policy: SplitSizePolicy<Leaf>) {
     onCommit: (shell) => commits.push([...shell.sizes]),
   };
   const children = node.children.map(() => new Box());
-  const shell = createSplitShell(node, options, (slot, index) => slot.child(children[index]!));
+  const shell = createSplitShell(node, options, (slot, index) => slot.child(children[index]));
   return { shell, children, commits };
 }
 
@@ -104,28 +100,32 @@ test("builds one slot per child with a divider between each pair", () => {
   );
   expect(shell.slots.length).toBe(3);
   expect(shell.dividers.length).toBe(2);
-  children.forEach((child, index) => expect(child.parent).toBe(shell.slots[index]));
+  children.forEach((child, index) => {
+    expect(child.parent).toBe(shell.slots[index]);
+  });
   expect(shell.widget.childNodes.length).toBe(5); // slot, divider, slot, divider, slot
   const [first, second] = separators(shell.widget);
-  expect(first!.state.semantics.label).toBe("Resize groups");
-  expect(first!.state.semantics.orientation).toBe("vertical");
+  expect(widgetKernel(first).state.semantics.label).toBe("Resize groups");
+  expect(widgetKernel(first).state.semantics.orientation).toBe("vertical");
   expect(second).toBeDefined();
 });
 
 test("a pixel split announces the fixed child's size; a weight split its weight", () => {
   const pixel = build(split("x", [leaf("c", true), leaf("p")], [1, 200]), PIXELS);
-  expect(separators(pixel.shell.widget)[0]!.state.semantics.valueNow).toBe(200);
+  expect(widgetKernel(separators(pixel.shell.widget)[0]).state.semantics.valueNow).toBe(200);
   const weight = build(split("y", [leaf("a"), leaf("b")], [3, 1]), WEIGHTS);
-  expect(separators(weight.shell.widget)[0]!.state.semantics.valueNow).toBe(3);
-  expect(separators(weight.shell.widget)[0]!.state.semantics.orientation).toBe("horizontal");
+  expect(widgetKernel(separators(weight.shell.widget)[0]).state.semantics.valueNow).toBe(3);
+  expect(widgetKernel(separators(weight.shell.widget)[0]).state.semantics.orientation).toBe(
+    "horizontal",
+  );
 });
 
 test("a key step resizes the live slots and commits once", () => {
   const { shell, commits } = build(split("x", [leaf("a"), leaf("b")], [1, 1]), WEIGHTS);
   const renderer = new RecordingRenderer();
-  shell.widget.mount(renderer, "root");
+  widgetKernel(shell.widget).mount(renderer, "root");
   renderer.commandResults.push(rect(0, 0, 400, 300), rect(400, 0, 400, 300));
-  const divider = separators(shell.widget)[0]!;
+  const divider = separators(shell.widget)[0];
   expect(renderer.emit(key(divider.id, "ArrowRight"))).toEqual({ type: "prevent-default" });
   expect(commits).toEqual([[1.02, 0.98]]);
   expect(shell.sizes).toEqual([1.02, 0.98]);
@@ -134,9 +134,9 @@ test("a key step resizes the live slots and commits once", () => {
 test("a key step never shrinks a child below its minimum extent", () => {
   const { shell, commits } = build(split("x", [leaf("a"), leaf("b")], [1, 1]), WEIGHTS);
   const renderer = new RecordingRenderer();
-  shell.widget.mount(renderer, "root");
+  widgetKernel(shell.widget).mount(renderer, "root");
   renderer.commandResults.push(rect(0, 0, 400, 300), rect(400, 0, 400, 300));
-  renderer.emit(key(separators(shell.widget)[0]!.id, "Home"));
+  renderer.emit(key(separators(shell.widget)[0].id, "Home"));
   // 800px pair, 80px floor on the leading child: 80 / 800 of the 2 weight.
   expect(commits).toEqual([[0.2, 1.8]]);
 });
@@ -144,8 +144,8 @@ test("a key step never shrinks a child below its minimum extent", () => {
 test("a cancelled divider drag restores the starting sizes", () => {
   const { shell } = build(split("x", [leaf("c", true), leaf("p")], [1, 200]), PIXELS);
   const renderer = new RecordingRenderer();
-  shell.widget.mount(renderer, "root");
-  const handle = shell.dividers[0]!.handle;
+  widgetKernel(shell.widget).mount(renderer, "root");
+  const handle = shell.dividers[0].handle;
   renderer.commandResults.push(rect(0, 0, 600, 300), rect(600, 0, 200, 300));
   renderer.emit(drag(handle.id, "start", 0));
   renderer.emit(drag(handle.id, "move", -50));
@@ -161,13 +161,13 @@ test("adoptSplitShell reuses a shell whose slots hold the same children", () => 
   expect(adoptSplitShell(shell, resized, children, WEIGHTS)).toBe(true);
   expect(shell.node).toBe(resized);
   expect(shell.sizes).toEqual([2, 1]);
-  expect(separators(shell.widget)[0]!.state.semantics.valueNow).toBe(2);
+  expect(widgetKernel(separators(shell.widget)[0]).state.semantics.valueNow).toBe(2);
 });
 
 test("adoptSplitShell refuses another axis, another count, or other children", () => {
   const node = split("x", [leaf("a"), leaf("b")], [1, 1]);
   const { shell, children } = build(node, WEIGHTS);
-  const same = shell as SplitShell<Leaf>;
+  const same = shell;
   expect(adoptSplitShell(same, split("y", [leaf("a"), leaf("b")], [1, 1]), children, WEIGHTS)).toBe(
     false,
   );

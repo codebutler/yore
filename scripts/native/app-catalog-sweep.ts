@@ -58,11 +58,15 @@ try {
   const listOnly = process.argv.includes("--list");
   if (listOnly)
     console.log(`[catalog-list] ${JSON.stringify(entries.map(({ id, kind }) => ({ id, kind })))}`);
-  else console.log(`sweeping ${entries.length} of ${catalog.length} entries (${kinds.join(", ")})`);
+  else
+    console.log(
+      `sweeping ${String(entries.length)} of ${String(catalog.length)} entries (${kinds.join(", ")})`,
+    );
   for (const entry of listOnly ? [] : entries) {
     bucket.lines = [];
     const started = performance.now();
     let openError: string | null = null;
+    const readOpenError = (): string | null => openError;
     const opened = apps.openApp(entry.id).then(
       () => null,
       (error: unknown) => (openError = text([error])),
@@ -71,7 +75,7 @@ try {
     const deadline = performance.now() + (entry.kind === "app" ? 10_000 : 0);
     while (
       performance.now() < deadline &&
-      !openError &&
+      !readOpenError() &&
       apps.appWindows(entry.id).length === 0 &&
       !bucket.lines.some((line) => line.includes("a window was refused"))
     )
@@ -118,7 +122,7 @@ try {
     report.push(record);
     const verdict = record.refused.length
       ? "REFUSED"
-      : openError
+      : readOpenError()
         ? "OPEN-FAILED"
         : record.windows
           ? record.errors.length
@@ -129,8 +133,8 @@ try {
             : "NO-WINDOW(visual)";
     console.log(
       `[catalog] ${entry.id.padEnd(22)} ${verdict.padEnd(16)} ${String(openMs).padStart(5)}ms` +
-        ` windows=${record.windows} errors=${record.errors.length}` +
-        (openError ? ` open=${openError}` : "") +
+        ` windows=${String(record.windows)} errors=${String(record.errors.length)}` +
+        (readOpenError() ? ` open=${String(readOpenError())}` : "") +
         (captureError ? ` capture=${captureError}` : "") +
         (record.refused[0] ? ` ${record.refused[0]}` : ""),
     );

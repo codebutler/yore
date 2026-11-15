@@ -191,7 +191,7 @@ async function servePage(
 }
 
 function looksLikeFullHtmlDocument(text: string): boolean {
-  return /^\s*<(!doctype\b|html\b)/i.test(String(text || ""));
+  return /^\s*<(!doctype\b|html\b)/i.test(text || "");
 }
 
 async function resolveLocalHome(folderPath: string): Promise<FileEntry | null> {
@@ -203,7 +203,7 @@ async function resolveLocalHome(folderPath: string): Promise<FileEntry | null> {
   }
   const pages = entries.filter((e) => e.type === "webpage" || e.type === "note");
   const idx = pages.find((e) => /^index(\.\w+)?$/i.test(e.name || ""));
-  const pick = idx || pages[0];
+  const pick = idx ?? pages.at(0);
   if (!pick?.path) return null;
   try {
     return (await vfsStat(pick.path)) as FileEntry;

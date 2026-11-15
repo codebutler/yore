@@ -1,4 +1,6 @@
+import { z } from "zod";
 /** Build output must be self-contained JS DSP, not Node compatibility or native addons. */
+/** @param {string} source */
 export function audioCoreViolations(source) {
   const imports = new Bun.Transpiler({ loader: "js" }).scanImports(source);
   const errors = imports.map((item) => `External audio-core dependency: ${item.path}`);
@@ -7,16 +9,18 @@ export function audioCoreViolations(source) {
     /\brequire\s*\(\s*["'](?:node:|fs["']|path["']|os["']|module["']|child_process["'])/,
     /["'][^"']*\.node["']/,
   ])
-    if (pattern.test(source)) errors.push(`Node API or native addon: ${pattern}`);
+    if (pattern.test(source)) errors.push(`Node API or native addon: ${pattern.toString()}`);
   return errors;
 }
 if (import.meta.main) {
   const source = await Bun.file(
     new URL("../vendor/web-audio-core/web-audio-core.mjs", import.meta.url),
   ).text();
-  const manifest = await Bun.file(
-    new URL("../vendor/web-audio-core/manifest.json", import.meta.url),
-  ).json();
+  const manifest = z
+    .object({ sha256: z.string() })
+    .parse(
+      await Bun.file(new URL("../vendor/web-audio-core/manifest.json", import.meta.url)).json(),
+    );
   const errors = audioCoreViolations(source);
   if (new Bun.CryptoHasher("sha256").update(source).digest("hex") !== manifest.sha256)
     errors.push("Audio graph artifact differs from its build manifest");

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -47,7 +48,10 @@ function render(child: Widget, scale: number) {
     .children([child]);
   const width = WIDTH * scale,
     height = HEIGHT * scale;
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "skia-titlebar-stripes.test.ts:50: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -71,13 +75,16 @@ function render(child: Widget, scale: number) {
   });
   renderer.draw(renderer.tree(root.id));
   const image = surface.makeImageSnapshot();
-  const pixels = image.readPixels(0, 0, {
-    width,
-    height,
-    colorType: kit.ColorType.RGBA_8888,
-    alphaType: kit.AlphaType.Unpremul,
-    colorSpace: kit.ColorSpace.SRGB,
-  })!;
+  const pixels = requireFixture(
+    image.readPixels(0, 0, {
+      width,
+      height,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    }),
+    "skia-titlebar-stripes.test.ts:74: expected image.readPixels(0, 0, { width, height, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, })",
+  );
   image.delete();
   mounted.dispose();
   text.dispose();
@@ -88,13 +95,16 @@ function render(child: Widget, scale: number) {
 
 /** The recipe's period and accent band, read from its typed stops. */
 function stripeBands() {
-  const px = TITLEBAR_STRIPES.map((stop) => {
+  const stops: readonly {
+    readonly position?: { readonly unit: string; readonly value: number };
+  }[] = TITLEBAR_STRIPES;
+  const px = stops.map((stop) => {
     if (stop.position?.unit !== "px") throw new Error("Titlebar stripes are pixel stops");
     return stop.position.value;
   });
-  const accentFrom = px[2],
-    accentTo = px[3];
-  return { period: px[px.length - 1], accentFrom, accentTo };
+  const accentFrom = requireFixture(px[2], "expected accent start"),
+    accentTo = requireFixture(px[3], "expected accent end");
+  return { period: requireFixture(px.at(-1), "expected stripe period"), accentFrom, accentTo };
 }
 
 /** CSS: is CSS-pixel row `row` (0 = top) an accent stripe, for a box whose
@@ -120,7 +130,7 @@ test("the titlebar recipe is a 1px-on, 1px-off stripe over a 20px bar with a 1px
 });
 
 for (const scale of [1, 2])
-  test(`Skia draws the titlebar's stripes in CSS's phase at scale ${scale}`, () => {
+  test(`Skia draws the titlebar's stripes in CSS's phase at scale ${String(scale)}`, () => {
     const striped = render(titlebar(), scale);
     // The same bar with no stripes: what a clear row (and the rule) looks like.
     const plain = render(titlebar().paint({ repeatingLinearGradient: undefined }), scale);
@@ -150,10 +160,12 @@ test("without a bottom rule the stripes start at the box's own bottom", () => {
     bareRef = render(new Box().w(WIDTH).h(HEIGHT), 1);
   const ruledRows = render(ruled(), 1),
     ruledRef = render(new Box().w(WIDTH).h(HEIGHT).boxBorder().borderBottom(accentColor(0.55)), 1);
-  for (let row = 0; row < HEIGHT; row++)
-    expect(bareRows(row)).toEqual(
-      cssAccentRow(row, HEIGHT) ? expect.not.objectContaining(bareRef(row)) : bareRef(row),
-    );
+  for (let row = 0; row < HEIGHT; row++) {
+    const expected: unknown = cssAccentRow(row, HEIGHT)
+      ? expect.not.objectContaining(bareRef(row))
+      : bareRef(row);
+    expect(bareRows(row)).toEqual(expected);
+  }
   expect(bareRows(0)).not.toEqual(bareRef(0));
   expect(ruledRows(0)).toEqual(ruledRef(0));
 });

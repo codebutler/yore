@@ -11,6 +11,7 @@
 // Exposes the request/response action handles so host.js and client.js
 // can use them without re-entering Trystero.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import { noteActivity } from "../../yorenet.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
@@ -43,7 +44,7 @@ export type PeerTarget = string | typeof SELF | undefined;
 type SendFn<T> = (payload: T, target?: PeerTarget) => unknown;
 // The network layer's SELF loopback delivers with peerId === SELF (see
 // network/index.js's wrappedSend); a real peer delivers its string peerId.
-type RecvFn<T> = (handler: (payload: T, peerId: string | typeof SELF) => void) => void;
+type RecvFn<T> = (handler: (payload: T, peerId: string | typeof SELF) => unknown) => void;
 
 interface NetWebRoom {
   makeAction<T>(name: string): [SendFn<T>, RecvFn<T>];
@@ -96,56 +97,58 @@ export function isStarted() {
   return room !== null;
 }
 
-export async function start() {
-  if (room) return;
-  const trystero = getTrystero();
-  room = trystero.joinRoom({ appId: APP_ID }, ROOM) as unknown as NetWebRoom;
+export function start() {
+  return promiseFrom(() => {
+    if (room) return;
+    const trystero = getTrystero();
+    room = trystero.joinRoom({ appId: APP_ID }, ROOM) as unknown as NetWebRoom;
 
-  const [sendReq, recvReq] = room.makeAction<WebReqPayload>(ACT_REQ);
-  const [sendResp, recvResp] = room.makeAction<WebRespPayload>(ACT_RESP);
-  actions = {
-    sendReq: wrapSend(sendReq),
-    recvReq,
-    sendResp: wrapSend(sendResp),
-    recvResp,
-  };
+    const [sendReq, recvReq] = room.makeAction<WebReqPayload>(ACT_REQ);
+    const [sendResp, recvResp] = room.makeAction<WebRespPayload>(ACT_RESP);
+    actions = {
+      sendReq: wrapSend(sendReq),
+      recvReq,
+      sendResp: wrapSend(sendResp),
+      recvResp,
+    };
 
-  presence = installPresenceProtocol(room, {
-    action: ACT_HELLO,
-    heartbeatMs: HEARTBEAT_MS,
-    // Announce who we are (hostname + pubkey) and whether we're serving.
-    // A `serving: false` hello drops us from peers' lists promptly.
-    build: async (): Promise<HelloPayload> => {
-      const id = await getWebIdentity();
-      return {
-        v: PROTOCOL_VERSION,
-        hostname: id.hostname,
-        pubkey: id.pubkey,
-        serving: getServingEnabledSync(),
-        ts: Date.now(),
-      };
-    },
-    recv: (payload: HelloPayload, peerId: string) => {
-      noteActivity("rx");
-      handleHello(payload, peerId);
-    },
+    presence = installPresenceProtocol(room, {
+      action: ACT_HELLO,
+      heartbeatMs: HEARTBEAT_MS,
+      // Announce who we are (hostname + pubkey) and whether we're serving.
+      // A `serving: false` hello drops us from peers' lists promptly.
+      build: async (): Promise<HelloPayload> => {
+        const id = await getWebIdentity();
+        return {
+          v: PROTOCOL_VERSION,
+          hostname: id.hostname,
+          pubkey: id.pubkey,
+          serving: getServingEnabledSync(),
+          ts: Date.now(),
+        };
+      },
+      recv: (payload: HelloPayload, peerId: string) => {
+        noteActivity("rx");
+        handleHello(payload, peerId);
+      },
+    });
+
+    room.onPeerLeave((peerId: string) => {
+      const rec = roster.get(peerId);
+      roster.delete(peerId);
+      if (rec && byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
+      if (rec) notify();
+    });
+
+    staleSweepTimer = setInterval(sweepStale, STALE_MS / 2);
   });
-
-  room.onPeerLeave((peerId: string) => {
-    const rec = roster.get(peerId);
-    roster.delete(peerId);
-    if (rec && byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
-    if (rec) notify();
-  });
-
-  staleSweepTimer = setInterval(sweepStale, STALE_MS / 2);
 }
 
 // Force an immediate re-announce — used when the user changes site name /
 // docroot / the serving toggle so peers see it without waiting for the
 // next heartbeat. The presence protocol re-runs build() each time.
-export async function broadcastHello() {
-  presence?.announce();
+export function broadcastHello() {
+  return promiseFrom(() => presence?.announce());
 }
 
 export function stop() {
@@ -169,10 +172,23 @@ export function stop() {
   notify();
 }
 
-function handleHello(payload: HelloPayload, peerId: string) {
-  if (!payload || typeof payload !== "object") return;
-  if (payload.v !== PROTOCOL_VERSION) return;
-  if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") return;
+function isRosterHello(
+  value: unknown,
+): value is { v: number; hostname: string; pubkey: string; serving?: unknown } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "v" in value &&
+    value.v === PROTOCOL_VERSION &&
+    "hostname" in value &&
+    typeof value.hostname === "string" &&
+    "pubkey" in value &&
+    typeof value.pubkey === "string"
+  );
+}
+
+function handleHello(payload: unknown, peerId: string) {
+  if (!isRosterHello(payload)) return;
 
   // Stopped (or never) serving → ensure they're not listed.
   if (payload.serving === false) {

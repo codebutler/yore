@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 // The Wren watchdog (Wrench W3): the page-side clock with fake timers, then
 // the whole path through a real worker VM and the fork's interrupt hook.
 import { describe, expect, test } from "bun:test";
@@ -39,7 +40,13 @@ function clock(budgetMs = 100) {
     onResponding: () => events.push("responding"),
     timers: t.timers,
   });
-  return { dog, events, advance: t.advance };
+  return {
+    dog,
+    events,
+    advance: (ms: number) => {
+      t.advance(ms);
+    },
+  };
 }
 
 describe("watchdog clock", () => {
@@ -211,15 +218,20 @@ describe("watchdog on a worker VM", () => {
         const flagged = w.nextNotResponding();
         const run = w.vm.interpret("while (true) {}");
         await flagged;
-        expect(w.vm.watchdog!.notResponding()).toBe(true);
-        w.vm.watchdog!.end();
+        expect(
+          requireFixture(
+            w.vm.watchdog,
+            "watchdog.test.ts:214: expected w.vm.watchdog",
+          ).notResponding(),
+        ).toBe(true);
+        requireFixture(w.vm.watchdog, "watchdog.test.ts:215: expected w.vm.watchdog").end();
         expect(await run).toBe(2);
         expect(w.errors).toContain(WATCHDOG_MESSAGE);
         expect(w.responding() - respondedBefore).toBe(1);
         expect(await w.vm.interpret("System.print(kept + 1)")).toBe(0);
         expect(w.output()).toBe("43\n");
       } finally {
-        w.vm.dispose();
+        await w.vm.dispose();
       }
     },
     WORKER_VM_TIMEOUT_MS,
@@ -236,16 +248,21 @@ describe("watchdog on a worker VM", () => {
         onError: (type, module, line) => {
           if (type === 2 && module === "main") frames.push(line);
         },
-        watchdog: { budgetMs: 50, onNotResponding: () => fire() },
+        watchdog: {
+          budgetMs: 50,
+          onNotResponding: () => {
+            fire();
+          },
+        },
       });
       try {
         const run = vm.interpret('System.print("start")\nwhile (true) {}');
         await flagged;
-        vm.watchdog!.end();
+        requireFixture(vm.watchdog, "watchdog.test.ts:244: expected vm.watchdog").end();
         expect(await run).toBe(2);
         expect(frames).toEqual([2]);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     },
     WORKER_VM_TIMEOUT_MS,
@@ -263,7 +280,7 @@ class Deep {
 }
 Deep.fib(60)`);
         await flagged;
-        w.vm.watchdog!.end();
+        requireFixture(w.vm.watchdog, "watchdog.test.ts:266: expected w.vm.watchdog").end();
         expect(await run).toBe(2);
 
         flagged = w.nextNotResponding();
@@ -274,11 +291,11 @@ while (true) {
   }.try()
 }`);
         await flagged;
-        w.vm.watchdog!.end();
+        requireFixture(w.vm.watchdog, "watchdog.test.ts:277: expected w.vm.watchdog").end();
         expect(await run).toBe(2);
         expect(await w.vm.interpret("System.print(1)")).toBe(0);
       } finally {
-        w.vm.dispose();
+        await w.vm.dispose();
       }
     },
     WORKER_VM_TIMEOUT_MS,
@@ -294,14 +311,19 @@ while (true) {
         await flagged;
         const waited = performance.now();
         flagged = w.nextNotResponding();
-        w.vm.watchdog!.wait();
-        expect(w.vm.watchdog!.notResponding()).toBe(false);
+        requireFixture(w.vm.watchdog, "watchdog.test.ts:297: expected w.vm.watchdog").wait();
+        expect(
+          requireFixture(
+            w.vm.watchdog,
+            "watchdog.test.ts:298: expected w.vm.watchdog",
+          ).notResponding(),
+        ).toBe(false);
         await flagged;
         expect(performance.now() - waited).toBeGreaterThanOrEqual(45);
-        w.vm.watchdog!.end();
+        requireFixture(w.vm.watchdog, "watchdog.test.ts:301: expected w.vm.watchdog").end();
         expect(await run).toBe(2);
       } finally {
-        w.vm.dispose();
+        await w.vm.dispose();
       }
     },
     WORKER_VM_TIMEOUT_MS,
@@ -343,7 +365,7 @@ while (true) {
         expect(clock.armedMs()).toBeNull();
         expect(reported).toBe(false);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     },
     WORKER_VM_TIMEOUT_MS,
@@ -358,18 +380,26 @@ while (true) {
       let reported = false;
       const vm = await createVM({
         thread: "worker",
-        debug: { onPause: (p) => paused(p) },
+        debug: {
+          onPause: (p) => {
+            paused(p);
+          },
+        },
         watchdog: { budgetMs: 50, timers: clock.timers, onNotResponding: () => (reported = true) },
       });
       try {
-        vm.debugger!.setBreakpoints([2]);
+        requireFixture(vm.debugger, "watchdog.test.ts:365: expected vm.debugger").setBreakpoints([
+          2,
+        ]);
         const run = vm.interpret("var a = 1\nvar b = 2\n", { debug: true });
         expect((await stopped).line).toBe(2);
         // Stopping ended the stretch: no budget runs while the program is
         // stopped, so a stop of any length cannot be reported.
         expect(clock.events).toEqual(["clock armed", "clock stopped"]);
         expect(clock.armedMs()).toBeNull();
-        vm.debugger!.resume("continue");
+        requireFixture(vm.debugger, "watchdog.test.ts:372: expected vm.debugger").resume(
+          "continue",
+        );
         expect(await run).toBe(0);
         // Resuming started a fresh budget, and finishing stopped it.
         expect(clock.events).toEqual([
@@ -380,7 +410,7 @@ while (true) {
         ]);
         expect(reported).toBe(false);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     },
     WORKER_VM_TIMEOUT_MS,
@@ -394,18 +424,21 @@ while (true) {
         const flagged = w.nextNotResponding();
         const run = w.vm.interpret("while (true) {}", { debug: true });
         await flagged;
-        w.vm.watchdog!.end();
+        requireFixture(w.vm.watchdog, "watchdog.test.ts:397: expected w.vm.watchdog").end();
         expect(await run).toBe(2);
       } finally {
-        w.vm.dispose();
+        await w.vm.dispose();
       }
     },
     WORKER_VM_TIMEOUT_MS,
   );
 
   test("main-thread VMs refuse a watchdog", async () => {
-    await expect(createVM({ watchdog: { onNotResponding: () => {} } })).rejects.toThrow(
-      /needs thread: "worker"/,
-    );
+    {
+      expect(createVM({ watchdog: { onNotResponding: () => {} } })).rejects.toThrow(
+        /needs thread: "worker"/,
+      );
+      await Promise.resolve();
+    }
   });
 });

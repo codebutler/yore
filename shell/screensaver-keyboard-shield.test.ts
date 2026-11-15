@@ -6,7 +6,7 @@ function broker(name: string, calls: string[], throws = false): KeyboardBroker {
   return (registration, handler) => {
     calls.push(`register:${name}:${registration}`);
     if (throws) throw new Error(`${name} registration failed`);
-    calls.push(`handled:${handler({ key: "Escape" } as never)}`);
+    calls.push(`handled:${String(handler({ key: "Escape" } as never))}`);
     return () => calls.push(`dispose:${name}`);
   };
 }
@@ -52,7 +52,9 @@ test("throwing replacement registration retires the old receipt and owns nothing
   expect(() => shield.acquire(failing, () => true)).toThrow("failing registration failed");
   expect(shield.current(first)).toBe(false);
   expect(shield.current(failing)).toBe(false);
-  expect(() => shield.release()).not.toThrow();
+  expect(() => {
+    shield.release();
+  }).not.toThrow();
 
   shield.acquire(replacement, () => true);
   expect(shield.current(replacement)).toBe(true);

@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../std/promise.ts";
 import { currentSkiaFrameStart, noteSkiaGpuTime, profileSkiaPhase } from "../skia-performance.ts";
 import { storageHost } from "../../storage-host.ts";
 import { browserVideoSurfaces } from "./browser-video-surface.ts";
@@ -76,7 +77,7 @@ export interface BrowserSkiaDesktop {
   /** The desktop's keyboard authority: `services.keyboard` registers here. */
   readonly keyboard: UiKeyboard;
   /** The key event being delivered, for the keyboard ingress. */
-  keyDelivery(): SkiaKeyDelivery | null;
+  keyDelivery(this: void): SkiaKeyDelivery | null;
   backgroundAt(x: number, y: number): boolean;
   /** Start delivering DOM input. Call once the router exists. */
   attach(input: BrowserSkiaDesktopInput): () => void;
@@ -101,6 +102,9 @@ export async function createBrowserSkiaDesktop(
 ): Promise<BrowserSkiaDesktop> {
   const view = document.defaultView;
   if (!view) throw new Error("Canvas desktop requires a browser Window");
+  const browserNavigator: {
+    readonly clipboard?: Pick<Clipboard, "writeText"> & Partial<Pick<Clipboard, "write">>;
+  } = view.navigator;
   const cleanups: Array<() => void | Promise<void>> = [];
   const dispose = async () => {
     const failures: unknown[] = [];
@@ -122,7 +126,9 @@ export async function createBrowserSkiaDesktop(
     canvas.style.cssText =
       "position:fixed;inset:0;width:100vw;height:100vh;display:block;outline:none;touch-action:none";
     document.body.append(canvas);
-    cleanups.push(() => canvas.remove());
+    cleanups.push(() => {
+      canvas.remove();
+    });
     let lockedCanvas: { id: number; changed: (locked: boolean) => void } | null = null;
     const pointerLockChange = () => {
       const owner = lockedCanvas;
@@ -197,17 +203,21 @@ export async function createBrowserSkiaDesktop(
     field.style.cssText =
       "position:fixed;left:0;top:0;width:1px;height:1em;padding:0;border:0;margin:0;opacity:0;resize:none;overflow:hidden;pointer-events:none;white-space:pre";
     document.body.append(field);
-    cleanups.push(() => field.remove());
+    cleanups.push(() => {
+      field.remove();
+    });
 
     const kit = await createBrowserCanvasKitLoader(document)();
     const workerSurfaces = createBrowserWorkerSurfaces(kit);
-    cleanups.push(() => workerSurfaces.dispose());
+    cleanups.push(() => {
+      workerSurfaces.dispose();
+    });
     // A page has no system fonts to hand CanvasKit, so a document's named
     // families (Page's Times New Roman) resolve to bundled faces instead.
     const fonts = await loadCoreFontAssets(
       async (path) => {
         const response = await view.fetch(new URL(path, document.baseURI));
-        if (!response.ok) throw new Error(`Font ${path}: HTTP ${response.status}`);
+        if (!response.ok) throw new Error(`Font ${path}: HTTP ${String(response.status)}`);
         return response.arrayBuffer();
       },
       { documentFamilies: true },
@@ -231,7 +241,8 @@ export async function createBrowserSkiaDesktop(
         if (fallbackLoads.has(fallback.id)) return;
         const load = (async () => {
           const response = await view.fetch(new URL(fallback.path, document.baseURI));
-          if (!response.ok) throw new Error(`Font ${fallback.path}: HTTP ${response.status}`);
+          if (!response.ok)
+            throw new Error(`Font ${fallback.path}: HTTP ${String(response.status)}`);
           await text.registerFallbackFont(fallback.id, await response.arrayBuffer());
           if (redrawForFont) redrawForFont();
           else fontLoadedBeforeHost = true;
@@ -274,11 +285,21 @@ export async function createBrowserSkiaDesktop(
     const browser = createBrowserUiServices(canvas, {
       keyboard: {
         registrations: { push: keyboard.push, pushRoute: keyboard.pushRoute },
-        dispose: () => keyboard.dispose(),
+        dispose: () => {
+          keyboard.dispose();
+        },
       },
-      fonts: { ready: async (families) => requireNativeFontRoles(fonts, families) },
+      fonts: {
+        ready: (families) => {
+          return promiseFrom(() => {
+            requireNativeFontRoles(fonts, families);
+          });
+        },
+      },
     });
-    cleanups.push(() => browser.dispose());
+    cleanups.push(() => {
+      browser.dispose();
+    });
 
     const measure = (): SkiaDesktopGeometry => {
       const geometry = browser.services.geometry.read();
@@ -357,7 +378,9 @@ export async function createBrowserSkiaDesktop(
       });
     };
     canvas.addEventListener("contextrestored", outputRestored);
-    cleanups.push(() => canvas.removeEventListener("contextrestored", outputRestored));
+    cleanups.push(() => {
+      canvas.removeEventListener("contextrestored", outputRestored);
+    });
 
     // Whether a Skia editor holds focus, read from the renderer like the
     // native host's pump does: a window raised back to the front regains its
@@ -375,7 +398,7 @@ export async function createBrowserSkiaDesktop(
       readonly refuse: (error: Error) => void;
       readonly written: Promise<boolean>;
     } | null = null;
-    const startRichWrite = (clipboard: Clipboard) => {
+    const startRichWrite = (writeClipboard: Clipboard["write"]) => {
       pendingRich?.refuse(new Error("A newer copy replaced this one"));
       let fill!: (content: { text: string; html: string }) => void;
       let refuse!: (error: Error) => void;
@@ -391,8 +414,10 @@ export async function createBrowserSkiaDesktop(
       void html.catch(() => {});
       let write: Promise<void>;
       try {
-        write = clipboard.write([new ClipboardItem({ "text/plain": plain, "text/html": html })]);
+        write = writeClipboard([new ClipboardItem({ "text/plain": plain, "text/html": html })]);
       } catch (error) {
+        // Propagate the original host/operation rejection identity, including nullable or non-Error reasons.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         write = Promise.reject(error);
       }
       const written = write.then(
@@ -420,9 +445,9 @@ export async function createBrowserSkiaDesktop(
       const target = live?.renderer.editingTarget() ?? null;
       editing = target !== null;
       if (target?.caret) {
-        field.style.left = `${target.caret.left}px`;
-        field.style.top = `${target.caret.top}px`;
-        field.style.height = `${Math.max(1, target.caret.height)}px`;
+        field.style.left = `${String(target.caret.left)}px`;
+        field.style.top = `${String(target.caret.top)}px`;
+        field.style.height = `${String(Math.max(1, target.caret.height))}px`;
       }
       const active = document.activeElement;
       if (editing) {
@@ -453,7 +478,7 @@ export async function createBrowserSkiaDesktop(
             setTimeout(() => {
               if (pendingCopy !== value) return;
               pendingCopy = null;
-              void view.navigator.clipboard?.writeText(value).catch((error: unknown) => {
+              void browserNavigator.clipboard?.writeText(value).catch((error: unknown) => {
                 console.warn("[skia-desktop] clipboard write failed", error);
               });
             });
@@ -462,7 +487,7 @@ export async function createBrowserSkiaDesktop(
           // No copy event will follow (a menu's Copy): write asynchronously,
           // and do not report a write the browser has not confirmed, since a
           // cut would then delete text that never reached the clipboard.
-          void view.navigator.clipboard?.writeText(value).catch((error: unknown) => {
+          void browserNavigator.clipboard?.writeText(value).catch((error: unknown) => {
             console.warn("[skia-desktop] clipboard write failed", error);
           });
           return false;
@@ -479,7 +504,7 @@ export async function createBrowserSkiaDesktop(
             pending.fill({ text, html });
             return pending.written;
           }
-          const clipboard = view.navigator.clipboard;
+          const clipboard = browserNavigator.clipboard;
           if (!clipboard?.write || typeof ClipboardItem === "undefined")
             return this.writeClipboard(text);
           return clipboard
@@ -503,7 +528,9 @@ export async function createBrowserSkiaDesktop(
           pendingRich = null;
           pending.refuse(new Error("The rich copy selection is empty"));
         },
-        textInput: () => syncEditing(),
+        textInput: () => {
+          syncEditing();
+        },
       },
       text: { ownership: "supplied", value: text },
       services: {
@@ -521,12 +548,14 @@ export async function createBrowserSkiaDesktop(
           const timer =
             key === undefined
               ? null
-              : frame.gpuTimer(noteSkiaGpuTime, (line) => console.info(line));
+              : frame.gpuTimer(noteSkiaGpuTime, (line) => {
+                  console.info(line);
+                });
           if (timer && key !== undefined) {
             timer.begin(key);
             exposeGpuTimer(timer);
           }
-          let timing = timer !== null;
+          let recording = timer;
           return {
             surface: frame.surface,
             // 1 once this backing presented a frame. A new presentation
@@ -537,10 +566,11 @@ export async function createBrowserSkiaDesktop(
               // as the frame's last GL work (the desktop cube's paint is
               // flushed by the environment): the query ends here, before
               // the 2D copy, which it never covered.
-              if (timing) {
-                timing = false;
-                timer!.end();
-                scheduleGpuCollect(timer!);
+              const query = recording;
+              if (query) {
+                recording = null;
+                query.end();
+                scheduleGpuCollect(query);
               }
               frame.present(damage);
               // Only when pixels changed: the first-paint preload and
@@ -550,8 +580,8 @@ export async function createBrowserSkiaDesktop(
             release() {
               // A frame released unpresented (nothing changed, or it failed)
               // still ends its query; its result is dropped.
-              if (timing) timer!.end(false);
-              timing = false;
+              recording?.end(false);
+              recording = null;
             },
           };
         },
@@ -573,7 +603,9 @@ export async function createBrowserSkiaDesktop(
         if (live && !contextLost) host.drawNow();
       });
     };
-    if (fontLoadedBeforeHost) redrawForFont();
+    // Font completion can run inside host creation before this point.
+    const fontCompleted = () => fontLoadedBeforeHost;
+    if (fontCompleted()) redrawForFont();
     cleanups.push(async () => {
       live = null;
       const failures: unknown[] = [];
@@ -596,8 +628,12 @@ export async function createBrowserSkiaDesktop(
       const event = delivering;
       return event
         ? {
-            preventDefault: () => event.preventDefault(),
-            stopPropagation: () => event.stopPropagation(),
+            preventDefault: () => {
+              event.preventDefault();
+            },
+            stopPropagation: () => {
+              event.stopPropagation();
+            },
           }
         : null;
     };
@@ -619,10 +655,10 @@ export async function createBrowserSkiaDesktop(
 
     const attach = (input: BrowserSkiaDesktopInput) => {
       const listeners: Array<[EventTarget, string, EventListener, AddEventListenerOptions]> = [];
-      const listen = <E extends Event>(
+      const listen = <K extends keyof GlobalEventHandlersEventMap>(
         target: EventTarget,
-        type: string,
-        listener: (event: E) => void,
+        type: K,
+        listener: (event: GlobalEventHandlersEventMap[K]) => void,
         options: AddEventListenerOptions = {},
       ) => {
         target.addEventListener(type, listener as EventListener, options);
@@ -695,11 +731,13 @@ export async function createBrowserSkiaDesktop(
         "pointerup",
         "pointercancel",
         "lostpointercapture",
-      ])
+      ] as const)
         listen(canvas, type, pointer);
       // Focus is the desktop's to give (the canvas or the text field), and
       // the canvas has no browser context menu or text selection.
-      listen(canvas, "mousedown", (event: MouseEvent) => event.preventDefault());
+      listen(canvas, "mousedown", (event: MouseEvent) => {
+        event.preventDefault();
+      });
       // The page's desktop-menu listeners classify a right click by its DOM
       // target, which here is always the canvas. Only a click on the bare
       // desktop reaches them; one on a window or the taskbar is the retained
@@ -750,6 +788,8 @@ export async function createBrowserSkiaDesktop(
           kind: event.type === "keydown" ? "down" : "up",
           key: event.key,
           code: event.code,
+          // Preserve the native legacy key code carried by the keyboard/IME protocol.
+          // oxlint-disable-next-line typescript/no-deprecated
           keyCode: event.keyCode,
           location: event.location,
           repeat: event.type === "keydown" && event.repeat,
@@ -794,18 +834,19 @@ export async function createBrowserSkiaDesktop(
         // A navigation still shaping can put this chord behind the browser's
         // cut/copy event. Start the OS write in this gesture and provide the
         // selected text after the editor's ordered input catches up.
-        const clipboard = view.navigator.clipboard;
+        const clipboard = browserNavigator.clipboard;
         if (!clipboard?.write || typeof ClipboardItem === "undefined") return;
+        const writeClipboard = clipboard.write.bind(clipboard);
         const deferred = host.renderer.deferFocusedEditorClipboard(
           event.type === "cut" ? "cut" : "copy",
           (text) => {
             const data = text.then((value) => new Blob([value], { type: "text/plain" }));
             void data.catch(() => {});
-            return clipboard.write([new ClipboardItem({ "text/plain": data })]);
+            return writeClipboard([new ClipboardItem({ "text/plain": data })]);
           },
         );
         // Not a plain editor: a rich one, whose write arrives later.
-        if (!deferred && host.renderer.hasFocusedRichText()) startRichWrite(clipboard);
+        if (!deferred && host.renderer.hasFocusedRichText()) startRichWrite(writeClipboard);
       };
       listen(field, "copy", clipboardOut);
       listen(field, "cut", clipboardOut);
@@ -891,16 +932,18 @@ export async function createBrowserSkiaDesktop(
       };
     };
 
+    // Host callbacks and awaited bitmap creation can detach or lose the context.
+    const canCapture = () => canvas.isConnected && !contextLost;
     const capture: DesktopCaptureSource = {
       backend: "browser-skia",
       supportsScale: true,
-      available: () => canvas.isConnected && !contextLost && canvas.width > 0,
+      available: () => canCapture() && canvas.width > 0,
       onChanged(listener) {
         paintListeners.add(listener);
         return () => paintListeners.delete(listener);
       },
       async snapshot(options) {
-        if (!canvas.isConnected || contextLost) return null;
+        if (!canCapture()) return null;
         const scale = options?.scale === 0.75 || options?.scale === 0.5 ? options.scale : 1;
         const width = Math.max(1, Math.round(canvas.width * scale));
         const height = Math.max(1, Math.round(canvas.height * scale));
@@ -908,7 +951,7 @@ export async function createBrowserSkiaDesktop(
         const logicalHeight = geometry.geometry.height;
         if (options?.preferPixels) {
           const readback = readCanvasPixels(canvas, width, height);
-          if (!canvas.isConnected || contextLost) return null;
+          if (!canCapture()) return null;
           if (readback)
             return {
               width,
@@ -930,7 +973,7 @@ export async function createBrowserSkiaDesktop(
         if (typeof createImageBitmap === "function") {
           try {
             const bitmap = await createImageBitmap(frozen);
-            if (!canvas.isConnected || contextLost) {
+            if (!canCapture()) {
               bitmap.close();
               return null;
             }
@@ -947,7 +990,7 @@ export async function createBrowserSkiaDesktop(
           }
         }
         const data = context.getImageData(0, 0, width, height).data;
-        if (!canvas.isConnected || contextLost) return null;
+        if (!canCapture()) return null;
         return {
           width,
           height,

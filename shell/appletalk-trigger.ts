@@ -20,12 +20,14 @@ interface PortsShape {
 export function initAppleTalkTrigger(): () => void {
   let fired = false;
   const off = busOn<PortsShape>(TOPIC_VNET_STATE, (status) => {
-    if (fired || !status?.ports?.some((p) => p.attached)) return;
+    if (fired || !status.ports?.some((p) => p.attached)) return;
     fired = true;
     off();
     import("../sdk/system/appletalk.ts")
       .then(({ startAppleTalk }) => startAppleTalk())
-      .catch((error: unknown) => console.warn("[appletalk] the service did not start:", error));
+      .catch((error: unknown) => {
+        console.warn("[appletalk] the service did not start:", error);
+      });
   });
   return () => {
     if (!fired) off();

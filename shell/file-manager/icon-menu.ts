@@ -52,7 +52,10 @@ import {
 
 function openContextMenu(x: number, y: number, items: Menu[]) {
   const menu = new Menu().replaceItems(items);
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
+  const environment = desktopEnvironment();
+  environment.retirement.own(
+    import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, environment)),
+  );
 }
 
 // The slice of a VFS entry the icon menus read. Callers (desktop, Filer,
@@ -90,7 +93,7 @@ function isInTrash(path: string) {
 // to backend + path checks for callers that synthesize entry objects by
 // hand. Record type is not a permissions boundary.
 function isWritableEntry(entry: IconEntry) {
-  return isUserWritableEntry(entry, !!entry && isWritablePath(entry.path));
+  return isUserWritableEntry(entry, isWritablePath(entry.path));
 }
 
 function dirname(path: string) {
@@ -107,8 +110,8 @@ async function uniqueName(parent: string, base: string) {
   const stem = m[1];
   const ext = m[2] || "";
   let n = 2;
-  while (names.has(`${stem} ${n}${ext}`)) n++;
-  return `${stem} ${n}${ext}`;
+  while (names.has(`${String(stem)} ${String(n)}${ext}`)) n++;
+  return `${String(stem)} ${String(n)}${ext}`;
 }
 
 // Create an alias to `entry`. Lands in the entry's own folder when that
@@ -154,7 +157,7 @@ function renameEntry(
 // `creates:` entries — same source the desktop right-click menu uses.
 function newItemsFor(parentPath: string): Menu[] {
   return creatableFiles().map((spec) =>
-    new Menu(spec.label).icon(spec.icon ?? null).onClick(() => void createFile(spec, parentPath)),
+    new Menu(spec.label).icon(spec.icon ?? null).onClick(() => createFile(spec, parentPath)),
   );
 }
 
@@ -175,7 +178,6 @@ const PINNABLE_TYPES = new Set([
 // pin the underlying target so pinning a desktop alias and pinning
 // the app itself end up at the same place in /Home/Library/Launcher.
 function pinTargetFor(entry: IconEntry) {
-  if (!entry) return null;
   if (entry.type === "alias") return entry.target || entry.path;
   return entry.path;
 }
@@ -202,7 +204,7 @@ export async function openIconMenu(
     onRename,
     parent = null,
   }: {
-    onOpen?: (entry?: unknown) => void;
+    onOpen?: (entry?: unknown) => unknown;
     onRename?: (onCommit: (next: string) => void | Promise<void>) => void;
     /** The window this menu was opened in (a Filer folder). Its dialogs sheet
      *  onto that window; the desktop passes nothing and keeps screen modals. */
@@ -234,17 +236,17 @@ export async function openIconMenu(
   const pinItem = pinTarget
     ? alreadyPinned
       ? new Menu("Unpin from Taskbar").onClick(() => {
-          void findPinByTarget(pinTarget).then((pinPath) => {
-            if (pinPath) unpinFromQuickLaunch(pinPath);
+          return findPinByTarget(pinTarget).then((pinPath) => {
+            if (pinPath) return unpinFromQuickLaunch(pinPath);
+            return;
           });
         })
-      : new Menu("Pin to Taskbar").onClick(
-          () =>
-            void pinToQuickLaunch({
-              name: entry.label || entry.name,
-              target: pinTarget,
-              icon: glyphForEntry(entry),
-            }),
+      : new Menu("Pin to Taskbar").onClick(() =>
+          pinToQuickLaunch({
+            name: entry.label || entry.name,
+            target: pinTarget,
+            icon: glyphForEntry(entry),
+          }),
         )
     : null;
 
@@ -258,7 +260,7 @@ export async function openIconMenu(
         candidates.map((c) =>
           new Menu(c.isDefault ? `${c.label} (default)` : c.label)
             .icon(c.icon ?? null)
-            .onClick(() => void openEntryWith(c.id, entry, parent)),
+            .onClick(() => openEntryWith(c.id, entry, parent)),
         ),
       )
     : null;
@@ -275,7 +277,7 @@ export async function openIconMenu(
           // (trailing slot) so plugin actions read as distinct from the
           // shell's own left-icon verbs (Open, Quick Look, …).
           .trailingIcon(a.icon ?? null)
-          .onClick(() => void runFileAction(a.appId, a.id, entry)),
+          .onClick(() => runFileAction(a.appId, a.id, entry)),
       );
 
   // Ask the owning backend whether this inode supports version history.
@@ -294,7 +296,9 @@ export async function openIconMenu(
   const runItem =
     entry.type === "wren" && !inTrash
       ? new Menu("Run").onClick(() => {
-          void import("../../sdk/wren/droplets.ts").then(({ runWrenEntry }) => runWrenEntry(entry));
+          return import("../../sdk/wren/droplets.ts").then(({ runWrenEntry }) =>
+            runWrenEntry(entry),
+          );
         })
       : null;
 
@@ -319,50 +323,59 @@ export async function openIconMenu(
     const connected = sessionHost.state === "connected";
     if (!connected)
       neighborItems.push(
-        new Menu("Connect").onClick(() => void connectNeighbor(entry.path, { parent })),
+        new Menu("Connect").onClick(() => connectNeighbor(entry.path, { parent })),
       );
     if (sessionHost.signIn.includes("password"))
       neighborItems.push(
-        new Menu("Sign In As…").onClick(
-          () => void connectNeighbor(entry.path, { parent, signInAs: true }),
+        new Menu("Sign In As…").onClick(() =>
+          connectNeighbor(entry.path, { parent, signInAs: true }),
         ),
       );
     if (connected)
-      neighborItems.push(new Menu("Disconnect").onClick(() => void disconnectNeighbor(entry.path)));
+      neighborItems.push(new Menu("Disconnect").onClick(() => disconnectNeighbor(entry.path)));
   }
   if (sessionVolume && entry.mounted === false) {
     neighborItems.push(
-      new Menu("Mount").onClick(() => void mountNeighborVolume(entry.path, { parent })),
+      new Menu("Mount").onClick(() => mountNeighborVolume(entry.path, { parent })),
     );
   }
 
   const ejectItem =
     isVolumeRoot || (sessionVolume && entry.mounted === true)
-      ? new Menu("Eject").icon("eject").onClick(() => {
-          void import("../../sdk/system/files/internal/mounters.ts").then(({ ejectVolume }) =>
-            ejectVolume(entry.path),
-          );
-        })
+      ? new Menu("Eject")
+          .icon("eject")
+          .onClick(() =>
+            import("../../sdk/system/files/internal/mounters.ts").then(({ ejectVolume }) =>
+              ejectVolume(entry.path),
+            ),
+          )
       : null;
 
   const items: Menu[] = [
-    new Menu(entry.launchable ? "Launch App" : "Open").onClick(() => void onOpen?.(entry)),
+    new Menu(entry.launchable ? "Launch App" : "Open").onClick(() => onOpen?.(entry)),
     ...(entry.appError
       ? [
-          new Menu("Installation Error…").onClick(
-            () => void alertDialog(entry.appError!, { title: "App installation error", parent }),
-          ),
+          new Menu("Installation Error…").onClick(() => {
+            // Keep the click-time field lookup, including legacy entries whose
+            // error was revoked after the menu opened. The dialog retains its
+            // existing handling of that raw value; do not invent a message.
+            const completion: unknown = Reflect.apply(alertDialog, undefined, [
+              entry.appError,
+              { title: "App installation error", parent },
+            ]);
+            return completion;
+          }),
         ]
       : []),
     ...neighborItems,
     ...(runItem ? [runItem] : []),
     ...appItems.map((item) =>
-      new Menu(item.label).icon(item.icon ?? null).onClick(() => void item.action()),
+      new Menu(item.label).icon(item.icon ?? null).onClick(() => item.action()),
     ),
     ...(ejectItem ? [ejectItem] : []),
     ...(openWithItem ? [openWithItem] : []),
     ...actionItems,
-    new Menu("Quick Look").onClick(() => void openQuickLook(entry)),
+    new Menu("Quick Look").onClick(() => openQuickLook(entry)),
     new Menu().separator(),
     new Menu("Rename")
       // Host folders can't be renamed — the File System Access API has
@@ -374,13 +387,15 @@ export async function openIconMenu(
           !inTrash &&
           !(isHost && entry.type === "folder"),
       )
-      .onClick(() => void renameEntry(entry, onRename)),
+      .onClick(() => {
+        renameEntry(entry, onRename);
+      }),
     new Menu("Duplicate")
       .enabled(writable && !inTrash && !(isHost && entry.type === "folder"))
       .onClick(() =>
         reportFileOperation("Couldn’t duplicate file", () => duplicateFile(entry.path)),
       ),
-    new Menu("Make Alias").enabled(canMakeAlias).onClick(() => void makeAlias(entry)),
+    new Menu("Make Alias").enabled(canMakeAlias).onClick(() => makeAlias(entry)),
     ...(pinItem ? [pinItem] : []),
     inTrash
       ? new Menu("Restore").onClick(() =>
@@ -407,12 +422,12 @@ export async function openIconMenu(
     new Menu().separator(),
     ...(canShowVersions
       ? [
-          new Menu("Version History").onClick(
-            () => void openVersionHistory({ ...entry, id: entry.id || entry.path }, parent),
+          new Menu("Version History").onClick(() =>
+            openVersionHistory({ ...entry, id: entry.id || entry.path }, parent),
           ),
         ]
       : []),
-    new Menu("Info").onClick(() => void showProperties(entry)),
+    new Menu("Info").onClick(() => showProperties(entry)),
   ];
   openContextMenu(x, y, items);
 }
@@ -422,7 +437,7 @@ export function openFolderMenu(
   x: number,
   y: number,
   folderPath: string,
-  { onRefresh, parent = null }: { onRefresh?: () => void; parent?: DialogParent } = {},
+  { onRefresh, parent = null }: { onRefresh?: () => unknown; parent?: DialogParent } = {},
 ) {
   const writable = isWritablePath(folderPath) && !isUserReadOnly(folderPath);
   // Host folders are now mounted from the persistent "Host" node in the
@@ -438,7 +453,7 @@ export function openFolderMenu(
       : []),
     newMenu,
     new Menu().separator(),
-    new Menu("Refresh").onClick(() => void onRefresh?.()),
+    new Menu("Refresh").onClick(() => onRefresh?.()),
   ];
   openContextMenu(x, y, items);
 }

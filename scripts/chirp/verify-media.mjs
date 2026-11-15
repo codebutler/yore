@@ -9,6 +9,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox"],
 });
 const page = await browser.newPage();
+/** @type {string[]} */
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`http://localhost:${port}/?user=Mediatest&mocknet=1`, { waitUntil: "load" });
@@ -22,9 +23,15 @@ const result = await page.evaluate(async () => {
   cnv.width = 200;
   cnv.height = 120;
   const ctx = cnv.getContext("2d");
+  if (!ctx) throw new Error("Chirp media fixture has no 2D canvas context");
   ctx.fillStyle = "#3a7";
   ctx.fillRect(0, 0, 200, 120);
-  const src = await new Promise((r) => cnv.toBlob(r, "image/png"));
+  /** @type {Promise<Blob|null>} */
+  const blobPromise = new Promise((r) => {
+    cnv.toBlob(r, "image/png");
+  });
+  const src = await blobPromise;
+  if (!src) throw new Error("Chirp media fixture PNG encoding failed");
   const prepared = await media.prepareImage(src, 64);
   await store.putMedia(prepared.hash, {
     blob: prepared.blob,

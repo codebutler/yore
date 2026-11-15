@@ -114,7 +114,11 @@ function peerLists(
   grants: Readonly<Record<string, string>>,
 ): Box {
   const state = signal(peers.get());
-  onCleanup(peers.on(() => state.set(peers.get())));
+  onCleanup(
+    peers.on(() => {
+      state.set(peers.get());
+    }),
+  );
   const who = (peer: { name: string; pubkey: string }) =>
     `${peer.name || "Unnamed"} · ${peer.pubkey.slice(0, 12)}…`;
   const list = (
@@ -235,8 +239,8 @@ export function appleTalkLine(status: AppleTalkStatus): string {
     case "serving": {
       const n = status.volumes.length;
       const macs = status.macs.length;
-      const to = macs ? ` to ${macs} ${macs === 1 ? "Mac" : "Macs"}` : "";
-      return `Also visible to Macs on the Yore LAN as ${name} — serving ${n} ${n === 1 ? "volume" : "volumes"}${to}.`;
+      const to = macs ? ` to ${String(macs)} ${macs === 1 ? "Mac" : "Macs"}` : "";
+      return `Also visible to Macs on the Yore LAN as ${name} — serving ${String(n)} ${n === 1 ? "volume" : "volumes"}${to}.`;
     }
     case "starting":
       return `Also visible to Macs on the Yore LAN as ${name} — starting…`;
@@ -322,11 +326,25 @@ export function buildSharingTabs(): SharingTabsHandle {
   const folders = signal<string[]>([]);
   let noticeListener: ((text: string) => void) | null = null;
 
-  onCleanup(sharingEnabledProp.on(() => enabled.set(getSharingEnabledSync())));
-  onCleanup(shellServingEnabledProp.on(() => shellOn.set(getShellServingSync())));
-  onCleanup(remoteDesktopEnabled.on(() => remoteOn.set(remoteDesktopEnabled.get())));
   onCleanup(
-    onRemoteDesktopAvailabilityChanged(() => remoteAvailability.set(remoteDesktopAvailability())),
+    sharingEnabledProp.on(() => {
+      enabled.set(getSharingEnabledSync());
+    }),
+  );
+  onCleanup(
+    shellServingEnabledProp.on(() => {
+      shellOn.set(getShellServingSync());
+    }),
+  );
+  onCleanup(
+    remoteDesktopEnabled.on(() => {
+      remoteOn.set(remoteDesktopEnabled.get());
+    }),
+  );
+  onCleanup(
+    onRemoteDesktopAvailabilityChanged(() => {
+      remoteAvailability.set(remoteDesktopAvailability());
+    }),
   );
 
   function notify(text: string): void {
@@ -407,7 +425,9 @@ export function buildSharingTabs(): SharingTabsHandle {
                 await copyText(link);
                 notify("Remote Desktop invite copied. Viewing still needs your approval.");
               })
-              .catch((error: unknown) => notify(String(error)));
+              .catch((error: unknown) => {
+                notify(String(error));
+              });
           }),
         )
         .child(
@@ -514,7 +534,11 @@ export function buildSharingTabs(): SharingTabsHandle {
   // The AppleTalk file server (sdk/system/appletalk.ts) offers the same
   // folders to classic Macs in Machines; its state, one line.
   const appleTalk = signal(appleTalkStatus.get());
-  onCleanup(appleTalkStatus.on((next) => appleTalk.set(next)));
+  onCleanup(
+    appleTalkStatus.on((next) => {
+      appleTalk.set(next);
+    }),
+  );
   const macsLine = computed(() =>
     appleTalkMacsLine(appleTalk.get(), (ms) =>
       new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
@@ -556,7 +580,9 @@ export function buildSharingTabs(): SharingTabsHandle {
     desc: "Guests telnet (:23) / ssh (:22) in; peers open a Remote tab (consent required).",
     on: shellOn,
     tooltip: "Allow remote shell",
-    onToggle: (on) => toggleShell(on),
+    onToggle: (on) => {
+      toggleShell(on);
+    },
   });
 
   const shellAccessPanel = new Box()

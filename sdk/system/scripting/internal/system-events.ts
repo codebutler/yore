@@ -149,7 +149,9 @@ export function installScriptingBridges() {
         busEmit(topic, payload);
       }
     });
-    unsubs.push(() => w.cancel());
+    unsubs.push(() => {
+      w.cancel();
+    });
   } catch (error) {
     _uninstallScriptingBridges();
     throw error;

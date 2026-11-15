@@ -44,7 +44,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     // The library frames keep their own (bootstrap) lines, under their own label.
     expect(lines).toContain("stdlib:12: call(_,_)");
     expect(lines.at(-1)).toBe("main:3: (script)");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("a validation failure inside Apps.launch marks the user's call line", async () => {
@@ -56,7 +56,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     ).toBe(2);
     expect(marks(vm)).toEqual([3]);
     expect(printed(vm.errors())[0]).toBe("main:3: Expected 'String' argument for 'id'");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("an error raised in user code keeps its own line", async () => {
@@ -67,7 +67,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       "main:5: Null does not implement 'explode()'.",
       "main:5: (script)",
     ]);
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("a user method named like a stdlib method is attributed to the user", async () => {
@@ -80,7 +80,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       { type: 2, module: "main", line: 4, message: "(script)" },
     ]);
     expect(marks(vm)).toEqual([2]);
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("a closure that calls into the stdlib is marked inside the closure", async () => {
@@ -98,7 +98,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     ).toBe(2);
     expect(marks(vm)).toEqual([2]);
     expect(printed(vm.errors())[0]).toBe("main:2: ENOENT");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("a compile error still marks its line", async () => {
@@ -106,7 +106,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(await vm.interpret("var a = 1\nvar b = 2\nvar c = )\n")).toBe(1);
     expect(marks(vm)).toEqual([3]);
     expect(printed(vm.errors())[0]).toStartWith("main:3: Error at ')'");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("a block of the wrong arity is refused at the user's call, not later in glue", async () => {
@@ -124,7 +124,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(errs[0]?.message).toContain("'handler'");
     expect(errs.map((e) => e.module)).toContain("system/scripting/bus");
     expect(marks(vm)).toEqual([2]);
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("a shebang line survives the user-line offset", async () => {
@@ -132,6 +132,6 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(await vm.interpret("#!/usr/bin/env wren\nSystem.print(1)\nnull.x\n")).toBe(2);
     expect(vm.output()).toBe("1\n");
     expect(marks(vm)).toEqual([3]);
-    vm.dispose();
+    await vm.dispose();
   });
 });

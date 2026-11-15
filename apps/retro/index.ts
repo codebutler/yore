@@ -33,10 +33,28 @@ export function create(context: AppFactoryContext) {
       return view;
     },
     {
-      onQuit: (view) => {
-        driver?.teardown();
+      onQuit: async (view) => {
+        const previous = driver;
         driver = null;
-        view.dispose();
+        const failures: unknown[] = [];
+        let completion: Promise<void> | undefined;
+        try {
+          completion = previous?.teardown();
+        } catch (error) {
+          failures.push(error);
+        }
+        try {
+          view.dispose();
+        } catch (error) {
+          failures.push(error);
+        }
+        try {
+          await completion;
+        } catch (error) {
+          failures.push(error);
+        }
+        if (failures.length === 1) throw failures[0];
+        if (failures.length) throw new AggregateError(failures, "Retro quit failed");
       },
     },
   );

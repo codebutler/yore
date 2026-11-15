@@ -1,6 +1,7 @@
 // Real-input and visual-parity proof for the Tips migration in #950.
 // Run against `python3 dev-server.py 8000`.
 
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -12,7 +13,22 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
+
+/** Poll the async VFS-backed preference; Playwright predicates are synchronous.
+ * @param {boolean} expected */
+async function waitForStartup(expected) {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const actual = await page.evaluate(async () =>
+      (await import("/apps/tips/store.ts")).isStartupEnabled(),
+    );
+    if (actual === expected) return;
+    assert.ok(Date.now() < deadline, "Tips Startup preference did not persist");
+    await page.waitForTimeout(50);
+  }
+}
 
 try {
   const user = `Retained Tips ${Date.now().toString(36)}`;
@@ -29,21 +45,23 @@ try {
   const next = win.getByRole("button", { name: "Next Tip", exact: true });
   const before = await win.evaluate(async (windowElement) => {
     const { TIPS } = await import("/apps/tips/tips.ts");
-    const root = windowElement.$root;
+    const root = window.__pcE2E?.root(windowElement);
+    if (!root) throw new Error("Tips inspection root is unavailable");
     return TIPS.find((tip) => root.textContent.includes(tip));
   });
   assert.ok(before);
   await next.click();
+  const tips = await page.evaluate(async () => (await import("/apps/tips/tips.ts")).TIPS);
   await page.waitForFunction(
-    async ({ selector, previous }) => {
-      const { TIPS } = await import("/apps/tips/tips.ts");
-      const root = document.querySelector(selector)?.$root;
-      return TIPS.some((tip) => tip !== previous && root?.textContent.includes(tip));
+    ({ selector, previous, tips }) => {
+      const root = window.__pcE2E?.root(document.querySelector(selector));
+      return tips.some((tip) => tip !== previous && (root?.textContent ?? "").includes(tip));
     },
-    { selector: '.yore-window[app="tips"]', previous: before },
+    { selector: '.yore-window[app="tips"]', previous: before, tips },
   );
   const visual = await win.evaluate((windowElement) => {
-    const root = windowElement.$root;
+    const root = window.__pcE2E?.root(windowElement);
+    if (!root) throw new Error("Tips inspection root is unavailable");
     const icon = root.querySelector(".px-lightbulb");
     const close = [...root.querySelectorAll("button")].find(
       (button) => button.textContent.trim() === "Close",
@@ -69,13 +87,9 @@ try {
 
   const checkbox = win.getByRole("checkbox", { name: "Show Tips on StartUp" });
   await checkbox.check();
-  await page.waitForFunction(() =>
-    import("/apps/tips/store.ts").then((store) => store.isStartupEnabled()),
-  );
+  await waitForStartup(true);
   await checkbox.uncheck();
-  await page.waitForFunction(() =>
-    import("/apps/tips/store.ts").then((store) => store.isStartupEnabled().then((on) => !on)),
-  );
+  await waitForStartup(false);
 
   await win.screenshot({ path: `${out}/${shot}` });
   await win.getByRole("button", { name: "Close", exact: true }).click();

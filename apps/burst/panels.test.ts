@@ -1,6 +1,8 @@
-import { expect, test } from "bun:test";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
+import { expect, test, spyOn } from "bun:test";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
-import { ColorPicker } from "../../sdk/gui/toolkit.ts";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { ColorPicker, Button } from "../../sdk/gui/toolkit.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { createRect, newDoc } from "./model.ts";
 import {
@@ -10,8 +12,12 @@ import {
   type BurstPanelsCallbacks,
 } from "./panels.ts";
 
-function callbacks(over: Partial<BurstPanelsCallbacks> = {}): BurstPanelsCallbacks {
-  const noop = () => {};
+function callbacks(
+  obj: BurstObj,
+  doc: BurstDoc,
+  over: Partial<BurstPanelsCallbacks> = {},
+): BurstPanelsCallbacks {
+  const noop = (): undefined => {};
   return {
     onSelect: noop,
     addLayer: noop,
@@ -22,9 +28,16 @@ function callbacks(over: Partial<BurstPanelsCallbacks> = {}): BurstPanelsCallbac
     beginEdit: noop,
     preview: noop,
     endEdit: noop,
-    commit: (fn) => fn({} as BurstObj),
-    commitDoc: (fn) => fn({} as BurstDoc),
-    commitMany: (fn) => fn([], {} as BurstDoc),
+    // Model the production transaction's mutation targets and ignored result.
+    commit: (fn) => {
+      fn(obj);
+    },
+    commitDoc: (fn) => {
+      fn(doc);
+    },
+    commitMany: (fn) => {
+      fn([obj], doc);
+    },
     saveStyle: noop,
     applyStyle: noop,
     booleanOp: noop,
@@ -38,10 +51,10 @@ function callbacks(over: Partial<BurstPanelsCallbacks> = {}): BurstPanelsCallbac
   };
 }
 
-function findPicker(node: { childNodes: readonly object[] }, value: string): ColorPicker | null {
+function findPicker(node: WidgetNode, value: string): ColorPicker | null {
   if (node instanceof ColorPicker && node.getValue().toString() === value) return node;
   for (const child of node.childNodes) {
-    const found = findPicker(child as { childNodes: readonly object[] }, value);
+    const found = findPicker(child, value);
     if (found) return found;
   }
   return null;
@@ -61,7 +74,7 @@ test("rebuilding properties during a color preview restores the pre-gesture colo
     let began = 0;
     let ended = 0;
     const view = createPanelsView(
-      callbacks({
+      callbacks(rect, doc, {
         beginEdit: () => {
           began += 1;
         },
@@ -70,9 +83,9 @@ test("rebuilding properties during a color preview restores the pre-gesture colo
         },
       }),
     );
-    const { environment, renderer } = recordingEnvironment();
+    const { environment, renderer, keyboard } = recordingEnvironment();
     environment.mount(view.props);
-    view.renderProps([rect as BurstObj], doc as BurstDoc);
+    view.renderProps([rect as BurstObj], doc);
 
     const picker = findPicker(view.props, original);
     expect(picker).not.toBeNull();
@@ -80,8 +93,11 @@ test("rebuilding properties during a color preview restores the pre-gesture colo
       type: "rect",
       rect: { left: 0, top: 0, right: 160, bottom: 180, width: 160, height: 180 },
     });
-    await picker!.open({ left: 0, top: 0, right: 44, bottom: 22 });
-    environment.services.keyboard.dispatch({
+    await requiredFixtureValue(
+      picker,
+      "rebuilding properties during a color preview restores the pre-gesture color requires picker",
+    ).open({ left: 0, top: 0, right: 44, bottom: 22 });
+    keyboard.dispatch({
       kind: "down",
       key: "ArrowDown",
       code: "ArrowDown",
@@ -99,12 +115,120 @@ test("rebuilding properties during a color preview restores the pre-gesture colo
     });
     expect(fill.color).not.toBe(original);
 
-    view.renderProps([rect as BurstObj], doc as BurstDoc);
+    view.renderProps([rect as BurstObj], doc);
 
     expect(fill.color).toBe(original);
     expect(began).toBe(0);
     expect(ended).toBe(0);
   } finally {
+    releaseStorage();
+  }
+});
+
+function findButton(node: WidgetNode, text: string): Button | null {
+  if (node instanceof Button && node.getText() === text) return node;
+  for (const child of node.childNodes) {
+    const found = findButton(child, text);
+    if (found) return found;
+  }
+  return null;
+}
+
+for (const action of ["style", "slice"] as const) {
+  test(`the ${action} callback forwards its native completion to the existing GUI owner`, async () => {
+    const releaseStorage = bindTestStorage(new Map<string, string>());
+    let finish: (() => void) | null = null;
+    const completion = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const complete = requiredFixtureValue<() => void>(finish, "action completion has its resolver");
+    const { environment, renderer } = recordingEnvironment();
+    const own = spyOn(environment.retirement, "own");
+    try {
+      const doc = newDoc();
+      const rect = createRect(doc, 0, 0, 10, 10);
+      doc.layers[0].objects.push(rect);
+      doc.slices.push({ id: 8, name: "Thumbnail", x: 0, y: 0, w: 10, h: 10 });
+      const view = createPanelsView(
+        callbacks(
+          rect,
+          doc,
+          action === "style" ? { saveStyle: () => completion } : { exportSlice: () => completion },
+        ),
+      );
+      environment.mount(view.props);
+      view.renderProps(action === "style" ? [rect] : [], doc);
+      const target = requiredFixtureValue(
+        findButton(view.props, action === "style" ? "Save selection as style…" : "Export PNG"),
+        "panel offers its action button",
+      );
+      const response = renderer.emit({
+        type: "press",
+        id: target.id,
+        button: 0,
+        clientX: 1,
+        clientY: 1,
+        clickCount: 1,
+        bounds: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+        modifiers: { ctrl: false, meta: false, alt: false, shift: false },
+      });
+      if (action === "slice") expect(response).toEqual({ type: "consume" });
+      expect(own).toHaveBeenCalledWith(completion);
+      let settled = false;
+      const retiring = environment.retirement.settled().then(() => {
+        settled = true;
+      });
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      complete();
+      await retiring;
+      expect(settled).toBe(true);
+    } finally {
+      complete();
+      environment.dispose();
+      await environment.retirement.settled();
+      own.mockRestore();
+      releaseStorage();
+    }
+  });
+}
+
+test("an icon button still consumes a callback's scalar reply", () => {
+  const releaseStorage = bindTestStorage(new Map<string, string>());
+  const { environment, renderer } = recordingEnvironment();
+  try {
+    const doc = newDoc();
+    const rect = createRect(doc, 0, 0, 10, 10);
+    doc.slices.push({ id: 8, name: "Thumbnail", x: 0, y: 0, w: 10, h: 10 });
+    let called = 0;
+    const view = createPanelsView(
+      callbacks(rect, doc, {
+        exportSlice: () => {
+          called++;
+          return { type: "prevent-default" };
+        },
+      }),
+    );
+    environment.mount(view.props);
+    view.renderProps([], doc);
+    const target = requiredFixtureValue(
+      findButton(view.props, "Export PNG"),
+      "Slices offers Export PNG",
+    );
+    const response = renderer.emit({
+      type: "press",
+      id: target.id,
+      button: 0,
+      clientX: 1,
+      clientY: 1,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      modifiers: { ctrl: false, meta: false, alt: false, shift: false },
+    });
+    expect(called).toBe(1);
+    expect(response).toEqual({ type: "consume" });
+  } finally {
+    environment.dispose();
     releaseStorage();
   }
 });

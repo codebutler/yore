@@ -32,7 +32,9 @@ test("unsupported platforms, relative addresses and non-web schemes are explicit
     },
   });
   for (const url of ["/relative", "file:///tmp/a", "javascript:alert(1)"])
-    expect(() => links.open(url)).toThrow();
+    expect(() => {
+      links.open(url);
+    }).toThrow();
   expect(launches).toBe(0);
 });
 
@@ -50,7 +52,9 @@ test("asynchronous exit failures and synchronous launch failures reach host repo
         done(failure);
       },
     });
-    expect(() => links.open("http://example.com/")).not.toThrow();
+    expect(() => {
+      links.open("http://example.com/");
+    }).not.toThrow();
     expect(reported).toEqual([failure]);
   }
 });

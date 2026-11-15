@@ -1,3 +1,4 @@
+import { required as strictFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createVM } from "../index.ts";
 import { deferred, until } from "../test-vm.ts";
@@ -35,7 +36,7 @@ async function fixture(
   const seen: string[] = [];
   const output: string[] = [];
   const errors: Array<{ type: number; line: number; message: string; context?: number }> = [];
-  const waiting = deferred<void>();
+  const waiting = deferred<undefined>();
   const blocks: WrenCallback<Record<string, never>>[] = [];
   let bindings!: HostBindings;
   const record = (mark: string, caller: Caller) => {
@@ -47,7 +48,7 @@ async function fixture(
           : caller.signal === root.signal
             ? "root"
             : "released";
-    seen.push(`${mark}:${name}:${caller.signal.aborted}`);
+    seen.push(`${mark}:${name}:${String(caller.signal.aborted)}`);
   };
   const vm = await createVM({
     ...options,
@@ -71,8 +72,12 @@ async function fixture(
       bindings: [
         implement(Probe, {
           owner: ({ name }) => owners[name as "a" | "b"],
-          see: ({ mark }, caller) => record(mark, caller),
-          post: ({ mark }, caller) => record(mark, caller),
+          see: ({ mark }, caller) => {
+            record(mark, caller);
+          },
+          post: ({ mark }, caller) => {
+            record(mark, caller);
+          },
           bytes: ({ bytes }, caller) => {
             record("binary", caller);
             return bytes.length;
@@ -94,8 +99,8 @@ async function fixture(
     blocks,
     bindings,
     dispose: () => {
-      waiting.resolve();
-      vm.dispose();
+      waiting.resolve(undefined);
+      return vm.dispose();
     },
   };
 }
@@ -106,7 +111,7 @@ test("debug evaluation has its own context and restores the stopped callback, in
     debug: { stopOnErrors: true, onPause: (pause) => void pauses.push(pause) },
   });
   try {
-    const debug = f.vm.debugger!;
+    const debug = strictFixture(f.vm.debugger, "expected f.vm.debugger");
     debug.setBreakpoints([3]);
     const active = f.vm.interpret(
       `var a = ContextProbe.owner("a")
@@ -151,14 +156,19 @@ owned[1].call([])`,
     expect(await f.vm.interpret('ContextProbe.see("after")', { library: true })).toBe(0);
     expect(f.seen.at(-1)).toBe("after:root:false");
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });
 
 test("watchdog End preserves the failing owner and restores the next invocation's context", async () => {
-  const flagged = deferred<void>();
+  const flagged = deferred<undefined>();
   const f = await fixture("worker", {
-    watchdog: { budgetMs: 50, onNotResponding: () => flagged.resolve() },
+    watchdog: {
+      budgetMs: 50,
+      onNotResponding: () => {
+        flagged.resolve(undefined);
+      },
+    },
   });
   try {
     const active = f.vm.interpret(`var a = ContextProbe.owner("a")
@@ -168,14 +178,14 @@ var owned = Callbacks_.own_(a, Fn.new {
 })
 owned[1].call([])`);
     await flagged.promise;
-    f.vm.watchdog!.end();
+    strictFixture(f.vm.watchdog, "expected f.vm.watchdog").end();
     expect(await active).toBe(2);
     expect(f.errors.filter((error) => error.type === 1)).toHaveLength(1);
     expect(f.errors.find((error) => error.type === 1)?.context).toBeGreaterThan(0);
     expect(await f.vm.interpret('ContextProbe.see("after")', { library: true })).toBe(0);
     expect(f.seen).toEqual(["before:a:false", "after:root:false"]);
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 }, 15_000);
 
@@ -197,7 +207,7 @@ ContextProbe.see("after")`),
       expect(f.errors).toEqual([]);
       expect(f.seen).toEqual(["after:root:false"]);
     } finally {
-      f.dispose();
+      await f.dispose();
     }
   });
 
@@ -219,14 +229,14 @@ var owned = Callbacks_.own_(a, Fn.new {
       ).toBe(0);
       const active = f.vm.interpret("owned[1].call([])", { library: true });
       await until(() => f.bindings.parked(), "outer callback waits");
-      f.blocks[0]!({});
+      strictFixture(f.blocks[0], "expected f.blocks[0]")({});
       await until(() => f.seen.includes("early:b:false"), "early callback runs as B");
-      f.waiting.resolve();
+      f.waiting.resolve(undefined);
       expect(await active).toBe(0);
       expect(f.seen).toEqual(["before:a:false", "early:b:false", "after:a:false"]);
       expect(f.errors).toEqual([]);
     } finally {
-      f.dispose();
+      await f.dispose();
     }
   });
 
@@ -248,7 +258,7 @@ owned[1].call([])`),
       expect(f.output.join("")).toContain("Expected a callback function");
       expect(f.seen).toEqual(["valid:a:false"]);
     } finally {
-      f.dispose();
+      await f.dispose();
     }
   });
 
@@ -282,7 +292,7 @@ ContextProbe.see("outside")`),
         "outside:root:false",
       ]);
     } finally {
-      f.dispose();
+      await f.dispose();
     }
   });
 
@@ -305,7 +315,7 @@ System.print(binary[1].call([]))`),
       expect(f.seen).toEqual(["positional:a:false", "json:a:false", "binary:a:false"]);
       expect(f.output.join("")).toBe("3\n");
     } finally {
-      f.dispose();
+      await f.dispose();
     }
   });
 
@@ -327,7 +337,7 @@ var aborted = Callbacks_.own_(a, Fn.new { System.print("aborted should not run")
       expect(f.output).toEqual([]);
       expect(f.seen).toEqual(["outside:root:false"]);
     } finally {
-      f.dispose();
+      await f.dispose();
     }
   });
 
@@ -342,12 +352,12 @@ var owned = Callbacks_.own_(a, Fn.new {
 owned[1].call([])`);
       await until(() => f.bindings.parked(), "owned callback waits");
       f.a.abort();
-      f.waiting.resolve();
+      f.waiting.resolve(undefined);
       expect(await active).toBe(0);
       expect(f.errors).toEqual([]);
       expect(f.seen).toEqual(["resumed:released:true"]);
     } finally {
-      f.dispose();
+      await f.dispose();
     }
   });
 
@@ -371,7 +381,7 @@ ContextProbe.see("restored")`),
       expect(f.errors.find((e) => e.type === 1)?.context).toBeGreaterThan(0);
       expect(f.errors.find((e) => e.type === 2)?.line).toBe(4);
     } finally {
-      f.dispose();
+      await f.dispose();
     }
   });
 }

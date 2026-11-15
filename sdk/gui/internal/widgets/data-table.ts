@@ -1,5 +1,6 @@
 // Semantic DataTable widget.
 
+import { requiredValue } from "../invariant.ts";
 import { Style } from "../style.ts";
 import type { WidgetEventResponse, WidgetId } from "../../../platform/renderer/types.ts";
 import {
@@ -41,6 +42,7 @@ import {
   windowColor,
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** One column of a data table: its id, header, width and how it sorts and aligns. */
 export interface DataTableColumn {
@@ -265,11 +267,15 @@ export class DataTable extends Widget {
         return { type: "consume" };
       });
     this.#model = new TableGridModel<T>(
-      () => this.#render(),
+      () => {
+        this.#render();
+      },
       () => widgetStateIn(this.hostServices, "DataTable"),
     );
     // Its columns' order, widths and sorting are kept where it is shown.
-    this.whenHostServices((services) => this.#model.restore(widgetStateIn(services, "DataTable")));
+    this.whenHostServices((services) => {
+      this.#model.restore(widgetStateIn(services, "DataTable"));
+    });
     this.own(() => {
       clearTimeout(this.#remeasure);
       // Cell widgets are the table's whether or not their row is realized.
@@ -320,7 +326,7 @@ export class DataTable extends Widget {
   data(rows: readonly DataTableRow[]): this {
     const kept = new Set<Widget>();
     for (const row of rows)
-      for (const cell of row.cells) if (cell instanceof WidgetNode) kept.add(cell as Widget);
+      for (const cell of row.cells) if (cell instanceof WidgetNode) kept.add(cell);
     this.#model.setData(rows);
     for (const widget of this.#cellWidgets) if (!kept.has(widget)) widget.dispose();
     this.#cellWidgets = kept;
@@ -516,7 +522,7 @@ export class DataTable extends Widget {
         headRow.onResize(({ id, height }) => {
           if (id === headRow.id && height > 0) this.#adoptHeights(height, null);
         });
-      const head = renderedTable.childNodes[0]! as TableHead;
+      const head = renderedTable.childNodes[0] as TableHead;
       for (const previous of head.childNodes.slice()) previous.dispose();
       head.replaceChildren([headRow]);
       this.#head = head;
@@ -556,7 +562,9 @@ export class DataTable extends Widget {
     if (this.#ringed) widgetKernel(this.#ringed).paint({ focusMark: false });
     this.#ringed = null;
     const built: string[] = [];
-    withTableUpdates(table, () => this.#fillBody(range, count, built));
+    withTableUpdates(table, () => {
+      this.#fillBody(range, count, built);
+    });
     this.#paintCursor();
     if (focusedCell !== null && !this.#containsWidget(focusedCell)) {
       this.#focusedCell = null;
@@ -592,7 +600,7 @@ export class DataTable extends Widget {
    *  widgets, rows that leave are disposed (the app's cell widgets stay the
    *  table's until their row leaves the data). Ids of new rows go in `built`. */
   #fillBody(range: RowWindow, count: number, built: string[]): void {
-    const table = this.#renderedTable!;
+    const table = requiredValue(this.#renderedTable, "data-table.ts: expected this.#renderedTable");
     const oldRows = this.#rowById;
     const oldCells = this.#cellsByRow;
     this.#rowById = new Map();
@@ -602,7 +610,7 @@ export class DataTable extends Widget {
     if (this.#windowed && (range.start !== this.#range.start || range.end !== this.#range.end))
       windowDebug("DataTable", "rows", range.start, range.end, "of", count);
     this.#range = range;
-    const body = table.childNodes[1]!;
+    const body = requiredValue(table.childNodes[1], "data-table.ts: expected table body");
     const specs = new Map(this.#columns.map((column) => [column.id, column]));
     const rows = this.#model.rowsIn(range.start, range.end);
     for (let offset = 0; offset < rows.length; offset++) {
@@ -669,7 +677,7 @@ export class DataTable extends Widget {
         let column = this.#bodyCells.get(valueCell.columnId);
         if (!column) this.#bodyCells.set(valueCell.columnId, (column = []));
         column.push(cell);
-        const content = valueCell.row.cells[this.#columns.indexOf(spec)];
+        const content = itemAt(valueCell.row.cells, this.#columns.indexOf(spec));
         if (content instanceof WidgetNode) {
           cell.text("").replaceChildren([content]);
         } else {
@@ -753,7 +761,7 @@ export class DataTable extends Widget {
       const index = rows.findIndex((row) => row.id === cursor);
       if (index >= 0) return index;
     }
-    const first = selected[0];
+    const first = itemAt(selected, 0);
     return first === undefined ? -1 : rows.indexOf(first);
   }
 
@@ -783,7 +791,7 @@ export class DataTable extends Widget {
     if (event.key === "Enter") {
       if (shift) return false;
       const index = this.#cursorIndex();
-      const value = rows[index];
+      const value = itemAt(rows, index);
       if (!value) return false;
       if (this.#rowDoubleClick.length) this.#doubleClickRow(value.id);
       else if (!selectable && this.#rowClick.length)
@@ -797,7 +805,7 @@ export class DataTable extends Widget {
     const index = this.#cursorIndex();
     const page = key === "PageUp" || key === "PageDown" ? this.#pageSize() : 1;
     const next = listNavigationIndex(key, index, rows.length, page);
-    const value = rows[next];
+    const value = itemAt(rows, next);
     if (!value) return true;
     this.#cursor = { id: value.id };
     // A clamped press at either end reports nothing, unless a plain key would
@@ -838,7 +846,7 @@ export class DataTable extends Widget {
       this.#paintCursor();
       return;
     }
-    const row = this.#rowWidgets[index];
+    const row = itemAt(this.#rowWidgets, index);
     if (row?.lifecycle === "mounted") {
       const above = index === 0 ? this.#head?.childNodes[0] : this.#rowWidgets[index - 1];
       if (above?.lifecycle === "mounted") above.scrollIntoView();

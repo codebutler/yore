@@ -37,8 +37,9 @@ export function create(context: AppFactoryContext) {
     },
     (window) => {
       const view = buildDosboxView(window);
-      driver = createDosboxDriver(view.host, window);
-      return { driver: () => driver! };
+      const createdDriver = createDosboxDriver(view.host, window);
+      driver = createdDriver;
+      return { driver: () => createdDriver };
     },
     {
       onShow: () => {

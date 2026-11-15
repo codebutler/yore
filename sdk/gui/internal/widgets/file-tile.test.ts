@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { type FileTile, makeFileTile } from "./file-tile.ts";
 import { Icon } from "./icon.ts";
@@ -7,7 +8,10 @@ function parts(tile: FileTile) {
   const [glyph, label] = tile.childNodes;
   expect(glyph).toBeInstanceOf(Icon);
   expect(label).toBeInstanceOf(IconGridLabel);
-  return { glyph: (glyph as Icon).snapshot().state, label: (label as IconGridLabel).snapshot() };
+  return {
+    glyph: widgetKernel(glyph as Icon).snapshot().state,
+    label: widgetKernel(label as IconGridLabel).snapshot(),
+  };
 }
 
 test("FileTile draws the icon-view glyph over the file's name", () => {

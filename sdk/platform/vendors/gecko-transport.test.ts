@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createTcpTransport, type GeckoHostSocket } from "./gecko-transport.ts";
 
@@ -19,15 +21,21 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 test("closing an active engine detaches socket callbacks and ignores late delivery", async () => {
   const sock = socket(),
     events: string[] = [];
-  const handle = createTcpTransport(async () => sock.value)("test", 80, {
+  const handle = createTcpTransport(() => fixturePromise(() => sock.value))("test", 80, {
     onConnected: () => events.push("connected"),
     onData: () => events.push("data"),
     onEof: () => events.push("eof"),
     onError: () => events.push("error"),
   });
   await flush();
-  const lateData = sock.value.onData!,
-    lateClose = sock.value.onClose!;
+  const lateData = requireFixture(
+      sock.value.onData,
+      "gecko-transport.test.ts:29: expected sock.value.onData",
+    ),
+    lateClose = requireFixture(
+      sock.value.onClose,
+      "gecko-transport.test.ts:30: expected sock.value.onClose",
+    );
   handle.close();
   handle.close();
   lateData(new Uint8Array([1]));
@@ -62,8 +70,10 @@ test("closing before connection resolves closes the late socket without callback
 
 test("close from onConnected does not flush queued bytes into the closed socket", async () => {
   const sock = socket();
-  const handle = createTcpTransport(async () => sock.value)("test", 80, {
-    onConnected: () => handle.close(),
+  const handle = createTcpTransport(() => fixturePromise(() => sock.value))("test", 80, {
+    onConnected: () => {
+      handle.close();
+    },
     onData() {},
     onEof() {},
     onError() {},
@@ -77,7 +87,7 @@ test("close from onConnected does not flush queued bytes into the closed socket"
 test("a failing ready callback releases the connected socket", async () => {
   const sock = socket();
   let errors = 0;
-  createTcpTransport(async () => sock.value)("test", 80, {
+  createTcpTransport(() => fixturePromise(() => sock.value))("test", 80, {
     onConnected() {
       throw new Error("ready callback failed");
     },
@@ -97,9 +107,11 @@ test("a failing ready callback releases the connected socket", async () => {
 test("the Gecko factory opts into numeric scopes and passes an exact host interface", async () => {
   const seen: { host: string; port: number; scope?: number }[] = [];
   const sock = socket();
-  const factory = createTcpTransport(async (host, port, scope) => {
-    seen.push({ host, port, scope });
-    return sock.value;
+  const factory = createTcpTransport((host, port, scope) => {
+    return fixturePromise(() => {
+      seen.push({ host, port, scope });
+      return sock.value;
+    });
   });
   expect(factory.supportsScopes).toBe(true);
   const events: string[] = [];
@@ -131,8 +143,12 @@ test("scope failures keep target libc errno while ordinary failures stay refused
     onEof() {},
     onError: (code?: number) => errors.push(code ?? 0),
   };
-  const factory = createTcpTransport(async (_host, _port, scope) => {
-    throw { code: scope === 41 ? "ENODEV" : scope === 42 ? "EINVAL" : "OTHER" };
+  const factory = createTcpTransport((_host, _port, scope) => {
+    return fixturePromise(() => {
+      // Retain the original failure value in this propagation/cleanup regression.
+      // oxlint-disable-next-line typescript/only-throw-error
+      throw { code: scope === 41 ? "ENODEV" : scope === 42 ? "EINVAL" : "OTHER" };
+    });
   });
   factory("fe80::2", 8080, callbacks, 41);
   factory("fe80::2", 8080, callbacks, 42);

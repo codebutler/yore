@@ -938,7 +938,10 @@ test("quiet atlas convergence replaces a fallback raster but another size leaves
 // raster pixels, so there is no tie to decide.
 test("a bounded repaint clips on whole raster pixels at a fractional scale", async () => {
   const scale = 1.5;
-  const surface = kit.MakeSurface(400 * scale, 300 * scale)!;
+  const surface = requireFixture(
+    kit.MakeSurface(400 * scale, 300 * scale),
+    "expected damage-repaint surface",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   // Odd CSS edges: at 1.5 each lands on a half raster pixel.
@@ -976,19 +979,23 @@ test("a bounded repaint clips on whole raster pixels at a fractional scale", asy
   const pixels = () => {
     surface.getCanvas().clear(kit.TRANSPARENT);
     renderer.draw(tree);
-    return surface.getCanvas().readPixels(0, 0, {
-      width: 400 * scale,
-      height: 300 * scale,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Premul,
-      colorSpace: kit.ColorSpace.SRGB,
-    })!;
+    return requireFixture(
+      surface.getCanvas().readPixels(0, 0, {
+        width: 400 * scale,
+        height: 300 * scale,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Premul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "expected damage-repaint pixels",
+    );
   };
   // Every clear under a clip: the innermost clip rect still in force (save
   // and restore followed), mapped to raster pixels.
   type Canvas = ReturnType<typeof surface.getCanvas>;
   const proto = Object.getPrototypeOf(surface.getCanvas()) as Canvas;
-  const { clipRect, clear, save, restore } = proto;
+  const original = Object.create(null) as Canvas;
+  Object.defineProperties(original, Object.getOwnPropertyDescriptors(proto));
   const clips = new Map<Canvas, (number[] | null)[]>();
   const stack = (canvas: Canvas) => {
     let found = clips.get(canvas);
@@ -996,38 +1003,49 @@ test("a bounded repaint clips on whole raster pixels at a fractional scale", asy
     return found;
   };
   const cleared: number[][] = [];
+  const coordinate = (value: unknown, label: string): number => {
+    if (typeof value !== "number") throw new Error(`Expected numeric ${label}`);
+    return value;
+  };
   proto.save = function (this: Canvas) {
     const own = stack(this);
-    own.push(own.at(-1)!);
-    return save.call(this);
+    own.push(own.at(-1) ?? null);
+    original.save.call(this);
   };
   proto.restore = function (this: Canvas) {
     const own = stack(this);
     if (own.length > 1) own.pop();
-    return restore.call(this);
+    original.restore.call(this);
   };
   proto.clipRect = function (this: Canvas, rect, op, antialias) {
     const m = this.getTotalMatrix();
-    const [l, t, r, b] = [rect[0]!, rect[1]!, rect[2]!, rect[3]!];
+    if (!(rect instanceof Float32Array))
+      throw new Error("Expected CanvasKit Float32Array clip rectangle");
+    const [l, t, r, b] = [
+      coordinate(rect[0], "clip left"),
+      coordinate(rect[1], "clip top"),
+      coordinate(rect[2], "clip right"),
+      coordinate(rect[3], "clip bottom"),
+    ];
     // Scale and translate only (no rotation in a window raster).
     stack(this)[stack(this).length - 1] = [
-      m[0]! * l + m[2]!,
-      m[4]! * t + m[5]!,
-      m[0]! * r + m[2]!,
-      m[4]! * b + m[5]!,
+      coordinate(m[0], "matrix scale x") * l + coordinate(m[2], "matrix x translation"),
+      coordinate(m[4], "matrix scale y") * t + coordinate(m[5], "matrix y translation"),
+      coordinate(m[0], "matrix scale x") * r + coordinate(m[2], "matrix x translation"),
+      coordinate(m[4], "matrix scale y") * b + coordinate(m[5], "matrix y translation"),
     ];
-    return clipRect.call(this, rect, op, antialias);
+    original.clipRect.call(this, rect, op, antialias);
   };
   proto.clear = function (this: Canvas, color) {
     const clip = stack(this).at(-1);
     if (clip) cleared.push(clip);
-    return clear.call(this, color);
+    original.clear.call(this, color);
   };
   const culls: Array<PaintCull | undefined> = [];
   const paintTree = tree.painter.paint.bind(tree.painter);
   tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
     culls.push(cull);
-    return paintTree(canvas, scene, layout, sliders, progress, cull);
+    paintTree(canvas, scene, layout, sliders, progress, cull);
   };
   try {
     root.reveal(false);
@@ -1050,7 +1068,7 @@ test("a bounded repaint clips on whole raster pixels at a fractional scale", asy
     tree.invalidate();
     expect(maximumPixelDelta(partial, pixels())).toBeLessThanOrEqual(1);
   } finally {
-    Object.assign(proto, { clipRect, clear, save, restore });
+    Object.defineProperties(proto, Object.getOwnPropertyDescriptors(original));
     mounted.dispose();
     text.dispose();
     surface.dispose();

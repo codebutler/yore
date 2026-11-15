@@ -7,7 +7,7 @@ import { cursorSheetCss } from "./dom/cursor-sheet.js";
 test("every cursor's image exists, in both schemes", () => {
   for (const name of Object.keys(CURSOR_SET)) {
     for (const scheme of ["light", "dark"] as const) {
-      const path = fileURLToPath(cursorImageUrl(name as keyof typeof CURSOR_SET, scheme));
+      const path = fileURLToPath(cursorImageUrl(name, scheme));
       expect([name, scheme, existsSync(path)]).toEqual([name, scheme, true]);
     }
   }

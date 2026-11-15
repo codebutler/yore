@@ -191,7 +191,9 @@ test("graph initialization restores unity gain so the selected output applies ma
     task.setRunning(true);
     await until(
       () => f.bytes > 0,
-      () => f.host.pump(),
+      () => {
+        f.host.pump();
+      },
     );
     expect(f.peak).toBeGreaterThan(0.99);
     expect(f.host.gains).toEqual([0.4]);

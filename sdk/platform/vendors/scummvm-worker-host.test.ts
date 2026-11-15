@@ -2,7 +2,11 @@ import { expect, test } from "bun:test";
 
 // CPU-only recorded bridge fixture; the pinned guest engine is not booted.
 const proof = String.raw`
-const {strict:assert}=await import('node:assert');const {SoftwareCanvas}=await import(SOFTWARE);
+const {strict:assert}=await import('node:assert');const {mock}=await import('bun:test');const {SoftwareCanvas}=await import(SOFTWARE);
+await mock.module(VENDOR,()=>{
+const module=undefined,process=undefined;
+const factory=globalThis.publishedFactory=function(config){globalThis.factoryEvidence=[this===undefined,typeof module,typeof process,config===globalThis.config];const FS={mkdir(){},createDataFile(){},mount(){},filesystems:{IDBFS:{}},addRunDependency(){},removeRunDependency(){},syncfs(){},analyzePath(){return {exists:true};},writeFile(){},readFile(){return '';}};globalThis.runtime={FS};globalThis.factoryPromise=Promise.resolve(globalThis.runtime);return globalThis.factoryPromise;};return {default:factory};
+});
 const bus=new EventTarget(),timers=new Map(),intervals=new Map(),posts=[],calls=[];let serial=1;
 Object.assign(globalThis,{self:globalThis,OffscreenCanvas:SoftwareCanvas,addEventListener:bus.addEventListener.bind(bus),removeEventListener:bus.removeEventListener.bind(bus),dispatchEvent:bus.dispatchEvent.bind(bus),postMessage(message,transfer){posts.push([message,transfer]);},setTimeout(fn,ms){const id=serial++;timers.set(id,{fn,ms});return id;},clearTimeout(id){timers.delete(id);},setInterval(fn,ms){const id=serial++;intervals.set(id,{fn,ms});return id;},clearInterval(id){intervals.delete(id);}});
 
@@ -10,15 +14,16 @@ const {installScummWorkerHost}=await import(MODULE);const host=installScummWorke
 canvas.addEventListener('mousedown',e=>input.push([e.type,e.clientX,e.clientY,e.detail]));document.addEventListener('mouseup',e=>input.push([e.type,e.clientX,e.clientY]));window.addEventListener('keydown',e=>input.push([e.type,e.key,e.keyCode]));
 host.dispatchInput({ev:'mouse',kind:'mousedown',fx:.5,fy:.25});host.dispatchInput({ev:'mouse',kind:'mouseup',x:3,y:4});host.dispatchInput({ev:'key',kind:'keydown',key:'s',keyCode:83});
 const ac=new AudioContext(),node=ac.createScriptProcessor(4,0,2);node.onaudioprocess=e=>{e.outputBuffer.getChannelData(0).set([1,2,3,4]);e.outputBuffer.getChannelData(1).set([5,6,7,8]);};for(const t of intervals.values())t.fn();host.stopAudio();assert.equal(intervals.size,0);
-globalThis.fetch=async()=>new Response('"use strict";var createScummVMModule=globalThis.publishedFactory=function(config){globalThis.factoryEvidence=[this===undefined,typeof module,typeof process,config===globalThis.config];const FS={mkdir(){},createDataFile(){},mount(){},filesystems:{IDBFS:{}},addRunDependency(){},removeRunDependency(){},syncfs(){},analyzePath(){return {exists:true};},writeFile(){},readFile(){return "";}};globalThis.runtime={FS};globalThis.factoryPromise=Promise.resolve(globalThis.runtime);return globalThis.factoryPromise;}');const factory=await host.loadModule('https://fixture.invalid/');globalThis.config={canvas,arguments:[],locateFile:x=>x,preRun(){},print(){},printErr(){},setStatus(){},monitorRunDependencies(){},quit(){throw new Error('quit');}};assert.equal(factory,globalThis.publishedFactory);const promise=factory(config);assert.equal(promise,globalThis.factoryPromise);assert.equal(await promise,globalThis.runtime);
+globalThis.fetch=()=>{throw new Error('fixture must not fetch or boot the guest engine');};const factory=await host.loadModule();globalThis.config={canvas,arguments:[],locateFile:x=>x,preRun(){},print(){},printErr(){},setStatus(){},monitorRunDependencies(){},quit(){throw new Error('quit');}};assert.equal(factory,globalThis.publishedFactory);const promise=factory(config);assert.equal(promise,globalThis.factoryPromise);assert.equal(await promise,globalThis.runtime);
 console.log(JSON.stringify({input,keys:Object.keys(canvas),box:canvas.getBoundingClientRect(),factoryEvidence,audio:posts.map(([m,t])=>[m.type,m.sampleRate,m.bufferSize,m.channels.map(c=>Array.from(c)),t.map(b=>b.byteLength)])}));
 `;
 
 test("ScummVM bridge preserves input, PCM and factory identities", async () => {
   const moduleUrl = new URL("./scummvm-worker-host.ts", import.meta.url).href;
   const softwareUrl = new URL("../../std/software-canvas2d.ts", import.meta.url).href;
-  const code = proof.replace(/\b(SOFTWARE|MODULE)\b/g, (token) =>
-    JSON.stringify(token === "MODULE" ? moduleUrl : softwareUrl),
+  const vendorUrl = new URL("../../../vendor/scummvm/scummvm.mjs", import.meta.url).href;
+  const code = proof.replace(/\b(SOFTWARE|MODULE|VENDOR)\b/g, (token) =>
+    JSON.stringify(token === "MODULE" ? moduleUrl : token === "VENDOR" ? vendorUrl : softwareUrl),
   );
   const child = Bun.spawn([process.execPath, "--eval", code], { stdout: "pipe", stderr: "pipe" });
   const [status, stdout, stderr] = await Promise.all([

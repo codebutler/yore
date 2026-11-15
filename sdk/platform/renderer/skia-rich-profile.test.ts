@@ -1,5 +1,7 @@
 import { fixturePromise } from "../../std/testing/promise.ts";
+import { promiseFrom } from "../../std/promise.ts";
 import { expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -178,21 +180,25 @@ test("a floated object in a table cell wraps that cell's text and the cell conta
     locateFile: (name) =>
       fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
   });
-  const read = async (path: string) =>
-    new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer;
+  const read = (path: string) =>
+    promiseFrom(
+      () => new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer,
+    );
   const fonts = new SkiaText(kit, await loadCoreFontAssets(read, { documentFamilies: true }));
   const text = {
     resolveFontFamily: (name: string) => fonts.resolveFontFamily(name),
     fontFamilies: (role: Parameters<SkiaText["fontFamilies"]>[0]) => fonts.fontFamilies(role),
     fontMetrics: (...args: Parameters<SkiaText["fontMetrics"]>) => fonts.fontMetrics(...args),
-    editingLayoutAsync: async (...args: Parameters<SkiaText["editingLayoutAsync"]>) =>
-      fonts.editingLayout(...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>)),
+    editingLayoutAsync: (...args: Parameters<SkiaText["editingLayoutAsync"]>) =>
+      promiseFrom(() =>
+        fonts.editingLayout(...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>)),
+      ),
   };
   const picture = { width: 48, height: 48, render() {}, delete() {} };
   const objects = {
     svg: () => picture,
     image: () => picture,
-    read: async () => "",
+    read: () => Promise.resolve(""),
   };
   const img = '<img class="picture" src="data:image/png;base64,iVBORw0KGgo=" style="float: left">';
   const source =
@@ -208,13 +214,16 @@ test("a floated object in a table cell wraps that cell's text and the cell conta
   );
   try {
     const at = (block: number) => doc.caret({ block, offset: 0 });
-    const [beside, other, next] = [0, 1, 2].map(at);
+    const [besideValue, otherValue, nextValue] = [0, 1, 2].map(at);
+    const beside = required(besideValue, "expected caret beside the picture");
+    const other = required(otherValue, "expected caret in the second cell");
+    const next = required(nextValue, "expected caret in the next row");
     // The text starts after the 48px picture, not at the cell's edge.
-    expect(beside!.left).toBeGreaterThanOrEqual(next!.left + 48);
+    expect(beside.left).toBeGreaterThanOrEqual(next.left + 48);
     // The second column clears the picture and the text beside it.
-    expect(other!.left).toBeGreaterThan(beside!.left);
+    expect(other.left).toBeGreaterThan(beside.left);
     // The first row is at least as tall as the picture.
-    expect(next!.top - beside!.top).toBeGreaterThanOrEqual(48);
+    expect(next.top - beside.top).toBeGreaterThanOrEqual(48);
   } finally {
     doc.dispose();
     await fonts.layoutsSettled();
@@ -227,15 +236,19 @@ test("a table inside a table cell lays out as the browser's (its columns side by
     locateFile: (name) =>
       fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
   });
-  const read = async (path: string) =>
-    new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer;
+  const read = (path: string) =>
+    promiseFrom(
+      () => new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer,
+    );
   const fonts = new SkiaText(kit, await loadCoreFontAssets(read, { documentFamilies: true }));
   const text = {
     resolveFontFamily: (name: string) => fonts.resolveFontFamily(name),
     fontFamilies: (role: Parameters<SkiaText["fontFamilies"]>[0]) => fonts.fontFamilies(role),
     fontMetrics: (...args: Parameters<SkiaText["fontMetrics"]>) => fonts.fontMetrics(...args),
-    editingLayoutAsync: async (...args: Parameters<SkiaText["editingLayoutAsync"]>) =>
-      fonts.editingLayout(...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>)),
+    editingLayoutAsync: (...args: Parameters<SkiaText["editingLayoutAsync"]>) =>
+      promiseFrom(() =>
+        fonts.editingLayout(...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>)),
+      ),
   };
   const source =
     "<table><tbody><tr><td>outer</td><td><table><tbody>" +
@@ -250,14 +263,19 @@ test("a table inside a table cell lays out as the browser's (its columns side by
   );
   try {
     const at = (block: number) => doc.caret({ block, offset: 0 });
-    const [outer, one, two, span, footer] = [0, 1, 2, 3, 4].map(at);
-    expect(one!.left).toBeGreaterThan(outer!.left + 20);
-    expect(two!.left).toBeGreaterThan(one!.left + 20);
-    expect(two!.top).toBeCloseTo(one!.top, 0);
-    expect(span!.left).toBeCloseTo(one!.left, 0);
-    expect(span!.top).toBeGreaterThan(one!.top);
-    expect(footer!.left).toBeCloseTo(outer!.left, 0);
-    expect(footer!.top).toBeGreaterThan(span!.top);
+    const [outerValue, oneValue, twoValue, spanValue, footerValue] = [0, 1, 2, 3, 4].map(at);
+    const outer = required(outerValue, "expected outer table caret");
+    const one = required(oneValue, "expected first inner-cell caret");
+    const two = required(twoValue, "expected second inner-cell caret");
+    const span = required(spanValue, "expected spanning-cell caret");
+    const footer = required(footerValue, "expected footer-row caret");
+    expect(one.left).toBeGreaterThan(outer.left + 20);
+    expect(two.left).toBeGreaterThan(one.left + 20);
+    expect(two.top).toBeCloseTo(one.top, 0);
+    expect(span.left).toBeCloseTo(one.left, 0);
+    expect(span.top).toBeGreaterThan(one.top);
+    expect(footer.left).toBeCloseTo(outer.left, 0);
+    expect(footer.top).toBeGreaterThan(span.top);
   } finally {
     doc.dispose();
     await fonts.layoutsSettled();
@@ -270,15 +288,19 @@ test("pasted margins in rem, % and auto lay out as the browser's (auto centres a
     locateFile: (name) =>
       fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
   });
-  const read = async (path: string) =>
-    new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer;
+  const read = (path: string) =>
+    promiseFrom(
+      () => new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer,
+    );
   const fonts = new SkiaText(kit, await loadCoreFontAssets(read, { documentFamilies: true }));
   const text = {
     resolveFontFamily: (name: string) => fonts.resolveFontFamily(name),
     fontFamilies: (role: Parameters<SkiaText["fontFamilies"]>[0]) => fonts.fontFamilies(role),
     fontMetrics: (...args: Parameters<SkiaText["fontMetrics"]>) => fonts.fontMetrics(...args),
-    editingLayoutAsync: async (...args: Parameters<SkiaText["editingLayoutAsync"]>) =>
-      fonts.editingLayout(...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>)),
+    editingLayoutAsync: (...args: Parameters<SkiaText["editingLayoutAsync"]>) =>
+      promiseFrom(() =>
+        fonts.editingLayout(...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>)),
+      ),
   };
   const left = async (source: string, block = 0) => {
     const doc = await prepareSkiaRichProfile(

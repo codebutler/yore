@@ -707,7 +707,11 @@ nativeTest("the current find match reads in the foreground, whatever its text co
       );
       let count = 0;
       for (let at = 0; at < pixels.length; at += 4)
-        if (pixels[at] > pixels[at + 1] + 60 && pixels[at] > pixels[at + 2] + 30) count++;
+        if (
+          pixels[at] > requireFixture(pixels[at + 1], "Missing green channel") + 60 &&
+          pixels[at] > requireFixture(pixels[at + 2], "Missing blue channel") + 30
+        )
+          count++;
       return count;
     };
     const plain = red();

@@ -1,4 +1,5 @@
 import { fixturePromise } from "../../std/testing/promise.ts";
+import { required } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { parseRichHtml } from "./rich-text-html.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
@@ -63,13 +64,12 @@ test("rich plan reports missing inline families while preserving inherited fallb
   const tree = flow(
     '<p>a<span style="font-family:Missing,serif;font-style:oblique">b<br>c</span></p>',
   );
-  if (
-    tree.kind !== "block" ||
-    tree.children[0].kind !== "block" ||
-    tree.children[0].children[0].kind !== "paragraph"
-  )
-    throw new Error("Missing paragraph");
-  const result = skiaRichParagraphPlan(tree.children[0].children[0], placement, fonts, paint);
+  if (tree.kind !== "block") throw new Error("Missing root block");
+  const firstChild = required(tree.children[0], "Missing first block child");
+  if (firstChild.kind !== "block") throw new Error("Missing nested block");
+  const paragraph = required(firstChild.children[0], "Missing paragraph");
+  if (paragraph.kind !== "paragraph") throw new Error("Missing paragraph");
+  const result = skiaRichParagraphPlan(paragraph, placement, fonts, paint);
   expect(result.missingFamilies).toEqual(["Missing"]);
   expect(result.plan.hardBreaks).toEqual([2]);
   expect(result.plan.ranges.map((run) => [run.start, run.end, run.format.fontStyle])).toEqual([
@@ -78,7 +78,9 @@ test("rich plan reports missing inline families while preserving inherited fallb
     [2, 3, "oblique"],
     [3, 4, "oblique"],
   ]);
-  expect(result.plan.ranges[1].format.fontFamilies).toEqual(["bundled"]);
+  expect(required(result.plan.ranges[1], "Missing styled run").format.fontFamilies).toEqual([
+    "bundled",
+  ]);
 });
 
 test("tree compilation rejects unresolved objects and inline direction before allocating shapes", async () => {

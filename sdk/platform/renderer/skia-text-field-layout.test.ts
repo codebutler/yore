@@ -95,7 +95,13 @@ function fixture(children: Widget[], degradations: SkiaDegradation[] = []) {
         );
         let ink = 0;
         for (let i = 0; i < pixels.length; i += 4)
-          if (pixels[i] + pixels[i + 1] + pixels[i + 2] < 600) ink++;
+          if (
+            requireFixture(pixels[i], "expected red pixel") +
+              requireFixture(pixels[i + 1], "expected green pixel") +
+              requireFixture(pixels[i + 2], "expected blue pixel") <
+            600
+          )
+            ink++;
         return ink;
       } finally {
         image.delete();
@@ -118,7 +124,13 @@ function fixture(children: Widget[], degradations: SkiaDegradation[] = []) {
         );
         let red = 0;
         for (let i = 0; i < pixels.length; i += 4)
-          if (pixels[i] > pixels[i + 1] + 60 && pixels[i] > pixels[i + 2] + 60) red++;
+          if (
+            requireFixture(pixels[i], "expected red pixel") >
+              requireFixture(pixels[i + 1], "expected green pixel") + 60 &&
+            requireFixture(pixels[i], "expected red pixel") >
+              requireFixture(pixels[i + 2], "expected blue pixel") + 60
+          )
+            red++;
         return red;
       } finally {
         image.delete();

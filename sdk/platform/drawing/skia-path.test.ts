@@ -29,7 +29,7 @@ function svgString(path: ReturnType<typeof buildKitPath>): string {
 function reference(verbs: readonly number[]): string {
   const b = new kit.PathBuilder();
   for (let i = 0; i < verbs.length; ) {
-    const op = verbs[i++];
+    const op = requireFixture(verbs[i++], "reference fixture opcode");
     const a = (n: number) => verbs.slice((i += n) - n, i);
     const [p, q, r, s, t, u, w, x] = a([2, 2, 4, 6, 5, 0, 5, 4, 4, 3, 8, 6][op] ?? 0);
     if (op === V.moveTo) b.moveTo(p, q);
@@ -42,9 +42,32 @@ function reference(verbs: readonly number[]): string {
     else if (op === V.addRect) b.addRect(kit.XYWHRect(p, q, r, s));
     else if (op === V.addOval) b.addOval(kit.XYWHRect(p, q, r, s));
     else if (op === V.addCircle) b.addCircle(p, q, r);
-    else if (op === V.addRRect)
-      b.addRRect(Float32Array.of(p, q, p + r, q + s, t, t, u, u, w, w, x, x));
-    else if (op === V.arc) b.addArc(kit.XYWHRect(p, q, r, s), t, u);
+    else if (op === V.addRRect) {
+      const left = requireFixture(p, "rounded rectangle x");
+      const top = requireFixture(q, "rounded rectangle y");
+      const width = requireFixture(r, "rounded rectangle width");
+      const height = requireFixture(s, "rounded rectangle height");
+      const topLeft = requireFixture(t, "rounded rectangle top-left radius");
+      const topRight = requireFixture(u, "rounded rectangle top-right radius");
+      const bottomRight = requireFixture(w, "rounded rectangle bottom-right radius");
+      const bottomLeft = requireFixture(x, "rounded rectangle bottom-left radius");
+      b.addRRect(
+        Float32Array.of(
+          left,
+          top,
+          left + width,
+          top + height,
+          topLeft,
+          topLeft,
+          topRight,
+          topRight,
+          bottomRight,
+          bottomRight,
+          bottomLeft,
+          bottomLeft,
+        ),
+      );
+    } else if (op === V.arc) b.addArc(kit.XYWHRect(p, q, r, s), t, u);
   }
   const path = b.detachAndDelete();
   const svg = svgString(path);
@@ -221,7 +244,7 @@ function pixels(api: SkiaApi, build: (api: SkiaApi) => ReturnType<typeof buildKi
 function perVerb(api: SkiaApi, verbs: readonly number[]) {
   const b = new api.PathBuilder();
   for (let i = 0; i < verbs.length; ) {
-    const op = verbs[i++];
+    const op = requireFixture(verbs[i++], "reference fixture opcode");
     if (op === V.moveTo) b.moveTo(verbs[i++], verbs[i++]);
     else if (op === V.lineTo) b.lineTo(verbs[i++], verbs[i++]);
     else if (op === V.quadTo) b.quadTo(verbs[i++], verbs[i++], verbs[i++], verbs[i++]);

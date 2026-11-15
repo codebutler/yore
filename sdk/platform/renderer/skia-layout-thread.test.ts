@@ -21,7 +21,7 @@ function fixture() {
   function makeWorker() {
     return {
       onmessage: null as ((event: { data: LayoutFromWorker }) => void) | null,
-      onerror: null as ((event: { message: string }) => void) | null,
+      onerror: null as ((event: ErrorEvent) => void) | null,
       onmessageerror: null as (() => void) | null,
       messages: [] as LayoutToWorker[],
       terminated: false,
@@ -140,9 +140,7 @@ test("preload never grows a live pool and failed speculative startup is retried 
       requireFixture(f.workers[0], "Expected worker fixture"),
       "onerror",
       "Missing test capability: onerror",
-    ).onerror({
-      message: "startup failed",
-    });
+    ).onerror(new ErrorEvent("error", { message: "startup failed" }));
     expect(layoutThreadCount()).toBe(0);
     const first = f.attach();
     preloadLayoutThread(fonts, 0)();

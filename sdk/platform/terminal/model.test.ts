@@ -241,7 +241,7 @@ test("mouse motion preserves middle and right buttons in both tracking modes", a
       [4, 1],
       [2, 2],
       [0, 3],
-    ]) {
+    ] as const) {
       events.length = 0;
       model.input({
         type: "pointer",

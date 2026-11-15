@@ -182,6 +182,17 @@ test("a pending catalog cannot republish a Help view after disposal", async () =
 
 test("article links retain native work when Surf closes Help during the callback", async () => {
   const host = recordingEnvironment();
+  // This test needs the environment's retirement owner and the same empty
+  // geometry supplied by MeasuringRenderer in the other Help fixtures.
+  const command = host.renderer.command.bind(host.renderer);
+  host.renderer.command = (...args) => {
+    const result = command(...args);
+    if (args[1].type !== "measure" || result.type !== "none") return result;
+    return {
+      type: "rect",
+      rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
+    };
+  };
   const win = new Window();
   host.environment.mount(win);
   const view = buildHelpView(win, { readText: () => fixturePromise(() => "") });

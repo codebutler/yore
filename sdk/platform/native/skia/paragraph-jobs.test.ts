@@ -706,7 +706,15 @@ nativeTest("layout admission shares native job capacity across owners", async ()
     const results = await Promise.allSettled(
       Array.from({ length: 12 }, (_, index) => {
         const ownerIndex = index % owners.length;
-        const { kit } = owners[ownerIndex];
+        const owner = requireFixture(
+          owners[ownerIndex],
+          `Missing native owner at index ${String(ownerIndex)}`,
+        );
+        const { kit } = owner;
+        const provider = requireFixture(
+          providers[ownerIndex],
+          `Missing font provider at index ${String(ownerIndex)}`,
+        );
         return requiredFixtureProperty(
           kit.ParagraphBuilder,
           "runAsync",
@@ -719,7 +727,7 @@ nativeTest("layout admission shares native job capacity across owners", async ()
               textStyle: { fontFamilies: ["job"], fontSize: 14, color: kit.BLACK },
               applyRoundingHack: false,
             }),
-            providers[ownerIndex],
+            provider,
           );
           try {
             requiredFixtureProperty(
@@ -1119,13 +1127,12 @@ for (const direction of ["ltr", "rtl"] as const)
           },
           () => false,
         );
-        if (
-          flow.kind !== "block" ||
-          flow.children[0].kind !== "block" ||
-          flow.children[0].children[0].kind !== "paragraph"
-        )
-          throw new Error("Expected heading paragraph");
-        const paragraph = flow.children[0].children[0];
+        if (flow.kind !== "block") throw new Error("Expected heading block");
+        const heading = requireFixture(flow.children[0], "Expected heading child");
+        if (heading.kind !== "block") throw new Error("Expected nested heading block");
+        const headingParagraph = requireFixture(heading.children[0], "Expected heading paragraph");
+        if (headingParagraph.kind !== "paragraph") throw new Error("Expected heading paragraph");
+        const paragraph = headingParagraph;
         const compiled = paragraph.computed;
         const serif = requireFixture(
           fonts.resolveSystemFamily("Times New Roman"),

@@ -48,7 +48,7 @@ test("notePaint records per-frame outcomes in a bounded ring", () => {
   // A cause raised while the frame is drawing schedules the next frame.
   noteFrameCause("tree.invalidate");
   endPaintTraceFrame();
-  const [first] = trace().frames();
+  const first = requireFixture(trace().frames()[0], "expected first paint-trace frame");
   expect(first.causes.map((cause) => cause.cause)).toEqual(["apply"]);
   expect(first.paints).toEqual([
     { root: 1, kind: "window", outcome: "reused" },
@@ -123,12 +123,13 @@ test("a frame cause carries its caller's stack frames", () => {
   askForAFrameFromHere();
   beginPaintTraceFrame();
   endPaintTraceFrame();
-  const [cause] = trace().frames()[0]!.causes;
-  expect(cause!.cause).toBe("from a named caller");
-  expect(cause!.during).toBeUndefined();
+  const firstFrame = requireFixture(trace().frames()[0], "expected frame with caller cause");
+  const cause = requireFixture(firstFrame.causes[0], "expected caller cause");
+  expect(cause.cause).toBe("from a named caller");
+  expect(cause.during).toBeUndefined();
   // The trace module's own frames are left out: the first frame is the
   // caller, then the frames above it (none here are in the renderer).
-  const stack = cause!.stack!;
+  const stack = requireFixture(cause.stack, "expected caller stack");
   expect(stack.length).toBeGreaterThan(0);
   expect(stack.length).toBeLessThanOrEqual(3);
   expect(stack[0]).toContain("askForAFrameFromHere");
@@ -139,13 +140,15 @@ test("a frame cause carries its caller's stack frames", () => {
 test("a frame keeps at most CAUSES_PER_FRAME causes and counts the rest", () => {
   setPaintTraceEnabled(true);
   trace().reset();
-  for (let i = 0; i < CAUSES_PER_FRAME + 7; i++) noteFrameCause(`cause ${i}`);
+  for (let i = 0; i < CAUSES_PER_FRAME + 7; i++) noteFrameCause(`cause ${String(i)}`);
   beginPaintTraceFrame();
   endPaintTraceFrame();
-  const [frame] = trace().frames();
-  expect(frame!.causes).toHaveLength(CAUSES_PER_FRAME);
-  expect(frame!.causes.at(-1)!.cause).toBe(`cause ${CAUSES_PER_FRAME - 1}`);
-  expect(frame!.droppedCauses).toBe(7);
+  const frame = requireFixture(trace().frames()[0], "expected causes frame");
+  expect(frame.causes).toHaveLength(CAUSES_PER_FRAME);
+  expect(requireFixture(frame.causes.at(-1), "expected final retained cause").cause).toBe(
+    `cause ${String(CAUSES_PER_FRAME - 1)}`,
+  );
+  expect(frame.droppedCauses).toBe(7);
   // A dropped cause builds nothing: its thunk is not called.
   let built = 0;
   for (let i = 0; i < CAUSES_PER_FRAME; i++) noteFrameCause("fill");
@@ -156,17 +159,15 @@ test("a frame keeps at most CAUSES_PER_FRAME causes and counts the rest", () => 
   beginPaintTraceFrame();
   endPaintTraceFrame();
   expect(built).toBe(0);
-  expect(trace().frames()[1]!.droppedCauses).toBe(1);
+  expect(requireFixture(trace().frames()[1], "expected dropped-cause frame").droppedCauses).toBe(1);
   // The count starts again with the next frame.
   noteFrameCause("next");
   beginPaintTraceFrame();
   endPaintTraceFrame();
   expect(
-    trace()
-      .frames()[2]!
-      .causes.map((c) => c.cause),
+    requireFixture(trace().frames()[2], "expected next cause frame").causes.map((c) => c.cause),
   ).toEqual(["next"]);
-  expect(trace().frames()[2]!.droppedCauses).toBe(0);
+  expect(requireFixture(trace().frames()[2], "expected next frame").droppedCauses).toBe(0);
 });
 
 test("a direct outcome carries its reason and responsible nodes", () => {
@@ -177,7 +178,7 @@ test("a direct outcome carries its reason and responsible nodes", () => {
   notePaint(4, "displayList", { direct: "samples-surfaces" }, "canvas #9");
   notePaint(5, "window", { direct: "misses" });
   endPaintTraceFrame();
-  const [frame] = trace().frames();
+  const frame = requireFixture(trace().frames()[0], "expected direct-outcome frame");
   expect(frame.paints).toEqual([
     { root: 3, kind: "displayList", outcome: "direct:painter-animating", detail: "spin #41 icon" },
     { root: 4, kind: "displayList", outcome: "direct:samples-surfaces", detail: "canvas #9" },

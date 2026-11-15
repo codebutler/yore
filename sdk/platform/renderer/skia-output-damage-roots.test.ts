@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../std/promise.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
 // Output damage, Task 4: every root brings its own image up to date off
 // screen (`prepare`), reporting what changed in desktop CSS px, and draws it
@@ -966,10 +967,12 @@ test("a display list that re-records across an atlas snapshot damages the icons 
     .items("center")
     .background(Color.rgb(230, 230, 236))
     .children([icon, label]);
-  const target = targetFor(300, 80, { assets: { read: async () => svg } });
+  const target = targetFor(300, 80, { assets: { read: () => promiseFrom(() => svg) } });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, { ...target, left: 10, top: 20 });
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree = renderer.tree(root.id);
   tree.visible = true;
   const frame = (age?: number) => {
@@ -992,12 +995,12 @@ test("a display list that re-records across an atlas snapshot damages the icons 
     frame();
   });
   expect(tree.blitPlanKind()).toBe("list");
-  expect(atlas!.dirty).toBe(true);
+  expect(requireFixture(atlas, "Expected fixture value").dirty).toBe(true);
   // The page snapshots before its owners hear of it (the inline snapshot a
   // draw takes once additions are quiet; the timer notifies later).
   const variant = cache.atlasVariant(asset, 16, 16, 1);
   const before = cache.atlasVersion(variant);
-  expect(atlas!.sprite(asset, true)).not.toBeNull();
+  expect(requireFixture(atlas, "Expected fixture value").sprite(asset, true)).not.toBeNull();
   // Not vacuous: the list presented now drew the icon from its mask.
   expect(cache.atlasVersion(variant)).toBeGreaterThan(before);
   const iconBox = tree.rect(icon.id);
@@ -1034,11 +1037,17 @@ test("an atlas snapshot between two icons' draws in one record damages the next 
     .p(4)
     .items("center")
     .background(Color.rgb(230, 230, 236))
-    .children([first!, second!, label]);
-  const target = targetFor(300, 80, { assets: { read: async () => svg } });
+    .children([
+      requireFixture(first, "Expected fixture value"),
+      requireFixture(second, "Expected fixture value"),
+      label,
+    ]);
+  const target = targetFor(300, 80, { assets: { read: () => promiseFrom(() => svg) } });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, { ...target, left: 10, top: 20 });
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree = renderer.tree(root.id);
   tree.visible = true;
   const frame = (age?: number) => {
@@ -1053,16 +1062,24 @@ test("an atlas snapshot between two icons' draws in one record damages the next 
     await Bun.sleep(2);
   }
   expect(filled()).toBe(true);
-  const page = cache.atlas(assets[1]!, 16, 16, 1)!;
+  const page = requireFixture(
+    cache.atlas(requireFixture(assets[1], "Expected fixture value"), 16, 16, 1),
+    "Expected fixture value",
+  );
   // Both icons on one page, neither in its snapshot yet.
-  expect(cache.atlas(assets[0]!, 16, 16, 1)).toBe(page);
+  expect(cache.atlas(requireFixture(assets[0], "Expected fixture value"), 16, 16, 1)).toBe(page);
   cache.withoutAtlasChanges(() => {
     frame();
     frame();
   });
   expect(tree.blitPlanKind()).toBe("list");
   expect(page.dirty).toBe(true);
-  const variant = cache.atlasVariant(assets[0]!, 16, 16, 1);
+  const variant = cache.atlasVariant(
+    requireFixture(assets[0], "Expected fixture value"),
+    16,
+    16,
+    1,
+  );
   const before = cache.atlasVersion(variant);
   // Record N: the first icon draws from its mask (the page is held), then
   // the page snapshots before the second icon's draw, which samples it.
@@ -1070,9 +1087,9 @@ test("an atlas snapshot between two icons' draws in one record damages the next 
   const draw = tree.masks.draw.bind(tree.masks);
   tree.masks.draw = (id, canvas, rect, color) => {
     draw(id, canvas, rect, color);
-    if (armed && id === first!.id) {
+    if (armed && id === requireFixture(first, "Expected fixture value").id) {
       armed = false;
-      expect(page.sprite(assets[1]!, true)).not.toBeNull();
+      expect(page.sprite(requireFixture(assets[1], "Expected fixture value"), true)).not.toBeNull();
     }
   };
   const check = (text: string) => {
@@ -1090,7 +1107,12 @@ test("an atlas snapshot between two icons' draws in one record damages the next 
   expect(cache.atlasVersion(variant)).toBeGreaterThan(before);
   // Record N+1: the first icon now draws from the sprite.
   const result = check("Accessories?");
-  expect(contains(unionOf(rectsOf(result.damage)), tree.rect(first!.id))).toBe(true);
+  expect(
+    contains(
+      unionOf(rectsOf(result.damage)),
+      tree.rect(requireFixture(first, "Expected fixture value").id),
+    ),
+  ).toBe(true);
 });
 
 // The window raster's twin: it re-records whole when a sprite it drew has
@@ -1113,12 +1135,18 @@ test("an atlas snapshot between two icons' draws in one window record re-records
     .p(4)
     .items("center")
     .background(Color.rgb(230, 230, 236))
-    .children([first!, second!, label]);
+    .children([
+      requireFixture(first, "Expected fixture value"),
+      requireFixture(second, "Expected fixture value"),
+      label,
+    ]);
   const root = new Window({ frame: { name: "Atlas", width: 240, height: 90 } }).child(content);
-  const target = targetFor(320, 160, { assets: { read: async () => svg } });
+  const target = targetFor(320, 160, { assets: { read: () => promiseFrom(() => svg) } });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, { ...target, left: 30, top: 20 });
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree = renderer.tree(windowSystem(root).frameId());
   tree.visible = true;
   root.reveal(false);
@@ -1136,23 +1164,31 @@ test("an atlas snapshot between two icons' draws in one window record re-records
     await Bun.sleep(2);
   }
   expect(filled()).toBe(true);
-  const page = cache.atlas(assets[1]!, 16, 16, 1)!;
-  expect(cache.atlas(assets[0]!, 16, 16, 1)).toBe(page);
+  const page = requireFixture(
+    cache.atlas(requireFixture(assets[1], "Expected fixture value"), 16, 16, 1),
+    "Expected fixture value",
+  );
+  expect(cache.atlas(requireFixture(assets[0], "Expected fixture value"), 16, 16, 1)).toBe(page);
   // Recorded and indexed (the index is taken in the task after a record).
   for (let i = 0; i < 3; i++) {
     frame();
     await Bun.sleep(0);
   }
   expect(page.dirty).toBe(true);
-  const variant = cache.atlasVariant(assets[0]!, 16, 16, 1);
+  const variant = cache.atlasVariant(
+    requireFixture(assets[0], "Expected fixture value"),
+    16,
+    16,
+    1,
+  );
   const before = cache.atlasVersion(variant);
   let armed = true;
   const draw = tree.masks.draw.bind(tree.masks);
   tree.masks.draw = (id, canvas, rect, color) => {
     draw(id, canvas, rect, color);
-    if (armed && id === first!.id) {
+    if (armed && id === requireFixture(first, "Expected fixture value").id) {
       armed = false;
-      expect(page.sprite(assets[1]!, true)).not.toBeNull();
+      expect(page.sprite(requireFixture(assets[1], "Expected fixture value"), true)).not.toBeNull();
     }
   };
   // Whole records (no cull) the painter makes.
@@ -1160,7 +1196,7 @@ test("an atlas snapshot between two icons' draws in one window record re-records
   const paint = tree.painter.paint.bind(tree.painter);
   tree.painter.paint = (...args) => {
     if (!args[5]) records++;
-    return paint(...args);
+    paint(...args);
   };
   // A whole record: the first icon from its mask, a snapshot, the second
   // icon from the sprite.
@@ -1203,12 +1239,18 @@ test("an atlas snapshot during a partial window repaint re-records the whole win
     .p(4)
     .items("center")
     .background(Color.rgb(230, 230, 236))
-    .children([first!, second!, label]);
+    .children([
+      requireFixture(first, "Expected fixture value"),
+      requireFixture(second, "Expected fixture value"),
+      label,
+    ]);
   const root = new Window({ frame: { name: "Atlas", width: 240, height: 90 } }).child(content);
-  const target = targetFor(640, 320, { assets: { read: async () => svg } });
+  const target = targetFor(640, 320, { assets: { read: () => promiseFrom(() => svg) } });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, { ...target, left: 30, top: 20 });
-  disposers.push(() => mounted.dispose());
+  disposers.push(() => {
+    mounted.dispose();
+  });
   const tree = renderer.tree(windowSystem(root).frameId());
   tree.visible = true;
   root.reveal(false);
@@ -1226,23 +1268,31 @@ test("an atlas snapshot during a partial window repaint re-records the whole win
     await Bun.sleep(2);
   }
   expect(filled()).toBe(true);
-  const page = cache.atlas(assets[1]!, 16, 16, 1)!;
-  expect(cache.atlas(assets[0]!, 16, 16, 1)).toBe(page);
+  const page = requireFixture(
+    cache.atlas(requireFixture(assets[1], "Expected fixture value"), 16, 16, 1),
+    "Expected fixture value",
+  );
+  expect(cache.atlas(requireFixture(assets[0], "Expected fixture value"), 16, 16, 1)).toBe(page);
   // Recorded and indexed (the index is taken in the task after a record).
   for (let i = 0; i < 3; i++) {
     frame();
     await Bun.sleep(0);
   }
   expect(page.dirty).toBe(true);
-  const variant = cache.atlasVariant(assets[0]!, 16, 16, 1);
+  const variant = cache.atlasVariant(
+    requireFixture(assets[0], "Expected fixture value"),
+    16,
+    16,
+    1,
+  );
   const before = cache.atlasVersion(variant);
   let armed = true;
   const draw = tree.masks.draw.bind(tree.masks);
   tree.masks.draw = (id, canvas, rect, color) => {
     draw(id, canvas, rect, color);
-    if (armed && id === first!.id) {
+    if (armed && id === requireFixture(first, "Expected fixture value").id) {
       armed = false;
-      expect(page.sprite(assets[1]!, true)).not.toBeNull();
+      expect(page.sprite(requireFixture(assets[1], "Expected fixture value"), true)).not.toBeNull();
     }
   };
   // Whole records (no cull) the painter makes.
@@ -1252,17 +1302,22 @@ test("an atlas snapshot during a partial window repaint re-records the whole win
   tree.painter.paint = (...args) => {
     if (!args[5]) records++;
     else partials++;
-    return paint(...args);
+    paint(...args);
   };
   // Repaint only the first icon. A snapshot inside that repaint also changes
   // the second icon outside its damage; the same frame must repair it whole.
-  first!.opacity(0.8);
+  requireFixture(first, "Expected fixture value").opacity(0.8);
   const result = frame();
   expect(armed).toBe(false);
   expect(partials).toBeGreaterThan(0);
   expect(records).toBe(1);
   expect(cache.atlasVersion(variant)).toBeGreaterThan(before);
-  expect(contains(unionOf(rectsOf(result.damage)), tree.rect(second!.id))).toBe(true);
+  expect(
+    contains(
+      unionOf(rectsOf(result.damage)),
+      tree.rect(requireFixture(second, "Expected fixture value").id),
+    ),
+  ).toBe(true);
   const ours = pixels(target.surface);
   tree.invalidate();
   frame();

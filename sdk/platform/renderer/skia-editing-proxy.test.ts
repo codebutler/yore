@@ -53,7 +53,14 @@ test("pending exact geometry coalesces, caches affinity, and releases its owner 
       fixturePromise(() =>
         batch.map(({ method, args }) => {
           calls.push([method, args]);
-          return { left: args[0] + args[1], top: 0, width: 1, height: 20 };
+          return {
+            left:
+              requireFixture(args[0], "expected caret argument x") +
+              requireFixture(args[1], "expected caret argument y"),
+            top: 0,
+            width: 1,
+            height: 20,
+          };
         }),
       ),
     () => {},

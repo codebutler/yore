@@ -320,7 +320,7 @@ test("a display list the budget evicted says so when it records again", () => {
 });
 
 test("a window that painted directly after an eviction records as a first one again", () => {
-  const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
+  const surface = requireFixture(kit.MakeSurface(WIDTH, HEIGHT), "expected eviction surface");
   const text = new SkiaText(kit, { ui: face, mono: face });
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({ frame: { name: "Evicted", width: 200, height: 120 } }).child(
@@ -342,10 +342,11 @@ test("a window that painted directly after an eviction records as a first one ag
     setPaintTraceEnabled(true);
     trace().reset();
     renderer.draw(tree);
-    const paint = trace()
-      .frames()
-      .at(-1)!
-      .paints.find((p) => p.root === tree.scene.rootId)!;
+    const frame = requireFixture(trace().frames().at(-1), "expected eviction trace frame");
+    const paint = requireFixture(
+      frame.paints.find((p) => p.root === tree.scene.rootId),
+      "expected direct re-record paint",
+    );
     expect(paint.outcome).toBe("recorded");
     expect(paint.detail ?? "").not.toContain("evicted");
   } finally {
@@ -371,7 +372,7 @@ async function drawUntilReused(
     for (let attempt = 0; attempt < 20 && settled < 2; attempt++) {
       trace().reset();
       draw();
-      const paints = trace().frames().at(-1)!.paints;
+      const paints = requireFixture(trace().frames().at(-1), "expected reuse trace frame").paints;
       last = trees.map((tree) => outcome(paints, tree));
       if (last.every((o) => o === "reused")) settled++;
       else {
@@ -392,7 +393,7 @@ function tracedFrame(trees: readonly SkiaTree[], draw: () => void): string[] {
   try {
     trace().reset();
     draw();
-    const paints = trace().frames().at(-1)!.paints;
+    const paints = requireFixture(trace().frames().at(-1), "expected traced frame").paints;
     return trees.map((tree) => {
       const own = paints.find((paint) => paint.root === tree.scene.rootId);
       return own ? `${own.outcome}${own.detail ? ` (${own.detail})` : ""}` : "none";
@@ -403,7 +404,7 @@ function tracedFrame(trees: readonly SkiaTree[], draw: () => void): string[] {
 }
 
 test("with the frame's rasters over the limit, a second window's new raster does not evict the first", async () => {
-  const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
+  const surface = requireFixture(kit.MakeSurface(WIDTH, HEIGHT), "expected first window surface");
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const target = targetFor(1, surface, text);
@@ -427,15 +428,15 @@ test("with the frame's rasters over the limit, a second window's new raster does
   try {
     expect(await drawUntilReused(trees, draw)).toEqual({
       settled: 2,
-      last: Array(3).fill("reused"),
+      last: Array.from({ length: 3 }, () => "reused"),
     });
     // The frame's own rasters are three times the limit.
     Object.defineProperty(windowPictures, "limit", { value: Math.floor(windowPictures.bytes / 3) });
     const evictions = windowPictures.evictions;
     // Two windows resize in one frame: each reserves a new raster, the
     // second after the first is already this frame's.
-    windows[0]!.root.setGeometry({ width: 204 });
-    windows[1]!.root.setGeometry({ width: 204 });
+    requireFixture(windows[0], "expected first window").root.setGeometry({ width: 204 });
+    requireFixture(windows[1], "expected second window").root.setGeometry({ width: 204 });
     for (const w of windows) w.mounted.flush();
     const resized = tracedFrame(trees, draw).map((o) => o.replace(/ \(.*/, ""));
     expect(resized).toEqual(["recorded", "recorded", "reused"]);
@@ -444,7 +445,7 @@ test("with the frame's rasters over the limit, a second window's new raster does
     expect(windowPictures.evictions).toBe(evictions);
     for (const tree of trees) expect(tree.cachedPicture).not.toBeNull();
     // Nothing was evicted: the next frame reuses all three.
-    expect(tracedFrame(trees, draw)).toEqual(Array(3).fill("reused"));
+    expect(tracedFrame(trees, draw)).toEqual(Array.from({ length: 3 }, () => "reused"));
     expect(windowPictures.evictions).toBe(evictions);
   } finally {
     Object.defineProperty(windowPictures, "limit", { value: previousLimit });
@@ -455,7 +456,10 @@ test("with the frame's rasters over the limit, a second window's new raster does
 });
 
 test("a window whose raster passes the ceiling paints direct, and as a direct paint does", async () => {
-  const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
+  const surface = requireFixture(
+    kit.MakeSurface(WIDTH, HEIGHT),
+    "expected oversized window surface",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const target = targetFor(1, surface, text);
@@ -481,13 +485,16 @@ test("a window whose raster passes the ceiling paints direct, and as a direct pa
     renderer.drawSurface(target, [tree]);
   };
   const pixels = () =>
-    surface.getCanvas().readPixels(0, 0, {
-      width: WIDTH,
-      height: HEIGHT,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Unpremul,
-      colorSpace: kit.ColorSpace.SRGB,
-    })!;
+    requireFixture(
+      surface.getCanvas().readPixels(0, 0, {
+        width: WIDTH,
+        height: HEIGHT,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "expected oversized window pixels",
+    );
   const previous = { limit: windowPictures.limit, ceiling: windowPictures.ceiling };
   try {
     // The reference: the same state painted directly, with caching off.
@@ -524,7 +531,10 @@ test("a window whose raster passes the ceiling paints direct, and as a direct pa
 
 test("at scale 2, a replayed list keeps its icon masks through another mask's reserve in the frame", async () => {
   const scale = 2;
-  const surface = kit.MakeSurface(WIDTH * scale, HEIGHT * scale)!;
+  const surface = requireFixture(
+    kit.MakeSurface(WIDTH * scale, HEIGHT * scale),
+    "expected scale-two mask surface",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const target = targetFor(scale, surface, text);

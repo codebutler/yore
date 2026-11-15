@@ -48,7 +48,7 @@ test("browser encoding retains synchronous termination and settlement order", as
     expect(order).toEqual(["terminate", "settled", "marker"]);
     expect(worker.terminations).toBe(1);
   } finally {
-    release();
+    await release();
   }
 });
 
@@ -72,7 +72,7 @@ test("encoding waits for asynchronous retirement and terminates only once", asyn
     expect(await pending).toBe(expected);
     expect(observation.settled).toBe(true);
   } finally {
-    release();
+    await release();
   }
 });
 
@@ -92,7 +92,7 @@ test("successful encoding preserves the exact asynchronous cleanup failure", asy
     expect(caught).toBe(failure);
     expect(worker.terminations).toBe(1);
   } finally {
-    release();
+    await release();
   }
 });
 
@@ -119,7 +119,7 @@ test("encoding retains the original thrown identity and aggregates cleanup failu
       } else expect(caught).toBe(operation);
       expect(worker.terminations).toBe(1);
     } finally {
-      release();
+      await release();
     }
   }
 });

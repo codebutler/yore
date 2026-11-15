@@ -36,7 +36,7 @@ const pixels = {
   colorSpace: kit.ColorSpace.SRGB,
 };
 
-let release: Array<() => void> = [];
+let release: Array<() => void | Promise<void>> = [];
 const storageValues = new Map([["yore.skia.layoutThread", "always"]]);
 beforeAll(() => {
   endLayoutThreads();
@@ -47,7 +47,7 @@ beforeAll(() => {
 });
 afterAll(async () => {
   endLayoutThreads();
-  for (const undo of release) await undo();
+  for (const undo of release) await Promise.resolve(undo());
 });
 
 function fixture(root: Window) {

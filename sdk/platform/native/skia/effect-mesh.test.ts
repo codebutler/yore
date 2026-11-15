@@ -161,13 +161,18 @@ for (const style of [BURN_STYLE, DUST_STYLE, FADE_STYLE, WIPE_STYLE, INTERLACE_S
               i < requireFixture(pixels, "effect-mesh.test.ts:144: expected pixels").length;
               i += 4
             )
-              alpha += requireFixture(pixels, "effect-mesh.test.ts:144: expected pixels")[i];
+              alpha += requireFixture(
+                requireFixture(pixels, "effect-mesh.test.ts:144: expected pixels")[i],
+                `Missing alpha channel at ${String(i)}`,
+              );
             sums.push(alpha);
           }
-          expect(sums[0]).toBeGreaterThan(0);
-          expect(sums[1]).toBeGreaterThan(0);
-          expect(sums[1]).not.toBe(sums[0]);
-          expect(sums[2]).toBe(0);
+          expect(requireFixture(sums[0], "Missing first effect sum")).toBeGreaterThan(0);
+          expect(requireFixture(sums[1], "Missing second effect sum")).toBeGreaterThan(0);
+          expect(requireFixture(sums[1], "Missing second effect sum")).not.toBe(
+            requireFixture(sums[0], "Missing first effect sum"),
+          );
+          expect(requireFixture(sums[2], "Missing third effect sum")).toBe(0);
         } finally {
           effect.dispose();
         }

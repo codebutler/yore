@@ -27,7 +27,7 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
   .buffer;
 
 const workers: Worker[] = [];
-let release: Array<() => void> = [];
+let release: Array<() => void | Promise<void>> = [];
 beforeAll(() => {
   // Start from no pooled workers, so every worker here is one this file made.
   endLayoutThreads();
@@ -42,7 +42,7 @@ beforeAll(() => {
 });
 afterAll(async () => {
   endLayoutThreads();
-  for (const undo of release) await undo();
+  for (const undo of release) await Promise.resolve(undo());
 });
 
 function mountWindow(content: Box | CodeEditor = new Box().w(100).h(40)) {

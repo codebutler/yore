@@ -12,6 +12,7 @@ import { Color } from "../../std/color.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
+import { required } from "../../std/testing/required.ts";
 import { plainEqual } from "./plain-equal.ts";
 import { SkiaWidgetMotion } from "./skia-widget-motion.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -603,7 +604,10 @@ function mixedWindow(withFlow: boolean) {
       const count = step < kinds.length || random(3) > 0 ? 1 : 2 + random(3);
       const names: string[] = [];
       for (let i = 0; i < count; i++) {
-        const [name, change] = kinds[step < kinds.length ? step : random(kinds.length)];
+        const [name, change] = required(
+          kinds[step < kinds.length ? step : random(kinds.length)],
+          "expected randomized scene-layout change",
+        );
         expect({ name, changed: change() }).toEqual({ name, changed: true });
         ran.set(name, (ran.get(name) ?? 0) + 1);
         names.push(name);

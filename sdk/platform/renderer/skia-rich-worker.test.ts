@@ -467,7 +467,7 @@ test("failed rich shaping retries three times then shows an excerpt; cancellatio
   await host.dispose();
   await h.text.layoutsSettled();
   await Bun.sleep(30);
-  h.dispose();
+  await h.dispose();
 });
 
 test("capacity selection settles with an excerpt, navigation escapes, and export refuses missing content", async () => {

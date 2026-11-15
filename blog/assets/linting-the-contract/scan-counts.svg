@@ -1,24 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="340" viewBox="0 0 720 340" role="img" aria-labelledby="title desc">
-<title id="title">Selected strict lint scan counts</title>
-<desc id="desc">Intermediate whole-repository scans declined from 1205 findings to 854, 462, 182, 58, and 9. Counts do not establish runtime correctness.</desc>
+<title id="title">Strict lint scans after integrating current main</title>
+<desc id="desc">Selected intermediate scans: 2379, 790, 356, 201, 78, 0. Counts do not establish runtime correctness.</desc>
 <rect width="720" height="340" fill="#f7f7f2"/>
-<g font-family="sans-serif" fill="#17252b"><text x="32" y="33" font-size="20">Selected whole-repository strict scans</text><text x="32" y="57" font-size="13">Intermediate counts, not completed validation</text>
+<g font-family="sans-serif" fill="#17252b"><text x="32" y="33" font-size="20">Strict scans after integrating current main</text><text x="32" y="57" font-size="13">Intermediate counts, not completed validation</text>
 <rect x="46" y="86.00" width="66" height="195.00" fill="#216a70"/>
-<text x="79" y="78.00" text-anchor="middle" font-size="16">1,205</text>
+<text x="79" y="78.00" text-anchor="middle" font-size="16">2,379</text>
 <text x="79" y="305" text-anchor="middle" font-size="13">Scan 1</text>
-<rect x="156" y="142.80" width="66" height="138.20" fill="#216a70"/>
-<text x="189" y="134.80" text-anchor="middle" font-size="16">854</text>
+<rect x="156" y="216.25" width="66" height="64.75" fill="#216a70"/>
+<text x="189" y="208.25" text-anchor="middle" font-size="16">790</text>
 <text x="189" y="305" text-anchor="middle" font-size="13">Scan 2</text>
-<rect x="266" y="206.24" width="66" height="74.76" fill="#216a70"/>
-<text x="299" y="198.24" text-anchor="middle" font-size="16">462</text>
+<rect x="266" y="251.82" width="66" height="29.18" fill="#216a70"/>
+<text x="299" y="243.82" text-anchor="middle" font-size="16">356</text>
 <text x="299" y="305" text-anchor="middle" font-size="13">Scan 3</text>
-<rect x="376" y="251.55" width="66" height="29.45" fill="#216a70"/>
-<text x="409" y="243.55" text-anchor="middle" font-size="16">182</text>
+<rect x="376" y="264.52" width="66" height="16.48" fill="#216a70"/>
+<text x="409" y="256.52" text-anchor="middle" font-size="16">201</text>
 <text x="409" y="305" text-anchor="middle" font-size="13">Scan 4</text>
-<rect x="486" y="271.61" width="66" height="9.39" fill="#216a70"/>
-<text x="519" y="263.61" text-anchor="middle" font-size="16">58</text>
+<rect x="486" y="274.61" width="66" height="6.39" fill="#216a70"/>
+<text x="519" y="266.61" text-anchor="middle" font-size="16">78</text>
 <text x="519" y="305" text-anchor="middle" font-size="13">Scan 5</text>
-<rect x="596" y="279.54" width="66" height="1.46" fill="#216a70"/>
-<text x="629" y="271.54" text-anchor="middle" font-size="16">9</text>
+<rect x="596" y="281.00" width="66" height="0.00" fill="#216a70"/>
+<text x="629" y="273.00" text-anchor="middle" font-size="16">0</text>
 <text x="629" y="305" text-anchor="middle" font-size="13">Scan 6</text>
 </g></svg>

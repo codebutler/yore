@@ -1,6 +1,7 @@
 // WebGL 1 over a fake GLES table: marshalling and WebGL semantics, no GPU.
 import { describe, expect, test } from "bun:test";
 import { ptr, toArrayBuffer } from "bun:ffi";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import type { DrawingBufferAttributes, NativeDrawingBuffer } from "./drawing-buffer.ts";
 import {
   createNativeWebGL,
@@ -640,7 +641,7 @@ describe("programs and uniforms", () => {
       ["u_on[0]", gl.BOOL],
     ] as const;
     h.handlers.set("glGetActiveUniform", (_p, index, _size, length, size, type, name) => {
-      const [text, kind] = uniforms[index as number];
+      const [text, kind] = requireFixture(uniforms[index as number], "Missing active uniform");
       const bytes = new TextEncoder().encode(text);
       (name as Uint8Array).set(bytes);
       (length as Int32Array)[0] = bytes.length;

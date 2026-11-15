@@ -133,10 +133,19 @@ test("a y spin projects the box in perspective about its centre", () => {
     tiltXDegrees: 0,
   } as const;
   const at = (matrix: number[], x: number, y: number) => {
-    const w = matrix[6] * x + matrix[7] * y + matrix[8];
+    const w =
+      requireFixture(matrix[6], "expected perspective x") * x +
+      requireFixture(matrix[7], "expected perspective y") * y +
+      requireFixture(matrix[8], "expected perspective origin");
     return [
-      (matrix[0] * x + matrix[1] * y + matrix[2]) / w,
-      (matrix[3] * x + matrix[4] * y + matrix[5]) / w,
+      (requireFixture(matrix[0], "expected transform xx") * x +
+        requireFixture(matrix[1], "expected transform xy") * y +
+        requireFixture(matrix[2], "expected transform x offset")) /
+        w,
+      (requireFixture(matrix[3], "expected transform yx") * x +
+        requireFixture(matrix[4], "expected transform yy") * y +
+        requireFixture(matrix[5], "expected transform y offset")) /
+        w,
     ];
   };
   // At rest it is the identity; a quarter turn folds it onto its axis.

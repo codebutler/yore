@@ -20,12 +20,12 @@ const timeout=setTimeout(()=>reject(new Error('pthread bridge timeout')),4000);
 const probe=(tag,surface)=>({type:'probe',tag,offscreenCanvases:{screen:{id:'screen',offscreenCanvas:{type:'native-webgl-surface',surface,width:4,height:3,library:'fixture',angleDirectory:'fixture',module:'fixture'}}}});
 worker.onerror=event=>reject(new Error(event.message));
 worker.onmessage=({data})=>{if(data.type==='ready')worker.postMessage(probe('later',2));if(data.type==='result'){results.push(data);if(results.length===2)resolve();}};
-worker.postMessage({type:'yore-gecko-pthread',engineUrl:'https://fixture.invalid/engine.js',name:'em-pthread-render',source:new Blob([SOURCE]),nativeWebGL:REALIZATION,glTrace:true});
+worker.postMessage({type:'yore-gecko-pthread',engineUrl:'https://fixture.invalid/engine.js',name:'em-pthread-render',nativeWebGL:REALIZATION,glTrace:true});
 worker.postMessage(probe('early',1));
 try {
  await done;
  assert.deepEqual(results.map(r=>r.tag),['early','later']);
- for(const r of results){assert.equal(r.same,true);assert.equal(r.code,1280);assert.equal(r.identical,true);assert.equal(r.lost,1);assert.equal(r.width,11);assert.equal(r.height,7);assert.equal(r.prototype,true);assert.equal(r.canvasLink,true);assert.deepEqual(r.mask,['undefined','undefined',true]);}
+ for(const r of results){assert.equal(r.same,true);assert.equal(r.code,1280);assert.equal(r.identical,true);assert.equal(r.lost,1);assert.equal(r.width,11);assert.equal(r.height,7);assert.equal(r.prototype,true);assert.equal(r.canvasLink,true);assert.deepEqual(r.mask,['undefined','object',true]);}
  const calls=results[1].calls;
  assert.deepEqual(calls.filter(c=>c[0]==='open').map(c=>[c[1],c[2],c[3]]),[[1,{alpha:false},true],[2,{alpha:false},true]]);
  assert.equal(calls.filter(c=>c[0]==='commit').length,3);
@@ -41,15 +41,32 @@ test("Gecko pthread preserves early replay, native view receivers, trace errors 
   try {
     const realization = join(directory, "native-view.mjs");
     await writeFile(realization, nativeView);
-    const moduleUrl = new URL("./gecko-pthread.ts", import.meta.url).href;
-    const code = probe.replace(/\b(MODULE|SOURCE|REALIZATION)\b/g, (token) =>
-      JSON.stringify(
-        token === "MODULE"
-          ? moduleUrl
-          : token === "SOURCE"
-            ? engine
-            : pathToFileURL(realization).href,
-      ),
+    const productionUrl = new URL("./gecko-pthread.ts", import.meta.url).href;
+    const vendorUrl = new URL("../../../vendor/gecko/gecko-engine.mjs", import.meta.url).href;
+    const enginePath = join(directory, "engine-fixture.mjs");
+    const entryPath = join(directory, "pthread-fixture.mjs");
+    await writeFile(
+      enginePath,
+      `const process=undefined,module=undefined,exports=undefined;
+export function startPthread(){
+${engine}
+return Promise.resolve();
+}`,
+    );
+    await writeFile(
+      entryPath,
+      `import {mock} from "bun:test";
+import * as engine from "./engine-fixture.mjs";
+const queued=[];const hold=event=>{queued.push(event.data);event.stopImmediatePropagation();};
+self.addEventListener("message",hold);
+await mock.module(${JSON.stringify(vendorUrl)},()=>engine);
+await import(${JSON.stringify(productionUrl)});
+self.removeEventListener("message",hold);
+for(const data of queued)self.dispatchEvent(new MessageEvent("message",{data}));`,
+    );
+    const moduleUrl = pathToFileURL(entryPath).href;
+    const code = probe.replace(/\b(MODULE|REALIZATION)\b/g, (token) =>
+      JSON.stringify(token === "MODULE" ? moduleUrl : pathToFileURL(realization).href),
     );
     const child = Bun.spawn([process.execPath, "--eval", code], { stdout: "pipe", stderr: "pipe" });
     const [status, stdout, stderr] = await Promise.all([

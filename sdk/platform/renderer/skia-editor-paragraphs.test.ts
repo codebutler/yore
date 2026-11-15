@@ -1,5 +1,6 @@
 import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { SkiaEditorParagraphs } from "./skia-editor-paragraphs.ts";
 import type { SkiaText } from "./skia-text.ts";
 const noHitRange = () => {
@@ -38,7 +39,7 @@ test("paragraph cache reshapes only edited blocks and draws only intersecting bl
   const original = [...created];
   created.length = 0;
   layout.update(source + "!", [], "theme", create);
-  expect(created).toEqual([original[3] + "!"]);
+  expect(created).toEqual([required(original[3], "expected last cached paragraph") + "!"]);
   expect(disposed).toEqual([original[3]]);
   layout.draw({} as Parameters<ReturnType<SkiaText["editingLayout"]>["draw"]>[0], 0, 0, 2600, 2800);
   expect(drawn).toEqual([original[1]]);

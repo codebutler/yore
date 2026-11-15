@@ -25,7 +25,7 @@ import type { WidgetId } from "./types.ts";
 
 // Real module workers, bound only while this file runs (other files bind
 // fakes of their own inside their tests).
-let unbind = () => {};
+let unbind: () => void | Promise<void> = () => {};
 const workers: Worker[] = [];
 beforeAll(() => {
   // Workers another test file started are still pooled: start from none, so
@@ -39,7 +39,7 @@ beforeAll(() => {
 });
 afterAll(async () => {
   endLayoutThreads();
-  await unbind();
+  await Promise.resolve(unbind());
 });
 
 const kit = (await init({

@@ -274,8 +274,18 @@ test("every run kind is held as a run and reads full while queued and running", 
   type Start = (effects: SkiaWindowEffects, id: number, paint: () => void) => Promise<void> | void;
   const kinds: [string, Start][] = [
     ["genie", (e, id) => void e.genieMinimize(id, target, [id])],
-    ["flip", (e, id) => void e.flip([id], target, "minimize", () => {})],
-    ["dissolve", (e, id) => void e.dissolve("burn", [id])],
+    [
+      "flip",
+      (e, id) => {
+        e.flip([id], target, "minimize", () => {});
+      },
+    ],
+    [
+      "dissolve",
+      (e, id) => {
+        e.dissolve("burn", [id]);
+      },
+    ],
     ["reveal", (e, id) => void e.reveal([id])],
     [
       "sheet",
@@ -292,18 +302,18 @@ test("every run kind is held as a run and reads full while queued and running", 
     [
       "close capture → dissolve",
       async (e, id, paint) => {
-        const captured = e.prepareCloseCapture!([id]);
+        const captured = e.prepareCloseCapture([id]);
         paint(); // Captures off screen; nothing runs yet.
         await captured;
         expect(e.animating).toBe(false);
-        void e.dissolve("fade", [id]);
+        e.dissolve("fade", [id]);
       },
     ],
     [
       "supersede",
       async (e, id) => {
         const first = e.genieMinimize(id, target, [id]);
-        void e.flip([id], target, "minimize", () => {});
+        e.flip([id], target, "minimize", () => {});
         // The second run of the window ends the first, unplayed.
         expect(await first).toBe(false);
       },
@@ -313,10 +323,11 @@ test("every run kind is held as a run and reads full while queued and running", 
     const view = mountTree();
     const clock = { now: 0 };
     const { effects } = effectsFor(view.tree, clock);
-    const paint = () =>
-      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-        tree.paintCached(canvas),
-      );
+    const paint = () => {
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+        tree.paintCached(canvas);
+      });
+    };
     try {
       paint(); // `hostsEnabled` needs a painted frame.
       expect(effects.animating).toBe(false);
@@ -348,7 +359,9 @@ async function settlesWithin<T>(promise: Promise<T>, ms: number, what: string): 
     return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${what}: not settled after ${ms} ms`)), ms);
+        timer = setTimeout(() => {
+          reject(new Error(`${what}: not settled after ${String(ms)} ms`));
+        }, ms);
       }),
     ]);
   } finally {
@@ -758,10 +771,11 @@ test("effects on a surface without meshes refuse to play and land their end stat
     () => 0,
     () => false,
   );
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   const target = { left: 0, top: 90, width: 10, height: 10 };
   try {
     paint();
@@ -782,7 +796,9 @@ test("effects on a surface without meshes refuse to play and land their end stat
     effects.dissolve("burn", [view.root.id]);
     expect(effects.wobble([view.root.id], { x: 10, y: 5 })).toBeNull();
     expect(effects.animating).toBe(false);
-    expect(() => paint()).not.toThrow();
+    expect(() => {
+      paint();
+    }).not.toThrow();
     expect(counts.meshes).toBe(0);
   } finally {
     effects.dispose();
@@ -803,10 +819,11 @@ test("effects running when the surface loses its meshes end at their end state",
     () => clock.now,
     () => false,
   );
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   const target = { left: 0, top: 90, width: 10, height: 10 };
   try {
     paint();
@@ -825,7 +842,9 @@ test("effects running when the surface loses its meshes end at their end state",
     gpu.on = false;
     clock.now = 100;
     effects.advance([view.tree]);
-    expect(() => paint()).not.toThrow();
+    expect(() => {
+      paint();
+    }).not.toThrow();
     expect(await genie).toBe(true);
     expect(minimized).toBe(1);
     expect(effects.animating).toBe(false);
@@ -849,8 +868,9 @@ test("the cube refuses a surface without meshes and ends unplayed when it loses 
     () => 0,
     () => false,
   );
-  const paint = () =>
+  const paint = () => {
     desktop.paint(view.surface.getCanvas(), () => view.surface.makeImageSnapshot(), 100, 100, 1);
+  };
   try {
     expect(desktop.enabled()).toBe(false);
     expect(await desktop.cube(1, () => {})).toBe(false);
@@ -858,7 +878,9 @@ test("the cube refuses a surface without meshes and ends unplayed when it loses 
     const turned = desktop.cube(1, () => {});
     paint(); // Captures the first face and advances.
     gpu.on = false;
-    expect(() => paint()).not.toThrow();
+    expect(() => {
+      paint();
+    }).not.toThrow();
     expect(await turned).toBe(false);
     expect(desktop.animating).toBe(false);
     expect(desktop.outputDamage()).toBe(FULL_DAMAGE);
@@ -884,10 +906,11 @@ test("a run waiting for its window's first layout keeps waiting, within its boun
   const view = mountTree();
   const clock = { now: 1000 };
   const { effects } = effectsFor(view.tree, clock);
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   const frame = () => {
     effects.advance([view.tree]);
     paint();
@@ -938,10 +961,11 @@ test("a sheet whose window never gets a first layout lands its end state after a
   const view = mountTree();
   const clock = { now: 1000 };
   const { effects, counts } = effectsFor(view.tree, clock);
-  const paint = () =>
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
   const frame = () => {
     effects.advance([view.tree]);
     paint();
@@ -994,9 +1018,9 @@ test("a genie whose window never gets a first layout completes once, after a bou
   const { effects } = effectsFor(view.tree, clock);
   const frame = () => {
     effects.advance([view.tree]);
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
   };
   const laidOut = { on: true };
   let restore = () => {};
@@ -1057,7 +1081,9 @@ test("a restore that lands without a first layout releases the minimized snapsho
   };
   const frame = () => {
     effects.advance([view.tree]);
-    effects.paint(canvas, [view.tree], 1, 100, 100, (tree, target) => tree.paintCached(target));
+    effects.paint(canvas, [view.tree], 1, 100, 100, (tree, target) => {
+      tree.paintCached(target);
+    });
   };
   const target = { left: 0, top: 90, width: 10, height: 10 };
   const laidOut = { on: true };
@@ -1107,9 +1133,9 @@ test("a flip calls its completion exactly once, played or not", async () => {
     const { effects } = effectsFor(view.tree, clock);
     const frame = () => {
       effects.advance([view.tree]);
-      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-        tree.paintCached(canvas),
-      );
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+        tree.paintCached(canvas);
+      });
     };
     try {
       frame();
@@ -1132,9 +1158,9 @@ test("a flip calls its completion exactly once, played or not", async () => {
     const { effects } = effectsFor(view.tree, clock);
     const frame = () => {
       effects.advance([view.tree]);
-      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-        tree.paintCached(canvas),
-      );
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+        tree.paintCached(canvas);
+      });
     };
     try {
       frame();
@@ -1189,9 +1215,9 @@ test("a flip calls its completion exactly once, played or not", async () => {
     const clock = { now: 0 };
     const { effects } = effectsFor(view.tree, clock);
     try {
-      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-        tree.paintCached(canvas),
-      );
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+        tree.paintCached(canvas);
+      });
       let done = 0;
       effects.flip([view.root.id], target, "minimize", () => void done++);
       effects.dispose();
@@ -1208,15 +1234,15 @@ test("a wobble drawn before dispose leaves its settle damage", () => {
   const clock = { now: 0 };
   const { effects } = effectsFor(view.tree, clock);
   try {
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
     expect(effects.wobble([view.root.id], { x: 10, y: 5 })).not.toBeNull();
     clock.now = 16;
     effects.advance([view.tree]);
-    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
-      tree.paintCached(canvas),
-    );
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
     effects.dispose();
     // No plan of a disposed host's: what is left is its settle damage.
     effects.advance([view.tree]);

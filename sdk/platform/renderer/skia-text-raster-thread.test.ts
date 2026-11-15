@@ -118,7 +118,7 @@ for (const failure of ["load", "messageerror", "timeout", "error"] as const)
           requireFixture(f.workers[0], "Expected worker fixture"),
           "onerror",
           "Missing test capability: onerror",
-        ).onerror({ message: "crashed" });
+        ).onerror(new ErrorEvent("error", { message: "crashed" }));
       const error = await rejected;
       expect(error).toBeInstanceOf(Error);
       expect((error as Error).message).toContain(
@@ -132,7 +132,7 @@ for (const failure of ["load", "messageerror", "timeout", "error"] as const)
       );
       expect(requireFixture(f.workers[0], "Expected worker fixture").terminated).toBe(true);
       const next = f.thread.raster(input, tile, null);
-      staleError({ message: "late" });
+      staleError(new ErrorEvent("error", { message: "late" }));
       expect(f.workers[1].terminated).toBe(false);
       f.thread.dispose();
       {
@@ -363,9 +363,7 @@ test("registration survives failed creation and is resent after worker replaceme
       requireFixture(f.workers[0], "Expected worker fixture"),
       "onerror",
       "Missing test capability: onerror",
-    ).onerror({
-      message: "transport failed",
-    });
+    ).onerror(new ErrorEvent("error", { message: "transport failed" }));
     {
       expect(next).rejects.toThrow("transport failed");
       await Promise.resolve();

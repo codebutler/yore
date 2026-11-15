@@ -92,9 +92,7 @@ test("worker death rejects pending work and the next request respawns; disposal 
       requireFixture(f.workers[0], "Expected worker fixture"),
       "onerror",
       "Missing test capability: onerror",
-    ).onerror({
-      message: "crashed",
-    });
+    ).onerror(new ErrorEvent("error", { message: "crashed" }));
     {
       expect(first).rejects.toThrow("crashed");
       await Promise.resolve();
@@ -102,7 +100,7 @@ test("worker death rejects pending work and the next request respawns; disposal 
     expect(requireFixture(f.workers[0], "Expected worker fixture").terminated).toBe(true);
     const second = f.thread.measure(request);
     expect(f.workers).toHaveLength(2);
-    staleError({ message: "late error from retired worker" });
+    staleError(new ErrorEvent("error", { message: "late error from retired worker" }));
     expect(f.workers[1].terminated).toBe(false);
     f.thread.dispose();
     {

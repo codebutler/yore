@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { YogaLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout.ts";
 import { resolveWidgetStyle } from "./widget-defaults.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
@@ -138,7 +139,8 @@ describe("retained Yoga layout", () => {
       flex.calculate();
       let left = 6;
       for (let index = 0; index < measured.length; index++) {
-        const width = [30.099878, 36.119854, 24.079903][index] + 30;
+        const width =
+          required([30.099878, 36.119854, 24.079903][index], "expected child width") + 30;
         const bounds = measured[index].bounds();
         expect(bounds.left).toBeCloseTo(left, 4);
         expect(bounds.width).toBeCloseTo(width, 4);

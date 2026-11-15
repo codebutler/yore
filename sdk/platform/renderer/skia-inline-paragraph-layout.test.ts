@@ -286,7 +286,7 @@ test("a pre-wrap paragraph whose runs have no text yet lays out", () => {
 });
 
 test("a nested inline group in a content-sized row retains intrinsic size and one visible baseline", async () => {
-  const surface = kit.MakeSurface(320, 80)!;
+  const surface = requireFixture(kit.MakeSurface(320, 80), "expected inline paragraph surface");
   const text = new SkiaText(kit, { ui: font, mono: font });
   const renderer = new SkiaWidgetRenderer();
   const first = new Text("Ready").style("inline");

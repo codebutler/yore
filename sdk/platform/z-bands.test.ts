@@ -1,3 +1,4 @@
+import { required } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { Z_LAYERS } from "./z-bands.ts";
@@ -25,7 +26,9 @@ test("the bands stack in the documented order", () => {
   ] as const;
   expect(Object.keys(Z_LAYERS).sort()).toEqual([...order].sort());
   for (let i = 1; i < order.length; i++) {
-    expect(Z_LAYERS[order[i]]).toBeGreaterThan(Z_LAYERS[order[i - 1]]);
+    expect(Z_LAYERS[required(order[i], "current layer fixture")]).toBeGreaterThan(
+      Z_LAYERS[required(order[i - 1], "previous layer fixture")],
+    );
   }
 });
 

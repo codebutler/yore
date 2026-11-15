@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -18,7 +19,7 @@ const uiFont = new Uint8Array(
 
 function mount(editingHost: object | undefined) {
   const root = new Box().w(10).h(10);
-  const surface = kit.MakeSurface(10, 10)!;
+  const surface = required(kit.MakeSurface(10, 10), "expected clipboard test surface");
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const mounted = root.mount(new SkiaWidgetRenderer(), {
     kit,

@@ -74,7 +74,7 @@ const library = process.env.YORE_SKIA_FFI_LIBRARY;
       expect(owner.resources).toBe(before);
     } finally {
       paint.delete();
-      surface.delete();
+      surface.dispose();
       owner.dispose();
     }
     expect(owner.resources).toBe(0);

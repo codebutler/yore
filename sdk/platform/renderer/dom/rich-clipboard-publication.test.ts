@@ -111,10 +111,10 @@ test("worker error rejects deferred clipboard data and preserves cut", async () 
   let terminated = false;
   const worker = {
     onmessage: null,
-    onerror: null as ((event: { message: string }) => void) | null,
+    onerror: null as ((event: ErrorEvent) => void) | null,
     onmessageerror: null,
     postMessage() {
-      queueMicrotask(() => worker.onerror?.({ message: "worker failed" }));
+      queueMicrotask(() => worker.onerror?.(new ErrorEvent("error", { message: "worker failed" })));
     },
     terminate() {
       terminated = true;

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -15,8 +16,9 @@ const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
+const uiFontAsset = required(CORE_FONT_ASSETS.ui[0], "CanvasKit checkerboard UI font");
 const uiFont = new Uint8Array(
-  readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+  readFileSync(new URL(`../../../${uiFontAsset.path}`, import.meta.url)),
 ).buffer;
 
 test("Skia paints checkerboardSurface (Quick Look's image backdrop) instead of throwing", () => {
@@ -26,7 +28,7 @@ test("Skia paints checkerboardSurface (Quick Look's image backdrop) instead of t
     .h(size)
     .background(rgbColor(255, 255, 255))
     .checkerboardSurface();
-  const surface = kit.MakeSurface(size, size)!;
+  const surface = required(kit.MakeSurface(size, size), "CanvasKit checkerboard surface");
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -54,16 +56,19 @@ test("Skia paints checkerboardSurface (Quick Look's image backdrop) instead of t
   try {
     renderer.draw(renderer.tree(root.id));
     const image = surface.makeImageSnapshot();
-    const pixel = (x: number, y: number) =>
-      Array.from(
+    const pixel = (x: number, y: number) => {
+      const pixels = required(
         image.readPixels(x, y, {
           width: 1,
           height: 1,
           colorType: kit.ColorType.RGBA_8888,
           alphaType: kit.AlphaType.Unpremul,
           colorSpace: kit.ColorSpace.SRGB,
-        })!,
-      ).slice(0, 3);
+        }),
+        "CanvasKit checkerboard pixel",
+      );
+      return Array.from(pixels).slice(0, 3);
+    };
     const s = CHECKERBOARD_SURFACE.square;
     const white = [255, 255, 255];
     const tinted = (rgb: number[]) => rgb.some((c) => c < 252) && rgb.every((c) => c > 200);
@@ -83,5 +88,5 @@ test("the DOM checkerboard is whole squares, tinted at (square, 0) like Skia's",
   const [[property, value]] = paintDeclarations({ texture: "checkerboard" });
   expect(property).toBe("background");
   expect(value).toContain("repeating-conic-gradient");
-  expect(value).toContain(`${CHECKERBOARD_SURFACE.square * 2}px`);
+  expect(value).toContain(`${String(CHECKERBOARD_SURFACE.square * 2)}px`);
 });

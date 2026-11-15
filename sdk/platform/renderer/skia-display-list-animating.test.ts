@@ -484,7 +484,7 @@ test("a paint-only widget motion repaints only the moving node's extent", () => 
       expect(h.cached.walks).toEqual({ full: 0, culled: 1 });
       expect(difference(next.ours, next.theirs)).toEqual(SAME);
     }
-    expect(outcomes).toEqual(Array(5).fill("reused (animating extents: 1)"));
+    expect(outcomes).toEqual(Array.from({ length: 5 }, () => "reused (animating extents: 1)"));
     // Past its end: the motion stops, and the list records the end state once.
     h.clock.time = 260;
     next = h.frame();
@@ -572,12 +572,12 @@ test("a layout motion that ends mid-fade paints direct and records once at the f
     for (const time of [0, 40, 80, 120, 160, 200, 240, 280, 340, 380, 420]) {
       h.clock.time = time;
       const next = h.frame();
-      outcomes.push(`${time} ${next.paint.outcome}`);
+      outcomes.push(`${String(time)} ${next.paint.outcome}`);
       expect({ time, ...difference(next.ours, next.theirs) }).toEqual({ time, ...SAME });
     }
     // The width settles inside the 120 ms flush; the brightness runs on.
     expect(outcomes.slice(0, 8)).toEqual(
-      [0, 40, 80, 120, 160, 200, 240, 280].map((time) => `${time} direct:motion`),
+      [0, 40, 80, 120, 160, 200, 240, 280].map((time) => `${String(time)} direct:motion`),
     );
     expect(outcomes.slice(8)).toEqual(["340 recorded", "380 reused", "420 reused"]);
   } finally {

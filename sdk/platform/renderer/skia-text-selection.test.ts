@@ -117,7 +117,10 @@ function mount(root: Box, width: number, height: number) {
       }) as Uint8Array;
       const sum = [0, 0, 0];
       for (let i = 0; i < pixels.length; i += 4)
-        for (let c = 0; c < 3; c++) sum[c] += pixels[i + c];
+        for (let c = 0; c < 3; c++)
+          sum[c] =
+            requireFixture(sum[c], "expected channel sum") +
+            requireFixture(pixels[i + c], "expected image channel");
       return sum.map((value) => value / (pixels.length / 4));
     } finally {
       shot.delete();

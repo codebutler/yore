@@ -551,7 +551,14 @@ test("plain and bold styled text repaint a themed shadow in its current color", 
       );
       let tinted = 0;
       for (let i = 0; i < pixels.length; i += 4)
-        if (red ? pixels[i] > pixels[i + 2] + 80 : pixels[i + 2] > pixels[i] + 80) tinted++;
+        if (
+          red
+            ? requireFixture(pixels[i], "expected red pixel") >
+              requireFixture(pixels[i + 2], "expected blue pixel") + 80
+            : requireFixture(pixels[i + 2], "expected blue pixel") >
+              requireFixture(pixels[i], "expected red pixel") + 80
+        )
+          tinted++;
       return tinted;
     } finally {
       image.delete();

@@ -102,9 +102,9 @@ function stripeBands() {
     if (stop.position?.unit !== "px") throw new Error("Titlebar stripes are pixel stops");
     return stop.position.value;
   });
-  const accentFrom = px[2],
-    accentTo = px[3];
-  return { period: px[px.length - 1], accentFrom, accentTo };
+  const accentFrom = requireFixture(px[2], "expected accent start"),
+    accentTo = requireFixture(px[3], "expected accent end");
+  return { period: requireFixture(px.at(-1), "expected stripe period"), accentFrom, accentTo };
 }
 
 /** CSS: is CSS-pixel row `row` (0 = top) an accent stripe, for a box whose

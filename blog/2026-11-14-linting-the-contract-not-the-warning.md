@@ -77,6 +77,19 @@ the remaining count. One batch's clean report omitted three files that still
 contained six findings. That was a reporting-scope mistake, not a clean bill of
 health for those files.
 
+Bringing current main into the branch added another integration test: preserve
+its new worker factories and program-session ownership while migrating the
+remaining lint debt. Several old fixtures still intercepted fetched JavaScript;
+the application now imports those vendor modules directly. The fixtures needed
+to stub the actual module factories and retain their input, receiver, transfer,
+and cleanup assertions. Reintroducing the old loader to make a fixture pass
+would have undone the architecture we were trying to preserve.
+
+The browser comparison covered the calculator, Text, Page, and Wrench against
+that same main revision. We checked actual input and editing, rich-text
+formatting, and starting and ending a form, as well as the visible controls.
+These checks complement the full test suite; neither substitutes for the other.
+
 The Wren generator supplied another useful check. Widening a public parameter
 to `unknown` or `symbol` could satisfy a local TypeScript expression while
 making the exported API impossible to represent in Wren. We restored the public

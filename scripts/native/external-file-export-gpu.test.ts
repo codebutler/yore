@@ -29,7 +29,12 @@ if (import.meta.main && process.argv[2] === "driver") {
   const host = input(
     required(process.argv[3], "scripts/native/external-file-export-gpu.test.ts:28"),
   );
-  const [pid, x, y, tx, ty] = process.argv.slice(4, 9).map(Number);
+  const values = process.argv.slice(4, 9).map(Number);
+  const pid = required(values[0], "expected pid"),
+    x = required(values[1], "expected start x"),
+    y = required(values[2], "expected start y"),
+    tx = required(values[3], "expected end x"),
+    ty = required(values[4], "expected end y");
   const pointer = (kind: number, px: number, py: number) =>
     host.symbols.pointer_global(kind, px, py, kind === 2 ? pid : 0);
   try {

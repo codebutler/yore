@@ -122,7 +122,7 @@ describe("address crumbs", () => {
 
   test("a decoded crumb never fakes structure or hides text", () => {
     const crumbs = addressCrumbs("https://evil.test/bank.test%2Flogin%3Fx%23y%E2%80%AEtxt");
-    expect(crumbs.at(-1)!.label).toBe("bank.test%2Flogin%3Fx%23y%E2%80%AEtxt");
+    expect(crumbs.at(-1)?.label).toBe("bank.test%2Flogin%3Fx%23y%E2%80%AEtxt");
     expect(crumbs[0]).toEqual({
       label: "https://evil.test",
       address: "https://evil.test/",
@@ -131,9 +131,9 @@ describe("address crumbs", () => {
   });
 
   test("userinfo before the host is not shown as the host", () => {
-    expect(addressCrumbs("https://bank.test@evil.test/login")[0]!.label).toBe("https://evil.test");
-    expect(addressCrumbs("https://a@bank.test@evil.test/")[0]!.label).toBe("https://evil.test");
-    expect(addressCrumbs("https://evil.test\\bank.test/")[0]!.label).toBe("https://evil.test");
+    expect(addressCrumbs("https://bank.test@evil.test/login")[0]?.label).toBe("https://evil.test");
+    expect(addressCrumbs("https://a@bank.test@evil.test/")[0]?.label).toBe("https://evil.test");
+    expect(addressCrumbs("https://evil.test\\bank.test/")[0]?.label).toBe("https://evil.test");
   });
 
   test("a file address reads like a path", () => {

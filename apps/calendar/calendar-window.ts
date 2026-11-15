@@ -90,7 +90,7 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
         .look("ghost")
         .text(String(day.getDate()))
         .tooltip(
-          `${WEEKDAY_LABELS[day.getDay()]}, ${MONTH_LABELS[day.getMonth()]} ${String(day.getDate())}`,
+          `${String(WEEKDAY_LABELS[day.getDay()])}, ${String(MONTH_LABELS[day.getMonth()])} ${String(day.getDate())}`,
         )
         .minW(0)
         .wFull()

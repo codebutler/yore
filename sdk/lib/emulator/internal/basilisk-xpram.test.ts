@@ -57,7 +57,7 @@ test("the factory image carries a node hint at 0x12, only in the user range", ()
   // Nothing else moves.
   const a = factoryXpram();
   const b = factoryXpram({ nodeHint: 42 });
-  for (let i = 0; i < a.length; i++) if (i !== 0x12) expect(b[i]).toBe(a[i]!);
+  for (let i = 0; i < a.length; i++) if (i !== 0x12) expect(b[i]).toBe(a[i]);
 });
 
 test("sameBytes tells a rewrite with new contents from the same bytes", () => {

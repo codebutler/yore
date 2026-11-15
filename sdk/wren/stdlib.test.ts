@@ -409,7 +409,7 @@ describe.each(["main", "worker"] as const)("%s member refusal", (thread) => {
       ).toBe(0);
       expect(vm.output()).toBe("#ff0000\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -430,7 +430,7 @@ describe.each(["main", "worker"] as const)("%s member refusal", (thread) => {
       ).not.toBe(0);
       expect(vm.errors()[0]?.message).toBe("Clipboard.read is not available in a test run");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });
@@ -462,7 +462,7 @@ describe.each(["main", "worker"] as const)("%s binary member refusal", (thread) 
       expect(vm.errors()[0]?.message).toBe("Files.writeBlob is refused by this embedder");
       expect(calls).toEqual([]);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });

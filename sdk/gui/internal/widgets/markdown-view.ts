@@ -60,7 +60,7 @@ const HEADING_STYLES: Record<1 | 2 | 3 | 4 | 5 | 6, TextStyle> = {
 
 function requiredAt<T>(items: readonly T[], index: number, label: string): T {
   const item = items[index];
-  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  if (item === undefined) throw new RangeError(`${label} ${String(index)} is missing`);
   return item;
 }
 
@@ -415,7 +415,7 @@ export class MarkdownView extends Widget {
         requiredAt(this.#offsets, index, "Markdown offset") + this.#estimate(block),
       );
     });
-    this.#corrections = Array(this.#document.blocks.length + 1).fill(0);
+    this.#corrections = Array<number>(this.#document.blocks.length + 1).fill(0);
     this.#measured.clear();
     this.#anchorDelta = 0;
   }
@@ -772,7 +772,7 @@ export class MarkdownView extends Widget {
       if (item.checked !== undefined) {
         marker.child(new Checkbox(undefined, item.checked).enabled(false));
       } else if (block.ordered) {
-        marker.child(new Text(`${(block.start ?? 1) + index}.`).flexNone());
+        marker.child(new Text(`${String((block.start ?? 1) + index)}.`).flexNone());
       } else {
         const shape = new Box()
           .flexNone()

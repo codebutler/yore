@@ -36,7 +36,8 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 
 function byteAt(bytes: Uint8Array, index: number): number {
   const value = bytes[index];
-  if (value === undefined) throw new RangeError(`Executor shared byte ${index} is out of range`);
+  if (value === undefined)
+    throw new RangeError(`Executor shared byte ${String(index)} is out of range`);
   return value;
 }
 import { dataUrlFromPixels } from "../../sdk/platform/canvas.ts";
@@ -240,7 +241,7 @@ function convertRect1bit(
     let dst = ((dstY + y) * image.width + dstX) * 4;
     for (let x = 0; x < w; x++) {
       const sx = srcX + x;
-      const byte = byteAt(B, srcRow + (sx >> 3)) ?? 0;
+      const byte = B[srcRow + (sx >> 3)] ?? 0;
       const black = (byte & (0x80 >> (sx & 7))) !== 0;
       const v = black ? 0 : 255;
       out[dst] = v;
@@ -321,7 +322,8 @@ export function createRootlessCompositor(
 
   function wordAt(words: Uint32Array, index: number): number {
     const value = words[index];
-    if (value === undefined) throw new RangeError(`Executor shared word ${index} is out of range`);
+    if (value === undefined)
+      throw new RangeError(`Executor shared word ${String(index)} is out of range`);
     return value;
   }
 

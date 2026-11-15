@@ -17,7 +17,8 @@ import { dirname } from "node:path";
 /** @param {string} flag @param {string} dflt */
 function arg(flag, dflt) {
   const i = process.argv.indexOf(flag);
-  return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : dflt;
+  const value = i !== -1 ? process.argv[i + 1] : undefined;
+  return value || dflt;
 }
 const PACE = Number(arg("--pace", "700")); // ms between request starts
 const LIST = arg("--list", "data/omnia-images/urls.txt");
@@ -114,7 +115,9 @@ async function fetchOne(url, path) {
 /** @param {{url:string,path:string}[]} items @param {string} label */
 async function pass(items, label) {
   for (let i = 0; i < items.length; i++) {
-    const { url, path } = items[i];
+    const item = items[i];
+    if (!item) throw new Error("Missing download item");
+    const { url, path } = item;
     const started = Date.now();
     const r = await fetchOne(url, path);
     counts[r]++;

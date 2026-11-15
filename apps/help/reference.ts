@@ -136,7 +136,7 @@ export function referenceIndexEntries(catalog: ReferenceCatalog): RefIndexEntry[
       if (x.ts) out.push({ label: `${x.ts.name} (${m.id})`, value: mv });
       if (x.wren)
         out.push({
-          label: `${m.service ?? x.wren.signatures[0]?.split(".")[0]}.${x.wren.name}`,
+          label: `${String(m.service ?? x.wren.signatures[0]?.split(".")[0])}.${x.wren.name}`,
           value: mv,
         });
     }

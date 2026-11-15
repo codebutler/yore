@@ -131,7 +131,9 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   // navigateTo is hoisted; the store's async rebuild fires onChange after
   // this synchronous setup, so `tree` is always assigned by then.
   const treeStore = createTreeStore({
-    onChange: () => syncTree(),
+    onChange: () => {
+      syncTree();
+    },
     ...(opts.dialogParent ? { sheetParent: () => opts.dialogParent?.() ?? null } : {}),
   });
   const tree = new Tree()

@@ -63,6 +63,7 @@ test("a changed artifact or wrong requested source cannot be packaged", () => {
 
 test("module candidates verify both engine and pthread artifacts and inspect external glue", () => {
   const { dist, provenance } = candidate();
+  /** @param {string} name @param {string} source */
   const record = (name, source) => {
     writeFileSync(join(dist, name), source);
     provenance.files[name] = { bytes: Buffer.byteLength(source), sha256: sha256(source) };

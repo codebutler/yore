@@ -28,7 +28,7 @@ import type { VectorSurfaceBuilder } from "./vector-surface.ts";
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 

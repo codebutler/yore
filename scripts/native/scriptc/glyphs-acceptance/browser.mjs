@@ -1,3 +1,4 @@
+/** @import { z } from "zod" */
 import {
   browserStateSchema,
   restoreSchema,
@@ -291,8 +292,8 @@ try {
         "(async()=>{const apps=await import('/sdk/system/apps.ts');return {minimizeRestore:{sameInstance:globalThis.glyphsAcceptanceLifetime.instance===await apps.loadAppModule('glyphs'),sameProcess:globalThis.glyphsAcceptanceLifetime.signal===apps.getProc('glyphs').signal}}})()",
       ),
     ),
-    close: /** @type {import("zod").infer<typeof closeSchema> | undefined} */ (undefined),
-    reopen: /** @type {import("zod").infer<typeof reopenSchema> | undefined} */ (undefined),
+    close: /** @type {z.infer<typeof closeSchema> | undefined} */ (undefined),
+    reopen: /** @type {z.infer<typeof reopenSchema> | undefined} */ (undefined),
   };
   evidence.lifecycle = lifecycle;
   check(

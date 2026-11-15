@@ -126,6 +126,7 @@ export async function publishCalendar(folder: CalendarFolder): Promise<boolean> 
   }
   const roots = sharedFolders.get();
   const root = roots.includes("/Shared") ? "/Shared" : roots[0];
+  if (root === undefined) throw new Error("No shared folder is available for calendars");
   const dir = `/Home${root}/Calendars`;
   const existing = await stat(dir);
   if (existing && existing.type !== "folder")

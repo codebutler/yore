@@ -80,7 +80,9 @@ export class TerminalSurface extends Widget {
     this.focusStop();
     // A program may write before its terminal is on screen (a banner, a
     // "Connection failed" line): keep that output until the terminal is ready.
-    this.onTerminalReadyEvent(() => this.#flush());
+    this.onTerminalReadyEvent(() => {
+      this.#flush();
+    });
   }
 
   /** Shows the output written before the terminal was mounted, in order. */

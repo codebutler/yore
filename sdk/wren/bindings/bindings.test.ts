@@ -133,9 +133,11 @@ describe("compile gate", () => {
     const source = await loadStdlibSource();
     const modules = await loadStdlibModules();
     const moduleLines = Object.values(modules).reduce((n, m) => n + lineCount(m), 0);
-    const [largest, largestLines] = Object.entries(modules)
+    const largestEntry = Object.entries(modules)
       .map(([name, m]) => [name, lineCount(m)] as const)
       .sort((a, b) => b[1] - a[1])[0];
+    if (!largestEntry) throw new Error("expected stdlib modules");
+    const [largest, largestLines] = largestEntry;
     console.log(
       `[wren-bindings] bootstrap ${String(lineCount(source))} lines + ${String(moduleLines)} in ${String(Object.keys(modules).length)} modules (largest ${largest}: ${String(largestLines)})`,
     );

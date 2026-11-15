@@ -181,9 +181,13 @@ function keyFixture(options: { multi?: boolean; selection?: boolean; actions?: b
         if (options.selection === false) return;
         const order = table.visibleRowIds();
         if (click.shift && anchor) {
-          const [a, b] = [order.indexOf(anchor), order.indexOf(click.id)].sort((x, y) => x - y);
+          const indexes = [order.indexOf(anchor), order.indexOf(click.id)].sort(
+            (left, right) => left - right,
+          );
+          const start = requiredFixtureValue(indexes[0], "range selection start");
+          const end = requiredFixtureValue(indexes[1], "range selection end");
           selected.clear();
-          for (const value of order.slice(a, b + 1)) selected.add(value);
+          for (const value of order.slice(start, end + 1)) selected.add(value);
         } else {
           selected.clear();
           selected.add(click.id);

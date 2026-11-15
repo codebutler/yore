@@ -275,7 +275,7 @@ describe("rows on request", () => {
       );
       expect(shell.childNodes.length).toBe(1);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 

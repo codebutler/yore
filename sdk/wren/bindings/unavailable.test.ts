@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { required as strictFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { bindHost } from "./dispatch.ts";
@@ -59,14 +60,15 @@ test("descriptor-only refusals cover constructors, properties, values and handle
       }
       expect(String(error)).toContain(`${desc.name}.${member} is unavailable here`);
     }
-    await expect(
+    await rejects(
       Promise.resolve().then(() =>
         strictFixture(
           bindings.binMethods[`${Service.wire}.bytes`],
           "expected bindings.binMethods[`${Service.wire}.bytes`]",
         )(new TextEncoder().encode("{}")),
       ),
-    ).rejects.toThrow("UnavailableService.bytes is unavailable here");
+      /UnavailableService.bytes is unavailable here/,
+    );
   } finally {
     bindings.dispose();
   }

@@ -29,5 +29,5 @@ export function formatBytes(n: number): string {
     v /= 1024;
     i++;
   } while (v >= 1024 && i < units.length - 1);
-  return `${String(v < 10 ? v.toFixed(1) : Math.round(v))} ${units[i]}`;
+  return `${String(v < 10 ? v.toFixed(1) : Math.round(v))} ${String(units[i])}`;
 }

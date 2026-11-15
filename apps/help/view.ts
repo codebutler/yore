@@ -180,7 +180,9 @@ function helpView(
   })
     .placeholder("Type a page title")
     .h(TOOLBAR_FIELD_HEIGHT)
-    .onNavigate((page) => select(page))
+    .onNavigate((page) => {
+      select(page);
+    })
     .onInput((text) => location.completions(locationSuggestions(outline, text)))
     .onSubmit((text) => {
       const page = resolveLocation(outline, text);

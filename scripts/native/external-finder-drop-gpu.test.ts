@@ -79,7 +79,14 @@ if (import.meta.main && process.argv[2] === "target") {
         if (!selected) await Bun.sleep(100);
       }
       assert.ok(selected, `Finder did not expose the selected ${sample.name} rectangle`);
-      const from = { x: rect[0] + Math.min(30, rect[2] / 2), y: rect[1] + rect[3] / 2 };
+      const from = {
+        x:
+          required(rect[0], "expected selected rectangle slot") +
+          Math.min(30, required(rect[2], "expected selected rectangle slot") / 2),
+        y:
+          required(rect[1], "expected selected rectangle slot") +
+          required(rect[3], "expected selected rectangle slot") / 2,
+      };
       const to = { x: window.left + 420, y: window.top + 320 };
       assert.ok(to.x > 520, "drop point must lie beyond Finder's window");
       const pointer = (kind: number, x: number, y: number) =>

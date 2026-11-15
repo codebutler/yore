@@ -651,7 +651,7 @@ gpuTest("native multi-cursor navigation progresses beyond the sixteen-owner cach
       expect(editor.getValue()).toBe(source);
       await surface.layoutsSettled();
       expect(editor.getValue()).toBe(
-        pieces.map((piece) => piece[0] + "!" + piece.slice(1)).join("\n"),
+        pieces.map((piece) => piece.charAt(0) + "!" + piece.slice(1)).join("\n"),
       );
       editor.undo();
       expect(editor.getValue()).toBe(source);

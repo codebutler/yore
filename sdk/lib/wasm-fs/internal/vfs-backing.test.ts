@@ -19,7 +19,7 @@ function fakeVfs(seed: Record<string, Node | string> = {}) {
     const parts = p.split("/").filter(Boolean);
     let cur = "";
     for (let i = 0; i < parts.length - 1; i++) {
-      cur += "/" + parts[i];
+      cur += `/${String(parts[i])}`;
       if (!nodes.has(cur)) nodes.set(cur, { type: "folder" });
     }
   };

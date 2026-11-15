@@ -49,7 +49,7 @@ const SINGLE_MODES: readonly ImageDiffMode[] = ["side", "zoom"];
 
 function byteAt(bytes: Uint8Array | Uint8ClampedArray, index: number): number {
   const byte = bytes[index];
-  if (byte === undefined) throw new RangeError(`Image byte ${index} is outside the buffer`);
+  if (byte === undefined) throw new RangeError(`Image byte ${String(index)} is outside the buffer`);
   return byte;
 }
 

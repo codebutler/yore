@@ -126,7 +126,12 @@ for (let i = 0; i < 10; i++) {
         let sum = 0,
           nz = 0;
         for (let j = 0; j < d.length; j += 4) {
-          sum += d[j] + d[j + 1] + d[j + 2];
+          const red = d[j],
+            green = d[j + 1],
+            blue = d[j + 2];
+          if (red === undefined || green === undefined || blue === undefined)
+            throw new Error("Incomplete pixel sample");
+          sum += red + green + blue;
           if (d[j] || d[j + 1] || d[j + 2]) nz++;
         }
         return { w: canvas.width, h: canvas.height, sum, nonzero: nz };
@@ -168,7 +173,12 @@ const _unusedCanvasInfo = await page.evaluate(() => {
       if (!ctx) throw new Error("Wayland canvas has no 2D context");
       const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       for (let i = 0; i < d.length; i += 4) {
-        sum += d[i] + d[i + 1] + d[i + 2];
+        const red = d[i],
+          green = d[i + 1],
+          blue = d[i + 2];
+        if (red === undefined || green === undefined || blue === undefined)
+          throw new Error("Incomplete pixel sample");
+        sum += red + green + blue;
         if (d[i] || d[i + 1] || d[i + 2]) nonzero++;
       }
     } catch (e) {

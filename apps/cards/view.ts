@@ -370,13 +370,17 @@ function cardsView(cx: ViewCx): {
     const card = activeCard.get();
     const pk = card?.[field];
     if (!pk) return;
-    const nav = (
-      globalThis as typeof globalThis & {
-        navigator: { clipboard?: { writeText(s: string): Promise<void> } };
-      }
-    ).navigator;
     try {
-      await nav.clipboard?.writeText(pk);
+      const navigatorValue: unknown = Reflect.get(globalThis, "navigator");
+      const clipboard: unknown =
+        typeof navigatorValue === "object" && navigatorValue !== null
+          ? Reflect.get(navigatorValue, "clipboard")
+          : undefined;
+      if (typeof clipboard !== "object" || clipboard === null || !("writeText" in clipboard))
+        throw new Error("Clipboard unavailable");
+      const writeText = clipboard.writeText;
+      if (typeof writeText !== "function") throw new Error("Clipboard unavailable");
+      await writeText.call(clipboard, pk);
     } catch (e) {
       console.warn("[cards] clipboard:", e);
       return;

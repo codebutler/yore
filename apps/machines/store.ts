@@ -376,7 +376,7 @@ export async function loadDiskOverlay(vmId: string): Promise<Blob | undefined> {
 /** Persist the guest's NVRAM. Empty blobs leave a prior copy alone: a guest
  *  that has not written its NVRAM this session still has the last one. */
 export async function saveNvram(vmId: string, blob: Blob): Promise<void> {
-  if (!blob || blob.size === 0) return;
+  if (blob.size === 0) return;
   await wipeLegacyIdb();
   const v = await vfs();
   await mkdirp(v, vmDir(vmId));

@@ -422,7 +422,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     if (index < 0) return;
     entry.history?.record(IMAGE_ACTION_LABELS[action.type]);
     const image = entry.state.images[index];
-    if (!image) throw new RangeError(`Sheet image index ${index} is out of range`);
+    if (!image) throw new RangeError(`Sheet image index ${String(index)} is out of range`);
     if (action.type === "delete") {
       entry.state.images.splice(index, 1);
       entry.selectedImageId = null;

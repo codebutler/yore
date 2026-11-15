@@ -239,8 +239,8 @@ export function appleTalkLine(status: AppleTalkStatus): string {
     case "serving": {
       const n = status.volumes.length;
       const macs = status.macs.length;
-      const to = macs ? ` to ${macs} ${macs === 1 ? "Mac" : "Macs"}` : "";
-      return `Also visible to Macs on the Yore LAN as ${name} — serving ${n} ${n === 1 ? "volume" : "volumes"}${to}.`;
+      const to = macs ? ` to ${String(macs)} ${macs === 1 ? "Mac" : "Macs"}` : "";
+      return `Also visible to Macs on the Yore LAN as ${name} — serving ${String(n)} ${n === 1 ? "volume" : "volumes"}${to}.`;
     }
     case "starting":
       return `Also visible to Macs on the Yore LAN as ${name} — starting…`;
@@ -534,7 +534,11 @@ export function buildSharingTabs(): SharingTabsHandle {
   // The AppleTalk file server (sdk/system/appletalk.ts) offers the same
   // folders to classic Macs in Machines; its state, one line.
   const appleTalk = signal(appleTalkStatus.get());
-  onCleanup(appleTalkStatus.on((next) => appleTalk.set(next)));
+  onCleanup(
+    appleTalkStatus.on((next) => {
+      appleTalk.set(next);
+    }),
+  );
   const macsLine = computed(() =>
     appleTalkMacsLine(appleTalk.get(), (ms) =>
       new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),

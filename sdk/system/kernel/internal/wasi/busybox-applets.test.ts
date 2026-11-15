@@ -55,7 +55,7 @@ describe("default-enabled BusyBox applets in the real WASI host", () => {
     for (const [compressor, flag] of [
       ["gzip", "z"],
       ["bzip2", "j"],
-    ]) {
+    ] as const) {
       const compressed = run([compressor, "-c"], mem, tar);
       expect(compressed.code).toBe(0);
       mem.write("/Home/archive.packed", 0, compressed.bytes);
@@ -113,7 +113,7 @@ describe("default-enabled BusyBox applets in the real WASI host", () => {
         "a",
         "XQAAgAD//////////wA3G8ru40ixsJd0cZOh9LOsa/cxX3xkGxKtXyGXNsrKjUrCdXuiBhT1L0t1Ca+nQQwvWzCdPyZnOEVXg22oizx5cUsq4IzM1NSHdNd6ETZpWnpWOy7jSsiv7e/gwZFtWJyGfVK2SBunLiv//6+QIAA=",
       ],
-    ]) {
+    ] as const) {
       mem.write(
         "/Home/archive.tar." + extension,
         0,
@@ -161,7 +161,7 @@ describe("default-enabled BusyBox applets in the real WASI host", () => {
     ["mke2fs", "ext2", ["-F", "-L", "YORE_EXT"]],
     ["mkfs.minix", "minix", []],
   ] as const) {
-    test(`${String(command)} creates a recognizable filesystem image`, () => {
+    test(`${command} creates a recognizable filesystem image`, () => {
       // BusyBox always formats FAT32; use enough clusters for FAT32 probing.
       const size = (type === "vfat" ? 64 : 4) * 1024 * 1024;
       const mem = MemVfs.from({ Home: { "disk.img": new Uint8Array(size) } });
@@ -170,7 +170,7 @@ describe("default-enabled BusyBox applets in the real WASI host", () => {
       expect(formatted.code).toBe(0);
       const identified = run(["blkid", "disk.img"], mem);
       expect(identified.code).toBe(0);
-      expect(identified.out).toContain(`TYPE="${String(type)}"`);
+      expect(identified.out).toContain(`TYPE="${type}"`);
       if (type === "vfat") expect(identified.out).toContain('LABEL="YORE_FAT"');
       if (type === "ext2") expect(identified.out).toContain('LABEL="YORE_EXT"');
       if (command === "mkfs.minix") {
@@ -252,7 +252,7 @@ describe("default-enabled BusyBox applets in the real WASI host", () => {
     for (const result of [
       run(["cryptpw", "-m", "md5", "-S", "salt", "password"]),
       run(["cryptpw", "-m", "md5", "-S", "salt"], fixture(), enc.encode("password\nignored\n")),
-    ]) {
+    ] as const) {
       expect(result.code).toBe(0);
       expect(result.err).toBe("");
       expect(result.out).toBe(expected);
@@ -265,7 +265,7 @@ describe("default-enabled BusyBox applets in the real WASI host", () => {
         "sha512",
         "$6$salt$IxDD3jeSOb5eB1CX5LBsqZFVkJdido3OUILO5Ifz5iwMuTS4XMS130MTSuDDl3aCI6WouIL9AjRbLCelDCy.g.",
       ],
-    ]) {
+    ] as const) {
       const result = run(["cryptpw", "-m", method, "-S", "salt", "password"]);
       expect(result.code).toBe(0);
       expect(result.out).toBe(expected + "\n");
@@ -353,7 +353,7 @@ describe("default-enabled BusyBox applets in the real WASI host", () => {
         "unzip",
         "504b03041400000008000d73455dff5dc5c40e0000000c0000000b0000006d6573736167652e747874cb48cdc9c9e72acf2fca49e10200504b010214031400000008000d73455dff5dc5c40e0000000c0000000b00000000000000000000008001000000006d6573736167652e747874504b0506000000000100010039000000370000000000",
       ],
-    ]) {
+    ] as const) {
       mem.write("/Home/" + name, 0, new Uint8Array(Buffer.from(hex, "hex")));
       const r = run(command === "unzip" ? [command, "-p", name] : [command, "-c", name], mem);
       expect(r.code).toBe(0);

@@ -1,7 +1,7 @@
 import { required as requiredFixtureValue } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { MeshView } from "./mesh.ts";
-import { provideMeshHost, type MeshHostFactory } from "./internal/mesh-host.ts";
+import { bindMeshHost, type MeshHostFactory } from "./internal/mesh-host.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { builtinControlType } from "../wren/runtime/controls/registry.ts";
@@ -52,7 +52,7 @@ test("Bezier patches reject unsafe tessellation", () => {
 // A real mounted widget with only its worker transport replaced. Its owning
 // environment must retain asynchronous termination even after the tree dies.
 function mountMesh(factory: MeshHostFactory) {
-  provideMeshHost(factory);
+  const releaseHost = bindMeshHost(factory);
   const host = recordingEnvironment();
   host.renderer.commandResults.push(
     { type: "rect", rect: { left: 0, top: 0, right: 64, bottom: 48, width: 64, height: 48 } },
@@ -64,7 +64,7 @@ function mountMesh(factory: MeshHostFactory) {
   const view = new MeshView();
   host.environment.mount(view);
   host.scheduler.flush();
-  return { ...host, view };
+  return { ...host, view, releaseHost };
 }
 
 test("Mesh disposal terminates immediately, awaits retirement and ignores stale callbacks", async () => {
@@ -112,7 +112,7 @@ test("Mesh disposal terminates immediately, awaits retirement and ignores stale 
     release();
     host.environment.dispose();
     await host.environment.retirement.settled();
-    provideMeshHost(null);
+    host.releaseHost();
   }
 });
 
@@ -142,7 +142,7 @@ test("Mesh registers a failed host retirement only once and preserves its error 
     expect(received).toBe(failure);
   } finally {
     host.environment.dispose();
-    provideMeshHost(null);
+    host.releaseHost();
   }
 });
 
@@ -177,6 +177,6 @@ test("Mesh startup failure still owns termination before a host can be returned"
     release();
     host.environment.dispose();
     await host.environment.retirement.settled();
-    provideMeshHost(null);
+    host.releaseHost();
   }
 });

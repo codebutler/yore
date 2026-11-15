@@ -117,7 +117,7 @@ async function tryPluginFold(file: File) {
       const plan = mod.foldIngest?.(name, bytes);
       // Pinned fold plugins are synchronous; retain the original await's yield.
       await Promise.resolve();
-      if (plan) return plan;
+      if (plan) return await plan;
     } catch (err) {
       console.warn("[external-drop] plugin fold failed:", p.id, name, err);
     }

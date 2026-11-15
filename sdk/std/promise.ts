@@ -6,3 +6,11 @@ export function promiseFrom<T>(run: () => T | PromiseLike<T>): Promise<T> {
     resolve(run());
   });
 }
+
+/** Reject with a host or cancellation reason without requiring it to be Error. */
+export function rejected<T = never>(reason: unknown): Promise<T> {
+  return new Promise<T>((_resolve, reject) => {
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- This helper intentionally preserves arbitrary host and cancellation reasons.
+    reject(reason);
+  });
+}

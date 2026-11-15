@@ -40,10 +40,12 @@ export class EditorBidiLine {
       right === (this.#direction === Direction.LTR),
     );
     if (!next) return null;
+    const bidiLevel = next.bidiLevel;
+    if (bidiLevel === null) throw new Error("Bidi navigation result has no level");
     return {
       anchor: next.head,
       focus: next.head,
-      bidi: { level: next.bidiLevel!, association: next.assoc },
+      bidi: { level: bidiLevel, association: next.assoc },
     };
   }
 

@@ -264,7 +264,6 @@ export function parseCalendar(
     for (const override of overrides) {
       const parent = events.find((e) => e.id === override.uid);
       if (parent) {
-        parent.overrides ??= {};
         parent.overrides[String(override.original)] = {
           dtStart: override.event.dtStart,
           dtEnd: override.event.dtEnd,

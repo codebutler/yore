@@ -1,3 +1,8 @@
+import { valueText } from "../../../std/value-text.ts";
+import { rejects } from "node:assert/strict";
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { requiredProperty as requiredFixtureCapability } from "../../../std/testing/required.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   createNeighborSourceRegistry,
@@ -27,7 +32,7 @@ function memorySource(
     unmounted: new Set<string>(),
     hostsCalls: 0,
     browses: 0,
-    fail: null as unknown,
+    fail: null as Error | null,
     hang: false,
     listener: null as ((host?: string) => void) | null,
     files,
@@ -62,25 +67,38 @@ function memorySource(
       const hosts = state.hosts.map(withState);
       return opts.async ? Promise.resolve(hosts) : hosts;
     },
-    async connect() {
-      return { ok: true };
+    connect() {
+      return fixturePromise(() => {
+        return { ok: true };
+      });
     },
-    async disconnect() {},
-    async volumes(host) {
-      const tops = new Set<string>();
-      for (const path of files.get(host)?.keys() ?? []) tops.add(path.split("/")[1]!);
-      return [...tops].map((name) => ({
-        id: name,
-        name,
-        mounted: !state.unmounted.has(host + "/" + name),
-      }));
+    disconnect() {
+      return fixturePromise(() => {});
     },
-    async mountVolume(host, volume) {
-      state.unmounted.delete(host + "/" + volume);
-      return { ok: true };
+    volumes(host) {
+      return fixturePromise(() => {
+        const tops = new Set<string>();
+        for (const path of files.get(host)?.keys() ?? [])
+          tops.add(
+            requiredFixtureValue(path.split("/")[1], "Expected fixture value in sources.test.ts"),
+          );
+        return [...tops].map((name) => ({
+          id: name,
+          name,
+          mounted: !state.unmounted.has(host + "/" + name),
+        }));
+      });
     },
-    async unmountVolume(host, volume) {
-      state.unmounted.add(host + "/" + volume);
+    mountVolume(host, volume) {
+      return fixturePromise(() => {
+        state.unmounted.delete(host + "/" + volume);
+        return { ok: true };
+      });
+    },
+    unmountVolume(host, volume) {
+      return fixturePromise(() => {
+        state.unmounted.add(host + "/" + volume);
+      });
     },
     browse() {
       state.browses++;
@@ -92,28 +110,39 @@ function memorySource(
       };
     },
     fs: {
-      async list(host, remote) {
-        const dir = remote === "/" ? "/" : remote + "/";
-        const out: NeighborRecord[] = [];
-        for (const [path, body] of files.get(host) ?? []) {
-          if (!path.startsWith(dir)) continue;
-          if (path.slice(dir.length).includes("/")) continue;
-          out.push(record(host, path, body));
-        }
-        return out;
+      list(host, remote) {
+        return fixturePromise(() => {
+          const dir = remote === "/" ? "/" : remote + "/";
+          const out: NeighborRecord[] = [];
+          for (const [path, body] of files.get(host) ?? []) {
+            if (!path.startsWith(dir)) continue;
+            if (path.slice(dir.length).includes("/")) continue;
+            out.push(record(host, path, body));
+          }
+          return out;
+        });
       },
-      async stat(host, remote) {
-        const body = files.get(host)?.get(remote);
-        return body === undefined ? null : record(host, remote, body);
+      stat(host, remote) {
+        return fixturePromise(() => {
+          const body = files.get(host)?.get(remote);
+          return body === undefined ? null : record(host, remote, body);
+        });
       },
-      async write(host, remote, rec) {
-        const body = String((rec as { body?: unknown }).body ?? "");
-        if (!files.has(host)) files.set(host, new Map());
-        files.get(host)!.set(remote, body);
-        return record(host, remote, body);
+      write(host, remote, rec) {
+        return fixturePromise(() => {
+          const body = valueText((rec as { body?: unknown }).body ?? "");
+          if (!files.has(host)) files.set(host, new Map());
+          requiredFixtureValue(files.get(host), "Expected fixture value in sources.test.ts").set(
+            remote,
+            body,
+          );
+          return record(host, remote, body);
+        });
       },
-      async mkdir(host, remote) {
-        return record(host, remote);
+      mkdir(host, remote) {
+        return fixturePromise(() => {
+          return record(host, remote);
+        });
       },
       isWritablePath: opts.writable ? (remote) => remote !== "/" : undefined,
     },
@@ -194,7 +223,12 @@ describe("the neighbors composite", () => {
       id: "mac:q:/HD/new",
       path: "/Quadra/HD/new",
     });
-    expect(mac.state.files.get("q")!.get("/HD/new")).toBe("x");
+    expect(
+      requiredFixtureValue(
+        mac.state.files.get("q"),
+        "Expected fixture value in sources.test.ts",
+      ).get("/HD/new"),
+    ).toBe("x");
     expect(await fs.mkdir("/Quadra/HD/Folder")).toMatchObject({ path: "/Quadra/HD/Folder" });
 
     expect(fs.ownsId("mac:q:/HD/new")).toBe(true);
@@ -220,11 +254,26 @@ describe("the neighbors composite", () => {
       ],
     });
     registry.register(mac.source);
-    await expect(fs.remove("/Quadra/HD/a")).rejects.toMatchObject({ code: "EROFS" });
-    await expect(fs.move("/Quadra/HD/a", "/Plus/HD/a")).rejects.toMatchObject({ code: "EROFS" });
-    await expect(fs.mkdir("/Quadra")).rejects.toMatchObject({ code: "EROFS" });
-    await expect(fs.write("/Bob/Shared/a", {})).rejects.toMatchObject({ code: "EROFS" });
-    await expect(fs.writeById("mac:q:/HD/a")).rejects.toMatchObject({ code: "EROFS" });
+    await rejects(fs.remove("/Quadra/HD/a"), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
+    });
+    await rejects(fs.move("/Quadra/HD/a", "/Plus/HD/a"), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
+    });
+    await rejects(fs.mkdir("/Quadra"), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
+    });
+    await rejects(fs.write("/Bob/Shared/a", {}), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
+    });
+    await rejects(fs.writeById("mac:q:/HD/a"), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
+    });
   });
 
   test("a later source's colliding host gets the source's suffix and keeps it", async () => {
@@ -322,7 +371,7 @@ describe("the neighbors composite", () => {
     expect(warnings).toHaveLength(1);
     // The source announces a change: the stuck call is dropped and it is asked again.
     stuck.state.hang = false;
-    stuck.state.listener!();
+    requiredFixtureCapability(stuck.state, "listener", "Missing fixture capability")["listener"]();
     await new Promise((r) => setTimeout(r, 0));
     expect(await names(fs)).toEqual(["Bob", "Stuck"]);
   });
@@ -339,7 +388,7 @@ describe("the neighbors composite", () => {
     expect(await names(fs)).toEqual(["Bob", "Quadra"]);
 
     invalidated.length = 0;
-    mac.state.listener!("q");
+    requiredFixtureCapability(mac.state, "listener", "Missing fixture capability")["listener"]("q");
     expect(invalidated).toEqual(["/Neighbors", "/Neighbors/Quadra"]);
 
     invalidated.length = 0;
@@ -381,7 +430,7 @@ describe("the neighbors composite", () => {
     const mac = memorySource("mac", { writable: true, hosts: [{ id: "q", name: "Quadra" }] });
     mac.state.files.set("q", new Map([["/HD/a", "x"]]));
     registry.register(mac.source);
-    const { isWritablePath } = fs;
+    const isWritablePath = fs.isWritablePath.bind(undefined);
     // Nothing is cached before the host's volumes have been asked for.
     expect(isWritablePath("/Quadra/HD/new")).toBe(false);
     await fs.list("/Quadra");
@@ -392,10 +441,16 @@ describe("the neighbors composite", () => {
     expect(isWritablePath("/")).toBe(false);
     expect(isWritablePath("/Gone/Shared/a")).toBe(false);
     // An unlisted host is offline; an unmounted volume is read-only.
-    await expect(fs.write("/Gone/Shared/a", {})).rejects.toMatchObject({ code: "EOFFLINE" });
+    await rejects(fs.write("/Gone/Shared/a", {}), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EOFFLINE" });
+      return true;
+    });
     await fs.unmountVolume("Quadra", "/HD");
     expect(isWritablePath("/Quadra/HD/new")).toBe(false);
-    await expect(fs.write("/Quadra/HD/new", {})).rejects.toMatchObject({ code: "EROFS" });
+    await rejects(fs.write("/Quadra/HD/new", {}), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EROFS" });
+      return true;
+    });
   });
 
   test("a host's status: state, message and a connecting overlay", async () => {
@@ -430,11 +485,15 @@ describe("the neighbors composite", () => {
     expect(fs.hostStatuses().map((h) => h.segment)).toEqual(["Bob", "Quadra"]);
     const done = fs.connect("Quadra");
     await settleAll();
-    expect(fs.hostAt("Quadra")!.state).toBe("connecting");
+    expect(
+      requiredFixtureValue(fs.hostAt("Quadra"), "Expected fixture value in sources.test.ts").state,
+    ).toBe("connecting");
     expect(invalidated).toContain("/Neighbors/Quadra");
     release();
     expect(await done).toEqual({ ok: true });
-    expect(fs.hostAt("Quadra")!.state).toBe("connected");
+    expect(
+      requiredFixtureValue(fs.hostAt("Quadra"), "Expected fixture value in sources.test.ts").state,
+    ).toBe("connected");
     expect(connects).toEqual(["q"]);
   });
 
@@ -445,9 +504,11 @@ describe("the neighbors composite", () => {
     let connects = 0;
     registry.register({
       ...mac.source,
-      async connect() {
-        connects++;
-        return { ok: true };
+      connect() {
+        return fixturePromise(() => {
+          connects++;
+          return { ok: true };
+        });
       },
     });
     expect(await fs.list("/Quadra")).toEqual([]);

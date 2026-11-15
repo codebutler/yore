@@ -62,7 +62,7 @@ for (const mode of ["empty-reply", "worker-failure"] as const) {
     } finally {
       retirement.resolve(undefined);
       await disposeChunkWorker();
-      release();
+      await release();
     }
   });
 }
@@ -70,6 +70,8 @@ for (const mode of ["empty-reply", "worker-failure"] as const) {
 test("chunk worker preserves encoded bytes across owner replacement", async () => {
   const moduleUrl = new URL("./chunk-client.ts", import.meta.url).href;
   const codecUrl = new URL("./chunk-codec.ts", import.meta.url).href;
+  const compressionUrl = new URL("../../../platform/compression.ts", import.meta.url).href;
+  const streamsUrl = new URL("../../../platform/stream-compression.ts", import.meta.url).href;
   const child = Bun.spawn(
     [
       process.execPath,
@@ -78,6 +80,9 @@ test("chunk worker preserves encoded bytes across owner replacement", async () =
     import assert from "node:assert/strict";
     const {encodeStreams, disposeChunkWorker} = await import(${JSON.stringify(moduleUrl)});
     const {encodeStream} = await import(${JSON.stringify(codecUrl)});
+    const {bindCompressionHost} = await import(${JSON.stringify(compressionUrl)});
+    const {streamCompressionHost} = await import(${JSON.stringify(streamsUrl)});
+    bindCompressionHost(streamCompressionHost);
     const bytes = new TextEncoder().encode("versioned file\\n".repeat(5000));
     const expected = await encodeStream(bytes);
     for (let generation = 0; generation < 2; generation++) {

@@ -199,7 +199,14 @@ async function roundTripService(desc: Callable, library?: string): Promise<void>
       if (!types.every(plain) || !plain(m.returns)) continue;
       const names = Object.keys(m.params);
       let required = names.length;
-      while (required > 0 && m.params[names[required - 1]].optional) required--;
+      while (required > 0) {
+        const name = names[required - 1];
+        if (name === undefined) throw new Error("missing parameter name");
+        const param = m.params[name];
+        if (!param) throw new Error("missing parameter");
+        if (!param.optional) break;
+        required--;
+      }
       for (let arity = required; arity <= names.length; arity++) {
         const given = names.slice(0, arity);
         const values = given.map((n) => sample(m.params[n]));

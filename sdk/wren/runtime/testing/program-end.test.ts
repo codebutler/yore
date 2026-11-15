@@ -1,3 +1,4 @@
+import { captureMethod } from "./capture-method.ts";
 import { required as strictFixture } from "../../../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import {
@@ -64,7 +65,8 @@ for (const thread of ["main", "worker"] as const) {
       const release = Promise.withResolvers<string>();
       let program!: Program;
       let queued = false;
-      const open = ProgramSession.prototype.open;
+      // Capture once; the spy below applies it to the actual session receiver.
+      const open = captureMethod(ProgramSession.prototype, "open");
       const watching = spyOn(ProgramSession.prototype, "open").mockImplementation(function (
         this: ProgramSession,
         ...args: Parameters<typeof open>
@@ -353,7 +355,9 @@ test("an automatic End cleanup failure remains observable through explicit dispo
     throw new Error("automatic cleanup failed");
   });
   try {
-    await strictFixture(host.windows[0], "expected host.windows[0]").window.close();
+    await host.fakes.documents.close(
+      strictFixture(host.windows[0], "expected host.windows[0]").window,
+    );
     await until(() => host.environment.disposed, "automatic cleanup");
     const error = await host.dispose().then(
       () => null,

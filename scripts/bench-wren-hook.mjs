@@ -1,3 +1,4 @@
+/** @import { WrenCallbacks, WrenWasm } from "../sdk/wren/wasm.ts" */
 // What the W2 line hook and the W3 watchdog cost a Wren program, measured in
 // wasm (the engine pc actually ships). Compares, in one process:
 //
@@ -68,7 +69,7 @@ for (s in joined.split(",")) if (s == "99") count = count + 1`,
 const unused = () => {
   throw new Error("not used by the benchmark");
 };
-/** @type {import("../sdk/wren/wasm.ts").WrenCallbacks} */
+/** @type {WrenCallbacks} */
 const callbacks = {
   write() {},
   error(_id, _type, _module, _line, message) {
@@ -93,7 +94,7 @@ function load(url) {
   return loadWren(engineWasmHost, callbacks, url);
 }
 
-/** @param {import("../sdk/wren/wasm.ts").WrenWasm} module @param {string} source @param {boolean} arm @param {boolean} [watchdog] @param {boolean} [breakpoint] */
+/** @param {WrenWasm} module @param {string} source @param {boolean} arm @param {boolean} [watchdog] @param {boolean} [breakpoint] */
 async function time(module, source, arm, watchdog = false, breakpoint = false) {
   const id = module.wren_vm_new(0);
   const bytes = module.utf8Length(source) + 1;

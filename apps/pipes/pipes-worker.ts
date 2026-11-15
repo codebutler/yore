@@ -61,7 +61,8 @@ function key(x: number, y: number) {
 
 function directionAt(index: number): PipeDir {
   const direction = DIRS[index];
-  if (direction === undefined) throw new RangeError(`Invalid pipe direction index: ${index}`);
+  if (direction === undefined)
+    throw new RangeError(`Invalid pipe direction index: ${String(index)}`);
   return direction;
 }
 

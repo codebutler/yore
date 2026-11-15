@@ -43,6 +43,6 @@ test("a Store's first save makes the folders its file needs", async () => {
     expect(fakes.files.type("/Home/Library/Notes App/Saved")).toBe("folder");
     expect(fakes.files.read("/Home/Library/Notes App/Saved/notes.json")).toContain("milk");
   } finally {
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });

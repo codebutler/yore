@@ -22,7 +22,9 @@ import { diskLayer } from "../../../scripts/build-disk-layer.ts";
 const STOCK_SHA256 = "b0bf55891e10c0c31c7457bcb7127582572a12f9800a7d31b4c9037e93828c0e";
 const PREPARED_SHA256 = "cf0ebd3434516e847c766fc48a3925547842115fbe558722165e3614625c2690";
 
-const config = BASILISKII_PROFILES[0]!.config as { disk: string; diskLayer: string };
+const stockProfile = BASILISKII_PROFILES[0];
+if (!stockProfile) throw new Error("Basilisk II stock profile is missing");
+const config = stockProfile.config as { disk: string; diskLayer: string };
 const read = (path: string) =>
   new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url)));
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");

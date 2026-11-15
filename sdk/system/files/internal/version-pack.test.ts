@@ -1,3 +1,4 @@
+import { required as requiredWord } from "../../../std/testing/required.ts";
 import { required as requiredFixture } from "../../../std/testing/required.ts";
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../std/testing/required.ts";
@@ -30,7 +31,8 @@ function prose(n: number, seed = 7): string {
   let x = seed;
   while (s.length < n) {
     x = (x * 1103515245 + 12345) & 0x7fffffff;
-    s += words[x % words.length] + (x % 9 === 0 ? "\n" : " ");
+    s +=
+      requiredWord(words[x % words.length], "nonempty word fixture") + (x % 9 === 0 ? "\n" : " ");
   }
   return s.slice(0, n);
 }

@@ -35,7 +35,7 @@ const tag = (data: Uint8Array, at: number) => String.fromCharCode(...data.subarr
 
 function requiredAt<T>(values: ArrayLike<T>, index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 

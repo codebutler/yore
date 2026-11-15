@@ -216,7 +216,7 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
             .child(new Text(part.name).size(15))
             .child(
               new Text(
-                `CH ${String(part.channel + 1)} · ${part.channel === 9 ? "Drums" : INSTRUMENTS[part.program]}`,
+                `CH ${String(part.channel + 1)} · ${String(part.channel === 9 ? "Drums" : INSTRUMENTS[part.program])}`,
               )
                 .size(12)
                 .opacity(0.65),

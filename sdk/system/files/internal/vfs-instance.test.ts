@@ -225,30 +225,44 @@ test("a backend's readsBytes keeps record bytes for the paths it does not serve"
   const vfs = createNativeVfs({ rootDirectory, catalog });
   const served: string[] = [];
   const backend: BackendFs = {
-    async list() {
-      return [];
+    list() {
+      return fixturePromise(() => {
+        return [];
+      });
     },
-    async stat(sub) {
-      if (sub === "/body.txt")
-        return { id: "b", type: "note", name: "body.txt", path: sub, body: "inline" };
-      if (sub === "/pic.png")
-        return {
-          id: "p",
-          type: "image",
-          name: "pic.png",
-          path: sub,
-          body: "data:image/png;base64,AA==",
-        };
-      return { id: "s", type: "file", name: "stream.bin", path: sub, size: 3 };
+    stat(sub) {
+      return fixturePromise(() => {
+        if (sub === "/body.txt")
+          return { id: "b", type: "note", name: "body.txt", path: sub, body: "inline" };
+        if (sub === "/pic.png")
+          return {
+            id: "p",
+            type: "image",
+            name: "pic.png",
+            path: sub,
+            body: "data:image/png;base64,AA==",
+          };
+        return { id: "s", type: "file", name: "stream.bin", path: sub, size: 3 };
+      });
     },
     readsBytes: (sub) => sub === "/stream.bin",
-    async readBlob(sub) {
-      served.push(sub);
-      return new Blob(["abc"]);
+    readBlob(sub) {
+      return fixturePromise(() => {
+        served.push(sub);
+        return new Blob(["abc"]);
+      });
     },
-    async openReadSource(sub) {
-      served.push("range " + sub);
-      return { size: 3, read: async () => Uint8Array.of(97), close: async () => {} };
+    openReadSource(sub) {
+      return fixturePromise(() => {
+        served.push("range " + sub);
+        return {
+          size: 3,
+          read: () => fixturePromise(() => Uint8Array.of(97)),
+          close: () => {
+            return fixturePromise(() => {});
+          },
+        };
+      });
     },
   };
   try {

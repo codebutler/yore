@@ -1,10 +1,4 @@
-// End to end, headless: the real aftertalk.wasm twice, on one simulated
-// Ethernet segment. One instance is Yore's server, its volumes answered by
-// ./volumes.ts over an in-memory VFS; the other uses the module's own
-// (provisional) AFP client ops, as a Mac's Chooser and Finder would: discover,
-// log in as guest, list volumes, enumerate, read, write, rename, delete, and
-// a read-only volume refusing writes.
-
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { wasmHost } from "../../../platform/wasm.ts";
 import { memoryVfs, type MemoryVfs } from "./memory-vfs.fixture.ts";
@@ -31,7 +25,8 @@ const sameMac = (a: Uint8Array, b: Uint8Array) => a.every((x, i) => x === b[i]);
 
 function route(from: Station, frame: Uint8Array): void {
   const dst = frame.subarray(0, 6);
-  const multicast = (dst[0]! & 1) === 1;
+  const multicast =
+    (requiredFixtureValue(dst[0], "Expected fixture value in server.test.ts") & 1) === 1;
   for (const to of stations)
     if (to !== from && (multicast || sameMac(dst, to.mac))) to.pump.receiveFrame(frame.slice());
 }
@@ -47,11 +42,17 @@ async function station(mac: number[], onVolumeCall?: (call: AtRecord, s: Station
         console.warn(`[station ${String(mac.at(-1))}] ${text}`);
     },
   });
-  const self: Station = { mac: Uint8Array.from(mac), pump: null!, session: 0 };
-  self.pump = new StationPump(wasm, inbox, {
-    frame: (f) => route(self, f),
-    volumeCall: (call) => onVolumeCall?.(call, self),
-  });
+  const self: Station = {
+    mac: Uint8Array.from(mac),
+    pump: new StationPump(wasm, inbox, {
+      frame: (f) => {
+        route(self, f);
+      },
+      volumeCall: (call) => onVolumeCall?.(call, self),
+    }),
+    session: 0,
+  };
+
   self.pump.open(self.mac, 3);
   stations.push(self);
   return self;
@@ -105,7 +106,9 @@ beforeAll(async () => {
   const volumes = volumeSpecs(["/Shared", "/Locked"], (p) => vfs.isWritablePath(p));
   host = new VolumeHost({ vfs, volumes, log: (line) => volumeLog.push(line) });
   server = await station([0x02, 0x79, 0x6f, 0x72, 0x65, 0x01], (call, s) => {
-    void host.handle(call).then((reply) => s.pump.volumeReply(reply));
+    void host.handle(call).then((reply) => {
+      s.pump.volumeReply(reply);
+    });
   });
   client = await station([0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
   const start = await server.pump.request(
@@ -170,7 +173,10 @@ async function list(path: string) {
 test("enumerate: names mapped for a Mac, hidden files left out", async () => {
   ok(await clientOp(client, OP.clientOpenVolume, str("Shared")), "open Shared");
   const items = await list("");
-  const names = items.map((i) => i.name).toSorted();
+  const names = items
+    .map((i) => i.name)
+    .slice()
+    .sort();
   expect(names).toContain("Read Me.txt");
   expect(names).toContain("Folder");
   expect(names).toContain("Q3/ report.txt"); // ':' shows as '/'
@@ -178,11 +184,21 @@ test("enumerate: names mapped for a Mac, hidden files left out", async () => {
   expect(names).not.toContain(".secret");
   const mangled = names.filter((n) => n.includes("#"));
   expect(mangled).toHaveLength(2);
-  for (const name of mangled) expect([...name].length).toBeLessThanOrEqual(31);
+  for (const name of mangled) expect(Array.from(name).length).toBeLessThanOrEqual(31);
   expect(mangled.some((n) => n.startsWith("_#") && n.endsWith(".txt"))).toBe(true);
   expect(mangled.some((n) => n.startsWith("A name that is far too#"))).toBe(true);
-  expect(items.find((i) => i.name === "Big.bin")!.data).toBe(BIG.length);
-  expect(items.find((i) => i.name === "Folder")!.dir).toBe(true);
+  expect(
+    requiredFixtureValue(
+      items.find((i) => i.name === "Big.bin"),
+      "Expected fixture value in server.test.ts",
+    ).data,
+  ).toBe(BIG.length);
+  expect(
+    requiredFixtureValue(
+      items.find((i) => i.name === "Folder"),
+      "Expected fixture value in server.test.ts",
+    ).dir,
+  ).toBe(true);
 }, 30_000);
 
 /** FPGetFileDirParms on one name in Shared's root, as a Finder asks it
@@ -214,7 +230,10 @@ test("read: small, ranged across many packets, nested and through mangled names"
   // is fixed this reads "colon".
   const slash = await clientGetInfo("Q3/ report.txt");
   expect(slash).toBe(AFP.paramErr);
-  const mangled = (await list("")).find((i) => i.name.startsWith("_#"))!.name;
+  const mangled = requiredFixtureValue(
+    (await list("")).find((i) => i.name.startsWith("_#")),
+    "Expected fixture value in server.test.ts",
+  ).name;
   expect(new TextDecoder().decode(await read(mangled))).toBe("unicode");
   expect((await clientOp(client, OP.clientRead, str("Nope.txt"))).status).toBe(AFP.objectNotFound);
 }, 30_000);
@@ -234,12 +253,17 @@ test("write: a new file in the folder lands in one VFS write inside a session", 
   // follows at the fork's close.
   await until(() => vfs.records.get("/Home/Shared/Dropped.bin")?.size === body.length);
   expect(await vfs.bytes("/Home/Shared/Dropped.bin")).toEqual(body);
-  const record = vfs.records.get("/Home/Shared/Dropped.bin")!;
+  const record = requiredFixtureValue(
+    vfs.records.get("/Home/Shared/Dropped.bin"),
+    "Expected fixture value in server.test.ts",
+  );
   expect(record.macType).toBe("BINA");
   // The create, then one commit for the data: never one per packet.
   const writes = vfs.writes.slice(before);
   expect(writes).toHaveLength(2);
-  expect(writes[1]![1]).toBeDefined();
+  expect(
+    requiredFixtureValue(writes[1], "Expected fixture value in server.test.ts")[1],
+  ).toBeDefined();
 
   // Its resource fork, written through a fork opened for writing.
   const fork = ok(
@@ -261,9 +285,17 @@ test("write: a new file in the folder lands in one VFS write inside a session", 
   );
   ok(await clientOp(client, OP.clientCloseFork, new RecordWriter().u16(fork).done()), "close rsrc");
   await until(() => !!vfs.records.get("/Home/Shared/Dropped.bin")?.forks);
-  const forks = vfs.records.get("/Home/Shared/Dropped.bin")!.forks as { rsrc: Blob };
+  const forks = requiredFixtureValue(
+    vfs.records.get("/Home/Shared/Dropped.bin"),
+    "Expected fixture value in server.test.ts",
+  ).forks as { rsrc: Blob };
   expect(new Uint8Array(await forks.rsrc.arrayBuffer())).toEqual(rsrc);
-  expect((await list("")).find((i) => i.name === "Dropped.bin")!.rsrc).toBe(rsrc.length);
+  expect(
+    requiredFixtureValue(
+      (await list("")).find((i) => i.name === "Dropped.bin"),
+      "Expected fixture value in server.test.ts",
+    ).rsrc,
+  ).toBe(rsrc.length);
   // The data survived the resource fork's commit.
   expect(await vfs.bytes("/Home/Shared/Dropped.bin")).toEqual(body);
 }, 30_000);

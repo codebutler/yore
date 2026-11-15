@@ -1,3 +1,7 @@
+import { captureMethod } from "./testing/capture-method.ts";
+import { rejects } from "node:assert/strict";
+import { windowSystem } from "../../gui/internal/widgets/window.ts";
+import { promiseFrom } from "../../std/promise.ts";
 import { required as strictFixture } from "../../std/testing/required.ts";
 import { fixturePromise } from "../../std/testing/promise.ts";
 // A form's lifecycle on the real run host (runtime.ts, real windows on a
@@ -101,7 +105,8 @@ class Main {
 }`,
   );
   const sessions: ProgramSession[] = [];
-  const open = ProgramSession.prototype.open;
+  // Capture once; the spy below applies it to the actual session receiver.
+  const open = captureMethod(ProgramSession.prototype, "open");
   const watching = spyOn(ProgramSession.prototype, "open").mockImplementation(function (
     this: ProgramSession,
     ...args: Parameters<typeof open>
@@ -131,7 +136,9 @@ class Main {
       return printed.includes("ready") && desktop.windows().length === 1;
     }, "desktop startup");
     const desktopOwner = strictFixture(sessions[0], "expected sessions[0]");
-    await strictFixture(desktop.windows()[0], "expected desktop.windows()[0]").close();
+    windowSystem(
+      strictFixture(desktop.windows()[0], "expected desktop.windows()[0]"),
+    ).pressCloseBox();
     await awaitUntil(() => {
       host.scheduler.flush();
       return desktop.state() === "ended";
@@ -250,7 +257,7 @@ test("shared preparation preserves desktop diagnostics and sandbox error attribu
         title: "Source probe",
         path: "",
         placeKey: "probe",
-        readLibrary: async () => null,
+        readLibrary: () => promiseFrom(() => null),
       },
     );
     try {
@@ -263,7 +270,10 @@ test("shared preparation preserves desktop diagnostics and sandbox error attribu
       // Only a VM compile error opens the source editor automatically.
       expect(shown).toEqual(sample.message === "Expected expression" ? [["f_1", 3]] : []);
       // The test API continues to reject; it does not emit IDE callbacks.
-      await expect(startProgramHost(p)).rejects.toThrow(sample.message);
+      await rejects(
+        startProgramHost(p),
+        (error: unknown) => error instanceof Error && error.message.includes(sample.message),
+      );
     } finally {
       handle.end();
       await handle.ended;

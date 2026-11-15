@@ -191,7 +191,9 @@ export function inventory(root) {
     if (/\.(?:css|html)$/.test(consumer)) {
       for (const match of content.matchAll(/(?:@import\s*|(?:src|href)=)["']([^"']+)["']/g))
         reference(
-          match[1].startsWith(".") || match[1].startsWith("/") ? match[1] : "./" + match[1],
+          (match[1] ?? "").startsWith(".") || (match[1] ?? "").startsWith("/")
+            ? match[1]
+            : "./" + (match[1] ?? ""),
         );
     }
   }

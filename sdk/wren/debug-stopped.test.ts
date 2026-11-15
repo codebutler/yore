@@ -1,3 +1,4 @@
+import { promiseFrom } from "../std/promise.ts";
 import { required as requireFixture } from "../std/testing/required.ts";
 // Executed tests for what a debugger can do while the program is stopped
 // (Wrench F18): evaluate in a frame, expand values, set the next statement,
@@ -259,8 +260,10 @@ describe("evaluate in a stopped frame", () => {
   test.each([false, true])(
     "a rejected stopped host call is consumed once (binary=%s)",
     async (binary) => {
-      const fail = async () => {
-        throw new Error("stopped host rejected");
+      const fail = () => {
+        return promiseFrom(() => {
+          throw new Error("stopped host rejected");
+        });
       };
       const s = await session({
         methods: { fail, echo: (arg) => arg },
@@ -290,7 +293,7 @@ describe("evaluate in a stopped frame", () => {
         // Evaluation failures belong to their reply, not the running program.
         expect(s.errors).toEqual([]);
       } finally {
-        s.vm.dispose();
+        await s.vm.dispose();
       }
     },
   );
@@ -434,8 +437,10 @@ describe("stop on errors", () => {
   test.each([false, true])(
     "a rejected host call stops at its caller and retains the error (binary=%s)",
     async (binary) => {
-      const fail = async () => {
-        throw new Error("running host rejected");
+      const fail = () => {
+        return promiseFrom(() => {
+          throw new Error("running host rejected");
+        });
       };
       const s = await session({
         stopOnErrors: true,
@@ -468,7 +473,7 @@ describe("stop on errors", () => {
         expect(s.errors[0]).toBe(":-1: running host rejected");
         expect(s.output()).toBe("");
       } finally {
-        s.vm.dispose();
+        await s.vm.dispose();
       }
     },
   );

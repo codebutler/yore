@@ -119,7 +119,7 @@ export async function measureTerminal() {
     }
     targetX = null;
     for (let i = 0; i < 7; i++) {
-      const marker = "@#$%&!?"[i];
+      const marker = "@#$%&!?".charAt(i);
       const bytes = enc.encode("0123456789 abcdefghijklmnopqrstuvwxyz\r\n".repeat(10000) + marker);
       throughput.push(
         await waitPaint(marker, () => {

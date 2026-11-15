@@ -2230,7 +2230,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const names = ids.map(commandName).filter(Boolean);
       return recordCommands(
         deleteCommands(doc.get(), ids),
-        names.length === 1 ? `Delete ${names[0]}` : `Delete ${String(names.length)} commands`,
+        names.length === 1
+          ? `Delete ${String(names[0])}`
+          : `Delete ${String(names.length)} commands`,
       );
     },
     moveCommand(id, parent, index, group) {
@@ -2310,7 +2312,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       } catch (err) {
         return (err as Error).message;
       }
-      const row = `${item.name}.${key[0]!.toUpperCase()}${key.slice(1)}`;
+      const row = `${item.name}.${key.charAt(0).toUpperCase()}${key.slice(1)}`;
       recordCommands(next, formula?.trim() ? `Bind ${row}` : `Unbind ${row}`);
       return null;
     },

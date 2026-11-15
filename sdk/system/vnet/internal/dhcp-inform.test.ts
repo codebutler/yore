@@ -162,6 +162,7 @@ function parseMessageType(data: Uint8Array): number | undefined {
       continue;
     }
     const len = data[t + 1];
+    if (len === undefined) return undefined;
     if (code === OPT.MESSAGE_TYPE && len === 1) return data[t + 2];
     t += 2 + len;
   }

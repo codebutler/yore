@@ -228,7 +228,9 @@ export class Repeater extends Widget {
       this.#handedBack.clear();
       for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
     });
-    this.afterMount(() => this.#sizeSpacer());
+    this.afterMount(() => {
+      this.#sizeSpacer();
+    });
   }
 
   #releaseFrames(): void {

@@ -69,7 +69,7 @@ export function wrenErrorsToDiagnostics(
   const out: CodeEditorDiagnostic[] = [];
   for (let i = 0; i < records.length; i++) {
     const rec = records[i];
-    if (rec === undefined) throw new Error(`Missing Wren error record at ${i}`);
+    if (rec === undefined) throw new Error(`Missing Wren error record at ${String(i)}`);
     if (rec.type === WREN_ERROR_COMPILE) {
       if (rec.line > 0) out.push({ line: rec.line, message: rec.message, severity: "error" });
       continue;
@@ -78,7 +78,7 @@ export function wrenErrorsToDiagnostics(
 
     for (let j = i + 1; j < records.length; j++) {
       const frame = records[j];
-      if (frame === undefined) throw new Error(`Missing Wren stack frame at ${j}`);
+      if (frame === undefined) throw new Error(`Missing Wren stack frame at ${String(j)}`);
       if (frame.type !== WREN_ERROR_STACK_TRACE) break;
       if (!isUserFrame(frame)) continue;
       out.push({ line: frame.line, message: rec.message, severity: "error" });

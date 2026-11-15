@@ -17,7 +17,7 @@ const CLICK_SEED_RADIUS = 5;
 
 function requiredAt<T>(values: ArrayLike<T>, index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 

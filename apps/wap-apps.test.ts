@@ -37,7 +37,7 @@ describe("shipped .wap apps", () => {
   for (const path of WAPS) {
     test(`${path.split("/").slice(-2).join("/")}: every declared verb has a static in Verbs`, () => {
       const project = load(path);
-      const verbs = project.project.app?.verbs ?? [];
+      const verbs = project.project.app.verbs;
       if (!verbs.length) return;
       const code = [...project.modules.map((m) => m.code), ...project.forms.map((f) => f.doc.code)];
       const source = code.find((c) => /\bclass Verbs\b/.test(c));
@@ -75,7 +75,7 @@ describe("shipped .wap apps are typed", () => {
           unit: unit.id,
           findings: service
             .diagnostics(unit.id)
-            .map((d) => `${d.line}:${d.col} ${d.code}: ${d.message}`),
+            .map((d) => `${String(d.line)}:${String(d.col)} ${d.code}: ${d.message}`),
         }))
         .filter((r) => r.findings.length);
     };
@@ -102,10 +102,10 @@ describe("shipped .wap apps pass their own tests", () => {
         onResult: (r) => results.push(r),
         onProblem: (p) => problems.push(JSON.stringify(p)),
         snapshots: {
-          read: async (snapshot) => projectResource(project, snapshotResourceName(snapshot)),
-          write: async (snapshot) => {
-            throw new Error(`${name} is missing the snapshot "${snapshot}"`);
-          },
+          read: (snapshot) =>
+            Promise.resolve(projectResource(project, snapshotResourceName(snapshot))),
+          write: (snapshot) =>
+            Promise.reject(new Error(`${name} is missing the snapshot "${snapshot}"`)),
         },
       }).done;
       expect(problems).toEqual([]);

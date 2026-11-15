@@ -24,7 +24,7 @@ System.print(1 / Host.parse("-0"))
         expect(vm.errors()).toEqual([]);
         expect(vm.output()).toBe("true\n".repeat(15) + "1.5\n-infinity\n");
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 
@@ -53,7 +53,7 @@ System.print(parsed[${String(count - 1)}])
           `${String(count)}\n${"0".padStart(32, "x")}\n${String(count - 1).padStart(32, "x")}\n`,
         );
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
   });

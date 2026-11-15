@@ -1,3 +1,4 @@
+/** @import { Run } from "./toolchain.mjs" */
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -25,9 +26,9 @@ function fakeRun({
 } = {}) {
   /** @type {string[]} */
   const calls = [];
-  /** @type {NonNullable<Parameters<import("./toolchain.mjs").Run>[2]>[]} */
+  /** @type {NonNullable<Parameters<Run>[2]>[]} */
   const helperBuilds = [];
-  /** @type {import("./toolchain.mjs").Run} */
+  /** @type {Run} */
   async function run(command, args, options = {}) {
     calls.push([command, ...args].join(" "));
     if (command === "node" && args[0] === "--version") return node;

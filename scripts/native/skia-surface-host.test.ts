@@ -111,7 +111,9 @@ nativeTest(
     expect(releases).toBe(1);
     expect(backend.resources).toBe(0);
     expect(() => drawingBackend(8301, 3)).toThrow("not drawn here");
-    expect(() => host.handle({ type: "surface", op: "detach", surface: 8301 })).toThrow("disposed");
+    expect(() => {
+      host.handle({ type: "surface", op: "detach", surface: 8301 });
+    }).toThrow("disposed");
   },
 );
 
@@ -215,7 +217,7 @@ nativeTest(
       () => backend,
       (path) => readFileSync(join(import.meta.dir, "../..", path)),
     );
-    const attach = () =>
+    const attach = () => {
       host.handle({
         type: "surface",
         op: "attach",
@@ -225,6 +227,7 @@ nativeTest(
         size: { width: 10, height: 10, density: 1 },
         appearance: { colorScheme: "light", palette: themePalette("light") },
       });
+    };
     try {
       attach();
       await host.ready();

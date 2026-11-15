@@ -490,8 +490,8 @@ for (const method of ["load", "show"] as const)
     const sandbox = createSandboxEnvironment();
     const env = sandbox.environment;
     const shown = sandbox.windows;
-    const called = Promise.withResolvers<void>();
-    const finish = Promise.withResolvers<void>();
+    const called = Promise.withResolvers<undefined>();
+    const finish = Promise.withResolvers<undefined>();
     let inner: Promise<Form> | undefined;
     let answered = false;
     const form = new Form().onLoad(async () => {
@@ -501,7 +501,7 @@ for (const method of ["load", "show"] as const)
       void inner.then(() => {
         answered = true;
       });
-      called.resolve();
+      called.resolve(undefined);
       await finish.promise;
     });
     const outer = form.show(null, undefined, undefined, undefined, env);

@@ -1,16 +1,5 @@
-// A server stop with a Mac's write still open, end to end and headless: the
-// real aftertalk.wasm twice on one simulated segment (server and a client
-// standing in for the Mac's Finder), the server's volumes answered by
-// ./volumes.ts over the REAL VFS (the native SQLite user store, so the VFS's
-// own write path, no-op patch check included, is the one under test).
-//
-// What a stop must get right while a Mac is writing: serverStop completes
-// only once every volume call is answered, so a commit already running
-// finishes (and no stop deadlocks on it); a write the Mac never finished is
-// not committed when the engine closes its fork, and the half-copied file
-// is removed; with a grace period, the Mac is warned (the AFP attention)
-// and a copy it finishes in time is kept.
-
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -45,42 +34,52 @@ afterEach(async () => {
   for (const fn of cleanup.splice(0).reverse()) await fn();
 });
 
-async function segment() {
-  const stations: Station[] = [];
-  const sameMac = (a: Uint8Array, b: Uint8Array) => a.every((x, i) => x === b[i]);
-  const route = (from: Station, frame: Uint8Array) => {
-    const dst = frame.subarray(0, 6);
-    for (const to of stations)
-      if (to !== from && ((dst[0]! & 1) === 1 || sameMac(dst, to.mac)))
-        to.pump.receiveFrame(frame.slice());
-  };
-  const station = async (mac: number[], onVolumeCall?: (call: AtRecord, s: Station) => void) => {
-    const inbox = createInbox();
-    const wasm = await loadAfterTalk(wasmHost(), {
-      sendFrame: (f) => inbox.frames.push(f),
-      event: (r) => inbox.events.push(r),
-      volumeCall: (r) => inbox.volumeCalls.push(r),
-      log: () => {},
-    });
-    const self: Station = {
-      mac: Uint8Array.from(mac),
-      pump: null!,
-      session: 0,
-      lost: [],
-      attentions: [],
+function segment() {
+  return fixturePromise(() => {
+    const stations: Station[] = [];
+    const sameMac = (a: Uint8Array, b: Uint8Array) => a.every((x, i) => x === b[i]);
+    const route = (from: Station, frame: Uint8Array) => {
+      const dst = frame.subarray(0, 6);
+      for (const to of stations)
+        if (
+          to !== from &&
+          ((requiredFixtureValue(dst[0], "Expected fixture value in stop.test.ts") & 1) === 1 ||
+            sameMac(dst, to.mac))
+        )
+          to.pump.receiveFrame(frame.slice());
     };
-    self.pump = new StationPump(wasm, inbox, {
-      frame: (f) => route(self, f),
-      volumeCall: (call) => onVolumeCall?.(call, self),
-      sessionLost: (handle, reason) => self.lost.push([handle, reason]),
-      clientAttention: (_handle, code) => self.attentions.push(code),
-    });
-    self.pump.open(self.mac, 3);
-    stations.push(self);
-    cleanup.push(() => self.pump.close());
-    return self;
-  };
-  return { station };
+    const station = async (mac: number[], onVolumeCall?: (call: AtRecord, s: Station) => void) => {
+      const inbox = createInbox();
+      const wasm = await loadAfterTalk(wasmHost(), {
+        sendFrame: (f) => inbox.frames.push(f),
+        event: (r) => inbox.events.push(r),
+        volumeCall: (r) => inbox.volumeCalls.push(r),
+        log: () => {},
+      });
+      const self: Station = {
+        mac: Uint8Array.from(mac),
+        pump: new StationPump(wasm, inbox, {
+          frame: (f) => {
+            route(self, f);
+          },
+          volumeCall: (call) => onVolumeCall?.(call, self),
+          sessionLost: (handle, reason) => self.lost.push([handle, reason]),
+          clientAttention: (_handle, code) => self.attentions.push(code),
+        }),
+        session: 0,
+        lost: [],
+        attentions: [],
+      };
+
+      self.pump.open(self.mac, 3);
+      stations.push(self);
+      cleanup.push(() => {
+        self.pump.close();
+      });
+      return self;
+    };
+    return { station };
+  });
 }
 
 const ok = (r: AtRecord, what: string): RecordReader => {
@@ -133,7 +132,7 @@ async function realVfs(delayMs: number) {
       slow(Promise.resolve()).then(() => files.writeById(id, r, o)),
     patchById: (id, f: FileRecord, o) =>
       slow(Promise.resolve()).then(() => files.patchById(id, f, o)),
-    isWritablePath: (p) => files.isWritablePath(p) === true,
+    isWritablePath: (p) => files.isWritablePath(p),
     beginSession: (p) => files.beginSession(p, { app: "appletalk" }),
     pathFor: (id) => files.pathFor(id),
   };
@@ -153,7 +152,9 @@ async function serve(vfs: VolumeVfs, isShared?: (path: string) => boolean) {
     isShared,
   });
   const server = await station([0x02, 0x79, 0x6f, 0x72, 0x65, 0x01], (call, s) => {
-    void host.handle(call).then((reply) => s.pump.volumeReply(reply));
+    void host.handle(call).then((reply) => {
+      s.pump.volumeReply(reply);
+    });
   });
   const mac = await station([0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
   ok(

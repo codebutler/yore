@@ -55,7 +55,9 @@ export function exercisePreferences(
     owner.local.delete("missing");
     owner.local.delete("prefix:b");
     const beforeFailure = changes.length;
-    rejects(() => owner.local.set("refused", "new"), "trigger failure was swallowed");
+    rejects(() => {
+      owner.local.set("refused", "new");
+    }, "trigger failure was swallowed");
     equal(owner.local.get("refused"), "old", "failed update changed the row");
     equal(changes.length, beforeFailure, "failed write emitted a change");
     owner.session.set("temporary", "yes");
@@ -74,31 +76,43 @@ export function exercisePreferences(
     stop();
     owner.dispose();
     owner.dispose();
-    rejects(() => owner.local.get("legacy"), "disposed local store remained usable");
-    rejects(() => owner.session.get("temporary"), "disposed session remained usable");
-    rejects(() => owner.onLocalChange(() => {}), "disposed subscriptions remained usable");
+    rejects(() => {
+      owner.local.get("legacy");
+    }, "disposed local store remained usable");
+    rejects(() => {
+      owner.session.get("temporary");
+    }, "disposed session remained usable");
+    rejects(() => {
+      owner.onLocalChange(() => {});
+    }, "disposed subscriptions remained usable");
   } finally {
     owner.dispose();
   }
 
   const records = openRecords();
   try {
-    rejects(
-      () =>
-        records.transaction("readwrite", (tx) => {
-          tx.put([], "legacy", "wrong");
-          tx.put([], "rolled-back", "wrong");
-          throw new Error("intentional rollback");
-        }),
-      "transaction failure was swallowed",
-    );
+    rejects(() => {
+      records.transaction("readwrite", (tx) => {
+        tx.put([], "legacy", "wrong");
+        tx.put([], "rolled-back", "wrong");
+        throw new Error("intentional rollback");
+      });
+    }, "transaction failure was swallowed");
     records.transaction("readonly", (tx) => {
       equal(tx.get([], "legacy"), "preserved", "rollback lost original value");
       equal(tx.get([], "rolled-back"), null, "rollback retained inserted row");
-      rejects(() => tx.put([], "readonly", "wrong"), "readonly write allowed");
-      rejects(() => tx.get(["unexpected"], "legacy"), "invalid scope allowed");
-      rejects(() => records.transaction("readonly", () => 0), "nested transaction allowed");
-      rejects(() => records.dispose(), "active transaction disposed");
+      rejects(() => {
+        tx.put([], "readonly", "wrong");
+      }, "readonly write allowed");
+      rejects(() => {
+        tx.get(["unexpected"], "legacy");
+      }, "invalid scope allowed");
+      rejects(() => {
+        records.transaction("readonly", () => 0);
+      }, "nested transaction allowed");
+      rejects(() => {
+        records.dispose();
+      }, "active transaction disposed");
     });
     let escaped: RecordTransaction<string> | null = null;
     records.transaction("readonly", (tx) => {
@@ -110,7 +124,9 @@ export function exercisePreferences(
     }, "ended transaction remained usable");
     records.dispose();
     records.dispose();
-    rejects(() => records.transaction("readonly", () => 0), "closed connection remained usable");
+    rejects(() => {
+      records.transaction("readonly", () => 0);
+    }, "closed connection remained usable");
   } finally {
     records.dispose();
   }

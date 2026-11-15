@@ -39,6 +39,8 @@
 // CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 // SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+import { requiredItem } from "../array.ts";
+
 type NodeState = 0 | 1 | 2;
 const STALE = 1;
 const PENDING = 2;
@@ -95,7 +97,15 @@ function openRoot<T>(fn: (dispose: () => void) => T, detached: boolean): T {
   Owner = root;
   Listener = null;
   try {
-    return runUpdates(() => fn(() => untrack(() => cleanNode(root))), true);
+    return runUpdates(
+      () =>
+        fn(() => {
+          untrack(() => {
+            cleanNode(root);
+          });
+        }),
+      true,
+    );
   } finally {
     Listener = listener;
     Owner = owner;
@@ -172,7 +182,9 @@ function readSignal(node: ReactiveNode): unknown {
     else {
       const updates = Updates;
       Updates = null;
-      runUpdates(() => lookUpstream(node, null), false);
+      runUpdates(() => {
+        lookUpstream(node, null);
+      }, false);
       Updates = updates;
     }
   }
@@ -205,15 +217,21 @@ function writeSignal(node: ReactiveNode, value: unknown): void {
   if (observers === null || observers.length === 0) return;
   runUpdates(() => {
     for (let i = 0; i < observers.length; i += 1) {
-      const o = observers[i]!;
+      const o = requiredItem(observers, i);
       if (o.state === 0) {
-        if (o.pure) Updates!.push(o);
-        else Effects!.push(o);
+        if (o.pure) {
+          if (Updates === null) throw new Error("Reactive update queue is unavailable");
+          Updates.push(o);
+        } else {
+          if (Effects === null) throw new Error("Reactive effect queue is unavailable");
+          Effects.push(o);
+        }
         if (o.observers !== null) markDownstream(o);
       }
       o.state = STALE;
     }
-    if (Updates!.length > 10e5) {
+    if (Updates === null) throw new Error("Reactive update queue is unavailable");
+    if (Updates.length > 10e5) {
       Updates = [];
       throw new Error();
     }
@@ -232,7 +250,9 @@ function runComputation(node: ReactiveNode, value: unknown, time: number): void 
   const listener = Listener;
   Listener = Owner = node;
   try {
-    nextValue = node.fn!(value);
+    const fn = node.fn;
+    if (fn === null) throw new Error("Reactive computation has no function");
+    nextValue = fn(value);
   } catch (err) {
     if (node.pure) {
       node.state = STALE;
@@ -285,12 +305,14 @@ function runTop(start: ReactiveNode): void {
     node = node.owner;
   }
   for (let i = ancestors.length - 1; i >= 0; i--) {
-    const current = ancestors[i]!;
+    const current = requiredItem(ancestors, i);
     if (current.state === STALE) updateComputation(current);
     else if (current.state === PENDING) {
       const updates = Updates;
       Updates = null;
-      runUpdates(() => lookUpstream(current, ancestors[0]!), false);
+      runUpdates(() => {
+        lookUpstream(current, requiredItem(ancestors, 0));
+      }, false);
       Updates = updates;
     }
   }
@@ -320,20 +342,25 @@ function completeUpdates(wait: boolean): void {
     Updates = null;
   }
   if (wait) return;
-  const e = Effects!;
+  const e = Effects;
+  if (e === null) throw new Error("Reactive effect queue is unavailable");
   Effects = null;
-  if (e.length) runUpdates(() => runQueue(e), false);
+  if (e.length)
+    runUpdates(() => {
+      runQueue(e);
+    }, false);
 }
 
 function runQueue(queue: ReactiveNode[]): void {
-  for (let i = 0; i < queue.length; i++) runTop(queue[i]!);
+  for (let i = 0; i < queue.length; i++) runTop(requiredItem(queue, i));
 }
 
 function lookUpstream(node: ReactiveNode, ignore: ReactiveNode | null): void {
   node.state = 0;
-  const sources = node.sources!;
+  const sources = node.sources;
+  if (sources === null) throw new Error("Reactive computation has no sources");
   for (let i = 0; i < sources.length; i += 1) {
-    const source = sources[i]!;
+    const source = requiredItem(sources, i);
     if (source.sources !== null) {
       if (source.state === STALE) {
         if (source !== ignore && (source.updatedAt === null || source.updatedAt < ExecCount))
@@ -344,13 +371,19 @@ function lookUpstream(node: ReactiveNode, ignore: ReactiveNode | null): void {
 }
 
 function markDownstream(node: ReactiveNode): void {
-  const observers = node.observers!;
+  const observers = node.observers;
+  if (observers === null) throw new Error("Reactive source has no observers");
   for (let i = 0; i < observers.length; i += 1) {
-    const o = observers[i]!;
+    const o = requiredItem(observers, i);
     if (o.state === 0) {
       o.state = PENDING;
-      if (o.pure) Updates!.push(o);
-      else Effects!.push(o);
+      if (o.pure) {
+        if (Updates === null) throw new Error("Reactive update queue is unavailable");
+        Updates.push(o);
+      } else {
+        if (Effects === null) throw new Error("Reactive effect queue is unavailable");
+        Effects.push(o);
+      }
       if (o.observers !== null) markDownstream(o);
     }
   }
@@ -361,15 +394,21 @@ function cleanNode(node: ReactiveNode): void {
   const sourceSlots = node.sourceSlots;
   if (sources !== null && sourceSlots !== null) {
     while (sources.length) {
-      const source = sources.pop()!;
-      const index = sourceSlots.pop()!;
+      const source = requiredItem(sources, sources.length - 1);
+      sources.pop();
+      const index = requiredItem(sourceSlots, sourceSlots.length - 1);
+      sourceSlots.pop();
       const obs = source.observers;
       const obsSlots = source.observerSlots;
       if (obs !== null && obsSlots !== null && obs.length) {
-        const n = obs.pop()!;
-        const s = obsSlots.pop()!;
+        const n = requiredItem(obs, obs.length - 1);
+        obs.pop();
+        const s = requiredItem(obsSlots, obsSlots.length - 1);
+        obsSlots.pop();
         if (index < obs.length) {
-          n.sourceSlots![s] = index;
+          const nodeSourceSlots = n.sourceSlots;
+          if (nodeSourceSlots === null) throw new Error("Reactive node has no source slots");
+          nodeSourceSlots[s] = index;
           obs[index] = n;
           obsSlots[index] = s;
         }
@@ -378,12 +417,12 @@ function cleanNode(node: ReactiveNode): void {
   }
   const owned = node.owned;
   if (owned !== null) {
-    for (let i = owned.length - 1; i >= 0; i--) cleanNode(owned[i]!);
+    for (let i = owned.length - 1; i >= 0; i--) cleanNode(requiredItem(owned, i));
     node.owned = null;
   }
   const cleanups = node.cleanups;
   if (cleanups !== null) {
-    for (let i = cleanups.length - 1; i >= 0; i--) cleanups[i]!();
+    for (let i = cleanups.length - 1; i >= 0; i--) requiredItem(cleanups, i)();
     node.cleanups = null;
   }
   node.state = 0;
@@ -395,7 +434,7 @@ function castError(err: unknown): Error {
 }
 
 function disposeAll(d: (() => void)[]): void {
-  for (let i = 0; i < d.length; i++) d[i]!();
+  for (let i = 0; i < d.length; i++) requiredItem(d, i)();
 }
 
 /** Keyed list reconciler: items kept by reference keep their mapped result
@@ -411,9 +450,11 @@ export function mapArray<T, U>(
   let len = 0;
   let indexes: ((v: number) => void)[] = [];
 
-  onCleanup(() => disposeAll(disposers));
+  onCleanup(() => {
+    disposeAll(disposers);
+  });
   return () => {
-    const newItems = list() || [];
+    const newItems = list();
     const newLen = newItems.length;
     return untrack(() => {
       let j = 0;
@@ -421,7 +462,7 @@ export function mapArray<T, U>(
         disposers[j] = disposer;
         const index = createSignal(j);
         indexes[j] = index.write;
-        return mapFn(newItems[j]!, index.read);
+        return mapFn(requiredItem(newItems, j), index.read);
       };
       if (newLen === 0) {
         // Fast path for empty arrays.
@@ -437,7 +478,7 @@ export function mapArray<T, U>(
         // Fast path for a first fill.
         mapped = [];
         for (j = 0; j < newLen; j++) {
-          items[j] = newItems[j]!;
+          items[j] = requiredItem(newItems, j);
           mapped.push(createRoot(mapper));
         }
         len = newLen;
@@ -458,39 +499,39 @@ export function mapArray<T, U>(
           end >= start && newEnd >= start && items[end] === newItems[newEnd];
           end--, newEnd--
         ) {
-          temp[newEnd] = mapped[end]!;
-          tempDisposers[newEnd] = disposers[end]!;
+          temp[newEnd] = requiredItem(mapped, end);
+          tempDisposers[newEnd] = requiredItem(disposers, end);
           kept[newEnd] = true;
-          tempIndexes[newEnd] = indexes[end]!;
+          tempIndexes[newEnd] = requiredItem(indexes, end);
         }
         // 0) Index the new items, scanning backwards so duplicates chain in order.
         const newIndices = new Map<T, number>();
         const newIndicesNext = Array.from({ length: newEnd + 1 }, () => -1);
         for (j = newEnd; j >= start; j--) {
-          const item = newItems[j]!;
+          const item = requiredItem(newItems, j);
           const i = newIndices.get(item);
           newIndicesNext[j] = i === undefined ? -1 : i;
           newIndices.set(item, j);
         }
         // 1) Move each old item found in the new list; dispose the rest.
         for (let i = start; i <= end; i++) {
-          const item = items[i]!;
+          const item = requiredItem(items, i);
           const found = newIndices.get(item);
           if (found !== undefined && found !== -1) {
-            temp[found] = mapped[i]!;
-            tempDisposers[found] = disposers[i]!;
+            temp[found] = requiredItem(mapped, i);
+            tempDisposers[found] = requiredItem(disposers, i);
             kept[found] = true;
-            tempIndexes[found] = indexes[i]!;
-            newIndices.set(item, newIndicesNext[found]!);
-          } else disposers[i]!();
+            tempIndexes[found] = requiredItem(indexes, i);
+            newIndices.set(item, requiredItem(newIndicesNext, found));
+          } else requiredItem(disposers, i)();
         }
         // 2) Place every new value, reusing moved ones, mapping the rest.
         for (j = start; j < newLen; j++) {
           if (kept[j]) {
-            mapped[j] = temp[j]!;
-            disposers[j] = tempDisposers[j]!;
-            indexes[j] = tempIndexes[j]!;
-            indexes[j]!(j);
+            mapped[j] = requiredItem(temp, j);
+            disposers[j] = requiredItem(tempDisposers, j);
+            indexes[j] = requiredItem(tempIndexes, j);
+            requiredItem(indexes, j)(j);
           } else mapped[j] = createRoot(mapper);
         }
         // 3) Trim a shrunken list; 4) remember this list for the next update.

@@ -110,8 +110,8 @@ async function uniqueName(parent: string, base: string) {
   const stem = m[1];
   const ext = m[2] || "";
   let n = 2;
-  while (names.has(`${stem} ${String(n)}${ext}`)) n++;
-  return `${stem} ${String(n)}${ext}`;
+  while (names.has(`${String(stem)} ${String(n)}${ext}`)) n++;
+  return `${String(stem)} ${String(n)}${ext}`;
 }
 
 // Create an alias to `entry`. Lands in the entry's own folder when that

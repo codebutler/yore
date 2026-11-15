@@ -442,7 +442,8 @@ function relabel(text: string, now: number) {
   const newInner = text.slice(1, -1);
   const requiredAt = <T>(values: readonly T[], index: number, label: string): T => {
     const value = values[index];
-    if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+    if (value === undefined)
+      throw new RangeError(`${label} index ${String(index)} is out of range`);
     return value;
   };
   const requiredChar = (value: string | undefined, label: string): string => {

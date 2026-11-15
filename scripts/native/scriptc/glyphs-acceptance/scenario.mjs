@@ -1,7 +1,6 @@
+/** @import { ScenarioStep } from "../glyphs/scenario.ts" */
 import { join } from "node:path";
 import { nativeState, snapshotDimensions } from "./native-state.mjs";
-
-/** @typedef {import("../glyphs/scenario.ts").ScenarioStep} ScenarioStep */
 
 // These are native SDL envelope values, consumed by the real host decoder.
 /** @param {number} kind @param {Record<number, number>} [fields] @param {string} [text] @returns {ScenarioStep} */

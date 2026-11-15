@@ -23,7 +23,7 @@ test("the public models retain the same readers and the catalog parses the real 
     NATIVE_BUNDLED_WAPS.find((wap) => wap.path === "/Apps/Accessories/Calc.wap"),
     'expected NATIVE_BUNDLED_WAPS.find((wap) => wap.path === "/Apps/Accessories/Calc.wap")',
   );
-  expect(catalog.present?.(body)).toEqual({
+  expect(catalog.present(body)).toEqual({
     appId: "calc",
     launchable: true,
     label: "Calc",

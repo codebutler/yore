@@ -1,3 +1,5 @@
+import { rejects } from "node:assert/strict";
+import { promiseFrom } from "../std/promise.ts";
 import { required as strictFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -35,7 +37,7 @@ const IMPORTS = [
 test("wren.wasm imports exactly what the loader implements", () => {
   const module = new WebAssembly.Module(readFileSync(WREN_WASM_URL));
   const imports = WebAssembly.Module.imports(module).map((i) => `${i.module}.${i.name}`);
-  expect(imports.toSorted()).toEqual(IMPORTS);
+  expect(imports.slice().sort((a, b) => a.localeCompare(b))).toEqual(IMPORTS);
   const exports = new Set(WebAssembly.Module.exports(module).map((e) => e.name));
   for (const name of [
     "memory",
@@ -79,7 +81,7 @@ function countingHost(): WasmHost & { calls: number; growths: number } {
           ...env,
           emscripten_notify_memory_growth: (index: number): unknown => {
             counter.growths++;
-            return notify(index);
+            return (notify as (index: number) => unknown)(index);
           },
         },
       });
@@ -97,7 +99,7 @@ function callbacks(out: string[], answer: (name: string, arg: string) => Promise
     error: (_id, type, module, line, message) =>
       out.push(`error ${String(type)} ${module}:${String(line)} ${message}`),
     call: (_id, name, arg) => answer(name, arg),
-    callBin: async (_id, _name, bytes) => bytes.toReversed(),
+    callBin: (_id, _name, bytes) => promiseFrom(() => bytes.slice().reverse()),
     callSync: unused,
     callBinSync: unused,
     loadModule: () => null,
@@ -186,7 +188,7 @@ test("a second interpret while one is suspended is refused", async () => {
   const ptr = wren.malloc(size);
   wren.writeUtf8(source, ptr, size);
   const first = wren.interpret(id, ptr);
-  await expect(wren.interpret(id, ptr)).rejects.toThrow("already running");
+  await rejects(wren.interpret(id, ptr), /already running/);
   release();
   expect(await first).toBe(0);
   expect(out.join("")).toBe("done\n");

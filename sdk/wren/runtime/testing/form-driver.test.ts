@@ -95,7 +95,9 @@ describe("FormDriver", () => {
       String(host.get("scoreText", "text")).match(/\d+/g),
       'form-driver.test.ts:87: expected String(host.get("scoreText", "text")).match(/\\d+/g)',
     ).map(Number);
-    expect(black + white).toBe(6);
+    expect(
+      requireFixture(black, "expected black count") + requireFixture(white, "expected white count"),
+    ).toBe(6);
     await host.dispose();
   });
   test("pointer presses the button it is given; a move reports the buttons held", async () => {

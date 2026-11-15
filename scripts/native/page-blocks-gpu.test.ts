@@ -492,7 +492,9 @@ gpu(
         at = end;
         const image = kit.MakeImageFromEncoded(pdf.slice(start, end));
         expect(image).not.toBeNull();
-        const [width, height] = images[page];
+        const dimensions = required(images[page], "expected page dimensions");
+        const width = required(dimensions[0], "expected page width"),
+          height = required(dimensions[1], "expected page height");
         expect([
           required(image, "scripts/native/page-blocks-gpu.test.ts:464").width(),
           required(image, "scripts/native/page-blocks-gpu.test.ts:464").height(),
@@ -522,7 +524,13 @@ gpu(
           );
           let ink = 0;
           for (let i = 0; i < pixels.length; i += 4)
-            if (pixels[i] + pixels[i + 1] + pixels[i + 2] < 384) ink++;
+            if (
+              required(pixels[i], "expected red") +
+                required(pixels[i + 1], "expected green") +
+                required(pixels[i + 2], "expected blue") <
+              384
+            )
+              ink++;
           expect(ink).toBeGreaterThan(2000);
           raster.dispose();
         }

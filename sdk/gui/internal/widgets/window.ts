@@ -650,8 +650,12 @@ export class Window extends WindowBody {
           w.#frame.append(w.#workerToolbarHolder);
           w.#syncWorkerToolbarContent();
         },
-        syncWorkerToolbarContent: () => w.#syncWorkerToolbarContent(),
-        syncMirroredToolbarContent: () => w.#syncMirroredToolbarContent(),
+        syncWorkerToolbarContent: () => {
+          w.#syncWorkerToolbarContent();
+        },
+        syncMirroredToolbarContent: () => {
+          w.#syncMirroredToolbarContent();
+        },
         bindWorkerChromeIntent: (handler) => {
           w.#workerChromeIntent = handler;
           return () => {
@@ -703,7 +707,9 @@ export class Window extends WindowBody {
           return () => void w.#titleBlocks.delete(blocked);
         },
         setTitleIconProxy: (proxy) => w.#setTitleIconProxy(proxy),
-        refreshTitleIconExport: () => w.#refreshTitleIconExport(),
+        refreshTitleIconExport: () => {
+          w.#refreshTitleIconExport();
+        },
         paletteList: async () => {
           // A listener that never settles holds the list back only so long.
           let timer: ReturnType<typeof setTimeout> | undefined;
@@ -792,7 +798,9 @@ export class Window extends WindowBody {
     this.#groupLead = frame.groupLead ?? false;
     this.#independentClose = frame.independentClose ?? false;
     this.#frame = buildApplicationWindow(this, frame, {
-      publishState: () => this.#frameStateTick.set(++this.#frameStatePublication),
+      publishState: () => {
+        this.#frameStateTick.set(++this.#frameStatePublication);
+      },
     });
     this.#frame._setDeferredKeyCommands(
       (sample, focusId) => this.#runCommandKeys(sample, focusId)?.type === "consume",
@@ -873,7 +881,9 @@ export class Window extends WindowBody {
       return;
     });
     const hovered = signal(false);
-    pill.onHoverChange((on) => hovered.set(on));
+    pill.onHoverChange((on) => {
+      hovered.set(on);
+    });
     const shown = computed(() => {
       // Touch is the host's to say, readable once mounted (a frame-state
       // publication follows the mount).
@@ -1235,7 +1245,9 @@ export class Window extends WindowBody {
         walk(command.getChildren());
       }
     };
-    untrack(() => walk(this.#commands.get()));
+    untrack(() => {
+      walk(this.#commands.get());
+    });
     let exactMatch = false;
     for (const exact of [true, false]) {
       if (!exact && exactMatch) break;
@@ -1637,7 +1649,7 @@ export class Window extends WindowBody {
   /** Whether the window is rolled up to its titlebar. */
   #toolbarRolledUp(): boolean {
     this.#frameStateTick.get();
-    return this.#frame.lifecycle === "mounted" && (this.frameState().collapsed ?? false);
+    return this.#frame.lifecycle === "mounted" && this.frameState().collapsed;
   }
 
   /** Makes the slot the first time the window gets a toolbar, and keeps it
@@ -1664,7 +1676,9 @@ export class Window extends WindowBody {
       effect(() => {
         const wanted = this.#toolbarWanted();
         const rolledUp = this.#toolbarRolledUp();
-        untrack(() => this.#placeToolbarSlot(slot, wanted, rolledUp));
+        untrack(() => {
+          this.#placeToolbarSlot(slot, wanted, rolledUp);
+        });
       });
       return dispose;
     });
@@ -1822,9 +1836,9 @@ export class Window extends WindowBody {
   #notifyPaletteOpening(): Promise<void> {
     const settled = Array.from(this.#paletteOpening, (handler) => {
       try {
-        return Promise.resolve(handler()).catch((error: unknown) =>
-          console.warn("[command-palette] an opening listener failed:", error),
-        );
+        return Promise.resolve(handler()).catch((error: unknown) => {
+          console.warn("[command-palette] an opening listener failed:", error);
+        });
       } catch (error) {
         console.warn("[command-palette] an opening listener failed:", error);
         return Promise.resolve();
@@ -1944,7 +1958,10 @@ export class Window extends WindowBody {
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     // The host before the lifetime: a show that cannot happen keeps nothing.
     const host = windowHostFor(owner, environment);
-    if (lifetime) keepWindow(lifetime, this, () => this.leave());
+    if (lifetime)
+      keepWindow(lifetime, this, () => {
+        this.leave();
+      });
     this.#host = host;
     const shown = host.present(this, {
       owner,
@@ -1970,7 +1987,9 @@ export class Window extends WindowBody {
     const frame: WidgetNode = this.#frame;
     if (joining && frame.lifecycle === "detached") {
       markWindowOpening(joining, this);
-      const settled = () => windowSettled(joining, this);
+      const settled = () => {
+        windowSettled(joining, this);
+      };
       this.own(settled);
       this.afterMount(settled);
       if (shown instanceof Promise) void shown.then(settled, settled);
@@ -2190,7 +2209,9 @@ export class Window extends WindowBody {
         const next = value.get();
         if (next === previous) return;
         previous = next;
-        untrack(() => handler(next));
+        untrack(() => {
+          handler(next);
+        });
       }),
     );
   }
@@ -2304,16 +2325,16 @@ export class Window extends WindowBody {
 
   /** Whether the window is asking for attention (its taskbar button pulses). */
   attention(): boolean {
-    return this.frameState().attention ?? false;
+    return this.frameState().attention;
   }
 
   /** Whether the window is maximized. */
   isMaximized(): boolean {
-    return this.frameState().maximized ?? false;
+    return this.frameState().maximized;
   }
 
   private isOnCurrentWorkspace(): boolean {
-    return !(this.frameState().offDesktop ?? false);
+    return !this.frameState().offDesktop;
   }
 
   private instanceKey(): string | number | null {

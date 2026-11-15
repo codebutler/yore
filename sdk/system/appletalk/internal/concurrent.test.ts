@@ -1,16 +1,4 @@
-// Two Macs on one server, and a newcomer probing one of their addresses —
-// headless, the real aftertalk.wasm three times on a simulated segment.
-//
-// The case a second Mac VM caused on a real LAN: a Mac that boots from the
-// same disk state as one already in session AARP-probes that Mac's node
-// number before settling elsewhere. The server once took the probe as a new
-// binding and sent the first Mac's replies (its NBP lookup answers included)
-// to the newcomer's MAC, so the first Mac's Chooser went empty. Here Yore's
-// server (its volumes answered by ./volumes.ts) serves two client stations,
-// A and B, each in its own session; forged probes for A's address come from
-// a MAC no station owns; A's and B's sessions and lookups must still work,
-// and nothing addressed to A's node may go to the prober's MAC.
-
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { wasmHost } from "../../../platform/wasm.ts";
 import { memoryVfs } from "./memory-vfs.fixture.ts";
@@ -42,10 +30,13 @@ const isDdp = (f: Uint8Array) => DDP_SNAP.every((x, i) => f[17 + i] === x);
 
 function route(from: Station | null, frame: Uint8Array): void {
   const dst = frame.subarray(0, 6);
-  const multicast = (dst[0]! & 1) === 1;
+  const multicast =
+    (requiredFixtureValue(dst[0], "Expected fixture value in concurrent.test.ts") & 1) === 1;
   if (from && isDdp(frame) && from.node === 0) {
-    from.net = (frame[28]! << 8) | frame[29]!;
-    from.node = frame[31]!;
+    from.net =
+      (requiredFixtureValue(frame[28], "Expected fixture value in concurrent.test.ts") << 8) |
+      requiredFixtureValue(frame[29], "Expected fixture value in concurrent.test.ts");
+    from.node = requiredFixtureValue(frame[31], "Expected fixture value in concurrent.test.ts");
   }
   if (sameMac(dst, PROBER)) atProber.push(frame.slice());
   for (const to of stations)
@@ -60,11 +51,19 @@ async function station(mac: number[], onVolumeCall?: (call: AtRecord, s: Station
     volumeCall: (r) => inbox.volumeCalls.push(r),
     log: () => {},
   });
-  const self: Station = { mac: Uint8Array.from(mac), pump: null!, session: 0, net: 0, node: 0 };
-  self.pump = new StationPump(wasm, inbox, {
-    frame: (f) => route(self, f),
-    volumeCall: (call) => onVolumeCall?.(call, self),
-  });
+  const self: Station = {
+    mac: Uint8Array.from(mac),
+    pump: new StationPump(wasm, inbox, {
+      frame: (f) => {
+        route(self, f);
+      },
+      volumeCall: (call) => onVolumeCall?.(call, self),
+    }),
+    session: 0,
+    net: 0,
+    node: 0,
+  };
+
   self.pump.open(self.mac, 3);
   stations.push(self);
   return self;
@@ -100,7 +99,11 @@ async function connect(s: Station) {
   s.session = ok(
     await s.pump.request(
       OP.clientConnect,
-      new RecordWriter().u16(server!.net).u8(server!.node).u8(server!.socket).done(),
+      new RecordWriter()
+        .u16(requiredFixtureValue(server, "Expected fixture value in concurrent.test.ts").net)
+        .u8(requiredFixtureValue(server, "Expected fixture value in concurrent.test.ts").node)
+        .u8(requiredFixtureValue(server, "Expected fixture value in concurrent.test.ts").socket)
+        .done(),
     ),
     "connect",
   ).u32();
@@ -131,7 +134,9 @@ beforeAll(async () => {
   const volumes = volumeSpecs(["/Shared"], (p) => vfs.isWritablePath(p));
   host = new VolumeHost({ vfs, volumes });
   const server = await station([0x02, 0x79, 0x6f, 0x72, 0x65, 0x01], (call, s) => {
-    void host.handle(call).then((reply) => s.pump.volumeReply(reply));
+    void host.handle(call).then((reply) => {
+      s.pump.volumeReply(reply);
+    });
   });
   ok(
     await server.pump.request(OP.serverStart, VolumeHost.encodeServerStart("Yore Test", volumes)),

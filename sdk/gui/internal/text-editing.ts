@@ -76,6 +76,15 @@ type SyntaxCommand =
 const isSyntaxEdit = (command: SyntaxCommand) =>
   command === "line-comment" || command === "block-comment";
 
+function editingProtocolEnded(state: EditingProtocolState): boolean {
+  return state.ended;
+}
+
+function requiredDragAnchor(anchor: number | null): number {
+  if (anchor === null) throw new Error("Pointer drag has no anchor");
+  return anchor;
+}
+
 function syntaxCommandFor(input: EditingInput): SyntaxCommand | null {
   if (input.type !== "key") return null;
   const { key, modifiers: m } = editorKey(input.key, input.modifiers, input.platform);
@@ -338,14 +347,22 @@ export class TextEditingSession {
   dispose(): void {
     this.#preparedNavigation = null;
     this.#bidiTask?.cancel(new EditingNavigationCancelled("Editing session disposed"));
-    if (this.#bidiTask) this.#retire!(this.#bidiTask.dispose());
+    if (this.#bidiTask) {
+      const retire = this.#retire;
+      if (!retire) throw new Error("Bidi task has no retirement owner");
+      retire(this.#bidiTask.dispose());
+    }
     this.#graphemeSegments = null;
     this.#wordSegments = null;
     this.#pendingSyntaxCommands = null;
     this.#syntax.dispose();
     this.#search.dispose();
     this.#pendingIndent = null;
-    if (this.#indentTask) this.#retire!(this.#indentTask.dispose());
+    if (this.#indentTask) {
+      const retire = this.#retire;
+      if (!retire) throw new Error("Indentation task has no retirement owner");
+      retire(this.#indentTask.dispose());
+    }
     this.#closeLine();
     this.#buffer.onMap = null;
     this.#bookmarks.clear();
@@ -376,7 +393,7 @@ export class TextEditingSession {
     this.#bidiTask ??= new EditorBidiTask();
     const result = await this.#bidiTask.run(plan.request);
     if (
-      this.#protocol.ended ||
+      editingProtocolEnded(this.#protocol) ||
       this.#protocol.semantic.revision !== revision ||
       this.#replacementIdentity !== replacement
     )
@@ -409,16 +426,20 @@ export class TextEditingSession {
       runsForLine: 0,
     });
     if (
-      this.#protocol.ended ||
+      editingProtocolEnded(this.#protocol) ||
       document !== this.#document ||
       replacement !== this.#replacementIdentity
     )
       throw new EditingNavigationCancelled("Pointer document changed");
-    return result.map((range) => ({
-      from: from + range!.anchor,
-      to: from + range!.focus,
-      level: range!.bidi!.level,
-    }));
+    return result.map((range) => {
+      if (range === null) throw new Error("Bidi worker returned an incomplete pointer run");
+      if (!range.bidi) throw new Error("Bidi worker returned a pointer run without levels");
+      return {
+        from: from + range.anchor,
+        to: from + range.focus,
+        level: range.bidi.level,
+      };
+    });
   }
   #select(anchor: number, focus = anchor): void {
     this.#folds.reveal([anchor, focus]);
@@ -449,7 +470,7 @@ export class TextEditingSession {
         pending.result = result;
         this.#remote({ type: "indent-ready" });
       },
-      (error) => {
+      (error: unknown) => {
         if (this.#pendingIndent !== pending || this.#protocol.ended) return;
         pending.failure = { error };
         this.#remote({ type: "indent-ready" });
@@ -768,7 +789,7 @@ export class TextEditingSession {
       this.#focused &&
       !readOnly &&
       context &&
-      (oldContext?.line !== context.line || oldContext?.col !== context.col)
+      (oldContext?.line !== context.line || oldContext.col !== context.col)
     ) {
       this.#completion = editorCompletion(
         this.#document,
@@ -812,7 +833,9 @@ export class TextEditingSession {
         this.#collaboration = binding;
         this.#buffer.remote([{ from: 0, to: this.#document.length, text: binding.document }]);
         this.#buffer.collaborative = true;
-        this.#buffer.onChange = (edits) => binding.edit(edits);
+        this.#buffer.onChange = (edits) => {
+          binding.edit(edits);
+        };
       }
     }
     let input = request.input;
@@ -1260,13 +1283,14 @@ export class TextEditingSession {
         } else if (this.#dragRectangle) {
           const rectangle = editorRectangle(
             this.#document,
-            this.#dragAnchor!,
+            requiredDragAnchor(this.#dragAnchor),
             input.offset,
             this.#dragColumn,
             input.extraColumns,
           );
           const primary =
-            this.#dragBase.length + (input.offset < this.#dragAnchor! ? 0 : rectangle.length - 1);
+            this.#dragBase.length +
+            (input.offset < requiredDragAnchor(this.#dragAnchor) ? 0 : rectangle.length - 1);
           this.#buffer.select([...this.#dragBase, ...rectangle], primary, "pointer");
         } else {
           const extent = this.#pointerExtent(input.offset, this.#dragUnit);
@@ -1275,7 +1299,7 @@ export class TextEditingSession {
           ranges[this.#buffer.primarySelection] =
             this.#dragUnit === "character"
               ? {
-                  anchor: this.#dragAnchor!,
+                  anchor: requiredDragAnchor(this.#dragAnchor),
                   focus: extent.to,
                   ...(input.bidi ? { bidi: input.bidi } : {}),
                 }

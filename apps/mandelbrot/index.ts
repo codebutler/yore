@@ -261,7 +261,8 @@ export function create() {
     const data = imageData.data;
     const valueAt = (values: ArrayLike<number>, index: number, label: string): number => {
       const value = values[index];
-      if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+      if (value === undefined)
+        throw new RangeError(`${label} index ${String(index)} is out of range`);
       return value;
     };
     const N: number = iterBuf.length;

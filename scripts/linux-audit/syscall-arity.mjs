@@ -343,7 +343,7 @@ for (const file of walk(join(MUSL, "src"), [".c", ".h"]).concat(
       depth = 1,
       body = "";
     while (i < text.length && depth > 0) {
-      const ch = text[i++];
+      const ch = text.charAt(i++);
       if (ch === "(") depth++;
       else if (ch === ")") {
         depth--;
@@ -353,19 +353,21 @@ for (const file of walk(join(MUSL, "src"), [".c", ".h"]).concat(
     }
     const line = text.slice(0, m.index).split("\n").length;
     const args = splitTopLevel(body);
-    if (!args.length) continue;
+    const head = args[0];
+    if (head === undefined) continue;
+    if (m[1] === undefined || m[2] === undefined) throw new Error("Missing syscall match capture");
     const isSocket = m[1].includes("socketcall");
     let name;
     if (isSocket) {
-      if (!/^\w+$/.test(args[0])) {
-        dynamicSites.push({ file: rel, line, head: m[0] + args[0] });
+      if (!/^\w+$/.test(head)) {
+        dynamicSites.push({ file: rel, line, head: m[0] + head });
         continue;
       }
-      name = args[0];
+      name = head;
     } else {
-      const nm = args[0].match(/^SYS_(\w+)$/);
+      const nm = head.match(/^SYS_(\w+)$/);
       if (!nm) {
-        dynamicSites.push({ file: rel, line, head: m[0] + args[0] });
+        dynamicSites.push({ file: rel, line, head: m[0] + head });
         continue;
       }
       name = nm[1];
@@ -376,7 +378,7 @@ for (const file of walk(join(MUSL, "src"), [".c", ".h"]).concat(
       // Explicit __syscallN whose literal count disagrees with N — N wins
       // (that's the import actually linked), but flag it loudly.
       console.error(
-        `NOTE ${rel}:${String(line)} explicit ${String(m[1])}${String(m[2])} called with ${String(arity)} args`,
+        `NOTE ${rel}:${String(line)} explicit ${m[1]}${m[2]} called with ${String(arity)} args`,
       );
       arity = Number(m[2]);
     }

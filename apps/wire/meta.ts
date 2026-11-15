@@ -452,7 +452,8 @@ function extractDoc(bytes: Uint8Array) {
 
 function byteAt(bytes: Uint8Array, offset: number): number {
   const value = bytes[offset];
-  if (value === undefined) throw new RangeError(`Metadata byte offset ${offset} is out of range`);
+  if (value === undefined)
+    throw new RangeError(`Metadata byte offset ${String(offset)} is out of range`);
   return value;
 }
 

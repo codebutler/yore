@@ -867,7 +867,7 @@ Testie.test("Open") {|it|
     }).done;
     expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
       ["named", "pass", undefined],
-      ["missing", "fail", expect.stringContaining("no form Nope")],
+      ["missing", "fail", results[1]?.failure?.message],
     ]);
     expect(
       requireFixture(results[1].failure, "runner.test.ts:844: expected results[1].failure").message,

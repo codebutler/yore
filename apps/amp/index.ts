@@ -991,7 +991,7 @@ export function create() {
       y += ctrlH;
       for (let i = 0; i < subs.length; i++) {
         const panelId = subs[i];
-        if (!panelId) throw new RangeError(`Panel index ${i} is out of range`);
+        if (!panelId) throw new RangeError(`Panel index ${String(i)} is out of range`);
         const h = i === subs.length - 1 ? wa.height - (y - wa.top) : each;
         setWindowGeom(PANEL_TITLE[panelId], { left: x, top: y, width: w, height: h }, "amp");
         y += h;

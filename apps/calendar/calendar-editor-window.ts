@@ -712,7 +712,7 @@ function populate(form: FormWidgets, event: EventSeed): void {
     for (let i = 0; i < WEEKDAY_CODES.length; i++) {
       const box = form.bydayBoxes[i];
       const weekday = WEEKDAY_CODES[i];
-      if (!box || !weekday) throw new RangeError(`Calendar weekday index ${i} is missing`);
+      if (!box || !weekday) throw new RangeError(`Calendar weekday index ${String(i)} is missing`);
       box.checked(recurrence.byday.includes(weekday));
     }
   } else {
@@ -720,7 +720,7 @@ function populate(form: FormWidgets, event: EventSeed): void {
     for (let i = 0; i < WEEKDAY_CODES.length; i++) {
       const box = form.bydayBoxes[i];
       const weekday = WEEKDAY_CODES[i];
-      if (!box || !weekday) throw new RangeError(`Calendar weekday index ${i} is missing`);
+      if (!box || !weekday) throw new RangeError(`Calendar weekday index ${String(i)} is missing`);
       box.checked(weekday === seedDay);
     }
   }
@@ -827,7 +827,7 @@ function collectRecur(form: FormWidgets, dtStart: number): RecurRule | null {
   if (freq === "WEEKLY") {
     const byday = WEEKDAY_CODES.filter((_, index) => {
       const box = form.bydayBoxes[index];
-      if (!box) throw new RangeError(`Calendar weekday checkbox ${index} is missing`);
+      if (!box) throw new RangeError(`Calendar weekday checkbox ${String(index)} is missing`);
       return box.isChecked();
     });
     if (byday.length) rule.byday = byday;

@@ -167,7 +167,9 @@ export class AddressField extends Widget {
     this.onResize((event) => {
       if (event.id === this.id && !this.#editing) this.#scrollToEnd();
     });
-    this.own(() => this.#leaveEdit());
+    this.own(() => {
+      this.#leaveEdit();
+    });
   }
 
   /**
@@ -455,7 +457,10 @@ export class AddressField extends Widget {
       .ariaLabel(label)
       .tooltip(label)
       .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
-      .onClick(() => (this.#editing ? this.#exitEdit("toggle") : this.#enterEdit(false)))
+      .onClick(() => {
+        if (this.#editing) this.#exitEdit("toggle");
+        else this.#enterEdit(false);
+      })
       .child(new Icon("text-box").w(15).h(15));
     if (!this.#editing) button.parentHover(new Style().opacity(1));
     return button;
@@ -475,7 +480,10 @@ export class AddressField extends Widget {
       .hover(new Style().underline());
     const target = crumb.address;
     if (target === undefined || last) button.enabled(false).foreground(fg(0.95)).cursor("default");
-    else button.onClick(() => this.#navigate(target));
+    else
+      button.onClick(() => {
+        this.#navigate(target);
+      });
     return button;
   }
 
@@ -534,7 +542,9 @@ export class AddressField extends Widget {
         .ariaLabel(this.#label)
         .placeholder(this.#placeholder)
         .value(start)
-        .onBlur(() => this.#exitEdit("blur"))
+        .onBlur(() => {
+          this.#exitEdit("blur");
+        })
         .onInput((text) => {
           for (const handler of this.#onInput) handler(text);
         });
@@ -579,7 +589,9 @@ export class AddressField extends Widget {
         .alignSelf("stretch")
         .cursor("text")
         .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
-        .onClick(() => this.#enterEdit(true)),
+        .onClick(() => {
+          this.#enterEdit(true);
+        }),
     );
     this.#add(this, this.#toggle());
     this.#scrollToEnd();

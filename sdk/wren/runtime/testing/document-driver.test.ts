@@ -439,9 +439,10 @@ class DocumentForm is Form {
       host.type(group, "visible", false);
       const error = await form.type("editor", "hidden edit").then(
         () => null,
-        (e) => e,
+        (e: unknown) => e,
       );
       expect(error).toBeInstanceOf(Error);
+      if (!(error instanceof Error)) throw new Error("expected hidden edit error");
       expect(error.message).toContain("box is hidden");
       expect(form.documentValue()).toBe("");
     } finally {
@@ -503,7 +504,13 @@ class DocumentForm is Form {
             (target) =>
               strictFixture(target.window.document, "expected target.window.document").value,
           )
-          .sort(),
+          .sort((a, b) => {
+            if (typeof a !== "string" || typeof b !== "string")
+              throw new Error("expected document strings");
+            const left = a;
+            const right = b;
+            return left < right ? -1 : left > right ? 1 : 0;
+          }),
       ).toEqual(["0", "1", "2"]);
       expect(host.fakes.documents.pending()).toEqual([]);
     } finally {

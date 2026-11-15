@@ -9,6 +9,7 @@ import type {
   EditorBidiResult,
 } from "./editor-bidi-contract.ts";
 import { validEditingBidi, type EditingSelection } from "./editing-session-contract.ts";
+import { rejected } from "../../std/promise.ts";
 
 const selectionShape = (range: unknown): range is EditingSelection =>
   typeof range === "object" &&
@@ -87,7 +88,7 @@ export class EditorBidiTask {
 
   run(request: EditorBidiRequest): Promise<EditorBidiResult> {
     if (this.#disposed) return Promise.reject(new Error("Editor bidi task is disposed"));
-    if (this.#failures.length) return Promise.reject(this.#failures[0]);
+    if (this.#failures.length) return rejected(this.#failures[0]);
     this.cancel(new DOMException("Bidi request superseded", "AbortError"));
     return new Promise((resolve, reject) => {
       this.#queued = { id: ++this.#sequence, request, resolve, reject, cancelled: false };
@@ -113,20 +114,38 @@ export class EditorBidiTask {
         const worker = (this.#worker = this.spawn());
         this.#removeEvents = hostWorkerEvents(
           worker,
-          (data) => {
-            if (!data || typeof data !== "object" || typeof data.id !== "number") {
+          (data: unknown) => {
+            if (
+              data === null ||
+              typeof data !== "object" ||
+              !("id" in data) ||
+              typeof data.id !== "number"
+            ) {
               if (this.#worker === worker)
                 this.#fail(new Error("Bidi worker returned an invalid reply"));
               return;
             }
-            if (this.#worker !== worker || data.id !== this.#active?.id) return;
+            const id = data.id;
             const pending = this.#active;
+            if (this.#worker !== worker || pending === null || id !== pending.id) return;
             this.#active = null;
             if (!pending.cancelled) {
-              if (data.ok === false) pending.reject(data.error);
-              else if (data.ok === true && validResult(data.result, pending.request))
-                pending.resolve(data.result);
-              else pending.reject(new Error("Bidi worker returned an invalid result"));
+              if (!("ok" in data)) {
+                pending.reject(new Error("Bidi worker returned an invalid reply"));
+              } else {
+                switch (data.ok) {
+                  case false:
+                    pending.reject("error" in data ? data.error : undefined);
+                    break;
+                  case true:
+                    if ("result" in data && validResult(data.result, pending.request))
+                      pending.resolve(data.result);
+                    else pending.reject(new Error("Bidi worker returned an invalid result"));
+                    break;
+                  default:
+                    pending.reject(new Error("Bidi worker returned an invalid reply"));
+                }
+              }
             }
             this.#pump();
           },
@@ -157,14 +176,14 @@ export class EditorBidiTask {
     try {
       termination = Promise.resolve(worker.dispose());
     } catch (error) {
-      termination = Promise.reject(error);
+      termination = rejected(error);
     }
     this.#retirement = termination.then(
       () => {
         this.#retirement = null;
         this.#pump();
       },
-      (error) => {
+      (error: unknown) => {
         this.#retirement = null;
         this.#failures.push(error);
         this.cancel(error);

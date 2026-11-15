@@ -1,7 +1,5 @@
 import { propertyAt } from "../std/record.ts";
 import type {
-  DispatchWindow,
-  DispatchWindowSystem,
   DispatchWindowBounds,
   DispatchAppEntry,
   DispatchWm,
@@ -19,9 +17,7 @@ interface FixtureOptions {
 }
 import { fixturePromise } from "../std/testing/promise.ts";
 
-import { afterEach, test, expect } from "bun:test";
-import { registerWindowSystemAdapter } from "../gui/internal/window-system-adapters.ts";
-import { windowSystemDouble } from "../gui/internal/testing/window-system-double.ts";
+import { test, expect } from "bun:test";
 import { createAppDispatcher, DispatchError, isStandardVerb } from "./app-dispatch.ts";
 import { YoreError } from "../std/errors.ts";
 
@@ -75,16 +71,12 @@ function makeFixture({
       registry,
       wm,
       dictionary,
+      projectWindowSystem: (win) => win,
     }),
     calls,
     activations: trackedActivations,
   };
 }
-
-const adapterReleases: (() => void)[] = [];
-afterEach(() => {
-  for (const release of adapterReleases.splice(0).reverse()) release();
-});
 
 // A semantic Window-shaped stub. `id` is instanceKey (the stable id
 // ensureWindowId prefers); `label` is the title resolveNamedWindow matches
@@ -123,16 +115,6 @@ function stubWin({
     _flags: flags,
     _frame: frame,
   };
-  adapterReleases.push(
-    registerWindowSystemAdapter(
-      win,
-      windowSystemDouble({
-        instanceKey: win.instanceKey,
-        group: win.group,
-        frameState: win.frameState,
-      }),
-    ),
-  );
   return win;
 }
 
@@ -886,7 +868,7 @@ function makeSetFixture({ clamp }: { clamp?: DispatchWm<StubWindow>["clampToView
   };
   const wm = { activateWindow: () => {}, ...(clamp ? { clampToViewport: clamp } : {}) };
   return {
-    dispatch: createAppDispatcher({ registry, wm, projectWindowSystem: projectLegacySystem }),
+    dispatch: createAppDispatcher({ registry, wm, projectWindowSystem: (win) => win }),
     win,
     setTitles,
   };

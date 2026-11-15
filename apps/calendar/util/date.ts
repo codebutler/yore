@@ -97,14 +97,14 @@ export function monthGridDays(d: Date) {
 // Format helpers — all use Intl-free locale-agnostic output so the
 // retro VT323 chrome stays stable across browsers.
 export function formatMonthYear(d: Date) {
-  return MONTH_LABELS[d.getMonth()] + " " + String(d.getFullYear());
+  return String(MONTH_LABELS[d.getMonth()]) + " " + String(d.getFullYear());
 }
 
 export function formatDateLong(d: Date) {
   return (
-    WEEKDAY_LABELS[d.getDay()] +
+    String(WEEKDAY_LABELS[d.getDay()]) +
     ", " +
-    MONTH_LABELS[d.getMonth()] +
+    String(MONTH_LABELS[d.getMonth()]) +
     " " +
     String(d.getDate()) +
     ", " +

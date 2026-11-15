@@ -1,8 +1,5 @@
-// The volume host against crafted volume calls: name mapping, the drop-box
-// rule, and the hardening a guest on the LAN must not get past (overwrite
-// through a hidden or stale entry, names that leave the folder, sizes and
-// counts from the wire).
-
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { memoryVfs } from "./memory-vfs.fixture.ts";
 import { fromMacName, macNamesFor, sameMacName, toMacName } from "./names.ts";
@@ -86,7 +83,7 @@ describe("names", () => {
     expect(fromMacName("A/B")).toBe("A:B");
     expect(toMacName("Café.txt")).toBe("Café.txt");
     const long = toMacName("x".repeat(40) + ".txt");
-    expect([...long].length).toBe(31);
+    expect(Array.from(long).length).toBe(31);
     expect(long).toMatch(/^x+#[0-9A-F]{4}\.txt$/);
     expect(toMacName("日本.txt")).toMatch(/^_#[0-9A-F]{4}\.txt$/);
     expect(toMacName("日本.txt")).toBe(toMacName("日本.txt"));
@@ -137,7 +134,7 @@ describe("volume sizes", () => {
 
   test("in disk is what is in the folder; available is what one copy may use", async () => {
     const t = setup();
-    t.vfs.freeBytes = async () => 5 * 1024 ** 3; // a big store
+    t.vfs.freeBytes = () => fixturePromise(() => 5 * 1024 ** 3); // a big store
     // A note keeps its text inline, with no size of its own.
     t.vfs.records.set("/Home/Shared/Note", {
       id: "note",
@@ -154,7 +151,7 @@ describe("volume sizes", () => {
       inDisk: 21,
     });
     // Little room left in the store: that is what is offered.
-    t.vfs.freeBytes = async () => 1000;
+    t.vfs.freeBytes = () => fixturePromise(() => 1000);
     expect((await sizes(t)).free).toBe(1000);
     // A Mac's new file is counted at once, not after the cache runs out.
     expect((await t.create("New.txt")).status).toBe(0);
@@ -166,8 +163,11 @@ describe("volume sizes", () => {
 
   test("a folder over AFP 2.x's 2 GB shows full to the limit, never a wrapped number", async () => {
     const t = setup();
-    t.vfs.records.get("/Home/Shared/Read Me.txt")!.size = 3 * 1024 ** 3;
-    t.vfs.freeBytes = async () => null;
+    requiredFixtureValue(
+      t.vfs.records.get("/Home/Shared/Read Me.txt"),
+      "Expected fixture value in volumes.test.ts",
+    ).size = 3 * 1024 ** 3;
+    t.vfs.freeBytes = () => fixturePromise(() => null);
     const { free, total, inDisk } = await sizes(t);
     expect(total).toBe(AFP2_MAX_BYTES);
     expect(free).toBe(MAX_FORK_BYTES);
@@ -199,7 +199,12 @@ describe("drop box", () => {
     expect(names).not.toContain("Ghost.txt");
     expect((await create("Ghost.txt")).status).toBe(AFP.objectExists);
     expect((await create("ghost.TXT")).status).toBe(AFP.objectExists);
-    expect(vfs.records.get("/Home/Shared/Ghost.txt")!.blob).toBeDefined();
+    expect(
+      requiredFixtureValue(
+        vfs.records.get("/Home/Shared/Ghost.txt"),
+        "Expected fixture value in volumes.test.ts",
+      ).blob,
+    ).toBeDefined();
     expect(await vfs.bytes("/Home/Shared/Ghost.txt")).toEqual(new TextEncoder().encode("ghost"));
   });
 
@@ -219,15 +224,18 @@ describe("drop box", () => {
 
   test("names that leave the folder or are reserved are refused", async () => {
     const { vfs, create } = setup();
-    const before = [...vfs.records.keys()].toSorted();
+    const before = [...vfs.records.keys()].slice().sort();
     for (const bad of ["..", ".", "", ".rsrc", "x:y"])
       expect((await create(bad)).status, JSON.stringify(bad)).not.toBe(0);
-    expect([...vfs.records.keys()].toSorted()).toEqual(before);
+    expect([...vfs.records.keys()].slice().sort()).toEqual(before);
   });
 
   test("new files only directly in the folder; nothing there may be changed", async () => {
     const { create, list, open, call } = setup();
-    const folder = (await list()).find((e) => e.name === "Folder")!;
+    const folder = requiredFixtureValue(
+      (await list()).find((e) => e.name === "Folder"),
+      "Expected fixture value in volumes.test.ts",
+    );
     expect((await create("New.txt", folder.node)).status).toBe(AFP.accessDenied);
     expect((await open("Read Me.txt", 3)).status).toBe(AFP.accessDenied);
     const del = await call(OP.volumeDelete, (w) => w.u16(1).u32(2).str("Read Me.txt"));
@@ -267,7 +275,10 @@ describe("drop box", () => {
           .bytes(info),
       );
     expect((await set("Desktop")).status).toBe(0);
-    const record = vfs.records.get("/Home/Shared/Desktop")!;
+    const record = requiredFixtureValue(
+      vfs.records.get("/Home/Shared/Desktop"),
+      "Expected fixture value in volumes.test.ts",
+    );
     expect([record.macType, record.macCreator, record.finderFlags]).toEqual([
       "FNDR",
       "ERIK",
@@ -276,11 +287,21 @@ describe("drop box", () => {
     // Yore's Filer still shows it: a Mac cannot hide a file from Yore.
     expect(record.hidden).toBeUndefined();
     // Listed to the Mac, as invisible.
-    const desktop = (await list()).find((e) => e.name === "Desktop")!;
-    expect(desktop.info[8]! & 0x40).toBe(0x40);
+    const desktop = requiredFixtureValue(
+      (await list()).find((e) => e.name === "Desktop"),
+      "Expected fixture value in volumes.test.ts",
+    );
+    expect(
+      requiredFixtureValue(desktop.info[8], "Expected fixture value in volumes.test.ts") & 0x40,
+    ).toBe(0x40);
     // Not the Mac's: acknowledged (the Finder gives up a copy otherwise),
     // nothing kept.
-    const before = { ...vfs.records.get("/Home/Shared/Read Me.txt")! };
+    const before = {
+      ...requiredFixtureValue(
+        vfs.records.get("/Home/Shared/Read Me.txt"),
+        "Expected fixture value in volumes.test.ts",
+      ),
+    };
     expect((await set("Read Me.txt")).status).toBe(0);
     expect(vfs.records.get("/Home/Shared/Read Me.txt")).toEqual(before);
   });
@@ -372,7 +393,12 @@ describe("hidden records and the guest", () => {
         .bytes(info),
     );
     expect(set.status).toBe(AFP.objectNotFound);
-    expect(vfs.records.get("/Home/Shared/Disguised")!.hidden).toBe(true);
+    expect(
+      requiredFixtureValue(
+        vfs.records.get("/Home/Shared/Disguised"),
+        "Expected fixture value in volumes.test.ts",
+      ).hidden,
+    ).toBe(true);
   });
 });
 
@@ -433,7 +459,10 @@ describe("authorization is decided at use time", () => {
   async function prepared() {
     const share = { live: true };
     const h = setup(undefined, share);
-    const folder = (await h.list()).find((e) => e.name === "Folder")!;
+    const folder = requiredFixtureValue(
+      (await h.list()).find((e) => e.name === "Folder"),
+      "Expected fixture value in volumes.test.ts",
+    );
     const fork = await h.open("Read Me.txt", 1);
     expect(fork.status).toBe(0);
     const read = () => h.call(OP.forkRead, (w) => w.u32(fork.handle).u64(0).u32(10));
@@ -445,8 +474,14 @@ describe("authorization is decided at use time", () => {
   test("a hidden record: open handle closed, open/get-info/enumerate refused", async () => {
     const t = await prepared();
     expect((await t.read()).status).toBe(0);
-    t.vfs.records.get("/Home/Shared/Read Me.txt")!.hidden = true;
-    t.vfs.records.get("/Home/Shared/Folder")!.hidden = true;
+    requiredFixtureValue(
+      t.vfs.records.get("/Home/Shared/Read Me.txt"),
+      "Expected fixture value in volumes.test.ts",
+    ).hidden = true;
+    requiredFixtureValue(
+      t.vfs.records.get("/Home/Shared/Folder"),
+      "Expected fixture value in volumes.test.ts",
+    ).hidden = true;
     expect((await t.read()).status).toBe(AFP.objectNotFound);
     expect(t.host.openForks).toBe(0); // the handle was closed
     expect((await t.read()).status).toBe(AFP.paramErr); // and stays closed
@@ -458,7 +493,10 @@ describe("authorization is decided at use time", () => {
 
   test("a record moved out of the share is refused, never followed", async () => {
     const t = await prepared();
-    const record = t.vfs.records.get("/Home/Shared/Read Me.txt")!;
+    const record = requiredFixtureValue(
+      t.vfs.records.get("/Home/Shared/Read Me.txt"),
+      "Expected fixture value in volumes.test.ts",
+    );
     t.vfs.records.delete("/Home/Shared/Read Me.txt");
     t.vfs.records.set("/Home/Elsewhere", {
       id: "else",
@@ -473,7 +511,10 @@ describe("authorization is decided at use time", () => {
 
   test("a rename in place by the host is followed", async () => {
     const t = await prepared();
-    const record = t.vfs.records.get("/Home/Shared/Read Me.txt")!;
+    const record = requiredFixtureValue(
+      t.vfs.records.get("/Home/Shared/Read Me.txt"),
+      "Expected fixture value in volumes.test.ts",
+    );
     t.vfs.records.delete("/Home/Shared/Read Me.txt");
     record.name = "Renamed.txt";
     t.vfs.records.set("/Home/Shared/Renamed.txt", record);
@@ -510,7 +551,10 @@ describe("authorization is decided at use time", () => {
   test("the Mac's own dropped file, hidden by the host: rename, delete, set info refused", async () => {
     const t = await prepared();
     expect((await t.create("Mine.txt")).status).toBe(0);
-    t.vfs.records.get("/Home/Shared/Mine.txt")!.hidden = true;
+    requiredFixtureValue(
+      t.vfs.records.get("/Home/Shared/Mine.txt"),
+      "Expected fixture value in volumes.test.ts",
+    ).hidden = true;
     const rename = await t.call(OP.volumeRename, (w) =>
       w.u16(1).u32(2).str("Mine.txt").str("Other.txt"),
     );
@@ -531,7 +575,12 @@ describe("authorization is decided at use time", () => {
       AFP.objectNotFound,
       AFP.objectNotFound,
     ]);
-    expect(t.vfs.records.get("/Home/Shared/Mine.txt")!.hidden).toBe(true);
+    expect(
+      requiredFixtureValue(
+        t.vfs.records.get("/Home/Shared/Mine.txt"),
+        "Expected fixture value in volumes.test.ts",
+      ).hidden,
+    ).toBe(true);
   });
 });
 
@@ -563,7 +612,10 @@ describe("a close commits only after the use-time check", () => {
 
   test("hidden by the host before the close: nothing written, error, handle gone", async () => {
     const t = await writing();
-    t.vfs.records.get("/Home/Shared/Drop.bin")!.hidden = true;
+    requiredFixtureValue(
+      t.vfs.records.get("/Home/Shared/Drop.bin"),
+      "Expected fixture value in volumes.test.ts",
+    ).hidden = true;
     expect((await t.close()).status).toBe(AFP.objectNotFound);
     expect(t.vfs.writes.length).toBe(t.writesBefore);
     expect(t.host.openForks).toBe(0);
@@ -595,7 +647,10 @@ describe("a close commits only after the use-time check", () => {
 
   test("moved out by the host before the close: nothing written", async () => {
     const t = await writing();
-    const record = t.vfs.records.get("/Home/Shared/Drop.bin")!;
+    const record = requiredFixtureValue(
+      t.vfs.records.get("/Home/Shared/Drop.bin"),
+      "Expected fixture value in volumes.test.ts",
+    );
     t.vfs.records.delete("/Home/Shared/Drop.bin");
     t.vfs.records.set("/Home/Elsewhere", {
       id: "else",

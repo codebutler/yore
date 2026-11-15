@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../std/promise.ts";
 import { required as strictFixture } from "../../../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import { kind as desktopKind } from "../../../lib/documents.ts";
@@ -54,8 +55,10 @@ async function isolated(body: () => Promise<void>) {
     throw new Error("real Documents factory reached by sandbox");
   };
   // A real Session over the fake transport must not open desktop invite UI.
-  const invite = spyOn(Session.prototype, "showInvite").mockImplementation(async () => {
-    throw new Error("real invite UI reached by sandbox");
+  const invite = spyOn(Session.prototype, "showInvite").mockImplementation(() => {
+    return promiseFrom(() => {
+      throw new Error("real invite UI reached by sandbox");
+    });
   });
   try {
     await body();
@@ -271,7 +274,7 @@ for (const thread of ["main", "worker"] as const)
         ).not.toBe(0);
         expect(vm.errors()[0]?.message).toBe("Documents.kind is not available in a test run");
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
   });

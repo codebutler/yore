@@ -1,7 +1,6 @@
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import type { WidgetId } from "../../platform/renderer/types.ts";
 import { promiseFrom } from "../../std/promise.ts";
-import { fixturePromise } from "../../std/testing/promise.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { addControl, blankForm, setCode, type FormDoc } from "./form-model.ts";
@@ -634,7 +633,7 @@ class Form1 is Form {
         "Create (false)",
       );
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 

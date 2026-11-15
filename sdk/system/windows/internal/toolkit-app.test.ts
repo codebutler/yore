@@ -8,19 +8,23 @@ function contextFor(window: Window): ToolkitAppContext {
   return {
     appId: "guest-test",
     windows: {
-      async mount(manifest) {
-        if (!windows.length) {
-          windows.push(window);
-          manifest.setup?.(window);
-        }
-        return window;
+      mount(manifest) {
+        return fixturePromise(() => {
+          if (!windows.length) {
+            windows.push(window);
+            manifest.setup?.(window);
+          }
+          return window;
+        });
       },
       windows: () => windows,
       frontmost: () => windows[0] ?? null,
       show() {},
       hide() {},
-      async close() {
-        return true;
+      close() {
+        return fixturePromise(() => {
+          return true;
+        });
       },
       onBeforeClose: () => () => {},
     },

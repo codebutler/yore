@@ -2,7 +2,7 @@ import { required as requiredFixtureValue } from "../../../sdk/std/testing/requi
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import { Tree, Window } from "../../../sdk/gui/toolkit.ts";
-import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
+import { recordingWindowEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
 import { buildConsoleView } from "./console-view.ts";
 
@@ -75,7 +75,7 @@ test("Buzz Console renders VMs and an inspector tree and submits Wren", async ()
 
 for (const route of ["submit", "select"] as const) {
   test(`Buzz Console ${route} retains native completion through reentrant disposal`, async () => {
-    const host = recordingEnvironment();
+    const host = recordingWindowEnvironment();
     const window = new Window({ frame: { name: `buzz-console-${route}` } });
     host.environment.mount(window);
     const pending = Promise.withResolvers<undefined>();
@@ -94,7 +94,7 @@ for (const route of ["submit", "select"] as const) {
       return pending.promise;
     }
     const view = buildConsoleView(window, callback, callback);
-    view.setScripts(["greet.wren"], null);
+    view.setScripts([{ name: "greet.wren", live: true, errors: 0 }], null);
     windowSystem(window).reveal(false);
     window.setVisibility(true).activate();
     window.flush();

@@ -162,7 +162,7 @@ describe("v86 virtio-9p bridge", () => {
     for (const [tag, fid] of [
       [2, 2],
       [3, 3],
-    ]) {
+    ] as const) {
       const walked = decode(
         await worker.send(
           encode({

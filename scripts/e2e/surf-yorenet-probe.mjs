@@ -307,32 +307,36 @@ try {
       `${engine}: page script runs`,
       doc(`document.documentElement.dataset.clientScript==='ran'`),
     );
-    for (const [selector, expected] of [
+    /** @type {readonly (readonly [string, string])[]} */
+    const linkCases = [
       ["#relative", "relative"],
       ["#explicit", "explicit"],
       ["#key-link", "key"],
-    ]) {
+    ];
+    for (const [selector, expected] of linkCases) {
       click(selector);
       await until(() =>
         doc(
           `document.querySelector('#request')?.textContent.includes(${JSON.stringify("Query: " + expected)})`,
         ),
       );
-      check(`${engine}: ${String(selector)} navigation`, true);
+      check(`${engine}: ${selector} navigation`, true);
       await nav("/compare/");
     }
-    for (const [selector, expected] of [
+    /** @type {readonly (readonly [string, string])[]} */
+    const formCases = [
       ["#get-form button", "Query: Hello world + café"],
       ["#post-form button", "POST: Hello world + café"],
       ["#override-form button", "Query: Override"],
-    ]) {
+    ];
+    for (const [selector, expected] of formCases) {
       click(selector);
       await until(() =>
         doc(
           `document.querySelector('#request')?.textContent.includes(${JSON.stringify(expected)})`,
         ),
       );
-      check(`${engine}: ${String(selector)} action and encoded fields`, true);
+      check(`${engine}: ${selector} action and encoded fields`, true);
       if (selector.includes("post-form"))
         check(
           `${engine}: POST retains action query`,

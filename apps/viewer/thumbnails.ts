@@ -156,7 +156,7 @@ export class PdfThumbnails extends Widget {
       const size = sizes[page];
       const thumb = this.#thumbs[page];
       if (top === undefined || size === undefined || thumb === undefined)
-        throw new Error(`Thumbnail layout is incomplete at page ${page}`);
+        throw new Error(`Thumbnail layout is incomplete at page ${String(page)}`);
       if (top > to) break;
       const fullHeight =
         Math.round(THUMB_WIDTH * (size.height / size.width)) + LABEL_GAP + LABEL_HEIGHT;

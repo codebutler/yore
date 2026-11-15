@@ -280,17 +280,23 @@ test("software desktop minimizes without effects and keeps drawing", async () =>
 
     minimizeWindow(win);
     await d.settle(16);
-    expect(() => d.host.drawNow()).not.toThrow();
+    expect(() => {
+      d.host.drawNow();
+    }).not.toThrow();
     expect(windowSystem(win).frameState().minimized).toBe(true);
 
     restoreWindow("software-alpha");
     await d.settle(16);
-    expect(() => d.host.drawNow()).not.toThrow();
+    expect(() => {
+      d.host.drawNow();
+    }).not.toThrow();
     expect(windowSystem(win).frameState()).toMatchObject({ minimized: false, visible: true });
 
     expect(await closeWindow(win)).toBe(true);
     await d.settle(300);
-    expect(() => d.host.drawNow()).not.toThrow();
+    expect(() => {
+      d.host.drawNow();
+    }).not.toThrow();
     expect(win.lifecycle).toBe("disposed");
     stopAnchor();
   } finally {

@@ -171,7 +171,7 @@ function violations(allowed: typeof ALLOWED = ALLOWED): string[] {
       const label = match[1];
       if (!FORBIDDEN.test(label)) continue;
       const line = text.slice(0, match.index).split("\n").length;
-      found.push(`${file}:${String(line)} toolButton() of command "${label}"`);
+      found.push(`${file}:${String(line)} toolButton() of command "${String(label)}"`);
     }
     for (const site of TOOLTIP_SITES) {
       for (const match of text.matchAll(site)) {
@@ -179,7 +179,7 @@ function violations(allowed: typeof ALLOWED = ALLOWED): string[] {
         if (!FORBIDDEN.test(tooltip)) continue;
         if (allowed.some((a) => a.file === file && a.tooltip === tooltip)) continue;
         const line = text.slice(0, match.index).split("\n").length;
-        found.push(`${file}:${String(line)} "${tooltip}"`);
+        found.push(`${file}:${String(line)} "${String(tooltip)}"`);
       }
     }
   }
@@ -227,7 +227,11 @@ describe("toolbar rule", () => {
     const hits = TOOLTIP_SITES.flatMap((site) =>
       [...sample.matchAll(site)].map((m) => m[1]).filter((t) => FORBIDDEN.test(t)),
     );
-    expect(hits.sort()).toEqual(["History", "Print (Ctrl+P)", "Undo"]);
+    expect(hits.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual([
+      "History",
+      "Print (Ctrl+P)",
+      "Undo",
+    ]);
   });
 
   test("command declarations are skipped, but tooltips in the same file are not", () => {
@@ -241,7 +245,7 @@ describe("toolbar rule", () => {
     const hits = TOOLTIP_SITES.flatMap((site) =>
       [...sample.matchAll(site)].map((m) => m[1]).filter((t) => FORBIDDEN.test(t)),
     );
-    expect(hits.sort()).toEqual(["Copy", "Copy"]);
+    expect(hits.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual(["Copy", "Copy"]);
   });
 
   test("a forbidden command turned into a button in one expression is caught", () => {

@@ -53,7 +53,13 @@ function summarize(profile: CpuProfile) {
   for (let i = 0; i < profile.samples.length; i++) {
     const sample = profile.samples[i],
       duration = profile.timeDeltas[i];
-    if (!nodes.has(sample) || !Number.isFinite(duration) || duration < 0)
+    if (
+      sample === undefined ||
+      duration === undefined ||
+      !nodes.has(sample) ||
+      !Number.isFinite(duration) ||
+      duration < 0
+    )
       throw new Error("Invalid profile sample");
     total += duration;
     own.set(sample, (own.get(sample) ?? 0) + duration);

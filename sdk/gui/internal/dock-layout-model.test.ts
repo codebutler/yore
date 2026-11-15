@@ -522,7 +522,9 @@ describe("auto-hide", () => {
     const back = unpinPanel(pinPanel(start, "props"), "props");
     expect(shape(back)).toEqual(shape(start));
     const rail = nodeAt(back.root, [1]) as DockSplit;
-    expect(rail.sizes[0] / (rail.sizes[0] + rail.sizes[1])).toBeCloseTo(0.25);
+    const [before, after] = rail.sizes;
+    if (before === undefined || after === undefined) throw new Error("Expected a two-slot rail");
+    expect(before / (before + after)).toBeCloseTo(0.25);
     expect(back.autoHide.right).toEqual([]);
     expect(back.lastPosition.props).toBeUndefined();
     expect(unpinPanel(start, "props")).toBe(start);
@@ -639,7 +641,9 @@ describe("floating", () => {
     const back = dockFloating(floatPanel(start, "props", rect), "props");
     expect(shape(back)).toEqual(shape(start));
     const rail = nodeAt(back.root, [1]) as DockSplit;
-    expect(rail.sizes[0] / (rail.sizes[0] + rail.sizes[1])).toBeCloseTo(0.25);
+    const [before, after] = rail.sizes;
+    if (before === undefined || after === undefined) throw new Error("Expected a two-slot rail");
+    expect(before / (before + after)).toBeCloseTo(0.25);
     expect(back.floating).toEqual([]);
     expect(back.lastPosition.props).toBeUndefined();
   });

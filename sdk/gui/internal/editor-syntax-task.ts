@@ -4,6 +4,7 @@ import { hostWorkerEvents } from "../../platform/host-worker-events.ts";
 import type { EditorSyntaxInput, EditorSyntaxReply } from "./editor-worker-contract.ts";
 import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
 import type { EditorSyntaxSnapshot } from "./editor-syntax.ts";
+import { rejected } from "../../std/promise.ts";
 
 interface Request {
   readonly id: number;
@@ -103,12 +104,12 @@ export class EditorSyntaxTask {
     try {
       retirement = Promise.resolve(worker.dispose()).then(() => {});
     } catch (error) {
-      retirement = Promise.reject(error);
+      retirement = rejected(error);
     }
     this.#retiring.add(retirement);
     void retirement.then(
       () => this.#retiring.delete(retirement),
-      (error) => {
+      (error: unknown) => {
         this.#failures.push(error);
         this.#retiring.delete(retirement);
       },

@@ -78,9 +78,10 @@ function permutation(count: number, exclude: number | null, random: () => number
 /** Move a leading `avoid` out of first place so a reshuffle never opens with it. */
 function avoidLeading(order: Array<number | undefined>, avoid: number | null): void {
   if (avoid === null || order.length < 2 || order[0] !== avoid) return;
+  if (!Object.hasOwn(order, 1)) return;
   const held = order[0];
   const replacement = order[1];
-  if (held === undefined || replacement === undefined) return;
+  if (typeof replacement !== "number") return;
   order[0] = replacement;
   order[1] = held;
 }

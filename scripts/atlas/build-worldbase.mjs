@@ -58,13 +58,18 @@ function simplify(points, tol) {
     const [first, last] = segment;
     let maxSq = 0;
     let idx = 0;
-    const [ax, ay] = points[first];
-    const [bx, by] = points[last];
+    const start = points[first],
+      end = points[last];
+    if (!start || !end) throw new Error("Missing simplification endpoint");
+    const [ax, ay] = start;
+    const [bx, by] = end;
     const dx = bx - ax;
     const dy = by - ay;
     const len = dx * dx + dy * dy;
     for (let i = first + 1; i < last; i++) {
-      const [px, py] = points[i];
+      const point = points[i];
+      if (!point) throw new Error("Missing simplification point");
+      const [px, py] = point;
       let t = len ? ((px - ax) * dx + (py - ay) * dy) / len : 0;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const cx = ax + t * dx;

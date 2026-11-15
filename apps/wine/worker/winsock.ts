@@ -83,7 +83,7 @@ const DEFAULT_DATA_BYTES = 256 * 1024; // per-round send/recv chunk ceiling
 
 function requiredAt<T>(values: ArrayLike<T>, index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 

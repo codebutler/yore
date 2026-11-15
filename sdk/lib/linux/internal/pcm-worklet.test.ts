@@ -1,3 +1,4 @@
+import { transform } from "../../../../vendor/sucrase/sucrase.mjs";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -12,7 +13,16 @@ function processor(sampleRate = 48000): Processor {
   let create: (() => Processor) | undefined;
   // This isolated scope supplies the AudioWorklet host ABI, without installing
   // audio globals in the test process or changing the production module.
-  runInNewContext(readFileSync(new URL("./pcm-worklet.js", import.meta.url), "utf8"), {
+  // The module marker carries no worklet behavior; this fixture supplies its own realm.
+  const source = readFileSync(new URL("./pcm-worklet.ts", import.meta.url), "utf8").replace(
+    /^export \{\};$/m,
+    "",
+  );
+  const { code } = transform(source, {
+    transforms: ["typescript"],
+    disableESTransforms: true,
+  });
+  runInNewContext(code, {
     AudioWorkletProcessor: class {
       port = { onmessage: null };
     },

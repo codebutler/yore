@@ -12,7 +12,7 @@
 // moves and shares it in a YoreLink session.
 
 import type { JsonValue } from "../../../std/json-value.ts";
-import { valueText } from "../../../wren/value-text.ts";
+import { valueText } from "../../../std/value-text.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
 import {
   documentMoved,
@@ -73,7 +73,7 @@ export interface DocumentFileDeps {
   ): Promise<unknown>;
   pathFor(id: string): Promise<string | null>;
   /** Follow the file by inode: a new path, or gone; returns the stop. */
-  follow(id: string, on: { onPath(path: string): void; onGone(): void }): () => void;
+  follow(id: string, on: { onPath(path: string): void; onGone(this: void): void }): () => void;
   isDraftPath(path: string): boolean;
   /** Whether the file at `path` may be written (a peer's read-only share
    *  may not): Revert is offered only then. */

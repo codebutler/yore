@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../std/promise.ts";
 import { required as strictFixture } from "../../std/testing/required.ts";
 // A made document app on the real run host (runtime.ts, real windows mounted
 // by the desktop's window host on a recorded desktop, a real file system on
@@ -48,11 +49,13 @@ const asked: string[] = [];
 // Module mocks are process-wide in Bun and other suites share the worker:
 // both are put back in afterAll, from copies taken before mocking.
 const realDialogs = { ...(await import("../../system/dialog.ts")) };
-mock.module("../../system/dialog.ts", () => ({
+await mock.module("../../system/dialog.ts", () => ({
   ...realDialogs,
-  confirmDialog: async (message: string) => {
-    asked.push(message);
-    return deleteDraft;
+  confirmDialog: (message: string) => {
+    return promiseFrom(() => {
+      asked.push(message);
+      return deleteDraft;
+    });
   },
 }));
 /** Who YoreLink.host / join act as: a session hub's users, not the network. */
@@ -61,10 +64,10 @@ const ADA = { pubkey: "a".repeat(64), screenName: "Ada" };
 const BOB = { pubkey: "b".repeat(64), screenName: "Bob" };
 let who = ADA;
 const realYoreLink = { ...(await import("../../net/yorelink.ts")) };
-mock.module("../../net/yorelink.ts", () => ({
+await mock.module("../../net/yorelink.ts", () => ({
   ...realYoreLink,
-  host: async (o: { name?: string; scheme?: string }) => hub.sessions(who).host(o),
-  join: async (invite: string) => hub.sessions(who).join(invite),
+  host: (o: { name?: string; scheme?: string }) => promiseFrom(() => hub.sessions(who).host(o)),
+  join: (invite: string) => promiseFrom(() => hub.sessions(who).join(invite)),
 }));
 
 const host = recordingWindowEnvironment(1024, 720, { host: desktopHostServices() });
@@ -98,10 +101,12 @@ beforeAll(async () => {
           clearInterval,
           scheduleFrame: () => () => {},
         },
-        windows: { showHideMilliseconds: 0, close: async () => true },
+        windows: { showHideMilliseconds: 0, close: () => promiseFrom(() => true) },
         createFactoryContext: (scope) => ({ appId: scope.appId }) as AppFactoryContext,
-        loadDevelopmentHost: async () => {
-          throw new Error("No development host");
+        loadDevelopmentHost: () => {
+          return promiseFrom(() => {
+            throw new Error("No development host");
+          });
         },
       }),
     ),
@@ -123,8 +128,8 @@ beforeAll(async () => {
   );
 });
 afterAll(async () => {
-  mock.module("../../system/dialog.ts", () => realDialogs);
-  mock.module("../../net/yorelink.ts", () => realYoreLink);
+  await mock.module("../../system/dialog.ts", () => realDialogs);
+  await mock.module("../../net/yorelink.ts", () => realYoreLink);
   // Every run ended with its documents written (finish), so nothing is
   // left to write: the file system closes (its queue drained), then goes.
   for (const run of runs) await finish(run);

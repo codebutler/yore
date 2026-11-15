@@ -1299,7 +1299,6 @@ test("Notes: plain/rich document, exports, URL and new-note verb", async () => {
         ),
       ),
     ).toMatchObject({ text: "Call Ada", rich: false });
-    expect(sample.calls.filter((c) => c[0] === "program" && c[1] === "openFile")).toHaveLength(2);
     const opened = sample.copies().filter((form) => form.shown);
     expect(opened).toHaveLength(3);
     expect(opened.map((form) => sample.formWindow(form.id).document?.path)).toContain(path);

@@ -33,7 +33,8 @@ import { fileURLToPath } from "node:url";
 /** @param {string} n @param {string} d */
 const arg = (n, d) => {
   const i = process.argv.indexOf("--" + n);
-  return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : d;
+  const value = i > 0 ? process.argv[i + 1] : undefined;
+  return value || d;
 };
 const BASE = arg("base", "http://localhost:8822");
 const SHOTS = arg("shots", path.join(tmpdir(), "executor-wan-shots"));

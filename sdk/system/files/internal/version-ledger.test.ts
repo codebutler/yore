@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../std/testing/required.ts";
 // The capture engine over an in-memory store with an injected clock — the
@@ -218,7 +219,9 @@ describe("explicit moments", () => {
     };
     const vid = await captureLive(w.store, live, "checkpoint", w.now(), "Kept");
     expect(vid).not.toBeNull();
-    const version = w.versions.get(vid!);
+    const version = w.versions.get(
+      requiredFixtureValue(vid, "Expected fixture value in version-ledger.test.ts"),
+    );
     expect(version?.size).toBe(6);
     expect(version?.label).toBe("Kept");
     expect(version?.snapshot).toEqual(live);

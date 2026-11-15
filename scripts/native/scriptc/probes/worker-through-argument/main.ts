@@ -29,8 +29,8 @@ function startFromTable(id: "child" | "alternate"): Worker {
 // A switch keyed by worker id.
 function startById(id: "child"): Worker {
   // Keep the id-keyed dispatch shape exercised by this capability probe.
-  // oxlint-disable-next-line typescript/no-unnecessary-condition
   switch (id) {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Preserve the single-id switch shape exercised by this compiler capability probe.
     case "child":
       return new Worker(new URL("./child.ts", import.meta.url));
   }

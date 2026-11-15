@@ -22,7 +22,7 @@ const deliverMalformed = (host: ReturnType<typeof controlled>, value: unknown) =
 const outcome = <T>(promise: Promise<T>) =>
   promise.then(
     (value) => ({ ok: true as const, value }),
-    (error) => ({ ok: false as const, error }),
+    (error: unknown) => ({ ok: false as const, error }),
   );
 
 test("owned bidi worker returns visual movement and retires naturally", async () => {
@@ -108,7 +108,7 @@ test("worker replacement awaits old retirement and disposal is one exact barrier
 });
 
 test("retirement rejection is retained by disposal and later requests", async () => {
-  const failure = { retirement: "failed" };
+  const failure = new Error("retirement failed");
   const host = controlled(() => Promise.reject(failure));
   const task = new EditorBidiTask(host.spawn);
   const pending = outcome(task.run(request()));
@@ -199,8 +199,8 @@ test("closing active bidi work cancels its consumer and awaits worker terminatio
 });
 
 test("synchronous worker send and termination failures retain exact identities", async () => {
-  const sendFailure = { send: "failed" };
-  const retireFailure = { terminate: "failed" };
+  const sendFailure = new Error("send failed");
+  const retireFailure = new Error("retirement failed");
   const host = controlled(() => {
     throw retireFailure;
   });

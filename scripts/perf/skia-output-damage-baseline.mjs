@@ -1,3 +1,4 @@
+import { valueText } from "../../sdk/std/value-text.ts";
 // Browser baseline for the Skia output-damage work (docs/perf/2026-11-skia-output-damage.md).
 //
 // Drives an already-running agent-browser session over raw CDP (its mouse
@@ -204,22 +205,31 @@ const send = (method, params = {}, sessionId) =>
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** `promise`, or a rejection naming `what` after `ms`: a page that never
  *  answers fails the run instead of hanging it. */
+/** @template T @param {Promise<T>} promise @param {number} ms @param {string} what @returns {Promise<T>} */
 const within = (promise, ms, what) => {
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
   return Promise.race([
     promise,
     new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms: ${what}`)), ms);
+      timer = setTimeout(() => {
+        reject(new Error(`timed out after ${String(ms)} ms: ${what}`));
+      }, ms);
     }),
-  ]).finally(() => clearTimeout(timer));
+  ]).finally(() => {
+    clearTimeout(timer);
+  });
 };
 /** Poll an in-page expression until it is truthy; throws with `what`, and
  *  the last error the expression raised, after `ms`. */
+/** @param {string} what @param {string} expression @param {number} ms */
 const waitFor = async (what, expression, ms = 60000) => {
   const deadline = Date.now() + ms;
+  /** @type {unknown} */
   let lastError = null;
   for (;;) {
     const value = await evaluate(expression, Math.max(1000, deadline - Date.now())).catch(
+      /** @param {unknown} error */
       (error) => {
         lastError = error;
         return false;
@@ -228,15 +238,16 @@ const waitFor = async (what, expression, ms = 60000) => {
     if (value) return value;
     if (Date.now() > deadline)
       throw new Error(
-        `timed out waiting for ${what}${lastError ? ` (last error: ${lastError.message})` : ""}`,
+        `timed out waiting for ${what}${lastError ? ` (last error: ${lastError instanceof Error ? lastError.message : valueText(lastError)})` : ""}`,
       );
     await sleep(100);
   }
 };
 /** `n` of the page's animation frames. */
+/** @param {number} n */
 const animationFrames = (n) =>
   evaluate(
-    `new Promise((resolve) => { let left = ${n}; const step = () => --left > 0 ? requestAnimationFrame(step) : resolve(true); requestAnimationFrame(step); })`,
+    `new Promise((resolve) => { let left = ${String(n)}; const step = () => --left > 0 ? requestAnimationFrame(step) : resolve(true); requestAnimationFrame(step); })`,
     30000,
   );
 

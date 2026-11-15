@@ -59,7 +59,7 @@ export async function openNeighborSignIn(
   );
 
   if (offersGuest && offersUser) {
-    const group = `neighbors-sign-in-${++sheetGroups}`;
+    const group = `neighbors-sign-in-${String(++sheetGroups)}`;
     const guest = new Radio(asGuest.get()).group(group).text("Guest");
     const registered = new Radio(!asGuest.get()).group(group).text("Registered User");
     guest.onChange((on) => {

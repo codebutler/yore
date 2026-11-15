@@ -16,14 +16,15 @@ import {
 export function createEditor(initial: Song, onChange: () => void) {
   const requiredAt = <T>(values: readonly T[], index: number, label: string): T => {
     const value = values[index];
-    if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+    if (value === undefined)
+      throw new RangeError(`${label} index ${String(index)} is out of range`);
     return value;
   };
   const trackAt = (tracks: Song["tracks"], index: number) =>
     requiredAt(tracks, index, "MIDI track");
   const setEventData = (event: { data: number[] }, index: number, value: number) => {
     if (index < 0 || index >= event.data.length)
-      throw new RangeError(`MIDI event data index ${index} is out of range`);
+      throw new RangeError(`MIDI event data index ${String(index)} is out of range`);
     event.data[index] = value;
   };
   const song = signal(initial);
@@ -306,5 +307,5 @@ export function createEditor(initial: Song, onChange: () => void) {
 }
 export type Editor = ReturnType<typeof createEditor>;
 export function noteName(pitch: number): string {
-  return `${["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][pitch % 12]}${String(Math.floor(pitch / 12) - 1)}`;
+  return `${String(["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][pitch % 12])}${String(Math.floor(pitch / 12) - 1)}`;
 }

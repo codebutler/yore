@@ -676,7 +676,7 @@ export class ToolPalette<T extends string = string> extends Widget {
         if (sample.clickCount > 1 && (item.kind ?? "tool") === "tool" && run.selection === null)
           this.#onLock?.(item.id as T);
       }),
-    ).onKeyEvent((event): WidgetEventResponse | void => {
+    ).onKeyEvent((event): WidgetEventResponse | undefined => {
       if (event.kind !== "down" || event.composing) return;
       const { ctrl, meta, alt } = event.modifiers;
       if (ctrl || meta || alt) return;

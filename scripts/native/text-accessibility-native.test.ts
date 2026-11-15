@@ -78,17 +78,19 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
           "scripts/native/text-accessibility-native.test.ts:72",
         ).caret;
         expect(probe.symbols.ax_frame(id, 7, 0, frame, frame)).toBe(1);
-        expect(frame[0]).toBeCloseTo(caret.left, 5);
-        expect(frame[1]).toBeCloseTo(caret.top, 5);
-        expect(frame[2]).toBe(caret.width);
-        expect(frame[3]).toBe(caret.height);
+        expect(required(frame[0], "expected accessibility frame slot")).toBeCloseTo(caret.left, 5);
+        expect(required(frame[1], "expected accessibility frame slot")).toBeCloseTo(caret.top, 5);
+        expect(required(frame[2], "expected accessibility frame slot")).toBe(caret.width);
+        expect(required(frame[3], "expected accessibility frame slot")).toBe(caret.height);
         expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(1);
         for (const fraction of [0.2, 0.8]) {
           expect(
             probe.symbols.ax_hit(
               id,
-              frame[0] + frame[2] * fraction,
-              frame[1] + frame[3] / 2,
+              required(frame[0], "expected accessibility frame slot") +
+                required(frame[2], "expected accessibility frame slot") * fraction,
+              required(frame[1], "expected accessibility frame slot") +
+                required(frame[3], "expected accessibility frame slot") / 2,
               lineRange,
               lineRange,
             ),
@@ -190,7 +192,9 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         );
         expect(rows.length).toBeGreaterThan(271);
         for (let index = 0; index < rows.length; index++) {
-          const [from, to] = rows[index];
+          const row = required(rows[index], "expected accessibility row");
+          const from = required(row[0], "expected row start"),
+            to = required(row[1], "expected row end");
           expect(probe.symbols.ax_line(id, from, lineRange, lineRange)).toBe(index);
           expect([...lineRange]).toEqual([from, to - from]);
         }
@@ -201,8 +205,10 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         expect(
           probe.symbols.ax_hit(
             id,
-            frame[0] + frame[2] * 0.8,
-            frame[1] + frame[3] / 2,
+            required(frame[0], "expected accessibility frame slot") +
+              required(frame[2], "expected accessibility frame slot") * 0.8,
+            required(frame[1], "expected accessibility frame slot") +
+              required(frame[3], "expected accessibility frame slot") / 2,
             lineRange,
             lineRange,
           ),
@@ -219,8 +225,10 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
             expect(
               probe.symbols.ax_hit(
                 id,
-                frame[0] + frame[2] * fraction,
-                frame[1] + frame[3] / 2,
+                required(frame[0], "expected accessibility frame slot") +
+                  required(frame[2], "expected accessibility frame slot") * fraction,
+                required(frame[1], "expected accessibility frame slot") +
+                  required(frame[3], "expected accessibility frame slot") / 2,
                 lineRange,
                 lineRange,
               ),
@@ -246,7 +254,15 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         expect(probe.symbols.ax_frame(id, source.length + 1, 0, frame, frame)).toBe(0);
         editor.doc("changed before the next AX publication");
         expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(0);
-        expect(probe.symbols.ax_hit(id, frame[0], frame[1], lineRange, lineRange)).toBe(0);
+        expect(
+          probe.symbols.ax_hit(
+            id,
+            required(frame[0], "expected accessibility frame slot"),
+            required(frame[1], "expected accessibility frame slot"),
+            lineRange,
+            lineRange,
+          ),
+        ).toBe(0);
         host.accessibility.update(true);
         expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(1);
         // A callback must never unwind through Objective-C. The next host

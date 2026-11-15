@@ -1,3 +1,4 @@
+/** @import { ScenarioStep } from "../glyphs/scenario.ts" */
 // External Bun-native reference driver. The real host owns rendering, factory,
 // services and input decoding; this file supplies SDL samples and checks output.
 import { spawnSync } from "node:child_process";
@@ -35,7 +36,7 @@ const before = sourceRecord(root);
 const runs = [];
 /** @type {{passed:boolean,schema?:number,runtime?:string,app?:string,checks?:ReturnType<typeof verifyNativeScenario>["checks"],error?:string,sourceError?:string} | undefined} */
 let verification;
-/** @param {string} name @param {{steps: import("../glyphs/scenario.ts").ScenarioStep[]}} scenario */
+/** @param {string} name @param {{steps: ScenarioStep[]}} scenario */
 function run(name, scenario) {
   const scenarioPath = join(out, `${name}-scenario.json`);
   writeFileSync(scenarioPath, JSON.stringify(scenario, null, 2) + "\n");
@@ -73,7 +74,7 @@ function run(name, scenario) {
   if (!result.stdout.includes("[bun-native-reference] clean shutdown"))
     throw new Error(`${name} did not report cleanup`);
 }
-/** @type {import("../glyphs/scenario.ts").ScenarioStep[]} */
+/** @type {ScenarioStep[]} */
 const assetWaitSteps = app === "glyphs" ? [{ type: "wait-for-assets", maxFrames: 120 }] : [];
 try {
   run("baseline", {

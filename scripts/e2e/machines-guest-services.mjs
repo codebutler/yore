@@ -170,7 +170,11 @@ async function canvasHash() {
     const ctx = c.getContext("2d");
     const d = ctx.getImageData(0, 0, c.width, c.height).data;
     let h = 0;
-    for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) | 0;
+    for (let i = 0; i < d.length; i += 97) {
+      const byte = d[i];
+      if (byte === undefined) throw new Error("Missing pixel byte");
+      h = (h * 31 + byte) | 0;
+    }
     return h;
   });
 }

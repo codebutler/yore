@@ -216,7 +216,12 @@ function sampleCanvases() {
       let sum = 0,
         nz = 0;
       for (let i = 0; i < d.length; i += 4) {
-        sum += d[i] + d[i + 1] + d[i + 2];
+        const red = d[i],
+          green = d[i + 1],
+          blue = d[i + 2];
+        if (red === undefined || green === undefined || blue === undefined)
+          throw new Error("Incomplete pixel sample");
+        sum += red + green + blue;
         if (d[i] || d[i + 1] || d[i + 2]) nz++;
       }
       return { w: c.width, h: c.height, sum, nonzero: nz };

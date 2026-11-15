@@ -201,7 +201,8 @@ function createDesktop(services: DesktopBackgroundServices) {
       onDesktopDrop: async (paths, point) => {
         for (let index = 0; index < paths.length; index += 1) {
           const source = paths[index];
-          if (source === undefined) throw new RangeError(`Desktop drop path ${index} is missing`);
+          if (source === undefined)
+            throw new RangeError(`Desktop drop path ${String(index)} is missing`);
           const name = source.slice(source.lastIndexOf("/") + 1);
           const moved = await dropOnFolder(source, "/Home/Desktop", dropKeys(point));
           if (moved) {
@@ -231,7 +232,8 @@ function createDesktop(services: DesktopBackgroundServices) {
             area,
           );
           const path = paths[index];
-          if (path === undefined) throw new RangeError(`External drop path ${index} is missing`);
+          if (path === undefined)
+            throw new RangeError(`External drop path ${String(index)} is missing`);
           await vfsPatch(path, savedPosition(position, area)).catch((error: unknown) =>
             console.warn("[desktop] external drop position patch failed:", error),
           );
@@ -586,8 +588,9 @@ function createDesktop(services: DesktopBackgroundServices) {
           onGlyphUpgrade: spec.entry
             ? (() => {
                 const entry = spec.entry;
-                if (!entry) return undefined;
-                return (apply) => upgradeGlyph(entry, apply, { thumbnail: 32 });
+                return (apply) => {
+                  upgradeGlyph(entry, apply, { thumbnail: 32 });
+                };
               })()
             : undefined,
         };

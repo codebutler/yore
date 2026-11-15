@@ -89,7 +89,8 @@ interface PixelImage {
 
 function byteAt(bytes: ArrayLike<number>, index: number): number {
   const value = bytes[index];
-  if (value === undefined) throw new RangeError(`Pixel byte ${index} is outside the buffer`);
+  if (value === undefined)
+    throw new RangeError(`Pixel byte ${String(index)} is outside the buffer`);
   return value;
 }
 

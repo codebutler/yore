@@ -146,7 +146,7 @@ test("group move previews real children, emits one frozen proposal, never edits 
 });
 
 test("all eight handles propose bounded geometry without document mutation", () => {
-  for (const [x, y, dx, dy] of [
+  const resizeSamples: readonly [number, number, number, number][] = [
     [20, 20, -10, -10],
     [40, 20, 0, -10],
     [60, 20, 10, -10],
@@ -155,7 +155,8 @@ test("all eight handles propose bounded geometry without document mutation", () 
     [40, 60, 0, 10],
     [20, 60, -10, 10],
     [20, 40, -10, 0],
-  ]) {
+  ];
+  for (const [x, y, dx, dy] of resizeSamples) {
     const s = setup();
     s.selection.set(["a"]);
     s.pointer("down", x, y);
@@ -464,11 +465,13 @@ describe("nested items", () => {
     // kept inside it — a 60 × 50 box in a 100 × 80 frame starts at 40, 30.
     s.surface.dropPreview({ x: 95, y: 63, width: 60, height: 50 });
     expect(chrome.childNodes).toHaveLength(2);
-    const [container, box] = chrome.childNodes;
-    expect([px(container!, "left"), px(container!, "top"), px(container!, "width")]).toEqual([
+    const [containerValue, boxValue] = chrome.childNodes;
+    const container = requiredFixtureValue(containerValue, "drop preview container");
+    const box = requiredFixtureValue(boxValue, "drop preview box");
+    expect([px(container, "left"), px(container, "top"), px(container, "width")]).toEqual([
       20, 20, 100,
     ]);
-    expect([px(box!, "left"), px(box!, "top"), px(box!, "width"), px(box!, "height")]).toEqual([
+    expect([px(box, "left"), px(box, "top"), px(box, "width"), px(box, "height")]).toEqual([
       60, 50, 60, 50,
     ]);
     expect(s.surface.createAt("thing", 95, 63)).toBe(true);
@@ -673,7 +676,9 @@ describe("flow containers", () => {
     const chrome = s.surface.childNodes[2];
     // The row's highlight, then the line (no box: the row places it).
     expect(chrome.childNodes).toHaveLength(2);
-    expect(chrome.childNodes[1]!.state.paint.background).toBeTruthy();
+    expect(
+      requiredFixtureValue(chrome.childNodes[1], "flow insertion highlight").state.paint.background,
+    ).toBeTruthy();
     s.surface.createAt("thing", 70, 40);
     expect(s.changes.at(-1)).toMatchObject({ type: "create", parent: "row", index: 1 });
     s.mounted.dispose();

@@ -37,13 +37,17 @@ interface Hooks {
 }
 
 async function copyText(text: string): Promise<boolean> {
-  const nav = (
-    globalThis as typeof globalThis & {
-      navigator: { clipboard?: { writeText(s: string): Promise<void> } };
-    }
-  ).navigator;
   try {
-    await nav.clipboard?.writeText(text);
+    const navigatorValue: unknown = Reflect.get(globalThis, "navigator");
+    const clipboard: unknown =
+      typeof navigatorValue === "object" && navigatorValue !== null
+        ? Reflect.get(navigatorValue, "clipboard")
+        : undefined;
+    if (typeof clipboard !== "object" || clipboard === null || !("writeText" in clipboard))
+      throw new Error("Clipboard unavailable");
+    const writeText = clipboard.writeText;
+    if (typeof writeText !== "function") throw new Error("Clipboard unavailable");
+    await writeText.call(clipboard, text);
     return true;
   } catch (e) {
     console.warn("[settings-sync] clipboard:", e);

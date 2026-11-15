@@ -18,7 +18,7 @@ export function indentRichList(
         const original = node.childNodes[index];
         if (original && selected.has(original) && previous >= 0) {
           const parent = output[previous];
-          if (!parent) throw new RangeError(`Previous list item ${previous} is missing`);
+          if (!parent) throw new RangeError(`Previous list item ${String(previous)} is missing`);
           const last = parent.childNodes.at(-1);
           const nested =
             last && last.tagName === node.tagName

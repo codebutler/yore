@@ -37,9 +37,9 @@ function hash32(text: string, seed: number): number {
 
 /** Formats 6 bytes as `aa:bb:cc:dd:ee:ff`. */
 export function formatEthernetAddress(bytes: ArrayLike<number>): string {
-  return Array.from({ length: 6 }, (_, i) => (bytes[i]! & 0xff).toString(16).padStart(2, "0")).join(
-    ":",
-  );
+  return Array.from({ length: 6 }, (_, i) =>
+    ((bytes[i] ?? 0) & 0xff).toString(16).padStart(2, "0"),
+  ).join(":");
 }
 
 /** Parses `aa:bb:cc:dd:ee:ff` into 6 bytes; null for anything else. */
@@ -76,7 +76,7 @@ export function machineAppleTalkNodeHint(vmId: string): number {
  */
 export function machineEthernetAddress(vmId: string): string {
   for (let round = 0; ; round++) {
-    const key = `yore-machines-nic/${round}/${vmId}`;
+    const key = `yore-machines-nic/${String(round)}/${vmId}`;
     const a = hash32(key, 0x811c9dc5);
     const b = hash32(key, 0x9e3779b9);
     const bytes = [

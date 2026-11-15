@@ -237,8 +237,9 @@ test("DocumentTabs shows its active tab and lists the hidden ones beside the str
   expect(items.map((item) => item.label)).toEqual(["t0", "t1", "t2", "t3", "t4"]);
   expect(items[0].iconName).toBe("file");
 
+  const tabMenuItem = requiredFixtureValue(items[2], "third hidden tab menu item");
   const actionCompletion = requiredProperty(
-    items[2],
+    tabMenuItem,
     "action",
     "DocumentTabs shows its active tab and lists the hidden ones beside the strip requires stable method action",
   ).action();

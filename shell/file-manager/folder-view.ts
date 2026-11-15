@@ -340,7 +340,7 @@ export function createFolderView(opts: {
   // refreshes never do. The view re-renders when the connect settles, so the
   // "Connecting…" panel gives way to the host's folder (the picker has no
   // folder watch of its own to do it).
-  const onOpen = (entry: FolderEntry) => {
+  const onOpen = (entry: FolderEntry): unknown => {
     const host = hostAt(entry.path);
     if (host && host.path === entry.path && host.state !== "connected") {
       if (host.state !== "connecting") connectAndRender(entry.path);
@@ -357,7 +357,7 @@ export function createFolderView(opts: {
       });
       return;
     }
-    openEntry(entry);
+    return openEntry(entry);
   };
 
   // A single click in column view drills, and drilling into a host or a
@@ -633,7 +633,9 @@ export function createFolderView(opts: {
     iconGrid = grid;
     // Thumbnails asked for by this grid's tiles stop mattering with it.
     const thumbnails = new AbortController();
-    grid.own(() => thumbnails.abort());
+    grid.own(() => {
+      thumbnails.abort();
+    });
     const tileIconSize = iconSize;
 
     // Drop-into-folder targets the *current* folder — for search results
@@ -723,24 +725,33 @@ export function createFolderView(opts: {
 
     grid.onOpen((path) => {
       const entry = entriesByPath.get(path);
-      if (entry) dispatchFolderAction(() => onOpen(entry));
+      if (entry)
+        dispatchFolderAction(() => {
+          return onOpen(entry);
+        });
     });
     grid.onTileContextMenu(({ id, x, y }) => {
       const entry = entriesByPath.get(id);
       if (!entry) return;
       const menuRecord = menuEntry(entry);
-      dispatchFolderAction(() =>
-        openIconMenu(x, y, menuRecord, {
-          onOpen: () => dispatchFolderAction(() => onOpen(menuRecord)),
+      dispatchFolderAction(() => {
+        return openIconMenu(x, y, menuRecord, {
+          onOpen: () =>
+            dispatchFolderAction(() => {
+              return onOpen(menuRecord);
+            }),
           onRename: (onCommit) => {
             if (grid.revealTile(id)) {
               const tile = tiles.get(id);
-              if (tile) dispatchFolderAction(() => commitFileTileRename(tile, onCommit));
+              if (tile)
+                dispatchFolderAction(() => {
+                  return commitFileTileRename(tile, onCommit);
+                });
             }
           },
           parent: opts.parent ?? null,
-        }),
-      );
+        });
+      });
     });
     grid.onSelectionChange(syncSelectionFromGrid);
 
@@ -965,7 +976,7 @@ export function createFolderView(opts: {
             for (let i = lo; i <= hi; i++) {
               const path = orderedRows[i];
               if (path === undefined)
-                throw new RangeError(`Visible row index ${i} is out of range`);
+                throw new RangeError(`Visible row index ${String(i)} is out of range`);
               const ranged = byPath.get(path);
               if (ranged && isGridEntrySelectable(ranged)) sel.add(path);
             }
@@ -987,22 +998,32 @@ export function createFolderView(opts: {
       })
       .onRowDblClick((id) => {
         const row = byPath.get(id);
-        if (row) dispatchFolderAction(() => onOpen(row));
+        if (row) {
+          dispatchFolderAction(() => {
+            return onOpen(row);
+          });
+        }
       })
       .onRowContextMenu((event) => {
         const entry = byPath.get(event.id);
         if (!entry) return;
         const menuRecord = menuEntry(entry);
-        dispatchFolderAction(() =>
-          openIconMenu(event.x, event.y, menuRecord, {
-            onOpen: () => dispatchFolderAction(() => onOpen(menuRecord)),
+        dispatchFolderAction(() => {
+          return openIconMenu(event.x, event.y, menuRecord, {
+            onOpen: () =>
+              dispatchFolderAction(() => {
+                return onOpen(menuRecord);
+              }),
             onRename: (onCommit) => {
               const label = rowLabels.get(entry.path);
-              if (label) dispatchFolderAction(() => commitIconGridLabelRename(label, onCommit));
+              if (label)
+                dispatchFolderAction(() => {
+                  return commitIconGridLabelRename(label, onCommit);
+                });
             },
             parent: opts.parent ?? null,
-          }),
-        );
+          });
+        });
       })
       .onEmptyContextMenu((event) => {
         openFolderMenu(event.x, event.y, currentPath, {
@@ -1070,7 +1091,9 @@ export function createFolderView(opts: {
       }),
     );
     const thumbnails = new AbortController();
-    glyph.own(() => thumbnails.abort());
+    glyph.own(() => {
+      thumbnails.abort();
+    });
     upgradeGlyph(entry, (spec) => glyph.spec(spec), {
       thumbnail: 18,
       signal: thumbnails.signal,
@@ -1158,8 +1181,11 @@ export function createFolderView(opts: {
         const column = columns.find((c) => c.path === press.column);
         const entry = column?.entries.find((e) => e.path === press.id);
         if (!column || !entry) return;
-        if (press.clickCount > 1) dispatchFolderAction(() => onOpen(entry));
-        else {
+        if (press.clickCount > 1) {
+          dispatchFolderAction(() => {
+            return onOpen(entry);
+          });
+        } else {
           clickColumnEntry(entry, column, press);
           openForDrill(entry);
         }
@@ -1176,16 +1202,23 @@ export function createFolderView(opts: {
         const entry = id ? getEntry(id) : undefined;
         if (entry) {
           const menuRecord = menuEntry(entry);
-          dispatchFolderAction(() =>
-            openIconMenu(x, y, menuRecord, {
-              onOpen: () => dispatchFolderAction(() => onOpen(menuRecord)),
+          dispatchFolderAction(() => {
+            return openIconMenu(x, y, menuRecord, {
+              onOpen: () => {
+                dispatchFolderAction(() => {
+                  return onOpen(menuRecord);
+                });
+              },
               onRename: (onCommit) => {
                 const label = columns.find((c) => c.labels.has(entry.path))?.labels.get(entry.path);
-                if (label) dispatchFolderAction(() => commitIconGridLabelRename(label, onCommit));
+                if (label)
+                  dispatchFolderAction(() => {
+                    return commitIconGridLabelRename(label, onCommit);
+                  });
               },
               parent: opts.parent ?? null,
-            }),
-          );
+            });
+          });
           return;
         }
         // Right-click past the last column acts on the deepest open folder.
@@ -1255,7 +1288,8 @@ export function createFolderView(opts: {
     const listings: ColumnListing[] = [];
     for (let i = 0; i < chain.length; i++) {
       const path = chain[i];
-      if (path === undefined) throw new RangeError(`Folder column index ${i} is out of range`);
+      if (path === undefined)
+        throw new RangeError(`Folder column index ${String(i)} is out of range`);
       listings.push(await listColumn(path, i, seed));
     }
     // Drill: a lone focused folder previews its contents one column right.
@@ -1512,7 +1546,9 @@ export function createFolderView(opts: {
     browsedFolder,
     handleArrowKey,
     listHasFocus: () => listFocused,
-    open: (entry: FolderEntry) => onOpen(entry),
+    open: (entry: FolderEntry) => {
+      return onOpen(entry);
+    },
     destroy,
   };
 }

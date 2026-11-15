@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { wasmHost } from "../../../platform/wasm.ts";
@@ -11,9 +12,9 @@ import { AFTERTALK_EXPORTS, AFTERTALK_IMPORTS, AFTERTALK_WASM_URL, loadAfterTalk
 test("aftertalk.wasm declares exactly the imports and exports the loader knows", () => {
   const module = new WebAssembly.Module(readFileSync(AFTERTALK_WASM_URL));
   const imports = WebAssembly.Module.imports(module).map((i) => `${i.module}.${i.name}`);
-  expect(imports.toSorted()).toEqual([...AFTERTALK_IMPORTS].toSorted());
+  expect(imports.slice().sort()).toEqual([...AFTERTALK_IMPORTS].slice().sort());
   const exports = WebAssembly.Module.exports(module).map((e) => e.name);
-  expect(exports.toSorted()).toEqual([...AFTERTALK_EXPORTS].toSorted());
+  expect(exports.slice().sort()).toEqual([...AFTERTALK_EXPORTS].slice().sort());
 });
 
 test("records round-trip", () => {
@@ -75,7 +76,9 @@ test("a station loads, claims an address and starts a server through the realm's
   // multicast address) before answering.
   const aarp = frames.filter((f) => f[20] === 0x80 && f[21] === 0xf3);
   expect(aarp.length).toBeGreaterThan(0);
-  expect([...aarp[0]!.subarray(0, 6)]).toEqual([0x09, 0x00, 0x07, 0xff, 0xff, 0xff]);
+  expect([
+    ...requiredFixtureValue(aarp[0], "Expected fixture value in wasm.test.ts").subarray(0, 6),
+  ]).toEqual([0x09, 0x00, 0x07, 0xff, 0xff, 0xff]);
   pump.close();
   expect(unknownWasi).toEqual([]);
 }, 20_000);

@@ -26,7 +26,7 @@ beforeAll(async () => {
   ({ createStack } = await loadTcpipTestModule());
 });
 
-async function waitFor(pred, what, ms = 2000) {
+async function waitFor(pred: () => boolean, what: string, ms = 2000) {
   const end = Date.now() + ms;
   while (!pred()) {
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);

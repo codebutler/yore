@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../std/promise.ts";
 import { required as strictFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createSandboxEnvironment } from "../../gui/internal/sandbox-environment.ts";
@@ -10,7 +11,9 @@ for (const thread of ["main", "worker"] as const) {
   test(`${thread}: session activity spans opening, startup phases, and every queued execute`, async () => {
     const { environment } = createSandboxEnvironment();
     const owner = new ProgramSession({ environment, program: { title: "Activity", path: "" } });
-    const prepared = await prepareProgram(blankProject(), { readLibrary: async () => null });
+    const prepared = await prepareProgram(blankProject(), {
+      readLibrary: () => promiseFrom(() => null),
+    });
     if (!prepared.ok) throw new Error("fixture preparation failed");
     const entered = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
     const release = [Promise.withResolvers<null>(), Promise.withResolvers<null>()];
@@ -83,7 +86,9 @@ for (const thread of ["main", "worker"] as const) {
 test("session startup activity clears when an adapter option or observer throws", async () => {
   const { environment } = createSandboxEnvironment();
   const owner = new ProgramSession({ environment, program: { title: "Activity", path: "" } });
-  const prepared = await prepareProgram(blankProject(), { readLibrary: async () => null });
+  const prepared = await prepareProgram(blankProject(), {
+    readLibrary: () => promiseFrom(() => null),
+  });
   if (!prepared.ok) throw new Error("fixture preparation failed");
   try {
     await owner.open(prepared.program, { thread: "main" });

@@ -26,7 +26,12 @@ describe("markdownDocument", () => {
       "rule",
       "table",
     ]);
-    const [heading, paragraph, list, code, quote, , table] = doc.blocks;
+    const heading = requiredFixtureValue(doc.blocks[0], "heading block");
+    const paragraph = requiredFixtureValue(doc.blocks[1], "paragraph block");
+    const list = requiredFixtureValue(doc.blocks[2], "list block");
+    const code = requiredFixtureValue(doc.blocks[3], "code block");
+    const quote = requiredFixtureValue(doc.blocks[4], "quote block");
+    const table = requiredFixtureValue(doc.blocks[6], "table block");
     expect(heading.kind === "heading" && heading.level).toBe(1);
     expect(paragraph.kind === "paragraph" && paragraph.text.text).toBe("Some bold text.");
     expect(
@@ -43,9 +48,15 @@ describe("markdownDocument", () => {
     expect(ordered.kind === "list" && [ordered.ordered, ordered.start]).toEqual([true, 3]);
     const [loose] = markdownDocument("- a\n\n- b\n").blocks;
     expect(loose.kind === "list" && loose.loose).toBe(true);
-    const [tasks] = markdownDocument("- [x] done\n- [ ] open\n").blocks;
+    const tasks = requiredFixtureValue(
+      markdownDocument("- [x] done\n- [ ] open\n").blocks[0],
+      "task list block",
+    );
     expect(tasks.kind === "list" && tasks.items.map((item) => item.checked)).toEqual([true, false]);
-    expect(tasks.kind === "list" && documentText({ blocks: tasks.items[0].blocks })).toBe("done");
+    expect(
+      tasks.kind === "list" &&
+        documentText({ blocks: requiredFixtureValue(tasks.items[0], "first task item").blocks }),
+    ).toBe("done");
   });
 
   test("standalone images stay figures and relative resources use the source URL", () => {
@@ -377,7 +388,7 @@ test("inline images survive prose, nested links, headings, lists and table cells
   const source =
     "# Heading ![title](title.png)\n\nBefore **bold [![linked](pic.png)](next.md) after** end.\n\n- List ![list](list.png)\n\n| ![header](head.png) | Other |\n|---|---|\n| before ![cell](cell.png) after | [![linked cell](link.png)](next.md) |";
   const doc = markdownDocument(source, "https://example.test/posts/article.md");
-  const paragraph = doc.blocks[1];
+  const paragraph = requiredFixtureValue(doc.blocks[1], "inline image paragraph");
   if (paragraph.kind !== "paragraph") throw new Error("expected paragraph");
   expect(documentInlines(paragraph.text).map((part) => part.kind)).toEqual([
     "text",
@@ -414,7 +425,9 @@ test("inline images survive prose, nested links, headings, lists and table cells
   view.resources([
     { key: "https://example.test/posts/cell.png", state: "ready", source: "blob:cell" },
   ]);
-  expect(widgetKernel(images[4]).state.content.imageSource).toBe("blob:cell");
+  expect(
+    widgetKernel(requiredFixtureValue(images[4], "cell image widget")).state.content.imageSource,
+  ).toBe("blob:cell");
   view.document(markdownDocument("Replacement"));
   expect(images.every((image) => image.lifecycle === "disposed")).toBe(true);
   view.dispose();

@@ -71,7 +71,8 @@ export class GridAxis {
 
   #at(index: number): number {
     const value = this.#starts[index];
-    if (value === undefined) throw new RangeError(`Grid axis offset ${index} is out of range`);
+    if (value === undefined)
+      throw new RangeError(`Grid axis offset ${String(index)} is out of range`);
     return value;
   }
 

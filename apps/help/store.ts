@@ -553,11 +553,11 @@ export function locationCrumbs(outline: Outline, value: string): LocationCrumb[]
   return chain
     .filter((id) => outline.labelOf.has(id))
     .map((id) => {
-      if (id === value) return { label: outline.labelOf.get(id)! };
+      const label = outline.labelOf.get(id);
+      if (label === undefined) throw new Error(`Missing outline label for ${id}`);
+      if (id === value) return { label };
       const page = sectionPage(outline, id);
-      return page
-        ? { label: outline.labelOf.get(id)!, address: page }
-        : { label: outline.labelOf.get(id)! };
+      return page ? { label, address: page } : { label };
     });
 }
 

@@ -338,13 +338,17 @@ export function create(context: AppFactoryContext) {
   }
 
   async function copyAddress(): Promise<void> {
-    const nav = (
-      globalThis as typeof globalThis & {
-        navigator: { clipboard?: { writeText(s: string): Promise<void> } };
-      }
-    ).navigator;
     try {
-      await nav.clipboard?.writeText(currentIdentity().pubkey);
+      const navigatorValue: unknown = Reflect.get(globalThis, "navigator");
+      const clipboard: unknown =
+        typeof navigatorValue === "object" && navigatorValue !== null
+          ? Reflect.get(navigatorValue, "clipboard")
+          : undefined;
+      if (typeof clipboard !== "object" || clipboard === null || !("writeText" in clipboard))
+        throw new Error("Clipboard unavailable");
+      const writeText = clipboard.writeText;
+      if (typeof writeText !== "function") throw new Error("Clipboard unavailable");
+      await writeText.call(clipboard, currentIdentity().pubkey);
     } catch (e) {
       console.error("[mail] copy:", e);
     }

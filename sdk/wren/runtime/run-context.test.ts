@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../std/promise.ts";
 import { required as strictFixture } from "../../std/testing/required.ts";
 import { attachHostServices } from "../../gui/internal/host-services.ts";
 import {
@@ -51,11 +52,13 @@ beforeAll(() => {
           clearInterval,
           scheduleFrame: () => () => {},
         },
-        windows: { showHideMilliseconds: 0, close: async () => true },
+        windows: { showHideMilliseconds: 0, close: () => promiseFrom(() => true) },
         // The run's process record only: nothing here launches an app.
         createFactoryContext: (scope) => ({ appId: scope.appId }) as AppFactoryContext,
-        loadDevelopmentHost: async () => {
-          throw new Error("No development host");
+        loadDevelopmentHost: () => {
+          return promiseFrom(() => {
+            throw new Error("No development host");
+          });
         },
       }),
     ),
@@ -380,11 +383,11 @@ class Form2 is Form {
     );
     strictFixture(buttons(detailWindow)[0], "expected buttons(detailWindow)[0]").activate();
     await until(() =>
-      presentations.mock.calls.some(([win]) => win.getTitle()?.includes("Run-time error")),
+      presentations.mock.calls.some(([win]) => win.getTitle().includes("Run-time error")),
     );
     const [errorWindow, parent] = strictFixture(
-      presentations.mock.calls.find(([win]) => win.getTitle()?.includes("Run-time error")),
-      'expected presentations.mock.calls.find(([win]) =>\n      win.getTitle()?.includes("Run-time error"),\n    )',
+      presentations.mock.calls.find(([win]) => win.getTitle().includes("Run-time error")),
+      'expected presentations.mock.calls.find(([win]) =>\n      win.getTitle().includes("Run-time error"),\n    )',
     );
     expect(parent).toBe(detailWindow);
     expect(errorWindow.lifecycle).toBe("mounted");

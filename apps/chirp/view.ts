@@ -939,7 +939,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
           new Button("Edit Profile…")
             .dialog({ primary: true })
             .defaultButton(false)
-            .onClick(() => editProfile()),
+            .onClick(() => {
+              editProfile();
+            }),
         )
         .child(
           new Button("Relays & Media…")
@@ -959,7 +961,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
             else await doFollow(pk, name);
           }),
       );
-      actionsRow.child(new Button("Message").dialog().onClick(() => openMessages(pk)));
+      actionsRow.child(
+        new Button("Message").dialog().onClick(() => {
+          openMessages(pk);
+        }),
+      );
       actionsRow.child(
         new Button()
           .look("tool")

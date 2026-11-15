@@ -120,7 +120,7 @@ export function formatSize(bytes: unknown): string {
     v /= 1024;
     i += 1;
   }
-  return `${String(v < 10 ? v.toFixed(1) : Math.round(v))} ${units[i]}`;
+  return `${String(v < 10 ? v.toFixed(1) : Math.round(v))} ${String(units[i])}`;
 }
 
 export function formatDate(ms: number | undefined): string {

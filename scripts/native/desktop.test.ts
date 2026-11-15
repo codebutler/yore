@@ -568,13 +568,19 @@ gpuTest(
         };
       };
       root.w(110);
-      expect(() => host.scheduler.advance(16)).not.toThrow();
+      expect(() => {
+        host.scheduler.advance(16);
+      }).not.toThrow();
       expect(acquires).toBe(1);
       // Every later acquire fails too: the frame is unavailable, not an error.
       lostAtAcquire = true;
       root.w(100);
-      expect(() => host.scheduler.advance(16)).not.toThrow();
-      expect(() => host.host.drawNow()).not.toThrow();
+      expect(() => {
+        host.scheduler.advance(16);
+      }).not.toThrow();
+      expect(() => {
+        host.host.drawNow();
+      }).not.toThrow();
       expect(acquires).toBe(3);
       // Said once, for both.
       expect(logged.filter((line) => line.startsWith("[native-gpu]"))).toHaveLength(1);

@@ -63,11 +63,15 @@ test("round-trip: full-text query finds body-only mentions, ranks title hits fir
     expect(loaded.size).toBeGreaterThan(0);
     /** @param {string} term */
     const postingsFor = (term) => {
-      const arr = shards[term[0] >= "a" && term[0] <= "z" ? term[0] : "0"]?.[term];
+      const first = term.charAt(0);
+      const arr = shards[first >= "a" && first <= "z" ? first : "0"]?.[term];
       return arr ? new Map(arr) : undefined;
     };
     /** @param {number} docNum */
-    const titleOf = (docNum) => titleById[docIds[docNum]];
+    const titleOf = (docNum) => {
+      const id = docIds[docNum];
+      return id === undefined ? undefined : titleById[id];
+    };
     return rankDocs(terms, postingsFor, titleOf).map((d) => docIds[d]);
   }
 

@@ -4,8 +4,8 @@ import { admitGlyphData, joinPairs, loadGlyphData, ALL_SET_ID } from "./store.ts
 
 const asset = (path: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../img/icons/${path}`, import.meta.url), "utf8"));
-const read = async (path: string): Promise<Uint8Array> =>
-  new Uint8Array(readFileSync(new URL(`../../${path}`, import.meta.url)));
+const read = (path: string): Promise<Uint8Array> =>
+  Promise.resolve(new Uint8Array(readFileSync(new URL(`../../${path}`, import.meta.url))));
 
 test("Glyphs admits the bundled assets without dropping source records or metadata", () => {
   const manifest = asset("manifest.json");
@@ -83,9 +83,7 @@ test("malformed manifest degrades explicitly while independent sidecars still lo
 test("missing corpus reads warn for every file and produce empty data", async () => {
   const warn = spyOn(console, "warn").mockImplementation(() => {});
   try {
-    const data = await loadGlyphData(async () => {
-      throw new Error("Missing asset");
-    });
+    const data = await loadGlyphData(() => Promise.reject(new Error("Missing asset")));
     expect(data).toEqual({ manifest: {}, dottoFileToEmoji: {}, nounAttribution: {} });
     expect(warn).toHaveBeenCalledTimes(3);
   } finally {

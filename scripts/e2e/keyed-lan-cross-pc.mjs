@@ -23,9 +23,10 @@ const note = (line) => trace.push(`[+${String(Date.now() - T0)}ms] ${line}`);
 function describe(packet) {
   // IPv6 next header 58 = ICMPv6; its type is the first payload byte (offset 40).
   if (packet[6] !== 58) return null;
-  return (
-    { 128: "echo request", 129: "echo reply" }[packet[40]] ?? `icmp6 type ${String(packet[40])}`
-  );
+  const type = packet[40];
+  if (type === 128) return "echo request";
+  if (type === 129) return "echo reply";
+  return `icmp6 type ${String(type)}`;
 }
 /** @param {string} label @param {boolean} ok @param {string} [detail] */
 function check(label, ok, detail = "") {

@@ -98,11 +98,11 @@ function stripTemplates(wt) {
       const name = inner.split("|")[0].trim().toLowerCase();
       if (/^(sc|smallcaps|lang|nowrap)$/.test(name)) {
         const parts = inner.split("|");
-        out += parts[parts.length - 1];
+        out += parts.at(-1) ?? "";
       }
       i = j - 1;
     } else {
-      out += wt[i];
+      out += wt.charAt(i);
     }
   }
   return out;

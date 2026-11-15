@@ -55,7 +55,7 @@ function newSong(): Song {
   old.pattern.forEach((row, v) => {
     row.forEach((on, step) => {
       const pitch = pitches[v];
-      if (pitch === undefined) throw new Error(`Missing drum pitch for row ${v}`);
+      if (pitch === undefined) throw new Error(`Missing drum pitch for row ${String(v)}`);
       if (on)
         drums.push(
           { id: id++, tick: step * 120, status: 0x99, data: [pitch, 100] },

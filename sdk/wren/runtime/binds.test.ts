@@ -225,7 +225,7 @@ describe("a command's rows", () => {
       expect(await read()).toBe("true true Stop close");
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 

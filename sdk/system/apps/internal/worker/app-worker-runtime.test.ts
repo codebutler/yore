@@ -1,3 +1,5 @@
+import { requiredProperty as requiredFixtureCapability } from "../../../../std/testing/required.ts";
+import { required as requiredFixtureValue } from "../../../../std/testing/required.ts";
 import { fixturePromise } from "../../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../../std/testing/required.ts";
 // The app-worker runtime under the real registry (#1973 § 7): a retired
@@ -118,13 +120,20 @@ test("a worker app that dies is reported to the host; one that quits is not", as
     expect(deaths).toEqual([]);
 
     const app = (await runtime.loadAppModule("fixture")) as Record<string, () => Promise<unknown>>;
-    await app.crash!();
+    await requiredFixtureCapability(app, "crash", "Missing fixture capability")["crash"]();
     const started = Date.now();
     while (deaths.length === 0 && Date.now() - started < 15_000) await sleep(5);
     expect(deaths).toHaveLength(1);
-    expect(deaths[0]!.id).toBe("fixture");
-    expect(deaths[0]!.label).toBe("Fixture");
-    expect(deaths[0]!.message).toContain("fixture worker death");
+    expect(
+      requiredFixtureValue(deaths[0], "Expected fixture value in app-worker-runtime.test.ts").id,
+    ).toBe("fixture");
+    expect(
+      requiredFixtureValue(deaths[0], "Expected fixture value in app-worker-runtime.test.ts").label,
+    ).toBe("Fixture");
+    expect(
+      requiredFixtureValue(deaths[0], "Expected fixture value in app-worker-runtime.test.ts")
+        .message,
+    ).toContain("fixture worker death");
   } finally {
     await runtime.dispose();
   }

@@ -105,7 +105,9 @@ function buildTypeReader(root) {
       param,
       param.valueDeclaration ?? sig.getDeclaration(),
     );
-    return new Set(checker.getPropertiesOfType(paramType).map((p) => p.name));
+    return new Set(
+      checker.getPropertiesOfType(checker.getNonNullableType(paramType)).map((p) => p.name),
+    );
   }
 
   /** Property names of an exported interface/type alias. */

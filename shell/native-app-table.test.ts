@@ -16,7 +16,8 @@ test("every full native manifest is included or explicitly excluded from the sli
 test("the slice installs Calc's real WAP and no TypeScript stand-in or other app", async () => {
   expect(Object.keys(NATIVE_APP_TABLE)).toEqual([]);
   expect(NATIVE_BUNDLED_WAPS).toHaveLength(1);
-  const calc = NATIVE_BUNDLED_WAPS[0]!;
+  const calc = NATIVE_BUNDLED_WAPS[0];
+  if (!calc) throw new Error("Calc WAP was not bundled");
   expect(calc.path).toBe("/Apps/Accessories/Calc.wap");
   const body = await readFile(new URL(calc.url), "utf8");
   const rows = installedWrapRows(calc.path, parseProject(body));

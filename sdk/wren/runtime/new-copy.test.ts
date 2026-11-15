@@ -6,7 +6,6 @@
 // nothing waiting for the next one. On the real VM (stdlib + generated
 // prelude): each form object makes its toolkit Form on first use and tells
 // the host its run id (wrench.form), as runtime.ts hears it.
-import { fixturePromise } from "../../std/testing/promise.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
 
 import { afterAll, expect, test } from "bun:test";

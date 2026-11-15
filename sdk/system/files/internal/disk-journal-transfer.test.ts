@@ -1,3 +1,4 @@
+import { required as requiredLine } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   exportDiskJournalTransfer,
@@ -69,7 +70,9 @@ test("a changed, truncated, duplicate or mislocated chunk cannot complete the tr
     await Promise.resolve();
   }
   {
-    expect(consume(new TextEncoder().encode(lines[0] + "\n"))).rejects.toThrow("incomplete");
+    expect(
+      consume(new TextEncoder().encode(requiredLine(lines[0], "journal header fixture") + "\n")),
+    ).rejects.toThrow("incomplete");
     await Promise.resolve();
   }
   const moved = record(lines[1]);

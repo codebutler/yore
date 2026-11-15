@@ -340,7 +340,7 @@ export function createSlideItemsOf(): (
       );
       // Index into the persisted array, not the filtered render list, so a
       // duplicate or missing id still points at one model object.
-      model?.objects.forEach((candidate, index) => {
+      model.objects.forEach((candidate, index) => {
         const object = mapSlideObject(candidate);
         if (!object) return;
         items.push(

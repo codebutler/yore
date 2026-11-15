@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../std/promise.ts";
 import { required as strictFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { prepareProgram, type ProgramPreparationOptions } from "./program-source.ts";
@@ -32,7 +33,10 @@ import { locateLibraryLine } from "./libraries.ts";
 import { createTestVM } from "../test-vm.ts";
 
 async function prepared(project: ProjectDoc, options: Partial<ProgramPreparationOptions> = {}) {
-  const result = await prepareProgram(project, { readLibrary: async () => null, ...options });
+  const result = await prepareProgram(project, {
+    readLibrary: () => promiseFrom(() => null),
+    ...options,
+  });
   if (!result.ok) throw new Error(JSON.stringify(result.problem));
   return result.program;
 }
@@ -172,7 +176,8 @@ class Main {
     );
     const p = await prepared(project, {
       file: "/P/main.wrench",
-      readLibrary: async (path) => (path === "/P/trouble.wrench" ? serializeProject(lib) : null),
+      readLibrary: (path) =>
+        promiseFrom(() => (path === "/P/trouble.wrench" ? serializeProject(lib) : null)),
     });
     const vm = await createTestVM({
       thread,
@@ -213,7 +218,7 @@ class Main {
         line: 3,
       });
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -230,8 +235,10 @@ test("pre-VM class problems retain their unit and declared line", async () => {
         setCode(strictFixture(base.forms[0], "expected base.forms[0]").doc, code),
       ),
       {
-        readLibrary: async () => {
-          throw new Error("must not read");
+        readLibrary: () => {
+          return promiseFrom(() => {
+            throw new Error("must not read");
+          });
         },
       },
     );
@@ -250,7 +257,7 @@ test("pre-VM class problems retain their unit and declared line", async () => {
         doc: setCode(u.doc, "// wrong base\nclass UserControl1 {}"),
       })),
     },
-    { readLibrary: async () => null },
+    { readLibrary: () => promiseFrom(() => null) },
   );
   expect(result).toMatchObject({ ok: false, problem: { kind: "project", unit: "u_bad", line: 2 } });
 });
@@ -258,7 +265,7 @@ test("pre-VM class problems retain their unit and declared line", async () => {
 test("an explicit preview ignores a missing application Main but still rejects recursive controls", async () => {
   const base = blankProject();
   const project = { ...base, project: { ...base.project, startup: STARTUP_MAIN } };
-  const missing = await prepareProgram(project, { readLibrary: async () => null });
+  const missing = await prepareProgram(project, { readLibrary: () => promiseFrom(() => null) });
   expect(missing).toMatchObject({ ok: false, problem: { kind: "project" } });
   if (missing.ok || missing.problem.kind !== "project") throw new Error("expected Main problem");
   expect(missing.problem.message).toContain("no module declares `class Main`");
@@ -275,8 +282,10 @@ test("an explicit preview ignores a missing application Main but still rejects r
       ],
     },
     {
-      readLibrary: async () => {
-        throw new Error("must not read");
+      readLibrary: () => {
+        return promiseFrom(() => {
+          throw new Error("must not read");
+        });
       },
     },
   );
@@ -296,7 +305,8 @@ test("a failed library read retains the import's own unit, line and library titl
   );
   const result = await prepareProgram(project, {
     file: "/P/main.wrench",
-    readLibrary: async (path) => (path === "/P/library.wrench" ? serializeProject(library) : null),
+    readLibrary: (path) =>
+      promiseFrom(() => (path === "/P/library.wrench" ? serializeProject(library) : null)),
   });
   expect(result).toMatchObject({
     ok: false,

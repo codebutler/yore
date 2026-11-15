@@ -1718,7 +1718,7 @@ test("every former titlebar row is a command", () => {
       .filter((c) => c.id.startsWith("wrench.") && !c.id.startsWith("wrench.menu-"))
       .map((c) => c.getGroup().split(" ▸ ")[0]),
   );
-  expect([...groups].sort()).toEqual([
+  expect([...groups].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual([
     "Code",
     "Debug",
     "Edit",

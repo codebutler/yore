@@ -68,12 +68,12 @@ export function formFormulaUnits(
               formula: true,
             });
   }
-  for (const c of doc.commands ?? [])
+  for (const c of doc.commands)
     for (const [key, bind] of Object.entries(c.binds ?? {}))
       out.push({
         id: formulaUnitId({ formId, objectId: c.id, key }),
         source: bind.formula,
-        label: `${doc.form.name} ▸ ${c.name}.${key[0]!.toUpperCase()}${key.slice(1)}`,
+        label: `${doc.form.name} ▸ ${c.name}.${key.charAt(0).toUpperCase()}${key.slice(1)}`,
         scratch: true,
         formula: true,
       });

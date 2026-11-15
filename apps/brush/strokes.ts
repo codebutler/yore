@@ -164,9 +164,9 @@ export function applyStroke(stroke: StrokeEnvelope, target: CanvasDrawing): void
         paintStamp(target, color, size, start.x, start.y);
         return;
       }
-      paintStroke(target, color, size, (canvas, paint) =>
-        canvas.drawLine(start.x, start.y, end.x, end.y, paint),
-      );
+      paintStroke(target, color, size, (canvas, paint) => {
+        canvas.drawLine(start.x, start.y, end.x, end.y, paint);
+      });
       return;
     }
     case "rect":

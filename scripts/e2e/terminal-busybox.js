@@ -52,11 +52,13 @@ export async function verifyTerminalBusybox({ onCheck = () => {} } = {}) {
         (await run("busybox --list")).includes("gunzip"),
         "compiled applets exposed through busybox",
       );
-      for (const [pack, unpack] of [
+      /** @type {readonly (readonly [string, string])[]} */
+      const codecs = [
         ["gzip", "gunzip"],
         ["bzip2", "bunzip2"],
         ["lzop", "unlzop"],
-      ]) {
+      ];
+      for (const [pack, unpack] of codecs) {
         check(
           (await run(pack + " -c busybox-test.txt | " + unpack + " -c")).includes("hello\nworld"),
           pack + " pipe round-trip",

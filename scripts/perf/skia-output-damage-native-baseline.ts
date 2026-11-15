@@ -1,3 +1,4 @@
+import { valueText } from "../../sdk/std/value-text.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Native Metal baseline for the Skia output-damage work (docs/perf/2026-11-skia-output-damage.md).
 //
@@ -247,10 +248,9 @@ const within = async <T>(promise: Promise<T>, ms: number, what: string): Promise
     return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`timed out after ${String(ms)} ms: ${what}`)),
-          ms,
-        );
+        timer = setTimeout(() => {
+          reject(new Error(`timed out after ${String(ms)} ms: ${what}`));
+        }, ms);
       }),
     ]);
   } finally {
@@ -272,7 +272,7 @@ const waitFor = async (what: string, ready: () => boolean, ms = 60000): Promise<
       throw new Error(
         `timed out waiting for ${what}${
           lastError
-            ? ` (last error: ${lastError instanceof Error ? lastError.message : String(lastError)})`
+            ? ` (last error: ${lastError instanceof Error ? lastError.message : valueText(lastError)})`
             : ""
         }`,
       );

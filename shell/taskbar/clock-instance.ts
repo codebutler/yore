@@ -27,7 +27,7 @@ function fmtTime(d: Date) {
 }
 
 function fmtDate(d: Date) {
-  return MONTHS[d.getMonth()] + " " + String(d.getDate()) + " " + String(d.getFullYear());
+  return String(MONTHS[d.getMonth()]) + " " + String(d.getDate()) + " " + String(d.getFullYear());
 }
 
 export function createClock({

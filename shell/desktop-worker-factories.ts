@@ -113,7 +113,7 @@ export function bindDesktopWorkerFactories(factories: DesktopWorkerFactories): (
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length)
       throw new AggregateError(
-        failures.map((result) => result.reason),
+        failures.map((result) => result.reason as unknown),
         "Worker host teardown failed",
       );
   };

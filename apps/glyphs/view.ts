@@ -330,7 +330,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       else idx = list.length - 1;
     }
     const p = list[idx];
-    if (!p) throw new RangeError(`Icon selection index ${idx} is out of range`);
+    if (!p) throw new RangeError(`Icon selection index ${String(idx)} is out of range`);
     selection.set({ setId: p.set.id, file: p.file });
     grid.revealIndex(idx);
   }

@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, describe, expect, test } from "bun:test";
@@ -531,12 +532,14 @@ describe("native SQLite userFS transaction and connection ownership", () => {
     try {
       await storage.ready();
       await storage.write((tx) => tx.ledger.putState(state));
-      await expect(storage.read((tx) => tx.ledger.putState({ ...state, rev: 2 }))).rejects.toThrow(
-        "Readonly transaction",
+      await rejects(
+        storage.read((tx) => tx.ledger.putState({ ...state, rev: 2 })),
+        /Readonly transaction/,
       );
-      await expect(
+      await rejects(
         storage.read((tx) => tx.ledger.deleteSession("missing-session")),
-      ).rejects.toThrow("Readonly transaction");
+        /Readonly transaction/,
+      );
       expect(await storage.read((tx) => tx.ledger.getState(state.recordId))).toEqual(state);
     } finally {
       await storage.dispose();

@@ -281,15 +281,15 @@ export function create(context: AppFactoryContext) {
       if (/^chirp:dm/i.test(u) || /[?&]dm=1/.test(u)) {
         const value = dm?.[1];
         const pk = value === undefined ? null : decodeNpubOrHex(value);
-        if (pk) app.active()?.openMessages?.(pk);
-        else app.active()?.openMessages?.();
+        if (pk) app.active()?.openMessages(pk);
+        else app.active()?.openMessages();
         return;
       }
       // chirp:note?id=
       const note = /[?&](?:id|note)=([0-9a-fA-F]{64})/.exec(u);
       if (note) {
         const id = note[1];
-        if (id) app.active()?.openThread?.(id);
+        if (id) app.active()?.openThread(id);
         return;
       }
       // chirp:user?pk= / npub=

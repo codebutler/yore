@@ -184,7 +184,12 @@ const canvasInfo = await page.evaluate(() => {
       let sum = 0,
         nz = 0;
       for (let j = 0; j < d.length; j += 4) {
-        sum += d[j] + d[j + 1] + d[j + 2];
+        const red = d[j],
+          green = d[j + 1],
+          blue = d[j + 2];
+        if (red === undefined || green === undefined || blue === undefined)
+          throw new Error("Incomplete pixel sample");
+        sum += red + green + blue;
         if (d[j] || d[j + 1] || d[j + 2]) nz++;
       }
       return { w: canvas.width, h: canvas.height, sum, nonzero: nz };

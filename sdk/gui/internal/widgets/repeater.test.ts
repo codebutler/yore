@@ -9,9 +9,11 @@
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Box } from "../../toolkit.ts";
-import { Repeater, type RepeaterRow } from "./repeater.ts";
+import { Repeater } from "./repeater.ts";
+import type { RepeaterRow } from "./repeater-row.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { effect, root } from "../../../std/signal.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 
 function batchOrder(batch: readonly { type: string; id: number }[]): string[] {
   return batch.map((p) => `${p.type}:${String(p.id)}`);
@@ -205,7 +207,13 @@ test("rows on request: the program fills the rows in view and gets each back as 
   // Only the rows near the view are asked for.
   expect(needed.length).toBeLessThan(30);
   expect(Math.max(...needed)).toBeLessThan(30);
-  const first = list.childNodes[0]!.childNodes[0]!.childNodes[0] as RepeaterRow;
+  const first = requiredFixtureValue(
+    requiredFixtureValue(
+      requiredFixtureValue(list.childNodes[0], "repeater fixture list child").childNodes[0],
+      "repeater fixture row host",
+    ).childNodes[0],
+    "first requested repeater row",
+  );
   renderer.emit({ type: "scroll", id: list.id, left: 0, top: 4000 * 20, width: 320, height: 200 });
   // The first row went back to the program, which disposed it.
   expect(released).toContain(first);
@@ -310,7 +318,7 @@ test("a double-click activates the row the pointer went down on, though the pres
     for (const phase of ["down", "up"] as const)
       renderer.emit({
         type: "pointer",
-        id: rows[1]!.id,
+        id: requiredFixtureValue(rows[1], "second requested repeater row").id,
         phase,
         pointerId: 1,
         pointerType: "mouse",

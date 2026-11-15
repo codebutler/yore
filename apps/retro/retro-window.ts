@@ -227,7 +227,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
       const color = COLORS[index % COLORS.length];
       const mark = SYSTEM_MARKS[system];
       if (!color || !mark)
-        throw new RangeError(`Retro game index ${index} has incomplete metadata`);
+        throw new RangeError(`Retro game index ${String(index)} has incomplete metadata`);
       const label = definition.label;
       const cover = new Box()
         .flexCol()

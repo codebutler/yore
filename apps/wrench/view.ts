@@ -1385,7 +1385,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     openFormulaEditor({
       request,
       unit: formulaUnitId({ formId, objectId: id, key }),
-      title: `${command.name}.${key[0]!.toUpperCase()}${key.slice(1)}`,
+      title: `${command.name}.${key.charAt(0).toUpperCase()}${key.slice(1)}`,
       was: command.binds?.[key] ?? null,
       linkable: false,
       commit: (formula) => store.setCommandBind(id, key, formula),

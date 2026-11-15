@@ -210,7 +210,7 @@ describe("Core Library reference", () => {
           else expr = `r.${name0}(${args})`;
           vm.reset();
           await vm.interpret(
-            `${imports[name] ?? ""}var r = ${recv}\n` +
+            `${imports[name] ?? ""}var r = ${String(recv)}\n` +
               `var e = Fiber.new { ${expr} }.try()\n` +
               `if (e is String && e.contains("does not implement '${sig}'")) System.print("MISSING")\n`,
           );

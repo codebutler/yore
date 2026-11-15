@@ -1,3 +1,4 @@
+import { required as requiredLine } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   exportLocalMediaTransfer,
@@ -83,7 +84,9 @@ test("changed bytes, URL or final chain cannot complete local media transfer", a
     await Promise.resolve();
   }
   {
-    expect(consume(new TextEncoder().encode(lines[0] + "\n"))).rejects.toThrow("incomplete");
+    expect(
+      consume(new TextEncoder().encode(requiredLine(lines[0], "journal header fixture") + "\n")),
+    ).rejects.toThrow("incomplete");
     await Promise.resolve();
   }
 });

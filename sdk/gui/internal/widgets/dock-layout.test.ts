@@ -942,7 +942,7 @@ test("fifty re-docks leave exactly the live shell mounted", () => {
     renderer.emit(pointer(grip.id, "down", 700, 10));
     if (!tabbed) renderer.commandResults.length = 0;
     pushDragRects(renderer);
-    const [x, y] = spots[i % spots.length];
+    const [x, y] = requiredFixtureValue(spots[i % spots.length], "drag fixture point");
     renderer.emit(pointer(grip.id, "move", x, y));
     renderer.emit(pointer(grip.id, "up", x, y));
     renderer.commandResults.length = 0;

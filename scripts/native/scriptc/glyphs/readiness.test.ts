@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { promiseFrom } from "../../../../sdk/std/promise.ts";
 import { expect, test } from "bun:test";
 import { intersects, maskReady, waitForAssets } from "./readiness.ts";
@@ -51,7 +52,7 @@ test("failed reads and an empty visible asset set fail within the bounded deadli
   ]) {
     let ticks = 0;
     let draws = 0;
-    await expect(
+    await rejects(
       waitForAssets(
         3,
         () => assets,
@@ -65,7 +66,8 @@ test("failed reads and an empty visible asset set fail within the bounded deadli
         },
         () => 999,
       ),
-    ).rejects.toThrow("within 3 frames");
+      /within 3 frames/,
+    );
     expect(ticks).toBe(3);
     expect(draws).toBe(0);
   }

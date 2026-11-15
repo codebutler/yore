@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../std/promise.ts";
 // The desktop's Gecko services: the disc, the virtual network, prompts and the
 // context menu a Gecko EngineSurface needs. The desktop's Gecko engine
 // (shell/engines.ts) makes them for each surface it starts; no program supplies
@@ -18,11 +19,13 @@ import type {
 
 export function createGeckoController(owner: () => Window | null): GeckoSurfaceController {
   return {
-    async resources() {
-      return {
-        wasmUrl: new URL("../../../vendor/gecko/gecko.wasm.zst", import.meta.url).href,
-        compressed: true,
-      };
+    resources() {
+      return promiseFrom(() => {
+        return {
+          wasmUrl: new URL("../../../vendor/gecko/gecko.wasm.zst", import.meta.url).href,
+          compressed: true,
+        };
+      });
     },
     connect: async (host, port, scopeIndex) =>
       (await import("../../system/vnet.ts")).hostConnect(host, port, scopeIndex),

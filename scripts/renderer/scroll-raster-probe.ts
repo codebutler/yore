@@ -257,10 +257,11 @@ export function installScrollRasterProbe(
         "horizontal",
       ];
       for (let i = 0; i < names.length; i++) {
+        const name = requirePresent(names[i], "expected input name");
         const previous: unknown = before[i];
         const current: unknown = after[i];
         if (JSON.stringify(previous) !== JSON.stringify(current))
-          stats.inputsChanged[names[i]] = (stats.inputsChanged[names[i]] ?? 0) + 1;
+          stats.inputsChanged[name] = (stats.inputsChanged[name] ?? 0) + 1;
       }
     }
     const setupEnd = measure ? performance.now() : 0;
@@ -370,7 +371,7 @@ export function installScrollRasterProbe(
           draw(target);
         } else {
           const [left, upper, right, lower] = requirePresent(pixels, "pixels");
-          const destTop = upper + Math.max(0, -dy),
+          const destTop = requirePresent(upper, "expected pixel top") + Math.max(0, -dy),
             destBottom = lower - Math.max(0, dy);
           // Read from the previous surface, never from this destination's own
           // snapshot. Clearing permits the ordinary SrcOver image program even

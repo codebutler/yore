@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { requiredValue } from "../../sdk/platform/required-value.ts";
 import { bindMeshHost } from "../../sdk/gui/internal/mesh-host.ts";
 import { createMeshHost } from "../../sdk/platform/renderer/mesh-host.ts";
 import {
@@ -1669,18 +1670,20 @@ export async function startNativeDesktop(options: {
       renderer.accessibility.update(inputFocused);
       renderer.accessibilityTree.update();
       for (const { values: v, text } of renderer.window.events()) {
-        const kind = v[0];
+        const eventValue = (index: number): number =>
+          requiredValue(v[index], `native event slot ${String(index)}`);
+        const kind = eventValue(0);
         if (kind >= 22 && kind <= 25) {
           nativeGamepadEvent(
             kind === 22 ? "added" : kind === 23 ? "removed" : kind === 24 ? "button" : "axis",
-            v[2],
-            v[3],
-            v[4],
+            eventValue(2),
+            eventValue(3),
+            eventValue(4),
           );
           continue;
         }
         if (kind === 20 || kind === 21) {
-          renderer.accessibilityTree.event(kind, v[1], v[2]);
+          renderer.accessibilityTree.event(kind, eventValue(1), eventValue(2));
           continue;
         }
         if (kind === 17 || kind === 18 || kind === 19) {
@@ -1688,17 +1691,17 @@ export async function startNativeDesktop(options: {
           continue;
         }
         if ((kind >= 13 && kind <= 16) || kind === 26 || kind === 27) {
-          externalDrop.event(kind, v[2], v[3], text, v[4]);
+          externalDrop.event(kind, eventValue(2), eventValue(3), text, eventValue(4));
           continue;
         }
         options.trace?.({
           kind: "input-received",
           time: performance.now(),
           event: kind,
-          nativeTime: v[1],
+          nativeTime: eventValue(1),
           nativeNow: status.nativeNow,
-          x: v[2],
-          y: v[3],
+          x: eventValue(2),
+          y: eventValue(3),
         });
         const dispatchBegin = performance.now();
         if (kind === 1) {
@@ -1784,12 +1787,13 @@ export async function startNativeDesktop(options: {
           continue;
         }
         if (kind >= 2 && kind <= 4) {
-          const button = v[4] === 3 ? 2 : v[4] === 2 ? 1 : 0;
+          const button = eventValue(4) === 3 ? 2 : eventValue(4) === 2 ? 1 : 0;
           const bit = button === 1 ? 4 : button === 2 ? 2 : 1;
-          if (kind === 2) buttons = (v[5] & 1) | ((v[5] & 2) << 1) | ((v[5] & 4) >> 1);
+          if (kind === 2)
+            buttons = (eventValue(5) & 1) | ((eventValue(5) & 2) << 1) | ((eventValue(5) & 4) >> 1);
           if (kind === 3) buttons |= bit;
           if (kind === 4) buttons &= ~bit;
-          const at = { x: v[2], y: v[3] };
+          const at = { x: eventValue(2), y: eventValue(3) };
           if (kind === 3 && button === 0) clickDown = { ...at, moved: false };
           if (
             kind === 2 &&
@@ -1799,8 +1803,8 @@ export async function startNativeDesktop(options: {
             clickDown.moved = true;
           const pointerInput: RawInputSample = {
             type: "pointer",
-            movementX: kind === 2 ? v[6] : 0,
-            movementY: kind === 2 ? v[7] : 0,
+            movementX: kind === 2 ? eventValue(6) : 0,
+            movementY: kind === 2 ? eventValue(7) : 0,
             sample: {
               phase: kind === 2 ? "move" : kind === 3 ? "down" : "up",
               ...at,
@@ -1810,7 +1814,7 @@ export async function startNativeDesktop(options: {
               pointerType: "mouse",
               detail: 0,
               overChrome: !skiaDesktopBackgroundAt(renderer.host, at.x, at.y),
-              ...nativeShortcutModifiers(v[8]),
+              ...nativeShortcutModifiers(eventValue(8)),
             },
           };
           observeInput(pointerInput);
@@ -1853,7 +1857,7 @@ export async function startNativeDesktop(options: {
               capture = "refused";
             }
           }
-          const mods = nativeShortcutModifiers(v[8]);
+          const mods = nativeShortcutModifiers(eventValue(8));
           const modifierBits =
             Number(mods.shift) |
             (Number(mods.alt) << 1) |
@@ -1862,8 +1866,8 @@ export async function startNativeDesktop(options: {
           const pointer = decodeNativePointer({
             kind: 3,
             phase: kind === 2 ? 1 : kind === 3 ? 2 : 3,
-            x: v[2],
-            y: v[3],
+            x: eventValue(2),
+            y: eventValue(3),
             pointerId: 1n,
             button: kind === 2 ? 0xffff : button,
             buttons,
@@ -1872,22 +1876,25 @@ export async function startNativeDesktop(options: {
             primary: true,
             pressure: buttons ? 0.5 : 0,
             capture: capture === "confirmed" ? 2 : capture === "refused" ? 3 : 1,
-            deltaX: kind === 2 ? v[6] : 0,
-            deltaY: kind === 2 ? v[7] : 0,
+            deltaX: kind === 2 ? eventValue(6) : 0,
+            deltaY: kind === 2 ? eventValue(7) : 0,
             sampleCount: 1,
           });
           if (kind === 3) revokeRemoteDesktopControl();
           if (wasClickConsumed()) router.cancelPointer(1);
           else
             router.pointer(
-              { ...pointer, background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]) },
+              {
+                ...pointer,
+                background: skiaDesktopBackgroundAt(renderer.host, eventValue(2), eventValue(3)),
+              },
               admission,
             );
           if (kind === 3 && button === 2)
             observeInput({
               type: "contextmenu",
-              sample: { x: v[2], y: v[3], ...mods },
-              background: skiaDesktopBackgroundAt(renderer.host, v[2], v[3]),
+              sample: { x: eventValue(2), y: eventValue(3), ...mods },
+              background: skiaDesktopBackgroundAt(renderer.host, eventValue(2), eventValue(3)),
               // There is no additional OS context-menu default after observation.
               consume() {},
             });
@@ -1900,10 +1907,10 @@ export async function startNativeDesktop(options: {
             decodeNativeWheel(
               {
                 kind: 4,
-                x: v[2],
-                y: v[3],
-                deltaX: -v[10],
-                deltaY: -v[11],
+                x: eventValue(2),
+                y: eventValue(3),
+                deltaX: -eventValue(10),
+                deltaY: -eventValue(11),
                 unit: 2,
                 modifiers: 0,
                 sampleCount: 1,
@@ -1915,12 +1922,12 @@ export async function startNativeDesktop(options: {
         } else if (kind === 6 || kind === 7) {
           const mapped = mapSdlShortcutKey({
             phase: kind === 6 ? 1 : 2,
-            location: v[15] as 0 | 1 | 2 | 3,
-            scancode: v[7],
-            keycode: v[6],
-            raw: v[13],
-            modifiers: v[8],
-            repeat: v[9] !== 0,
+            location: eventValue(15) as 0 | 1 | 2 | 3,
+            scancode: eventValue(7),
+            keycode: eventValue(6),
+            raw: eventValue(13),
+            modifiers: eventValue(8),
+            repeat: eventValue(9) !== 0,
           });
           if (mapped.status !== "mapped") {
             // A key the vocabulary has no name for is real hardware, not a
@@ -1931,9 +1938,9 @@ export async function startNativeDesktop(options: {
               throw new Error(`Unsupported native key: ${mapped.reason}`);
             if (readLocalStorage("yore.native.keyDebug") === "1")
               console.debug("[native-key] dropped", mapped.reason, {
-                scancode: v[7],
-                keycode: v[6],
-                location: v[15],
+                scancode: eventValue(7),
+                keycode: eventValue(6),
+                location: eventValue(15),
               });
             continue;
           }
@@ -1972,8 +1979,9 @@ export async function startNativeDesktop(options: {
               : {
                   type: "preedit",
                   text,
-                  start: offset(v[13]),
-                  length: offset(v[13] + Math.max(0, v[14])) - offset(v[13]),
+                  start: offset(eventValue(13)),
+                  length:
+                    offset(eventValue(13) + Math.max(0, eventValue(14))) - offset(eventValue(13)),
                 },
           );
         }

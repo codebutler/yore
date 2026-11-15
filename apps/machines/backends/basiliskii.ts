@@ -130,7 +130,7 @@ async function collectExtfsTree(root: string, skip?: (path: string) => boolean) 
       skip,
       // Null for no fork; a fork that fails to read throws, leaving the file
       // out (seeded bare, the next flush would drop its fork).
-      readRsrc: async (path) => bytesOf((await readFork(path, "rsrc")) as Blob | null),
+      readRsrc: async (path) => bytesOf(await readFork(path, "rsrc")),
     },
   );
 }
@@ -445,9 +445,13 @@ export const basiliskiiBackend: Backend = {
         devices,
         // vnet attachment for the manager's per-VM Network section (plan L9).
         net: netPort && netMac ? { portId: netPort.id, mac: netMac } : null,
-        onActivity: (cb) => activity.onActivity(cb),
+        onActivity: (cb) => {
+          activity.onActivity(cb);
+        },
         onPowerOff(cb) {
-          engine?.onStopped(({ reason, failed }) => cb({ reason, error: failed }));
+          engine?.onStopped(({ reason, failed }) => {
+            cb({ reason, error: failed });
+          });
         },
         pause() {
           engine?.pause();
@@ -492,7 +496,7 @@ export const basiliskiiBackend: Backend = {
             if (!lifetime.isActive() || !activeEngine)
               throw new TypeError("Basilisk II engine has been destroyed");
             const xp = activeEngine.readXpram();
-            return xp ? new Blob([new Uint8Array(xp)]) : new Blob([]);
+            return new Blob([new Uint8Array(xp)]);
           });
         },
         destroy() {

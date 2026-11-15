@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { describe, expect, test } from "bun:test";
 import { createAskLedger, type FiredBlock } from "./ask-ledger.ts";
 import type { JsonValue } from "../../std/json-value.ts";
@@ -129,7 +130,7 @@ test("a nested invocation of the same handler settles only its own ask", async (
   await Promise.resolve();
   expect(outcomes).toEqual(["inner failed"]);
   expect(asks.open(7)).toBe(1);
-  await expect(inner.answer).rejects.toThrow("inner failed");
+  await rejects(inner.answer, /inner failed/);
   outer.reply("later outer answer");
   expect(await outer.answer).toBe("later outer answer");
 });

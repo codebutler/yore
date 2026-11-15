@@ -1,3 +1,4 @@
+import { windowSystem } from "../../sdk/gui/internal/widgets/window.ts";
 import { FULL_DAMAGE } from "../../sdk/platform/renderer/output-damage.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import { required } from "../../sdk/std/testing/required.ts";
@@ -152,7 +153,7 @@ class Roots implements DesktopInputRoots {
   }
 }
 
-type FrameState = ReturnType<Window["frameState"]>;
+type FrameState = ReturnType<ReturnType<typeof windowSystem>["frameState"]>;
 
 const adapterReleases: Array<() => void> = [];
 afterEach(() => {

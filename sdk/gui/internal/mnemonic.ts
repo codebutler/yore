@@ -10,7 +10,7 @@
 // the widget's semantics (`accessKey`).
 
 import { run, type Run, type StyledContent } from "../styled-text.ts";
-import { itemAt } from "../../std/array.ts";
+import { itemAt, requiredItem } from "../../std/array.ts";
 
 export interface CaptionPart {
   readonly text: string;
@@ -34,7 +34,7 @@ export function parseMnemonic(caption: string): Mnemonic {
   let text = "";
   const chars = Array.from(caption);
   for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i];
+    const ch = requiredItem(chars, i);
     const next = itemAt(chars, i + 1);
     if (ch !== "&" || next === undefined) {
       text += ch;

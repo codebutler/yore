@@ -45,7 +45,7 @@ export function fmtBytes(n: number): string {
     v /= 1000;
     i++;
   }
-  return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+  return `${v.toFixed(i === 0 ? 0 : 1)} ${String(units[i])}`;
 }
 
 export interface ComponentSpec {

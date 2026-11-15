@@ -46,7 +46,7 @@ export const DOC_MAX_SIZE = 8192;
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 
@@ -553,7 +553,7 @@ export function reorder(doc: BurstDoc, id: BurstId, where: string) {
   if (!found) return false;
   const { list, index } = found;
   const [obj] = list.splice(index, 1);
-  if (!obj) throw new RangeError(`Burst object index ${index} is out of range`);
+  if (!obj) throw new RangeError(`Burst object index ${String(index)} is out of range`);
   if (where === "front") list.push(obj);
   else if (where === "back") list.unshift(obj);
   else if (where === "up") list.splice(Math.min(index + 1, list.length), 0, obj);

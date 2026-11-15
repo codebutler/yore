@@ -40,7 +40,7 @@ for (i in 1..100000) {
         `no [wrench-rows] line: ${run.vm.output()} ${JSON.stringify(run.vm.errors())}`,
       );
     best = Math.min(best, Number(m[1]));
-    run.vm.dispose();
+    await run.vm.dispose();
   }
   console.log(
     `[${thread} VM] ${String(N)} rows: ${best.toFixed(0)} ms (floor ${floor.toFixed(0)} ms)`,

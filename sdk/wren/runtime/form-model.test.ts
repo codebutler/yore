@@ -68,8 +68,9 @@ test("new buttons hug height while saved fixed buttons keep their geometry acros
       .heightSizing,
   ).toBe("hug");
   const oldFile = readFile(saved);
-  delete oldFile.controls[0].props.heightSizing;
-  oldFile.controls[0].height = 52;
+  const oldControl = requireFixture(yamlRecords(oldFile.controls)[0], "expected saved control");
+  delete yamlRecord(oldControl.props).heightSizing;
+  oldControl.height = 52;
   const old = parseFormRecord(oldFile);
   expect(requireFixture(old.controls[0], "expected old.controls[0]").props.heightSizing).toBe(
     "fixed",

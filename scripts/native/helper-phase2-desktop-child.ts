@@ -215,7 +215,7 @@ async function collectBrushPersistence(
     id?: string;
     path?: string;
   }>[];
-  if (drafts.length !== 1 || !drafts[0]?.id || !drafts[0]?.path)
+  if (drafts.length !== 1 || !drafts[0]?.id || !drafts[0].path)
     throw new Error("Native Brush acceptance expected exactly one durable draft inode");
   const record = (await vfs.readById(drafts[0].id)) as Readonly<{
     id?: string;

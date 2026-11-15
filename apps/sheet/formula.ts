@@ -656,7 +656,7 @@ const REF_PARTS_RE = /^(\$?)([A-Za-z]+)(\$?)(\d+)$/;
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 
@@ -685,7 +685,7 @@ function referenceParts(token: string): RegExpExecArray {
 
 function rewriteRef(token: string, axisValue: number): string {
   const m = referenceParts(token);
-  return `${requiredCapture(m, 1, "column marker")}${requiredCapture(m, 2, "column")}${requiredCapture(m, 3, "row marker")}${axisValue}`;
+  return `${requiredCapture(m, 1, "column marker")}${requiredCapture(m, 2, "column")}${requiredCapture(m, 3, "row marker")}${String(axisValue)}`;
 }
 
 function refAxisValue(token: string, axis: RefShift["axis"]): number {

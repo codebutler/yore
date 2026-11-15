@@ -166,8 +166,9 @@ test("theme selection and graphical opacity commit as one colour", () => {
 
 test("a palette swatch and light/dark split keep the chosen opacity", () => {
   const { widget, changes } = panel("accent@0.8");
+  const firstColor = requiredFixtureValue(COLOR_PICKER_PALETTE[0], "first palette color");
   widget.moveFocus("right");
-  expect(changes.at(-1)).toEqual({ value: `${COLOR_PICKER_PALETTE[0]}@0.8`, phase: "preview" });
+  expect(changes.at(-1)).toEqual({ value: `${firstColor}@0.8`, phase: "preview" });
   widget.setSplit(true);
   expect(widget.currentValue().opacity).toBe(0.8);
   widget.setSplit(false);
@@ -215,6 +216,8 @@ test("resolveColorHex reads the environment's accent and mode", () => {
 
 test("splitting edits one half at a time and commits the pair", () => {
   const { widget, changes } = panel("#112233");
+  const firstColor = requiredFixtureValue(COLOR_PICKER_PALETTE[0], "first palette color");
+  const secondColor = requiredFixtureValue(COLOR_PICKER_PALETTE[1], "second palette color");
   widget.setSplit(true);
   expect(widget.isSplit()).toBe(true);
   // The recording environment is in light mode, so light is the half edited.
@@ -224,22 +227,22 @@ test("splitting edits one half at a time and commits the pair", () => {
 
   // A palette swatch sets the active half and only previews.
   widget.moveFocus("right");
-  expect(changes.at(-1)).toEqual({ value: `${COLOR_PICKER_PALETTE[0]}/#112233`, phase: "preview" });
+  expect(changes.at(-1)).toEqual({ value: `${firstColor}/#112233`, phase: "preview" });
   widget.editHalf("dark");
   widget.moveFocus("right");
   expect(changes.at(-1)).toEqual({
-    value: `${COLOR_PICKER_PALETTE[0]}/${COLOR_PICKER_PALETTE[1]}`,
+    value: `${firstColor}/${secondColor}`,
     phase: "preview",
   });
   expect(widget.settled).toBe(false);
 
   widget.activateFocus();
   expect(changes.at(-1)).toEqual({
-    value: `${COLOR_PICKER_PALETTE[0]}/${COLOR_PICKER_PALETTE[1]}`,
+    value: `${firstColor}/${secondColor}`,
     phase: "commit",
   });
   expect(widget.currentValue().isAdaptive).toBe(true);
-  expect(recents().map(text)).toEqual([`${COLOR_PICKER_PALETTE[0]}/${COLOR_PICKER_PALETTE[1]}`]);
+  expect(recents().map(text)).toEqual([`${firstColor}/${secondColor}`]);
 });
 
 test("an adaptive colour opens split; unsplitting keeps the active half", () => {

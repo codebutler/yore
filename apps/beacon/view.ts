@@ -165,6 +165,25 @@ import type { BeaconEvent } from "./service/feed-store.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 
+type ClipboardWriter = { writeText(text: string): Promise<void> };
+
+function clipboardWriter(value: unknown): value is ClipboardWriter {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "writeText" in value &&
+    typeof value.writeText === "function"
+  );
+}
+
+function availableClipboardWriter(): ClipboardWriter | undefined {
+  const navigatorValue: unknown = Reflect.get(globalThis, "navigator");
+  if (typeof navigatorValue !== "object" || navigatorValue === null) return undefined;
+  if (!("clipboard" in navigatorValue)) return undefined;
+  const clipboard = navigatorValue.clipboard;
+  return clipboardWriter(clipboard) ? clipboard : undefined;
+}
+
 // Promise rejection handlers forward the logger's opaque completion; keep
 // runtime console member lookup, receiver and promise adoption unchanged.
 declare const console: Omit<typeof globalThis.console, "warn" | "error"> & {
@@ -364,14 +383,9 @@ function beaconView(
     const link = isPeerFeedId(ev.author)
       ? toExternalLink(`beacon:post?k=${ev.author}&id=${ev.id}`)
       : ev.link || ev.author;
-    const nav = (
-      globalThis as typeof globalThis & {
-        navigator: { clipboard?: { writeText(s: string): Promise<void> } };
-      }
-    ).navigator;
     let copiedNotice: Promise<void> | undefined;
     try {
-      const clipboard = nav.clipboard;
+      const clipboard = availableClipboardWriter();
       if (!clipboard) throw new Error("Clipboard unavailable");
       await clipboard.writeText(link);
       copiedNotice = alertDialog("A link to this post has been copied to the clipboard.", {
@@ -583,14 +597,9 @@ function beaconView(
     const pk = myPubkey();
     if (!pk) return;
     const link = toExternalLink(`beacon:follow?k=${pk}`);
-    const nav = (
-      globalThis as typeof globalThis & {
-        navigator: { clipboard?: { writeText(s: string): Promise<void> } };
-      }
-    ).navigator;
     let copiedNotice: Promise<void> | undefined;
     try {
-      const clipboard = nav.clipboard;
+      const clipboard = availableClipboardWriter();
       if (!clipboard) throw new Error("Clipboard unavailable");
       await clipboard.writeText(link);
       copiedNotice = alertDialog("A link to your feed has been copied to the clipboard.", {

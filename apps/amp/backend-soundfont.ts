@@ -264,7 +264,7 @@ export class SoundfontBackend {
         let i = 0;
         while (i < track.notes.length) {
           const note = track.notes[i];
-          if (!note) throw new RangeError(`Soundfont note index ${i} is out of range`);
+          if (!note) throw new RangeError(`Soundfont note index ${String(i)} is out of range`);
           if (note.time >= fromSec) break;
           i++;
         }
@@ -272,7 +272,9 @@ export class SoundfontBackend {
       });
       this.playing = true;
       this._tick();
-      this.tickTimerId = setInterval(() => this._tick(), SCHEDULE_INTERVAL_MS);
+      this.tickTimerId = setInterval(() => {
+        this._tick();
+      }, SCHEDULE_INTERVAL_MS);
     });
   }
 
@@ -285,10 +287,10 @@ export class SoundfontBackend {
         // Advance cursor past any notes inside the schedule horizon so we
         // don't dump a backlog the moment the channel is unmuted.
         let cursor = this.trackCursors[i];
-        if (cursor === undefined) throw new RangeError(`Soundfont cursor ${i} is missing`);
+        if (cursor === undefined) throw new RangeError(`Soundfont cursor ${String(i)} is missing`);
         while (cursor < track.notes.length) {
           const note = track.notes[cursor];
-          if (!note) throw new RangeError(`Soundfont note index ${cursor} is out of range`);
+          if (!note) throw new RangeError(`Soundfont note index ${String(cursor)} is out of range`);
           if (note.time > horizon) break;
           cursor++;
         }
@@ -300,10 +302,10 @@ export class SoundfontBackend {
       const inst = loaded instanceof Promise ? null : (loaded ?? null);
       if (!isDrum && !inst) return;
       let cursor = this.trackCursors[i];
-      if (cursor === undefined) throw new RangeError(`Soundfont cursor ${i} is missing`);
+      if (cursor === undefined) throw new RangeError(`Soundfont cursor ${String(i)} is missing`);
       while (cursor < track.notes.length) {
         const note = track.notes[cursor];
-        if (!note) throw new RangeError(`Soundfont note index ${cursor} is out of range`);
+        if (!note) throw new RangeError(`Soundfont note index ${String(cursor)} is out of range`);
         if (note.time > horizon) break;
         const when = this.startTime + note.time;
         if (isDrum) {

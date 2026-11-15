@@ -39,7 +39,7 @@ export function boundOf(src, start) {
   if (!close) return -1;
   let j = start + 2;
   while (j < src.length) {
-    const two = src[j] + (src[j + 1] ?? "");
+    const two = src.charAt(j) + src.charAt(j + 1);
     if (two === close) return j + 2;
     if (two === "{{" || two === "{|" || two === "[[") {
       const nested = boundOf(src, j);
@@ -76,7 +76,7 @@ export function splitTopLevel(inner) {
   let cur = "";
   let i = 0;
   while (i < inner.length) {
-    const two = inner[i] + (inner[i + 1] ?? "");
+    const two = inner.charAt(i) + inner.charAt(i + 1);
     if (two === "{{" || two === "{|" || two === "[[") {
       const end = boundOf(inner, i);
       if (end !== -1) {
@@ -91,7 +91,7 @@ export function splitTopLevel(inner) {
       i++;
       continue;
     }
-    cur += inner[i];
+    cur += inner.charAt(i);
     i++;
   }
   parts.push(cur);
@@ -131,7 +131,7 @@ export function tokenize(src) {
     text = "";
   };
   while (i < src.length) {
-    const c = src[i];
+    const c = src.charAt(i);
 
     // <!-- comment -->
     if (c === "<" && src.startsWith("<!--", i)) {

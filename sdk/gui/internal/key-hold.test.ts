@@ -373,11 +373,12 @@ test("a window handler does not hold typing, but holds its command chord", () =>
   expect(replayed).toEqual([]);
 });
 
-for (const [name, code] of [
+const explicitKeys: readonly [name: string, code: string][] = [
   ["p", "KeyP"],
   [" ", "Space"],
   ["ArrowLeft", "ArrowLeft"],
-])
+];
+for (const [name, code] of explicitKeys)
   test(`an explicit desktop layer holds its ${code} command for the window handler`, () => {
     const replayed: string[] = [];
     const hold = beginKeyHold({

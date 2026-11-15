@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { promiseFrom } from "./promise.ts";
+import { promiseFrom, rejected } from "./promise.ts";
 
 test("promiseFrom runs eagerly, adopts results and returns a fresh promise", async () => {
   const order: string[] = [];
@@ -40,4 +40,13 @@ test("promiseFrom retains synchronous thrown identity and thenable assimilation"
   expect(order).toEqual([]);
   expect(await value).toBe(7);
   expect(order).toEqual(["then"]);
+});
+
+test("rejected preserves an arbitrary rejection reason by identity", async () => {
+  const reason = { cancelled: true };
+  const result = await rejected(reason).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  expect(result).toBe(reason);
 });

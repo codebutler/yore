@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../sdk/std/testing/required.ts";
 // Browser: await (await import('/scripts/bench-wren-events.ts')).runWrenEvents()
 // Bun: bun --preload ./scripts/test-preload.js scripts/bench-wren-events-cli.ts [N] [samples] [main|worker|both] [JSON_.parse|Host.parse]
 // Synthetic binding costs, not toolkit allocation/layout costs. Setup and resets
@@ -84,11 +85,11 @@ async function fixture(thread: Thread, parser?: Parser) {
     props: {},
     methods: {
       early: async ({ n }) => {
-        await early!(sample(n));
+        await requirePresent(early, "expected early")(sample(n));
         earlyCompleted++;
       },
       ring: ({ n }) => {
-        void fire!(sample(n));
+        void requirePresent(fire, "expected fire")(sample(n));
       },
     },
     events: {
@@ -110,7 +111,7 @@ async function fixture(thread: Thread, parser?: Parser) {
     },
   });
   const binding = bindHost([calls], {
-    interpretLibrary: (src) => vm!.interpret(src, { library: true }),
+    interpretLibrary: (src) => requirePresent(vm, "expected vm").interpret(src, { library: true }),
     onWarn: (error) => {
       bindingErrors.push(String(error));
     },
@@ -120,12 +121,14 @@ async function fixture(thread: Thread, parser?: Parser) {
     },
   });
   const run = async (source: string) => {
-    const rc = await vm!.interpret(source);
-    if (rc !== 0 || vm!.errors().length || bindingErrors.length)
-      throw new Error(`${thread}: ${JSON.stringify([...vm!.errors(), ...bindingErrors])}`);
+    const rc = await requirePresent(vm, "expected vm").interpret(source);
+    if (rc !== 0 || requirePresent(vm, "expected vm").errors().length || bindingErrors.length)
+      throw new Error(
+        `${thread}: ${JSON.stringify([...requirePresent(vm, "expected vm").errors(), ...bindingErrors])}`,
+      );
   };
-  const dispose = () => {
-    vm?.dispose();
+  const dispose = async () => {
+    await vm?.dispose();
     binding.dispose();
   };
   try {
@@ -155,10 +158,9 @@ bell.onEarly {|e|
     const ack = (expectedCount: number, expectedSum: number) => {
       let timer: ReturnType<typeof setTimeout>;
       const promise = new Promise<void>((resolve, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`${thread}: event acknowledgement timed out`)),
-          30_000,
-        );
+        timer = setTimeout(() => {
+          reject(new Error(`${thread}: event acknowledgement timed out`));
+        }, 30_000);
         acknowledge = (count, sum) => {
           clearTimeout(timer);
           if (count !== expectedCount || sum !== expectedSum)
@@ -191,7 +193,10 @@ bell.onEarly {|e|
           for (let i = 1; i <= n; i++) {
             const pending = ack(i, (i * (i + 1)) / 2);
             try {
-              await Promise.all([fire!(sample(i, true)), pending.promise]);
+              await Promise.all([
+                requirePresent(fire, "expected fire")(sample(i, true)),
+                pending.promise,
+              ]);
               // The acknowledgement occurs inside the callback; the barrier
               // additionally waits for that callback's return and cleanup.
               await run("result = count");
@@ -203,7 +208,8 @@ bell.onEarly {|e|
           const pending = ack(n, total);
           try {
             const queued = [];
-            for (let i = 1; i <= n; i++) queued.push(fire!(sample(i, i === n)));
+            for (let i = 1; i <= n; i++)
+              queued.push(requirePresent(fire, "expected fire")(sample(i, i === n)));
             await Promise.all([...queued, pending.promise]);
             await run("result = count");
           } finally {
@@ -252,7 +258,7 @@ bell.onEarly {|e|
       },
     };
   } catch (error) {
-    dispose();
+    await dispose();
     throw error;
   }
 }
@@ -272,10 +278,9 @@ export async function runWrenEvents(
   const warmups = positiveInteger(options.warmups ?? 2, "warmups");
   const warmupN = positiveInteger(options.warmupN ?? Math.min(n, 200), "warmupN");
   const threads = options.threads ?? ["main", "worker"];
-  if (!threads.length || threads.some((t) => t !== "main" && t !== "worker"))
+  if (!threads.length || threads.some((t: string) => t !== "main" && t !== "worker"))
     throw new Error("Invalid threads");
-  if (options.parser && options.parser !== "JSON_.parse" && options.parser !== "Host.parse")
-    throw new Error("Invalid parser");
+  if (options.parser && !validParser(options.parser)) throw new Error("Invalid parser");
   const selectedCases: readonly Case[] = options.parser
     ? [...cases, "parseRecord", "parseList"]
     : cases;
@@ -287,7 +292,10 @@ export async function runWrenEvents(
       const order = r % 2 ? [...fixtures].reverse() : fixtures;
       for (const f of order) {
         for (let c = 0; c < selectedCases.length; c++) {
-          const name = selectedCases[(c + r + warmups) % selectedCases.length]!;
+          const name = requirePresent(
+            selectedCases[(c + r + warmups) % selectedCases.length],
+            "expected selectedCases[(c + r + warmups) % selectedCases.length]",
+          );
           const us = await f.measure(name, r < 0 ? warmupN : n);
           if (r >= 0) {
             const key = `${f.thread}/${name}`;
@@ -311,6 +319,10 @@ export async function runWrenEvents(
       rows: [...values].map(([name, raw]) => ({ name, ...summarize(raw) })),
     };
   } finally {
-    for (const f of fixtures) f.dispose();
+    for (const f of fixtures) await f.dispose();
   }
+}
+
+function validParser(parser: string): boolean {
+  return parser === "JSON_.parse" || parser === "Host.parse";
 }

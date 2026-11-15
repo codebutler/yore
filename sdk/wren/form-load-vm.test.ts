@@ -420,7 +420,7 @@ System.print("closed %(form.isClosed())")
       } finally {
         gate.resolve(undefined);
         await vm.dispose();
-        await sandbox.environment.dispose();
+        sandbox.environment.dispose();
       }
     });
 

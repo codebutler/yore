@@ -252,7 +252,7 @@ export function planMakeUserControl(
     const [controlId, prop] = key.split(".");
     const control = moved.find((candidate) => candidate.id === controlId);
     if (!control) throw new Error(`Forwarded property ${key} has no moved control`);
-    return `${control.name}.${prop}`;
+    return `${control.name}.${String(prop)}`;
   }
   // ── The forwarded properties' names: members of the new class ──
   const seen = new Set<string>();

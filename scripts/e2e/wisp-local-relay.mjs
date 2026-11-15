@@ -116,7 +116,7 @@ function connectTcp(host, port, onReady, onFail) {
       onReady(s);
       if (extra.length) s.emit("data", extra);
     } else {
-      onFail(new Error("proxy CONNECT: " + line));
+      onFail(new Error("proxy CONNECT: " + (line ?? "")));
       s.destroy();
     }
   };
@@ -219,6 +219,7 @@ function parseQName(buf, off) {
   let p = off;
   while (buf[p] !== 0) {
     const len = buf[p];
+    if (len === undefined || p + 1 + len > buf.length) throw new Error("Truncated DNS label");
     if ((len & 0xc0) === 0xc0) break; // compression pointer (not expected in a query)
     parts.push(Buffer.from(buf.subarray(p + 1, p + 1 + len)).toString("latin1"));
     p += 1 + len;

@@ -392,7 +392,7 @@ function writeOrder(arr: Y.Array<string>, next: readonly string[]): void {
     else if (kind === "del") arr.delete(at, 1);
     else {
       const name = next[index];
-      if (name === undefined) throw new RangeError(`Missing order entry at ${index}`);
+      if (name === undefined) throw new RangeError(`Missing order entry at ${String(index)}`);
       arr.insert(at++, [name]);
     }
   }
@@ -1160,7 +1160,7 @@ function followRenames(
   const wasChanged = () => changed;
   const out = names.map((n, i) => {
     const ref = refs[i];
-    if (ref === undefined) throw new RangeError(`Missing rename reference at ${i}`);
+    if (ref === undefined) throw new RangeError(`Missing rename reference at ${String(i)}`);
     const to = ref.id === null ? undefined : renamed.get(ref.id);
     if (to === undefined) return n;
     changed = true;

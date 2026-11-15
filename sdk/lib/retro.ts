@@ -1,3 +1,4 @@
+import type { RetroWorkerEvent } from "./retro/internal/protocol.ts";
 // A Retro console session on a retained Canvas: one libretro core (the
 // RetroArch Emscripten build EmulatorJS ships) runs in its own worker and
 // renders WebGL into the transferred canvas; its sound arrives as PCM; its
@@ -146,9 +147,16 @@ async function coreFor(base: string, core: string, signal: AbortSignal): Promise
   unpacked.set(key, pending);
   for (const stale of [...unpacked.keys()].slice(0, -KEEP_UNPACKED)) unpacked.delete(stale);
   const ready = await new Promise<UnpackedCore>((resolve, reject) => {
-    const abort = () => reject(signal.reason);
+    const abort = () => {
+      const reason: unknown = signal.reason;
+      // Preserve the AbortSignal's arbitrary reason and synchronous race winner.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+      reject(reason);
+    };
     signal.addEventListener("abort", abort, { once: true });
-    pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    pending.then(resolve, reject).finally(() => {
+      signal.removeEventListener("abort", abort);
+    });
   });
   return { ...ready, wasm: ready.wasm.slice() };
 }
@@ -163,7 +171,8 @@ async function unpackCore(base: string, core: string, signal: AbortSignal): Prom
     fetch(new URL("core.wasm", root), { signal }),
     fetch(new URL("core.json", root), { signal }),
   ]);
-  if (!wasm.ok || !info.ok) throw new Error(`Retro core ${core}: ${wasm.status}/${info.status}`);
+  if (!wasm.ok || !info.ok)
+    throw new Error(`Retro core ${core}: ${String(wasm.status)}/${String(info.status)}`);
   const metadata: unknown = await info.json();
   const save =
     metadata !== null && typeof metadata === "object" && "save" in metadata
@@ -307,9 +316,12 @@ export async function startRetro(canvas: Canvas, launch: RetroLaunch): Promise<R
     void dispose();
   };
 
-  worker.onmessage = ({ data }) => {
+  worker.onmessage = ({ data }: MessageEvent<RetroWorkerEvent>) => {
     if (data.type === "quit-done") return quitResolve?.();
-    if (data.type === "store") return store(data.key, data.record);
+    if (data.type === "store") {
+      store(data.key, data.record);
+      return;
+    }
     if (disposed) return;
     switch (data.type) {
       case "frame":
@@ -336,10 +348,9 @@ export async function startRetro(canvas: Canvas, launch: RetroLaunch): Promise<R
     event.preventDefault();
     fail(event.message);
   };
-  const timer = setTimeout(
-    () => readyReject(new Error("The console did not start within 60 seconds")),
-    60_000,
-  );
+  const timer = setTimeout(() => {
+    readyReject(new Error("The console did not start within 60 seconds"));
+  }, 60_000);
   try {
     postCanvasToWorker(
       worker,
@@ -363,11 +374,21 @@ export async function startRetro(canvas: Canvas, launch: RetroLaunch): Promise<R
     signal.throwIfAborted();
     canvas.focus();
     return {
-      pause: () => send({ cmd: "pause" }),
-      resume: () => send({ cmd: "resume" }),
-      reset: () => send({ cmd: "reset" }),
-      saveState: (slot) => send({ cmd: "save-state", slot }),
-      loadState: (slot) => send({ cmd: "load-state", slot }),
+      pause: () => {
+        send({ cmd: "pause" });
+      },
+      resume: () => {
+        send({ cmd: "resume" });
+      },
+      reset: () => {
+        send({ cmd: "reset" });
+      },
+      saveState: (slot) => {
+        send({ cmd: "save-state", slot });
+      },
+      loadState: (slot) => {
+        send({ cmd: "load-state", slot });
+      },
       setMuted: (value) => void (muted = value),
       dispose,
     };

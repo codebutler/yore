@@ -138,7 +138,11 @@ function browseView(cx: ViewCx, pubkey: string) {
     folders,
     onNavigate: (path) => void navigate(path),
   });
-  pathField.own(effect(() => pathField.setPath(pathSig.get())));
+  pathField.own(
+    effect(() => {
+      pathField.setPath(pathSig.get());
+    }),
+  );
 
   const window = cx.window;
   window.addCommand(

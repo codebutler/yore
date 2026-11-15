@@ -404,7 +404,7 @@ export async function downloadImage(
         while (cursor < partIdxs.length) {
           const i = cursor++;
           const partIndex = partIdxs[i];
-          if (partIndex === undefined) throw new Error(`Missing image part index ${i}`);
+          if (partIndex === undefined) throw new Error(`Missing image part index ${String(i)}`);
           const chunk = await fetchPart(partIndex);
           chunks[i] = chunk;
           loaded += chunk.length;

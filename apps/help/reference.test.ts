@@ -460,7 +460,7 @@ describe("pages, Index and links", () => {
       for (const [where, md] of sources)
         for (const m of md.matchAll(/(?<!`)help:\/\/([^)\s"'>]+)/g)) {
           checked++;
-          if (!leaves.has(m[1])) broken.push(`${where} → ${m[1]}`);
+          if (!leaves.has(m[1])) broken.push(`${where} → ${String(m[1])}`);
         }
       expect([...new Set(broken)]).toEqual([]);
       expect(checked).toBeGreaterThan(1000);

@@ -47,7 +47,7 @@ describe("RawHost_.json", () => {
       expect(rc).toBe(0);
       expect(vm.output()).toBe("same\n".repeat(values.length));
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -71,7 +71,7 @@ System.print(Host.stringify(deep) == JSON_.stringify(deep))
       expect(rc).toBe(0);
       expect(vm.output()).toBe("null\nnull\nnull\nnull\ntrue\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });
@@ -112,7 +112,7 @@ describe("RawHost_.parse", () => {
       expect(rc).toBe(0);
       expect(vm.output()).toBe("same\n".repeat(texts.length));
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -132,7 +132,7 @@ describe("RawHost_.parse", () => {
       expect(rc).toBe(0);
       expect(vm.output()).toBe("true\n".repeat(bad.length + 1));
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });
@@ -165,9 +165,11 @@ System.print(b.isEnabled())
         expect(vm.errors()).toEqual([]);
         expect(rc).toBe(0);
         expect(vm.output()).toBe('say "hé" → ✓\nfalse\n');
-        expect(seen).toEqual([{ self: expect.any(String), value: { mode: "fixed", size: 240 } }]);
+        expect(seen).toHaveLength(1);
+        expect(seen[0]).toMatchObject({ value: { mode: "fixed", size: 240 } });
+        expect(seen[0]?.self).toEqual(expect.any(String));
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
 });
@@ -233,7 +235,7 @@ System.print("after")
         expect(vm.output()).toContain("rang 1\n");
         expect(vm.output()).toContain("after\n");
       } finally {
-        vm.dispose();
+        await vm.dispose();
         binding.dispose();
       }
     });
@@ -257,7 +259,7 @@ System.print("after")
           errors.slice(1).some((e) => e.type === 2 && e.module === "main" && e.line === 2),
         ).toBe(true);
       } finally {
-        vm.dispose();
+        await vm.dispose();
         binding.dispose();
       }
     });
@@ -369,7 +371,7 @@ System.print(g.error)
         expect(seen.label).toEqual([]);
         expect(seen.put).toEqual([]);
       } finally {
-        vm.dispose();
+        await vm.dispose();
         binding.dispose();
       }
     });
@@ -391,7 +393,7 @@ System.print(box.pending())
         expect(vm.output()).toBe("Right operand must be a string.\n0\n");
         expect(seen.put).toEqual([[null]]);
       } finally {
-        vm.dispose();
+        await vm.dispose();
         binding.dispose();
       }
     });
@@ -411,7 +413,7 @@ System.print(box.pending())
         expect(seen.label).toEqual(["c\u0000d"]);
         expect(Object.is(strictFixture(seen.n, "expected seen.n")[0], -0)).toBe(true);
       } finally {
-        vm.dispose();
+        await vm.dispose();
         binding.dispose();
       }
     });
@@ -451,7 +453,7 @@ go.set(true)
         await vm.interpret("System.print(rang)");
         expect(vm.output()).toBe("outer\nrung\n[1]\n[1]\n");
       } finally {
-        vm.dispose();
+        await vm.dispose();
         binding.dispose();
       }
     });

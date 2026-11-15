@@ -1069,7 +1069,7 @@ export function createMachines(context: AppFactoryContext) {
       // vmView.screenHost is a retained Box. The backend composes its retained
       // Canvas or TerminalSurface into it; screen-host.ts only handles the
       // value-only guest geometry used to fit the window.
-      handle = (await bootGuestScreen(
+      handle = await bootGuestScreen(
         vmView.screenHost,
         win,
         backend,
@@ -1079,7 +1079,7 @@ export function createMachines(context: AppFactoryContext) {
         diskOverlay,
         nvram,
         vm.id,
-      )) as VmHandle;
+      );
     } catch (err) {
       console.error("[machines] boot failed", err);
       const msg = (err as { message?: string } | undefined)?.message ?? err;

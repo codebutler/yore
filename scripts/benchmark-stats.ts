@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../sdk/std/testing/required.ts";
 // Shared only by the optional performance harnesses. Preserve raw samples so
 // reports cannot silently reduce noisy results to the fastest observation.
 export function positiveInteger(value: number, name: string): number {
@@ -10,6 +11,16 @@ export function summarize(raw: readonly number[]) {
     throw new Error("Invalid timing samples");
   const sorted = [...raw].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
-  return { median, min: sorted[0]!, max: sorted.at(-1)!, raw: [...raw] };
+  const median =
+    sorted.length % 2
+      ? requirePresent(sorted[middle], "expected sorted[middle]")
+      : (requirePresent(sorted[middle - 1], "expected sorted[middle - 1]") +
+          requirePresent(sorted[middle], "expected sorted[middle]")) /
+        2;
+  return {
+    median,
+    min: requirePresent(sorted[0], "expected sorted[0]"),
+    max: requirePresent(sorted.at(-1), "expected sorted.at(-1)"),
+    raw: [...raw],
+  };
 }

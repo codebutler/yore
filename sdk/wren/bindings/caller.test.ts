@@ -84,7 +84,7 @@ CallerProbe.keep { CallerProbe.wait() }`);
     expect(errors.filter((message) => message === WATCHDOG_MESSAGE)).toEqual([WATCHDOG_MESSAGE]);
     expect(output.join("")).toContain("due after End");
     await until(() => settledRuns.length === 3, "each fired invocation settles after End");
-    expect(settledRuns.toSorted()).toEqual([1, 2, 3]);
+    expect(settledRuns.slice().sort((a, b) => a - b)).toEqual([1, 2, 3]);
   } finally {
     waiting.resolve(undefined);
     await vm.dispose();

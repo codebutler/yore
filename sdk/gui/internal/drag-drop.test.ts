@@ -103,7 +103,7 @@ function oneWindow(wrap: Box) {
   target.onDragOver((e) => overs.push(e.state));
   source.onDragEnd((e) => ends.push(e.dropped));
   host.environment.mount(new Box().child(source).child(wrap.child(target)));
-  const tree = host.renderer.mounts.at(-1)!;
+  const tree = requiredFixtureValue(host.renderer.mounts.at(-1), "mounted drag tree");
   const full = { left: 0, top: 0, right: 500, bottom: 500, width: 500, height: 500 };
   const command = host.renderer.command.bind(host.renderer);
   host.renderer.command = (t, request) =>

@@ -3,8 +3,9 @@
 // path, whose button and check executors are shared), and the DOM's native
 // peer is told to keep its default focus off.
 
-import { TestWidgetNode } from "./test-widget-node.ts";
 import { expect, test } from "bun:test";
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
+import { TestWidgetNode } from "./test-widget-node.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { Box } from "./widgets/box.ts";
 import { Button } from "./widgets/button.ts";
@@ -434,7 +435,7 @@ test("an unclaimed content press releases editing focus while input presses reta
   const root = new Box().children([field, content]);
   const mounted = root.mount(renderer, "content-focus");
   mounted.selectInputLead(true);
-  const inputs = renderer.mounts[0]!.inputs;
+  const inputs = requiredFixtureValue(renderer.mounts[0], "content focus mount").inputs;
   try {
     inputs.observeFocus({ id: field.id, focused: true });
     press(inputs, field.id);
@@ -458,7 +459,7 @@ test("native press focus delegates unclaimed content blur to its platform", () =
   const field = new Input();
   const content = new Box().onClick(() => {});
   const mounted = new Box().children([field, content]).mount(renderer, "native-content-focus");
-  const inputs = renderer.mounts[0]!.inputs;
+  const inputs = requiredFixtureValue(renderer.mounts[0], "native content focus mount").inputs;
   try {
     inputs.observeFocus({ id: field.id, focused: true });
     press(inputs, content.id);
@@ -475,7 +476,7 @@ test("unclaimed content preserves an ordinary keyboard focus owner", () => {
   const mounted = new Box().children([owner, content]).mount(renderer, "container-focus");
   mounted.selectInputLead(true);
   try {
-    const inputs = renderer.mounts[0]!.inputs;
+    const inputs = requiredFixtureValue(renderer.mounts[0], "ordinary focus mount").inputs;
     inputs.observeFocus({ id: owner.id, focused: true });
     press(inputs, content.id);
     expect(renderer.focusRequests).toEqual([]);
@@ -487,12 +488,12 @@ test("unclaimed content preserves an ordinary keyboard focus owner", () => {
 test("unclaimed content releases shared text-area and code-editor editing owners", () => {
   for (const kind of ["text-area", "code-editor"] as const) {
     const renderer = new RecordingRenderer();
-    const owner = new WidgetNode(kind).control({ focusStop: true });
+    const owner = new TestWidgetNode(kind).control({ focusStop: true });
     const content = new Box();
     const mounted = new Box().children([owner, content]).mount(renderer, "editing-focus");
     mounted.selectInputLead(true);
     try {
-      const inputs = renderer.mounts[0]!.inputs;
+      const inputs = requiredFixtureValue(renderer.mounts[0], "editing focus mount").inputs;
       inputs.observeFocus({ id: owner.id, focused: true });
       press(inputs, content.id);
       expect(renderer.focusRequests.map((request) => request.id)).toEqual([null]);

@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 import { z } from "zod";
 /** Sample attribution only: trace profiles are not wall-clock benchmark scores. */
 export interface CpuNode {
@@ -116,7 +117,7 @@ export function traceCpuProfiles(events: readonly Event[], start: number, end: n
       throw new Error("CPU samples and deltas differ in length");
     for (let i = 0; i < samples.length; i++) {
       if (!Number.isFinite(deltas[i])) throw new Error("Invalid CPU sample delta");
-      profile.at += deltas[i];
+      profile.at += requirePresent(deltas[i], "expected sample duration");
       profile.points.push({ at: profile.at, id: samples[i] });
     }
   }

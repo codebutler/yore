@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { promiseFrom } from "../../../sdk/std/promise.ts";
 import { required as strictFixture } from "../../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
@@ -15,9 +16,7 @@ import { hostServicesOf } from "../../../sdk/gui/internal/host-services.ts";
 import { APPS, startAppProviders } from "../../../sdk/system/apps.ts";
 
 test("an unimplemented native host refuses to start the slice", async () => {
-  await expect(createSliceSession()).rejects.toThrow(
-    "unavailable: native desktop host bindings on scriptc",
-  );
+  await rejects(createSliceSession(), /unavailable: native desktop host bindings on scriptc/);
 });
 
 test("the shared slice session discovers only Calc and releases hosts after its app registry", async () => {
@@ -90,8 +89,9 @@ test("a partial host binding failure rolls back and retains both failures", asyn
         throw cleanup;
       });
     },
-  }).catch((error) => error);
+  }).catch((error: unknown) => error);
   expect(result).toBeInstanceOf(AggregateError);
+  if (!(result instanceof AggregateError)) throw new Error("Expected both rollback failures");
   expect(result.errors).toEqual([binding, cleanup]);
   expect(releases).toBe(1);
 });

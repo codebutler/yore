@@ -128,7 +128,9 @@ async function mkdirp(path: string, leafIcon: string): Promise<void> {
   const parts = path.split("/").filter(Boolean);
   let acc = "";
   for (let i = 0; i < parts.length; i++) {
-    acc += "/" + parts[i];
+    const part = parts[i];
+    if (part === undefined) throw new RangeError(`Path component ${String(i)} is missing`);
+    acc += "/" + part;
     if (acc === "/Home") continue;
     const icon = i === parts.length - 1 ? leafIcon : "px-folder";
     try {

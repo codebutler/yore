@@ -72,8 +72,8 @@ test("cancellation preserves the exact reason and disposal is awaited and idempo
 });
 
 test("search preserves transport failure identity and waits for failed retirement", async () => {
-  const failure = { worker: "failed" },
-    retirement = { exit: "failed" };
+  const failure = new Error("worker failed");
+  const retirement = new Error("retirement failed");
   const host = controlledEditorWorker<EditorSearchInput, EditorSearchResult>(() =>
     Promise.reject(retirement),
   );

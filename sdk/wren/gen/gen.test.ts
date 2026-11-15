@@ -480,7 +480,7 @@ export const listeners = property<string[]>("t.listeners", []);`),
     const emitted = [...emitProgram(readProgram(root, findTaggedModules(root))).values()].join(
       "\n",
     );
-    expect(emitted).toContain("previous: (prev == null ? null : [...prev])");
+    expect(emitted).toContain("previous: ((value) => value == null ? null : [...value])(prev)");
     expect(change.busChange).toBe("mood");
     expect(change.params.map((p) => p.context ?? p.type.k)).toEqual(["fn", "signal"]);
     const sample = requireFixture(

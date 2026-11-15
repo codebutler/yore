@@ -1,6 +1,8 @@
+import { rejects } from "node:assert/strict";
+import { fixturePromise } from "../../../../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../../../std/testing/required.ts";
 import { requiredProperty as requiredFixtureProperty } from "../../../../std/testing/required.ts";
 import { required as requiredFixture } from "../../../../std/testing/required.ts";
-import { fixturePromise } from "../../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../../std/testing/required.ts";
 // The app-worker runtime end to end, in a real Bun Worker (#1973 § 11):
 // Tips' own program in the worker, its window a ShadowTree under the
@@ -36,6 +38,16 @@ function isCallable(value: unknown): value is (...args: never[]) => unknown {
   return typeof value === "function";
 }
 
+/** Capture one advertised worker RPC while retaining its original receiver. */
+function fixtureMethod(object: object, key: string): (...args: unknown[]) => unknown {
+  const method: unknown = Reflect.get(object, key);
+  if (typeof method !== "function") throw new Error(`Missing fixture method: ${key}`);
+  return (...args) => {
+    const result: unknown = Reflect.apply(method, object, args);
+    return result;
+  };
+}
+
 const TIPS_ENTRY = new URL("../../../../../apps/tips/index.ts", import.meta.url).href;
 const FIXTURE_ENTRY = new URL("./app-worker.fixture.ts", import.meta.url).href;
 
@@ -48,9 +60,13 @@ test("a worker receives the browser-tab shortcut hint policy", async () => {
     context: desktop.context,
     current: () => true,
     apps: {
-      quitApp: async () => {},
+      quitApp: () => {
+        return fixturePromise(() => {});
+      },
       killApp: () => {},
-      openApp: async () => {},
+      openApp: () => {
+        return fixturePromise(() => {});
+      },
       isAppWindowVisible: () => false,
     },
     onDeath: () => {},
@@ -216,7 +232,9 @@ test("Tips runs in a worker: its window, its buttons, its checkbox and its Close
     apps: {
       quitApp: (id) => fixturePromise(() => void desktop.quits.push(id)),
       killApp: () => {},
-      openApp: async () => {},
+      openApp: () => {
+        return fixturePromise(() => {});
+      },
       isAppWindowVisible: () => desktop.windows.some((w) => !w.isMinimized()),
     },
     onDeath: (error) => void deaths.push(error),
@@ -327,20 +345,30 @@ test("Tips opens from its startup URL with dispatchUrl's parsed params", async (
     context: desktop.context,
     current: () => true,
     apps: {
-      quitApp: async (id) => void desktop.quits.push(id),
+      quitApp: (id) => fixturePromise(() => void desktop.quits.push(id)),
       killApp: () => {},
-      openApp: async () => {},
+      openApp: () => {
+        return fixturePromise(() => {});
+      },
       isAppWindowVisible: () => desktop.windows.some((w) => !w.isMinimized()),
     },
     onDeath: (error) => void deaths.push(error),
   });
   try {
-    const instance = handle.module.create!(desktop.context);
+    const instance = requiredFixtureProperty(
+      handle.module,
+      "create",
+      "Missing fixture capability",
+    ).create(desktop.context);
     const url = new URL("tips:startup");
-    await instance.openUrl!(url, { scheme: "tips", url, rest: "startup" });
+    await requiredFixtureProperty(instance, "openUrl", "Missing fixture capability").openUrl(url, {
+      scheme: "tips",
+      url,
+      rest: "startup",
+    });
     expect(desktop.log).toEqual(["mounted", "show"]);
     expect(deaths).toEqual([]);
-    await instance.onQuit!();
+    await requiredFixtureProperty(instance, "onQuit", "Missing fixture capability").onQuit();
   } finally {
     await handle.terminate();
     for (const win of desktop.windows.slice()) win.dispose();
@@ -357,9 +385,13 @@ test("a slow await is not a stall; a spinning timer after its ack is, and the wo
     context: desktop.context,
     current: () => true,
     apps: {
-      quitApp: async () => {},
+      quitApp: () => {
+        return fixturePromise(() => {});
+      },
       killApp: () => void stalls.push("killed"),
-      openApp: async () => {},
+      openApp: () => {
+        return fixturePromise(() => {});
+      },
       isAppWindowVisible: () => false,
     },
     onDeath: () => {},
@@ -419,9 +451,13 @@ test("the instance is ready with its published methods; its reads keep their typ
     context: desktop.context,
     current: () => true,
     apps: {
-      quitApp: async () => {},
+      quitApp: () => {
+        return fixturePromise(() => {});
+      },
       killApp: () => {},
-      openApp: async () => {},
+      openApp: () => {
+        return fixturePromise(() => {});
+      },
       isAppWindowVisible: () => false,
     },
     onDeath: () => {},
@@ -477,9 +513,13 @@ test("a SplitView in a worker window keeps its state in the page's storage, unde
     context: desktop.context,
     current: () => true,
     apps: {
-      quitApp: async () => {},
+      quitApp: () => {
+        return fixturePromise(() => {});
+      },
       killApp: () => {},
-      openApp: async () => {},
+      openApp: () => {
+        return fixturePromise(() => {});
+      },
       isAppWindowVisible: () => false,
     },
     onDeath: () => {},
@@ -514,9 +554,13 @@ test("a failing entry rejects the handshake", async () => {
     context: desktop.context,
     current: () => true,
     apps: {
-      quitApp: async () => {},
+      quitApp: () => {
+        return fixturePromise(() => {});
+      },
       killApp: () => {},
-      openApp: async () => {},
+      openApp: () => {
+        return fixturePromise(() => {});
+      },
       isAppWindowVisible: () => false,
     },
     onDeath: () => {},
@@ -540,18 +584,22 @@ test("mailbox drain ownership ends on close, worker death, and HMR retirement", 
   Object.defineProperty(globalThis, "crossOriginIsolated", { configurable: true, value: true });
   try {
     for (const ending of ["close", "death", "handoff"] as const) {
-      const desktop = fakeDesktop(`fixture-mailbox-${String(ending)}`, true);
+      const desktop = fakeDesktop(`fixture-mailbox-${ending}`, true);
       const deaths: Error[] = [];
       const handle = spawnAppWorker({
-        app: `fixture-mailbox-${String(ending)}`,
+        app: `fixture-mailbox-${ending}`,
         entry: FIXTURE_ENTRY,
         frameMailbox: true,
         context: desktop.context,
         current: () => true,
         apps: {
-          quitApp: async () => {},
+          quitApp: () => {
+            return fixturePromise(() => {});
+          },
           killApp: () => {},
-          openApp: async () => {},
+          openApp: () => {
+            return fixturePromise(() => {});
+          },
           isAppWindowVisible: () => false,
         },
         onDeath: (error) => void deaths.push(error),
@@ -605,27 +653,35 @@ for (const failQuit of [false, true])
       context: desktop.context,
       current: () => true,
       apps: {
-        quitApp: async () => {},
+        quitApp: () => {
+          return fixturePromise(() => {});
+        },
         killApp: () => {},
-        openApp: async () => {},
+        openApp: () => {
+          return fixturePromise(() => {});
+        },
         isAppWindowVisible: () => false,
       },
       onDeath: () => {},
     });
     try {
       await handle.ready;
-      const instance = handle.module.create!(desktop.context);
-      expect(await instance.editorHostsBound!()).toBe(true);
-      expect(await instance.edit!()).toMatchObject({
+      const instance = requiredFixtureProperty(
+        handle.module,
+        "create",
+        "Missing fixture capability",
+      ).create(desktop.context);
+      expect(await fixtureMethod(instance, "editorHostsBound")()).toBe(true);
+      expect(await fixtureMethod(instance, "edit")()).toMatchObject({
         movement: [{ anchor: 1, focus: 1 }],
         edits: 1,
         matches: 2,
         ranges: 2,
         text: "hello\n",
       });
-      if (failQuit) await instance.throwOnQuit!();
-      await instance.onQuit!();
-      expect(await instance.editorHostsBound!()).toBe(false);
+      if (failQuit) await fixtureMethod(instance, "throwOnQuit")();
+      await requiredFixtureProperty(instance, "onQuit", "Missing fixture capability").onQuit();
+      expect(await fixtureMethod(instance, "editorHostsBound")()).toBe(false);
     } finally {
       await handle.terminate();
     }
@@ -639,28 +695,38 @@ test("app quit drains accepted file sniffing before retiring its real nested wor
     context: desktop.context,
     current: () => true,
     apps: {
-      quitApp: async () => {},
+      quitApp: () => {
+        return fixturePromise(() => {});
+      },
       killApp: () => {},
-      openApp: async () => {},
+      openApp: () => {
+        return fixturePromise(() => {});
+      },
       isAppWindowVisible: () => false,
     },
     onDeath: () => {},
   });
   try {
     await handle.ready;
-    const instance = handle.module.create!(desktop.context);
-    expect(await instance.magicBound!()).toBe(true);
-    await instance.queueSniffs!();
-    await instance.onQuit!();
-    expect(await instance.results!()).toEqual(
+    const instance = requiredFixtureProperty(
+      handle.module,
+      "create",
+      "Missing fixture capability",
+    ).create(desktop.context);
+    expect(await fixtureMethod(instance, "magicBound")()).toBe(true);
+    await fixtureMethod(instance, "queueSniffs")();
+    await requiredFixtureProperty(instance, "onQuit", "Missing fixture capability").onQuit();
+    expect(await fixtureMethod(instance, "results")()).toEqual(
       Array.from({ length: 70 }, () => ({
         kind: "doc",
         mime: "text/plain",
         description: "ASCII text",
       })),
     );
-    expect(await instance.magicBound!()).toBe(false);
-    expect(await instance.originalBytes!()).toBe("A file sniffed inside an app worker.\n");
+    expect(await fixtureMethod(instance, "magicBound")()).toBe(false);
+    expect(await fixtureMethod(instance, "originalBytes")()).toBe(
+      "A file sniffed inside an app worker.\n",
+    );
   } finally {
     await handle.terminate();
   }
@@ -674,27 +740,35 @@ test("app quit awaits both real nested synthesis workers without binding an audi
     context: desktop.context,
     current: () => true,
     apps: {
-      quitApp: async () => {},
+      quitApp: () => {
+        return fixturePromise(() => {});
+      },
       killApp: () => {},
-      openApp: async () => {},
+      openApp: () => {
+        return fixturePromise(() => {});
+      },
       isAppWindowVisible: () => false,
     },
     onDeath: () => {},
   });
   try {
     await handle.ready;
-    const instance = handle.module.create!(desktop.context);
-    expect(await instance.synthesisBound!()).toBe(true);
-    expect(await instance.audioRefusal!()).toBe("Speech audio host is not bound");
-    expect(await instance.render!()).toEqual({
+    const instance = requiredFixtureProperty(
+      handle.module,
+      "create",
+      "Missing fixture capability",
+    ).create(desktop.context);
+    expect(await fixtureMethod(instance, "synthesisBound")()).toBe(true);
+    expect(await fixtureMethod(instance, "audioRefusal")()).toBe("Speech audio host is not bound");
+    expect(await fixtureMethod(instance, "render")()).toEqual({
       rates: [22050, 22050],
       nonSilent: true,
       energies: [1, 1],
       distinct: true,
     });
-    await instance.onQuit!();
-    expect(await instance.synthesisBound!()).toBe(false);
-    expect(await instance.retired!()).toBe(true);
+    await requiredFixtureProperty(instance, "onQuit", "Missing fixture capability").onQuit();
+    expect(await fixtureMethod(instance, "synthesisBound")()).toBe(false);
+    expect(await fixtureMethod(instance, "retired")()).toBe(true);
   } finally {
     await handle.terminate();
   }
@@ -709,25 +783,41 @@ for (const failQuit of [false, true])
       context: desktop.context,
       current: () => true,
       apps: {
-        quitApp: async () => {},
+        quitApp: () => {
+          return fixturePromise(() => {});
+        },
         killApp: () => {},
-        openApp: async () => {},
+        openApp: () => {
+          return fixturePromise(() => {});
+        },
         isAppWindowVisible: () => false,
       },
       onDeath: () => {},
     });
     try {
       await handle.ready;
-      const instance = handle.module.create!(desktop.context);
-      expect(await instance.compressionBound!()).toBe(true);
-      const url = await instance.icon!();
+      const instance = requiredFixtureProperty(
+        handle.module,
+        "create",
+        "Missing fixture capability",
+      ).create(desktop.context);
+      expect(await fixtureMethod(instance, "compressionBound")()).toBe(true);
+      const url = await fixtureMethod(instance, "icon")();
       if (typeof url !== "string") throw new Error("Expected encoded app icon");
-      const decoded = PNG.sync.read(Buffer.from(url.split(",")[1]!, "base64"));
+      const decoded = PNG.sync.read(
+        Buffer.from(
+          requiredFixtureValue(
+            url.split(",")[1],
+            "Expected fixture value in app-worker-client.test.ts",
+          ),
+          "base64",
+        ),
+      );
       expect([decoded.width, decoded.height]).toEqual([2, 1]);
       expect(decoded.data).toEqual(Buffer.from([219, 67, 33, 127, 0, 255, 0, 255]));
-      if (failQuit) await instance.throwOnQuit!();
-      await instance.onQuit!();
-      expect(await instance.compressionBound!()).toBe(false);
+      if (failQuit) await fixtureMethod(instance, "throwOnQuit")();
+      await requiredFixtureProperty(instance, "onQuit", "Missing fixture capability").onQuit();
+      expect(await fixtureMethod(instance, "compressionBound")()).toBe(false);
     } finally {
       await handle.terminate();
     }
@@ -741,18 +831,26 @@ test("app workers create real nested ZIP exports and release the owned service o
     context: desktop.context,
     current: () => true,
     apps: {
-      quitApp: async () => {},
+      quitApp: () => {
+        return fixturePromise(() => {});
+      },
       killApp: () => {},
-      openApp: async () => {},
+      openApp: () => {
+        return fixturePromise(() => {});
+      },
       isAppWindowVisible: () => false,
     },
     onDeath: () => {},
   });
   try {
     await handle.ready;
-    const instance = handle.module.create!(desktop.context);
-    expect(await instance.zipBound!()).toBe(true);
-    const encoded = await instance.zip!();
+    const instance = requiredFixtureProperty(
+      handle.module,
+      "create",
+      "Missing fixture capability",
+    ).create(desktop.context);
+    expect(await fixtureMethod(instance, "zipBound")()).toBe(true);
+    const encoded = await fixtureMethod(instance, "zip")();
     if (typeof encoded !== "string") throw new Error("Expected a ZIP archive");
     const { encodeTransferZip } = await import("../../../files/internal/transfer-zip-encode.ts");
     const expected = await encodeTransferZip([
@@ -760,9 +858,9 @@ test("app workers create real nested ZIP exports and release the owned service o
       { name: "空", children: [] },
     ]);
     expect(Buffer.from(encoded, "base64")).toEqual(Buffer.from(expected.bytes));
-    expect(await instance.original!()).toEqual([0, 255, 128, 3]);
-    await instance.onQuit!();
-    expect(await instance.zipBound!()).toBe(false);
+    expect(await fixtureMethod(instance, "original")()).toEqual([0, 255, 128, 3]);
+    await requiredFixtureProperty(instance, "onQuit", "Missing fixture capability").onQuit();
+    expect(await fixtureMethod(instance, "zipBound")()).toBe(false);
   } finally {
     await handle.terminate();
   }
@@ -836,9 +934,13 @@ function controlledAppWorker(
       context: desktop.context,
       current: () => true,
       apps: {
-        quitApp: async () => {},
+        quitApp: () => {
+          return fixturePromise(() => {});
+        },
         killApp() {},
-        openApp: async () => {},
+        openApp: () => {
+          return fixturePromise(() => {});
+        },
         isAppWindowVisible: () => false,
       },
       budgetMs: settings.budgetMs,
@@ -865,9 +967,15 @@ function controlledAppWorker(
     get removed() {
       return removed;
     },
-    message: (value: WorkerMessage) => message(value),
-    error: (value: unknown) => error(value),
-    abort: (reason: unknown) => controller.abort(reason),
+    message: (value: WorkerMessage) => {
+      message(value);
+    },
+    error: (value: unknown) => {
+      error(value);
+    },
+    abort: (reason: unknown) => {
+      controller.abort(reason);
+    },
     closed,
     closeFailed,
   };
@@ -877,7 +985,7 @@ test("app termination rejects pending create and shares the exact thread-exit ba
   const host = controlledAppWorker();
   const closing = host.handle.terminate();
   expect(host.handle.terminate()).toBe(closing);
-  await expect(host.handle.ready).rejects.toThrow("was terminated");
+  await rejects(host.handle.ready, /was terminated/);
   let ended = false;
   void closing.then(() => {
     ended = true;
@@ -896,16 +1004,23 @@ test("app termination rejects pending create and shares the exact thread-exit ba
 });
 
 for (const failureMode of ["error", "abort"] as const) {
-  test(`app ${String(failureMode)} rejects RPC with original reason and awaits retirement after death`, async () => {
+  test(`app ${failureMode} rejects RPC with original reason and awaits retirement after death`, async () => {
     const host = controlledAppWorker();
     host.message({ kind: "created", seq: 1, to: 1, methods: [] });
     await host.handle.ready;
-    const instance = host.handle.module.create!(host.desktop.context);
-    const shown = instance.show!();
+    const instance = requiredFixtureProperty(
+      host.handle.module,
+      "create",
+      "Missing fixture capability",
+    ).create(host.desktop.context);
+    const shown = requiredFixtureProperty(instance, "show", "Missing fixture capability").show();
     await Promise.resolve();
     const reason = { kind: "host failure" };
     host[failureMode](reason);
-    await expect(shown).rejects.toBe(reason);
+    await rejects(shown, (failure: unknown) => {
+      expect(failure).toBe(reason);
+      return true;
+    });
     expect(host.deaths[0]?.cause).toBe(reason);
     const closing = host.handle.terminate();
     expect(host.handle.terminate()).toBe(closing);
@@ -929,12 +1044,15 @@ for (const failureMode of [
   "synchronousFailure",
   "postFailure",
 ] as const) {
-  test(`app ${String(failureMode)} during setup rejects ready and retires without initialization races`, async () => {
+  test(`app ${failureMode} during setup rejects ready and retires without initialization races`, async () => {
     const reason = new Error(failureMode);
     const host = controlledAppWorker({ [failureMode]: reason });
     // Registry consumers assign the returned handle before onDeath can run.
     expect(host.deaths).toEqual([]);
-    await expect(host.handle.ready).rejects.toBe(reason);
+    await rejects(host.handle.ready, (failure: unknown) => {
+      expect(failure).toBe(reason);
+      return true;
+    });
     expect(host.posts).toEqual([]);
     expect(host.deaths).toEqual([reason]);
     const closing = host.handle.terminate();
@@ -954,7 +1072,10 @@ test("app retirement preserves operation and cleanup failures without an unhandl
   const operation = new Error("worker crash");
   const disposal = new Error("thread close failed");
   host.error(operation);
-  await expect(host.handle.ready).rejects.toBe(operation);
+  await rejects(host.handle.ready, (failure: unknown) => {
+    expect(failure).toBe(operation);
+    return true;
+  });
   const closing = host.handle.terminate();
   host.closeFailed(disposal);
   const result = await closing.catch((failure: unknown) => failure);
@@ -970,12 +1091,16 @@ test("app onQuit finishes its ordered RPC before explicit worker retirement", as
   const host = controlledAppWorker();
   host.message({ kind: "created", seq: 1, to: 1, methods: [] });
   await host.handle.ready;
-  const instance = host.handle.module.create!(host.desktop.context);
-  const quit = instance.onQuit!();
+  const instance = requiredFixtureProperty(
+    host.handle.module,
+    "create",
+    "Missing fixture capability",
+  ).create(host.desktop.context);
+  const quit = requiredFixtureProperty(instance, "onQuit", "Missing fixture capability").onQuit();
   await Promise.resolve();
   const request = host.posts.find((message) => message.kind === "rpc");
   expect(request?.kind).toBe("rpc");
-  if (!request || request.kind !== "rpc") throw new Error("missing quit RPC");
+  if (!request) throw new Error("missing quit RPC");
   expect(request.method).toBe("onQuit");
   expect(host.disposals).toBe(0);
   expect(host.transfers).toEqual(host.posts.map(() => undefined));
@@ -1011,12 +1136,15 @@ test("app explicit retirement retains a disposal failure as the original value",
   const closing = host.handle.terminate();
   const failure = { kind: "close failed" };
   host.closeFailed(failure);
-  await expect(closing).rejects.toBe(failure);
+  await rejects(closing, (failure: unknown) => {
+    expect(failure).toBe(failure);
+    return true;
+  });
   expect(host.handle.terminate()).toBe(closing);
 });
 
 for (const mode of ["reply", "abort", "throw"] as const) {
-  test(`app RPC registers before a synchronous host ${String(mode)} during post`, async () => {
+  test(`app RPC registers before a synchronous host ${mode} during post`, async () => {
     const host = controlledAppWorker();
     host.message({ kind: "created", seq: 1, to: 1, methods: [] });
     await host.handle.ready;
@@ -1027,9 +1155,19 @@ for (const mode of ["reply", "abort", "throw"] as const) {
       else if (mode === "abort") host.abort(reason);
       else throw reason;
     });
-    const result = host.handle.module.create!(host.desktop.context).show!();
+    const result = requiredFixtureProperty(
+      requiredFixtureProperty(host.handle.module, "create", "Missing fixture capability").create(
+        host.desktop.context,
+      ),
+      "show",
+      "Missing fixture capability",
+    ).show();
     if (mode === "reply") expect(await result).toBe(42);
-    else await expect(result).rejects.toBe(reason);
+    else
+      await rejects(result, (failure: unknown) => {
+        expect(failure).toBe(reason);
+        return true;
+      });
     expect(host.deaths.length).toBe(mode === "reply" ? 0 : 1);
     const closing = host.handle.terminate();
     host.closed();
@@ -1073,8 +1211,23 @@ test("setup failure reports death after the caller owns its returned handle, exa
   expect(callbacks).toBe(0);
   // Explicit termination cannot cancel an already selected death notification.
   const closing = host.handle.terminate();
-  await expect(host.handle.ready).rejects.toBe(reason);
-  await expect(host.handle.module.create!(host.desktop.context).show!()).rejects.toBe(reason);
+  await rejects(host.handle.ready, (failure: unknown) => {
+    expect(failure).toBe(reason);
+    return true;
+  });
+  await rejects(
+    requiredFixtureProperty(
+      requiredFixtureProperty(host.handle.module, "create", "Missing fixture capability").create(
+        host.desktop.context,
+      ),
+      "show",
+      "Missing fixture capability",
+    ).show(),
+    (failure: unknown) => {
+      expect(failure).toBe(reason);
+      return true;
+    },
+  );
   expect(callbacks).toBe(1);
   expect(host.disposals).toBe(1);
   host.closed();
@@ -1083,7 +1236,7 @@ test("setup failure reports death after the caller owns its returned handle, exa
 });
 
 for (const mode of ["pong", "abort"] as const) {
-  test(`app watchdog handles synchronous ${String(mode)} before post returns`, async () => {
+  test(`app watchdog handles synchronous ${mode} before post returns`, async () => {
     const host = controlledAppWorker({ budgetMs: 20 });
     host.message({ kind: "created", seq: 1, to: 1, methods: [] });
     await host.handle.ready;
@@ -1125,7 +1278,10 @@ test("synchronous input ack releases presentation and consumes its sent record o
     args: [{ app: "owned-app", title: "Owned window", singleton: true }, { hadOnClose: false }],
   });
   await until(() => host.posts.some((message) => message.kind === "reply" && message.to === 2));
-  const win = host.desktop.windows[0]!;
+  const win = requiredFixtureValue(
+    host.desktop.windows[0],
+    "Expected fixture value in app-worker-client.test.ts",
+  );
   const frame = windowFrameNode(win);
   let handled = 0;
   host.setPostEffect((message) => {
@@ -1178,27 +1334,35 @@ for (const failQuit of [false, true])
       context: desktop.context,
       current: () => true,
       apps: {
-        quitApp: async () => {},
+        quitApp: () => {
+          return fixturePromise(() => {});
+        },
         killApp() {},
-        openApp: async () => {},
+        openApp: () => {
+          return fixturePromise(() => {});
+        },
         isAppWindowVisible: () => false,
       },
       onDeath: () => {},
     });
     try {
       await handle.ready;
-      const instance = handle.module.create!(desktop.context);
-      expect(await instance.bytes!()).toEqual([0, 128, 255]);
-      expect(await instance.request!(server.url.href)).toEqual({
+      const instance = requiredFixtureProperty(
+        handle.module,
+        "create",
+        "Missing fixture capability",
+      ).create(desktop.context);
+      expect(await fixtureMethod(instance, "bytes")()).toEqual([0, 128, 255]);
+      expect(await fixtureMethod(instance, "request")(server.url.href)).toEqual({
         method: "POST",
         header: "worker",
         body: "worker audio body",
       });
-      if (failQuit) await instance.throwOnQuit!();
-      await instance.onQuit!();
-      expect(await instance.refusal!()).toBe("unavailable: audio asset reader");
+      if (failQuit) await fixtureMethod(instance, "throwOnQuit")();
+      await requiredFixtureProperty(instance, "onQuit", "Missing fixture capability").onQuit();
+      expect(await fixtureMethod(instance, "refusal")()).toBe("unavailable: audio asset reader");
     } finally {
       await handle.terminate();
-      server.stop(true);
+      await server.stop(true);
     }
   });

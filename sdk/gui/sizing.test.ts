@@ -6,6 +6,7 @@ import { Box } from "./internal/widgets/box.ts";
 import { Text } from "./internal/widgets/text.ts";
 import { Image } from "./internal/widgets/image.ts";
 import { RecordingRenderer } from "./widget-kernel.ts";
+import { required as requiredFixtureValue } from "../std/testing/required.ts";
 import { RetainedScene } from "../platform/renderer/retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "../platform/renderer/scene-layout.ts";
 
@@ -256,8 +257,9 @@ test("layout: Fill controls retain text, padding and borders in tight rows, colu
     control.child(label);
     const root = new Box().flow(mode).w(20).h(10).child(control);
     const [rect] = laidOut(root, [control]);
-    expect(rect!.w).toBe(120);
-    expect(rect!.h).toBe(30);
+    const measured = requiredFixtureValue(rect, "fill control rect");
+    expect(measured.w).toBe(120);
+    expect(measured.h).toBe(30);
   }
 });
 
@@ -276,7 +278,7 @@ test("layout: explicit Fill minima permit a scrolling viewport to shrink", () =>
 test("layout: a Fill viewport that scrolls itself has no content floor", () => {
   // A long list (Tasks with thousands of rows) Fills a column above a status
   // bar: it scrolls, so it must shrink to the room left, not push the bar out.
-  const rows = Array.from({ length: 50 }, (_, i) => new Text(`Row ${i}`).h(20));
+  const rows = Array.from({ length: 50 }, (_, i) => new Text(`Row ${String(i)}`).h(20));
   const list = new Box().flexCol().scrollY().heightSizing("fill").widthSizing("fill");
   for (const row of rows) list.child(row);
   const footer = new Box().h(26).child(new Text("5000 tasks left"));

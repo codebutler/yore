@@ -120,11 +120,13 @@ test("nothing below /Neighbors is listed to draw a triangle", async () => {
     type: "folder",
   });
   const unbindFs = bindFileSystem({
-    list: async (path: string) => {
+    list: (path: string) => {
       listed.push(path);
-      return (tree[path] ?? []).map((n) => entry(path === "/" ? `/${n}` : `${path}/${n}`));
+      return Promise.resolve(
+        (tree[path] ?? []).map((n) => entry(path === "/" ? `/${n}` : `${path}/${n}`)),
+      );
     },
-    stat: async (path: string) => entry(path),
+    stat: (path: string) => Promise.resolve(entry(path)),
     listMounts: () => [{ path: "/Neighbors" }],
     isEjectable: () => false,
     watch: () => ({ cancel() {} }),
@@ -141,7 +143,10 @@ test("nothing below /Neighbors is listed to draw a triangle", async () => {
     await settle(20);
     expect(childLabels(store.roots(), "/Neighbors")).toEqual(peers);
     // Every host still has a triangle; none was listed to earn it.
-    const hostNodes = store.roots().find((r) => r.id === "/Neighbors")!.children!;
+    const neighborRoot = store.roots().find((r) => r.id === "/Neighbors");
+    if (!neighborRoot) throw new Error("Neighbors root is missing");
+    const hostNodes = neighborRoot.children;
+    if (!hostNodes) throw new Error("Neighbors root has no host nodes");
     expect(hostNodes.every((h) => Array.isArray(h.children))).toBe(true);
     expect(listed.filter((p) => p.startsWith("/Neighbors"))).toEqual(["/Neighbors"]);
     // Expanding one host lists that host only.

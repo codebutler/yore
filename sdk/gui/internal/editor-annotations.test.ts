@@ -76,7 +76,7 @@ test("writable inlay hints insert one undoable edit and reject stale or read-onl
   const input: EditingInput = {
     type: "accept-inlay",
     document: view.document,
-    hint: view.inlayHints[0],
+    hint: requiredFixtureValue(view.inlayHints[0], "editor inlay hint"),
   };
   expect(apply(input, true).document).toBe("var n = 1");
   expect(apply(input).document).toBe("var n as Num = 1");

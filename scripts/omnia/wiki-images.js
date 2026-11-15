@@ -97,7 +97,7 @@ function renderCaptionNodes(nodes) {
       s += n.value;
     } else if (n.type === "link") {
       if (isFileTarget(n.target)) continue; // a nested image in a caption: skip
-      s += n.args.length ? n.args[n.args.length - 1] : n.target;
+      s += n.args.length ? (n.args.at(-1) ?? "") : n.target;
     } else if (n.type === "template") {
       const name = n.name.toLowerCase();
       if (DROP_TEMPLATES.test(name)) continue;

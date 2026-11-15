@@ -47,6 +47,7 @@ for (const { failure, serial } of [
     const directory = mkdtempSync(join(tmpdir(), "yore-test-retry-"));
     try {
       writeFileSync(join(directory, "subject.ts"), 'export const value = "real";');
+      /** @param {string} name */
       const firstAttempt = (name) => `
         if (!existsSync(${JSON.stringify(name)})) {
           writeFileSync(${JSON.stringify(name)}, "started");

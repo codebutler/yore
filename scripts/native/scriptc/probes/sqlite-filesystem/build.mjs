@@ -1,3 +1,4 @@
+import { jsonRecord } from "../../json-values.mjs";
 // Build the real SQLite host against an existing compiler and SQLite archive.
 // No dependency downloads or rebuilds. Output belongs outside the checkout.
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -39,13 +40,14 @@ const scratch = resolve(scratchArg);
 if (scratch === checkout || scratch.startsWith(checkout + "/"))
   throw new Error("Use a scratch directory outside the checkout");
 mkdirSync(scratch, { recursive: true });
+/** @param {string} command @param {string[]} args @param {string} [log] @param {number} [timeout] */
 function run(command, args, log, timeout = 120_000) {
   const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: 16 << 20, timeout });
   if (log) writeFileSync(join(scratch, log), result.stdout + result.stderr);
   if (result.error) throw result.error;
   if (result.status !== 0)
     throw new Error(
-      `${command} failed (${result.status}); see ${log || "output"}:\n${result.stdout}${result.stderr}`,
+      `${command} failed (${String(result.status)}); see ${log || "output"}:\n${result.stdout}${result.stderr}`,
     );
   return result.stdout;
 }
@@ -116,7 +118,10 @@ run(
   "bridge-compile.log",
 );
 run("ar", ["rcs", join(scratch, "libfilesystem-sqlite.a"), join(scratch, "database.o")]);
-const manifest = JSON.parse(readFileSync(join(sqlite, "database-ffi.json"), "utf8"));
+const manifest = jsonRecord(
+  JSON.parse(readFileSync(join(sqlite, "database-ffi.json"), "utf8")),
+  "SQLite FFI manifest",
+);
 manifest.libraries = [join(scratch, "libfilesystem-sqlite.a"), resolve(archive)];
 const ffi = join(scratch, "ffi.json");
 writeFileSync(ffi, JSON.stringify(manifest, null, 2) + "\n");
@@ -140,7 +145,7 @@ for (const line of dependencies
   .filter((line) => line.trim())) {
   const library = line.trim().split(" ")[0];
   if (!library.startsWith("/usr/lib/") && !library.startsWith("/System/Library/"))
-    throw new Error(`Non-system dynamic dependency: ${library}`);
+    throw new Error(`Non-system dynamic dependency: ${String(library)}`);
 }
 if (!/\b_sqlite3_open_v2$/m.test(run("nm", ["-gU", executable])))
   throw new Error("SQLite is not defined in the executable");

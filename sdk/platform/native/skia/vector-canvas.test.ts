@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // VectorCanvas on the native (Bun FFI + Skia) binding: the same painter the
 // browser's CanvasKit runs, held to the same DOM export. Needs a library
 // built from this tree: YORE_SKIA_FFI_LIBRARY=<dylib> YORE_SKIA_GPU_TESTS=1.
@@ -20,7 +21,9 @@ const fixture = (name: string) =>
   readFileSync(new URL(`../../renderer/fixtures/${name}`, import.meta.url));
 
 function setup() {
-  const { kit } = createNativeSkia(library!);
+  const { kit } = createNativeSkia(
+    requireFixture(library, "vector-canvas.test.ts:23: expected library"),
+  );
   const face = new Uint8Array(
     readFileSync(new URL("../../../../fonts/gf-22.woff2", import.meta.url)),
   ).buffer;
@@ -31,10 +34,16 @@ function setup() {
     return kit.Color(rgb[0], rgb[1], rgb[2], opacity);
   });
   const read = (png: Uint8Array) => {
-    const image = kit.MakeImageFromEncoded(png)!;
+    const image = requireFixture(
+      kit.MakeImageFromEncoded(png),
+      "vector-canvas.test.ts:34: expected kit.MakeImageFromEncoded(png)",
+    );
     try {
       const width = image.width();
-      const surface = kit.MakeSurface(width, image.height())!;
+      const surface = requireFixture(
+        kit.MakeSurface(width, image.height()),
+        "vector-canvas.test.ts:37: expected kit.MakeSurface(width, image.height())",
+      );
       try {
         surface.getCanvas().clear(kit.TRANSPARENT);
         surface.getCanvas().drawImage(image, 0, 0);
@@ -61,16 +70,9 @@ function setup() {
   };
   const raster = (scene: VectorCanvasState) =>
     read(
-      Uint8Array.from(
-        Buffer.from(
-          painter
-            .rasterize(scene, 1, undefined, (error) => {
-              throw error;
-            })
-            .split(",")[1],
-          "base64",
-        ),
-      ),
+      painter.rasterize(scene, 1, undefined, (error) => {
+        throw error;
+      }),
     );
   return {
     painter,

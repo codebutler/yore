@@ -10,6 +10,7 @@
 //   SKIA_FRAME_CACHE  heavy build cache (default: $TMPDIR/skia-frame-static/cache)
 // It writes under <scratch> and the cache; the probe directory is read only.
 // stdout's last line is the executable's absolute path (probe runner contract).
+import { z } from "zod";
 import {
   copyFileSync,
   existsSync,
@@ -41,9 +42,15 @@ const scriptc = process.env.SCRIPTC || (await ensureScriptc()).cli;
 const skiaCache = resolve(process.env.SKIA_CACHE || join(nativeCache, "pc-agent-skia-1557"));
 const sdlSource = resolve(process.env.SDL_SOURCE || join(nativeCache, "sdl3-3.4.16/SDL3-3.4.16"));
 const sdlShared = resolve(process.env.SDL_SHARED || join(nativeCache, "sdl3-3.4.16/install"));
+/** @param {string} path */
 const sha = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
-const log = (...parts) => console.error("[build]", ...parts);
+/** @param {...unknown} parts */
+const log = (...parts) => {
+  console.error("[build]", ...parts);
+};
 
+/** @param {string} command @param {string[]} commandArgs
+ * @param {{cwd?:string,allowFailure?:boolean}} [options] */
 function run(command, commandArgs, options = {}) {
   const started = performance.now();
   const result = spawnSync(command, commandArgs, {
@@ -55,7 +62,7 @@ function run(command, commandArgs, options = {}) {
   if (result.error) throw result.error;
   if (result.status !== 0 && !options.allowFailure)
     throw new Error(
-      `${command} ${commandArgs.join(" ")} failed (${result.status}):\n${result.stdout}${result.stderr}`,
+      `${command} ${commandArgs.join(" ")} failed (${String(result.status)}):\n${result.stdout}${result.stderr}`,
     );
   return { ...result, ms };
 }
@@ -67,11 +74,17 @@ mkdirSync(scratch, { recursive: true });
 mkdirSync(cache, { recursive: true });
 
 // 1. Provenance: the verified Skia cache must be the repository's pin.
-const verified = JSON.parse(readFileSync(join(skiaCache, "verified-manifest.json"), "utf8"));
-const pin = JSON.parse(readFileSync(join(repository, "vendor/skia/manifest.json"), "utf8"));
-const { patchSetSha256 } = await import(
-  join(repository, "scripts/native/build-skia-dependencies.mjs")
-);
+const verified = z
+  .looseObject({
+    sourceCommit: z.string(),
+    patchSha256: z.string(),
+    artifacts: z.array(z.looseObject({ path: z.string(), sha256: z.string() })),
+  })
+  .parse(JSON.parse(readFileSync(join(skiaCache, "verified-manifest.json"), "utf8")));
+const pin = z
+  .looseObject({ commit: z.string(), patches: z.array(z.looseObject({ sha256: z.string() })) })
+  .parse(JSON.parse(readFileSync(join(repository, "vendor/skia/manifest.json"), "utf8")));
+const { patchSetSha256 } = await import("../../../build-skia-dependencies.mjs");
 if (verified.sourceCommit !== pin.commit || verified.patchSha256 !== patchSetSha256(pin))
   throw new Error(`Skia cache ${skiaCache} does not match vendor/skia/manifest.json`);
 const skiaArchives = verified.artifacts.filter(
@@ -79,7 +92,7 @@ const skiaArchives = verified.artifacts.filter(
 );
 for (const a of skiaArchives)
   if (sha(join(skiaCache, a.path)) !== a.sha256) throw new Error(`Changed Skia archive ${a.path}`);
-log("skia", verified.sourceCommit, `${skiaArchives.length} archives`);
+log("skia", verified.sourceCommit, `${String(skiaArchives.length)} archives`);
 
 // 2. Static SDL3, cached.
 const sdlStatic = join(cache, "sdl3-static");
@@ -166,13 +179,16 @@ const keyFile = join(cache, "libyore-skia.key");
 if (!existsSync(archive) || !existsSync(keyFile) || readFileSync(keyFile, "utf8") !== inputKey) {
   log("compiling libyore-skia.a");
   const started = performance.now();
+  /** @type {string[]} */
   const objectPaths = [];
   // Two compilers at a time: the host is shared.
-  const pending = sources.map((source) => {
-    const object = join(objects, basename(source).replace(/\.(cc|mm)$/, ".o"));
-    objectPaths.push(object);
-    return ["xcrun", ["clang++", ...flags, "-c", source, "-o", object]];
-  });
+  const pending = sources.map(
+    /** @returns {[string,string[]]} */ (source) => {
+      const object = join(objects, basename(source).replace(/\.(cc|mm)$/, ".o"));
+      objectPaths.push(object);
+      return ["xcrun", ["clang++", ...flags, "-c", source, "-o", object]];
+    },
+  );
   const { spawn } = await import("node:child_process");
   const failures = [];
   async function worker() {
@@ -181,9 +197,12 @@ if (!existsSync(archive) || !existsSync(keyFile) || readFileSync(keyFile, "utf8"
       await new Promise((done) => {
         const child = spawn(cmd, a, { stdio: ["ignore", "pipe", "pipe"] });
         let err = "";
-        child.stderr.on("data", (d) => (err += d));
+        child.stderr.on("data", (/** @type {unknown} */ d) => {
+          if (!Buffer.isBuffer(d)) throw new TypeError("Native compiler stderr is not a Buffer");
+          err += d.toString();
+        });
         child.on("close", (code) => {
-          if (code !== 0) failures.push(`${a.at(-3)}:\n${err}`);
+          if (code !== 0) failures.push(`${String(a.at(-3))}:\n${err}`);
           done();
         });
       });
@@ -227,13 +246,15 @@ const dylibCurrent = () => {
     !existsSync(dylib)
   )
     return false;
-  const m = JSON.parse(readFileSync(join(dylibDir, "manifest.json"), "utf8"));
+  const m = z
+    .looseObject({ library: z.looseObject({ sha256: z.string() }) })
+    .parse(JSON.parse(readFileSync(join(dylibDir, "manifest.json"), "utf8")));
   return m.library.sha256 === sha(dylib);
 };
 if (!dylibCurrent()) {
   log("building libyore-skia.dylib (build-skia-ffi.mjs)");
   const started = performance.now();
-  const { buildSkiaFfi } = await import(join(repository, "scripts/native/build-skia-ffi.mjs"));
+  const { buildSkiaFfi } = await import("../../../build-skia-ffi.mjs");
   buildSkiaFfi({ cache: skiaCache, sdl: sdlShared, output: dylibDir });
   writeFileSync(dylibKeyFile, dylibKey);
   log(`dylib built in ${((performance.now() - started) / 1000).toFixed(1)}s`);
@@ -244,7 +265,9 @@ log("dylib", dylib, statSync(dylib).size);
 const link = join(scratch, "link");
 rmSync(link, { recursive: true, force: true });
 mkdirSync(join(link, "skia"), { recursive: true });
-const manifest = JSON.parse(readFileSync(join(probe, "ffi.json"), "utf8"));
+const manifest = z
+  .looseObject({ libraries: z.array(z.string()) })
+  .parse(JSON.parse(readFileSync(join(probe, "ffi.json"), "utf8")));
 const listed = new Set(manifest.libraries);
 for (const a of skiaArchives) {
   const rel = `./skia/${basename(a.path)}`;
@@ -278,11 +301,11 @@ writeFileSync(join(scratch, "scriptc-build.log"), build.stdout + build.stderr);
 if (build.status !== 0) {
   console.error(build.stdout + build.stderr);
   throw new Error(
-    `scriptc build failed (${build.status}); log: ${join(scratch, "scriptc-build.log")}`,
+    `scriptc build failed (${String(build.status)}); log: ${join(scratch, "scriptc-build.log")}`,
   );
 }
 log(
-  `scriptc build ${(build.ms / 1000).toFixed(1)}s; ${executable} ${statSync(executable).size} bytes`,
+  `scriptc build ${(build.ms / 1000).toFixed(1)}s; ${executable} ${String(statSync(executable).size)} bytes`,
 );
 if (build.stderr.trim()) log("scriptc stderr:\n" + build.stderr.trim());
 
@@ -291,16 +314,18 @@ if (build.stderr.trim()) log("scriptc stderr:\n" + build.stderr.trim());
 if (shouldRun) {
   const out = join(scratch, "out");
   mkdirSync(out, { recursive: true });
+  /** @param {string} text */
   const filtered = (text) =>
     text
       .split("\n")
       .filter((line) => !line.startsWith("time "))
       .join("\n");
+  /** @param {string} label @param {string} command @param {string[]} commandArgs */
   function timed(label, command, commandArgs) {
     const r = run(command, commandArgs, { cwd: probe, allowFailure: true });
     writeFileSync(join(out, `${label}.stdout`), r.stdout);
     writeFileSync(join(out, `${label}.stderr`), r.stderr);
-    log(`${label}: exit ${r.status}, wall ${r.ms.toFixed(0)}ms`);
+    log(`${label}: exit ${String(r.status)}, wall ${r.ms.toFixed(0)}ms`);
     if (r.stderr.trim()) log(`${label} stderr:\n${r.stderr.trim()}`);
     return r;
   }
@@ -308,6 +333,7 @@ if (shouldRun) {
   const nativeRun = timed("native", executable, [out]);
   const expectedPath = join(probe, "expected.txt");
   const expected = existsSync(expectedPath) ? readFileSync(expectedPath, "utf8") : null;
+  /** @param {string} a @param {string} b */
   const same = (a, b) => existsSync(a) && existsSync(b) && sha(a) === sha(b);
   const bunOut = filtered(bunRun.stdout + bunRun.stderr);
   const nativeOut = filtered(nativeRun.stdout + nativeRun.stderr);

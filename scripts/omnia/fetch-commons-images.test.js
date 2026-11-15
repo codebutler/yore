@@ -2,12 +2,9 @@ import { test, expect } from "bun:test";
 import { resolveBatch } from "./fetch-commons-images.js";
 
 // A fake `imageinfo` response builder. Returns a Response-like object.
+/** @param {unknown} payload */
 function fakeApi(payload) {
-  return async (_url, _opts) => ({
-    ok: true,
-    status: 200,
-    json: async () => payload,
-  });
+  return () => Promise.resolve(Response.json(payload));
 }
 
 test("resolveBatch maps requested filenames to their rendition URL", async () => {
@@ -32,12 +29,10 @@ test("resolveBatch with width<=0 requests NO thumbnail and returns the full-res 
   // The Omnia Images disc ships originals — width 0 must omit iiurlwidth so
   // Commons never generates a reduced rendition, and the returned url is ii.url.
   let requestedUrl = "";
-  const fetchImpl = async (url) => {
+  const fetchImpl = /** @param {string} url */ (url) => {
     requestedUrl = url;
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({
+    return Promise.resolve(
+      Response.json({
         query: {
           pages: {
             100: {
@@ -47,7 +42,7 @@ test("resolveBatch with width<=0 requests NO thumbnail and returns the full-res 
           },
         },
       }),
-    };
+    );
   };
   const map = await resolveBatch(["EB1911 - Heart - Formation of Septa.png"], 0, fetchImpl);
   expect(requestedUrl).not.toContain("iiurlwidth");
@@ -92,21 +87,15 @@ test("resolveBatch omits files Commons no longer hosts (missing pages)", async (
 
 test("resolveBatch retries when MediaWiki returns an error object on a 200 (maxlag)", async () => {
   let calls = 0;
-  const fetchImpl = async () => {
+  const fetchImpl = () => {
     calls++;
     if (calls === 1)
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ error: { code: "maxlag", info: "lag" } }),
-      };
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({
+      return Promise.resolve(Response.json({ error: { code: "maxlag", info: "lag" } }));
+    return Promise.resolve(
+      Response.json({
         query: { pages: { 1: { title: "File:A.png", imageinfo: [{ url: "u" }] } } },
       }),
-    };
+    );
   };
   const map = await resolveBatch(["A.png"], 1024, fetchImpl);
   expect(calls).toBe(2);
@@ -115,16 +104,14 @@ test("resolveBatch retries when MediaWiki returns an error object on a 200 (maxl
 
 test("resolveBatch retries on a transient throttle then succeeds", async () => {
   let calls = 0;
-  const fetchImpl = async () => {
+  const fetchImpl = () => {
     calls++;
-    if (calls === 1) return { ok: false, status: 429, json: async () => ({}) };
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({
+    if (calls === 1) return Promise.resolve(Response.json({}, { status: 429 }));
+    return Promise.resolve(
+      Response.json({
         query: { pages: { 1: { title: "File:A.png", imageinfo: [{ url: "u" }] } } },
       }),
-    };
+    );
   };
   const map = await resolveBatch(["A.png"], 1024, fetchImpl);
   expect(calls).toBe(2);

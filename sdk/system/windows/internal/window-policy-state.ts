@@ -24,15 +24,15 @@ export interface WindowHistory {
 
 export interface WindowRevert {
   enabled?: () => boolean;
-  flush?: () => void | Promise<void>;
+  flush?: (() => void) | (() => Promise<unknown>);
   apply?: () => void | Promise<void>;
 }
 
 export type WindowClosePrompt = () => Promise<boolean>;
-export type WindowCloseActionResult = void | "handled" | "continue-default";
-export type WindowCloseAction = (
-  appWindow: Window,
-) => WindowCloseActionResult | Promise<WindowCloseActionResult>;
+export type WindowCloseActionResult = undefined | "handled" | "continue-default";
+export type WindowCloseAction =
+  | ((appWindow: Window) => WindowCloseActionResult | Promise<WindowCloseActionResult>)
+  | ((appWindow: Window) => void | Promise<void>);
 
 interface WindowPolicyState {
   history: WindowHistory | null;

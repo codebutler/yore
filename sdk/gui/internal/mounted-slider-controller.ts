@@ -1,3 +1,5 @@
+import { requiredValue } from "./invariant.ts";
+import { requiredItem } from "../../std/array.ts";
 import { sliderState } from "./slider-model.ts";
 import type {
   SliderControlEffect,
@@ -164,7 +166,9 @@ export class MountedSliderController {
     if (operation !== null && isStart(input)) this.#routes.set(operation, this.hooks.capture());
     const route = operation === null ? undefined : this.#routes.get(operation);
     if (route && (!route() || !this.hooks.current())) {
-      this.#retireOperation(operation!);
+      this.#retireOperation(
+        requiredValue(operation, "mounted-slider-controller.ts: expected operation"),
+      );
       return { response, handled: true, nativeDefault: "suppress", controlEffects: [] };
     }
     const before = this.hooks.snapshot();
@@ -188,7 +192,7 @@ export class MountedSliderController {
     let nextEffectIndex = 0;
     try {
       for (; nextEffectIndex < transitioned.effects.length; nextEffectIndex++) {
-        const effect = transitioned.effects[nextEffectIndex]!;
+        const effect = requiredItem(transitioned.effects, nextEffectIndex);
         if (route && (!route() || !this.hooks.current())) throw new StaleSliderRoute();
         finalResponse = combine(finalResponse, this.#applyEffect(effect));
       }

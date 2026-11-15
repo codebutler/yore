@@ -19,7 +19,7 @@ function images(source: string): RichTextTreeNode[] {
     parseRichHtml(
       source,
       wordProcessorPolicy(() => false),
-    ).root as RichTextTreeNode,
+    ).root,
   );
   return found;
 }
@@ -40,23 +40,23 @@ test("the import policy keeps a picture only with an inline raster source", () =
 
 test("a picture is an embed of its own kind", () => {
   const [picture] = images(`<p><img class="picture" src="${PNG}" alt="dot.png"></p>`);
-  expect(isRichEmbed(picture!)).toBe(true);
-  expect(richEmbedKind(picture!)).toBe("picture");
+  expect(isRichEmbed(picture)).toBe(true);
+  expect(richEmbedKind(picture)).toBe("picture");
   const [clipart] = images('<p><img class="clipart" src="img/clipart/star.svg"></p>');
-  expect(richEmbedKind(clipart!)).toBe("clipart");
+  expect(richEmbedKind(clipart)).toBe("clipart");
 });
 
 test("a picture keeps its pixel size until the line is narrower", () => {
   const [picture] = images(`<p><img class="picture" src="${PNG}"></p>`);
-  expect(richPictureBox(picture!, { width: 200, height: 100 }, 400)).toEqual({
+  expect(richPictureBox(picture, { width: 200, height: 100 }, 400)).toEqual({
     width: 200,
     height: 100,
   });
-  expect(richPictureBox(picture!, { width: 800, height: 400 }, 400)).toEqual({
+  expect(richPictureBox(picture, { width: 800, height: 400 }, 400)).toEqual({
     width: 400,
     height: 200,
   });
-  expect(richPictureBytes(picture!).subarray(0, 4)).toEqual(
+  expect(richPictureBytes(picture).subarray(0, 4)).toEqual(
     new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
   );
 });

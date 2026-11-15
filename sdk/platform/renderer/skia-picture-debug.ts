@@ -45,7 +45,9 @@ export function installPictureDebug(): void {
     maskEvictions: maskPictures.evictions,
   });
   (globalThis as { yoreSkiaPictures?: unknown }).yoreSkiaPictures = {
-    reset: () => records.clear(),
+    reset: () => {
+      records.clear();
+    },
     enabled: setPictureCaching,
     memory,
     dump: () => {
@@ -82,7 +84,7 @@ export function damageDebugEnabled(): boolean {
   return damageDebug;
 }
 export function noteDamageDebug(id: WidgetId, event: string, detail?: unknown): void {
-  if (damageDebug) console.info(`[skia-damage-debug] window #${id}: ${event}`, detail);
+  if (damageDebug) console.info(`[skia-damage-debug] window #${String(id)}: ${event}`, detail);
 }
 export function pictureCachingEnabled(): boolean {
   return caching;

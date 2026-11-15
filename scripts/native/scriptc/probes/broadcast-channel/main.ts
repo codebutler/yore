@@ -7,8 +7,12 @@ const channel = new BroadcastChannel("yore.probe");
 const worker = new Worker(new URL("./child.ts", import.meta.url));
 
 const reply = await new Promise<string>((resolve) => {
-  channel.onmessage = (event) => resolve(String((event as MessageEvent).data));
-  worker.once("message", () => channel.postMessage("ping"));
+  channel.onmessage = (event) => {
+    resolve(String((event as MessageEvent).data));
+  };
+  worker.once("message", () => {
+    channel.postMessage("ping");
+  });
 });
 console.log(`main heard: ${reply}`);
 channel.close();

@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { Color } from "../../std/color.ts";
 import { ManualUiScheduler } from "../ui-scheduler.ts";
 import { Icon } from "../../gui/internal/widgets/icon.ts";
@@ -16,14 +18,20 @@ const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
-const source = kit.MakeSurface(4, 2)!;
+const source = requireFixture(
+  kit.MakeSurface(4, 2),
+  "skia-image-widget.test.ts:19: expected kit.MakeSurface(4, 2)",
+);
 const paint = new kit.Paint();
 for (const [x, color] of [kit.RED, kit.GREEN, kit.BLUE, kit.YELLOW].entries()) {
   paint.setColor(color);
   source.getCanvas().drawRect(kit.LTRBRect(x, 0, x + 1, 2), paint);
 }
 const snapshot = source.makeImageSnapshot(),
-  bytes = snapshot.encodeToBytes()!;
+  bytes = requireFixture(
+    snapshot.encodeToBytes(),
+    "skia-image-widget.test.ts:26: expected snapshot.encodeToBytes()",
+  );
 snapshot.delete();
 paint.delete();
 source.dispose();
@@ -41,7 +49,10 @@ function fixture(
     .items("start")
     .background(Color.rgb(255, 255, 255))
     .child(image);
-  const surface = kit.MakeSurface(size, size)!,
+  const surface = requireFixture(
+      kit.MakeSurface(size, size),
+      "skia-image-widget.test.ts:44: expected kit.MakeSurface(size, size)",
+    ),
     text = new SkiaText(kit, {}),
     renderer = new SkiaWidgetRenderer();
   let invalidations = 0;
@@ -64,10 +75,12 @@ function fixture(
         }
         return Promise.resolve(bytes);
       },
-      rasterizeSvg: async () => {
-        const data = new Uint8ClampedArray(32 * 32 * 4);
-        for (let y = 2; y < 8; y++) for (let x = 3; x < 13; x++) data[(y * 32 + x) * 4 + 3] = 255;
-        return { width: 32, height: 32, data };
+      rasterizeSvg: () => {
+        return fixturePromise(() => {
+          const data = new Uint8ClampedArray(32 * 32 * 4);
+          for (let y = 2; y < 8; y++) for (let x = 3; x < 13; x++) data[(y * 32 + x) * 4 + 3] = 255;
+          return { width: 32, height: 32, data };
+        });
       },
     },
     invalidate: () => {
@@ -97,7 +110,7 @@ function fixture(
       await Promise.all(iconReads);
       // Source reads can finish before the shared cache's next-frame vector
       // recording and repaint notification have completed.
-      const masks = new SkiaMasks(kit, async () => new Uint8Array());
+      const masks = new SkiaMasks(kit, () => fixturePromise(() => new Uint8Array()));
       try {
         await Promise.all(masks.cache.entries.values());
       } finally {
@@ -109,13 +122,16 @@ function fixture(
       const shot = surface.makeImageSnapshot();
       try {
         return Array.from(
-          shot.readPixels(0, 0, {
-            width: size,
-            height: size,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            shot.readPixels(0, 0, {
+              width: size,
+              height: size,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-image-widget.test.ts:112: expected shot.readPixels(0, 0, { width: size, height: size, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.S",
+          ),
         );
       } finally {
         shot.delete();
@@ -126,13 +142,16 @@ function fixture(
       const shot = surface.makeImageSnapshot();
       try {
         return Array.from(
-          shot.readPixels(x, y, {
-            width: 1,
-            height: 1,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            shot.readPixels(x, y, {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-image-widget.test.ts:129: expected shot.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, }",
+          ),
         );
       } finally {
         shot.delete();

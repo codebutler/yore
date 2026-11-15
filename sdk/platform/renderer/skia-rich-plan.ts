@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 import { resolveRichFontStack } from "./rich-text-families.ts";
 import { richParagraphLayoutStyle } from "./rich-text-style.ts";
 import type { RichComputedStyle, RichStyleFlow } from "./rich-style-flow.ts";
@@ -90,16 +91,18 @@ export function skiaRichParagraphPlan(
     const lines = [text.underline, text.strike].filter((value) => value !== null);
     if (lines.length === 2 && JSON.stringify(lines[0]) !== JSON.stringify(lines[1]))
       throw new Error("Rich underline and line-through in different colours");
-    const decorationColor = lines[0];
+    const decorationColor = itemAt(lines, 0);
     for (const color of text.backgrounds)
       backgrounds.push({ start: run.start, end: run.end, color: paint.color(color) });
+    const weight = run.computed.weight;
+    if (weight === null) throw new Error("Rich inline typography has no computed weight");
     return Object.freeze({
       start: run.start,
       end: run.end,
       format: Object.freeze({
         fontFamilies: font(run.computed),
         scale: run.computed.size / base.size,
-        weight: run.computed.weight!,
+        weight,
         fontStyle: run.computed.style as "normal" | "italic" | "oblique",
         lineHeight: run.computed.lineHeight,
         foreground: run.computed.foreground,
@@ -113,6 +116,8 @@ export function skiaRichParagraphPlan(
       }),
     });
   });
+  const baseWeight = base.weight;
+  if (baseWeight === null) throw new Error("Rich paragraph typography has no computed weight");
   const plan: RichParagraphPlan = Object.freeze({
     ...placement,
     source: paragraph.source.text,
@@ -121,7 +126,7 @@ export function skiaRichParagraphPlan(
       ...direction,
       size: base.size,
       lineHeight: base.lineHeight,
-      weight: base.weight!,
+      weight: baseWeight,
       fontStyle: base.style as "normal" | "italic" | "oblique",
       fontFamilies,
     }),

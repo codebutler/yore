@@ -16,7 +16,7 @@ export function ownVoice(dispose: () => Promise<void>): () => Promise<void> {
     if (session) {
       const observed = disposal.then(
         () => {},
-        (error) => {
+        (error: unknown) => {
           session.failures.push(error);
         },
       );

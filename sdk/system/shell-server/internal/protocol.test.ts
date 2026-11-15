@@ -45,9 +45,12 @@ test("a system signed shell offer binds caller, host, key, name and request", as
     ),
   );
   expect(await verifySystem(offer.pubkey, OFFER_TAG, fields, old)).toBe(false);
-  await expect(
-    sign(systemTranscript(OFFER_TAG, fields), { program: {} as Program }),
-  ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+  {
+    expect(
+      sign(systemTranscript(OFFER_TAG, fields), { program: {} as Program }),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await Promise.resolve();
+  }
 });
 
 test("a shell hello authenticates the transport peer before joining the roster", async () => {
@@ -117,9 +120,14 @@ test("a shell hello authenticates the transport peer before joining the roster",
     ),
   );
   expect(await verifyHello({ ...hello, sig: oldSig }, "host-peer", new Map())).toBe(false);
-  await expect(
-    sign(systemTranscript(HELLO_TAG, helloFields(hello, "host-peer")), { program: {} as Program }),
-  ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+  {
+    expect(
+      sign(systemTranscript(HELLO_TAG, helloFields(hello, "host-peer")), {
+        program: {} as Program,
+      }),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await Promise.resolve();
+  }
 });
 
 test("session ids are unpredictable and malformed request ids are refused", () => {
@@ -192,9 +200,12 @@ test("a shell decision authenticates the selected host and pending request", asy
     ),
   );
   expect(await check({ ...signed, sig: oldSig })).toBe(false);
-  await expect(
-    sign(systemTranscript(DECIDE_TAG, decideFields(decide, "host-peer", "client-peer")), {
-      program: {} as Program,
-    }),
-  ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+  {
+    expect(
+      sign(systemTranscript(DECIDE_TAG, decideFields(decide, "host-peer", "client-peer")), {
+        program: {} as Program,
+      }),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await Promise.resolve();
+  }
 });

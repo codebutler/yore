@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import type { SkiaApi, SkiaTypefaceFontProvider } from "../../sdk/platform/renderer/skia-api.ts";
 import type {
   SurfaceHost,
@@ -17,6 +18,10 @@ export interface NativeSurfaceHost extends SurfaceHost<NativeSurfaceRequest> {
 export interface NativeDrawingBackend {
   readonly kit: SkiaApi;
   dispose(): void;
+}
+function validateNativeTarget(target: { type: string; displayPaced?: boolean }): void {
+  if (target.type !== "drawing-command-stream" || !target.displayPaced)
+    throw new Error("Native drawing requires a display-paced command stream");
 }
 function cleanup(actions: readonly (() => void)[], errors: unknown[] = []): void {
   for (const action of actions) {
@@ -38,7 +43,9 @@ export function createNativeSurfaceHost(
 ): NativeSurfaceHost {
   let tracing = false;
   const manager = new SurfaceManager(
-    (line) => events.trace(line),
+    (line) => {
+      events.trace(line);
+    },
     () => tracing,
   );
   let release: (() => void) | null = null;
@@ -47,76 +54,111 @@ export function createNativeSurfaceHost(
   const attached = new Set<number>();
   const host = createQueuedSurfaceHost<Extract<NativeSurfaceRequest, { readonly op: "attach" }>>(
     events,
-    async () => {
-      const backend = createBackend();
-      const kit = backend.kit;
-      let fonts: SkiaTypefaceFontProvider;
-      try {
-        fonts = kit.TypefaceFontProvider.Make();
-      } catch (error) {
-        cleanup([() => backend.dispose()], [error]);
-        throw error;
-      }
-      try {
-        for (const face of [
-          CORE_FONT_FACES.vt323,
-          CORE_FONT_FACES.krypton,
-          CORE_FONT_FACES.bitcount,
-        ])
-          fonts.registerFont(readFont(face.path), face.family);
-      } catch (error) {
-        cleanup([() => fonts.delete(), () => backend.dispose()], [error]);
-        throw error;
-      }
-      release = () => cleanup([() => fonts.delete(), () => backend.dispose()]);
-      const text = createSkiaDrawingText(kit, fonts);
-      return {
-        resizeSurface: (id, size) => manager.resizeSurface(id, size),
-        setSurfaceAppearance: (id, value) => manager.setSurfaceAppearance(id, value),
-        drawPicture: (id, frame, picture) => manager.drawPicture(id, frame, picture),
-        readSurface: (id) => manager.readSurface(id),
-        detachSurface: (id) => manager.detachSurface(id),
-        flushSurfaces: () => manager.flushSurfaces(),
-        async attachSurface(data) {
-          if (data.trace) tracing = true;
-          if (data.target.type !== "drawing-command-stream" || !data.target.displayPaced)
-            throw new Error("Native drawing requires a display-paced command stream");
-          const make = (width: number, height: number) => kit.MakeSurface(width, height);
-          const metrics = new SkiaDrawingSurface(
-            kit,
-            make,
-            { width: 1, height: 1, density: 1 },
-            data.appearance,
-            text,
+    () => {
+      return promiseFrom(() => {
+        const backend = createBackend();
+        const kit = backend.kit;
+        let fonts: SkiaTypefaceFontProvider;
+        try {
+          fonts = kit.TypefaceFontProvider.Make();
+        } catch (error) {
+          cleanup(
+            [
+              () => {
+                backend.dispose();
+              },
+            ],
+            [error],
           );
-          let surface: CommandSurface;
-          try {
-            surface = new CommandSurface(data.size, data.appearance, metrics, (value) =>
-              events.picture(data.surface, value),
-            );
-          } catch (error) {
-            metrics.dispose();
-            throw error;
-          }
-          manager.attach(data.surface, surface, () => {
-            const last = surface.lastPicture;
-            const raster = new SkiaDrawingSurface(
-              kit,
-              make,
-              last?.size ?? surface.sizeValue,
-              last?.appearance ?? data.appearance,
-              text,
-            );
-            try {
-              replayPicture(raster.begin(1), last?.picture ?? []);
-              raster.flush();
-              return raster.pixels();
-            } finally {
-              raster.dispose();
-            }
-          });
-        },
-      };
+          throw error;
+        }
+        try {
+          for (const face of [
+            CORE_FONT_FACES.vt323,
+            CORE_FONT_FACES.krypton,
+            CORE_FONT_FACES.bitcount,
+          ])
+            fonts.registerFont(readFont(face.path), face.family);
+        } catch (error) {
+          cleanup(
+            [
+              () => {
+                fonts.delete();
+              },
+              () => {
+                backend.dispose();
+              },
+            ],
+            [error],
+          );
+          throw error;
+        }
+        release = () => {
+          cleanup([
+            () => {
+              fonts.delete();
+            },
+            () => {
+              backend.dispose();
+            },
+          ]);
+        };
+        const text = createSkiaDrawingText(kit, fonts);
+        return {
+          resizeSurface: (id, size) => {
+            manager.resizeSurface(id, size);
+          },
+          setSurfaceAppearance: (id, value) => {
+            manager.setSurfaceAppearance(id, value);
+          },
+          drawPicture: (id, frame, picture) => manager.drawPicture(id, frame, picture),
+          readSurface: (id) => manager.readSurface(id),
+          detachSurface: (id) => {
+            manager.detachSurface(id);
+          },
+          flushSurfaces: () => manager.flushSurfaces(),
+          attachSurface(data) {
+            return promiseFrom(() => {
+              if (data.trace) tracing = true;
+              validateNativeTarget(data.target);
+              const make = (width: number, height: number) => kit.MakeSurface(width, height);
+              const metrics = new SkiaDrawingSurface(
+                kit,
+                make,
+                { width: 1, height: 1, density: 1 },
+                data.appearance,
+                text,
+              );
+              let surface: CommandSurface;
+              try {
+                surface = new CommandSurface(data.size, data.appearance, metrics, (value) => {
+                  events.picture(data.surface, value);
+                });
+              } catch (error) {
+                metrics.dispose();
+                throw error;
+              }
+              manager.attach(data.surface, surface, () => {
+                const last = surface.lastPicture;
+                const raster = new SkiaDrawingSurface(
+                  kit,
+                  make,
+                  last?.size ?? surface.sizeValue,
+                  last?.appearance ?? data.appearance,
+                  text,
+                );
+                try {
+                  replayPicture(raster.begin(1), last?.picture ?? []);
+                  raster.flush();
+                  return raster.pixels();
+                } finally {
+                  raster.dispose();
+                }
+              });
+            });
+          },
+        };
+      });
     },
   );
   return {
@@ -134,8 +176,25 @@ export function createNativeSurfaceHost(
       for (const surface of attached) host.handle({ type: "surface", op: "detach", surface });
       attached.clear();
       disposal = host.ready().then(
-        () => cleanup([() => manager.dispose(), () => release?.()]),
-        (error: unknown) => cleanup([() => manager.dispose(), () => release?.()], [error]),
+        () => {
+          cleanup([
+            () => {
+              manager.dispose();
+            },
+            () => release?.(),
+          ]);
+        },
+        (error: unknown) => {
+          cleanup(
+            [
+              () => {
+                manager.dispose();
+              },
+              () => release?.(),
+            ],
+            [error],
+          );
+        },
       );
       return disposal;
     },

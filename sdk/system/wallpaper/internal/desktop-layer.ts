@@ -62,8 +62,9 @@ export interface DesktopLayerOptions {
   readonly environment?: UiEnvironment;
 }
 
-const dbg = (...values: unknown[]) =>
+const dbg = (...values: unknown[]) => {
   flagLog("yore.desktopLayer.debug", "desktop-layer", ...values);
+};
 
 /** The z-index of each kind. A wallpaper is the desktop's background, above
  *  the blueprint grid (shell/desktop/blueprint.ts) only by mounting after it.
@@ -169,7 +170,9 @@ export class DesktopLayer {
       // Its canvases draw in the window's thread, else the caller's.
       setWindowDrawing(root, (win ? windowDrawing(win) : null) ?? options.drawing);
       const mount = environment.mount(root);
-      this.#cleanups.push(() => mount.dispose());
+      this.#cleanups.push(() => {
+        mount.dispose();
+      });
       if (kind === "wallpaper")
         this.#cleanups.push(
           environment.services.keyboard.push("desktop-layer", (key) => {
@@ -192,11 +195,18 @@ export class DesktopLayer {
           }),
         );
       if (signal) {
-        if (signal.aborted) queueMicrotask(() => this.dispose());
+        if (signal.aborted)
+          queueMicrotask(() => {
+            this.dispose();
+          });
         else {
-          const end = () => this.dispose();
+          const end = () => {
+            this.dispose();
+          };
           signal.addEventListener("abort", end, { once: true });
-          this.#cleanups.push(() => signal.removeEventListener("abort", end));
+          this.#cleanups.push(() => {
+            signal.removeEventListener("abort", end);
+          });
         }
       }
     } catch (error) {
@@ -213,11 +223,19 @@ export class DesktopLayer {
       // Forced layer teardown is the window disappearing too. Form already
       // runs its Unload exactly once when disposed by an owner; normal close()
       // awaits Unload before reaching our onLeave listener.
-      this.#cleanups.push(() => win.dispose());
-      windowSystem(win).onLeave(() => this.dispose());
-      win.own(() => this.dispose());
+      this.#cleanups.push(() => {
+        win.dispose();
+      });
+      windowSystem(win).onLeave(() => {
+        this.dispose();
+      });
+      win.own(() => {
+        this.dispose();
+      });
     }
-    root.own(() => this.dispose());
+    root.own(() => {
+      this.dispose();
+    });
     dbg("mount", kind, win ? "window" : "widget");
   }
 

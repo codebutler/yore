@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { Bindings, close, unify } from "./infer.ts";
 import type { ClassDecl, TypeEnv } from "./members.ts";
@@ -5,7 +6,10 @@ import { ANY, cls, literal, nullable, type Type } from "./model.ts";
 import { parseType } from "./parse.ts";
 
 const P = (text: string, typeParams?: string[]): Type =>
-  parseType(text, typeParams ? { typeParams: new Set(typeParams) } : {})!;
+  requireFixture(
+    parseType(text, typeParams ? { typeParams: new Set(typeParams) } : {}),
+    "infer.test.ts:8: expected parseType(text, typeParams ? { typeParams: new Set(typeParams) } : {})",
+  );
 
 const DECLS: ClassDecl[] = [
   { name: "Sequence", params: [{ name: "T" }] },

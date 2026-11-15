@@ -15,10 +15,18 @@ function runFixture(root: string): Promise<SurfaceHostFixtureResult> {
     type: "module",
   });
   return new Promise<SurfaceHostFixtureResult>((resolve, reject) => {
-    worker.onmessage = (event: MessageEvent<SurfaceHostFixtureResult>) => resolve(event.data);
-    worker.onerror = (event) => reject(event.error ?? new Error(event.message));
+    worker.onmessage = (event: MessageEvent<SurfaceHostFixtureResult>) => {
+      resolve(event.data);
+    };
+    worker.onerror = (event) => {
+      // Retain the original failure value in this propagation/cleanup regression.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+      reject(event.error ?? new Error(event.message));
+    };
     worker.postMessage({ root });
-  }).finally(() => worker.terminate());
+  }).finally(() => {
+    worker.terminate();
+  });
 }
 
 test("a command-stream surface attaches in a Bun worker and its frame reaches the page", async () => {
@@ -27,8 +35,8 @@ test("a command-stream surface attaches in a Bun worker and its frame reaches th
   expect(result.drawError).toBeNull();
   expect(result.flushed).toEqual([1]);
   expect(result.pictures).toHaveLength(1);
-  expect(result.pictures[0]![0]).toEqual({ op: "clear", args: ["#102030"] });
-  expect(result.pictures[0]![1]!.op).toBe("drawPixels");
+  expect(result.pictures[0][0]).toEqual({ op: "clear", args: ["#102030"] });
+  expect(result.pictures[0][1].op).toBe("drawPixels");
   // A read draws the last frame again in raster: the clear on the left, the
   // pixels on the right (#1803's camera snapshot).
   expect(result.read).toEqual({

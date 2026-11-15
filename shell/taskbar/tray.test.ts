@@ -51,7 +51,7 @@ test("a tray icon with its own menu consumes the right-click before the taskbar 
   try {
     add({ id: "tray-menu-test", label: "Volume" });
     onContextMenu("tray-menu-test", (sample) => {
-      iconHits.push(`${sample.x},${sample.y}`);
+      iconHits.push(`${String(sample.x)},${String(sample.y)}`);
     });
     add({
       id: "tray-plain-test",
@@ -62,12 +62,12 @@ test("a tray icon with its own menu consumes the right-click before the taskbar 
     expect(plainIcon).toBeDefined();
 
     renderer.commandResults.push(measured(bounds), measured(bounds));
-    expect(renderer.emit(contextPress(menuIcon!.id))).toEqual({ type: "consume" });
+    expect(renderer.emit(contextPress(menuIcon.id))).toEqual({ type: "consume" });
     expect(iconHits).toEqual(["12,14"]);
     expect(parentHits).toEqual([]);
 
     renderer.commandResults.push(measured(bounds), measured(bounds));
-    expect(renderer.emit(contextPress(plainIcon!.id))).toEqual({ type: "prevent-default" });
+    expect(renderer.emit(contextPress(plainIcon.id))).toEqual({ type: "prevent-default" });
     expect(parentHits).toEqual(["bar"]);
   } finally {
     mounted.dispose();

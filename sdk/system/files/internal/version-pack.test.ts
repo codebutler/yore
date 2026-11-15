@@ -1,3 +1,7 @@
+import { required as requiredWord } from "../../../std/testing/required.ts";
+import { required as requiredFixture } from "../../../std/testing/required.ts";
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // Content-addressed version storage over an in-memory store, with the real
 // codec (FastCDC + SHA-256 + deflate-raw) — the same steps user-fs.ts runs
 // over IndexedDB, including the one-time conversion of full-copy versions.
@@ -27,7 +31,8 @@ function prose(n: number, seed = 7): string {
   let x = seed;
   while (s.length < n) {
     x = (x * 1103515245 + 12345) & 0x7fffffff;
-    s += words[x % words.length] + (x % 9 === 0 ? "\n" : " ");
+    s +=
+      requiredWord(words[x % words.length], "nonempty word fixture") + (x % 9 === 0 ? "\n" : " ");
   }
   return s.slice(0, n);
 }
@@ -36,11 +41,11 @@ function memory() {
   const versions = new Map<number, PackableRow>();
   const chunks = new Map<string, ChunkRow>();
   const store: PackStore = {
-    getVersion: async (vid) => versions.get(vid),
-    putVersion: async (row) => void versions.set(row.vid, row),
-    getChunk: async (h) => chunks.get(h),
-    putChunk: async (row) => void chunks.set(row.hash, row),
-    deleteChunk: async (h) => void chunks.delete(h),
+    getVersion: (vid) => fixturePromise(() => versions.get(vid)),
+    putVersion: (row) => fixturePromise(() => void versions.set(row.vid, row)),
+    getChunk: (h) => fixturePromise(() => chunks.get(h)),
+    putChunk: (row) => fixturePromise(() => void chunks.set(row.hash, row)),
+    deleteChunk: (h) => fixturePromise(() => void chunks.delete(h)),
   };
   let vid = 0;
   return {
@@ -55,7 +60,10 @@ function memory() {
     },
     // The packer: encode between transactions, then commit.
     async pack(v: number) {
-      const row = versions.get(v)!;
+      const row = requireFixture(
+        versions.get(v),
+        "version-pack.test.ts:58: expected versions.get(v)",
+      );
       const sources = streamSources(row.snapshot);
       const encoded: EncodedSource[] = [];
       for (const s of sources) {
@@ -67,15 +75,22 @@ function memory() {
       return commitPack(store, v, encoded);
     },
     async read(v: number) {
-      const row = versions.get(v)!;
+      const row = requireFixture(
+        versions.get(v),
+        "version-pack.test.ts:70: expected versions.get(v)",
+      );
       if (!row.streams) return row.snapshot;
       return unpackSnapshot(row.snapshot, row.streams, async (h) => {
-        const c = chunks.get(h)!;
+        const c = requireFixture(chunks.get(h), "version-pack.test.ts:73: expected chunks.get(h)");
         return decodeChunk(c.data, c.enc);
       });
     },
     async drop(v: number) {
-      await releaseChunks(store, versions.get(v)!.streams);
+      await releaseChunks(
+        store,
+        requireFixture(versions.get(v), "version-pack.test.ts:78: expected versions.get(v)")
+          .streams,
+      );
       versions.delete(v);
     },
     storedBytes: () => [...chunks.values()].reduce((n, c) => n + c.data.byteLength, 0),
@@ -146,7 +161,10 @@ describe("packing", () => {
     };
     const v = m.capture("f", snap);
     expect(await m.pack(v)).toBe(true);
-    const row = m.versions.get(v)!;
+    const row = requireFixture(
+      m.versions.get(v),
+      "version-pack.test.ts:149: expected m.versions.get(v)",
+    );
     expect(row.snapshot.body).toBeUndefined();
     expect(row.snapshot.mime).toBe("application/x-thing");
     const back = await m.read(v);
@@ -171,7 +189,7 @@ describe("packing", () => {
     const vids: number[] = [];
     for (let i = 0; i < 50; i++) {
       const at = 1000 + i * 2500;
-      text = text.slice(0, at) + `edit ${i}` + text.slice(at);
+      text = text.slice(0, at) + `edit ${String(i)}` + text.slice(at);
       vids.push(m.capture("f", { id: "f", type: "txt", body: text }));
     }
     await m.pack(vids[0]);
@@ -197,7 +215,19 @@ describe("packing", () => {
     const b = m.capture("copy", { type: "txt", body });
     await m.pack(b);
     expect(m.storedBytes()).toBe(before);
-    expect(m.versions.get(b)!.streams![0].chunks).toEqual(m.versions.get(a)!.streams![0].chunks);
+    expect(
+      requireFixture(
+        requireFixture(m.versions.get(b), "version-pack.test.ts:200: expected m.versions.get(b)")
+          .streams,
+        "version-pack.test.ts:200: expected m.versions.get(b)!.streams",
+      )[0].chunks,
+    ).toEqual(
+      requireFixture(
+        requireFixture(m.versions.get(a), "version-pack.test.ts:200: expected m.versions.get(a)")
+          .streams,
+        "version-pack.test.ts:200: expected m.versions.get(a)!.streams",
+      )[0].chunks,
+    );
   });
 
   test("releasing versions frees exactly the chunks nobody else names", async () => {
@@ -209,7 +239,13 @@ describe("packing", () => {
     await m.pack(b);
     const refs = m.refsTotal();
     await m.drop(a);
-    expect(m.refsTotal()).toBe(refs - flatParts(m.versions.get(b)?.streams)!.length);
+    expect(m.refsTotal()).toBe(
+      refs -
+        requiredFixture(
+          flatParts(m.versions.get(b)?.streams),
+          "Missing test fixture: flatParts(m.versions.get(b)?.streams)",
+        ).length,
+    );
     expect((await m.read(b)).body).toBe(base + "tail");
     await m.drop(b);
     expect(m.chunks.size).toBe(0);
@@ -227,9 +263,20 @@ describe("packing", () => {
     ];
     const vids = legacy.map((s) => m.capture("f", s));
     for (const v of vids) {
-      if (shouldPack(m.versions.get(v)!.snapshot)) await m.pack(v);
+      if (
+        shouldPack(
+          requireFixture(m.versions.get(v), "version-pack.test.ts:230: expected m.versions.get(v)")
+            .snapshot,
+        )
+      )
+        await m.pack(v);
     }
-    expect(m.versions.get(vids[3])!.streams).toBeUndefined(); // inline stays inline
+    expect(
+      requireFixture(
+        m.versions.get(vids[3]),
+        "version-pack.test.ts:232: expected m.versions.get(vids[3])",
+      ).streams,
+    ).toBeUndefined(); // inline stays inline
     expect((await m.read(vids[0])).body).toBe(legacy[0].body);
     expect((await m.read(vids[1])).body).toBe(legacy[1].body);
     expect((await m.read(vids[1])).name).toBe("a.txt");
@@ -243,15 +290,20 @@ describe("packing", () => {
     const m = memory();
     const body = prose(400_000);
     const vids: number[] = [];
-    for (let i = 0; i < 10; i++) vids.push(m.capture("f", { type: "txt", body: body + i }));
+    for (let i = 0; i < 10; i++) vids.push(m.capture("f", { type: "txt", body: body + String(i) }));
     for (const v of vids) await m.pack(v);
     const rows = vids.map((v, i) => ({
       vid: v,
       ts: 1000 + i,
       size: body.length,
-      parts: flatParts(m.versions.get(v)!.streams),
+      parts: flatParts(
+        requireFixture(m.versions.get(v), "version-pack.test.ts:252: expected m.versions.get(v)")
+          .streams,
+      ),
     }));
-    const unique = uniqueBytes(rows.map((r) => r.parts!));
+    const unique = uniqueBytes(
+      rows.map((r) => requireFixture(r.parts, "version-pack.test.ts:254: expected r.parts")),
+    );
     // Ten "400 KB" versions that share all but a tail chunk fit a budget
     // far below 10 × 400 KB.
     expect(pruneVersions(rows, 2000, { byteBudget: unique })).toEqual([]);

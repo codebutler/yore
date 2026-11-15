@@ -1,3 +1,5 @@
+import { promiseFrom } from "../../std/promise.ts";
+import { required as strictFixture } from "../../std/testing/required.ts";
 import { attachHostServices } from "../../gui/internal/host-services.ts";
 import {
   closeWindowPresentation,
@@ -50,11 +52,13 @@ beforeAll(() => {
           clearInterval,
           scheduleFrame: () => () => {},
         },
-        windows: { showHideMilliseconds: 0, close: async () => true },
+        windows: { showHideMilliseconds: 0, close: () => promiseFrom(() => true) },
         // The run's process record only: nothing here launches an app.
         createFactoryContext: (scope) => ({ appId: scope.appId }) as AppFactoryContext,
-        loadDevelopmentHost: async () => {
-          throw new Error("No development host");
+        loadDevelopmentHost: () => {
+          return promiseFrom(() => {
+            throw new Error("No development host");
+          });
         },
       }),
     ),
@@ -87,8 +91,12 @@ beforeAll(() => {
   });
   releases.push(
     bindWindowMounts(mounts),
-    () => mounts.dispose(),
-    () => system.dispose(),
+    () => {
+      mounts.dispose();
+    },
+    () => {
+      system.dispose();
+    },
   );
 });
 afterAll(() => {
@@ -137,7 +145,7 @@ function runProject(project: ProjectDoc, mode: "app" | "ide" = "app") {
 
 function crossFormProject(fail: boolean): ProjectDoc {
   let p = addUserControl(addForm(blankProject(), "f_2").project, "u_probe").project;
-  const unit = p.userControls[0]!;
+  const unit = strictFixture(p.userControls[0], "expected p.userControls[0]");
   const part = setCode(
     setFormProp(unit.doc, "raises", [{ name: "Changed", params: [] }]),
     `class ${unit.doc.form.name} is UserControl {
@@ -145,7 +153,7 @@ function crossFormProject(fail: boolean): ProjectDoc {
 }`,
   );
   p = { ...p, userControls: [{ ...unit, doc: part }] };
-  let main = addControl(p.forms[0]!.doc, part.form.name, {
+  let main = addControl(strictFixture(p.forms[0], "expected p.forms[0]").doc, part.form.name, {
     id: "c_part",
     name: "part",
     rect: { x: 10, y: 10, width: 100, height: 50 },
@@ -171,7 +179,7 @@ class Form1 is Form {
 }`,
   );
   p = replaceForm(p, "f_1", main);
-  const detail = addControl(p.forms[1]!.doc, "Button", {
+  const detail = addControl(strictFixture(p.forms[1], "expected p.forms[1]").doc, "Button", {
     id: "c_fire",
     name: "fire",
     rect: { x: 10, y: 10 },
@@ -206,11 +214,20 @@ test("a cross-form custom raise waits synchronously, parents its dialog and owns
     );
     run.handle.evaluate("Forms.Form2.show()");
     await run.until(() => system.windows().some((w) => w.getTitle() === "Form2"));
-    const main = system.windows().find((w) => w.getTitle() === "Form1")!;
-    const detail = system.windows().find((w) => w.getTitle() === "Form2")!;
-    buttons(detail)[0]!.activate();
+    const main = strictFixture(
+      system.windows().find((w) => w.getTitle() === "Form1"),
+      'expected system.windows().find((w) => w.getTitle() === "Form1")',
+    );
+    const detail = strictFixture(
+      system.windows().find((w) => w.getTitle() === "Form2"),
+      'expected system.windows().find((w) => w.getTitle() === "Form2")',
+    );
+    strictFixture(buttons(detail)[0], "expected buttons(detail)[0]").activate();
     await run.until(() => presentations.mock.calls.length > 0);
-    const [dialog, parent] = presentations.mock.calls.at(-1)!;
+    const [dialog, parent] = strictFixture(
+      presentations.mock.calls.at(-1),
+      "expected presentations.mock.calls.at(-1)",
+    );
     expect(parent).toBe(main);
     expect(run.printed.filter((line) => /^(ready|caller-|handler-)/.test(line))).toEqual([
       "ready",
@@ -218,7 +235,7 @@ test("a cross-form custom raise waits synchronously, parents its dialog and owns
       "handler-before",
     ]);
     expect(buttons(dialog)).toHaveLength(1);
-    buttons(dialog)[0]!.activate();
+    strictFixture(buttons(dialog)[0], "expected buttons(dialog)[0]").activate();
     await run.until(() => run.printed.includes("caller-after"));
     expect(run.printed.filter((line) => /^(ready|caller-|handler-)/.test(line))).toEqual([
       "ready",
@@ -257,20 +274,34 @@ test.each(["app", "ide"] as const)(
       await run.until(() => run.printed.includes("custom failure"));
       expect(run.output.filter((e) => e.kind === "error")).toEqual([]);
       expect(presentations.mock.calls).toHaveLength(0);
-      const main = system.windows().find((w) => w.getTitle() === "Form1")!;
-      const detail = system.windows().find((w) => w.getTitle() === "Form2")!;
-      buttons(detail)[0]!.activate();
+      const main = strictFixture(
+        system.windows().find((w) => w.getTitle() === "Form1"),
+        'expected system.windows().find((w) => w.getTitle() === "Form1")',
+      );
+      const detail = strictFixture(
+        system.windows().find((w) => w.getTitle() === "Form2"),
+        'expected system.windows().find((w) => w.getTitle() === "Form2")',
+      );
+      strictFixture(buttons(detail)[0], "expected buttons(detail)[0]").activate();
       await run.until(() => presentations.mock.calls.length > 0);
-      expect(presentations.mock.calls.at(-1)![1]).toBe(main);
+      expect(
+        strictFixture(
+          presentations.mock.calls.at(-1),
+          "expected presentations.mock.calls.at(-1)",
+        )[1],
+      ).toBe(main);
       if (mode === "ide") {
-        const sheet = presentations.mock.calls.at(-1)![0];
-        buttons(sheet)[1]!.activate();
+        const sheet = strictFixture(
+          presentations.mock.calls.at(-1),
+          "expected presentations.mock.calls.at(-1)",
+        )[0];
+        strictFixture(buttons(sheet)[1], "expected buttons(sheet)[1]").activate();
         await run.until(() => run.output.some((e) => e.kind === "error"));
       }
       const errors = run.output.filter((e) => e.kind === "error");
       expect(errors).toHaveLength(1);
       expect(errors[0]).toMatchObject({ unit: "f_1", line: 9 });
-      expect(errors[0]!.text).toContain("custom failure");
+      expect(strictFixture(errors[0], "expected errors[0]").text).toContain("custom failure");
       expect(run.printed).not.toContain("caller-after");
     } finally {
       run.handle.end();
@@ -285,7 +316,7 @@ test("a nested dialog event failure stays on Detail with the original user trace
     p,
     "f_1",
     setCode(
-      p.forms[0]!.doc,
+      strictFixture(p.forms[0], "expected p.forms[0]").doc,
       `import "gui/form" for Form
 class Form1 is Form {
   Form_Load() { System.print("ready") }
@@ -293,7 +324,10 @@ class Form1 is Form {
 }`,
     ),
   );
-  const detail = addControl(p.forms[1]!.doc, "Button", { id: "c_fail", rect: { x: 10, y: 10 } });
+  const detail = addControl(strictFixture(p.forms[1], "expected p.forms[1]").doc, "Button", {
+    id: "c_fail",
+    rect: { x: 10, y: 10 },
+  });
   p = replaceForm(
     p,
     "f_2",
@@ -343,20 +377,24 @@ class Form2 is Form {
       () =>
         printed.includes("detail-ready") && system.windows().some((w) => w.getTitle() === "Form2"),
     );
-    const detailWindow = system.windows().find((w) => w.getTitle() === "Form2")!;
-    buttons(detailWindow)[0]!.activate();
-    await until(() =>
-      presentations.mock.calls.some(([win]) => win.getTitle()?.includes("Run-time error") === true),
+    const detailWindow = strictFixture(
+      system.windows().find((w) => w.getTitle() === "Form2"),
+      'expected system.windows().find((w) => w.getTitle() === "Form2")',
     );
-    const [errorWindow, parent] = presentations.mock.calls.find(([win]) =>
-      win.getTitle()?.includes("Run-time error"),
-    )!;
+    strictFixture(buttons(detailWindow)[0], "expected buttons(detailWindow)[0]").activate();
+    await until(() =>
+      presentations.mock.calls.some(([win]) => win.getTitle().includes("Run-time error")),
+    );
+    const [errorWindow, parent] = strictFixture(
+      presentations.mock.calls.find(([win]) => win.getTitle().includes("Run-time error")),
+      'expected presentations.mock.calls.find(([win]) =>\n      win.getTitle().includes("Run-time error"),\n    )',
+    );
     expect(parent).toBe(detailWindow);
     expect(errorWindow.lifecycle).toBe("mounted");
     const errors = output.filter((e) => e.kind === "error");
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatchObject({ unit: "f_2", line: 5 });
-    expect(errors[0]!.text).toContain("detail exploded");
+    expect(strictFixture(errors[0], "expected errors[0]").text).toContain("detail exploded");
   } finally {
     handle.end();
     presentations.mockRestore();

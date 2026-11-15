@@ -11,7 +11,7 @@ export function progressFixture() {
     .items("start")
     .background(Color.rgb(255, 255, 255));
   const bars = [new Progress(0), new Progress(50), new Progress(100), new Progress(50).chunky()];
-  bars.forEach((bar, index) => bar.controlId(`progress-fixture-${index}`));
+  bars.forEach((bar, index) => bar.controlId(`progress-fixture-${String(index)}`));
   root.children(bars);
   return { root, bars };
 }

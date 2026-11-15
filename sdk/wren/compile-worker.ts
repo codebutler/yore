@@ -60,9 +60,10 @@ async function check(module: WrenWasm, request: CheckRequest): Promise<WrenDiagn
     if (errors.some((e) => inPrefix(e) && !(e.line === 1 && e.message === guardMessage))) {
       throw new Error("Wren check prelude has compile errors");
     }
-    return errors
-      .filter((e) => !inPrefix(e))
-      .map((e) => ({ ...e, line: userLine(e.line, offset)! }));
+    return errors.flatMap((e) => {
+      const line = userLine(e.line, offset);
+      return line === null ? [] : [{ ...e, line }];
+    });
   } finally {
     if (ptr) module.free(ptr);
     module.wren_vm_free(id);
@@ -90,7 +91,9 @@ scope.onmessage = ({ data }) => {
           scope.postMessage({ id: data.id, error: String(error) });
         }
       },
-      (error: unknown) => scope.postMessage({ id: data.id, error: String(error) }),
+      (error: unknown) => {
+        scope.postMessage({ id: data.id, error: String(error) });
+      },
     ),
   );
 };

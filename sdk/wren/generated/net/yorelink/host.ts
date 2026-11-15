@@ -53,24 +53,7 @@ export const membersSession = (o: M.Session): ClassImpl<typeof D.Session> => {
     events: {
       StatusChange: (fire) => {
         o.onStatusChange((p0) => {
-          fire({
-            e: {
-              state: ((value) => {
-                if (value === undefined) throw new Error("Missing state in onStatusChange event");
-                return value;
-              })(p0.state),
-              hostName: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing hostName in onStatusChange event");
-                return value;
-              })(p0.hostName),
-              memberCount: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing memberCount in onStatusChange event");
-                return value;
-              })(p0.memberCount),
-            },
-          });
+          fire({ e: { state: p0.state, hostName: p0.hostName, memberCount: p0.memberCount } });
         });
       },
       MembersChange: (fire) => {
@@ -106,22 +89,7 @@ export const membersSharedMap = (o: M.SharedMap): ClassImpl<typeof D.SharedMap> 
     events: {
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({
-            e: {
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onChange event");
-                return value;
-              })(p0.key),
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onChange event");
-                return value;
-              })(p0.value),
-              local: ((value) => {
-                if (value === undefined) throw new Error("Missing local in onChange event");
-                return value;
-              })(p0.local),
-            },
-          });
+          fire({ e: { key: p0.key, value: p0.value, local: p0.local } });
         });
       },
     },
@@ -156,14 +124,7 @@ export const membersSharedList = (o: M.SharedList): ClassImpl<typeof D.SharedLis
     events: {
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({
-            e: {
-              local: ((value) => {
-                if (value === undefined) throw new Error("Missing local in onChange event");
-                return value;
-              })(p0.local),
-            },
-          });
+          fire({ e: { local: p0.local } });
         });
       },
     },
@@ -192,14 +153,7 @@ export const membersSharedText = (o: M.SharedText): ClassImpl<typeof D.SharedTex
     events: {
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({
-            e: {
-              local: ((value) => {
-                if (value === undefined) throw new Error("Missing local in onChange event");
-                return value;
-              })(p0.local),
-            },
-          });
+          fire({ e: { local: p0.local } });
         });
       },
     },

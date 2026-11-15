@@ -1,3 +1,4 @@
+/** @import { Run } from "./toolchain.mjs" */
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -15,6 +16,7 @@ async function scratch() {
 // A stand-in for the processes a real build spawns. It records each command
 // and leaves behind the files the real one would, so ensureScriptc's own
 // checks run against them.
+/** @param {{cliVersion?:string,helperVersion?:string,node?:string,helperFailure?:boolean,missingHelper?:boolean}} [options] */
 function fakeRun({
   cliVersion = "0.4.7",
   helperVersion = cliVersion,
@@ -22,8 +24,11 @@ function fakeRun({
   helperFailure = false,
   missingHelper = false,
 } = {}) {
+  /** @type {string[]} */
   const calls = [];
+  /** @type {NonNullable<Parameters<Run>[2]>[]} */
   const helperBuilds = [];
+  /** @type {Run} */
   async function run(command, args, options = {}) {
     calls.push([command, ...args].join(" "));
     if (command === "node" && args[0] === "--version") return node;
@@ -103,7 +108,7 @@ describe("ensureScriptc", () => {
       await writeFile(join(cacheDir, "ref"), `${OTHER_REF}\n`);
       await writeFile(join(cacheDir, "scriptc-cli"), "#!/bin/sh\n");
       const { run, calls } = fakeRun();
-      await expect(ensureScriptc({ cacheDir, run, host: DARWIN_ARM64 })).rejects.toThrow(OTHER_REF);
+      await expectRejection(ensureScriptc({ cacheDir, run, host: DARWIN_ARM64 }), OTHER_REF);
       expect(calls.some((call) => call.startsWith("git"))).toBe(false);
     } finally {
       await rm(cacheDir, { recursive: true, force: true });
@@ -114,7 +119,8 @@ describe("ensureScriptc", () => {
     const cacheDir = await scratch();
     try {
       const { run } = fakeRun({ cliVersion: "0.4.8", helperVersion: "0.4.7" });
-      await expect(ensureScriptc({ cacheDir, run, host: DARWIN_ARM64 })).rejects.toThrow(
+      await expectRejection(
+        ensureScriptc({ cacheDir, run, host: DARWIN_ARM64 }),
         /0\.4\.7.*0\.4\.8|0\.4\.8.*0\.4\.7/,
       );
       expect(existsSync(join(cacheDir, "ref"))).toBe(false);
@@ -158,9 +164,7 @@ describe("ensureScriptc", () => {
       const cacheDir = await scratch();
       try {
         const { run } = fakeRun({ [failure]: true });
-        await expect(ensureScriptc({ cacheDir, run, host: DARWIN_ARM64 })).rejects.toThrow(
-          /helper build/,
-        );
+        await expectRejection(ensureScriptc({ cacheDir, run, host: DARWIN_ARM64 }), /helper build/);
         expect(existsSync(join(cacheDir, "ref"))).toBe(false);
         expect(existsSync(join(cacheDir, "build-revision"))).toBe(false);
         expect(existsSync(join(cacheDir, "scriptc-cli"))).toBe(false);
@@ -174,11 +178,27 @@ describe("ensureScriptc", () => {
     const cacheDir = await scratch();
     try {
       const { run } = fakeRun({ node: "v20.20.2" });
-      await expect(ensureScriptc({ cacheDir, run, host: DARWIN_ARM64 })).rejects.toThrow(
-        "v20.20.2",
-      );
+      await expectRejection(ensureScriptc({ cacheDir, run, host: DARWIN_ARM64 }), "v20.20.2");
     } finally {
       await rm(cacheDir, { recursive: true, force: true });
     }
   });
 });
+
+/** Await the real operation and retain the existing synchronous throw matcher.
+ * @param {Promise<unknown>} operation @param {string|RegExp} expected */
+async function expectRejection(operation, expected) {
+  let rejected = false;
+  /** @type {unknown} */
+  let failure;
+  try {
+    await operation;
+  } catch (error) {
+    rejected = true;
+    failure = error;
+  }
+  expect(rejected).toBe(true);
+  expect(() => {
+    throw failure;
+  }).toThrow(expected);
+}

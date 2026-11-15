@@ -121,7 +121,7 @@ export async function verifyEnvelope(envelope: SignedMailEnvelope): Promise<bool
     const bytes = enc.encode(canonicalSigned(envelope));
     const sig = hexToBytes(envelope.sig);
     if (!(await verifyBytes(envelope.from, bytes, sig))) return false;
-    return verifyMailProof(envelope);
+    return await verifyMailProof(envelope);
   } catch {
     return false;
   }
@@ -167,7 +167,7 @@ export function newMsgId(): string {
   b[6] = (version & 0x0f) | 0x40;
   b[8] = (variant & 0x3f) | 0x80;
   const h = bytesToHex(b);
-  return `${h.substr(0, 8)}-${h.substr(8, 4)}-${h.substr(12, 4)}-${h.substr(16, 4)}-${h.substr(20, 12)}`;
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }
 
 export const LETTER_LABEL = "yore-mail-letter-sealed-v1";
@@ -259,8 +259,6 @@ export async function openLetter(
   }
   if (
     !isSignedMailEnvelope(inner) ||
-    !inner ||
-    typeof inner !== "object" ||
     Object.keys(inner).some((key) => !WIRE_FIELDS.includes(key as (typeof WIRE_FIELDS)[number]))
   )
     return { reject: "bad inner" };
@@ -345,7 +343,7 @@ export async function checkAck(
   pending: { target: string | symbol; to: string; letterSig: string } | undefined,
   me: string,
   verify: (pubkey: string, ack: SignedAck) => Promise<boolean>,
-): Promise<"ok" | string> {
+): Promise<string> {
   if (!payload || typeof payload !== "object") return "malformed ack";
   const ack = payload as Partial<SignedAck>;
   if (
@@ -380,7 +378,7 @@ export function checkAckAsMe(
   peerId: string,
   pending: { target: string | symbol; to: string; letterSig: string } | undefined,
   me: string,
-): Promise<"ok" | string> {
+): Promise<string> {
   return checkAck(payload, peerId, pending, me, (pubkey, ack) =>
     verifySystem(
       pubkey,

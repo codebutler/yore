@@ -51,11 +51,14 @@ const stop = () => {
 process.on("exit", stop);
 await new Promise((r) => setTimeout(r, 800));
 
+/** @import { LaunchOptions } from "playwright" */
+/** @type {LaunchOptions} */
 const launch = { headless: true, args: ["--no-sandbox"] };
 if (process.env.CHROME_BIN) launch.executablePath = process.env.CHROME_BIN;
 const browser = await chromium.launch(launch);
 const page = await browser.newPage({ viewport: { width: 1100, height: 720 } });
 
+/** @type {string[]} */
 const pageErrors = [];
 page.on("pageerror", (e) => {
   if (!/host glue|secondary cpu/i.test(e.message)) pageErrors.push(e.message);
@@ -83,13 +86,15 @@ await page.addInitScript(() => {
     localStorage.setItem("yore.terminal.backend", "xterm");
   } catch {}
 });
-await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
+await page.goto(`http://localhost:${String(port)}/?user=tux`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 
 // Verify our route URL matches the live registry entry (catch a registry bump).
 const linuxBaseUrl = await page.evaluate(async () => {
   const { getPackage } = await import("/sdk/system/packages/internal/registry.ts");
-  return getPackage("linux-base").url;
+  const pkg = getPackage("linux-base");
+  if (typeof pkg.url !== "string") throw new Error("linux-base registry URL missing");
+  return pkg.url;
 });
 if (linuxBaseUrl !== SQUASHFS_URL) {
   console.error(`[disc-boot-cc] registry URL drift: ${linuxBaseUrl} != ${SQUASHFS_URL}`);
@@ -104,6 +109,7 @@ const panicked = () =>
     ),
   );
 const bsodUp = () => page.evaluate(() => !!document.getElementById("bsod"));
+/** @param {number} code */
 const finish = async (code) => {
   await browser.close();
   stop();
@@ -114,6 +120,7 @@ console.log("[disc-boot-cc] desktop up, route armed for", linuxBaseUrl);
 
 // --- Assertion tracking ---
 let failed = 0;
+/** @param {boolean} cond @param {string} label */
 const fail = (cond, label) => {
   console.log(`  ${cond ? "ok  " : "FAIL"} ${label}`);
   if (!cond) failed++;
@@ -122,9 +129,11 @@ const fail = (cond, label) => {
 // --- Launch Linux WITHOUT awaiting: first launch pops the disc Setup wizard,
 //     which blocks on the user's clicks. Drive Install then Finish. ---
 await page.evaluate(() => {
-  import("/sdk/system/apps.ts").then((r) => {
-    window.__linuxBoot = r.openApp("linux");
-  });
+  import("/sdk/system/apps.ts")
+    .then((r) => r.openApp("linux"))
+    .catch((/** @type {unknown} */ error) => {
+      console.error("[disc-boot-cc] Linux launch failed", error);
+    });
 });
 try {
   await page.click('[aria-label="Installer next"]', { timeout: 30000 }); // Welcome/Components → Install
@@ -135,7 +144,10 @@ try {
   await page.click('[aria-label="Installer next"]', { timeout: 10000 }); // Finish → boot
   console.log("[disc-boot-cc] wizard: clicked Finish, booting…");
 } catch (e) {
-  console.log("[disc-boot-cc] wizard incomplete (continuing):", e.message.split("\n")[0]);
+  console.log(
+    "[disc-boot-cc] wizard incomplete (continuing):",
+    String(e instanceof Error ? e.message : e).split("\n")[0],
+  );
 }
 
 // Wait for the guest to boot. Poll the kernel-service isActive() signal (registered
@@ -143,11 +155,6 @@ try {
 // this returns true only after bootNixSystem() resolves and handle is set, making
 // it a truthful boot check rather than the tray-icon proxy (tray is added at app
 // launch, before the kernel finishes booting).
-await page.evaluate(() =>
-  import("/sdk/system/apps.ts").then((r) => {
-    window.__reg = r;
-  }),
-);
 let booted = false;
 for (let i = 0; i < 120; i++) {
   if (await panicked()) {
@@ -158,30 +165,33 @@ for (let i = 0; i < 120; i++) {
     console.log("[disc-boot-cc] FAIL — BSOD during boot");
     await finish(1);
   }
-  booted = await page.evaluate(() =>
-    window.__reg.listActiveServices().some((s) => s.id === "linux"),
-  );
+  booted = await page.evaluate(async () => {
+    const registry = await import("/sdk/system/apps.ts");
+    return registry.listActiveServices().some((service) => service.id === "linux");
+  });
   if (booted) break;
   await new Promise((r) => setTimeout(r, 1000));
 }
 fail(booted, "Linux kernel booted (kernel service isActive)");
 
 // --- Install-path assertions ---
-fail(routeHits.n === 1, `squashfs fetched exactly once (got ${routeHits.n})`);
+fail(routeHits.n === 1, `squashfs fetched exactly once (got ${String(routeHits.n)})`);
 const persisted = await page.evaluate(async () => {
   const vfs = await import("/sdk/system/files.ts");
   return !!(await vfs.stat("/Home/Library/Discs/linux-base.squashfs"));
 });
 fail(persisted, "squashfs persisted to /Home/Library/Discs");
 
-console.log(`[disc-boot-cc] install-path checks done (${failed} failures so far)`);
+console.log(`[disc-boot-cc] install-path checks done (${String(failed)} failures so far)`);
 
 // --- In-guest console driver. Accumulate raw bytes into a buffer; send ONE
 //     command per prompt and poll the buffer for its sentinel before the next. ---
 await page.evaluate(async () => {
   const r = await import("/sdk/system/apps.ts");
   const mod = await r.loadAppModule("linux");
-  const session = await mod.openConsole();
+  const { admitLinuxProbeConsole } = await import("/scripts/linux-demo/probe-console.ts");
+  if (!mod.openConsole) throw new Error("Linux app has no openConsole intent");
+  const session = admitLinuxProbeConsole(await mod.openConsole());
   const dec = new TextDecoder();
   const out = { text: "" };
   session.onData((b) => {
@@ -189,7 +199,9 @@ await page.evaluate(async () => {
   });
   window.__cc = {
     out,
-    send: (cmd) => session.write(cmd + "\n"),
+    send: (/** @type {string} */ cmd) => {
+      session.write(cmd + "\n");
+    },
   };
 });
 
@@ -198,38 +210,58 @@ await page.evaluate(async () => {
 // crucially, skipping past the first line of new output (the shell's command echo),
 // since the echo may contain the sentinel prefix (e.g. `printf "NIXRC=%d\n" $?`
 // contains "NIXRC="). Skipping the first \r\n-terminated line avoids that race.
+/** @param {string} cmd @param {string} marker @param {number} [timeoutMs] */
 const runGuest = async (cmd, marker, timeoutMs = 120000) => {
-  const prevLen = await page.evaluate(() => window.__cc.out.text.length);
-  await page.evaluate((c) => window.__cc.send(c), cmd);
+  const prevLen = await page.evaluate(() => {
+    if (!window.__cc) throw new Error("guest console not installed");
+    return window.__cc.out.text.length;
+  });
+  await page.evaluate((c) => {
+    if (!window.__cc) throw new Error("guest console not installed");
+    window.__cc.send(c);
+  }, cmd);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const found = await page.evaluate(
-      ([m, pl]) => {
+      ({ m, pl }) => {
+        if (!window.__cc) throw new Error("guest console not installed");
         const newOut = window.__cc.out.text.slice(pl);
         // Skip the first line (the echoed command) to avoid false-positive matches.
         const nl = newOut.indexOf("\n");
         return nl >= 0 && newOut.slice(nl).includes(m);
       },
-      [marker, prevLen],
+      { m: marker, pl: prevLen },
     );
     if (found) return;
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`timed out waiting for "${marker}" after: ${cmd}`);
 };
-const readOut = () => page.evaluate(() => window.__cc.out.text);
+const readOut = () =>
+  page.evaluate(() => {
+    if (!window.__cc) throw new Error("guest console not installed");
+    return window.__cc.out.text;
+  });
 
 // Wake the console with a bare newline and wait for the shell prompt ("# ").
 // openConsole() attaches to the autologin shell, but the first byte received
 // from the terminal is what triggers the initial BusyBox welcome + prompt
 // to appear — without this, the first real command races with the shell wakeup
 // and is dropped.
-await page.evaluate(() => window.__cc.send(""));
+await page.evaluate(() => {
+  if (!window.__cc) throw new Error("guest console not installed");
+  window.__cc.send("");
+});
 {
   let prompted = false;
   const d = Date.now() + 30000;
   while (Date.now() < d) {
-    if (await page.evaluate(() => window.__cc.out.text.includes("# "))) {
+    if (
+      await page.evaluate(() => {
+        if (!window.__cc) throw new Error("guest console not installed");
+        return window.__cc.out.text.includes("# ");
+      })
+    ) {
       prompted = true;
       break;
     }
@@ -269,7 +301,10 @@ try {
   await runGuest('cc /tmp/h.c -o /tmp/h; printf "CCRC=%d\\n" $?', "CCRC=", 120000);
   await runGuest('/tmp/h; printf "RC=%d\\n" $?', "RC=", 20000);
 } catch (e) {
-  console.log("[disc-boot-cc] FAIL — guest command timed out:", e.message);
+  console.log(
+    "[disc-boot-cc] FAIL — guest command timed out:",
+    String(e instanceof Error ? e.message : e),
+  );
   console.log((await readOut()).slice(-600));
   await finish(1);
 }
@@ -280,7 +315,7 @@ fail(/NIXRC=0\b/.test(ccText), "guest-cc installed from vendored nix-cache (nix-
 fail(/CCRC=0\b/.test(ccText), "cc compiled the program (rc 0)");
 fail(/RC=42\b/.test(ccText), "compiled program returned 42");
 
-console.log(`[disc-boot-cc] cc checks done (${failed} failures so far)`);
+console.log(`[disc-boot-cc] cc checks done (${String(failed)} failures so far)`);
 
 // --- Re-boot cache check: shut the kernel down, relaunch, and confirm the
 //     squashfs is read from the persisted VFS record (route NOT hit again). ---
@@ -291,7 +326,11 @@ await page.evaluate(async () => {
 });
 await new Promise((r) => setTimeout(r, 2000));
 await page.evaluate(() => {
-  import("/sdk/system/apps.ts").then((r) => r.openApp("linux"));
+  import("/sdk/system/apps.ts")
+    .then((r) => r.openApp("linux"))
+    .catch((/** @type {unknown} */ error) => {
+      console.error("[disc-boot-cc] Linux launch failed", error);
+    });
 });
 
 let rebooted = false;
@@ -300,9 +339,10 @@ for (let i = 0; i < 120; i++) {
     console.log("[disc-boot-cc] INCONCLUSIVE — panic on re-boot; re-run");
     await finish(2);
   }
-  rebooted = await page.evaluate(() =>
-    window.__reg.listActiveServices().some((s) => s.id === "linux"),
-  );
+  rebooted = await page.evaluate(async () => {
+    const registry = await import("/sdk/system/apps.ts");
+    return registry.listActiveServices().some((service) => service.id === "linux");
+  });
   if (rebooted) break;
   await new Promise((r) => setTimeout(r, 1000));
 }
@@ -313,13 +353,15 @@ if (!rebooted) {
 }
 fail(
   routeHits.n === hitsBeforeReboot,
-  `re-boot used cached squashfs, no re-fetch (hits ${routeHits.n})`,
+  `re-boot used cached squashfs, no re-fetch (hits ${String(routeHits.n)})`,
 );
 
 // --- No unexpected page errors / BSOD across the whole run. ---
 fail(!(await bsodUp()), "no BSOD");
-fail(pageErrors.length === 0, `no page errors (${pageErrors.length})`);
+fail(pageErrors.length === 0, `no page errors (${String(pageErrors.length)})`);
 for (const m of pageErrors) console.log("  pageerror →", m);
 
-console.log(failed ? `[disc-boot-cc] FAIL — ${failed} assertion(s) failed` : "[disc-boot-cc] PASS");
+console.log(
+  failed ? `[disc-boot-cc] FAIL — ${String(failed)} assertion(s) failed` : "[disc-boot-cc] PASS",
+);
 await finish(failed ? 1 : 0);

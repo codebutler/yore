@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required } from "../../../std/testing/required.ts";
 import { test, expect, describe } from "bun:test";
 import {
   FINDER_INVISIBLE,
@@ -9,13 +10,19 @@ import {
   foldExtfsFiles,
   foldExtfsFolders,
   mergeExtfsSeeds,
+  type ExtfsSeedEntry,
 } from "./basilisk-extfs-seed.ts";
 
-const enc = (s) => new TextEncoder().encode(s);
-const dec = (b) => new TextDecoder().decode(b);
+const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
+const dec = (b: Uint8Array): string => new TextDecoder().decode(b);
 
 /** The engine's 32-byte .finf helper: type, creator, flags, location, rest 0. */
-function finf(type, creator, flags, loc = [0, 0]) {
+function finf(
+  type: string,
+  creator: string,
+  flags: number,
+  loc: [number, number] = [0, 0],
+): Uint8Array {
   const b = new Uint8Array(32);
   for (let i = 0; i < 4; i++) {
     b[i] = type.charCodeAt(i);
@@ -31,28 +38,30 @@ function finf(type, creator, flags, loc = [0, 0]) {
 }
 
 test("walks a synthetic tree into relative seed paths", async () => {
-  const tree = {
+  const tree: Record<string, ExtfsSeedEntry[]> = {
     "/Home/Documents": [
       { path: "/Home/Documents/a.txt", type: "file", name: "a.txt" },
       { path: "/Home/Documents/sub", type: "folder", name: "sub" },
     ],
     "/Home/Documents/sub": [{ path: "/Home/Documents/sub/b.txt", type: "file", name: "b.txt" }],
   };
-  const files = {
+  const files: Record<string, Uint8Array> = {
     "/Home/Documents/a.txt": enc("A"),
     "/Home/Documents/sub/b.txt": enc("BB"),
   };
   const out = await collectExtfsSeed(
     "/Home/Documents",
-    async (p) => tree[p] ?? [],
-    async (p) => files[p] ?? null,
+    (p: string) => fixturePromise(() => tree[p] ?? []),
+    (p: string) => fixturePromise(() => files[p] ?? null),
   );
   expect(out.map((f) => f.relPath).sort()).toEqual(["a.txt", "sub/b.txt"]);
-  expect(dec(out.find((f) => f.relPath === "a.txt").bytes)).toBe("A");
+  expect(
+    dec(required(out.find((f) => f.relPath === "a.txt")?.bytes, "seed must contain a.txt")),
+  ).toBe("A");
 });
 
 describe("seed: records become the engine's helpers", () => {
-  const tree = {
+  const tree: Record<string, ExtfsSeedEntry[]> = {
     "/D": [
       {
         path: "/D/Note",
@@ -79,20 +88,26 @@ describe("seed: records become the engine's helpers", () => {
       },
     ],
   };
-  const data = {
+  const data: Record<string, Uint8Array> = {
     "/D/Note": enc("hello"),
     "/D/plain.txt": enc("x"),
     "/D/Teapot.obj": enc("v"),
     "/D/sub/Pic": enc(""),
   };
-  const forks = { "/D/Note": enc("RSRC"), "/D/sub/Pic": enc("PICT-RSRC") };
+  const forks: Record<string, Uint8Array> = {
+    "/D/Note": enc("RSRC"),
+    "/D/sub/Pic": enc("PICT-RSRC"),
+  };
 
   test("a Mac file seeds its data, a .finf and a .rsrc; a plain one just its data", async () => {
     const out = await collectExtfsSeed(
       "/D",
-      async (p) => tree[p] ?? [],
-      async (p) => data[p] ?? null,
-      { readRsrc: async (p) => forks[p] ?? null, skip: (p) => p === "/D/.Mac Invisible Items" },
+      (p) => fixturePromise(() => tree[p] ?? []),
+      (p) => fixturePromise(() => data[p] ?? null),
+      {
+        readRsrc: (p) => fixturePromise(() => forks[p] ?? null),
+        skip: (p) => p === "/D/.Mac Invisible Items",
+      },
     );
     const byPath = Object.fromEntries(out.map((f) => [f.relPath, f.bytes]));
     expect(Object.keys(byPath).sort()).toEqual([
@@ -116,7 +131,7 @@ describe("seed: records become the engine's helpers", () => {
   });
 
   test("a record's helpers replace an older run's loose ones; a loose one still seeds", async () => {
-    const old = {
+    const old: Record<string, ExtfsSeedEntry[]> = {
       "/O": [
         { path: "/O/.finf", type: "folder", name: ".finf" },
         {
@@ -132,7 +147,7 @@ describe("seed: records become the engine's helpers", () => {
         { path: "/O/.finf/Old", type: "file", name: "Old" },
       ],
     };
-    const bytes = {
+    const bytes: Record<string, Uint8Array> = {
       "/O/Note": enc("n"),
       "/O/Old": enc("o"),
       "/O/.finf/Note": finf("ttro", "ttxt", 0),
@@ -140,8 +155,8 @@ describe("seed: records become the engine's helpers", () => {
     };
     const out = await collectExtfsSeed(
       "/O",
-      async (p) => old[p] ?? [],
-      async (p) => bytes[p] ?? null,
+      (p) => fixturePromise(() => old[p] ?? []),
+      (p) => fixturePromise(() => bytes[p] ?? null),
     );
     const byPath = Object.fromEntries(out.map((f) => [f.relPath, f.bytes]));
     expect(dec(byPath[".finf/Note"].subarray(0, 4))).toBe("TEXT");
@@ -255,7 +270,7 @@ describe("flush: the engine's files fold into documents", () => {
 });
 
 test("round trip: what the seed writes, the flush folds back unchanged", async () => {
-  const tree = {
+  const tree: Record<string, ExtfsSeedEntry[]> = {
     "/D": [
       {
         path: "/D/Letter",
@@ -267,9 +282,9 @@ test("round trip: what the seed writes, the flush folds back unchanged", async (
   };
   const seed = await collectExtfsSeed(
     "/D",
-    async (p) => tree[p] ?? [],
-    async () => enc("Dear"),
-    { readRsrc: async () => enc("styl") },
+    (p) => fixturePromise(() => tree[p] ?? []),
+    () => fixturePromise(() => enc("Dear")),
+    { readRsrc: () => fixturePromise(() => enc("styl")) },
   );
   const [doc] = foldExtfsFiles(seed, [".finf", ".rsrc"]);
   expect(doc.relPath).toBe("Letter");
@@ -283,25 +298,25 @@ test("round trip: what the seed writes, the flush folds back unchanged", async (
 });
 
 describe("a file is seeded whole or not at all", () => {
-  const tree = { "/D": [{ path: "/D/F", type: "file", name: "F" }] };
+  const tree: Record<string, ExtfsSeedEntry[]> = {
+    "/D": [{ path: "/D/F", type: "file", name: "F" }],
+  };
   test("a resource fork over the cap leaves the file out", async () => {
     const out = await collectExtfsSeed(
       "/D",
-      async (p) => tree[p] ?? [],
-      async () => enc("data"),
-      { maxFileBytes: 8, readRsrc: async () => new Uint8Array(9) },
+      (p) => fixturePromise(() => tree[p] ?? []),
+      () => fixturePromise(() => enc("data")),
+      { maxFileBytes: 8, readRsrc: () => fixturePromise(() => new Uint8Array(9)) },
     );
     expect(out).toEqual([]);
   });
   test("a fork that cannot be read leaves the file out", async () => {
     const out = await collectExtfsSeed(
       "/D",
-      async (p) => tree[p] ?? [],
-      async () => enc("data"),
+      (p) => fixturePromise(() => tree[p] ?? []),
+      () => fixturePromise(() => enc("data")),
       {
-        readRsrc: async () => {
-          throw new Error("io");
-        },
+        readRsrc: () => Promise.reject(new Error("io")),
       },
     );
     expect(out).toEqual([]);
@@ -322,7 +337,7 @@ test("an invisible folder stays invisible across flush → records → seed → 
   expect(folders1).toEqual([{ relPath: "Trash", finderFlags: 0x4000 }]);
 
   // What the flush stores in the hidden folder, as records the seed walks.
-  const hiddenTree = {
+  const hiddenTree: Record<string, ExtfsSeedEntry[]> = {
     "/H": [
       {
         path: "/H/Trash",
@@ -335,8 +350,8 @@ test("an invisible folder stays invisible across flush → records → seed → 
   };
   const seed = await collectExtfsSeed(
     "/H",
-    async (p) => hiddenTree[p] ?? [],
-    async () => enc("o"),
+    (p) => fixturePromise(() => hiddenTree[p] ?? []),
+    () => fixturePromise(() => enc("o")),
   );
   const helper = seed.find((f) => f.relPath === ".finf/Trash");
   expect(helper).toBeDefined();

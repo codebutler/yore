@@ -1,6 +1,16 @@
 #!/usr/bin/env bun
 
 import assert from "node:assert/strict";
+import { z } from "zod";
+import {
+  configurationSchema,
+  messageSchema,
+  messageSchemas,
+  recordSchema,
+} from "./native-sqlite-probe-protocol.mjs";
+/** @typedef {z.infer<typeof messageSchema>} Message */
+/** @typedef {z.infer<typeof recordSchema>} RecordEvidence */
+/** @typedef {{name:string,configuration:z.infer<typeof configurationSchema>,processHandle:Bun.Subprocess<"pipe","pipe","pipe">,pid:number,deadline:number,messages:Message[],lines:AsyncGenerator<Message>,stderrPromise:Promise<string>,exited:boolean}} Session */
 import { createHash } from "node:crypto";
 import {
   appendFileSync,
@@ -29,6 +39,7 @@ const backendPath = resolve(
 );
 const bunPath = "/opt/homebrew/bin/bun";
 const scenarioLifetimeMilliseconds = 10_000;
+/** @type {Set<Session>} */
 const activeSessions = new Set();
 
 function parseOutputArgument() {
@@ -48,50 +59,62 @@ function createOutputDirectory() {
   return requested;
 }
 
+/** @param {string} path */
 function sha256(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
+/** @template T
+ * @param {{name:string,deadline:number}} session
+ * @param {T | PromiseLike<T>} promise
+ * @param {string} stage
+ * @returns {Promise<T>} */
 function withDeadline(session, promise, stage) {
   const remaining = session.deadline - performance.now();
   if (remaining <= 0) return Promise.reject(new Error(`${session.name}: deadline at ${stage}`));
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
-  return Promise.race([
-    Promise.resolve(promise),
-    new Promise((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error(`${session.name}: deadline at ${stage}`)),
-        remaining,
-      );
-    }),
-  ]).finally(() => clearTimeout(timer));
+  /** @type {Promise<never>} */
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`${session.name}: deadline at ${stage}`));
+    }, remaining);
+  });
+  return Promise.race([Promise.resolve(promise), timeout]).finally(() => {
+    clearTimeout(timer);
+  });
 }
 
+/** @param {ReadableStream<Uint8Array>} stream */
 async function* jsonLines(stream) {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let buffered = "";
   try {
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       buffered += decoder.decode(value, { stream: true });
-      while (true) {
+      for (;;) {
         const newline = buffered.indexOf("\n");
         if (newline < 0) break;
         const line = buffered.slice(0, newline);
         buffered = buffered.slice(newline + 1);
-        if (line) yield JSON.parse(line);
+        if (line) yield messageSchema.parse(JSON.parse(line));
       }
     }
     buffered += decoder.decode();
-    if (buffered) yield JSON.parse(buffered);
+    if (buffered) yield messageSchema.parse(JSON.parse(buffered));
   } finally {
     reader.releaseLock();
   }
 }
 
+/** @param {string} name
+ * @param {z.infer<typeof configurationSchema>} configuration
+ * @returns {Session} */
 function spawnChild(name, configuration) {
+  configuration = configurationSchema.parse(configuration);
   const processHandle = Bun.spawn([bunPath, childPath, JSON.stringify(configuration)], {
     cwd: repository,
     stdin: "pipe",
@@ -99,6 +122,7 @@ function spawnChild(name, configuration) {
     stderr: "pipe",
     env: { ...process.env },
   });
+  /** @type {Session} */
   const session = {
     name,
     configuration,
@@ -114,11 +138,12 @@ function spawnChild(name, configuration) {
   return session;
 }
 
+/** @param {Session} session
+ * @param {string} stage */
 async function nextMessage(session, stage) {
   const next = await withDeadline(session, session.lines.next(), stage);
-  assert.equal(next.done, false, `${session.name}: stdout EOF at ${stage}`);
+  assert.ok(!next.done, `${session.name}: stdout EOF at ${stage}`);
   const message = next.value;
-  assert.ok(message && typeof message === "object", `${session.name}: invalid JSON message`);
   assert.equal(message.pid, session.pid, `${session.name}: child-reported PID mismatch`);
   assert.equal(message.mode, session.configuration.mode, `${session.name}: mode mismatch`);
   assert.equal(
@@ -127,16 +152,20 @@ async function nextMessage(session, stage) {
     `${session.name}: root mismatch`,
   );
   session.messages.push(message);
-  if (message.type === "fatal") throw new Error(`${session.name}: ${message.error}`);
+  if (message.type === "fatal")
+    throw new Error(`${session.name}: ${z.string().parse(message.error)}`);
   return message;
 }
 
+/** @param {Session} session */
 async function awaitReady(session) {
   const ready = await nextMessage(session, "READY");
   assert.equal(ready.type, "ready", `${session.name}: first message was not READY`);
   return ready;
 }
 
+/** @param {Session} session
+ * @param {number} expectedExitCode */
 async function finishSession(session, expectedExitCode) {
   const exitCode = await withDeadline(session, session.processHandle.exited, "child exit");
   session.exited = true;
@@ -149,19 +178,29 @@ async function finishSession(session, expectedExitCode) {
   return { exitCode, stderr };
 }
 
-async function runClosedChild(name, configuration, expectedType) {
+/** @template {{type:string}} T
+ * @param {string} name
+ * @param {z.infer<typeof configurationSchema>} configuration
+ * @param {string} expectedType
+ * @param {z.ZodType<T>} schema */
+async function runClosedChild(name, configuration, expectedType, schema) {
   const session = spawnChild(name, configuration);
   await awaitReady(session);
-  const result = await nextMessage(session, expectedType);
+  const result = schema.parse(await nextMessage(session, expectedType));
   assert.equal(result.type, expectedType, `${name}: unexpected result type`);
   const completion = await finishSession(session, 0);
   return { pid: session.pid, messages: session.messages, result, completion };
 }
 
-async function runKilledChild(name, configuration, armedType) {
+/** @template {{type:string}} T
+ * @param {string} name
+ * @param {z.infer<typeof configurationSchema>} configuration
+ * @param {string} armedType
+ * @param {z.ZodType<T>} schema */
+async function runKilledChild(name, configuration, armedType, schema) {
   const session = spawnChild(name, configuration);
   await awaitReady(session);
-  const armed = await nextMessage(session, armedType);
+  const armed = schema.parse(await nextMessage(session, armedType));
   assert.equal(armed.type, armedType, `${name}: unexpected armed type`);
   // The direct process handle is the ownership authority. No reported PID is
   // signaled until READY and the armed message both match that handle's PID.
@@ -176,12 +215,18 @@ async function runKilledChild(name, configuration, armedType) {
   return { pid: session.pid, messages: session.messages, armed, exitCode, stderr };
 }
 
+/** @param {{integrityCheck:unknown[],foreignKeyCheck:unknown[]}} checks
+ * @param {string} label */
 function assertDatabaseChecks(checks, label) {
   assert.deepEqual(checks.integrityCheck, [{ integrity_check: "ok" }], `${label}: integrity_check`);
   assert.deepEqual(checks.foreignKeyCheck, [], `${label}: foreign_key_check`);
 }
 
+/** @param {RecordEvidence | null} record
+ * @param {RecordEvidence} expected */
 function assertBinaryRecord(record, expected) {
+  assert.ok(record, "Expected a binary file record");
+  record = recordSchema.parse(record);
   assert.equal(record.id, expected.id);
   assert.equal(record.path, expected.path);
   assert.equal(record.body, expected.body);
@@ -191,6 +236,9 @@ function assertBinaryRecord(record, expected) {
   assert.deepEqual(record.forks, expected.forks);
 }
 
+/** @param {string} outputDirectory
+ * @param {string} rootDirectory
+ * @param {string} label */
 function snapshotCrashFiles(outputDirectory, rootDirectory, label) {
   const snapshotDirectory = resolve(outputDirectory, "crash-snapshots");
   if (!existsSync(snapshotDirectory)) mkdirSync(snapshotDirectory);
@@ -215,8 +263,12 @@ function snapshotCrashFiles(outputDirectory, rootDirectory, label) {
   return copied;
 }
 
+/** @param {string} rootDirectory
+ * @param {ReadonlySet<string>} excludedPaths */
 function inventoryFiles(rootDirectory, excludedPaths) {
+  /** @type {Array<{path:string,bytes:number,sha256:string}>} */
   const files = [];
+  /** @param {string} directory */
   const visit = (directory) => {
     for (const name of readdirSync(directory)) {
       const path = resolve(directory, name);
@@ -240,7 +292,11 @@ async function cleanupOwnedSessions() {
       session.exited = true;
       reports.push({ name: session.name, pid: session.pid, exitCode });
     } catch (error) {
-      reports.push({ name: session.name, pid: session.pid, error: String(error?.stack || error) });
+      reports.push({
+        name: session.name,
+        pid: session.pid,
+        error: String(error instanceof Error ? error.stack || error : error),
+      });
     }
   }
   activeSessions.clear();
@@ -259,6 +315,7 @@ const roots = Object.fromEntries(
     },
   ),
 );
+/** @type {{schema:number,classification:string,status:string,outputDirectory:string,evidencePath:string,runtime:object,sources:object,roots:Record<string,string>,events:object[],scenarios:Record<string,unknown>,cleanup?:unknown,files?:ReturnType<typeof inventoryFiles>,error?:string}} */
 const evidence = {
   schema: 1,
   classification: "native-sqlite-user-fs-fresh-process-and-kill-durability",
@@ -276,6 +333,8 @@ const evidence = {
   scenarios: {},
 };
 
+/** @param {string} stage
+ * @param {Record<string,unknown>} [details] */
 function persist(stage, details = {}) {
   const event = { sequence: evidence.events.length + 1, stage, ...details };
   evidence.events.push(event);
@@ -290,6 +349,7 @@ try {
     "A-write-close",
     { mode: "write-seed", rootDirectory: roots["write-reopen"] },
     "closed",
+    messageSchemas.closed,
   );
   const expectedBinary = {
     id: write.result.record.id,
@@ -316,8 +376,10 @@ try {
       versionId,
     },
     "reopened-restored",
+    messageSchemas.reopened,
   );
   assertBinaryRecord(reopen.result.beforeRestore, expectedBinary);
+  assert.ok(reopen.result.prior, "Saved prior version is absent");
   assert.equal(reopen.result.prior.vid, versionId);
   assertBinaryRecord(reopen.result.prior.snapshot, { ...expectedBinary, body: "before" });
   assertBinaryRecord(reopen.result.restored, { ...expectedBinary, body: "before" });
@@ -331,6 +393,7 @@ try {
     "committed-kill",
     { mode: "commit-hold", rootDirectory: roots["committed-kill"] },
     "committed",
+    messageSchemas.committed,
   );
   const committedSnapshots = snapshotCrashFiles(
     outputDirectory,
@@ -345,6 +408,7 @@ try {
       path: "/committed.bin",
     },
     "verified",
+    messageSchemas.verified,
   );
   assertBinaryRecord(committedVerify.result.record, {
     id: committed.armed.record.id,
@@ -366,6 +430,7 @@ try {
     "uncommitted-kill",
     { mode: "uncommitted-hold", rootDirectory: roots["uncommitted-kill"] },
     "armed-uncommitted",
+    messageSchemas.armed,
   );
   const uncommittedSnapshots = snapshotCrashFiles(
     outputDirectory,
@@ -380,6 +445,7 @@ try {
       path: "/uncommitted",
     },
     "verified",
+    messageSchemas.verified,
   );
   assert.equal(uncommittedVerify.result.record, null, "uncommitted record survived SIGKILL");
   assertDatabaseChecks(uncommittedVerify.result.checks, "uncommitted recovery");
@@ -395,11 +461,13 @@ try {
       "isolated-left-write",
       { mode: "write-isolated", rootDirectory: roots["isolated-left"], body: "left" },
       "isolated-written",
+      messageSchemas.isolated,
     ),
     runClosedChild(
       "isolated-right-write",
       { mode: "write-isolated", rootDirectory: roots["isolated-right"], body: "right" },
       "isolated-written",
+      messageSchemas.isolated,
     ),
   ]);
   assert.notEqual(leftWrite.result.record.id, rightWrite.result.record.id);
@@ -414,6 +482,7 @@ try {
         path: "/shared-name",
       },
       "verified",
+      messageSchemas.verified,
     ),
     runClosedChild(
       "isolated-right-reopen",
@@ -423,8 +492,11 @@ try {
         path: "/shared-name",
       },
       "verified",
+      messageSchemas.verified,
     ),
   ]);
+  assert.ok(leftVerify.result.record, "Isolated left record is absent");
+  assert.ok(rightVerify.result.record, "Isolated right record is absent");
   assert.equal(leftVerify.result.record.id, leftWrite.result.record.id);
   assert.equal(leftVerify.result.record.body, "left");
   assert.equal(rightVerify.result.record.id, rightWrite.result.record.id);
@@ -452,7 +524,7 @@ try {
   );
 } catch (error) {
   evidence.status = "fail";
-  evidence.error = String(error?.stack || error);
+  evidence.error = String(error instanceof Error ? error.stack || error : error);
   evidence.cleanup = await cleanupOwnedSessions();
   evidence.files = inventoryFiles(outputDirectory, new Set([evidencePath, eventLogPath]));
   persist("probe-failed", { error: evidence.error });

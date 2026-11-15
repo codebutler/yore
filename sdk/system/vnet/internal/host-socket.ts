@@ -46,17 +46,19 @@ export function adaptByteStream(duplex: ByteDuplex): HostSocket {
     },
   };
 
-  queueMicrotask(async () => {
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        if (value) sock.onData?.(value);
+  queueMicrotask(() => {
+    void (async () => {
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          sock.onData?.(value);
+        }
+        if (!closed) sock.onClose?.(false);
+      } catch {
+        if (!closed) sock.onClose?.(true);
       }
-      if (!closed) sock.onClose?.(false);
-    } catch {
-      if (!closed) sock.onClose?.(true);
-    }
+    })();
   });
 
   return sock;

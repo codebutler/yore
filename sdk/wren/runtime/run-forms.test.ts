@@ -32,8 +32,8 @@ function withButton(doc: FormDoc, id: string): FormDoc {
 function project(code1: string, code2: string, module = ""): ProjectDoc {
   let p = blankProject();
   p = addForm(p, "f_2").project;
-  p = replaceForm(p, "f_1", setCode(withButton(p.forms[0]!.doc, "c_1"), code1));
-  const two = addControl(p.forms[1]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" });
+  p = replaceForm(p, "f_1", setCode(withButton(p.forms[0].doc, "c_1"), code1));
+  const two = addControl(p.forms[1].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" });
   p = replaceForm(p, "f_2", setCode(two.doc, code2));
   if (module) p = setModuleCode(addModule(p, "m_1").project, "m_1", module);
   return p;
@@ -41,7 +41,7 @@ function project(code1: string, code2: string, module = ""): ProjectDoc {
 
 describe("forms in one run", () => {
   test("a later click runs while an earlier handler sleeps", async () => {
-    let doc = blankProject().forms[0]!.doc;
+    let doc = blankProject().forms[0].doc;
     doc = addControl(doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
     doc = addControl(doc, "Button", { rect: { x: 10, y: 50 }, id: "c_2" }).doc;
     doc = setCode(
@@ -64,11 +64,11 @@ class Form1 is Form {
       await Promise.all([first, second]);
       expect(run.vm.output()).toBe("two\nslept\n");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
   test("a form KeyDown refuses Ctrl+S while its command remains runnable", async () => {
-    let doc = addCommand(blankProject().forms[0]!.doc, {
+    let doc = addCommand(blankProject().forms[0].doc, {
       parent: null,
       index: 0,
       text: "Save",
@@ -105,11 +105,11 @@ class Form1 is Form {
       expect(run.vm.output()).toBe("saved\n");
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
   test("a placed Input KeyDown filters a digit from typed keys", async () => {
-    let doc = addControl(blankProject().forms[0]!.doc, "Input", {
+    let doc = addControl(blankProject().forms[0].doc, "Input", {
       rect: { x: 10, y: 10 },
       id: "c_input",
     }).doc;
@@ -134,12 +134,12 @@ class Form1 is Form {
       expect(run.get("input1", "value")).toBe("ab");
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
   test("Enter presses a form Default button after its Input KeyDown lets go", async () => {
-    let doc = addControl(blankProject().forms[0]!.doc, "Input", {
+    let doc = addControl(blankProject().forms[0].doc, "Input", {
       rect: { x: 10, y: 10 },
       id: "c_input",
     }).doc;
@@ -160,7 +160,7 @@ class Form1 is Form {
       expect(run.vm.output()).toBe("key Enter\ndefault\n");
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
@@ -185,10 +185,10 @@ class Form2 is Form {
 }
 `,
     );
-    let one = addControl(p.forms[0]!.doc, "Input", { rect: { x: 10, y: 50 }, id: "c_input" }).doc;
+    let one = addControl(p.forms[0].doc, "Input", { rect: { x: 10, y: 50 }, id: "c_input" }).doc;
     one = setProp(one, "c_1", "defaultButton", true);
     p = replaceForm(p, "f_1", one);
-    const two = addControl(p.forms[1]!.doc, "Input", { rect: { x: 10, y: 50 }, id: "c_inner" });
+    const two = addControl(p.forms[1].doc, "Input", { rect: { x: 10, y: 50 }, id: "c_inner" });
     p = replaceForm(p, "f_2", two.doc);
     const run = await startTestRun(p);
     try {
@@ -199,7 +199,7 @@ class Form2 is Form {
       expect(run.vm.output()).toContain("outer default");
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
   test("Form2's Load timer opens its dialog after show and hide/re-show", async () => {
@@ -223,14 +223,14 @@ class Form2 is Form {
       await run.fire("button1", "Click");
       const [timer] = run.timers();
       expect(timer).toMatchObject({ kind: "every", formId: "f_2" });
-      await run.tick(timer!.id);
+      await run.tick(timer.id);
       expect(run.messages).toEqual(["Form2 tick"]);
       expect(await run.vm.interpret("Forms.Form2.hide()\nForms.Form2.show()")).toBe(0);
-      await run.tick(timer!.id);
+      await run.tick(timer.id);
       expect(run.messages).toEqual(["Form2 tick", "Form2 tick"]);
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
@@ -265,7 +265,7 @@ class Form2 is Form {
     expect(run.loaded()).toEqual(["Form1"]);
     expect(run.vm.output()).toBe("load 1\nload 2\nunload 2\n");
     expect(run.vm.errors()).toEqual([]);
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("this is the form; a nested load runs as the loading form and gives it back", async () => {
@@ -289,7 +289,7 @@ class Form2 is Form {
     );
     await run.fire("button1", "Click");
     expect(run.vm.output()).toBe("Form1\nin Form2\nForm1\n");
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("touching an unloaded form's control loads it (Form_Load runs first)", async () => {
@@ -316,7 +316,7 @@ class Form2 is Form {
     expect(run.get("Form2.button1", "text")).toBe("set from Form1");
     expect(run.get("Form1.button1", "text")).toBe("button1");
     expect(run.vm.output()).toBe("false\n");
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("showDialog(arg) waits: its Load gets e.arg, the dialog's events run inside the caller, close(result) returns", async () => {
@@ -349,7 +349,7 @@ class Form2 is Form {
     // A dialog unloads: the next showDialog loads it fresh.
     expect(run.loaded()).toEqual(["Form1"]);
     expect(run.vm.errors()).toEqual([]);
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("a failed dialog event leaves its waiting caller alive and a later click closes it", async () => {
@@ -392,7 +392,7 @@ class Form2 is Form {
       await run.fire("Form", "Click", {}, "Form1");
       expect(run.vm.output()).toContain("later");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
@@ -422,7 +422,7 @@ class Form2 is Form {}`,
       await new Promise((resolve) => setTimeout(resolve, 10));
       const timer = run.timers()[0];
       expect(timer).toBeDefined();
-      const ticking = run.tick(timer!.id);
+      const ticking = run.tick(timer.id);
       for (let i = 0; i < 100 && !run.vm.errors().length; i++)
         await new Promise((resolve) => setTimeout(resolve, 1));
       expect(run.vm.errors().some((error) => error.message.includes("tick failed"))).toBe(true);
@@ -430,7 +430,7 @@ class Form2 is Form {}`,
       await Promise.all([waiting, ticking]);
       expect(run.vm.output()).toBe("woke\ntry: null\n");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
@@ -461,7 +461,7 @@ class Form2 is Form {
       expect(run.loaded()).toEqual(["Form1"]);
       expect(run.vm.output()).toBe("unload\nanswer: null\n");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
@@ -481,7 +481,7 @@ class Form2 is Form {
     );
     p = addForm(p, "f_3").project;
     const three = setCode(
-      withButton(p.forms[2]!.doc, "c_3"),
+      withButton(p.forms[2].doc, "c_3"),
       `import "gui/form" for Form
 class Form3 is Form {
   button1_Click() { close("three") }
@@ -497,7 +497,7 @@ class Form3 is Form {
       expect(run.loaded()).toEqual(["Form1"]);
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
@@ -522,7 +522,7 @@ class Form2 is Form {
     await run.fire("button1", "Click");
     expect(run.vm.output()).toBe("unload Form2\nnull\n");
     expect(run.loaded()).toEqual(["Form1"]);
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("showDialog refuses a form already loaded; a dialog that closes in Form_Load never shows", async () => {
@@ -560,7 +560,7 @@ class Form2 is Form {
     await run.fire("Form", "Click");
     expect(run.vm.output()).toBe("early\n");
     expect(run.shown()).toEqual(["Form1"]);
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("setting a control on another form loads it but raises nothing (M1.2)", async () => {
@@ -579,13 +579,13 @@ class Form2 is Form {
 }
 `,
     );
-    const two = addControl(p.forms[1]!.doc, "Input", { rect: { x: 10, y: 50 }, id: "c_t" });
+    const two = addControl(p.forms[1].doc, "Input", { rect: { x: 10, y: 50 }, id: "c_t" });
     p = replaceForm(p, "f_2", two.doc);
     const run = await startTestRun(p);
     await run.fire("button1", "Click");
     expect(run.vm.output()).toBe("back in Form1\n");
     expect(run.loaded()).toEqual(["Form1", "Form2"]);
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("Main.run() starts the program from a module; modules and forms see each other", async () => {
@@ -614,7 +614,7 @@ class Store {
     const run = await startTestRun(p);
     expect(run.vm.output()).toBe("main\ngreeting: hi from Form1\n");
     expect(run.shown()).toEqual(["Form1"]);
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 });
 
@@ -627,7 +627,7 @@ describe("copies of a form (G3.3)", () => {
       p,
       "f_1",
       setCode(
-        withButton(p.forms[0]!.doc, "c_1"),
+        withButton(p.forms[0].doc, "c_1"),
         `import "gui/form" for Form
 class Form1 is Form {
   button1_Click() {
@@ -640,7 +640,7 @@ class Form1 is Form {
       ),
     );
     p = addForm(p, "f_2").project;
-    const base = p.forms[1]!.doc;
+    const base = p.forms[1].doc;
     const labelled = addControl(
       { ...base, form: { ...base.form, name: "Note", text: "Note" } },
       "Text",
@@ -733,7 +733,10 @@ class Notes {
     expect(await run.tell("addNote", { text: "milk" })).toBe(1);
     expect(await run.tell("addNote", { text: "eggs" })).toBe(2);
     expect(await run.tell("count")).toBe(2);
-    await expect(run.tell("missing")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
+    {
+      expect(run.tell("missing")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
+      await Promise.resolve();
+    }
   });
 
   test("the verbs are what the program registered with Program.onVerb, Verbs class or not", async () => {
@@ -753,8 +756,14 @@ class Form2 is Form {}
     );
     const run = await startTestRun(p);
     expect(await run.tell("greet", { name: "Ada" })).toBe("Hello, Ada");
-    await expect(run.tell("refuse")).rejects.toThrow("not today");
-    await expect(run.tell("count")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
+    {
+      expect(run.tell("refuse")).rejects.toThrow("not today");
+      await Promise.resolve();
+    }
+    {
+      expect(run.tell("count")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
+      await Promise.resolve();
+    }
   });
 
   test("a verb asked while a form waits on a dialog runs inside that wait: answered, or failing with its own error", async () => {
@@ -797,10 +806,13 @@ class Form2 is Form {
       expect(run.vm.output()).toBe("greet Ada\ngreet Grace\nanswer: done\n");
       expect(asks).toHaveLength(3);
       expect(await asks[0]).toBe("Hello, Ada");
-      await expect(asks[1]!).rejects.toThrow("verb boom");
+      {
+        expect(asks[1]).rejects.toThrow("verb boom");
+        await Promise.resolve();
+      }
       expect(await asks[2]).toBe("Hello, Grace");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });
@@ -813,7 +825,7 @@ class Form1 is Form {
   Form_Unload() { System.print("unload") }
 }`;
   const closingToTray = (on: boolean): ProjectDoc => {
-    const p = replaceForm(blankProject(), "f_1", setCode(blankProject().forms[0]!.doc, code));
+    const p = replaceForm(blankProject(), "f_1", setCode(blankProject().forms[0].doc, code));
     return { ...p, project: { ...p.project, app: { ...p.project.app, closeToTray: on } } };
   };
   const loaded = async (run: Awaited<ReturnType<typeof startTestRun>>) => {
@@ -839,7 +851,7 @@ class Form1 is Form {
       expect(run.vm.output()).toContain("unload");
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
@@ -852,7 +864,7 @@ class Form1 is Form {
       expect(run.vm.output()).toContain("unload");
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });
@@ -899,7 +911,7 @@ class Form2 is Form {
       // stop: no second stop.
       expect(errors.filter((p) => p.message?.includes("Load failed"))).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });

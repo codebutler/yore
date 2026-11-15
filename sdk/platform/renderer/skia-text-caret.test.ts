@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { drawTextCaret } from "./skia-text-caret.ts";
@@ -19,7 +20,7 @@ test("a block uses text ink and reverses the covered glyph into the background i
       [13, 20, 31],
     ],
   ]) {
-    const surface = kit.MakeSurface(16, 24)!;
+    const surface = required(kit.MakeSurface(16, 24), "CanvasKit text-caret surface");
     const paint = new kit.Paint();
     try {
       const canvas = surface.getCanvas();
@@ -37,13 +38,16 @@ test("a block uses text ink and reverses the covered glyph into the background i
           canvas.drawRect(kit.XYWHRect(5, 5, 3, 10), paint);
         },
       );
-      const pixels = canvas.readPixels(0, 0, {
-        width: 16,
-        height: 24,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = required(
+        canvas.readPixels(0, 0, {
+          width: 16,
+          height: 24,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "CanvasKit text-caret pixels",
+      );
       const pixel = (x: number, y: number) =>
         Array.from(pixels.slice((y * 16 + x) * 4, (y * 16 + x) * 4 + 3));
       expect(pixel(3, 3)).toEqual(ink);

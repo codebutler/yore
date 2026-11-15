@@ -11,7 +11,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 await page.route("https://wasm4.org/carts/*.png", (route) => route.abort());
 
 try {
@@ -52,7 +52,7 @@ try {
         animation: style.animation,
         opacity: style.opacity,
         inlineStyle: element.getAttribute("style"),
-        className: element.className,
+        className: element.getAttribute("class") ?? "",
       };
     }),
     stage: await win.locator(".w4-stage").boundingBox(),
@@ -79,7 +79,9 @@ try {
   assert.equal(await tiles.filter({ hasText: "2048" }).first().isVisible(), true);
 
   await page.evaluate(() =>
-    import("/sdk/system/apps.ts").then((registry) => registry.killApp("wasm4")),
+    import("/sdk/system/apps.ts").then((registry) => {
+      registry.killApp("wasm4");
+    }),
   );
   await win.waitFor({ state: "hidden", timeout: 20_000 });
   await page.evaluate(() =>

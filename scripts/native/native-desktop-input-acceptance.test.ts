@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import type { WidgetKind } from "../../sdk/platform/renderer/types.ts";
 import type { Rect } from "../../sdk/platform/renderer/types.ts";
 
 import {
@@ -21,41 +23,46 @@ const rect = (left: number, top: number, right: number, bottom: number): Rect =>
   height: bottom - top,
 });
 
-function node(
-  id: string,
-  kind: string,
-  label: string | undefined,
-  text: string,
-  bounds: Rect,
-  children: readonly WidgetNode[] = [],
-): WidgetNode {
-  return {
-    id,
-    kind,
-    state: { semantics: { label }, content: { text } },
-    childNodes: children,
-    measure: () => bounds,
-  } as unknown as WidgetNode;
+class FixtureNode extends WidgetNode {
+  constructor(
+    kind: WidgetKind,
+    label: string | undefined,
+    text: string,
+    readonly bounds: Rect,
+    children: readonly WidgetNode[] = [],
+  ) {
+    super(kind);
+    this.semantics({ label });
+    this.content({ text });
+    for (const child of children) this.append(child);
+  }
+  override measure(): Rect {
+    return this.bounds;
+  }
 }
-
+class FixtureWindow extends Window {
+  constructor(
+    name: string,
+    readonly bounds: Rect,
+    children: readonly WidgetNode[],
+  ) {
+    super({ frame: { name } });
+    for (const child of children) this.append(child);
+  }
+  override measure(): Rect {
+    return this.bounds;
+  }
+}
 function calcWindow(
   id: string,
   left: number,
   display: string,
   labels: readonly [string, Rect][],
 ): Window {
-  const window = node(id, "application-window", undefined, "", rect(left, 20, left + 384, 564), [
-    node(
-      `${id}-display`,
-      "label",
-      "Calculator display",
-      display,
-      rect(left + 10, 60, left + 190, 100),
-    ),
-    ...labels.map(([label, bounds]) => node(`${id}-${label}`, "button", label, label, bounds)),
-  ]) as unknown as Window;
-  Object.assign(window, { frameId: () => window.id });
-  return window;
+  return new FixtureWindow(id, rect(left, 20, left + 384, 564), [
+    new FixtureNode("text", "Calculator display", display, rect(left + 10, 60, left + 190, 100)),
+    ...labels.map(([label, bounds]) => new FixtureNode("button", label, label, bounds)),
+  ]);
 }
 
 describe("native desktop input acceptance", () => {
@@ -67,7 +74,7 @@ describe("native desktop input acceptance", () => {
     ]);
     const routes = NATIVE_DESKTOP_ACCEPTANCE_POINTS.map((point) => ({
       point: point.name,
-      rootId: point.window === 0 ? first.id : second.id,
+      rootId: windowSystem(point.window === 0 ? first : second).frameId(),
       snapshotCurrent: true,
       rootCurrent: true,
       frameCurrent: true,
@@ -100,10 +107,12 @@ describe("native desktop input acceptance", () => {
       ["7", "8"],
       ["7", "89"],
     ]);
-    expect(() => verifyNativeDesktopInputAcceptance(history)).not.toThrow();
-    expect(() => verifyNativeDesktopInputAcceptance([...history, ["7", "899"]])).toThrow(
-      "display history mismatch",
-    );
+    expect(() => {
+      verifyNativeDesktopInputAcceptance(history);
+    }).not.toThrow();
+    expect(() => {
+      verifyNativeDesktopInputAcceptance([...history, ["7", "899"]]);
+    }).toThrow("display history mismatch");
   });
 
   test("admits only the three closed semantic checkpoint states", () => {
@@ -137,7 +146,7 @@ describe("native desktop input acceptance", () => {
     ]);
     const routes = NATIVE_DESKTOP_ACCEPTANCE_POINTS.map((point, index) => ({
       point: point.name,
-      rootId: point.window === 0 ? first.id : second.id,
+      rootId: windowSystem(point.window === 0 ? first : second).frameId(),
       snapshotCurrent: true,
       rootCurrent: true,
       frameCurrent: index !== 2,

@@ -27,6 +27,13 @@ import {
 } from "./store.ts";
 import { published, publishCalendar, stopPublishing } from "./publishing.ts";
 import { reportCalendarAction } from "./publication-guards.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};
 
 function runAction(action: () => Promise<unknown>): void {
   void reportCalendarAction(action, (message) =>
@@ -35,7 +42,7 @@ function runAction(action: () => Promise<unknown>): void {
 }
 
 async function confirmPublishedShare(folder: CalendarFolder): Promise<boolean> {
-  if (!published()[folder.id] || (await findShare(folder))) return true;
+  if (!propertyAt(published(), folder.id) || (await findShare(folder))) return true;
   return confirmDialog(
     "This calendar is published to everyone on YoreNet who can see your shared folder. Sharing it now will also publish other people's events.",
     { title: "Share published calendar", okLabel: "Share Anyway" },
@@ -108,7 +115,9 @@ export async function shareCalendar(id: string): Promise<void> {
       list,
       selection,
       address,
-      new Button("Copy Invite Link").onClick(() => runAction(() => copyInviteLink(folder.id))),
+      new Button("Copy Invite Link").onClick(() => {
+        runAction(() => copyInviteLink(folder.id));
+      }),
     ]);
   const ok = await customDialog({
     title: "Share Calendar",
@@ -219,7 +228,7 @@ export async function calendarMenu(
                   console.error("[calendar] refresh failed:", error),
                 ),
             ),
-            new Menu("Unsubscribe…").onClick(() =>
+            new Menu("Unsubscribe…").onClick(() => {
               runAction(async () => {
                 const yes = await confirmDialog(
                   `Unsubscribe from ${folder.name}? The cached calendar will move to Trash.`,
@@ -229,58 +238,62 @@ export async function calendarMenu(
                   await moveToTrash(folder.path);
                   changed?.();
                 }
-              }),
-            ),
+              });
+            }),
           ]
         : [
             ...(folder.id === "mine"
               ? []
               : [
-                  new Menu("Share…").onClick(() => runAction(() => shareCalendar(id))),
-                  new Menu("Copy Invite Link").onClick(() => runAction(() => copyInviteLink(id))),
+                  new Menu("Share…").onClick(() => {
+                    runAction(() => shareCalendar(id));
+                  }),
+                  new Menu("Copy Invite Link").onClick(() => {
+                    runAction(() => copyInviteLink(id));
+                  }),
                 ]),
-            ...(published()[id]
+            ...(propertyAt(published(), id)
               ? [
-                  new Menu("Stop Publishing").onClick(() =>
+                  new Menu("Stop Publishing").onClick(() => {
                     runAction(async () => {
                       await stopPublishing(id);
                       changed?.();
-                    }),
-                  ),
+                    });
+                  }),
                 ]
               : [
-                  new Menu("Publish to Neighbors…").onClick(() =>
+                  new Menu("Publish to Neighbors…").onClick(() => {
                     runAction(async () => {
                       await publishCalendar(folder);
                       changed?.();
-                    }),
-                  ),
+                    });
+                  }),
                 ]),
           ]),
       ...(folder.id === "mine" || folder.subscription
         ? []
         : [
-            new Menu("Color…").onClick(() =>
+            new Menu("Color…").onClick(() => {
               runAction(async () => {
                 const color = await colorDialog(Color.parse(folder.color));
                 if (color) await setCalendarInfo(id, { color: color.toString() });
-              }),
-            ),
-            new Menu("Rename…").onClick(() =>
+              });
+            }),
+            new Menu("Rename…").onClick(() => {
               runAction(async () => {
                 const name = await promptDialog("Calendar name:", {
                   defaultValue: folder.name,
                   title: "Rename Calendar",
                 });
                 if (name) await setCalendarInfo(id, { name });
-              }),
-            ),
+              });
+            }),
           ]),
       ...(share
         ? [
-            new Menu(share.isOwner ? "Stop Sharing" : "Leave…").onClick(() =>
-              runAction(() => leaveCalendar(folder, share)),
-            ),
+            new Menu(share.isOwner ? "Stop Sharing" : "Leave…").onClick(() => {
+              runAction(() => leaveCalendar(folder, share));
+            }),
           ]
         : []),
     ]),

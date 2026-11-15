@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../std/promise.ts";
 // Neighbor sources: everything /Neighbors lists. A source finds hosts (YoreNet
 // finds peers through its lobby; a later source will find classic Macs over
 // AppleTalk) and serves each host's files. The /Neighbors backend is a
@@ -361,11 +362,11 @@ export function registerNeighborSource(source: NeighborSource): () => void {
 export interface NeighborsFsOptions {
   registry: NeighborSourceRegistry;
   /** Tells watchers a /Neighbors path changed (the VFS's invalidate). */
-  invalidate(path: string): void;
+  invalidate: (this: void, path: string) => void;
   /** How long a root listing waits for a source whose hosts() is a promise. */
   hostsTimeoutMs?: number;
   /** Where a failing source is reported, once until it recovers. */
-  warn?(message: string, error: unknown): void;
+  warn?: (this: void, message: string, error: unknown) => void;
   /** Tells the user something they did not ask for (a host dropped its
    *  session and its volumes went). Non-blocking. */
   notice?(text: string): void;
@@ -492,7 +493,7 @@ function hostEntry(placed: Placed) {
 function splitSub(sub: string): { segment: string | null; remote: string } {
   if (!sub || sub === "/") return { segment: null, remote: "/" };
   const segs = sub.replace(/^\/+/, "").split("/");
-  return { segment: segs[0]!, remote: "/" + segs.slice(1).join("/") };
+  return { segment: segs[0] ?? "", remote: "/" + segs.slice(1).join("/") };
 }
 
 function localPath(segment: string, remote: string) {
@@ -506,14 +507,23 @@ function throwErofs(sub: string): never {
 function sameHosts(a: readonly NeighborHost[], b: readonly NeighborHost[]) {
   return (
     a.length === b.length &&
-    a.every((h, i) => h.id === b[i]!.id && h.name === b[i]!.name && h.icon === b[i]!.icon)
+    a.every((h, i) => {
+      const other = b[i];
+      return (
+        other !== undefined && h.id === other.id && h.name === other.name && h.icon === other.icon
+      );
+    })
   );
 }
 
 export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
   const { registry, invalidate } = options;
   const hostsTimeoutMs = options.hostsTimeoutMs ?? 1500;
-  const warn = options.warn ?? ((message, error) => console.warn(message, error));
+  const warn =
+    options.warn ??
+    ((message: string, error: unknown) => {
+      console.warn(message, error);
+    });
   const states: SourceState[] = [];
   // Suffixed segments, kept while their host stays listed: "<source>\0<host>".
   const sticky = new Map<string, string>();
@@ -621,7 +631,7 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
         }
         return hosts;
       },
-      (e) => {
+      (e: unknown) => {
         if (generation !== state.generation) return state.cache;
         warnOnce(state, e);
         state.overdue = false;
@@ -643,13 +653,15 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     if (state.overdue && state.inflight) return Promise.resolve("timeout");
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<"timeout">((r) => {
-      timer = setTimeout(() => r("timeout"), hostsTimeoutMs);
+      timer = setTimeout(() => {
+        r("timeout");
+      }, hostsTimeoutMs);
     });
     return Promise.race([refresh(state), timeout]).then((answer) => {
       clearTimeout(timer);
       if (answer === "timeout") {
         state.overdue = true;
-        warnOnce(state, new Error(`no answer in ${hostsTimeoutMs} ms`));
+        warnOnce(state, new Error(`no answer in ${String(hostsTimeoutMs)} ms`));
       }
       return answer;
     });
@@ -700,7 +712,7 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
         else {
           const base = `${host.name}·${state.source.id}`;
           segment = base;
-          for (let n = 2; taken.has(segment); n++) segment = `${base}·${n}`;
+          for (let n = 2; taken.has(segment); n++) segment = `${base}·${String(n)}`;
         }
         if (segment === host.name) sticky.delete(key);
         else sticky.set(key, segment);
@@ -865,19 +877,24 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     );
     const changed =
       next.length !== lastMounted.length ||
-      next.some(
-        (v, i) =>
-          v.path !== lastMounted[i]!.path ||
-          v.holders.join("\0") !== lastMounted[i]!.holders.join("\0"),
-      );
+      next.some((v, i) => {
+        const before = lastMounted[i];
+        return (
+          before === undefined ||
+          v.path !== before.path ||
+          v.holders.join("\0") !== before.holders.join("\0")
+        );
+      });
     lastMounted = next;
     const byHost = new Map<string, string[]>();
     for (const v of lost) byHost.set(v.hostName, [...(byHost.get(v.hostName) ?? []), v.name]);
     for (const [host, names] of byHost) {
       const list =
-        names.length === 1 ? names[0] : names.slice(0, -1).join(", ") + " and " + names.at(-1);
+        names.length === 1
+          ? names[0]
+          : names.slice(0, -1).join(", ") + " and " + String(names.at(-1));
       options.notice?.(
-        `${host} closed the connection. ${list} ${names.length === 1 ? "is" : "are"} no longer available.`,
+        `${host} closed the connection. ${String(list)} ${names.length === 1 ? "is" : "are"} no longer available.`,
       );
     }
     if (changed) options.onMountedChange?.(next.map(({ key: _key, hold: _hold, ...v }) => v));
@@ -1360,17 +1377,25 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       return r;
     },
 
-    async writeById(id: string) {
-      throwErofs("id " + id);
+    writeById(id: string) {
+      return promiseFrom(() => {
+        throwErofs("id " + id);
+      });
     },
-    async patchById(id: string) {
-      throwErofs("id " + id);
+    patchById(id: string) {
+      return promiseFrom(() => {
+        throwErofs("id " + id);
+      });
     },
-    async removeById(id: string) {
-      throwErofs("id " + id);
+    removeById(id: string) {
+      return promiseFrom(() => {
+        throwErofs("id " + id);
+      });
     },
-    async renameById(id: string) {
-      throwErofs("id " + id);
+    renameById(id: string) {
+      return promiseFrom(() => {
+        throwErofs("id " + id);
+      });
     },
 
     async pathFor(id: string) {
@@ -1390,7 +1415,9 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
 
     async readBlob(sub: string) {
       const t = await readTarget(sub);
-      return t.state.source.fs.readBlob!(t.host.id, t.remote);
+      const fs = t.state.source.fs;
+      if (!fs.readBlob) throw new Error("Neighbor source has no blob reader");
+      return fs.readBlob(t.host.id, t.remote);
     },
 
     async openReadSource(sub: string) {
@@ -1398,7 +1425,8 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       const fs = t.state.source.fs;
       if (fs.openReadSource) return fs.openReadSource(t.host.id, t.remote);
       // A source with readBlob only: the whole file, read from in ranges.
-      const blob = await fs.readBlob!(t.host.id, t.remote);
+      if (!fs.readBlob) throw new Error("Neighbor source has no blob reader");
+      const blob = await fs.readBlob(t.host.id, t.remote);
       return {
         size: blob.size,
         async read(offset: number, length: number) {

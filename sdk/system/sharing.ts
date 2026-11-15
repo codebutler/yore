@@ -73,8 +73,9 @@ async function announce(paths: readonly string[]): Promise<void> {
     import("./neighbors/internal/lobby.ts"),
     import("./files/internal/changes.ts"),
   ]);
-  if (isStarted()) broadcastHello();
+  const announcement = isStarted() ? broadcastHello() : undefined;
   for (const path of paths) invalidate(path);
+  if (announcement) await announcement;
 }
 
 /** This desktop's name as its neighbors see it. */

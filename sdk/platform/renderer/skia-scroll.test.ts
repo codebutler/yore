@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
@@ -44,8 +45,18 @@ test("scrollbar geometry places the bars in layout's gutter and moves thumbs wit
   expect(initial.horizontal?.track).toMatchObject({ top: 64, right: 64, bottom: 80 });
   expect(initial.corner).toMatchObject({ left: 64, top: 64, right: 80, bottom: 80 });
   const moved = skiaScrollbarGeometry({ ...metrics, scrollLeft: 80, scrollTop: 80 }, gutter);
-  expect(moved.vertical!.thumb.top).toBeGreaterThan(initial.vertical!.thumb.top);
-  expect(moved.horizontal!.thumb.left).toBeGreaterThan(initial.horizontal!.thumb.left);
+  expect(
+    requireFixture(moved.vertical, "skia-scroll.test.ts:47: expected moved.vertical").thumb.top,
+  ).toBeGreaterThan(
+    requireFixture(initial.vertical, "skia-scroll.test.ts:47: expected initial.vertical").thumb.top,
+  );
+  expect(
+    requireFixture(moved.horizontal, "skia-scroll.test.ts:48: expected moved.horizontal").thumb
+      .left,
+  ).toBeGreaterThan(
+    requireFixture(initial.horizontal, "skia-scroll.test.ts:48: expected initial.horizontal").thumb
+      .left,
+  );
   expect(skiaScrollbarGeometry(metrics, undefined)).toMatchObject({
     vertical: null,
     horizontal: null,
@@ -80,7 +91,10 @@ test("Skia paints scrollbars above overflowing content and honors hidden chrome"
       .background(Color.rgb(255, 0, 0))
       .onClick(() => contentPresses++),
   );
-  const surface = kit.MakeSurface(80, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(80, 80),
+    "skia-scroll.test.ts:83: expected kit.MakeSurface(80, 80)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -108,13 +122,16 @@ test("Skia paints scrollbars above overflowing content and honors hidden chrome"
     const image = surface.makeImageSnapshot();
     try {
       return Array.from(
-        image.readPixels(x, y, {
-          width: 1,
-          height: 1,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          image.readPixels(x, y, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-scroll.test.ts:111: expected image.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+        ),
       );
     } finally {
       image.delete();
@@ -175,7 +192,10 @@ test("WindowBody scroll commands use authored content while its public viewport 
   root.child(child);
   const events: Array<{ top: number; height: number }> = [];
   root.onScrollEvent((event) => events.push(event));
-  const surface = kit.MakeSurface(100, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 80),
+    "skia-scroll.test.ts:178: expected kit.MakeSurface(100, 80)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -240,7 +260,10 @@ test("scroll commands clamp offsets, translate hit geometry and reclamp after co
   root.onScrollEvent((event) => {
     events.push(event);
   });
-  const surface = kit.MakeSurface(20, 10)!,
+  const surface = requireFixture(
+      kit.MakeSurface(20, 10),
+      "skia-scroll.test.ts:243: expected kit.MakeSurface(20, 10)",
+    ),
     text = new SkiaText(kit, {}),
     renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -268,13 +291,16 @@ test("scroll commands clamp offsets, translate hit geometry and reclamp after co
     const image = surface.makeImageSnapshot();
     try {
       return Array.from(
-        image.readPixels(5, 5, {
-          width: 1,
-          height: 1,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          image.readPixels(5, 5, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-scroll.test.ts:271: expected image.readPixels(5, 5, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+        ),
       );
     } finally {
       image.delete();
@@ -310,7 +336,9 @@ test("scroll commands clamp offsets, translate hit geometry and reclamp after co
     // Even an exceptional handler leaves the shown layout at the new offset.
     expect(tree.layout.get(rows[0].id).rect.top).toBe(0);
     root.scrollToEnd();
-    root.onScrollEvent(() => mounted.dispose());
+    root.onScrollEvent(() => {
+      mounted.dispose();
+    });
     root.scrollTo(0, 0);
     expect(tree.stopped).toBe(true);
   } finally {
@@ -331,7 +359,10 @@ test("a scroll pane's content keeps its natural height and scrolls it (no shrink
   // A column scroll pane holding the items directly.
   const columnPane = new Box().flexCol().grow().minH(0).scrollY().children(items());
   const root = new Box().flexRow().items("stretch").w(100).h(60).children([blockPane, columnPane]);
-  const surface = kit.MakeSurface(100, 60)!,
+  const surface = requireFixture(
+      kit.MakeSurface(100, 60),
+      "skia-scroll.test.ts:334: expected kit.MakeSurface(100, 60)",
+    ),
     text = new SkiaText(kit, {}),
     renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -372,7 +403,10 @@ test("a scroll pane's content keeps its natural height and scrolls it (no shrink
 
 test("scroll-into-view implements all block alignments on the shared ScrollView fixture", () => {
   const { root, rows } = scrollViewFixture();
-  const surface = kit.MakeSurface(20, 20)!,
+  const surface = requireFixture(
+      kit.MakeSurface(20, 20),
+      "skia-scroll.test.ts:375: expected kit.MakeSurface(20, 20)",
+    ),
     text = new SkiaText(kit, {}),
     renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -414,7 +448,10 @@ test("scroll-into-view implements all block alignments on the shared ScrollView 
 
 test("scroll-into-view reveals a target through nested scroll containers", () => {
   const { root, inner, rows } = nestedScrollViewFixture();
-  const surface = kit.MakeSurface(20, 20)!,
+  const surface = requireFixture(
+      kit.MakeSurface(20, 20),
+      "skia-scroll.test.ts:417: expected kit.MakeSurface(20, 20)",
+    ),
     text = new SkiaText(kit, {}),
     renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -491,7 +528,10 @@ test("scroll-into-view reveals a target through nested scroll containers", () =>
 test("mixed overflow axes match native scroll-container geometry", () => {
   for (const entry of mixedOverflowCases) {
     const { root, child } = mixedOverflowFixture(entry);
-    const surface = kit.MakeSurface(20, 20)!,
+    const surface = requireFixture(
+        kit.MakeSurface(20, 20),
+        "skia-scroll.test.ts:494: expected kit.MakeSurface(20, 20)",
+      ),
       text = new SkiaText(kit, {}),
       renderer = new SkiaWidgetRenderer();
     const mounted = root.mount(renderer, {
@@ -535,7 +575,10 @@ test("rounded scroll viewport agrees with native border and corner hit boundarie
   child.onClick(() => {
     presses++;
   });
-  const surface = kit.MakeSurface(20, 20)!,
+  const surface = requireFixture(
+      kit.MakeSurface(20, 20),
+      "skia-scroll.test.ts:538: expected kit.MakeSurface(20, 20)",
+    ),
     text = new SkiaText(kit, {}),
     renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -575,7 +618,10 @@ test("rounded scroll viewport agrees with native border and corner hit boundarie
 test("transformed overflow extends scroll ranges and scroll-into-view uses projected geometry", () => {
   for (const kind of transformedScrollCases) {
     const { root, child, expectedTop, expectedVisualTop } = transformedScrollFixture(kind);
-    const surface = kit.MakeSurface(80, 80)!;
+    const surface = requireFixture(
+      kit.MakeSurface(80, 80),
+      "skia-scroll.test.ts:578: expected kit.MakeSurface(80, 80)",
+    );
     const text = new SkiaText(kit, {});
     const renderer = new SkiaWidgetRenderer();
     const mounted = root.mount(renderer, {

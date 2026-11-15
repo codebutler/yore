@@ -23,6 +23,7 @@ export function attachYoreNetTun(tun: YoreNetTunInterface): YoreNetTunHandle {
   const reader = tun.readable.getReader();
   const writer = tun.writable.getWriter();
   let open = true;
+  const isOpen = () => open;
 
   const handle: YoreNetTunHandle = {
     async inject(packet) {
@@ -48,8 +49,7 @@ export function attachYoreNetTun(tun: YoreNetTunInterface): YoreNetTunHandle {
     try {
       for (;;) {
         const { value, done } = await reader.read();
-        if (done || !open) break;
-        if (!value) continue;
+        if (done || !isOpen()) break;
         const send = outbound;
         if (send) await send(new Uint8Array(value));
       }

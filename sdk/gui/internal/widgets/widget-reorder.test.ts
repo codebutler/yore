@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, jest, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import type { Rect, WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
@@ -40,7 +41,7 @@ function mountStrip() {
   const first = new Box().cursor("pointer").reorderItem("first");
   const second = new Box().cursor("pointer").reorderItem("second");
   const host = new Box().reorderable({ axis: "x" }).children([first, second]);
-  host.mount(renderer, "root");
+  widgetKernel(host).mount(renderer, "root");
   return { renderer, first, second, host };
 }
 
@@ -57,13 +58,13 @@ test("reorder items keep their pointer cursor on a click", () => {
   expect(renderer.emit(drag(first.id, "start", { x: 10, y: 10 }))).toEqual({
     type: "prevent-default",
   });
-  expect(first.state.paint.cursor).toBe("pointer");
-  expect(first.state.paint.opacity).toBeUndefined();
+  expect(widgetKernel(first).state.paint.cursor).toBe("pointer");
+  expect(widgetKernel(first).state.paint.opacity).toBeUndefined();
 
   expect(renderer.emit(drag(first.id, "end", { x: 10, y: 10 }))).toEqual({
     type: "prevent-default",
   });
-  expect(first.state.paint.cursor).toBe("pointer");
+  expect(widgetKernel(first).state.paint.cursor).toBe("pointer");
 });
 
 test("reorder items keep their pointer cursor until the drag threshold", () => {
@@ -73,8 +74,8 @@ test("reorder items keep their pointer cursor until the drag threshold", () => {
   expect(renderer.emit(drag(first.id, "move", { x: 12, y: 10 }))).toEqual({
     type: "prevent-default",
   });
-  expect(first.state.paint.cursor).toBe("pointer");
-  expect(first.state.paint.opacity).toBeUndefined();
+  expect(widgetKernel(first).state.paint.cursor).toBe("pointer");
+  expect(widgetKernel(first).state.paint.opacity).toBeUndefined();
 
   renderer.emit(drag(first.id, "end", { x: 12, y: 10 }));
 });
@@ -87,13 +88,13 @@ test("reorder items switch to grabbing once the pointer starts dragging", () => 
   expect(renderer.emit(drag(first.id, "move", { x: 20, y: 10 }))).toEqual({
     type: "prevent-default",
   });
-  expect(first.state.paint.cursor).toBe("grabbing");
-  expect(first.state.paint.opacity).toBe(0.4);
+  expect(widgetKernel(first).state.paint.cursor).toBe("grabbing");
+  expect(widgetKernel(first).state.paint.opacity).toBe(0.4);
 
   pushStripRects(renderer);
   expect(renderer.emit(drag(first.id, "end", { x: 20, y: 10 }))).toEqual({ type: "consume" });
-  expect(first.state.paint.cursor).toBe("pointer");
-  expect(first.state.paint.opacity).toBeUndefined();
+  expect(widgetKernel(first).state.paint.cursor).toBe("pointer");
+  expect(widgetKernel(first).state.paint.opacity).toBeUndefined();
 });
 
 test("reorder items switch to grabbing after a click-and-hold", () => {
@@ -101,16 +102,16 @@ test("reorder items switch to grabbing after a click-and-hold", () => {
   try {
     const { renderer, first } = mountStrip();
     renderer.emit(drag(first.id, "start", { x: 10, y: 10 }));
-    expect(first.state.paint.cursor).toBe("pointer");
+    expect(widgetKernel(first).state.paint.cursor).toBe("pointer");
 
     jest.advanceTimersByTime(REORDER_ARM_HOLD_MS);
-    expect(first.state.paint.cursor).toBe("grabbing");
-    expect(first.state.paint.opacity).toBe(0.4);
+    expect(widgetKernel(first).state.paint.cursor).toBe("grabbing");
+    expect(widgetKernel(first).state.paint.opacity).toBe(0.4);
 
     expect(renderer.emit(drag(first.id, "end", { x: 10, y: 10 }))).toEqual({
       type: "prevent-default",
     });
-    expect(first.state.paint.cursor).toBe("pointer");
+    expect(widgetKernel(first).state.paint.cursor).toBe("pointer");
   } finally {
     jest.useRealTimers();
   }
@@ -128,7 +129,7 @@ test("a drag from another strip past the last item shows the line after that ite
     .reorderable({ mime })
     .onItemAdopt((move) => void adopted.push(move))
     .children([first, last]);
-  new Box().children([source, target]).mount(renderer, "root");
+  widgetKernel(new Box().children([source, target])).mount(renderer, "root");
   // Source strip at y 0–20; target strip at y 40–60, items at x 0–20 and 20–40.
   const pushRects = () =>
     renderer.commandResults.push(
@@ -140,10 +141,10 @@ test("a drag from another strip past the last item shows the line after that ite
   renderer.emit(drag(chip.id, "start", { x: 10, y: 10 }));
   pushRects();
   renderer.emit(drag(chip.id, "move", { x: 150, y: 50 }));
-  expect(last.state.paint.borderRight?.width).toBe(2);
-  expect(first.state.paint.borderRight).toBeUndefined();
+  expect(widgetKernel(last).state.paint.borderRight?.width).toBe(2);
+  expect(widgetKernel(first).state.paint.borderRight).toBeUndefined();
   pushRects();
   renderer.emit(drag(chip.id, "end", { x: 150, y: 50 }));
   expect(adopted).toEqual([{ item: "chip", target: null, after: true }]);
-  expect(last.state.paint.borderRight).toBeUndefined();
+  expect(widgetKernel(last).state.paint.borderRight).toBeUndefined();
 });

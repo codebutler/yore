@@ -15,6 +15,7 @@ import {
   ToolbarItem,
   foregroundColor as fg,
 } from "../../sdk/gui/toolkit.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { Command } from "../../sdk/gui/commands.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import { liveMenu } from "../../sdk/gui/menu.ts";
@@ -29,10 +30,10 @@ export interface DemoRow {
 
 export interface DemosViewOpts {
   groups: string[];
-  onRun: (demo: WineDemo) => void;
-  onRemove: (demo: WineDemo) => void;
+  onRun: (demo: WineDemo) => unknown;
+  onRemove: (demo: WineDemo) => unknown;
   /** "Open…" — pick and run a local .exe from the VFS. */
-  onOpen: () => void;
+  onOpen: () => unknown;
 }
 
 export interface DemosViewHandle {
@@ -57,6 +58,20 @@ function demoIcon(demo: WineDemo, size: number): Image {
 
 function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "dispose"> {
   const rows = signal<DemoRow[]>([]);
+  function ownAction(start: () => unknown): void {
+    const owner = mountedEnvironmentOf(window);
+    const completion = start();
+    if (!(completion instanceof Promise)) return;
+    if (owner) owner.retirement.own(completion);
+    else
+      void completion.catch(async (error: unknown) => {
+        try {
+          await console.error("[Wine] catalog action failed", error);
+        } catch {
+          /* Headless diagnostics cannot create another failed action. */
+        }
+      });
+  }
   const group = signal("");
   const query = signal<string>("");
   const selectedId = signal<string | null>(null);
@@ -85,14 +100,16 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
     .icon("folder")
     .group("Program")
     .shortcut("mod+o")
-    .onRun(() => opts.onOpen());
+    .onRun(() => {
+      ownAction(() => opts.onOpen());
+    });
   const runCommand = new Command("wine.run", "Run Program")
     .icon("play")
     .group("Program")
     .bindEnabled(computed(() => selectedRow.get() !== null))
     .onRun(() => {
       const r = selectedRow.get();
-      if (r) opts.onRun(r.demo);
+      if (r) ownAction(() => opts.onRun(r.demo));
     });
   const removeCommand = new Command("wine.remove", "Remove Program")
     .icon("trash")
@@ -100,7 +117,7 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
     .bindEnabled(computed(() => selectedRow.get()?.installed === true))
     .onRun(() => {
       const r = selectedRow.get();
-      if (r?.installed) opts.onRemove(r.demo);
+      if (r?.installed) ownAction(() => opts.onRemove(r.demo));
     });
   effect(() => {
     const row = selectedRow.get();
@@ -126,7 +143,9 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
           new Menu(category.label)
             .indicator("radio")
             .checked(group.get() === category.value)
-            .onClick(() => group.set(category.value)),
+            .onClick(() => {
+              group.set(category.value);
+            }),
         ),
       ),
     );
@@ -141,7 +160,9 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
 
   const search = new SearchField({ placeholder: "Search programs…" })
     .bindValue(query)
-    .onInput((value) => query.set(value))
+    .onInput((value) => {
+      query.set(value);
+    })
     .w(200)
     .h(28)
     .padY(3)
@@ -156,7 +177,9 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
   )
     .h(28)
     .bindValue(viewMode)
-    .onChange((value) => viewMode.set(value));
+    .onChange((value) => {
+      viewMode.set(value);
+    });
 
   window.addToolbarItem(new ToolbarItem("wine.search", "Search").icon("search").content(search));
   window.addToolbarItem(new ToolbarItem("wine.view", "View").icon("grid-2x2").content(viewToggle));
@@ -182,12 +205,14 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
     ])
     .persist("wine-demos.table")
     .rowSelection()
-    .onRowClick(({ id }) => selectedId.set(id))
+    .onRowClick(({ id }) => {
+      selectedId.set(id);
+    })
     .onRowDblClick((id) => {
       const row = byId.get(id);
       if (!row) return;
       selectedId.set(id);
-      opts.onRun(row.demo);
+      ownAction(() => opts.onRun(row.demo));
     })
     .grow()
     .minH(0)
@@ -226,10 +251,12 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
     .grow()
     .minH(0)
     .alignContent("start")
-    .onSelectionChange((ids) => selectedId.set(ids[0] ?? null))
+    .onSelectionChange((ids) => {
+      selectedId.set(ids[0] ?? null);
+    })
     .onOpen((id) => {
       const row = filtered.get().find((candidate) => candidate.demo.id === id);
-      if (row) opts.onRun(row.demo);
+      if (row) ownAction(() => opts.onRun(row.demo));
     })
     .bindHidden(computed(() => viewMode.get() !== "icons"));
   effect(() => {
@@ -288,8 +315,12 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
         selectedId.set(next[0]?.demo.id ?? null);
       }
     },
-    setStatus: (msg) => statusMessage.set(msg),
-    setProgress: (pct) => progressPct.set(pct),
+    setStatus: (msg) => {
+      statusMessage.set(msg);
+    },
+    setProgress: (pct) => {
+      progressPct.set(pct);
+    },
     selectedDemo: () => selectedRow.get()?.demo ?? null,
   };
 }
@@ -297,3 +328,9 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
 export function buildDemosView(window: Window, opts: DemosViewOpts): DemosViewHandle {
   return mountView(window, () => demosView(window, opts));
 }
+
+// Diagnostic hosts may return an opaque completion, which the headless
+// observer adopts without changing member lookup or its console receiver.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};

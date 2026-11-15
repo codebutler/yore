@@ -145,32 +145,44 @@ function missing(name: string): never {
 function export0(exports: Exports, name: string): Export0 {
   const f = exports[name];
   if (!isWasmFunction(f)) return missing(name);
-  return (): unknown => f();
+  // The vendored Wren ABI fixes this export's arguments; its result remains checked unknown.
+  const invoke = f as Export0;
+  return (): unknown => invoke();
 }
 function export1(exports: Exports, name: string): Export1 {
   const f = exports[name];
   if (!isWasmFunction(f)) return missing(name);
-  return (a: number): unknown => f(a);
+  // The vendored Wren ABI fixes this export's arguments; its result remains checked unknown.
+  const invoke = f as Export1;
+  return (a: number): unknown => invoke(a);
 }
 function export2(exports: Exports, name: string): Export2 {
   const f = exports[name];
   if (!isWasmFunction(f)) return missing(name);
-  return (a: number, b: number): unknown => f(a, b);
+  // The vendored Wren ABI fixes this export's arguments; its result remains checked unknown.
+  const invoke = f as Export2;
+  return (a: number, b: number): unknown => invoke(a, b);
 }
 function export3(exports: Exports, name: string): Export3 {
   const f = exports[name];
   if (!isWasmFunction(f)) return missing(name);
-  return (a: number, b: number, c: number): unknown => f(a, b, c);
+  // The vendored Wren ABI fixes this export's arguments; its result remains checked unknown.
+  const invoke = f as Export3;
+  return (a: number, b: number, c: number): unknown => invoke(a, b, c);
 }
 function export4(exports: Exports, name: string): Export4 {
   const f = exports[name];
   if (!isWasmFunction(f)) return missing(name);
-  return (a: number, b: number, c: number, d: number): unknown => f(a, b, c, d);
+  // The vendored Wren ABI fixes this export's arguments; its result remains checked unknown.
+  const invoke = f as Export4;
+  return (a: number, b: number, c: number, d: number): unknown => invoke(a, b, c, d);
 }
 function export5(exports: Exports, name: string): Export5 {
   const f = exports[name];
   if (!isWasmFunction(f)) return missing(name);
-  return (a: number, b: number, c: number, d: number, e: number): unknown => f(a, b, c, d, e);
+  // The vendored Wren ABI fixes this export's arguments; its result remains checked unknown.
+  const invoke = f as Export5;
+  return (a: number, b: number, c: number, d: number, e: number): unknown => invoke(a, b, c, d, e);
 }
 
 function asNumber(value: unknown, name: string): number {
@@ -271,19 +283,19 @@ function wrenModule(callbacks: WrenCallbacks): {
     if (end - idx > 16) return decoder.decode(heap.subarray(idx, end));
     let str = "";
     while (idx < end) {
-      let u0 = heap[idx++]!;
+      let u0 = requiredWord(heap[idx++]);
       if (!(u0 & 128)) {
         str += String.fromCharCode(u0);
         continue;
       }
-      const u1 = heap[idx++]! & 63;
+      const u1 = requiredWord(heap[idx++]) & 63;
       if ((u0 & 224) === 192) {
         str += String.fromCharCode(((u0 & 31) << 6) | u1);
         continue;
       }
-      const u2 = heap[idx++]! & 63;
+      const u2 = requiredWord(heap[idx++]) & 63;
       if ((u0 & 240) === 224) u0 = ((u0 & 15) << 12) | (u1 << 6) | u2;
-      else u0 = ((u0 & 7) << 18) | (u1 << 12) | (u2 << 6) | (heap[idx++]! & 63);
+      else u0 = ((u0 & 7) << 18) | (u1 << 12) | (u2 << 6) | (requiredWord(heap[idx++]) & 63);
       if (u0 < 65536) str += String.fromCharCode(u0);
       else {
         const ch = u0 - 65536;
@@ -313,7 +325,7 @@ function wrenModule(callbacks: WrenCallbacks): {
     let out = ptr;
     const endIdx = ptr + maxBytes - 1;
     for (let i = 0; i < text.length; ++i) {
-      const u = text.codePointAt(i)!;
+      const u = requiredWord(text.codePointAt(i));
       if (u <= 127) {
         if (out >= endIdx) break;
         heap[out++] = u;
@@ -442,7 +454,9 @@ function wrenModule(callbacks: WrenCallbacks): {
       code = asNumber(rawInterpret(id, source), "wren_vm_interpret");
     } catch (error) {
       interpreting = false;
-      return Promise.reject(error);
+      return new Promise<number>(() => {
+        throw error;
+      });
     }
     if (returned()) {
       interpreting = false;
@@ -545,16 +559,17 @@ function wrenModule(callbacks: WrenCallbacks): {
     ): number {
       const args: LocalValue[] = [];
       // Wren strings are length-counted; embedded NULs are characters.
-      const text = (i: number) => utf8ToString(u32[(strs >> 2) + i]!, i32[(lens >> 2) + i]!, true);
+      const text = (i: number) =>
+        utf8ToString(requiredWord(u32[(strs >> 2) + i]), i32[(lens >> 2) + i], true);
       // The member (slot 0, its wire name) says which String slots are raw
       // bytes (an image): those arrive as a copy of the bytes, not as text.
       const binary = argc > 0 && u8[tags] === 1 ? callbacks.localBinary(id, text(0)) : null;
       for (let i = 0; i < argc; i++) {
         const tag = u8[tags + i];
-        if (tag === 0) args.push(f64[(nums >> 3) + i]!);
+        if (tag === 0) args.push(f64[(nums >> 3) + i]);
         else if (tag === 1 && binary && binary.includes(i)) {
-          const ptr = u32[(strs >> 2) + i]!;
-          args.push(u8.slice(ptr, ptr + i32[(lens >> 2) + i]!));
+          const ptr = requiredWord(u32[(strs >> 2) + i]);
+          args.push(u8.slice(ptr, ptr + requiredWord(i32[(lens >> 2) + i])));
         } else if (tag === 1) args.push(text(i));
         else if (tag === 2) args.push(f64[(nums >> 3) + i] !== 0);
         else if (tag === 3) args.push(null);
@@ -711,4 +726,10 @@ function wrenModule(callbacks: WrenCallbacks): {
       writeUtf8,
     };
   }
+}
+
+/** Values read from the pinned ABI's allocated word slots must exist. */
+function requiredWord(value: number | undefined): number {
+  if (value === undefined) throw new Error("wren.wasm: missing allocated word");
+  return value;
 }

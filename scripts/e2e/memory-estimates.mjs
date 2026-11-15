@@ -8,6 +8,7 @@
 // budgets can change together without editing the workflow's command list.
 //
 // A label not listed gets run-parallel's DEFAULT_JOB_MB.
+/** @type {Partial<Record<string,number>>} */
 export const MEMORY_ESTIMATES_MB = {
   // QEMU: a 512 MB guest plus a 500 MB TB cache (measured 1.8–2.0 GB).
   "qemu-vnet": 2200,

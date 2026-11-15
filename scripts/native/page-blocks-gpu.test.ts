@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { SHIFT, TEXT_INPUT, startPageJourney } from "./page-journey.ts";
 import {
@@ -23,7 +24,10 @@ const shots = process.env.YORE_NATIVE_PAGE_SCREENSHOTS;
 gpu(
   "Page draws lists, quotes, code, rules and inline marks on the Skia renderer",
   async () => {
-    const j = await startPageJourney(library!, "page-blocks-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-blocks-gpu.test.ts:26"),
+      "page-blocks-gpu",
+    );
     const { read, settle, capture, mouse, key, text, pointAt } = j;
     try {
       await j.openPage("/Home/Documents/Blocks.page", PAGE_BLOCKS_FIXTURE);
@@ -44,7 +48,7 @@ gpu(
       if (process.env.YORE_PAGE_BLOCKS_PROBE) {
         const flat = read("read-offset-text");
         const { tree, id } = j.editor();
-        const box = tree.rect(id)!;
+        const box = required(tree.rect(id), "scripts/native/page-blocks-gpu.test.ts:47");
         const out: Record<string, [number, number]> = {};
         for (const probe of PAGE_BLOCKS_PROBES) {
           const at = await j.pointAt(flat.indexOf(probe) + 1);
@@ -104,12 +108,12 @@ gpu(
       mouse(0x401, after.x, after.y);
       mouse(0x402, after.x, after.y);
       await settle();
-      page.driver!.formatBlock("BLOCKQUOTE");
+      required(page.driver, "scripts/native/page-blocks-gpu.test.ts:107").formatBlock("BLOCKQUOTE");
       await settle();
       expect(read("read-html")).toContain("<blockquote>After</blockquote>");
       expect(j.editor().port.refusal).toBeNull();
       await capture(shots, "page-blocks-edited");
-      page.driver!.formatBlock("P");
+      required(page.driver, "scripts/native/page-blocks-gpu.test.ts:112").formatBlock("P");
       await settle();
       expect(read("read-html")).toEndWith("<p>After</p>");
     } finally {
@@ -122,7 +126,10 @@ gpu(
 gpu(
   "Page draws merged table cells (colspan, rowspan) where browser Page does",
   async () => {
-    const j = await startPageJourney(library!, "page-spans-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-blocks-gpu.test.ts:125"),
+      "page-spans-gpu",
+    );
     const { settle, capture, read } = j;
     try {
       await j.openPage("/Home/Documents/Spans.page", PAGE_SPANS_FIXTURE);
@@ -140,7 +147,7 @@ gpu(
       await capture(shots, "page-spans");
       const flat = read("read-offset-text");
       const { tree, id } = j.editor();
-      const box = tree.rect(id)!;
+      const box = required(tree.rect(id), "scripts/native/page-blocks-gpu.test.ts:143");
       const out: Record<string, [number, number]> = {};
       for (const probe of PAGE_SPANS_PROBES) {
         const at = await j.pointAt(flat.indexOf(probe) + 1);
@@ -162,7 +169,10 @@ gpu(
 gpu(
   "Page draws tables on the Skia renderer, and Tab moves between cells and indents list items",
   async () => {
-    const j = await startPageJourney(library!, "page-tables-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-blocks-gpu.test.ts:165"),
+      "page-tables-gpu",
+    );
     const { read, settle, capture, mouse, key, pointAt, command } = j;
     try {
       await j.openPage(
@@ -227,7 +237,10 @@ gpu(
 gpu(
   "Page draws, selects, inserts and deletes FancyText and Clipart on the Skia renderer",
   async () => {
-    const j = await startPageJourney(library!, "page-objects-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-blocks-gpu.test.ts:230"),
+      "page-objects-gpu",
+    );
     const { read, settle, capture, mouse, key, command } = j;
     try {
       await j.openPage("/Home/Documents/Objects.page", PAGE_OBJECTS_FIXTURE);
@@ -244,7 +257,7 @@ gpu(
       expect(j.editor().port.refusal).toBeNull();
       await capture(shots, "page-objects");
       const { tree, id } = j.editor();
-      const box = tree.rect(id)!;
+      const box = required(tree.rect(id), "scripts/native/page-blocks-gpu.test.ts:247");
 
       // The caret is the text's own height, as Chromium draws it, not the
       // line box: on the line with the 90px FancyText Chromium's is 15px at
@@ -263,7 +276,9 @@ gpu(
       }
 
       const clicks: unknown[] = [];
-      page.surface!.onEmbedClick((embed) => clicks.push(embed));
+      required(page.surface, "scripts/native/page-blocks-gpu.test.ts:266").onEmbedClick((embed) =>
+        clicks.push(embed),
+      );
       // A click on the FancyText selects it (Page's float bar appears), and
       // its box is where Chromium puts it: 52.28, 31, 160 × 90 in the editor.
       mouse(0x400, box.left + 52 + 80, box.top + 31 + 45);
@@ -289,7 +304,7 @@ gpu(
         for (const t of j.trees())
           t.scene.walk((node) => {
             const label = (node.state as { semantics?: { label?: string } }).semantics?.label;
-            if (label === "Image layout") found = t.rect(node.id) ?? found;
+            if (label === "Image layout") found = t.rect(node.id);
           });
         return found as { top: number } | null;
       };
@@ -315,14 +330,17 @@ gpu(
       for (const t of j.trees())
         t.scene.walk((node) => {
           const label = (node.state as { semantics?: { label?: string } }).semantics?.label;
-          if (label === "Image layout") bar = t.rect(node.id) ?? bar;
+          if (label === "Image layout") bar = t.rect(node.id);
         });
-      if (!bar) throw new Error("Page's float bar did not appear");
-      const { left, top, width, height } = bar;
+      const readBar = (): typeof bar => bar;
+      const floatBar = readBar();
+      if (!floatBar) throw new Error("Page's float bar did not appear");
+      const { left, top, width, height } = floatBar;
       // Below the object, inside the editor.
       expect(top).toBeGreaterThan(rect.top + rect.height);
       expect(top).toBeLessThan(box.top + box.height);
-      for (const type of [0x400, 0x401, 0x402]) mouse(type, left + width - 14, top + height / 2);
+      for (const type of [0x400, 0x401, 0x402] as const)
+        mouse(type, left + width - 14, top + height / 2);
       await settle();
       await j.until("the float", () => read("read-html").includes("float:right"));
       expect(j.editor().port.refusal).toBeNull();
@@ -357,7 +375,10 @@ gpu(
 
       // FancyText made without a browser inserts and draws.
       const { renderFancyTextMarkup } = await import("../../sdk/lib/fancytext.ts");
-      await page.surface!.insertInline(renderFancyTextMarkup("Yore", 25)!, { from: 0, to: 0 });
+      await required(page.surface, "scripts/native/page-blocks-gpu.test.ts:360").insertInline(
+        required(renderFancyTextMarkup("Yore", 25), "scripts/native/page-blocks-gpu.test.ts:360"),
+        { from: 0, to: 0 },
+      );
       await settle();
       expect(read("read-html")).toContain('class="fancytext" data-style="25" data-text="Yore"');
       expect(j.editor().port.refusal).toBeNull();
@@ -365,19 +386,20 @@ gpu(
 
       // Insert Clipart: the picker shows its bundle (SVG thumbnails)
       // natively, a double-click on a tile picks it, and the art inserts.
-      page.driver!.insertClipart();
+      required(page.driver, "scripts/native/page-blocks-gpu.test.ts:368").insertClipart();
       let tile: { left: number; top: number; width: number; height: number } | null = null;
       await j.until("the Clipart picker", () => {
         for (const t of j.trees())
           t.scene.walk((node) => {
             const tooltip = (node.state as { content?: { tooltip?: string } }).content?.tooltip;
-            if (tooltip === "Heart") tile = t.rect(node.id) ?? tile;
+            if (tooltip === "Heart") tile = t.rect(node.id);
           });
         return tile !== null;
       });
       await Bun.sleep(500);
       await capture(shots, "page-objects-clipart-picker");
-      const at = tile! as { left: number; top: number; width: number; height: number };
+      const readTile = (): typeof tile => tile;
+      const at = required(readTile(), "Page clipart tile did not appear");
       const [x, y] = [at.left + at.width / 2, at.top + at.height / 2];
       for (const type of [0x400, 0x401, 0x402, 0x401, 0x402] as const) mouse(type, x, y);
       await j.until("the picked Clipart", () =>
@@ -396,7 +418,10 @@ gpu(
 gpu(
   "Page's exports on the Skia renderer are what browser Page writes",
   async () => {
-    const j = await startPageJourney(library!, "page-exports-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-blocks-gpu.test.ts:399"),
+      "page-exports-gpu",
+    );
     try {
       // The light scheme, as the browser reference was taken (the host's
       // appearance may be dark).
@@ -444,11 +469,18 @@ gpu(
         Number(h),
       ]);
       const { tree, id } = j.editor();
-      expect(images[0][0]).toBe(Math.ceil(tree.rect(id)!.width * 2));
-      expect(text.match(/\/Type \/Page\b/g)!.length).toBe(images.length);
+      expect(images[0][0]).toBe(
+        Math.ceil(required(tree.rect(id), "scripts/native/page-blocks-gpu.test.ts:447").width * 2),
+      );
+      expect(
+        required(text.match(/\/Type \/Page\b/g), "scripts/native/page-blocks-gpu.test.ts:448")
+          .length,
+      ).toBe(images.length);
       // Each page's JPEG decodes, and the first has ink on it.
       const { createNativeSkia } = await import("../../sdk/platform/native/skia/ffi.ts");
-      const native = createNativeSkia(library!);
+      const native = createNativeSkia(
+        required(library, "scripts/native/page-blocks-gpu.test.ts:451"),
+      );
       const kit = native.kit;
       let at = 0;
       for (let page = 0; page < images.length; page++) {
@@ -460,27 +492,49 @@ gpu(
         at = end;
         const image = kit.MakeImageFromEncoded(pdf.slice(start, end));
         expect(image).not.toBeNull();
-        const [width, height] = images[page];
-        expect([image!.width(), image!.height()]).toEqual([width, height]);
+        const dimensions = required(images[page], "expected page dimensions");
+        const width = required(dimensions[0], "expected page width"),
+          height = required(dimensions[1], "expected page height");
+        expect([
+          required(image, "scripts/native/page-blocks-gpu.test.ts:464").width(),
+          required(image, "scripts/native/page-blocks-gpu.test.ts:464").height(),
+        ]).toEqual([width, height]);
         if (page === 0) {
           // Not a blank page: draw it and count dark pixels (the text).
-          const raster = kit.MakeSurface(width, height)!;
+          const raster = required(
+            kit.MakeSurface(width, height),
+            "scripts/native/page-blocks-gpu.test.ts:467",
+          );
           const canvas = raster.getCanvas();
-          canvas.drawImage(image!, 0, 0, null);
-          const pixels = canvas.readPixels(0, 0, {
-            width,
-            height,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!;
+          canvas.drawImage(
+            required(image, "scripts/native/page-blocks-gpu.test.ts:469"),
+            0,
+            0,
+            null,
+          );
+          const pixels = required(
+            canvas.readPixels(0, 0, {
+              width,
+              height,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "scripts/native/page-blocks-gpu.test.ts:470",
+          );
           let ink = 0;
           for (let i = 0; i < pixels.length; i += 4)
-            if (pixels[i] + pixels[i + 1] + pixels[i + 2] < 384) ink++;
+            if (
+              required(pixels[i], "expected red") +
+                required(pixels[i + 1], "expected green") +
+                required(pixels[i + 2], "expected blue") <
+              384
+            )
+              ink++;
           expect(ink).toBeGreaterThan(2000);
-          raster.delete();
+          raster.dispose();
         }
-        image!.delete();
+        required(image, "scripts/native/page-blocks-gpu.test.ts:483").delete();
       }
       native.dispose();
       if (shots) await Bun.write(`${shots}/page-export.pdf`, pdf);

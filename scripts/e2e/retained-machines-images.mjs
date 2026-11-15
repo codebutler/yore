@@ -1,3 +1,4 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // Real-data, removal, lifecycle, and visual proof for Machines' retained Disk Images sheet (#950).
 
 import assert from "node:assert/strict";
@@ -5,12 +6,14 @@ import { chromium } from "playwright";
 
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1050, height: 740 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Machines Images ${Date.now().toString(36)}`;
@@ -22,6 +25,7 @@ try {
   // Seed one complete and one partial image through the real VFS-backed store layout.
   await page.evaluate(async () => {
     const vfs = await import("/sdk/system/files.ts");
+    /** @param {string} path */
     const mkdirp = async (path) => {
       let current = "";
       for (const part of path.split("/").filter(Boolean)) {
@@ -29,6 +33,7 @@ try {
         if (!(await vfs.stat(current))) await vfs.mkdir(current);
       }
     };
+    /** @param {string} id @param {unknown} manifest @param {number} bytes */
     const seed = async (id, manifest, bytes) => {
       const dir = `/Home/Library/Machines/${id}`;
       await mkdirp(dir);
@@ -95,6 +100,7 @@ try {
   await page.waitForTimeout(600);
   await sheet.screenshot({ path: `${out}/pc-950-retained-machines-images.png` });
 
+  /** @param {string} name */
   const confirmRemoval = async (name) => {
     const label = sheet.getByText(name, { exact: true });
     const row = label.locator("..").locator("..");
@@ -117,9 +123,7 @@ try {
   assert.equal(await sheet.getByRole("button", { name: "Remove" }).count(), 0);
 
   await sheet.evaluate((windowElement) => {
-    window.__retainedMachinesImagesRoot = windowElement.$root.querySelector(
-      '[data-yore-recipe="window"]',
-    );
+    window.__retainedMachinesImagesRoot = window.__pcE2E?.root(windowElement);
   });
   const closeButton = sheet.getByRole("button", { name: "Close", exact: true });
   await closeButton.focus();
@@ -135,8 +139,7 @@ try {
   assert.equal(
     await sheet.evaluate(
       (windowElement) =>
-        windowElement.$root.querySelector('[data-yore-recipe="window"]') ===
-        window.__retainedMachinesImagesRoot,
+        window.__pcE2E?.root(windowElement) === window.__retainedMachinesImagesRoot,
     ),
     false,
   );

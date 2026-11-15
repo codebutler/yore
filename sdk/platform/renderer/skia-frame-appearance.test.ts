@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -13,12 +14,12 @@ const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
-const face = new Uint8Array(
-  readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
-).buffer;
+const uiFont = required(CORE_FONT_ASSETS.ui[0], "CanvasKit appearance UI font");
+const face = new Uint8Array(readFileSync(new URL(`../../../${uiFont.path}`, import.meta.url)))
+  .buffer;
 
 test("Skia realizes appearance({ mobileClusterSeparator }) over the mount option", () => {
-  const surface = kit.MakeSurface(400, 300)!;
+  const surface = required(kit.MakeSurface(400, 300), "CanvasKit appearance surface");
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({

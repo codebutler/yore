@@ -91,7 +91,7 @@ export function initInternetToast(): () => void {
     toast?.dismiss();
     toast = null;
   };
-  const off = busOn<ReturnType<typeof getStatus>>(TOPIC_VNET_STATE, (status) => {
+  const off = busOn<ReturnType<typeof getStatus> | null | undefined>(TOPIC_VNET_STATE, (status) => {
     const step = dialToastStep(state, status?.wan ?? null);
     state = step.state;
     const effect = step.effect;

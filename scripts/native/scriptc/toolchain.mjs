@@ -20,6 +20,7 @@
 //   build-revision  the preparation recipe; older same-ref caches are rebuilt
 //   scriptc/        the fork's workspace
 //   scriptc-cli     the wrapper `ensureScriptc` returns as `cli`
+import { jsonRecord, jsonString } from "./json-values.mjs";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -64,7 +65,9 @@ export async function ensureScriptc(options = {}) {
   const nodeVersion = (await run("node", ["--version"])).trim();
   const major = Number(/^v(\d+)\./.exec(nodeVersion)?.[1] ?? 0);
   if (major < MIN_NODE_MAJOR)
-    throw new Error(`scriptc needs Node >= ${MIN_NODE_MAJOR}; found ${nodeVersion || "none"}`);
+    throw new Error(
+      `scriptc needs Node >= ${String(MIN_NODE_MAJOR)}; found ${nodeVersion || "none"}`,
+    );
 
   if (existsSync(stampPath)) {
     const stamped = (await readFile(stampPath, "utf8")).trim();
@@ -109,6 +112,8 @@ export async function ensureScriptc(options = {}) {
   try {
     llvm = (await run("brew", ["--prefix", "llvm@22"])).trim();
   } catch (error) {
+    // Retain native interpolation of opaque tool failures, including Symbol throwing.
+    // oxlint-disable-next-line typescript/restrict-template-expressions
     throw new Error(`the toolchain needs Homebrew llvm@22 (brew install llvm@22): ${error}`);
   }
   const clang = join(llvm, "bin", "clang");
@@ -161,28 +166,33 @@ function spawnRun(command, args, options = {}) {
       stdio: ["ignore", "pipe", "inherit"],
     });
     let stdout = "";
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
+    child.stdout.on("data", (/** @type {unknown} */ chunk) => {
+      if (!Buffer.isBuffer(chunk)) throw new TypeError("Toolchain stdout is not a Buffer");
+      stdout += chunk.toString();
       process.stderr.write(chunk);
     });
     child.on("error", reject);
     child.on("close", (code, signal) => {
       if (code === 0) resolvePromise(stdout.trim());
-      else reject(new Error(`${command} ${args.join(" ")} failed (${signal ?? code})`));
+      else reject(new Error(`${command} ${args.join(" ")} failed (${String(signal ?? code)})`));
     });
   });
 }
 
+/** @param {string} dir @returns {Promise<string>} */
 async function packageVersion(dir) {
   const path = join(dir, "package.json");
   if (!existsSync(path)) throw new Error(`no package.json at ${dir}`);
-  return JSON.parse(await readFile(path, "utf8")).version;
+  const pkg = jsonRecord(JSON.parse(await readFile(path, "utf8")), `Package ${path}`);
+  return jsonString(pkg.version, `Package version ${path}`);
 }
 
+/** @param {string} value */
 function shellQuote(value) {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
+/** @param {string} message */
 function log(message) {
   process.stderr.write(`[scriptc-toolchain] ${message}\n`);
 }

@@ -3,6 +3,8 @@
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { z } from "zod";
+import { domGeometrySchema } from "./compare-calculator-geometry.mjs";
 
 function probe() {
   const root = document.querySelector('.yore-window[app="calc"]');
@@ -10,6 +12,7 @@ function probe() {
   const origin = root.getBoundingClientRect();
   const buttons = [];
   let display;
+  /** @param {Element} element */
   const rect = (element) => {
     const value = element.getBoundingClientRect();
     return {
@@ -19,6 +22,7 @@ function probe() {
       height: value.height,
     };
   };
+  /** @param {Element | ShadowRoot} parent */
   const walk = (parent) => {
     for (const element of parent.children) {
       if (element.tagName === "BUTTON")
@@ -46,7 +50,13 @@ const run = spawnSync(
 );
 if (run.error) throw run.error;
 assert.equal(run.status, 0, run.stderr || run.stdout);
-const envelope = JSON.parse(run.stdout);
+const envelope = z
+  .object({
+    success: z.boolean(),
+    error: z.unknown().optional(),
+    data: z.object({ result: domGeometrySchema }),
+  })
+  .parse(JSON.parse(run.stdout));
 assert.equal(envelope.success, true, envelope.error);
 assert.equal(envelope.data.result.buttons.length, 19);
 assert.ok(envelope.data.result.display);

@@ -45,7 +45,7 @@ const AARP_FUNCTIONS: Record<number, string> = { 1: "request", 2: "response", 3:
 
 /** An AppleTalk address `net.node` from AARP's 4-byte form (pad, net, node). */
 function atAddress(frame: Uint8Array, at: number): string {
-  return `${((frame[at + 1] ?? 0) << 8) | (frame[at + 2] ?? 0)}.${frame[at + 3] ?? 0}`;
+  return `${String(((frame[at + 1] ?? 0) << 8) | (frame[at + 2] ?? 0))}.${String(frame[at + 3] ?? 0)}`;
 }
 
 /** AARP (Inside AppleTalk 2nd ed., ch. 2) after the SNAP header at `at`:
@@ -53,13 +53,13 @@ function atAddress(frame: Uint8Array, at: number): string {
 function describeAarp(frame: Uint8Array, at: number): string {
   if (frame.length < at + 28) return " aarp (short)";
   const fn = ((frame[at + 6] ?? 0) << 8) | (frame[at + 7] ?? 0);
-  const name = AARP_FUNCTIONS[fn] ?? `function ${fn}`;
+  const name = AARP_FUNCTIONS[fn] ?? `function ${String(fn)}`;
   return ` aarp ${name} ${hex(frame, at + 8, 6, ":")} ${atAddress(frame, at + 14)} → ${hex(frame, at + 18, 6, ":")} ${atAddress(frame, at + 24)}`;
 }
 
 /** One line describing an ethernet frame: `src → dst <type> len N`. */
 export function describeFrame(frame: Uint8Array): string {
-  if (frame.length < 14) return `runt len ${frame.length}`;
+  if (frame.length < 14) return `runt len ${String(frame.length)}`;
   const src = hex(frame, 6, 6, ":");
   const dst = hex(frame, 0, 6, ":");
   const typeOrLength = ((frame[12] ?? 0) << 8) | (frame[13] ?? 0);
@@ -74,7 +74,7 @@ export function describeFrame(frame: Uint8Array): string {
   } else {
     type = "802.3";
   }
-  return `${src} → ${dst} ${type} len ${frame.length}`;
+  return `${src} → ${dst} ${type} len ${String(frame.length)}`;
 }
 
 /** Log a frame entering the bridge from `portId`. Call only when frameDebugOn(). */

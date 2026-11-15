@@ -1,5 +1,7 @@
 // Retained artboard policy. The renderer realizes widgets and pointer capture;
 // document geometry belongs to the caller and changes only through proposals.
+import { requiredValue } from "../invariant.ts";
+import { requiredItem } from "../../../std/array.ts";
 import { effect, signal, untrack, root, type ReadSignal } from "../../../std/signal.ts";
 import {
   absoluteRect,
@@ -322,20 +324,26 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
         for (const fn of this.#dismiss) fn();
       }
     });
-    this.own(() => this.#cancel());
+    this.own(() => {
+      this.#cancel();
+    });
     this.own(() => {
       for (const entry of this.#retained.values()) entry.dispose?.();
     });
     this.own(
       effect(() => {
         const items = this.#itemList.get();
-        untrack(() => this.#reconcile(items));
+        untrack(() => {
+          this.#reconcile(items);
+        });
       }),
     );
     this.own(
       effect(() => {
         this.#selection.get();
-        untrack(() => this.#paintChrome());
+        untrack(() => {
+          this.#paintChrome();
+        });
       }),
     );
     this.#paintGrid();
@@ -475,7 +483,8 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
    */
   itemSlot(id: string, name: string, widget: Widget, flow?: DesignFlow): this {
     let slots = this.#slots.get(id);
-    if (!slots) this.#slots.set(id, (slots = new Map()));
+    if (!slots)
+      this.#slots.set(id, (slots = new Map<string, { widget: Widget; flow: DesignFlow | null }>()));
     const was = slots.get(name);
     if (was?.widget === widget && was.flow === (flow ?? null)) return this;
     if (was) this.#detachKeptFrom(new Set([was.widget]));
@@ -532,10 +541,25 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     if (!frames.length) return [...items];
     const out = items.map((item) => {
       const slots = item.parent === undefined ? undefined : this.#slots.get(item.parent);
-      if (!slots?.size || !byId.has(item.parent!)) return item;
+      if (
+        !slots?.size ||
+        !byId.has(requiredValue(item.parent, "design-surface.ts: expected item.parent"))
+      )
+        return item;
       const name =
-        item.slot !== undefined && slots.has(item.slot) ? item.slot : slots.keys().next().value!;
-      return { ...item, parent: frameId(item.parent!, name) };
+        item.slot !== undefined && slots.has(item.slot)
+          ? item.slot
+          : requiredValue(
+              slots.keys().next().value,
+              "design-surface.ts: expected slots.keys().next().value",
+            );
+      return {
+        ...item,
+        parent: frameId(
+          requiredValue(item.parent, "design-surface.ts: expected item.parent"),
+          name,
+        ),
+      };
     });
     return [...out, ...frames];
   }
@@ -608,7 +632,10 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
       // toolkit's flex layout, not ours.
       const flowing = new Set<string>();
       for (const item of items) {
-        const wrapper = wrappers.get(item.id)!;
+        const wrapper = requiredValue(
+          wrappers.get(item.id),
+          "design-surface.ts: expected wrappers.get(item.id)",
+        );
         if (!item.flow || !item.container) continue;
         flowing.add(item.id);
         // In flow, filling the container — or, when the container Hugs,
@@ -639,22 +666,41 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
         if (up === null) return this.#itemsView;
         const slot = frameHosts.get(up);
         if (slot) return slot;
-        const wrapper = wrappers.get(up)!;
+        const wrapper = requiredValue(
+          wrappers.get(up),
+          "design-surface.ts: expected wrappers.get(up)",
+        );
         return (flowing.has(up) && this.#flowBox(wrapper)) || wrapper;
       };
       const placedItems = expanded.filter((item) => wrappers.has(item.id));
       // Detach every wrapper that changes container first, so a swap
       // (A into B, B out of A) never builds a momentary cycle.
       for (const item of placedItems) {
-        const wrapper = wrappers.get(item.id)!;
+        const wrapper = requiredValue(
+          wrappers.get(item.id),
+          "design-surface.ts: expected wrappers.get(item.id)",
+        );
         if (wrapper.parent && wrapper.parent !== home(item)) wrapper.parent.remove(wrapper);
       }
       const kids = new Map<string, Box[]>();
       const top: Box[] = [];
       for (const item of placedItems) {
         const up = parents.get(item.id) ?? null;
-        if (up === null) top.push(wrappers.get(item.id)!);
-        else kids.set(up, [...(kids.get(up) ?? []), wrappers.get(item.id)!]);
+        if (up === null)
+          top.push(
+            requiredValue(
+              wrappers.get(item.id),
+              "design-surface.ts: expected wrappers.get(item.id)",
+            ),
+          );
+        else
+          kids.set(up, [
+            ...(kids.get(up) ?? []),
+            requiredValue(
+              wrappers.get(item.id),
+              "design-surface.ts: expected wrappers.get(item.id)",
+            ),
+          ]);
       }
       // The surface's wrappers (anything else in a slot or a Box content
       // is the widget's own).
@@ -662,7 +708,10 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
       perfPhase("attach", () => {
         this.#itemsView.replaceChildren(top);
         for (const item of items) {
-          const wrapper = wrappers.get(item.id)!;
+          const wrapper = requiredValue(
+            wrappers.get(item.id),
+            "design-surface.ts: expected wrappers.get(item.id)",
+          );
           const inner = kids.get(item.id);
           const layer = flowing.has(item.id) ? this.#flowBox(wrapper) : undefined;
           if (layer) {
@@ -739,9 +788,13 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
       next.kind !== this.#tool.kind ||
       (next.kind === "interact" && this.#tool.kind === "interact" && next.id !== this.#tool.id)
     )
-      untrack(() => this.#cancel());
+      untrack(() => {
+        this.#cancel();
+      });
     this.#tool = { ...next };
-    untrack(() => this.#realize());
+    untrack(() => {
+      this.#realize();
+    });
     return this;
   }
 
@@ -1160,7 +1213,9 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     return item;
   }
   #paintChrome(): void {
-    perfPhase("overlay", () => this.#buildChrome());
+    perfPhase("overlay", () => {
+      this.#buildChrome();
+    });
   }
   #buildChrome(): void {
     while (this.#chrome.childNodes.length) {
@@ -1191,7 +1246,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
       (item) => this.#selection.get().includes(item.id) && this.#shown(item),
     );
     const gesture = this.#gesture;
-    if (gesture && gesture.target !== undefined && gesture.dragged && gesture.target !== null) {
+    if (gesture && gesture.target != null && gesture.dragged) {
       // Where a create or move will land when it is not the items' own frame.
       const item = this.#viewed(gesture.target);
       if (item) {
@@ -1545,7 +1600,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
           x: item.x - shift.x,
           y: item.y - shift.y,
         }));
-        const start = framed[0]!;
+        const start = requiredItem(framed, 0);
         const frame = this.#frameOf(over);
         const clamped = clampMove(
           framed,
@@ -1790,7 +1845,7 @@ function sizeBadge(rect: DesignRect, modes: DesignModes, child: boolean): Text {
     .boxBorder()
     .textAlign("center")
     .size(child ? 10 : 12)
-    .lineHeight(`${height}px`)
+    .lineHeight(`${String(height)}px`)
     .nowrap()
     .rounded(child ? 2 : 3)
     .background(accentColor(child ? 0.8 : 1))

@@ -71,11 +71,12 @@ await page.goto(`${BASE}/?user=Eric&saver=0&mocknet=1`, {
   waitUntil: "networkidle",
   timeout: 120_000,
 });
-await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60_000 });
+await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 60_000 });
 await page.waitForTimeout(1200);
 
 await page.evaluate(async () => {
   const vfs = await import("/sdk/system/files.ts");
+  /** @param {string} dir */
   const mkdirp = async (dir) => {
     const parts = dir.split("/").filter(Boolean);
     let cur = "";
@@ -105,8 +106,8 @@ await page.evaluate(async () => {
 });
 
 await page.evaluate(async () => {
-  const { loadAppModule } = await import("/sdk/system/apps.ts");
-  const surf = await loadAppModule("surf");
+  const { loadSurfApp } = await import("/scripts/e2e/lib/surf-app.ts");
+  const surf = await loadSurfApp();
   await surf.show();
 });
 await page.waitForSelector('.yore-window[app="surf"]', { timeout: 60_000 });
@@ -119,8 +120,8 @@ await page.locator('.yore-window[app="surf"]').screenshot({
 console.log("wrote Surf start shots");
 
 await page.evaluate(async () => {
-  const { loadAppModule } = await import("/sdk/system/apps.ts");
-  const surf = await loadAppModule("surf");
+  const { loadSurfApp } = await import("/scripts/e2e/lib/surf-app.ts");
+  const surf = await loadSurfApp();
   void surf.open({ url: "file:///Home/Documents/gecko-probe.html" });
 });
 
@@ -143,7 +144,7 @@ while (Date.now() < deadline) {
   await clickInstallerNext();
   const title = await page.evaluate(() => {
     const win = document.querySelector('.yore-window[app="surf"]');
-    return win?.querySelector?.(".yore-title-label")?.textContent?.trim() || "";
+    return win?.querySelector(".yore-title-label")?.textContent.trim() || "";
   });
   const vis = await page.evaluate(() => {
     const win = document.querySelector('.yore-window[app="surf"]');
@@ -171,8 +172,8 @@ const opened = await page.evaluate(async () => {
   const canvas = win?.querySelector(".yore-window-body")?.shadowRoot?.querySelector("canvas");
   if (!canvas) return { ok: false, why: "no canvas" };
   const r = canvas.getBoundingClientRect();
-  const { showContextMenu } = await import("/sdk/lib/gecko/chrome.ts");
-  showContextMenu(
+  const { showContextMenuAt } = await import("/sdk/lib/gecko/chrome.ts");
+  showContextMenuAt(
     {
       x: 40,
       y: 40,
@@ -182,7 +183,6 @@ const opened = await page.evaluate(async () => {
       flags: { link: true },
       linkUrl: "https://example.com/from-gecko",
     },
-    canvas,
     {
       back: () => {},
       forward: () => {},
@@ -195,7 +195,7 @@ const opened = await page.evaluate(async () => {
       newWindow: () => {},
       saveUrl: () => {},
     },
-    { w: Math.max(1, canvas.width || r.width), h: Math.max(1, canvas.height || r.height) },
+    { x: r.left + 40, y: r.top + 40 },
   );
   return { ok: true, x: r.left + 40, y: r.top + 40 };
 });

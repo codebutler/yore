@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+/** @import { MigrationClass, RewriteContext } from "./migrate-widgets-lib.mjs" */
 // Toolkit consolidation, PR 1: the text widgets become one `Text` with a
 // style. The engine is migrate-widgets-lib.mjs; this is its spec. Dry run by
 // default; `--write` applies.
@@ -7,9 +8,13 @@
 
 import { createMigration } from "./migrate-widgets-lib.mjs";
 
+/** @param {string | null} style @param {string} [file] @returns {MigrationClass} */
 const styled = (style, file) => ({
   file,
-  rewrite: (args) => ({ args: args.join(", "), chain: style ? `.style("${style}")` : "" }),
+  rewrite: /** @param {string[]} args */ (args) => ({
+    args: args.join(", "),
+    chain: style ? `.style("${style}")` : "",
+  }),
 });
 
 /** Replaced class → the style `Text` takes for it (null: the default body). */
@@ -27,6 +32,7 @@ export const STYLE_OF = new Map([
   ["Heading", "heading"],
 ]);
 
+/** @type {ReturnType<typeof createMigration>} */
 export const migration = createMigration({
   target: "Text",
   targetFile: "text.ts",
@@ -48,12 +54,13 @@ export const migration = createMigration({
       {
         file: "heading.ts",
         // `new Heading(level, text?)`: a literal level becomes the style.
-        rewrite: (args, ctx) => {
-          if (!args.length) return { args: "", chain: `.style("heading2")` };
-          const literal = ctx.literal(0) ?? /^[1-6]$/.test(args[0]);
-          if (!literal || !/^[1-6]$/.test(args[0])) return null;
-          return { args: args.slice(1).join(", "), chain: `.style("heading${args[0]}")` };
-        },
+        rewrite:
+          /** @param {string[]} args @param {RewriteContext} ctx */ (args, ctx) => {
+            if (!args.length) return { args: "", chain: `.style("heading2")` };
+            const literal = ctx.literal(0) ?? /^[1-6]$/.test(args[0]);
+            if (!literal || !/^[1-6]$/.test(args[0])) return null;
+            return { args: args.slice(1).join(", "), chain: `.style("heading${String(args[0])}")` };
+          },
       },
     ],
   ]),

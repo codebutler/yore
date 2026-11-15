@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -77,8 +78,10 @@ test("document font aliases are captured, validated, and never silently resolved
   expect(() => fonts.resolveSystemFamily("Times New Roman")).toThrow("disposed");
 });
 
-const readAsset = async (path: string) =>
-  new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer;
+const readAsset = (path: string) =>
+  fixturePromise(
+    () => new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer,
+  );
 
 test("the core assets give every typography role a stack CanvasKit loads", async () => {
   const assets = await loadCoreFontAssets(readAsset);
@@ -223,9 +226,15 @@ test("a role moves to another bundled face, registered on first use, fallbacks k
     // Back again: nothing new to register.
     fonts.replaceStack("mono", [krypton, symbols]);
     expect(fonts.provider.countFamilies()).toBe(families + 2);
-    expect(() => fonts.replaceStack("serif", [krypton])).toThrow("not registered");
-    expect(() => fonts.replaceStack("mono", ["missing"])).toThrow("unavailable");
-    expect(() => fonts.replaceStack("mono", [])).toThrow("empty");
+    expect(() => {
+      fonts.replaceStack("serif", [krypton]);
+    }).toThrow("not registered");
+    expect(() => {
+      fonts.replaceStack("mono", ["missing"]);
+    }).toThrow("unavailable");
+    expect(() => {
+      fonts.replaceStack("mono", []);
+    }).toThrow("empty");
   } finally {
     fonts.dispose();
   }

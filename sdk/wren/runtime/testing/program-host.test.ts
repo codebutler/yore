@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { heldClock } from "../../held-clock.ts";
 import { describe, expect, test } from "bun:test";
 import { addControl, setBind, setCode, setFormProp } from "../form-model.ts";
@@ -23,7 +24,7 @@ class Form1 is Form {
 
 function project() {
   const p = blankProject();
-  let doc = addControl(p.forms[0]!.doc, "Button", {
+  let doc = addControl(p.forms[0].doc, "Button", {
     rect: { x: 10, y: 10, width: 80, height: 24 },
     id: "c_b",
     name: "go",
@@ -42,13 +43,46 @@ class Form1 is Form {
 }
 
 describe("startProgramHost", () => {
+  test("an awaited event failure settles through the VM result without escaping rejection", async () => {
+    const p = wireByName(
+      replaceForm(
+        blankProject(),
+        "f_1",
+        setCode(
+          blankProject().forms[0].doc,
+          `import "gui/form" for Form
+class Form1 is Form {
+  Form_Load() {
+    if (_loaded) Fiber.abort("repeat-load")
+    _loaded = true
+  }
+}
+`,
+        ),
+      ),
+    );
+    const host = await startProgramHost(p);
+    try {
+      expect(await host.fire("Form", "Load", { arg: null })).toBe(2);
+      expect(host.vm.errors().some((error) => error.message.includes("repeat-load"))).toBe(true);
+      expect(await host.settled()).toBe(0);
+    } finally {
+      await host.dispose();
+    }
+  });
+
   test("boots on a worker VM with a watchdog and shared fakes; close() unloads the form", async () => {
     const fakes = createFakes();
     fakes.clock.set(Date.UTC(2030, 5, 1));
     const host = await startProgramHost(project(), {
       fakes,
       thread: "worker",
-      watchdog: { budgetMs: 2000, onNotResponding: (c) => c.end() },
+      watchdog: {
+        budgetMs: 2000,
+        onNotResponding: (c) => {
+          c.end();
+        },
+      },
     });
     expect(host.shown()).toEqual(["Form1"]);
     const original = host.formWindow();
@@ -86,7 +120,7 @@ describe("startProgramHost", () => {
         p,
         "f_1",
         setCode(
-          p.forms[0]!.doc,
+          requireFixture(p.forms[0], "expected p.forms[0]").doc,
           `import "gui/form" for Form
 class Form1 is Form {
   Form_Load() { Forms.Form2.show() }
@@ -98,7 +132,7 @@ class Form1 is Form {
         p,
         "f_2",
         setCode(
-          p.forms[1]!.doc,
+          requireFixture(p.forms[1], "expected p.forms[1]").doc,
           `import "gui/form" for Form
 import "std/timers" for Timers
 class Form2 is Form {
@@ -111,7 +145,10 @@ class Form2 is Form {
       );
       const host = await startProgramHost(wireByName(p), { thread });
       try {
-        const timer = host.fakes.timers.list()[0]!;
+        const timer = requireFixture(
+          host.fakes.timers.list()[0],
+          "expected host.fakes.timers.list()[0]",
+        );
         expect(timer).toBeDefined();
         expect(timer.formId).toBe("f_2");
         expect(host.formWindow("Form2").lifecycle).toBe("mounted");
@@ -134,7 +171,7 @@ class Form2 is Form {
   for (const thread of ["main", "worker"] as const) {
     test(`${thread}: a custom event raised from another form keeps its subscriber's owner`, async () => {
       let p = addUserControl(addForm(blankProject(), "f_2").project, "u_part").project;
-      const unit = p.userControls[0]!;
+      const unit = requireFixture(p.userControls[0], "expected p.userControls[0]");
       p = {
         ...p,
         userControls: [
@@ -150,11 +187,15 @@ class Form2 is Form {
           },
         ],
       };
-      let main = addControl(p.forms[0]!.doc, unit.doc.form.name, {
-        id: "c_part",
-        name: "part",
-        rect: { x: 0, y: 0 },
-      }).doc;
+      let main = addControl(
+        requireFixture(p.forms[0], "expected p.forms[0]").doc,
+        unit.doc.form.name,
+        {
+          id: "c_part",
+          name: "part",
+          rect: { x: 0, y: 0 },
+        },
+      ).doc;
       main = {
         ...main,
         controls: main.controls.map((c) => ({ ...c, handlers: { Changed: "partChanged" } })),
@@ -176,7 +217,7 @@ class Form1 is Form {
         p,
         "f_2",
         setCode(
-          p.forms[1]!.doc,
+          requireFixture(p.forms[1], "expected p.forms[1]").doc,
           `import "gui/form" for Form
 class Form2 is Form {
   Form_Load() { Forms.Form1.part.fire() }
@@ -187,7 +228,10 @@ class Form2 is Form {
       const host = await startProgramHost(wireByName(p), { thread });
       try {
         expect(await host.showForm("Form2")).toBe(0);
-        const timer = host.fakes.timers.list()[0]!;
+        const timer = requireFixture(
+          host.fakes.timers.list()[0],
+          "expected host.fakes.timers.list()[0]",
+        );
         expect(timer).toBeDefined();
         expect(timer.formId).toBe("f_1");
         expect(await host.close("Form2")).toBe(0);
@@ -208,7 +252,9 @@ class Form2 is Form {
       const second = await startProgramHost(project(), { thread });
       const firstWindow = first.formWindow();
       const secondWindow = second.formWindow();
-      const ended = new Promise<void>((resolve) => first.environment.own(resolve));
+      const ended = new Promise<void>((resolve) => {
+        first.environment.own(resolve);
+      });
       try {
         // End owns teardown, not delivery of the enclosing interpret's reply.
         // A worker may exit before that reply reaches its caller.
@@ -258,7 +304,7 @@ class Form2 is Form {
           blankProject(),
           "f_1",
           setCode(
-            blankProject().forms[0]!.doc,
+            blankProject().forms[0].doc,
             `import "gui/form" for Form
 class Form1 is Form {
   Form_Load() { System.print("loaded") }
@@ -281,7 +327,7 @@ class Form1 is Form {
   });
 
   test("a bound formula that aborts fails the start with its own message, and is told to onBindingFailed", async () => {
-    let doc = addControl(blankProject().forms[0]!.doc, "Text", {
+    let doc = addControl(blankProject().forms[0].doc, "Text", {
       rect: { x: 1, y: 1 },
       id: "c_t",
       name: "status",
@@ -303,7 +349,7 @@ class Form1 is Form {
   test("onVmReady fires once the VM is up, before any of the project's code runs", async () => {
     const fakes = createFakes();
     const p = wireByName(
-      replaceForm(blankProject(), "f_1", setCode(blankProject().forms[0]!.doc, FORM_CODE)),
+      replaceForm(blankProject(), "f_1", setCode(blankProject().forms[0].doc, FORM_CODE)),
     );
     const withModule = {
       ...p,
@@ -326,7 +372,10 @@ class Form1 is Form {
   });
 
   test("stopBeforeLoad without a startup form throws rather than being ignored", async () => {
-    await expect(startProgramHost(project(), { stopBeforeLoad: true })).rejects.toThrow(/startup/);
+    {
+      expect(startProgramHost(project(), { stopBeforeLoad: true })).rejects.toThrow(/startup/);
+      await Promise.resolve();
+    }
   });
 
   test("a handler that never yields is ended by the watchdog and reported as the interpret's failure", async () => {
@@ -335,7 +384,7 @@ class Form1 is Form {
         blankProject(),
         "f_1",
         setCode(
-          blankProject().forms[0]!.doc,
+          blankProject().forms[0].doc,
           `import "gui/form" for Form
 class Form1 is Form {
   Form_Click() {
@@ -348,14 +397,19 @@ class Form1 is Form {
     );
     const host = await startProgramHost(p, {
       thread: "worker",
-      watchdog: { budgetMs: 300, onNotResponding: (c) => c.end() },
+      watchdog: {
+        budgetMs: 300,
+        onNotResponding: (c) => {
+          c.end();
+        },
+      },
     });
     expect(await host.fire("Form", "Click")).not.toBe(0);
     await host.dispose();
   }, 10000);
 
   test("End during an early timer reports once and leaves the form receiving events", async () => {
-    let doc = addControl(blankProject().forms[0]!.doc, "Button", {
+    let doc = addControl(blankProject().forms[0].doc, "Button", {
       rect: { x: 10, y: 10, width: 80, height: 24 },
       id: "c_go",
       name: "go",
@@ -401,7 +455,7 @@ class Form1 is Form {
       expect(host.parked()).toBe(true);
       const timer = host.fakes.timers.list()[0];
       expect(timer).toBeDefined();
-      const ticking = host.tick(timer!.id);
+      const ticking = host.tick(requireFixture(timer, "timer").id);
       for (
         let i = 0;
         i < 1000 && (!host.vm.output().includes("timer entered\n") || clock.armedMs() === null);
@@ -432,7 +486,7 @@ class Form1 is Form {
         blankProject(),
         "f_1",
         setCode(
-          blankProject().forms[0]!.doc,
+          blankProject().forms[0].doc,
           `import "gui/form" for Form
 import "std/timers" for Timers
 class Form1 is Form {
@@ -445,15 +499,21 @@ class Form1 is Form {
         ),
       ),
     );
-    await expect(startProgramHost(p, { fakes })).rejects.toThrow("start failed");
+    {
+      expect(startProgramHost(p, { fakes })).rejects.toThrow("start failed");
+      await Promise.resolve();
+    }
     // The timer the Load armed went with the host.
     expect(fakes.timers.list()).toEqual([]);
     const broken = replaceForm(
       blankProject(),
       "f_1",
-      setCode(blankProject().forms[0]!.doc, "class Form1 is {"),
+      setCode(blankProject().forms[0].doc, "class Form1 is {"),
     );
-    await expect(startProgramHost(broken, { fakes })).rejects.toThrow("did not compile");
+    {
+      expect(startProgramHost(broken, { fakes })).rejects.toThrow("did not compile");
+      await Promise.resolve();
+    }
   });
 
   test("the program's windows are shown in its own environment, never the desktop's", async () => {
@@ -466,7 +526,7 @@ class Form1 is Form {
           blankProject(),
           "f_1",
           setCode(
-            blankProject().forms[0]!.doc,
+            blankProject().forms[0].doc,
             `import "gui/form" for Form
 import "gui/toolkit" for Window
 class Form1 is Form {
@@ -478,7 +538,10 @@ class Form1 is Form {
       );
       const host = await startProgramHost(p);
       // Another program's window, shown on the desktop, is the desktop's.
-      new Window().title("Theirs").show(null, undefined, undefined, undefined, desktop.environment);
+      // This test leaves the window open until desktop disposal; show settles on close.
+      void new Window()
+        .title("Theirs")
+        .show(null, undefined, undefined, undefined, desktop.environment);
       expect(desktop.windows.presented.map((w) => w.request.title)).toEqual(["Theirs"]);
       // The program's own is the host's, and never reaches the desktop.
       expect(await host.fire("Form", "Click")).toBe(0);
@@ -494,7 +557,7 @@ class Form1 is Form {
   test("its forms and windows are mounted in its sandbox: the fake's files, never the desktop", async () => {
     const desktop = installSpiedDesktop();
     try {
-      const withButton = addControl(blankProject().forms[0]!.doc, "Button", {
+      const withButton = addControl(blankProject().forms[0].doc, "Button", {
         rect: { x: 10, y: 10, width: 80, height: 24 },
         name: "go",
       }).doc;
@@ -530,18 +593,27 @@ class Form1 is Form {
       // Measured as a code-built window's widgets are: an empty box, no error.
       expect(host.widget("go").measure().width).toBe(0);
       expect(await host.fire("Form", "Click")).toBe(0);
-      const [shown] = host.windows;
+      const shown = host.windows.at(0);
       expect(shown?.request.title).toBe("Mine");
       // Mounted in the sandbox, which reads the fake's files and keeps the
       // split's state.
-      const services = widgetKernel(shown!.window).hostServices!;
-      expect(services.widgetState?.read("yore-splitter.probe.showB")).toBe("0");
-      expect(await services.files!.fileUrl("/Home/Documents/a.png")).toBe(
-        "data:image/png;base64,UE5H",
+      const services = requireFixture(
+        widgetKernel(shown.window).hostServices,
+        "program-host.test.ts:333: expected widgetKernel(shown.window).hostServices",
       );
-      expect(await services.files!.listFolder("/Home/Documents")).toEqual([
-        { name: "a.png", type: "png" },
-      ]);
+      expect(services.widgetState?.read("yore-splitter.probe.showB")).toBe("0");
+      expect(
+        await requireFixture(
+          services.files,
+          "program-host.test.ts:335: expected services.files",
+        ).fileUrl("/Home/Documents/a.png"),
+      ).toBe("data:image/png;base64,UE5H");
+      expect(
+        await requireFixture(
+          services.files,
+          "program-host.test.ts:338: expected services.files",
+        ).listFolder("/Home/Documents"),
+      ).toEqual([{ name: "a.png", type: "png" }]);
       expect(desktop.touched()).toEqual([]);
       await host.dispose();
     } finally {
@@ -552,7 +624,7 @@ class Form1 is Form {
   test("floating surfaces the program opens are mounted in its sandbox", async () => {
     const desktop = installSpiedDesktop();
     try {
-      const withButton = addControl(blankProject().forms[0]!.doc, "Button", {
+      const withButton = addControl(blankProject().forms[0].doc, "Button", {
         rect: { x: 10, y: 10, width: 80, height: 24 },
         name: "go",
       }).doc;
@@ -595,6 +667,7 @@ class Form1 is Form {
   });
 
   test("a sandbox whose teardown fails still ends the VM, and never hides a start error", async () => {
+    // oxlint-disable-next-line typescript/unbound-method -- Capture the original method for restoration and explicit receiver invocation below.
     const dispose = UiEnvironment.prototype.dispose;
     UiEnvironment.prototype.dispose = function (this: UiEnvironment) {
       dispose.call(this);
@@ -609,7 +682,7 @@ class Form1 is Form {
           blankProject(),
           "f_1",
           setCode(
-            blankProject().forms[0]!.doc,
+            blankProject().forms[0].doc,
             `import "gui/form" for Form
 class Form1 is Form {
   Form_Load() { Fiber.abort("load broke") }
@@ -618,11 +691,17 @@ class Form1 is Form {
           ),
         ),
       );
-      await expect(startProgramHost(failing)).rejects.toThrow("start failed");
+      {
+        expect(startProgramHost(failing)).rejects.toThrow("start failed");
+        await Promise.resolve();
+      }
       // A running program's dispose still ends its VM.
       const host = await startProgramHost(project());
       await host.dispose();
-      await expect(host.vm.interpret('System.print("alive")')).rejects.toThrow();
+      {
+        expect(host.vm.interpret('System.print("alive")')).rejects.toThrow();
+        await Promise.resolve();
+      }
     } finally {
       UiEnvironment.prototype.dispose = dispose;
       console.warn = warn;
@@ -630,15 +709,21 @@ class Form1 is Form {
   });
 
   test("a start refused for its options or an unknown startup form puts nothing in place", async () => {
-    await expect(startProgramHost(project(), { startup: { form: "Nope" } })).rejects.toThrow(
-      "no form Nope",
-    );
-    await expect(
-      startProgramHost(project(), {
-        stepInto: true,
-        debug: { breakpoints: () => new Map(), onPause: () => {} },
-      }),
-    ).rejects.toThrow("stepInto and debug are exclusive");
+    {
+      expect(startProgramHost(project(), { startup: { form: "Nope" } })).rejects.toThrow(
+        "no form Nope",
+      );
+      await Promise.resolve();
+    }
+    {
+      expect(
+        startProgramHost(project(), {
+          stepInto: true,
+          debug: { breakpoints: () => new Map(), onPause: () => {} },
+        }),
+      ).rejects.toThrow("stepInto and debug are exclusive");
+      await Promise.resolve();
+    }
   });
 
   test("hosts that end out of order each end cleanly", async () => {
@@ -666,7 +751,7 @@ class Form1 is Form {
         blankProject(),
         "f_1",
         setCode(
-          blankProject().forms[0]!.doc,
+          blankProject().forms[0].doc,
           `import "gui/form" for Form
 import "std/timers" for Timers
 import "system/scripting/apps" for Apps
@@ -694,18 +779,24 @@ class Form1 is Form {
     // Still parked in the Load's host call.
     expect(settled).toBe(false);
     lifetime.abort();
-    await expect(booting).rejects.toThrow("the program was ended before it started");
+    {
+      expect(booting).rejects.toThrow("the program was ended before it started");
+      await Promise.resolve();
+    }
     // Its timer and its timer host went with it: a timer made now is no form's.
     expect(fakes.timers.list()).toEqual([]);
     fakes.timers.make("after", 10, null);
-    expect(fakes.timers.list()[0]!.formId).toBeNull();
+    expect(fakes.timers.list()[0].formId).toBeNull();
 
     // Aborted before it starts: nothing is put in place.
     const early = new AbortController();
     early.abort();
-    await expect(startProgramHost(project(), { signal: early.signal })).rejects.toThrow(
-      "the program was ended before it started",
-    );
+    {
+      expect(startProgramHost(project(), { signal: early.signal })).rejects.toThrow(
+        "the program was ended before it started",
+      );
+      await Promise.resolve();
+    }
 
     // Running: the abort disposes it.
     const running = new AbortController();
@@ -717,7 +808,7 @@ class Form1 is Form {
 
   test("formSnapshot: the window colour, each Canvas frame and Shape at its place, hidden ones left out", async () => {
     const p = blankProject();
-    let doc = addControl(p.forms[0]!.doc, "Box", {
+    let doc = addControl(p.forms[0].doc, "Box", {
       rect: { x: 100, y: 50, width: 120, height: 80 },
       id: "c_box",
       name: "panel",
@@ -750,13 +841,18 @@ class Form1 is Form {
     );
     const host = await startProgramHost(wireByName(replaceForm(p, "f_1", doc)), {
       thread: "worker",
-      watchdog: { budgetMs: 2000, onNotResponding: (c) => c.end() },
+      watchdog: {
+        budgetMs: 2000,
+        onNotResponding: (c) => {
+          c.end();
+        },
+      },
     });
     try {
       const frame = await host.formSnapshot("Form1");
       expect([frame.width, frame.height]).toEqual([doc.form.width, doc.form.height]);
       const ops = frame.commands.map((c) =>
-        c.op === "translate" ? `translate ${c.x},${c.y}` : c.op,
+        c.op === "translate" ? `translate ${String(c.x)},${String(c.y)}` : c.op,
       );
       // The form's own colour (none set: the window colour).
       expect(frame.commands[0]).toEqual({ op: "clear", color: "window" });
@@ -784,7 +880,7 @@ class Form1 is Form {
   });
   test("formSnapshot: the form's backColor (a theme colour stays a token); a fixed-backing Canvas scaled to its box", async () => {
     const p = blankProject();
-    let doc = setFormProp(p.forms[0]!.doc, "backColor", "accent");
+    let doc = setFormProp(p.forms[0].doc, "backColor", "accent");
     doc = addControl(doc, "Canvas", {
       rect: { x: 0, y: 0, width: 80, height: 60 },
       id: "c_cv",
@@ -802,7 +898,12 @@ class Form1 is Form {
     );
     const host = await startProgramHost(wireByName(replaceForm(p, "f_1", doc)), {
       thread: "worker",
-      watchdog: { budgetMs: 2000, onNotResponding: (c) => c.end() },
+      watchdog: {
+        budgetMs: 2000,
+        onNotResponding: (c) => {
+          c.end();
+        },
+      },
     });
     try {
       const frame = await host.formSnapshot("Form1");
@@ -817,12 +918,20 @@ class Form1 is Form {
   test("formSnapshot refuses a form with no Canvas or Shape: it would match whatever its other controls show", async () => {
     const host = await startProgramHost(project(), {
       thread: "worker",
-      watchdog: { budgetMs: 2000, onNotResponding: (c) => c.end() },
+      watchdog: {
+        budgetMs: 2000,
+        onNotResponding: (c) => {
+          c.end();
+        },
+      },
     });
     try {
-      await expect(host.formSnapshot("Form1")).rejects.toThrow(
-        'Form1 has nothing a snapshot can draw: only its Canvases and Shapes are drawn. Snapshot a Canvas instead: Snapshot.of(form.paint("canvas1")).',
-      );
+      {
+        expect(host.formSnapshot("Form1")).rejects.toThrow(
+          'Form1 has nothing a snapshot can draw: only its Canvases and Shapes are drawn. Snapshot a Canvas instead: Snapshot.of(form.paint("canvas1")).',
+        );
+        await Promise.resolve();
+      }
     } finally {
       await host.dispose();
     }
@@ -832,7 +941,7 @@ class Form1 is Form {
 describe("startProgramHost with debug", () => {
   function waitingTimerProject() {
     const p = blankProject();
-    let doc = addControl(p.forms[0]!.doc, "Button", {
+    let doc = addControl(p.forms[0].doc, "Button", {
       rect: { x: 10, y: 10, width: 80, height: 24 },
       id: "c_go",
       name: "go",
@@ -867,7 +976,7 @@ class Form1 is Form {
   // Lines of Form1's own code: go_Click's body is 4–6, bad_Click is 8.
   function debugProject() {
     const p = blankProject();
-    let doc = p.forms[0]!.doc;
+    let doc = p.forms[0].doc;
     for (const [id, name, y] of [
       ["c_go", "go", 10],
       ["c_bad", "bad", 40],
@@ -936,7 +1045,9 @@ class Form1 is Form {
     expect(host.vm.output()).toBe("42\n");
     expect(notResponding).toBe(0);
     // Breakpoints follow setBreakpoints: none left, nothing stops.
-    host.debug!.setBreakpoints(new Map());
+    requireFixture(host.debug, "program-host.test.ts:735: expected host.debug").setBreakpoints(
+      new Map(),
+    );
     expect(await host.click("go")).toBe(0);
     expect(stops.length).toBe(2);
     await host.dispose();
@@ -983,7 +1094,7 @@ class Form1 is Form {
       expect(host.parked()).toBe(true);
       const timer = host.fakes.timers.list()[0];
       expect(timer).toBeDefined();
-      const ticking = host.tick(timer!.id);
+      const ticking = host.tick(timer.id);
       await Promise.all([clicking, ticking]);
       expect(stops).toEqual([{ reason: "error", unit: "f_1", line: 7 }]);
       expect(host.vm.output()).toBe("sleeping\nwoke\ntry: null\nafter\n");
@@ -1010,7 +1121,7 @@ class Form1 is Form {
       expect(host.parked()).toBe(true);
       const timer = host.fakes.timers.list()[0];
       expect(timer).toBeDefined();
-      const ticking = host.tick(timer!.id);
+      const ticking = host.tick(timer.id);
       await Promise.all([clicking, ticking]);
       expect(stops).toEqual([
         { reason: "breakpoint", unit: "f_1", line: 7 },

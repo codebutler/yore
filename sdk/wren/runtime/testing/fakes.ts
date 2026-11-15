@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { defined } from "../../invariants.ts";
+import { itemAt } from "../../../std/array.ts";
 // The desktop services a headless Wren program talks to, as fakes: files,
 // dialogs, the clipboard, timers on a simulated clock, Http, audio, the
 // printer, identity and the network/mail/chat/session/shelf/sharing hubs.
@@ -6,6 +9,7 @@
 // owns firing a due timer (`timers.attach`), because a timer's block runs in
 // the form whose code made it.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import {
   constructorsOf,
   implement,
@@ -332,7 +336,9 @@ export class NotSettledError extends Error {}
 
 /** The error a settle that never quietened throws. */
 export function notSettled(): NotSettledError {
-  return new NotSettledError(`did not settle: still delivering after ${SETTLE_ROUNDS} rounds`);
+  return new NotSettledError(
+    `did not settle: still delivering after ${String(SETTLE_ROUNDS)} rounds`,
+  );
 }
 
 /** Build the fakes. Every state object is created once and emptied in place
@@ -374,18 +380,20 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   /** A timer with no host attached just runs its blocks. */
   const bareHost: FakeTimerHost = {
     currentForm: () => null,
-    fire: async (t) => {
-      t.fn?.({});
-      for (const fire of t.ticks) fire({ e: { source: t.instance } });
-      return { result: 0, error: "" };
+    fire: (t) => {
+      return promiseFrom(() => {
+        t.fn?.({});
+        for (const fire of t.ticks) fire({ e: { source: t.instance } });
+        return { result: 0, error: "" };
+      });
     },
-    settled: async () => ({ result: 0, error: "" }),
+    settled: () => promiseFrom(() => ({ result: 0, error: "" })),
   };
   const fireVia = (t: FakeTimer) => (hostOf.get(t) ?? bareHost).fire(t);
 
   const timers: FakeTimerTable = {
     make(kind, ms, fn, enabled = true) {
-      const host = timerHosts[timerHosts.length - 1] ?? null;
+      const host = itemAt(timerHosts, timerHosts.length - 1) ?? null;
       const t: FakeTimer = {
         id: ++timerSerial,
         kind,
@@ -426,7 +434,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     list: () => timerList.filter((t) => t.live),
     async tick(id) {
       const t = timerList.find((x) => x.id === id);
-      if (!t || !t.live || !t.enabled) throw new Error(`timer ${id} is not armed`);
+      if (!t || !t.live || !t.enabled) throw new Error(`timer ${String(id)} is not armed`);
       if (t.kind === "after") t.live = false;
       return (await fireVia(t)).result;
     },
@@ -435,7 +443,8 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       const at = timerHosts.indexOf(host);
       if (at >= 0) timerHosts.splice(at, 1);
       for (let i = timerList.length - 1; i >= 0; i--)
-        if (hostOf.get(timerList[i]!) === host) timerList.splice(i, 1);
+        if (hostOf.get(defined(timerList[i], "required timerList[i]")) === host)
+          timerList.splice(i, 1);
     },
   };
 
@@ -452,7 +461,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         throw e;
       }
       const { result, error } = firing;
-      if (result !== 0) throw new Error(`${what} failed: ${error || `result ${result}`}`);
+      if (result !== 0) throw new Error(`${what} failed: ${error || `result ${String(result)}`}`);
     }
   };
 
@@ -480,7 +489,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         const { result, error, stop } = await fireVia(next);
         if (result !== 0)
           throw new ProgramFailure(
-            `advance ${ms} failed: ${error || `result ${result}`}`,
+            `advance ${String(ms)} failed: ${error || `result ${String(result)}`}`,
             stop ?? null,
           );
       }
@@ -501,7 +510,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   /** A dialog that returns a choice; `shownAs` null: it leaves no message. */
   function ask<T>(message: string, fallback: T, shownAs: string | null): T {
     if (shownAs !== null) shown.push(shownAs);
-    const head = queue[0];
+    const head = itemAt(queue, 0);
     if (head) {
       if (!message.includes(head.match))
         throw new Error(`expected a dialog matching "${head.match}" but "${message}" was shown`);
@@ -553,7 +562,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         header: () => null,
         headerNames: () => [],
         text: () => r.body,
-        json: () => JSON.parse(r.body),
+        json: () => z.json().parse(JSON.parse(r.body)),
         bytes: () => new TextEncoder().encode(r.body),
       },
     });
@@ -602,8 +611,10 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     async notify(path) {
       const folder = folderOf(path) || "/";
       for (const w of watches.slice())
-        if (w.active && (folder === w.prefix || folder.startsWith(`${w.prefix}/`)))
-          await w.fn({ change: { path } });
+        if (w.active && (folder === w.prefix || folder.startsWith(`${w.prefix}/`))) {
+          w.fn({ change: { path } });
+          await Promise.resolve();
+        }
     },
   };
 
@@ -665,7 +676,8 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         const dot = base.lastIndexOf(".");
         const [stem, ext] = dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ""];
         let name = base;
-        for (let n = 2; filesApi.exists(`${parent}/${name}`); n++) name = `${stem} (${n})${ext}`;
+        for (let n = 2; filesApi.exists(`${parent}/${name}`); n++)
+          name = `${stem} (${String(n)})${ext}`;
         return name;
       },
       moveToTrash: ({ path }) => documents.files.trash(path),
@@ -685,7 +697,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         await fileGate("write");
         files.set(path, text);
         fileTypes.set(path, "txt");
-        return documents.files.stat(path)!;
+        return defined(documents.files.stat(path), "written file stat");
       },
       // A watch hears what `notify` (the test's "another program") reports
       // under its prefix; the run's own writes are not reported.
@@ -704,7 +716,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         const type = record.type ?? "file";
         files.set(path, typeof record.body === "string" ? record.body : "");
         fileTypes.set(path, type);
-        return documents.files.stat(path)!;
+        return defined(documents.files.stat(path), "written file stat");
       },
       mkdir: ({ path }) => {
         fileTypes.set(path, "folder");
@@ -716,7 +728,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
             documents.files.stat(p) ?? {
               path: p,
               id: `v_${p}`,
-              type: fileTypes.get(p)!,
+              type: defined(fileTypes.get(p), "file type"),
               name: nameOf(p),
             },
         ),
@@ -729,7 +741,9 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       write: ({ text }) => void (clipboard.text = text),
     }),
     stub(Dialog, {
-      alert: ({ message }) => dialogs.record(message),
+      alert: ({ message }) => {
+        dialogs.record(message);
+      },
       confirm: ({ message }) => ask<boolean>(message, true, message),
       prompt: ({ message }) => ask<string | null>(message, null, `? ${message}`),
       show: ({ message, opts }) => ask<string | null>(message, opts?.buttons?.[0] ?? "OK", message),
@@ -841,7 +855,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     sockets: {
       listen(port) {
         const born = generation;
-        const label = `FakeSocketServer ${port}`;
+        const label = `FakeSocketServer ${String(port)}`;
         const server = sockets.serve(port);
         return {
           port,
@@ -887,8 +901,13 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
             return visitor.peers();
           },
           send: (channel, data, to) =>
-            act("FakeRoomPeer.send", () => visitor.send(channel, data, to)),
-          leave: () => act("FakeRoomPeer.leave", () => visitor.leave()),
+            act("FakeRoomPeer.send", () => {
+              visitor.send(channel, data, to);
+            }),
+          leave: () =>
+            act("FakeRoomPeer.leave", () => {
+              visitor.leave();
+            }),
         };
       },
       sent: () =>
@@ -912,9 +931,18 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
           get joined() {
             return born === generation && visitor.joined;
           },
-          send: (text, options) => act("FakeChatMember.send", () => visitor.send(text, options)),
-          setTopic: (text) => act("FakeChatMember.setTopic", () => visitor.setTopic(text)),
-          leave: () => act("FakeChatMember.leave", () => visitor.leave()),
+          send: (text, options) =>
+            act("FakeChatMember.send", () => {
+              visitor.send(text, options);
+            }),
+          setTopic: (text) =>
+            act("FakeChatMember.setTopic", () => {
+              visitor.setTopic(text);
+            }),
+          leave: () =>
+            act("FakeChatMember.leave", () => {
+              visitor.leave();
+            }),
         };
       },
       lines: (room) => chat.lines(room).map((l) => ({ ...l, fromSelf: l.from === card.pubkey })),
@@ -1006,7 +1034,11 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       async receive(letter) {
         // A script's record carries null for a field it left out.
         const fields: Record<string, string> = {};
-        for (const [k, v] of Object.entries(letter)) if (v != null) fields[k] = v;
+        for (const [k, v] of Object.entries(letter))
+          if (v != null) {
+            if (typeof v !== "string") throw new TypeError(`Fake mail field ${k} must be text`);
+            fields[k] = v;
+          }
         const item = mailbox.receive(fields);
         await settle("Fake.mail.receive");
         return item;
@@ -1016,10 +1048,16 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     shelf: {
       packages: () => shelf.packages,
       shares: () => shelf.shares,
-      addPackage: (id, title) => shelf.addPackage(id, title),
-      setPackageState: (id, state) => shelf.setPackageState(id, state),
+      addPackage: (id, title) => {
+        shelf.addPackage(id, title);
+      },
+      setPackageState: (id, state) => {
+        shelf.setPackageState(id, state);
+      },
       createShare: (name, folder) => shelf.createShare(name, folder),
-      setSharePaused: (id, paused) => shelf.setSharePaused(id, paused),
+      setSharePaused: (id, paused) => {
+        shelf.setSharePaused(id, paused);
+      },
     },
     sharing: {
       computerName: () => sharing.name,

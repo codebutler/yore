@@ -26,12 +26,14 @@ import {
   openGapIds,
   phaseReport,
   overallSummary,
+  ledgerSchema,
   coveredApps,
 } from "./wrench-coverage/closure.mjs";
 
 // § 6's schedule order (the table's "#" column), plus the two standing
 // non-phases (P2 closes by architecture at G0's generator; P3 never closes).
 const PHASE_ORDER = ["G0", "G2", "G3", "G4", "G5", "G6a", "G6b", "G6c", "G6d", "G7"];
+/** @type {Record<string, string | undefined>} */
 const PHASE_TITLE = {
   G0: "generator + stdlib services",
   G2: "chrome, data and content widgets",
@@ -46,7 +48,9 @@ const PHASE_TITLE = {
 };
 
 const root = process.cwd();
-const ledger = JSON.parse(readFileSync(`${root}/docs/wrench/app-coverage.json`, "utf8"));
+const ledger = ledgerSchema.parse(
+  JSON.parse(readFileSync(`${root}/docs/wrench/app-coverage.json`, "utf8")),
+);
 const detectors = createDetectors(root);
 const open = openGapIds(ledger, detectors);
 const phases = phaseReport(ledger, open, PHASE_ORDER);
@@ -74,7 +78,7 @@ if (process.argv.includes("--json")) {
   const lines = [
     "# Wrench app coverage",
     "",
-    `${overall.covered} of ${overall.total} in-scope apps covered today.`,
+    `${String(overall.covered)} of ${String(overall.total)} in-scope apps covered today.`,
     "",
     "Covered means every gap the ledger declares for that app has a closed",
     "detector (docs/wrench/app-coverage.json + scripts/wrench-coverage/). This",
@@ -90,7 +94,7 @@ if (process.argv.includes("--json")) {
     "| --- | --- | --- | --- | --- |",
     ...phases.map(
       (p) =>
-        `| ${p.phase} | ${PHASE_TITLE[p.phase]} | ${p.needs.length} | ${p.unlocks.length} | ${
+        `| ${p.phase} | ${String(PHASE_TITLE[p.phase])} | ${String(p.needs.length)} | ${String(p.unlocks.length)} | ${
           p.openGapIds.join(", ") || "—"
         } |`,
     ),

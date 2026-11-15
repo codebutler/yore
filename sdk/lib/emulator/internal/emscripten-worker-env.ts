@@ -24,6 +24,6 @@ export async function prepareEmscriptenWorker(
     };
   const url = new URL(wasmName, engineUrl);
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`Failed to load ${wasmName}: ${response.status}`);
+  if (!response.ok) throw new Error(`Failed to load ${wasmName}: ${String(response.status)}`);
   return new Uint8Array(await response.arrayBuffer());
 }

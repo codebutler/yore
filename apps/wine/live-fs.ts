@@ -118,7 +118,7 @@ export function wrapLiveFs(
   // The Z: drive maps onto YoreFS root, which is case-sensitive, so every guest path
   // (lowercased by the VirtualFS) resolves to its real-case VFS rel through
   // `caseMap`, populated as directories are listed. Seeded with the drive root.
-  const hostDrive = host ? makeHostDrive(vfs, host) : null;
+  const hostDrive = host ? { client: host, drive: makeHostDrive(vfs, host) } : null;
 
   const isHostPath = (norm: string): boolean => norm === "z:" || norm.startsWith("z:\\");
 
@@ -126,8 +126,8 @@ export function wrapLiveFs(
   // or null (excluded win98 tree / exe alias, or a drive with no client).
   const route = (norm: string): Route | null => {
     if (hostDrive && isHostPath(norm)) {
-      const rel = hostDrive.relFor(norm);
-      return rel === null ? null : { client: host!, rel };
+      const rel = hostDrive.drive.relFor(norm);
+      return rel === null ? null : { client: hostDrive.client, rel };
     }
     if (exe) {
       const rel = guestPathToRel(norm);
@@ -168,11 +168,14 @@ export function wrapLiveFs(
   // ── Read-hydration wrappers (Z:\ only — skipped when there's no host drive,
   // so the C:-only path never touches these vendored methods) ─────────────────
   if (hostDrive) {
-    const hd = hostDrive;
+    const hd = hostDrive.drive;
     const oFindFirst = vfs.findFirstFile.bind(vfs);
     vfs.findFirstFile = (pattern) => {
       const dir = vfs._parentDir(resolve(pattern));
-      if (isHostPath(dir)) safe("list", () => hd.listDir(dir));
+      if (isHostPath(dir))
+        safe("list", () => {
+          hd.listDir(dir);
+        });
       return oFindFirst(pattern);
     };
 
@@ -180,7 +183,9 @@ export function wrapLiveFs(
     vfs.getFileAttributes = (path) => {
       const norm = resolve(path);
       if (isHostPath(norm) && !vfs.files.has(norm) && !vfs.dirs.has(norm)) {
-        safe("attrs", () => hd.hydrateExistence(norm));
+        safe("attrs", () => {
+          hd.hydrateExistence(norm);
+        });
       }
       return oAttrs(path);
     };
@@ -195,7 +200,9 @@ export function wrapLiveFs(
     // the Map so the vendored read path (readFile / MapViewOfFile) sees them.
     // OPEN_EXISTING(3)/OPEN_ALWAYS(4) only — a create/truncate makes fresh bytes.
     if (hostDrive && isHostPath(norm) && (creation === 3 || creation === 4)) {
-      safe("read", () => hostDrive.hydrateFile(norm));
+      safe("read", () => {
+        hostDrive.drive.hydrateFile(norm);
+      });
     }
     const existed = vfs.files.has(norm);
     const h = oCreate(path, access, creation);
@@ -217,7 +224,7 @@ export function wrapLiveFs(
   const oWrite = vfs.writeFile.bind(vfs);
   vfs.writeFile = (h, d, n) => {
     const r = oWrite(h, d, n);
-    if (r?.ok) {
+    if (r.ok) {
       const fh = vfs.handles.get(h >>> 0);
       if (fh) dirty.add(fh.path);
     }

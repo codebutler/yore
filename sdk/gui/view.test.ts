@@ -1,4 +1,6 @@
-import { expect, test } from "bun:test";
+import { recordingEnvironment } from "./test-environment.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
+import { expect, spyOn, test } from "bun:test";
 import { RecordingRenderer } from "./widget-kernel.ts";
 import { effect, signal } from "../std/signal.ts";
 import { formatShortcut, mountView, type ViewCx } from "./view.ts";
@@ -13,7 +15,9 @@ function counterView(log: string[]) {
     const count = signal(0);
     const label = new Text("0");
     effect(() => label.text(String(count.get())));
-    cx.action("bump", () => count.set(count.get() + 1));
+    cx.action("bump", () => {
+      count.set(count.get() + 1);
+    });
     cx.bindKeys({ "+": "bump" });
     cx.window.own(() => log.push("owned cleanup"));
     const root = cx.window.flexCol().child(new Box().child(label));
@@ -24,31 +28,31 @@ function counterView(log: string[]) {
 test("disposing a view keeps the window mounted and a second view builds into it", () => {
   const renderer = new RecordingRenderer();
   const window = new Window({ frame: { name: "counter" } });
-  window.mount(renderer, "desktop");
-  const empty = window.snapshot();
+  widgetKernel(window).mount(renderer, "desktop");
+  const empty = widgetKernel(window).snapshot();
   const log: string[] = [];
 
   const first = mountView(window, counterView(log));
   expect(first.bump()).toBe(true);
-  expect(first.label.state.content.text).toBe("1");
-  const firstTree = window.snapshot();
+  expect(widgetKernel(first.label).state.content.text).toBe("1");
+  const firstTree = widgetKernel(window).snapshot();
 
   first.dispose();
   expect(window.lifecycle).toBe("mounted");
-  expect(window.snapshot()).toEqual(empty);
+  expect(widgetKernel(window).snapshot()).toEqual(empty);
   expect(first.label.lifecycle).toBe("disposed");
   expect(log).toEqual(["owned cleanup"]);
   // The disposed view's effects are gone: a late signal write changes nothing.
   first.count.set(99);
-  expect(first.label.state.content.text).toBe("1");
+  expect(widgetKernel(first.label).state.content.text).toBe("1");
 
   const second = mountView(window, counterView(log));
   expect(window.lifecycle).toBe("mounted");
-  const secondTree = window.snapshot();
+  const secondTree = widgetKernel(window).snapshot();
   expect(secondTree.state).toEqual(firstTree.state);
   expect(secondTree.children.map((c) => c.kind)).toEqual(firstTree.children.map((c) => c.kind));
   expect(second.bump()).toBe(true);
-  expect(second.label.state.content.text).toBe("1");
+  expect(widgetKernel(second.label).state.content.text).toBe("1");
   first.dispose(); // idempotent, and never disturbs the second generation
   expect(second.label.lifecycle).toBe("mounted");
 });
@@ -63,7 +67,7 @@ test("a shortcut hint is the keymap's own chord, as display text", () => {
 
   const renderer = new RecordingRenderer();
   const window = new Window({ frame: { name: "keys" } });
-  window.mount(renderer, "desktop");
+  widgetKernel(window).mount(renderer, "desktop");
   const view = mountView(window, (cx) => {
     cx.action("find", () => {});
     cx.bindKeys({ "mod+f": "find", f3: "find" });
@@ -73,7 +77,7 @@ test("a shortcut hint is the keymap's own chord, as display text", () => {
   expect(view.cx.shortcut("missing")).toBeNull();
 });
 
-function keyDown(renderer: RecordingRenderer, id: string, key: string, mods = {}) {
+function keyDown(renderer: RecordingRenderer, id: Window["id"], key: string, mods = {}) {
   return renderer.emit({
     type: "key",
     id,
@@ -91,7 +95,7 @@ test("a labeled action is a window command with its bound key", () => {
   const window = new Window({ frame: { name: "commands" } });
   const target = new Button("x");
   window.child(target);
-  window.mount(renderer, "desktop");
+  widgetKernel(window).mount(renderer, "desktop");
   const log: string[] = [];
   const view = mountView(window, (cx) => {
     cx.action("find", () => log.push("find"), { label: "Find…", icon: "search" });
@@ -117,7 +121,7 @@ test("bindKeys before the labeled action still binds the command's key", () => {
   const window = new Window({ frame: { name: "commands-late" } });
   const target = new Button("x");
   window.child(target);
-  window.mount(renderer, "desktop");
+  widgetKernel(window).mount(renderer, "desktop");
   const log: string[] = [];
   const view = mountView(window, (cx) => {
     cx.bindKeys({ "mod+g": "go" });
@@ -132,7 +136,7 @@ test("bindKeys before the labeled action still binds the command's key", () => {
 test("an unlabeled action is a key binding only", () => {
   const renderer = new RecordingRenderer();
   const window = new Window({ frame: { name: "commands-plain" } });
-  window.mount(renderer, "desktop");
+  widgetKernel(window).mount(renderer, "desktop");
   windowSystem(window).selectInputLead(true);
   windowSystem(window).reveal(false);
   const log: string[] = [];
@@ -142,7 +146,7 @@ test("an unlabeled action is a key binding only", () => {
     return { root: cx.window };
   });
   expect(window.commands()).toEqual([]);
-  const result = renderer.mounts[0]!.inputs.key({
+  const result = renderer.mounts[0].inputs.key({
     kind: "down",
     key: "i",
     code: "KeyI",
@@ -168,7 +172,7 @@ test("registering a labeled action twice replaces its command", () => {
   const window = new Window({ frame: { name: "commands-twice" } });
   const target = new Button("x");
   window.child(target);
-  window.mount(renderer, "desktop");
+  widgetKernel(window).mount(renderer, "desktop");
   const log: string[] = [];
   const view = mountView(window, (cx) => {
     cx.action("find", () => log.push("first"), { label: "Find" });
@@ -180,4 +184,127 @@ test("registering a labeled action twice replaces its command", () => {
   keyDown(renderer, target.id, "f", { ctrl: true });
   expect(log).toEqual(["second"]);
   view.dispose();
+});
+
+test("view dispatch owns the exact Promise before a reentrant window disposal", async () => {
+  const host = recordingEnvironment();
+  const window = new Window({ frame: { name: "async-view" } });
+  host.environment.mount(window);
+  const pending = Promise.withResolvers<number>();
+  const failure = { save: "failed" };
+  const calls: string[] = [];
+  const own = spyOn(host.environment.retirement, "own");
+  const view = mountView(window, (cx) => {
+    cx.action("save", () => {
+      calls.push("save");
+      window.dispose();
+      return pending.promise;
+    });
+    return { root: window, save: () => cx.dispatch("save") };
+  });
+  try {
+    expect(view.save()).toBe(true);
+    expect(calls).toEqual(["save"]);
+    expect(window.lifecycle).toBe("disposed");
+    expect(own).toHaveBeenCalledWith(pending.promise);
+    let settled = false;
+    const retirement = host.environment.retirement.settled().then(
+      () => {
+        settled = true;
+      },
+      (error: unknown) => {
+        settled = true;
+        return error;
+      },
+    );
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    pending.reject(failure);
+    expect(await retirement).toBe(failure);
+  } finally {
+    pending.resolve(42);
+    own.mockRestore();
+    view.dispose();
+    host.environment.dispose();
+  }
+});
+
+test("view actions preserve eager boolean dispatch and bare callback invocation", () => {
+  const window = new Window();
+  const failure = new Error("synchronous action failure");
+  let calls = 0;
+  const view = mountView(window, (cx) => {
+    cx.action("value", function (this: unknown) {
+      expect(this).toBeUndefined();
+      calls++;
+      return 42;
+    });
+    cx.action("record", () => ({ result: 42 }));
+    cx.action("throws", () => {
+      throw failure;
+    });
+    return { root: window, dispatch: (name: string) => cx.dispatch(name) };
+  });
+  try {
+    expect(view.dispatch("missing")).toBe(false);
+    expect(view.dispatch("value")).toBe(true);
+    expect(calls).toBe(1);
+    expect(view.dispatch("record")).toBe(true);
+    expect(() => view.dispatch("throws")).toThrow(failure);
+  } finally {
+    view.dispose();
+    window.dispose();
+  }
+});
+
+test("detached view actions report a shared pending failure once", async () => {
+  const window = new Window();
+  const pending = Promise.withResolvers<number>();
+  const failure = { operation: "failed" };
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  const view = mountView(window, (cx) => {
+    cx.action("save", () => pending.promise, { label: "Save" });
+    return { root: window, save: () => cx.dispatch("save") };
+  });
+  try {
+    expect(view.save()).toBe(true);
+    expect(view.save()).toBe(true);
+    expect(window.command("save")?.run()).toBe(true);
+    pending.reject(failure);
+    await Bun.sleep(0);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith("[view] action rejected:", failure);
+  } finally {
+    pending.resolve(42);
+    log.mockRestore();
+    view.dispose();
+    window.dispose();
+  }
+});
+
+test("mounted view aliases retire one shared rejection without duplicating its identity", async () => {
+  const host = recordingEnvironment();
+  const window = new Window();
+  host.environment.mount(window);
+  const pending = Promise.withResolvers<number>();
+  const view = mountView(window, (cx) => {
+    cx.action("first", () => pending.promise);
+    cx.action("second", () => pending.promise);
+    return { root: window, dispatch: (name: string) => cx.dispatch(name) };
+  });
+  try {
+    expect(view.dispatch("first")).toBe(true);
+    expect(view.dispatch("second")).toBe(true);
+    const retirement = host.environment.retirement.settled().then(
+      () => ({ kind: "resolved" as const }),
+      (error: unknown) => ({ kind: "rejected" as const, error }),
+    );
+    pending.reject(undefined);
+    expect(await retirement).toEqual({ kind: "rejected", error: undefined });
+  } finally {
+    pending.resolve(42);
+    view.dispose();
+    window.dispose();
+    host.environment.dispose();
+  }
 });

@@ -109,6 +109,8 @@ test("a later mixed-outdent admission failure preserves exact failure and origin
       policy: {
         ...options.policy,
         allowUrl: () => {
+          // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+          // oxlint-disable-next-line typescript/only-throw-error
           if (armed && ++calls === 2) throw failure;
           return true;
         },

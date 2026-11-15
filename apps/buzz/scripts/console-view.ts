@@ -1,6 +1,7 @@
 // Retained Buzz Console view: one VM at a time, with a resizable VM list,
 // inspector, and interactive transcript.
 
+import { mountedEnvironmentOf } from "../../../sdk/gui/environment.ts";
 import {
   Box,
   Console,
@@ -37,15 +38,32 @@ export interface ConsoleViewHandle {
 
 export function buildConsoleView(
   window: Window,
-  onSubmit: (line: string) => void = () => {},
-  onSelect: (name: string) => void = () => {},
+  onSubmit: (line: string) => unknown = () => {},
+  onSelect: (name: string) => unknown = () => {},
 ): ConsoleViewHandle {
   return mountView(window, () => {
     const vms = new Tree()
       .ariaLabel("Virtual machines")
       .grow()
       .minH(0)
-      .onSelect((id) => onSelect(id));
+      .onSelect((id) => {
+        // Tree selection ignores callback results. Capture the real owner
+        // before the bare callback can dispose or remount this view.
+        const owner = mountedEnvironmentOf(window);
+        const completion = onSelect(id);
+        if (completion instanceof Promise) {
+          if (owner) owner.retirement.own(completion);
+          else
+            void completion.catch(async (error: unknown) => {
+              const logger: { error(...args: unknown[]): unknown } = console;
+              try {
+                await logger.error("[buzz-console] selection failed:", error);
+              } catch {
+                /* diagnostic only */
+              }
+            });
+        }
+      });
     const vmPane = new Box()
       .flexCol()
       .minW(0)
@@ -133,7 +151,7 @@ export function buildConsoleView(
         const nodes: TreeNode[] = value.map((item, index) => ({
           id: String(index),
           label: `${item.name}: ${item.type}`,
-          children: [{ id: `${index}/value`, label: item.value }],
+          children: [{ id: `${String(index)}/value`, label: item.value }],
         }));
         inspector.nodes(nodes);
       },

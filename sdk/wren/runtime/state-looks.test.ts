@@ -1,9 +1,13 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { lowerStateLook, lowerStateLooks, sameStateLooks } from "./state-looks.ts";
 import { Color } from "../../std/color.ts";
 import { colorThemeValue } from "../../platform/renderer/color-value.ts";
 
-const paint = (text: string) => colorThemeValue(Color.parse(text)!);
+const paint = (text: string) =>
+  colorThemeValue(
+    requireFixture(Color.parse(text), "state-looks.test.ts:6: expected Color.parse(text)"),
+  );
 
 describe("lowerStateLook", () => {
   test("every field becomes its paint refinement", () => {
@@ -37,7 +41,9 @@ describe("lowerStateLook", () => {
   });
 
   test("an outline is one pixel round the box, drawn as Outline Style says", () => {
-    const accent = colorThemeValue(Color.parse("accent@0.6")!);
+    const accent = colorThemeValue(
+      requireFixture(Color.parse("accent@0.6"), 'expected Color.parse("accent@0.6")'),
+    );
     expect(lowerStateLook({ outline: "accent@0.6", outlineStyle: "dashed" })).toEqual({
       outline: { width: 1, offset: 0, pattern: "dashed", color: accent },
     });

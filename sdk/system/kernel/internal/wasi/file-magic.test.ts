@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Runs the REAL vendored file.wasm (file/libmagic 5.45, embedded magic db) over
 // a MemVfs — proving `file` works end-to-end through pc's WASI runner, headless,
 // AND that the non-multicall package wiring (packageArgv) passes argv through
@@ -9,15 +8,15 @@ import { runWasi } from "./host.ts";
 import { loadFile } from "./coreutils.ts";
 import { MemVfs } from "./sync-vfs.ts";
 
-const dec = (b) => new TextDecoder().decode(b);
+const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 
-let PKG;
+let PKG: Awaited<ReturnType<typeof loadFile>>;
 beforeAll(async () => {
   PKG = await loadFile();
 });
 
 /** Run `file` via runWasi over `mem`. Non-multicall: argv passes through. */
-function file(mem, argv, { cwd = "/" } = {}) {
+function file(mem: MemVfs, argv: string[], { cwd = "/" } = {}) {
   let out = "";
   let err = "";
   const code = runWasi({

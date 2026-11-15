@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { YogaLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout.ts";
 import { resolveWidgetStyle } from "./widget-defaults.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
@@ -96,9 +97,9 @@ describe("retained Yoga layout", () => {
     const children = childWidgets.map(() => new YogaLayoutBox());
     try {
       root.update(rootWidget.state.layout, rootWidget.state.paint, metrics);
-      children.forEach((child, index) =>
-        child.update(childWidgets[index].state.layout, childWidgets[index].state.paint, metrics),
-      );
+      children.forEach((child, index) => {
+        child.update(childWidgets[index].state.layout, childWidgets[index].state.paint, metrics);
+      });
       root.children(children);
       root.calculate();
       expect(children.map((child) => child.bounds().width)).toEqual([180, 180, 180]);
@@ -138,7 +139,8 @@ describe("retained Yoga layout", () => {
       flex.calculate();
       let left = 6;
       for (let index = 0; index < measured.length; index++) {
-        const width = [30.099878, 36.119854, 24.079903][index] + 30;
+        const width =
+          required([30.099878, 36.119854, 24.079903][index], "expected child width") + 30;
         const bounds = measured[index].bounds();
         expect(bounds.left).toBeCloseTo(left, 4);
         expect(bounds.width).toBeCloseTo(width, 4);
@@ -402,8 +404,12 @@ describe("retained Yoga layout", () => {
     child.update({ height: px(12) }, {}, metrics);
     b.calculate();
     expect(child.bounds().width).toBe(80);
-    expect(() => child.children([b])).toThrow("Cyclic");
-    expect(() => b.children([child, child])).toThrow("Duplicate");
+    expect(() => {
+      child.children([b]);
+    }).toThrow("Cyclic");
+    expect(() => {
+      b.children([child, child]);
+    }).toThrow("Duplicate");
     b.dispose();
   });
 

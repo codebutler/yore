@@ -25,10 +25,19 @@ export function create(context: AppFactoryContext) {
       width: 600,
       height: 640,
     },
-    (window) => buildNetworkView(window, { requestHide: () => app.hide() }),
+    (window) =>
+      buildNetworkView(window, {
+        requestHide: () => {
+          app.hide();
+        },
+      }),
     {
-      onShow: (view) => view.refresh(),
-      onQuit: (view) => view.dispose(),
+      onShow: (view) => {
+        view.refresh();
+      },
+      onQuit: (view) => {
+        view.dispose();
+      },
     },
   );
   return app;

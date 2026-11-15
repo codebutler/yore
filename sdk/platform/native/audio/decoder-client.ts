@@ -1,8 +1,7 @@
-export interface AudioFormat {
-  sampleRate: number;
-  channels: number;
-  duration: number;
-}
+import type { AudioFormat, AudioDecoderReply, AudioDecoderRequest } from "./decoder-protocol.ts";
+export type { AudioFormat } from "./decoder-protocol.ts";
+type WithoutId<T> = T extends { id: number } ? Omit<T, "id"> : never;
+type RequestPayload = WithoutId<AudioDecoderRequest>;
 /** The worker closes its native owners before acknowledging disposal and terminating. */
 export function createAudioDecoder(bytes: ArrayBuffer) {
   const worker = new Worker(new URL("./decoder-worker.ts", import.meta.url), { type: "module" });
@@ -14,7 +13,7 @@ export function createAudioDecoder(bytes: ArrayBuffer) {
     number,
     { resolve(value: unknown): void; reject(error: unknown): void }
   >();
-  worker.onmessage = ({ data }) => {
+  worker.onmessage = ({ data }: MessageEvent<AudioDecoderReply>) => {
     const request = pending.get(data.id);
     if (!request) return;
     pending.delete(data.id);
@@ -26,33 +25,46 @@ export function createAudioDecoder(bytes: ArrayBuffer) {
     for (const request of pending.values()) request.reject(error);
     pending.clear();
   };
-  worker.onerror = (event) => fail(new Error(event.message || "Audio decoder worker failed"));
-  worker.onmessageerror = () => fail(new Error("Invalid audio decoder message"));
-  function request<T>(operation: string, payload = {}, transfer: Transferable[] = []): Promise<T> {
+  worker.onerror = (event) => {
+    fail(new Error(event.message || "Audio decoder worker failed"));
+  };
+  worker.onmessageerror = () => {
+    fail(new Error("Invalid audio decoder message"));
+  };
+  function request<T>(message: RequestPayload, transfer: Transferable[] = []): Promise<T> {
+    // Preserve the original worker failure (including host-provided error identities).
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     if (failure) return Promise.reject(failure.error);
     return new Promise((resolve, reject) => {
       const id = ++sequence;
-      pending.set(id, { resolve: (value) => resolve(value as T), reject });
+      pending.set(id, {
+        resolve: (value) => {
+          resolve(value as T);
+        },
+        reject,
+      });
       try {
-        worker.postMessage({ id, operation, ...payload }, transfer);
+        worker.postMessage({ id, ...message } satisfies AudioDecoderRequest, transfer);
       } catch (error) {
         pending.delete(id);
+        // Preserve the synchronous postMessage failure exactly.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         reject(error);
       }
     });
   }
-  const ready = request<AudioFormat>("open", { bytes }, [bytes]);
+  const ready = request<AudioFormat>({ operation: "open", bytes }, [bytes]);
   // An owner may retire while opening, before it has awaited metadata.
   void ready.catch(() => {});
   return {
     ready,
     read(frames: number) {
       if (closed) return Promise.reject(new Error("Audio decoder closed"));
-      return request<Float32Array<ArrayBuffer>[]>("read", { frames });
+      return request<Float32Array<ArrayBuffer>[]>({ operation: "read", frames });
     },
     seek(seconds: number) {
       if (closed) return Promise.reject(new Error("Audio decoder closed"));
-      return request<void>("seek", { seconds });
+      return request<undefined>({ operation: "seek", seconds });
     },
     dispose() {
       if (disposal) return disposal;
@@ -60,12 +72,14 @@ export function createAudioDecoder(bytes: ArrayBuffer) {
       disposal = (async () => {
         const errors: unknown[] = [];
         try {
-          await request<void>("close");
+          await request<undefined>({ operation: "close" });
         } catch (error) {
           errors.push(error);
         }
         try {
-          await worker.terminate();
+          worker.terminate();
+          // Retain the original await turn after the close acknowledgement.
+          await Promise.resolve();
         } catch (error) {
           errors.push(error);
         }

@@ -11,7 +11,11 @@
 //   (the disk is a shared SAB; the host snapshots it directly, no message)
 //   video message:    { type:"video", w, h }   (worker → host)
 //   exit message:     { type:"exit" }   (worker → host)
-import { INPUT } from "./protocol.ts";
+import { INPUT, type EmulatorInit, type EmulatorReply } from "./protocol.ts";
+
+function send(message: EmulatorReply): void {
+  self.postMessage(message);
+}
 import { prepareEmscriptenWorker } from "./emscripten-worker-env.ts";
 
 /** @type {Int32Array} */ let control: Int32Array; // view on the control SAB
@@ -30,12 +34,13 @@ function noteDiskActivity(): void {
   const t = Date.now();
   if (t - lastDiskAct < 100) return;
   lastDiskAct = t;
-  self.postMessage({ type: "disk-activity", kind: "hdd", id: "root" });
+  send({ type: "disk-activity", kind: "hdd", id: "root" });
 }
 
-self.onmessage = (e) => {
+self.onmessage = (e: MessageEvent<EmulatorInit>) => {
   const m = e.data;
-  if (m.type === "init") boot(m);
+  // Boot failures remain uncaught worker failures, observed by the harness onerror.
+  void boot(m);
   // No readDisk message: the disk is in a SharedArrayBuffer the host reads
   // directly. Once boot() starts the emulator, its main loop parks this thread
   // in Atomics.wait, so the worker never returns to its event loop to answer
@@ -59,14 +64,7 @@ async function boot({
   framebufferSAB,
   controlSAB,
   audioPort: ap,
-}: {
-  engineUrl: string;
-  romBytes: ArrayBuffer;
-  diskSAB: SharedArrayBuffer;
-  framebufferSAB: SharedArrayBuffer;
-  controlSAB: SharedArrayBuffer;
-  audioPort?: MessagePort;
-}) {
+}: EmulatorInit) {
   control = new Int32Array(controlSAB);
   frame = new Uint8Array(framebufferSAB);
 
@@ -115,7 +113,9 @@ async function boot({
         module.FS.createDataFile("/", "prefs", new TextEncoder().encode(prefs), true, false);
       },
     ],
-    onExit: () => self.postMessage({ type: "exit" }),
+    onExit: () => {
+      send({ type: "exit" });
+    },
   } as EmuModule;
 
   // Expose workerApi BEFORE calling emulator() so any synchronous preRun or
@@ -147,7 +147,7 @@ async function boot({
     didOpenVideo: (/** @type {number} */ w: number, /** @type {number} */ h: number) => {
       Atomics.store(control, INPUT.screenW, w);
       Atomics.store(control, INPUT.screenH, h);
-      self.postMessage({ type: "video", w, h });
+      send({ type: "video", w, h });
     },
 
     // Correction #5: ptr/len point at a ready RGBA buffer in module.HEAPU8
@@ -219,7 +219,15 @@ async function boot({
   // Load via dynamic import — NOT importScripts. The worker is a module worker
   // so dynamic import() works correctly.
   module.wasmBinary = await prepareEmscriptenWorker(engineUrl, "minivmac-Plus.wasm");
-  const { default: emulator } = await import(engineUrl);
+  const loaded: unknown = await import(engineUrl);
+  if (
+    !loaded ||
+    typeof loaded !== "object" ||
+    !("default" in loaded) ||
+    typeof loaded.default !== "function"
+  )
+    throw new TypeError("Emulator module must export its factory");
+  const emulator = loaded.default as (options: EmuModule) => unknown;
 
   // Correction #2: do NOT await — emulator(module) starts the blocking main
   // loop that never returns. preRun fires synchronously before main().

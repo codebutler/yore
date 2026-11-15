@@ -38,5 +38,5 @@ export function richTextActiveElement(doc: Document): string {
   let active: Element | null = doc.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
   if (!active) return "none";
-  return `${active.tagName.toLowerCase()}${active.getAttribute("aria-label") ? `:${active.getAttribute("aria-label")}` : ""}`;
+  return `${active.tagName.toLowerCase()}${active.getAttribute("aria-label") ? `:${String(active.getAttribute("aria-label"))}` : ""}`;
 }

@@ -81,13 +81,19 @@ export class RemoteDesktopSurface extends Widget {
         if (hidden) this.releaseControl();
       }),
     );
-    this.own(onPageHide(() => this.releaseControl()));
+    this.own(
+      onPageHide(() => {
+        this.releaseControl();
+      }),
+    );
     this.own(
       effect(() => {
         if (ownerWindow.isSuspended()) this.releaseControl();
       }),
     );
-    this.own(() => this.#stop("Disconnected", false));
+    this.own(() => {
+      this.#stop("Disconnected", false);
+    });
   }
 
   get pubkey(): string {
@@ -142,13 +148,16 @@ export class RemoteDesktopSurface extends Widget {
     this.#openingDirectory = true;
     this.#reportStatus("Looking for this desktop on YoreNet…");
     void this.#acquireDirectory()
-      .then(({ directory, release }) => {
+      .then((lease) => {
+        const { directory } = lease;
+        const release: () => unknown = lease.release.bind(lease);
         if (this.#closed) return release();
         this.#releaseDirectory = release;
         this.#stopHosts = directory.onHosts((hosts) => {
           const host = hosts.find((candidate) => candidate.pubkey === this.#pubkey);
           if (host) this.#connectHost(directory, host);
         });
+        return undefined;
       })
       .catch((error: unknown) => {
         if (!this.#closed) this.#stop(error instanceof Error ? error.message : String(error), true);
@@ -206,7 +215,10 @@ export class RemoteDesktopSurface extends Widget {
   }
 
   requestOrReleaseControl(): void {
-    if (this.#control) return this.releaseControl();
+    if (this.#control) {
+      this.releaseControl();
+      return;
+    }
     if (this.#suspended()) return;
     if (this.#connection?.requestControl())
       this.#reportStatus("Waiting for host to approve control…");
@@ -234,7 +246,7 @@ export class RemoteDesktopSurface extends Widget {
         for (const key of sequence) this.#connection?.key(key);
         this.#screen.focus();
       })
-      .catch((error) => {
+      .catch((error: unknown) => {
         if (!this.#promptLifetime.signal.aborted) this.#reportStatus(String(error));
       });
   }
@@ -280,9 +292,9 @@ export class RemoteDesktopSurface extends Widget {
     const streamSize =
       frame.pixels.width === frame.logicalWidth && frame.pixels.height === frame.logicalHeight
         ? ""
-        : ` · stream ${frame.pixels.width} × ${frame.pixels.height}`;
+        : ` · stream ${String(frame.pixels.width)} × ${String(frame.pixels.height)}`;
     this.#reportStatus(
-      `${this.#control ? "Controlling" : "Viewing"} · ${frame.logicalWidth} × ${frame.logicalHeight}${streamSize} · frame ${frame.number}`,
+      `${this.#control ? "Controlling" : "Viewing"} · ${String(frame.logicalWidth)} × ${String(frame.logicalHeight)}${streamSize} · frame ${String(frame.number)}`,
     );
   }
 
@@ -326,10 +338,12 @@ export class RemoteDesktopSurface extends Widget {
         this.#heldPointers.set(event.pointerId, { id, last: point });
         screen.focus();
       } else if (held && point) held.last = point;
+      const position = point ?? held?.last;
+      if (!position) return;
       this.#connection?.pointer({
         type: event.phase,
-        x: (point ?? held!.last).x,
-        y: (point ?? held!.last).y,
+        x: position.x,
+        y: position.y,
         pointerId: id,
         // Browser hover reports -1 for no changed button.
         ...(event.button >= 0 ? { button: event.button } : {}),

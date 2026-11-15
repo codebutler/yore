@@ -1,3 +1,4 @@
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 // im-window-view.ts — a 1:1 IM window (toolkit). Message thread (each() over
 // the store's per-conversation signal), typing indicator, a format toolbar
 // (bold/italic/underline/colour/smiley), the composer textarea (driven by
@@ -27,14 +28,24 @@ import type { ImMsg, BuzzStore } from "./store.ts";
 import { DEFAULT_MESSAGE_COLOR, type MessageBody } from "../../sdk/net/chat/message.ts";
 
 export interface ImViewCallbacks {
-  onWarn: (pubkey: string) => void;
-  onBlock: (pubkey: string) => void;
-  onGetInfo: (pubkey: string) => void;
-  onInspectSignature: (message: ImMsg, peer: string) => void;
+  onWarn: (pubkey: string) => unknown;
+  onBlock: (pubkey: string) => unknown;
+  onGetInfo: (pubkey: string) => unknown;
+  onInspectSignature: (message: ImMsg, peer: string) => unknown;
 }
 
 export interface ImViewOpts {
-  store: BuzzStore;
+  store: Pick<
+    BuzzStore,
+    | "imConvo"
+    | "sendTyping"
+    | "sendIm"
+    | "identiconUri"
+    | "isBuddy"
+    | "removeBuddy"
+    | "addBuddy"
+    | "emitReadReceipts"
+  >;
   pubkey: string;
   cb: ImViewCallbacks;
 }
@@ -80,8 +91,8 @@ function bodySpan(body: MessageBody): Text {
 
 interface Internal {
   root: Window;
-  focusInput(): void;
-  markRead(): void;
+  focusInput(this: void): void;
+  markRead(this: void): void;
 }
 
 function imView(window: Window, opts: ImViewOpts): Internal {
@@ -99,11 +110,32 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     color: color.get(),
   });
 
+  function ownImOperation<T>(run: () => Promise<T>): Promise<T> {
+    const owner = mountedEnvironmentOf(window);
+    const completion = run();
+    if (owner) owner.retirement.own(completion);
+    else
+      void completion.then(undefined, (error: unknown) => {
+        try {
+          console.error("[buzz] IM action failed:", error);
+        } catch {
+          /* diagnostic sink */
+        }
+      });
+    return completion;
+  }
+
   const composer = createComposer({
-    onSend: () => doSend(),
-    onTyping: () => void store.sendTyping(pubkey),
+    onSend: () => {
+      void ownImOperation(doSend);
+    },
+    onTyping: () => {
+      void ownImOperation(() => store.sendTyping(pubkey));
+    },
     format,
-    onColor: (v) => color.set(v),
+    onColor: (v) => {
+      color.set(v);
+    },
     rows: 3,
   });
 
@@ -231,7 +263,9 @@ function imView(window: Window, opts: ImViewOpts): Internal {
         .w(16)
         .h(16),
     )
-    .onClick((e) => composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom }));
+    .onClick((e) => {
+      composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom });
+    });
 
   const colorSlot = new Box()
     .inlineFlex()
@@ -285,7 +319,12 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .child(textarea);
 
   // ── action bar ───────────────────────────────────────────────────────────
-  function actionBtn(glyph: string, label: string, onClick: () => void, primary = false): Button {
+  function actionBtn(
+    glyph: string,
+    label: string,
+    onClick: () => unknown,
+    primary = false,
+  ): Button {
     return new Button()
       .flexCol()
       .items("center")
@@ -318,9 +357,11 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .p(1);
   {
     const img = new Image().lazy().fill().pixelated().w(44).h(44);
-    store.identiconUri(pubkey, 44).then((uri) => {
-      img.source(uri);
-    });
+    void ownImOperation(() =>
+      store.identiconUri(pubkey, 44).then((uri) => {
+        if (img.lifecycle !== "disposed") img.source(uri);
+      }),
+    );
     avatar.child(img);
   }
 
@@ -368,7 +409,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .child(contactBtn)
     .child(actionBtn("info-box", "Info", () => cb.onGetInfo(pubkey)))
     .child(new Box().grow())
-    .child(actionBtn("send", "Send", () => void doSend(), true));
+    .child(actionBtn("send", "Send", () => ownImOperation(doSend), true));
 
   // Keep the window title in sync with the peer's screen name.
   effect(() => window.title(convo.screenName.get()));
@@ -377,7 +418,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
   // and on the initial visible pass.
   effect(() => {
     convo.messages.get();
-    if (window.isShowing()) void store.emitReadReceipts(pubkey);
+    if (window.isShowing()) void ownImOperation(() => store.emitReadReceipts(pubkey));
   });
 
   const root = window;
@@ -386,10 +427,12 @@ function imView(window: Window, opts: ImViewOpts): Internal {
   return {
     root,
     focusInput() {
-      setTimeout(() => composer.focus(), 80);
+      setTimeout(() => {
+        if (composer.textarea.lifecycle !== "disposed") composer.focus();
+      }, 80);
     },
     markRead() {
-      void store.emitReadReceipts(pubkey);
+      void ownImOperation(() => store.emitReadReceipts(pubkey));
     },
   };
 }

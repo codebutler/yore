@@ -47,7 +47,7 @@ while ((m = HEADER.exec(text)) !== null) {
   marks.push({ month: m[1], day: Number(m[2]), start: m.index, bodyStart: HEADER.lastIndex });
 }
 
-function esc(t) {
+/** @param {string} t */ function esc(t) {
   return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 // Some days open with a saint's-day "calendar table": lines grouped by a
@@ -57,6 +57,7 @@ function esc(t) {
 //        { and Stamps.
 // Flattening leaves stray "{" inline. Reflow each brace-run into one line:
 // lift any left-column italic label, then join the right-column note text.
+/** @param {string} text */
 function reflowBraceTables(text) {
   const lines = text.split("\n");
   const out = [];
@@ -85,7 +86,7 @@ function reflowBraceTables(text) {
 // Turn a day's raw text into simple HTML: drop illustrations, lift ~…~
 // sub-headings to <strong>, _italics_ to <em>, paragraphs on blank lines, and
 // drop the "* * *" thematic-break rows.
-function toHtml(raw) {
+/** @param {string} raw */ function toHtml(raw) {
   let t = reflowBraceTables(raw.replace(/\[Illustration:[\s\S]*?\]/g, ""));
   const paras = t.split(/\n{2,}/);
   const out = [];
@@ -112,7 +113,7 @@ function toHtml(raw) {
   return out.join("\n");
 }
 
-function slug(t) {
+/** @param {string} t */ function slug(t) {
   return t
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -121,32 +122,40 @@ function slug(t) {
 
 // Build one entry per (month, day). If a date header recurs, concatenate the
 // bodies (defensive — the source is one-per-day in practice).
+/** @type {Map<string,{month:string,day:number,raw:string}>} */
 const byKey = new Map();
 for (let i = 0; i < marks.length; i++) {
   const cur = marks[i];
   const end = i + 1 < marks.length ? marks[i + 1].start : text.length;
   const body = text.slice(cur.bodyStart, end);
-  const key = `${cur.month}-${cur.day}`;
-  if (!byKey.has(key)) {
-    byKey.set(key, { month: cur.month, day: cur.day, raw: body });
-  } else {
-    byKey.get(key).raw += "\n\n" + body;
-  }
+  const key = `${String(cur.month)}-${String(cur.day)}`;
+  const prior = byKey.get(key);
+  if (!prior) byKey.set(key, { month: cur.month, day: cur.day, raw: body });
+  else prior.raw += "\n\n" + body;
+}
+
+/** @param {string} month */
+function monthNumber(month) {
+  const value = MONTH_NUM.get(month);
+  if (value === undefined) throw new Error(`Unknown calendar month: ${month}`);
+  return value;
 }
 
 const entries = [...byKey.values()].sort(
-  (a, b) => MONTH_NUM.get(a.month) - MONTH_NUM.get(b.month) || a.day - b.day,
+  (a, b) => monthNumber(a.month) - monthNumber(b.month) || a.day - b.day,
 );
 
+/** @type {Map<string,{id:string,title:string,html:string}[]>} */
 const buckets = new Map();
 const index = [];
 for (const e of entries) {
-  const title = `${e.month} ${e.day}`;
+  const title = `${e.month} ${String(e.day)}`;
   const id = slug(title);
   const bucket = e.month.toLowerCase();
   const html = toHtml(e.raw) || "<p>(no entry)</p>";
-  if (!buckets.has(bucket)) buckets.set(bucket, []);
-  buckets.get(bucket).push({ id, title, html });
+  const articles = buckets.get(bucket) ?? [];
+  articles.push({ id, title, html });
+  buckets.set(bucket, articles);
   index.push({ id, title, bucket });
 }
 
@@ -157,4 +166,6 @@ for (const [bucket, arr] of buckets) {
   writeFileSync(`${OUT}/${bucket}.json`, JSON.stringify(arr));
 }
 writeFileSync(`${OUT}/index.json`, JSON.stringify(index));
-console.log(`Chronicle: ${index.length} days across ${buckets.size} months → ${OUT}`);
+console.log(
+  `Chronicle: ${String(index.length)} days across ${String(buckets.size)} months → ${OUT}`,
+);

@@ -80,7 +80,7 @@ test("oval pixels and zero-width rectangles match the vendored framebuffer", () 
     return Array.from({ length: 9 }, (_, row) =>
       Array.from({ length: 13 }, (_, column) => {
         const index = (row + 9) * WASM4_WIDTH + column + 8;
-        return (bytes[index >>> 2]! >>> ((index & 3) << 1)) & 3;
+        return (bytes[index >>> 2] >>> ((index & 3) << 1)) & 3;
       }).join(""),
     );
   };
@@ -147,11 +147,13 @@ test("imported disk bytes survive restart and export is an isolated copy", async
   });
   await runtime.load(CART);
   runtime.replaceDisk(Uint8Array.of(1, 2, 3));
-  expect([...writes[0]!]).toEqual([1, 2, 3]);
+  expect([...writes[0]]).toEqual([1, 2, 3]);
   const exported = runtime.disk();
   exported[0] = 99;
   expect([...runtime.disk()]).toEqual([1, 2, 3]);
   await runtime.restart();
   expect([...runtime.disk()]).toEqual([1, 2, 3]);
-  expect(() => runtime.replaceDisk(new Uint8Array(1025))).toThrow("WASM-4 disk exceeds 1024 bytes");
+  expect(() => {
+    runtime.replaceDisk(new Uint8Array(1025));
+  }).toThrow("WASM-4 disk exceeds 1024 bytes");
 });

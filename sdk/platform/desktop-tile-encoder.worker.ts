@@ -26,7 +26,7 @@ let previous: CanvasPixels | null = null;
 let bitmapCanvas: OffscreenCanvas | null = null;
 let bitmapContext: OffscreenCanvasRenderingContext2D | null = null;
 
-scope.onmessage = async (event) => {
+async function receive(event: Parameters<NonNullable<typeof scope.onmessage>>[0]): Promise<void> {
   const { id, bitmap, compress, mode } = event.data;
   try {
     if (mode === "png") {
@@ -70,4 +70,12 @@ scope.onmessage = async (event) => {
   } finally {
     bitmap?.close();
   }
+}
+scope.onmessage = (event) => {
+  receive(event).catch((error: unknown) => {
+    // A failed error reply/cleanup must reach the worker owner's error event.
+    queueMicrotask(() => {
+      throw error;
+    });
+  });
 };

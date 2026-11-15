@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // The AfterTalk embedder ABI's wire format (vendor/aftertalk, the source
 // repo's Embed/README.md is the reference). Every request, response, event,
 // volume call and volume reply is one record:
@@ -209,7 +210,7 @@ export class RecordReader {
     return at;
   }
   u8(): number {
-    return this.#bytes[this.#need(1)]!;
+    return checkedInvariant(this.#bytes[this.#need(1)], "required this.#bytes[this.#need(1)]");
   }
   u16(): number {
     return this.#view.getUint16(this.#need(2), true);
@@ -223,7 +224,7 @@ export class RecordReader {
   u64(): number {
     const value = this.#view.getBigUint64(this.#need(8), true);
     if (value > BigInt(Number.MAX_SAFE_INTEGER))
-      throw new RangeError(`64-bit field ${value} is out of range`);
+      throw new RangeError(`64-bit field ${String(value)} is out of range`);
     return Number(value);
   }
   str(): string {
@@ -275,10 +276,11 @@ export function encodeRecord(record: {
 
 /** Decodes one record; throws when the header is short or its length lies. */
 export function decodeRecord(bytes: Uint8Array): AtRecord {
-  if (bytes.length < HEADER) throw new RangeError(`record of ${bytes.length} bytes`);
+  if (bytes.length < HEADER) throw new RangeError(`record of ${String(bytes.length)} bytes`);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const length = view.getUint32(0, true);
-  if (length !== bytes.length) throw new RangeError(`record length ${length} ≠ ${bytes.length}`);
+  if (length !== bytes.length)
+    throw new RangeError(`record length ${String(length)} ≠ ${String(bytes.length)}`);
   return {
     id: view.getUint32(4, true),
     op: view.getUint16(8, true),

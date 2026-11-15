@@ -153,12 +153,16 @@ export class SlidePaintLayer extends Widget {
   }
 
   #load(paint: string | undefined): void {
-    this.#drawing.paint((painter) => painter.clear());
+    this.#drawing.paint((painter) => {
+      painter.clear();
+    });
     const bytes = paint ? imageBytes(paint) : null;
     if (!bytes) return;
     try {
       const image = this.#drawing.decodeImage(bytes);
-      this.#drawing.paint((painter) => painter.drawImage(image, 0, 0));
+      this.#drawing.paint((painter) => {
+        painter.drawImage(image, 0, 0);
+      });
     } catch (error) {
       // An undecodable painting leaves the layer blank rather than failing
       // the card; say so, so it is never mistaken for an empty layer.

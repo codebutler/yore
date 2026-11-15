@@ -33,7 +33,9 @@ async function open(mac: readonly number[], logLevel: number): Promise<void> {
     sendFrame: (frame) => inbox.frames.push(frame),
     event: (record) => inbox.events.push(record),
     volumeCall: (record) => inbox.volumeCalls.push(record),
-    log: (level, text) => send({ t: "log", level, text }),
+    log: (level, text) => {
+      send({ t: "log", level, text });
+    },
   });
   const station = new StationPump(wasm, inbox, {
     frame(frame) {
@@ -54,8 +56,12 @@ async function open(mac: readonly number[], logLevel: number): Promise<void> {
     // trace-level news: a debug log line, never a console warning.
     sessionLost(handle, reason) {
       const why =
-        reason === 1 ? "the server closed it" : reason === 2 ? "timed out" : `reason ${reason}`;
-      send({ t: "log", level: 1, text: `sessionLost: client session ${handle} (${why})` });
+        reason === 1
+          ? "the server closed it"
+          : reason === 2
+            ? "timed out"
+            : `reason ${String(reason)}`;
+      send({ t: "log", level: 1, text: `sessionLost: client session ${String(handle)} (${why})` });
     },
     serverSessionOpened(session) {
       send({ t: "sessionOpened", session });
@@ -67,7 +73,7 @@ async function open(mac: readonly number[], logLevel: number): Promise<void> {
       send({
         t: "log",
         level: 1,
-        text: `clientAttention: client session ${handle}, code 0x${code.toString(16)}`,
+        text: `clientAttention: client session ${String(handle)}, code 0x${code.toString(16)}`,
       });
     },
   });
@@ -114,7 +120,9 @@ function handle(message: ToStation): void {
           const payload = ownBuffer(response.payload);
           send({ t: "response", rid, status: response.status, payload }, [payload]);
         },
-        () => send({ t: "response", rid, status: -3, payload: new ArrayBuffer(0) }),
+        () => {
+          send({ t: "response", rid, status: -3, payload: new ArrayBuffer(0) });
+        },
       );
       return;
     }

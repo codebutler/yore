@@ -39,7 +39,7 @@ describe("createYHistory", () => {
   test("an unnamed step shows as Edit", () => {
     const { history, edit } = setup();
     edit("x", 1);
-    expect(history.timeline().steps[0]!.label).toBe("Edit");
+    expect(history.timeline().steps[0].label).toBe("Edit");
   });
 
   test("jumpTo applies exactly that many steps", () => {

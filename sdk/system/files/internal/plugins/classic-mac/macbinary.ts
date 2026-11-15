@@ -33,7 +33,7 @@ const HEADER_LEN = 128;
 
 function byteAt(bytes: Uint8Array, offset: number): number {
   const byte = bytes[offset];
-  if (byte === undefined) throw new RangeError(`MacBinary byte ${offset} is missing`);
+  if (byte === undefined) throw new RangeError(`MacBinary byte ${String(offset)} is missing`);
   return byte;
 }
 

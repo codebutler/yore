@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Help's Wren section end to end, headless: the catalog loads the real
 // sources (read off disk in place of fetch), every Contents leaf renders, the
 // Index carries keywords and members, and full-text search finds them.
@@ -17,7 +19,7 @@ import type { AppsMap } from "./store.ts";
 import { WREN_GUIDE, createWrenCatalog } from "./wren-store.ts";
 
 const ROOT = join(import.meta.dir, "../..");
-const fetchText = async (path: string) => readFileSync(join(ROOT, path), "utf8");
+const fetchText = (path: string) => fixturePromise(() => readFileSync(join(ROOT, path), "utf8"));
 
 // The Reference (and its catalog) is not part of this section: with no
 // catalog the outline is Applications + Wren + a Reference stub + Developer.
@@ -52,8 +54,14 @@ describe("Wren section", () => {
   });
 
   test("Contents: guide, core, app classes, license", () => {
-    const node = outline.nodes.find((n) => n.id === "grp:wren")!;
-    const labels = node.children!.map((c) => c.label);
+    const node = requiredFixtureValue(
+      outline.nodes.find((n) => n.id === "grp:wren"),
+      'Contents: guide, core, app classes, license requires outline.nodes.find((n) => n.id === "grp:wren")',
+    );
+    const labels = requiredFixtureValue(
+      node.children,
+      "Contents: guide, core, app classes, license requires node.children",
+    ).map((c) => c.label);
     expect(labels).toEqual([
       "Overview",
       "Language Guide",
@@ -61,7 +69,17 @@ describe("Wren section", () => {
       "App Classes",
       "License",
     ]);
-    const kids = (id: string) => node.children!.find((c) => c.id === id)!.children!;
+    const kids = (id: string) =>
+      requiredFixtureValue(
+        requiredFixtureValue(
+          requiredFixtureValue(
+            node.children,
+            "Contents: guide, core, app classes, license requires node.children",
+          ).find((c) => c.id === id),
+          "Contents: guide, core, app classes, license requires node.children!.find((c) => c.id === id)",
+        ).children,
+        "Contents: guide, core, app classes, license requires node.children!.find((c) => c.id === id)!.children",
+      );
     expect(kids("grp:wren:guide").length).toBe(WREN_GUIDE.length);
     expect(kids("grp:wren:core").map((c) => c.label)).toContain("Fiber");
   });
@@ -72,7 +90,9 @@ describe("Wren section", () => {
     for (const leaf of wrenLeaves) {
       const md = await load(leaf.id);
       expect(`${leaf.id}: ${md.slice(0, 12)}`).not.toContain("# Not found");
-      expect(`${leaf.id}: ${md.includes("_Not documented yet._")}`).toBe(`${leaf.id}: false`);
+      expect(`${leaf.id}: ${String(md.includes("_Not documented yet._"))}`).toBe(
+        `${leaf.id}: false`,
+      );
       expect(md.trim().length).toBeGreaterThan(80);
     }
   });
@@ -102,7 +122,7 @@ describe("Wren section", () => {
     expect(find("Fiber.yield").map((e) => e.value)).toContain("wren:core:Fiber");
     expect(find("abs (Num)").map((e) => e.value)).toEqual(["wren:core:Num"]);
     // A prefix match sorts ahead of a mid-label one.
-    expect(find("fiber")[0]!.label.toLowerCase().startsWith("fiber")).toBe(true);
+    expect(find("fiber")[0].label.toLowerCase().startsWith("fiber")).toBe(true);
   });
 
   test("Search finds pages by their text", async () => {

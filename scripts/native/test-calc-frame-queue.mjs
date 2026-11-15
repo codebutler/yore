@@ -1,22 +1,30 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
 
+/** @import { FrameCommit } from "./calc-frame-queue.mjs" */
 import { CalcFrameQueue } from "./calc-frame-queue.mjs";
 
 let assertions = 0;
+/** @template T @param {unknown} actual @param {T} expected @param {string} [message] @returns {asserts actual is T} */
 function equal(actual, expected, message) {
   assertions++;
-  assert.equal(actual, expected, message);
+  if (message === undefined) assert.equal(actual, expected);
+  else assert.equal(actual, expected, message);
 }
+/** @param {unknown} actual @param {unknown} expected @param {string} [message] */
 function deepEqual(actual, expected, message) {
   assertions++;
-  assert.deepEqual(actual, expected, message);
+  if (message === undefined) assert.deepEqual(actual, expected);
+  else assert.deepEqual(actual, expected, message);
 }
+/** @param {unknown} value @param {string} [message] @returns {asserts value} */
 function ok(value, message) {
   assertions++;
-  assert.ok(value, message);
+  if (message === undefined) assert.ok(value);
+  else assert.ok(value, message);
 }
 
+/** @param {CalcFrameQueue} queue @param {boolean} accepted @param {FrameCommit[]} submissions */
 function submit(queue, accepted, submissions) {
   const commit = queue.pendingCommit;
   ok(commit, "A submission requires a pending immutable snapshot");
@@ -26,6 +34,7 @@ function submit(queue, accepted, submissions) {
 }
 
 const queue = new CalcFrameQueue();
+/** @type {FrameCommit[]} */
 const submissions = [];
 queue.invalidate();
 const renderA = queue.beginRender(1n);
@@ -85,9 +94,11 @@ equal(queue.dirty, true);
 // resize invalidations produce one render for the new generation, never an A
 // retry against a retired mapping.
 const resizeQueue = new CalcFrameQueue();
+/** @type {FrameCommit[]} */
 const resizeSubmissions = [];
 resizeQueue.invalidate();
 const oldRender = resizeQueue.beginRender(1n);
+ok(oldRender);
 const oldCommit = { generation: 1n, sequence: 1n, pixels: new Uint8Array([4, 3, 2, 1]) };
 resizeQueue.finishRender(oldRender, oldCommit);
 resizeQueue.invalidate();

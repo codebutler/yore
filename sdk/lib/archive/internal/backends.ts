@@ -9,6 +9,7 @@
 // libarchive.mjs, so the default Archive.init() (no workerUrl) is correct
 // here and everything stays same-origin under COOP/COEP isolation.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import { Archive } from "../../../../vendor/libarchive/libarchive.mjs";
 import {
   openStuffit,
@@ -133,14 +134,14 @@ function makeStuffitHandle(sit: SitHandle): Backend {
   }
 
   async function extract(entry: BackendEntry): Promise<Uint8Array<ArrayBuffer>> {
-    const ref = entry?.ref as { index: number } | undefined;
+    const ref = entry.ref as { index: number } | undefined;
     if (!ref) throw new Error("Nothing to extract");
     return sit.fork(ref.index, 0);
   }
 
   // The resource fork's raw bytes, or null when the entry has none.
   async function resourceFork(entry: BackendEntry): Promise<Uint8Array<ArrayBuffer> | null> {
-    const ref = entry?.ref as { index: number } | undefined;
+    const ref = entry.ref as { index: number } | undefined;
     if (!ref || !entry.mac || !entry.mac.rsrcLen) return null;
     return sit.fork(ref.index, 1);
   }
@@ -149,11 +150,15 @@ function makeStuffitHandle(sit: SitHandle): Backend {
     list,
     extract,
     resourceFork,
-    hasEncryptedData: async () => false,
-    async usePassword() {
-      throw new Error("Encrypted StuffIt archives aren’t supported");
+    hasEncryptedData: () => promiseFrom(() => false),
+    usePassword() {
+      return promiseFrom(() => {
+        throw new Error("Encrypted StuffIt archives aren’t supported");
+      });
     },
-    close: () => sit.close(),
+    close: () => {
+      sit.close();
+    },
   };
 }
 
@@ -195,7 +200,7 @@ function makeHandle(archive: {
       // (tar archives commonly prefix every entry with "./", which would
       // otherwise surface as a bogus "." root folder), and any leading
       // slash. Result: "" at root, "src/lib" for nested.
-      const dir = String(path || "")
+      const dir = (path || "")
         .split("/")
         .filter((s) => s && s !== ".")
         .join("/");
@@ -216,14 +221,14 @@ function makeHandle(archive: {
 
   // Extract one listed entry's bytes (pulled on demand).
   async function extract(entry: BackendEntry): Promise<Uint8Array<ArrayBuffer>> {
-    const ref = entry?.ref as ArchiveFileRef | null;
+    const ref = entry.ref as ArchiveFileRef | null;
     if (!ref) throw new Error("Nothing to extract");
     return new Uint8Array(await (await ref.extract()).arrayBuffer());
   }
 
   async function hasEncryptedData(): Promise<boolean> {
     try {
-      return !!(await archive.hasEncryptedData());
+      return await archive.hasEncryptedData();
     } catch {
       return false;
     }
@@ -242,5 +247,12 @@ function makeHandle(archive: {
     }
   }
 
-  return { list, extract, resourceFork: async () => null, hasEncryptedData, usePassword, close };
+  return {
+    list,
+    extract,
+    resourceFork: () => promiseFrom(() => null),
+    hasEncryptedData,
+    usePassword,
+    close,
+  };
 }

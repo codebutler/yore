@@ -18,35 +18,113 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
+
+const position = z.tuple([z.number(), z.number()]).rest(z.number());
+const ring = z.array(position);
+const polygon = z.array(ring);
+const polygonGeometry = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("Polygon"), coordinates: polygon }),
+  z.object({ type: z.literal("MultiPolygon"), coordinates: z.array(polygon) }),
+]);
+const stateCollection = z.object({
+  features: z.array(
+    z.object({
+      properties: z.object({
+        iso_a2: z.string().nullish(),
+        type: z.string().nullish(),
+        name: z.string(),
+        postal: z.string().nullish(),
+        latitude: z.number(),
+        longitude: z.number(),
+      }),
+      geometry: polygonGeometry,
+    }),
+  ),
+});
+const lakeCollection = z.object({
+  features: z.array(
+    z.object({ properties: z.object({ name: z.string().nullish() }), geometry: polygonGeometry }),
+  ),
+});
+const cityCollection = z.object({
+  features: z.array(
+    z.object({
+      properties: z.object({
+        adm0_a3: z.string(),
+        name: z.string(),
+        adm1name: z.string().nullish(),
+        pop_max: z.number().nullish(),
+        labelrank: z.number().nullish(),
+        adm0cap: z.number().nullish(),
+      }),
+      geometry: z.object({ type: z.literal("Point"), coordinates: position }),
+    }),
+  ),
+});
+const roadCollection = z.object({
+  features: z.array(
+    z.object({
+      properties: z.object({
+        sov_a3: z.string().nullish(),
+        type: z.string(),
+        name: z.string().nullish(),
+        label: z.string().nullish(),
+      }),
+      geometry: z.discriminatedUnion("type", [
+        z.object({ type: z.literal("LineString"), coordinates: ring }),
+        z.object({ type: z.literal("MultiLineString"), coordinates: z.array(ring) }),
+      ]),
+    }),
+  ),
+});
+/** @typedef {[number, number, ...number[]]} Position */
 
 const dir = process.argv[2] || "/tmp";
+/** @param {string} f
+ * @returns {unknown} */
 const read = (f) => JSON.parse(readFileSync(join(dir, f), "utf8"));
 
 // Continental US bounding box (lon/lat). Drops AK/HI so the map frames the
 // lower 48 the way the old road-trip atlases did.
+/** @type {[number, number, number, number]} */
 const BBOX = [-125, 24, -66.5, 49.5];
+/** @param {number} lon
+ * @param {number} lat */
 const inBox = (lon, lat) => lon >= BBOX[0] && lon <= BBOX[2] && lat >= BBOX[1] && lat <= BBOX[3];
 
+/** @param {number} n */
 const round = (n) => Math.round(n * 1000) / 1000;
 
 // Perpendicular distance simplification (Douglas-Peucker) on [lon,lat] pairs.
+/** @param {Position[]} points
+ * @param {number} tol
+ * @returns {Position[]} */
 function simplify(points, tol) {
   if (points.length < 3) return points;
   const sqTol = tol * tol;
   const keep = new Uint8Array(points.length);
   keep[0] = keep[points.length - 1] = 1;
+  /** @type {[number, number][]} */
   const stack = [[0, points.length - 1]];
   while (stack.length) {
-    const [first, last] = stack.pop();
+    const segment = stack.pop();
+    if (!segment) throw new Error("Missing simplification segment");
+    const [first, last] = segment;
     let maxSq = 0;
     let idx = 0;
-    const [ax, ay] = points[first];
-    const [bx, by] = points[last];
+    const start = points[first],
+      end = points[last];
+    if (!start || !end) throw new Error("Missing simplification endpoint");
+    const [ax, ay] = start;
+    const [bx, by] = end;
     const dx = bx - ax;
     const dy = by - ay;
     const len = dx * dx + dy * dy;
     for (let i = first + 1; i < last; i++) {
-      const [px, py] = points[i];
+      const point = points[i];
+      if (!point) throw new Error("Missing simplification point");
+      const [px, py] = point;
       let t = len ? ((px - ax) * dx + (py - ay) * dy) / len : 0;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const cx = ax + t * dx;
@@ -62,6 +140,7 @@ function simplify(points, tol) {
       stack.push([first, idx], [idx, last]);
     }
   }
+  /** @type {Position[]} */
   const out = [];
   for (let i = 0; i < points.length; i++)
     if (keep[i]) out.push([round(points[i][0]), round(points[i][1])]);
@@ -69,10 +148,11 @@ function simplify(points, tol) {
 }
 
 // Clip a ring's bbox test: keep rings with any vertex in/near the box.
+/** @param {Position[]} ring */
 const ringTouchesBox = (ring) => ring.some(([lon, lat]) => inBox(lon, lat));
 
 // ---- States ----------------------------------------------------------------
-const statesRaw = read("ne_50m_admin_1_states_provinces_lakes.json");
+const statesRaw = stateCollection.parse(read("ne_50m_admin_1_states_provinces_lakes.json"));
 const states = [];
 for (const f of statesRaw.features) {
   const p = f.properties;
@@ -99,7 +179,7 @@ for (const f of statesRaw.features) {
 }
 
 // ---- Lakes -----------------------------------------------------------------
-const lakesRaw = read("ne_50m_lakes.json");
+const lakesRaw = lakeCollection.parse(read("ne_50m_lakes.json"));
 const lakes = [];
 for (const f of lakesRaw.features) {
   const polys =
@@ -116,7 +196,7 @@ for (const f of lakesRaw.features) {
 }
 
 // ---- Cities ----------------------------------------------------------------
-const placesRaw = read("ne_50m_populated_places_simple.json");
+const placesRaw = cityCollection.parse(read("ne_50m_populated_places_simple.json"));
 const cities = [];
 for (const f of placesRaw.features) {
   const p = f.properties;
@@ -138,7 +218,7 @@ cities.sort((a, b) => b.pop - a.pop);
 // ---- Roads -----------------------------------------------------------------
 // Keep only the through-route highway network — interstates + major highways —
 // the level a road atlas showed. Drop ferries, minor roads, secondary.
-const roadsRaw = read("ne_10m_roads.json");
+const roadsRaw = roadCollection.parse(read("ne_10m_roads.json"));
 const KEEP_TYPE = new Set(["Major Highway", "Beltway"]);
 const roads = [];
 for (const f of roadsRaw.features) {
@@ -156,8 +236,9 @@ for (const f of roadsRaw.features) {
 const out = { bbox: BBOX, states, lakes, cities, roads };
 const path = join("apps", "atlas", "us.json");
 writeFileSync(path, JSON.stringify(out));
+/** @param {number} s */
 const kb = (s) => (s / 1024).toFixed(0) + "KB";
 console.log(
-  `states ${states.length}, lakes ${lakes.length}, cities ${cities.length}, roads ${roads.length}`,
+  `states ${String(states.length)}, lakes ${String(lakes.length)}, cities ${String(cities.length)}, roads ${String(roads.length)}`,
 );
 console.log(`wrote ${path} — ${kb(readFileSync(path).length)}`);

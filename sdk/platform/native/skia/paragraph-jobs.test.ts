@@ -1,3 +1,5 @@
+import { requiredProperty as requiredFixtureProperty } from "../../../std/testing/required.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { RichDocumentSource } from "../../renderer/rich-document-source.ts";
 import { SkiaRichPresentation } from "../../renderer/skia-rich-presentation.ts";
 import { expect, test } from "bun:test";
@@ -29,7 +31,9 @@ const face = new Uint8Array(
 nativeTest(
   "normal rich wrapping preserves overflowing words without changing editor wrapping",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(
+      requireFixture(library, "paragraph-jobs.test.ts:32: expected library"),
+    );
     const text = new SkiaText(owner.kit, singleFaceFontAssets({ ui: face }));
     const style = { family: "ui", size: 14, lineHeight: 1.5 } as const;
     try {
@@ -65,7 +69,9 @@ nativeTest(
 nativeTest(
   "native rich vertical navigation visits every soft-wrapped row at trailing affinity",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(
+      requireFixture(library, "paragraph-jobs.test.ts:68: expected library"),
+    );
     const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
     const text = new SkiaParagraphText(owner.kit, fonts);
     const root = parseRichHtml(
@@ -123,7 +129,9 @@ nativeTest(
         const next = layout.treeVertical(current.point, 1, current.x, current.affinity);
         const top = layout.treeCaret(next.point, next.affinity).top;
         if (top === tops.at(-1)) break;
-        expect(top).toBeGreaterThan(tops.at(-1)!);
+        expect(top).toBeGreaterThan(
+          requireFixture(tops.at(-1), "paragraph-jobs.test.ts:126: expected tops.at(-1)"),
+        );
         expect(next.x).toBe(1000);
         if (next.affinity === -1) trailing++;
         tops.push(top);
@@ -148,7 +156,9 @@ nativeTest(
 );
 
 nativeTest("native rich font metrics preserve point sizes and computed line height", async () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(
+    requireFixture(library, "paragraph-jobs.test.ts:151: expected library"),
+  );
   const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
   const text = new SkiaParagraphText(owner.kit, fonts);
   const metrics = resolveRichTextMetrics(
@@ -205,7 +215,9 @@ nativeTest("native rich font metrics preserve point sizes and computed line heig
 nativeTest(
   "native rich tree boundaries preserve forced lines and terminal BR insertion",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(
+      requireFixture(library, "paragraph-jobs.test.ts:208: expected library"),
+    );
     const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
     const text = new SkiaParagraphText(owner.kit, fonts);
     const root = parseRichHtml(
@@ -271,7 +283,9 @@ nativeTest(
 nativeTest(
   "native rich document positions empty blocks and retires partial preparation",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(
+      requireFixture(library, "paragraph-jobs.test.ts:274: expected library"),
+    );
     const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
     const text = new SkiaParagraphText(owner.kit, fonts);
     const plans = ["first", "", "third"].map((source) => ({
@@ -309,6 +323,8 @@ nativeTest(
       let calls = 0;
       const failing = {
         editingLayoutAsync: async (...args: Parameters<typeof text.editingLayoutAsync>) => {
+          // Retain the original failure value in this propagation/cleanup regression.
+          // oxlint-disable-next-line typescript/only-throw-error
           if (++calls === 2) throw failure;
           return text.editingLayoutAsync(...args);
         },
@@ -320,7 +336,7 @@ nativeTest(
         null,
         new AbortController().signal,
       );
-      expect(await pending.catch((error) => error)).toBe(failure);
+      expect(await pending.catch((error: unknown) => error)).toBe(failure);
       expect(calls).toBe(2);
       expect(text.resourceCount).toBe(0);
     } finally {
@@ -335,7 +351,9 @@ nativeTest(
 nativeTest(
   "native rich paragraph maps source whitespace and retires cancelled shaping",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(
+      requireFixture(library, "paragraph-jobs.test.ts:338: expected library"),
+    );
     const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
     const text = new SkiaParagraphText(owner.kit, fonts);
     const style = { family: "ui", size: 16 } as const;
@@ -374,7 +392,7 @@ nativeTest(
         controller.signal,
       );
       controller.abort(reason);
-      expect(await pending.catch((error) => error)).toBe(reason);
+      expect(await pending.catch((error: unknown) => error)).toBe(reason);
       expect(text.resourceCount).toBe(0);
       const late = new AbortController();
       const completing = {
@@ -394,7 +412,7 @@ nativeTest(
         null,
         late.signal,
       );
-      expect(await rejected.catch((error) => error)).toBe(reason);
+      expect(await rejected.catch((error: unknown) => error)).toBe(reason);
       expect(text.resourceCount).toBe(0);
     } finally {
       text.dispose();
@@ -406,7 +424,11 @@ nativeTest(
 );
 
 nativeTest("native bidi caret affinity selects the requested run edge", () => {
-  const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const owner = createNativeSkia(
+    requireFixture(library, "paragraph-jobs.test.ts:409: expected library"),
+    undefined,
+    { systemFontFallback: true },
+  );
   const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
   const text = new SkiaParagraphText(owner.kit, fonts);
   const source = "abc אבג xyz\nnext";
@@ -438,7 +460,11 @@ nativeTest("native bidi caret affinity selects the requested run edge", () => {
 nativeTest(
   "async paragraph jobs preserve shaping and isolate mutable font registries",
   async () => {
-    const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+    const owner = createNativeSkia(
+      requireFixture(library, "paragraph-jobs.test.ts:441: expected library"),
+      undefined,
+      { systemFontFallback: true },
+    );
     const kit = owner.kit;
     const fonts = kit.TypefaceFontProvider.Make();
     fonts.registerFont(face, "job");
@@ -447,7 +473,12 @@ nativeTest(
     });
     const make = (async: boolean) => {
       const builder = kit.ParagraphBuilder.MakeFromFontProvider(style, fonts);
-      if (async) builder.prepareAsync!();
+      if (async)
+        requiredFixtureProperty(
+          builder,
+          "prepareAsync",
+          "Missing test capability: prepareAsync",
+        ).prepareAsync();
       builder.addText("alpha café e\u0301 😀 אבג\n");
       builder.pushStyle(
         new kit.TextStyle({ fontFamilies: ["job"], fontSize: 20, color: kit.BLACK }),
@@ -467,13 +498,23 @@ nativeTest(
           .buffer,
         "late",
       );
-      const pending = builder.buildAsync!({ width: 1000, mode: "fixed" });
-      expect(() => builder.addText("late mutation")).toThrow("transferred");
+      const pending = requiredFixtureProperty(
+        builder,
+        "buildAsync",
+        "Missing test capability: buildAsync",
+      ).buildAsync({ width: 1000, mode: "fixed" });
+      expect(() => {
+        builder.addText("late mutation");
+      }).toThrow("transferred");
       builder.delete();
       // A fresh collection must see the newly registered family; the original
       // synchronous collection may retain its prior family-resolution cache.
       const changedBuilder = make(true);
-      const changedPending = changedBuilder.buildAsync!({ width: 1000, mode: "fixed" });
+      const changedPending = requiredFixtureProperty(
+        changedBuilder,
+        "buildAsync",
+        "Missing test capability: buildAsync",
+      ).buildAsync({ width: 1000, mode: "fixed" });
       changedBuilder.delete();
       const [result, changed] = await Promise.all([pending, changedPending]);
       try {
@@ -488,7 +529,10 @@ nativeTest(
           baseline.getRectsForRange(0, 8, kit.RectHeightStyle.Max, kit.RectWidthStyle.Tight),
         );
         const pixels = (paragraph: typeof result) => {
-          const surface = kit.MakeSurface(400, 80)!;
+          const surface = requireFixture(
+            kit.MakeSurface(400, 80),
+            "paragraph-jobs.test.ts:491: expected kit.MakeSurface(400, 80)",
+          );
           try {
             surface.getCanvas().clear(kit.WHITE);
             surface.getCanvas().drawParagraph(paragraph, 0, 0);
@@ -520,7 +564,9 @@ nativeTest(
 );
 
 nativeTest("long paragraph jobs yield the main thread and require awaited retirement", async () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(
+    requireFixture(library, "paragraph-jobs.test.ts:523: expected library"),
+  );
   const kit = owner.kit;
   const fonts = kit.TypefaceFontProvider.Make();
   fonts.registerFont(face, "job");
@@ -528,13 +574,21 @@ nativeTest("long paragraph jobs yield the main thread and require awaited retire
     new kit.ParagraphStyle({ textStyle: { fontFamilies: ["job"], fontSize: 14 } }),
     fonts,
   );
-  builder.prepareAsync!();
+  requiredFixtureProperty(
+    builder,
+    "prepareAsync",
+    "Missing test capability: prepareAsync",
+  ).prepareAsync();
   builder.addText("long paragraph ".repeat(70000));
   let ticks = 0;
   const timer = setInterval(() => ticks++, 1);
   try {
     const start = performance.now();
-    const pending = builder.buildAsync!({ width: 640, mode: "fixed" });
+    const pending = requiredFixtureProperty(
+      builder,
+      "buildAsync",
+      "Missing test capability: buildAsync",
+    ).buildAsync({ width: 640, mode: "fixed" });
     const dispatchMs = performance.now() - start;
     let early: unknown;
     try {
@@ -567,7 +621,9 @@ nativeTest("long paragraph jobs yield the main thread and require awaited retire
 nativeTest(
   "async paragraph width policies preserve intrinsic layout and reject invalid dispatch before transfer",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(
+      requireFixture(library, "paragraph-jobs.test.ts:570: expected library"),
+    );
     const kit = owner.kit;
     const fonts = kit.TypefaceFontProvider.Make();
     fonts.registerFont(face, "job");
@@ -578,16 +634,44 @@ nativeTest(
     try {
       for (const mode of ["intrinsic", "at-least"] as const) {
         const builder = kit.ParagraphBuilder.MakeFromFontProvider(style, fonts);
-        await expect(builder.buildAsync!({ width: 10, mode })).rejects.toThrow(
-          "isolated font state",
-        );
-        builder.prepareAsync!();
+        {
+          expect(
+            requiredFixtureProperty(
+              builder,
+              "buildAsync",
+              "Missing test capability: buildAsync",
+            ).buildAsync({ width: 10, mode }),
+          ).rejects.toThrow("isolated font state");
+          await Promise.resolve();
+        }
+        requiredFixtureProperty(
+          builder,
+          "prepareAsync",
+          "Missing test capability: prepareAsync",
+        ).prepareAsync();
         builder.addText("words that exceed the narrow constraint");
-        await expect(builder.buildAsync!({ width: -1, mode })).rejects.toThrow(
-          "invalid paragraph job layout",
-        );
-        expect(() => builder.prepareAsync!()).toThrow("precede builder commands");
-        const pending = builder.buildAsync!({ width: 10, mode });
+        {
+          expect(
+            requiredFixtureProperty(
+              builder,
+              "buildAsync",
+              "Missing test capability: buildAsync",
+            ).buildAsync({ width: -1, mode }),
+          ).rejects.toThrow("invalid paragraph job layout");
+          await Promise.resolve();
+        }
+        expect(() => {
+          requiredFixtureProperty(
+            builder,
+            "prepareAsync",
+            "Missing test capability: prepareAsync",
+          ).prepareAsync();
+        }).toThrow("precede builder commands");
+        const pending = requiredFixtureProperty(
+          builder,
+          "buildAsync",
+          "Missing test capability: buildAsync",
+        ).buildAsync({ width: 10, mode });
         builder.delete();
         const paragraph = await pending;
         try {
@@ -607,7 +691,10 @@ nativeTest(
 );
 
 nativeTest("layout admission shares native job capacity across owners", async () => {
-  const owners = [createNativeSkia(library!), createNativeSkia(library!)];
+  const owners = [
+    createNativeSkia(requireFixture(library, "paragraph-jobs.test.ts:610: expected library")),
+    createNativeSkia(requireFixture(library, "paragraph-jobs.test.ts:610: expected library")),
+  ];
   const providers = owners.map(({ kit }) => {
     const fonts = kit.TypefaceFontProvider.Make();
     fonts.registerFont(face, "job");
@@ -619,8 +706,20 @@ nativeTest("layout admission shares native job capacity across owners", async ()
     const results = await Promise.allSettled(
       Array.from({ length: 12 }, (_, index) => {
         const ownerIndex = index % owners.length;
-        const { kit } = owners[ownerIndex]!;
-        return kit.ParagraphBuilder.runAsync!(async () => {
+        const owner = requireFixture(
+          owners[ownerIndex],
+          `Missing native owner at index ${String(ownerIndex)}`,
+        );
+        const { kit } = owner;
+        const provider = requireFixture(
+          providers[ownerIndex],
+          `Missing font provider at index ${String(ownerIndex)}`,
+        );
+        return requiredFixtureProperty(
+          kit.ParagraphBuilder,
+          "runAsync",
+          "Missing test capability: runAsync",
+        ).runAsync(async () => {
           active++;
           maximum = Math.max(maximum, active);
           const builder = kit.ParagraphBuilder.MakeFromFontProvider(
@@ -628,12 +727,20 @@ nativeTest("layout admission shares native job capacity across owners", async ()
               textStyle: { fontFamilies: ["job"], fontSize: 14, color: kit.BLACK },
               applyRoundingHack: false,
             }),
-            providers[ownerIndex]!,
+            provider,
           );
           try {
-            builder.prepareAsync!();
-            builder.addText(`Job ${index}: café e\u0301 😀 `.repeat(100));
-            const paragraph = await builder.buildAsync!({ width: 400, mode: "fixed" });
+            requiredFixtureProperty(
+              builder,
+              "prepareAsync",
+              "Missing test capability: prepareAsync",
+            ).prepareAsync();
+            builder.addText(`Job ${String(index)}: café e\u0301 😀 `.repeat(100));
+            const paragraph = await requiredFixtureProperty(
+              builder,
+              "buildAsync",
+              "Missing test capability: buildAsync",
+            ).buildAsync({ width: 400, mode: "fixed" });
             try {
               expect(paragraph.getHeight()).toBeGreaterThan(14);
             } finally {
@@ -649,15 +756,25 @@ nativeTest("layout admission shares native job capacity across owners", async ()
     expect(results.every((result) => result.status === "fulfilled")).toBe(true);
     expect(maximum).toBe(4);
     expect(active).toBe(0);
-    providers.forEach((fonts) => fonts.delete());
-    owners.forEach((owner) => expect(owner.resources).toBe(0));
+    providers.forEach((fonts) => {
+      fonts.delete();
+    });
+    owners.forEach((owner) => {
+      expect(owner.resources).toBe(0);
+    });
   } finally {
-    owners.forEach((owner) => owner.dispose());
+    owners.forEach((owner) => {
+      owner.dispose();
+    });
   }
 });
 
 nativeTest("shared async editing geometry matches native synchronous shaping", async () => {
-  const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const owner = createNativeSkia(
+    requireFixture(library, "paragraph-jobs.test.ts:660: expected library"),
+    undefined,
+    { systemFontFallback: true },
+  );
   const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
   const text = new SkiaParagraphText(owner.kit, fonts);
   try {
@@ -712,7 +829,7 @@ nativeTest("shared async editing geometry matches native synchronous shaping", a
       controller.signal,
     );
     controller.abort(reason);
-    expect(await pending.catch((error) => error)).toBe(reason);
+    expect(await pending.catch((error: unknown) => error)).toBe(reason);
     expect(text.resourceCount).toBe(0);
   } finally {
     text.dispose();
@@ -725,7 +842,9 @@ nativeTest("shared async editing geometry matches native synchronous shaping", a
 nativeTest(
   "native editor cache retires superseded background layouts before host release",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(
+      requireFixture(library, "paragraph-jobs.test.ts:728: expected library"),
+    );
     const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
     const text = new SkiaParagraphText(owner.kit, fonts);
     const blocks = new SkiaEditorParagraphs();
@@ -762,7 +881,9 @@ nativeTest(
 );
 
 nativeTest("text service requires awaited layouts before releasing shared fonts", async () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(
+    requireFixture(library, "paragraph-jobs.test.ts:765: expected library"),
+  );
   const text = new SkiaText(owner.kit, { ui: face });
   try {
     expect(text.asyncEditingLayout).toBe(true);
@@ -771,16 +892,21 @@ nativeTest("text service requires awaited layouts before releasing shared fonts"
       { family: "ui", size: 16 },
       400,
     );
-    expect(() => text.dispose()).toThrow("must be awaited");
+    expect(() => {
+      text.dispose();
+    }).toThrow("must be awaited");
     const result = await pending;
     await text.layoutsSettled();
     result.dispose();
     expect(text.resourceCount).toBe(1);
     text.dispose();
     expect(text.resourceCount).toBe(0);
-    await expect(text.editingLayoutAsync("late", { family: "ui", size: 16 }, 400)).rejects.toThrow(
-      "disposed",
-    );
+    {
+      expect(text.editingLayoutAsync("late", { family: "ui", size: 16 }, 400)).rejects.toThrow(
+        "disposed",
+      );
+      await Promise.resolve();
+    }
   } finally {
     await text.layoutsSettled();
     text.dispose();
@@ -792,7 +918,11 @@ nativeTest("text service requires awaited layouts before releasing shared fonts"
 nativeTest(
   "named system font admission does not change already prepared paragraph jobs",
   async () => {
-    const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+    const owner = createNativeSkia(
+      requireFixture(library, "paragraph-jobs.test.ts:795: expected library"),
+      undefined,
+      { systemFontFallback: true },
+    );
     const kit = owner.kit;
     const fonts = kit.TypefaceFontProvider.Make();
     fonts.registerFont(face, "supplied");
@@ -803,27 +933,45 @@ nativeTest(
         }),
         fonts,
       );
-      builder.prepareAsync!();
+      requiredFixtureProperty(
+        builder,
+        "prepareAsync",
+        "Missing test capability: prepareAsync",
+      ).prepareAsync();
       builder.addText("A serif document uses a different family.");
       return builder;
     };
     const before = make();
     const admitted = make();
     try {
-      expect(() => fonts.registerSystemFamily!("Times New Roman", "supplied")).toThrow(
-        "already registered",
-      );
-      expect(fonts.registerSystemFamily!("Times New Roman", "document-serif")).toBe(true);
+      expect(() =>
+        requiredFixtureProperty(
+          fonts,
+          "registerSystemFamily",
+          "Missing test capability: registerSystemFamily",
+        ).registerSystemFamily("Times New Roman", "supplied"),
+      ).toThrow("already registered");
+      expect(
+        requiredFixtureProperty(
+          fonts,
+          "registerSystemFamily",
+          "Missing test capability: registerSystemFamily",
+        ).registerSystemFamily("Times New Roman", "document-serif"),
+      ).toBe(true);
       const after = make();
       try {
         const results = await Promise.all(
           [before, admitted, after].map((builder) =>
-            builder.buildAsync!({ width: 1000, mode: "fixed" }),
+            requiredFixtureProperty(
+              builder,
+              "buildAsync",
+              "Missing test capability: buildAsync",
+            ).buildAsync({ width: 1000, mode: "fixed" }),
           ),
         );
         try {
-          expect(results[0]!.getLineMetrics()).toEqual(results[1]!.getLineMetrics());
-          expect(results[2]!.getLongestLine()).not.toBe(results[0]!.getLongestLine());
+          expect(results[0].getLineMetrics()).toEqual(results[1].getLineMetrics());
+          expect(results[2].getLongestLine()).not.toBe(results[0].getLongestLine());
         } finally {
           for (const result of results) result.delete();
         }
@@ -841,12 +989,22 @@ nativeTest(
 );
 
 nativeTest("native rich paragraphs shape resolved base and mixed family stacks", async () => {
-  const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const owner = createNativeSkia(
+    requireFixture(library, "paragraph-jobs.test.ts:844: expected library"),
+    undefined,
+    { systemFontFallback: true },
+  );
   const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
   const text = new SkiaParagraphText(owner.kit, fonts);
   try {
-    const serif = fonts.resolveSystemFamily("Times New Roman")!;
-    const sans = fonts.resolveSystemFamily("Arial")!;
+    const serif = requireFixture(
+      fonts.resolveSystemFamily("Times New Roman"),
+      'paragraph-jobs.test.ts:848: expected fonts.resolveSystemFamily("Times New Roman")',
+    );
+    const sans = requireFixture(
+      fonts.resolveSystemFamily("Arial"),
+      'paragraph-jobs.test.ts:849: expected fonts.resolveSystemFamily("Arial")',
+    );
     expect(serif).toHaveLength(1);
     expect(sans).toHaveLength(1);
     expect(fonts.resolveSystemFamily("Times New Roman")).toBe(serif);
@@ -921,7 +1079,11 @@ for (const direction of ["ltr", "rtl"] as const)
   nativeTest(
     `native rich ${direction} heading typography shapes inherited profile values`,
     async () => {
-      const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+      const owner = createNativeSkia(
+        requireFixture(library, "paragraph-jobs.test.ts:924: expected library"),
+        undefined,
+        { systemFontFallback: true },
+      );
       const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
       const text = new SkiaParagraphText(owner.kit, fonts);
       try {
@@ -965,15 +1127,17 @@ for (const direction of ["ltr", "rtl"] as const)
           },
           () => false,
         );
-        if (
-          flow.kind !== "block" ||
-          flow.children[0].kind !== "block" ||
-          flow.children[0].children[0].kind !== "paragraph"
-        )
-          throw new Error("Expected heading paragraph");
-        const paragraph = flow.children[0].children[0];
+        if (flow.kind !== "block") throw new Error("Expected heading block");
+        const heading = requireFixture(flow.children[0], "Expected heading child");
+        if (heading.kind !== "block") throw new Error("Expected nested heading block");
+        const headingParagraph = requireFixture(heading.children[0], "Expected heading paragraph");
+        if (headingParagraph.kind !== "paragraph") throw new Error("Expected heading paragraph");
+        const paragraph = headingParagraph;
         const compiled = paragraph.computed;
-        const serif = fonts.resolveSystemFamily("Times New Roman")!;
+        const serif = requireFixture(
+          fonts.resolveSystemFamily("Times New Roman"),
+          'paragraph-jobs.test.ts:976: expected fonts.resolveSystemFamily("Times New Roman")',
+        );
         expect(compiled.style).toBe("normal");
         const paint: StyledParagraphPaint = {
           color(value) {
@@ -1026,7 +1190,13 @@ for (const direction of ["ltr", "rtl"] as const)
                     scale: 1 / 1.2,
                     weight: 700,
                     fontStyle: "oblique",
-                    fontFamilies: [...fonts.resolveSystemFamily("Arial")!, ...serif],
+                    fontFamilies: [
+                      ...requireFixture(
+                        fonts.resolveSystemFamily("Arial"),
+                        'paragraph-jobs.test.ts:1029: expected fonts.resolveSystemFamily("Arial")',
+                      ),
+                      ...serif,
+                    ],
                     foreground: { rgb: [18, 160, 221], opacity: 0.5 },
                   },
                 },
@@ -1039,7 +1209,10 @@ for (const direction of ["ltr", "rtl"] as const)
           const pixels = (shape: {
             draw(canvas: Parameters<typeof rich.draw>[0], x: number, y: number): void;
           }) => {
-            const surface = owner.kit.MakeSurface(180, 120)!;
+            const surface = requireFixture(
+              owner.kit.MakeSurface(180, 120),
+              "paragraph-jobs.test.ts:1042: expected owner.kit.MakeSurface(180, 120)",
+            );
             try {
               surface.getCanvas().clear(owner.kit.WHITE);
               shape.draw(surface.getCanvas(), 0, 0);
@@ -1058,10 +1231,16 @@ for (const direction of ["ltr", "rtl"] as const)
           expect(expected).not.toBeNull();
           expect(
             pixels({
-              draw: (canvas, x, y) => rich.draw(canvas, x, y, { top: 0, bottom: rich.height }),
+              draw: (canvas, x, y) => {
+                rich.draw(canvas, x, y, { top: 0, bottom: rich.height });
+              },
             }),
           ).toEqual(expected);
-          expect(Array.from(expected!).some((channel) => channel !== 255)).toBe(true);
+          expect(
+            Array.from(
+              requireFixture(expected, "paragraph-jobs.test.ts:1064: expected expected"),
+            ).some((channel) => channel !== 255),
+          ).toBe(true);
           expect(rich.width).toBe(Math.max(150, reference.width));
           expect(rich.height).toBe(reference.height);
           for (const offset of [0, 7, 14, 18]) {
@@ -1085,7 +1264,9 @@ for (const direction of ["ltr", "rtl"] as const)
 nativeTest(
   "native rich inline line heights preserve fixed lengths and queued ownership",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(
+      requireFixture(library, "paragraph-jobs.test.ts:1088: expected library"),
+    );
     const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
     const text = new SkiaParagraphText(owner.kit, fonts);
     const shape = (
@@ -1134,7 +1315,10 @@ nativeTest(
           fractional.dispose();
         }
       }
-      await expect(shape({ unit: "px", value: -1 })).rejects.toThrow("run line height");
+      {
+        expect(shape({ unit: "px", value: -1 })).rejects.toThrow("run line height");
+        await Promise.resolve();
+      }
       expect(text.resourceCount).toBe(0);
     } finally {
       text.dispose();
@@ -1148,7 +1332,9 @@ nativeTest(
 // Expected heights measured in Chromium with the same bundled physical font.
 // Exercises the CSS-metrics source patch directly before shared rich admission.
 nativeTest("CSS metrics preserve natural struts, fractional runs and run-order identity", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(
+    requireFixture(library, "paragraph-jobs.test.ts:1151: expected library"),
+  );
   const kit = owner.kit;
   const fonts = kit.TypefaceFontProvider.Make();
   fonts.registerFont(
@@ -1226,7 +1412,9 @@ nativeTest("CSS metrics preserve natural struts, fractional runs and run-order i
 });
 
 nativeTest("CSS-metric ellipsis retains paragraph context and retires its shaped run", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(
+    requireFixture(library, "paragraph-jobs.test.ts:1229: expected library"),
+  );
   const kit = owner.kit;
   const fonts = kit.TypefaceFontProvider.Make();
   fonts.registerFont(
@@ -1273,7 +1461,9 @@ nativeTest("CSS-metric ellipsis retains paragraph context and retires its shaped
 });
 
 nativeTest("CSS metrics preserve authored placeholder dimensions without font rounding", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(
+    requireFixture(library, "paragraph-jobs.test.ts:1276: expected library"),
+  );
   const kit = owner.kit;
   const fonts = kit.TypefaceFontProvider.Make();
   fonts.registerFont(face, "probe");
@@ -1305,15 +1495,15 @@ nativeTest("CSS metrics preserve authored placeholder dimensions without font ro
           paragraph.layout(200);
           const boxes = paragraph.getRectsForPlaceholders();
           expect(boxes).toHaveLength(1);
-          const [left, top, right, bottom] = boxes[0]!.rect;
+          const [left, top, right, bottom] = boxes[0].rect;
           // Edges are float32 SkScalars. Bound subtraction error by their
           // representable precision; a pixel of box growth still fails.
           for (const [start, end] of [
-            [left!, right!],
-            [top!, bottom!],
+            [left, right],
+            [top, bottom],
           ]) {
-            const error = (Math.abs(start!) + Math.abs(end!) + size) * 2 ** -23;
-            expect(Math.abs(end! - start! - size)).toBeLessThanOrEqual(error);
+            const error = (Math.abs(start) + Math.abs(end) + size) * 2 ** -23;
+            expect(Math.abs(end - start - size)).toBeLessThanOrEqual(error);
           }
         } finally {
           paragraph.delete();
@@ -1332,7 +1522,9 @@ nativeTest("CSS metrics preserve authored placeholder dimensions without font ro
 nativeTest(
   "queued rich paragraph shaping captures base direction before caller mutation",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(
+      requireFixture(library, "paragraph-jobs.test.ts:1335: expected library"),
+    );
     const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
     const text = new SkiaParagraphText(owner.kit, fonts);
     const style = {
@@ -1347,8 +1539,8 @@ nativeTest(
       const rtl = await pending;
       const ltr = text.editingLayout("abc 123!", style, 400);
       try {
-        expect(rtl.ranges(7, 8)[0]!.dir.value).toBe(0);
-        expect(ltr.ranges(7, 8)[0]!.dir.value).toBe(1);
+        expect(rtl.ranges(7, 8)[0].dir.value).toBe(0);
+        expect(ltr.ranges(7, 8)[0].dir.value).toBe(1);
         expect(rtl.caret(0, 1).left).toBeGreaterThan(ltr.caret(0, 1).left);
       } finally {
         rtl.dispose();
@@ -1369,7 +1561,9 @@ nativeTest(
 nativeTest(
   "rich document tree geometry preserves empty blocks and selection direction",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(
+      requireFixture(library, "paragraph-jobs.test.ts:1372: expected library"),
+    );
     const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
     const text = new SkiaParagraphText(owner.kit, fonts);
     const host = text;
@@ -1394,16 +1588,19 @@ nativeTest(
       insetRight: 4,
     }));
     try {
-      await expect(
-        SkiaRichDocument.prepare(
-          host,
-          plans.slice(1),
-          200,
-          null,
-          new AbortController().signal,
-          source,
-        ),
-      ).rejects.toThrow("do not match");
+      {
+        expect(
+          SkiaRichDocument.prepare(
+            host,
+            plans.slice(1),
+            200,
+            null,
+            new AbortController().signal,
+            source,
+          ),
+        ).rejects.toThrow("do not match");
+        await Promise.resolve();
+      }
       expect(text.resourceCount).toBe(0);
       let layout!: SkiaRichDocument;
       const projection = new SkiaRichPresentation(async (_value, signal) => {

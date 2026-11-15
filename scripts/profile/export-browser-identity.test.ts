@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import { expect, test } from "bun:test";
 import { bindIdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
 import { openIdentityTransfer } from "../../sdk/system/identity/internal/identity-transfer.ts";
@@ -10,40 +11,58 @@ test("browser identity export opens the picker first and writes only encrypted b
   let saved = "";
   const host = globalThis as typeof globalThis & { showSaveFilePicker?: unknown };
   const previous = host.showSaveFilePicker;
-  host.showSaveFilePicker = async () => {
-    events.push("picker");
-    return {
-      async createWritable() {
-        events.push("writable");
-        return {
-          async write(text: string) {
-            events.push("write");
-            saved = text;
-          },
-          async close() {
-            events.push("close");
-          },
-          async abort() {
-            events.push("abort");
-          },
-        };
-      },
-    };
+  host.showSaveFilePicker = () => {
+    return promiseFrom(() => {
+      events.push("picker");
+      return {
+        createWritable() {
+          return promiseFrom(() => {
+            events.push("writable");
+            return {
+              write(text: string) {
+                return promiseFrom(() => {
+                  events.push("write");
+                  saved = text;
+                });
+              },
+              close() {
+                return promiseFrom(() => {
+                  events.push("close");
+                });
+              },
+              abort() {
+                return promiseFrom(() => {
+                  events.push("abort");
+                });
+              },
+            };
+          });
+        },
+      };
+    });
   };
   const release = bindIdentityPersistence({
-    async getIdentity() {
-      events.push("identity");
-      return { ...keys, screenName: "Ada" };
+    getIdentity() {
+      return promiseFrom(() => {
+        events.push("identity");
+        return { ...keys, screenName: "Ada" };
+      });
     },
-    async setIdentity() {
-      throw new Error("export must not change identity");
+    setIdentity() {
+      return promiseFrom(() => {
+        throw new Error("export must not change identity");
+      });
     },
-    async readNeighborIdentity() {
-      events.push("neighbors");
-      return null;
+    readNeighborIdentity() {
+      return promiseFrom(() => {
+        events.push("neighbors");
+        return null;
+      });
     },
-    async writeNeighborIdentity() {
-      throw new Error("export must not change neighbors");
+    writeNeighborIdentity() {
+      return promiseFrom(() => {
+        throw new Error("export must not change neighbors");
+      });
     },
   });
   try {
@@ -63,42 +82,63 @@ test("a profile without an identity aborts the file-backed save", async () => {
   const events: string[] = [];
   const host = globalThis as typeof globalThis & { showSaveFilePicker?: unknown };
   const previous = host.showSaveFilePicker;
-  host.showSaveFilePicker = async () => {
-    events.push("picker");
-    return {
-      async createWritable() {
-        return {
-          async write() {
-            events.push("write");
-          },
-          async close() {
-            events.push("close");
-          },
-          async abort() {
-            events.push("abort");
-          },
-        };
-      },
-    };
+  host.showSaveFilePicker = () => {
+    return promiseFrom(() => {
+      events.push("picker");
+      return {
+        createWritable() {
+          return promiseFrom(() => {
+            return {
+              write() {
+                return promiseFrom(() => {
+                  events.push("write");
+                });
+              },
+              close() {
+                return promiseFrom(() => {
+                  events.push("close");
+                });
+              },
+              abort() {
+                return promiseFrom(() => {
+                  events.push("abort");
+                });
+              },
+            };
+          });
+        },
+      };
+    });
   };
   const release = bindIdentityPersistence({
-    async getIdentity() {
-      return null;
+    getIdentity() {
+      return promiseFrom(() => {
+        return null;
+      });
     },
-    async setIdentity() {
-      throw new Error("unexpected write");
+    setIdentity() {
+      return promiseFrom(() => {
+        throw new Error("unexpected write");
+      });
     },
-    async readNeighborIdentity() {
-      throw new Error("identity was absent");
+    readNeighborIdentity() {
+      return promiseFrom(() => {
+        throw new Error("identity was absent");
+      });
     },
-    async writeNeighborIdentity() {
-      throw new Error("unexpected write");
+    writeNeighborIdentity() {
+      return promiseFrom(() => {
+        throw new Error("unexpected write");
+      });
     },
   });
   try {
-    await expect(saveBrowserIdentityTransfer("a unique long export passphrase")).rejects.toThrow(
-      "no identity",
-    );
+    {
+      expect(saveBrowserIdentityTransfer("a unique long export passphrase")).rejects.toThrow(
+        "no identity",
+      );
+      await Promise.resolve();
+    }
     expect(events).toEqual(["picker", "abort"]);
   } finally {
     release();

@@ -83,7 +83,8 @@ export function changedRegions(diff: Pixels, cell = 16): Region[] {
       maxC = -1,
       maxR = -1;
     while (stack.length) {
-      const at = stack.pop()!;
+      const at = stack.pop();
+      if (at === undefined) break;
       const c = at % cols,
         r = Math.floor(at / cols);
       minC = Math.min(minC, c);

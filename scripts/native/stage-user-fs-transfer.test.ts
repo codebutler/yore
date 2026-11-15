@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -83,13 +84,27 @@ test("stages a VFS section with bytes, version IDs and metadata, and discards a 
       expect(got.version?.label).toBe("Before edit");
       expect(got.state?.capturedVid).toBe(63);
       expect(got.session?.openVid).toBe(63);
-      expect((got.record!.blob as Blob).size).toBe(300_000);
-      const payload = new Uint8Array(await (got.record!.blob as Blob).arrayBuffer());
+      expect(
+        (required(got.record, "scripts/native/stage-user-fs-transfer.test.ts:86").blob as Blob)
+          .size,
+      ).toBe(300_000);
+      const payload = new Uint8Array(
+        await (
+          required(got.record, "scripts/native/stage-user-fs-transfer.test.ts:87").blob as Blob
+        ).arrayBuffer(),
+      );
       expect(payload[0]).toBe(42);
       expect(payload.at(-1)).toBe(42);
-      expect([...new Uint8Array(await (got.record!.forks!.rsrc as Blob).arrayBuffer())]).toEqual([
-        7, 8, 9,
-      ]);
+      expect([
+        ...new Uint8Array(
+          await (
+            required(
+              required(got.record, "scripts/native/stage-user-fs-transfer.test.ts:90").forks,
+              "scripts/native/stage-user-fs-transfer.test.ts:90",
+            ).rsrc as Blob
+          ).arrayBuffer(),
+        ),
+      ]).toEqual([7, 8, 9]);
     } finally {
       await imported.dispose();
     }
@@ -97,9 +112,15 @@ test("stages a VFS section with bytes, version IDs and metadata, and discards a 
     const tampered = join(root, "tampered.ndjson");
     writeFileSync(tampered, readFileSync(transfer, "utf8").replace("letter.txt", "better.txt"));
     const rejected = join(root, "rejected");
-    await expect(stageUserFsTransfer(tampered, rejected)).rejects.toThrow("hash mismatch");
+    {
+      expect(stageUserFsTransfer(tampered, rejected)).rejects.toThrow("hash mismatch");
+      await Promise.resolve();
+    }
     expect(existsSync(rejected)).toBe(false);
-    await expect(stageUserFsTransfer(transfer, destination)).rejects.toThrow();
+    {
+      expect(stageUserFsTransfer(transfer, destination)).rejects.toThrow();
+      await Promise.resolve();
+    }
     expect(existsSync(join(destination, "vfs-import-receipt.json"))).toBe(true);
 
     const inventory = await inventoryUserFs(source);

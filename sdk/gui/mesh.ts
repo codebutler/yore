@@ -31,6 +31,8 @@ export class MeshView extends Widget {
   #canvas = new Canvas().fill().display("block").opaque().cursor("grab");
   #error = new EmptyState().hidden();
   #host: MeshHost | null = null;
+  #hostEpoch = 0;
+  #retireHost: ((completion: Promise<void>) => void) | null = null;
   #scene: MeshScene = {
     geometry: EMPTY_MESH,
     color: [0.8, 0.8, 0.8],
@@ -69,10 +71,20 @@ export class MeshView extends Widget {
       this.#host?.resize(width, height, this.#density()),
     );
     this.own(() => {
-      this.#host?.dispose();
+      const host = this.#host;
+      const retire = this.#retireHost;
+      this.#hostEpoch++;
       this.#host = null;
+      this.#retireHost = null;
+      const completion = host?.dispose();
+      if (completion) {
+        if (!retire) throw new Error("Mesh host has no retirement owner");
+        retire(completion);
+      }
     });
-    this.afterMount(() => this.#start());
+    this.afterMount(() => {
+      this.#start();
+    });
   }
 
   /** Load a Wavefront OBJ polygon mesh in the render worker. Geometry is centered
@@ -143,6 +155,16 @@ export class MeshView extends Widget {
 
   #start(): void {
     try {
+      const environment = environmentOf(this);
+      const retired = new Set<Promise<void>>();
+      const retire = (completion: Promise<void>): void => {
+        if (retired.has(completion)) return;
+        retired.add(completion);
+        environment.retirement.own(completion);
+      };
+      this.#retireHost = retire;
+      const epoch = ++this.#hostEpoch;
+      const current = () => epoch === this.#hostEpoch && this.lifecycle === "mounted";
       const { width, height } = this.#canvas.measureLayout();
       const dpr = this.#density();
       const transfer = transferCanvasToWorker(
@@ -157,8 +179,13 @@ export class MeshView extends Widget {
         width,
         height,
         dpr,
-        () => commitCanvasWorkerFrame(this.#canvas),
-        (message) => this.#error.text(message).hidden(false),
+        () => {
+          if (current()) commitCanvasWorkerFrame(this.#canvas);
+        },
+        (message) => {
+          if (current()) this.#error.text(message).hidden(false);
+        },
+        retire,
       );
       if (!transfer.displayPaced) {
         let parent = this.parent;

@@ -13,7 +13,7 @@ import type { MagicRequest, MagicReply } from "./magic-contract.ts";
 import type { WorkerScope } from "../../../platform/worker-scope.ts";
 
 export function serveMagicWorker(scope: WorkerScope<MagicRequest, MagicReply>): () => void {
-  return scope.onMessage(async ({ id, buffers }) => {
+  async function receive({ id, buffers }: MagicRequest): Promise<void> {
     try {
       const pkg = await loadFile(); // compiled module, memoized across requests
       const results = sniffBatchSync(
@@ -24,5 +24,13 @@ export function serveMagicWorker(scope: WorkerScope<MagicRequest, MagicReply>): 
     } catch (error) {
       scope.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
     }
+  }
+  return scope.onMessage((data) => {
+    receive(data).catch((error: unknown) => {
+      // A failed response post must reach the worker error channel unchanged.
+      queueMicrotask(() => {
+        throw error;
+      });
+    });
   });
 }

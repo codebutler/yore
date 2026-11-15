@@ -65,18 +65,24 @@ function permutation(count: number, exclude: number | null, random: () => number
   for (let i = 0; i < count; i++) if (i !== exclude) out.push(i);
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
-    const held = out[i] as number;
-    out[i] = out[j] as number;
+    const held = out[i];
+    const replacement = out[j];
+    if (held === undefined || replacement === undefined)
+      throw new RangeError("Invalid shuffle index");
+    out[i] = replacement;
     out[j] = held;
   }
   return out;
 }
 
 /** Move a leading `avoid` out of first place so a reshuffle never opens with it. */
-function avoidLeading(order: number[], avoid: number | null): void {
+function avoidLeading(order: Array<number | undefined>, avoid: number | null): void {
   if (avoid === null || order.length < 2 || order[0] !== avoid) return;
-  const held = order[0] as number;
-  order[0] = order[1] as number;
+  if (!Object.hasOwn(order, 1)) return;
+  const held = order[0];
+  const replacement = order[1];
+  if (typeof replacement !== "number") return;
+  order[0] = replacement;
   order[1] = held;
 }
 
@@ -91,7 +97,7 @@ export function createPresetPlaylist(o: PresetPlaylistOptions): PresetPlaylist {
   let orderPos = 0;
   let changedAt: number | null = null;
 
-  const shown = (): number | null => (pos >= 0 ? (history[pos] as number) : null);
+  const shown = (): number | null => (pos >= 0 ? (history[pos] ?? null) : null);
 
   function remember(index: number): void {
     history.length = pos + 1;
@@ -117,7 +123,8 @@ export function createPresetPlaylist(o: PresetPlaylistOptions): PresetPlaylist {
         avoidLeading(order, here);
         orderPos = 0;
       }
-      const candidate = order[orderPos++] as number;
+      const candidate = order[orderPos++];
+      if (candidate === undefined) continue;
       if (failed.has(candidate) || (candidate === here && count > 1)) continue;
       return candidate;
     }
@@ -135,9 +142,10 @@ export function createPresetPlaylist(o: PresetPlaylistOptions): PresetPlaylist {
 
   function replayForward(): number | null {
     for (let p = pos + 1; p < history.length; p++) {
-      if (failed.has(history[p] as number)) continue;
+      const candidate = history[p];
+      if (candidate === undefined || failed.has(candidate)) continue;
       pos = p;
-      return history[p] as number;
+      return candidate;
     }
     return null;
   }
@@ -156,9 +164,10 @@ export function createPresetPlaylist(o: PresetPlaylistOptions): PresetPlaylist {
 
   function previous(): number | null {
     for (let p = pos - 1; p >= 0; p--) {
-      if (failed.has(history[p] as number)) continue;
+      const candidate = history[p];
+      if (candidate === undefined || failed.has(candidate)) continue;
       pos = p;
-      return history[p] as number;
+      return candidate;
     }
     return null;
   }

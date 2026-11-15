@@ -1,6 +1,7 @@
 // A tiny, versioned draw-command format shared by the service worker and Skia.
 // 1 = fill an SVG path with the current color. More operations can be added
 // without changing the file wrapper or duplicating artwork.
+/** @param {string} source */
 export function decodeIconCommands(source) {
   const lines = source.trim().split(/\r?\n/);
   if (lines[0] !== "YORE-ICON/1") throw new Error("Unsupported icon command version");
@@ -32,7 +33,14 @@ export function decodeIconCommands(source) {
   return { viewBox: viewBox.slice(1).join(" "), paths };
 }
 
-/** Map the orthogonal Pro artwork directly onto the destination pixel grid. */
+/** Map the orthogonal Pro artwork directly onto the destination pixel grid.
+ * @param {string} source
+ * @param {number} xOffset
+ * @param {number} yOffset
+ * @param {number} scale
+ * @param {number} pixelsPerUnitX
+ * @param {number} pixelsPerUnitY
+ */
 function pixelAlignedPath(source, xOffset, yOffset, scale, pixelsPerUnitX, pixelsPerUnitY) {
   const tokens = source.match(/[MmHhVvZz]|-?(?:\d*\.\d+|\d+)/g);
   if (!tokens || source.replace(/[MmHhVvZz]|-?(?:\d*\.\d+|\d+)|[\s,]/g, "")) return null;
@@ -43,7 +51,9 @@ function pixelAlignedPath(source, xOffset, yOffset, scale, pixelsPerUnitX, pixel
   let startY = 0;
   let index = 0;
   let command = "";
+  /** @param {number} value */
   const snapX = (value) => Math.round((xOffset + value * scale) * pixelsPerUnitX) / pixelsPerUnitX;
+  /** @param {number} value */
   const snapY = (value) => Math.round((yOffset + value * scale) * pixelsPerUnitY) / pixelsPerUnitY;
   while (index < tokens.length) {
     if (/^[MmHhVvZz]$/.test(tokens[index])) command = tokens[index++];
@@ -64,14 +74,14 @@ function pixelAlignedPath(source, xOffset, yOffset, scale, pixelsPerUnitX, pixel
       y = command === "m" ? y + second : second;
       startX = x;
       startY = y;
-      result.push(`M${snapX(x)} ${snapY(y)}`);
+      result.push(`M${String(snapX(x))} ${String(snapY(y))}`);
       command = "";
     } else if (command === "H" || command === "h") {
       x = command === "h" ? x + first : first;
-      result.push(`L${snapX(x)} ${snapY(y)}`);
+      result.push(`L${String(snapX(x))} ${String(snapY(y))}`);
     } else if (command === "V" || command === "v") {
       y = command === "v" ? y + first : first;
-      result.push(`L${snapX(x)} ${snapY(y)}`);
+      result.push(`L${String(snapX(x))} ${String(snapY(y))}`);
     } else {
       return null;
     }
@@ -79,7 +89,14 @@ function pixelAlignedPath(source, xOffset, yOffset, scale, pixelsPerUnitX, pixel
   return result.join("");
 }
 
-/** Draw packed artwork through the host canvas's path primitive. */
+/** Draw packed artwork through the host canvas's path primitive.
+ * @param {{viewBox:string, paths:readonly string[]}} commands
+ * @param {{save():unknown, restore():unknown, translate(x:number,y:number):unknown, scale(x:number,y:number):unknown}} canvas
+ * @param {{left:number,top:number,width:number,height:number}} box
+ * @param {(source:string)=>void} fillPath
+ * @param {number} pixelsPerUnitX
+ * @param {number} pixelsPerUnitY
+ */
 export function paintIconCommands(
   commands,
   canvas,

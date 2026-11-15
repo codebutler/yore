@@ -82,15 +82,15 @@ describe("the editor text", () => {
 
 describe("the generated class, on the VM", () => {
   let vm: TestVM | null = null;
-  afterEach(() => {
-    vm?.dispose();
+  afterEach(async () => {
+    await vm?.dispose();
     vm = null;
   });
 
   async function run(source: string): Promise<{ out: string; errors: string[] }> {
     vm = await createTestVM({ stdlib: true });
     await vm.interpret(`import "std/signal" for Signal\n${recordSource(todo)}\n${source}`);
-    return { out: vm.output(), errors: vm.errors().map((e) => `${e.line}: ${e.message}`) };
+    return { out: vm.output(), errors: vm.errors().map((e) => `${String(e.line)}: ${e.message}`) };
   }
 
   test("new takes the required fields; cells; data and from; rules as problems and valid", async () => {

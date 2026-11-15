@@ -12,7 +12,9 @@ export class CaretBlink {
       delay,
     ) => {
       const timer = setTimeout(callback, delay);
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+      };
     },
   ) {}
   get visible(): boolean {
@@ -32,12 +34,13 @@ export class CaretBlink {
   }
   #arm(): void {
     const generation = this.#generation;
+    const canContinue = () => !this.#disposed && this.#enabled && generation === this.#generation;
     this.#cancel = this.schedule(() => {
       if (this.#disposed || !this.#enabled || generation !== this.#generation) return;
       this.#cancel = null;
       this.#visible = !this.#visible;
       this.invalidate();
-      if (!this.#disposed && this.#enabled && generation === this.#generation) this.#arm();
+      if (canContinue()) this.#arm();
     }, 600);
   }
   dispose(): void {

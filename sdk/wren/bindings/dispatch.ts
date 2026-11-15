@@ -1,3 +1,6 @@
+import { defined as checkedInvariant } from "../invariants.ts";
+import { itemAt } from "../../std/array.ts";
+import { propertyAt } from "../../std/record.ts";
 // Descriptor + implementation → the host method tables `createVM` takes. One
 // generic handler per member, keyed by the descriptor, never by class or app:
 // it validates the wire arg with the scripting dictionary's `validateArgs`,
@@ -9,6 +12,7 @@
 // subscriptions, callbacks into the VM) is per `bindHost` call; one call per
 // VM, disposed with it.
 
+import { promiseFrom } from "../../std/promise.ts";
 import { validateArgs } from "../../system/scripting/dictionary.ts";
 import { makeProgram, programSpec, type Program } from "../../system/program/internal/program.ts";
 import { desktopEnvironment } from "../../system/environment.ts";
@@ -23,8 +27,6 @@ import {
   type EventCoalesce,
   type EventDesc,
   type Instance,
-  type MethodDesc,
-  type PropDesc,
   type ServiceBinding,
 } from "./define.ts";
 import {
@@ -49,6 +51,11 @@ import type { JsonValue } from "../../std/json-value.ts";
 import { localSlot, type Params, type WrenType } from "./types.ts";
 
 const noop = (): void => {};
+
+function requiredBinding<T>(value: T | undefined, name: string): T {
+  if (value === undefined) throw new Error(`wren bindings: missing ${name}.`);
+  return value;
+}
 
 /** A JSON host member. `oneWay`: applied as a post (`Host.post`), which no
  *  fiber waits on, so it is never parked (see `register`). */
@@ -85,7 +92,7 @@ export interface BindContext {
     id: number,
     subscribed?: SubscribedBlock,
     owner?: object,
-  ) => Partial<Caller> | void;
+  ) => Partial<Caller> | undefined;
   /** A subscribed event's arguments could not be encoded for this block. */
   readonly onEventError?: (id: number, error: unknown) => void;
   /** A block's interpret settled. `id` is the callback fired or released;
@@ -108,7 +115,7 @@ export interface BindContext {
    *  early; `call` names the call across its waits. A harness drives the
    *  program from here (a headless run's queued
    *  actions while a dialog waits). */
-  readonly onWait?: (wire: string, answered: () => boolean, call: number) => void;
+  readonly onWait?: (wire: string, answered: () => boolean, call: number) => unknown;
   /** Who is calling, for each host call: the window a dialog sheets onto,
    *  the signal that ends what the call starts. Default: no window, and a
    *  signal aborted when these bindings are disposed (the VM ends). A block
@@ -332,7 +339,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // The default caller's lifetime: the VM's.
   const lifetime = new AbortController();
   // What the embedder does not say defaults to: no window, the VM's lifetime.
-  const program = ctx.program ?? makeProgram({ title: "", path: "", end: () => lifetime.abort() });
+  const program =
+    ctx.program ??
+    makeProgram({
+      title: "",
+      path: "",
+      end: () => {
+        lifetime.abort();
+      },
+    });
   // ── Whose blocks run ───────────────────────────────────────────────────
   //
   // A block runs as the caller that handed it over: a timer's tick opens
@@ -378,11 +393,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     if (signal && signal !== lifetime.signal) {
       // The VM's side waits a microtask: a program ending disposes its VM
       // right after its lifetime aborts, and a disposed VM releases nothing.
-      const release = () => releaseBlock(id, true);
+      const release = () => {
+        releaseBlock(id, true);
+      };
       if (signal.aborted) queueMicrotask(release);
       else {
         signal.addEventListener("abort", release, { once: true });
-        releaseOnAbort.set(id, () => signal.removeEventListener("abort", release));
+        releaseOnAbort.set(id, () => {
+          signal.removeEventListener("abort", release);
+        });
       }
     }
     if (readPersistentValue("yore.wren.callerDebug") === "1")
@@ -391,7 +410,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         "wren-caller",
         "adopt",
         id,
-        owner?.window?.name ?? "program",
+        owner?.window?.name() ?? "program",
       );
   }
 
@@ -433,7 +452,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     entry: LiveEntry,
     name: string,
     e: EventDesc,
-    args: Record<string, unknown>,
+    args: Record<string, unknown> | null | undefined,
   ): void | Promise<void> {
     const callbacks = [...(entry.subs.get(name) ?? [])];
     const runs: Promise<void>[] = [];
@@ -452,7 +471,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         }
       }
     } catch (error) {
-      const id = callbacks[0];
+      const id = itemAt(callbacks, 0);
       if (id !== undefined && ctx.onEventError) ctx.onEventError(id, error);
       else throw error;
     }
@@ -559,7 +578,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     };
     try {
       return Promise.resolve(ctx.interpretLibrary(source)).then(
-        (rc) => settle(rc),
+        (rc) => {
+          settle(rc);
+        },
         (error: unknown) => {
           ctx.onWarn?.(error);
           settle(-1);
@@ -576,7 +597,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const dispatch = ++nextDispatch;
     queuedRuns.add(run);
     return queue(
-      `Callbacks_.fireQueue_(${dispatch}, ${id}, ${wrenLiteral(json)}, ${run})`,
+      `Callbacks_.fireQueue_(${String(dispatch)}, ${String(id)}, ${wrenLiteral(json)}, ${String(run)})`,
       "fire",
       id,
       dispatch,
@@ -620,7 +641,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     args: Record<string, unknown>,
     instance: object,
   ): Record<string, unknown> {
-    const sample = e.args["e"];
+    const sample = propertyAt(e.args, "e");
     if (sample?.type !== "value" || !sample.fields?.["source"]) return args;
     const given = args["e"];
     // An optional sample that is null (a RichTextEditor's EmbedClick outside
@@ -689,7 +710,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   function mergeInto(list: Call[], call: Call, merge: CallMerge | undefined): boolean {
     if (merge?.match) {
       for (let i = list.length - 1; i >= 0; i--) {
-        const prior = list[i]!;
+        const prior = checkedInvariant(list[i], "required list[i]");
         const was = merges.get(prior);
         if (!was?.match) break;
         if (prior[0] !== call[0] || (merge.per !== null && was.per !== merge.per)) continue;
@@ -704,13 +725,16 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   /** A block's queued interpret (a coalescing one's): its later calls wait
    *  in a backlog until it has run, then go out in order. */
-  function track(id: number, ran: void | Promise<unknown>): void {
-    if (!ran) return;
+  function track(id: number, ran: Promise<unknown>): void {
     const mine: Call[] = [];
     backlogs.set(id, mine);
     ran.then(
-      () => release(id, mine),
-      () => release(id, mine),
+      () => {
+        release(id, mine);
+      },
+      () => {
+        release(id, mine);
+      },
     );
   }
 
@@ -866,7 +890,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   function park(ticket: number): Promise<string> {
     resumed(ticket);
-    const result = parked.get(ticket)!;
+    const result = requiredBinding(parked.get(ticket), "parked call");
     return new Promise<string>((resolve, reject) => {
       // Once answered early, this wait is over: the call settling while its
       // blocks run (a dialog closed by its own OK) is its answer to the NEXT
@@ -898,20 +922,31 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         parked.delete(ticket);
         due.delete(ticket);
         onWaits.delete(ticket);
-        for (const call of held.get(ticket) ?? []) queueBlock(call);
+        for (const call of held.get(ticket) ?? []) void queueBlock(call);
         held.delete(ticket);
       };
-      const me = { ticket, wake: () => early(true) };
+      const me = {
+        ticket,
+        wake: () => {
+          early(true);
+        },
+      };
       // A later event waking the call follows ordinary events it fired
       // before waiting. A borrowed or awaited event is special: it alone
       // answers early, to finish before its frame is flushed or because the
       // call itself waits for it (Form.show waits for its Load blocks).
-      if (dueOf(ticket).length) return early(true);
+      if (dueOf(ticket).length) {
+        early(true);
+        return;
+      }
       // A borrowed event carries a value whose lifetime ends with this
       // interpret (a Painter's frame). Run it inside the host call before
       // the worker flushes that frame. Ordinary held events remain queued
       // after the call, preserving their post-call ordering.
-      if (held.get(ticket)?.some(runsInside)) return early(false);
+      if (held.get(ticket)?.some(runsInside)) {
+        early(false);
+        return;
+      }
       waiting = me;
       if (answerFrames.at(-1)?.some((token) => tokens.has(token)))
         setTimeout(() => {
@@ -932,6 +967,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         (error: unknown) => {
           if (answered) return;
           settled();
+          // Preserve the host rejection reason across the parked-call boundary.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
           reject(error);
         },
       );
@@ -946,7 +983,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
    *  result can settle — reject, when an awaited Load fails — first. The
    *  handler that does attach still sees the rejection. */
   function settledLater(result: Promise<string>): Promise<string> {
-    result.catch(noop);
+    void result.catch(noop);
     return result;
   }
 
@@ -1004,7 +1041,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     state.released = true;
     forget(id);
     const inVm = () => {
-      if (!disposed) void queue(`Callbacks_.release(${id})`, "release", id);
+      if (!disposed) void queue(`Callbacks_.release(${String(id)})`, "release", id);
     };
     if (later) queueMicrotask(inVm);
     else inVm();
@@ -1031,11 +1068,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   function callback(id: number, params: Params, where: string, rule?: EventCoalesce) {
     adopt(id);
     const state = liveState(id);
-    const call = (args: Record<string, unknown>) => {
+    const call = (args: Record<string, unknown> | null | undefined) => {
       if (!state.released)
-        fireCallback(id, blockArgs(params, args ?? {}, where), mergeOf(rule, args ?? {}));
+        void fireCallback(id, blockArgs(params, args ?? {}, where), mergeOf(rule, args ?? {}));
     };
-    return Object.assign(call, { release: () => releaseBlock(id) });
+    return Object.assign(call, {
+      release: () => {
+        releaseBlock(id);
+      },
+    });
   }
 
   // ── Handles ────────────────────────────────────────────────────────────
@@ -1047,7 +1088,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     if (owned !== undefined) return { __ref: [cls.name, owned] };
     let id = ids.get(instance);
     if (id === undefined) {
-      id = `h${++nextId}`;
+      id = `h${String(++nextId)}`;
       ids.set(instance, id);
       const entry = {
         instance: instance as ErasedInstance,
@@ -1059,7 +1100,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       live.set(id, entry);
       const events = allEvents(cls);
       if (events.size && cls.listeners === "host" && entry.instance.wire) {
-        const fire: Record<string, (args: Record<string, unknown>) => void> = {};
+        const fire: Record<string, (args: Record<string, unknown>) => void | Promise<void>> = {};
         for (const [name, e] of events) {
           fire[name] = (args) => fireEventHook(entry, name, e, args);
         }
@@ -1103,15 +1144,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const isRef = wire && typeof value === "object" && value !== null && "__ref" in value;
     return alts.find((a) => {
       if (a.type === "handle") {
-        if (wire) return isRef && (value as WireRef).__ref[0] !== undefined && isRefOf(value, a);
-        return cls !== null && isA(cls, a.cls!);
+        if (wire) return isRef && isRefOf(value, a);
+        return cls !== null && isA(cls, requiredBinding(a.cls, "handle class"));
       }
       return !isRef && !cls && validates(a, value);
     });
   }
   function isRefOf(value: unknown, alt: WrenType): boolean {
     const entry = live.get((value as WireRef).__ref[1]) ?? owned((value as WireRef).__ref[1]);
-    return entry !== undefined && isA(entry.cls, alt.cls!);
+    return entry !== undefined && isA(entry.cls, requiredBinding(alt.cls, "handle class"));
   }
 
   function toWire(value: unknown, ty: WrenType): unknown {
@@ -1124,7 +1165,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       case "handle":
         return intern(value as object);
       case "list":
-        return (value as unknown[]).map((v) => toWire(v, ty.of!));
+        return (value as unknown[]).map((v) =>
+          toWire(v, requiredBinding(ty.of, "list element type")),
+        );
       case "value":
       case "record":
         if (!ty.fields)
@@ -1132,13 +1175,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
             ? Object.fromEntries(
                 Object.entries(value as Record<string, unknown>).map(([k, v]) => [
                   k,
-                  toWire(v, ty.of!),
+                  toWire(v, requiredBinding(ty.of, "list element type")),
                 ]),
               )
             : value;
         return Object.fromEntries(
           Object.entries(value as Record<string, unknown>).map(([k, v]) => {
-            const f = ty.fields![k];
+            const f = propertyAt(requiredBinding(ty.fields, "record fields"), k);
             return [k, f ? toWire(v, f) : v];
           }),
         );
@@ -1151,6 +1194,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   function fromWire(value: unknown, ty: WrenType, where: string): unknown {
     // Any value is taken as its text (null: "", unless null may mean none).
+    // Wren text coercion deliberately accepts every value, including plain objects.
+    // oxlint-disable-next-line typescript/no-base-to-string
     if (ty.type === "text") return value == null ? (ty.optional ? null : "") : String(value);
     if (value == null) return value;
     switch (ty.type) {
@@ -1159,12 +1204,16 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         return alt ? fromWire(value, alt, where) : value;
       }
       case "handle":
-        return resolve(value, ty.cls!, where).instance;
+        return resolve(value, requiredBinding(ty.cls, "handle class"), where).instance;
       case "fn":
         return callback(value as number, ty.params ?? {}, where, ty.coalesce);
       case "list":
-        return (value as unknown[]).map((v) => fromWire(v, ty.of!, where));
+        return (value as unknown[]).map((v) =>
+          fromWire(v, requiredBinding(ty.of, "list element type"), where),
+        );
       case "bytes":
+        // Legacy byte strings use JavaScript coercion for non-buffer values.
+        // oxlint-disable-next-line typescript/no-base-to-string
         return value instanceof Uint8Array ? value : textBytes(String(value));
       case "value":
       case "record":
@@ -1173,13 +1222,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
             ? Object.fromEntries(
                 Object.entries(value as Record<string, unknown>).map(([k, v]) => [
                   k,
-                  fromWire(v, ty.of!, where),
+                  fromWire(v, requiredBinding(ty.of, "list element type"), where),
                 ]),
               )
             : value;
         return Object.fromEntries(
           Object.entries(value as Record<string, unknown>).map(([k, v]) => {
-            const f = ty.fields![k];
+            const f = propertyAt(requiredBinding(ty.fields, "record fields"), k);
             return [k, f ? fromWire(v, f, where) : v];
           }),
         );
@@ -1194,7 +1243,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   function args(params: Params, raw: unknown, where: string): Record<string, unknown> {
     const given = { ...((raw ?? {}) as Record<string, unknown>) };
     for (const [k, ty] of Object.entries(params))
-      if (ty.default !== undefined && given[k] == null) delete given[k];
+      if (ty.default !== undefined && given[k] == null) Reflect.deleteProperty(given, k);
     const checked = validateArgs({ args: params }, given, where);
     for (const [k, ty] of Object.entries(params))
       if (k in checked || ty.type === "text") checked[k] = fromWire(checked[k], ty, where);
@@ -1229,7 +1278,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         // JSON has no NaN or infinity: JSON_ wrote null.
         return typeof v === "number" && !Number.isFinite(v) ? null : v;
       case "handle":
-        return { __ref: [ty.cls!.name, String(v)] };
+        return { __ref: [checkedInvariant(ty.cls, "required ty.cls").name, String(v)] };
       case "bytes":
         return v;
       default:
@@ -1245,7 +1294,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     allowed: (raw: Record<string, unknown>, args: Record<string, unknown>) => unknown,
     receiver = false,
   ): void {
-    if (methods[wire] || binMethods[wire])
+    if (propertyAt(methods, wire) || propertyAt(binMethods, wire))
       throw new Error(`wren bindings: two bindings claim host method ${wire}.`);
     const bindingRefusal = refusing;
     const body = (raw: Record<string, unknown>, a: Record<string, unknown>) => {
@@ -1264,7 +1313,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
             "wren-caller",
             "call",
             wire,
-            caller().window?.name ?? "program",
+            caller().window?.name() ?? "program",
           );
         // Called while blocks running as forms' Loads are on the stack:
         // inside every one of them, so those forms' own load()/show()
@@ -1282,7 +1331,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const at = receiver ? 1 : 0;
       if (receiver) raw.self = slots[0];
       for (let i = 0; i < names.length; i++)
-        raw[names[i]!] = fromSlot(slots[at + i], params[names[i]!]!);
+        raw[requiredBinding(itemAt(names, i), "parameter name")] = fromSlot(
+          slots[at + i],
+          requiredBinding(
+            params[requiredBinding(itemAt(names, i), "parameter name")],
+            "slot parameter",
+          ),
+        );
       return raw;
     };
     slotArgs[wire] = decodeSlots;
@@ -1290,9 +1345,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const raw = decodeSlots(given);
       return reply(await run(raw, args(params, raw, wire)), returns);
     };
-    const bytesParam = Object.keys(params).find((k) => params[k]!.type === "bytes");
+    const bytesParam = Object.keys(params).find(
+      (k) => requiredBinding(params[k], "parameter").type === "bytes",
+    );
     const stringLists = Object.keys(params).filter((k) => {
-      const type = params[k]!;
+      const type = checkedInvariant(params[k], "required params[k]");
       return type.type === "list" && type.of?.type === "string";
     });
     if (stringLists.length) {
@@ -1329,7 +1386,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     } else if (bytesParam !== undefined || returns.type === "bytes") {
       binMethods[wire] = (bytes) => {
         const nl = bytes.indexOf(0x0a);
-        const header = JSON.parse(td.decode(nl < 0 ? bytes : bytes.subarray(0, nl)));
+        const header: unknown = JSON.parse(td.decode(nl < 0 ? bytes : bytes.subarray(0, nl)));
         const raw = { ...(header as Record<string, unknown>) };
         if (bytesParam !== undefined)
           raw[bytesParam] = nl < 0 ? new Uint8Array(0) : bytes.slice(nl + 1);
@@ -1428,8 +1485,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         .constructors;
       for (const [name, entry] of Object.entries(c.constructors)) {
         const fn = made?.[name];
-        if (!fn || !ctorList(entry).some((x) => x.where === "host")) continue;
-        const params = ctorList(entry).find((x) => x.where === "host")!.params;
+        if (!fn) continue;
+        const constructor = ctorList(entry).find((x) => x.where === "host");
+        if (!constructor) continue;
+        const params = constructor.params;
         register(`${c.wire}.${name}`, params, { type: "handle", cls: c }, (_raw, a) =>
           fn(a, caller()),
         );
@@ -1442,10 +1501,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     };
     const members = b.desc.kind === "service" ? b.desc.methods : b.desc.statics;
     const group = b.desc.kind === "service" ? impl : (impl.statics ?? {});
-    for (const [name, m] of Object.entries(members) as [string, MethodDesc][]) {
+    for (const [name, m] of Object.entries(members)) {
       // A stub leaves the member to whatever the VM already has; a VM
       // member has no host side.
-      const fn = group[name] as ErasedMethod | undefined;
+      const fn = group[name];
       if (m.where !== "host") continue;
       if (!fn) {
         omit(`${b.desc.wire}.${name}`, m.params, m.returns);
@@ -1469,7 +1528,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       register(wire, {}, p.type, () => accessor.get());
       if (!p.readOnly)
         register(`${wire}=`, { value: p.type }, { type: "void" }, async (_raw, a) => {
-          await accessor.set!(a.value);
+          if (!accessor.set) throw new Error(`wren bindings: ${wire} has no setter.`);
+          await accessor.set(a.value);
         });
     }
   }
@@ -1498,17 +1558,17 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         register(`${v.wire}.${name}`, c.params, valueType, (_raw, a) => fn(a, caller()));
       }
     }
-    for (const [name, m] of Object.entries(v.methods) as [string, MethodDesc][]) {
+    for (const [name, m] of Object.entries(v.methods)) {
       const fn = impl.methods?.[name];
       if (!fn || m.where !== "host") continue;
       register(`${v.wire}.${name}`, { self, ...m.params }, m.returns, (_raw, a) => fn(a, caller()));
     }
-    for (const [name, p] of Object.entries(v.staticProps) as [string, PropDesc][]) {
+    for (const [name, p] of Object.entries(v.staticProps)) {
       const fn = impl.staticProps?.[name];
       if (!fn || p.where !== "host") continue;
       register(`${v.wire}.${name}`, {}, p.type, () => fn());
     }
-    for (const [name, p] of Object.entries(v.props) as [string, PropDesc][]) {
+    for (const [name, p] of Object.entries(v.props)) {
       const fn = impl.props?.[name];
       if (!fn || p.where !== "host") continue;
       register(`${v.wire}.${name}`, { self }, p.type, (_raw, a) => fn(a.self));
@@ -1524,7 +1584,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     for (const [name, p] of Object.entries(c.props)) {
       if (p.where !== "host") continue;
       const wire = `${c.wire}.${name}`;
-      register(wire, {}, p.type, (raw) => self(raw, wire).instance.props[name]!.get(), true);
+      register(
+        wire,
+        {},
+        p.type,
+        (raw) => requiredBinding(self(raw, wire).instance.props[name], name).get(),
+        true,
+      );
       if (p.readOnly) continue;
       const setter = `${wire}=`;
       register(
@@ -1532,19 +1598,21 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         { value: p.type },
         { type: "void" },
         async (raw, a) => {
-          await self(raw, setter).instance.props[name]!.set!(a.value);
+          const accessor = requiredBinding(self(raw, setter).instance.props[name], name);
+          if (!accessor.set) throw new Error(`wren bindings: ${setter} has no setter.`);
+          await accessor.set(a.value);
         },
         true,
       );
     }
-    for (const [name, m] of Object.entries(c.methods) as [string, MethodDesc][]) {
+    for (const [name, m] of Object.entries(c.methods)) {
       if (m.where !== "host") continue;
       const wire = `${c.wire}.${name}`;
       register(
         wire,
         m.params,
         m.returns,
-        (raw, a) => self(raw, wire).instance.methods[name]!(a, caller()),
+        (raw, a) => requiredBinding(self(raw, wire).instance.methods[name], name)(a, caller()),
         true,
       );
     }
@@ -1571,7 +1639,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
           const lazy = entry.instance.events?.[name];
           if (lazy && !entry.wired.has(name)) {
             entry.wired.add(name);
-            const e = allEvents(entry.cls).get(name)!;
+            const e = requiredBinding(allEvents(entry.cls).get(name), "event");
             lazy((args) => fireEventHook(entry, name, e, args), caller());
           }
         },
@@ -1586,59 +1654,62 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     runningRuns.length = 0;
     for (const frame of answerFrames.splice(0)) resolveFrame(frame, "reset");
   };
-  methods[OWN] = async (json) => {
-    const data: unknown = JSON.parse(json);
-    if (!data || typeof data !== "object" || !("id" in data) || !("owner" in data))
-      throw new Error("Invalid callback ownership request.");
-    const { id, owner } = data;
-    if (
-      typeof id !== "number" ||
-      !Number.isInteger(id) ||
-      id < 1 ||
-      id > 0x7fffffff ||
-      blockStates.has(id)
-    )
-      throw new Error("Invalid or already adopted callback id.");
-    if (typeof owner !== "string") throw new Error("Expected a live callback owner.");
-    const entry = live.get(owner) ?? owned(owner);
-    if (!entry) throw new Error("The callback owner no longer exists.");
-    adopt(id, undefined, entry.instance);
-    if (ended(id)) throw new Error("The callback owner has ended.");
-    return "null";
-  };
-  methods[RELEASE] = async (json) => {
-    const id: unknown = JSON.parse(json);
-    if (typeof id !== "number" || !Number.isInteger(id) || id < 1)
-      throw new Error("Invalid callback release id.");
-    releaseBlock(id);
-    return "null";
-  };
-  methods[ANSWER] = async (json) => {
-    const [verb, data] = JSON.parse(json) as [string, number | number[]];
-    if (verb === "preventDefault" || verb === "consume") {
-      resolveAnswer(data as number, "prevent", "post");
-    } else if (verb === "enter") {
-      const frame = data as number[];
-      answerFrames.push(frame);
-      keyHoldDbg("enter", { tokens: frame });
-    } else if (verb === "leave") {
-      const frame = data as number[];
-      let at = -1;
-      for (let i = answerFrames.length - 1; i >= 0; i--)
-        if (
-          answerFrames[i]!.length === frame.length &&
-          answerFrames[i]!.every((n, j) => n === frame[j])
-        ) {
-          at = i;
-          break;
+  methods[OWN] = (json) =>
+    promiseFrom(() => {
+      const data: unknown = JSON.parse(json);
+      if (!data || typeof data !== "object" || !("id" in data) || !("owner" in data))
+        throw new Error("Invalid callback ownership request.");
+      const { id, owner } = data;
+      if (
+        typeof id !== "number" ||
+        !Number.isInteger(id) ||
+        id < 1 ||
+        id > 0x7fffffff ||
+        blockStates.has(id)
+      )
+        throw new Error("Invalid or already adopted callback id.");
+      if (typeof owner !== "string") throw new Error("Expected a live callback owner.");
+      const entry = live.get(owner) ?? owned(owner);
+      if (!entry) throw new Error("The callback owner no longer exists.");
+      adopt(id, undefined, entry.instance);
+      if (ended(id)) throw new Error("The callback owner has ended.");
+      return "null";
+    });
+  methods[RELEASE] = (json) =>
+    promiseFrom(() => {
+      const id: unknown = JSON.parse(json);
+      if (typeof id !== "number" || !Number.isInteger(id) || id < 1)
+        throw new Error("Invalid callback release id.");
+      releaseBlock(id);
+      return "null";
+    });
+  methods[ANSWER] = (json) =>
+    promiseFrom(() => {
+      const [verb, data] = JSON.parse(json) as [string, number | number[]];
+      if (verb === "preventDefault" || verb === "consume") {
+        resolveAnswer(data as number, "prevent", "post");
+      } else if (verb === "enter") {
+        const frame = data as number[];
+        answerFrames.push(frame);
+        keyHoldDbg("enter", { tokens: frame });
+      } else if (verb === "leave") {
+        const frame = data as number[];
+        let at = -1;
+        for (let i = answerFrames.length - 1; i >= 0; i--)
+          if (
+            requiredBinding(itemAt(answerFrames, i), "answer frame").length === frame.length &&
+            requiredBinding(itemAt(answerFrames, i), "answer frame").every((n, j) => n === frame[j])
+          ) {
+            at = i;
+            break;
+          }
+        if (at >= 0) {
+          for (const leaving of answerFrames.splice(at)) resolveFrame(leaving, "leave");
         }
-      if (at >= 0) {
-        for (const leaving of answerFrames.splice(at)) resolveFrame(leaving, "leave");
+        keyHoldDbg("leave", { tokens: frame });
       }
-      keyHoldDbg("leave", { tokens: frame });
-    }
-    return "null";
-  };
+      return "null";
+    });
   /** Take run `run` off the running stack, with anything above it: a block
    *  inside it that aborted never said it ended. */
   const leaveRun = (run: number): void => {
@@ -1649,68 +1720,80 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   };
   // A run starts (`[id, run]`) or ends (`[-id, run]`); a bare 0 resets the
   // stack (an interpret starting on a worker VM).
-  methods[BLOCK] = async (json) => {
-    const posted = JSON.parse(json) as number | [number, number];
-    if (typeof posted === "number") {
-      resetBlock();
+  methods[BLOCK] = (json) =>
+    promiseFrom(() => {
+      const posted = JSON.parse(json) as number | [number, number];
+      if (typeof posted === "number") {
+        resetBlock();
+        return "null";
+      }
+      const [n, run] = posted;
+      if (n > 0) {
+        running.push(n);
+        runningRuns.push(run);
+        flagLog("yore.wren.callerDebug", "wren-caller", "enter", n);
+      } else {
+        leaveRun(run);
+        flagLog("yore.wren.callerDebug", "wren-caller", "leave", -n);
+        runEnded(run, false);
+        if (!queuedRuns.has(run))
+          ctx.onBlockSettled?.({
+            kind: "fire",
+            id: -n,
+            run,
+            failed: null,
+            idle: false,
+            early: true,
+          });
+      }
       return "null";
-    }
-    const [n, run] = posted;
-    if (n > 0) {
-      running.push(n);
-      runningRuns.push(run);
-      flagLog("yore.wren.callerDebug", "wren-caller", "enter", n);
-    } else {
+    });
+  methods[FAILED] = (json) =>
+    promiseFrom(() => {
+      const [id, early, dispatch, run] = JSON.parse(json) as [number, boolean, number, number];
       leaveRun(run);
-      flagLog("yore.wren.callerDebug", "wren-caller", "leave", -n);
-      runEnded(run, false);
-      if (!queuedRuns.has(run))
-        ctx.onBlockSettled?.({ kind: "fire", id: -n, run, failed: null, idle: false, early: true });
-    }
-    return "null";
-  };
-  methods[FAILED] = async (json) => {
-    const [id, early, dispatch, run] = JSON.parse(json) as [number, boolean, number, number];
-    leaveRun(run);
-    if (blockDbg)
-      flagLog("yore.wren.blockDebug", "wren-block", "failed", {
-        id,
-        early,
-        dispatch,
-        running: [...running],
-      });
-    if (early)
-      ctx.onBlockSettled?.({ kind: "fire", id, run, failed: id, idle: false, early: true });
-    else if (dispatch >= 0) failedDispatches.set(dispatch, id);
-    runEnded(run, true);
-    return "null";
-  };
+      if (blockDbg)
+        flagLog("yore.wren.blockDebug", "wren-block", "failed", {
+          id,
+          early,
+          dispatch,
+          running: [...running],
+        });
+      if (early)
+        ctx.onBlockSettled?.({ kind: "fire", id, run, failed: id, idle: false, early: true });
+      else if (dispatch >= 0) failedDispatches.set(dispatch, id);
+      runEnded(run, true);
+      return "null";
+    });
   // A fired run that did not run (Callbacks_.runBlock_: its block was
   // released before its turn): if awaited, it fails.
-  methods[DROPPED] = async (json) => {
-    runDropped(JSON.parse(json) as number);
-    return "null";
-  };
+  methods[DROPPED] = (json) =>
+    promiseFrom(() => {
+      runDropped(JSON.parse(json) as number);
+      return "null";
+    });
   // Wait again on a call answered early (Callbacks_.resume_).
-  methods[RESUME] = async (json) => {
-    const ticket = JSON.parse(json) as number;
-    if (!parked.has(ticket)) throw new Error("wren bindings: nothing is waiting on that call.");
-    return park(ticket);
-  };
-  methods[ENDED] = async () => {
-    // A run still on the stack when its interpret ended was stopped (End,
-    // the watchdog) past its own error handling: if awaited, it fails. Only
-    // those runs: a later run of the same block, still queued, runs yet.
-    for (let i = 0; i < runningRuns.length; i++) {
-      const run = runningRuns[i]!;
-      const id = running[i]!;
-      runEnded(run, true);
-      if (!queuedRuns.has(run))
-        ctx.onBlockSettled?.({ kind: "fire", id, run, failed: id, idle: false, early: true });
-    }
-    interpretEnded();
-    return "null";
-  };
+  methods[RESUME] = (json) =>
+    promiseFrom(() => {
+      const ticket = JSON.parse(json) as number;
+      if (!parked.has(ticket)) throw new Error("wren bindings: nothing is waiting on that call.");
+      return park(ticket);
+    });
+  methods[ENDED] = () =>
+    promiseFrom(() => {
+      // A run still on the stack when its interpret ended was stopped (End,
+      // the watchdog) past its own error handling: if awaited, it fails. Only
+      // those runs: a later run of the same block, still queued, runs yet.
+      for (let i = 0; i < runningRuns.length; i++) {
+        const run = requiredBinding(itemAt(runningRuns, i), "running run");
+        const id = requiredBinding(itemAt(running, i), "running block");
+        runEnded(run, true);
+        if (!queuedRuns.has(run))
+          ctx.onBlockSettled?.({ kind: "fire", id, run, failed: id, idle: false, early: true });
+      }
+      interpretEnded();
+      return "null";
+    });
   for (const b of services) bindService(b);
   const unavailable = ctx.unavailable ?? [];
   for (const { desc, reason } of unavailable) bindUnavailable(desc, reason);
@@ -1739,7 +1822,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     },
     runningBlocks: () => [...running],
     currentDelivery: () =>
-      runningRuns.length ? { block: running.at(-1)!, run: runningRuns.at(-1)! } : null,
+      runningRuns.length
+        ? {
+            block: checkedInvariant(running.at(-1), "required running.at(-1)"),
+            run: checkedInvariant(runningRuns.at(-1), "required runningRuns.at(-1)"),
+          }
+        : null,
     callingBlock,
     withCallContext(context, action) {
       const previous = hostContext;

@@ -33,7 +33,9 @@ test("Bun worker adapter transfers typed buffers, unsubscribes and awaits real t
   }
   expect(exits).toBe(1);
   expect(owned.signal.aborted).toBe(true);
-  expect(() => owned.worker.postMessage({ bytes: new Uint8Array() })).toThrow("exited");
+  expect(() => {
+    owned.worker.postMessage({ bytes: new Uint8Array() });
+  }).toThrow("exited");
   let lateExits = 0;
   owned.worker.onExit(() => {
     lateExits++;
@@ -71,7 +73,9 @@ test("concrete serialization keeps post failures and the same retirement guard",
   });
   const bytes = new Uint8Array([1, 2, 3]);
   try {
-    expect(() => worker.postMessage({ bytes }, [bytes.buffer])).toThrow(failure);
+    expect(() => {
+      worker.postMessage({ bytes }, [bytes.buffer]);
+    }).toThrow(failure);
     expect(bytes.byteLength).toBe(3);
     fail = false;
     const response = new Promise<Message>((resolve, reject) => {
@@ -83,10 +87,14 @@ test("concrete serialization keeps post failures and the same retirement guard",
     expect([...(await response).bytes]).toEqual([42, 2, 3]);
     const closing = worker.terminate();
     expect(worker.terminate()).toBe(closing);
-    expect(() => worker.postMessage({ bytes: new Uint8Array() })).toThrow("exited");
+    expect(() => {
+      worker.postMessage({ bytes: new Uint8Array() });
+    }).toThrow("exited");
     expect(posts).toBe(2);
     await closing;
-    expect(() => worker.postMessage({ bytes: new Uint8Array() })).toThrow("exited");
+    expect(() => {
+      worker.postMessage({ bytes: new Uint8Array() });
+    }).toThrow("exited");
     expect(posts).toBe(2);
   } finally {
     await worker.terminate();

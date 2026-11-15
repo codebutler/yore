@@ -1,3 +1,4 @@
+import { requiredValue } from "./invariant.ts";
 import type {
   CheckControlKind,
   CheckProjectionValue,
@@ -203,7 +204,10 @@ export class MountedCheckController {
         ]);
         nextByRoot.clear();
         for (const root of orderedRoots) {
-          const values = desiredByRoot.get(root)!;
+          const values = requiredValue(
+            desiredByRoot.get(root),
+            "mounted-check-controller.ts: expected desiredByRoot.get(root)",
+          );
           nextByRoot.set(
             root,
             values.map((value) => ({
@@ -215,19 +219,35 @@ export class MountedCheckController {
         }
         valid = [requestIsCurrent, ...orderedRoots.map((root) => root.captureValidity())];
         for (const root of orderedRoots) {
-          const next = nextByRoot.get(root)!;
-          const old = oldByRoot.get(root)!;
+          const next = requiredValue(
+            nextByRoot.get(root),
+            "mounted-check-controller.ts: expected nextByRoot.get(root)",
+          );
+          const old = requiredValue(
+            oldByRoot.get(root),
+            "mounted-check-controller.ts: expected oldByRoot.get(root)",
+          );
           if (next.length || old.length) register(root.prepareProjection(revision, next));
         }
       },
       commitSemantic: (revision) => {
-        for (const root of orderedRoots) root.commitSemantic(revision, nextByRoot.get(root)!);
+        for (const root of orderedRoots)
+          root.commitSemantic(
+            revision,
+            requiredValue(
+              nextByRoot.get(root),
+              "mounted-check-controller.ts: expected nextByRoot.get(root)",
+            ),
+          );
       },
       rollbackSemantic: (revision) => {
         for (const root of [...orderedRoots].reverse())
           root.rollbackSemantic(
             revision,
-            oldByRoot.get(root)!.map((value) => ({
+            requiredValue(
+              oldByRoot.get(root),
+              "mounted-check-controller.ts: expected oldByRoot.get(root)",
+            ).map((value) => ({
               id: value.id,
               group: value.group || null,
               checked: value.checked,
@@ -243,7 +263,10 @@ export class MountedCheckController {
       committed: () => {
         this.#acceptedRevision = this.#transactions.revision;
         for (const root of orderedRoots) {
-          const values = nextByRoot.get(root)!;
+          const values = requiredValue(
+            nextByRoot.get(root),
+            "mounted-check-controller.ts: expected nextByRoot.get(root)",
+          );
           this.#committed.set(
             root.root,
             freezeValues(
@@ -251,7 +274,10 @@ export class MountedCheckController {
                 ...value,
                 group: value.group ?? "",
                 kind:
-                  desiredByRoot.get(root)!.find(({ id }) => id === value.id)?.kind ?? "checkbox",
+                  requiredValue(
+                    desiredByRoot.get(root),
+                    "mounted-check-controller.ts: expected desiredByRoot.get(root)",
+                  ).find(({ id }) => id === value.id)?.kind ?? "checkbox",
               })),
             ),
           );

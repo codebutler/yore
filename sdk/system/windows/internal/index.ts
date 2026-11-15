@@ -147,8 +147,8 @@ export function windowRegistration(semanticWindow: Window): DesktopWindowRegistr
   return desktopWindowSystem().registration(semanticWindow);
 }
 
-let revealHook: ((frame: Window) => boolean | void) | null = null;
-export function setWindowRevealHook(fn: (frame: Window) => boolean | void): () => void {
+let revealHook: ((frame: Window) => boolean | undefined) | null = null;
+export function setWindowRevealHook(fn: (frame: Window) => boolean | undefined): () => void {
   revealHook = fn;
   let active = true;
   return () => {
@@ -280,7 +280,7 @@ export function setWindowGeom(
     .windows()
     .find((x) => x.name() === title && (group == null || frameSystem(x).group() === group));
   if (!m || frameSystem(m).frameState().maximized) return;
-  m.setGeometry(Object.fromEntries(Object.entries(opts).map(([k, v]) => [k, snap(v as number)])));
+  m.setGeometry(Object.fromEntries(Object.entries(opts).map(([k, v]) => [k, snap(v)])));
 }
 export function seedWindowSize(
   title: string,
@@ -292,7 +292,6 @@ export function seedWindowSize(
     .find((x) => x.name() === title && (group == null || frameSystem(x).group() === group));
   if (!m) return;
   const f = frameSystem(m).authoredGeometry();
-  if (!f) return;
   m.setGeometry({
     ...(opts.width != null && f.width === null ? { width: snap(opts.width) } : {}),
     ...(opts.height != null && f.height === null ? { height: snap(opts.height) } : {}),

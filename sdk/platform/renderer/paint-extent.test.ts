@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Color } from "../../std/color.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
@@ -8,7 +9,7 @@ import { animatedPaintExtent, ownPaintExtent, paintExtents } from "./paint-exten
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { spinMatrix } from "./skia-painter.ts";
 import { animationSample } from "./animation-frames.ts";
-import type { PaintState, Rect } from "./types.ts";
+import type { PaintState } from "./types.ts";
 import { glyphBadge, glyphIconLayers } from "./glyph-layout.ts";
 
 const environment = {
@@ -46,12 +47,21 @@ test("composed glyph extents include oversized layers, filters and badges throug
   try {
     layout.flush(scene, environment);
     const item = layout.get(icon.id);
-    const glyph = scene.get(icon.id).state.content.glyph!;
+    const glyph = requireFixture(
+      scene.get(icon.id).state.content.glyph,
+      "paint-extent.test.ts:49: expected scene.get(icon.id).state.content.glyph",
+    );
     const extents = paintExtents(scene, layout);
-    const own = ownPaintExtent(scene, layout, icon.id)!;
+    const own = requireFixture(
+      ownPaintExtent(scene, layout, icon.id),
+      "paint-extent.test.ts:51: expected ownPaintExtent(scene, layout, icon.id)",
+    );
     expect(own).not.toBeNull();
     expect(extents.get(icon.id)).toEqual(own);
-    const badge = glyphBadge(glyph, item.contentRect)!;
+    const badge = requireFixture(
+      glyphBadge(glyph, item.contentRect),
+      "paint-extent.test.ts:54: expected glyphBadge(glyph, item.contentRect)",
+    );
     const reach = [
       ...glyphIconLayers(glyph, item.contentRect).map((layer) => layer.rect),
       badge.box,
@@ -98,14 +108,32 @@ test("an extent holds a node's box, what it paints outside it, and what under it
     const extents = paintExtents(scene, layout);
     const box = (id: Parameters<typeof layout.get>[0]) => layout.get(id).rect;
     // A shadow reaches past the box by its offset, spread and blur.
-    expect(extents.get(shadowed.id)!.right).toBeGreaterThanOrEqual(
-      box(shadowed.id).right + 4 + 1 + 2,
-    );
+    expect(
+      requireFixture(
+        extents.get(shadowed.id),
+        "paint-extent.test.ts:101: expected extents.get(shadowed.id)",
+      ).right,
+    ).toBeGreaterThanOrEqual(box(shadowed.id).right + 4 + 1 + 2);
     // An outline by its offset and width.
-    expect(extents.get(outlined.id)!.left).toBeLessThanOrEqual(box(outlined.id).left - 5);
+    expect(
+      requireFixture(
+        extents.get(outlined.id),
+        "paint-extent.test.ts:105: expected extents.get(outlined.id)",
+      ).left,
+    ).toBeLessThanOrEqual(box(outlined.id).left - 5);
     // A scroller clips what it holds: wider content stays inside its box.
-    expect(extents.get(overflowing.id)!.right).toBeGreaterThan(box(scroller.id).right);
-    expect(extents.get(scroller.id)!.right).toBeLessThanOrEqual(box(scroller.id).right + 2);
+    expect(
+      requireFixture(
+        extents.get(overflowing.id),
+        "paint-extent.test.ts:107: expected extents.get(overflowing.id)",
+      ).right,
+    ).toBeGreaterThan(box(scroller.id).right);
+    expect(
+      requireFixture(
+        extents.get(scroller.id),
+        "paint-extent.test.ts:108: expected extents.get(scroller.id)",
+      ).right,
+    ).toBeLessThanOrEqual(box(scroller.id).right + 2);
     // A transform cannot be bounded, nor anything under it, nor what holds it.
     expect(extents.get(rotated.id)).toBeNull();
     expect(extents.get(inRotated.id)).toBeNull();
@@ -142,7 +170,10 @@ test("an animated extent holds its subtree at every instant of the loop", () => 
       layout.flush(scene, environment);
       // The map leaves it unbounded; the animated extent bounds it.
       expect(paintExtents(scene, layout).get(node.id)).toBeNull();
-      const bound = animatedPaintExtent(scene, layout, node.id)!;
+      const bound = requireFixture(
+        animatedPaintExtent(scene, layout, node.id),
+        "paint-extent.test.ts:145: expected animatedPaintExtent(scene, layout, node.id)",
+      );
       expect(bound).not.toBeNull();
       const rect = layout.get(node.id).rect;
       expect(layout.get(child.id).rect.right).toBeGreaterThan(rect.right);
@@ -150,8 +181,8 @@ test("an animated extent holds its subtree at every instant of the loop", () => 
       const map = (x: number, y: number, turn: number): [number, number] => {
         if (animation.kind === "spin") {
           const m = spinMatrix(animation, rect, turn);
-          const w = m[6]! * x + m[7]! * y + m[8]!;
-          return [(m[0]! * x + m[1]! * y + m[2]!) / w, (m[3]! * x + m[4]! * y + m[5]!) / w];
+          const w = m[6] * x + m[7] * y + m[8];
+          return [(m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w];
         }
         const sample = animationSample(animation, turn * animation.durationMs);
         const scale = sample.scale ?? 1;
@@ -165,7 +196,7 @@ test("an animated extent holds its subtree at every instant of the loop", () => 
       const inside = ([x, y]: [number, number]) =>
         x >= bound.left && x <= bound.right && y >= bound.top && y <= bound.bottom;
       for (let step = 0; step < 64; step++)
-        for (const box of still as Rect[])
+        for (const box of still)
           for (const [x, y] of [
             [box.left, box.top],
             [box.right, box.top],

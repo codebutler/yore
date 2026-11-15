@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // The AFP server's volumes, served from the VFS: the page-side half of the
 // engine's volume interface. The station worker forwards each volume call
 // record (ops 0x40–0x4D, the source repo's Embed/README.md) here; this answers
@@ -168,7 +169,7 @@ export function volumeSpecs(
   );
   return paths.map((path, i) => ({
     volumeID: i + 1,
-    name: names[i]!,
+    name: checkedInvariant(names[i], "required names[i]"),
     path,
     readOnly: !isWritablePath(path + "/x"),
   }));
@@ -241,8 +242,9 @@ export function childPath(parent: string, macName: string): string {
 /** A 64-bit size or offset from the wire, bounded by `max`. */
 function bounded(value: number, max: number, what: string): number {
   if (!Number.isSafeInteger(value) || value < 0)
-    return fail(AFP.paramErr, `${what} ${value} is not a valid size`);
-  if (value > max) return fail(AFP.diskFull, `${what} ${value} is over the ${max}-byte limit`);
+    return fail(AFP.paramErr, `${what} ${String(value)} is not a valid size`);
+  if (value > max)
+    return fail(AFP.diskFull, `${what} ${String(value)} is over the ${String(max)}-byte limit`);
   return value;
 }
 
@@ -261,7 +263,7 @@ export function pathComponents(path: string): Component[] {
   const out: Component[] = [];
   // A leading NUL is just a separator; each later empty part climbs.
   for (let i = 0; i < parts.length; i++) {
-    const part = parts[i]!;
+    const part = checkedInvariant(parts[i], "required parts[i]");
     if (part) out.push(part);
     else if (i > 0 && i < parts.length - 1) out.push(UP);
   }
@@ -350,7 +352,7 @@ class Volume {
     const key = typeof entry.id === "string" ? `id:${entry.id}` : `path:${path}`;
     const known = this.#byKey.get(key);
     if (known !== undefined) {
-      const node = this.#nodes.get(known)!;
+      const node = checkedInvariant(this.#nodes.get(known), "required this.#nodes.get(known)");
       node.path = path;
       return node;
     }
@@ -453,7 +455,11 @@ export class VolumeHost {
     this.#vfs = options.vfs;
     for (const spec of options.volumes) this.#volumes.set(spec.volumeID, new Volume(spec));
     this.#log = options.log ?? (() => {});
-    this.#warn = options.warn ?? ((line) => console.warn("[appletalk]", line));
+    this.#warn =
+      options.warn ??
+      ((line) => {
+        console.warn("[appletalk]", line);
+      });
     this.#now = options.now ?? (() => Date.now());
   }
 
@@ -544,7 +550,7 @@ export class VolumeHost {
     const timeout = new Promise<Uint8Array>((resolve) => {
       timer = setTimeout(() => {
         token.abandoned = true;
-        this.#warn(`${opName(call.op)} timed out after ${this.#callTimeout} ms`);
+        this.#warn(`${opName(call.op)} timed out after ${String(this.#callTimeout)} ms`);
         resolve(
           encodeRecord({
             id: call.id,
@@ -556,7 +562,9 @@ export class VolumeHost {
       }, this.#callTimeout);
     });
     const answered = run.then((reply) => reply ?? timeout);
-    return Promise.race([answered, timeout]).finally(() => clearTimeout(timer));
+    return Promise.race([answered, timeout]).finally(() => {
+      clearTimeout(timer);
+    });
   }
 
   async #run(call: AtRecord, token: CallToken): Promise<Uint8Array> {
@@ -581,7 +589,7 @@ export class VolumeHost {
         this.#warn(`${opName(call.op)} failed: ${message}`);
     }
     this.#log(
-      `${opName(call.op)} ${what} → ${status}${payload.length ? ` ${payload.length} B` : ""} (${this.#now() - started} ms)`,
+      `${opName(call.op)} ${what} → ${String(status)}${payload.length ? ` ${String(payload.length)} B` : ""} (${String(this.#now() - started)} ms)`,
     );
     return encodeRecord({ id: call.id, op: call.op, status, payload });
   }
@@ -632,7 +640,9 @@ export class VolumeHost {
       if (wait <= 0) return null;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const tick = new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), wait);
+        timer = setTimeout(() => {
+          resolve(null);
+        }, wait);
       });
       const result = await Promise.race([settled, tick]);
       clearTimeout(timer);
@@ -670,10 +680,12 @@ export class VolumeHost {
       }
     })();
     const late = new Promise<false>((resolve) => {
-      timer = setTimeout(() => resolve(false), this.#callTimeout);
+      timer = setTimeout(() => {
+        resolve(false);
+      }, this.#callTimeout);
     });
     if (!(await Promise.race([drained, late])))
-      this.#warn(`stopping: volume calls still running after ${this.#callTimeout} ms`);
+      this.#warn(`stopping: volume calls still running after ${String(this.#callTimeout)} ms`);
     clearTimeout(timer);
     const unfinished = this.#unfinished.splice(0);
     for (const fork of this.#forks.values()) {
@@ -715,6 +727,8 @@ export class VolumeHost {
         );
       } catch (error) {
         this.#warn(
+          // Retain native template coercion of arbitrary host failures, including Symbol throwing.
+          // oxlint-disable-next-line typescript/restrict-template-expressions
           `could not remove the unfinished copy ${node.path}: ${error instanceof Error ? error.message : error}`,
         );
       }
@@ -722,7 +736,7 @@ export class VolumeHost {
   }
 
   #volume(id: number): Volume {
-    return this.#volumes.get(id) ?? fail(AFP.paramErr, `no volume ${id}`);
+    return this.#volumes.get(id) ?? fail(AFP.paramErr, `no volume ${String(id)}`);
   }
 
   async #dispatch(
@@ -753,7 +767,7 @@ export class VolumeHost {
         const children = await this.#children(volume, dir);
         out.u16(Math.min(children.length, 0xffff));
         for (const child of children.slice(0, 0xffff)) await this.#info(out, volume, child);
-        return `${dir.path} (${children.length})`;
+        return `${dir.path} (${String(children.length)})`;
       }
       case OP.volumeGetInfo: {
         const dirID = r.u32();
@@ -773,7 +787,8 @@ export class VolumeHost {
         const node = await this.#resolve(volume, r.u32(), r.str());
         this.#mustOwn(volume, node, "delete");
         for (const [handle, fork] of this.#forks)
-          if (fork.node === node) fail(AFP.accessDenied, `${node.path} is open (#${handle})`);
+          if (fork.node === node)
+            fail(AFP.accessDenied, `${node.path} is open (#${String(handle)})`);
         const id = node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`);
         const gone = await this.#vfs.statById(id);
         await this.#vfs.removeById(id);
@@ -797,7 +812,7 @@ export class VolumeHost {
         );
         node.path = to;
         volume.invalidate(parent.cnid);
-        return `${node.path}`;
+        return node.path;
       }
       case OP.forkOpen: {
         const node = await this.#resolve(volume, r.u32(), r.str());
@@ -805,7 +820,7 @@ export class VolumeHost {
         const mode = r.u16();
         if (node.dir) fail(AFP.objectTypeErr, `${node.path} is a folder`);
         if (this.#forks.size >= this.#limits.forks)
-          fail(AFP.tooManyFilesOpen, `${this.#limits.forks} forks are open already`);
+          fail(AFP.tooManyFilesOpen, `${String(this.#limits.forks)} forks are open already`);
         const write = (mode & 0x0002) !== 0;
         if (write) this.#mustOwn(volume, node, "write");
         const fork: Fork = { volume, node, rsrc, write, blob: null, buffer: null, dirty: false };
@@ -823,7 +838,7 @@ export class VolumeHost {
         const handle = this.#nextFork++;
         this.#forks.set(handle, fork);
         out.u32(handle);
-        return `${node.path}${rsrc ? " [rsrc]" : ""} ${write ? "rw" : "r"} #${handle}`;
+        return `${node.path}${rsrc ? " [rsrc]" : ""} ${write ? "rw" : "r"} #${String(handle)}`;
       }
       case OP.volumeSetInfo:
         return this.#setInfo(volume, r);
@@ -840,9 +855,9 @@ export class VolumeHost {
     // forkClose twice for each fork a session still has open (measured: the
     // session ends, then AFPServerCore.stop() closes its handler again).
     if (op === OP.forkClose && !this.#forks.has(handle) && handle >= 1 && handle < this.#nextFork)
-      return `#${handle} (already closed)`;
-    const fork = this.#forks.get(handle) ?? fail(AFP.paramErr, `no fork #${handle}`);
-    const label = `#${handle}`;
+      return `#${String(handle)} (already closed)`;
+    const fork = this.#forks.get(handle) ?? fail(AFP.paramErr, `no fork #${String(handle)}`);
+    const label = `#${String(handle)}`;
     if (op !== OP.forkClose) {
       try {
         await this.#validate(fork.volume, fork.node, fork.write);
@@ -862,13 +877,22 @@ export class VolumeHost {
       case OP.forkRead: {
         const offset = bounded(r.u64(), Number.MAX_SAFE_INTEGER, "offset");
         const length = r.u32();
-        const size = fork.buffer ? fork.buffer.length : fork.blob!.size;
+        const size = fork.buffer
+          ? fork.buffer.length
+          : checkedInvariant(fork.blob, "required fork.blob").size;
         const end = Math.min(size, offset + length);
         if (offset < end) {
           if (fork.buffer) out.bytes(fork.buffer.subarray(offset, end));
-          else out.bytes(new Uint8Array(await fork.blob!.slice(offset, end).arrayBuffer()));
+          else
+            out.bytes(
+              new Uint8Array(
+                await checkedInvariant(fork.blob, "required fork.blob")
+                  .slice(offset, end)
+                  .arrayBuffer(),
+              ),
+            );
         }
-        return `${label} @${offset}+${length}`;
+        return `${label} @${String(offset)}+${String(length)}`;
       }
       case OP.forkWrite: {
         // Both bounded BEFORE any arithmetic or growth: RecordReader refuses
@@ -883,10 +907,12 @@ export class VolumeHost {
         fork.buffer.set(data, offset);
         fork.dirty = true;
         out.u64(end);
-        return `${label} @${offset}+${data.length}`;
+        return `${label} @${String(offset)}+${String(data.length)}`;
       }
       case OP.forkGetLength: {
-        out.u64(fork.buffer ? fork.buffer.length : fork.blob!.size);
+        out.u64(
+          fork.buffer ? fork.buffer.length : checkedInvariant(fork.blob, "required fork.blob").size,
+        );
         return label;
       }
       case OP.forkSetLength: {
@@ -895,7 +921,7 @@ export class VolumeHost {
         if (length > fork.buffer.length) this.#grow(fork, length);
         else fork.buffer = fork.buffer.subarray(0, length);
         fork.dirty = true;
-        return `${label} → ${length}`;
+        return `${label} → ${String(length)}`;
       }
       case OP.forkClose: {
         // The handle is released whatever happens. A dirty fork is written
@@ -945,12 +971,12 @@ export class VolumeHost {
   /** Refuses growth past the server's buffer budget. */
   #reserve(extra: number): void {
     if (this.bufferedBytes + extra > this.#limits.buffered)
-      fail(AFP.diskFull, `writes in progress already hold ${this.bufferedBytes} bytes`);
+      fail(AFP.diskFull, `writes in progress already hold ${String(this.bufferedBytes)} bytes`);
   }
 
   /** Grows a write buffer to `length` (bounded by the caller). */
   #grow(fork: Fork, length: number): void {
-    const buffer = fork.buffer!;
+    const buffer = checkedInvariant(fork.buffer, "required fork.buffer");
     if (length <= buffer.buffer.byteLength - buffer.byteOffset) {
       fork.buffer = new Uint8Array(buffer.buffer, buffer.byteOffset, length);
       return;
@@ -1032,7 +1058,10 @@ export class VolumeHost {
     if (!volume.dropped.has(node.cnid)) return `${node.path} (not the Mac's: nothing kept)`;
     if (!(bitmap & SET_FINDER_INFO) || node.dir) return `${node.path} (nothing kept)`;
     const code = (at: number) => String.fromCharCode(...info.subarray(at, at + 4));
-    const flags = ((info[8]! << 8) | info[9]!) & ~HAS_BEEN_INITED;
+    const flags =
+      ((checkedInvariant(info[8], "required info[8]") << 8) |
+        checkedInvariant(info[9], "required info[9]")) &
+      ~HAS_BEEN_INITED;
     await this.#vfs.patchById(
       node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`),
       {
@@ -1088,7 +1117,10 @@ export class VolumeHost {
       // The answer is what was stored: say "commit" only for bytes the VFS
       // kept (a patch it took for a no-op once dropped a resource fork).
       if (rsrcSize(kept) !== bytes.length)
-        fail(AFP.miscErr, `${path}: the resource fork was not kept (${rsrcSize(kept)} B stored)`);
+        fail(
+          AFP.miscErr,
+          `${path}: the resource fork was not kept (${String(rsrcSize(kept))} B stored)`,
+        );
     } else {
       // A whole-record write keeps the id; carry the Mac fields across it.
       const current = await this.#vfs.statById(id);
@@ -1104,16 +1136,19 @@ export class VolumeHost {
           record[key] = current[key];
       const kept = await this.#vfs.writeById(id, record as FileRecord, opts);
       if (typeof kept.size === "number" && kept.size !== bytes.length)
-        fail(AFP.miscErr, `${path}: the data was not kept (${kept.size} B stored)`);
+        fail(AFP.miscErr, `${path}: the data was not kept (${String(kept.size)} B stored)`);
     }
     fork.dirty = false;
     // Written whole since: no longer an unfinished copy of this file.
     for (let i = this.#unfinished.length - 1; i >= 0; i--)
-      if (this.#unfinished[i]!.node === fork.node && this.#unfinished[i]!.rsrc === fork.rsrc)
+      if (
+        checkedInvariant(this.#unfinished[i], "required this.#unfinished[i]").node === fork.node &&
+        checkedInvariant(this.#unfinished[i], "required this.#unfinished[i]").rsrc === fork.rsrc
+      )
         this.#unfinished.splice(i, 1);
     fork.volume.invalidate(fork.node.parent);
     fork.volume.adjustUsed(bytes.length - before);
-    this.#log(`commit ${path}${fork.rsrc ? " [rsrc]" : ""} ${bytes.length} B`);
+    this.#log(`commit ${path}${fork.rsrc ? " [rsrc]" : ""} ${String(bytes.length)} B`);
   }
 
   /** Resolves (dirID, pathname) to a node. Paths come only from listings,
@@ -1129,7 +1164,7 @@ export class VolumeHost {
       node = volume.root;
       comps = comps.slice(1);
     } else {
-      node = volume.node(dirID) ?? fail(AFP.objectNotFound, `no node ${dirID}`);
+      node = volume.node(dirID) ?? fail(AFP.objectNotFound, `no node ${String(dirID)}`);
       // The engine's own client may name the root by the volume's name.
       if (dirID === 2 && comps.length === 1 && comps[0] === volume.spec.name)
         return this.#validate(volume, node);
@@ -1244,7 +1279,7 @@ export class VolumeHost {
     let seen = 0;
     const folders = [volume.spec.path];
     walk: while (folders.length) {
-      const folder = folders.pop()!;
+      const folder = checkedInvariant(folders.pop(), "required folders.pop()");
       for (const entry of await this.#vfs.list(folder)) {
         if (entry.hidden || typeof entry.name !== "string" || !entry.name) continue;
         if (++seen > USED_MAX_ENTRIES) break walk;
@@ -1265,11 +1300,11 @@ export class VolumeHost {
     const entries = (await this.#vfs.list(dir.path)).filter(
       (e) => !e.hidden && typeof e.name === "string" && e.name !== "",
     );
-    const macNames = macNamesFor(entries.map((e) => e.name!));
+    const macNames = macNamesFor(entries.map((e) => checkedInvariant(e.name, "required e.name")));
     const children = entries.map((entry, i) => ({
       node: volume.nodeFor(entry, dir),
       entry,
-      macName: macNames[i]!,
+      macName: checkedInvariant(macNames[i], "required macNames[i]"),
     }));
     volume.storeListing(dir.cnid, now, children);
     return children;
@@ -1330,11 +1365,11 @@ function rsrcSize(entry: FileEntry): number {
 /** 32 bytes of Finder info: FInfo (type, creator, flags) + an empty FXInfo. */
 function finderInfo(entry: FileEntry): Uint8Array {
   const { macType, macCreator } = typeCreatorFor(
-    String(entry.name ?? ""),
+    entry.name ?? "",
     typeof entry.macType === "string" && typeof entry.macCreator === "string"
       ? { macType: entry.macType, macCreator: entry.macCreator }
       : null,
-    String(entry.type ?? ""),
+    entry.type ?? "",
   );
   const flags = (typeof entry.finderFlags === "number" ? entry.finderFlags : 0) & ~HAS_BEEN_INITED;
   const out = new Uint8Array(32);

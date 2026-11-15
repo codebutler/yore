@@ -20,6 +20,7 @@ import {
   type Window,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
@@ -43,7 +44,7 @@ export interface ComposeViewOpts {
   store: ChirpStore;
   request: ComposeRequest;
   /** The note went out: close the window. */
-  onDone(): void;
+  onDone(): unknown;
 }
 
 export interface ComposeViewHandle {
@@ -75,6 +76,24 @@ export function buildComposeView(window: Window, opts: ComposeViewOpts): Compose
 
 function composeView(cx: ViewCx, opts: ComposeViewOpts) {
   const { store, request } = opts;
+  let live = true;
+  const isLive = (): boolean => live;
+  onCleanup(() => {
+    live = false;
+  });
+  function ownAttachment(start: () => Promise<void>): void {
+    const owner = mountedEnvironmentOf(cx.window);
+    const completion = start();
+    if (owner) owner.retirement.own(completion);
+    else
+      void completion.catch(async (error: unknown) => {
+        try {
+          await console.error("[Chirp] attachment failed", error);
+        } catch {
+          /* Headless diagnostics cannot create another failed action. */
+        }
+      });
+  }
   const text = signal("");
   const pendingMedia = signal<PendingMedia | null>(null);
   const sending = signal(false);
@@ -156,7 +175,9 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
     .resizable("none")
     .grow()
     .minH(56)
-    .onInput((v) => text.set(v));
+    .onInput((v) => {
+      text.set(v);
+    });
   onCleanup(attachAutocomplete(ta, { getCandidates: candidates }));
 
   // ---- Attachment (new notes only: a reply or quote carries none) -----------
@@ -179,35 +200,45 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
   }
 
   function attach(): void {
-    openFilePicker("image/*,video/*,audio/*", async (file) => {
-      try {
-        const prepared = await prepareMedia(file as Blob);
-        const w = "w" in prepared ? prepared.w : undefined;
-        const h = "h" in prepared ? prepared.h : undefined;
-        await putMedia(prepared.hash, { blob: prepared.blob, mime: prepared.mime, w, h });
-        clearAttachment();
-        pendingMedia.set({
-          hash: prepared.hash,
-          mime: prepared.mime,
-          w,
-          h,
-          url: URL.createObjectURL(prepared.blob),
-        });
-      } catch (e) {
-        if (e instanceof MediaTooLargeError) {
-          await alertDialog(
-            `That file is too large to attach. The limit is ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB.`,
-            { parent: cx.window, title: "Attachment too large" },
-          );
-        } else {
-          console.error("[Chirp] media attach failed", e);
-          await alertDialog("Sorry, that file couldn't be attached.", {
-            parent: cx.window,
-            title: "Attach failed",
-          });
-        }
-      }
+    openFilePicker("image/*,video/*,audio/*", (file) => {
+      if (!isLive()) return;
+      ownAttachment(() => attachFile(file));
     });
+  }
+  async function attachFile(file: File): Promise<void> {
+    try {
+      const prepared = await prepareMedia(file);
+      if (!isLive()) return;
+      const w = "w" in prepared ? prepared.w : undefined;
+      const h = "h" in prepared ? prepared.h : undefined;
+      await putMedia(prepared.hash, { blob: prepared.blob, mime: prepared.mime, w, h });
+      if (!isLive()) return;
+      clearAttachment();
+      pendingMedia.set({
+        hash: prepared.hash,
+        mime: prepared.mime,
+        w,
+        h,
+        url: URL.createObjectURL(prepared.blob),
+      });
+    } catch (e) {
+      if (!isLive()) {
+        // A retired view cannot show a sheet; its lifetime owner still receives the original failure.
+        throw e;
+      }
+      if (e instanceof MediaTooLargeError) {
+        await alertDialog(
+          `That file is too large to attach. The limit is ${String(Math.round(MAX_MEDIA_BYTES / (1024 * 1024)))} MB.`,
+          { parent: cx.window, title: "Attachment too large" },
+        );
+      } else {
+        console.error("[Chirp] media attach failed", e);
+        await alertDialog("Sorry, that file couldn't be attached.", {
+          parent: cx.window,
+          title: "Attach failed",
+        });
+      }
+    }
   }
 
   const preview = new Box()
@@ -240,7 +271,9 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
         .look("icon")
         .icon("close")
         .text("Remove attachment")
-        .onClick(() => clearAttachment()),
+        .onClick(() => {
+          clearAttachment();
+        }),
     )
     .bindVisible(computed(() => pendingMedia.get() != null));
 
@@ -252,10 +285,11 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
   );
 
   async function send(): Promise<void> {
-    if (!canSend.get()) return;
+    if (!isLive() || !canSend.get()) return;
     const body = text.get().trim();
     const media = pendingMedia.get();
     sending.set(true);
+    let closed: unknown;
     try {
       if (request.kind === "reply") await netReply(body, request.target.id, request.target.author);
       else if (request.kind === "quote")
@@ -265,8 +299,12 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
           body,
           media ? { hash: media.hash, mime: media.mime, w: media.w, h: media.h } : undefined,
         );
-      opts.onDone();
+      if (isLive()) closed = opts.onDone();
     } catch (e) {
+      if (!isLive()) {
+        // A retired view cannot show a sheet; its lifetime owner still receives the original failure.
+        throw e;
+      }
       console.error("[Chirp] send failed", e);
       sending.set(false);
       await alertDialog("Sorry, that couldn't be sent. Check your relays and try again.", {
@@ -274,9 +312,12 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
         title: "Send failed",
       });
     }
+    // Keep successful posting separate from asynchronous window-close failure.
+    // The native close receipt stays with the Send action's lifetime owner.
+    if (closed instanceof Promise) await closed;
   }
 
-  cx.action("send", () => void send(), { label: "Send" });
+  cx.action("send", () => send(), { label: "Send" });
   cx.bindKeys({ "mod+enter": "send" });
 
   const bar = new Box().flexNone().flexRow().items("center").gap(8).padX(8).padT(4).padB(8);
@@ -286,7 +327,9 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
         .look("icon")
         .icon("image")
         .text("Attach image, video, or audio")
-        .onClick(() => attach()),
+        .onClick(() => {
+          attach();
+        }),
     );
   bar
     .child(
@@ -305,7 +348,7 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
         .shortcut(cx.shortcut("send"))
         .tooltip("Send")
         .bindEnabled(canSend)
-        .onClick(() => void send()),
+        .onClick(() => send()),
     );
 
   const root = cx.window;
@@ -318,3 +361,8 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
     focus: () => ta.focus(),
   };
 }
+
+// Adopt opaque host diagnostics only in the existing headless failure policy.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};

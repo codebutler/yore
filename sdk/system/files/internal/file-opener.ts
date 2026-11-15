@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../std/record.ts";
 // File opener — the single entry point for "the user wants to open this
 // VFS entry". Replaces the ad-hoc yore-open-doc / yore-open-page /
 // yore-open-music / yore-open-folder event dance.
@@ -64,7 +65,7 @@ class BrokenAliasError extends YoreError<"EBROKENALIAS"> {
   readonly entry: OpenableEntry;
 
   constructor(entry: OpenableEntry) {
-    super(`Broken alias: ${entry.path}`, "EBROKENALIAS");
+    super(`Broken alias: ${String(entry.path)}`, "EBROKENALIAS");
     this.entry = entry;
   }
 }
@@ -150,19 +151,19 @@ async function resolvedDefaultAppFor(entry: OpenableEntry): Promise<string | nul
 // creator/opens branch. Returns an app id or null. App-like /
 // indirection types (app, game, wallpaper, saver, alias, shortcut)
 // open themselves and have no file-handler app, so they return null.
-function defaultAppFor(entry: OpenableEntry): string | null {
+function defaultAppFor(entry: OpenableEntry | null | undefined): string | null {
   if (!entry) return null;
   if (entry.launchable) return null;
   const creator = typeof entry.creator === "string" ? entry.creator : null;
   if (entry.type === "file") {
-    if (creator && APPS[creator]) return creator;
+    if (creator && propertyAt(APPS, creator)) return creator;
     const fileName = entry.origName || entry.name || "";
     // No app claims .iso as default — disc images mount as removable
     // volumes (the isIsoEntry branch in openEntry); Archiver lists it
     // in secondaryOpens only.
     return appForMime(entry.mime || "") || appForExt(fileName);
   }
-  if (creator && APPS[creator]) return creator;
+  if (creator && propertyAt(APPS, creator)) return creator;
   return appForType(entry.type);
 }
 
@@ -171,7 +172,7 @@ function defaultAppFor(entry: OpenableEntry): string | null {
 // real app handlers (Archiver); openEntryWith special-cases it.
 const MOUNT_ISO_ID = "__mount-iso";
 
-function isIsoEntry(entry: OpenableEntry) {
+function isIsoEntry(entry: OpenableEntry | null | undefined) {
   return entry?.type === "file" && /\.iso$/i.test(entry.origName || entry.name || "");
 }
 
@@ -183,7 +184,7 @@ async function mountAndOpenIso(
   try {
     const volPath = await mountIso(entry as MountableEntry);
     const vol = await vfsStat(volPath);
-    if (vol) return openEntry(vol, parent);
+    if (vol) return await openEntry(vol, parent);
   } catch (err) {
     showOpenError(
       `Can’t mount “${entryName(entry)}” — ${(err instanceof Error && err.message) || "not a readable disc image"}.`,
@@ -209,9 +210,11 @@ export async function candidateAppsFor(entry: OpenableEntry | null | undefined) 
   const out: Array<{ id: string; label: string; icon: string | null; isDefault: boolean }> = [];
   const seen = new Set<string>();
   const add = (id: string | null, isDefault: boolean) => {
-    if (!id || seen.has(id) || !APPS[id]) return;
+    if (!id || seen.has(id) || !propertyAt(APPS, id)) return;
     seen.add(id);
-    out.push({ id, label: APPS[id].label || id, icon: APPS[id].icon || null, isDefault });
+    const app = APPS[id];
+    if (!app) throw new Error(`File opener app ${id} is missing`);
+    out.push({ id, label: app.label || id, icon: app.icon || null, isDefault });
   };
   if (isIsoEntry(entry)) {
     out.push({ id: MOUNT_ISO_ID, label: "Mount Image", icon: "px-cd", isDefault: true });
@@ -231,7 +234,8 @@ export async function candidateAppsFor(entry: OpenableEntry | null | undefined) 
 }
 
 function entryName(entry: OpenableEntry) {
-  return String(entry?.label || entry?.name || entry?.path || "this file");
+  const label: unknown = entry.label || entry.name || entry.path || "this file";
+  return String(label);
 }
 
 // Sheets onto the window the open was requested from when there is one (a Filer
@@ -240,13 +244,13 @@ function entryName(entry: OpenableEntry) {
 function showOpenError(message: string, entry: OpenableEntry, parent: DialogParent = null) {
   console.warn("[file-opener]", message, entry);
   // A notice still open when the session ends rejects; that is not news.
-  alertDialog(message, { parent, title: "Can’t open" }).catch((error: unknown) =>
-    console.warn("[file-opener] notice closed:", error),
-  );
+  alertDialog(message, { parent, title: "Can’t open" }).catch((error: unknown) => {
+    console.warn("[file-opener] notice closed:", error);
+  });
 }
 
 async function openViaApp(appId: string, entry: OpenableEntry, parent: DialogParent = null) {
-  const app = APPS[appId];
+  const app = propertyAt(APPS, appId);
   if (!app) {
     showOpenError(
       `Can’t open “${entryName(entry)}” — the “${appId}” app isn’t installed.`,
@@ -322,11 +326,11 @@ export async function openEntry(
 
   // 2-4. App-like entries — launch semantics, not file-open.
   if (entry.type === "app" || entry.type === "game") {
-    if (entry.appId) openApp(entry.appId);
+    if (entry.appId) await openApp(entry.appId);
     return;
   }
   if (entry.launchable) {
-    if (entry.appId) openApp(entry.appId);
+    if (entry.appId) await openApp(entry.appId);
     return;
   }
   if (entry.type === "wallpaper") {
@@ -387,7 +391,7 @@ export async function openEntry(
   const appId = defaultAppFor(entry);
   if (!appId) {
     showOpenError(
-      `Can’t open “${entryName(entry)}” — no app handles files of type “${entry.type}”.`,
+      `Can’t open “${entryName(entry)}” — no app handles files of type “${String(entry.type)}”.`,
       entry,
       parent,
     );

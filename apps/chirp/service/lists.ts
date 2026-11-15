@@ -248,9 +248,7 @@ async function saveLists(list: AuthorList[]) {
 }
 
 function cleanName(name: string): string {
-  return String(name || "")
-    .trim()
-    .slice(0, NAME_MAX);
+  return (name || "").trim().slice(0, NAME_MAX);
 }
 
 function newListId(lists: AuthorList[]): string {

@@ -39,8 +39,9 @@ export function create(context: AppFactoryContext) {
     },
     (window) => {
       const view = buildWasm4View(window);
-      driver = createWasm4Driver(view, window);
-      return { driver: () => driver! };
+      const createdDriver = createWasm4Driver(view, window);
+      driver = createdDriver;
+      return { driver: () => createdDriver };
     },
   );
 
@@ -51,9 +52,9 @@ export function create(context: AppFactoryContext) {
       await app.show();
       await driver?.openFile(entry);
     },
-    onQuit(): void {
+    onQuit() {
       driver = null;
-      app.onQuit();
+      return app.onQuit();
     },
   };
 }

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
@@ -8,7 +9,9 @@ import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -80,7 +83,14 @@ test("Machines Settings retains backend-defined controls and submits their real 
   expect(checkbox).toBeDefined();
   expect(ok).toBeDefined();
 
-  renderer.emit({ type: "input", id: name!.id, value: "Renamed VM" });
+  renderer.emit({
+    type: "input",
+    id: requiredFixtureValue(
+      name,
+      "Machines Settings retains backend-defined controls and submits their real value types requires name",
+    ).id,
+    value: "Renamed VM",
+  });
   renderer.emit({
     type: "change",
     id: selects[0].id,
@@ -88,15 +98,39 @@ test("Machines Settings retains backend-defined controls and submits their real 
     checked: null,
   });
   renderer.emit({ type: "change", id: selects[1].id, value: "123", checked: null });
-  checkbox!.activate();
-  renderer.emit(press(ok!.id));
+  requiredFixtureValue(
+    checkbox,
+    "Machines Settings retains backend-defined controls and submits their real value types requires checkbox",
+  ).activate();
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        ok,
+        "Machines Settings retains backend-defined controls and submits their real value types requires ok",
+      ).id,
+    ),
+  );
 
   expect(result).toEqual({
     name: "Renamed VM",
     values: { memory: 64 * 1024 * 1024, boot: 123, acpi: false },
   });
-  renderer.emit(press(cancel!.id));
-  renderer.emit(press(resetButton!.id));
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        cancel,
+        "Machines Settings retains backend-defined controls and submits their real value types requires cancel",
+      ).id,
+    ),
+  );
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        resetButton,
+        "Machines Settings retains backend-defined controls and submits their real value types requires resetButton",
+      ).id,
+    ),
+  );
   expect(cancelled).toBe(1);
   expect(reset).toBe(1);
 

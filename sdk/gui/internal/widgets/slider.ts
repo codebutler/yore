@@ -1,5 +1,6 @@
 // Retained Slider widget (#950).
 
+import { numericValue } from "../coercion.ts";
 import type { NumericRange } from "./input.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
@@ -82,7 +83,7 @@ export class Slider extends Widget {
 
   /** The smallest value. */
   getMin(): number {
-    return Number(this.state.control.min ?? 0);
+    return numericValue(this.state.control.min ?? 0);
   }
 
   /**
@@ -96,7 +97,7 @@ export class Slider extends Widget {
 
   /** The largest value. */
   getMax(): number {
-    return Number(this.state.control.max ?? 100);
+    return numericValue(this.state.control.max ?? 100);
   }
 
   /**
@@ -110,7 +111,7 @@ export class Slider extends Widget {
 
   /** How far one arrow key moves the value. */
   getStep(): number {
-    return Number(this.state.control.step ?? 1);
+    return numericValue(this.state.control.step ?? 1);
   }
 
   /** How far PageUp/PageDown move the value (a tenth of the range where none was set). */
@@ -158,6 +159,8 @@ export class Slider extends Widget {
    * @wren-design
    */
   onInput(handler: (value: number) => void): this {
-    return this.onInputEvent((event) => handler(Number(event.value)));
+    return this.onInputEvent((event) => {
+      handler(Number(event.value));
+    });
   }
 }

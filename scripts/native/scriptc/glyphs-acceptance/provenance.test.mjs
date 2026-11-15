@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileRecord, verifyBuildManifest } from "./provenance.mjs";
 
+/** @type {string[]} */
 const temporary = [];
 afterEach(() => {
   for (const path of temporary.splice(0)) rmSync(path, { recursive: true });
@@ -50,6 +51,7 @@ function fixture() {
   const commit = execFileSync("git", ["-C", root, "rev-parse", "HEAD"], {
     encoding: "utf8",
   }).trim();
+  /** @param {string} file @param {string} [kind] */
   const record = (file, kind) => ({
     path: file,
     sha256: fileRecord(join(root, file)).sha256,
@@ -114,7 +116,7 @@ for (const [name, path, message] of [
   ["asset", "assets/icon.svg", "asset hash mismatch"],
   ["compiler", "compiler.js", "compiler hash mismatch"],
 ]) {
-  test(`a changed ${name} invalidates the build record`, () => {
+  test(`a changed ${String(name)} invalidates the build record`, () => {
     const { root, manifest, options } = fixture();
     writeFileSync(join(root, path), "changed after build\n");
     expect(() => verifyBuildManifest(manifest, options)).toThrow(message);

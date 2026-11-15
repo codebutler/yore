@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../../std/testing/promise.ts";
 import { describe, expect, test, beforeEach } from "bun:test";
 import {
   ProxyPortConflictError,
@@ -15,8 +16,10 @@ beforeEach(() => {
 
 function fakeMod(tag: string): ProxyModule {
   return {
-    async handleConnection() {
-      void tag;
+    handleConnection() {
+      return fixturePromise(() => {
+        void tag;
+      });
     },
   };
 }
@@ -33,9 +36,11 @@ describe("proxy registry", () => {
             { port: 8000, protocol: "http" },
           ],
           dns: { zone: "yore.internal" },
-          module: async () => {
-            loads++;
-            return fakeMod("server");
+          module: () => {
+            return fixturePromise(() => {
+              loads++;
+              return fakeMod("server");
+            });
           },
         },
       },
@@ -55,14 +60,14 @@ describe("proxy registry", () => {
         proxy: {
           identity: "yore",
           listen: [{ port: 80, protocol: "http" }],
-          module: async () => fakeMod("a"),
+          module: () => fixturePromise(() => fakeMod("a")),
         },
       },
       b: {
         proxy: {
           identity: "yore",
           listen: [{ port: 80, protocol: "http" }],
-          module: async () => fakeMod("b"),
+          module: () => fixturePromise(() => fakeMod("b")),
         },
       },
     };

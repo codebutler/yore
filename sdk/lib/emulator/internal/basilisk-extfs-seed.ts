@@ -76,7 +76,7 @@ export interface MacFinderInfo {
 
 export interface ExtfsSeedEntry {
   path: string;
-  type: "folder" | "file";
+  type: string;
   /** Present for files when the walker could read them. */
   bytes?: Uint8Array;
   name?: string;
@@ -250,7 +250,8 @@ export function foldExtfsFiles(files: ExtfsSeedFile[], dirs: string[]): ExtfsDoc
   const out: ExtfsDocument[] = [];
   for (const rel of [...tree.data.keys()].sort()) {
     if (insideHelper(rel)) continue;
-    const info = tree.finf.has(rel) ? decodeFInfo(tree.finf.get(rel)!) : null;
+    const rawInfo = tree.finf.get(rel);
+    const info = rawInfo !== undefined ? decodeFInfo(rawInfo) : null;
     const fork = tree.rsrc.get(rel);
     out.push({
       relPath: rel,

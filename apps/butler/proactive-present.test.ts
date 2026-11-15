@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { presentProactiveTip } from "./proactive-present.ts";
 import type { TipPresentation } from "./proactive-tips.ts";
@@ -17,8 +18,10 @@ test("shows proactive tip balloon after speaking when speech is enabled", async 
   const order: string[] = [];
   await presentProactiveTip({
     driver: {
-      speak: async () => {
-        order.push("speak");
+      speak: () => {
+        return fixturePromise(() => {
+          order.push("speak");
+        });
       },
       showTipBalloon: () => {
         order.push("balloon");
@@ -36,9 +39,11 @@ test("still shows proactive tip balloon if speech fails", async () => {
   let logged: unknown = null;
   await presentProactiveTip({
     driver: {
-      speak: async () => {
-        order.push("speak");
-        throw new Error("voice failed");
+      speak: () => {
+        return fixturePromise(() => {
+          order.push("speak");
+          throw new Error("voice failed");
+        });
       },
       showTipBalloon: () => {
         order.push("balloon");
@@ -59,8 +64,10 @@ test("shows proactive tip balloon immediately when speech is disabled", async ()
   const order: string[] = [];
   await presentProactiveTip({
     driver: {
-      speak: async () => {
-        order.push("speak");
+      speak: () => {
+        return fixturePromise(() => {
+          order.push("speak");
+        });
       },
       showTipBalloon: () => {
         order.push("balloon");

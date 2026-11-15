@@ -47,6 +47,7 @@ for (const { failure, serial } of [
     const directory = mkdtempSync(join(tmpdir(), "yore-test-retry-"));
     try {
       writeFileSync(join(directory, "subject.ts"), 'export const value = "real";');
+      /** @param {string} name */
       const firstAttempt = (name) => `
         if (!existsSync(${JSON.stringify(name)})) {
           writeFileSync(${JSON.stringify(name)}, "started");
@@ -65,7 +66,7 @@ for (const { failure, serial } of [
           ${firstAttempt("a-started")}
           mock.module("./subject.ts", () => ({ value: "mock" }));
           expect((await import("./subject.ts")).value).toBe("mock");
-        }, ${failure === "idle" ? 60000 : 500});`,
+        }, ${String(failure === "idle" ? 60000 : 500)});`,
       );
       writeFileSync(
         join(directory, "b.test.ts"),

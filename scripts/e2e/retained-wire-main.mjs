@@ -1,5 +1,6 @@
 // Tabs, retained lifecycle, and visual proof for Wire's primary window.
 
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
@@ -14,7 +15,8 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Wire Main ${Date.now().toString(36)}`;
@@ -41,7 +43,7 @@ try {
   if (!referenceOnly) {
     assert.equal(
       await win.evaluate((node) =>
-        Boolean(node.$root.querySelector('[data-yore-recipe="window"]')),
+        Boolean(window.__pcE2E?.root(node)?.querySelector('[data-yore-recipe="window"]')),
       ),
       true,
     );
@@ -52,7 +54,9 @@ try {
     }
   }
 
-  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).killApp("wire"));
+  await page.evaluate(async () => {
+    (await import("/sdk/system/apps.ts")).killApp("wire");
+  });
   await win.waitFor({ state: "detached", timeout: 10_000 });
   assert.deepEqual(errors, []);
   console.log(`PASS Wire main ${referenceOnly ? "reference render" : "tabs and disposal"}`);

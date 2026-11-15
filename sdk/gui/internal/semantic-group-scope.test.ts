@@ -73,7 +73,9 @@ describe("semantic group scope", () => {
     const pending = registry.prepareMembership(scope, root, [{ id: id(1), group: "quality" }]);
     expect(() => registry.prepareMembership(scope, root, [])).toThrow("preparing");
     registry.detach(scope, root);
-    expect(() => pending.commit()).toThrow("stale");
+    expect(() => {
+      pending.commit();
+    }).toThrow("stale");
     expect(registry.members(scope, "quality")).toEqual([]);
   });
 
@@ -142,7 +144,9 @@ describe("semantic group scope", () => {
     registry.prepareMembership(scope, root, [{ id: id(1), group: "quality" }]).commit();
     const pending = registry.prepareRevision(scope, root, [{ id: id(2), group: "quality" }]);
     registry.detach(scope, root);
-    expect(() => pending.commit()).toThrow("stale");
+    expect(() => {
+      pending.commit();
+    }).toThrow("stale");
     expect(registry.members(scope, "quality")).toEqual([]);
   });
 
@@ -170,7 +174,9 @@ describe("semantic group scope", () => {
     const current = registry.prepareRevision(scope, root, [{ id: id(3), group: "quality" }]);
     expect(current.revision).toBe(3);
     current.commit();
-    expect(() => rolledBack.rollback()).toThrow("already settled");
+    expect(() => {
+      rolledBack.rollback();
+    }).toThrow("already settled");
     expect(registry.members(scope, "quality")).toEqual([id(3)]);
   });
 
@@ -182,7 +188,9 @@ describe("semantic group scope", () => {
     const older = registry.prepareRevision(scope, root, [{ id: id(2), group: "quality" }]);
     older.commit();
     const newer = registry.prepareRevision(scope, root, [{ id: id(3), group: "quality" }]);
-    expect(() => older.rollback()).toThrow("stale");
+    expect(() => {
+      older.rollback();
+    }).toThrow("stale");
     newer.commit();
     expect(registry.snapshot(scope, root)?.revision).toBe(3);
     expect(registry.members(scope, "quality")).toEqual([id(3)]);

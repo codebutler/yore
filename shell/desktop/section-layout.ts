@@ -77,7 +77,7 @@ export function cellOf({ x, y }: { x: number; y: number }) {
 }
 export function cellKey(pos: { x: number; y: number }) {
   const { col, row } = cellOf(pos);
-  return col + "," + row;
+  return String(col) + "," + String(row);
 }
 export function cellPosition(col: number, row: number) {
   return { x: MARGIN + col * COL_W, y: MARGIN + row * ROW_H };
@@ -103,7 +103,7 @@ export function nextFreeSlot(occupied: Set<unknown>, area: { width: number; heig
   const maxCols = Math.max(1, Math.floor((area.width - MARGIN) / COL_W));
   for (let col = 0; col < maxCols; col++) {
     for (let row = 0; row < rows; row++) {
-      if (!occupied.has(col + "," + row)) return cellPosition(col, row);
+      if (!occupied.has(String(col) + "," + String(row))) return cellPosition(col, row);
     }
   }
   return cellPosition(0, 0);

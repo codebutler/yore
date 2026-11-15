@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import {
   safeSubscriptionFolderName,
@@ -20,8 +21,10 @@ test("stopping publication forgets an already missing snapshot", async () => {
   await forgetPublication(
     "work",
     settings,
-    async () => {
-      throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+    () => {
+      return fixturePromise(() => {
+        throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      });
     },
     () => {
       saved = true;
@@ -34,8 +37,10 @@ test("stopping publication forgets an already missing snapshot", async () => {
 test("calendar file actions report failures without rejecting", async () => {
   const messages: string[] = [];
   await reportCalendarAction(
-    async () => {
-      throw new Error("EEXIST: Calendars is a file");
+    () => {
+      return fixturePromise(() => {
+        throw new Error("EEXIST: Calendars is a file");
+      });
     },
     (message) => {
       messages.push(message);
@@ -52,4 +57,24 @@ test("a successfully loaded folder list identifies orphaned publications", () =>
     ]),
   ).toEqual([]);
   expect(stalePublicationIds({ mine: {}, gone: {} }, [{ id: "mine" }])).toEqual(["gone"]);
+});
+
+test("forgetting an immutable publication still throws before settings are saved", async () => {
+  const settings = { work: { path: "/Home/Shared/Calendars/Work.ics" } };
+  Object.defineProperty(settings, "work", { configurable: false });
+  let saves = 0;
+  const failure = await forgetPublication(
+    "work",
+    settings,
+    () => Promise.resolve(),
+    () => {
+      saves++;
+    },
+  ).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  expect(failure).toBeInstanceOf(TypeError);
+  expect(settings.work.path).toBe("/Home/Shared/Calendars/Work.ics");
+  expect(saves).toBe(0);
 });

@@ -21,7 +21,7 @@ test("packs a valid, parseable hydro disc", async () => {
   const iso = packHydroIso(FAKE_PMTILES, BBOX, "unit-test");
   const parsed = await parseIso(iso);
   expect(parsed.volumeLabel).toBe(VOLUME_LABEL);
-  const names = (parsed.root.children || []).map((c) => c.name).sort();
+  const names = parsed.root.children.map((c) => c.name).sort();
   expect(names).toContain("terrain.pmtiles");
   expect(names).toContain("meta.json");
 });

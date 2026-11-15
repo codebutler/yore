@@ -1,3 +1,5 @@
+import { requiredProperty as requiredFixtureProperty } from "../../std/testing/required.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -32,7 +34,10 @@ test.skipIf(!("invalidate" in SkiaTree.prototype))(
       terminate() {},
     };
     const unbind = bindModuleWorkerFactory(() => worker as unknown as Worker);
-    const surface = kit.MakeSurface(400, 240)!;
+    const surface = requireFixture(
+      kit.MakeSurface(400, 240),
+      "skia-text-picture-cache.test.ts:35: expected kit.MakeSurface(400, 240)",
+    );
     const text = new SkiaText(kit, { ui: face, mono: face });
     const renderer = new SkiaWidgetRenderer();
     const root = new Window({ frame: { name: "Async tiles", width: 240, height: 180 } });
@@ -92,15 +97,23 @@ test.skipIf(!("invalidate" in SkiaTree.prototype))(
       await Bun.sleep(0);
       // Settle exact measurement before testing the paint-only notification:
       // otherwise its layout revision could hide a missing picture invalidation.
-      const measure = requests.find((r) => r.type === "measure")!;
+      const measure = requireFixture(
+        requests.find((r) => r.type === "measure"),
+        'skia-text-picture-cache.test.ts:95: expected requests.find((r) => r.type === "measure")',
+      );
       expect(measure).toBeDefined();
-      worker.onmessage!({ data: { id: measure.id, result: metrics } });
+      requiredFixtureProperty(worker, "onmessage", "Missing test capability: onmessage").onmessage({
+        data: { id: measure.id, result: metrics },
+      });
       await Bun.sleep(0);
       const blank = draw();
       const settled = walks;
       expect(draw()).toEqual(blank);
       expect(walks).toBe(settled);
-      const raster = requests.find((r) => r.type === "raster")!;
+      const raster = requireFixture(
+        requests.find((r) => r.type === "raster"),
+        'skia-text-picture-cache.test.ts:103: expected requests.find((r) => r.type === "raster")',
+      );
       expect(raster).toBeDefined();
       const pixels = new Uint8Array(512 * 512 * 4);
       for (let i = 0; i < pixels.length; i += 4) {
@@ -108,7 +121,7 @@ test.skipIf(!("invalidate" in SkiaTree.prototype))(
         pixels[i + 3] = 255;
       }
       const notifications = invalidations;
-      worker.onmessage!({
+      requiredFixtureProperty(worker, "onmessage", "Missing test capability: onmessage").onmessage({
         data: {
           id: raster.id,
           result: { pixels, width: 512, height: 512, metrics, icons: [], glyphs: [] },

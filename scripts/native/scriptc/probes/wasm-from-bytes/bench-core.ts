@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../../../sdk/std/promise.ts";
 // Wren on three hosts, one loader: VM start, a loop-heavy program, and the
 // host-call round-trip rate (each call unwinds and rewinds the stack).
 // Medians of ROUNDS runs after one warm-up run.
@@ -17,7 +18,7 @@ const CALL_LOOP = [
   "class H {",
   "  foreign static call(name, arg)",
   "}",
-  `for (i in 0...${CALLS}) H.call("echo", "x")`,
+  `for (i in 0...${String(CALLS)}) H.call("echo", "x")`,
 ].join("\n");
 
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
@@ -34,11 +35,15 @@ export async function bench(host: WasmHost, only?: "calls") {
     error(_id: number, _type: number, _module: string, _line: number, message: string) {
       throw new Error(message);
     },
-    async call(_id: number, _name: string, arg: string) {
-      return arg;
+    call(_id: number, _name: string, arg: string) {
+      return promiseFrom(() => {
+        return arg;
+      });
     },
-    async callBin(_id: number, _name: string, bytes: Uint8Array) {
-      return bytes;
+    callBin(_id: number, _name: string, bytes: Uint8Array) {
+      return promiseFrom(() => {
+        return bytes;
+      });
     },
     callSync: refuse,
     callBinSync: refuse,
@@ -60,7 +65,7 @@ export async function bench(host: WasmHost, only?: "calls") {
     wren.writeUtf8(text, ptr, size);
     try {
       const code = await wren.interpret(id, ptr);
-      if (code !== 0) throw new Error(`interpret returned ${code}`);
+      if (code !== 0) throw new Error(`interpret returned ${String(code)}`);
     } finally {
       wren.free(ptr);
     }

@@ -8,6 +8,7 @@
 // checks, one named undo step — so an add-in's work shows in History and
 // undoes like anything else.
 
+import { itemAt } from "../../sdk/std/array.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import type { ControlRegistry } from "../../sdk/wren/runtime/controls/registry.ts";
 import type { ProjectStore } from "./project-store.ts";
@@ -36,7 +37,7 @@ export function formNamed(
       `The project has no form ${name}.${names.length ? ` Its forms are ${names.join(", ")}.` : ""}`,
     );
   }
-  const active = forms.find((f) => f.id === project.activeForm.get()) ?? forms[0];
+  const active = forms.find((f) => f.id === project.activeForm.get()) ?? itemAt(forms, 0);
   if (!active) throw bad("The project has no form.");
   return active;
 }
@@ -104,15 +105,17 @@ export function insertCode(
 ): number {
   editable(project);
   const module = args.into ? project.modules.get().find((m) => m.name === args.into) : undefined;
-  const form = module ? null : formNamed(project, args.into);
-  const current = module ? module.code : form!.store.code.get();
+  const target = module
+    ? { kind: "module" as const, module }
+    : { kind: "form" as const, form: formNamed(project, args.into) };
+  const current = target.kind === "module" ? target.module.code : target.form.store.code.get();
   const lines = current.split("\n");
   // A file that ends in a newline has an empty last "line": insert before it.
   const end = lines.length - (lines[lines.length - 1] === "" ? 1 : 0);
   const at = args.line === undefined ? end : Math.max(0, Math.min(end, Math.floor(args.line) - 1));
   const insert = args.code.replace(/\n$/, "").split("\n");
   const next = [...lines.slice(0, at), ...insert, ...lines.slice(at)].join("\n");
-  if (module) project.setModuleCode(module.id, next);
-  else form!.store.setCode(next);
+  if (target.kind === "module") project.setModuleCode(target.module.id, next);
+  else target.form.store.setCode(next);
   return at + 1;
 }

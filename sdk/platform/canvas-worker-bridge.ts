@@ -25,10 +25,10 @@ export function registerCanvasWorkerBinding(
 
 /** Post a semantic worker payload while the platform bridge attaches the
  * renderer-owned transferable canvas. */
-export function postCanvasToWorker<T extends object>(
+export function postCanvasToWorker(
   worker: CanvasWorkerTarget,
   transfer: CanvasWorkerTransfer,
-  payload: T,
+  payload: object,
   extraTransfer: Transferable[] = [],
   additional: Record<string, CanvasWorkerTransfer> = {},
 ): void {
@@ -39,13 +39,13 @@ export function postCanvasToWorker<T extends object>(
  * protocol fields, while the native transferables remain private to this
  * platform bridge. This variant is used by protocols with no primary canvas
  * field (for example Wine's dropdown surface). */
-export function postCanvasBindingsToWorker<T extends object>(
+export function postCanvasBindingsToWorker(
   worker: CanvasWorkerTarget,
-  payload: T,
+  payload: object,
   bindings: Record<string, CanvasWorkerTransfer>,
   extraTransfer: Transferable[] = [],
 ): void {
-  const attached = { ...payload } as T;
+  const attached = { ...payload };
   const nativeFields = attached as unknown as Record<string, unknown>;
   const transferables = [...extraTransfer];
   const framePorts: Record<string, MessagePort> = {};

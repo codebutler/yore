@@ -149,9 +149,15 @@ export class EditorChromeWidgets {
     escape = true,
     withinEditor = true,
   ): Popover {
+    let boundary: EditorChrome["space"] | undefined;
+    if (withinEditor) {
+      const view = this.#view;
+      if (!view) throw new TypeError("Editor chrome: a bounded popup requires an observation");
+      boundary = view.space;
+    }
     const popup = new Popover({
       anchor,
-      boundary: withinEditor ? this.#view!.space : undefined,
+      boundary,
       content: body,
       placement: top ? "top-start" : "bottom-start",
       dismissOnEscape: escape,
@@ -180,7 +186,8 @@ export class EditorChromeWidgets {
   }
 
   #sync(): void {
-    const view = this.#view!;
+    const view = this.#view;
+    if (!view) throw new TypeError("Editor chrome: synchronization requires an observation");
     const bottom = { ...view.space, top: view.space.bottom, left: view.space.left };
     if (view.search.open) {
       if (!this.#search) {
@@ -188,19 +195,24 @@ export class EditorChromeWidgets {
           this.#send({ type: "search", input: { action } });
           if (action === "close") this.owner.focus();
         };
-        this.#query = this.#field("Find", view.search.query.text, (text) =>
-          this.#send({ type: "search", input: { action: "update", query: { text } } }),
-        );
+        this.#query = this.#field("Find", view.search.query.text, (text) => {
+          this.#send({ type: "search", input: { action: "update", query: { text } } });
+        });
         this.#replacement = this.#field(
           "Replace with",
           view.search.query.replacement,
-          (replacement) =>
-            this.#send({ type: "search", input: { action: "update", query: { replacement } } }),
+          (replacement) => {
+            this.#send({ type: "search", input: { action: "update", query: { replacement } } });
+          },
         );
         this.#status = new Text("");
         this.#replaces = [
-          new Button("Replace").onClick(() => search("replace")),
-          new Button("Replace all").onClick(() => search("replace-all")),
+          new Button("Replace").onClick(() => {
+            search("replace");
+          }),
+          new Button("Replace all").onClick(() => {
+            search("replace-all");
+          }),
         ];
         const options = new Box().flexRow().wrap().gap(8);
         for (const [name, label] of [
@@ -208,9 +220,9 @@ export class EditorChromeWidgets {
           ["wholeWord", "Whole word"],
           ["regexp", "Regular expression"],
         ] as const) {
-          const check = new Checkbox(label, view.search.query[name]).onChange((checked) =>
-            this.#send({ type: "search", input: { action: "update", query: { [name]: checked } } }),
-          );
+          const check = new Checkbox(label, view.search.query[name]).onChange((checked) => {
+            this.#send({ type: "search", input: { action: "update", query: { [name]: checked } } });
+          });
           this.#checks.set(name, check);
           options.append(check);
         }
@@ -223,9 +235,15 @@ export class EditorChromeWidgets {
               .children([
                 new Text("Find").w(76).labelFor(this.#query),
                 this.#query,
-                new Button("Previous").onClick(() => search("previous")),
-                new Button("Next").onClick(() => search("next")),
-                new Button("Close").onClick(() => search("close")),
+                new Button("Previous").onClick(() => {
+                  search("previous");
+                }),
+                new Button("Next").onClick(() => {
+                  search("next");
+                }),
+                new Button("Close").onClick(() => {
+                  search("close");
+                }),
               ]),
             new Box()
               .flexRow()
@@ -250,22 +268,26 @@ export class EditorChromeWidgets {
           if (reason === "escape") this.owner.focus();
         });
       }
-      if (this.#query!.getValue() !== view.search.query.text)
-        this.#query!.value(view.search.query.text);
-      if (this.#replacement!.getValue() !== view.search.query.replacement)
-        this.#replacement!.value(view.search.query.replacement);
+      const query = this.#query;
+      const replacement = this.#replacement;
+      const status = this.#status;
+      if (!query || !replacement || !status)
+        throw new TypeError("Editor chrome: an open search requires its fields and status");
+      if (query.getValue() !== view.search.query.text) query.value(view.search.query.text);
+      if (replacement.getValue() !== view.search.query.replacement)
+        replacement.value(view.search.query.replacement);
       for (const [name, check] of this.#checks) check.checked(view.search.query[name]);
       for (const button of this.#replaces)
         button.enabled(!(this.readOnly() || !!view.search.error || view.search.pending));
-      this.#status!.text(
+      status.text(
         view.search.pending
           ? "Searching…"
-          : (view.search.error ?? `${view.search.matchCount} matches`),
+          : (view.search.error ?? `${String(view.search.matchCount)} matches`),
       );
       this.#search.anchor(bottom, view.space);
       if (this.#searchFocusRevision !== view.search.focusRevision) {
         this.#searchFocusRevision = view.search.focusRevision;
-        this.#focus(this.#query!);
+        this.#focus(query);
       }
     } else if (this.#search) {
       const popup = this.#search;
@@ -327,10 +349,8 @@ export class EditorChromeWidgets {
           .scrollY()
           .thinScrollbar()
           .onChange((index) => {
-            if (index !== null) {
-              this.#send({ type: "completion", action: "accept", index });
-              this.owner.focus();
-            }
+            this.#send({ type: "completion", action: "accept", index });
+            this.owner.focus();
           });
         this.#info = new Text("").wordBreak("break-word").maxW(300);
         const body = this.#body("Completion")
@@ -353,10 +373,14 @@ export class EditorChromeWidgets {
           if (reason !== "close") this.#send({ type: "completion", action: "close" });
         });
       }
+      const list = this.#list;
+      const info = this.#info;
+      if (!list || !info)
+        throw new TypeError("Editor chrome: an open completion requires its list and information");
       const key = JSON.stringify(view.completion.options);
       if (key !== this.#completionKey) {
         this.#completionKey = key;
-        this.#list!.rows(
+        list.rows(
           view.completion.options.map((option, id) => ({
             id,
             label: option.name,
@@ -364,14 +388,14 @@ export class EditorChromeWidgets {
           })),
         );
       }
-      this.#list!.value(view.completion.selected);
-      this.#info!.text(view.completion.options[view.completion.selected]?.info ?? "");
+      list.value(view.completion.selected);
+      info.text(view.completion.options[view.completion.selected]?.info ?? "");
       this.#completion.anchor(view.caret);
-      this.#list!.scrollToIndex(view.completion.selected);
-      this.#list!.flush();
-      const selected = selectedOption(this.#list!);
+      list.scrollToIndex(view.completion.selected);
+      list.flush();
+      const selected = selectedOption(list);
       widgetKernel(this.owner).semantics({
-        controls: this.#list!.id,
+        controls: list.id,
         activeDescendant: selected?.id,
       });
     } else if (this.#completion) {

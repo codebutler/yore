@@ -16,6 +16,7 @@ import {
 } from "../../sdk/wren/runtime/testing/protocol.ts";
 import type { TestMark } from "../../sdk/wren/runtime/testing/test-outline.ts";
 import type { CodeEditorDiagnostic, CodeEditorTestMark } from "../../sdk/gui/content.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 export type TestRunPhase = "idle" | "waiting" | "running" | "done";
 
@@ -202,7 +203,7 @@ export function createTestsModel(): TestsModel {
     if (p === "running") {
       const expected = expectedCount.get();
       const pending = all.get().filter((r) => r.status === "pending").length;
-      return `Running… ${expected - pending} of ${expected}`;
+      return `Running… ${String(expected - pending)} of ${String(expected)}`;
     }
     const s = done.get();
     if (!s) return "";
@@ -212,10 +213,10 @@ export function createTestsModel(): TestsModel {
     const count = { pass: 0, fail: 0, skip: 0, "new-snapshot": 0 };
     for (const r of all.get())
       if (ids.has(r.id) && r.status in count) count[r.status as keyof typeof count]++;
-    const parts = [`${count.pass} passed`, `${count.fail} failed`];
-    if (count.skip) parts.push(`${count.skip} skipped`);
-    if (count["new-snapshot"]) parts.push(`${count["new-snapshot"]} new`);
-    return `${parts.join(", ")} (${s.ms} ms)`;
+    const parts = [`${String(count.pass)} passed`, `${String(count.fail)} failed`];
+    if (count.skip) parts.push(`${String(count.skip)} skipped`);
+    if (count["new-snapshot"]) parts.push(`${String(count["new-snapshot"])} new`);
+    return `${parts.join(", ")} (${String(s.ms)} ms)`;
   });
 
   const selectedRow = computed(() => {
@@ -254,7 +255,7 @@ export function createTestsModel(): TestsModel {
   ) => {
     const list = all.get();
     const at = list.findIndex((r) => r.id === id);
-    const row = list[at];
+    const row = itemAt(list, at);
     const result = row?.result;
     const dropped = result?.snapshots?.find((x) => x.name === name);
     if (!row || !result?.snapshots || !dropped) return;
@@ -392,7 +393,8 @@ export function createTestsModel(): TestsModel {
       const id = rowId(r.file, r.path);
       const list = [...all.get()];
       const at = list.findIndex((x) => x.id === id);
-      const made = row(r.file, r.path, at >= 0 ? list[at]!.line : null, r.status, r);
+      const previous = at >= 0 ? list[at] : undefined;
+      const made = row(r.file, r.path, previous?.line ?? null, r.status, r);
       if (at >= 0) list[at] = made;
       else {
         // After the file's last row (its rows are together), else at the end.
@@ -418,7 +420,7 @@ export function createTestsModel(): TestsModel {
         // whose failure they are reading, say) stays picked, even when a
         // quiet run from Save Now leaves a snapshot on another row.
         if (selectedRow.get() === null) {
-          const first = runSnapshots.get()[0];
+          const first = itemAt(runSnapshots.get(), 0);
           if (first) selected.set(first.rowId);
         }
       });

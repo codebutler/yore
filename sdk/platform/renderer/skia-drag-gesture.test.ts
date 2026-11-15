@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // The Skia renderer reports pointers; the shared kernel turns them into the
 // `drag` events every `onDrag` widget hears. Before that was shared, only the
 // DOM renderer recognized drags, so on Skia the desktop's rubber band,
@@ -39,7 +40,10 @@ function mountDragArea() {
   root.onClick(() => {
     clicks.push(1);
   });
-  const surface = kit.MakeSurface(300, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(300, 100),
+    "skia-drag-gesture.test.ts:42: expected kit.MakeSurface(300, 100)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {

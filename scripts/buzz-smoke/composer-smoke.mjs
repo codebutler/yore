@@ -1,3 +1,4 @@
+/** @import {ChatLine} from "../../sdk/net/chat.ts" */
 // End-to-end smoke for the Buzz scripting composer hook (issue #58, item 2):
 // drives the REAL chat-room composer — not the public maybeRunAlias API —
 // by joining a room under ?mocknet=1 (Trystero's room handle is returned
@@ -26,11 +27,39 @@ await page.waitForTimeout(1500);
 // chat-room-view / index.js import cycle resolves as it does in the app.
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
-  await reg.loadAppModule("buzz");
+  const buzz = await reg.loadAppModule("buzz");
   const scripts = await import("/apps/buzz/scripts/index.ts");
-  await scripts.init();
-  const view = await import("/apps/buzz/chat-room-view.js");
-  await view.openFor("testroom");
+  const storage = await import("/sdk/platform/storage.ts");
+  // Match Buzz's durable disabled-script setting while keeping this room
+  // composer probe independent of the sign-on lobby.
+  await scripts.init(
+    {
+      getDisabled() {
+        try {
+          /** @type {unknown} */ const value = JSON.parse(
+            storage.readLocalStorage("yore.buzz.disabledScripts") || "[]",
+          );
+          if (typeof value === "string") return new Set(value);
+          if (Array.isArray(value)) {
+            /** @type {unknown[]} */ const entries = value;
+            return new Set(entries);
+          }
+          return new Set();
+        } catch {
+          return new Set();
+        }
+      },
+      saveDisabled(set) {
+        storage.writeLocalStorage("yore.buzz.disabledScripts", JSON.stringify([...set]));
+      },
+    },
+    (channel) => {
+      throw new Error(`Composer fixture does not provide channel attention: ${channel}`);
+    },
+  );
+  /** @type {unknown} */ const openRoom = Reflect.get(buzz, "openRoom");
+  if (typeof openRoom !== "function") throw new Error("Buzz has no openRoom handler");
+  await Reflect.apply(openRoom, buzz, ["testroom"]);
 });
 
 const composer = page.locator('.yore-window[app="buzz"] .yore-buzz-room-textarea');
@@ -69,6 +98,7 @@ console.log("PASS: Chat.echo via /etest alias rendered a local line");
 // local marks it as never having hit the wire).
 const sawLocal = await page.evaluate(async () => {
   const chat = await import("/sdk/net/chat.ts");
+  /** @type {ChatLine|null} */
   let local = null;
   const room = await chat.join("testroom");
   room.onMessage((line) => {
@@ -77,7 +107,9 @@ const sawLocal = await page.evaluate(async () => {
   const scripts = await import("/apps/buzz/scripts/index.ts");
   await scripts.maybeRunAlias("testroom", "/etest");
   await room.leave();
-  return local ? { text: local.text, fromSelf: local.fromSelf } : null;
+  /** @returns {ChatLine|null} */ const readLocal = () => local;
+  const line = readLocal();
+  return line ? { text: line.text, fromSelf: line.fromSelf } : null;
 });
 if (!sawLocal || sawLocal.text !== "echo works locally" || !sawLocal.fromSelf)
   throw new Error("FAIL: echo event missing local/fromSelf flags: " + JSON.stringify(sawLocal));

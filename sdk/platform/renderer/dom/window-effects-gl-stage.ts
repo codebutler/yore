@@ -48,7 +48,7 @@ export function createStage(
 ): EffectStage | null {
   const canvas = document.createElement("canvas");
   canvas.className = className;
-  canvas.style.cssText = `position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:${zIndex};display:none`;
+  canvas.style.cssText = `position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:${String(zIndex)};display:none`;
   document.body.appendChild(canvas);
   const gl = canvas.getContext("webgl", attrs);
   if (!gl) {
@@ -74,7 +74,7 @@ function compileShader(gl: WebGLRenderingContext, type: number, src: string, lab
   gl.shaderSource(sh, src);
   gl.compileShader(sh);
   if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-    throw new Error(`${label} shader: ${gl.getShaderInfoLog(sh)}`);
+    throw new Error(`${label} shader: ${String(gl.getShaderInfoLog(sh))}`);
   }
   return sh;
 }
@@ -85,12 +85,12 @@ export function compileProgram(
   fragSrc: string,
   label: string,
 ): WebGLProgram {
-  const prog = gl.createProgram() as WebGLProgram;
+  const prog = gl.createProgram();
   gl.attachShader(prog, compileShader(gl, gl.VERTEX_SHADER, vertSrc, label));
   gl.attachShader(prog, compileShader(gl, gl.FRAGMENT_SHADER, fragSrc, label));
   gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    throw new Error(`${label} program: ${gl.getProgramInfoLog(prog)}`);
+    throw new Error(`${label} program: ${String(gl.getProgramInfoLog(prog))}`);
   }
   return prog;
 }
@@ -151,7 +151,7 @@ export function textureFromCanvas(
   src: TexImageSource,
   opts: { premultiply?: boolean; wrap?: number } = {},
 ): WebGLTexture {
-  const tex = gl.createTexture() as WebGLTexture;
+  const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, opts.premultiply !== false);

@@ -28,7 +28,9 @@ export interface ReachPolicy {
 export type ReachPolicyMap = Record<string, ReachPolicy>;
 
 /** Parse a comma/space-separated port list ("80, 8080 22") → sorted unique ports. */
-export function parsePortList(text: string): number[] {
+export function parsePortList(
+  text: string | number | boolean | bigint | symbol | null | undefined,
+): number[] {
   const out = new Set<number>();
   for (const tok of String(text || "").split(/[\s,]+/)) {
     if (!tok) continue;
@@ -94,8 +96,12 @@ export function getReachPolicy(mac: string): ReachPolicy | null {
 /** Set (or clear, with null) the policy for a guest MAC. */
 export function setReachPolicy(mac: string, policy: ReachPolicy | null): void {
   const map = load();
-  if (policy) map[mac.toLowerCase()] = { reachable: !!policy.reachable, ports: [...policy.ports] };
-  else delete map[mac.toLowerCase()];
+  const key = mac.toLowerCase();
+  if (policy) map[key] = { reachable: policy.reachable, ports: [...policy.ports] };
+  else {
+    save(Object.fromEntries(Object.entries(map).filter(([storedKey]) => storedKey !== key)));
+    return;
+  }
   save(map);
 }
 

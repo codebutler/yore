@@ -17,13 +17,15 @@ let release = () => {};
 beforeEach(() => {
   release = bindServiceStorageHost(createTestServiceStorage());
 });
-afterEach(() => release());
+afterEach(() => {
+  release();
+});
 
 const body = { text: "hi" } as never;
 const line = (msgId: string) => ({ msgId, direction: "in", fromPubkey: "p", body });
 
 test("a scope's messages come back oldest first, from sinceTs, the newest `limit`", async () => {
-  for (const ts of [30, 10, 20, 40]) await addMessage("room:a", ts, line(`m${ts}`));
+  for (const ts of [30, 10, 20, 40]) await addMessage("room:a", ts, line(`m${String(ts)}`));
   await addMessage("room:ab", 15, line("other"));
   expect((await messagesFor("room:a")).map((m) => m.ts)).toEqual([10, 20, 30, 40]);
   expect((await messagesFor("room:a", { sinceTs: 20 })).map((m) => m.ts)).toEqual([20, 30, 40]);

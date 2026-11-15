@@ -28,7 +28,9 @@ export const quickLaunchDependencies: QuickLaunchDependencies = {
   taskbarEdge,
   isNarrowViewport,
   onNarrowViewportChange,
-  onError: (action, error) => console.error(`[quick-launch] ${action} failed:`, error),
+  onError: (action, error) => {
+    console.error(`[quick-launch] ${action} failed:`, error);
+  },
 };
 type QuickLaunch = ReturnType<typeof createQuickLaunchInstance>;
 let current: QuickLaunch | null = null;

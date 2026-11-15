@@ -30,6 +30,8 @@ import { parseSchemeUrl, hasScheme, dispatchUrl } from "../sdk/system/urls.ts";
 import { hasOpenTransientWindow } from "../sdk/system/windows.ts";
 import { viewport } from "../sdk/platform/viewport.ts";
 import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
+import { itemAt } from "../sdk/std/array.ts";
+import { desktopEnvironment } from "../sdk/system/environment.ts";
 
 const MAX_SUGGESTIONS = 8;
 
@@ -89,6 +91,13 @@ let activeListbox: Listbox | null = null; // once open
 let activeInput: InputWidget | null = null;
 let activeKeyUnregister: (() => void) | null = null;
 
+// Keyboard, input and listbox notifications discard completion. Keep their
+// native work with the desktop captured before closing Run can detach it.
+function ownRunOperation(run: () => Promise<unknown>): void {
+  const owner = desktopEnvironment();
+  owner.retirement.own(run());
+}
+
 function close() {
   if (activeKeyUnregister) {
     activeKeyUnregister();
@@ -103,7 +112,11 @@ function close() {
     // teardown through the shared close lifecycle so renderer effects, frame
     // state, process notification, retained-widget disposal, and focus repair
     // have the same single owner as every other window.
-    void import("../sdk/system/windows.ts").then(({ destroyWindowGroup }) => destroyWindowGroup(w));
+    ownRunOperation(() =>
+      import("../sdk/system/windows.ts").then(({ destroyWindowGroup }) => {
+        destroyWindowGroup(w);
+      }),
+    );
   }
 }
 
@@ -230,7 +243,7 @@ async function dispatch(raw: string) {
 // Selection-aware activation: if there's a highlighted suggestion, use
 // it; otherwise dispatch the raw input string.
 async function activate(state: RunState) {
-  const selected = state.suggestions[state.selectedIndex];
+  const selected = itemAt(state.suggestions, state.selectedIndex);
   if (selected) {
     close();
     if (selected.kind === "path") {
@@ -315,7 +328,7 @@ export async function openRunDialog(initialValue = "") {
     if (activeWin !== owner) return;
     if (picked) {
       input.value(picked);
-      updateSuggestions();
+      ownRunOperation(updateSuggestions);
     }
     input.focus();
   });
@@ -326,8 +339,9 @@ export async function openRunDialog(initialValue = "") {
   });
   btnsBox.child(cancelWidget);
   const okWidget = new Button("Run").dialog({ primary: true }).focusOnPress(false);
-  okWidget.onClick(() => {
-    activate(state);
+  okWidget.onPointerPress((event) => {
+    event.preventDefault();
+    ownRunOperation(() => activate(state));
   });
   btnsBox.child(okWidget);
 
@@ -370,7 +384,7 @@ export async function openRunDialog(initialValue = "") {
     }
     row.child(icoBox);
     row.child(new engine.Text(s.label ?? "").style("inline").flexNone().nowrap());
-    if (s.kind === "path" && s.entry?.path) {
+    if (s.kind === "path" && s.entry.path) {
       row.child(
         new engine.Text(s.entry.path)
           .style("inline")
@@ -400,7 +414,7 @@ export async function openRunDialog(initialValue = "") {
         )
         .onActivate(({ index }) => {
           state.selectedIndex = index;
-          activate(state);
+          ownRunOperation(() => activate(state));
         })
         .onHover(({ index }) => {
           if (state.selectedIndex !== index) {
@@ -451,17 +465,19 @@ export async function openRunDialog(initialValue = "") {
     }
     // Late results from a previous keystroke are discarded so the user
     // never sees stale suggestions flicker in.
-    if (my !== updateToken) return;
+    if (my !== updateToken || activeInput !== input) return;
     state.suggestions = next;
     state.selectedIndex = next.length > 0 ? 0 : -1;
     renderSuggestions();
   }
 
-  input.onInput(() => updateSuggestions());
+  input.onInput(() => {
+    ownRunOperation(updateSuggestions);
+  });
   input.onKeys((event) => {
     if (event.kind !== "down") return;
     if (event.key === "Enter") {
-      activate(state);
+      ownRunOperation(() => activate(state));
       event.consume();
       return;
     }
@@ -481,10 +497,10 @@ export async function openRunDialog(initialValue = "") {
       return;
     }
     if (event.key === "Tab") {
-      const sel = state.suggestions[state.selectedIndex];
+      const sel = itemAt(state.suggestions, state.selectedIndex);
       if (!sel) return;
       input.value((sel.kind === "path" ? sel.entry.path : sel.label) ?? "");
-      updateSuggestions();
+      ownRunOperation(updateSuggestions);
       event.consume();
       return;
     }
@@ -507,7 +523,9 @@ export async function openRunDialog(initialValue = "") {
     width: 360,
     // The DOM renderer supplies the universal layered base for this toolkit body.
     body: [bodyBox, btnsBox],
-    onClose: () => close(),
+    onClose: () => {
+      close();
+    },
     // Anchor bottom-left, just above the taskbar. setup runs synchronously
     // inside mountWindow, before the reveal effect reads the window's rect two
     // frames later. Placing it after mountWindow resolved (behind an await)
@@ -546,6 +564,7 @@ export async function openRunDialog(initialValue = "") {
     widgetKernel(input)
       .requireEnvironment()
       .services.scheduler.frame(() => {
+        if (activeWin !== win) return;
         input.focus();
         if (initialValue) input.selectAll();
       }),
@@ -562,7 +581,7 @@ export function initRunDialog() {
       if (e.key !== "F2") return false;
       if (e.meta || e.ctrl || e.alt || e.shift) return false;
       if (isTextInput(e)) return false;
-      openRunDialog();
+      ownRunOperation(() => openRunDialog());
       return true;
     },
     { tier: "global" },

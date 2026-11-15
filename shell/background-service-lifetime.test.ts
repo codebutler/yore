@@ -23,8 +23,9 @@ test("stop-only services are owned before pending startup and never started eage
   active = false;
   for (const stop of stops.splice(0).reverse()) stop();
   pending.resolve({
-    start: async () => {
+    start: () => {
       events.push("start pending");
+      return Promise.resolve();
     },
     stop: () => events.push("stop pending"),
   });
@@ -40,12 +41,14 @@ test("loaded services retain startup and reverse-owner shutdown order", async ()
     [
       [
         "loaded",
-        async () => ({
-          start: async () => {
-            events.push("start loaded");
-          },
-          stop: () => events.push("stop loaded"),
-        }),
+        () =>
+          Promise.resolve({
+            start: () => {
+              events.push("start loaded");
+              return Promise.resolve();
+            },
+            stop: () => events.push("stop loaded"),
+          }),
       ],
       { name: "on demand", stop: () => events.push("stop on demand") },
     ],
@@ -65,17 +68,10 @@ test("async failures retain service-specific diagnostics without skipping cleanu
   let cleaned = false;
   startBackgroundServices(
     [
-      [
-        "failed",
-        async () => {
-          throw failure;
-        },
-      ],
+      ["failed", () => Promise.reject(failure)],
       {
         name: "on demand",
-        stop: async () => {
-          throw failure;
-        },
+        stop: () => Promise.reject(failure),
       },
       {
         name: "other",

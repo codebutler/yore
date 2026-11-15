@@ -43,8 +43,8 @@ export function haversine(aLon: number, aLat: number, bLon: number, bLat: number
 // (map-canvas.ts) only supplies the road list and reads the result back.
 
 export interface RoadFeature {
-  pts: [number, number][];
-  cls?: string;
+  pts: [number, number, ...number[]][];
+  cls?: unknown;
 }
 
 export interface GraphNode {
@@ -64,20 +64,16 @@ export interface RouteResult {
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 
-function coordinate(point: readonly [number, number], index: 0 | 1): number {
-  const value = point[index];
-  if (value === undefined) throw new RangeError(`Road coordinate ${index} is missing`);
-  return value;
+function coordinate(point: readonly [number, number, ...number[]], index: 0 | 1): number {
+  return point[index];
 }
 
 function priorityDistance(entry: readonly [number, string]): number {
-  const distance = entry[0];
-  if (distance === undefined) throw new RangeError("Priority queue entry has no distance");
-  return distance;
+  return entry[0];
 }
 
 /** Merge road vertices that round to the same ~1km cell into shared nodes so
@@ -157,7 +153,8 @@ export function findRoute(graph: RoadGraph, startKey: string, goalKey: string): 
       }
     }
   }
-  if (!dist.has(goalKey)) return null;
+  const miles = dist.get(goalKey);
+  if (miles === undefined) return null;
   const coords: [number, number][] = [];
   let cur: string | undefined = goalKey;
   while (cur) {
@@ -167,7 +164,7 @@ export function findRoute(graph: RoadGraph, startKey: string, goalKey: string): 
     cur = prev.get(cur);
   }
   coords.reverse();
-  return { coords, miles: dist.get(goalKey)! };
+  return { coords, miles };
 }
 
 export type AtlasMode = "pan" | "pin" | "route";

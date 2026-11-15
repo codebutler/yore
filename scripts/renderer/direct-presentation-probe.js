@@ -7,9 +7,14 @@ export function installDirectPresentationProbe() {
   const host = document.querySelector("#yore-skia-desktop");
   if (!(host instanceof HTMLCanvasElement)) throw new Error("No Skia desktop");
   if (globalThis.directPresentationProbe) throw new Error("Probe already installed");
+  // All originals retain their call receiver; this diagnostic ends on navigation.
+  // oxlint-disable-next-line typescript/unbound-method
   const context = HTMLCanvasElement.prototype.getContext;
+  // oxlint-disable-next-line typescript/unbound-method
   const draw = CanvasRenderingContext2D.prototype.drawImage;
+  // oxlint-disable-next-line typescript/unbound-method
   const clear = CanvasRenderingContext2D.prototype.clearRect;
+  /** @type {HTMLCanvasElement|null} */
   let backing = null;
   const stats = { version: 2, backings: 0, omittedClears: 0, omittedCopies: 0 };
   globalThis.directPresentationProbe = stats;
@@ -38,7 +43,7 @@ export function installDirectPresentationProbe() {
       stats.omittedCopies++;
       return;
     }
-    return draw.call(this, source, ...args);
+    draw.call(this, source, ...args);
   };
   CanvasRenderingContext2D.prototype.clearRect = function (...args) {
     // Resizing already cleared the input canvas. Updating that transparent
@@ -47,6 +52,6 @@ export function installDirectPresentationProbe() {
       stats.omittedClears++;
       return;
     }
-    return clear.apply(this, args);
+    clear.apply(this, args);
   };
 }

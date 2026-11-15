@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // Picture snapshots as Wrench keeps them: each one is the project resource
 // `snapshots/<name>.png`, saved with the project (a resource edit keeps no
 // undo step, as Add Resource keeps none). `projectSnapshots` is the store a
@@ -26,10 +27,13 @@ type ResourceStore = Pick<
  *  with its reason. */
 export function projectSnapshots(store: ResourceStore): SnapshotStore {
   return {
-    read: async (name) => projectResource(store.snapshot(), snapshotResourceName(name)),
-    async write(name, png) {
-      const refused = store.addResource(snapshotResourceName(name), png);
-      if (refused) throw new Error(refused);
+    read: (name) =>
+      promiseFrom(() => projectResource(store.snapshot(), snapshotResourceName(name))),
+    write(name, png) {
+      return promiseFrom(() => {
+        const refused = store.addResource(snapshotResourceName(name), png);
+        if (refused) throw new Error(refused);
+      });
     },
   };
 }

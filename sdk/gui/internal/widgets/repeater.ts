@@ -19,6 +19,7 @@ import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Widget } from "./widget.ts";
 import { RepeaterRow, dressRepeaterRow, makeRepeaterRow } from "./repeater-row.ts";
+import { requiredValue } from "../invariant.ts";
 
 /** Which way a Repeater stacks its rows. */
 export type RepeaterDirection = "column" | "row";
@@ -227,7 +228,9 @@ export class Repeater extends Widget {
       this.#handedBack.clear();
       for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
     });
-    this.afterMount(() => this.#sizeSpacer());
+    this.afterMount(() => {
+      this.#sizeSpacer();
+    });
   }
 
   #releaseFrames(): void {
@@ -329,8 +332,12 @@ export class Repeater extends Widget {
       const row = this.#onRequest
         ? this.#requestRow(index)
         : this.#lazyItems
-          ? this.#makeRow!(this.#lazyItems[index], index)
-          : this.#allRows[index]!;
+          ? requiredValue(this.#makeRow, "Repeater lazy row factory is unavailable").call(
+              this,
+              this.#lazyItems[index],
+              index,
+            )
+          : requiredValue(this.#allRows[index], "Repeater eager row is unavailable");
       const frame = horizontal
         ? new Box().absolute().left(this.#offset(index)).top(0)
         : new Box().absolute().left(0).right(0).top(this.#offset(index));

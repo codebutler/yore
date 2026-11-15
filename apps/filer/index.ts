@@ -34,8 +34,8 @@ export function isVisible(): boolean {
 
 // File-opener entry point. Called by file-opener.js when a `folder` entry
 // is double-clicked.
-export function openFile(entry: { path?: string } | null | undefined): void {
-  void openFiler(entry?.path || "/");
+export async function openFile(entry: { path?: string } | null | undefined): Promise<void> {
+  await openFiler(entry?.path || "/");
 }
 
 /** yfp://<host>/<path> → /Neighbors/<host>/<path> (Yore File Protocol);
@@ -69,7 +69,7 @@ export async function openUrl(url: URL | string): Promise<void> {
   // Following the link is the explicit action that connects the peer and
   // mounts its share; when that fails, the peer's folder says why.
   if (!(await readyNeighborPath(path))) return;
-  void openFiler(path);
+  await openFiler(path);
 }
 
 /** Connects and mounts what a /Neighbors path needs for an explicit open;
@@ -79,7 +79,7 @@ async function readyNeighborPath(path: string): Promise<boolean> {
   const { ensureMounted } = await import("../../sdk/system/neighbors.ts");
   const outcome = await ensureMounted(path);
   if ("ok" in outcome) return true;
-  if ("error" in outcome) void openFiler(outcome.hostPath ?? "/Neighbors");
+  if ("error" in outcome) await openFiler(outcome.hostPath ?? "/Neighbors");
   return false;
 }
 

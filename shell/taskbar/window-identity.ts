@@ -26,5 +26,5 @@ export function isTaskbarLead(win: Window): boolean {
  * window's anchor (sdk/system/windows/internal/minimize-anchors.ts).
  */
 export function taskButtonControlId(win: Window): string {
-  return `yore-task-button-${windowSystem(win).frameId()}`;
+  return `yore-task-button-${String(windowSystem(win).frameId())}`;
 }

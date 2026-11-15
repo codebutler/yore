@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // The symbol index, app-agnostic: Find All References and Rename Symbol over
 // a plain multi-file program (Scribe's shape) and a scripted object (Slide's).
 // The Wrench matrix — controls, handlers, forms and modules — is
@@ -55,7 +56,7 @@ function pos(source: string, lineText: string, name: string, nth = 0) {
   const lines = source.split("\n");
   let seen = 0;
   for (let i = 0; i < lines.length; i++) {
-    const at = lines[i]!.indexOf(lineText);
+    const at = lines[i].indexOf(lineText);
     if (at < 0) continue;
     if (seen++ < nth) continue;
     return { line: i + 1, col: at + lineText.indexOf(name) + 1 };
@@ -80,9 +81,14 @@ describe("a multi-file program (Scribe's shape)", () => {
   });
 
   test("a method: declaration, override, implicit this, typed and untyped sends", () => {
-    const refs = svc().references("main", pos(MAIN, '  greet() { System.print("Hello', "greet"))!;
+    const refs = requireFixture(
+      svc().references("main", pos(MAIN, '  greet() { System.print("Hello', "greet")),
+      'symbols.test.ts:83: expected svc().references("main", pos(MAIN, \' greet() { System.print("Hello\', "greet"))',
+    );
     expect(refs.symbol).toMatchObject({ key: "member:Greeter:i:greet", kind: "method" });
-    const where = refs.references.map((r) => `${r.unit}:${r.line}${r.declaration ? "*" : ""}`);
+    const where = refs.references.map(
+      (r) => `${r.unit}:${String(r.line)}${r.declaration ? "*" : ""}`,
+    );
     // Greeter's declaration, shout's bare call, Loud's override, g.greet(),
     // people[0].greet() (typed: `people` is a List of Loud) and Helper's
     // untyped parameter (no other class answers greet).
@@ -108,7 +114,10 @@ describe("a multi-file program (Scribe's shape)", () => {
   });
 
   test("a getter/setter pair is one property", () => {
-    const refs = svc().references("main", pos(MAIN, 'g.name = "Grace"', "name"))!;
+    const refs = requireFixture(
+      svc().references("main", pos(MAIN, 'g.name = "Grace"', "name")),
+      'symbols.test.ts:111: expected svc().references("main", pos(MAIN, \'g.name = "Grace"\', "name"))',
+    );
     expect(refs.symbol.key).toBe("member:Greeter:i:name");
     expect(refs.references.map((r) => r.line)).toEqual([4, 5, 11, 16, 18]);
     const plan = svc().rename("main", pos(MAIN, "  name { _name }", "name"), "title");
@@ -118,11 +127,17 @@ describe("a multi-file program (Scribe's shape)", () => {
   });
 
   test("a module variable, inside interpolation too, and a shadowing local", () => {
-    const refs = svc().references("main", pos(MAIN, "var count = 3", "count"))!;
+    const refs = requireFixture(
+      svc().references("main", pos(MAIN, "var count = 3", "count")),
+      'symbols.test.ts:121: expected svc().references("main", pos(MAIN, "var count = 3", "count"))',
+    );
     expect(refs.symbol.kind).toBe("variable");
     // The loop's own `var count` is another variable.
     expect(refs.references.map((r) => r.line)).toEqual([17, 18, 21]);
-    const inner = svc().references("main", pos(MAIN, "System.print(count)", "count"))!;
+    const inner = requireFixture(
+      svc().references("main", pos(MAIN, "System.print(count)", "count")),
+      'symbols.test.ts:125: expected svc().references("main", pos(MAIN, "System.print(count)", "count"))',
+    );
     expect(inner.references.map((r) => r.line)).toEqual([22, 23]);
     const plan = svc().rename("main", pos(MAIN, "var count = 3", "count"), "times");
     expect(applied(plan, "main")).toContain('System.print("%(times) greetings');
@@ -135,7 +150,7 @@ describe("a multi-file program (Scribe's shape)", () => {
     expect(applied(field, "main").match(/_who/g)?.length).toBe(4);
     expect(svc().rename("main", pos(MAIN, "name { _name }", "_name"), "who")).toMatchObject({
       ok: false,
-      error: expect.stringContaining("starts with _"),
+      error: expect.stringContaining("starts with _") as unknown,
     });
     const cls = svc().rename("main", pos(MAIN, "class Greeter {", "Greeter"), "Host");
     expect(applied(cls, "main")).toContain("class Loud is Host");
@@ -144,8 +159,8 @@ describe("a multi-file program (Scribe's shape)", () => {
 
   test("refusals: the library, keywords, shapes and collisions", () => {
     const s = svc();
-    expect(s.prepareRename("main", pos(MAIN, "System.print(count)", "print"))).toEqual({
-      error: expect.stringContaining("can't be renamed"),
+    expect(s.prepareRename("main", pos(MAIN, "System.print(count)", "print"))).toEqual<unknown>({
+      error: expect.stringContaining("can't be renamed") as unknown,
     });
     expect(s.rename("main", pos(MAIN, "g.greet()", "greet"), "while")).toMatchObject({
       ok: false,
@@ -168,7 +183,7 @@ describe("a multi-file program (Scribe's shape)", () => {
     // The loop's variable may not take a name already in its scope.
     expect(s.rename("main", pos(MAIN, "var count = i", "count"), "i")).toMatchObject({
       ok: false,
-      error: expect.stringContaining("already in scope"),
+      error: expect.stringContaining("already in scope") as unknown,
     });
     expect(s.prepareRename("main", pos(MAIN, "var count = 3", "var"))).toEqual({
       error: "Put the caret on a name to rename it.",
@@ -184,11 +199,14 @@ describe("a multi-file program (Scribe's shape)", () => {
     const plan = s.rename("u", pos(shared, "a.run()", "run"), "go");
     expect(plan).toMatchObject({ ok: true });
     if (!plan.ok) return;
-    expect(plan.units[0]!.edits.map((e) => e.line)).toEqual([3, 9]);
+    expect(plan.units[0].edits.map((e) => e.line)).toEqual([3, 9]);
     expect(plan.leftAlone.map((r) => r.line)).toEqual([10]);
-    expect(s.references("u", pos(shared, "a.run()", "run"))!.references.map((r) => r.line)).toEqual(
-      [3, 9],
-    );
+    expect(
+      requireFixture(
+        s.references("u", pos(shared, "a.run()", "run")),
+        'symbols.test.ts:189: expected s.references("u", pos(shared, "a.run()", "run"))',
+      ).references.map((r) => r.line),
+    ).toEqual([3, 9]);
   });
 });
 
@@ -202,7 +220,12 @@ describe("a scripted object (Slide's shape)", () => {
         globals: () => [{ name: "G", type: { kind: "class", name: "Map" }, kind: "variable" }],
       },
     });
-    expect(s.references("script", { line: 2, col: 1 })!.references).toHaveLength(4);
+    expect(
+      requireFixture(
+        s.references("script", { line: 2, col: 1 }),
+        'symbols.test.ts:205: expected s.references("script", { line: 2, col: 1 })',
+      ).references,
+    ).toHaveLength(4);
     expect(applied(s.rename("script", { line: 1, col: 5 }, "clicks"), "script")).toBe(
       'var clicks = G["n"] || 0\nclicks = clicks + 1\nSlide.answer("%(clicks)")\n',
     );
@@ -215,14 +238,19 @@ describe("a scripted object (Slide's shape)", () => {
 describe("incremental and cheap", () => {
   test("an edit inside a body re-indexes only its unit", () => {
     const body = (n: number) =>
-      `class Big${n} {\n${Array.from({ length: 60 }, (_, i) => `  m${i}(a) {\n    var x = a + ${i}\n    return m${(i + 1) % 60}(x)\n  }`).join("\n")}\n}\n`;
-    let units = Array.from({ length: 20 }, (_, n) => ({ id: `u${n}`, source: body(n) }));
+      `class Big${String(n)} {\n${Array.from({ length: 60 }, (_, i) => `  m${String(i)}(a) {\n    var x = a + ${String(i)}\n    return m${String((i + 1) % 60)}(x)\n  }`).join("\n")}\n}\n`;
+    let units = Array.from({ length: 20 }, (_, n) => ({ id: `u${String(n)}`, source: body(n) }));
     const s = createWrenLanguageService({
       library: () => library,
       provider: provider(() => units),
     });
     const t0 = performance.now();
-    expect(s.references("u0", { line: 2, col: 3 })!.references.length).toBeGreaterThan(1);
+    expect(
+      requireFixture(
+        s.references("u0", { line: 2, col: 3 }),
+        'symbols.test.ts:225: expected s.references("u0", { line: 2, col: 3 })',
+      ).references.length,
+    ).toBeGreaterThan(1);
     const cold = performance.now() - t0;
     const before = s.indexStats.reindexed;
     // Typing inside a method body of one unit.
@@ -238,7 +266,7 @@ describe("incremental and cheap", () => {
     s.references("u0", { line: 2, col: 3 });
     expect(s.indexStats.reindexed - before).toBe(21);
     console.log(
-      `symbol index: ${units.length} units × 240 lines — cold ${cold.toFixed(1)} ms, one-body edit ${warm.toFixed(1)} ms`,
+      `symbol index: ${String(units.length)} units × 240 lines — cold ${cold.toFixed(1)} ms, one-body edit ${warm.toFixed(1)} ms`,
     );
     // Timing is asserted only off CI (a shared runner's clock is not ours).
     if (!process.env.CI) expect(warm).toBeLessThan(cold);
@@ -269,7 +297,10 @@ g.greet()`;
     // Its class is not the program's.
     expect(s.classNamed("Scratch")).toBeNull();
     // References and a rename stay in the program.
-    const refs = s.references("main", pos(MAIN, "g.greet()", "greet"))!;
+    const refs = requireFixture(
+      s.references("main", pos(MAIN, "g.greet()", "greet")),
+      'symbols.test.ts:272: expected s.references("main", pos(MAIN, "g.greet()", "greet"))',
+    );
     expect(refs.references.some((r) => r.unit === "repl")).toBe(false);
     const plan = s.rename("main", pos(MAIN, "g.greet()", "greet"), "welcome");
     expect(plan.ok && plan.units.map((u) => u.unit)).toEqual(["main"]);

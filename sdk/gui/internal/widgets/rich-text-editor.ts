@@ -1,7 +1,7 @@
-import { richTextFailure, type RichTextFailure } from "../rich-text-failure.ts";
-import type { KeyInput } from "../../../platform/keyboard.ts";
 // Renderer-owned rich-text capability widget (#950).
 
+import { richTextFailure, type RichTextFailure } from "../rich-text-failure.ts";
+import type { KeyInput } from "../../../platform/keyboard.ts";
 import type { StyledDocument } from "../../styled-document.ts";
 import { fromRichTextBlocks, toRichTextBlocks } from "../document-blocks.ts";
 import type {
@@ -120,8 +120,12 @@ export class RichTextEditor extends Widget {
    *  own operations; its editing keys (⌘C, ⌘Z…) stay with it. */
   #offerEditCommands(): void {
     claimEditingKeys(this);
-    this.onRichTextSelectionEvent((event) => this.#editSelection.set(event.selection));
-    this.onRichTextInputEvent(() => textEditsChanged(this));
+    this.onRichTextSelectionEvent((event) => {
+      this.#editSelection.set(event.selection);
+    });
+    this.onRichTextInputEvent(() => {
+      textEditsChanged(this);
+    });
     this.deriveEditOperations(() => this.#editOperationsNow());
     this.onEditCommand((operation) => void this.#performEdit(operation));
   }
@@ -575,7 +579,12 @@ export class RichTextEditor extends Widget {
 
   /** The program's paste policy (`onPaste`): the Paste command asks it too, so
    *  a menu row, the palette and the paste key share one rule. */
-  #pasteHandler: ((sample: RichTextPasteSample) => RichTextPasteVerdict | void) | null = null;
+  #pasteHandler:
+    | (
+        | ((sample: RichTextPasteSample) => RichTextPasteVerdict)
+        | ((sample: RichTextPasteSample) => void)
+      )
+    | null = null;
 
   /** Whether the text can be edited. */
   setEditable(editable: boolean): this {
@@ -620,15 +629,23 @@ export class RichTextEditor extends Widget {
     handler: (sample: Extract<WidgetEvent, { type: "rich-text-input" }>["sample"]) => void,
   ): this {
     this.#inputHandlers.push(handler);
-    return this.onRichTextInputEvent((event) => handler(event.sample));
+    return this.onRichTextInputEvent((event) => {
+      handler(event.sample);
+    });
   }
 
   /** Failed host input retains the original rejection value. */
   onError(handler: (error: RichTextFailure) => void): this {
-    return this.onRichTextErrorEvent((event) => handler(richTextFailure(event.error)));
+    return this.onRichTextErrorEvent((event) => {
+      handler(richTextFailure(event.error));
+    });
   }
 
-  onPaste(handler: (sample: RichTextPasteSample) => RichTextPasteVerdict | void): this {
+  onPaste(
+    handler:
+      | ((sample: RichTextPasteSample) => RichTextPasteVerdict)
+      | ((sample: RichTextPasteSample) => void),
+  ): this {
     this.#pasteHandler = handler;
     return this.onRichTextPasteEvent((event) => ({
       type: "rich-text-paste",
@@ -642,7 +659,9 @@ export class RichTextEditor extends Widget {
    * @wren-design
    */
   onSelectionChange(handler: (selection: RichTextSelection | null) => void): this {
-    return this.onRichTextSelectionEvent((event) => handler(event.selection));
+    return this.onRichTextSelectionEvent((event) => {
+      handler(event.selection);
+    });
   }
 
   /** Show the program's own menu for a right-click (or the menu key) in the
@@ -667,12 +686,16 @@ export class RichTextEditor extends Widget {
    * @wren-design
    */
   onEmbedClick(handler: (embed: RichTextEmbedClick | null) => void): this {
-    return this.onRichTextEmbedEvent((event) => handler(event.embed));
+    return this.onRichTextEmbedEvent((event) => {
+      handler(event.embed);
+    });
   }
 
   /** The selected embed moved or resized: its id and where it is now (null: none selected). */
   onEmbedGeometry(handler: (geometry: RichTextEmbedGeometry | null) => void): this {
-    return this.onRichTextEmbedGeometryEvent((event) => handler(event.geometry));
+    return this.onRichTextEmbedGeometryEvent((event) => {
+      handler(event.geometry);
+    });
   }
 
   onCustomLinkPolicy(handler: (href: string) => boolean): this {
@@ -683,7 +706,11 @@ export class RichTextEditor extends Widget {
   }
 
   /** A key went down in the editor. */
-  onKeys(handler: (event: RichTextKeyEvent) => WidgetEventResponse | void): this {
+  onKeys(
+    handler:
+      | ((event: RichTextKeyEvent) => WidgetEventResponse)
+      | ((event: RichTextKeyEvent) => void),
+  ): this {
     return this.onKeyEvent((event) => {
       if (event.kind !== "down") return;
       return handler(event);

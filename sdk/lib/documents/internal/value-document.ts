@@ -12,6 +12,7 @@
 // moves and shares it in a YoreLink session.
 
 import type { JsonValue } from "../../../std/json-value.ts";
+import { valueText } from "../../../std/value-text.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
 import {
   documentMoved,
@@ -58,7 +59,7 @@ export function decodeDocument(content: DocumentContent, body: string): JsonValu
 
 /** The value as the file's body. */
 export function encodeDocument(content: DocumentContent, value: JsonValue): string {
-  if (content === "text") return typeof value === "string" ? value : String(value);
+  if (content === "text") return typeof value === "string" ? value : valueText(value);
   return JSON.stringify(value);
 }
 
@@ -72,7 +73,7 @@ export interface DocumentFileDeps {
   ): Promise<unknown>;
   pathFor(id: string): Promise<string | null>;
   /** Follow the file by inode: a new path, or gone; returns the stop. */
-  follow(id: string, on: { onPath(path: string): void; onGone(): void }): () => void;
+  follow(id: string, on: { onPath(path: string): void; onGone(this: void): void }): () => void;
   isDraftPath(path: string): boolean;
   /** Whether the file at `path` may be written (a peer's read-only share
    *  may not): Revert is offered only then. */
@@ -167,7 +168,9 @@ export async function openDocumentFile(
       replaceDocumentValue(doc, next);
       scheduleSave();
     },
-    changed: () => documentShareChanged(doc),
+    changed: () => {
+      documentShareChanged(doc);
+    },
   });
 
   function scheduleSave(): void {
@@ -261,13 +264,17 @@ export async function openDocumentFile(
       events.onPath?.(next);
       documentMoved(doc, next);
     },
-    onGone: () => events.onGone(),
+    onGone: () => {
+      events.onGone();
+    },
   });
 
   const open: OpenDocument = {
     document: doc,
     session: () => sharing.session(),
-    attachSession: (session) => sharing.attach(session, doc.value),
+    attachSession: (session) => {
+      sharing.attach(session, doc.value);
+    },
     async detachSession() {
       await sharing.detach();
       history.sync();
@@ -300,8 +307,12 @@ export function openSharedDocument(
   events: { share?: DocumentShareHooks; window?: DocumentWindowHooks } = {},
 ): OpenDocument {
   const sharing = documentSharing(spec.content, "peer", {
-    onRemote: (next) => replaceDocumentValue(doc, next),
-    changed: () => documentShareChanged(doc),
+    onRemote: (next) => {
+      replaceDocumentValue(doc, next);
+    },
+    changed: () => {
+      documentShareChanged(doc);
+    },
   });
   const empty = spec.content === "text" ? "" : {};
   // The host's document name: kept once known, for after the host leaves.
@@ -311,7 +322,9 @@ export function openSharedDocument(
       path: () => (name = session.name || name),
       isDraft: () => false,
       edited: () => false,
-      changed: (next) => sharing.push(next),
+      changed: (next) => {
+        sharing.push(next);
+      },
       markEdited: () => {},
       save: () => Promise.resolve(),
       shareState: () => sharing.state(),
@@ -332,7 +345,9 @@ export function openSharedDocument(
   const open: OpenDocument = {
     document: doc,
     session: () => sharing.session(),
-    attachSession: (s) => sharing.attach(s, doc.value),
+    attachSession: (s) => {
+      sharing.attach(s, doc.value);
+    },
     detachSession: () => sharing.detach(),
     history,
     revert: { enabled: () => false, flush: async () => {}, apply: async () => {} },
@@ -356,7 +371,10 @@ function unitsOf(value: JsonValue): { [key: string]: JsonValue } {
 }
 function valueOf(units: { [key: string]: JsonValue }): JsonValue {
   const keys = Object.keys(units);
-  return keys.length === 1 && keys[0] === WHOLE_KEY ? units[WHOLE_KEY]! : units;
+  if (keys.length !== 1 || keys[0] !== WHOLE_KEY) return units;
+  const whole = units[WHOLE_KEY];
+  if (whole === undefined) throw new Error("Missing whole-document unit.");
+  return whole;
 }
 
 /** One document's binding to a YoreLink session: the value both ways (only
@@ -389,7 +407,11 @@ function documentSharing(
     const next = snapshotUnits(units);
     const { set, del } = diffSnapshots(snapshot, next);
     const map = s.map(SHARED_NAME);
-    for (const key of set) map.set(key, units[key]!);
+    for (const key of set) {
+      const value = units[key];
+      if (value === undefined) throw new Error(`Missing document unit: ${key}`);
+      map.set(key, value);
+    }
     for (const key of del) map.delete(key);
     snapshot = next;
   }

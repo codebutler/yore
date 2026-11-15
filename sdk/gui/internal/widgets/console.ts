@@ -1,3 +1,6 @@
+import { mountedEnvironmentOf } from "../../environment.ts";
+import { observeActionFailure } from "../action-completion.ts";
+import { requiredValue } from "../invariant.ts";
 import { Style } from "../style.ts";
 import type { MenuHandle } from "../menu-engine.ts";
 import type { RenderCommand } from "../../../platform/renderer/types.ts";
@@ -88,7 +91,7 @@ export class Console extends Widget {
   readonly #output = new Box();
   readonly #prompt: CodeEditor | null;
   readonly #promptIcon = new Icon("chevron-right").w(14).h(14);
-  readonly #subscribers: Array<(event: ConsoleSubmission) => void> = [];
+  readonly #subscribers: Array<(event: ConsoleSubmission) => unknown> = [];
   readonly #historySubscribers: Array<(history: readonly string[]) => void> = [];
   readonly #linkSubscribers: Array<(entry: ConsoleEntry) => void> = [];
   readonly #promptSubscribers: Array<(text: string, replaced: boolean) => void> = [];
@@ -137,7 +140,9 @@ export class Console extends Widget {
       // A code console uses the editor's code face and follows its changes.
       this.#output.codeFont();
       this.#applyCodeType();
-      this.#stopCodeType = onCoreCodeFontChange(() => this.#applyCodeType());
+      this.#stopCodeType = onCoreCodeFontChange(() => {
+        this.#applyCodeType();
+      });
     }
     this.#observeScroll(this.#output);
     widgetKernel(this.#output).onContextPressEvent(({ clientX, clientY }) => {
@@ -158,9 +163,15 @@ export class Console extends Widget {
         .placeholder(promptOptions.placeholder ?? "Enter a command…")
         .grow()
         .minW(0)
-        .onSubmit((line) => this.#submit(line))
-        .onHistoryStep((direction) => this.#recall(direction))
-        .onChange((text) => this.#setPromptText(text, false))
+        .onSubmit((line) => {
+          this.#submit(line);
+        })
+        .onHistoryStep((direction) => {
+          this.#recall(direction);
+        })
+        .onChange((text) => {
+          this.#setPromptText(text, false);
+        })
         .noBorder()
         .focusStyle(new Style().focusRing("none"));
     }
@@ -181,7 +192,9 @@ export class Console extends Widget {
           .children([this.#promptIcon, this.#prompt]),
       );
     }
-    this.afterMount(() => this.#schedule());
+    this.afterMount(() => {
+      this.#schedule();
+    });
     this.own(() => {
       clearTimeout(this.#timer);
       clearTimeout(this.#followTimer);
@@ -231,7 +244,7 @@ export class Console extends Widget {
    *
    * @wren-design
    */
-  onSubmit(handler: (event: ConsoleSubmission) => void): this {
+  onSubmit(handler: (event: ConsoleSubmission) => unknown): this {
     this.#subscribers.push(handler);
     return this;
   }
@@ -344,7 +357,7 @@ export class Console extends Widget {
   /** Record the prompt's text; `replace` also puts the text in the editor
    *  (a recall, a submit's clear). The editor sizes itself to its lines. */
   #setPromptText(text: string, replace: boolean): void {
-    const prompt = this.#prompt!;
+    const prompt = requiredValue(this.#prompt, "console.ts: expected this.#prompt");
     this.#promptText = text;
     if (replace) prompt.setValue(text);
     for (const handler of this.#promptSubscribers) handler(text, replace);
@@ -365,10 +378,15 @@ export class Console extends Widget {
     const recalled = this.#history[this.#cursor] ?? this.#draft;
     const lines = recalled.split("\n");
     this.#setPromptText(recalled, true);
-    prompt.setSelection({ line: lines.length, col: lines.at(-1)!.length + 1 });
+    prompt.setSelection({
+      line: lines.length,
+      col: requiredValue(lines.at(-1), "console.ts: expected lines.at(-1)").length + 1,
+    });
   }
 
   #submit(line: string): void {
+    // Prompt/history notifications and submit handlers may dispose or remount us.
+    const environment = mountedEnvironmentOf(this);
     this.#setPromptText("", true);
     if (this.#recordHistory && line.trim() && this.#history.at(-1) !== line) {
       this.#history.push(line);
@@ -379,7 +397,14 @@ export class Console extends Widget {
     this.#cursor = this.#history.length;
     this.#draft = "";
     const event = Object.freeze({ line });
-    for (const handler of this.#subscribers) handler(event);
+    for (const handler of this.#subscribers) {
+      const completion = handler(event);
+      if (completion instanceof Promise) {
+        const pending: Promise<unknown> = completion;
+        if (environment) environment.retirement.own(pending);
+        else observeActionFailure(pending, "[console] submit rejected:");
+      }
+    }
   }
 
   /** Epoch of the last time the reader left the bottom. A follow issued
@@ -505,7 +530,9 @@ export class Console extends Widget {
           .grow()
           .minH(0)
           .selectable()
-          .onContentHeightChange(() => this.#follow());
+          .onContentHeightChange(() => {
+            this.#follow();
+          });
         this.#observeScroll(this.#virtual);
         this.#output.replaceChildren([this.#virtual]).flexCol().clip();
         for (const child of stale) if (child.lifecycle !== "disposed") child.dispose();

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -28,7 +29,10 @@ test("a linear gradient blends premultiplied, as CSS does", () => {
       { color: rgbColor(0, 0, 255).withOpacity(0), position: 0 },
       { color: rgbColor(255, 255, 255), position: 100 },
     ]);
-  const surface = kit.MakeSurface(100, 10)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 10),
+    "skia-gradient-premul.test.ts:31: expected kit.MakeSurface(100, 10)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -57,16 +61,19 @@ test("a linear gradient blends premultiplied, as CSS does", () => {
     renderer.draw(renderer.tree(root.id));
     const image = surface.makeImageSnapshot();
     const [r, g, b] = Array.from(
-      image.readPixels(50, 5, {
-        width: 1,
-        height: 1,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!,
+      requireFixture(
+        image.readPixels(50, 5, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-gradient-premul.test.ts:60: expected image.readPixels(50, 5, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB,",
+      ),
     );
     image.delete();
-    expect([r, g, b].every((channel) => channel! > 245)).toBe(true);
+    expect([r, g, b].every((channel) => channel > 245)).toBe(true);
   } finally {
     mounted.dispose();
     text.dispose();

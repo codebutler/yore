@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { bindIdentityPersistence, type IdentityPersistence } from "./identity-persistence.ts";
 import { getIdentity, type IdentityRecord } from "./identity-storage.ts";
@@ -14,14 +15,18 @@ function records(initial: IdentityRecord | null = null) {
   let neighbor: NetFsIdentity | null = null;
   let writes = 0;
   const persistence: IdentityPersistence = {
-    getIdentity: async () => structuredClone(identity),
-    setIdentity: async (record) => {
-      identity = structuredClone(record);
-      writes++;
+    getIdentity: () => fixturePromise(() => structuredClone(identity)),
+    setIdentity: (record) => {
+      return fixturePromise(() => {
+        identity = structuredClone(record);
+        writes++;
+      });
     },
-    readNeighborIdentity: async () => structuredClone(neighbor),
-    writeNeighborIdentity: async (record) => {
-      neighbor = structuredClone(record);
+    readNeighborIdentity: () => fixturePromise(() => structuredClone(neighbor)),
+    writeNeighborIdentity: (record) => {
+      return fixturePromise(() => {
+        neighbor = structuredClone(record);
+      });
     },
   };
   return { persistence, identity: () => identity, neighbor: () => neighbor, writes: () => writes };
@@ -91,7 +96,10 @@ test("a retired pending load cannot seed or cache another desktop's identity", a
   const releaseReplacement = bindIdentityPersistence(replacement.persistence);
   try {
     resolve(null);
-    await expect(pending).rejects.toThrow("lifetime ended");
+    {
+      expect(pending).rejects.toThrow("lifetime ended");
+      await Promise.resolve();
+    }
     expect(old.writes()).toBe(0);
     expect(replacement.writes()).toBe(0);
     expect((await loadOrCreate()).screenName).toBe("Current");

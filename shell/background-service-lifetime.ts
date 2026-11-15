@@ -11,13 +11,13 @@ export function startBackgroundServices(
   own: (stop: () => void) => void,
   warn: (message: string, error: unknown) => void = console.warn,
 ): void {
-  const ownStop = (name: string, stop: () => unknown) =>
-    own(
-      () =>
-        void Promise.resolve(stop()).catch((error) =>
-          warn(`[desktop] ${name} stop failed:`, error),
-        ),
-    );
+  const ownStop = (name: string, stop: () => unknown) => {
+    own(() => {
+      Promise.resolve(stop()).catch((error: unknown) => {
+        warn(`[desktop] ${name} stop failed:`, error);
+      });
+    });
+  };
   for (const service of services) {
     if ("stop" in service) {
       ownStop(service.name, service.stop);
@@ -30,6 +30,8 @@ export function startBackgroundServices(
         ownStop(name, () => module.stop());
         return module.start();
       })
-      .catch((error) => warn(`[desktop] ${name} bootstrap failed:`, error));
+      .catch((error: unknown) => {
+        warn(`[desktop] ${name} bootstrap failed:`, error);
+      });
   }
 }

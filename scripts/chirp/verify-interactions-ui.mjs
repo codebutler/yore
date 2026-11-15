@@ -6,9 +6,12 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage();
 
+/** @type {Error[]} */
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e));
-page.on("console", (m) => console.log("[page]", m.text()));
+page.on("console", (m) => {
+  console.log("[page]", m.text());
+});
 
 function checkErrors() {
   if (pageErrors.length) {
@@ -59,7 +62,7 @@ if (checkErrors() || (await checkBsod())) {
 const replyCount = firstPost.locator(".chirp-action-reply .chirp-action-count");
 const replyText = await replyCount.textContent({ timeout: 3000 });
 if (replyText !== "0") {
-  console.error("FAIL — reply count not '0', got: " + replyText);
+  console.error("FAIL — reply count not '0', got: " + String(replyText));
   await browser.close();
   process.exit(1);
 }
@@ -69,7 +72,7 @@ console.log("reply count: " + replyText + " ✓");
 const repostCount = firstPost.locator(".chirp-action-repost .chirp-action-count");
 const repostText = await repostCount.textContent({ timeout: 3000 });
 if (repostText !== "0") {
-  console.error("FAIL — repost count not '0', got: " + repostText);
+  console.error("FAIL — repost count not '0', got: " + String(repostText));
   await browser.close();
   process.exit(1);
 }
@@ -80,7 +83,7 @@ const likeBtn = firstPost.locator(".chirp-action-like");
 const likeBtnCount = firstPost.locator(".chirp-action-like .chirp-action-count");
 const initialLikeText = await likeBtnCount.textContent({ timeout: 3000 });
 if (initialLikeText !== "0") {
-  console.error("FAIL — initial like count not '0', got: " + initialLikeText);
+  console.error("FAIL — initial like count not '0', got: " + String(initialLikeText));
   await browser.close();
   process.exit(1);
 }
@@ -94,7 +97,13 @@ await page.waitForFunction(
   () => {
     const win = document.querySelector('.yore-window[app="chirp"]');
     if (!win) return false;
-    const root = win.$root || win.shadowRoot;
+    /** @type {unknown} */ const legacyRoot = Reflect.get(win, "$root");
+    if (legacyRoot && !(legacyRoot instanceof Element) && !(legacyRoot instanceof DocumentFragment))
+      throw new TypeError("Chirp probe requires a DOM window root");
+    const root =
+      legacyRoot instanceof Element || legacyRoot instanceof DocumentFragment
+        ? legacyRoot
+        : win.shadowRoot;
     if (!root) return false;
     const post = root.querySelector('.chirp-feed[data-feed="firehose"] .chirp-post');
     if (!post) return false;
@@ -106,7 +115,7 @@ await page.waitForFunction(
 
 const likeTextAfter = await likeBtnCount.textContent({ timeout: 3000 });
 if (likeTextAfter !== "1") {
-  console.error("FAIL — like count after click not '1', got: " + likeTextAfter);
+  console.error("FAIL — like count after click not '1', got: " + String(likeTextAfter));
   await browser.close();
   process.exit(1);
 }

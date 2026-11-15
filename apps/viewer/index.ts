@@ -112,6 +112,7 @@ export function create() {
     }
     const file = await files.stat(path);
     if (!file?.id) throw new Error(`Document not found: ${path}`);
+    const fileId = file.id;
     const name = file.origName || file.name || path;
     const format =
       file.mime === "application/pdf"
@@ -127,15 +128,15 @@ export function create() {
       await alertDialog("Viewer opens PDF and OBJ files.", { title: "Can't open" });
       return;
     }
-    const existing = entries.get(file.id);
+    const existing = entries.get(fileId);
     if (existing) {
       showWindowGroup(existing.win);
       return;
     }
-    const inFlight = pending.get(file.id);
+    const inFlight = pending.get(fileId);
     if (inFlight) return inFlight;
-    const task = open(path, file.id, format).finally(() => pending.delete(file.id!));
-    pending.set(file.id, task);
+    const task = open(path, fileId, format).finally(() => pending.delete(fileId));
+    pending.set(fileId, task);
     return task;
   }
 

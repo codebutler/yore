@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../sdk/std/promise.ts";
 // apps/beacon/service/net.ts
 // Beacon's networking. Joins the dedicated `yore-beacon` YoreNet room
 // (sdk/net/rooms.ts) and is the only Beacon module that touches the network.
@@ -28,12 +29,22 @@ import { putSeen, putMyEvent, getMyEventsSince, type BeaconEvent } from "./store
 // narrowed by the handler on the way in (peers send what they like).
 type BeaconAction<T> = [
   (data: T, peerId?: string) => void,
-  (fn: (data: T, peerId: string) => void) => void,
+  (fn: (data: T, peerId: string) => void | Promise<void>) => void,
 ];
 function action<T>(channel: RoomChannel): BeaconAction<T> {
   return [
-    (data, peerId) => channel.send(data as unknown as JsonValue, peerId),
-    (fn) => channel.onMessage((m) => fn(m.data as unknown as T, m.from)),
+    (data, peerId) => {
+      channel.send(data as unknown as JsonValue, peerId);
+    },
+    (fn) => {
+      channel.onMessage((m) => {
+        const completion = fn(m.data as unknown as T, m.from);
+        if (completion)
+          completion.catch((error: unknown) => {
+            console.error("[beacon] receive failed:", error);
+          });
+      });
+    },
   ];
 }
 type HelloPayload = { pubkey?: string; screenName?: string };
@@ -92,7 +103,9 @@ export async function start(
   actions = setupActions(joinedRoom);
   started = true;
   broadcastHello();
-  joinedRoom.onJoin(() => broadcastHello());
+  joinedRoom.onJoin(() => {
+    broadcastHello();
+  });
   joinedRoom.onLeave((peerId: string) => {
     const rec = roster.get(peerId);
     if (rec) pubkeyToPeer.delete(rec.pubkey);
@@ -101,17 +114,19 @@ export async function start(
   });
 }
 
-export async function stop() {
-  const activeRoom = room;
-  if (activeRoom) {
-    activeRoom.leave();
-  }
-  room = null;
-  actions = null;
-  started = false;
-  roster.clear();
-  pubkeyToPeer.clear();
-  pendingReq.clear();
+export function stop() {
+  return promiseFrom(() => {
+    const activeRoom = room;
+    if (activeRoom) {
+      activeRoom.leave();
+    }
+    room = null;
+    actions = null;
+    started = false;
+    roster.clear();
+    pubkeyToPeer.clear();
+    pendingReq.clear();
+  });
 }
 
 function setupActions(r: Room): BeaconActions {
@@ -124,7 +139,7 @@ function setupActions(r: Room): BeaconActions {
     await ingest(event);
   });
 
-  recvHello((hello, peerId) => {
+  recvHello((hello: HelloPayload | null | undefined, peerId) => {
     if (!hello || typeof hello.pubkey !== "string" || !/^[0-9a-f]{64}$/.test(hello.pubkey)) return;
     const rec = { peerId, pubkey: hello.pubkey, screenName: hello.screenName || "" };
     roster.set(peerId, rec);
@@ -132,13 +147,13 @@ function setupActions(r: Room): BeaconActions {
     handlers.onRoster?.(getRoster());
   });
 
-  recvFreq(async (payload, peerId) => {
+  recvFreq(async (payload: FreqPayload | null | undefined, peerId) => {
     const { reqId, sinceTs } = payload || ({} as FreqPayload);
     const events = await getMyEventsSince(typeof sinceTs === "number" ? sinceTs : 0);
     sendFresp({ reqId, events }, peerId);
   });
 
-  recvFresp(async (payload) => {
+  recvFresp(async (payload: FrespPayload | null | undefined) => {
     noteActivity();
     const { reqId, events } = payload || ({} as FrespPayload);
     const pend = pendingReq.get(reqId);
@@ -196,7 +211,11 @@ export async function backfillFrom(pubkey: string, sinceTs: number) {
   actions.sendFreq({ reqId, sinceTs: sinceTs || 0 }, peerId);
   const result = await Promise.race([
     done,
-    new Promise<number>((resolve) => setTimeout(() => resolve(0), 8000)),
+    new Promise<number>((resolve) =>
+      setTimeout(() => {
+        resolve(0);
+      }, 8000),
+    ),
   ]);
   pendingReq.delete(reqId);
   return result;

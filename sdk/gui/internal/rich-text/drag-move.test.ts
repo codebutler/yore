@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createRichDocument, selectRichDocument, undoRichDocument } from "./document.ts";
 import { moveRichSelection } from "./drag-move.ts";
@@ -14,7 +15,12 @@ test("a word moves later in its paragraph, its marks with it, as one Drop step",
   // The emptied <b> stays, as Cut leaves it (the shared delete path).
   expect(moved.current.html).toBe("<p>one <b></b> three<b>two</b></p>");
   expect(moved.current.selection).toEqual({ anchor: 10, focus: 13 });
-  expect(moved.undo.at(-1)!.label).toBe("Drop");
+  expect(
+    requiredFixtureValue(
+      moved.undo.at(-1),
+      "a word moves later in its paragraph, its marks with it, as one Drop step requires moved.undo.at(-1)",
+    ).label,
+  ).toBe("Drop");
   expect(moved.undo.length).toBe(state.undo.length + 1);
   expect(undoRichDocument(moved, moved.revision).current.html).toBe(state.current.html);
 });

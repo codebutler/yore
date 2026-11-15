@@ -13,6 +13,7 @@ import {
 } from "../../../platform/renderer/pdf-page-contract.ts";
 import { Widget } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { requiredItem } from "../../../std/array.ts";
 
 export class PdfPageView extends Widget {
   #state: PdfPageState = PDF_PAGE_DEFAULT;
@@ -62,10 +63,15 @@ export class PdfPageView extends Widget {
 
   /** Where the current highlight came out, from the page's top. */
   onHighlight(handler: (placement: PdfHighlightPlacement) => void): this {
-    return this.onPdfPageHighlightEvent((event) => handler(event.placement));
+    return this.onPdfPageHighlightEvent((event) => {
+      handler(event.placement);
+    });
   }
 }
 
 function sameRanges(a: readonly PdfTextRange[], b: readonly PdfTextRange[]): boolean {
-  return a.length === b.length && a.every((r, i) => r.start === b[i]!.start && r.end === b[i]!.end);
+  return (
+    a.length === b.length &&
+    a.every((r, i) => r.start === requiredItem(b, i).start && r.end === requiredItem(b, i).end)
+  );
 }

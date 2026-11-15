@@ -9,6 +9,7 @@
 // click re-issues xfReq with { offset, length } so the uploader streams
 // only the missing tail.
 
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { read as vfsRead, write as vfsWrite, uniqueName } from "../../sdk/system/files.ts";
 import * as peerState from "./peer-state.ts";
 import * as library from "./library.ts";
@@ -76,7 +77,44 @@ interface PendingUpload {
   path: string;
   offset: number;
   length: number | null;
-  hash: string | undefined;
+  hash: unknown;
+}
+
+interface TransferRun {
+  active: boolean;
+  retirement: AsyncRetirement;
+  returned: Set<Promise<void>>;
+  cancellation?: Promise<void>;
+}
+function newRun(): TransferRun {
+  return { active: true, retirement: new AsyncRetirement(), returned: new Set() };
+}
+let currentRun = newRun();
+const downloadRuns = new WeakMap<DownloadState, TransferRun>();
+const partialOwners = new Map<string, DownloadState>();
+const partialWrites = new WeakMap<DownloadState, Set<Promise<void>>>();
+const partialRemovals = new WeakMap<DownloadState, Promise<void>>();
+function isCurrent(run: TransferRun): boolean {
+  return run.active && currentRun === run;
+}
+function isCurrentDownload(dl: DownloadState, run: TransferRun): boolean {
+  return isCurrent(run) && downloads.get(dl.reqId) === dl && dl.status !== "cancelled";
+}
+function claimDownload(dl: DownloadState, run: TransferRun): void {
+  downloadRuns.set(dl, run);
+  partialOwners.set(dl.reqId, dl);
+  downloads.set(dl.reqId, dl);
+}
+// Public request/restore completions already have a caller (the net subscriber
+// or startup owner). Join them at cancellation without reporting their same
+// rejection a second time through a background retirement collector.
+function returnedWork(run: TransferRun, completion: Promise<void>): Promise<void> {
+  run.returned.add(completion);
+  void completion.then(
+    () => run.returned.delete(completion),
+    () => run.returned.delete(completion),
+  );
+  return completion;
 }
 
 const uploads = new Map<string, UploadState>(); // reqId → upload state
@@ -110,7 +148,7 @@ export function snapshot() {
 
 // ── Speed (2-second sliding window) ────────────────────────────────
 
-function pushSample(rec: { samples: Sample[] }, bytes: number) {
+function pushSample(rec: { samples?: Sample[] | null }, bytes: number) {
   const now = performance.now();
   rec.samples = rec.samples || [];
   rec.samples.push({ t: now, bytes });
@@ -121,7 +159,7 @@ function pushSample(rec: { samples: Sample[] }, bytes: number) {
     rec.samples.shift();
   }
 }
-export function speedBps(rec: { samples: Sample[] }) {
+export function speedBps(rec: { samples?: Sample[] | null }) {
   if (!rec.samples || rec.samples.length < 2) return 0;
   const first = rec.samples[0];
   const last = rec.samples.at(-1);
@@ -134,7 +172,8 @@ export function speedBps(rec: { samples: Sample[] }) {
 
 // ── Materialize bytes from a VFS record ────────────────────────────
 
-async function materializeBytes(rec: { body?: unknown; file?: unknown }) {
+async function materializeBytes(rec: { body?: unknown; file?: unknown }, run: TransferRun) {
+  if (!isCurrent(run)) return null;
   if (rec.body instanceof ArrayBuffer) return new Uint8Array(rec.body);
   if (ArrayBuffer.isView(rec.body))
     return new Uint8Array(rec.body.buffer, rec.body.byteOffset, rec.body.byteLength);
@@ -155,7 +194,8 @@ async function materializeBytes(rec: { body?: unknown; file?: unknown }) {
   if (typeof rec.body === "string") return new TextEncoder().encode(rec.body);
   if (typeof rec.file === "string") {
     const resp = await fetch(rec.file);
-    if (!resp.ok) throw new Error("fetch-" + resp.status);
+    if (!isCurrent(run)) return null;
+    if (!resp.ok) throw new Error("fetch-" + String(resp.status));
     const buf = await resp.arrayBuffer();
     return new Uint8Array(buf);
   }
@@ -164,23 +204,44 @@ async function materializeBytes(rec: { body?: unknown; file?: unknown }) {
 
 // ── Outgoing — handle xfReq from a peer ────────────────────────────
 
-export async function handleIncomingRequest(
-  payload: { reqId: string; path: string; offset?: number; length?: number; hash?: string },
+export function handleIncomingRequest(
+  payload:
+    | { reqId: string; path: string; offset?: unknown; length?: unknown; hash?: unknown }
+    | null
+    | undefined,
   peerId: string,
 ) {
+  const run = currentRun;
+  return returnedWork(run, receiveRequest(payload, peerId, run));
+}
+
+async function receiveRequest(
+  payload:
+    | { reqId: string; path: string; offset?: unknown; length?: unknown; hash?: unknown }
+    | null
+    | undefined,
+  peerId: string,
+  run: TransferRun,
+) {
+  if (!isCurrent(run)) return;
   const reqId = payload?.reqId;
   const path = payload?.path;
   if (!reqId || typeof path !== "string") return;
-  if (!library.isPathShared(path)) return sendErr(reqId, peerId, "EFORBIDDEN");
+  if (!library.isPathShared(path)) {
+    sendErr(reqId, peerId, "EFORBIDDEN");
+    return;
+  }
 
   const offset = Math.max(0, Number(payload.offset) || 0);
   const length = Number(payload.length) || null; // null = whole rest of file
+  if (!isCurrent(run)) return;
 
   // Slot check.
   const active = activeUploads.get(peerId) || 0;
   if (active >= UPLOAD_SLOTS) {
     const queue = pendingUploads.get(peerId) || [];
     queue.push({ reqId, path, offset, length, hash: payload.hash });
+    if (!isCurrent(run)) return;
     pendingUploads.set(peerId, queue);
     try {
       net.send.xfQueued({ v: PROTOCOL_VERSION, reqId, position: queue.length }, peerId);
@@ -189,14 +250,17 @@ export async function handleIncomingRequest(
   }
   activeUploads.set(peerId, active + 1);
   try {
-    await streamUpload(reqId, peerId, path, offset, length, payload.hash);
+    await streamUpload(reqId, peerId, path, offset, length, payload.hash, run);
   } finally {
-    activeUploads.set(peerId, (activeUploads.get(peerId) || 1) - 1);
-    pumpQueue(peerId);
+    if (isCurrent(run)) {
+      activeUploads.set(peerId, (activeUploads.get(peerId) || 1) - 1);
+      pumpQueue(peerId, run);
+    }
   }
 }
 
-function pumpQueue(peerId: string) {
+function pumpQueue(peerId: string, run: TransferRun) {
+  if (!isCurrent(run)) return;
   const queue = pendingUploads.get(peerId);
   if (!queue || !queue.length) return;
   const cur = activeUploads.get(peerId) || 0;
@@ -207,11 +271,23 @@ function pumpQueue(peerId: string) {
   try {
     net.send.xfQueued({ v: PROTOCOL_VERSION, reqId: next.reqId, position: 0 }, peerId);
   } catch {}
+  if (!isCurrent(run)) return;
   activeUploads.set(peerId, (activeUploads.get(peerId) || 0) + 1);
-  streamUpload(next.reqId, peerId, next.path, next.offset, next.length, next.hash).finally(() => {
-    activeUploads.set(peerId, (activeUploads.get(peerId) || 1) - 1);
-    pumpQueue(peerId);
+  const completion = streamUpload(
+    next.reqId,
+    peerId,
+    next.path,
+    next.offset,
+    next.length,
+    next.hash,
+    run,
+  ).finally(() => {
+    if (isCurrent(run)) {
+      activeUploads.set(peerId, (activeUploads.get(peerId) || 1) - 1);
+      pumpQueue(peerId, run);
+    }
   });
+  run.retirement.own(completion);
 }
 
 async function streamUpload(
@@ -220,17 +296,20 @@ async function streamUpload(
   path: string,
   offset: number,
   length: number | null,
-  expectedHash: string | undefined,
+  expectedHash: unknown,
+  run: TransferRun,
 ) {
+  if (!isCurrent(run)) return;
   let bytes;
   try {
     const rec = await vfsRead(path);
-    if (!rec) {
-      sendErr(reqId, peerId, "ENOENT");
-      return;
-    }
-    bytes = await materializeBytes(rec);
-  } catch {
+    if (!isCurrent(run)) return;
+    bytes = await materializeBytes(rec, run);
+    if (!isCurrent(run) || !bytes) return;
+  } catch (error) {
+    // The active protocol maps read failures to ENOENT. Once its receiver was
+    // revoked, retain an admitted native failure through the actual job owner.
+    if (!isCurrent(run)) throw error;
     sendErr(reqId, peerId, "ENOENT");
     return;
   }
@@ -244,14 +323,18 @@ async function streamUpload(
   if (expectedHash) {
     try {
       const buf = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
+      if (!isCurrent(run)) return;
       const hex = bytesToHex(new Uint8Array(buf));
       if (hex !== expectedHash) {
         sendErr(reqId, peerId, "EHASH");
         return;
       }
-    } catch {}
+    } catch (error) {
+      if (!isCurrent(run)) throw error;
+    }
   }
 
+  if (!isCurrent(run)) return;
   const start = Math.min(offset, bytes.byteLength);
   const end = length ? Math.min(start + length, bytes.byteLength) : bytes.byteLength;
   const range = bytes.subarray(start, end);
@@ -273,10 +356,12 @@ async function streamUpload(
     samples: [],
     direction: "upload",
   };
+  const wasCancelled = () => up.cancelled;
   uploads.set(reqId, up);
   notify();
 
   for (let seq = 0; seq < total; seq++) {
+    if (!isCurrent(run)) return;
     if (up.cancelled) {
       up.status = "cancelled";
       notify();
@@ -307,8 +392,10 @@ async function streamUpload(
     pushSample(up, slice.byteLength);
     if ((seq & 7) === 7) await new Promise((r) => setTimeout(r, 0));
     else await Promise.resolve();
+    if (!isCurrent(run) || wasCancelled()) return;
     notify();
   }
+  if (!isCurrent(run) || wasCancelled()) return;
   up.status = "complete";
   notify();
 }
@@ -336,6 +423,8 @@ export function download({
   size?: number;
   hash?: string;
 }) {
+  const run = currentRun;
+  if (!isCurrent(run)) return null;
   const peerId = peerState.peerIdFor(peerPubkey);
   if (!peerId) return null;
   const reqId = newReqId();
@@ -360,9 +449,10 @@ export function download({
     samples: [],
     direction: "download",
   };
-  downloads.set(reqId, dl);
+  claimDownload(dl, run);
   notify();
   armTimer(dl);
+  if (!isCurrentDownload(dl, run)) return reqId;
   try {
     net.send.xfReq({ v: PROTOCOL_VERSION, reqId, path, hash: hash || undefined }, peerId);
   } catch {
@@ -373,20 +463,30 @@ export function download({
 }
 
 function armTimer(dl: DownloadState) {
+  const run = downloadRuns.get(dl);
+  if (!run || !isCurrentDownload(dl, run)) return;
   if (dl.timer) clearTimeout(dl.timer);
-  dl.timer = setTimeout(() => failDownload(dl.reqId, "ETIMEDOUT"), XF_CHUNK_TIMEOUT_MS);
+  dl.timer = setTimeout(() => {
+    if (isCurrentDownload(dl, run)) failDownload(dl.reqId, "ETIMEDOUT");
+  }, XF_CHUNK_TIMEOUT_MS);
 }
 
 // The JSON framing that rides alongside a chunk's binary payload.
 interface XfChunkFraming {
-  reqId?: string;
-  seq?: number;
-  total?: number;
-  done?: boolean;
+  reqId?: unknown;
+  seq?: unknown;
+  total?: unknown;
+  done?: unknown;
 }
 
 function asFraming(x: unknown): XfChunkFraming {
-  return x && typeof x === "object" ? (x as XfChunkFraming) : {};
+  return x && typeof x === "object" ? x : {};
+}
+
+function nativeInt32(value: unknown): number {
+  // The legacy framing ABI uses the native operator's ToNumeric conversion:
+  // object numeric hints and Symbol/BigInt failures remain the engine's own.
+  return (value as number) | 0;
 }
 
 // Trystero delivers (payload, peerId, meta) where payload is the binary
@@ -395,10 +495,16 @@ function asFraming(x: unknown): XfChunkFraming {
 // senders mid-upgrade.
 export function handleIncomingChunk(payload: unknown, _peerId: string, meta: unknown) {
   const framing = asFraming(meta ?? payload);
-  const dl = framing.reqId ? downloads.get(framing.reqId) : undefined;
+  // Native Map lookup accepts any key. A readonly unknown-key view preserves
+  // legacy truthiness, repeated getter reads and key identity without a schema assertion.
+  const rowsByKey: ReadonlyMap<unknown, DownloadState> = downloads;
+  const dl = framing.reqId ? rowsByKey.get(framing.reqId) : undefined;
   if (!dl || dl.status !== "transferring") return;
-  const seq = (framing.seq ?? 0) | 0;
-  const total = (framing.total ?? 0) | 0;
+  const run = downloadRuns.get(dl);
+  if (!run || !isCurrentDownload(dl, run)) return;
+  const seq = nativeInt32(framing.seq ?? 0);
+  const total = nativeInt32(framing.total ?? 0);
+  if (!isCurrentDownload(dl, run)) return;
   const data =
     payload instanceof Uint8Array
       ? payload
@@ -421,15 +527,19 @@ export function handleIncomingChunk(payload: unknown, _peerId: string, meta: unk
   // Persist a snapshot every 8 chunks (or on done) so a crash mid-stream
   // still leaves a resumable record.
   if (framing.done || (dl.received & 7) === 0) {
-    void persistPartial(dl);
+    run.retirement.own(persistPartial(dl, run));
   }
 
   if (framing.done && dl.received >= dl.total) {
-    finishDownload(dl).catch((e) => {
-      console.warn("[wire/transfer] finish failed", e);
-      dl.status = "failed";
-      notify();
-    });
+    run.retirement.own(
+      finishDownload(dl, run).catch((e: unknown) => {
+        console.warn("[wire/transfer] finish failed", e);
+        if (isCurrentDownload(dl, run)) {
+          dl.status = "failed";
+          notify();
+        }
+      }),
+    );
   } else {
     notify();
   }
@@ -438,25 +548,33 @@ export function handleIncomingChunk(payload: unknown, _peerId: string, meta: unk
 function failDownload(reqId: string, code: string) {
   const dl = downloads.get(reqId);
   if (!dl) return;
+  const run = downloadRuns.get(dl);
+  if (!run || !isCurrentDownload(dl, run)) return;
   clearTimeout(dl.timer ?? undefined);
   dl.status = code === "EHASH" ? "failed" : "paused";
   dl.errorCode = code;
-  void persistPartial(dl);
+  run.retirement.own(persistPartial(dl, run));
   notify();
 }
 
-export function handleIncomingError(payload: { reqId: string; error: string }, _peerId: string) {
+export function handleIncomingError(
+  payload: { reqId: string; error: string } | null | undefined,
+  _peerId: string,
+) {
+  if (!payload || !isCurrent(currentRun)) return;
   // Could be a response to either an upload we're streaming or a
   // download we initiated. Look in both maps.
-  const dl = downloads.get(payload?.reqId);
+  const dl = downloads.get(payload.reqId);
   if (dl) {
+    const run = downloadRuns.get(dl);
+    if (!run || !isCurrentDownload(dl, run)) return;
     clearTimeout(dl.timer ?? undefined);
     dl.status = payload.error === "ECANCELLED" ? "cancelled" : "failed";
     dl.errorCode = payload.error;
     notify();
     return;
   }
-  const up = uploads.get(payload?.reqId);
+  const up = uploads.get(payload.reqId);
   if (up) {
     up.cancelled = true;
     up.status = payload.error === "ECANCELLED" ? "cancelled" : "failed";
@@ -465,9 +583,14 @@ export function handleIncomingError(payload: { reqId: string; error: string }, _
   }
 }
 
-export function handleIncomingQueued(payload: { reqId: string; position: number }) {
-  const dl = downloads.get(payload?.reqId);
+export function handleIncomingQueued(
+  payload: { reqId: string; position: number } | null | undefined,
+) {
+  if (!payload) return;
+  const dl = downloads.get(payload.reqId);
   if (!dl) return;
+  const run = downloadRuns.get(dl);
+  if (!run || !isCurrentDownload(dl, run)) return;
   if (payload.position > 0) {
     dl.status = "queued";
     dl.queuePos = payload.position;
@@ -479,7 +602,8 @@ export function handleIncomingQueued(payload: { reqId: string; position: number 
   notify();
 }
 
-async function finishDownload(dl: DownloadState) {
+async function finishDownload(dl: DownloadState, run: TransferRun) {
+  if (!isCurrentDownload(dl, run)) return;
   clearTimeout(dl.timer ?? undefined);
   // Assemble bytes in seq order.
   const merged = new Uint8Array(dl.accumulatedBytes);
@@ -491,35 +615,44 @@ async function finishDownload(dl: DownloadState) {
     merged.set(part, offset);
     offset += part.byteLength;
   }
-  // Optional hash verification.
+  // Keep crypto's existing best-effort fallback, but a refused hash never
+  // becomes an accepted file merely because deleting its partial fails.
+  let hashMismatch = false;
   if (dl.hash) {
     try {
       const buf = await crypto.subtle.digest("SHA-256", merged);
-      if (bytesToHex(new Uint8Array(buf)) !== dl.hash) {
-        dl.status = "failed";
-        dl.errorCode = "EHASH";
-        await partialsDb.remove(dl.reqId);
-        notify();
-        return;
-      }
-    } catch {}
+      if (!isCurrentDownload(dl, run)) return;
+      hashMismatch = bytesToHex(new Uint8Array(buf)) !== dl.hash;
+    } catch (error) {
+      if (!isCurrentDownload(dl, run)) throw error;
+    }
   }
+  if (hashMismatch) {
+    dl.status = "failed";
+    dl.errorCode = "EHASH";
+    await removePartial(dl);
+    if (isCurrentDownload(dl, run)) notify();
+    return;
+  }
+  if (!isCurrentDownload(dl, run)) return;
   // Build the VFS record by kind.
   const ext = (dl.name.split(".").pop() || "").toLowerCase();
   const mime = mimeFor(ext);
   const dataUrl = "data:" + mime + ";base64," + base64FromBytes(merged);
-  const target = (await uniqueName("/Home/Shared", dl.name)) as string;
+  const target = await uniqueName("/Home/Shared", dl.name);
+  if (!isCurrentDownload(dl, run)) return;
   const savePath = "/Home/Shared/" + target;
 
   const record = buildRecord(ext, dataUrl, dl);
   record.name = target;
   await vfsWrite(savePath, record);
+  if (!isCurrentDownload(dl, run)) return;
 
   dl.savePath = savePath;
   dl.status = "complete";
   dl.chunks.clear();
-  await partialsDb.remove(dl.reqId);
-  notify();
+  await removePartial(dl);
+  if (isCurrentDownload(dl, run)) notify();
 }
 
 function buildRecord(
@@ -579,18 +712,104 @@ export function cancelDownload(reqId: string) {
       net.send.xfErr({ v: PROTOCOL_VERSION, reqId, error: "ECANCELLED" }, peerId);
     } catch {}
   }
-  void partialsDb.remove(reqId);
+  const run = downloadRuns.get(dl);
+  if (run) run.retirement.own(removePartial(dl));
   notify();
 }
 
-export function cancelAll() {
-  for (const reqId of uploads.keys()) cancelUpload(reqId);
-  for (const reqId of downloads.keys()) cancelDownload(reqId);
+function removePartial(dl: DownloadState): Promise<void> {
+  const existing = partialRemovals.get(dl);
+  if (existing) return existing;
+  const completion = removeStoredPartial(dl);
+  partialRemovals.set(dl, completion);
+  const release = () => {
+    partialRemovals.delete(dl);
+  };
+  void completion.then(release, release);
+  return completion;
+}
+
+async function removeStoredPartial(dl: DownloadState): Promise<void> {
+  // Keep the original eager delete. Parallel puts already admitted for this
+  // row may finish later, so delete once more after those writes retire.
+  const writes = [...(partialWrites.get(dl) ?? [])];
+  const initial = partialsDb.remove(dl.reqId);
+  const failures: unknown[] = [];
+  const initialResult = await Promise.allSettled([initial]);
+  for (const result of initialResult)
+    if (result.status === "rejected") failures.push(result.reason);
+  await Promise.allSettled(writes);
+  if (writes.length && partialOwners.get(dl.reqId) === dl) {
+    try {
+      await partialsDb.remove(dl.reqId);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (partialOwners.get(dl.reqId) === dl) partialOwners.delete(dl.reqId);
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, "Wire partial cleanup failed");
+}
+
+export function cancelAll(): Promise<void> {
+  const run = currentRun;
+  if (run.cancellation) return run.cancellation;
+  const completion: { resolve?: () => void; reject?: (error: unknown) => void } = {};
+  const receipt = new Promise<void>((resolve, reject) => {
+    completion.resolve = resolve;
+    completion.reject = reject;
+  });
+  run.cancellation = receipt;
+  const resolve = completion.resolve,
+    reject = completion.reject;
+  if (!resolve || !reject) throw new Error("Wire transfer cancellation was not initialized");
+  run.active = false;
+  const failures: unknown[] = [];
+  for (const reqId of uploads.keys())
+    try {
+      cancelUpload(reqId);
+    } catch (error) {
+      failures.push(error);
+    }
+  for (const reqId of downloads.keys())
+    try {
+      cancelDownload(reqId);
+    } catch (error) {
+      failures.push(error);
+    }
   uploads.clear();
   downloads.clear();
   pendingUploads.clear();
   activeUploads.clear();
-  notify();
+  try {
+    notify();
+  } catch (error) {
+    failures.push(error);
+  }
+  currentRun = newRun();
+  // Returned jobs report through their existing caller; the transfer collector
+  // reports only background jobs, avoiding duplicate failures at app shutdown.
+  Promise.allSettled(run.returned)
+    .then(() => run.retirement.settled())
+    .then(
+      () => {
+        if (failures.length === 1) reject(failures[0]);
+        else if (failures.length)
+          reject(new AggregateError(failures, "Wire transfer cancellation failed"));
+        else resolve();
+      },
+      (error: unknown) => {
+        if (failures.length)
+          reject(
+            new AggregateError(
+              [...failures, error],
+              "Wire transfer cancellation and retirement failed",
+            ),
+          );
+        else reject(error);
+      },
+    );
+  return receipt;
 }
 
 export function clearCompleted() {
@@ -598,15 +817,18 @@ export function clearCompleted() {
     if (u.status === "complete" || u.status === "cancelled" || u.status === "failed")
       uploads.delete(id);
   for (const [id, d] of downloads)
-    if (d.status === "complete" || d.status === "cancelled" || d.status === "failed")
+    if (d.status === "complete" || d.status === "cancelled" || d.status === "failed") {
       downloads.delete(id);
+      if (partialOwners.get(id) === d && !partialRemovals.has(d) && !partialWrites.get(d)?.size)
+        partialOwners.delete(id);
+    }
   notify();
 }
 
 // ── Resume ─────────────────────────────────────────────────────────
 
-async function persistPartial(dl: DownloadState) {
-  if (dl.status === "complete") return;
+async function persistPartial(dl: DownloadState, run: TransferRun) {
+  if (!isCurrentDownload(dl, run) || dl.status === "complete") return;
   try {
     // Snapshot current bytes into a Blob.
     const sorted = [...dl.chunks.keys()].sort((a, b) => a - b);
@@ -619,7 +841,7 @@ async function persistPartial(dl: DownloadState) {
       off += part.byteLength;
     }
     const blob = new Blob([buf]);
-    await partialsDb.put({
+    const write = partialsDb.put({
       reqId: dl.reqId,
       peerPubkey: dl.peerPubkey,
       peerScreenName: dl.peerScreenName,
@@ -631,23 +853,52 @@ async function persistPartial(dl: DownloadState) {
       blob,
       updatedAt: Date.now(),
     });
+    let pending = partialWrites.get(dl);
+    if (!pending) {
+      pending = new Set();
+      partialWrites.set(dl, pending);
+    }
+    pending.add(write);
+    const writes = pending;
+    const release = () => {
+      writes.delete(write);
+      if (
+        !writes.size &&
+        downloads.get(dl.reqId) !== dl &&
+        !partialRemovals.has(dl) &&
+        partialOwners.get(dl.reqId) === dl
+      )
+        partialOwners.delete(dl.reqId);
+    };
+    void write.then(release, release);
+    await write;
   } catch (e) {
     console.warn("[wire/transfer] persist failed", e);
   }
 }
 
 // Called once on bootstrap to surface incomplete downloads from a
-// previous session as 'paused' rows in the Transfer tab.
-export async function restoreFromIdb() {
+// previous session as 'paused' rows in the Transfer tab. A startup owner may
+// revoke publication without hiding a byte-read rejection already in flight.
+export function restoreFromIdb(signal?: AbortSignal): Promise<void> {
+  const run = currentRun;
+  return returnedWork(run, restorePartials(run, signal));
+}
+
+async function restorePartials(run: TransferRun, signal?: AbortSignal) {
+  if (signal?.aborted || !isCurrent(run)) return;
   let rows: Awaited<ReturnType<typeof partialsDb.all>>;
   try {
     rows = await partialsDb.all();
   } catch {
     rows = [];
   }
+  if (signal?.aborted || !isCurrent(run)) return;
   for (const row of rows) {
+    if (signal?.aborted || !isCurrent(run)) return;
     if (downloads.has(row.reqId)) continue;
-    const buf = row.blob ? new Uint8Array(await row.blob.arrayBuffer()) : new Uint8Array();
+    const buf = new Uint8Array(await row.blob.arrayBuffer());
+    if (signal?.aborted || !isCurrent(run)) return;
     const dl: DownloadState = {
       reqId: row.reqId,
       name: row.name,
@@ -669,7 +920,7 @@ export async function restoreFromIdb() {
       samples: [],
       direction: "download",
     };
-    downloads.set(row.reqId, dl);
+    claimDownload(dl, run);
   }
   notify();
 }
@@ -677,6 +928,8 @@ export async function restoreFromIdb() {
 export function resumeDownload(reqId: string) {
   const dl = downloads.get(reqId);
   if (!dl || dl.status !== "paused") return;
+  const run = downloadRuns.get(dl);
+  if (!run || !isCurrentDownload(dl, run)) return;
   const peerId = peerState.peerIdFor(dl.peerPubkey);
   if (!peerId) return; // peer offline; user can retry later
 
@@ -684,6 +937,7 @@ export function resumeDownload(reqId: string) {
   dl.status = "transferring";
   armTimer(dl);
   notify();
+  if (!isCurrentDownload(dl, run)) return;
   try {
     net.send.xfReq(
       {

@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 
 import type { SkiaDesktopFrameReceipt } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
@@ -37,7 +38,10 @@ describe("native desktop frame publisher", () => {
     const captured = publisher.captureDraw(frame, layout, () => firstSource);
     expect(captured.status).toBe("captured");
     firstSource.fill(9);
-    expect([...publisher.pending!.pixels]).toEqual([...pixels(1)]);
+    expect([
+      ...required(publisher.pending, "scripts/native/native-desktop-frame-publisher.test.ts:40")
+        .pixels,
+    ]).toEqual([...pixels(1)]);
 
     let secondSnapshotCalls = 0;
     expect(
@@ -47,7 +51,10 @@ describe("native desktop frame publisher", () => {
       }),
     ).toEqual({ status: "redraw-latched" });
     expect(secondSnapshotCalls).toBe(0);
-    const pending = publisher.pending!;
+    const pending = required(
+      publisher.pending,
+      "scripts/native/native-desktop-frame-publisher.test.ts:50",
+    );
     expect(publisher.confirmAccepted(pending)).toBe(true);
     expect(publisher.takeRedraw(frame)).toBe(true);
     expect(publisher.takeRedraw(frame)).toBe(false);
@@ -63,7 +70,11 @@ describe("native desktop frame publisher", () => {
       return pixels(3);
     });
     expect(captured.status).toBe("captured");
-    expect(publisher.confirmAccepted(publisher.pending!)).toBe(true);
+    expect(
+      publisher.confirmAccepted(
+        required(publisher.pending, "scripts/native/native-desktop-frame-publisher.test.ts:66"),
+      ),
+    ).toBe(true);
     expect(publisher.takeRedraw(frame)).toBe(true);
     publisher.dispose();
   });
@@ -99,7 +110,10 @@ describe("native desktop frame publisher", () => {
       geometryRevision: 211n,
       sequence: 1n,
     });
-    expect([...publisher.pending!.pixels]).toEqual([...pixels(6)]);
+    expect([
+      ...required(publisher.pending, "scripts/native/native-desktop-frame-publisher.test.ts:102")
+        .pixels,
+    ]).toEqual([...pixels(6)]);
     publisher.dispose();
   });
 

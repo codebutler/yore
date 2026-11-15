@@ -32,8 +32,8 @@ interface PendingHold {
 
 const queues = new WeakMap<object, PendingHold[]>();
 const replaying = new WeakMap<object, PendingHold>();
-const draining = new WeakSet<object>();
-const warnedScopes = new WeakSet<object>();
+const draining = new WeakSet();
+const warnedScopes = new WeakSet();
 const contexts: KeyHoldContext[] = [];
 let dispatchOrigin: KeyOrigin = "widget";
 let ceilingMs = 1000;
@@ -242,7 +242,7 @@ export class KeyHoldContext {
       if (!warnedScopes.has(this.#options.scope)) {
         warnedScopes.add(this.#options.scope);
         console.warn(
-          `[focus-key-hold] Key ${this.sample.key} waited over ${ceilingMs} ms; replaying its default.`,
+          `[focus-key-hold] Key ${this.sample.key} waited over ${String(ceilingMs)} ms; replaying its default.`,
         );
       }
       for (const answer of this.#answers) if (answer.verdict === null) answer.verdict = "default";

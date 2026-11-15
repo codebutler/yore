@@ -47,38 +47,17 @@ export const membersAddressField = (o: M.AddressField): ClassImpl<typeof D.Addre
       ...base.events,
       Navigate: (fire) => {
         o.onNavigate((p0) => {
-          fire({
-            e: {
-              address: ((value) => {
-                if (value === undefined) throw new Error("Missing address in onNavigate event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { address: p0 } });
         });
       },
       Submit: (fire) => {
         o.onSubmit((p0) => {
-          fire({
-            e: {
-              text: ((value) => {
-                if (value === undefined) throw new Error("Missing text in onSubmit event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { text: p0 } });
         });
       },
       Input: (fire) => {
         o.onInput((p0) => {
-          fire({
-            e: {
-              text: ((value) => {
-                if (value === undefined) throw new Error("Missing text in onInput event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { text: p0 } });
         });
       },
     },

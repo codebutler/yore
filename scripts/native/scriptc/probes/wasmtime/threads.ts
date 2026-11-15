@@ -32,9 +32,13 @@ if (isMainThread) {
       const worker = new Worker(new URL(import.meta.url), {
         workerData: { role, wat, arg } as Job,
       });
-      worker.on("message", (text: string) => results.push(text));
+      worker.on("message", (text: string) => {
+        results.push(text);
+      });
       worker.on("error", reject);
-      worker.on("exit", () => resolve());
+      worker.on("exit", () => {
+        resolve();
+      });
     });
   const waiter = run("waiter", 0);
   // Give the waiter time to park in memory.atomic.wait32 before notifying.
@@ -45,23 +49,25 @@ if (isMainThread) {
       for (const line of results) console.log(line);
       const ok = results.some((l) => l.startsWith("waiter result 123"));
       console.log(
-        `${ok ? "PASS" : "FAIL"} shared-memory wait/notify across two scriptc worker threads (${Math.round(performance.now() - started)} ms)`,
+        `${ok ? "PASS" : "FAIL"} shared-memory wait/notify across two scriptc worker threads (${String(Math.round(performance.now() - started))} ms)`,
       );
     });
   }, 200);
 } else {
+  const port = parentPort;
+  if (!port) throw new Error("Wasmtime worker has no parent port");
   const job = workerData as Job;
   const handle = wtLoadWat(new Uint8Array(readFileSync(job.wat)));
   if (handle < 0) {
-    parentPort!.postMessage(`${job.role} error ${lastError()}`);
+    port.postMessage(`${job.role} error ${lastError()}`);
   } else {
     const logs: number[] = [];
     const result = wtCall(handle, new TextEncoder().encode(job.role), job.arg, (_index, step) => {
       logs.push(step);
       return 0;
     });
-    parentPort!.postMessage(
-      `${job.role} result ${result} imports-on-this-thread ${logs.join(",")}`,
+    port.postMessage(
+      `${job.role} result ${String(result)} imports-on-this-thread ${logs.join(",")}`,
     );
   }
 }

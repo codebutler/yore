@@ -35,7 +35,7 @@ export function migrateLegacyBuzzPrefs<T>(
   for (const key of LEGACY_BUZZ_PREF_KEYS) {
     if (!(key in rest)) continue;
     const value = rest[key];
-    delete rest[key];
+    Reflect.deleteProperty(rest, key);
     moved = true;
     if (typeof value !== "string" && typeof value !== "boolean") continue;
     if (target.get("buzz", key) === null) target.set("buzz", key, value);

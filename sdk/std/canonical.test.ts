@@ -69,8 +69,11 @@ Identity.sign(Canonical.json({"é": "日本"}))
     expect(errors).toEqual([]);
     expect(received).toEqual(canonicalBytes({ é: "日本" }));
   } finally {
-    vm.dispose();
-    bindings.dispose();
+    try {
+      await vm.dispose();
+    } finally {
+      bindings.dispose();
+    }
   }
 });
 
@@ -87,7 +90,9 @@ test("omits undefined object fields but rejects lossy values with paths", () => 
     [new Date(), "$[0]"],
     [new Map(), "$[0]"],
     [new Uint8Array(), "$[0]"],
+    // oxlint-disable-next-line typescript/no-extraneous-class -- An empty custom prototype is intentionally invalid canonical input.
     [new (class Foo {})(), "$[0]"],
+    // oxlint-disable-next-line typescript/no-extraneous-class -- Preserve the distinct prototype-only invalid-input case.
     [Object.create(class Foo {}.prototype), "$[0]"],
   ] as const;
   for (const [value, path] of bad) {
@@ -99,8 +104,8 @@ test("omits undefined object fields but rejects lossy values with paths", () => 
       expect((error as CanonicalJsonError).path).toBe(path);
     }
   }
-  const sparse = Array.from({ length: 1 });
-  delete sparse[0];
+  const sparse: unknown[] = [];
+  sparse.length = 1;
   expect(() => canonicalJson(sparse)).toThrow(CanonicalJsonError);
   expect(() => canonicalJson({ body: { style: { color: NaN } } })).toThrow("$.body.style.color");
 });

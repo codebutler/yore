@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../std/testing/required.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import {
   projectAxis,
@@ -122,7 +124,7 @@ function sizes(root: Box, widgets: readonly (Box | Text)[], frames: readonly [nu
   try {
     for (const [w, h] of frames) {
       root.w(w).h(h);
-      const scene = new RetainedScene(root.snapshot());
+      const scene = new RetainedScene(widgetKernel(root).snapshot());
       layout.flush(scene, environment);
       out.push(
         widgets.map((widget) => {
@@ -166,7 +168,7 @@ test("layout: every combination follows its frame as the old re-anchoring did", 
     anchor === "start" ? start : anchor === "end" ? start + grown : Math.round(start + grown / 2);
   combos.forEach(([h, v], i) => {
     frames.forEach(([w, ht], f) => {
-      expect(laid[f]![i]).toEqual({
+      expect(laid[f][i]).toEqual({
         x: expected(h, 20, w - 200),
         y: expected(v, 30, ht - 100),
         w: 60,
@@ -174,8 +176,8 @@ test("layout: every combination follows its frame as the old re-anchoring did", 
       });
     });
     // The read-back follows the same rule, before any layout reports.
-    expect(boxes[i]!.getLeft()).toBe(expected(h, 20, -1));
-    expect(boxes[i]!.getTop()).toBe(expected(v, 30, -1));
+    expect(boxes[i].getLeft()).toBe(expected(h, 20, -1));
+    expect(boxes[i].getTop()).toBe(expected(v, 30, -1));
   });
 });
 
@@ -228,12 +230,20 @@ test("layout: a Hug widget anchored to the end keeps its end distance", () => {
       [300, 100],
     ],
   );
-  expect(rest![0]).toMatchObject({ x: 40, w: 40 });
-  expect(wide![0]).toMatchObject({ x: 140, w: 40 });
+  expect(rest[0]).toMatchObject({ x: 40, w: 40 });
+  expect(wide[0]).toMatchObject({ x: 140, w: 40 });
 });
 
 test("layout: offsets are measured inside the frame's border", () => {
-  const frame = new Box().relative().border(Color.parse("#000000")!, 2);
+  const frame = new Box()
+    .relative()
+    .border(
+      requiredFixtureValue(
+        Color.parse("#000000"),
+        'layout: offsets are measured inside the frame\'s border requires Color.parse("#000000")',
+      ),
+      2,
+    );
   const child = new Box().width(60).height(24);
   frame.child(child);
   // 200 outer = 196 inside; the right distance is the one it had there.
@@ -247,8 +257,8 @@ test("layout: offsets are measured inside the frame's border", () => {
     ],
   );
   // Laid out inside the 2px border: x is from the frame's outer left.
-  expect(rest![0]).toMatchObject({ x: 22, y: 32 });
-  expect(wide![0]).toMatchObject({ x: 82, y: 32 });
+  expect(rest[0]).toMatchObject({ x: 22, y: 32 });
+  expect(wide[0]).toMatchObject({ x: 82, y: 32 });
 });
 
 test("a move after the frame changed keeps the anchor from the new place", () => {
@@ -261,19 +271,19 @@ test("a move after the frame changed keeps the anchor from the new place", () =>
   // Code moves it: it is 100 from the right edge of the 300 frame now…
   button.left(140);
   expect(button.getLeft()).toBe(140);
-  expect(button.state.layout.right).toEqual({ unit: "px", value: 100 });
+  expect(widgetKernel(button).state.layout.right).toEqual({ unit: "px", value: 100 });
   // …and keeps that distance as the frame shrinks.
   frame.width(250);
   expect(button.getLeft()).toBe(90);
   // A new width grows it from where it starts; the right distance follows.
   button.width(80);
   expect(button.getLeft()).toBe(90);
-  expect(button.state.layout.right).toEqual({ unit: "px", value: 80 });
+  expect(widgetKernel(button).state.layout.right).toEqual({ unit: "px", value: 80 });
   // A raw right offset is the program's: the anchoring stops.
   button.right(10);
-  expect(button.state.layout.right).toEqual({ unit: "px", value: 10 });
+  expect(widgetKernel(button).state.layout.right).toEqual({ unit: "px", value: 10 });
   frame.width(400);
-  expect(button.state.layout.right).toEqual({ unit: "px", value: 10 });
+  expect(widgetKernel(button).state.layout.right).toEqual({ unit: "px", value: 10 });
 });
 
 test("switching an anchored axis to Fill stretches from where it is now", () => {
@@ -284,8 +294,8 @@ test("switching an anchored axis to Fill stretches from where it is now", () => 
   frame.width(300);
   box.widthSizing("fill");
   // Its margins at this size: 20 on the left, 300 - 20 - 60 = 220 on the right.
-  expect(box.state.layout.left).toEqual({ unit: "px", value: 20 });
-  expect(box.state.layout.right).toEqual({ unit: "px", value: 220 });
+  expect(widgetKernel(box).state.layout.left).toEqual({ unit: "px", value: 20 });
+  expect(widgetKernel(box).state.layout.right).toEqual({ unit: "px", value: 220 });
   frame.width(400);
   expect(box.getWidth()).toBe(160);
 });

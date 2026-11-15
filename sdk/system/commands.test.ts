@@ -1,17 +1,17 @@
-// @ts-nocheck
+import { fixturePromise } from "../std/testing/promise.ts";
 import { test, expect, describe } from "bun:test";
 import { createHostCommands } from "./commands.ts";
 
-const dec = (b) => new TextDecoder().decode(b);
+const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 
-function fakeCtx(argv, cwd) {
-  const o = [];
-  const e = [];
+function fakeCtx(argv: string[], cwd = "/") {
+  const o: string[] = [];
+  const e: string[] = [];
   return {
     argv,
     cwd,
-    stdout: { write: (b) => o.push(dec(b)) },
-    stderr: { write: (b) => e.push(dec(b)) },
+    stdout: { write: (b: Uint8Array) => o.push(dec(b)) },
+    stderr: { write: (b: Uint8Array) => e.push(dec(b)) },
     out: () => o.join(""),
     err: () => e.join(""),
   };
@@ -23,7 +23,7 @@ describe("createHostCommands", () => {
   test("open routes to the desktop dep with trailing args", async () => {
     const calls = [];
     const m = createHostCommands({
-      open: async (t, a, context) => calls.push(["open", t, a, context]),
+      open: (t, a, context) => fixturePromise(() => calls.push(["open", t, a, context])),
       quit: async () => {},
     });
     const ctx = fakeCtx(["open", "calc", "extra"]);
@@ -40,8 +40,10 @@ describe("createHostCommands", () => {
 
   test("open surfaces a desktop error on stderr", async () => {
     const m = createHostCommands({
-      open: async () => {
-        throw new Error("bogus: not an app");
+      open: () => {
+        return fixturePromise(() => {
+          throw new Error("bogus: not an app");
+        });
       },
       quit: async () => {},
     });
@@ -52,7 +54,10 @@ describe("createHostCommands", () => {
 
   test("quit routes to the desktop dep", async () => {
     const calls = [];
-    const m = createHostCommands({ open: async () => {}, quit: async (t) => calls.push(t) });
+    const m = createHostCommands({
+      open: async () => {},
+      quit: (t) => fixturePromise(() => calls.push(t)),
+    });
     const ctx = fakeCtx(["quit", "doom"]);
     expect(await m.get("quit")(ctx)).toBe(0);
     expect(calls).toEqual(["doom"]);
@@ -61,8 +66,10 @@ describe("createHostCommands", () => {
   test("quit surfaces a desktop error on stderr", async () => {
     const m = createHostCommands({
       open: async () => {},
-      quit: async () => {
-        throw new Error("doom: not running");
+      quit: () => {
+        return fixturePromise(() => {
+          throw new Error("doom: not running");
+        });
       },
     });
     const ctx = fakeCtx(["quit", "doom"]);
@@ -75,12 +82,13 @@ describe("mount / umount", () => {
   test("mount with no args lists mounts with policy + removable flags", async () => {
     const m = createHostCommands({
       ...noDesktop,
-      listMounts: async () => [
-        { path: "/Home", backend: "userFS", writable: "yes", removable: false },
-        { path: "/Apps", backend: "staticFS", writable: "no", removable: false },
-        { path: "/Neighbors", backend: "netFS", writable: "partial", removable: false },
-        { path: "/Host Folder", backend: "hostFS", writable: "yes", removable: true },
-      ],
+      listMounts: () =>
+        fixturePromise(() => [
+          { path: "/Home", backend: "userFS", writable: "yes", removable: false },
+          { path: "/Apps", backend: "staticFS", writable: "no", removable: false },
+          { path: "/Neighbors", backend: "netFS", writable: "partial", removable: false },
+          { path: "/Host Folder", backend: "hostFS", writable: "yes", removable: true },
+        ]),
     });
     const ctx = fakeCtx(["mount"]);
     expect(await m.get("mount")(ctx)).toBe(0);
@@ -96,10 +104,12 @@ describe("mount / umount", () => {
     const calls = [];
     const m = createHostCommands({
       ...noDesktop,
-      mountType: async () => undefined, // not a device type → path form
-      mountPath: async (p) => {
-        calls.push(p);
-        return "/Sample Disc";
+      mountType: () => fixturePromise(() => undefined), // not a device type → path form
+      mountPath: (p) => {
+        return fixturePromise(() => {
+          calls.push(p);
+          return "/Sample Disc";
+        });
       },
     });
     const ctx = fakeCtx(["mount", "discs/sample.iso"], "/Home");
@@ -112,9 +122,11 @@ describe("mount / umount", () => {
     let result = "/Host Folder";
     const m = createHostCommands({
       ...noDesktop,
-      mountType: async (t) => (t === "host" ? result : undefined),
-      mountPath: async () => {
-        throw new Error("should not fall through to the path form");
+      mountType: (t) => fixturePromise(() => (t === "host" ? result : undefined)),
+      mountPath: () => {
+        return fixturePromise(() => {
+          throw new Error("should not fall through to the path form");
+        });
       },
     });
     const ok = fakeCtx(["mount", "host"]);
@@ -129,13 +141,16 @@ describe("mount / umount", () => {
   test("mount surfaces dispatch errors and generates usage from the catalog", async () => {
     const m = createHostCommands({
       ...noDesktop,
-      listMounters: async () => [
-        { type: "iso", argForm: "<file.iso>", summary: "mount a disc image", isDevice: false },
-        { type: "zip", argForm: "<file.zip>", summary: "mount an archive", isDevice: false },
-      ],
-      mountType: async () => undefined,
-      mountPath: async () => {
-        throw new Error("/Home/x.iso: no such file");
+      listMounters: () =>
+        fixturePromise(() => [
+          { type: "iso", argForm: "<file.iso>", summary: "mount a disc image", isDevice: false },
+          { type: "zip", argForm: "<file.zip>", summary: "mount an archive", isDevice: false },
+        ]),
+      mountType: () => fixturePromise(() => undefined),
+      mountPath: () => {
+        return fixturePromise(() => {
+          throw new Error("/Home/x.iso: no such file");
+        });
       },
     });
     const bad = fakeCtx(["mount", "x.iso"], "/Home");
@@ -155,9 +170,11 @@ describe("mount / umount", () => {
     let ejectable = true;
     const m = createHostCommands({
       ...noDesktop,
-      unmount: async (p) => {
-        calls.push(p);
-        return ejectable;
+      unmount: (p) => {
+        return fixturePromise(() => {
+          calls.push(p);
+          return ejectable;
+        });
       },
     });
     const ok = fakeCtx(["umount", "/Host Folder"]);

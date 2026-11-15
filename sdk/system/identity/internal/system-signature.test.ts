@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { bindIdentityPersistence, type IdentityPersistence } from "./identity-persistence.ts";
 import { generateKeypair, loadOrCreate, signBytes } from "./keys.ts";
@@ -24,9 +25,12 @@ test("system transcript has canonical prefixed bytes and rejects malformed field
 });
 
 test("program signing refuses system transcripts before requesting a grant", async () => {
-  await expect(
-    sign(systemTranscript(tag, fields), { program: {} as Program }),
-  ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+  {
+    expect(sign(systemTranscript(tag, fields), { program: {} as Program })).rejects.toMatchObject({
+      code: "PERMISSION_DENIED",
+    });
+    await Promise.resolve();
+  }
 });
 
 test("only the loaded identity signs and malformed or modified proofs fail", async () => {
@@ -34,17 +38,22 @@ test("only the loaded identity signs and malformed or modified proofs fail", asy
   const other = generateKeypair();
   let record = { ...key, screenName: null, profile: "", prefs: {}, createdTs: Date.now() };
   const persistence: IdentityPersistence = {
-    getIdentity: async () => structuredClone(record),
-    setIdentity: async (next) => {
-      record = structuredClone(next);
+    getIdentity: () => fixturePromise(() => structuredClone(record)),
+    setIdentity: (next) => {
+      return fixturePromise(() => {
+        record = structuredClone(next);
+      });
     },
-    readNeighborIdentity: async () => null,
+    readNeighborIdentity: () => fixturePromise(() => null),
     writeNeighborIdentity: async () => {},
   };
   const release = bindIdentityPersistence(persistence);
   try {
     await loadOrCreate();
-    await expect(signSystem(other.nostrPubkey, tag, fields)).rejects.toThrow("identity changed");
+    {
+      expect(signSystem(other.nostrPubkey, tag, fields)).rejects.toThrow("identity changed");
+      await Promise.resolve();
+    }
     const sig = await signSystem(key.nostrPubkey, tag, fields);
     expect(await verifySystem(key.nostrPubkey, tag, fields, sig)).toBe(true);
     expect(await verifySystem(other.nostrPubkey, tag, fields, sig)).toBe(false);

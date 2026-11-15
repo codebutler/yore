@@ -21,7 +21,7 @@ function commandItem(command: Command): MenuItem {
       ? { items: children.map(commandItem) }
       : submenu
         ? { items: submenu }
-        : { action: () => void command.run() }),
+        : { action: () => command.run() }),
   };
 }
 

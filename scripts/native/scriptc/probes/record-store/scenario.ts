@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../../../sdk/std/promise.ts";
 import { createSqliteRecordStore } from "../../../record-store-core.ts";
 import type { SqliteFileHost } from "../../../../../sdk/system/files/internal/backends/sqlite-host.ts";
 
@@ -57,13 +58,17 @@ export async function exerciseRecords(host: SqliteFileHost, root: string, readOn
               );
             },
           );
-        const next = strings.transactionAsync("readwrite", async (tx) => {
-          expect(tx.get(["a"], "key") === "before\u0000雪", "Rollback leaked");
-          tx.put(["a"], "key", "after\u0000雪");
+        const next = strings.transactionAsync("readwrite", (tx) => {
+          return promiseFrom(() => {
+            expect(tx.get(["a"], "key") === "before\u0000雪", "Rollback leaked");
+            tx.put(["a"], "key", "after\u0000雪");
+          });
         });
         await Promise.all([failed, next]);
         const source = new Uint8Array([99, 4, 0, 255, 99]);
-        bytes.transaction("readwrite", (tx) => tx.put([], "key", source.subarray(1, 4)));
+        bytes.transaction("readwrite", (tx) => {
+          tx.put([], "key", source.subarray(1, 4));
+        });
         source.fill(8);
       }
       strings.transaction("readonly", (tx) => {

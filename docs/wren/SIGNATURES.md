@@ -6104,6 +6104,7 @@ A room this program is in: its members, topic and history; send lines and hear t
 - `send(_)` → `net/chat.ChatRoom.send` — `send(text as String)`. Says `text` in the room, signed as the user (nothing once it is left).
 - `send(_,_)` → `net/chat.ChatRoom.send` — `send(text as String, options as ChatSendOptions)`. Says `text` in the room, signed as the user (nothing once it is left).
 - `echo(_)` → `net/chat.ChatRoom.echo` — `echo(text as String)`. Shows `text` in the room on this desktop only (Buzz's /echo): remembered, never sent.
+- `setTopic()` → `net/chat.ChatRoom.setTopic` — `setTopic() as Bool`. Sets the room's topic; false when the user is not its founder or an op.
 - `setTopic(_)` → `net/chat.ChatRoom.setTopic` — `setTopic(text as String) as Bool`. Sets the room's topic; false when the user is not its founder or an op.
 - `kick(_)` → `net/chat.ChatRoom.kick` — `kick(pubkey as String) as Bool`. Kicks `pubkey` from the room (its lines are ignored from now on); false when the user is not an op.
 - `kick(_,_)` → `net/chat.ChatRoom.kick` — `kick(pubkey as String, reason as String) as Bool`. Kicks `pubkey` from the room (its lines are ignored from now on); false when the user is not an op.
@@ -7117,7 +7118,7 @@ A file or folder on the desktop's filesystem, as VFS reports it.
 - `file` — `file as String or Null`. A seeded file's static asset URL.
 - `mime` — `mime as String or Null`. Its media type ("image/png").
 - `size` — `size as Num or Null`. Its size in bytes.
-- `kind` — `kind as String or Null`. An app entry's kind ("app", "wallpaper", "saver").
+- `kind` — `kind as String or Null`. An app entry's kind ("app", "wallpaper", "saver"), or null for imported files without an application kind.
 - `origName` — `origName as String or Null`. The name it arrived with (a dropped file).
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.
 - `x` — `x as Num or Null`. Its position on the desktop, left.
@@ -7217,7 +7218,7 @@ A stored file's record as a version saved it: its fields, id and name included.
 - `file` — `file as String or Null`. A seeded file's static asset URL.
 - `mime` — `mime as String or Null`. Its media type ("image/png").
 - `size` — `size as Num or Null`. Its size in bytes.
-- `kind` — `kind as String or Null`. An app entry's kind ("app", "wallpaper", "saver").
+- `kind` — `kind as String or Null`. An app entry's kind ("app", "wallpaper", "saver"), or null for imported files without an application kind.
 - `origName` — `origName as String or Null`. The name it arrived with (a dropped file).
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.
 - `x` — `x as Num or Null`. Its position on the desktop, left.

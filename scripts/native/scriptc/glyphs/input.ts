@@ -132,7 +132,7 @@ export function createSingleAppInput(
         throw new Error(`Unsupported native key: ${mapped.reason}`);
     } else if ((kind === 8 || kind === 9) && focused) {
       const offset = (count: number) =>
-        [...event.text].slice(0, Math.max(0, count)).join("").length;
+        Array.from(event.text).slice(0, Math.max(0, count)).join("").length;
       const start = value(v, 13);
       host.renderer.textInput(
         kind === 8
@@ -147,5 +147,11 @@ export function createSingleAppInput(
     }
     return "continue";
   }
-  return { dispatch, router, dispose: () => router.dispose() };
+  return {
+    dispatch,
+    router,
+    dispose: () => {
+      router.dispose();
+    },
+  };
 }

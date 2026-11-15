@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../std/promise.ts";
 // A demo neighbor source: a few in-memory "classic Macs" that behave like
 // file servers needing a session, so Filer's connect / sign-in / volume /
 // eject flow can be driven and screenshotted before a real AppleTalk source
@@ -334,11 +335,13 @@ export function createDemoSource(opts: DemoSourceOptions = {}): NeighborSource {
       return { ok: true };
     },
 
-    async disconnect(id: string) {
-      const h = find(id);
-      if (!h) return;
-      endSession(h);
-      emit(id);
+    disconnect(id: string) {
+      return promiseFrom(() => {
+        const h = find(id);
+        if (!h) return;
+        endSession(h);
+        emit(id);
+      });
     },
 
     async volumes(id: string): Promise<NeighborVolume[]> {
@@ -369,11 +372,13 @@ export function createDemoSource(opts: DemoSourceOptions = {}): NeighborSource {
       return { ok: true };
     },
 
-    async unmountVolume(id: string, volume: string) {
-      const h = find(id);
-      if (!h) return;
-      h.mounted.delete(volume);
-      emit(id);
+    unmountVolume(id: string, volume: string) {
+      return promiseFrom(() => {
+        const h = find(id);
+        if (!h) return;
+        h.mounted.delete(volume);
+        emit(id);
+      });
     },
 
     fs: {
@@ -395,59 +400,68 @@ export function createDemoSource(opts: DemoSourceOptions = {}): NeighborSource {
         }
         return out;
       },
-      async stat(id: string, remote: string) {
-        const h = find(id);
-        if (!h || h.state !== "connected") return null;
-        const v = volumeFor(h, remote);
-        const size = v?.streams?.[remote];
-        if (size !== undefined) return streamRecord(id, remote, size);
-        const text = v?.files.get(remote);
-        return text === undefined ? null : record(id, remote, text);
+      stat(id: string, remote: string) {
+        return promiseFrom(() => {
+          const h = find(id);
+          if (!h || h.state !== "connected") return null;
+          const v = volumeFor(h, remote);
+          const size = v?.streams?.[remote];
+          if (size !== undefined) return streamRecord(id, remote, size);
+          const text = v?.files.get(remote);
+          return text === undefined ? null : record(id, remote, text);
+        });
       },
-      async readBlob(id: string, remote: string) {
-        const h = find(id);
-        checkOnline(h);
-        const v = volumeFor(h, remote);
-        const size = v?.streams?.[remote];
-        if (size !== undefined)
-          return new Blob([streamBytes(0, size)], { type: "video/quicktime" });
-        const text = v?.files.get(remote);
-        if (text === undefined || text === "")
-          throw new YoreError(`No such file: ${remote}`, "ENOENT");
-        return new Blob([text], { type: "text/plain" });
+      readBlob(id: string, remote: string) {
+        return promiseFrom(() => {
+          const h = find(id);
+          checkOnline(h);
+          const v = volumeFor(h, remote);
+          const size = v?.streams?.[remote];
+          if (size !== undefined)
+            return new Blob([streamBytes(0, size)], { type: "video/quicktime" });
+          const text = v?.files.get(remote);
+          if (text === undefined || text === "")
+            throw new YoreError(`No such file: ${remote}`, "ENOENT");
+          return new Blob([text], { type: "text/plain" });
+        });
       },
-      async openReadSource(id: string, remote: string) {
-        const h = find(id);
-        checkOnline(h);
-        const v = volumeFor(h, remote);
-        const size = v?.streams?.[remote];
-        if (size === undefined) {
-          const text = v?.files.get(remote) ?? "";
-          const bytes = new TextEncoder().encode(text);
+      openReadSource(id: string, remote: string) {
+        return promiseFrom(() => {
+          const h = find(id);
+          checkOnline(h);
+          const v = volumeFor(h, remote);
+          const size = v?.streams?.[remote];
+          if (size === undefined) {
+            const text = v?.files.get(remote) ?? "";
+            const bytes = new TextEncoder().encode(text);
+            return {
+              size: bytes.length,
+              read: (offset: number, length: number) =>
+                promiseFrom(() => bytes.slice(offset, offset + length)),
+              close: () => Promise.resolve(),
+            };
+          }
           return {
-            size: bytes.length,
-            read: async (offset: number, length: number) => bytes.slice(offset, offset + length),
-            close: async () => {},
+            size,
+            async read(offset: number, length: number) {
+              await wait();
+              return streamBytes(offset, Math.max(0, Math.min(length, size - offset)));
+            },
+            async close() {},
           };
-        }
-        return {
-          size,
-          async read(offset: number, length: number) {
-            await wait();
-            return streamBytes(offset, Math.max(0, Math.min(length, size - offset)));
-          },
-          async close() {},
-        };
+        });
       },
-      async write(id: string, remote: string, rec: object) {
-        const h = find(id);
-        checkOnline(h);
-        const v = volumeFor(h, remote);
-        if (!v || v.readOnly) throw new YoreError(`Read-only path: ${remote}`, "EROFS");
-        const body = (rec as { body?: unknown }).body;
-        const text = typeof body === "string" ? body : "";
-        v.files.set(remote, text || " ");
-        return record(id, remote, text || " ");
+      write(id: string, remote: string, rec: object) {
+        return promiseFrom(() => {
+          const h = find(id);
+          checkOnline(h);
+          const v = volumeFor(h, remote);
+          if (!v || v.readOnly) throw new YoreError(`Read-only path: ${remote}`, "EROFS");
+          const body = (rec as { body?: unknown }).body;
+          const text = typeof body === "string" ? body : "";
+          v.files.set(remote, text || " ");
+          return record(id, remote, text || " ");
+        });
       },
       // Inside a mounted, writable volume (the composite has already
       // checked mounted and read-only; this is the shape rule).

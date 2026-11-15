@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // Omnia's semantic reader controller: turns a disc entry into a styled
 // document (article-document.ts), resolves its figures and Factbook media
 // from the discs on demand, runs the Images-disc install, and opens the
@@ -72,17 +73,19 @@ export function createReaderHost(
       load(token, document, asset.key, `${base}/nations-media/${asset.path}`);
   }
 
-  async function hydrateFiguresFromBase(
+  function hydrateFiguresFromBase(
     token: number,
     document: OmniaArticle,
     base: string,
   ): Promise<void> {
-    if (!current(token, document)) return;
-    if (document.figureNoticeKey)
-      setResource(document, document.figureNoticeKey, { state: "hidden" });
-    const directory = hooks.activeKey();
-    for (const asset of document.figures)
-      load(token, document, asset.key, `${base}/${directory}/${asset.path}`);
+    return promiseFrom(() => {
+      if (!current(token, document)) return;
+      if (document.figureNoticeKey)
+        setResource(document, document.figureNoticeKey, { state: "hidden" });
+      const directory = hooks.activeKey();
+      for (const asset of document.figures)
+        load(token, document, asset.key, `${base}/${directory}/${asset.path}`);
+    });
   }
 
   async function hydrateFigures(token: number, document: OmniaArticle): Promise<void> {
@@ -128,54 +131,64 @@ export function createReaderHost(
     popover = null;
   }
 
-  view.article.onWordDoubleClick(async ({ word, x, y }) => {
-    if (hooks.isHome() || !/^[A-Za-z][A-Za-z'-]{1,30}$/.test(word)) return;
-    const document = active;
-    if (!document) return;
-    const result = await hooks.lookup(word);
-    const environment = mountedEnvironmentOf(view.article);
-    if (active !== document || hooks.isHome() || !environment) return;
-    closePopover();
-    // Webster's definitions, set tight at 14px like the reader's own.
-    const definition = new MarkdownView({
-      blocks: articleDocument("", result?.html ?? "<p>Not in Webster's 1913.</p>")
-        .document.blocks.slice(1)
-        .map((block) => (block.kind === "paragraph" ? { ...block, spacing: { after: 0 } } : block)),
-    }).look({
-      font: null,
-      size: 14,
-      color: null,
-      tracking: null,
-      lineHeight: 1.5,
-      maxWidth: null,
-      measure: null,
-      padX: 0,
-      padY: 0,
-    });
-    const content = new Box()
-      .flexCol()
-      .items("stretch")
-      .boxContent()
-      .w(280)
-      .maxH(260)
-      .scrollY()
-      .padY(10)
-      .padX(12)
-      .background(windowColor())
-      .border(foregroundColor(0.4))
-      .shadow(foregroundColor(0.25), 2, 2, 0)
-      .selectable()
-      .child(new Text(word).weight("bold").size(16).mB(4).foreground(accentColor()))
-      .child(definition);
-    popover = openPopover(
-      {
-        anchor: { left: x, top: y, right: x, bottom: y + 14 },
-        content,
-      },
-      environment,
-    ).onDismiss(() => {
-      popover = null;
-    });
+  view.article.onWordDoubleClick(({ word, x, y }) => {
+    const retirement = mountedEnvironmentOf(view.article)?.retirement;
+    const completion = (async () => {
+      if (hooks.isHome() || !/^[A-Za-z][A-Za-z'-]{1,30}$/.test(word)) return;
+      const document = active;
+      if (!document) return;
+      const result = await hooks.lookup(word);
+      const environment = mountedEnvironmentOf(view.article);
+      if (active !== document || hooks.isHome() || !environment) return;
+      closePopover();
+      // Webster's definitions, set tight at 14px like the reader's own.
+      const definition = new MarkdownView({
+        blocks: articleDocument("", result?.html ?? "<p>Not in Webster's 1913.</p>")
+          .document.blocks.slice(1)
+          .map((block) =>
+            block.kind === "paragraph" ? { ...block, spacing: { after: 0 } } : block,
+          ),
+      }).look({
+        font: null,
+        size: 14,
+        color: null,
+        tracking: null,
+        lineHeight: 1.5,
+        maxWidth: null,
+        measure: null,
+        padX: 0,
+        padY: 0,
+      });
+      const content = new Box()
+        .flexCol()
+        .items("stretch")
+        .boxContent()
+        .w(280)
+        .maxH(260)
+        .scrollY()
+        .padY(10)
+        .padX(12)
+        .background(windowColor())
+        .border(foregroundColor(0.4))
+        .shadow(foregroundColor(0.25), 2, 2, 0)
+        .selectable()
+        .child(new Text(word).weight("bold").size(16).mB(4).foreground(accentColor()))
+        .child(definition);
+      popover = openPopover(
+        {
+          anchor: { left: x, top: y, right: x, bottom: y + 14 },
+          content,
+        },
+        environment,
+      ).onDismiss(() => {
+        popover = null;
+      });
+    })();
+    if (retirement) retirement.own(completion);
+    else
+      completion.catch((error: unknown) => {
+        console.warn("[omnia] word lookup failed:", error);
+      });
   });
 
   return {

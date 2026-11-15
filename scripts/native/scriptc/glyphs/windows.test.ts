@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { expect, test } from "bun:test";
 import { recordingWindowEnvironment } from "../../../../sdk/gui/test-environment.ts";
 import { createSingleAppWindows } from "./windows.ts";
@@ -39,7 +40,7 @@ test("a failing app setup rolls back semantic registration and the environment m
   const windows = createSingleAppWindows("example", host.environment);
   const failure = new Error("setup failed");
   try {
-    await expect(
+    await rejects(
       windows.context.windows.mount({
         app: "example",
         title: "Failure",
@@ -47,7 +48,11 @@ test("a failing app setup rolls back semantic registration and the environment m
           throw failure;
         },
       }),
-    ).rejects.toBe(failure);
+      (error: unknown) => {
+        expect(error).toBe(failure);
+        return true;
+      },
+    );
     expect(windows.context.windows.windows()).toEqual([]);
     expect(windows.system.windows()).toEqual([]);
     expect(host.environment.mountedRoots).toBe(0);

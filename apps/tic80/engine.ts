@@ -126,7 +126,9 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     const ready = new Promise<void>((res, rej) => {
       readyResolve = res;
       readyReject = rej;
-      setTimeout(() => rej(new Error("tic80: worker never became ready")), 60_000);
+      setTimeout(() => {
+        rej(new Error("tic80: worker never became ready"));
+      }, 60_000);
     });
     token.abort = () => {
       readyReject(new BootCancelledError("tic80"));
@@ -163,8 +165,12 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
       if (e.path) localBacking.invalidatePath(e.path);
     });
     cleanups.push(
-      () => ticWatch.cancel(),
-      () => libraryWatch.cancel(),
+      () => {
+        ticWatch.cancel();
+      },
+      () => {
+        libraryWatch.cancel();
+      },
     );
 
     worker.onmessage = (e: MessageEvent) => {
@@ -205,7 +211,9 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
           break;
       }
     };
-    worker.onerror = (e: ErrorEvent) => console.warn("[tic80 worker]", e.message);
+    worker.onerror = (e: ErrorEvent) => {
+      console.warn("[tic80 worker]", e.message);
+    };
 
     // The SAB is SHARED (not transferred); the OffscreenCanvas is transferred.
     postCanvasToWorker(worker, transfer, {
@@ -220,7 +228,9 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     cleanups.push(
       bindLegacyWorkerInput(host, worker, {
         release: "desktop",
-        onDesktopPointer: (handler, signal) => onPointer(handler, { signal }),
+        onDesktopPointer: (handler, signal) => {
+          onPointer(handler, { signal });
+        },
       }),
     );
 
@@ -264,7 +274,7 @@ export function shutdownEngine(): void {
   instance = null;
   bootPromise = null;
   if (!inst) return;
-  for (const fn of inst._cleanups || []) {
+  for (const fn of inst._cleanups) {
     try {
       fn();
     } catch {

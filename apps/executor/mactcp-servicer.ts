@@ -102,13 +102,14 @@ export function createMacTcpServicer(
   const { buffer, byteOffset, byteLength } = opts.ring;
   const ctrl = new Int32Array(buffer, byteOffset, 9); // HEADER_SLOTS
 
-  const servicer = createServicer(buffer as SharedArrayBuffer, NO_VFS, {
+  const servicer = createServicer(buffer, NO_VFS, {
     net: bridge,
     byteOffset,
     byteLength,
   });
 
   let stopped = false;
+  const readStopped = () => stopped;
   const waitAsync = (Atomics as unknown as { waitAsync?: WaitAsync }).waitAsync;
 
   async function drain(): Promise<void> {
@@ -119,7 +120,7 @@ export function createMacTcpServicer(
         const r = await w.value;
         if (r === "timed-out") continue;
       }
-      if (stopped) break;
+      if (readStopped()) break;
       try {
         await servicer.service();
       } catch (e) {

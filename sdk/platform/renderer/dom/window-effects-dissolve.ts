@@ -152,8 +152,8 @@ function stage(): DissolveStage | null {
   if (!base) return null;
   const { gl } = base;
 
-  const quadClipBuf = gl.createBuffer() as WebGLBuffer;
-  const quadUvBuf = gl.createBuffer() as WebGLBuffer;
+  const quadClipBuf = gl.createBuffer();
+  const quadUvBuf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quadUvBuf);
   gl.bufferData(
     gl.ARRAY_BUFFER,
@@ -182,12 +182,7 @@ function programsFor(st: DissolveStage, style: DissolveStyle): StylePrograms {
   const hasParticles =
     (style.particles > 0 || !!style.grid) && !!style.partVert && !!style.partFrag;
   const partProg = hasParticles
-    ? compileProgram(
-        gl,
-        style.partVert as string,
-        style.partFrag as string,
-        `${style.name}-particles`,
-      )
+    ? compileProgram(gl, style.partVert, style.partFrag, `${style.name}-particles`)
     : null;
   const built: StylePrograms = {
     quad: quadProg
@@ -244,7 +239,7 @@ const _runs: DissolveRun[] = [];
 let _raf = 0;
 
 function seedBuffer(gl: WebGLRenderingContext, data: Float32Array): WebGLBuffer {
-  const buf = gl.createBuffer() as WebGLBuffer;
+  const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
   return buf;
@@ -372,7 +367,8 @@ function tick(now: number) {
   renderAll(st, now);
 
   for (let i = _runs.length - 1; i >= 0; i--) {
-    const run = _runs[i] as DissolveRun;
+    const run = _runs[i];
+    if (!run) throw new Error("Dissolve run is missing");
     if (!run.done) continue;
     gl.deleteTexture(run.tex);
     if (run.seedBuf) gl.deleteBuffer(run.seedBuf);
@@ -440,10 +436,7 @@ export function runDissolve(
       // Policy supplies the scaled duration when the global animation-speed
       // preference is active. Keeping the default here preserves the native
       // effect's historical timing for direct renderer callers.
-      duration:
-        opts.duration ??
-        windowEffectsCompositor.animationDuration(style.baseDuration) ??
-        style.baseDuration,
+      duration: opts.duration ?? windowEffectsCompositor.animationDuration(style.baseDuration),
       reverse: !!opts.reverse,
       done: false,
       resolve,

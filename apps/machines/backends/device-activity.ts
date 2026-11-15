@@ -20,10 +20,10 @@ export function activityKey(kind: MachineDeviceKind, id?: string): string {
 
 export interface DeviceActivityEmitter {
   /** Register the single host listener (the manager wires this once after boot). */
-  onActivity(cb: (key: DeviceActivityKey) => void): void;
+  onActivity(cb: (key: DeviceActivityKey) => void): undefined;
   /** Fire a pulse for `kind` (optional `id` when siblings share a kind).
    *  No-ops when no listener is set or within the per-key throttle window. */
-  pulse(kind: MachineDeviceKind, id?: string): void;
+  pulse(kind: MachineDeviceKind, id?: string): undefined;
 }
 
 export function createActivityEmitter(throttleMs = DEFAULT_THROTTLE_MS): DeviceActivityEmitter {

@@ -3,8 +3,9 @@ import { watchCanvasCommits } from "./worker-canvas-commits.ts";
 
 function fakeCanvas(methods: readonly string[]) {
   const calls: string[] = [];
-  const context: Record<string, (...args: unknown[]) => unknown> = {};
-  for (const name of methods) context[name] = (...args) => calls.push(`${name}:${args.length}`);
+  const context: Partial<Record<string, (...args: unknown[]) => unknown>> = {};
+  for (const name of methods)
+    context[name] = (...args) => calls.push(`${name}:${String(args.length)}`);
   return { calls, context, canvas: { getContext: (_kind: string) => context } };
 }
 
@@ -12,7 +13,11 @@ function manualScheduler() {
   const queue: (() => void)[] = [];
   return {
     schedule: (fn: () => void) => void queue.push(fn),
-    flush: () => queue.splice(0).forEach((fn) => fn()),
+    flush: () => {
+      queue.splice(0).forEach((fn) => {
+        fn();
+      });
+    },
   };
 }
 

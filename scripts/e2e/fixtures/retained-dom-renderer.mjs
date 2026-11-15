@@ -1,13 +1,21 @@
-import { ListView } from "/sdk/gui/internal/widgets/list-view.ts";
-import { Separator } from "/sdk/gui/internal/widgets/separator.ts";
-import { Stack } from "/sdk/gui/internal/widgets/stack.ts";
-import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
-import { BrowserKeyboardComposition } from "/sdk/platform/renderer/browser-keyboard-composition.ts";
-import { DomWindowFrameAttachment } from "/sdk/platform/renderer/dom/window-frame-renderer.ts";
-import { DomWidgetRenderer } from "/sdk/platform/renderer/dom/dom-renderer.ts";
-import { Window } from "/sdk/gui/internal/widgets/window.ts";
-import { Input } from "/sdk/gui/internal/widgets/input.ts";
-import { WidgetNode } from "/sdk/gui/widget-kernel.ts";
+import { ListView } from "../../../sdk/gui/internal/widgets/list-view.ts";
+import { Separator } from "../../../sdk/gui/internal/widgets/separator.ts";
+import { Stack } from "../../../sdk/gui/internal/widgets/stack.ts";
+import { createFixtureDomEnvironment as createDomUiEnvironment } from "./dom-owner.ts";
+import { DomWindowFrameAttachment } from "../../../sdk/platform/renderer/dom/window-frame-renderer.ts";
+import { DomWidgetRenderer } from "../../../sdk/platform/renderer/dom/dom-renderer.ts";
+import { Window, windowSystem } from "../../../sdk/gui/internal/widgets/window.ts";
+import { required } from "../../../sdk/std/testing/required.ts";
+import { Box } from "../../../sdk/gui/internal/widgets/box.ts";
+import { Input } from "../../../sdk/gui/internal/widgets/input.ts";
+import { windowFrameNode } from "../../../sdk/gui/internal/window-frame/frame-node.ts";
+import { widgetKernel } from "../../../sdk/gui/internal/widget-kernel-access.ts";
+
+function retainedModules() {
+  const modules = window.__retainedDomModules;
+  if (!modules) throw new Error("Retained contract modules have not been installed");
+  return modules;
+}
 
 export async function runDomWindowCommitFocusOrderContract() {
   const frame = document.createElement("section");
@@ -22,7 +30,8 @@ export async function runDomWindowCommitFocusOrderContract() {
     { name: "Commit focus order", width: 200, height: 100 },
     () => {},
   );
-  attachment.bindChildren(new Map([["window-body", body]]));
+  attachment.bindChildren(new Map([["window-body", body]]), [body]);
+  /** @param {boolean} visible */
   const state = (visible) => ({
     visible,
     minimized: false,
@@ -63,6 +72,7 @@ export function mountDomWindowFocusContract() {
   const host = document.createElement("div");
   document.body.append(host);
   let reenter = false;
+  /** @type {ReturnType<ReturnType<typeof createDomUiEnvironment>["mount"]>} */
   let mounted;
   const field = new Input().ariaLabel("Window focus contract").value("semantic");
   const root = new Window({ frame: { name: "Focus contract", width: 260, height: 120 } }).child(
@@ -89,7 +99,9 @@ export function mountDomWindowFocusContract() {
     !(body instanceof HTMLElement)
   )
     throw new Error("Window focus contract was not realized");
-  const flush = () => mounted.flush();
+  const flush = () => {
+    mounted.flush();
+  };
   const deeplyFocused = () => {
     let active = document.activeElement;
     while (active instanceof HTMLElement && active.shadowRoot?.activeElement)
@@ -148,110 +160,124 @@ export function mountDomWindowFocusContract() {
   };
 }
 
-export function runDomWindowLegacyReleaseContract() {
+/** Real WidgetRoot drag cancellation, including reentry while a native pointer is down. */
+export function mountDomWindowLegacyReleaseContract() {
   const host = document.createElement("div");
   document.body.append(host);
-  const gesture = new WidgetNode("box");
+  const gesture = new Box().ariaLabel("Legacy release drag target").w(200).h(60);
   const root = new Window({ frame: { name: "Legacy release", width: 240, height: 100 } }).child(
     gesture,
   );
-  const renderer = new DomWidgetRenderer();
-  let tree;
+  const environment = createDomUiEnvironment(host);
+  const mounted = environment.mount(root);
+  root.reveal(false);
+  mounted.flush();
+  const system = windowSystem(root);
+  const element = host
+    .querySelector(".yore-window-body")
+    ?.shadowRoot?.querySelector('[aria-label="Legacy release drag target"]');
+  if (!(element instanceof HTMLElement))
+    throw new Error("Legacy release drag target was not realized");
+  /** @type {"none"|"reenter"|"throw"} */
   let mode = "none";
-  let revision = 1;
-  let replacementCapture;
-  const events = (event) => {
-    if (event.type !== "drag" || event.phase !== "cancel") return { type: "ignored" };
+  const state = { starts: 0, moves: 0, cancels: 0, pointerId: 0, x: 0, y: 0 };
+  const injectedError = new Error("injected legacy cancel failure");
+  gesture.onDrag((event) => {
+    state.pointerId = event.pointerId;
+    state.x = event.clientX;
+    state.y = event.clientY;
+    if (event.phase === "start") state.starts++;
+    if (event.phase === "move") state.moves++;
+    if (event.phase !== "cancel") return;
+    state.cancels++;
+    if (mode === "throw") throw injectedError;
     if (mode === "reenter") {
-      const prepared = renderer.prepareWindowFrameProjection(tree, {
-        id: root.id,
-        revision: 2,
-        expectedAcceptedRevision: 1,
-        state: frameState(),
-      });
-      prepared.commit();
-      prepared.publish();
-      revision = 2;
-      replacementCapture = { attachment: tree.attachments.get(gesture.id) };
-      tree.genericPointerCaptures.set(event.pointerId, replacementCapture);
+      root.setVisibility(true);
+      mounted.flush();
+      // A replacement stream starts during cancellation of the old stream.
+      // The browser pointer is still down, so this exercises real capture.
+      element.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          composed: true,
+          pointerId: event.pointerId,
+          pointerType: "mouse",
+          isPrimary: true,
+          button: 0,
+          buttons: 1,
+          clientX: event.clientX,
+          clientY: event.clientY,
+        }),
+      );
     }
-    if (mode === "throw") throw new Error("injected legacy cancel failure");
-    return { type: "ignored" };
+  });
+  mounted.flush();
+  return {
+    read: () => ({
+      ...state,
+      revision: system.frameStateRevision(),
+      captured: element.hasPointerCapture(state.pointerId),
+    }),
+    cancelAndReenter() {
+      mode = "reenter";
+      const before = system.frameStateRevision();
+      root.setVisibility(false);
+      mounted.flush();
+      return {
+        before,
+        after: system.frameStateRevision(),
+        captured: element.hasPointerCapture(state.pointerId),
+      };
+    },
+    cancelAndThrow() {
+      mode = "throw";
+      /** @type {unknown} */
+      let originalError;
+      try {
+        root.setVisibility(false);
+        mounted.flush();
+      } catch (error) {
+        originalError = error;
+      }
+      const errors =
+        originalError instanceof AggregateError
+          ? /** @type {unknown[]} */ (originalError.errors)
+          : [originalError];
+      return {
+        originalError:
+          errors.find((error) => error === injectedError) === injectedError
+            ? injectedError.message
+            : null,
+        captured: element.hasPointerCapture(state.pointerId),
+      };
+    },
+    show() {
+      mode = "none";
+      root.setVisibility(true);
+      mounted.flush();
+    },
+    dispose() {
+      environment.dispose();
+      host.remove();
+    },
   };
-  const inputs = new Proxy(
-    { groupNamespace: "legacy-release" },
-    { get: (target, key) => (key in target ? target[key] : () => ({ type: "ignored" })) },
-  );
-  const frameState = (changes = {}) => ({
-    visible: true,
-    minimized: false,
-    active: true,
-    closed: false,
-    collapsed: false,
-    maximized: false,
-    taskButtonHidden: false,
-    attention: false,
-    offDesktop: false,
-    pinned: false,
-    unsaved: false,
-    ...changes,
-  });
-  tree = renderer.mount(root.snapshot(), host, events, inputs);
-  const initial = renderer.prepareWindowFrameProjection(tree, {
-    id: root.id,
-    revision,
-    expectedAcceptedRevision: 0,
-    state: frameState(),
-  });
-  initial.commit();
-  initial.publish();
-  const attachment = tree.attachments.get(gesture.id);
-  const track = () => ({
-    attachment,
-    pointerType: "mouse",
-    startX: 1,
-    startY: 2,
-    lastX: 3,
-    lastY: 4,
-  });
-  const reentrantTrack = track(41);
-  tree.drags.set(41, reentrantTrack);
-  mode = "reenter";
-  renderer.releaseWindowLegacyInput(tree, { id: root.id, bodyOnly: true, acceptedRevision: 1 });
-  const reentrant = {
-    revision,
-    oldTrackPreserved: tree.drags.get(41) === reentrantTrack,
-    newCapturePreserved: tree.genericPointerCaptures.get(41) === replacementCapture,
-  };
-  tree.drags.delete(41);
-  tree.genericPointerCaptures.delete(41);
-
-  const throwingTrack = track(42);
-  tree.drags.set(42, throwingTrack);
-  mode = "throw";
-  let originalError = null;
-  try {
-    renderer.releaseWindowLegacyInput(tree, { id: root.id, bodyOnly: true, acceptedRevision: 2 });
-  } catch (error) {
-    originalError = error.errors?.[0]?.message ?? error.message;
-  }
-  const throwing = { originalError, oldTrackCleared: !tree.drags.has(42) };
-  renderer.unmount(tree);
-  host.remove();
-  return { reentrant, throwing };
 }
 
 export function runIntegratedDomWindowFrameProjectionContract() {
   const host = document.createElement("div");
   document.body.append(host);
   const root = new Window({ frame: { name: "Integrated projection", width: 320, height: 300 } });
+  const frameNode = windowFrameNode(root);
   const renderer = new DomWidgetRenderer();
   let operation = 0;
   const inputs = new Proxy(
     { groupNamespace: "window-projection" },
     {
       get(target, key) {
-        if (key in target) return target[key];
+        if (key in target) {
+          const value = /** @type {unknown} */ (Reflect.get(target, key));
+          return value;
+        }
         if (
           key === "beginButtonOperation" ||
           key === "beginCheckOperation" ||
@@ -263,7 +289,7 @@ export function runIntegratedDomWindowFrameProjectionContract() {
       },
     },
   );
-  const snapshot = root.snapshot();
+  const snapshot = widgetKernel(frameNode).snapshot();
   const tree = renderer.mount(snapshot, host, () => {}, inputs);
   const state = (changes = {}) => ({
     visible: true,
@@ -279,9 +305,12 @@ export function runIntegratedDomWindowFrameProjectionContract() {
     unsaved: false,
     ...changes,
   });
+  /** @param {number} revision
+   * @param {number} expectedAcceptedRevision
+   * @param {Parameters<DomWidgetRenderer["prepareWindowFrameProjection"]>[1]["state"]} value */
   const project = (revision, expectedAcceptedRevision, value) => {
     const prepared = renderer.prepareWindowFrameProjection(tree, {
-      id: root.id,
+      id: frameNode.id,
       revision,
       expectedAcceptedRevision,
       state: value,
@@ -298,24 +327,26 @@ export function runIntegratedDomWindowFrameProjectionContract() {
   renderer.apply(tree, [
     {
       type: "layout",
-      id: root.id,
+      id: frameNode.id,
       changes: { height: { unit: "px", value: 420 } },
     },
   ]);
-  const collapsedHeight = `${Math.round(Number.parseFloat(frame.style.height))}px`;
+  const collapsedHeight = `${String(Math.round(Number.parseFloat(frame.style.height)))}px`;
 
+  /** @param {Parameters<DomWidgetRenderer["mount"]>[0]} node
+   * @returns {Parameters<DomWidgetRenderer["mount"]>[0]} */
   const replaceBody = (node) => {
-    if (node.kind === "window-body") return { ...node, id: `${node.id}:replacement` };
+    if (node.kind === "window-body") return { ...node, id: `${String(node.id)}:replacement` };
     return { ...node, children: node.children.map(replaceBody) };
   };
   const replacementChildren = snapshot.children.map(replaceBody);
   const pendingOldBody = renderer.prepareWindowFrameProjection(tree, {
-    id: root.id,
+    id: frameNode.id,
     revision: 3,
     expectedAcceptedRevision: 2,
     state: state(),
   });
-  renderer.apply(tree, [{ type: "children", id: root.id, children: replacementChildren }]);
+  renderer.apply(tree, [{ type: "children", id: frameNode.id, children: replacementChildren }]);
   let replacementRejected = false;
   try {
     pendingOldBody.commit();
@@ -323,7 +354,8 @@ export function runIntegratedDomWindowFrameProjectionContract() {
     replacementRejected = true;
   }
   pendingOldBody.rollback();
-  const newBody = frame.querySelector(".yore-window-body");
+  const replacementBody = frame.querySelector(".yore-window-body");
+  const newBody = replacementBody instanceof HTMLElement ? replacementBody : null;
   const replacement = {
     rejected: replacementRejected,
     replaced: newBody !== oldBody,
@@ -343,6 +375,9 @@ export async function runDomWindowFrameProjectionContract() {
   const titlebar = document.createElement("div");
   titlebar.className = "yore-titlebar";
   titlebar.style.height = "20px";
+  titlebar.style.flexShrink = "0";
+  // The raw attachment bypasses the renderer's frameRootBase border styling.
+  frame.style.borderBottom = "1px solid transparent";
   const body = document.createElement("div");
   body.className = "yore-window-body";
   body.style.height = "280px";
@@ -360,6 +395,7 @@ export async function runDomWindowFrameProjectionContract() {
       ["window-titlebar", titlebar],
       ["window-body", body],
     ]),
+    [body],
   );
   let current = true;
   const state = (changes = {}) => ({
@@ -376,6 +412,9 @@ export async function runDomWindowFrameProjectionContract() {
     unsaved: false,
     ...changes,
   });
+  /** @param {number} revision
+   * @param {number} expectedAcceptedRevision
+   * @param {Parameters<DomWidgetRenderer["prepareWindowFrameProjection"]>[1]["state"]} value */
   const prepare = (revision, expectedAcceptedRevision, value) =>
     attachment.prepareProjection(
       { id: "projection-window", revision, expectedAcceptedRevision, state: value },
@@ -384,6 +423,8 @@ export async function runDomWindowFrameProjectionContract() {
   const initial = prepare(1, 0, state());
   initial.commit();
   initial.publish();
+  // Measure titlebar layout after the real opening presence motion settles.
+  await new Promise((resolve) => setTimeout(resolve, 400));
 
   const collapsed = prepare(2, 1, state({ collapsed: true }));
   collapsed.commit();
@@ -429,6 +470,7 @@ export async function runDomWindowFrameProjectionContract() {
       ["window-titlebar", titlebar],
       ["window-body", replacementBody],
     ]),
+    [replacementBody],
   );
   let replacedBodyRejected = false;
   try {
@@ -483,13 +525,14 @@ export async function runDomWindowFrameProjectionContract() {
 }
 
 export async function runRetainedDomContract() {
-  const { WidgetNode, retainedWidgets, reactive } = window.__retainedDomModules;
+  const { WidgetNode, retainedWidgets, reactive } = retainedModules();
   const { Box, Button, Checkbox, Text, Progress, Select, Slider } = retainedWidgets;
   const { signal } = reactive;
   const routedEvents = [];
   const controlEvents = [];
   const labeledPresses = [];
-  let compoundPressBounds = null;
+  /** @type {{bounds:{left:number,top:number,right:number,bottom:number}|null}} */
+  const compoundCapture = { bounds: null };
   const gestureEvents = [];
   const host = document.createElement("div");
   host.id = "retained-dom-contract-host";
@@ -507,15 +550,15 @@ export async function runRetainedDomContract() {
       routedEvents.push(`key:${event.kind}:${event.key}`);
       return event.key === "Enter" ? { type: "consume" } : undefined;
     })
-    .onFocusEvent((event) => routedEvents.push(`focus:${event.focused}`));
+    .onFocusEvent((event) => routedEvents.push(`focus:${String(event.focused)}`));
   const left = new WidgetNode("column").append(field);
   const right = new WidgetNode("column");
 
-  const first = new WidgetNode("label").content({ text: "first" });
-  const second = new WidgetNode("label").content({ text: "second" });
-  const third = new WidgetNode("label").content({ text: "third" });
+  const first = new WidgetNode("text").content({ text: "first" });
+  const second = new WidgetNode("text").content({ text: "second" });
+  const third = new WidgetNode("text").content({ text: "third" });
   const list = new WidgetNode("list").append(first).append(second).append(third);
-  const save = new WidgetNode("button").content({ text: "Save" }).onPress(() => {
+  const save = new WidgetNode("button").content({ text: "Save" }).onPressEvent(() => {
     routedEvents.push("press:save");
     return { type: "consume" };
   });
@@ -527,7 +570,7 @@ export async function runRetainedDomContract() {
     .tooltip("Contract tooltip")
     .child(new Text("Open compound"))
     .onClick((event) => {
-      compoundPressBounds = event.bounds;
+      compoundCapture.bounds = event.bounds;
     });
 
   const tall = new WidgetNode("box").layout({ height: { unit: "px", value: 240 } });
@@ -550,13 +593,13 @@ export async function runRetainedDomContract() {
   const separator = new Separator();
   const checkbox = new Checkbox()
     .ariaLabel("Contract checkbox")
-    .onChange((value) => controlEvents.push(`checked:${value}`));
+    .onChange((value) => controlEvents.push(`checked:${String(value)}`));
   const labeledCheckbox = new Checkbox("Labeled choice").onClick(() =>
     labeledPresses.push("press"),
   );
   const slider = new Slider(25, 0, 100, 5)
     .ariaLabel("Contract slider")
-    .onInput((value) => controlEvents.push(`slider:${value}`));
+    .onInput((value) => controlEvents.push(`slider:${String(value)}`));
   const select = new Select([
     { value: "all", label: "All" },
     { value: "done", label: "Completed" },
@@ -571,14 +614,17 @@ export async function runRetainedDomContract() {
     .translate(2, 3)
     .motion(["transform", "opacity"], 120, "ease-out")
     .onPointer((event) => gestureEvents.push(`pointer:${event.phase}`))
-    .onWheel((event) => gestureEvents.push(`wheel:${event.deltaY}:${event.unit}`))
-    .onDrag((event) => gestureEvents.push(`drag:${event.phase}:${event.deltaX}:${event.deltaY}`));
+    .onWheel((event) => gestureEvents.push(`wheel:${String(event.deltaY)}:${event.unit}`))
+    .onDrag((event) =>
+      gestureEvents.push(`drag:${event.phase}:${String(event.deltaX)}:${String(event.deltaY)}`),
+    );
   const collectionItems = signal(
     Array.from({ length: 200 }, (_, index) => ({
-      id: `item-${index}`,
-      label: `Item ${index}`,
+      id: `item-${String(index)}`,
+      label: `Item ${String(index)}`,
     })),
   );
+  /** @type {(string|number|null)[]} */
   const collectionPicks = [];
   const collection = new ListView()
     .bindRows(collectionItems)
@@ -639,13 +685,13 @@ export async function runRetainedDomContract() {
   const compoundRect = compoundElement.getBoundingClientRect();
   const childRect = compoundChild.getBoundingClientRect();
   const compoundPress = {
-    fired: compoundPressBounds !== null,
+    fired: compoundCapture.bounds !== null,
     matchesButton:
-      compoundPressBounds !== null &&
-      Math.abs(compoundPressBounds.left - compoundRect.left) < 0.01 &&
-      Math.abs(compoundPressBounds.top - compoundRect.top) < 0.01 &&
-      Math.abs(compoundPressBounds.right - compoundRect.right) < 0.01 &&
-      Math.abs(compoundPressBounds.bottom - compoundRect.bottom) < 0.01,
+      compoundCapture.bounds !== null &&
+      Math.abs(compoundCapture.bounds.left - compoundRect.left) < 0.01 &&
+      Math.abs(compoundCapture.bounds.top - compoundRect.top) < 0.01 &&
+      Math.abs(compoundCapture.bounds.right - compoundRect.right) < 0.01 &&
+      Math.abs(compoundCapture.bounds.bottom - compoundRect.bottom) < 0.01,
     childInset: Math.round(childRect.left - compoundRect.left),
   };
   const eventState = {
@@ -758,7 +804,7 @@ export async function runRetainedDomContract() {
   let selectMenu = null;
   for (let attempt = 0; attempt < 100 && !selectMenu; attempt++) {
     const candidate = [...document.querySelectorAll(".yore-context-menu")].find((element) =>
-      element.shadowRoot?.textContent?.includes("Completed"),
+      element.shadowRoot?.textContent.includes("Completed"),
     );
     if (candidate && getComputedStyle(candidate).visibility === "visible") {
       selectMenu = candidate;
@@ -910,7 +956,7 @@ export async function runRetainedDomContract() {
 // Native Button contract fixture. Trusted input is supplied by the retained
 // browser runner; this module only exposes toolkit state and native observations.
 export function mountRetainedButtonContract() {
-  const { retainedWidgets } = window.__retainedDomModules;
+  const { retainedWidgets } = retainedModules();
   const { Box, Button, Text } = retainedWidgets;
   const form = document.createElement("form");
   form.id = "retained-button-contract-host";
@@ -939,8 +985,10 @@ export function mountRetainedButtonContract() {
     reparentOnPress: false,
     appendStatusOnPress: false,
     semanticFocused: false,
-    trace: [],
+    trace: /** @type {string[]} */ ([]),
   };
+  /** @param {{preventDefault():void,consume():void}} event
+   * @param {string} mode */
   const respond = (event, mode) => {
     if (mode === "prevent-default") event.preventDefault();
     else if (mode === "consume") event.consume();
@@ -973,10 +1021,10 @@ export function mountRetainedButtonContract() {
         alternate.append(new Text("Unrelated status"));
         root.flush();
       }
-    })
-    .onPress(() =>
-      state.pressResponse === "stop-propagation" ? { type: "stop-propagation" } : undefined,
-    );
+    });
+  widgetKernel(submit).onPressEvent(() =>
+    state.pressResponse === "stop-propagation" ? { type: "stop-propagation" } : undefined,
+  );
   const reset = new Button("Contract reset").type("reset").onClick(() => {
     state.trace.push("reset-press");
     state.presses++;
@@ -1047,18 +1095,22 @@ export function mountRetainedButtonContract() {
       nativeInput.value = "changed";
       nativeInput.focus();
     },
+    /** @param {string} value */
     setPointerResponse(value) {
       state.pointerResponse = value;
     },
+    /** @param {string} value */
     setKeyResponse(value) {
       state.keyResponse = value;
     },
+    /** @param {string} value */
     setPressResponse(value) {
       state.pressResponse = value;
     },
     activateSubmit: () => submit.activate(),
     activateReset: () => reset.activate(),
-    disableSubmit: (value) => submit.disabled(value),
+    /** @param {boolean} value */
+    disableSubmit: (value) => submit.enabled(!value),
     reparentSubmitOnPress: () => {
       state.reparentOnPress = true;
     },
@@ -1081,7 +1133,7 @@ export function mountRetainedButtonContract() {
 }
 
 export function mountRetainedWindowButtonLifecycle() {
-  const { Box, Button, Window } = window.__retainedDomModules.retainedWidgets;
+  const { Box, Button, Window } = retainedModules().retainedWidgets;
   const host = document.createElement("div");
   document.body.append(host);
   const state = { presses: 0, semanticFocused: false };
@@ -1127,7 +1179,7 @@ export function mountRetainedWindowButtonLifecycle() {
 }
 
 export function mountRetainedTreeContract() {
-  const { retainedWidgets } = window.__retainedDomModules;
+  const { retainedWidgets } = retainedModules();
   const { Tree } = retainedWidgets;
   const host = document.createElement("div");
   host.id = "retained-tree-contract-host";
@@ -1145,6 +1197,7 @@ export function mountRetainedTreeContract() {
   ].join(";");
   document.body.append(host);
 
+  /** @type {NonNullable<globalThis.Window["__retainedTreeState"]>} */
   const state = { selections: [], toggles: [], contexts: [], keys: [], moves: [] };
   const tree = new Tree()
     .wFull()
@@ -1165,11 +1218,11 @@ export function mountRetainedTreeContract() {
     .expanded(["projects"])
     .dnd()
     .onSelect((id, kind) => state.selections.push(`${id}:${kind}`))
-    .onToggle((id, expanded) => state.toggles.push(`${id}:${expanded}`))
+    .onToggle((id, expanded) => state.toggles.push(`${id}:${String(expanded)}`))
     .onContext((detail) => state.contexts.push(`${detail.kind}:${detail.id}`))
-    .onKeys((key, preventDefault) => {
-      state.keys.push(key);
-      if (key === "Delete") preventDefault();
+    .onKeys((event) => {
+      state.keys.push(event.key);
+      if (event.key === "Delete") event.preventDefault();
     })
     .onMove((source, target) => state.moves.push(`${source}->${target ?? "root"}`));
   const environment = createDomUiEnvironment(host);
@@ -1196,7 +1249,7 @@ export function mountRetainedTreeContract() {
 }
 
 export function mountRetainedSplitViewContract(seedStorage = true) {
-  const { retainedWidgets, reactive } = window.__retainedDomModules;
+  const { retainedWidgets, reactive } = retainedModules();
   const { Box, Text, SplitView } = retainedWidgets;
   const { signal } = reactive;
   const pixelKey = "yore-splitter.retained-split-contract";
@@ -1225,12 +1278,12 @@ export function mountRetainedSplitViewContract(seedStorage = true) {
   const showPixelB = signal(true);
   const pixelA = new Box()
     .ariaLabel("Split pixel pane A")
-    .bg(retainedWidgets.accent(0.08))
+    .background(retainedWidgets.accent(0.08))
     .child(new Text("Pixel pane A").p(8));
   const pixelB = new Box()
     .grow()
     .ariaLabel("Split pixel pane B")
-    .bg(retainedWidgets.accent(0.03))
+    .background(retainedWidgets.accent(0.03))
     .child(new Text("Pixel pane B").p(8));
   const pixelSplit = new SplitView(pixelA, pixelB, {
     persistKey: "retained-split-contract",
@@ -1245,12 +1298,12 @@ export function mountRetainedSplitViewContract(seedStorage = true) {
   const ratioA = new Box()
     .grow()
     .ariaLabel("Split ratio pane A")
-    .bg(retainedWidgets.accent(0.08))
+    .background(retainedWidgets.accent(0.08))
     .child(new Text("Ratio pane A").p(8));
   const ratioB = new Box()
     .grow()
     .ariaLabel("Split ratio pane B")
-    .bg(retainedWidgets.accent(0.03))
+    .background(retainedWidgets.accent(0.03))
     .child(new Text("Ratio pane B").p(8));
   const ratioSplit = new SplitView(ratioA, ratioB, {
     mode: "ratio",
@@ -1274,8 +1327,8 @@ export function mountRetainedSplitViewContract(seedStorage = true) {
 
   const state = () => {
     const separators = host.querySelectorAll('[role="separator"]');
-    const pixelDivider = separators[0];
-    const ratioDivider = separators[1];
+    const pixelDivider = Array.from(separators).at(0);
+    const ratioDivider = Array.from(separators).at(1);
     const pixelLine = pixelDivider?.firstElementChild;
     const ratioLine = ratioDivider?.firstElementChild;
     return {
@@ -1310,11 +1363,12 @@ export function mountRetainedSplitViewContract(seedStorage = true) {
 }
 
 export function mountRetainedRailFilterContract() {
-  const { retainedWidgets, reactive } = window.__retainedDomModules;
+  const { retainedWidgets, reactive } = retainedModules();
   const { Box, Text, SearchField, Sidebar } = retainedWidgets;
   const { signal } = reactive;
   const current = signal("all");
   const query = signal("");
+  /** @type {{changes:string[],contexts:string[]}} */
   const state = { changes: [], contexts: [] };
   const host = document.createElement("div");
   host.id = "retained-rail-filter-contract-host";
@@ -1332,30 +1386,35 @@ export function mountRetainedRailFilterContract() {
   ].join(";");
   document.body.append(host);
 
-  const sidebar = new Sidebar(
-    [
-      {
-        header: "Categories",
-        items: [
-          { id: "all", label: "All Programs", count: 12 },
-          {
-            id: "games",
-            label: "Games",
-            trailing: new Text("new").opacity(0.6),
-            onContext: (event) => state.contexts.push(`${event.clientX}:${event.clientY}`),
-          },
-          { id: "empty", label: "No programs", disabled: true },
-        ],
-      },
-    ],
-    current,
-    { onChange: (value) => state.changes.push(value) },
-  )
+  const sidebar = new Sidebar([
+    {
+      header: "Categories",
+      items: [
+        { id: "all", label: "All Programs", count: 12 },
+        {
+          id: "games",
+          label: "Games",
+          trailing: new Text("new").opacity(0.6),
+        },
+        { id: "empty", label: "No programs", disabled: true },
+      ],
+    },
+  ])
+    .bindValue(current)
+    .onChange((value) => {
+      state.changes.push(value);
+    })
+    .onItemContextMenu((event) => {
+      if (event.id === "games")
+        state.contexts.push(`${String(event.clientX)}:${String(event.clientY)}`);
+    })
     .w(180)
     .h(238);
   const search = new SearchField({ placeholder: "Search programs" })
     .bindValue(query)
-    .onInput((value) => query.set(value))
+    .onInput((value) => {
+      query.set(value);
+    })
     .w(290);
   const content = new Box()
     .grow()
@@ -1412,7 +1471,7 @@ export function mountRetainedRailFilterContract() {
 }
 
 export function mountRetainedReorderContract() {
-  const { retainedWidgets } = window.__retainedDomModules;
+  const { retainedWidgets } = retainedModules();
   const { Box, Button, Text } = retainedWidgets;
   const host = document.createElement("div");
   host.id = "retained-reorder-contract-host";
@@ -1429,8 +1488,12 @@ export function mountRetainedReorderContract() {
   ].join(";");
   document.body.append(host);
 
+  /** @type {NonNullable<globalThis.Window["__retainedReorderState"]>} */
   const state = { reorders: [], protectedPresses: 0, drags: [] };
+  /** @type {Map<string, Box>} */
   const items = new Map();
+  /** @param {string} id
+   * @param {string} label */
   const makeItem = (id, label) => {
     const item = new Box()
       .flexRow()
@@ -1439,10 +1502,10 @@ export function mountRetainedReorderContract() {
       .padX(6)
       .gap(4)
       .border(retainedWidgets.accent(0.3))
-      .bg(retainedWidgets.accent(0.08))
+      .background(retainedWidgets.accent(0.08))
       .ariaLabel(`Reorder ${label}`)
       .reorderItem(id)
-      .onDrag((event) => state.drags.push(`${id}:${event.phase}:${event.deltaX}`))
+      .onDrag((event) => state.drags.push(`${id}:${event.phase}:${String(event.deltaX)}`))
       .child(new Text(label).grow());
     if (id === "alpha") {
       item.child(
@@ -1463,18 +1526,19 @@ export function mountRetainedReorderContract() {
     .flexRow()
     .gap(6)
     .ariaLabel("Retained reorder strip")
-    .reorderable({
-      onReorder(source, target, after) {
-        state.reorders.push(`${source}:${target}:${after}`);
-        const from = order.indexOf(source);
-        if (from < 0) return;
-        order.splice(from, 1);
-        let to = order.indexOf(target);
-        if (to < 0) return;
-        if (after) to += 1;
-        order.splice(to, 0, source);
-        strip.replaceChildren(order.map((id) => items.get(id)));
-      },
+    .reorderable()
+    .onItemReorder(({ item: source, target, after }) => {
+      state.reorders.push(`${source}:${target}:${String(after)}`);
+      const from = order.indexOf(source);
+      if (from < 0) return;
+      order.splice(from, 1);
+      let to = order.indexOf(target);
+      if (to < 0) return;
+      if (after) to += 1;
+      order.splice(to, 0, source);
+      strip.replaceChildren(
+        order.map((id) => required(items.get(id), `Missing reorder item ${id}`)),
+      );
     })
     .children([makeItem("alpha", "Alpha"), makeItem("beta", "Beta"), makeItem("gamma", "Gamma")]);
   const environment = createDomUiEnvironment(host);
@@ -1498,7 +1562,7 @@ export function mountRetainedReorderContract() {
 }
 
 export function mountRetainedIconGridContract() {
-  const { retainedWidgets, keyboard } = window.__retainedDomModules;
+  const { retainedWidgets } = retainedModules();
   const { Box, IconGrid, Text } = retainedWidgets;
   const host = document.createElement("div");
   host.id = "retained-icon-grid-contract-host";
@@ -1515,7 +1579,10 @@ export function mountRetainedIconGridContract() {
   ].join(";");
   document.body.append(host);
 
+  /** @type {NonNullable<globalThis.Window["__retainedIconGridState"]>} */
   const state = { selections: [], opens: [], contexts: [], emptyContexts: [], keys: [] };
+  /** @param {string} glyph
+   * @param {string} label */
   const tileContent = (glyph, label) =>
     new Box()
       .flexCol()
@@ -1525,40 +1592,34 @@ export function mountRetainedIconGridContract() {
       .child(new Text(label).size(14));
   const grid = new IconGrid()
     .fill()
-    .tile(tileContent("▣", "Documents"), {
-      id: "documents",
-      selected: true,
-      onOpen: () => state.opens.push("documents"),
-      onContext: ({ x, y }) => state.contexts.push(`documents:${Math.round(x)}:${Math.round(y)}`),
+    .tile(tileContent("▣", "Documents"), { id: "documents", selected: true })
+    .tile(tileContent("♫", "Music"), { id: "music" })
+    .tile(tileContent("▧", "Pictures"), { id: "pictures" })
+    .onOpen((id) => {
+      if (id !== "readonly") state.opens.push(id);
     })
-    .tile(tileContent("♫", "Music"), {
-      id: "music",
-      onOpen: () => state.opens.push("music"),
-      onContext: ({ x, y }) => state.contexts.push(`music:${Math.round(x)}:${Math.round(y)}`),
-    })
-    .tile(tileContent("▧", "Pictures"), {
-      id: "pictures",
-      onOpen: () => state.opens.push("pictures"),
-      onContext: ({ x, y }) => state.contexts.push(`pictures:${Math.round(x)}:${Math.round(y)}`),
+    .onTileContextMenu(({ id, x, y }) => {
+      if (id !== "readonly")
+        state.contexts.push(`${id}:${String(Math.round(x))}:${String(Math.round(y))}`);
     })
     .tile(tileContent("◇", "Read only"), { id: "readonly", selectable: false })
     .onSelectionChange((ids) => state.selections.push([...ids].sort().join(",")))
     .onEmptyContextMenu(({ x, y }) =>
-      state.emptyContexts.push(`${Math.round(x)}:${Math.round(y)}`),
+      state.emptyContexts.push(`${String(Math.round(x))}:${String(Math.round(y))}`),
     );
-  const offKeys = keyboard.pushHandler("retained-icon-grid-contract", (event) => {
+  const environment = createDomUiEnvironment(host);
+  const offKeys = environment.services.keyboard.push("retained-icon-grid-contract", (event) => {
     const handled = grid.handleKey({
       key: event.key,
-      shiftKey: event.shiftKey,
-      altKey: event.altKey,
-      ctrlKey: event.ctrlKey,
-      metaKey: event.metaKey,
+      shiftKey: event.shift,
+      altKey: event.alt,
+      ctrlKey: event.ctrl,
+      metaKey: event.meta,
     });
-    state.keys.push(`${event.key}:${handled}`);
+    state.keys.push(`${event.key}:${String(handled)}`);
     return handled;
   });
   grid.own(offKeys);
-  const environment = createDomUiEnvironment(host);
   environment.mount(grid);
   const musicTile = [...host.querySelectorAll('[role="gridcell"]')].find((tile) =>
     tile.textContent.includes("Music"),
@@ -1584,7 +1645,7 @@ export function mountRetainedIconGridContract() {
 }
 
 export function mountRetainedVirtualListContract() {
-  const { retainedWidgets, reactive } = window.__retainedDomModules;
+  const { retainedWidgets, reactive } = retainedModules();
   const { Text, ListView } = retainedWidgets;
   const { onCleanup, signal } = reactive;
   const host = document.createElement("div");
@@ -1604,10 +1665,11 @@ export function mountRetainedVirtualListContract() {
 
   const items = signal(
     Array.from({ length: 1000 }, (_, index) => ({
-      id: `row-${index}`,
-      label: `Library row ${index}`,
+      id: `row-${String(index)}`,
+      label: `Library row ${String(index)}`,
     })),
   );
+  /** @type {NonNullable<globalThis.Window["__retainedVirtualState"]>} */
   const state = { renders: 0, disposals: 0, presses: [] };
   const list = new ListView()
     .virtual({ estimateSize: 24, overscan: 2 })
@@ -1621,11 +1683,11 @@ export function mountRetainedVirtualListContract() {
         .padX(8)
         .borderBottom(retainedWidgets.accent(0.12))
         .onClick(() => state.presses.push(key))
-        .child(new Text().tabularNums().text(`${index + 1}. ${item.label}`));
+        .child(new Text().tabularNums().text(`${String(index + 1)}. ${item.label}`));
     })
     .bindRows(items)
     .fill();
-  const environment = createDomUiEnvironment(host, new BrowserKeyboardComposition(window));
+  const environment = createDomUiEnvironment(host);
   environment.mount(list);
 
   window.__retainedVirtualList = list;

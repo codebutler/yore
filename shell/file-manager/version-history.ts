@@ -56,7 +56,7 @@ function loadToolkit() {
 
 export function formatSize(bytes: number | undefined) {
   if (!bytes) return "0 B";
-  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024) return String(bytes) + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
   return (bytes / (1024 * 1024)).toFixed(1) + " MB";
 }
@@ -100,7 +100,7 @@ function renderDiff(tk: Toolkit, panel: BoxWidget, versionBody: string, currentB
           .foreground(tk.foregroundColor(0.45))
           .italic()
           .padY(1)
-          .text(`⋯ ${line.count} unchanged line${line.count === 1 ? "" : "s"}`),
+          .text(`⋯ ${String(line.count)} unchanged line${line.count === 1 ? "" : "s"}`),
       );
       continue;
     }
@@ -150,7 +150,7 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
     let currentBody = "";
     try {
       const cur = await readById(entryId);
-      currentBody = typeof cur?.body === "string" ? cur.body : "";
+      currentBody = typeof cur.body === "string" ? cur.body : "";
     } catch {}
     if (snapshot.type === "page") {
       const pair = documentVersionPair("page", snapshot.body, currentBody);
@@ -366,7 +366,9 @@ export async function openVersionHistory(
         );
       const buttons = new Box().flexRow().gap(4).flexNone();
       if (g.versions.length > g.collapsed.length) {
-        const toggle = new Button(open ? "Show Less" : `Show All (${g.versions.length})`).minW(0);
+        const toggle = new Button(
+          open ? "Show Less" : `Show All (${String(g.versions.length)})`,
+        ).minW(0);
         toggle.onClick(() => {
           if (open) expanded.delete(g.sid);
           else expanded.add(g.sid);
@@ -404,7 +406,7 @@ export async function openVersionHistory(
   await refresh();
   await customDialog({
     parent,
-    title: "Version History — " + (entry.label || entry.name),
+    title: "Version History — " + String(entry.label || entry.name),
     body,
     okLabel: "Close",
     cancel: false,

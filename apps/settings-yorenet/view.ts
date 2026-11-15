@@ -75,7 +75,9 @@ function yoreNetSettingsView(
   function showTransient(text: string): void {
     transientMsg.set(text);
     if (transientTimer) clearTimeout(transientTimer);
-    transientTimer = setTimeout(() => transientMsg.set(null), 2500);
+    transientTimer = setTimeout(() => {
+      transientMsg.set(null);
+    }, 2500);
   }
   onCleanup(() => {
     if (transientTimer) clearTimeout(transientTimer);
@@ -99,7 +101,9 @@ function yoreNetSettingsView(
     }
   }
 
-  cx.action("close", () => hooks.requestHide());
+  cx.action("close", () => {
+    hooks.requestHide();
+  });
   cx.bindKeys({ escape: "close" });
 
   const tabs = new TabbedPane(
@@ -113,7 +117,9 @@ function yoreNetSettingsView(
     { variant: "connected" },
   )
     .bindValue(current)
-    .onChange((value) => current.set(value))
+    .onChange((value) => {
+      current.set(value);
+    })
     .pane("status", status.widget)
     .pane("sharing", sharingTabs.fileSharingWidget)
     .pane("web", serverTab.widget)

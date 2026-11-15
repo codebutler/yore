@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { z } from "zod";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
@@ -14,24 +15,27 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { patchSetSha256 } from "./build-skia-dependencies.mjs";
+import { patchSetSha256, skiaPinSchema } from "./build-skia-dependencies.mjs";
 import { compiledResourcePaths } from "./compiled-resource-paths.mjs";
 import { nativeRtcLibrary, DEFAULT_RTC_LIBRARY } from "./rtc-library.ts";
 import { verifyAngleArtifacts } from "../../sdk/platform/native/webgl/artifacts.ts";
 
 const repository = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+/** @param {string} file */
 const hash = async (file) =>
   createHash("sha256")
     .update(await readFile(file))
     .digest("hex");
+/** @param {string[]} command @param {string} [cwd] */
 function run(command, cwd = repository) {
   const result = Bun.spawnSync(command, { cwd, stdout: "pipe", stderr: "pipe" });
-  assert.equal(result.exitCode, 0, `${command[0]}: ${result.stderr.toString()}`);
+  assert.equal(result.exitCode, 0, `${String(command[0])}: ${result.stderr.toString()}`);
   return result.stdout.toString();
 }
 
 // Copy the entire non-system dependency closure; rewrite every edge to the
 // copied sibling and remove developer-machine rpaths before ad-hoc signing.
+/** @param {string} source @param {string} directory @param {Map<string,string>} [copied] @returns {Promise<string>} */
 export async function copyNativeLibrary(source, directory, copied = new Map()) {
   source = await realpath(source);
   const name = basename(source);
@@ -47,11 +51,12 @@ export async function copyNativeLibrary(source, directory, copied = new Map()) {
   const rpaths = [...load.matchAll(/cmd LC_RPATH\s+cmdsize \d+\s+path (.+) \(offset/g)].map(
     (m) => m[1],
   );
-  const expand = (path) => path.replace(/^@loader_path/, dirname(source));
+  const expand = /** @param {string} path */ (path) =>
+    path.replace(/^@loader_path/, dirname(source));
   const dependencies = run(["/usr/bin/otool", "-L", source])
     .split("\n")
     .slice(2)
-    .map((line) => line.trim().split(" (compatibility version")[0])
+    .map(/** @param {string} line */ (line) => line.trim().split(" (compatibility version")[0])
     .filter(Boolean);
   for (const dependency of dependencies) {
     if (dependency.startsWith("/usr/lib/") || dependency.startsWith("/System/Library/")) continue;
@@ -65,10 +70,10 @@ export async function copyNativeLibrary(source, directory, copied = new Map()) {
         selected = await realpath(candidate);
         break;
       } catch (error) {
-        if (error.code !== "ENOENT") throw error;
+        if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
       }
     }
-    assert.ok(selected, `Cannot resolve ${dependency} from ${source}`);
+    assert.ok(selected, `Cannot resolve ${String(dependency)} from ${source}`);
     const child = await copyNativeLibrary(selected, directory, copied);
     run([
       "/usr/bin/install_name_tool",
@@ -84,6 +89,17 @@ export async function copyNativeLibrary(source, directory, copied = new Map()) {
   return target;
 }
 
+const libraryRecord = z.looseObject({ path: z.string(), sha256: z.string() });
+const nativeBuildRecord = z.looseObject({
+  abi: z.number(),
+  skia: z.string(),
+  patch: z.string(),
+  library: libraryRecord,
+  sdl: libraryRecord,
+  inputs: z.record(z.string(), z.string()),
+  angle: z.looseObject({ cache: z.string() }).optional(),
+});
+/** @param {{library:string,output:string,rtc?:string}} options */
 export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RTC_LIBRARY }) {
   assert.ok(process.platform === "darwin" && process.arch === "arm64", "Requires macOS arm64");
   output = resolve(output);
@@ -92,12 +108,16 @@ export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RT
     await lstat(output);
     throw new Error(`Output already exists: ${output}`);
   } catch (error) {
-    if (error.code !== "ENOENT") throw error;
+    if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
   }
   library = resolve(library);
-  const manifest = JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8"));
+  const manifest = nativeBuildRecord.parse(
+    JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8")),
+  );
   assert.equal(await hash(library), manifest.library.sha256, "Native library changed since build");
-  const pin = JSON.parse(await readFile(join(repository, "vendor/skia/manifest.json"), "utf8"));
+  const pin = skiaPinSchema.parse(
+    JSON.parse(await readFile(join(repository, "vendor/skia/manifest.json"), "utf8")),
+  );
   assert.equal(manifest.skia, pin.commit, "Native Skia pin differs from checkout");
   assert.equal(manifest.patch, patchSetSha256(pin), "Native Skia patches differ from checkout");
   // Verify compiled native source against this checkout before packaging it.
@@ -115,7 +135,7 @@ export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RT
   const rtcSelection = nativeRtcLibrary(repository, rtc);
   assert.ok(
     "path" in rtcSelection,
-    `WebRTC is required for packaging: ${rtcSelection.unavailable}`,
+    `WebRTC is required for packaging: ${"unavailable" in rtcSelection ? rtcSelection.unavailable : ""}`,
   );
   await mkdir(dirname(output), { recursive: true });
   const staging = await mkdtemp(join(dirname(output), ".yore-package-"));
@@ -161,12 +181,15 @@ export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RT
       await mkdir(dirname(destination), { recursive: true });
       await copyFile(join(repository, path), destination);
     }
+    /** @type {Map<string,string>} */
     const copied = new Map();
     const packagedLibrary = await copyNativeLibrary(library, frameworks, copied);
     assert.equal(basename(packagedLibrary), "libyore-skia.dylib");
     const packagedSdl = await copyNativeLibrary(sdl, frameworks, copied);
     const packagedRtc = await copyNativeLibrary(rtc, frameworks, copied);
-    const provenance = JSON.parse(await readFile(join(dirname(rtc), "provenance.json"), "utf8"));
+    const provenance = z
+      .record(z.string(), z.unknown())
+      .parse(JSON.parse(await readFile(join(dirname(rtc), "provenance.json"), "utf8")));
     await writeFile(
       join(frameworks, "provenance.json"),
       JSON.stringify({ ...provenance, sha256: await hash(packagedRtc) }, null, 2) + "\n",
@@ -176,8 +199,12 @@ export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RT
       const cache = resolve(dirname(library), manifest.angle.cache);
       const source = await verifyAngleArtifacts(cache);
       const destination = join(frameworks, "angle/angle/out/YoreMetal");
+      /** @type {Map<string,string>} */
       const angleLibraries = new Map();
-      const record = JSON.parse(await readFile(join(cache, "verified-manifest.json"), "utf8"));
+      const record = z
+        .record(z.string(), z.unknown())
+        .parse(JSON.parse(await readFile(join(cache, "verified-manifest.json"), "utf8")));
+      /** @type {Record<string,string>} */
       const libraries = {};
       for (const name of ["libEGL.dylib", "libGLESv2.dylib"]) {
         const file = await copyNativeLibrary(join(source, name), destination, angleLibraries);
@@ -261,15 +288,31 @@ export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RT
 }
 
 if (import.meta.main) {
+  /** @type {{library?:string,output?:string,rtc:string}} */
   const options = { rtc: DEFAULT_RTC_LIBRARY };
   for (let i = 2; i < process.argv.length; i += 2) {
-    const key = { "--library": "library", "--output": "output", "--rtc": "rtc" }[process.argv[i]];
-    assert.ok(key && process.argv[i + 1], `Unknown or incomplete option: ${process.argv[i]}`);
+    const flag = process.argv[i];
+    const key =
+      flag === "--library"
+        ? "library"
+        : flag === "--output"
+          ? "output"
+          : flag === "--rtc"
+            ? "rtc"
+            : undefined;
+    assert.ok(
+      key && process.argv[i + 1],
+      `Unknown or incomplete option: ${String(process.argv[i])}`,
+    );
     options[key] = resolve(process.argv[i + 1]);
   }
   assert.ok(
     options.library && options.output,
     "Usage: bun run native:package --library <built-libyore-skia.dylib> --output <Yore.app> [--rtc <libyore-rtc.dylib>]",
   );
-  await packageCompiledDesktop(options);
+  await packageCompiledDesktop({
+    library: options.library,
+    output: options.output,
+    rtc: options.rtc,
+  });
 }

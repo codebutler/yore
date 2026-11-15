@@ -9,6 +9,6 @@ export async function saveMediaSource(player: MediaPlayer, suggestedName: string
   const path = await saveFileDialog({ name: suggestedName, title: "Save Media" });
   if (!path) return;
   const response = await fetch(source);
-  if (!response.ok) throw new Error(`Could not read media (${response.status})`);
+  if (!response.ok) throw new Error(`Could not read media (${String(response.status)})`);
   await writeBlob(path, new Uint8Array(await response.arrayBuffer()));
 }

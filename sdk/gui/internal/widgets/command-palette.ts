@@ -24,8 +24,10 @@
 // It is ordinary toolkit widgets (Popover, Input, ListView, Text, Icon) in the
 // menu band, so every renderer draws it the same way.
 
+import { observeActionFailure, withCommandCompletionOwner } from "../action-completion.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { fuzzyFilter } from "../../../std/fuzzy.ts";
+import { requiredItem } from "../../../std/array.ts";
 import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import type { Command } from "../../commands.ts";
 import { captureFocus, restoreFocus } from "../focus-restore.ts";
@@ -62,6 +64,7 @@ import { Text } from "./text.ts";
 import { Icon } from "./icon.ts";
 import { Style } from "../style.ts";
 import { accentColor, foregroundColor, px, type Widget } from "./widget.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /** Where a palette hangs: centred on `center`, its top at `top`. */
 export interface CommandPalettePlacement {
@@ -136,6 +139,9 @@ export class CommandPalette extends Popover {
   #shown!: ReadSignal<readonly Shown[]>;
   #input!: Input;
   #list!: ListView<string>;
+  #constructionList(): ListView<string> | undefined {
+    return this.#list;
+  }
   // The list's clipping box: its height eases to a pushed or popped list's.
   #listBox!: Box;
   #cancelHeight: (() => void) | null = null;
@@ -193,10 +199,12 @@ export class CommandPalette extends Popover {
         this.#shown
           .get()
           .map(({ entry, marks }, index) =>
-            quickOpenListItem(index, { ...entry, id: `${entry.kind}:${index}` }, marks),
+            quickOpenListItem(index, { ...entry, id: `${entry.kind}:${String(index)}` }, marks),
           ),
       );
-      this.#list = quickOpenList((index, row) => this.#fill(index, row));
+      this.#list = quickOpenList((index, row) => {
+        this.#fill(index, row);
+      });
       this.#list
         .bindRows(rows)
         .bindValue(computed(() => rows.get()[this.#chosen.get() ?? -1]?.id ?? null))
@@ -216,14 +224,19 @@ export class CommandPalette extends Popover {
       this.own(
         effect(() => {
           const search = this.#activeSearch();
-          if (search && search !== using) untrack(() => paletteSearchNeeded(search));
+          if (search && search !== using)
+            untrack(() => {
+              paletteSearchNeeded(search);
+            });
           using = search;
         }),
       );
       this.#listBox = new Box().flexCol().clip().child(this.#list);
       content.child(quickOpenFrame(width, "Command Palette", this.#input, this.#listBox));
     });
-    this.own(() => this.#endScope());
+    this.own(() => {
+      this.#endScope();
+    });
   }
 
   /** How many lists are stacked (1: the root). */
@@ -413,7 +426,8 @@ export class CommandPalette extends Popover {
     this.#chosen.set(curated || first < 0 ? null : first);
     // A new list or a new query starts at its top (a pushed list's back row
     // too), never at the scroll the last one was left at.
-    if (this.#list?.lifecycle === "mounted") this.#list.scrollTo(0, 0);
+    const list = this.#constructionList();
+    if (list?.lifecycle === "mounted") list.scrollTo(0, 0);
   }
 
   /** Moves the choice by `by` pickable rows. */
@@ -422,7 +436,7 @@ export class CommandPalette extends Popover {
     if (!pickable.length) return;
     const now = this.#chosen.get();
     const at = now === null ? -1 : pickable.indexOf(now);
-    this.#chosen.set(pickable[Math.max(0, Math.min(pickable.length - 1, at + by))]!);
+    this.#chosen.set(requiredItem(pickable, Math.max(0, Math.min(pickable.length - 1, at + by))));
   }
 
   /** What the field holds when it shows a list of commands: `>` when a
@@ -452,9 +466,22 @@ export class CommandPalette extends Popover {
   }
 
   /** Closes the palette (the focus goes back), then runs what was picked. */
-  #finish(run: () => void): void {
+  #finish(run: () => unknown, command?: Command): void {
+    const environment = this.environment;
     this.close();
-    run();
+    if (command && environment) {
+      withCommandCompletionOwner(command, environment.retirement, () => {
+        run();
+        return true;
+      });
+      return;
+    }
+    const result: unknown = run();
+    if (result instanceof Promise) {
+      const operation: Promise<unknown> = result;
+      if (environment) environment.retirement.own(operation.then(() => {}));
+      else observeActionFailure(operation, "[command-palette] action rejected:");
+    }
   }
 
   #pushMenu(title: string, source: NonNullable<MenuItem["items"]>): void {
@@ -482,7 +509,11 @@ export class CommandPalette extends Popover {
           marks,
           pick: item.disabled
             ? null
-            : () => this.#finish(() => paletteSearchPicked(search, item.id)),
+            : () => {
+                this.#finish(() => {
+                  paletteSearchPicked(search, item.id);
+                });
+              },
         }));
     }
     if (commands.trim() === "") return top.rows.map((row) => this.#row(row));
@@ -548,8 +579,12 @@ export class CommandPalette extends Popover {
       : command.getChildren().length
         ? () => void this.push(submenuList(command))
         : submenu
-          ? () => this.#pushMenu(command.getLabel(), submenu)
-          : () => this.#finish(() => void command.run());
+          ? () => {
+              this.#pushMenu(command.getLabel(), submenu);
+            }
+          : () => {
+              this.#finish(() => command.run(), command);
+            };
     return {
       entry: {
         kind: "command",
@@ -574,9 +609,13 @@ export class CommandPalette extends Popover {
     const pick = item.disabled
       ? null
       : items !== undefined
-        ? () => this.#pushMenu(item.label ?? "", items)
+        ? () => {
+            this.#pushMenu(item.label ?? "", items);
+          }
         : run
-          ? () => this.#finish(run)
+          ? () => {
+              this.#finish(run);
+            }
           : null;
     return {
       entry: {
@@ -596,7 +635,10 @@ export class CommandPalette extends Popover {
 
   /** Fills one list row: a rule, a header, or a quick-open row. */
   #fill(index: number, row: ListViewRow): void {
-    const shown = untrack(() => this.#shown.get())[index];
+    const shown = itemAt(
+      untrack(() => this.#shown.get()),
+      index,
+    );
     if (!shown) return;
     const { entry, marks } = shown;
     if (entry.kind === "separator") {

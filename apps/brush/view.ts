@@ -43,10 +43,10 @@ export interface BrushViewOpts {
   /** Clear Canvas: fill the board with the background colour (one undo step). */
   onClear: () => void;
   /** Start or stop YoreLink sharing. */
-  onShare: () => void;
+  onShare: (() => void) | (() => Promise<void> | undefined);
   /** A joining peer's window cannot start a share of its own. */
   canShare: boolean;
-  onShareStatusClick: () => void;
+  onShareStatusClick: (() => void) | (() => Promise<void> | undefined);
 }
 
 export interface BrushViewHandle {
@@ -88,14 +88,18 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
       .group("Tools")
       .shortcut(tool.shortcut.toLowerCase())
       .bindChecked(computed(() => activeTool.get() === tool.id))
-      .onRun(() => opts.onToolPick(tool.id)),
+      .onRun(() => {
+        opts.onToolPick(tool.id);
+      }),
   );
   const clearCommand = new Command("brush.clear", "Clear Canvas")
     .icon("trash")
     .group("Image")
     .shortcut("delete", "backspace")
     .bindEnabled(computed(() => !readOnly.get()))
-    .onRun(() => opts.onClear());
+    .onRun(() => {
+      opts.onClear();
+    });
   // A joining peer's window has no YoreLink command: it leaves by closing.
   const shareCommand = opts.canShare
     ? new Command("brush.share", "YoreLink…")
@@ -132,14 +136,18 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
           .hover(new Style().background(accent(0.08)))
           .bindSelected(computed(() => activeSize.get() === sz.size))
           .selectedStyle(new Style().background(accent(0.22)))
-          .onClick(() => opts.onSizePick(sz.size)),
+          .onClick(() => {
+            opts.onSizePick(sz.size);
+          }),
       ),
     );
 
   const toolbox = new ToolPalette()
     .groups([{ items: TOOLS }])
     .bindValue(activeTool)
-    .onPick((tool) => opts.onToolPick(tool))
+    .onPick((tool) => {
+      opts.onToolPick(tool);
+    })
     .options(sizePips);
 
   // ── Canvas host: the toolkit Artboard (sunken backdrop, resize handles);
@@ -163,7 +171,9 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
     .cursor("pointer")
     .tooltip("Swap colors")
     .children([bgSwatch, fgSwatch])
-    .onClick(() => opts.onSwapColors());
+    .onClick(() => {
+      opts.onSwapColors();
+    });
 
   const paletteRow = (colors: string[]) =>
     new Box()
@@ -235,18 +245,35 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
       activeTool.set(tool);
       statusText.set(toolLabel(tool));
     },
-    setActiveSize: (size) => activeSize.set(size),
-    setFg: (hex) => fgColor.set(hexColor(hex)),
-    setBg: (hex) => bgColor.set(hexColor(hex)),
-    setStatus: (text) => statusText.set(text),
-    setCoords: (text) => coordsText.set(text),
-    setSharing: (on) => sharing.set(on),
-    setReadOnly: (on) => readOnly.set(on),
+    setActiveSize: (size) => {
+      activeSize.set(size);
+    },
+    setFg: (hex) => {
+      fgColor.set(hexColor(hex));
+    },
+    setBg: (hex) => {
+      bgColor.set(hexColor(hex));
+    },
+    setStatus: (text) => {
+      statusText.set(text);
+    },
+    setCoords: (text) => {
+      coordsText.set(text);
+    },
+    setSharing: (on) => {
+      sharing.set(on);
+    },
+    setReadOnly: (on) => {
+      readOnly.set(on);
+    },
     setShareStatus: (info: ShareStatusInfo) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
   };
 }
 
-export function buildBrushView(window: Window, opts: BrushViewOpts): BrushViewHandle {
+export function buildBrushView(
+  window: Window,
+  opts: BrushViewOpts,
+): ReturnType<typeof mountView<BrushViewHandle>> {
   return mountView(window, (cx) => brushView(cx, opts));
 }

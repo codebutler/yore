@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../sdk/std/testing/required.ts";
 import { beforeEach, expect, mock, test } from "bun:test";
 import type { KeyboardBroker } from "../sdk/platform/keyboard.ts";
 
@@ -33,7 +34,7 @@ if (!fixture) {
   let replacementRun: Promise<void> | null = null;
   let pendingStart: { reject(error: unknown): void } | null = null;
 
-  mock.module("../sdk/system/environment/internal/ui-environment.ts", () => ({
+  const registration1 = mock.module("../sdk/system/environment/internal/ui-environment.ts", () => ({
     desktopEnvironment: () => ({
       mount: () => {
         calls.push("mount-backdrop");
@@ -41,7 +42,8 @@ if (!fixture) {
       },
     }),
   }));
-  mock.module("../sdk/system/apps.ts", () => ({
+  if (registration1) await registration1;
+  const registration2 = mock.module("../sdk/system/apps.ts", () => ({
     currentVisualId: () => null,
     openApp: async () => {},
     startApp: (id: string) => {
@@ -53,15 +55,17 @@ if (!fixture) {
     },
     stopApp: (id: string) => {
       calls.push(`stop-app:${id}`);
+      // oxlint-disable-next-line typescript/only-throw-error -- The fixture verifies original host failure identity through rollback.
       if (stopFailure) throw stopFailure;
     },
   }));
-  mock.module("../sdk/system/bus.ts", () => ({
+  if (registration2) await registration2;
+  const registration3 = mock.module("../sdk/system/bus.ts", () => ({
     property: () => ({
       get: () => false,
       on: () => () => {},
       set: (value: boolean) => {
-        calls.push(`active:${value}`);
+        calls.push(`active:${String(value)}`);
         if (value && failStage === "property") throw new Error("active property failed");
         if (!value && replaceOnActiveFalse) {
           replaceOnActiveFalse = false;
@@ -73,7 +77,8 @@ if (!fixture) {
       },
     }),
   }));
-  mock.module("../sdk/gui/desktop.ts", () => ({
+  if (registration3) await registration3;
+  const registration4 = mock.module("../sdk/gui/desktop.ts", () => ({
     ScreensaverBackdrop: class {
       showing(on: boolean) {
         calls.push(`backdrop:${on ? "shown" : "hidden"}`);
@@ -81,7 +86,8 @@ if (!fixture) {
       }
     },
   }));
-  mock.module("../sdk/gui/menu.ts", () => ({
+  if (registration4) await registration4;
+  const registration5 = mock.module("../sdk/gui/menu.ts", () => ({
     closeAllMenus: () => {
       calls.push("close-menus");
       if (replaceDuringMenus) {
@@ -93,7 +99,8 @@ if (!fixture) {
       if (failStage === "menus") throw new Error("menus failed");
     },
   }));
-  mock.module("../sdk/platform/input.ts", () => ({
+  if (registration5) await registration5;
+  const registration6 = mock.module("../sdk/platform/input.ts", () => ({
     onContextMenuShield: () => {
       calls.push("context-shield");
       return () => void calls.push("context-off");
@@ -103,20 +110,23 @@ if (!fixture) {
       return () => void calls.push("pointer-off");
     },
   }));
-  mock.module("../sdk/gui/internal/focus-restore.ts", () => ({
+  if (registration6) await registration6;
+  const registration7 = mock.module("../sdk/gui/internal/focus-restore.ts", () => ({
     captureFocus: () => {
       calls.push("capture-focus");
       return { token: true };
     },
     restoreFocus: () => void calls.push("restore-focus"),
   }));
-  mock.module("../sdk/platform/shell-state.ts", () => ({
+  if (registration7) await registration7;
+  const registration8 = mock.module("../sdk/platform/shell-state.ts", () => ({
     requestStartMenuClose: () => void calls.push("close-start"),
     setSaverShellState: (active: boolean) => {
-      calls.push(`shell:${active}`);
+      calls.push(`shell:${String(active)}`);
       if (active && failStage === "shell") throw new Error("shell failed");
     },
   }));
+  if (registration8) await registration8;
 
   const runner = await import("./screensaver-runner.ts");
 
@@ -139,9 +149,10 @@ if (!fixture) {
 
   test("rejected menu setup releases only its acquired shield and never publishes active state", async () => {
     failStage = "menus";
-    await expect(runner.runSaver("matrix", { keyboard: keyboard("menus") })).rejects.toThrow(
+    expect(runner.runSaver("matrix", { keyboard: keyboard("menus") })).rejects.toThrow(
       "menus failed",
     );
+    await Promise.resolve();
 
     expect(runner.isSaverActive()).toBe(false);
     expect(calls).toEqual(["keyboard-on:menus", "close-menus", "keyboard-off:menus"]);
@@ -149,9 +160,10 @@ if (!fixture) {
 
   test("throwing takeover setup rolls back exact focus and keyboard ownership", async () => {
     failStage = "shell";
-    await expect(runner.runSaver("matrix", { keyboard: keyboard("shell") })).rejects.toThrow(
+    expect(runner.runSaver("matrix", { keyboard: keyboard("shell") })).rejects.toThrow(
       "shell failed",
     );
+    await Promise.resolve();
 
     expect(runner.isSaverActive()).toBe(false);
     expect(calls).toEqual([
@@ -173,9 +185,10 @@ if (!fixture) {
   test("a mutate-then-throw active publication is compensated by its exact owner", async () => {
     failStage = "property";
 
-    await expect(
+    expect(
       runner.runSaver("mutating-property", { keyboard: keyboard("property") }),
     ).rejects.toThrow("active property failed");
+    await Promise.resolve();
 
     expect(runner.isSaverActive()).toBe(false);
     expect(calls).toContain("active:true");
@@ -190,11 +203,12 @@ if (!fixture) {
     failStage = "property";
     replaceOnActiveFalse = true;
 
-    await expect(
+    expect(
       runner.runSaver("rollback-original", {
         keyboard: keyboard("rollback-original"),
       }),
     ).rejects.toThrow("active property failed");
+    await Promise.resolve();
     await replacementRun;
 
     expect(runner.isSaverActive()).toBe(true);
@@ -225,7 +239,10 @@ if (!fixture) {
     const previousError = console.error;
     console.error = (...values: unknown[]) => void logged.push(values);
     try {
-      pendingStart!.reject(new Error("old start failed"));
+      requiredFixtureValue(
+        pendingStart,
+        "an old start rejection cannot stop its active replacement requires pendingStart",
+      ).reject(new Error("old start failed"));
       await originalRun;
     } finally {
       console.error = previousError;
@@ -233,8 +250,8 @@ if (!fixture) {
 
     expect(runner.isSaverActive()).toBe(true);
     expect(logged).toHaveLength(1);
-    expect(logged[0]![2]).toBeInstanceOf(Error);
-    expect((logged[0]![2] as Error).message).toBe("old start failed");
+    expect(logged[0][2]).toBeInstanceOf(Error);
+    expect((logged[0][2] as Error).message).toBe("old start failed");
     expect(calls.filter((call) => call === "stop-app:start-replacement").length).toBe(
       replacementStopCount,
     );
@@ -291,7 +308,9 @@ if (!fixture) {
   test("terminal disposal attempts all owners when the visual stop fails", async () => {
     await runner.runSaver("failing-stop", { keyboard: keyboard("failing-stop") });
     stopFailure = new Error("stop failed");
-    expect(() => runner.disposeScreensaverRunner()).toThrow("Screensaver disposal failed");
+    expect(() => {
+      runner.disposeScreensaverRunner();
+    }).toThrow("Screensaver disposal failed");
     expect(runner.isSaverActive()).toBe(false);
     expect(runner.isInputShielded()).toBe(false);
     for (const call of [

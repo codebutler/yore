@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 // sdk/lib/gecko/chrome.ts — map Gecko embedder chrome syscalls onto Yore OS widgets.
 //
 // Pure half (this file, bun-tested): context-menu builder, URL reverse-map
@@ -24,7 +25,7 @@ export interface GeckoContextMenuInfo {
   pageUrl: string;
   canBack: boolean;
   canForward: boolean;
-  flags: GeckoContextMenuFlags;
+  flags?: GeckoContextMenuFlags;
   linkUrl?: string;
   linkText?: string;
   imageUrl?: string;
@@ -38,24 +39,25 @@ export interface GeckoContextMenuInfo {
   mediaEngineUrl?: string;
 }
 
+/** Results are forwarded verbatim to the menu owner, including async completion. */
 export interface GeckoChromeActions {
-  back: () => void;
-  forward: () => void;
-  reload: () => void;
-  selectAll: () => void;
-  copyText: (text: string) => void;
-  cut: () => void;
-  paste: () => void;
-  navigate: (displayUrl: string) => void;
-  newWindow: (displayUrl: string) => void;
-  saveUrl: (displayUrl: string, options?: { document?: boolean }) => void;
+  back: () => unknown;
+  forward: () => unknown;
+  reload: () => unknown;
+  selectAll: () => unknown;
+  copyText: (text: string) => unknown;
+  cut: () => unknown;
+  paste: () => unknown;
+  navigate: (displayUrl: string) => unknown;
+  newWindow: (displayUrl: string) => unknown;
+  saveUrl: (displayUrl: string, options?: { document?: boolean }) => unknown;
 }
 
 /** Menu row the builder emits. Compatible with sdk/gui MenuItem (label/icon/action). */
 export interface GeckoMenuItem {
   label?: string;
   icon?: string;
-  action?: () => void;
+  action?: () => unknown;
   disabled?: boolean;
   separator?: boolean;
 }
@@ -74,7 +76,8 @@ export interface ViewportRect {
 
 export function chromeDebugEnabled(): boolean {
   try {
-    return globalThis.localStorage?.getItem("yore.gecko.chromeDebug") === "1";
+    const host: { localStorage?: Storage } = globalThis;
+    return host.localStorage?.getItem("yore.gecko.chromeDebug") === "1";
   } catch {
     return false;
   }
@@ -85,7 +88,9 @@ export function dbg(...args: unknown[]): void {
 }
 
 /** Reverse a Necko/engine URL to the display URL (file://, yore://, http(s)). */
-export function displayUrlFromEngine(engineUrl: string, zones: string[]): string {
+export function displayUrlFromEngine(engineUrl: unknown, zones: string[]): string {
+  // Preserve the engine-facing helper's legacy text coercion for malformed payloads.
+  // oxlint-disable-next-line typescript/no-base-to-string
   const raw = String(engineUrl || "").trim();
   if (!raw) return raw;
   const r = fromEngineUrl(raw, zones);
@@ -129,12 +134,20 @@ export function engineToViewport(
 }
 
 function pushSep(items: GeckoMenuItem[]): void {
-  if (items.length && !items[items.length - 1]!.separator) items.push({ separator: true });
+  if (
+    items.length &&
+    !checkedInvariant(items[items.length - 1], "required items[items.length - 1]").separator
+  )
+    items.push({ separator: true });
 }
 
 function trimSeps(items: GeckoMenuItem[]): GeckoMenuItem[] {
-  while (items.length && items[0]!.separator) items.shift();
-  while (items.length && items[items.length - 1]!.separator) items.pop();
+  while (items.length && checkedInvariant(items[0], "required items[0]").separator) items.shift();
+  while (
+    items.length &&
+    checkedInvariant(items[items.length - 1], "required items[items.length - 1]").separator
+  )
+    items.pop();
   return items;
 }
 
@@ -436,7 +449,10 @@ export function confirmExButtons(
   const labels = [t0, t1, t2].filter((x): x is string => !!x);
   return {
     okLabel: labels[0] || "OK",
-    cancelLabel: labels.length > 1 ? labels[labels.length - 1]! : null,
+    cancelLabel:
+      labels.length > 1
+        ? checkedInvariant(labels[labels.length - 1], "required labels[labels.length - 1]")
+        : null,
     extra: labels.length > 2 ? labels.slice(1, -1) : [],
   };
 }

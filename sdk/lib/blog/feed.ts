@@ -15,8 +15,8 @@ export const BLOG_FEED_PATH = "blog/feed.xml";
 export const BLOG_FEED_TITLE = "Development Blog";
 export const BLOG_FEED_ID = "https://yore.computer/blog/feed.xml";
 
-function escapeXml(s: string): string {
-  return String(s ?? "").replace(/[&<>"']/g, (c) =>
+function escapeXml(s: string | null | undefined): string {
+  return (s ?? "").replace(/[&<>"']/g, (c) =>
     c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === '"' ? "&quot;" : "&#39;",
   );
 }
@@ -27,7 +27,7 @@ function escapeXml(s: string): string {
  * directory, and posts live next to `blog/feed.xml`, so they resolve as-is.
  */
 export function buildBlogFeedXml(posts: readonly BlogPostMeta[]): string {
-  const newest = posts[0]?.date || "";
+  const newest = posts.at(0)?.date || "";
   const entries = posts.map((post) => {
     const href = `${post.slug}.md`;
     const lines = [

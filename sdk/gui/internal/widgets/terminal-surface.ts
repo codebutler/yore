@@ -80,7 +80,9 @@ export class TerminalSurface extends Widget {
     this.focusStop();
     // A program may write before its terminal is on screen (a banner, a
     // "Connection failed" line): keep that output until the terminal is ready.
-    this.onTerminalReadyEvent(() => this.#flush());
+    this.onTerminalReadyEvent(() => {
+      this.#flush();
+    });
   }
 
   /** Shows the output written before the terminal was mounted, in order. */
@@ -169,7 +171,9 @@ export class TerminalSurface extends Widget {
 
   /** The scrollback search's matches changed: how many, and which is current. */
   onSearchChange(handler: (result: TerminalSearchResult) => void): this {
-    return this.onTerminalSearchEvent((event) => handler(event.result));
+    return this.onTerminalSearchEvent((event) => {
+      handler(event.result);
+    });
   }
 
   /**
@@ -178,75 +182,100 @@ export class TerminalSurface extends Widget {
    * @wren-design
    */
   onData(handler: (bytes: Uint8Array) => void): this {
-    return this.onTerminalDataEvent((event) => handler(event.bytes));
+    return this.onTerminalDataEvent((event) => {
+      handler(event.bytes);
+    });
   }
 
   /** The terminal's rows and columns changed. */
   onTerminalResize(handler: (size: TerminalSurfaceSize) => void): this {
-    return this.onTerminalResizeEvent((event) => handler(event.size));
+    return this.onTerminalResizeEvent((event) => {
+      handler(event.size);
+    });
   }
 
   /** The terminal is ready, at this size. */
   onReady(handler: (state: TerminalSurfaceReady) => void): this {
-    return this.onTerminalReadyEvent((event) => handler(event.state));
+    return this.onTerminalReadyEvent((event) => {
+      handler(event.state);
+    });
   }
 
   /** The terminal could not start. */
   onError(handler: (message: string) => void): this {
-    return this.onTerminalErrorEvent((event) => handler(event.message));
+    return this.onTerminalErrorEvent((event) => {
+      handler(event.message);
+    });
   }
 
   /** The program set the window title. */
   onTitle(handler: (title: string) => void): this {
-    return this.onTerminalTitleEvent((event) => handler(event.title));
+    return this.onTerminalTitleEvent((event) => {
+      handler(event.title);
+    });
   }
 
   /** The program rang the bell. */
   onBell(handler: () => void): this {
-    return this.onTerminalBellEvent(() => handler());
+    return this.onTerminalBellEvent(() => {
+      handler();
+    });
   }
 
   /** The program reported its working directory. */
   onCwd(handler: (path: string) => void): this {
-    return this.onTerminalCwdEvent((event) => handler(event.path));
+    return this.onTerminalCwdEvent((event) => {
+      handler(event.path);
+    });
   }
 
   /** The program asked to copy text to the clipboard. */
   onClipboardRequest(handler: (text: string) => void): this {
-    return this.onTerminalClipboardEvent((event) => handler(event.text));
+    return this.onTerminalClipboardEvent((event) => {
+      handler(event.text);
+    });
   }
 
   /** The program asked for a desktop notification. */
   onNotification(handler: (notification: TerminalNotification) => void): this {
-    return this.onTerminalNotificationEvent((event) => handler(event.notification));
+    return this.onTerminalNotificationEvent((event) => {
+      handler(event.notification);
+    });
   }
 
   /** A link in the output was clicked. */
   override onLink(handler: (url: string) => void): this {
-    return this.onTerminalLinkEvent((event) => handler(event.url));
+    return this.onTerminalLinkEvent((event) => {
+      handler(event.url);
+    });
   }
 
   /** The marked prompts changed. */
   onMarksChange(handler: (marks: readonly TerminalMark[]) => void): this {
-    return this.onTerminalMarksEvent((event) => handler(event.marks));
+    return this.onTerminalMarksEvent((event) => {
+      handler(event.marks);
+    });
   }
 
   /** The terminal scrolled or resized. */
   onViewportChange(handler: (viewport: TerminalViewport) => void): this {
-    return this.onTerminalViewportEvent((event) => handler(event.viewport));
+    return this.onTerminalViewportEvent((event) => {
+      handler(event.viewport);
+    });
   }
 
   /** A key was pressed or released; `consume()` keeps it from the program. */
   onKey(handler: (key: TerminalKeySample) => void): this {
     return this.onTerminalKeyEvent((event) => {
       let consumed = false;
+      const wasConsumed = () => consumed;
       handler({
         ...event.key,
         consume: () => {
           consumed = true;
         },
       });
-      return consumed ? { type: "consume" } : undefined;
+      return wasConsumed() ? { type: "consume" } : undefined;
     });
   }
 }

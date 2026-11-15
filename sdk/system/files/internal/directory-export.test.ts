@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +14,13 @@ import {
 } from "./file-transfer.ts";
 import { encodeTransferZip } from "./transfer-zip-encode.ts";
 
-async function decode(bytes: Uint8Array) {
+function acceptedSnapshot(value: Awaited<ReturnType<typeof prepareFileDragSnapshot>>) {
+  const snapshot = requireFixture(value, "expected a prepared file snapshot");
+  if ("refused" in snapshot) throw new Error(snapshot.refused);
+  return snapshot;
+}
+
+async function decode(bytes: Uint8Array): Promise<unknown> {
   const child = Bun.spawn(
     [
       "python3",
@@ -44,33 +52,41 @@ test("directory export shares an exact tree and portable ZIP, preserving literal
       "/Home/Documents/Project.v1/notes",
       new Blob([new Uint8Array([0, 255, 128])], { type: "text/plain" }),
     );
-    const snapshot = await prepareFileDragSnapshot(["/Home/Documents/Project.v1"]);
-    expect(snapshot?.files).toEqual([
+    const snapshot = acceptedSnapshot(
+      await prepareFileDragSnapshot(["/Home/Documents/Project.v1"]),
+    );
+    const children: unknown = expect.arrayContaining([
+      { name: "notes", mime: "application/octet-stream", bytes: new Uint8Array([0, 255, 128]) },
+      { name: "空", children: [] },
+    ]);
+    expect(snapshot.files).toEqual([
       {
         name: "Project.v1",
-        children: expect.arrayContaining([
-          { name: "notes", mime: "application/octet-stream", bytes: new Uint8Array([0, 255, 128]) },
-          { name: "空", children: [] },
-        ]),
+        children,
       },
     ]);
-    expect(snapshot?.download.name).toBe("Project.v1.zip");
-    expect(await decode(snapshot!.download.bytes)).toEqual({
+    expect(snapshot.download.name).toBe("Project.v1.zip");
+    expect(
+      await decode(
+        requireFixture(snapshot, "directory-export.test.ts:58: expected snapshot").download.bytes,
+      ),
+    ).toEqual({
       "Project.v1/": [],
       "Project.v1/空/": [],
       "Project.v1/notes": [0, 255, 128],
     });
-    const mixed = await prepareFileDragSnapshot([
-      "/Home/Documents/Project.v1",
-      "/Home/Documents/Project.v1/notes",
-    ]);
-    expect(mixed?.files.map((file) => file.name)).toEqual(["Project.v1", "notes"]);
-    expect(mixed?.download.name).toBe("Selected files.zip");
-    const duplicate = await prepareFileDragSnapshot([
-      "/Home/Documents/Project.v1",
-      "/Home/Documents/Project.v1",
-    ]);
-    expect(duplicate?.files.map((file) => file.name)).toEqual(["Project.v1", "Project.v1 (2)"]);
+    const mixed = acceptedSnapshot(
+      await prepareFileDragSnapshot([
+        "/Home/Documents/Project.v1",
+        "/Home/Documents/Project.v1/notes",
+      ]),
+    );
+    expect(mixed.files.map((file) => file.name)).toEqual(["Project.v1", "notes"]);
+    expect(mixed.download.name).toBe("Selected files.zip");
+    const duplicate = acceptedSnapshot(
+      await prepareFileDragSnapshot(["/Home/Documents/Project.v1", "/Home/Documents/Project.v1"]),
+    );
+    expect(duplicate.files.map((file) => file.name)).toEqual(["Project.v1", "Project.v1 (2)"]);
     await files.write("/Home/Documents/Project.v1/link", {
       type: "alias",
       target: "/Home/Documents/Project.v1",
@@ -88,7 +104,11 @@ test("directory export shares an exact tree and portable ZIP, preserving literal
       ]),
     ).toEqual({ refused: ALIAS_EXPORT_REFUSAL });
     // Existing snapshots own their bytes even after the live tree changes.
-    expect(await decode(snapshot!.download.bytes)).toEqual({
+    expect(
+      await decode(
+        requireFixture(snapshot, "directory-export.test.ts:91: expected snapshot").download.bytes,
+      ),
+    ).toEqual({
       "Project.v1/": [],
       "Project.v1/空/": [],
       "Project.v1/notes": [0, 255, 128],
@@ -104,21 +124,27 @@ test("directory export shares an exact tree and portable ZIP, preserving literal
 test("ZIP rejects traversal and duplicate child names instead of ambiguous archives", async () => {
   const bytes = new Uint8Array();
   for (const name of ["..", "../escape", "/absolute", "a\\b", "nul\0name"]) {
-    await expect(
-      encodeTransferZip([{ name: "Folder", children: [{ name, mime: "", bytes }] }]),
-    ).rejects.toThrow("Invalid transfer entry");
+    {
+      expect(
+        encodeTransferZip([{ name: "Folder", children: [{ name, mime: "", bytes }] }]),
+      ).rejects.toThrow("Invalid transfer entry");
+      await Promise.resolve();
+    }
   }
-  await expect(
-    encodeTransferZip([
-      {
-        name: "Folder",
-        children: [
-          { name: "same", mime: "", bytes },
-          { name: "same", children: [] },
-        ],
-      },
-    ]),
-  ).rejects.toThrow("Invalid transfer entry");
+  {
+    expect(
+      encodeTransferZip([
+        {
+          name: "Folder",
+          children: [
+            { name: "same", mime: "", bytes },
+            { name: "same", children: [] },
+          ],
+        },
+      ]),
+    ).rejects.toThrow("Invalid transfer entry");
+    await Promise.resolve();
+  }
 });
 
 test("directory preparation retains its filesystem and shutdown waits for descendant reads", async () => {
@@ -157,22 +183,31 @@ test("directory preparation retains its filesystem and shutdown waits for descen
     release = bindFileSystem({
       ...files,
       invalidate: owner.invalidate,
-      readBlob: async () => {
-        throw new Error("replacement must not be used");
+      readBlob: () => {
+        return fixturePromise(() => {
+          throw new Error("replacement must not be used");
+        });
       },
     });
     await Promise.resolve();
     expect(ended).toBe(false);
     finish();
-    const snapshot = await pending;
+    const snapshot = acceptedSnapshot(await pending);
     await closing;
-    expect(await decode(snapshot!.download.bytes)).toEqual({
+    expect(
+      await decode(
+        requireFixture(snapshot, "directory-export.test.ts:169: expected snapshot").download.bytes,
+      ),
+    ).toEqual({
       "Project/": [],
       "Project/notes": Array.from(new TextEncoder().encode("owned")),
     });
-    await expect(prepareFileDragSnapshot(["/Home/Documents/Project"])).rejects.toThrow(
-      "session has ended",
-    );
+    {
+      expect(prepareFileDragSnapshot(["/Home/Documents/Project"])).rejects.toThrow(
+        "session has ended",
+      );
+      await Promise.resolve();
+    }
   } finally {
     finish();
     await close();

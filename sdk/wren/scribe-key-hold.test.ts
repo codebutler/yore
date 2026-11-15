@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../gui/widget-kernel.ts";
+import { Input } from "../gui/internal/widgets/input.ts";
+import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 import { Window, windowSystem } from "../gui/internal/widgets/window.ts";
 import type { RenderCommand, RenderResult } from "../platform/renderer/types.ts";
 import { defineService, implement, method } from "./bindings/define.ts";
@@ -70,8 +72,10 @@ ScribeKeyProbe.keep(win)
 `),
       ).toBe(0);
       expect(vm.errors()).toEqual([]);
-      const field = kept[0]!;
-      const win = kept[1]! as Window;
+      const field = kept[0];
+      if (!(field instanceof Input)) throw new Error("Expected Scribe Input");
+      const win = kept[1];
+      if (!(win instanceof Window)) throw new Error("Expected Scribe Window");
       const renderer = new (class extends RecordingRenderer {
         override command(
           tree: Parameters<RecordingRenderer["command"]>[0],
@@ -82,10 +86,10 @@ ScribeKeyProbe.keep(win)
           return super.command(tree, command);
         }
       })();
-      const mounted = win.mount(renderer, "desktop");
+      const mounted = widgetKernel(win).mount(renderer, "desktop");
       windowSystem(win).reveal(false);
       mounted.selectInputLead(true);
-      const inputs = renderer.mounts[0]!.inputs;
+      const inputs = renderer.mounts[0].inputs;
       inputs.observeFocus({ id: field.id, focused: true });
       const send = (key: string, ctrl = false) =>
         inputs.key({
@@ -131,15 +135,16 @@ ScribeKeyProbe.keep(win)
         mounted.dispose();
       }
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
 for (const thread of ["main", "worker"] as const)
   test(`Scribe ${thread} VM releases a typed key default when its handler first waits`, async () => {
     const kept: WidgetNode[] = [];
-    const waiting = deferred<void>();
+    const waiting = deferred<undefined>();
     let waitStarted = false;
+    const hasWaitStarted = (): boolean => waitStarted;
     const vm = await createTestVM({
       thread,
       stdlib: true,
@@ -172,7 +177,8 @@ field.onKeyDown {|e|
 ScribeWaitProbe.keep(field)
 `),
       ).toBe(0);
-      const field = kept[0]!;
+      const field = kept[0];
+      if (!(field instanceof Input)) throw new Error("Expected Scribe Input");
       const renderer = new (class extends RecordingRenderer {
         override command(
           tree: Parameters<RecordingRenderer["command"]>[0],
@@ -183,9 +189,9 @@ ScribeWaitProbe.keep(field)
           return super.command(tree, command);
         }
       })();
-      const mounted = field.mount(renderer, "scribe-wait");
+      const mounted = widgetKernel(field).mount(renderer, "scribe-wait");
       mounted.selectInputLead(true);
-      const inputs = renderer.mounts[0]!.inputs;
+      const inputs = renderer.mounts[0].inputs;
       inputs.observeFocus({ id: field.id, focused: true });
       try {
         expect(
@@ -204,15 +210,15 @@ ScribeWaitProbe.keep(field)
             inText: true,
             preventDefault() {},
             consume() {},
-          }).held,
-        ).toBe(true);
+          }),
+        ).toMatchObject({ held: true });
         const waitDeadline = performance.now() + 900;
-        while ((!waitStarted || field.getValue() !== "w") && performance.now() < waitDeadline)
+        while ((!hasWaitStarted() || field.getValue() !== "w") && performance.now() < waitDeadline)
           await tick();
-        expect(waitStarted).toBe(true);
+        expect(hasWaitStarted()).toBe(true);
         expect(field.getValue()).toBe("w");
         expect(vm.errors()).toEqual([]);
-        waiting.resolve();
+        waiting.resolve(undefined);
         await tick();
         expect(
           inputs.key({
@@ -230,18 +236,18 @@ ScribeWaitProbe.keep(field)
             inText: true,
             preventDefault() {},
             consume() {},
-          }).held,
-        ).toBe(true);
+          }),
+        ).toMatchObject({ held: true });
         const failureDeadline = performance.now() + 900;
         while (field.getValue() !== "wf" && performance.now() < failureDeadline) await tick();
         expect(field.getValue()).toBe("wf");
         expect(vm.errors().some((error) => error.message === "key failed")).toBe(true);
       } finally {
-        waiting.resolve();
+        waiting.resolve(undefined);
         await tick();
         mounted.dispose();
       }
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });

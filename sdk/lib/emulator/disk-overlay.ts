@@ -35,12 +35,12 @@ function readHeader(bytes: Uint8Array, offset: number) {
   const view = new DataView(bytes.buffer, bytes.byteOffset + offset, 16);
   const version = view.getUint32(4, true);
   if (version !== DISK_OVERLAY_VERSION) {
-    throw new Error(`disk overlay: unsupported version ${version}`);
+    throw new Error(`disk overlay: unsupported version ${String(version)}`);
   }
   const blockSize = view.getUint32(8, true);
   const count = view.getUint32(12, true);
   if (!blockSize || blockSize > 16 * 1024 * 1024) {
-    throw new Error(`disk overlay: absurd blockSize ${blockSize}`);
+    throw new Error(`disk overlay: absurd blockSize ${String(blockSize)}`);
   }
   const frameBytes = 16 + count * (4 + blockSize);
   if (!Number.isSafeInteger(frameBytes)) throw new Error("disk overlay: truncated body");
@@ -55,9 +55,9 @@ function readFrameHeader(bytes: Uint8Array, offset: number) {
   return header;
 }
 
-export function packDiskOverlay(blocks: DirtyBlock[], blockSize: number): Uint8Array {
+export function packDiskOverlay(blocks: DirtyBlock[], blockSize: number): Uint8Array<ArrayBuffer> {
   if (!Number.isInteger(blockSize) || blockSize <= 0) {
-    throw new RangeError(`packDiskOverlay: bad blockSize ${blockSize}`);
+    throw new RangeError(`packDiskOverlay: bad blockSize ${String(blockSize)}`);
   }
   const sorted = blocks
     .slice()
@@ -111,7 +111,7 @@ export function inspectDiskOverlayStream(
     const frame = readFrameHeader(bytes, offset);
     if (expectedBlockSize != null && frame.blockSize !== expectedBlockSize) {
       throw new Error(
-        `disk overlay: expected ${expectedBlockSize}-byte blocks, got ${frame.blockSize}`,
+        `disk overlay: expected ${String(expectedBlockSize)}-byte blocks, got ${String(frame.blockSize)}`,
       );
     }
     frames++;
@@ -127,7 +127,7 @@ export function inspectDiskOverlayStream(
  * multi-hundred-MiB transient Blob. */
 export function splitDiskOverlayStream(bytes: Uint8Array, maxFrameBytes: number): Uint8Array[] {
   if (!Number.isSafeInteger(maxFrameBytes) || maxFrameBytes <= 16) {
-    throw new RangeError(`disk overlay: bad maxFrameBytes ${maxFrameBytes}`);
+    throw new RangeError(`disk overlay: bad maxFrameBytes ${String(maxFrameBytes)}`);
   }
   const chunks: Uint8Array[] = [];
   let offset = 0;
@@ -136,7 +136,7 @@ export function splitDiskOverlayStream(bytes: Uint8Array, maxFrameBytes: number)
     const entryBytes = 4 + frame.blockSize;
     const entriesPerChunk = Math.floor((maxFrameBytes - 16) / entryBytes);
     if (entriesPerChunk < 1) {
-      throw new RangeError(`disk overlay: maxFrameBytes ${maxFrameBytes} is too small`);
+      throw new RangeError(`disk overlay: maxFrameBytes ${String(maxFrameBytes)} is too small`);
     }
     for (let first = 0; first < frame.count; first += entriesPerChunk) {
       const count = Math.min(entriesPerChunk, frame.count - first);
@@ -166,7 +166,7 @@ export async function inspectDiskOverlayBlobStream(
     if (offset + frame.frameBytes > blob.size) throw new Error("disk overlay: truncated body");
     if (expectedBlockSize != null && frame.blockSize !== expectedBlockSize) {
       throw new Error(
-        `disk overlay: expected ${expectedBlockSize}-byte blocks, got ${frame.blockSize}`,
+        `disk overlay: expected ${String(expectedBlockSize)}-byte blocks, got ${String(frame.blockSize)}`,
       );
     }
     frames++;
@@ -221,7 +221,7 @@ export async function applyDiskOverlayBlobStreamInPlace(
     if (offset + frame.frameBytes > blob.size) throw new Error("disk overlay: truncated body");
     if (expectedBlockSize != null && frame.blockSize !== expectedBlockSize) {
       throw new Error(
-        `disk overlay: expected ${expectedBlockSize}-byte blocks, got ${frame.blockSize}`,
+        `disk overlay: expected ${String(expectedBlockSize)}-byte blocks, got ${String(frame.blockSize)}`,
       );
     }
     const entryBytes = 4 + frame.blockSize;
@@ -258,9 +258,8 @@ export async function applyDiskOverlayReadableStreamInPlace(
   onProgress?: (written: number, total: number) => void,
 ): Promise<Uint8Array> {
   const reader = stream.getReader();
-  let current: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
+  let current: Uint8Array = new Uint8Array(0);
   let currentOffset = 0;
-  let ended = false;
 
   async function readExactly(size: number, allowEof = false): Promise<Uint8Array | null> {
     const output = new Uint8Array(size);
@@ -269,7 +268,6 @@ export async function applyDiskOverlayReadableStreamInPlace(
       if (currentOffset >= current.byteLength) {
         const next = await reader.read();
         if (next.done) {
-          ended = true;
           if (allowEof && written === 0) return null;
           throw new Error("disk overlay: truncated body");
         }
@@ -286,13 +284,13 @@ export async function applyDiskOverlayReadableStreamInPlace(
   }
 
   try {
-    while (!ended) {
+    for (;;) {
       const headerBytes = await readExactly(16, true);
       if (!headerBytes) break;
       const frame = readHeader(headerBytes, 0);
       if (expectedBlockSize != null && frame.blockSize !== expectedBlockSize) {
         throw new Error(
-          `disk overlay: expected ${expectedBlockSize}-byte blocks, got ${frame.blockSize}`,
+          `disk overlay: expected ${String(expectedBlockSize)}-byte blocks, got ${String(frame.blockSize)}`,
         );
       }
       const entryBytes = 4 + frame.blockSize;
@@ -320,13 +318,13 @@ export async function applyDiskOverlayReadableStreamInPlace(
 }
 
 /** v86 buffer.get_state() shape: `[ [ [blockIndex, Uint8Array], ... ] ]`. */
-export function packFromV86State(state: unknown): Uint8Array {
+export function packFromV86State(state: unknown): Uint8Array<ArrayBuffer> {
   const pairs = Array.isArray(state) && Array.isArray(state[0]) ? state[0] : [];
   const blocks: DirtyBlock[] = [];
   for (const p of pairs) {
     if (!Array.isArray(p) || p.length < 2) continue;
     const index = Number(p[0]);
-    const data = p[1];
+    const data: unknown = p[1];
     if (!Number.isFinite(index) || !(data instanceof Uint8Array)) continue;
     if (data.byteLength !== V86_BLOCK_SIZE) continue;
     blocks.push({ index, data });
@@ -338,7 +336,9 @@ export function packFromV86State(state: unknown): Uint8Array {
 export function unpackToV86State(bytes: Uint8Array): unknown[] {
   const { blockSize, blocks } = unpackDiskOverlay(bytes);
   if (blockSize !== V86_BLOCK_SIZE) {
-    throw new Error(`disk overlay: expected ${V86_BLOCK_SIZE}-byte blocks, got ${blockSize}`);
+    throw new Error(
+      `disk overlay: expected ${String(V86_BLOCK_SIZE)}-byte blocks, got ${String(blockSize)}`,
+    );
   }
   return [blocks.map((b) => [b.index, b.data])];
 }
@@ -423,10 +423,13 @@ export function packFromTinyEmuDirties(
   indices: ArrayLike<number>,
   data: Uint8Array,
   count: number,
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   const blocks: DirtyBlock[] = [];
   for (let i = 0; i < count; i++) {
-    const index = Number(indices[i]);
+    if (i >= indices.length)
+      throw new RangeError("TinyEMU dirty index count exceeds its index buffer");
+    const index = indices[i];
+    if (index === undefined) throw new TypeError(`TinyEMU dirty index ${String(i)} is missing`);
     const off = i * TINYEMU_BLOCK_SIZE;
     const slice = data.subarray(off, off + TINYEMU_BLOCK_SIZE);
     if (slice.byteLength !== TINYEMU_BLOCK_SIZE) continue;
@@ -439,7 +442,7 @@ export function packFromTinyEmuDirties(
 export function packFromQemuDirties(
   dirties: Iterable<[number, Uint8Array]> | Map<number, Uint8Array>,
   blockSize: number,
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   const blocks: DirtyBlock[] = [];
   for (const [index, data] of dirties) {
     if (!Number.isFinite(index) || !(data instanceof Uint8Array)) continue;

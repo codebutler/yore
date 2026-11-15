@@ -30,7 +30,7 @@ export class ScrollbackViewport {
   }
 
   layout(): void {
-    this.surface.style.height = `${this.element.clientHeight}px`;
+    this.surface.style.height = `${String(this.element.clientHeight)}px`;
   }
 
   sync(): void {
@@ -38,7 +38,7 @@ export class ScrollbackViewport {
     const height = this.element.clientHeight;
     if (!height || !cellHeight) return; // Keep the viewport while a tab is hidden.
     this.#cellHeight = cellHeight;
-    this.#extent.style.height = `${maxTop * this.#cellHeight}px`;
+    this.#extent.style.height = `${String(maxTop * this.#cellHeight)}px`;
     const next = Math.max(0, Math.min(maxTop, top)) * this.#cellHeight;
     if (Math.abs(this.element.scrollTop - next) > 0.5) this.element.scrollTop = next;
     // Programmatic scroll events arrive later. Read the browser's rounded

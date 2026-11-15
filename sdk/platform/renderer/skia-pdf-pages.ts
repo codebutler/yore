@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 // The Skia realization of `pdf-page` (pdf-page-contract.ts), the part that is
 // not painting: each page's pixels come from the host engine's `rasterize`
 // (drawn off the page's thread) and are painted like an image; its text runs
@@ -72,10 +73,10 @@ export class SkiaPdfPages {
       entry.rasterToken++;
       return null;
     }
-    const page = `${state.document}:${state.page}`;
+    const page = `${String(state.document)}:${String(state.page)}`;
     if (entry.raster && entry.raster.page !== page) entry.raster = null;
     const scale = Math.round(state.scale * deviceScale * 1000) / 1000;
-    const rasterKey = `${page}@${scale}`;
+    const rasterKey = `${page}@${String(scale)}`;
     if (entry.rasterKey !== rasterKey) {
       entry.rasterKey = rasterKey;
       const token = ++entry.rasterToken;
@@ -107,7 +108,9 @@ export class SkiaPdfPages {
               this.#report(id, entry);
               this.hooks.changed();
             },
-            (error: unknown) => console.warn("[pdf] Skia text runs", state.page, error),
+            (error: unknown) => {
+              console.warn("[pdf] Skia text runs", state.page, error);
+            },
           );
     }
     if (
@@ -137,7 +140,7 @@ export class SkiaPdfPages {
       current: state.current,
       reveal: state.reveal,
     };
-    const range = state.highlights[state.current];
+    const range = itemAt(state.highlights, state.current);
     if (!range) return;
     const boxes = rangeBoxes(entry.runs, range, state.scale);
     if (!boxes.length) return;
@@ -155,15 +158,16 @@ export class SkiaPdfPages {
   overlay(id: WidgetId): readonly PdfOverlayBox[] {
     const entry = this.#pages.get(id);
     const state = entry?.state;
-    if (!entry?.runs || !state) return [];
+    const runs = entry?.runs;
+    if (!runs || !state) return [];
     const boxes: PdfOverlayBox[] = [];
     state.highlights.forEach((range, index) => {
       const kind = index === state.current ? "current" : "highlight";
-      for (const box of rangeBoxes(entry.runs!, range, state.scale)) boxes.push({ box, kind });
+      for (const box of rangeBoxes(runs, range, state.scale)) boxes.push({ box, kind });
     });
     const selection = this.hooks.selection(id);
     if (selection)
-      for (const box of rangeBoxes(entry.runs, selection, state.scale))
+      for (const box of rangeBoxes(runs, selection, state.scale))
         boxes.push({ box, kind: "selection" });
     return boxes;
   }

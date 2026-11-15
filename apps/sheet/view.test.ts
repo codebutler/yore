@@ -1,3 +1,5 @@
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
@@ -10,7 +12,9 @@ import { emptyBody } from "./sheet-model.ts";
 function recordingWindow(renderer: RecordingRenderer): Window {
   const root = new Window({ frame: { name: "sheet-test", noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, "sheet-test");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -60,7 +64,10 @@ test("the insert/delete commands ask for the matching row/column edit", () => {
   const calls: string[] = [];
   const view = buildSheetView(recordingWindow(new RecordingRenderer()), recordingOpts(calls));
   for (const command of STRUCTURE_COMMANDS) {
-    view.root.command(command.id)!.run();
+    requiredFixtureValue(
+      view.root.command(command.id),
+      "the insert/delete commands ask for the matching row/column edit requires view.root.command(command.id)",
+    ).run();
     expect(calls.at(-1)).toBe(`${command.kind}:${command.axis}`);
   }
   expect(calls).toHaveLength(4);
@@ -219,4 +226,89 @@ test("a structure chord does nothing while a text field in the sheet has the foc
   keyStroke(renderer, view.sheet.id, { key: "=", code: "Equal" });
   expect(calls).toEqual(["insert:row"]);
   view.dispose();
+});
+
+test("a peer edit owns its original publish completion and preserves null file identity", async () => {
+  const host = recordingEnvironment();
+  const window = new Window({ frame: { name: "sheet-peer-publish" } });
+  host.environment.mount(window);
+  const view = buildSheetView(window, recordingOpts([]));
+  const entry: SheetEntry = {
+    win: window,
+    view,
+    driver: null,
+    id: null,
+    path: null,
+    history: null,
+    saveTimer: null,
+    writable: true,
+    isPeer: true,
+    shareMod: null,
+    shareInfo: null,
+    unfollow: null,
+    state: emptyBody(),
+    active: { col: 1, row: 1 },
+    selection: null,
+    selectedImageId: null,
+    scheduleSave() {},
+    recordHistory() {},
+    applyCollab() {},
+  };
+  const { promise: published, reject } = Promise.withResolvers<undefined>();
+  const admitted: Promise<unknown>[] = [];
+  const own = host.environment.retirement.own.bind(host.environment.retirement);
+  host.environment.retirement.own = function (completion) {
+    admitted.push(completion);
+    own(completion);
+  };
+  const driver = createSheetDriver(view.sheet, view.formula, entry);
+  entry.driver = driver;
+  try {
+    await driver.ready;
+    driver.setPeerEditable(true);
+    const calls: string[] = [];
+    entry.shareMod = {
+      isSharing(candidate) {
+        expect(candidate).toBe(entry);
+        return true;
+      },
+      pushLocal(candidate) {
+        expect(candidate).toBe(entry);
+        calls.push("publish");
+        return published;
+      },
+      stopSharing() {
+        return Promise.resolve();
+      },
+    };
+    driver.scheduleSave();
+    expect(calls).toEqual(["publish"]);
+    expect(admitted).toContain(published);
+    expect(entry.id).toBeNull();
+    expect(entry.path).toBeNull();
+    expect(driver.flushSave()).toBeUndefined();
+    let settled = false;
+    const retired = host.environment.retirement.settled().then(
+      () => {
+        settled = true;
+      },
+      (error: unknown) => {
+        settled = true;
+        return error;
+      },
+    );
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    driver.dispose();
+    window.dispose();
+    const failure = new Error("peer publish failed");
+    reject(failure);
+    expect(await retired).toBe(failure);
+  } finally {
+    if (entry.saveTimer) clearTimeout(entry.saveTimer);
+    driver.dispose();
+    view.dispose();
+    window.dispose();
+    host.environment.dispose();
+  }
 });

@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 // A threaded scene layout over a real Bun Worker on real CanvasKit (#1974):
 // it agrees with a synchronous SceneLayout node for node, scrolls without a
 // request, survives a fallback plus a dropped answer, and answers an exact
@@ -24,7 +25,7 @@ import type { WidgetId } from "./types.ts";
 
 // Real module workers, bound only while this file runs (other files bind
 // fakes of their own inside their tests).
-let unbind = () => {};
+let unbind: () => void | Promise<void> = () => {};
 const workers: Worker[] = [];
 beforeAll(() => {
   // Workers another test file started are still pooled: start from none, so
@@ -38,7 +39,7 @@ beforeAll(() => {
 });
 afterAll(async () => {
   endLayoutThreads();
-  await unbind();
+  await Promise.resolve(unbind());
 });
 
 const kit = (await init({
@@ -98,7 +99,10 @@ function same(scene: RetainedScene, a: { get(id: WidgetId): unknown }, b: SceneL
 }
 
 function sampleScene() {
-  const rows = Array.from({ length: 30 }, (_, i) => new Text(`Row ${i}: some words to shape`));
+  const rows = Array.from(
+    { length: 30 },
+    (_, i) => new Text(`Row ${String(i)}: some words to shape`),
+  );
   const list = new Box().w(percent(100)).h(120).scrollY().children(rows);
   const target = new Box().w(50).h(20);
   const root = new Box()
@@ -232,7 +236,7 @@ test("scroll revision ignores sibling and hit-only changes, then tracks child ge
     expect(layout.scrollRevisionFor(list.id)).toBe(before);
 
     scene.apply([
-      { type: "layout", id: rows[0]!.id, changes: { height: { unit: "px", value: 50 } } },
+      { type: "layout", id: rows[0].id, changes: { height: { unit: "px", value: 50 } } },
     ]);
     landed = next();
     layout.flush(scene, environment());
@@ -292,8 +296,9 @@ test("a fallback, a dropped answer and a coalesced reversion end in agreement", 
   // main lays out blue itself (the answer is dropped), then X red again.
   const { scene, target } = sampleScene();
   const { layout, next } = threaded(scene);
-  const paint = (opacity: number) =>
+  const paint = (opacity: number) => {
     scene.apply([{ type: "paint", id: target.id, changes: { opacity } }]);
+  };
   try {
     paint(0.5);
     let landed = next();
@@ -303,7 +308,9 @@ test("a fallback, a dropped answer and a coalesced reversion end in agreement", 
     paint(0.8);
     layout.flush(scene, environment()); // in flight
     const hitBeforeFallback = layout.hitRevision;
-    layout.exact(() => layout.flush(scene, environment())); // falls back: blue here
+    layout.exact(() => {
+      layout.flush(scene, environment());
+    }); // falls back: blue here
     expect(layout.stats.settles).toBe(1);
     expect(layout.hitRevision).toBeGreaterThan(hitBeforeFallback);
     expect(layout.get(target.id).paint.opacity).toBe(0.8);
@@ -340,16 +347,18 @@ test("an exact read after a host resize sees the new size at an unchanged revisi
   }
 }, 60_000);
 
-test("reading a node before its first layout lays out here rather than failing", async () => {
-  const { scene, target } = sampleScene();
-  const { layout } = threaded(scene);
-  try {
-    layout.flush(scene, environment());
-    expect(layout.get(target.id).rect.width).toBe(50);
-    expect(layout.stats.settles).toBe(1);
-  } finally {
-    layout.dispose();
-  }
+test("reading a node before its first layout lays out here rather than failing", () => {
+  return fixturePromise(() => {
+    const { scene, target } = sampleScene();
+    const { layout } = threaded(scene);
+    try {
+      layout.flush(scene, environment());
+      expect(layout.get(target.id).rect.width).toBe(50);
+      expect(layout.stats.settles).toBe(1);
+    } finally {
+      layout.dispose();
+    }
+  });
 }, 60_000);
 
 test("a font change reaches the worker's measurer, which is not the disposed one", async () => {
@@ -403,7 +412,9 @@ test("a fallback measured with estimates is relaid out when the exact measuremen
       });
     });
     layout.flush(scene, env());
-    layout.exact(() => layout.flush(scene, env())); // falls back: an estimate
+    layout.exact(() => {
+      layout.flush(scene, env());
+    }); // falls back: an estimate
     const estimated = layout.get(long.id).rect.height;
     expect(layout.stats.settles).toBe(1);
     await exactLanded;

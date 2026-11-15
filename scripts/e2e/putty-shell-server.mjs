@@ -19,7 +19,7 @@ page.on("console", (m) => {
 });
 
 await page.goto(BASE + "/?user=PuttyShell&mocknet=1");
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 60000,
 });
 await page.evaluate(() => {
@@ -33,7 +33,7 @@ await page.evaluate(() => {
   localStorage.setItem("yore.shellServer.serving", "1");
 });
 await page.reload();
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 60000,
 });
 await page.waitForTimeout(2000);
@@ -53,7 +53,9 @@ const prep = await page.evaluate(async () => {
   await new Promise((r) => setTimeout(r, 300));
   const sock = await sockets.hostConnect("10.0.2.1", 23);
   const bytes = await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("no greeting")), 3000);
+    const t = setTimeout(() => {
+      reject(new Error("no greeting"));
+    }, 3000);
     sock.onData = (b) => {
       clearTimeout(t);
       resolve([...b].slice(0, 9));
@@ -97,8 +99,8 @@ await page.evaluate(
 
 console.log("Launch PuTTY -telnet", HOST);
 await page.evaluate(async (host) => {
-  const reg = await import("/sdk/system/apps.ts");
-  const wine = await reg.loadAppModule("wine");
+  const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
+  const wine = await loadWineApp();
   await wine.openExe("/Home/Programs/PuTTY/putty.exe", { args: `-telnet ${host}` });
 }, HOST);
 
@@ -107,18 +109,22 @@ for (let i = 0; i < 25; i++) {
   await page.waitForTimeout(1000);
   const state = await page.evaluate(async () => {
     for (const b of document.querySelectorAll("dialog.yore-dialog button")) {
+      if (!(b instanceof HTMLElement)) throw new Error("Dialog action is not an HTML element");
       if (/wait|end|ok|close/i.test(b.textContent || "")) b.click();
     }
-    const wins = [...document.querySelectorAll('.yore-window[app="wine"]')].map((w) => ({
-      label: w.querySelector(".yore-title-label")?.textContent || "",
-      w: w.offsetWidth,
-      h: w.offsetHeight,
-    }));
+    const wins = [...document.querySelectorAll('.yore-window[app="wine"]')].map((w) => {
+      if (!(w instanceof HTMLElement)) throw new Error("Wine window is not an HTML element");
+      return {
+        label: w.querySelector(".yore-title-label")?.textContent || "",
+        w: w.offsetWidth,
+        h: w.offsetHeight,
+      };
+    });
     const { getStatus } = await import("/sdk/system/shell-server.ts");
     return { wins, sessions: getStatus().sessions };
   });
   console.log(
-    `t=${i + 1}s`,
+    `t=${String(i + 1)}s`,
     JSON.stringify(state.wins.map((w) => w.label)),
     "sessions",
     state.sessions.length,

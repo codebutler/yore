@@ -52,7 +52,9 @@ let started: Promise<{ readonly filesBeingWritten: number }> | null = null;
  */
 export async function startAppleTalk(): Promise<void> {
   await (started ??= import("./appletalk/internal/wiring.ts").then(({ wireAppleTalk }) =>
-    wireAppleTalk((status) => appleTalkStatus.set(status)),
+    wireAppleTalk((status) => {
+      appleTalkStatus.set(status);
+    }),
   ));
 }
 
@@ -80,9 +82,9 @@ export async function confirmMacWritesStop(action: string): Promise<boolean> {
   const writing = (await started).filesBeingWritten;
   if (writing === 0) return true;
   const { confirmDialog } = await import("./dialog.ts");
-  const what = writing === 1 ? "a file" : `${writing} files`;
+  const what = writing === 1 ? "a file" : `${String(writing)} files`;
   return confirmDialog(
-    `A Mac is copying ${what} to “${status.serverName}”. If you go on, the copy stops and the unfinished file is removed.`,
+    `A Mac is copying ${what} to “${String(status.serverName)}”. If you go on, the copy stops and the unfinished file is removed.`,
     { title: action, okLabel: action, cancelLabel: "Cancel" },
   );
 }

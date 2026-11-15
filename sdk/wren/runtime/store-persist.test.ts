@@ -1,3 +1,4 @@
+import { required as strictFixture } from "../../std/testing/required.ts";
 // lib/store's persist on a running program: the file a Store keeps its
 // records in may sit in a folder that is not there yet (a Store kept under
 // the user's Library); the first save makes it, and any folder above it.
@@ -36,12 +37,12 @@ test("a Store's first save makes the folders its file needs", async () => {
     await run.settled();
     const save = run.timers().find((t) => t.kind === "after");
     expect(save).toBeDefined();
-    await run.tick(save!.id);
+    await run.tick(strictFixture(save, "expected save").id);
     expect(run.vm.errors()).toEqual([]);
     expect(fakes.files.type("/Home/Library/Notes App")).toBe("folder");
     expect(fakes.files.type("/Home/Library/Notes App/Saved")).toBe("folder");
     expect(fakes.files.read("/Home/Library/Notes App/Saved/notes.json")).toContain("milk");
   } finally {
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });

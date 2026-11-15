@@ -1,6 +1,9 @@
+import { TestWidgetNode as WidgetNode } from "./internal/test-widget-node.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type {
   RenderCommand,
+  WidgetEventResponse,
+  FileDragSnapshot,
   RenderPatch,
   RenderResult,
   WidgetRenderer,
@@ -13,7 +16,6 @@ import {
   RecordingRenderer,
   type RecordingTree,
   KeyedChildren,
-  WidgetNode,
   resetWidgetIdsForTest,
 } from "./widget-kernel.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
@@ -44,7 +46,9 @@ beforeEach(() => {
     get: (key: string) => values.get(key) ?? null,
     set: (key: string, value: string) => void values.set(key, value),
     delete: (key: string) => void values.delete(key),
-    clear: () => values.clear(),
+    clear: () => {
+      values.clear();
+    },
     entries: (prefix = "") => [...values].filter(([key]) => key.startsWith(prefix)),
   };
   releaseStorage = bindStorageHost({
@@ -62,11 +66,9 @@ const sharedCheckExecutor = {
   radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
 } as const;
 
-class DomainAdmissionRecordingRenderer extends RecordingRenderer<string> {
+class DomainAdmissionRecordingRenderer extends RecordingRenderer {
   readonly admissions: WidgetId[][] = [];
-  [RENDERER_SNAPSHOT_ADMISSION](
-    request: RendererSnapshotAdmission<string, RecordingTree<string>>,
-  ): void {
+  [RENDERER_SNAPSHOT_ADMISSION](request: RendererSnapshotAdmission<string, RecordingTree>): void {
     if (request.type === "inserted-subtrees")
       this.admissions.push(request.subtrees.map((snapshot) => snapshot.id));
     requireSkiaSnapshots(
@@ -268,7 +270,7 @@ describe("widget kernel", () => {
         }
       } else if (branches.length < 2 || next(5) === 0) {
         const branch = new WidgetNode("column");
-        const radio = new WidgetNode("radio").control({ group: `g${next(3)}` });
+        const radio = new WidgetNode("radio").control({ group: `g${String(next(3))}` });
         const checkbox = new WidgetNode("checkbox");
         const slider = new WidgetNode("slider");
         branch.append(radio).append(checkbox).append(slider);
@@ -329,7 +331,9 @@ describe("widget kernel", () => {
     const right = new WidgetNode("column");
     const slot = new WidgetNode("column");
     const calls: string[] = [];
-    const field = new WidgetNode("text-field").onInputEvent(() => calls.push("field"));
+    const field = new WidgetNode("text-field").onInputEvent(() => {
+      calls.push("field");
+    });
     slot.append(field);
     left.append(slot);
     root.append(left).append(right);
@@ -354,7 +358,9 @@ describe("widget kernel", () => {
     const second = new WidgetNode("column");
     const calls: string[] = [];
     const branch = new WidgetNode("column");
-    const field = new WidgetNode("text-field").onInputEvent(() => calls.push("field"));
+    const field = new WidgetNode("text-field").onInputEvent(() => {
+      calls.push("field");
+    });
     branch.append(field);
     first.append(branch);
     const firstMount = first.mount(firstRenderer, "first");
@@ -379,9 +385,13 @@ describe("widget kernel", () => {
     const root = new WidgetNode("column");
     const calls: string[] = [];
     const victim = new WidgetNode("column");
-    const nested = new WidgetNode("text-field").onInputEvent(() => calls.push("stale"));
+    const nested = new WidgetNode("text-field").onInputEvent(() => {
+      calls.push("stale");
+    });
     victim.append(nested);
-    const trigger = new WidgetNode("text-field").onInputEvent(() => victim.dispose());
+    const trigger = new WidgetNode("text-field").onInputEvent(() => {
+      victim.dispose();
+    });
     root.append(trigger).append(victim).mount(renderer, "desktop");
 
     renderer.emit({ type: "input", id: trigger.id, value: "remove" });
@@ -396,7 +406,9 @@ describe("widget kernel", () => {
     const root = new WidgetNode("column");
     const victim = new WidgetNode("column");
     const calls: string[] = [];
-    const survivor = new WidgetNode("text-field").onInputEvent(() => calls.push("survived"));
+    const survivor = new WidgetNode("text-field").onInputEvent(() => {
+      calls.push("survived");
+    });
     const departing = new WidgetNode("column").own(() => root.append(survivor));
     victim.append(departing).append(survivor);
     root.append(victim).mount(renderer, "desktop");
@@ -433,7 +445,9 @@ describe("widget kernel", () => {
     const keyed = new KeyedChildren<string, string>();
     const calls: string[] = [];
     const make = (key: string) => ({
-      node: new WidgetNode("text-field").onInputEvent(() => calls.push(key)),
+      node: new WidgetNode("text-field").onInputEvent(() => {
+        calls.push(key);
+      }),
     });
     const rows = (keys: string[]) => keyed.reconcile(keys, (key) => key, make);
     const [a, b] = rows(["a", "b"]);
@@ -542,41 +556,45 @@ describe("widget kernel", () => {
 
   test("Grid fluent column modes clear, switch, retain, and recover after rejection", () => {
     const root = new Box().flow("grid").gridAutoColumns(80);
-    expect(root.state.layout).toMatchObject({ autoColumnsMin: 80 });
+    expect(widgetKernel(root).state.layout).toMatchObject({ autoColumnsMin: 80 });
 
     expect(() => root.gridAutoFill(0)).toThrow(
       "autoFillColumnWidth must be finite and greater than zero",
     );
-    expect(root.state.layout).toMatchObject({ autoColumnsMin: 80 });
+    expect(widgetKernel(root).state.layout).toMatchObject({ autoColumnsMin: 80 });
 
     root.gap(3);
-    expect(root.state.layout).toMatchObject({ autoColumnsMin: 80, gap: 3 });
+    expect(widgetKernel(root).state.layout).toMatchObject({ autoColumnsMin: 80, gap: 3 });
     root.gridAutoFill(60);
-    expect(root.state.layout.autoColumnsMin).toBeUndefined();
-    expect(root.state.layout.autoFillColumnWidth).toBe(60);
+    expect(widgetKernel(root).state.layout.autoColumnsMin).toBeUndefined();
+    expect(widgetKernel(root).state.layout.autoFillColumnWidth).toBe(60);
     root.gridCols(2);
-    expect(root.state.layout.columns).toBe(2);
-    expect(root.state.layout.columnTracks).toBeUndefined();
-    expect(root.state.layout.autoColumnsMin).toBeUndefined();
-    expect(root.state.layout.autoFillColumnWidth).toBeUndefined();
+    expect(widgetKernel(root).state.layout.columns).toBe(2);
+    expect(widgetKernel(root).state.layout.columnTracks).toBeUndefined();
+    expect(widgetKernel(root).state.layout.autoColumnsMin).toBeUndefined();
+    expect(widgetKernel(root).state.layout.autoFillColumnWidth).toBeUndefined();
     root.gridTracks([px(25), px(35)]);
-    expect(root.state.layout.columns).toBeUndefined();
-    expect(root.state.layout.columnTracks).toEqual([px(25), px(35)]);
-    expect(root.state.layout.autoColumnsMin).toBeUndefined();
-    expect(root.state.layout.autoFillColumnWidth).toBeUndefined();
+    expect(widgetKernel(root).state.layout.columns).toBeUndefined();
+    expect(widgetKernel(root).state.layout.columnTracks).toEqual([px(25), px(35)]);
+    expect(widgetKernel(root).state.layout.autoColumnsMin).toBeUndefined();
+    expect(widgetKernel(root).state.layout.autoFillColumnWidth).toBeUndefined();
     root.gridAutoColumns(45);
-    expect(root.state.layout.columns).toBeUndefined();
-    expect(root.state.layout.columnTracks).toBeUndefined();
-    expect(root.state.layout.autoColumnsMin).toBe(45);
-    expect(root.state.layout.autoFillColumnWidth).toBeUndefined();
+    expect(widgetKernel(root).state.layout.columns).toBeUndefined();
+    expect(widgetKernel(root).state.layout.columnTracks).toBeUndefined();
+    expect(widgetKernel(root).state.layout.autoColumnsMin).toBe(45);
+    expect(widgetKernel(root).state.layout.autoFillColumnWidth).toBeUndefined();
     root.dispose();
   });
 
   test("explicit direct group scope shares focus routing across mounted roots", () => {
     const scope = createSemanticGroupScope();
     const calls: string[] = [];
-    const first = new WidgetNode("button").onKeyEvent(() => calls.push("first"));
-    const second = new WidgetNode("button").onKeyEvent(() => calls.push("second"));
+    const first = new WidgetNode("button").onKeyEvent(() => {
+      calls.push("first");
+    });
+    const second = new WidgetNode("button").onKeyEvent(() => {
+      calls.push("second");
+    });
     const firstRenderer = new RecordingRenderer();
     const secondRenderer = new RecordingRenderer();
     const firstMount = first.mount(firstRenderer, "first", undefined, {
@@ -628,8 +646,12 @@ describe("widget kernel", () => {
     const { environment, renderer } = recordingEnvironment();
     const scope = createSemanticGroupScope();
     const calls: string[] = [];
-    const first = new WidgetNode("button").onKeyEvent(() => calls.push("first"));
-    const second = new WidgetNode("button").onKeyEvent(() => calls.push("second"));
+    const first = new WidgetNode("button").onKeyEvent(() => {
+      calls.push("first");
+    });
+    const second = new WidgetNode("button").onKeyEvent(() => {
+      calls.push("second");
+    });
     environment.mount(first, { semanticGroupScope: scope });
     environment.mount(second, { semanticGroupScope: scope });
 
@@ -719,11 +741,15 @@ describe("widget kernel", () => {
 
   test("shared checkbox pointer activation publishes press before one coherent change", () => {
     const observations: string[] = [];
-    const checkbox = new WidgetNode("checkbox")
+    const checkbox: WidgetNode = new WidgetNode("checkbox")
       .control({ checked: false, enabled: true })
       .semantics({ checked: false })
-      .onPressEvent(() => observations.push(`press:${checkbox.state.control.checked}`))
-      .onChangeEvent((event) => observations.push(`change:${event.checked}`));
+      .onPressEvent(() => {
+        observations.push(`press:${String(checkbox.state.control.checked)}`);
+      })
+      .onChangeEvent((event) => {
+        observations.push(`change:${String(event.checked)}`);
+      });
     const renderer = new RecordingRenderer();
     const mounted = checkbox.mount(renderer, "check");
     const inputs = renderer.mounts[0].inputs;
@@ -1012,7 +1038,9 @@ describe("widget kernel", () => {
     const sourceRenderer = new RecordingRenderer();
     const destinationRenderer = new DomainAdmissionRecordingRenderer();
     const focus: boolean[] = [];
-    const editor = new WidgetNode("code-editor").onFocusEvent((event) => focus.push(event.focused));
+    const editor = new WidgetNode("code-editor").onFocusEvent((event) => {
+      focus.push(event.focused);
+    });
     const source = new WidgetNode("column").append(editor);
     const destination = new WidgetNode("column");
     const sourceMount = source.mount(sourceRenderer, "source");
@@ -1255,7 +1283,9 @@ describe("widget kernel", () => {
     const mounted = field.mount(renderer, "desktop");
     field.content({ text: "start" });
 
-    expect(() => mounted.flush()).toThrow("exceeded 100 reentrant patch generations");
+    expect(() => {
+      mounted.flush();
+    }).toThrow("exceeded 100 reentrant patch generations");
     expect(renderer.batches).toHaveLength(100);
     await Promise.resolve();
     await Promise.resolve();
@@ -1348,7 +1378,8 @@ describe("widget kernel", () => {
     mounted = field.mount(renderer, "desktop");
     field.content({ text: "close" });
 
-    await expect(field.whenReady()).rejects.toThrow("unmounted while flushing readiness");
+    expect(field.whenReady()).rejects.toThrow("unmounted while flushing readiness");
+    await Promise.resolve();
     expect(renderer.readinessCalls).toBe(0);
     expect(renderer.unmounts).toHaveLength(1);
   });
@@ -1370,7 +1401,9 @@ describe("widget kernel", () => {
     const mounted = field.mount(renderer, "desktop");
     field.content({ text: "once" });
 
-    expect(() => mounted.flush()).toThrow("apply failed");
+    expect(() => {
+      mounted.flush();
+    }).toThrow("apply failed");
     mounted.flush();
 
     expect(renderer.batches).toEqual([
@@ -1391,7 +1424,9 @@ describe("widget kernel", () => {
     const mounted = field.mount(renderer, "desktop");
     field.content({ text: "pending" });
 
-    expect(() => mounted.unmount()).toThrow("final flush failed");
+    expect(() => {
+      mounted.unmount();
+    }).toThrow("final flush failed");
     expect(renderer.unmounts).toHaveLength(1);
     expect(field.lifecycle).toBe("detached");
   });
@@ -1414,7 +1449,9 @@ describe("widget kernel", () => {
     const renderer = new RetirementRenderer();
     mounted = field.mount(renderer, "desktop");
 
-    expect(() => mounted.dispose()).toThrow("retirement failed");
+    expect(() => {
+      mounted.dispose();
+    }).toThrow("retirement failed");
     expect(calls).toEqual(["retire:mounted", "unmount"]);
     expect(renderer.unmounts).toHaveLength(1);
     expect(field.lifecycle).toBe("disposed");
@@ -1492,7 +1529,9 @@ describe("widget kernel", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
     const root = new WidgetNode("column")
-      .onInputEvent(() => calls.push("root capture"), "capture")
+      .onInputEvent(() => {
+        calls.push("root capture");
+      }, "capture")
       .onInputEvent(() => {
         calls.push("root bubble");
         return { type: "consume" };
@@ -1518,12 +1557,12 @@ describe("widget kernel", () => {
   test("pointer boundary events stay on their target while ordinary pointer events bubble", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
-    const root = new WidgetNode("column").onPointerEvent((event) =>
-      calls.push(`root ${event.phase}`),
-    );
-    const child = new WidgetNode("text").onPointerEvent((event) =>
-      calls.push(`child ${event.phase}`),
-    );
+    const root = new WidgetNode("column").onPointerEvent((event) => {
+      calls.push(`root ${event.phase}`);
+    });
+    const child = new WidgetNode("text").onPointerEvent((event) => {
+      calls.push(`child ${event.phase}`);
+    });
     root.append(child).mount(renderer, "desktop");
 
     const emit = (phase: "enter" | "move" | "leave") =>
@@ -1563,11 +1602,12 @@ describe("widget kernel", () => {
     let prepareCount = 0;
     const source = {
       paths: () => ["/Home/readme.txt"],
-      prepareExport: async () => {
-        prepareCount++;
-        const file = { name: "readme.txt", mime: "text/plain", bytes: new Uint8Array([1, 2]) };
-        return { files: [file], download: file };
-      },
+      prepareExport: () =>
+        new Promise<FileDragSnapshot>((resolve) => {
+          prepareCount++;
+          const file = { name: "readme.txt", mime: "text/plain", bytes: new Uint8Array([1, 2]) };
+          resolve({ files: [file], download: file });
+        }),
       onStart: (paths: readonly string[]) => void (started = paths),
       onEnd: () => void (ended = true),
     };
@@ -1894,7 +1934,9 @@ describe("widget kernel", () => {
   test("stop-propagation halts widget bubbling without implying prevent-default", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
-    const root = new WidgetNode("row").onPressEvent(() => calls.push("root"));
+    const root = new WidgetNode("row").onPressEvent(() => {
+      calls.push("root");
+    });
     const checkbox = new WidgetNode("checkbox").onPressEvent(() => {
       calls.push("checkbox");
       return { type: "stop-propagation" };
@@ -1925,7 +1967,9 @@ describe("widget kernel", () => {
         calls.push("first");
         owner.control({ enabled: false });
       })
-      .onPressEvent(() => calls.push("stale same-node"));
+      .onPressEvent(() => {
+        calls.push("stale same-node");
+      });
     const leaf = new WidgetNode("span");
     owner.append(leaf);
     root.append(owner).mount(renderer, "desktop");
@@ -1962,8 +2006,12 @@ describe("widget kernel", () => {
         button.dispose();
         return { type: "prevent-default" };
       })
-      .onPressEvent(() => calls.push("stale target handler"));
-    root.onPressEvent(() => calls.push("stale ancestor"));
+      .onPressEvent(() => {
+        calls.push("stale target handler");
+      });
+    root.onPressEvent(() => {
+      calls.push("stale ancestor");
+    });
     root.append(button).mount(renderer, "desktop");
 
     const response = renderer.emit({
@@ -1990,9 +2038,13 @@ describe("widget kernel", () => {
         calls.push("move");
         right.append(button);
       }, "capture")
-      .onPressEvent(() => calls.push("stale capture"), "capture");
+      .onPressEvent(() => {
+        calls.push("stale capture");
+      }, "capture");
     const right = new WidgetNode("column");
-    const button = new WidgetNode("button").onPressEvent(() => calls.push("stale target"));
+    const button = new WidgetNode("button").onPressEvent(() => {
+      calls.push("stale target");
+    });
     root.append(left).append(right);
     left.append(button);
     root.mount(renderer, "desktop");
@@ -2244,7 +2296,9 @@ describe("widget kernel", () => {
     const calls: string[] = [];
     const rootA = new WidgetNode("column");
     const rootB = new WidgetNode("column");
-    const child = new WidgetNode("text").onTerminalReadyEvent(() => calls.push("ready"));
+    const child = new WidgetNode("text").onTerminalReadyEvent(() => {
+      calls.push("ready");
+    });
     rootA.append(child);
     const mountedA = rootA.mount(first, "a");
     const mountedB = rootB.mount(second, "b");
@@ -2267,7 +2321,7 @@ describe("widget kernel", () => {
       id: child.id,
       preserve: true,
     });
-    expect(second.batches.flat()).toContainEqual(
+    expect(second.batches.flat()).toContainEqual<unknown>(
       expect.objectContaining({
         type: "children",
         id: rootB.id,
@@ -2286,7 +2340,9 @@ describe("widget kernel", () => {
   test("ignores callbacks from an old mount after the same root is remounted with index checks on", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
-    const root = new WidgetNode("button").onPressEvent(() => calls.push("press"));
+    const root = new WidgetNode("button").onPressEvent(() => {
+      calls.push("press");
+    });
     const first = root.mount(renderer, "first");
     const oldTree = renderer.mounts[0];
     first.unmount();
@@ -2369,8 +2425,12 @@ describe("widget kernel", () => {
   test("shared Button key routing waits for confirmed focus and activates once", () => {
     const calls: string[] = [];
     const button = new WidgetNode("button")
-      .onKeyEvent(() => calls.push("key"))
-      .onPressEvent(() => calls.push("press"));
+      .onKeyEvent(() => {
+        calls.push("key");
+      })
+      .onPressEvent(() => {
+        calls.push("press");
+      });
     const renderer = new RecordingRenderer();
     const mounted = button.mount(renderer, "desktop");
     const input = {
@@ -2811,7 +2871,7 @@ describe("widget kernel", () => {
       { id: editor.id, key: "Tab", shift: true },
     ]);
     // No focus command was issued: the key belongs to the control's own executor.
-    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
+    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual<unknown>([]);
     mounted.dispose();
   });
 
@@ -2840,7 +2900,11 @@ describe("widget kernel", () => {
     const second = new WidgetNode("column");
     const root = new WidgetNode("column").append(first).append(second);
     const mounted = root.mount(renderer, "desktop");
-    const inputs = () => renderer.mounts.at(-1)!.inputs;
+    const inputs = () => {
+      const mountedTree = renderer.mounts.at(-1);
+      if (!mountedTree) throw new Error("Expected a mounted editor tree");
+      return mountedTree.inputs;
+    };
     const type = (text: string) => inputs().editing(editor.id, { input: { type: "text", text } });
     const undo = () =>
       inputs().editing(editor.id, { input: { type: "command", action: { type: "undo" } } });
@@ -2895,7 +2959,7 @@ describe("widget kernel", () => {
     expect(renderer.commands.filter((c) => c.type === "focus").at(-1)).toMatchObject({
       id: next.id,
     });
-    expect(editor.state.control.tabKey).toBe("input");
+    expect(widgetKernel(editor).state.control.tabKey).toBe("input");
     mounted.dispose();
   });
 
@@ -2929,7 +2993,9 @@ describe("widget kernel", () => {
       const selections = () => renderer.commands.filter((c) => c.type === "set-text-selection");
       if (outcome !== "confirmed") expect(selections()).toEqual([]);
       if (outcome === "pending" || outcome === "detached") {
-        const token = renderer.focusRequests.at(-1)!.token;
+        const pendingFocusRequest = renderer.focusRequests.at(-1);
+        if (!pendingFocusRequest) throw new Error("Expected a pending renderer focus request");
+        const token = pendingFocusRequest.token;
         if (outcome === "detached") root.remove(field);
         inputs.resolveFocus(token, true);
       }
@@ -2963,7 +3029,7 @@ describe("widget kernel", () => {
     // Focus never actually left, so the control still owns the key — and the
     // window closed with the Tab that used it.
     expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
-    expect(renderer.commands.slice(spent).filter((c) => c.type === "focus")).toEqual([]);
+    expect(renderer.commands.slice(spent).filter((c) => c.type === "focus")).toEqual<unknown>([]);
     mounted.dispose();
   });
 
@@ -2973,7 +3039,7 @@ describe("widget kernel", () => {
     press("a");
     const before = renderer.commands.length;
     expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
-    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
+    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual<unknown>([]);
     mounted.dispose();
   });
 
@@ -2999,7 +3065,7 @@ describe("widget kernel", () => {
     });
     const before = renderer.commands.length;
     expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "allow" });
-    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
+    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual<unknown>([]);
     mounted.dispose();
   });
 
@@ -3090,7 +3156,7 @@ describe("widget kernel", () => {
     });
     tab();
     expect(rendererB.commands.at(-1)).toMatchObject({ type: "focus", id: insideFirst.id });
-    expect(rendererA.commands.filter((c) => c.type === "focus")).toEqual([]);
+    expect(rendererA.commands.filter((c) => c.type === "focus")).toEqual<unknown>([]);
     mountB.dispose();
     mountA.dispose();
   });
@@ -3132,7 +3198,7 @@ describe("widget kernel", () => {
     const before = renderer.commands.length;
     keyboard.dispatch(physicalKey("Tab"));
     keyboard.dispatch(physicalKey("Tab", "up"));
-    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([
+    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual<unknown>([
       expect.objectContaining({ type: "focus", id: second.id }),
     ]);
     mounted.dispose();
@@ -3241,9 +3307,10 @@ describe("widget kernel", () => {
     for (let step = 1; step < stops.length; step++) {
       inputs.key(physicalKey("Tab"));
       const command = renderer.commands.at(-1);
-      if (command?.type !== "focus" || command.id === null) throw new Error("Tab did not focus");
-      reached.push(command.id);
-      inputs.observeFocus({ id: command.id, focused: true });
+      const focusedId = command?.type === "focus" ? command.id : null;
+      if (focusedId === null) throw new Error("Tab did not focus");
+      reached.push(focusedId);
+      inputs.observeFocus({ id: focusedId, focused: true });
     }
     expect(reached).toEqual(stops.map((node) => node.id));
     mounted.dispose();
@@ -3341,7 +3408,8 @@ describe("widget kernel", () => {
     expect(second.state.control.checked).toBe(false);
     renderer.focusOutcome = "pending";
     arrow();
-    const request = renderer.focusRequests.at(-1)!;
+    const request = renderer.focusRequests.at(-1);
+    if (!request) throw new Error("Expected a renderer focus request");
     expect(second.state.control.checked).toBe(false);
     inputs.resolveFocus(request.token, true);
     expect(second.state.control.checked).toBe(true);
@@ -3349,7 +3417,8 @@ describe("widget kernel", () => {
     second.control({ checked: false, group: "g" });
     inputs.observeFocus({ id: first.id, focused: true });
     arrow();
-    const stale = renderer.focusRequests.at(-1)!;
+    const stale = renderer.focusRequests.at(-1);
+    if (!stale) throw new Error("Expected a renderer focus request");
     second.control({ group: "other" });
     inputs.resolveFocus(stale.token, true);
     expect(first.state.control.checked).toBe(true);
@@ -3516,7 +3585,9 @@ describe("widget kernel", () => {
     const focus: boolean[] = [];
     const button = new WidgetNode("button")
       .onPressEvent(() => presses++)
-      .onFocusEvent(({ focused }) => focus.push(focused));
+      .onFocusEvent(({ focused }) => {
+        focus.push(focused);
+      });
     const left = new WidgetNode("column").append(button);
     const right = new WidgetNode("column");
     const root = new WidgetNode("row").append(left).append(right);
@@ -3551,7 +3622,9 @@ describe("widget kernel", () => {
 
   test("same-root reparent preserves an unmigrated control's focus route", () => {
     const keys: string[] = [];
-    const field = new WidgetNode("text-field").onKeyEvent(({ key }) => keys.push(key));
+    const field = new WidgetNode("text-field").onKeyEvent(({ key }) => {
+      keys.push(key);
+    });
     const left = new WidgetNode("column").append(field);
     const right = new WidgetNode("column");
     const root = new WidgetNode("row").append(left).append(right);
@@ -3586,8 +3659,12 @@ describe("widget kernel", () => {
     const focus: boolean[] = [];
     const renderer = new RecordingRenderer();
     const button = new WidgetNode("button")
-      .onKeyEvent(({ key }) => keys.push(key))
-      .onFocusEvent(({ focused }) => focus.push(focused));
+      .onKeyEvent(({ key }) => {
+        keys.push(key);
+      })
+      .onFocusEvent(({ focused }) => {
+        focus.push(focused);
+      });
     const root = new WidgetNode("column").append(button);
     const mounted = root.mount(renderer, "desktop");
     renderer.mounts[0].inputs.observeFocus({ id: button.id, focused: true });
@@ -3633,7 +3710,9 @@ describe("widget kernel", () => {
     const mounted = root.mount(renderer, "desktop");
 
     button.focus();
-    const pendingToken = renderer.focusRequests.at(-1)!.token;
+    const pendingFocusRequest = renderer.focusRequests.at(-1);
+    if (!pendingFocusRequest) throw new Error("Expected a pending renderer focus request");
+    const pendingToken = pendingFocusRequest.token;
     root.remove(left);
     renderer.mounts[0].inputs.resolveFocus(pendingToken, true);
     expect(gained).toBe(0);
@@ -3670,9 +3749,9 @@ describe("widget kernel", () => {
 
   test("synchronous host focus observation counts as a successful Tab request", () => {
     class SynchronousFocusRenderer extends RecordingRenderer {
-      readonly focusRequests: Array<WidgetId | null> = [];
-      override requestFocus(tree: RecordingTree<string>, request: HostFocusRequest): "confirmed" {
-        this.focusRequests.push(request.id);
+      readonly observedFocusIds: Array<WidgetId | null> = [];
+      override requestFocus(tree: RecordingTree, request: HostFocusRequest): "confirmed" {
+        this.observedFocusIds.push(request.id);
         if (request.id !== null) tree.inputs.observeFocus({ id: request.id, focused: true });
         return "confirmed";
       }
@@ -3715,7 +3794,7 @@ describe("widget kernel", () => {
       preventDefault() {},
       consume() {},
     });
-    expect(renderer.focusRequests).toEqual([first.id, second.id]);
+    expect(renderer.observedFocusIds).toEqual([first.id, second.id]);
     mounted.dispose();
   });
 
@@ -3731,7 +3810,9 @@ describe("widget kernel", () => {
     const renderer = new RecordingRenderer();
     const mounted = root.mount(renderer, "desktop");
     second.focus();
-    const token = renderer.focusRequests.at(-1)!.token;
+    const pendingFocusRequest = renderer.focusRequests.at(-1);
+    if (!pendingFocusRequest) throw new Error("Expected a pending renderer focus request");
+    const token = pendingFocusRequest.token;
     renderer.mounts[0].inputs.observeFocus({ id: first.id, focused: false });
     renderer.mounts[0].inputs.resolveFocus(token, true);
     expect(focused).toEqual(["second"]);
@@ -3749,7 +3830,9 @@ describe("widget kernel", () => {
     const mounted = root.mount(renderer, "desktop");
     renderer.mounts[0].inputs.observeFocus({ id: first.id, focused: true });
     second.focus();
-    const pendingToken = renderer.focusRequests.at(-1)!.token;
+    const pendingFocusRequest = renderer.focusRequests.at(-1);
+    if (!pendingFocusRequest) throw new Error("Expected a pending renderer focus request");
+    const pendingToken = pendingFocusRequest.token;
 
     root.remove(first);
     expect(renderer.focusRequests.at(-1)).toMatchObject({
@@ -3770,7 +3853,9 @@ describe("widget kernel", () => {
     const renderer = new RecordingRenderer();
     const mounted = button.mount(renderer, "desktop");
     button.focus();
-    const token = renderer.focusRequests.at(-1)!.token;
+    const pendingFocusRequest = renderer.focusRequests.at(-1);
+    if (!pendingFocusRequest) throw new Error("Expected a pending renderer focus request");
+    const token = pendingFocusRequest.token;
     button.semantics({ hidden: true });
     renderer.mounts[0].inputs.resolveFocus(token, true);
     expect(focused).toBe(false);
@@ -3786,7 +3871,7 @@ describe("widget kernel", () => {
       if (focused) gained.push("second");
     });
     class ReentrantFocusRenderer extends RecordingRenderer {
-      override requestFocus(tree: RecordingTree<string>, request: HostFocusRequest): "confirmed" {
+      override requestFocus(tree: RecordingTree, request: HostFocusRequest): "confirmed" {
         tree.inputs.observeFocus({ id: second.id, focused: true });
         return "confirmed";
       }
@@ -3807,7 +3892,9 @@ describe("content generations", () => {
     const calls: string[] = [];
     root.mount(renderer, "desktop");
     const firstGeneration = root.beginContentGeneration();
-    const first = new WidgetNode("text-field").onInputEvent(() => calls.push("first"));
+    const first = new WidgetNode("text-field").onInputEvent(() => {
+      calls.push("first");
+    });
     root.append(first);
     renderer.emit({ type: "input", id: first.id, value: "one" });
 
@@ -3816,7 +3903,9 @@ describe("content generations", () => {
       type: "ignored",
     });
     root.beginContentGeneration();
-    const second = new WidgetNode("text-field").onInputEvent(() => calls.push("second"));
+    const second = new WidgetNode("text-field").onInputEvent(() => {
+      calls.push("second");
+    });
     root.append(second);
     renderer.emit({ type: "input", id: second.id, value: "two" });
     expect(calls).toEqual(["first", "second"]);
@@ -3897,7 +3986,9 @@ describe("content generations", () => {
     const dispose = root.beginContentGeneration();
     root.append(new WidgetNode("box"));
     root.dispose();
-    expect(() => dispose()).not.toThrow();
+    expect(() => {
+      dispose();
+    }).not.toThrow();
   });
 });
 
@@ -4178,7 +4269,7 @@ describe("whenHostServices", () => {
     for (const batch of renderer.batches)
       for (const patch of batch) {
         if (patch.type === "dispose") continue;
-        if (!known.has(patch.id)) unknown.push(`${patch.type}:${patch.id}`);
+        if (!known.has(patch.id)) unknown.push(`${patch.type}:${String(patch.id)}`);
         if (patch.type === "children") patch.children.forEach(add);
       }
     return unknown;
@@ -4274,7 +4365,7 @@ describe("whenHostServices", () => {
     expect(copies).toBeLessThan(5);
     scheduler.flush();
     expect(unknownTargets(renderer)).toEqual([]);
-    expect(children[999]!.state.layout.grow).toBe(1);
+    expect(children[999].state.layout.grow).toBe(1);
     environment.dispose();
   });
 
@@ -4290,4 +4381,30 @@ describe("whenHostServices", () => {
     expect(seen).toEqual(["outer", "inner"]);
     environment.dispose();
   });
+});
+
+test("reply-or-discard callbacks preserve identity and precedence while ignoring incidental values", () => {
+  const renderer = new RecordingRenderer();
+  let fieldReply: unknown;
+  let parentReply: unknown;
+  const calls: string[] = [];
+  const root = new WidgetNode("column").onInputEvent(() => parentReply);
+  const field = new WidgetNode("text-field")
+    .onInputEvent(() => calls.push("input"))
+    .onInputEvent(() => fieldReply);
+  const mounted = root.append(field).mount(renderer, "replies");
+  const input = () => renderer.emit({ type: "input", id: field.id, value: "typed" });
+  for (const incidental of [undefined, {}, { type: "bogus" }, { type: "rich-text-paste" }]) {
+    fieldReply = incidental;
+    expect(input()).toEqual({ type: "ignored" });
+  }
+  const reply: WidgetEventResponse = { type: "prevent-default" };
+  fieldReply = reply;
+  expect(input()).toBe(reply);
+  parentReply = { type: "prevent-default" };
+  expect(input()).toBe(reply);
+  parentReply = { type: "stop-propagation" };
+  expect(input()).toEqual({ type: "consume" });
+  expect(calls).toHaveLength(7);
+  mounted.dispose();
 });

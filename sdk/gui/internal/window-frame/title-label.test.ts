@@ -1,17 +1,19 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { WindowTitleLabel } from "./title-label.ts";
 
 test("window title label keeps leading text separate from its suffix child", () => {
   const label = new WindowTitleLabel("Draft", " *");
-  expect(label.snapshot()).toMatchObject({
+  expect(widgetKernel(label).snapshot()).toMatchObject({
     kind: "window-title-label",
     state: { content: { windowTitleLabel: "Draft" } },
     children: [{ kind: "text", state: { content: { text: " *" } } }],
   });
 
   const renderer = new RecordingRenderer();
-  const mounted = label.mount(renderer, "window");
+  const mounted = widgetKernel(label).mount(renderer, "window");
   label.setLabel("Final");
   mounted.flush();
   expect(renderer.batches.at(-1)).toContainEqual({
@@ -25,7 +27,7 @@ test("title editing uses ordinary Input and ignores composing Enter", () => {
   const renderer = new RecordingRenderer();
   const label = new WindowTitleLabel("Prior", " *");
   const calls: unknown[] = [];
-  label.mount(renderer, "window");
+  widgetKernel(label).mount(renderer, "window");
   renderer.commandResults.push({
     type: "rect",
     rect: { left: 0, top: 0, right: 90, bottom: 18, width: 90, height: 18 },
@@ -35,7 +37,10 @@ test("title editing uses ordinary Input and ignores composing Enter", () => {
     onCommit: (value) => calls.push(value),
     onCancel: () => calls.push("cancel"),
   });
-  const input = label.childNodes.find((child) => child.kind === "text-field")!;
+  const input = requiredFixtureValue(
+    label.childNodes.find((child) => child.kind === "text-field"),
+    'title editing uses ordinary Input and ignores composing Enter requires label.childNodes.find((child) => child.kind === "text-field")',
+  );
   expect(renderer.commands.slice(-2)).toEqual([
     { type: "focus", id: input.id, preventScroll: false },
     { type: "set-text-selection", id: input.id, selection: { start: 0, end: 7 } },
@@ -62,7 +67,7 @@ test("title editing uses ordinary Input and ignores composing Enter", () => {
 test("replacement and disposal cancel exactly once without committing", () => {
   const renderer = new RecordingRenderer();
   const label = new WindowTitleLabel("Prior");
-  label.mount(renderer, "window");
+  widgetKernel(label).mount(renderer, "window");
   const calls: string[] = [];
   const edit = (name: string) => ({
     initial: name,

@@ -14,7 +14,8 @@ for (const thread of ["main", "worker"] as const) {
     const vm = await createVM({
       thread,
       write: (text) => (out += text),
-      onError: (_type, module, line, message) => errors.push(`${module}:${line}: ${message}`),
+      onError: (_type, module, line, message) =>
+        errors.push(`${module}:${String(line)}: ${message}`),
       library: 'class Plumbing_ { static word { "plumbing" } }',
       modules: {
         greetings:
@@ -41,7 +42,7 @@ for (const thread of ["main", "worker"] as const) {
       expect(await vm.interpret('import "nowhere" for Thing')).toBe(2);
       expect(errors[0]).toContain("Could not load module 'nowhere'.");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 }

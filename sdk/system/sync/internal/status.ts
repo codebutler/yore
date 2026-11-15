@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../std/record.ts";
 // Reactive sync status for Filer overlays + tray. No network I/O.
 
 import { property as busProperty } from "../../bus.ts";
@@ -75,7 +76,7 @@ export function getSnapshot(): Snapshot {
 }
 
 export function getSyncStatus(absPath: string): PathSyncState {
-  return snap.pathStates[absPath] || "idle";
+  return propertyAt(snap.pathStates, absPath) || "idle";
 }
 
 export function subscribeSyncStatus(cb: (path: string, state: PathSyncState) => void): () => void {
@@ -110,8 +111,8 @@ export function setTransfers(transfers: TransferRow[]) {
   publish();
   const paths = new Set([...Object.keys(prev), ...Object.keys(pathStates)]);
   for (const p of paths) {
-    const a = prev[p] || "idle";
-    const b = pathStates[p] || "idle";
+    const a = propertyAt(prev, p) || "idle";
+    const b = propertyAt(pathStates, p) || "idle";
     if (a !== b) {
       for (const cb of pathSubs) {
         try {

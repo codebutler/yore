@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
 // tlv.ts — OSCAR TLV encode/decode. Pure leaf.
 
 export interface Tlv {
@@ -36,8 +37,12 @@ export function decodeTlvs(buf: Uint8Array): Tlv[] {
   const out: Tlv[] = [];
   let o = 0;
   while (o + 4 <= buf.length) {
-    const type = (buf[o]! << 8) | buf[o + 1]!;
-    const len = (buf[o + 2]! << 8) | buf[o + 3]!;
+    const type =
+      (checkedInvariant(buf[o], "required buf[o]") << 8) |
+      checkedInvariant(buf[o + 1], "required buf[o + 1]");
+    const len =
+      (checkedInvariant(buf[o + 2], "required buf[o + 2]") << 8) |
+      checkedInvariant(buf[o + 3], "required buf[o + 3]");
     o += 4;
     if (o + len > buf.length) break;
     out.push({ type, value: buf.subarray(o, o + len) });

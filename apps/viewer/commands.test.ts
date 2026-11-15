@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
@@ -8,7 +10,9 @@ import { mountObjViewer } from "./obj-view.ts";
 function mount(renderer: RecordingRenderer) {
   const window = new Window({ frame: { name: "viewer-commands", noResize: true } });
   const mounted = window.mount(renderer, "viewer-commands");
-  window.own(() => mounted.unmount());
+  window.own(() => {
+    mounted.unmount();
+  });
   return window;
 }
 
@@ -122,7 +126,10 @@ test("labels, icons, groups and chords", () => {
     ["viewer.open", "Open PDF…", null, "File", []],
   ];
   for (const [id, label, icon, group, chords] of spec) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "labels, icons, groups and chords requires win.command(id)",
+    );
     expect([
       command.getLabel(),
       command.getIcon(),
@@ -134,7 +141,10 @@ test("labels, icons, groups and chords", () => {
 
 test("the Pages, Contents and Find panels are the dock's View commands", () => {
   const view = build();
-  const find = view.root.command("view.panel.search")!;
+  const find = requiredFixtureValue(
+    view.root.command("view.panel.search"),
+    'the Pages, Contents and Find panels are the dock\'s View commands requires view.root.command("view.panel.search")',
+  );
   expect(find.getLabel()).toBe("Find");
   expect(find.isChecked()).toBe(true);
   view.dock.close("search");
@@ -189,12 +199,14 @@ test("Alt and unrelated modified arrows do not turn pages", () => {
   expect(calls).toEqual([]);
 });
 
-test("the 3D window declares an empty slot, so it draws no strip", async () => {
-  const window = mount(new RecordingRenderer());
-  const model = mountObjViewer(window);
-  expect(window.toolbarEntries()).toEqual([]);
-  expect(window.commands().filter((c) => c.id.startsWith("viewer."))).toEqual([]);
-  model.dispose();
+test("the 3D window declares an empty slot, so it draws no strip", () => {
+  return fixturePromise(() => {
+    const window = mount(new RecordingRenderer());
+    const model = mountObjViewer(window);
+    expect(window.toolbarEntries()).toEqual([]);
+    expect(window.commands().filter((c) => c.id.startsWith("viewer."))).toEqual([]);
+    model.dispose();
+  });
 });
 
 test("the window handler and the hand-built toolbar are gone", () => {

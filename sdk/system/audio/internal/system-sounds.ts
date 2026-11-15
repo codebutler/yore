@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../std/promise.ts";
 import { playSystemTone, primeAudioForGesture } from "../../../platform/audio.ts";
 
 // The shared score uses the selected host's tone output and master gain.
@@ -17,27 +18,31 @@ function chime(
 }
 
 /** Ascending C-major logon arpeggio, with the existing 130 ms note spacing. */
-export async function loginChime() {
-  chime(
-    [
-      { frequency: 523.251, delay: 0, decay: 0.5 },
-      { frequency: 659.255, delay: 0.13, decay: 0.5 },
-      { frequency: 783.991, delay: 0.26, decay: 0.5 },
-      { frequency: 1046.502, delay: 0.39, decay: 0.75 },
-    ],
-    "triangle",
-    0.16,
-  );
+export function loginChime() {
+  return promiseFrom(() => {
+    chime(
+      [
+        { frequency: 523.251, delay: 0, decay: 0.5 },
+        { frequency: 659.255, delay: 0.13, decay: 0.5 },
+        { frequency: 783.991, delay: 0.26, decay: 0.5 },
+        { frequency: 1046.502, delay: 0.39, decay: 0.75 },
+      ],
+      "triangle",
+      0.16,
+    );
+  });
 }
 
 /** Descending G5/C5 logoff, through the same master output as logon. */
-export async function logoutChime() {
-  chime(
-    [
-      { frequency: 783.991, delay: 0, decay: 0.45 },
-      { frequency: 523.251, delay: 0.16, decay: 0.6 },
-    ],
-    "sine",
-    0.12,
-  );
+export function logoutChime() {
+  return promiseFrom(() => {
+    chime(
+      [
+        { frequency: 783.991, delay: 0, decay: 0.45 },
+        { frequency: 523.251, delay: 0.16, decay: 0.6 },
+      ],
+      "sine",
+      0.12,
+    );
+  });
 }

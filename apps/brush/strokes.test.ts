@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../vendor/canvaskit/canvaskit.cjs";
@@ -23,7 +25,10 @@ const kit = await init({
 });
 
 function surface(width = 16, height = 12) {
-  const value = kit.MakeSurface(width, height)!;
+  const value = requiredFixtureValue(
+    kit.MakeSurface(width, height),
+    "apps/brush/strokes.test.ts requires kit.MakeSurface(width, height)",
+  );
   let presentations = 0;
   const canvas = claimCanvasDrawing(new Canvas().backing(width, height));
   const renderer = new RecordingRenderer();
@@ -66,7 +71,7 @@ function coloredPixels(target: CanvasDrawing): readonly string[] {
   for (let y = 0; y < pixels.height; y++) {
     for (let x = 0; x < pixels.width; x++) {
       const offset = (y * pixels.width + x) * 4;
-      if (pixels.data[offset + 3] !== 0) result.push(`${x},${y}`);
+      if (pixels.data[offset + 3] !== 0) result.push(`${String(x)},${String(y)}`);
     }
   }
   return result;
@@ -122,7 +127,8 @@ test("Brush's legacy PNG data URL codec round-trips through CanvasKit", async ()
   expect([image.width, image.height]).toEqual([3, 2]);
 
   const destination = surface(3, 2);
-  await applyStroke({ ...draft("image"), dataURL }, destination.receipt);
+  applyStroke({ ...draft("image"), dataURL }, destination.receipt);
+  await Promise.resolve();
   expect(Array.from(readBrushPixels(destination.receipt).data.slice(0, 4))).toEqual([
     51, 102, 153, 255,
   ]);
@@ -130,18 +136,25 @@ test("Brush's legacy PNG data URL codec round-trips through CanvasKit", async ()
   destination.dispose();
 });
 
-test("Brush refuses malformed image bytes and stale presentation receipts", async () => {
-  const target = surface();
-  expect(() => decodeBrushImage(target.receipt, "data:image/png;base64,AA==")).toThrow(
-    "could not decode",
-  );
-  target.dispose();
-  expect(() => applyStroke(draft("line"), target.receipt)).toThrow("not mounted");
+test("Brush refuses malformed image bytes and stale presentation receipts", () => {
+  return fixturePromise(() => {
+    const target = surface();
+    expect(() => decodeBrushImage(target.receipt, "data:image/png;base64,AA==")).toThrow(
+      "could not decode",
+    );
+    target.dispose();
+    expect(() => {
+      applyStroke(draft("line"), target.receipt);
+    }).toThrow("not mounted");
+  });
 });
 
 test("Painter stroke rasterization and PNG bytes match the former direct drawing path", () => {
   const target = surface(32, 24);
-  const reference = kit.MakeSurface(32, 24)!;
+  const reference = requiredFixtureValue(
+    kit.MakeSurface(32, 24),
+    "Painter stroke rasterization and PNG bytes match the former direct drawing path requires kit.MakeSurface(32, 24)",
+  );
   try {
     const pen = new kit.Paint();
     pen.setAntiAlias(false);
@@ -161,7 +174,12 @@ test("Painter stroke rasterization and PNG bytes match the former direct drawing
         if (tool === "ellipse") c.drawOval(kit.LTRBRect(2, 3, 8, 9), pen);
         const image = reference.makeImageSnapshot();
         try {
-          expect(target.receipt.encodePng()).toEqual(image.encodeToBytes(kit.ImageFormat.PNG)!);
+          expect(target.receipt.encodePng()).toEqual(
+            requiredFixtureValue(
+              image.encodeToBytes(kit.ImageFormat.PNG),
+              "Painter stroke rasterization and PNG bytes match the former direct drawing path requires image.encodeToBytes(kit.ImageFormat.PNG)",
+            ),
+          );
         } finally {
           image.delete();
         }

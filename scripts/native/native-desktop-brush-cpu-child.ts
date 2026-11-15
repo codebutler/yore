@@ -1,5 +1,5 @@
-#!/opt/homebrew/bin/bun
-
+import { windowSystem as windowAccess } from "../../sdk/gui/internal/window-system.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
@@ -40,7 +40,7 @@ interface Configuration {
   readonly rootDirectory: string;
 }
 
-type RuntimeTimer = ReturnType<typeof setTimeout>;
+type RuntimeTimer = Parameters<AppRuntimeScheduling["clearTimeout"]>[0];
 
 class RuntimeScheduler {
   readonly #timers = new Map<number, () => void>();
@@ -57,9 +57,11 @@ class RuntimeScheduler {
         callback();
       });
       this.#timers.set(id, cancel);
-      return id as RuntimeTimer;
+      return id;
     },
-    clearTimeout: (timer) => this.#cancel(timer),
+    clearTimeout: (timer) => {
+      this.#cancel(timer);
+    },
     setInterval: (callback, milliseconds) => {
       const id = ++this.#next;
       const tick = () => {
@@ -68,9 +70,11 @@ class RuntimeScheduler {
         if (this.#timers.has(id)) this.#timers.set(id, this.scheduler.delay(milliseconds, tick));
       };
       this.#timers.set(id, this.scheduler.delay(milliseconds, tick));
-      return id as RuntimeTimer;
+      return id;
     },
-    clearInterval: (timer) => this.#cancel(timer),
+    clearInterval: (timer) => {
+      this.#cancel(timer);
+    },
     scheduleFrame: (callback) => {
       let active = true;
       let cancelNative = () => {};
@@ -92,7 +96,8 @@ class RuntimeScheduler {
   };
 
   #cancel(timer: RuntimeTimer): void {
-    const id = timer as number;
+    if (typeof timer !== "number") return;
+    const id = timer;
     this.#timers.get(id)?.();
     this.#timers.delete(id);
   }
@@ -122,7 +127,7 @@ function debug(stage: string): void {
 
 async function waitFor<T>(read: () => T | null, label: string): Promise<T> {
   const deadline = performance.now() + 10_000;
-  while (true) {
+  for (;;) {
     const value = read();
     if (value !== null) return value;
     if (performance.now() >= deadline) throw new Error(`Timed out waiting for ${label}`);
@@ -140,10 +145,13 @@ async function main(): Promise<void> {
   });
   const fontFaces = Object.fromEntries(
     await Promise.all(
-      Object.values(CORE_FONT_FACES).map(async (asset) => [
-        asset.id,
-        new Uint8Array(await readFile(resolve(repository, asset.path))).buffer,
-      ]),
+      Object.values(CORE_FONT_FACES).map(
+        async (asset) =>
+          [
+            asset.id,
+            new Uint8Array(await readFile(resolve(repository, asset.path))).buffer,
+          ] as const,
+      ),
     ),
   );
   const fonts = {
@@ -162,11 +170,23 @@ async function main(): Promise<void> {
   const host = await createSkiaDesktopEnvironment({
     kit,
     frame: {
-      surface: { ownership: "owned", value: surface, dispose: () => surface.dispose() },
+      surface: {
+        ownership: "owned",
+        value: surface,
+        dispose: () => {
+          surface.dispose();
+        },
+      },
       surfacePixels: { width, height },
       geometry: { width, height, scale: 1 },
     },
-    text: { ownership: "owned", value: text, dispose: () => text.dispose() },
+    text: {
+      ownership: "owned",
+      value: text,
+      dispose: () => {
+        text.dispose();
+      },
+    },
     services: {
       ownership: "owned",
       value: {
@@ -180,7 +200,17 @@ async function main(): Promise<void> {
         },
         scheduler,
         keyboard,
-        fonts: { ready: async (roles) => requireNativeFontRoles(fonts, roles) },
+        links: {
+          open(href) {
+            throw new Error(`Brush CPU acceptance does not provide link navigation: ${href}`);
+          },
+        },
+        fonts: {
+          ready: (roles) =>
+            promiseFrom(() => {
+              requireNativeFontRoles(fonts, roles);
+            }),
+        },
         assets: {
           read: async (path, signal) => {
             const absolute = resolve(repository, path);
@@ -216,7 +246,7 @@ async function main(): Promise<void> {
     environmentDesktopWindowComposition(host.environment, {
       install: (window, config) =>
         installSemanticDocumentPolicy(window, config, {
-          confirmDeleteDraft: async () => "unavailable",
+          confirmDeleteDraft: () => promiseFrom(() => "unavailable"),
           reportError: (error) => {
             throw error;
           },
@@ -242,30 +272,37 @@ async function main(): Promise<void> {
     windows: { showHideMilliseconds: 500, close: (window) => windowSystem.close(window) },
     appContext: {
       assets: host.environment.services.assets,
-      openHttp: async () =>
-        Object.freeze({
-          disposition: "unavailable" as const,
-          reason: "web-content-unavailable" as const,
-        }),
+      openHttp: () =>
+        promiseFrom(() =>
+          Object.freeze({
+            disposition: "unavailable" as const,
+            reason: "web-content-unavailable" as const,
+          }),
+        ),
     },
     appWindows: {
       mounts,
       windowSystem,
       show: (window) => windowSystem.show(window),
-      hide: (window) => windowSystem.hide(window),
+      hide: (window) => {
+        windowSystem.hide(window);
+      },
       close: (window) => windowSystem.close(window),
       onBeforeClose: (window, callback) => {
         let callbacks = beforeClose.get(window);
         if (!callbacks) beforeClose.set(window, (callbacks = new Set()));
         callbacks.add(callback);
+        const registered = callbacks;
         return () => {
-          callbacks?.delete(callback);
-          if (callbacks?.size === 0) beforeClose.delete(window);
+          registered.delete(callback);
+          if (registered.size === 0) beforeClose.delete(window);
         };
       },
     },
-    loadDevelopmentHost: async () => {
-      throw new Error("Brush CPU acceptance does not load the browser development host");
+    loadDevelopmentHost: () => {
+      return promiseFrom(() => {
+        throw new Error("Brush CPU acceptance does not load the browser development host");
+      });
     },
   });
   const router = new DesktopInputRouter(
@@ -287,7 +324,7 @@ async function main(): Promise<void> {
     debug("runtime-opened");
     const window = await waitFor(() => windowSystem.windows()[0] ?? null, "Brush window");
     await waitFor(() => {
-      const tree = host.renderer.tree(window.frameId());
+      const tree = host.renderer.tree(windowAccess(window).frameId());
       let canvas: WidgetId | null = null;
       tree.scene.walk((node) => {
         if (
@@ -301,7 +338,7 @@ async function main(): Promise<void> {
       return canvas;
     }, "Brush CanvasKit surface");
     host.drawNow();
-    const tree = host.renderer.tree(window.frameId());
+    const tree = host.renderer.tree(windowAccess(window).frameId());
     let baseCanvas: WidgetId | null = null;
     tree.scene.walk((node) => {
       if (
@@ -312,8 +349,9 @@ async function main(): Promise<void> {
         baseCanvas = node.id;
       }
     });
-    if (baseCanvas === null) throw new Error("Brush base canvas is absent");
-    const canvasId = baseCanvas as WidgetId;
+    const readBaseCanvas = (): WidgetId | null => baseCanvas;
+    const canvasId = readBaseCanvas();
+    if (canvasId === null) throw new Error("Brush base canvas is absent");
     const surfaceHash = () => {
       const result = tree.canvasSurface(canvasId).command({ type: "encode-png" });
       if (result.type !== "canvas-bytes") throw new Error("Brush surface PNG encoding failed");
@@ -366,21 +404,18 @@ async function main(): Promise<void> {
     await runtime.dispose();
     runtimeDisposed = true;
     debug("runtime-dispose-finished");
-    const drafts = (await nativeVfs.list("/Home/Library/Brush/Drafts")) as Array<{
-      id?: string;
-      path?: string;
-      type?: string;
-    }>;
-    if (drafts.length !== 1 || !drafts[0]?.id || !drafts[0]?.path)
+    const drafts = await nativeVfs.list("/Home/Library/Brush/Drafts");
+    const draft = drafts.at(0);
+    if (drafts.length !== 1 || !draft?.id || !draft.path)
       throw new Error("Brush durable draft roster is not exactly one inode");
-    const record = (await nativeVfs.readById(drafts[0].id)) as {
-      id?: string;
-      path?: string;
-      type?: string;
-      body?: unknown;
-    };
-    if (typeof record.body !== "string" || !record.body.startsWith("data:image/png;base64,"))
-      throw new Error("Brush shutdown did not persist a PNG body");
+    const record = await nativeVfs.readById(draft.id);
+    // Brush stores its PNG as a Blob (including at HEAD); the draft's inline
+    // body remains empty. Observe the real persisted file, then reopen it.
+    const blob = await nativeVfs.readBlob(draft.path);
+    const png = new Uint8Array(await blob.arrayBuffer());
+    const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+    if (blob.type !== "image/png" || !signature.every((byte, index) => png[index] === byte))
+      throw new Error("Brush shutdown did not persist PNG bytes");
     process.stdout.write(
       `${JSON.stringify({
         type: "brush-cpu-result",
@@ -395,7 +430,7 @@ async function main(): Promise<void> {
         inode: record.id,
         path: record.path,
         recordType: record.type,
-        bodySha256: sha256(record.body),
+        bodySha256: sha256(png),
         pixelSha256: pixels,
       })}\n`,
     );
@@ -409,15 +444,22 @@ async function main(): Promise<void> {
     } catch (error) {
       failures.push(error);
     }
-  for (const dispose of [
+  const cleanups: readonly (() => void | Promise<void>)[] = [
     () => {
       if (!routerDisposed) router.dispose();
     },
-    () => mounts.dispose(),
-    () => windowSystem.dispose(),
-    () => host.dispose(),
+    () => {
+      mounts.dispose();
+    },
+    () => {
+      windowSystem.dispose();
+    },
+    () => {
+      host.dispose();
+    },
     () => nativeVfs.dispose(),
-  ]) {
+  ];
+  for (const dispose of cleanups) {
     try {
       await dispose();
     } catch (error) {

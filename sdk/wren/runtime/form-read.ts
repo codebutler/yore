@@ -116,7 +116,7 @@ export function slotOf(
   if (container && controlShape(container.type).open) return slot ?? null;
   const names = container ? slotNames(container) : [];
   if (!names.length) return null;
-  return slot !== undefined && names.includes(slot) ? slot : names[0]!;
+  return slot !== undefined && names.includes(slot) ? slot : (names[0] ?? null);
 }
 
 /** A flowing container's layout — a Box whose `flow` prop is row, column or
@@ -143,10 +143,10 @@ export function parseSurface(
   if (raw.slots !== undefined) {
     if (!Array.isArray(raw.slots)) throw new FormParseError(`${at}slots must be a list.`);
     const slots = raw.slots.map((x, i): UserControlSlot => {
-      if (!isRecord(x)) throw new FormParseError(`${at}slots[${i}] must be an object.`);
+      if (!isRecord(x)) throw new FormParseError(`${at}slots[${String(i)}] must be an object.`);
       return {
-        name: str(x.name, `${at}slots[${i}].name`),
-        control: str(x.control, `${at}slots[${i}].control`),
+        name: str(x.name, `${at}slots[${String(i)}].name`),
+        control: str(x.control, `${at}slots[${String(i)}].control`),
       };
     });
     if (slots.length) out.slots = slots;
@@ -157,7 +157,7 @@ export function parseSurface(
     return v;
   };
   const exposed = list(raw.exposed, "exposed").map((e, i): ExposedProp => {
-    const where = `${at}exposed[${i}]`;
+    const where = `${at}exposed[${String(i)}]`;
     if (!isRecord(e)) throw new FormParseError(`${where} must be an object.`);
     const name = str(e.name, `${where}.name`);
     if (!HANDLER_RE.test(name)) throw new FormParseError(`${where}.name "${name}" is not a name.`);
@@ -168,19 +168,20 @@ export function parseSurface(
     };
   });
   const raises = list(raw.raises, "raises").map((e, i): RaisedEvent => {
-    const where = `${at}raises[${i}]`;
+    const where = `${at}raises[${String(i)}]`;
     if (!isRecord(e)) throw new FormParseError(`${where} must be an object.`);
     const name = str(e.name, `${where}.name`);
     if (!CLASS_NAME_RE.test(name))
       throw new FormParseError(`${where}.name "${name}" is not an event name (like Changed).`);
-    const params = list(e.params, `raises[${i}].params`).map((p, j): AppParam => {
-      if (!isRecord(p)) throw new FormParseError(`${where}.params[${j}] must be an object.`);
+    const params = list(e.params, `raises[${String(i)}].params`).map((p, j): AppParam => {
+      if (!isRecord(p))
+        throw new FormParseError(`${where}.params[${String(j)}] must be an object.`);
       const type = p.type ?? "any";
       if (!(PARAM_TYPES as readonly unknown[]).includes(type))
         throw new FormParseError(
-          `${where}.params[${j}].type must be one of ${PARAM_TYPES.join(", ")}.`,
+          `${where}.params[${String(j)}].type must be one of ${PARAM_TYPES.join(", ")}.`,
         );
-      return { name: str(p.name, `${where}.params[${j}].name`), type: type as ParamType };
+      return { name: str(p.name, `${where}.params[${String(j)}].name`), type: type as ParamType };
     });
     return { name, params };
   });
@@ -340,7 +341,7 @@ export function objectId(raw: unknown, what: string): string {
 }
 
 export function parseControl(raw: unknown, index: number): ControlSpec {
-  const at = `controls[${index}]`;
+  const at = `controls[${String(index)}]`;
   if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
   const type = str(raw.type, `${at}.type`);
   // A type that is not a Toolbox control is kept as it is (F15): a
@@ -460,7 +461,7 @@ function commandBinds(raw: unknown, at: string): { binds?: Record<string, BindSp
 export function stringList(raw: unknown, at: string): string[] {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) throw new FormParseError(`${at} must be an array.`);
-  return raw.map((entry, i) => str(entry, `${at}[${i}]`));
+  return raw.map((entry, i) => str(entry, `${at}[${String(i)}]`));
 }
 
 export function parseToolbar(raw: unknown, at: string): FormToolbarSpec {
@@ -555,7 +556,7 @@ export function parseFormRecord(
     );
   const rawCommands = raw.commands ?? [];
   if (!Array.isArray(rawCommands)) throw new FormParseError(`${at}commands must be an array.`);
-  const parsedCommands = rawCommands.map((m, i) => parseCommand(m, `${at}commands[${i}]`));
+  const parsedCommands = rawCommands.map((m, i) => parseCommand(m, `${at}commands[${String(i)}]`));
   // A parent that is gone, or makes a cycle, is dropped: the command moves
   // to the top level (a peer deleted the submenu it was put in).
   const commandUp = commandParents(parsedCommands);
@@ -566,7 +567,7 @@ export function parseFormRecord(
   });
   const rawPopups = raw.popups ?? [];
   if (!Array.isArray(rawPopups)) throw new FormParseError(`${at}popups must be an array.`);
-  const popups = rawPopups.map((p, i) => parsePopup(p, `${at}popups[${i}]`));
+  const popups = rawPopups.map((p, i) => parsePopup(p, `${at}popups[${String(i)}]`));
   const titleCommands = stringList(raw.titleCommands, `${at}titleCommands`);
   const toolbar = parseToolbar(raw.toolbar, `${at}toolbar`);
   for (const entry of [...commands, ...popups]) {
@@ -577,7 +578,7 @@ export function parseFormRecord(
   const rawTray = raw.tray ?? [];
   if (!Array.isArray(rawTray)) throw new FormParseError(`${at}tray must be an array.`);
   const tray: TrayItemSpec[] = rawTray.map((entry: unknown, i) =>
-    parseTrayItem(entry, `${at}tray[${i}]`),
+    parseTrayItem(entry, `${at}tray[${String(i)}]`),
   );
   for (const t of tray) {
     if (ids.has(t.id)) throw new FormParseError(`Duplicate id "${t.id}".`);

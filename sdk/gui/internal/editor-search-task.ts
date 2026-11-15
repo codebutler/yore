@@ -3,6 +3,7 @@ import { hostWorkerEvents } from "../../platform/host-worker-events.ts";
 import type { EditorSearchResult } from "./editor-worker-contract.ts";
 export type { EditorSearchResult } from "./editor-worker-contract.ts";
 import type { EditorSearchQuery } from "./editor-search.ts";
+import { rejected } from "../../std/promise.ts";
 
 /** One search owner. Superseding a query terminates even a stuck RegExp engine. */
 export class EditorSearchTask {
@@ -23,7 +24,7 @@ export class EditorSearchTask {
   run(document: string, query: EditorSearchQuery): Promise<EditorSearchResult> {
     if (this.#stopped) return Promise.reject(new Error("Editor search task is disposed"));
     this.cancel();
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve, _reject) => {
       const worker = this.spawn();
       let removeEvents: (() => void) | null = null;
       let finished = false;
@@ -38,31 +39,36 @@ export class EditorSearchTask {
         try {
           retirement = Promise.resolve(worker.dispose()).then(() => {});
         } catch (error) {
-          retirement = Promise.reject(error);
+          retirement = rejected(error);
         }
         this.#retiring.add(retirement);
         void retirement.then(
           () => this.#retiring.delete(retirement),
-          (error) => {
+          (error: unknown) => {
             this.#failures.push(error);
             this.#retiring.delete(retirement);
           },
         );
         if (result) resolve(result);
-        else reject(failure);
+        else resolve(rejected(failure));
       };
       // This bounds a stuck expression without blocking input or accepting
       // partial matches. No timing check inside JS can interrupt RegExp.exec.
-      const timer = setTimeout(
-        () => finish({ matches: [], error: "Search timed out" }),
-        this.timeoutMs,
-      );
-      this.#cancel = (reason) => finish(null, reason);
+      const timer = setTimeout(() => {
+        finish({ matches: [], error: "Search timed out" });
+      }, this.timeoutMs);
+      this.#cancel = (reason) => {
+        finish(null, reason);
+      };
       try {
         removeEvents = hostWorkerEvents(
           worker,
-          (result) => finish(result),
-          (error) => finish(null, error),
+          (result) => {
+            finish(result);
+          },
+          (error) => {
+            finish(null, error);
+          },
         );
         worker.worker.postMessage({ document, query });
       } catch (error) {

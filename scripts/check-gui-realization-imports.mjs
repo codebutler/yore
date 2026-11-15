@@ -9,12 +9,14 @@ import { fileURLToPath } from "node:url";
 import { inspectImportGraph } from "./renderer/import-graph.mjs";
 
 // Reuse the CLI implementation in-process for fixture tests.
+/** @param {string} root @param {{log?:(message:string)=>void,error?:(message:string)=>void}} options */
 export function runGuiRealizationImportsGate(
   root,
   { log = console.log, error = console.error } = {},
 ) {
   const guiRoot = join(root, "sdk/gui");
 
+  /** @param {string} dir @returns {string[]} */
   function productionSources(dir) {
     const files = [];
     for (const name of readdirSync(dir)) {
@@ -26,7 +28,7 @@ export function runGuiRealizationImportsGate(
     return files;
   }
 
-  function concreteRealization(path) {
+  /** @param {string} path */ function concreteRealization(path) {
     if (path.startsWith("vendor/canvaskit/") || path.startsWith("vendor/yoga/")) return true;
     if (!path.startsWith("sdk/platform/renderer/")) return false;
     const name = path.slice("sdk/platform/renderer/".length);
@@ -39,7 +41,7 @@ export function runGuiRealizationImportsGate(
     );
   }
 
-  const entries = productionSources(guiRoot).sort();
+  const entries = productionSources(guiRoot).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const result = inspectImportGraph({
     root,
     entries,
@@ -60,7 +62,7 @@ export function runGuiRealizationImportsGate(
   }
 
   log(
-    `✓ GUI realization-import gate: ${entries.length} production sdk/gui files avoid concrete renderer and host implementations.`,
+    `✓ GUI realization-import gate: ${String(entries.length)} production sdk/gui files avoid concrete renderer and host implementations.`,
   );
 
   return 0;
@@ -69,7 +71,11 @@ export function runGuiRealizationImportsGate(
 // Run as a CLI (bun scripts/check-gui-realization-imports.mjs), importable as a function from tests.
 // `import.meta.main` is bun/node-24+ only; the argv comparison keeps the gate
 // from silently exiting 0 on an older runtime.
+/** @type {unknown} */
+const mainFlag = Reflect.get(import.meta, "main");
+const invocationPath = process.argv.at(1);
 const invokedDirectly =
-  import.meta.main ??
-  (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]));
+  typeof mainFlag === "boolean"
+    ? mainFlag
+    : invocationPath && fileURLToPath(import.meta.url) === resolve(invocationPath);
 if (invokedDirectly) process.exitCode = runGuiRealizationImportsGate(process.cwd());

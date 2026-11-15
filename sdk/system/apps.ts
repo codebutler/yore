@@ -2,7 +2,7 @@
 import type { AppRuntime } from "./apps/internal/app-runtime.ts";
 import type { AppManifest } from "./apps/internal/app-registry-types.ts";
 let runtime: AppRuntime | null = null;
-export let APPS: Record<string, AppManifest> = Object.create(null);
+export let APPS: Record<string, AppManifest> = Object.create(null) as Record<string, AppManifest>;
 /** Bind the one public desktop runtime. Release only after its application
  * cleanup has finished: tray/window teardown still calls this public service. */
 export function bindAppRuntime(value: AppRuntime): () => void {
@@ -15,7 +15,7 @@ export function bindAppRuntime(value: AppRuntime): () => void {
     active = false;
     if (runtime !== value) return;
     runtime = null;
-    APPS = Object.create(null);
+    APPS = Object.create(null) as Record<string, AppManifest>;
   };
 }
 function currentRuntime(): AppRuntime {
@@ -37,21 +37,27 @@ export type {
   CreatableFile,
 } from "./apps/internal/app-registry-types.ts";
 
-export const registerDynamicApp: AppRuntime["registerDynamicApp"] = (...args) =>
+export const registerDynamicApp: AppRuntime["registerDynamicApp"] = (...args) => {
   currentRuntime().registerDynamicApp(...args);
-export const registerProvidedApp: AppRuntime["registerProvidedApp"] = (...args) =>
+};
+export const registerProvidedApp: AppRuntime["registerProvidedApp"] = (...args) => {
   currentRuntime().registerProvidedApp(...args);
-export const unregisterProvidedApp: AppRuntime["unregisterProvidedApp"] = (...args) =>
+};
+export const unregisterProvidedApp: AppRuntime["unregisterProvidedApp"] = (...args) => {
   currentRuntime().unregisterProvidedApp(...args);
-export const unregisterDynamicApp: AppRuntime["unregisterDynamicApp"] = (...args) =>
+};
+export const unregisterDynamicApp: AppRuntime["unregisterDynamicApp"] = (...args) => {
   currentRuntime().unregisterDynamicApp(...args);
+};
 export const captureProcessScope: AppRuntime["captureProcessScope"] = (...args) =>
   currentRuntime().captureProcessScope(...args);
 export const getProc: AppRuntime["getProc"] = (...args) => currentRuntime().getProc(...args);
-export const registerWindow: AppRuntime["registerWindow"] = (...args) =>
+export const registerWindow: AppRuntime["registerWindow"] = (...args) => {
   currentRuntime().registerWindow(...args);
-export const unregisterWindow: AppRuntime["unregisterWindow"] = (...args) =>
+};
+export const unregisterWindow: AppRuntime["unregisterWindow"] = (...args) => {
   currentRuntime().unregisterWindow(...args);
+};
 /**
  * The app's open windows (none when it is not running).
  *
@@ -65,10 +71,12 @@ export const appWindows: AppRuntime["appWindows"] = (...args) =>
   currentRuntime().appWindows(...args);
 export const isAppWindowVisible: AppRuntime["isAppWindowVisible"] = (...args) =>
   currentRuntime().isAppWindowVisible(...args);
-export const registerTrayIcon: AppRuntime["registerTrayIcon"] = (...args) =>
+export const registerTrayIcon: AppRuntime["registerTrayIcon"] = (...args) => {
   currentRuntime().registerTrayIcon(...args);
-export const unregisterTrayIcon: AppRuntime["unregisterTrayIcon"] = (...args) =>
+};
+export const unregisterTrayIcon: AppRuntime["unregisterTrayIcon"] = (...args) => {
   currentRuntime().unregisterTrayIcon(...args);
+};
 /**
  * Quits the app as its Quit menu would: each window may ask to save first,
  * and cancelling one keeps the app running. Resolves once the app is gone
@@ -81,8 +89,12 @@ export const unregisterTrayIcon: AppRuntime["unregisterTrayIcon"] = (...args) =>
  * ```
  */
 export const quitApp: AppRuntime["quitApp"] = (...args) => currentRuntime().quitApp(...args);
-export const maybeQuit: AppRuntime["maybeQuit"] = (...args) => currentRuntime().maybeQuit(...args);
-export const killApp: AppRuntime["killApp"] = (...args) => currentRuntime().killApp(...args);
+export const maybeQuit: AppRuntime["maybeQuit"] = (...args) => {
+  currentRuntime().maybeQuit(...args);
+};
+export const killApp: AppRuntime["killApp"] = (...args) => {
+  currentRuntime().killApp(...args);
+};
 /** Ends an app whose source is leaving with the desktop: no prompts, but its
  *  onQuit is awaited before its windows go (a document's last save lands). */
 export const retireApp: AppRuntime["retireApp"] = (...args) => currentRuntime().retireApp(...args);
@@ -91,12 +103,14 @@ export const replaceAppModuleForDevelopment: AppRuntime["replaceAppModuleForDeve
 ) => currentRuntime().replaceAppModuleForDevelopment(...args);
 export const listRunningProcesses: AppRuntime["listRunningProcesses"] = (...args) =>
   currentRuntime().listRunningProcesses(...args);
-export const registerService: AppRuntime["registerService"] = (...args) =>
+export const registerService: AppRuntime["registerService"] = (...args) => {
   currentRuntime().registerService(...args);
+};
 export const listActiveServices: AppRuntime["listActiveServices"] = (...args) =>
   currentRuntime().listActiveServices(...args);
-export const notifyServicesChanged: AppRuntime["notifyServicesChanged"] = (...args) =>
+export const notifyServicesChanged: AppRuntime["notifyServicesChanged"] = (...args) => {
   currentRuntime().notifyServicesChanged(...args);
+};
 /**
  * The app's running instance, created (but not shown) if it is not running
  * yet. It is how one app hands off to another: call a method the other app
@@ -128,7 +142,9 @@ export const toggleAppVisibility: AppRuntime["toggleAppVisibility"] = (...args) 
 export const isAppActive: AppRuntime["isAppActive"] = (...args) =>
   currentRuntime().isAppActive(...args);
 export const startApp: AppRuntime["startApp"] = (...args) => currentRuntime().startApp(...args);
-export const stopApp: AppRuntime["stopApp"] = (...args) => currentRuntime().stopApp(...args);
+export const stopApp: AppRuntime["stopApp"] = (...args) => {
+  currentRuntime().stopApp(...args);
+};
 export const currentVisualId: AppRuntime["currentVisualId"] = (...args) =>
   currentRuntime().currentVisualId(...args);
 export const eligibleSaverIds: AppRuntime["eligibleSaverIds"] = (...args) =>
@@ -153,7 +169,11 @@ export interface AppProvider {
   /** Populate the filesystem before any provider registers app records. */
   prepare?(): Promise<void> | void;
   /** Read the prepared filesystem, register apps, and watch for changes. */
-  start?(): Promise<void | (() => void | Promise<void>)> | void | (() => void | Promise<void>);
+  start?():
+    | Promise<(() => void | Promise<void>) | undefined>
+    | Promise<void>
+    | (() => void | Promise<void>)
+    | undefined;
 }
 const providers: AppProvider[] = [];
 let providerSessionActive = false;

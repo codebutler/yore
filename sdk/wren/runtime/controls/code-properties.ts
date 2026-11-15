@@ -1,3 +1,4 @@
+import { defined } from "../../invariants.ts";
 // A UserControl's code properties (F15.3): the public getter/setter pairs of
 // its class whose setter's parameter is annotated with a type a Properties
 // row can edit. The designer shows them as rows (their values are applied at
@@ -21,7 +22,7 @@ function rowForType(type: string): object | null {
   if (literals.length > 1 && literals.every((l) => l !== undefined))
     return {
       kind: "enum",
-      options: literals.map((l) => ({ value: l!, label: l! })),
+      options: literals.map((l) => ({ value: l, label: l })),
     };
   return null;
 }
@@ -40,7 +41,12 @@ export function codeProperties(doc: FormDoc): {
     if (m.kind !== "setter" || m.isStatic) continue;
     const name = m.name.replace(/=$/, "");
     if (name.endsWith("_")) continue;
-    if (!cls!.members.some((g) => g.kind === "getter" && !g.isStatic && g.name === name)) continue;
+    if (
+      !defined(cls, "cls must exist").members.some(
+        (g) => g.kind === "getter" && !g.isStatic && g.name === name,
+      )
+    )
+      continue;
     const annotation = m.parameters[0]?.type?.text;
     const row = annotation ? rowForType(annotation) : null;
     if (!row) {

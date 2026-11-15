@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 import { richClipboardWorkerService } from "./renderer-workers.ts";
 import { buildRichClipboardPayload } from "./rich-clipboard-serialize.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
@@ -15,7 +16,7 @@ export const RICH_CLIPBOARD_OFFLOAD_THRESHOLD = 1_048_576;
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 
@@ -38,10 +39,8 @@ const debug = (phase: string, ms: number) => {
 export function singleRichParagraphText(root: RichTextTreeNode): string | null {
   if (root.nodeType !== 11 || root.childNodes.length !== 1) return null;
   const paragraph = requiredAt(root.childNodes, 0, "Clipboard paragraph");
-  if (!paragraph) return null;
   if (paragraph.tagName !== "P" || paragraph.childNodes.length !== 1) return null;
   const child = requiredAt(paragraph.childNodes, 0, "Clipboard paragraph child");
-  if (!child) return null;
   return child.nodeType === 3 ? (child.data ?? "") : null;
 }
 
@@ -76,7 +75,7 @@ export async function mapRichClipboardTree(
   while (stack.length) {
     check();
     const frame = requiredAt(stack, stack.length - 1, "Clipboard traversal frame");
-    const child = frame.source.childNodes[frame.index++];
+    const child = itemAt(frame.source.childNodes, frame.index++);
     if (child) {
       const target = copy(child);
       frame.target.childNodes.push(target);
@@ -112,7 +111,11 @@ export async function prepareRichClipboardPayload(
   const worker = owned.worker;
   try {
     return await new Promise<RichClipboardPayload>((resolve, reject) => {
-      const abort = () => reject(signal?.reason);
+      const abort = () => {
+        // Preserve the original native cancellation or operation failure identity for the owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+        reject(signal?.reason);
+      };
       signal?.addEventListener("abort", abort, { once: true });
       if (signal?.aborted) {
         abort();
@@ -121,16 +124,21 @@ export async function prepareRichClipboardPayload(
       worker.onMessage((data) => {
         debug("reply", performance.now() - requested);
         signal?.removeEventListener("abort", abort);
-        if (data.type === "result")
-          resolve(
-            data.sourceText
-              ? { ...data.payload, text: singleRichParagraphText(root)! }
-              : data.payload,
-          );
-        else reject(new Error(data.message));
+        if (data.type === "result") {
+          if (data.sourceText) {
+            const text = singleRichParagraphText(root);
+            if (text === null) {
+              reject(new Error("Rich clipboard worker requested unavailable source text"));
+              return;
+            }
+            resolve({ ...data.payload, text });
+          } else resolve(data.payload);
+        } else reject(new Error(data.message));
       });
       worker.onError((error) => {
         signal?.removeEventListener("abort", abort);
+        // Preserve the exact failure reported by the host worker.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         reject(error);
       });
       worker.onExit(() => {
@@ -143,6 +151,8 @@ export async function prepareRichClipboardPayload(
         debug("post", performance.now() - requested);
       } catch (error) {
         signal?.removeEventListener("abort", abort);
+        // Preserve the original native cancellation or operation failure identity for the owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
         reject(error);
       }
     });

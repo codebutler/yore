@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { generateKeypair } from "../../../system/identity/internal/keys.ts";
 import { sign, verify, type PresencePayload } from "./protocol.ts";
@@ -24,7 +25,14 @@ test("top-level meeting fields are included in signed presence", async () => {
   expect(await verify(payload, signature, key.nostrPubkey)).toBe(true);
   expect(
     await verify(
-      { ...payload, meetingUntil: payload.meetingUntil! + 1 },
+      {
+        ...payload,
+        meetingUntil:
+          requireFixture(
+            payload.meetingUntil,
+            "protocol-meeting.test.ts:27: expected payload.meetingUntil",
+          ) + 1,
+      },
       signature,
       key.nostrPubkey,
     ),

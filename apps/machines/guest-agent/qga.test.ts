@@ -1,24 +1,40 @@
-// @ts-nocheck
 // qemu-guest-agent client (apps/machines/guest-agent/qga.js) protocol tests against a
 // scripted byte channel — sync/resync discard semantics, serialized requests,
 // error mapping, timeouts, the no-response guest-shutdown shape, and the
 // base64 exec/file surfaces.
 import { test, expect, describe } from "bun:test";
+import assert from "node:assert/strict";
+import { parse } from "../../../sdk/std/json.ts";
+import { required } from "../../../sdk/std/testing/required.ts";
 import { createQgaClient, QgaError, QgaTimeoutError } from "./qga.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isRequest(
+  value: unknown,
+): value is { execute: string; arguments?: Record<string, unknown> } {
+  return (
+    isRecord(value) &&
+    typeof value.execute === "string" &&
+    (value.arguments === undefined || isRecord(value.arguments))
+  );
+}
+
 /** Scripted channel: records requests, lets the test inject agent output. */
 function makeChannel() {
-  let onData = null;
-  const sent = [];
+  let onData: ((bytes: Uint8Array) => void) | null = null;
+  const sent: Uint8Array[] = [];
   return {
     channel: {
-      write(bytes) {
+      write(bytes: Uint8Array) {
         sent.push(bytes);
       },
-      onData(cb) {
+      onData(cb: (bytes: Uint8Array) => void) {
         onData = cb;
       },
     },
@@ -31,14 +47,26 @@ function makeChannel() {
       const lines = sent
         .filter((b) => !(b.length === 1 && b[0] === 0xff))
         .map((b) => dec.decode(b).trim());
-      return JSON.parse(lines[lines.length - 1]);
+      const request = parse(required(lines.at(-1), "Expected a request on the scripted channel"));
+      assert(isRequest(request));
+      return request;
     },
-    reply: (obj) => onData(enc.encode(JSON.stringify(obj) + "\n")),
-    replyRaw: (bytes) => onData(bytes),
+    reply: (obj: unknown) => {
+      required(
+        onData,
+        "Channel data callback must be installed",
+      )(enc.encode(JSON.stringify(obj) + "\n"));
+    },
+    replyRaw: (bytes: Uint8Array) => {
+      required(onData, "Channel data callback must be installed")(bytes);
+    },
   };
 }
 
-const tick = () => new Promise((r) => setTimeout(r, 0));
+const tick = () =>
+  new Promise<void>((r) => {
+    setTimeout(r, 0);
+  });
 
 describe("qga client", () => {
   test("sync sends 0xFF + guest-sync-delimited and discards pre-sync residue", async () => {
@@ -49,7 +77,8 @@ describe("qga client", () => {
     expect(sent[0]).toEqual(Uint8Array.of(0xff));
     const req = lastReq();
     expect(req.execute).toBe("guest-sync-delimited");
-    const token = req.arguments.id;
+    const token = required(req.arguments, "Sync request arguments").id;
+    assert(typeof token === "number");
     // Stale bytes on the wire: boot noise, then an unrelated old response,
     // then the delimited sync reply. Only the token completes the sync.
     replyRaw(enc.encode("garbage not json\n"));
@@ -74,14 +103,16 @@ describe("qga client", () => {
     await tick();
     expect(lastReq().execute).toBe("guest-ping");
     reply({ error: { class: "CommandNotFound", desc: "nope" } });
-    await expect(p2).rejects.toBeInstanceOf(QgaError);
+    expect(p2).rejects.toBeInstanceOf(QgaError);
+    await Promise.resolve();
     qga.dispose();
   });
 
   test("timeout rejects with QgaTimeoutError and a late reply is dropped", async () => {
     const { channel, reply } = makeChannel();
     const qga = createQgaClient(channel, { defaultTimeoutMs: 20 });
-    await expect(qga.ping()).rejects.toBeInstanceOf(QgaTimeoutError);
+    expect(qga.ping()).rejects.toBeInstanceOf(QgaTimeoutError);
+    await Promise.resolve();
     // Late response must not blow up or leak into the next request…
     reply({ return: {} });
     const p = qga.info({ timeoutMs: 1000 });
@@ -101,7 +132,8 @@ describe("qga client", () => {
     const p2 = qga.shutdown("reboot");
     await tick();
     reply({ error: { class: "Unsupported", desc: "no can do" } });
-    await expect(p2).rejects.toBeInstanceOf(QgaError);
+    expect(p2).rejects.toBeInstanceOf(QgaError);
+    await Promise.resolve();
     qga.dispose();
   });
 
@@ -110,8 +142,8 @@ describe("qga client", () => {
     const qga = createQgaClient(channel);
     const pExec = qga.exec("/bin/echo", ["hi"]);
     await tick();
-    expect(lastReq().arguments.path).toBe("/bin/echo");
-    expect(lastReq().arguments["capture-output"]).toBe(true);
+    expect(required(lastReq().arguments, "Exec request arguments").path).toBe("/bin/echo");
+    expect(required(lastReq().arguments, "Exec request arguments")["capture-output"]).toBe(true);
     reply({ return: { pid: 42 } });
     expect((await pExec).pid).toBe(42);
 
@@ -137,7 +169,9 @@ describe("qga client", () => {
     reply({ return: 7 });
     await tick();
     expect(lastReq().execute).toBe("guest-file-write");
-    expect(atob(lastReq().arguments["buf-b64"])).toBe("hello guest");
+    const encoded = required(lastReq().arguments, "Write request arguments")["buf-b64"];
+    assert(typeof encoded === "string");
+    expect(atob(encoded)).toBe("hello guest");
     reply({ return: { count: data.length } });
     await tick();
     expect(lastReq()).toEqual({ execute: "guest-file-close", arguments: { handle: 7 } });
@@ -160,4 +194,23 @@ describe("qga client", () => {
     expect(dec.decode(await p)).toBe("box\n");
     qga.dispose();
   });
+});
+
+test("setTime preserves RTC refresh without an argument and explicit zero timestamp", async () => {
+  const { channel, lastReq, reply } = makeChannel();
+  const qga = createQgaClient(channel);
+  try {
+    const refresh = qga.setTime();
+    await tick();
+    expect(lastReq()).toEqual({ execute: "guest-set-time" });
+    reply({ return: {} });
+    await refresh;
+    const epoch = qga.setTime(0);
+    await tick();
+    expect(lastReq()).toEqual({ execute: "guest-set-time", arguments: { time: 0 } });
+    reply({ return: {} });
+    await epoch;
+  } finally {
+    qga.dispose();
+  }
 });

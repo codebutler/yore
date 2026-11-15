@@ -30,6 +30,12 @@ import {
   type CounterPayload,
 } from "./invite-protocol.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};
+
 interface InviteIdentity {
   pubkey: string;
   screenName: string | null;
@@ -56,13 +62,15 @@ async function recipients(event: CalendarEventRecord): Promise<Attendee[]> {
   return (event.attendees || []).filter((a) => a.pubkey !== me.pubkey && a.rsvp !== "declined");
 }
 export async function sendInvite(
-  event: CalendarEventRecord,
+  event: CalendarEventRecord | null,
   attendees: { pubkey: string; name: string }[],
 ) {
   const me = await publicIdentity();
+  if (event === null) throw new TypeError("Event was removed before sending invitations");
   const updated = event.organizer
     ? event
     : await updateEvent(event.id, { organizer: me.pubkey, organizerName: me.screenName || "" });
+  if (updated === null) throw new TypeError("Event was removed while preparing invitations");
   const payload = buildEventPayload(updated);
   return Promise.all(
     attendees.map(async (attendee) => {
@@ -160,6 +168,7 @@ export async function acceptCounter(payload: CounterPayload, from: string): Prom
     throw new Error("This proposal is no longer current");
   }
   const updated = await updateEvent(event.id, { dtStart: payload.dtStart, dtEnd: payload.dtEnd });
+  if (updated === null) throw new TypeError("Event was removed while accepting the proposal");
   await sendUpdate(updated, [], event);
 }
 export async function respondToInvite(
@@ -244,8 +253,8 @@ export async function respondToHeldEvent(
   await respondToInvite(buildEventPayload(event), status, me, event.organizer || "");
 }
 
-let queue: Promise<void> = Promise.resolve();
-function enqueue(item: MailItem): Promise<void> {
+let queue: Promise<unknown> = Promise.resolve();
+function enqueue(item: MailItem): Promise<unknown> {
   queue = queue
     .then(() => ingest(item))
     .catch((error: unknown) => console.error("[calendar] Inbox ingest failed:", error));
@@ -276,7 +285,7 @@ async function ingest(item: MailItem): Promise<void> {
   }
   const message = parseCalendarMessage(env.kind || "", raw);
   if (!message) {
-    traceRejection("malformed " + env.kind);
+    traceRejection("malformed " + String(env.kind));
     return;
   }
   const event = getEvent(message.payload.eventId);
@@ -345,6 +354,8 @@ export function installInviteListener(): () => void {
     const item = change.item;
     void enqueue(item);
   });
-  return () => watcher.cancel();
+  return () => {
+    watcher.cancel();
+  };
 }
 export { INVITE_KIND, UPDATE_KIND, CANCEL_KIND, COUNTER_KIND, RSVP_KIND };

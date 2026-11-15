@@ -65,11 +65,11 @@ export function describePropertyFont(
   const style = [font.bold && "Bold", font.italic && "Italic", font.underline && "Underline"]
     .filter(Boolean)
     .join(" ");
-  return [family, `${font.size}px`, style].filter(Boolean).join(", ");
+  return [family, `${String(font.size)}px`, style].filter(Boolean).join(", ");
 }
 
 /** A `list` row's value is its items one per line; the summary counts them. */
 export function describePropertyList(value: string): string {
   const count = value === "" ? 0 : value.split("\n").length;
-  return count === 1 ? "(1 item)" : `(${count} items)`;
+  return count === 1 ? "(1 item)" : `(${String(count)} items)`;
 }

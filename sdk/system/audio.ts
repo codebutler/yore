@@ -26,6 +26,7 @@
  * @wren-service
  */
 
+import { requiredValue as checkedInvariant } from "../platform/required-value.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import {
   audioNow,
@@ -364,7 +365,14 @@ export async function play(bytes: Uint8Array, options: PlayOptions = {}): Promis
   const { signal, ...rest } = options;
   const playback = await playEncodedSound(bytes, rest);
   if (signal?.aborted) playback.stop();
-  else signal?.addEventListener("abort", () => playback.stop(), { once: true });
+  else
+    signal?.addEventListener(
+      "abort",
+      () => {
+        playback.stop();
+      },
+      { once: true },
+    );
   return sound(playback);
 }
 
@@ -400,7 +408,13 @@ export class SoundStream {
       throw new Error("Audio.stream takes 1 (mono) or 2 (stereo) channels.");
     this.#rate = sampleRate;
     this.#channels = channels;
-    signal?.addEventListener("abort", () => this.close(), { once: true });
+    signal?.addEventListener(
+      "abort",
+      () => {
+        this.close();
+      },
+      { once: true },
+    );
   }
 
   /** Samples per second. */
@@ -425,7 +439,10 @@ export class SoundStream {
     const channels = Array.from({ length: this.#channels }, () => new Float32Array(n));
     for (let i = 0; i < n; i++)
       for (let c = 0; c < this.#channels; c++)
-        channels[c]![i] = Math.max(-1, Math.min(1, samples[i * this.#channels + c] ?? 0));
+        checkedInvariant(channels[c], "required channels[c]")[i] = Math.max(
+          -1,
+          Math.min(1, samples[i * this.#channels + c] ?? 0),
+        );
     this.#player.play(this.#rate, channels);
   }
 
@@ -525,15 +542,16 @@ export class Synth {
   async playSong(song: Uint8Array, options: SongOptions = {}): Promise<void> {
     if (this.#closed) throw new Error("This synthesizer is closed.");
     const request = ++this.#request;
+    const isClosed = () => this.#closed;
     this.#watch?.stop();
     this.#backend.stop();
     await ensureMidiParser();
-    if (request !== this.#request || this.#closed) return;
+    if (request !== this.#request || isClosed()) return;
     const buffer = unwrapRiffMidi(new Uint8Array(song).buffer);
     const midi = parseMidi(buffer);
     this.#song = { duration: midi.duration, skip: firstNoteSec(midi), loop: !!options.loop };
     await this.#backend.loadMidi(midi, buffer);
-    if (request !== this.#request || this.#closed) return;
+    if (request !== this.#request || isClosed()) return;
     const from = options.fromSeconds;
     await this.#start(
       from === undefined || !Number.isFinite(from)
@@ -545,12 +563,13 @@ export class Synth {
   async #start(from?: number): Promise<void> {
     const song = this.#song;
     if (!song) return;
+    const isClosed = () => this.#closed;
     this.#watch?.stop();
     // A context the browser suspended until a click plays once it resumes.
     await resumeAudio().catch(() => {});
-    if (this.#song !== song || this.#closed) return;
+    if (this.#song !== song || isClosed()) return;
     await this.#backend.play(from ?? song.skip);
-    if (this.#song !== song || this.#closed) return;
+    if (this.#song !== song || isClosed()) return;
     this.#watch = startPlaybackLoop({
       backend: this.#backend,
       midi: song,
@@ -631,7 +650,14 @@ export async function synth(options: { signal?: AbortSignal } = {}): Promise<Syn
   }
   const s = makeSynth(backend);
   if (options.signal?.aborted) s.close();
-  else options.signal?.addEventListener("abort", () => s.close(), { once: true });
+  else
+    options.signal?.addEventListener(
+      "abort",
+      () => {
+        s.close();
+      },
+      { once: true },
+    );
   return s;
 }
 

@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 // The slice of a web page Greenfield touches, for its worker. Greenfield is
 // written for a document: it makes canvases with document.createElement,
 // draws cursors and server-side decorations in 2D, paces its renderer with
@@ -12,6 +13,7 @@
 // supplies ImageData and createImageBitmap. Anything Greenfield reaches for
 // beyond this is absent, as in any worker, and fails where it is used.
 
+import { promiseFrom } from "../../../std/promise.ts";
 type AnyRecord = Record<PropertyKey, unknown>;
 
 /** The pointer Greenfield asked the page for. */
@@ -131,18 +133,18 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
   let nextPicture = 0;
   let cursorListener: ((cursor: GreenfieldPageCursor) => void) | null = null;
   const setCursorStyle = (value: string) => {
-    const style = String(value).trim();
+    const style = value.trim();
     const picture = /^url\(['"]?([^'")]+)['"]?\)\s*(-?\d+(?:\.\d+)?)?\s*(-?\d+(?:\.\d+)?)?/.exec(
       style,
     );
     if (picture) {
-      const pixels = pictures.get(picture[1]!);
+      const pixels = pictures.get(checkedInvariant(picture[1], "required picture[1]"));
       if (!pixels) return;
       cursorListener?.({
         ...pixels,
         data: new Uint8ClampedArray(pixels.data),
-        hotspotX: Number(picture[2] ?? 0),
-        hotspotY: Number(picture[3] ?? 0),
+        hotspotX: Number(picture.at(2) ?? 0),
+        hotspotY: Number(picture.at(3) ?? 0),
       });
       return;
     }
@@ -191,8 +193,10 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
         if (text === null) throw Object.assign(new Error("No clipboard text"), { code: 0 });
         return text;
       },
-      async writeText(text: string) {
-        clipboard?.writeText(text);
+      writeText(text: string) {
+        return promiseFrom(() => {
+          clipboard?.writeText(text);
+        });
       },
     },
   });
@@ -206,8 +210,12 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
   };
   if (typeof scope.requestAnimationFrame !== "function") {
     scope.requestAnimationFrame = (callback: (time: number) => void) =>
-      setTimeout(() => callback(performance.now()), 16);
-    scope.cancelAnimationFrame = (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle);
+      setTimeout(() => {
+        callback(performance.now());
+      }, 16);
+    scope.cancelAnimationFrame = (handle: ReturnType<typeof setTimeout>) => {
+      clearTimeout(handle);
+    };
   }
 
   // A canvas element: a 2D backing (made on first use), or the null scene GL.
@@ -271,7 +279,7 @@ export async function installGreenfieldPage(root: string): Promise<GreenfieldPag
         width,
         height,
       );
-      const token = `yore-cursor:${++nextPicture}`;
+      const token = `yore-cursor:${String(++nextPicture)}`;
       pictures.set(token, { width, height, data: new Uint8ClampedArray(image.data) });
       // Greenfield sets the style right after; keep only the latest few.
       for (const key of [...pictures.keys()].slice(0, -4)) pictures.delete(key);

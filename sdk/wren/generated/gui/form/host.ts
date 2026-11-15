@@ -35,16 +35,7 @@ export const membersForm = (o: M.Form): ClassImpl<typeof D.Form> => {
     events: {
       ...base.events,
       Load: (fire) => {
-        o.onLoad((p0) =>
-          fire({
-            e: {
-              arg: ((value) => {
-                if (value === undefined) throw new Error("Missing arg in onLoad event");
-                return value;
-              })(p0),
-            },
-          }),
-        );
+        o.onLoad((p0) => fire({ e: { arg: p0 } }));
       },
       Unload: (fire) => {
         o.onUnload(() => fire({ e: {} }));
@@ -68,13 +59,13 @@ export const bindings: readonly ServiceBinding[] = [
                   frame: ((r) => ({
                     ...compact(r),
                     minWidth:
-                      r?.minWidth == null
+                      r.minWidth == null
                         ? undefined
                         : typeof r.minWidth === "string"
                           ? literal(r.minWidth, ["content"] as const)
                           : r.minWidth,
                     minHeight:
-                      r?.minHeight == null
+                      r.minHeight == null
                         ? undefined
                         : typeof r.minHeight === "string"
                           ? literal(r.minHeight, ["content"] as const)

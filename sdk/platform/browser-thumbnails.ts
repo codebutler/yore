@@ -35,8 +35,12 @@ function thumbnailWorker(): Worker {
     if (data.error) job.reject(new Error(data.error));
     else job.resolve(data.pixels ?? null);
   };
-  spawned.onerror = (event) => failAll(new Error(event.message || "Thumbnail worker failed"));
-  spawned.onmessageerror = () => failAll(new Error("Thumbnail worker sent an unreadable reply"));
+  spawned.onerror = (event) => {
+    failAll(new Error(event.message || "Thumbnail worker failed"));
+  };
+  spawned.onmessageerror = () => {
+    failAll(new Error("Thumbnail worker sent an unreadable reply"));
+  };
   return (worker = spawned);
 }
 
@@ -64,13 +68,15 @@ const VIDEO_TIMEOUT_MS = 15_000;
 
 function once(target: HTMLVideoElement, event: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => done(new Error(`Movie did not report ${event}`)),
-      VIDEO_TIMEOUT_MS,
-    );
-    const ok = () => done(null);
-    const fail = () =>
+    const timer = setTimeout(() => {
+      done(new Error(`Movie did not report ${event}`));
+    }, VIDEO_TIMEOUT_MS);
+    const ok = () => {
+      done(null);
+    };
+    const fail = () => {
       done(new Error(`Movie did not decode${target.error ? `: ${target.error.message}` : ""}`));
+    };
     function done(error: Error | null) {
       clearTimeout(timer);
       target.removeEventListener(event, ok);

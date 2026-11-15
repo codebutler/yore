@@ -1,4 +1,5 @@
 #!/opt/homebrew/bin/bun
+import { z } from "zod";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -6,16 +7,54 @@ import { resolve } from "node:path";
 const drawPath = process.env.YORE_NATIVE_BRUSH_DRAW_EVIDENCE;
 const reopenPath = process.env.YORE_NATIVE_BRUSH_REOPEN_EVIDENCE;
 const outputPath = process.env.YORE_NATIVE_BRUSH_COMBINED_EVIDENCE;
-for (const [name, value] of [
-  ["YORE_NATIVE_BRUSH_DRAW_EVIDENCE", drawPath],
-  ["YORE_NATIVE_BRUSH_REOPEN_EVIDENCE", reopenPath],
-  ["YORE_NATIVE_BRUSH_COMBINED_EVIDENCE", outputPath],
-])
+/** @param {string} name @param {string|undefined} value */
+function evidencePath(name, value) {
   assert.ok(typeof value === "string" && value.startsWith("/private/tmp/"), `${name} is required`);
+  return value;
+}
+const brushSchema = z.looseObject({
+  mode: z.enum(["draw", "reopen"]),
+  inode: z.string(),
+  path: z.string(),
+  recordType: z.string(),
+  bodySha256: z.string(),
+  bodyPngSha256: z.string(),
+  canvasPngSha256: z.string(),
+});
+const evidenceSchema = z.looseObject({
+  classification: z.string(),
+  helperPid: z.number(),
+  childPid: z.number(),
+  child: z.looseObject({ catalog: z.looseObject({ brushAcceptance: brushSchema }) }),
+  provenance: z.looseObject({
+    bundle: z.string(),
+    bundledBinaryHashes: z.record(z.string(), z.string()),
+    brushVfsRoot: z.string(),
+    packageRecordSha256: z.string(),
+  }),
+  nativeSurfaceBitmap: z.looseObject({
+    path: z.string(),
+    bytes: z.number(),
+    sha256: z.string(),
+    classification: z.string(),
+    visualInspectionRequired: z.boolean(),
+  }),
+  cleanup: z.looseObject({
+    helperGone: z.boolean(),
+    childGone: z.boolean(),
+    stdoutNaturalEof: z.boolean(),
+    stderrNaturalEof: z.boolean(),
+  }),
+});
+/** @param {string} path */
+const readEvidence = async (path) =>
+  evidenceSchema.parse(JSON.parse(await readFile(resolve(path), "utf8")));
+const checkedDrawPath = evidencePath("YORE_NATIVE_BRUSH_DRAW_EVIDENCE", drawPath);
+const checkedReopenPath = evidencePath("YORE_NATIVE_BRUSH_REOPEN_EVIDENCE", reopenPath);
+const checkedOutputPath = evidencePath("YORE_NATIVE_BRUSH_COMBINED_EVIDENCE", outputPath);
 
-const readEvidence = async (path) => JSON.parse(await readFile(resolve(path), "utf8"));
-const draw = await readEvidence(drawPath);
-const reopen = await readEvidence(reopenPath);
+const draw = await readEvidence(checkedDrawPath);
+const reopen = await readEvidence(checkedReopenPath);
 assert.equal(draw.classification, "partial-native-brush-sdl-pass");
 assert.equal(reopen.classification, "partial-native-brush-sdl-pass");
 assert.equal(draw.child.catalog.brushAcceptance.mode, "draw");
@@ -53,13 +92,13 @@ const evidence = Object.freeze({
   bodySha256: first.bodySha256,
   pixelSha256: first.canvasPngSha256,
   draw: {
-    probe: resolve(drawPath),
+    probe: resolve(checkedDrawPath),
     nativeSurfaceBitmap: draw.nativeSurfaceBitmap,
     helperPid: draw.helperPid,
     childPid: draw.childPid,
   },
   reopen: {
-    probe: resolve(reopenPath),
+    probe: resolve(checkedReopenPath),
     nativeSurfaceBitmap: reopen.nativeSurfaceBitmap,
     helperPid: reopen.helperPid,
     childPid: reopen.childPid,
@@ -74,5 +113,5 @@ const evidence = Object.freeze({
     "SDL-owned surface bitmap only; no WindowServer screenshot claim",
   ],
 });
-await writeFile(resolve(outputPath), `${JSON.stringify(evidence, null, 2)}\n`);
+await writeFile(resolve(checkedOutputPath), `${JSON.stringify(evidence, null, 2)}\n`);
 console.log(JSON.stringify(evidence));

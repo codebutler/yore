@@ -47,7 +47,9 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
       .icon(icon)
       .group("Map")
       .bindChecked(computed(() => state.mode.get() === mode))
-      .onRun(() => engine.setMode(mode));
+      .onRun(() => {
+        engine.setMode(mode);
+      });
   const layersCommand = new Command("atlas.layers", "Map Layers")
     .icon("database")
     .group("Map")
@@ -63,16 +65,22 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
       .icon("plus")
       .group("Map")
       .shortcut("+", "=")
-      .onRun(() => engine.zoomAt("in")),
+      .onRun(() => {
+        engine.zoomAt("in");
+      }),
     new Command("atlas.zoom-out", "Zoom Out")
       .icon("minus")
       .group("Map")
       .shortcut("-")
-      .onRun(() => engine.zoomAt("out")),
+      .onRun(() => {
+        engine.zoomAt("out");
+      }),
     new Command("atlas.clear", "Clear Pins & Route")
       .icon("trash")
       .group("Map")
-      .onRun(() => engine.clearAll()),
+      .onRun(() => {
+        engine.clearAll();
+      }),
     layersCommand,
   ])
     cx.window.addCommand(command);
@@ -106,12 +114,22 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
 
   const search = new SearchField({ placeholder: "Find a city…" })
     .bindValue(state.query)
-    .onInput((value) => state.query.set(value))
+    .onInput((value) => {
+      state.query.set(value);
+    })
     .w(190)
     .relative()
-    .onEnter((v) => engine.searchEnter(v))
-    .onEscape(() => state.suggestions.set([]))
-    .onBlur(() => setTimeout(() => state.suggestions.set([]), 150));
+    .onEnter((v) => {
+      engine.searchEnter(v);
+    })
+    .onEscape(() => {
+      state.suggestions.set([]);
+    })
+    .onBlur(() =>
+      setTimeout(() => {
+        state.suggestions.set([]);
+      }, 150),
+    );
   // The field's own two-way Signal already keeps state.query current on
   // every keystroke; drive the engine's live suggestion search off it.
   search.own(
@@ -153,7 +171,12 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
   const root = cx.window;
   root.fill().minH(0).children([stage, status]);
 
-  return { root, onQuit: () => engine.onQuit() };
+  return {
+    root,
+    onQuit: () => {
+      engine.onQuit();
+    },
+  };
 }
 
 export function buildAtlasView(window: Window): AtlasViewHandle {

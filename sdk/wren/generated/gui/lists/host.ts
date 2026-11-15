@@ -12,6 +12,7 @@ import * as M from "../../../../gui/lists.ts";
 import * as D from "./index.ts";
 import type { SelectEntry as S_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
 import type { TreeNode as S_TreeNode } from "../../../../gui/internal/widgets/tree.ts";
+import type { ListViewItem as U_ListViewItem } from "../../../../gui/internal/widgets/list-view.ts";
 import { membersText } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
@@ -69,24 +70,10 @@ export const membersColumnBrowser = (o: M.ColumnBrowser): ClassImpl<typeof D.Col
         o.onRowNeeded((p0) => {
           fire({
             e: {
-              column: ((value) => {
-                if (value === undefined) throw new Error("Missing column in onRowNeeded event");
-                return value;
-              })(p0.column),
-              item: ((value) => {
-                if (value === undefined) throw new Error("Missing item in onRowNeeded event");
-                return value;
-              })(p0.item),
-              index: ((value) => {
-                if (value === undefined) throw new Error("Missing index in onRowNeeded event");
-                return value;
-              })(p0.index),
-              row: wrapListViewRow.wrap(
-                ((value) => {
-                  if (value === undefined) throw new Error("Missing row in onRowNeeded event");
-                  return value;
-                })(p0.row),
-              ),
+              column: p0.column,
+              item: p0.item,
+              index: p0.index,
+              row: wrapListViewRow.wrap(p0.row),
             },
           });
         });
@@ -95,74 +82,29 @@ export const membersColumnBrowser = (o: M.ColumnBrowser): ClassImpl<typeof D.Col
         o.onItemPress((p0) => {
           fire({
             e: {
-              column: ((value) => {
-                if (value === undefined) throw new Error("Missing column in onItemPress event");
-                return value;
-              })(p0.column),
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onItemPress event");
-                return value;
-              })(p0.id),
-              clickCount: ((value) => {
-                if (value === undefined) throw new Error("Missing clickCount in onItemPress event");
-                return value;
-              })(p0.clickCount),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onItemPress event");
-                return value;
-              })(p0.shift),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onItemPress event");
-                return value;
-              })(p0.ctrl),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onItemPress event");
-                return value;
-              })(p0.meta),
+              column: p0.column,
+              id: p0.id,
+              clickCount: p0.clickCount,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
             },
           });
         });
       },
       ColumnPress: (fire) => {
         o.onColumnPress((p0) => {
-          fire({
-            e: {
-              column: ((value) => {
-                if (value === undefined) throw new Error("Missing column in onColumnPress event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { column: p0 } });
         });
       },
       ContextMenu: (fire) => {
         o.onContextMenu((p0) => {
-          fire({
-            e: {
-              column: nul(p0.column),
-              id: nul(p0.id),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onContextMenu event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onContextMenu event");
-                return value;
-              })(p0.y),
-            },
-          });
+          fire({ e: { column: nul(p0.column), id: nul(p0.id), x: p0.x, y: p0.y } });
         });
       },
       FocusRequest: (fire) => {
         o.onFocusRequest((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onFocusRequest event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
     },
@@ -191,9 +133,7 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
           a.rows.map((x) =>
             ((r) => ({
               ...compact(r),
-              cells: r.cells.map((x) =>
-                typeof x === "object" && x !== null ? wrapWidget.unwrap(x) : x,
-              ),
+              cells: r.cells.map((x) => (typeof x === "object" ? wrapWidget.unwrap(x) : x)),
             }))(x),
           ),
         );
@@ -220,92 +160,27 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
       ...base.events,
       RowClick: (fire) => {
         o.onRowClick((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onRowClick event");
-                return value;
-              })(p0.id),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onRowClick event");
-                return value;
-              })(p0.shift),
-              ctrlOrMeta: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrlOrMeta in onRowClick event");
-                return value;
-              })(p0.ctrlOrMeta),
-            },
-          });
+          fire({ e: { id: p0.id, shift: p0.shift, ctrlOrMeta: p0.ctrlOrMeta } });
         });
       },
       RowDblClick: (fire) => {
         o.onRowDblClick((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onRowDblClick event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
       RowContextMenu: (fire) => {
         o.onRowContextMenu((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onRowContextMenu event");
-                return value;
-              })(p0.id),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onRowContextMenu event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onRowContextMenu event");
-                return value;
-              })(p0.y),
-              modifiers: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing modifiers in onRowContextMenu event");
-                return value;
-              })(p0.modifiers),
-            },
-          });
+          fire({ e: { id: p0.id, x: p0.x, y: p0.y, modifiers: p0.modifiers } });
         });
       },
       EmptyContextMenu: (fire) => {
         o.onEmptyContextMenu((p0) => {
-          fire({
-            e: {
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onEmptyContextMenu event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onEmptyContextMenu event");
-                return value;
-              })(p0.y),
-              modifiers: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing modifiers in onEmptyContextMenu event");
-                return value;
-              })(p0.modifiers),
-            },
-          });
+          fire({ e: { x: p0.x, y: p0.y, modifiers: p0.modifiers } });
         });
       },
       RowBuilt: (fire) => {
         o.onRowBuilt((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onRowBuilt event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
     },
@@ -326,12 +201,12 @@ export const membersFileTile = (o: M.FileTile): ClassImpl<typeof D.FileTile> => 
         o.spec(
           a.value == null
             ? null
-            : typeof a.value === "object" && a.value !== null
+            : typeof a.value === "object"
               ? ((r) => ({
                   ...compact(r),
-                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
-                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
-                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                  base: r.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r.overlay == null ? undefined : prefixed(r.overlay, "px-"),
                 }))(a.value)
               : typeof a.value === "string"
                 ? prefixed(a.value, "px-")
@@ -392,29 +267,12 @@ export const membersFileList = (o: M.FileList): ClassImpl<typeof D.FileList> => 
       },
       ItemDoubleClick: (fire) => {
         o.onItemDoubleClick((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing value in onItemDoubleClick event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { value: p0 } });
         });
       },
       Load: (fire) => {
         o.onLoad((p0) => {
-          fire({
-            e: {
-              files: [
-                ...((value) => {
-                  if (value === undefined) throw new Error("Missing files in onLoad event");
-                  return value;
-                })(p0),
-              ],
-            },
-          });
+          fire({ e: { files: [...p0] } });
         });
       },
     },
@@ -439,14 +297,7 @@ export const membersFolderList = (o: M.FolderList): ClassImpl<typeof D.FolderLis
       ...base.events,
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({
-            e: {
-              folder: ((value) => {
-                if (value === undefined) throw new Error("Missing folder in onChange event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { folder: p0 } });
         });
       },
     },
@@ -476,12 +327,12 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
           ((r) => ({ ...compact(r) }))(a.opts),
           a.glyph == null
             ? undefined
-            : typeof a.glyph === "object" && a.glyph !== null
+            : typeof a.glyph === "object"
               ? ((r) => ({
                   ...compact(r),
-                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
-                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
-                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                  base: r.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r.overlay == null ? undefined : prefixed(r.overlay, "px-"),
                 }))(a.glyph)
               : typeof a.glyph === "string"
                 ? prefixed(a.glyph, "px-")
@@ -514,83 +365,27 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
       ...base.events,
       TileNeeded: (fire) => {
         o.onTileNeeded((p0, p1) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onTileNeeded event");
-                return value;
-              })(p0),
-              tile: wrapWidget.wrap(
-                ((value) => {
-                  if (value === undefined) throw new Error("Missing tile in onTileNeeded event");
-                  return value;
-                })(p1),
-              ),
-            },
-          });
+          fire({ e: { id: p0, tile: wrapWidget.wrap(p1) } });
         });
       },
       SelectionChange: (fire) => {
         o.onSelectionChange((p0) => {
-          fire({
-            e: {
-              ids: [
-                ...((value) => {
-                  if (value === undefined)
-                    throw new Error("Missing ids in onSelectionChange event");
-                  return value;
-                })(p0),
-              ],
-            },
-          });
+          fire({ e: { ids: [...p0] } });
         });
       },
       Open: (fire) => {
         o.onOpen((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onOpen event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
       TileContextMenu: (fire) => {
         o.onTileContextMenu((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onTileContextMenu event");
-                return value;
-              })(p0.id),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onTileContextMenu event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onTileContextMenu event");
-                return value;
-              })(p0.y),
-            },
-          });
+          fire({ e: { id: p0.id, x: p0.x, y: p0.y } });
         });
       },
       EmptyContextMenu: (fire) => {
         o.onEmptyContextMenu((p0) => {
-          fire({
-            e: {
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onEmptyContextMenu event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onEmptyContextMenu event");
-                return value;
-              })(p0.y),
-            },
-          });
+          fire({ e: { x: p0.x, y: p0.y } });
         });
       },
     },
@@ -608,7 +403,7 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
           a.value.map((x) =>
             ((r) => ({
               ...compact(r),
-              leading: r?.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
+              leading: r.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
             }))(x),
           ),
         );
@@ -618,7 +413,7 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
       },
       getRows: (_a, _c) => {
         const r = o.getRows();
-        return r.map((x) => (x == null ? x : out_ListViewItem(x)) as never);
+        return r.map((x) => out_ListViewItem(x) as never);
       },
       keyAt: (a, _c) => {
         const r = o.keyAt(a.index);
@@ -702,61 +497,22 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
       ...base.events,
       RowNeeded: (fire) => {
         o.onRowNeeded((p0) => {
-          fire({
-            e: {
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onRowNeeded event");
-                return value;
-              })(p0.key),
-              index: ((value) => {
-                if (value === undefined) throw new Error("Missing index in onRowNeeded event");
-                return value;
-              })(p0.index),
-              row: wrapListViewRow.wrap(
-                ((value) => {
-                  if (value === undefined) throw new Error("Missing row in onRowNeeded event");
-                  return value;
-                })(p0.row),
-              ),
-            },
-          });
+          fire({ e: { key: p0.key, index: p0.index, row: wrapListViewRow.wrap(p0.row) } });
         });
       },
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onChange event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
       ItemDoubleClick: (fire) => {
         o.onItemDoubleClick((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onItemDoubleClick event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
       ContentHeightChange: (fire) => {
         o.onContentHeightChange((p0) => {
-          fire({
-            e: {
-              height: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing height in onContentHeightChange event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { height: p0 } });
         });
       },
     },
@@ -861,14 +617,7 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
       ...base.events,
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onChange event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { value: p0 } });
         });
       },
     },
@@ -890,11 +639,11 @@ export const membersTree = (o: M.Tree): ClassImpl<typeof D.Tree> => {
           a.value.map((x) =>
             ((r) => ({
               ...compact(r),
-              glyph: r?.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
+              glyph: r.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
               children:
-                r?.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
+                r.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
               toggles:
-                r?.toggles == null
+                r.toggles == null
                   ? undefined
                   : r.toggles.map((x) => ((r) => ({ ...compact(r) }))(x)),
             }))(x),
@@ -928,185 +677,52 @@ export const membersTree = (o: M.Tree): ClassImpl<typeof D.Tree> => {
       ...base.events,
       SelectionChange: (fire) => {
         o.onSelectionChange((p0) => {
-          fire({
-            e: {
-              values: [
-                ...((value) => {
-                  if (value === undefined)
-                    throw new Error("Missing values in onSelectionChange event");
-                  return value;
-                })(p0.values),
-              ],
-              focus: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing focus in onSelectionChange event");
-                return value;
-              })(p0.focus),
-              anchor: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing anchor in onSelectionChange event");
-                return value;
-              })(p0.anchor),
-            },
-          });
+          fire({ e: { values: [...p0.values], focus: p0.focus, anchor: p0.anchor } });
         });
       },
       Select: (fire) => {
         o.onSelect((p0, p1) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onSelect event");
-                return value;
-              })(p0),
-              kind: ((value) => {
-                if (value === undefined) throw new Error("Missing kind in onSelect event");
-                return value;
-              })(p1),
-            },
-          });
+          fire({ e: { id: p0, kind: p1 } });
         });
       },
       Toggle: (fire) => {
         o.onToggle((p0, p1) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onToggle event");
-                return value;
-              })(p0),
-              expanded: ((value) => {
-                if (value === undefined) throw new Error("Missing expanded in onToggle event");
-                return value;
-              })(p1),
-            },
-          });
+          fire({ e: { id: p0, expanded: p1 } });
         });
       },
       Context: (fire) => {
         o.onContext((p0) => {
-          fire({
-            e: {
-              kind: ((value) => {
-                if (value === undefined) throw new Error("Missing kind in onContext event");
-                return value;
-              })(p0.kind),
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onContext event");
-                return value;
-              })(p0.id),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onContext event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onContext event");
-                return value;
-              })(p0.y),
-            },
-          });
+          fire({ e: { kind: p0.kind, id: p0.id, x: p0.x, y: p0.y } });
         });
       },
       Move: (fire) => {
         o.onMove((p0, p1, p2) => {
-          fire({
-            e: {
-              sourceId: ((value) => {
-                if (value === undefined) throw new Error("Missing sourceId in onMove event");
-                return value;
-              })(p0),
-              targetId: nul(p1),
-              ids: [
-                ...((value) => {
-                  if (value === undefined) throw new Error("Missing ids in onMove event");
-                  return value;
-                })(p2),
-              ],
-            },
-          });
+          fire({ e: { sourceId: p0, targetId: nul(p1), ids: [...p2] } });
         });
       },
       Keys: (fire) => {
         o.onKeys((p0) => {
-          fire({
-            e: {
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onKeys event");
-                return value;
-              })(p0.key),
-            },
-          });
+          fire({ e: { key: p0.key } });
         });
       },
       Activate: (fire) => {
         o.onActivate((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onActivate event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { id: p0 } });
         });
       },
       Rename: (fire) => {
         o.onRename((p0, p1) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onRename event");
-                return value;
-              })(p0),
-              name: ((value) => {
-                if (value === undefined) throw new Error("Missing name in onRename event");
-                return value;
-              })(p1),
-            },
-          });
+          fire({ e: { id: p0, name: p1 } });
         });
       },
       RowToggle: (fire) => {
         o.onRowToggle((p0, p1, p2) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onRowToggle event");
-                return value;
-              })(p0),
-              toggle: ((value) => {
-                if (value === undefined) throw new Error("Missing toggle in onRowToggle event");
-                return value;
-              })(p1),
-              on: ((value) => {
-                if (value === undefined) throw new Error("Missing on in onRowToggle event");
-                return value;
-              })(p2),
-            },
-          });
+          fire({ e: { id: p0, toggle: p1, on: p2 } });
         });
       },
       Reorder: (fire) => {
         o.onReorder((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onReorder event");
-                return value;
-              })(p0.id),
-              ids: [
-                ...((value) => {
-                  if (value === undefined) throw new Error("Missing ids in onReorder event");
-                  return value;
-                })(p0.ids),
-              ],
-              parent: nul(p0.parent),
-              index: ((value) => {
-                if (value === undefined) throw new Error("Missing index in onReorder event");
-                return value;
-              })(p0.index),
-            },
-          });
+          fire({ e: { id: p0.id, ids: [...p0.ids], parent: nul(p0.parent), index: p0.index } });
         });
       },
     },
@@ -1155,38 +771,12 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
       ...base.events,
       RowNeeded: (fire) => {
         o.onRowNeeded((p0) => {
-          fire({
-            e: {
-              index: ((value) => {
-                if (value === undefined) throw new Error("Missing index in onRowNeeded event");
-                return value;
-              })(p0.index),
-              row: wrapRepeaterRow.wrap(
-                ((value) => {
-                  if (value === undefined) throw new Error("Missing row in onRowNeeded event");
-                  return value;
-                })(p0.row),
-              ),
-            },
-          });
+          fire({ e: { index: p0.index, row: wrapRepeaterRow.wrap(p0.row) } });
         });
       },
       RowReleased: (fire) => {
         o.onRowReleased((p0) => {
-          fire({
-            e: {
-              index: ((value) => {
-                if (value === undefined) throw new Error("Missing index in onRowReleased event");
-                return value;
-              })(p0.index),
-              row: wrapRepeaterRow.wrap(
-                ((value) => {
-                  if (value === undefined) throw new Error("Missing row in onRowReleased event");
-                  return value;
-                })(p0.row),
-              ),
-            },
-          });
+          fire({ e: { index: p0.index, row: wrapRepeaterRow.wrap(p0.row) } });
         });
       },
       SelectionChange: (fire) => {
@@ -1196,14 +786,7 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
       },
       ItemActivate: (fire) => {
         o.onItemActivate((p0) => {
-          fire({
-            e: {
-              index: ((value) => {
-                if (value === undefined) throw new Error("Missing index in onItemActivate event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { index: p0 } });
         });
       },
     },
@@ -1244,20 +827,7 @@ export const membersTileGrid = (o: M.TileGrid): ClassImpl<typeof D.TileGrid> => 
       ...base.events,
       TileNeeded: (fire) => {
         o.onTileNeeded((p0, p1) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onTileNeeded event");
-                return value;
-              })(p0),
-              tile: wrapWidget.wrap(
-                ((value) => {
-                  if (value === undefined) throw new Error("Missing tile in onTileNeeded event");
-                  return value;
-                })(p1),
-              ),
-            },
-          });
+          fire({ e: { id: p0, tile: wrapWidget.wrap(p1) } });
         });
       },
     },
@@ -1293,36 +863,12 @@ export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
       ...base.events,
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onChange event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { value: p0 } });
         });
       },
       ItemContextMenu: (fire) => {
         o.onItemContextMenu((p0) => {
-          fire({
-            e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onItemContextMenu event");
-                return value;
-              })(p0.id),
-              clientX: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing clientX in onItemContextMenu event");
-                return value;
-              })(p0.clientX),
-              clientY: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing clientY in onItemContextMenu event");
-                return value;
-              })(p0.clientY),
-            },
-          });
+          fire({ e: { id: p0.id, clientX: p0.clientX, clientY: p0.clientY } });
         });
       },
     },
@@ -1330,7 +876,7 @@ export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
 };
 export const wrapSidebar = handleClass(D.Sidebar, M.Sidebar, membersSidebar);
 function out_ListViewItem(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_ListViewItem;
   return { ...r, leading: r.leading == null ? r.leading : wrapWidgetNode.wrap(r.leading) };
 }
 
@@ -1342,13 +888,10 @@ export const bindings: readonly ServiceBinding[] = [
         a.nodes.map((x) =>
           ((r) => ({
             ...compact(r),
-            glyph: r?.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
-            children:
-              r?.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
+            glyph: r.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
+            children: r.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
             toggles:
-              r?.toggles == null
-                ? undefined
-                : r.toggles.map((x) => ((r) => ({ ...compact(r) }))(x)),
+              r.toggles == null ? undefined : r.toggles.map((x) => ((r) => ({ ...compact(r) }))(x)),
           }))(x),
         ),
       );
@@ -1376,7 +919,7 @@ export const bindings: readonly ServiceBinding[] = [
             : a.items.map((x) =>
                 ((r) => ({
                   ...compact(r),
-                  leading: r?.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
+                  leading: r.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
                 }))(x),
               ),
         ),
@@ -1409,14 +952,11 @@ export const bindings: readonly ServiceBinding[] = [
                   items: r.items.map((x) =>
                     ((r) => ({
                       ...compact(r),
-                      label:
-                        typeof r.label === "object" && r.label !== null
-                          ? wrapWidget.unwrap(r.label)
-                          : r.label,
-                      trailing: r?.trailing == null ? undefined : wrapWidget.unwrap(r.trailing),
+                      label: typeof r.label === "object" ? wrapWidget.unwrap(r.label) : r.label,
+                      trailing: r.trailing == null ? undefined : wrapWidget.unwrap(r.trailing),
                     }))(x),
                   ),
-                  extra: r?.extra == null ? undefined : wrapWidget.unwrap(r.extra),
+                  extra: r.extra == null ? undefined : wrapWidget.unwrap(r.extra),
                 }))(x),
               ),
         ),

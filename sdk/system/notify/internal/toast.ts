@@ -28,7 +28,8 @@ function ensureContainer(): Box {
     .gap(8)
     .items("end")
     .pointerEvents("none");
-  unmountContainer = desktopEnvironment().mount(container).dispose;
+  const mounted = desktopEnvironment().mount(container);
+  unmountContainer = mounted.dispose.bind(mounted);
   return container;
 }
 

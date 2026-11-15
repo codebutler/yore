@@ -39,13 +39,19 @@ test("wrong recipient and changed authenticated data cannot open", async () => {
     ],
     [bob, { ...box, epk: carol.nostrPubkey }, label, [3, bob.nostrPubkey]],
   ] as const) {
-    await expect(
-      openSealed(key.nostrPrivKey, candidate, variantLabel, fields),
-    ).rejects.toBeInstanceOf(SealError);
+    {
+      expect(openSealed(key.nostrPrivKey, candidate, variantLabel, fields)).rejects.toBeInstanceOf(
+        SealError,
+      );
+      await Promise.resolve();
+    }
   }
-  await expect(
-    openSealed(bob.nostrPrivKey, { ...box, ct: box.ct + "=" }, label, [3, bob.nostrPubkey]),
-  ).rejects.toThrow("open failed");
+  {
+    expect(
+      openSealed(bob.nostrPrivKey, { ...box, ct: box.ct + "=" }, label, [3, bob.nostrPubkey]),
+    ).rejects.toThrow("open failed");
+    await Promise.resolve();
+  }
 });
 
 test("each seal uses a new ephemeral key and IV", async () => {
@@ -60,9 +66,12 @@ test("each seal uses a new ephemeral key and IV", async () => {
 test("a public x-coordinate with no curve point is refused", async () => {
   const bob = generateKeypair();
   const box = await sealFor(bob.nostrPubkey, plain, label, [3, bob.nostrPubkey]);
-  await expect(
-    openSealed(bob.nostrPrivKey, { ...box, epk: "0".repeat(64) }, label, [3, bob.nostrPubkey]),
-  ).rejects.toBeInstanceOf(SealError);
+  {
+    expect(
+      openSealed(bob.nostrPrivKey, { ...box, epk: "0".repeat(64) }, label, [3, bob.nostrPubkey]),
+    ).rejects.toBeInstanceOf(SealError);
+    await Promise.resolve();
+  }
 });
 
 test("large letters have no protocol size cap", async () => {

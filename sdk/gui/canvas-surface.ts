@@ -59,7 +59,7 @@ const RECORDING_APPEARANCE: DrawingAppearance = {
   palette: themePalette("light"),
 };
 /** A recorded picture is drawn later, elsewhere: it cannot measure text now. */
-const NO_METRICS = new Proxy({ dispose() {} } as DrawingBackend & { dispose(): void }, {
+const NO_METRICS = new Proxy({ dispose() {} } as DrawingBackend & { dispose: () => void }, {
   get(target, key) {
     if (key === "dispose") return target.dispose;
     return () => {

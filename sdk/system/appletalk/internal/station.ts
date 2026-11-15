@@ -37,7 +37,9 @@ export interface PumpTimers {
 
 export const realTimers: PumpTimers = {
   setTimeout: (fn, ms) => setTimeout(fn, ms),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  clearTimeout: (handle) => {
+    clearTimeout(handle as ReturnType<typeof setTimeout>);
+  },
   now: () => performance.now(),
 };
 
@@ -108,7 +110,7 @@ export class StationPump {
   /** Opens the station (synchronously: nothing else is running yet). */
   open(mac: Uint8Array, logLevel: number): void {
     const status = this.#wasm.open(mac, logLevel);
-    if (status !== 0) throw new Error(`at_open failed: ${status}`);
+    if (status !== 0) throw new Error(`at_open failed: ${String(status)}`);
     this.#schedule(0);
   }
 
@@ -169,7 +171,7 @@ export class StationPump {
     for (const frame of this.#framesIn.splice(0)) this.#wasm.receiveFrame(frame);
     for (const reply of this.#replies.splice(0)) {
       const status = this.#wasm.volumeReply(reply);
-      if (status !== 0) this.#out.problem?.(`at_volume_reply refused a reply: ${status}`);
+      if (status !== 0) this.#out.problem?.(`at_volume_reply refused a reply: ${String(status)}`);
     }
     for (const r of this.#requests.splice(0)) {
       const id = this.#wasm.request(r.record);
@@ -204,6 +206,8 @@ export class StationPump {
         this.#event(decodeRecord(bytes));
       } catch (error) {
         // A short or lying event record: report it, keep the turn going.
+        // Retain native template coercion of arbitrary host failures, including Symbol throwing.
+        // oxlint-disable-next-line typescript/restrict-template-expressions
         this.#out.problem?.(`malformed event: ${error instanceof Error ? error.message : error}`);
       }
     }

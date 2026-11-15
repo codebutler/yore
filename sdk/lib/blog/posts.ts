@@ -1,3 +1,4 @@
+import { valueText } from "../../std/value-text.ts";
 // Pure blog-post helpers — frontmatter parsing, date normalization, catalog
 // shaping. The feed builder (`scripts/build-blog-feed.mjs`) walks posts at
 // build time; Beacon's Atom `<content src>` fetch uses `parseFrontmatter`
@@ -35,7 +36,7 @@ const ISO_INSTANT_RE =
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 
@@ -55,11 +56,11 @@ export function isBlogPostFilename(name: string): boolean {
  * Accepts date-only (`2026-07-31` → midnight UTC) and ISO-8601 with optional
  * offset. Invalid / empty input yields `""`.
  */
-export function normalizeBlogDate(raw: string): string {
-  const s = String(raw ?? "").trim();
+export function normalizeBlogDate(raw: unknown): string {
+  const s = valueText(raw ?? "").trim();
   if (!s) return "";
   const dateOnly = DATE_ONLY_RE.exec(s);
-  if (dateOnly) return `${dateOnly[1]}T00:00:00Z`;
+  if (dateOnly) return `${String(dateOnly[1])}T00:00:00Z`;
   const m = ISO_INSTANT_RE.exec(s);
   if (!m) {
     const ms = Date.parse(s);
@@ -86,7 +87,7 @@ function toUtcIsoSeconds(d: Date): string {
   const hh = String(d.getUTCHours()).padStart(2, "0");
   const mm = String(d.getUTCMinutes()).padStart(2, "0");
   const ss = String(d.getUTCSeconds()).padStart(2, "0");
-  return `${y}-${mo}-${day}T${hh}:${mm}:${ss}Z`;
+  return `${String(y)}-${mo}-${day}T${hh}:${mm}:${ss}Z`;
 }
 
 /**
@@ -95,12 +96,14 @@ function toUtcIsoSeconds(d: Date): string {
  * `2026-07-28-…` still shows that day even if the stored instant
  * (git add time) crossed UTC midnight.
  */
-export function formatBlogDate(iso: string, slug?: string): string {
+export function formatBlogDate(iso: unknown, slug?: string): string {
   if (slug) {
     const fromSlug = /^(\d{4}-\d{2}-\d{2})/.exec(slug);
     if (fromSlug) return requiredCapture(fromSlug, 1, "slug date");
   }
   const n = normalizeBlogDate(iso);
+  // Preserve the original printable fallback for a non-date metadata value.
+  // oxlint-disable-next-line typescript/no-base-to-string
   return n ? n.slice(0, 10) : String(iso ?? "").slice(0, 10);
 }
 
@@ -124,8 +127,8 @@ export function comparePostsNewestFirst(a: BlogPostMeta, b: BlogPostMeta): numbe
  * Split a markdown document into YAML frontmatter + body. Missing or
  * malformed fences yield an empty meta object and the original text as body.
  */
-export function parseFrontmatter(source: string): ParsedMarkdown {
-  const text = String(source ?? "").replace(/^\uFEFF/, "");
+export function parseFrontmatter(source: unknown): ParsedMarkdown {
+  const text = valueText(source ?? "").replace(/^\uFEFF/, "");
   if (!text.startsWith("---\n") && !text.startsWith("---\r\n")) {
     return { meta: {}, body: text };
   }
@@ -218,18 +221,18 @@ export function postMetaFromSource(filename: string, source: string): BlogPostMe
   const tags = Array.isArray(meta.tags)
     ? meta.tags.map(String)
     : typeof meta.tags === "string" && meta.tags
-      ? [String(meta.tags)]
+      ? [meta.tags]
       : [];
-  const rawDate = String(meta.date || dateMatch?.[1] || "");
+  const rawDate = valueText(meta.date || dateMatch?.[1] || "");
   return {
     slug,
     path: `blog/${filename}`,
-    title: String(meta.title || slug),
+    title: valueText(meta.title || slug),
     date: normalizeBlogDate(rawDate) || rawDate,
-    author: meta.author != null && meta.author !== "" ? String(meta.author) : undefined,
-    session: meta.session != null && meta.session !== "" ? String(meta.session) : undefined,
-    pr: meta.pr != null && meta.pr !== "" ? String(meta.pr) : undefined,
+    author: meta.author != null && meta.author !== "" ? valueText(meta.author) : undefined,
+    session: meta.session != null && meta.session !== "" ? valueText(meta.session) : undefined,
+    pr: meta.pr != null && meta.pr !== "" ? valueText(meta.pr) : undefined,
     tags,
-    summary: String(meta.summary || "").trim(),
+    summary: valueText(meta.summary || "").trim(),
   };
 }

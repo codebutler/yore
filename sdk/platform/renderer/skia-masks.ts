@@ -1,3 +1,4 @@
+import { storageHost } from "../storage-host.ts";
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { SkiaMaskJobs } from "./skia-mask-jobs.ts";
@@ -277,20 +278,13 @@ class SharedMasks {
   constructor(readonly kit: SkiaApi) {
     let atlasEnabled = true;
     try {
-      atlasEnabled =
-        (
-          globalThis as { localStorage?: { getItem(key: string): string | null } }
-        ).localStorage?.getItem("yore.skia.iconCacheAtlas") !== "0";
+      atlasEnabled = storageHost().local.get("yore.skia.iconCacheAtlas") !== "0";
     } catch {
-      // Native hosts and workers may not expose localStorage.
+      // Unbound or unavailable host storage keeps the default atlas policy.
     }
     this.atlasEnabled = atlasEnabled;
     try {
-      if (
-        (
-          globalThis as { localStorage?: { getItem(key: string): string | null } }
-        ).localStorage?.getItem("yore.skia.iconCacheDebug") === "1"
-      ) {
+      if (storageHost().local.get("yore.skia.iconCacheDebug") === "1") {
         vectorJobs.profiling = true;
         (globalThis as { yoreSkiaIconCache?: unknown }).yoreSkiaIconCache = {
           dump: () => {
@@ -327,7 +321,7 @@ class SharedMasks {
         };
       }
     } catch {
-      /* Workers and native hosts may have no localStorage. */
+      /* Diagnostic preferences are optional when host storage is unavailable. */
     }
   }
   atlas(source: string, width: number, height: number, dpr: number): MaskAtlas | null {

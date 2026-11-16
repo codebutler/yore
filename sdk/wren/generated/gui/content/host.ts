@@ -27,7 +27,7 @@ import type { SlideObject as S_SlideObject } from "../../../../gui/internal/slid
 import type { Block as U_Block } from "../../../../gui/styled-document.ts";
 import type { CodeEditorSelection as U_CodeEditorSelection } from "../../../../platform/renderer/code-editor-contract.ts";
 import type { CodeEditorSelectionRange as U_CodeEditorSelectionRange } from "../../../../platform/renderer/code-editor-contract.ts";
-import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
+import type { Length as U_Length } from "../../../../platform/renderer/layout-state.ts";
 import type { ListItem as U_ListItem } from "../../../../gui/styled-document.ts";
 import type { StyledDocument as U_StyledDocument } from "../../../../gui/styled-document.ts";
 import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/color-contract.ts";

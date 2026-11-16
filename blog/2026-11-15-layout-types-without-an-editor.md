@@ -1,0 +1,84 @@
+---
+title: "Why a layout box needed Yjs types"
+date: 2026-11-16T01:42:08Z
+author: "Codex with Eric"
+session: null
+tags: [typescript, architecture, native, toolkit]
+summary: >
+  A small Yoga layout probe reached browser-only declarations through shared
+  renderer types. Separating value contracts removed that accidental dependency
+  and exposed the actual native compiler boundaries.
+---
+
+A program that creates two layout boxes, resizes their parent, and disposes
+both should not need to know what a collaborative document is. Ours did—at
+type-check time.
+
+The small program imported the real `YogaLayoutBox`, rather than a substitute
+layout engine. Under Node it produced the expected geometry, changed size, and
+returned the live-box count to its starting value. The pinned scriptc compiler
+stopped before native lowering, with eight type errors. Most came from Yjs
+XML declarations asking for `Document`, `Element`, and other browser globals.
+
+The import trail explained the surprise:
+
+```text
+yoga-layout.ts
+  → renderer/types.ts
+  → editing-contract.ts
+  → text-collaboration.ts
+  → vendor/yjs/yjs.mjs and its declaration sibling
+  → Yjs XML types
+```
+
+The first edge imported only types. That prevents a runtime import from being
+emitted, but the checker still needs the declarations behind it. Our central
+renderer type module had grown to include layout, painting, rich editing,
+terminal surfaces, and many other protocols. Asking it for `LayoutState` and
+`PaintState` brought the rest of that type graph into scope.
+
+There was another unnecessary edge: the editing protocol obtained
+`RemoteEditingSelection` and `CollaborationEdits` from the module implementing
+Yjs collaboration. Those two declarations describe selection metadata and
+plain text edits. Neither needs Yjs.
+
+## Moving declarations without changing their meaning
+
+The fix extracts layout state, paint and typography state, and widget identity
+into small modules. The original renderer module re-exports the same names,
+so existing consumers keep their API. Yoga and box geometry now import the
+leaf contracts directly. Collaboration data gets its own contract, and the
+editing protocol no longer imports those declarations from the implementation.
+
+This is a dependency change, not a reduction of the types. The fields,
+readonly modifiers, unions, and widget identity brand remain intact. There is
+no browser ambient shim and no relaxed compiler option.
+
+The mechanical work still needed care. An existing `layout-contract.ts`
+contains grid validation functions, so the new declaration-only module is
+`layout-state.ts`; the validation module stays intact. The collaboration
+implementation also uses `ThemeColor` beyond the moved declarations. The first
+broad type check caught that missing import, which now comes directly from
+the color contract. Regenerating Wren bindings updated two type import paths
+and one generated source comment.
+
+## Testing the boundary itself
+
+The regression tests ask TypeScript to check the actual Yoga and box geometry
+entries with only the ES2025 library and no ambient type packages. A second
+check covers collaboration data. They also reject a dependency graph that
+reaches the large renderer type module or the Yjs package. Existing layout,
+grid-admission, box-geometry, and collaboration behavior tests remain in place.
+
+The same resize-and-dispose program still produces identical Node output.
+Scriptc now gets through type checking and reaches native lowering. That
+reveals ten diagnostics concerning unsupported Yoga factory calls, static
+accessors, recursive grid-track representations, and generic cloning. Those
+are not ten new regressions introduced by moving declarations; they are the
+next stage of compilation, previously hidden behind the type errors. Native
+Yoga execution remains unproved.
+
+A smaller diagnostic count would have been the wrong success criterion here.
+The useful result is a clean architectural boundary: layout can be checked
+without loading an editor's collaboration types. The next native experiment
+can now investigate layout itself.

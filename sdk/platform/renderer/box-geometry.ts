@@ -1,4 +1,5 @@
-import type { PaintState, Rect } from "./types.ts";
+import type { PaintState } from "./paint-contract.ts";
+import type { Rect } from "./geometry-contract.ts";
 
 /** The scroll viewport includes padding, but excludes the border. */
 export function paddingBoxRect(rect: Rect, paint: PaintState): Rect {

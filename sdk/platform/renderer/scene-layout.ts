@@ -771,7 +771,7 @@ export class SceneLayout implements LaidOutScene {
                       : null,
                   }
                 : null;
-            const frame = frameEnv
+            const frame: { layout: LayoutState; paint: PaintState } | undefined = frameEnv
               ? frameRootBase(frameEnv)
               : bareCheck
                 ? {
@@ -2357,9 +2357,9 @@ export class SceneLayout implements LaidOutScene {
     this.#placedStyles.delete(id);
   }
 
-  #inlineHugDecision(
+  #inlineHugDecision<T extends { readonly layout: LayoutState }>(
     scene: RetainedScene,
-    styles: ReadonlyMap<WidgetId, { readonly layout: LayoutState }>,
+    styles: ReadonlyMap<WidgetId, T>,
     id: WidgetId,
     layout: LayoutState,
   ): InlineHugDecision {
@@ -2375,9 +2375,9 @@ export class SceneLayout implements LaidOutScene {
    * column is as wide as its widest row's content, so the row hugs too
    * (Skia wrapped every menu label that was wider than the 120px minimum).
    * Without `throughContainers`, only a box that hugs by itself counts. */
-  #hugsWidth(
+  #hugsWidth<T extends { readonly layout: LayoutState }>(
     scene: RetainedScene,
-    styles: ReadonlyMap<WidgetId, { readonly layout: LayoutState }>,
+    styles: ReadonlyMap<WidgetId, T>,
     id: WidgetId,
     throughContainers: boolean,
     ownLayout?: LayoutState,
@@ -2406,9 +2406,9 @@ export class SceneLayout implements LaidOutScene {
 
   /** Whether `row` hugs its content through its containers and `id` is
    *  its only growing child (the content-basis rule's second case). */
-  #hugsThrough(
+  #hugsThrough<T extends { readonly layout: LayoutState }>(
     scene: RetainedScene,
-    styles: ReadonlyMap<WidgetId, { readonly layout: LayoutState }>,
+    styles: ReadonlyMap<WidgetId, T>,
     id: WidgetId,
     row: WidgetId,
   ): boolean {

@@ -150,3 +150,18 @@ advance is narrower and concrete: the application no longer needs a different
 layout policy merely because its host cannot load the JavaScript Yoga wrapper.
 The remaining work is to supply this engine through the scene and host
 composition paths while keeping that single policy implementation.
+
+The first retained-scene compilation then stopped before reaching layout: an
+action reporter's declaration borrowed every property of the host `Console`
+type, although it only called `error`. A focused declaration removes that type
+world dependency without changing error reporting. The next environment leak
+was more direct: optional text-measure diagnostics reached for `localStorage`
+in shared renderer code. They now read the same flag from the already-bound
+storage host, with tests for enabled, disabled, and unbound hosts. The browser's
+existing diagnostic console hook remains available.
+
+That cleanup exposes ordinary compiler lowering restrictions in the larger
+scene graph, including heterogeneous records, map views, and union conversion.
+It does not make the scene compile yet. Keeping the native layout proof separate
+from those remaining restrictions gives the next step a concrete boundary to
+work from instead of another claim based on a shrinking diagnostic count.

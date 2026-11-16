@@ -121,3 +121,32 @@ size component. The direct C callback returns both components once. Sizes,
 exception identity, cleanup, and recovery agreed; callback counts did not. A
 native integration must respect the renderer's pure-measurement contract rather
 than pretend that these two bridges have identical invocation behavior.
+
+## The shared core reaches a native executable
+
+The next step replaced the diagnostic engine with actual static Yoga calls.
+The same retained layout core now runs in a scriptc executable using the existing
+compiler pin. Its Wasm reference and native run agree on grid resizing and child
+reordering, changed text measurements, intrinsic minimum sizes, and a mixture of
+fixed, calculated, and fractional tracks. An intentionally thrown measurement
+error comes back as the original object, and the same layout object recovers.
+
+The interesting boundary was the callback, not the ordinary setters. Scriptc
+borrows a callback for one synchronous calculation. The adapter catches a thrown
+TypeScript value before returning through FFI; a small C++ bridge then unwinds
+Yoga and returns a status. TypeScript can rethrow the original value after the
+native traversal has ended. Disposal, mutation, and recursive layout during a
+measurement are refused before they can invalidate that traversal.
+
+This experiment is now a repository probe with a fresh-source build recipe.
+It checks the exact source archive and patch, builds Yoga and the bridge, and
+compares the shared scenario against Wasm. Both the ordinary build and a build
+with the whole engine, bridge, and executable instrumented for address and
+undefined-behavior checks passed. The live-box counter returns to its starting
+value; that is an ownership check, not a claim of exhaustive leak detection.
+
+There is still no scriptc desktop or Calc screenshot to present. The useful
+advance is narrower and concrete: the application no longer needs a different
+layout policy merely because its host cannot load the JavaScript Yoga wrapper.
+The remaining work is to supply this engine through the scene and host
+composition paths while keeping that single policy implementation.

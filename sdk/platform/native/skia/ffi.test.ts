@@ -1783,3 +1783,27 @@ gpuTimeTest("a skipped present's Skia buffer counts in the next measured frame",
     owner.dispose();
   }
 });
+
+nativeTest(
+  "native resource diagnostics use stable kinds rather than constructor reflection",
+  () => {
+    const owner = createNativeSkia(requireFixture(library, "native resource kind library"));
+    const Paint = owner.kit.Paint;
+    const descriptor = Object.getOwnPropertyDescriptor(Paint, "name");
+    try {
+      Object.defineProperty(Paint, "name", { value: "MinifiedPaint" });
+      const paint = new Paint();
+      Object.defineProperty(paint, "constructor", {
+        get() {
+          throw new Error("resource diagnostics must not read constructors");
+        },
+      });
+      expect(owner.resourceKinds).toEqual({ Paint: 1 });
+      paint.delete();
+      expect(owner.resourceKinds).toEqual({});
+    } finally {
+      if (descriptor) Object.defineProperty(Paint, "name", descriptor);
+      owner.dispose();
+    }
+  },
+);

@@ -15,8 +15,11 @@ const adapter = resolve(probe, "../../yoga");
 const vendor = join(repository, "vendor/yoga");
 const args = process.argv.slice(2);
 const destination = args.find((arg) => !arg.startsWith("--"));
-if (!destination || args.some((arg) => arg.startsWith("--") && arg !== "--sanitize"))
-  throw new Error("Pass a fresh scratch directory and optionally --sanitize");
+if (
+  !destination ||
+  args.some((arg) => arg.startsWith("--") && arg !== "--sanitize" && arg !== "--scene")
+)
+  throw new Error("Pass a fresh scratch directory and optionally --sanitize and --scene");
 if (process.platform !== "darwin" || process.arch !== "arm64")
   throw new Error("This native probe is currently verified for macOS arm64");
 const compiler = process.env.SCRIPTC;
@@ -25,6 +28,7 @@ const llvm = process.env.LLVM_BIN;
 if (!compiler || !archive || !llvm)
   throw new Error("Set SCRIPTC, YOGA_SOURCE_ARCHIVE and LLVM_BIN to existing pinned inputs");
 const sanitize = args.includes("--sanitize");
+const includeScene = args.includes("--scene");
 const output = resolve(destination);
 /** @param {string} path */
 function isWithinRepository(path) {
@@ -135,8 +139,13 @@ writeFileSync(ffi, JSON.stringify(manifest, null, 2) + "\n");
 const oracle = run("oracle", "bun", [join(probe, "oracle.ts")]);
 if (oracle !== readFileSync(join(probe, "expected.txt"), "utf8"))
   throw new Error("Wasm reference changed; inspect before adjusting any expectation");
+const sceneOracle = includeScene
+  ? run("scene-oracle", "bun", [join(probe, "scene-oracle.ts")])
+  : null;
+if (includeScene && sceneOracle !== readFileSync(join(probe, "scene-expected.txt"), "utf8"))
+  throw new Error("Scene reference changed; inspect before adjusting any expectation");
 const results = [];
-for (const name of ["main", "policy"]) {
+for (const name of includeScene ? ["main", "policy", "scene-main"] : ["main", "policy"]) {
   const executable = join(physicalOutput, name);
   run(`${name}-compile`, compiler, [
     "build",
@@ -150,7 +159,11 @@ for (const name of ["main", "policy"]) {
   const stdout = run(`${name}-run`, executable, []);
   const stderr = readFileSync(join(output, `${name}-run.stderr`), "utf8");
   const expected =
-    name === "main" ? oracle : readFileSync(join(probe, "policy-expected.txt"), "utf8");
+    name === "main"
+      ? oracle
+      : name === "scene-main"
+        ? sceneOracle
+        : readFileSync(join(probe, "policy-expected.txt"), "utf8");
   if (stdout !== expected || stderr !== "")
     throw new Error(`${name} output differs; see retained logs`);
   results.push({ name, binarySha256: sha(executable), stdout });
@@ -160,6 +173,12 @@ const inputNames = [
   ...["scenario.ts", "main.ts", "oracle.ts", "policy.ts", "build.mjs"].map((name) =>
     join(probe, name),
   ),
+  ...(includeScene
+    ? ["scene-main.ts", "scene-oracle.ts", "scene-scenario.ts", "scene-expected.txt"].map((name) =>
+        join(probe, name),
+      )
+    : []),
+  ...(includeScene ? [join(repository, "sdk/platform/renderer/scene-layout-core.ts")] : []),
   ...["yoga-layout-core.ts", "yoga-engine.ts", "plain-equal.ts"].map((name) =>
     join(repository, "sdk/platform/renderer", name),
   ),
@@ -170,6 +189,7 @@ writeFileSync(
     {
       success: true,
       sanitize,
+      sceneIncluded: includeScene,
       compilerVersion,
       toolVersion,
       source: {

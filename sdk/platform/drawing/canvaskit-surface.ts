@@ -120,7 +120,10 @@ function faceFor(kit: CanvasKit, assets: DrawingAssets, name: string): Promise<T
         ? CORE_FONT_FACES.bitcount
         : CORE_FONT_FACES.vt323;
   let kitFaces = faces.get(kit);
-  if (!kitFaces) faces.set(kit, (kitFaces = new Map()));
+  if (!kitFaces) {
+    kitFaces = new Map();
+    faces.set(kit, kitFaces);
+  }
   let promise = kitFaces.get(face.path);
   if (!promise) {
     promise = (async () => {
@@ -180,8 +183,9 @@ export class KitSurface extends SkiaDrawingSurface {
       return value;
     };
     super(kit, make, size, appearance, {
-      draw: (canvas, text, x, y, paint, spec) =>
-        (canvas as KitCanvas).drawText(text, x, y, paint as KitPaint, font(spec)),
+      draw: (canvas, text, x, y, paint, spec) => {
+        (canvas as KitCanvas).drawText(text, x, y, paint as KitPaint, font(spec));
+      },
       measure: (text, spec) => {
         const f = font(spec);
         return f.getGlyphWidths(f.getGlyphIDs(text)).reduce((sum, width) => sum + width, 0);
@@ -276,6 +280,6 @@ export async function attachSurface(
     publish,
   );
   trace(
-    `worker: surface ${id} attached in ${(performance.now() - attachStarted).toFixed(1)} ms (${size.width}x${size.height}@${size.density}${assets.software ? ", software" : ""})`,
+    `worker: surface ${String(id)} attached in ${(performance.now() - attachStarted).toFixed(1)} ms (${String(size.width)}x${String(size.height)}@${String(size.density)}${assets.software ? ", software" : ""})`,
   );
 }

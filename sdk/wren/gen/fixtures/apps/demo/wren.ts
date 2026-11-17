@@ -23,6 +23,6 @@ export function echo(text: string): string {
 }
 
 /** The place called name. */
-export async function place(name: string): Promise<DemoPlace> {
-  return { name, miles: 0 };
+export function place(name: string): Promise<DemoPlace> {
+  return Promise.resolve({ name, miles: 0 });
 }

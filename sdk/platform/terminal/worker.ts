@@ -11,7 +11,9 @@ let pending: TerminalInput[] = [];
 let scheduled = false;
 let previous: TerminalGrid | null = null;
 let serial = 0;
-const emit = (event: TerminalOutput) => scope.postMessage(event);
+const emit = (event: TerminalOutput) => {
+  scope.postMessage(event);
+};
 const invalidate = () => {
   if (scheduled) return;
   scheduled = true;
@@ -56,7 +58,9 @@ scope.onmessage = ({ data: message }) => {
         pending = [];
         model.invalidate();
       })
-      .catch((error) => emit({ type: "error", message: String(error) }));
+      .catch((error: unknown) => {
+        emit({ type: "error", message: String(error) });
+      });
   } else if (model) {
     try {
       model.input(data);

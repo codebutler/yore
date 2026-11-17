@@ -28,7 +28,7 @@ export function validateBrowserHostMountInventory(value: unknown): BrowserHostMo
       (grant.name !== null && typeof grant.name !== "string")
     )
       throw new TypeError("Invalid browser folder grant");
-    return { key: grant.key, name: grant.name as string | null };
+    return { key: grant.key, name: grant.name };
   });
   if (new Set(grants.map((grant) => grant.key)).size !== grants.length)
     throw new TypeError("Duplicate browser folder grant");
@@ -48,8 +48,12 @@ export async function inspectBrowserHostMounts(): Promise<BrowserHostMountInvent
       request.transaction?.abort();
       reject(new Error("Browser folder-grant store changed while inventorying"));
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      reject(request.error ?? new Error("Browser folder-grant database open failed"));
+    };
   });
   try {
     if (!database.objectStoreNames.contains(STORE))
@@ -57,9 +61,15 @@ export async function inspectBrowserHostMounts(): Promise<BrowserHostMountInvent
     const rows = await new Promise<unknown[]>((resolve, reject) => {
       const transaction = database.transaction(STORE, "readonly");
       const request = transaction.objectStore(STORE).getAll();
-      transaction.oncomplete = () => resolve(request.result);
-      transaction.onerror = () => reject(transaction.error);
-      transaction.onabort = () => reject(transaction.error);
+      transaction.oncomplete = () => {
+        resolve(request.result);
+      };
+      transaction.onerror = () => {
+        reject(transaction.error ?? new Error("Browser folder-grant inventory transaction failed"));
+      };
+      transaction.onabort = () => {
+        reject(transaction.error ?? new Error("Browser folder-grant inventory transaction failed"));
+      };
     });
     return validateBrowserHostMountInventory({
       schema: 1,
@@ -78,24 +88,39 @@ export async function inspectBrowserHostMounts(): Promise<BrowserHostMountInvent
 
 /** Save the reviewed labels beside the owner inventory. */
 export async function saveBrowserHostMountInventory(): Promise<void> {
-  if (!globalThis.showSaveFilePicker)
+  const picker: unknown = Reflect.get(globalThis, "showSaveFilePicker");
+  if (typeof picker !== "function")
     throw new Error("This browser cannot save a folder-grant inventory");
-  const handle = await globalThis.showSaveFilePicker({
-    suggestedName: "yore-browser-folder-grants.json",
-    types: [
-      {
-        description: "Yore browser folder-grant inventory",
-        accept: { "application/json": [".json"] },
-      },
-    ],
-  });
-  const writer = await handle.createWritable();
+  const handle: unknown = await Reflect.apply(picker, globalThis, [
+    {
+      suggestedName: "yore-browser-folder-grants.json",
+      types: [
+        {
+          description: "Yore browser folder-grant inventory",
+          accept: { "application/json": [".json"] },
+        },
+      ],
+    },
+  ]);
+  if (handle === null || typeof handle !== "object")
+    throw new TypeError("File picker returned no handle");
+  const createWritable: unknown = Reflect.get(handle, "createWritable");
+  if (typeof createWritable !== "function")
+    throw new TypeError("File handle has no writable stream");
+  const writer: unknown = await Reflect.apply(createWritable, handle, []);
+  if (writer === null || typeof writer !== "object")
+    throw new TypeError("File handle returned no writable stream");
+  const callWriter = async (method: string, args: unknown[]): Promise<void> => {
+    const fn: unknown = Reflect.get(writer, method);
+    if (typeof fn !== "function") throw new TypeError(`File writer has no ${method} method`);
+    await Reflect.apply(fn, writer, args);
+  };
   try {
-    await writer.write(JSON.stringify(await inspectBrowserHostMounts()) + "\n");
-    await writer.close();
+    await callWriter("write", [JSON.stringify(await inspectBrowserHostMounts()) + "\n"]);
+    await callWriter("close", []);
   } catch (error) {
     try {
-      await writer.abort();
+      await callWriter("abort", []);
     } catch {
       // Keep the inventory or write error.
     }

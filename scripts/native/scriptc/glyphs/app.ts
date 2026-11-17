@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../../sdk/std/promise.ts";
 import { writeFileSync } from "node:fs";
 import type { createNativeSkiaFromBindings } from "../../../../sdk/platform/native/skia/objects.ts";
 import { NativeSkiaGeometryChanged } from "../../../../sdk/platform/native/skia/objects.ts";
@@ -41,7 +42,7 @@ export async function runSingleApp(
   factory: SingleAppFactory,
   runtime: "scriptc" | "bun-native-reference",
 ): Promise<void> {
-  const cleanups: Array<() => void | Promise<void>> = [];
+  const cleanups: Array<() => unknown> = [];
   let failure: unknown;
   let failed = false;
   try {
@@ -53,17 +54,25 @@ export async function runSingleApp(
       async (path) => new Uint8Array(await assets.read(path)).buffer,
     );
     const native = createBackend();
-    cleanups.push(() => native.dispose());
+    const nativeDisposal: { dispose(): unknown } = native;
+    cleanups.push(() => nativeDisposal.dispose());
     const window = native.createWindow(640, 540);
-    cleanups.push(() => window.dispose());
+    const windowDisposal: { dispose(): unknown } = window;
+    cleanups.push(() => windowDisposal.dispose());
     let state = window.poll();
     const preferences = createAppearancePreferences(storage, state);
-    cleanups.push(() => preferences.dispose());
+    cleanups.push(() => {
+      preferences.dispose();
+    });
     cleanups.push(bindPreferences(preferences));
     const scheduler = new ManualUiScheduler();
-    cleanups.push(() => scheduler.dispose());
+    cleanups.push(() => {
+      scheduler.dispose();
+    });
     const keyboard = new UiKeyboard();
-    cleanups.push(() => keyboard.dispose());
+    cleanups.push(() => {
+      keyboard.dispose();
+    });
     const text = new SkiaText(native.kit, fonts);
     cleanups.push(async () => {
       try {
@@ -87,13 +96,15 @@ export async function runSingleApp(
           assets,
           preferences,
           fonts: {
-            async ready(roles) {
-              requireNativeFontRoles<string>(fonts, roles);
+            ready(roles) {
+              return promiseFrom(() => {
+                requireNativeFontRoles<string>(fonts, roles);
+              });
             },
           },
-          links: nativeExternalLinks((error) =>
-            console.error(`[${runtime}] external link failed`, error),
-          ),
+          links: nativeExternalLinks((error) => {
+            console.error(`[${runtime}] external link failed`, error);
+          }),
         },
       },
       editingHost: {
@@ -102,7 +113,9 @@ export async function runSingleApp(
         writeClipboard: (value) => window.writeClipboardText(value),
         readClipboardHtml: () => window.readClipboardHtml(),
         writeClipboardRich: (value, html) => window.writeClipboardRich(value, html),
-        textInput: (rect, active) => window.textInput(rect, active),
+        textInput: (rect, active) => {
+          window.textInput(rect, active);
+        },
       },
       presentation: {
         geometry: state.geometry,
@@ -151,9 +164,13 @@ export async function runSingleApp(
       },
     });
     const windows = createSingleAppWindows(options.app, host.environment);
-    cleanups.push(() => windows.dispose());
+    cleanups.push(() => {
+      windows.dispose();
+    });
     const input = createSingleAppInput(host, windows.system, keyboard, window);
-    cleanups.push(() => input.dispose());
+    cleanups.push(() => {
+      input.dispose();
+    });
     const app = factory(windows.context);
     let appRetired = false;
     async function retireApp(): Promise<void> {
@@ -190,54 +207,56 @@ export async function runSingleApp(
       const geometry = state.geometry.geometry;
       return visibleAssets(tree, geometry.width, geometry.height);
     }
-    async function checkpoint(image?: string, snapshot?: string): Promise<void> {
-      if (image) {
-        requestedCapture = image;
-        host.drawNow();
-        if (requestedCapture) throw new Error("Capture had no acquired native frame");
-      }
-      if (snapshot) {
-        const roots = host.inputRoots.snapshot().roots.map((root) => {
-          const tree = host.renderer.tree(root.rootId);
-          const assets = assetsFor(tree);
-          const nodes: object[] = [];
-          tree.scene.walkPaintOrder((node) =>
-            nodes.push({
-              id: node.id,
-              kind: node.kind,
-              parent: node.parent,
-              children: node.children,
-              state: node.state,
-              rect: tree.rect(node.id),
-              asset: assets.find((asset) => asset.id === node.id),
-              scrollOffset: tree.scrollOffsets.get(node.id) ?? { left: 0, top: 0 },
-              ...(node.state.interactions.scroll
-                ? { scrollViewport: tree.scrollMetrics(node.id) }
-                : {}),
-            }),
+    function checkpoint(image?: string, snapshot?: string): Promise<void> {
+      return promiseFrom(() => {
+        if (image) {
+          requestedCapture = image;
+          host.drawNow();
+          if (requestedCapture) throw new Error("Capture had no acquired native frame");
+        }
+        if (snapshot) {
+          const roots = host.inputRoots.snapshot().roots.map((root) => {
+            const tree = host.renderer.tree(root.rootId);
+            const assets = assetsFor(tree);
+            const nodes: object[] = [];
+            tree.scene.walkPaintOrder((node) =>
+              nodes.push({
+                id: node.id,
+                kind: node.kind,
+                parent: node.parent,
+                children: node.children,
+                state: node.state,
+                rect: tree.rect(node.id),
+                asset: assets.find((asset) => asset.id === node.id),
+                scrollOffset: tree.scrollOffsets.get(node.id) ?? { left: 0, top: 0 },
+                ...(node.state.interactions.scroll
+                  ? { scrollViewport: tree.scrollMetrics(node.id) }
+                  : {}),
+              }),
+            );
+            return { rootId: root.rootId, visible: tree.visible, focus: tree.focus, nodes };
+          });
+          writeFileSync(
+            snapshot,
+            JSON.stringify(
+              {
+                schema: 1,
+                runtime,
+                app: options.app,
+                inputSource: options.scenario ? "synthetic-sdl-decoder" : "sdl",
+                lifecycleCommands,
+                presentedFrames,
+                assetWaits,
+                editingTarget: host.renderer.editingTarget(),
+                geometry: state.geometry,
+                roots,
+              },
+              null,
+              2,
+            ),
           );
-          return { rootId: root.rootId, visible: tree.visible, focus: tree.focus, nodes };
-        });
-        writeFileSync(
-          snapshot,
-          JSON.stringify(
-            {
-              schema: 1,
-              runtime,
-              app: options.app,
-              inputSource: options.scenario ? "synthetic-sdl-decoder" : "sdl",
-              lifecycleCommands,
-              presentedFrames,
-              assetWaits,
-              editingTarget: host.renderer.editingTarget(),
-              geometry: state.geometry,
-              roots,
-            },
-            null,
-            2,
-          ),
-        );
-      }
+        }
+      });
     }
     if (options.scenario) {
       for (const step of readScenario(options.scenario)) {
@@ -255,6 +274,7 @@ export async function runSingleApp(
             break;
           case "wait-for-text": {
             let found = false;
+            const wasFound = () => found;
             for (let frame = 0; frame < step.maxFrames; frame++) {
               await tick();
               for (const root of host.inputRoots.snapshot().roots) {
@@ -263,10 +283,12 @@ export async function runSingleApp(
                   if (node.state.content.text === step.text) found = true;
                 });
               }
-              if (found) break;
+              if (wasFound()) break;
             }
-            if (!found)
-              throw new Error(`Text did not appear within ${step.maxFrames} frames: ${step.text}`);
+            if (!wasFound())
+              throw new Error(
+                `Text did not appear within ${String(step.maxFrames)} frames: ${step.text}`,
+              );
             break;
           }
           case "wait-for-assets":
@@ -278,7 +300,9 @@ export async function runSingleApp(
                     .snapshot()
                     .roots.flatMap((root) => assetsFor(host.renderer.tree(root.rootId))),
                 tick,
-                () => host.drawNow(),
+                () => {
+                  host.drawNow();
+                },
                 () => presentedFrames,
               ),
             );
@@ -320,7 +344,9 @@ export async function runSingleApp(
   const errors: unknown[] = failed ? [failure] : [];
   for (let index = cleanups.length - 1; index >= 0; index--) {
     try {
-      await cleanups[index]!();
+      const cleanup = cleanups[index];
+      if (!cleanup) throw new Error("Native app cleanup entry is missing");
+      await cleanup();
     } catch (error) {
       errors.push(error);
     }

@@ -9,19 +9,21 @@ let unbind = () => {};
 beforeAll(() => {
   unbind = bindTestStorage(new Map());
 });
-afterAll(() => unbind());
+afterAll(() => {
+  unbind();
+});
 
 const docOf = (value: JsonValue) => ({ value }) as unknown as WindowDocument;
 
 function opener() {
   const calls = { mount: 0, build: 0 };
   const open = tripOpener({
-    mount: async () => {
+    mount: () => {
       calls.mount++;
-      throw new Error("no desktop here");
+      return Promise.reject(new Error("no desktop here"));
     },
     show: () => {},
-    installed: async () => new Set(["base"]),
+    installed: () => Promise.resolve(new Set(["base"])),
     build: () => {
       calls.build++;
       throw new Error("no view here");

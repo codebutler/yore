@@ -2,15 +2,21 @@
 // thread. Surf puts that thread in a worker, where AudioContext is absent.
 // Keep their shared PCM rings intact and send the ring descriptors to the
 // page; the page's audio service drains them into the platform output.
-/* eslint-disable */
-// @ts-nocheck — emulates the small Web Audio surface in the Gecko vendor ABI.
+// These constructors implement the guest's consumed ABI, not the full DOM
+// AudioContext/AudioWorkletNode surface. Keep that distinction at the host seam.
+interface GeckoAudioGlobals {
+  AudioContext?: unknown;
+  AudioWorkletNode?: unknown;
+  window?: unknown;
+}
+const audioGlobals: GeckoAudioGlobals = globalThis;
 
 export function installGeckoAudioWorker(emit: (message: unknown) => void): void {
-  if (globalThis.AudioContext) return;
+  if (audioGlobals.AudioContext) return;
   let nextId = 1;
   class Context {
     readonly sampleRate = 48_000;
-    readonly audioWorklet = { addModule: async (_url) => {} };
+    readonly audioWorklet = { addModule: (_url: unknown) => Promise.resolve() };
     readonly destination = {};
     state = "running";
     resume() {
@@ -25,10 +31,14 @@ export function installGeckoAudioWorker(emit: (message: unknown) => void): void 
   class Node {
     readonly id = nextId++;
     readonly port = {
-      postMessage: (data) => emit({ type: "audio-port", id: this.id, data }),
-      close: () => emit({ type: "audio-close", id: this.id }),
+      postMessage: (data: unknown) => {
+        emit({ type: "audio-port", id: this.id, data });
+      },
+      close: () => {
+        emit({ type: "audio-close", id: this.id });
+      },
     };
-    constructor(context, name, options) {
+    constructor(context: { readonly sampleRate: number }, name: string, options: unknown) {
       emit({ type: "audio-node", id: this.id, name, rate: context.sampleRate, options });
     }
     connect() {}
@@ -36,16 +46,16 @@ export function installGeckoAudioWorker(emit: (message: unknown) => void): void 
       emit({ type: "audio-close", id: this.id });
     }
   }
-  globalThis.AudioContext = Context;
-  globalThis.AudioWorkletNode = Node;
+  audioGlobals.AudioContext = Context;
+  audioGlobals.AudioWorkletNode = Node;
 }
 
 /** The WebCodecs backend checks window.AudioContext at playback time. Do not
  * set window before the Emscripten glue has detected its worker environment. */
 export function exposeGeckoAudioWindow(): void {
-  if (typeof globalThis.window !== "undefined") return;
-  globalThis.window = {
-    AudioContext: globalThis.AudioContext,
+  if (typeof audioGlobals.window !== "undefined") return;
+  audioGlobals.window = {
+    AudioContext: audioGlobals.AudioContext,
     addEventListener: globalThis.addEventListener.bind(globalThis),
     removeEventListener: globalThis.removeEventListener.bind(globalThis),
   };

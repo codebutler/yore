@@ -30,6 +30,7 @@ import {
   ListView,
   Badge,
 } from "../../sdk/gui/toolkit.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 
 import {
@@ -50,6 +51,7 @@ import {
   navigateId,
 } from "./store.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 export interface CardsView {
   focusTitle(): void;
@@ -70,12 +72,20 @@ function cardsView(cx: ViewCx): {
   focusTitle: () => void;
   selectCard: (id: string) => void;
 } {
+  const retirement = mountedEnvironmentOf(cx.window)?.retirement;
+  const ownCompletion = (completion: Promise<unknown>): void => {
+    if (retirement) retirement.own(completion);
+    else
+      completion.catch((error: unknown) => {
+        console.error("[cards] loading failed:", error);
+      });
+  };
   const deck = signal<Card[]>([]);
   const activeId = signal<string | null>(null);
   const refresh = (): void => {
     deck.set(getAllSync().slice());
     if (!getCard(activeId.get())) {
-      const first = sortedDeck(getAllSync())[0];
+      const first = itemAt(sortedDeck(getAllSync()), 0);
       activeId.set(first ? first.id : null);
     }
   };
@@ -105,12 +115,16 @@ function cardsView(cx: ViewCx): {
       .icon("chevron-left")
       .group("Cards")
       .shortcut("pageup", "[")
-      .onRun(() => navigate(-1)),
+      .onRun(() => {
+        navigate(-1);
+      }),
     new Command("cards.next", "Next Card")
       .icon("chevron-right")
       .group("Cards")
       .shortcut("pagedown", "]")
-      .onRun(() => navigate(1)),
+      .onRun(() => {
+        navigate(1);
+      }),
     new Command("cards.add", "Add Card").group("Cards").onRun(() => {
       const card = addCard(activeId.get());
       activeId.set(card.id);
@@ -356,13 +370,17 @@ function cardsView(cx: ViewCx): {
     const card = activeCard.get();
     const pk = card?.[field];
     if (!pk) return;
-    const nav = (
-      globalThis as typeof globalThis & {
-        navigator: { clipboard?: { writeText(s: string): Promise<void> } };
-      }
-    ).navigator;
     try {
-      await nav.clipboard?.writeText(pk);
+      const navigatorValue: unknown = Reflect.get(globalThis, "navigator");
+      const clipboard: unknown =
+        typeof navigatorValue === "object" && navigatorValue !== null
+          ? Reflect.get(navigatorValue, "clipboard")
+          : undefined;
+      if (typeof clipboard !== "object" || clipboard === null || !("writeText" in clipboard))
+        throw new Error("Clipboard unavailable");
+      const writeText = clipboard.writeText;
+      if (typeof writeText !== "function") throw new Error("Clipboard unavailable");
+      await writeText.call(clipboard, pk);
     } catch (e) {
       console.warn("[cards] clipboard:", e);
       return;
@@ -477,11 +495,13 @@ function cardsView(cx: ViewCx): {
       syncEditor();
     }),
   );
-  loadAll().then(() => {
-    refresh();
-    syncEditor();
-    refreshOnlineRoster();
-  });
+  ownCompletion(
+    loadAll().then(() => {
+      refresh();
+      syncEditor();
+      ownCompletion(refreshOnlineRoster());
+    }),
+  );
 
   return {
     root: win,

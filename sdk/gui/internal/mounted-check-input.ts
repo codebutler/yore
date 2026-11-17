@@ -1,3 +1,4 @@
+import { requiredValue } from "./invariant.ts";
 import {
   initialCheckBehaviorState,
   transitionCheck,
@@ -25,7 +26,9 @@ export interface MountedCheckInputHooks {
   dispatchInput(input: CheckControlInput): WidgetEventResponse;
   publishPress(input: CheckControlInput): WidgetEventResponse;
   requestFocus(id: WidgetId): void;
-  applyEffect(id: WidgetId, effect: CheckBehaviorEffect): WidgetEventResponse | void;
+  applyEffect:
+    | ((id: WidgetId, effect: CheckBehaviorEffect) => WidgetEventResponse)
+    | ((id: WidgetId, effect: CheckBehaviorEffect) => void);
   restoreEffect(input: CheckControlInput): CheckControlEffect;
 }
 
@@ -118,7 +121,10 @@ export class MountedCheckInputCoordinator {
           effect: { type: "none" },
         };
       }
-      const effect = effects.shift()!;
+      const effect = requiredValue(
+        effects.shift(),
+        "mounted-check-input.ts: expected effects.shift()",
+      );
       if (effect.type !== "publish-press") {
         response = stronger(
           response,

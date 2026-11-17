@@ -51,7 +51,9 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
   const provider = signal(prefs.provider || DEFAULT_PROVIDER_ID);
   const select = new Select(WAN_PROVIDERS.map((p) => ({ value: p.id, label: p.label })))
     .bindValue(provider)
-    .onChange((value) => provider.set(value));
+    .onChange((value) => {
+      provider.set(value);
+    });
 
   const intro = new Text(
     name

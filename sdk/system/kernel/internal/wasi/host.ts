@@ -73,8 +73,12 @@ class VfsFilestat extends wasi.Filestat {
 }
 function vfsFilestat(path: string, stat: NonNullable<ReturnType<SyncVfs["stat"]>>) {
   const result = new VfsFilestat(inoFor(path), ftOf(stat.type), BigInt(stat.size || 0));
-  if (Number.isFinite(stat.modifiedAt) && stat.modifiedAt! >= 0)
-    result.mtim = BigInt(Math.trunc(stat.modifiedAt!)) * 1_000_000n;
+  if (
+    typeof stat.modifiedAt === "number" &&
+    Number.isFinite(stat.modifiedAt) &&
+    stat.modifiedAt >= 0
+  )
+    result.mtim = BigInt(Math.trunc(stat.modifiedAt)) * 1_000_000n;
   return result;
 }
 function syncBacking(vfs: SyncVfs) {
@@ -540,9 +544,9 @@ class SyncVfsDir extends Fd {
  *   stdoutIsTty?: boolean,
  *   onStdout?: (b: Uint8Array) => void,
  *   onStderr?: (b: Uint8Array) => void,
- *   extraImports?: Record<string, Record<string, Function>>,
+ *   extraImports?: WebAssembly.Imports,
  *   onInstance?: (inst: WebAssembly.Instance) => void,
- *   onWasi?: (w: object) => void,
+ *   onWasi?: (w: WASI) => void,
  * }} spec
  * @returns {number} exit code
  */
@@ -580,13 +584,13 @@ export function runWasi({
   stdoutIsTty?: boolean;
   onStdout?: (b: Uint8Array) => void;
   onStderr?: (b: Uint8Array) => void;
-  extraImports?: Record<string, Record<string, Function>>;
+  extraImports?: WebAssembly.Imports;
   // Extra read-only preopens beyond "/" and cwd, each named by its ABSOLUTE
   // path so wasi-libc's longest-prefix matching routes it (e.g. "/etc" for
   // curl's CA bundle, a synchronous MemVfs local to the worker — no futex/SAB).
   extraPreopens?: Array<{ path: string; syncVfs: object }>;
   onInstance?: (inst: WebAssembly.Instance) => void;
-  onWasi?: (w: object) => void;
+  onWasi?: (w: WASI) => void;
   terminal?: TerminalDevice;
   inheritedFds?: Fd[];
   runCommand?: (argv: string[], env: Record<string, string>, cwd: string, fds: Fd[]) => number;
@@ -619,7 +623,7 @@ export function runWasi({
   // valid fds but are not preopens; the shim's default NOTSUP breaks startup.
   const prestatGet = w.wasiImport.fd_prestat_get;
   if (!prestatGet) throw new Error("WASI shim does not provide fd_prestat_get");
-  w.wasiImport.fd_prestat_get = (...args) => {
+  w.wasiImport.fd_prestat_get = (...args: number[]) => {
     const ret = prestatGet(...args);
     return ret === wasi.ERRNO_NOTSUP ? wasi.ERRNO_BADF : ret;
   };
@@ -633,8 +637,8 @@ export function runWasi({
     newPtr: number,
     newLen: number,
   ) => {
-    const from = w.fds[oldFd],
-      to = w.fds[newFd];
+    const from = oldFd < 0 ? undefined : w.fds.at(oldFd),
+      to = newFd < 0 ? undefined : w.fds.at(newFd);
     if (!from || !to) return wasi.ERRNO_BADF;
     if (!(from instanceof SyncVfsDir) || !(to instanceof SyncVfsDir)) return wasi.ERRNO_NOTDIR;
     if (from.vfs !== to.vfs) return wasi.ERRNO_XDEV;
@@ -668,7 +672,7 @@ export function runWasi({
     for (const name of ["path_open", "fd_read", "fd_write", "fd_prestat_get", "fd_renumber"]) {
       const original = w.wasiImport[name];
       if (!original) throw new Error(`WASI shim does not provide ${name}`);
-      w.wasiImport[name] = (...args) => {
+      w.wasiImport[name] = (...args: number[]) => {
         const result = original(...args);
         console.log("[wasi-syscall]", argv, name, args, result);
         return result;
@@ -718,7 +722,7 @@ export function runWasi({
   // Like other current VFS descriptors, this is path-backed, not an inode
   // handle that survives renaming/removing the open directory.
   const directoryPath = (fd: number, ptr: number, size: number) => {
-    const directory = w.fds[fd];
+    const directory = fd < 0 ? undefined : w.fds.at(fd);
     if (!directory) return -wasi.ERRNO_BADF;
     if (!(directory instanceof SyncVfsDir)) return -wasi.ERRNO_NOTDIR;
     const bytes = new Uint8Array(w.inst.exports.memory.buffer);

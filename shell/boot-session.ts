@@ -1,3 +1,4 @@
+import { promiseFrom } from "../sdk/std/promise.ts";
 import {
   closeWindowPresentation,
   setDialogDismiss,
@@ -169,7 +170,7 @@ export function showLogin({
   // Log Off path: play the logoff chime the moment we put the curtain up,
   // BEFORE the relog panel paints. Boot path uses an existing curtain and
   // doesn't trigger logoff audio (nothing is being logged out of).
-  if (ownCurtain) logoutChime();
+  if (ownCurtain) desktopEnvironment().retirement.own(logoutChime());
   return new Promise<void>((resolve, reject) => {
     loadToolkit()
       .then((tk) => {
@@ -345,7 +346,7 @@ export function showLogin({
             if (commit) {
               await setScreenName(name);
               signal?.throwIfAborted();
-              loginChime(); // fire-and-forget; plays as the panel closes / curtain lifts
+              desktopEnvironment().retirement.own(loginChime()); // plays as the panel closes / curtain lifts
             }
             if (off) off();
             if (win) await closeWindowPresentation(win); // close the login modal
@@ -354,6 +355,7 @@ export function showLogin({
             resolve();
           } catch (error) {
             off?.();
+            // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve the original lifecycle failure, including non-Error host reasons.
             reject(error);
           }
         };
@@ -390,11 +392,11 @@ export function showLogin({
             w.own(() => signal?.removeEventListener("abort", abort));
             off = pushHandler("boot-login", (e) => {
               if (e.key === "Enter") {
-                if (logOn.isEnabled()) finish(true);
+                if (logOn.isEnabled()) desktopEnvironment().retirement.own(finish(true));
                 return true;
               }
               if (e.key === "Escape" && !required) {
-                finish(false);
+                desktopEnvironment().retirement.own(finish(false));
                 return true;
               }
               return false;
@@ -429,7 +431,9 @@ export function showLogOffDialog() {
     lock: {
       label: "Lock",
       desc: "Lock the screen — your session stays open.",
-      run: () => lockScreen(),
+      run: () => {
+        lockScreen();
+      },
     },
     reset: {
       label: "Factory reset…",
@@ -450,7 +454,7 @@ export function showLogOffDialog() {
   };
 
   const c = makeCurtain();
-  logoutChime();
+  desktopEnvironment().retirement.own(logoutChime());
 
   return new Promise<void>((resolve, reject) => {
     loadToolkit()
@@ -503,6 +507,7 @@ export function showLogOffDialog() {
             if (commit) await action.run();
             resolve();
           } catch (error) {
+            // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve the original lifecycle failure, including non-Error host reasons.
             reject(error);
           }
         };
@@ -519,11 +524,11 @@ export function showLogOffDialog() {
             win = w;
             off = pushHandler("boot-logoff", (e) => {
               if (e.key === "Enter") {
-                finish(true);
+                desktopEnvironment().retirement.own(finish(true));
                 return true;
               }
               if (e.key === "Escape") {
-                finish(false);
+                desktopEnvironment().retirement.own(finish(false));
                 return true;
               }
               return false;
@@ -544,63 +549,67 @@ function mobileWarningDismissed() {
 // Retro "your display may be too small" notice. Single OK button plus an
 // unchecked "Don't show this again" checkbox that persists suppression.
 function showMobileWarning() {
-  return new Promise<void>((resolve) => {
-    loadToolkit().then((tk) => {
-      const { Box, Text, Checkbox, Button } = tk;
+  return new Promise<void>((resolve, reject) => {
+    loadToolkit()
+      .then((tk) => {
+        const { Box, Text, Checkbox, Button } = tk;
 
-      const bodyBox = dialogBodyBox(Box);
+        const bodyBox = dialogBodyBox(Box);
 
-      bodyBox.child(
-        new Text(
-          "This system is optimized for a display of 800 × 600 or larger. " +
-            "Your device may not meet the recommended resolution — some windows " +
-            "may extend beyond the edges of the screen. Click OK to continue anyway.",
-        )
-          .m(0)
-          .mB(12),
-      );
+        bodyBox.child(
+          new Text(
+            "This system is optimized for a display of 800 × 600 or larger. " +
+              "Your device may not meet the recommended resolution — some windows " +
+              "may extend beyond the edges of the screen. Click OK to continue anyway.",
+          )
+            .m(0)
+            .mB(12),
+        );
 
-      // Reproduces `.boot-checkbox` exactly (flex row, 6px gap, 16px text).
-      const cb = new Checkbox("Don't show this again").size(16);
-      bodyBox.child(cb);
+        // Reproduces `.boot-checkbox` exactly (flex row, 6px gap, 16px text).
+        const cb = new Checkbox("Don't show this again").size(16);
+        bodyBox.child(cb);
 
-      const btnsBox = dialogButtonsBox(Box);
-      const ok = new Button("OK").dialog({ primary: true });
-      btnsBox.child(ok);
+        const btnsBox = dialogButtonsBox(Box);
+        const ok = new Button("OK").dialog({ primary: true });
+        btnsBox.child(ok);
 
-      let off: (() => void) | null = null;
-      let finished = false;
-      let win: Window | null = null;
-      const finish = () => {
-        if (finished) return;
-        finished = true;
-        if (cb.isChecked()) {
-          writeLocalStorage(MOBILE_WARN_KEY, "1");
-        }
-        if (off) off();
-        if (win) void closeWindowPresentation(win);
-        resolve();
-      };
-      ok.onClick(finish);
-
-      mountPanel({
-        title: "Display Notice",
-        body: bodyBox,
-        buttons: btnsBox,
-        onDismiss: finish,
-      }).then((w) => {
-        win = w;
-        off = pushHandler("boot-mobile-warning", (e) => {
-          if (e.key === "Enter" || e.key === "Escape") {
-            finish();
-            return true;
+        let off: (() => void) | null = null;
+        let finished = false;
+        let win: Window | null = null;
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          if (cb.isChecked()) {
+            writeLocalStorage(MOBILE_WARN_KEY, "1");
           }
-          return false;
-        });
-        w.own(() => off?.());
-        desktopEnvironment().services.scheduler.frame(() => ok.focus());
-      });
-    });
+          if (off) off();
+          if (win) desktopEnvironment().retirement.own(closeWindowPresentation(win));
+          resolve();
+        };
+        ok.onClick(finish);
+
+        mountPanel({
+          title: "Display Notice",
+          body: bodyBox,
+          buttons: btnsBox,
+          onDismiss: finish,
+        })
+          .then((w) => {
+            win = w;
+            off = pushHandler("boot-mobile-warning", (e) => {
+              if (e.key === "Enter" || e.key === "Escape") {
+                finish();
+                return true;
+              }
+              return false;
+            });
+            w.own(() => off?.());
+            desktopEnvironment().services.scheduler.frame(() => ok.focus());
+          })
+          .catch(reject);
+      })
+      .catch(reject);
   });
 }
 
@@ -620,7 +629,7 @@ export async function runBootSession(
   }
   const id = await loadOrCreate();
   options.signal?.throwIfAborted();
-  if (id && !id.screenName) {
+  if (!id.screenName) {
     // Automation shortcut: `?user=<name>` seeds the screen name on boot and
     // skips the first-run Log On panel (used by the visual-regression
     // harness — see scripts/visual/). Only acts when the param is present
@@ -637,7 +646,7 @@ export async function runBootSession(
   }
   // Show Log On when there's no name yet (first run) OR when the previous
   // session logged off (the flag survives the reload in sessionStorage).
-  if (id && (!id.screenName || options.loggedOut || isLoggedOut())) {
+  if (!id.screenName || options.loggedOut || isLoggedOut()) {
     setBootCurtainReadout(c, null);
     await showLogin({ required: true, curtain: c, signal: options.signal });
   }
@@ -647,9 +656,11 @@ export async function runBootSession(
 
 // Lift the boot curtain to reveal the now-fully-built desktop. Called by
 // main.js after the system is brought up post-login.
-export async function revealDesktop(): Promise<void> {
-  if (bootCurtain) {
-    dismissBootCurtain(bootCurtain);
-    bootCurtain = null;
-  }
+export function revealDesktop(): Promise<void> {
+  return promiseFrom(() => {
+    if (bootCurtain) {
+      dismissBootCurtain(bootCurtain);
+      bootCurtain = null;
+    }
+  });
 }

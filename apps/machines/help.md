@@ -162,14 +162,42 @@ Two 68k Macintosh engines sit next to the x86/RISC-V machines:
   Guest disk writes persist as a sparse overlay (same autosave / Power Off
   path as other machines). No RAM snapshot yet — Power Off keeps the hard
   disk; the next start cold-boots into your saved desktop.
+  - **Shutting down** — choose **Special ▸ Shut Down** in the Mac. The
+    machine turns off by itself and Machines saves it, just as Power Off
+    would. Power Off is pulling the plug: this Mac has no power key it
+    answers, so it can't tidy up first, and the next start shows System
+    7.5's "not shut down properly" alert (press Return).
   - **Ethernet** bridges onto the desktop vnet LAN (DHCP on `10.0.2.0/24`).
+  - **AppleShare** — this desktop is an AppleShare file server on that LAN.
+    In the Mac, open **Apple menu ▸ Chooser**, click **AppleShare**, pick
+    this computer's name, connect as **Guest** and choose a volume: each
+    folder shared in Settings ▸ YoreNet ▸ File Sharing mounts on the Mac's
+    desktop. A Mac can copy files out and drop new files in (what it may
+    do, and what happens when sharing changes, is under Settings ▸ YoreNet ▸
+    File Sharing in Help).
+    A new System 7.5 machine starts with AppleTalk **Active**. A machine
+    made before that keeps its own setting on its saved disk: if the
+    Chooser shows AppleTalk **Inactive**, click **Active**, then choose
+    **Special ▸ Shut Down** so the Mac saves it, and start the machine again.
+    The volume is not mounted again by itself after the Mac restarts; to
+    have it come back, tick its box in the Chooser's volume list ("Checked
+    items will be opened at system startup time"), or pick it from **Apple
+    menu ▸ Recent Servers**.
+    The server checks each Mac's network hardware address when it
+    connects (about a third of a second, once per connection). Each machine
+    keeps its own address, so a Mac that restarts reconnects at once.
+    When the desktop stops serving (File Sharing turned off, a shared
+    folder added or removed, the computer renamed), each connected Mac
+    shows "The file server is closing down" with the reason, then "The file
+    server's connection has unexpectedly closed down" a few seconds later.
+    Connect again from the Chooser.
   - **CD-ROM** — use the status-bar CD indicator to Insert / Eject an `.iso`
     (up to 32 MB).
   - **Audio** — Mac system beeps and sound play through the desktop mixer.
   - **Clipboard** — guest copy mirrors to the desktop; click the guest screen
     to pull the browser clipboard into Mac scrap.
   - **The Outside World** (ExtFS) seeds from `/Home/Documents` at boot and
-    flushes guest writes back there on Power Off.
+    flushes guest writes back there on Power Off or Shut Down.
 
 Only one classic-Mac Wasm engine runs at a time (quit Mini vMac before
 starting Basilisk II, or the reverse).

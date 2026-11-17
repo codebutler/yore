@@ -119,7 +119,7 @@ export function createHistory<S>(
   }
   const snapshot: () => S = snapshotOpt;
   const restore: (s: S) => unknown = restoreOpt;
-  const isEnabled = typeof enabled === "function" ? () => !!enabled() : () => true;
+  const isEnabled = typeof enabled === "function" ? () => enabled() : () => true;
   const eq = typeof equals === "function" ? equals : Object.is;
 
   let undoStack: Entry<S>[] = [];

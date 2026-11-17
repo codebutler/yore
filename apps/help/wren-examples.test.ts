@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Every Wren example in Help's Wren section runs — in the same VM Scribe uses
 // (the real wasm, the pc stdlib loaded, so reserved class names collide
 // exactly as they would in Scribe).
@@ -62,7 +63,6 @@ import {
 import { bytesToHex, hexToBytes } from "../../sdk/std/hex.ts";
 import { Http } from "../../sdk/wren/generated/net/http/Http.ts";
 import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
-import { createTestSockets } from "../../sdk/wren/runtime/test-sockets.ts";
 import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
 import { createTestNostr } from "../../sdk/wren/runtime/test-nostr.ts";
 import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
@@ -105,18 +105,18 @@ function extractExamples(file: string, markdown: string): WrenExample[] {
   const out: WrenExample[] = [];
   const lines = markdown.split("\n");
   for (let i = 0; i < lines.length; i++) {
-    const open = /^```(\S*)\s*(.*)$/.exec(lines[i]!);
+    const open = /^```(\S*)\s*(.*)$/.exec(lines[i]);
     if (!open) continue;
-    const lang = open[1]!;
+    const lang = open[1];
     const body: string[] = [];
     let j = i + 1;
-    while (j < lines.length && !/^```\s*$/.test(lines[j]!)) body.push(lines[j++]!);
+    while (j < lines.length && !/^```\s*$/.test(lines[j])) body.push(lines[j++]);
     if (lang === "wren")
       out.push({
         file,
         line: i + 1,
         source: body.join("\n"),
-        expectError: /\berror\b/.test(open[2]!),
+        expectError: /\berror\b/.test(open[2]),
       });
     i = j;
   }
@@ -127,14 +127,14 @@ function expectedOutput(source: string): string[] | null {
   const expected: string[] = [];
   for (const line of source.split("\n")) {
     const m = /\/\/> ?(.*)$/.exec(line);
-    if (m) expected.push(m[1]!.replace(/\s+$/, ""));
+    if (m) expected.push(m[1].replace(/\s+$/, ""));
   }
   return expected.length ? expected : null;
 }
 
 function expectedError(source: string): string | null {
   const m = /\/\/! ?(.*)$/m.exec(source);
-  return m ? m[1]!.trim() : null;
+  return m ? m[1].trim() : null;
 }
 
 // ── The in-memory desktop the examples talk to ──────────────────────────
@@ -217,7 +217,7 @@ function fakeDesktop() {
   const put = (path: string, fields: Omit<FakeEntry, "id" | "path" | "name" | "parent">) => {
     const old = entries.get(path);
     const e: FakeEntry = {
-      id: old?.id ?? `i_${nextId++}`,
+      id: old?.id ?? `i_${String(nextId++)}`,
       path,
       name: path.slice(path.lastIndexOf("/") + 1),
       parent: parentOf(path),
@@ -373,6 +373,11 @@ function fakeDesktop() {
       const e = get(path);
       return e.body ?? new TextDecoder().decode(bytesOf(e));
     },
+    readTexts: ({ paths }) =>
+      paths.map((path) => {
+        const e = entries.get(path);
+        return e ? (e.body ?? new TextDecoder().decode(bytesOf(e))) : null;
+      }),
     writeText: ({ path, text: body, opts }) => text(path, body, opts?.session),
     writeBlob: ({ path, bytes }) => {
       erofs(path);
@@ -390,14 +395,14 @@ function fakeDesktop() {
     checkpoint: ({ path, opts }) => keep(path, opts?.label),
     labelVersion: ({ path, vid, label }) => {
       const v = (versions.get(path) ?? []).find((x) => x.vid === vid);
-      if (!v) throw enoent(`version ${vid}`);
+      if (!v) throw enoent(`version ${String(vid)}`);
       v.label = label || null;
       return v;
     },
     beginSession: ({ path, opts }) => {
       const e = get(path);
       const s: FakeSession = {
-        sid: `s${sessions.length + 1}`,
+        sid: `s${String(sessions.length + 1)}`,
         path,
         app: opts?.app ?? "script",
         writes: 0,
@@ -447,7 +452,8 @@ function fakeDesktop() {
       const dot = base.lastIndexOf(".");
       const [stem, ext] = dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ""];
       for (let n = 2; ; n++)
-        if (!entries.has(`${parent}/${stem} (${n})${ext}`)) return `${stem} (${n})${ext}`;
+        if (!entries.has(`${parent}/${stem} (${String(n)})${ext}`))
+          return `${stem} (${String(n)})${ext}`;
     },
     moveToTrash: ({ path }) => move(path, `/Home/Trash/${get(path).name}`).path,
   });
@@ -474,7 +480,7 @@ function fakeDesktop() {
     show: ({ opts }) => opts?.buttons?.[0] ?? "OK",
     prompt: ({ opts }) => opts?.defaultValue ?? "Ada",
     promptDate: ({ opts }) => opts?.defaultValue ?? "2003-06-30",
-    pickColor: ({ color }) => color ?? { ...Color.hex("#4a90d9") },
+    pickColor: ({ color }) => color ?? Color.hex("#4a90d9"),
     progress: () =>
       implement(ProgressDialog, {
         methods: { setMessage: () => {}, setProgress: () => {}, close: () => {} },
@@ -497,7 +503,12 @@ function fakeDesktop() {
   });
 
   const stored = new Map<string, Map<string, unknown>>();
-  const bucket = (app: string) => stored.get(app) ?? stored.set(app, new Map()).get(app)!;
+  const bucket = (app: string) =>
+    stored.get(app) ??
+    requiredFixtureValue(
+      stored.set(app, new Map()).get(app),
+      "apps/help/wren-examples.test.ts requires stored.set(app, new Map()).get(app)",
+    );
   const prefs = stub(Prefs, {
     get: ({ app, key }) => (bucket(app).get(key) ?? null) as never,
     set: ({ app, key, value }) => void bucket(app).set(key, value),
@@ -709,7 +720,7 @@ function fakeDesktop() {
     [
       "img/icons/manifest.json",
       JSON.stringify({
-        pixelarticons: Array.from({ length: 120 }, (_, i) => `glyph-${i}.svg`),
+        pixelarticons: Array.from({ length: 120 }, (_, i) => `glyph-${String(i)}.svg`),
         yore: ["menu-caret.svg"],
       }),
     ],
@@ -732,7 +743,7 @@ function fakeDesktop() {
         header: ({ name }) => headers[name.toLowerCase()] ?? null,
         headerNames: () => Object.keys(headers).sort(),
         text: () => new TextDecoder().decode(bytes),
-        json: () => JSON.parse(new TextDecoder().decode(bytes)),
+        json: (): unknown => JSON.parse(new TextDecoder().decode(bytes)),
         bytes: () => bytes,
       },
     });
@@ -794,7 +805,9 @@ function fakeDesktop() {
       setNet("connecting");
       setNet("online");
     },
-    disconnect: () => setNet("offline"),
+    disconnect: () => {
+      setNet("offline");
+    },
     getRelayCount: () => 0,
     getConnections: () => [],
     getMessageLog: () => [],
@@ -864,7 +877,7 @@ function fakeDesktop() {
     route: ({ stops }) => denverToCheyenne([...stops]),
     pins: () => atlasPins,
     addPin: ({ lon, lat, label }) => {
-      const pin = { id: `pin-${atlasPins.length + 1}`, label, lon, lat };
+      const pin = { id: `pin-${String(atlasPins.length + 1)}`, label, lon, lat };
       atlasPins = [...atlasPins, pin];
       return pin;
     },
@@ -896,8 +909,9 @@ function fakeDesktop() {
         createTestShelf().bindings[1],
         // A YoreNet with this desktop alone on it.
         createTestRoomHub().peer("me"),
-        // A virtual network whose connections loop back to this desktop.
-        createTestSockets(),
+        // A virtual network whose connections loop back to this desktop: the
+        // fakes' own, so FakeNet.sockets serves what the examples connect to.
+        exampleContext.fakes.sockets.binding,
         mailbox.binding,
         createTestNostr(card.pubkey),
         createTestChatHub().user({ pubkey: card.pubkey, screenName: card.screenName }),
@@ -925,7 +939,7 @@ describe("Wren examples in docs/wren run in Scribe's VM", () => {
   });
 
   for (const ex of examples) {
-    test(`${ex.file}:${ex.line}`, async () => {
+    test(`${ex.file}:${String(ex.line)}`, async () => {
       const vm = await createTestVM({ stdlib: true, ...fakeDesktop() });
       try {
         const rc = await vm.interpret(ex.source);
@@ -933,7 +947,9 @@ describe("Wren examples in docs/wren run in Scribe's VM", () => {
         await tick();
         await tick();
         const errors = vm.errors();
-        const report = errors.map((e) => `${e.type}:${e.line}: ${e.message}`).join("\n");
+        const report = errors
+          .map((e) => `${String(e.type)}:${String(e.line)}: ${e.message}`)
+          .join("\n");
         if (ex.expectError) {
           expect(rc === 0 && errors.length === 0 ? "ran cleanly" : "failed").toBe("failed");
           const want = expectedError(ex.source);
@@ -953,7 +969,7 @@ describe("Wren examples in docs/wren run in Scribe's VM", () => {
         }
       } finally {
         // Disposing ends the VM's lifetime, which cancels its timers.
-        vm.dispose();
+        await vm.dispose();
       }
     });
   }

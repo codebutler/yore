@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { createVM } from "../index.ts";
 import { recordingEnvironment } from "../../gui/test-environment.ts";
@@ -100,7 +101,11 @@ describe("Edit and Continue on the real VM", () => {
   const CLICK = [{ method: "button1_Click", arity: 0 }];
   const FORMS = [{ id: "f_1", name: "Form1", controls: CONTROLS, handlers: CLICK }];
   /** A form's text as the run compiles it: its class on its base class. */
-  const runnable = (code: string, name = "Form1") => runnableFormCode(code, name)!;
+  const runnable = (code: string, name = "Form1") =>
+    requireFixture(
+      runnableFormCode(code, name),
+      "edit-continue.test.ts:103: expected runnableFormCode(code, name)",
+    );
   // The form seam (each form object's toolkit Form, made on its first
   // use, and its run id) and a show's entry posts: nothing to answer.
   const lifecycle = () => ({
@@ -130,7 +135,8 @@ var Greeting = "hi"
       library: `${preludeSource(FORMS)}\n${formBasesSource(FORMS)}`,
       ...lifecycle(),
       write: (text) => out.push(text),
-      onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
+      onError: (type, module, line, message) =>
+        errors.push(`${String(type)} ${module}:${String(line)} ${message}`),
     });
     expect(await vm.interpret(runnable(FORM))).toBe(0);
     expect(await vm.interpret(boot(), { library: true })).toBe(0);
@@ -155,7 +161,7 @@ var Greeting = "hi"
       expect(await vm.hotSwap(runnable(plan.source), "Form1")).toEqual({ status: "ok" });
       expect((await click()).text).toBe("goodbye 2\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -169,7 +175,7 @@ var Greeting = "hi"
       expect((await click()).rc).toBe(2);
       expect(errors.filter((e) => e.startsWith("2 main:"))).toEqual(["2 main:5 button1_Click()"]);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -191,7 +197,7 @@ var Greeting = "hi"
       });
       expect((await click()).text).toBe("hello 1\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -243,7 +249,7 @@ var Greeting = "hi"
       ).toBe(0);
       expect(out.join("")).not.toContain("does not implement");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -285,7 +291,7 @@ class Form1 is Form {
       expect(await vm.hotSwap(runnable(plan.source), "Form1")).toEqual({ status: "ok" });
       expect(await click()).toBe("goodbye Ada\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -331,7 +337,7 @@ class Form2 is Form {
               name: "Form2",
               userConstructor: false,
               handlers: click2,
-              objects: TWO[1]!.controls,
+              objects: TWO[1].controls,
             },
           ]),
           { library: true },
@@ -355,7 +361,7 @@ class Form2 is Form {
       // Form2's line 4, in the swap's own range — never Form1's line 4.
       expect(errors[0]).toEqual({ line: start + 3, message: "button2_Click()" });
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });

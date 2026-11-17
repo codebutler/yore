@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { createPagePersistence } from "./persistence.ts";
 
@@ -35,13 +36,16 @@ test("unchanged admitted markup does not rewrite source; changed snapshots save 
 test("failed saves retain original failure identity and can be retried", async () => {
   const failure = { code: "EROFS", cause: "test write failure" };
   let calls = 0;
-  const owner = createPagePersistence(async () => {
-    if (++calls === 1) throw failure;
+  const owner = createPagePersistence(() => {
+    return fixturePromise(() => {
+      // oxlint-disable-next-line typescript/only-throw-error -- Verify original non-Error write failure identity survives retry.
+      if (++calls === 1) throw failure;
+    });
   });
   const first = owner.save("changed");
   expect(owner.settled()).toBe(first);
-  expect(await first.catch((error) => error)).toBe(failure);
-  expect(await owner.settled().catch((error) => error)).toBe(failure);
+  expect(await first.catch((error: unknown) => error)).toBe(failure);
+  expect(await owner.settled().catch((error: unknown) => error)).toBe(failure);
   await owner.save("changed");
   expect(calls).toBe(2);
   await owner.save("changed");
@@ -50,8 +54,10 @@ test("failed saves retain original failure identity and can be retried", async (
 
 test("asynchronous editor checkpoints write in request order, not completion order", async () => {
   const writes: string[] = [];
-  const owner = createPagePersistence(async (html) => {
-    writes.push(html);
+  const owner = createPagePersistence((html) => {
+    return fixturePromise(() => {
+      writes.push(html);
+    });
   });
   let resolveFirst!: (html: string) => void;
   const firstCheckpoint = new Promise<string>((resolve) => {
@@ -71,13 +77,16 @@ test("asynchronous editor checkpoints write in request order, not completion ord
 test("checkpoint failure cannot write or mark bytes saved, and retains exact failure", async () => {
   const writes: string[] = [];
   const failure = { kind: "editor checkpoint failed" };
-  const owner = createPagePersistence(async (html) => {
-    writes.push(html);
+  const owner = createPagePersistence((html) => {
+    return fixturePromise(() => {
+      writes.push(html);
+    });
   });
   owner.loaded("original");
+  // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Verify a raw checkpoint rejection is neither wrapped nor replaced.
   const failed = owner.save(Promise.reject(failure));
-  expect(await failed.catch((error) => error)).toBe(failure);
-  expect(await owner.settled().catch((error) => error)).toBe(failure);
+  expect(await failed.catch((error: unknown) => error)).toBe(failure);
+  expect(await owner.settled().catch((error: unknown) => error)).toBe(failure);
   expect(writes).toEqual([]);
   await owner.save(Promise.resolve("original"));
   expect(writes).toEqual([]);

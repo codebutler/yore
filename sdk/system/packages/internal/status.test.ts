@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { pkgStatus } from "./status.ts";
 import { NO_FILE_STORE, bindPackageFileStore, requirePackageFileStore } from "./file-store.ts";
@@ -11,8 +12,10 @@ test("a files package is unavailable where the host binds no file store", async 
     title: "Model",
     kind: "files",
     version: 1,
-    manifest: async () => {
-      throw new Error("the manifest is not read when there is nowhere to keep the files");
+    manifest: () => {
+      return fixturePromise(() => {
+        throw new Error("the manifest is not read when there is nowhere to keep the files");
+      });
     },
   } as unknown as Pkg;
   expect(await pkgStatus(pkg)).toEqual({ state: "unavailable", rec: null, reason: NO_FILE_STORE });
@@ -21,10 +24,10 @@ test("a files package is unavailable where the host binds no file store", async 
 
 test("a bound store is the one status and install use, until it is unbound", () => {
   const store = {
-    has: async () => false,
+    has: () => fixturePromise(() => false),
     put: async () => {},
-    read: async () => null,
-    delete: async () => false,
+    read: () => fixturePromise(() => null),
+    delete: () => fixturePromise(() => false),
   };
   const unbind = bindPackageFileStore(store);
   expect(requirePackageFileStore()).toBe(store);

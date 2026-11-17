@@ -1,9 +1,14 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { createPerfRecorder } from "./perf.ts";
 
 const clock = (times: number[]) => {
   let i = 0;
-  return () => times[Math.min(i++, times.length - 1)]!;
+  return () =>
+    requiredFixtureValue(
+      times[Math.min(i++, times.length - 1)],
+      "expected times[Math.min(i++, times.length - 1)]",
+    );
 };
 
 describe("perf recorder", () => {
@@ -15,7 +20,7 @@ describe("perf recorder", () => {
     span.mark("steps");
     span.mark("post");
     span.end({ vertices: 3, bytes: 48 });
-    const r = rec.records()[0]!;
+    const r = requiredFixtureValue(rec.records()[0], "expected rec.records()[0]");
     expect(r).toMatchObject({ tiles: 2, project: 3, steps: 4, post: 1, mainMs: 10 });
     expect(r.vertices).toBe(3);
     expect(r.bytes).toBe(48);
@@ -42,8 +47,10 @@ describe("perf recorder", () => {
     const rec = createPerfRecorder(() => t++);
     for (let i = 0; i < 600; i++) rec.begin("tile").end({ vertices: i, bytes: 0 });
     expect(rec.records().length).toBe(500);
-    expect(rec.records()[0]!.vertices).toBe(100);
-    expect(rec.records()[499]!.vertices).toBe(599);
+    expect(requiredFixtureValue(rec.records()[0], "expected rec.records()[0]").vertices).toBe(100);
+    expect(requiredFixtureValue(rec.records()[499], "expected rec.records()[499]").vertices).toBe(
+      599,
+    );
   });
 
   test("byTrigger counts and paint p95", () => {

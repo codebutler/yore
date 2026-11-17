@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { expect, test } from "bun:test";
 import { recordingWindowEnvironment } from "../../../../sdk/gui/test-environment.ts";
 import { createSingleAppWindows } from "./windows.ts";
@@ -40,7 +41,7 @@ test("a failing app setup rolls back semantic registration and the environment m
   const windows = createSingleAppWindows("example", host.environment);
   const failure = new Error("setup failed");
   try {
-    await expect(
+    await rejects(
       windows.context.windows.mount({
         app: "example",
         title: "Failure",
@@ -48,7 +49,11 @@ test("a failing app setup rolls back semantic registration and the environment m
           throw failure;
         },
       }),
-    ).rejects.toBe(failure);
+      (error: unknown) => {
+        expect(error).toBe(failure);
+        return true;
+      },
+    );
     expect(windows.context.windows.windows()).toEqual([]);
     expect(windows.system.windows()).toEqual([]);
     expect(host.environment.mountedRoots).toBe(0);
@@ -62,14 +67,20 @@ test("a document window is refused, naming the missing capability", async () => 
   const host = recordingWindowEnvironment(640, 540);
   const windows = createSingleAppWindows("example", host.environment);
   try {
-    await expect(
-      windows.context.windows.mount({
+    const refused = await windows.context.windows
+      .mount({
         app: "example",
         title: "Doc",
         // Only its presence matters: the host refuses before reading it.
         document: {} as WindowDocument,
-      }),
-    ).rejects.toThrow("Document windows are not supported in the native single-app host");
+      })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    expect(refused).toMatchObject({
+      message: "Document windows are not supported in the native single-app host",
+    });
     expect(windows.context.windows.windows()).toEqual([]);
     expect(host.environment.mountedRoots).toBe(0);
   } finally {

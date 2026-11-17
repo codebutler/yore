@@ -24,6 +24,7 @@ const SHOT_DIR = process.env.SHOT_DIR || "/tmp";
 const TOKEN = "PC-CLIP-641-OK";
 const BOOT_BUDGET_MS = Number(process.env.BOOT_BUDGET_MS || 300_000);
 
+/** @param {string} msg */
 function fail(msg) {
   console.error(`E2E FAIL: ${msg}`);
   process.exit(1);
@@ -54,13 +55,23 @@ console.log("booting qemu-linux-x86_64 with the clipboard rootfs (Xvfb + spice-v
 await page.evaluate(async () => {
   const { qemuBackend } = await import("/apps/machines/backends/qemu.ts");
   const base = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
+  if (!base) throw new Error("qemu-linux-x86_64 profile is missing");
   // Clone the profile and swap in the clipboard rootfs + an init that starts
   // the SPICE agents. Everything else (the vdagent chardev, absPointer, memory)
   // carries over untouched.
   const profile = structuredClone(base);
   const c = profile.config;
-  c.pack = [...c.pack, "rootfs-clip.bin"];
-  c.args = c.args.map((a) => {
+  const pack = c.pack,
+    args = c.args;
+  if (
+    !Array.isArray(pack) ||
+    !pack.every((/** @type {unknown} */ item) => typeof item === "string") ||
+    !Array.isArray(args) ||
+    !args.every((/** @type {unknown} */ item) => typeof item === "string")
+  )
+    throw new Error("QEMU profile requires string pack and argument arrays");
+  c.pack = [...pack, "rootfs-clip.bin"];
+  c.args = args.map((a) => {
     if (a === "file=/pack/rootfs.bin" || a === "if=virtio,format=raw,file=/pack/rootfs.bin")
       return a.replace("rootfs.bin", "rootfs-clip.bin");
     if (a === "root=/dev/vda rootwait rw")
@@ -70,26 +81,35 @@ await page.evaluate(async () => {
   // The guest doesn't run qemu-ga; don't let the host wait on it.
   c.guestAgent = false;
 
-  const { Box } = await import("/sdk/gui/toolkit.ts");
+  const { Box, Surface } = await import("/sdk/gui/toolkit.ts");
+  const { desktopEnvironment } = await import("/sdk/system/environment/internal/ui-environment.ts");
   const containerWidget = new Box().fixed().left(0).top(0).w(720).h(480).z(99999);
-  const container = containerWidget.__deprecated_el;
-  document.body.appendChild(container);
+  const stage = new Surface({ shadow: false })
+    .fixed()
+    .left(0)
+    .top(0)
+    .children([containerWidget])
+    .open(desktopEnvironment());
 
   // Capture every guest→browser clipboard delivery.
-  window.__clipWrites = [];
+  /** @type {string[]} */
+  const writes = [];
+  window.__clipWrites = writes;
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
     value: {
-      readText: async () => "",
-      writeText: async (t) => {
-        window.__clipWrites.push(String(t));
+      readText: () => Promise.resolve(""),
+      /** @param {string} t */
+      writeText: (t) => {
+        writes.push(t);
+        return Promise.resolve();
       },
     },
   });
 
   window.__handle = await qemuBackend.boot(containerWidget, profile, null, () => {});
   window.__containerWidget = containerWidget;
-  window.__canvas = container.querySelector("canvas");
+  window.__qemuClipboardStage = stage;
 });
 
 const canvas = page.locator("canvas").last();
@@ -98,7 +118,7 @@ console.log(
   "qemu worker constructed; waiting for guest to boot X + spice-vdagent and grab the clipboard…",
 );
 console.log(
-  `(budget ${Math.round(BOOT_BUDGET_MS / 1000)}s; TCG-booting an Ubuntu+GTK userland is slow)`,
+  `(budget ${String(Math.round(BOOT_BUDGET_MS / 1000))}s; TCG-booting an Ubuntu+GTK userland is slow)`,
 );
 
 // Poll for the token to arrive via navigator.clipboard.writeText. Screenshot
@@ -108,7 +128,7 @@ let got = null;
 const deadline = Date.now() + BOOT_BUDGET_MS;
 let shotN = 0;
 while (Date.now() < deadline) {
-  const writes = await page.evaluate(() => window.__clipWrites.slice());
+  const writes = await page.evaluate(() => window.__clipWrites?.slice() ?? []);
   if (writes.some((w) => w.includes(TOKEN))) {
     got = writes.find((w) => w.includes(TOKEN));
     break;
@@ -116,14 +136,14 @@ while (Date.now() < deadline) {
   if (writes.length) console.log(`  clipboard writes so far: ${JSON.stringify(writes)}`);
   if (++shotN % 6 === 0) {
     await canvas.screenshot({ path: `${SHOT_DIR}/qemu-clip-progress.png` }).catch(() => {});
-    console.log(`  …still waiting (${Math.round((deadline - Date.now()) / 1000)}s left)`);
+    console.log(`  …still waiting (${String(Math.round((deadline - Date.now()) / 1000))}s left)`);
   }
   await page.waitForTimeout(5000);
 }
 
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-clipboard.png` }).catch(() => {});
 if (!got) {
-  const writes = await page.evaluate(() => window.__clipWrites.slice());
+  const writes = await page.evaluate(() => window.__clipWrites?.slice() ?? []);
   fail(`guest→browser clipboard token never arrived (writes seen: ${JSON.stringify(writes)})`);
 }
 console.log(
@@ -134,7 +154,7 @@ await page.evaluate(async () => {
   try {
     await window.__handle?.destroy();
   } catch {}
-  window.__containerWidget?.dispose();
+  window.__qemuClipboardStage?.dispose();
 });
 await browser.close();
 console.log("E2E PASS");

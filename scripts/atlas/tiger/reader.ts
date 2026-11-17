@@ -24,7 +24,7 @@ export class TigerFormatError extends Error {
   readonly line: number;
   readonly reason: string;
   constructor(file: string, line: number, reason: string) {
-    super(`${file}:${line}: ${reason}`);
+    super(`${file}:${String(line)}: ${reason}`);
     this.name = "TigerFormatError";
     this.file = file;
     this.line = line;
@@ -213,8 +213,8 @@ function parseLine(type: RecordType, s: Row, n: Num): unknown {
     case "2": {
       const pts: [number, number][] = [];
       for (let i = 1; i <= RT2_POINTS; i++) {
-        const lon = n(`LONG${i}`);
-        const lat = n(`LAT${i}`);
+        const lon = n(`LONG${String(i)}`);
+        const lat = n(`LAT${String(i)}`);
         if (lon !== 0 || lat !== 0) pts.push([lon, lat]);
       }
       return { tlid: n("TLID"), seq: n("RTSQ"), pts } satisfies RT2;
@@ -222,7 +222,7 @@ function parseLine(type: RecordType, s: Row, n: Num): unknown {
     case "4": {
       const feats: number[] = [];
       for (let i = 1; i <= 5; i++) {
-        const feat = n(`FEAT${i}`);
+        const feat = n(`FEAT${String(i)}`);
         if (!Number.isNaN(feat)) feats.push(feat);
       }
       return { tlid: n("TLID"), seq: n("RTSQ"), feats } satisfies RT4;
@@ -333,13 +333,13 @@ export function readRecords(
     reader.lineNo = i + 1;
     reader.text = line;
     if (line.length !== layout.length) {
-      reader.fail(`record is ${line.length} characters, expected ${layout.length}`);
+      reader.fail(`record is ${String(line.length)} characters, expected ${String(layout.length)}`);
     }
     // The contract is latin-1 text: a replacement character means the bytes
     // were decoded as UTF-8 and a name has already been mangled.
     if (line.includes("\uFFFD")) reader.fail("record contains U+FFFD (decode files as latin-1)");
     if (layout.tag !== null && line[0] !== layout.tag) {
-      reader.fail(`record type is "${line[0]}", expected "${layout.tag}"`);
+      reader.fail(`record type is "${String(line[0])}", expected "${layout.tag}"`);
     }
     out.push(parseLine(type, reader.str, reader.num));
   }

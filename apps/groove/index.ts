@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // One MIDI document per inode. The shared document service owns drafts,
 // Save/Export, recents, close confirmation, history and rename/move policy.
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -51,17 +52,17 @@ function newSong(): Song {
     { id: id++, tick: 0, status: 0xc9, data: [0] },
   ];
   const pitches = [36, 38, 42, 46, 39, 45, 75, 51];
-  old.pattern.forEach((row, v) =>
+  old.pattern.forEach((row, v) => {
     row.forEach((on, step) => {
       const pitch = pitches[v];
-      if (pitch === undefined) throw new Error(`Missing drum pitch for row ${v}`);
+      if (pitch === undefined) throw new Error(`Missing drum pitch for row ${String(v)}`);
       if (on)
         drums.push(
           { id: id++, tick: step * 120, status: 0x99, data: [pitch, 100] },
           { id: id++, tick: step * 120 + 100, status: 0x89, data: [pitch, 0] },
         );
-    }),
-  );
+    });
+  });
   song.tracks.push(drums);
   return song;
 }
@@ -76,6 +77,7 @@ export function create() {
   const pending = new Map<string, Promise<void>>();
   let restored = false;
   let retired = false;
+  const readRetired = () => retired;
   function report(error: unknown) {
     if (!retired)
       void alertDialog(error instanceof Error ? error.message : String(error), { title: "Groove" });
@@ -89,9 +91,11 @@ export function create() {
     open: (path) => show(path).catch(report),
     exporter: {
       formats: ["mid"],
-      async build(win) {
-        const entry = [...entries.values()].find((e) => e.win === win);
-        return entry ? encodeSong(entry.editor.song.get()) : null;
+      build(win) {
+        return promiseFrom(() => {
+          const entry = [...entries.values()].find((e) => e.win === win);
+          return entry ? encodeSong(entry.editor.song.get()) : null;
+        });
       },
     },
     beforeClose: async (win) => {
@@ -186,6 +190,7 @@ export function create() {
           });
       }
       await saving;
+      // oxlint-disable-next-line typescript/only-throw-error -- A failed save must retain its original provider rejection identity.
       if (saveError) throw saveError;
     }
     try {
@@ -206,14 +211,14 @@ export function create() {
         (window) =>
           buildGrooveView(window, {
             editor,
-            transport: transport!,
+            transport: transport,
             saveStatus,
             library: () => void library(window),
             report,
           }),
       );
       win = mounted.win;
-      if (retired) {
+      if (readRetired()) {
         transport.dispose();
         editor.dispose();
         mounted.value.dispose();
@@ -229,7 +234,7 @@ export function create() {
         apply: async () => {
           const current = await files.pathFor(id);
           if (!current) return;
-          transport!.stop();
+          transport.stop();
           editor.song.set(
             parseSong(new Uint8Array(await (await files.readBlob(current)).arrayBuffer())),
           );
@@ -249,7 +254,7 @@ export function create() {
         closed = true;
         if (timer) clearTimeout(timer);
         unfollow();
-        transport!.dispose();
+        transport.dispose();
         editor.dispose();
         mounted.value.dispose();
         entries.delete(id);
@@ -274,7 +279,7 @@ export function create() {
       }
       path = await createDraft(config);
     }
-    if (retired) return;
+    if (readRetired()) return;
     const key = path;
     const current = pending.get(key);
     if (current) return current;

@@ -1,3 +1,6 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { optionalTestKernel } from "../test-widget-node.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { test, expect } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { signal } from "../../../std/signal.ts";
@@ -9,7 +12,9 @@ import type { SlideObject } from "../slide-document.ts";
 const base = { x: 0, y: 0, width: 80, height: 30 };
 
 function kindsOf(object: SlideObject): string[] {
-  return new SlideObjectView(object).snapshot().children.map((child) => child.kind);
+  return widgetKernel(new SlideObjectView(object))
+    .snapshot()
+    .children.map((child) => child.kind);
 }
 
 test("each Slide object is an ordinary toolkit widget, not a renderer kind", () => {
@@ -39,22 +44,24 @@ test("a text object shows a styled paragraph per line", () => {
     text: "Hello\n\nworld",
     runs: [{ text: "Hello", bold: true }, { text: "\n\nworld" }],
   });
-  const [box] = view.snapshot().children;
+  const [box] = widgetKernel(view).snapshot().children;
   expect(box.children.map((line) => line.state.content.text)).toEqual(["Hello", "\u00a0", "world"]);
   expect(box.children[0].state.content.styledText).toBeDefined();
 });
 
 test("a shape keeps a theme colour live in its vector scene", () => {
-  const [canvas] = new SlideObjectView({
-    ...base,
-    id: "s",
-    kind: "shape",
-    shape: "ellipse",
-    stroke: "accent",
-    strokeWidth: 4,
-    fill: "#336699",
-  }).snapshot().children;
-  const [node] = canvas.state.content.vectorCanvas?.content ?? [];
+  const [canvas] = widgetKernel(
+    new SlideObjectView({
+      ...base,
+      id: "s",
+      kind: "shape",
+      shape: "ellipse",
+      stroke: "accent",
+      strokeWidth: 4,
+      fill: "#336699",
+    }),
+  ).snapshot().children;
+  const node = canvas.state.content.vectorCanvas?.content.at(0);
   expect(node).toMatchObject({ kind: "ellipse", cx: 40, cy: 15, radiusX: 38, radiusY: 13 });
   expect(node && "stroke" in node && node.stroke?.color.isTheme).toBe(true);
 });
@@ -67,16 +74,20 @@ test("only a text object edits; leaving the edit reports it and shows the text a
     edits.push(`${edit.id}:${edit.text}`);
   });
   const renderer = new RecordingRenderer();
-  const mounted = view.mount(renderer, "test");
+  const mounted = widgetKernel(view).mount(renderer, "test");
   editing.set(true);
-  const editor = view.snapshot().children[0];
+  const editor = widgetKernel(view).snapshot().children[0];
   expect(editor.kind).toBe("rich-text-editor");
   expect(editor.state.content.richTextProfile).toBe("text-box");
   editing.set(false);
   // Leaving immediately precedes the asynchronous presentation barrier:
   // the unchanged edit still arrives before the setter returns.
   expect(edits).toEqual(["t:Hi"]);
-  expect(view.snapshot().children.map((child) => child.kind)).toEqual(["box"]);
+  expect(
+    widgetKernel(view)
+      .snapshot()
+      .children.map((child) => child.kind),
+  ).toEqual(["box"]);
   editing.set(true);
   mounted.dispose();
   expect(edits).toEqual(["t:Hi", "t:Hi"]);
@@ -84,31 +95,49 @@ test("only a text object edits; leaving the edit reports it and shows the text a
   const button = new SlideObjectView({ ...base, id: "b", kind: "button", label: "Go" }).editing(
     true,
   );
-  expect(button.snapshot().children.map((child) => child.kind)).toEqual(["button"]);
+  expect(
+    widgetKernel(button)
+      .snapshot()
+      .children.map((child) => child.kind),
+  ).toEqual(["button"]);
 });
 
 test("the text box's format buttons leave the focus in the editor", () => {
   const text = { ...base, id: "t", kind: "text" as const, text: "Hi" };
   const view = new SlideObjectView(text).editing(true);
-  const mounted = view.mount(new RecordingRenderer(), "test");
+  const mounted = widgetKernel(view).mount(new RecordingRenderer(), "test");
   const all = (node: WidgetNode): WidgetNode[] => [node, ...node.childNodes.flatMap(all)];
-  const buttons = all(view).filter((node) => node.state.control.buttonType !== undefined);
-  expect(buttons.map((b) => b.state.semantics.label)).toEqual(["Bold", "Italic", "Underline"]);
-  for (const button of buttons) expect(button.state.control.pressFocus).toBe("keep");
+  const buttons = all(view).filter(
+    (node) => widgetKernel(node).state.control.buttonType !== undefined,
+  );
+  expect(buttons.map((b) => widgetKernel(b).state.semantics.label)).toEqual([
+    "Bold",
+    "Italic",
+    "Underline",
+  ]);
+  for (const button of buttons) expect(widgetKernel(button).state.control.pressFocus).toBe("keep");
   mounted.dispose();
 });
 
 test("a mounted Slide text box becomes ready after the recording renderer presents it", async () => {
   const renderer = new RecordingRenderer();
   const view = new SlideObjectView({ ...base, id: "t", kind: "text", text: "Hi" });
-  const mounted = view.mount(renderer, "test");
+  const mounted = widgetKernel(view).mount(renderer, "test");
   view.editing(true);
   await Bun.sleep(0);
 
-  const editor = view.snapshot().children.find((child) => child.kind === "rich-text-editor")!;
+  const editor = requiredFixtureValue(
+    widgetKernel(view)
+      .snapshot()
+      .children.find((child) => child.kind === "rich-text-editor"),
+    'a mounted Slide text box becomes ready after the recording renderer presents it requires widgetKernel(view).snapshot().children.find((child) => child.kind === "rich-text-editor")',
+  );
   expect(editor.state.content.richTextHtml).toBe("<p>Hi</p>");
   const all = (node: WidgetNode): WidgetNode[] => [node, ...node.childNodes.flatMap(all)];
-  const bold = all(view).find((node) => node.state.semantics.label === "Bold")!;
+  const bold = requiredFixtureValue(
+    all(view).find((node) => widgetKernel(node).state.semantics.label === "Bold"),
+    'a mounted Slide text box becomes ready after the recording renderer presents it requires all(view).find((node) => widgetKernel(node).state.semantics.label === "Bold")',
+  );
   renderer.emit({
     type: "press",
     id: bold.id,
@@ -151,10 +180,13 @@ test("a Slide text box waits for its first rich presentation before taking focus
   }
   const renderer = new DeferredRenderer();
   const view = new SlideObjectView({ ...base, id: "t", kind: "text", text: "Hi" }).editing(true);
-  const mounted = view.mount(renderer, "test");
+  const mounted = widgetKernel(view).mount(renderer, "test");
   await Bun.sleep(0);
   const all = (node: WidgetNode): WidgetNode[] => [node, ...node.childNodes.flatMap(all)];
-  const bold = all(view).find((node) => node.state.semantics.label === "Bold")!;
+  const bold = requiredFixtureValue(
+    all(view).find((node) => widgetKernel(node).state.semantics.label === "Bold"),
+    'a Slide text box waits for its first rich presentation before taking focus requires all(view).find((node) => widgetKernel(node).state.semantics.label === "Bold")',
+  );
   const pressBold = () =>
     renderer.emit({
       type: "press",
@@ -167,7 +199,8 @@ test("a Slide text box waits for its first rich presentation before taking focus
       modifiers: { shift: false, ctrl: false, alt: false, meta: false },
     });
   expect(
-    all(view).find((node) => node.kind === "rich-text-editor")?.state.content.richTextHtml,
+    optionalTestKernel(all(view).find((node) => node.kind === "rich-text-editor"))?.state.content
+      .richTextHtml,
   ).toBe("<p>Hi</p>");
   expect(renderer.commands.filter((command) => command.type === "rich-text")).toMatchObject([
     { action: { type: "checkpoint-html" } },
@@ -191,11 +224,11 @@ test("a button object reports presses", () => {
     presses.push("b"),
   );
   const renderer = new RecordingRenderer();
-  const mounted = view.mount(renderer, "test");
+  const mounted = widgetKernel(view).mount(renderer, "test");
   const bounds = { left: 0, top: 0, right: 80, bottom: 30, width: 80, height: 30 };
   renderer.emit({
     type: "press",
-    id: view.snapshot().children[0].id,
+    id: widgetKernel(view).snapshot().children[0].id,
     button: 0,
     clientX: 5,
     clientY: 5,
@@ -216,7 +249,7 @@ test("a paint layer is a pixel canvas with persistent artwork at the layer's siz
     color: Color.hex("#000000"),
     size: 4,
   });
-  const [canvas] = layer.snapshot().children;
+  const [canvas] = widgetKernel(layer).snapshot().children;
   expect(canvas.kind).toBe("canvas");
   expect(canvas.state.content.canvasSurface).toMatchObject({
     width: 640,

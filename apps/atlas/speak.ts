@@ -3,6 +3,7 @@
 // voice, steps and row selection as values, so it runs headless under
 // bun test; view.ts hands it the user's own Voice (preferred voice and rate).
 
+import { atIndex, must } from "./must.ts";
 import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import { instructionText, type RowFacts } from "./instructions.ts";
 import type { Step } from "./itinerary.ts";
@@ -17,9 +18,9 @@ export function spokenMiles(meters: number): string {
   if (miles < 0.5) return "less than a mile";
   if (miles < 9.95) {
     const t = Number(miles.toFixed(1));
-    return t === 1 ? "1 mile" : `${t} miles`;
+    return t === 1 ? "1 mile" : `${String(t)} miles`;
   }
-  return `${Math.round(miles)} miles`;
+  return `${String(Math.round(miles))} miles`;
 }
 
 /** One step as speech: its instruction in spoken shield names, then how far. */
@@ -69,10 +70,10 @@ export function createReader(deps: ReaderDeps): Reader {
     for (let i = 0; i < steps.length; i++) {
       if (mine !== token) return;
       deps.select(i);
-      const text = spokenStep(steps[i]!, deps.facts?.(i));
-      dbg(`step ${i}: ${text}`);
+      const text = spokenStep(atIndex(steps, i), deps.facts?.(i));
+      dbg(`step ${String(i)}: ${text}`);
       try {
-        await voice!.speak(text);
+        await must(voice, "voice").speak(text);
       } catch (e) {
         dbg(`speak failed: ${String(e)}`);
         break;

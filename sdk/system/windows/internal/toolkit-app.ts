@@ -105,7 +105,7 @@ export function toolkitApp<T>(
         const result = hooks.onQuit?.(value);
         if (result)
           pending.push(
-            Promise.resolve(result).catch((error) => {
+            Promise.resolve(result).catch((error: unknown) => {
               errors.push(error);
             }),
           );

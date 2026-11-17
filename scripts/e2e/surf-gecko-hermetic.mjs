@@ -43,15 +43,14 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-let sawLocalLoad = false;
-let sawYoreLoad = false;
+const observed = { localLoad: false, yoreLoad: false };
 page.on("console", (m) => {
   const t = m.text();
   if (/local\.[^/]+\/Home\/Documents\/gecko-probe/.test(t) || /xul_load:.*gecko-probe/.test(t)) {
-    sawLocalLoad = true;
+    observed.localLoad = true;
   }
   if (/xul_load:.*http:\/\/[^/]+-[0-9a-f]{32}\.[0-9a-f]{32}\./i.test(t)) {
-    sawYoreLoad = true;
+    observed.yoreLoad = true;
   }
   if (t.includes("[gecko]") || t.includes("[webview]") || m.type() === "error") {
     console.log("console:", t.slice(0, 240));
@@ -84,7 +83,7 @@ await page.goto(`${BASE}/?user=Eric&saver=0&mocknet=1`, {
   waitUntil: "networkidle",
   timeout: 120_000,
 });
-await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
+await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, {
   timeout: 60_000,
 });
 await page.waitForTimeout(1500);
@@ -92,6 +91,7 @@ await page.waitForTimeout(1500);
 // Seed file:// probe + distinctive Public site for yore:// self.
 const identity = await page.evaluate(async () => {
   const vfs = await import("/sdk/system/files.ts");
+  /** @param {string} dir */
   const mkdirp = async (dir) => {
     const parts = dir.split("/").filter(Boolean);
     let cur = "";
@@ -153,7 +153,7 @@ const identity = await page.evaluate(async () => {
   }
   try {
     const vnet = await import("/sdk/system/vnet.ts");
-    if (!vnet.isEnabled?.()) await vnet.enable?.();
+    if (!vnet.isEnabled()) await vnet.enable();
   } catch (e) {
     console.warn("vnet.enable", e);
   }
@@ -165,16 +165,16 @@ if (!identity.hostname || !identity.pubkey) {
 }
 
 await page.evaluate(async () => {
-  const { loadAppModule } = await import("/sdk/system/apps.ts");
-  const surf = await loadAppModule("surf");
+  const { loadSurfApp } = await import("/scripts/e2e/lib/surf-app.ts");
+  const surf = await loadSurfApp();
   await surf.show();
 });
 await page.waitForSelector('.yore-window[app="surf"]', { timeout: 60_000 });
 
 // Navigate to the file:// page (triggers disc install + engine).
 await page.evaluate(async () => {
-  const { loadAppModule } = await import("/sdk/system/apps.ts");
-  const surf = await loadAppModule("surf");
+  const { loadSurfApp } = await import("/scripts/e2e/lib/surf-app.ts");
+  const surf = await loadSurfApp();
   await new Promise((r) => setTimeout(r, 400));
   // Don't await navigate — the Setup wizard blocks until Next is clicked.
   void surf.open({ url: "file:///Home/Documents/gecko-probe.html" });
@@ -195,7 +195,7 @@ async function clickInstallerNext() {
     await btn.click({ force: true, timeout: 5_000 });
     return true;
   } catch (e) {
-    console.log("Setup click skipped:", String(e.message || e).slice(0, 80));
+    console.log("Setup click skipped:", String(e instanceof Error ? e.message : e).slice(0, 80));
     return false;
   }
 }
@@ -208,13 +208,13 @@ while (Date.now() < deadline) {
 
   title = await page.evaluate(() => {
     const win = document.querySelector('.yore-window[app="surf"]');
-    const label = win?.querySelector?.(".yore-title-label")?.textContent?.trim();
+    const label = win?.querySelector(".yore-title-label")?.textContent.trim();
     return label || "";
   });
-  console.log("title:", title, "sawLocalLoad=", sawLocalLoad);
+  console.log("title:", title, "observed.localLoad=", observed.localLoad);
   if (/Error:/i.test(title)) throw new Error("engine error in title: " + title);
   // Prefer title from the document; also accept Done once the local URL loaded.
-  if (/Gecko File Probe/i.test(title) || (title === "Done" && sawLocalLoad)) {
+  if (/Gecko File Probe/i.test(title) || (title === "Done" && observed.localLoad)) {
     // Let firstPaint timeout / overlay clear so the screenshot shows pixels.
     await page.waitForTimeout(8_000);
     break;
@@ -227,7 +227,7 @@ while (Date.now() < deadline) {
       const canvas = root?.querySelector("canvas");
       return canvas ? getComputedStyle(canvas).visibility : "missing";
     });
-    if (vis === "visible" && sawLocalLoad) {
+    if (vis === "visible" && observed.localLoad) {
       title = "Gecko File Probe (canvas visible after local load)";
       break;
     }
@@ -257,7 +257,7 @@ if (!ok) {
     const overlay = root?.querySelector("div");
     return {
       canvasVisible: canvas ? getComputedStyle(canvas).visibility : "missing",
-      overlayText: overlay?.textContent?.slice(0, 120) || "",
+      overlayText: overlay?.textContent.slice(0, 120) || "",
     };
   });
   console.log("fallback state:", state);
@@ -269,8 +269,8 @@ if (!ok) {
 // ── yore:// self-site ───────────────────────────────────────────────────
 console.log("navigating yore:// self…");
 await page.evaluate(async (host) => {
-  const { loadAppModule } = await import("/sdk/system/apps.ts");
-  const surf = await loadAppModule("surf");
+  const { loadSurfApp } = await import("/scripts/e2e/lib/surf-app.ts");
+  const surf = await loadSurfApp();
   await surf.open({ url: `yore://${host}/` });
 }, identity.hostname);
 
@@ -279,9 +279,9 @@ let yoreTitle = "";
 while (Date.now() < yoreDeadline) {
   yoreTitle = await page.evaluate(() => {
     const win = document.querySelector('.yore-window[app="surf"]');
-    return win?.querySelector?.(".yore-title-label")?.textContent?.trim() || "";
+    return win?.querySelector(".yore-title-label")?.textContent.trim() || "";
   });
-  console.log("yore title:", yoreTitle, "sawYoreLoad=", sawYoreLoad);
+  console.log("yore title:", yoreTitle, "observed.yoreLoad=", observed.yoreLoad);
   if (/Gecko Yore Probe/i.test(yoreTitle)) break;
   if (/Error:/i.test(yoreTitle)) throw new Error("yore engine error: " + yoreTitle);
   await page.waitForTimeout(3000);
@@ -299,15 +299,16 @@ if (!/Gecko Yore Probe/i.test(yoreTitle)) {
     const root = win?.querySelector(".yore-window-body")?.shadowRoot;
     const canvas = root?.querySelector("canvas");
     return {
-      title: win?.querySelector(".yore-title-label")?.textContent?.trim(),
+      title: win?.querySelector(".yore-title-label")?.textContent.trim(),
       canvasVisible: canvas ? getComputedStyle(canvas).visibility : "missing",
       url: win?.querySelector("input")?.value || "",
     };
   });
   console.log("yore fallback:", state);
-  if (!(sawYoreLoad && state.canvasVisible === "visible")) {
+  if (!(observed.yoreLoad && state.canvasVisible === "visible")) {
     throw new Error(
-      "engine did not paint yore:// self: " + JSON.stringify({ yoreTitle, sawYoreLoad, state }),
+      "engine did not paint yore:// self: " +
+        JSON.stringify({ yoreTitle, sawYoreLoad: observed.yoreLoad, state }),
     );
   }
 }

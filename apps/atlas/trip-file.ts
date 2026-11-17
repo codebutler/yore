@@ -254,7 +254,9 @@ export function decodeTrip(
   if (keys.length === 0) return emptyTrip(defaults.settings, defaults.edition);
   if (value.format !== TRIP_FORMAT) throw new TripFormatError("This file is not an Atlas trip.");
   if (finite(value.version) && value.version > TRIP_VERSION) {
-    throw new TripFormatError(`This trip was saved by a newer Atlas (version ${value.version}).`);
+    throw new TripFormatError(
+      `This trip was saved by a newer Atlas (version ${String(value.version)}).`,
+    );
   }
   const base = emptyTrip(defaults.settings, defaults.edition);
   const pins: TripPin[] = [];
@@ -296,7 +298,8 @@ export function decodeTrip(
   };
 }
 
-function withoutId<T extends { id: string }>(item: T): JsonValue {
+/** A pin, note or measure as written: its id is the key, not a field. */
+function withoutId(item: { readonly id: string }): JsonValue {
   const { id: _id, ...rest } = item;
   return rest as unknown as JsonValue;
 }

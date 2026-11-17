@@ -38,11 +38,14 @@ async function saveCurrentView(ctx: AtlasContext): Promise<void> {
 async function clearPushpins(ctx: AtlasContext): Promise<void> {
   const n = untrack(() => ctx.pins.get().length);
   if (!n) return;
-  const ok = await confirmDialog(`Remove ${n === 1 ? "the pushpin" : `all ${n} pushpins`}?`, {
-    title: "Clear Pushpins",
-    okLabel: "Clear",
-    parent: ctx.window,
-  });
+  const ok = await confirmDialog(
+    `Remove ${n === 1 ? "the pushpin" : `all ${String(n)} pushpins`}?`,
+    {
+      title: "Clear Pushpins",
+      okLabel: "Clear",
+      parent: ctx.window,
+    },
+  );
   if (ok && untrack(() => ctx.trip.editable.get())) ctx.engine.clearPins();
 }
 

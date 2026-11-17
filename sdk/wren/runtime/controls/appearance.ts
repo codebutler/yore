@@ -33,7 +33,16 @@ export function colorText(value: unknown): string | null {
  *  or null for the control's default. */
 export function colorFields(value: unknown) {
   const color = typeof value === "string" ? Color.parse(value) : null;
-  return color ? { ...color } : null;
+  return color
+    ? {
+        token: color.token,
+        light: color.light,
+        dark: color.dark,
+        isTheme: color.isTheme,
+        isAdaptive: color.isAdaptive,
+        opacity: color.opacity,
+      }
+    : null;
 }
 
 /** The colour a colour property's value names, or null when it is not one. */

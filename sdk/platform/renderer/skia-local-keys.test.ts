@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -20,13 +21,16 @@ const kit = await init({
 });
 
 test("a focused tool-palette cell keeps its own keys but lets a plain command chord through", () => {
-  const surface = kit.MakeSurface(160, 104)!;
+  const surface = requireFixture(
+    kit.MakeSurface(160, 104),
+    "skia-local-keys.test.ts:23: expected kit.MakeSurface(160, 104)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({
     frame: { name: "palette-keys", noTitlebar: true, noResize: true, width: 160, height: 104 },
   });
-  const palette = new ToolPalette<string>()
+  const palette = new ToolPalette()
     .groups([
       {
         items: [
@@ -96,7 +100,10 @@ function pressInSkia(
   keys: readonly string[],
   setup?: (root: Window, invoked: string[]) => void,
 ): string[] {
-  const surface = kit.MakeSurface(200, 160)!;
+  const surface = requireFixture(
+    kit.MakeSurface(200, 160),
+    "skia-local-keys.test.ts:99: expected kit.MakeSurface(200, 160)",
+  );
   const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({

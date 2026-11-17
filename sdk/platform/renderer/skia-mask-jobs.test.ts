@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { browserMaskJobSchedule } from "./browser-mask-job-scheduler.ts";
 import { bindMaskJobScheduler, SkiaMaskJobs } from "./skia-mask-jobs.ts";
@@ -12,9 +14,9 @@ test("a stale scheduler release cannot clear a new binding of the same function"
   const releaseSecond = bindMaskJobScheduler(schedule);
   releaseFirst();
   try {
-    const done = new SkiaMaskJobs().enqueue(async () => 42, "source");
+    const done = new SkiaMaskJobs().enqueue(() => Promise.resolve(42), "source");
     expect(scheduled).toHaveLength(1);
-    scheduled[0]!();
+    requireFixture(scheduled[0], "Expected scheduled job")();
     expect(await done).toBe(42);
   } finally {
     releaseSecond();
@@ -37,7 +39,9 @@ function fixture() {
     cost: (ms: number) => {
       time += ms;
     },
-    frame: () => frames.shift()!(),
+    frame: () => {
+      requireFixture(frames.shift(), "skia-mask-jobs.test.ts:22: expected frames.shift()")();
+    },
   };
 }
 
@@ -51,9 +55,11 @@ test("read starts share the slice budget and return their own asynchronous value
   }, "read");
   let sources = 0;
   const jobs = Array.from({ length: 2 }, () =>
-    f.queue.enqueue(async () => {
-      f.cost(1.5);
-      sources++;
+    f.queue.enqueue(() => {
+      return fixturePromise(() => {
+        f.cost(1.5);
+        sources++;
+      });
     }, "source"),
   );
   f.frame();
@@ -67,7 +73,7 @@ test("read starts share the slice budget and return their own asynchronous value
   await Promise.all(jobs);
   finish(bytes);
   expect(await read).toBe(bytes);
-  expect(f.queue.snapshot().kinds.read!.completed).toBe(1);
+  expect(f.queue.snapshot().kinds.read.completed).toBe(1);
 });
 
 test("cheap masks share a frame while expensive jobs bound synchronous slices", async () => {
@@ -79,19 +85,21 @@ test("cheap masks share a frame while expensive jobs bound synchronous slices", 
     const f = fixture();
     let built = 0;
     const jobs = Array.from({ length: 40 }, () =>
-      f.queue.enqueue(async () => {
-        f.cost(cost!);
-        built++;
+      f.queue.enqueue(() => {
+        return fixturePromise(() => {
+          f.cost(cost);
+          built++;
+        });
       }, "source"),
     );
     expect(f.frames).toHaveLength(1);
     f.frame();
-    expect(built).toBe(expected!);
-    expect(f.queue.snapshot().slices[0]!.maxJobMs).toBeCloseTo(cost!, 5);
-    expect(f.queue.snapshot().slices[0]!.stoppedBy).toBe(cost === 0.01 ? "count" : "time");
+    expect(built).toBe(expected);
+    expect(f.queue.snapshot().slices[0].maxJobMs).toBeCloseTo(cost, 5);
+    expect(f.queue.snapshot().slices[0].stoppedBy).toBe(cost === 0.01 ? "count" : "time");
     while (f.frames.length) f.frame();
     await Promise.all(jobs);
-    expect(f.queue.snapshot().kinds.source!.completed).toBe(40);
+    expect(f.queue.snapshot().kinds.source.completed).toBe(40);
   }
 });
 
@@ -113,11 +121,13 @@ test("priority and independent promise settlement survive a failing job", async 
   }, "source");
   const rejected = failed.then(
     () => null,
-    (error) => error,
+    (error: unknown) => error,
   );
   const atlas = f.queue.enqueue(
-    async () => {
-      order.push("atlas");
+    () => {
+      return fixturePromise(() => {
+        order.push("atlas");
+      });
     },
     "atlas",
     true,
@@ -164,8 +174,10 @@ test("stalled frame clocks fall back to a timeout and cannot run a slice twice",
   }
   try {
     const queue = new SkiaMaskJobs(32, 2, undefined, browserMaskJobSchedule);
-    const done = queue.enqueue(async () => {
-      built++;
+    const done = queue.enqueue(() => {
+      return fixturePromise(() => {
+        built++;
+      });
     }, "source");
     timer();
     frame();
@@ -205,13 +217,21 @@ test("frame-paced jobs yield to a task and race the fallback without running twi
       Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
     }
     try {
-      const done = new SkiaMaskJobs(32, 2, undefined, browserMaskJobSchedule).enqueue(async () => {
-        built++;
+      const done = new SkiaMaskJobs(32, 2, undefined, browserMaskJobSchedule).enqueue(() => {
+        return fixturePromise(() => {
+          built++;
+        });
       }, "source");
-      const fallback = [...timers.values()].find((timer) => timer.ms === 50)!.run;
+      const fallback = requireFixture(
+        [...timers.values()].find((timer) => timer.ms === 50),
+        "skia-mask-jobs.test.ts:191: expected [...timers.values()].find((timer) => timer.ms === 50)",
+      ).run;
       frame();
       expect(built).toBe(0);
-      const task = [...timers.values()].find((timer) => timer.ms === 0)!.run;
+      const task = requireFixture(
+        [...timers.values()].find((timer) => timer.ms === 0),
+        "skia-mask-jobs.test.ts:194: expected [...timers.values()].find((timer) => timer.ms === 0)",
+      ).run;
       if (first === "task") {
         task();
         fallback();
@@ -248,9 +268,11 @@ test("hosts without a frame clock yield without the stalled-clock delay", async 
   }
   try {
     let ran = false;
-    const done = new SkiaMaskJobs(32, 2, undefined, browserMaskJobSchedule).enqueue(async () => {
-      ran = true;
-      return 42;
+    const done = new SkiaMaskJobs(32, 2, undefined, browserMaskJobSchedule).enqueue(() => {
+      return fixturePromise(() => {
+        ran = true;
+        return 42;
+      });
     }, "read");
     expect(ran).toBe(false);
     timer();
@@ -268,23 +290,29 @@ test("reentrant priority jobs share the drain without scheduling duplicate frame
   const order: string[] = [];
   const done: Promise<void>[] = [];
   done.push(
-    f.queue.enqueue(async () => {
-      order.push("source");
-      done.push(
-        f.queue.enqueue(async () => {
-          order.push("later");
-        }, "source"),
-      );
-      done.push(
-        f.queue.enqueue(
-          async () => {
-            order.push("priority");
-          },
-          "atlas",
-          true,
-        ),
-      );
-      f.cost(1);
+    f.queue.enqueue(() => {
+      return fixturePromise(() => {
+        order.push("source");
+        done.push(
+          f.queue.enqueue(() => {
+            return fixturePromise(() => {
+              order.push("later");
+            });
+          }, "source"),
+        );
+        done.push(
+          f.queue.enqueue(
+            () => {
+              return fixturePromise(() => {
+                order.push("priority");
+              });
+            },
+            "atlas",
+            true,
+          ),
+        );
+        f.cost(1);
+      });
     }, "source"),
   );
   f.frame();
@@ -306,10 +334,12 @@ test("an asynchronous failure does not stall later source jobs", async () => {
         }),
       "source",
     )
-    .catch((reason) => reason);
+    .catch((reason: unknown) => reason);
   let ran = false;
-  const next = f.queue.enqueue(async () => {
-    ran = true;
+  const next = f.queue.enqueue(() => {
+    return fixturePromise(() => {
+      ran = true;
+    });
   }, "source");
   f.frame();
   await next;

@@ -1,6 +1,7 @@
 // The Atlas Wren service (wren.ts, script-service.ts) over a fake trip
 // window: its places, a routing worker that answers a fixture plan, and its
 // pins.
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { buildSearchIndex } from "./search-index.ts";
 import { signal } from "../../sdk/std/signal.ts";
@@ -89,12 +90,16 @@ function fakeWindow(
   /** Resolves `value` now, or Superseded once its lane is cancelled when holding. */
   const answer = <T>(lane: string, value: T): Promise<T | typeof SUPERSEDED> =>
     opts.hold
-      ? new Promise((resolve) => held.set(lane, () => resolve(SUPERSEDED)))
+      ? new Promise((resolve) =>
+          held.set(lane, () => {
+            resolve(SUPERSEDED);
+          }),
+        )
       : Promise.resolve(value);
   const deps: WindowTargetDeps = {
     edition: () => "base",
     editable: () => editable,
-    index: async () => ({ ...index, pins: pins.slice() }),
+    index: () => Promise.resolve({ ...index, pins: pins.slice() }),
     routeClient: {
       plan: (req, lane = "plan") => {
         sent.push({ req, lane });
@@ -118,7 +123,10 @@ function fakeWindow(
     // As the engine does: a read-only trip refuses silently.
     addPin: (lon, lat, label) => {
       if (!editable) return;
-      pins = [...pins, { id: `pin-${pins.length + 1}`, lon, lat, label, n: pins.length + 1 }];
+      pins = [
+        ...pins,
+        { id: `pin-${String(pins.length + 1)}`, lon, lat, label, n: pins.length + 1 },
+      ];
       edits.push("Drop Pushpin");
     },
     removePin: (id) => {
@@ -127,7 +135,7 @@ function fakeWindow(
       edits.push("Remove Pushpin");
     },
   };
-  const service = createAtlasService(async () => windowScriptTarget(deps));
+  const service = createAtlasService(() => Promise.resolve(windowScriptTarget(deps)));
   return { service, sent, edits, cancelled, held, pins: () => pins };
 }
 
@@ -146,20 +154,23 @@ describe("the Atlas Wren service", () => {
     expect(r.minutes).toBe(95);
     expect(r.edition).toBe("base");
     expect(r.approximate).toBe(false);
-    expect(r.steps[0]!.text).toBe("Depart Denver north on I-25");
+    expect(requiredFixtureValue(r.steps[0], "r.steps[0]").text).toBe("Depart Denver north on I-25");
     expect(r.steps[0]).toMatchObject({ heading: "N", miles: 101, totalMiles: 0 });
     expect(r.steps[1]).toMatchObject({ heading: "", miles: 0, totalMiles: 92.3 });
     expect(r.steps[2]).toMatchObject({ miles: 0, totalMiles: 101 });
     // The stops were resolved as stop rows: Denver's own place, in the
     // scripts' own lane (never the window's "plan").
     expect(w.sent).toHaveLength(1);
-    expect(w.sent[0]!.req.stops[0]).toMatchObject({ lon: DENVER[0], lat: DENVER[1] });
-    expect(w.sent[0]!.req.options).toEqual({
+    expect(requiredFixtureValue(w.sent[0], "w.sent[0]").req.stops[0]).toMatchObject({
+      lon: DENVER[0],
+      lat: DENVER[1],
+    });
+    expect(requiredFixtureValue(w.sent[0], "w.sent[0]").req.options).toEqual({
       objective: "quickest",
       avoidTolls: false,
       avoidFerries: false,
     });
-    expect(w.sent[0]!.lane).toMatch(/^script-/);
+    expect(requiredFixtureValue(w.sent[0], "w.sent[0]").lane).toMatch(/^script-/);
   });
 
   test("route options reach the plan", async () => {
@@ -169,12 +180,12 @@ describe("the Atlas Wren service", () => {
       avoidTolls: true,
       roundTrip: true,
     });
-    expect(w.sent[0]!.req.options).toEqual({
+    expect(requiredFixtureValue(w.sent[0], "w.sent[0]").req.options).toEqual({
       objective: "shortest",
       avoidTolls: true,
       avoidFerries: false,
     });
-    expect(w.sent[0]!.req.roundTrip).toBe(true);
+    expect(requiredFixtureValue(w.sent[0], "w.sent[0]").req.roundTrip).toBe(true);
   });
 
   test("an unknown stop is NOT_FOUND", async () => {
@@ -201,7 +212,10 @@ describe("the Atlas Wren service", () => {
     });
     const r = await w.service.route(["1701 Wynkoop St, Denver CO", "Cheyenne"]);
     expect(r.stops[0]).toBe("1701 Wynkoop St, Denver CO");
-    expect(w.sent[0]!.req.stops[0]).toMatchObject({ lon: -105, lat: 39.75 });
+    expect(requiredFixtureValue(w.sent[0], "w.sent[0]").req.stops[0]).toMatchObject({
+      lon: -105,
+      lat: 39.75,
+    });
     // An address the edition cannot look up is no place.
     const none = fakeWindow();
     const err = await none.service
@@ -228,7 +242,7 @@ describe("the Atlas Wren service", () => {
     const long = "x".repeat(MAX_STRING + 1);
     await invalid(
       w.service.route(Array.from({ length: MAX_STOPS + 1 }, () => "Denver")),
-      `at most ${MAX_STOPS} stops`,
+      `at most ${String(MAX_STOPS)} stops`,
     );
     await invalid(w.service.route(["Denver", long]), "a stop is longer than");
     await invalid(w.service.find(long), "a query is longer than");
@@ -246,7 +260,7 @@ describe("the Atlas Wren service", () => {
 
   test("a trip with MAX_PINS pushpins takes no more", async () => {
     const full = Array.from({ length: MAX_PINS }, (_v, i) => ({
-      id: `p${i}`,
+      id: `p${String(i)}`,
       lon: 0,
       lat: 0,
       label: "pin",
@@ -264,7 +278,10 @@ describe("the Atlas Wren service", () => {
     const asked = w.service.route(["Denver", "Cheyenne"], undefined, program.signal);
     await turns();
     expect(w.sent).toHaveLength(1);
-    const lane = w.sent[0]!.lane!;
+    const lane = requiredFixtureValue(
+      requiredFixtureValue(w.sent[0], "w.sent[0]").lane,
+      'requiredFixtureValue(w.sent[0], "w.sent[0]").lane',
+    );
     program.abort();
     expect(await asked.catch((e: unknown) => e)).toMatchObject({ code: "CANCELLED" });
     // The plan's own lane was cancelled (the client drops it and tells the worker).
@@ -328,14 +345,16 @@ describe("the Atlas Wren service", () => {
   test("find lists places by Find's groups", async () => {
     const w = fakeWindow();
     const found = await w.service.find("Denver");
-    expect(found[0]).toEqual({
-      name: "Denver",
-      detail: expect.stringContaining("CO"),
-      lon: DENVER[0],
-      lat: DENVER[1],
-      kind: "city",
-    });
-    expect((await w.service.find("39.74, -104.99"))[0]!.kind).toBe("coordinates");
+    const first = requiredFixtureValue(found[0], "the first place found");
+    expect(Object.keys(first).sort()).toEqual(["detail", "kind", "lat", "lon", "name"]);
+    expect(first).toMatchObject({ name: "Denver", lon: DENVER[0], lat: DENVER[1], kind: "city" });
+    expect(first.detail).toContain("CO");
+    expect(
+      requiredFixtureValue(
+        (await w.service.find("39.74, -104.99"))[0],
+        '(await w.service.find("39.74, -104.99"))[0]',
+      ).kind,
+    ).toBe("coordinates");
     expect(await w.service.edition()).toBe("base");
   });
 

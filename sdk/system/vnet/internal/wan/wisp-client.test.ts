@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../../std/testing/required.ts";
 import { test, expect } from "bun:test";
 import {
   encodeConnect,
@@ -372,7 +373,9 @@ test("v2: server requires password auth → client INFO carries the credentials"
   const reply = lastInfo(sock.sent);
   const passExt = reply?.extensions.find((e) => e.id === WISP_EXT.PASSWORD);
   expect(passExt).toBeTruthy();
-  expect([...passExt!.payload]).toEqual([...encodePasswordAuth("alice", "hunter2")]);
+  expect([...requireFixture(passExt, "wisp-client.test.ts:375: expected passExt").payload]).toEqual(
+    [...encodePasswordAuth("alice", "hunter2")],
+  );
 
   sock.deliver(encodeContinue(0, 32));
   expect(client.connected).toBe(true);

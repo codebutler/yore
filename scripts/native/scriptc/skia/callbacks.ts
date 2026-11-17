@@ -24,7 +24,9 @@ declare function sc_write_float4(output: bigint, a: number, b: number, c: number
 
 export const frameCallback: NativeSkiaBindings["frameCallback"] = (call): NativeSkiaCallback => {
   const callback: Frame = (root, widget, output) =>
-    call(root, widget, (a, b, c, d) => sc_write_float4(output, a, b, c, d));
+    call(root, widget, (a, b, c, d) => {
+      sc_write_float4(output, a, b, c, d);
+    });
   let registered = false;
   let closed = false;
   return {
@@ -48,7 +50,9 @@ export const geometryCallback: NativeSkiaBindings["geometryCallback"] = (
   call,
 ): NativeSkiaCallback => {
   const callback: Geometry = (kind, token, revision, start, end, output) =>
-    call(kind, token, revision, start, end, (a, b, c, d) => sc_write_float4(output, a, b, c, d));
+    call(kind, token, revision, start, end, (a, b, c, d) => {
+      sc_write_float4(output, a, b, c, d);
+    });
   let registered = false;
   let closed = false;
   return {

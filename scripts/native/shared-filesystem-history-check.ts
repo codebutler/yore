@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import type { UserFsBackend } from "../../sdk/system/files/internal/user-fs-contract.ts";
 
 /** Same behavioral journey for real IndexedDB and Bun SQLite, with no host imports. */
@@ -29,7 +30,10 @@ export async function checkSharedFileHistory(fs: UserFsBackend) {
   );
   await fs.patchById(file.id, { body: "edit one" }, { session: session.sid });
   await fs.patchById(file.id, { body: "edit two" }, { session: session.sid });
-  const named = (await fs.checkpointById(file.id, "Keep this"))!;
+  const named = requiredFixtureValue(
+    await fs.checkpointById(file.id, "Keep this"),
+    'Expected fixture value: (await fs.checkpointById(file.id, "Keep this"))',
+  );
   check("checkpoint label", named.label, "Keep this");
   check("checkpoint attribution", named.session, session.sid);
   await fs.addSessionParticipants(session.sid, [{ name: "Grace", pubkey: "grace" }]);
@@ -47,11 +51,12 @@ export async function checkSharedFileHistory(fs: UserFsBackend) {
   await fs.labelVersionById(file.id, named.vid, "Retain after rename");
   const row = await fs.readVersionById(file.id, named.vid);
   check("named snapshot", row?.snapshot.body, "edit two");
-  check(
-    "named fork bytes",
-    Array.from(new Uint8Array(await row!.snapshot.forks!.rsrc.arrayBuffer())),
-    [0, 255, 17],
-  );
+  const forks: unknown = requiredFixtureValue(row, "Named version missing").snapshot.forks;
+  if (forks === null || typeof forks !== "object" || !("rsrc" in forks))
+    throw new Error("Named version forks missing");
+  const fork = forks.rsrc;
+  if (!(fork instanceof Blob)) throw new Error("Named version has no resource-fork Blob");
+  check("named fork bytes", Array.from(new Uint8Array(await fork.arrayBuffer())), [0, 255, 17]);
   await fs.restoreVersionById(file.id, named.vid);
   const restored = await fs.readById(file.id);
   check("restore preserves inode", restored.id, file.id);

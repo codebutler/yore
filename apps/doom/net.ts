@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // P2P bridge for chocolate-doom's net_websockets transport. The vendored
 // wasm (cloudflare/doom-wasm) expects a doom-workers relay that routes
 // packets between players by 32-bit UID. We don't run that relay — we
@@ -159,7 +160,7 @@ class DoomWebSocket extends EventTarget {
   }
 
   // Internal: deliver a `[from-ip][payload]` envelope to chocolate-doom.
-  _deliver(bytes: Uint8Array<ArrayBufferLike>) {
+  _deliver(bytes: Uint8Array) {
     if (this.readyState !== DoomWebSocket.OPEN) return;
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     this._fire("message", { data: buffer });
@@ -187,7 +188,7 @@ export function createGameSocket(url: string, protocols?: string | string[]): Wo
 // Outbound from the local wasm. Either we ARE the router (loop through
 // our dispatch fn) or we forward the raw `[to][from][payload]` envelope
 // to the router peer over Trystero.
-function routeOutbound(bytes: Uint8Array<ArrayBufferLike>) {
+function routeOutbound(bytes: Uint8Array) {
   if (!match || bytes.length < 8) return;
   const toIp = readU32LE(bytes, 0);
   const fromIp = readU32LE(bytes, 4);
@@ -209,7 +210,7 @@ function routeOutbound(bytes: Uint8Array<ArrayBufferLike>) {
 }
 
 // Router-side dispatch: decide who gets a packet and in what shape.
-function routerDispatch(toIp: number, fromIp: number, payload: Uint8Array<ArrayBufferLike>) {
+function routerDispatch(toIp: number, fromIp: number, payload: Uint8Array) {
   if (!match) return;
   const envelope = new Uint8Array(4 + payload.length);
   writeU32LE(envelope, 0, fromIp);
@@ -240,7 +241,7 @@ function routerDispatch(toIp: number, fromIp: number, payload: Uint8Array<ArrayB
   }
 }
 
-function deliverLocal(envelope: Uint8Array<ArrayBufferLike>) {
+function deliverLocal(envelope: Uint8Array) {
   if (match?.localWs) match.localWs._deliver(envelope);
 }
 
@@ -253,12 +254,16 @@ export async function hostMatch(matchId: string) {
   // matches map stays empty even though the match room exists.
   await joinLobby();
   startAnnouncingMatch(matchId);
+  // syncBuzzRoom catches the entire best-effort presence operation internally.
+  // oxlint-disable-next-line typescript/no-floating-promises
   syncBuzzRoom("in-match");
   return match;
 }
 
 export async function joinMatch(matchId: string, routerPubkey?: string | null) {
   await beginMatch(matchId, /* asRouter */ false, routerPubkey);
+  // syncBuzzRoom catches the entire best-effort presence operation internally.
+  // oxlint-disable-next-line typescript/no-floating-promises
   syncBuzzRoom("in-match");
   return match;
 }
@@ -269,7 +274,7 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
   const room = await join(MATCH_ROOM_PREFIX + matchId, { app: APP_ID });
   const packets = room.byteChannel("p");
 
-  match = {
+  const session: MatchState = {
     matchId,
     room,
     packets,
@@ -281,15 +286,17 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
     localWs: null,
     debug: false,
   };
+  match = session;
 
   packets.onMessage(({ from: peerId, bytes: data }) => {
+    if (match !== session) return;
     if (asRouter) {
       // Incoming `[to][from][payload]` envelope from a client.
       if (data.length < 8) return;
       const toIp = readU32LE(data, 0);
       const fromIp = readU32LE(data, 4);
       const payload = data.subarray(8);
-      if (fromIp !== 0) match!.uidMap.set(fromIp, peerId);
+      if (fromIp !== 0) session.uidMap.set(fromIp, peerId);
       routerDispatch(toIp, fromIp, payload);
     } else {
       // We're a client. Bytes are already `[from][payload]` — only the
@@ -302,21 +309,26 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
   // pubkey matches routerPubkey (announced ahead of time via the lobby).
   // For routers, every peer is a client to learn UIDs for.
   room.onJoin((id) => {
+    if (match !== session) return;
     console.log("[doom-net] peer joined match:", id);
-    if (!asRouter && !match!.routerPeerId) {
+    if (match !== session) return;
+    if (!asRouter && !session.routerPeerId) {
       // Simplification for first cut: assume the first peer we see IS
       // the router. Phase D will improve this by passing pubkey + doing
       // the proper election.
-      match!.routerPeerId = id;
+      session.routerPeerId = id;
     }
   });
   room.onLeave((id) => {
+    if (match !== session) return;
     console.log("[doom-net] peer left match:", id);
-    if (!asRouter && id === match!.routerPeerId) {
+    if (match !== session) return;
+    if (!asRouter && id === session.routerPeerId) {
       console.warn("[doom-net] router peer left; match is dead");
     }
-    for (const [uid, mappedPeer] of match!.uidMap) {
-      if (mappedPeer === id) match!.uidMap.delete(uid);
+    if (match !== session) return;
+    for (const [uid, mappedPeer] of session.uidMap) {
+      if (mappedPeer === id) session.uidMap.delete(uid);
     }
   });
 
@@ -325,13 +337,15 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
   return match;
 }
 
-export async function leaveMatch() {
-  if (!match) return;
-  stopAnnouncingMatch();
-  match.room.leave();
-  if (match.localWs) match.localWs.close(1000, "match ended");
-  match = null;
-  refreshPresence();
+export function leaveMatch() {
+  return promiseFrom(() => {
+    if (!match) return;
+    stopAnnouncingMatch();
+    match.room.leave();
+    if (match.localWs) match.localWs.close(1000, "match ended");
+    match = null;
+    refreshPresence();
+  });
 }
 
 // Host-side match announce. The Join peer's lobby polling reads the
@@ -377,30 +391,38 @@ export async function joinLobby() {
   // startAnnouncingMatch when entering host mode.
   const matchChannel = room.channel("match");
 
-  lobby = {
+  const session: LobbyState = {
     room,
     matchChannel,
     peers: new Map(),
     matches: new Map(),
     presence: null, // set below
   };
+  lobby = session;
 
   matchChannel.onMessage(({ from, data }) => {
+    if (lobby !== session) return;
     const p = data as Partial<MatchAnnouncePayload> | null;
     if (!p || typeof p !== "object" || !p.matchId) return;
-    lobby!.matches.set(p.matchId, { ...(p as MatchAnnouncePayload), hostPeerId: from });
+    session.matches.set(p.matchId, { ...(p as MatchAnnouncePayload), hostPeerId: from });
   });
 
   // Each side announces who it is on 'presence' and hears the others'.
   const presence = room.channel("presence");
   presence.onMessage(({ from, data }) => {
+    if (lobby !== session) return;
     if (!data || typeof data !== "object") return;
-    lobby!.peers.set(from, { ...(data as unknown as PresencePayload), peerId: from });
+    session.peers.set(from, { ...(data as unknown as PresencePayload), peerId: from });
   });
   lobby.presence = presence.announce(presenceValue());
 
-  room.onLeave((id) => lobby!.peers.delete(id));
+  room.onLeave((id) => {
+    if (lobby !== session) return;
+    return session.peers.delete(id);
+  });
 
+  // syncBuzzRoom catches the entire best-effort presence operation internally.
+  // oxlint-disable-next-line typescript/no-floating-promises
   syncBuzzRoom("in-lobby");
   return lobby;
 }
@@ -417,15 +439,19 @@ function refreshPresence() {
   lobby?.presence?.update(presenceValue());
 }
 
-export async function leaveLobby() {
-  if (!lobby) return;
-  if (lobby.presence) {
-    lobby.presence.stop();
-    lobby.presence = null;
-  }
-  lobby.room.leave();
-  lobby = null;
-  syncBuzzRoom("idle");
+export function leaveLobby() {
+  return promiseFrom(() => {
+    if (!lobby) return;
+    if (lobby.presence) {
+      lobby.presence.stop();
+      lobby.presence = null;
+    }
+    lobby.room.leave();
+    lobby = null;
+    // syncBuzzRoom catches the entire best-effort presence operation internally.
+    // oxlint-disable-next-line typescript/no-floating-promises
+    syncBuzzRoom("idle");
+  });
 }
 
 export function getLobby() {
@@ -434,13 +460,13 @@ export function getLobby() {
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-function readU32LE(bytes: Uint8Array<ArrayBufferLike>, offset: number) {
+function readU32LE(bytes: Uint8Array, offset: number) {
   if (!Number.isInteger(offset) || offset < 0 || offset + 4 > bytes.length) {
     throw new RangeError("Reading a 32-bit value outside the packet");
   }
   return new DataView(bytes.buffer, bytes.byteOffset + offset, 4).getUint32(0, true);
 }
-function writeU32LE(bytes: Uint8Array<ArrayBufferLike>, offset: number, value: number) {
+function writeU32LE(bytes: Uint8Array, offset: number, value: number) {
   if (!Number.isInteger(offset) || offset < 0 || offset + 4 > bytes.length) {
     throw new RangeError("Writing a 32-bit value outside the packet");
   }

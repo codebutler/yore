@@ -89,8 +89,11 @@ const STYLE_PROPERTIES = new Set([
 const CODE = /\.[cm]?[jt]sx?$/;
 const TEST = /\.(?:test|spec|fixture)\.[cm]?[jt]sx?$|(?:^|\/)fixtures\//;
 
+/** @param {string} root @returns {string[]} */
 export function productionFiles(root) {
+  /** @type {string[]} */
   const files = [];
+  /** @param {string} directory */
   const walk = (directory) => {
     for (const entry of readdirSync(resolve(root, directory), { withFileTypes: true })) {
       const path = directory ? `${directory}/${entry.name}` : entry.name;
@@ -118,10 +121,11 @@ export function productionFiles(root) {
     }
   };
   walk("");
-  return files.sort();
+  return files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /** Scanner also works without a checker for negative fixtures. */
+/** @param {string} path @param {ts.SourceFile} source @param {ts.TypeChecker} [checker] @returns {{path:string,line:number,reason:string}[]} */
 export function cssViolations(path, source, checker) {
   if (path.startsWith(DOM_BACKEND)) return [];
   // User-requested scope: preserve these integrations, including their current
@@ -131,18 +135,22 @@ export function cssViolations(path, source, checker) {
   if (path === "tracker-check.html") return [];
   // A web page the system ships in /System/Web, rendered by Surf's Gecko engine.
   if (path === "web/welcome-to-yorenet.html") return [];
+  /** @type {{path:string,line:number,reason:string}[]} */
   const failures = [];
-  const add = (node, reason) =>
+  /** @param {ts.Node} node @param {string} reason */
+  const add = (node, reason) => {
     failures.push({
       path,
       line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
       reason,
     });
+  };
   if (path.endsWith(".css")) return [{ path, line: 1, reason: "stylesheet outside DOM backend" }];
   if (path.endsWith(".html")) {
     const html = source.text.replace(/<!--[\s\S]*?-->/g, "");
     if (/<style\b|\b(?:style|class)\s*=/i.test(html))
       failures.push({ path, line: 1, reason: "inline HTML styling outside DOM backend" });
+    /** @param {string} tag @param {string} name */
     const attribute = (tag, name) => {
       const match = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(
         tag,
@@ -165,6 +173,7 @@ export function cssViolations(path, source, checker) {
     }
     return failures;
   }
+  /** @param {ts.Identifier | ts.PrivateIdentifier} node */
   const isDom = (node) => {
     if (!checker) return true;
     const symbol = checker.getSymbolAtLocation(node);
@@ -180,11 +189,13 @@ export function cssViolations(path, source, checker) {
       ) ?? false
     );
   };
+  /** @param {ts.Node} node */
   const literal = (node) =>
     ts.isStringLiteralLike(node) ||
     ts.isTemplateHead(node) ||
     ts.isTemplateMiddle(node) ||
     ts.isTemplateTail(node);
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (
       ts.isJsxAttribute(node) &&
@@ -217,7 +228,7 @@ export function cssViolations(path, source, checker) {
       add(node, `DOM styling dependency: ${node.text}`);
     if (ts.isCallExpression(node)) {
       const name = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : "";
-      const first = node.arguments[0];
+      const first = node.arguments.at(0);
       if (first && ts.isStringLiteralLike(first)) {
         if (name === "createElement" && ["style", "link"].includes(first.text))
           add(node, "stylesheet injection");
@@ -252,9 +263,10 @@ export function cssViolations(path, source, checker) {
   return failures;
 }
 
+/** @param {string} root */
 export function checkCssBoundary(root) {
   const files = productionFiles(root);
-  const config = ts.readConfigFile(resolve(root, "tsconfig.json"), ts.sys.readFile);
+  const config = ts.readConfigFile(resolve(root, "tsconfig.json"), (path) => ts.sys.readFile(path));
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
   const program = ts.createProgram(
     files.filter((p) => CODE.test(p)).map((p) => resolve(root, p)),
@@ -273,7 +285,7 @@ export function checkCssBoundary(root) {
 if (import.meta.main) {
   const failures = checkCssBoundary(process.cwd());
   for (const failure of failures)
-    console.error(`${failure.path}:${failure.line}: ${failure.reason}`);
+    console.error(`${failure.path}:${String(failure.line)}: ${failure.reason}`);
   if (failures.length) process.exitCode = 1;
   else console.log("✓ DOM CSS boundary: checked scope clean; sdk/platform/vendors/ deferred.");
 }

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { buildItinerary, type City, type Itinerary, type StateRing } from "./itinerary.ts";
@@ -33,21 +34,40 @@ function crossCountry(names = STOPS): Itinerary {
     towns: City[];
   };
   const at = (n: string): ResolvedStop => {
-    const c = us.cities.find((x) => x.name === n)!;
+    const c = requiredFixtureValue(
+      us.cities.find((x) => x.name === n),
+      "us.cities.find((x) => x.name === n)",
+    );
     return { lon: c.lon, lat: c.lat, label: n };
   };
   const stops = names.map(at);
   const quick: RouteOptions = { objective: "quickest", avoidTolls: false, avoidFerries: false };
   const legs = stops
     .slice(1)
-    .map(
-      (_, i) =>
+    .map((_, i) =>
+      requiredFixtureValue(
         route(
           net,
-          snap(net, stops[i]!.lon, stops[i]!.lat)!,
-          snap(net, stops[i + 1]!.lon, stops[i + 1]!.lat)!,
+          requiredFixtureValue(
+            snap(
+              net,
+              requiredFixtureValue(stops[i], "stops[i]").lon,
+              requiredFixtureValue(stops[i], "stops[i]").lat,
+            ),
+            'snap(net, requiredFixtureValue(stops[i], "stops[i]").lon, requiredFixtureValue(stops[i], "stops[i]").lat)',
+          ),
+          requiredFixtureValue(
+            snap(
+              net,
+              requiredFixtureValue(stops[i + 1], "stops[i + 1]").lon,
+              requiredFixtureValue(stops[i + 1], "stops[i + 1]").lat,
+            ),
+            'snap(net, requiredFixtureValue(stops[i + 1], "stops[i + 1]").lon, requiredFixtureValue(stops[i + 1], "stops[i + 1]").lat)',
+          ),
           quick,
-        )!,
+        ),
+        'route( net, requiredFixtureValue(snap(net, requiredFixtureValue(stops[i], "stops[i]").lon, requiredFixtureValue(stops[i], "stops[i]").lat), "snap(net, requiredFixtureValue(stops[i], \\"stops[i]\\").lon, requiredFixtureValue(stops[i], \\"stops[i]\\").lat)"), requiredFixtureValue(snap(net, requiredFixtureValue(stops[i + 1], "stops[i + 1]").lon, requiredFixtureValue(stops[i + 1], "stops[i + 1]").lat), "snap(net, requiredFixtureValue(stops[i + 1], \\"stops[i + 1]\\").lon, requiredFixtureValue(stops[i + 1], \\"stops[i + 1]\\").lat)"), quick, )',
+      ),
     );
   return buildItinerary(net, legs, stops, {
     states: us.states,
@@ -66,33 +86,40 @@ describe("calendarDays", () => {
   });
 
   test("days split at overnights", () => {
-    const depart = it.steps[0]!.clock;
+    const depart = requiredFixtureValue(it.steps[0], "it.steps[0]").clock;
     const days = calendarDays(it, STOPS, depart, LINK);
     expect(it.days).toBeGreaterThan(1);
     expect(days.length).toBe(it.days);
-    expect(days[0]!.start).toBe("2026-11-12T08:00");
+    expect(requiredFixtureValue(days[0], "days[0]").start).toBe("2026-11-12T08:00");
     for (let n = 1; n < days.length; n++) {
-      const prev = new Date(dateOf(days[n - 1]!.start) + "T00:00");
+      const prev = new Date(
+        dateOf(requiredFixtureValue(days[n - 1], "days[n - 1]").start) + "T00:00",
+      );
       prev.setDate(prev.getDate() + 1);
-      const next = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}-${String(prev.getDate()).padStart(2, "0")}`;
-      expect(dateOf(days[n]!.start)).toBe(next);
-      expect(days[n]!.start.slice(11)).toBe("08:00");
+      const next = `${String(prev.getFullYear())}-${String(prev.getMonth() + 1).padStart(2, "0")}-${String(prev.getDate()).padStart(2, "0")}`;
+      expect(dateOf(requiredFixtureValue(days[n], "days[n]").start)).toBe(next);
+      expect(requiredFixtureValue(days[n], "days[n]").start.slice(11)).toBe("08:00");
       // Each day starts where the last ended.
-      expect(days[n]!.location).toBe(
-        days[n - 1]!.title.replace(/^Drive: .* → (.*) \(Day.*$/, "$1"),
+      expect(requiredFixtureValue(days[n], "days[n]").location).toBe(
+        requiredFixtureValue(days[n - 1], "days[n - 1]").title.replace(
+          /^Drive: .* → (.*) \(Day.*$/,
+          "$1",
+        ),
       );
     }
     for (const d of days) {
       expect(d.end > d.start).toBe(true);
       expect(d.notes.endsWith("\n" + LINK)).toBe(true);
     }
-    expect(days[0]!.title).toMatch(
-      new RegExp(`^Drive: San Francisco → .+ \\(Day 1 of ${it.days}\\)$`),
+    expect(requiredFixtureValue(days[0], "days[0]").title).toMatch(
+      new RegExp(`^Drive: San Francisco → .+ \\(Day 1 of ${String(it.days)}\\)$`),
     );
-    expect(days[0]!.location).toBe("San Francisco");
-    expect(days.at(-1)!.title).toMatch(/ → Chicago \(Day \d+ of \d+\)$/);
-    const arrival = new Date(it.steps.at(-1)!.clock);
-    expect(days.at(-1)!.end.slice(11)).toBe(
+    expect(requiredFixtureValue(days[0], "days[0]").location).toBe("San Francisco");
+    expect(requiredFixtureValue(days.at(-1), "days.at(-1)").title).toMatch(
+      / → Chicago \(Day \d+ of \d+\)$/,
+    );
+    const arrival = new Date(requiredFixtureValue(it.steps.at(-1), "it.steps.at(-1)").clock);
+    expect(requiredFixtureValue(days.at(-1), "days.at(-1)").end.slice(11)).toBe(
       `${String(arrival.getHours()).padStart(2, "0")}:${String(arrival.getMinutes()).padStart(2, "0")}`,
     );
   });
@@ -100,11 +127,20 @@ describe("calendarDays", () => {
   test("one-day trip is one event", () => {
     const short = crossCountry(["San Francisco", "Sacramento"]);
     expect(short.days).toBe(1);
-    const days = calendarDays(short, ["San Francisco", "Sacramento"], short.steps[0]!.clock, LINK);
+    const days = calendarDays(
+      short,
+      ["San Francisco", "Sacramento"],
+      requiredFixtureValue(short.steps[0], "short.steps[0]").clock,
+      LINK,
+    );
     expect(days.length).toBe(1);
-    expect(days[0]!.title).toBe("Drive: San Francisco → Sacramento (Day 1 of 1)");
-    expect(days[0]!.start).toBe("2026-11-12T08:00");
-    expect(days[0]!.notes.split("\n").length).toBe(short.steps.length + 1);
+    expect(requiredFixtureValue(days[0], "days[0]").title).toBe(
+      "Drive: San Francisco → Sacramento (Day 1 of 1)",
+    );
+    expect(requiredFixtureValue(days[0], "days[0]").start).toBe("2026-11-12T08:00");
+    expect(requiredFixtureValue(days[0], "days[0]").notes.split("\n").length).toBe(
+      short.steps.length + 1,
+    );
   });
 });
 
@@ -136,11 +172,16 @@ describe("directions letter", () => {
     expect(body[6]).not.toContain("Depart San Francisco");
     numbered.forEach((row, k) => {
       const mark = row.mark as { number: number };
-      const line = body.find((l) => l.startsWith(`${mark.number}. `))!;
-      expect(line.startsWith(`${mark.number}. ${instructionText(row.step, row.facts)} — `)).toBe(
-        true,
+      const line = requiredFixtureValue(
+        body.find((l) => l.startsWith(`${String(mark.number)}. `)),
+        "body.find((l) => l.startsWith(`${mark.number}. `))",
       );
-      expect(m.steps[k]!.text).toBe(instructionText(row.step, row.facts));
+      expect(
+        line.startsWith(`${String(mark.number)}. ${instructionText(row.step, row.facts)} — `),
+      ).toBe(true);
+      expect(requiredFixtureValue(m.steps[k], "m.steps[k]").text).toBe(
+        instructionText(row.step, row.facts),
+      );
     });
   });
 
@@ -196,7 +237,7 @@ describe("directions letter", () => {
   test("a long title (many stops) still reads; a long step line does not", () => {
     const title =
       "Directions: " +
-      Array.from({ length: 200 }, (_, i) => `Townsville Junction ${i}, ST`).join(" → ");
+      Array.from({ length: 200 }, (_, i) => `Townsville Junction ${String(i)}, ST`).join(" → ");
     expect(title.length).toBeGreaterThan(4096);
     const lines = directionsMailBody(m).split("\n");
     expect(parseDirectionsMail([title, ...lines.slice(1)].join("\n"))?.title).toBe(title);
@@ -226,7 +267,14 @@ describe("directions letter", () => {
     expect(
       parseDirectionsMail(body.replace("\nA  San Francisco\n\n", "\nA  San Francisco\nD  X\n\n")),
     ).toBeNull();
-    const days = calendarDays(loop, names, loop.steps[0]!.clock, LINK);
-    expect(days.at(-1)!.title).toMatch(/ → San Francisco \(Day \d+ of \d+\)$/);
+    const days = calendarDays(
+      loop,
+      names,
+      requiredFixtureValue(loop.steps[0], "loop.steps[0]").clock,
+      LINK,
+    );
+    expect(requiredFixtureValue(days.at(-1), "days.at(-1)").title).toMatch(
+      / → San Francisco \(Day \d+ of \d+\)$/,
+    );
   });
 });

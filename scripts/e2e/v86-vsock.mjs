@@ -1,3 +1,4 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // v86-vsock.mjs — end-to-end proof of /Ctl over virtio-vsock on the v86
 // backend (#708): a guest drives the desktop with NO NIC in the path.
 //
@@ -27,6 +28,7 @@ const SHOT_DIR = process.env.SHOT_DIR || "/tmp";
 
 const CLIP_TOKEN = `vsock-708-${Math.random().toString(36).slice(2, 8)}`;
 
+/** @param {string} msg */
 function fail(msg) {
   console.error(`E2E FAIL: ${msg}`);
   process.exit(1);
@@ -47,6 +49,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // Boot windows (Tips / welcome sticky) composite above app windows and eat
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
+await page.addInitScript(installBrowserInspection);
 page.on("console", (m) => {
   const t = m.text();
   if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
@@ -70,7 +73,8 @@ await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
-      await reg.killApp(id);
+      reg.killApp(id);
+      await Promise.resolve();
     } catch {
       /* not running */
     }
@@ -126,11 +130,14 @@ await manager.getByText("Start", { exact: true }).click();
 await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
 await page.evaluate(() => {
   const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
-    w.$root?.querySelector("canvas"),
+    window.__pcE2E?.root(w)?.querySelector("canvas"),
   );
   if (!vm) throw new Error("no canvas in VM window");
+  const mountedCanvas = window.__pcE2E?.root(vm)?.querySelector("canvas");
+  if (!(vm instanceof HTMLElement) || !mountedCanvas)
+    throw new Error("VM window/canvas is missing");
   window.__vmWin = vm;
-  window.__vmCanvas = vm.$root.querySelector("canvas");
+  window.__vmCanvas = mountedCanvas;
 });
 console.log("v86 worker constructed; waiting for guest boot…");
 
@@ -140,7 +147,11 @@ async function canvasHash() {
     const ctx = c.getContext("2d");
     const d = ctx.getImageData(0, 0, c.width, c.height).data;
     let h = 0;
-    for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) | 0;
+    for (let i = 0; i < d.length; i += 97) {
+      const byte = d[i];
+      if (byte === undefined) throw new Error("Missing pixel byte");
+      h = (h * 31 + byte) | 0;
+    }
     return h;
   });
 }

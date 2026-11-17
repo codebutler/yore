@@ -35,7 +35,7 @@ const tag = (data: Uint8Array, at: number) => String.fromCharCode(...data.subarr
 
 function requiredAt<T>(values: ArrayLike<T>, index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 
@@ -180,8 +180,10 @@ export function encodeSong(song: Song): Uint8Array {
       endTick = Math.max(endTick, event.tick);
       if (event.status === 0xff && event.meta === 0x2f) continue;
       out.push(...variable(event.tick - previous), event.status);
-      if (event.status === 0xff) out.push(event.meta!, ...variable(event.data.length));
-      else if (event.status === 0xf0 || event.status === 0xf7)
+      if (event.status === 0xff) {
+        if (event.meta === undefined) throw new Error("MIDI meta event has no type");
+        out.push(event.meta, ...variable(event.data.length));
+      } else if (event.status === 0xf0 || event.status === 0xf7)
         out.push(...variable(event.data.length));
       for (const byte of event.data) out.push(byte);
       previous = event.tick;
@@ -244,7 +246,7 @@ export function lanes(song: Song): Lane[] {
       result.push({
         track: index,
         channel,
-        name: name ? text.decode(new Uint8Array(name.data)) : `Track ${index + 1}`,
+        name: name ? text.decode(new Uint8Array(name.data)) : `Track ${String(index + 1)}`,
         program: events.find((e) => (e.status & 0xf0) === 0xc0)?.data[0] ?? 0,
         notes: notes.sort((a, b) => a.tick - b.tick || a.id - b.id),
       });

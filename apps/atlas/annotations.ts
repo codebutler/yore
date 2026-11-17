@@ -6,6 +6,7 @@
 // map's own projection (store.ts: longitude scaled by cos 38°), so "6 px" is
 // 6 px on screen in every direction.
 
+import { must } from "./must.ts";
 import type { Annotation, LonLat } from "./trip-file.ts";
 
 /** store.ts's projection constant (kept here so this module loads with no
@@ -74,7 +75,7 @@ export function hitAnnotation(
 ): string | null {
   const p = px([lon, lat], pxPerDeg);
   for (let i = list.length - 1; i >= 0; i--) {
-    const a = list[i]!;
+    const a = must(list[i], "list[i]");
     if (a.kind === "text") {
       const box = boxes?.get(a.text) ?? { w: a.text.length * TEXT_CHAR_PX, h: TEXT_HEIGHT };
       const [x, y] = px(a.at, pxPerDeg);
@@ -82,10 +83,17 @@ export function hitAnnotation(
       continue;
     }
     const pts = a.points.map((q) => px(q, pxPerDeg));
-    if (pts.length === 1 && Math.hypot(p[0] - pts[0]![0], p[1] - pts[0]![1]) <= ANNOTATION_HIT)
+    if (
+      pts.length === 1 &&
+      Math.hypot(p[0] - must(pts[0], "pts[0]")[0], p[1] - must(pts[0], "pts[0]")[1]) <=
+        ANNOTATION_HIT
+    )
       return a.id;
     for (let j = 1; j < pts.length; j++)
-      if (segmentDistance(p, pts[j - 1]!, pts[j]!) <= ANNOTATION_HIT) return a.id;
+      if (
+        segmentDistance(p, must(pts[j - 1], "pts[j - 1]"), must(pts[j], "pts[j]")) <= ANNOTATION_HIT
+      )
+        return a.id;
   }
   return null;
 }
@@ -107,11 +115,15 @@ export function simplifyStroke(
   // An explicit stack: a long freehand stroke must not recurse thousands deep.
   const stack: [number, number][] = [[0, points.length - 1]];
   while (stack.length) {
-    const [from, to] = stack.pop()!;
+    const [from, to] = must(stack.pop(), "stack.pop()");
     let worst = -1;
     let far = 0;
     for (let i = from + 1; i < to; i++) {
-      const d = segmentDistance(pts[i]!, pts[from]!, pts[to]!);
+      const d = segmentDistance(
+        must(pts[i], "pts[i]"),
+        must(pts[from], "pts[from]"),
+        must(pts[to], "pts[to]"),
+      );
       if (d > far) {
         far = d;
         worst = i;
@@ -123,6 +135,7 @@ export function simplifyStroke(
     }
   }
   const out: LonLat[] = [];
-  for (let i = 0; i < points.length; i++) if (keep[i]) out.push([points[i]![0], points[i]![1]]);
+  for (let i = 0; i < points.length; i++)
+    if (keep[i]) out.push([must(points[i], "points[i]")[0], must(points[i], "points[i]")[1]]);
   return out;
 }

@@ -93,7 +93,9 @@ test("a centred window that would open exactly on another of its app's steps off
         size: () => ({ width: 300, height: 200 }),
         // Its size arrives on the first resize, which the test then sends.
         observeSize: (listener) => {
-          resize = () => listener(300, 200);
+          resize = () => {
+            listener(300, 200);
+          };
           return () => {};
         },
         microtask: () => {},

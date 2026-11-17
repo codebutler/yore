@@ -2,9 +2,9 @@
 # Source-only build: no ghostty-web npm package, no bundled prebuilt engine.
 set -euo pipefail
 DEST="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GHOSTTY_WEB_REF=1b6e43d0817b2767d21eb22f740cad6e56b33e1e
-GHOSTTY_REF=637f8efe3a25239a18d2c83f6db3fcfe2f999be5
-GHOSTTY_UPSTREAM_REF=35a81a980bb9fce09a1ea762a68b55f8eb3477ed
+GHOSTTY_WEB_REF=eff0d930eeb42b2ae1c6cab56d29b045d7717986
+GHOSTTY_REF=ae4156359f68d2f3d39fbc55de4bd6e0bc915b70
+GHOSTTY_UPSTREAM_REF=108cacb17ed8990840cd14abfce43d8ed8503ca1
 
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/yore-ghostty.XXXXXX")"
 trap '[[ -z "$scratch" ]] || rm -rf "$scratch"' EXIT
@@ -50,7 +50,7 @@ The engine is built from **ghostty-org/ghostty**, not an npm WASM artifact.
 
 | Source | Exact revision |
 |---|---|
-| ghostty-org/ghostty upstream | \`$GHOSTTY_UPSTREAM_REF\` (1.3.2-dev) |
+| ghostty-org/ghostty upstream | \`$GHOSTTY_UPSTREAM_REF\` (libghostty-vt 1.0.1, tag \`vt-1.0.1\`) |
 | codebutler/ghostty | \`$GHOSTTY_REF\` |
 | codebutler/ghostty-web browser bridge | \`$GHOSTTY_WEB_REF\` |
 
@@ -62,7 +62,7 @@ Maintained changes live in the codebutler forks; no pc-local patch stack.
 The bridge exposes a generic public API. Application export selection and
 bundle options live here in \`entry.mjs\` and \`build.sh\`.
 
-Rebuild with Bun and Zig **0.16.0**:
+Rebuild with Bun and Zig **0.17.0**:
 
 \`\`\`sh
 ZIG=/path/to/zig bash vendor/ghostty/build.sh

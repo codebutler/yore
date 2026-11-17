@@ -1,5 +1,7 @@
 // Three-pane layout, composer WebView, actions, lifecycle, and visual proof for Beacon.
 
+/** @import { Locator } from "playwright" */
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
@@ -7,16 +9,24 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const referenceOnly = process.env.YORE_E2E_REFERENCE === "1";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => {
+  errors.push(String(error.stack || error.message || error));
+});
 
+/** @param {Locator} title */
 async function measureComposer(title) {
   return title.evaluate((node) => {
     const root = node.getRootNode();
+    if (!(root instanceof Document || root instanceof ShadowRoot))
+      throw new Error("Composer is outside a document or shadow root");
+    /** @param {Element|null} element */
     const describe = (element) => {
       if (!(element instanceof HTMLElement)) return null;
       const rect = element.getBoundingClientRect();
@@ -85,7 +95,9 @@ try {
 
   if (process.env.YORE_E2E_MEASURE === "1") {
     const measurements = await win.evaluate((node) => {
-      const root = node.$root;
+      const root = window.__pcE2E?.root(node);
+      if (!root) throw new Error("Beacon inspection root is unavailable");
+      /** @param {Element|null} element */
       const describe = (element) => {
         if (!(element instanceof HTMLElement)) return null;
         const rect = element.getBoundingClientRect();
@@ -121,7 +133,10 @@ try {
 
   if (referenceOnly) {
     if (process.env.YORE_E2E_COMPOSER === "1") {
-      await win.evaluate((node) => node.$root.querySelectorAll("button")[1]?.click());
+      await win.evaluate((node) => {
+        const buttons = window.__pcE2E?.root(node)?.querySelectorAll("button");
+        [...(buttons ?? [])].at(1)?.click();
+      });
       const title = win.getByPlaceholder("Post title");
       await title.waitFor();
       await search.focus();
@@ -141,7 +156,7 @@ try {
   } else {
     assert.equal(
       await win.evaluate((node) =>
-        Boolean(node.$root.querySelector('[data-yore-recipe="window"]')),
+        Boolean(window.__pcE2E?.root(node)?.querySelector('[data-yore-recipe="window"]')),
       ),
       true,
     );
@@ -159,11 +174,12 @@ try {
       1,
       JSON.stringify({
         errors,
-        buttons: await win
-          .locator("button")
-          .evaluateAll((items) =>
-            items.map((item) => ({ title: item.title, text: item.textContent })),
-          ),
+        buttons: await win.locator("button").evaluateAll((items) =>
+          items.map((item) => ({
+            title: item.getAttribute("title") ?? "",
+            text: item.textContent,
+          })),
+        ),
       }),
     );
     assert.deepEqual(errors, [], "opening composer");
@@ -219,7 +235,7 @@ try {
     await frame.waitFor();
     await page.waitForFunction((selector) => {
       const host = document.querySelector(selector);
-      const iframe = host?.$root.querySelector("iframe");
+      const iframe = window.__pcE2E?.root(host)?.querySelector("iframe");
       return Boolean(iframe?.srcdoc.includes("Renderer-owned WebView."));
     }, '.yore-window[app="beacon"]');
     assert.deepEqual(errors, [], "opening preview");
@@ -228,7 +244,9 @@ try {
     assert.deepEqual(errors, [], "closing composer");
 
     await win.evaluate((node) => {
-      window.__retainedBeaconRoot = node.$root.querySelector('[data-yore-recipe="window"]');
+      window.__retainedBeaconRoot = window.__pcE2E
+        ?.root(node)
+        ?.querySelector('[data-yore-recipe="window"]');
     });
     await win.locator(".yore-close").click();
     await win.waitFor({ state: "detached", timeout: 5_000 });

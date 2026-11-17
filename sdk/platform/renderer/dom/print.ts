@@ -200,7 +200,7 @@ export function printCanvasSnapshot(node: HTMLCanvasElement, options: PrintOptio
   node.style.top = "0";
   node.setAttribute("aria-hidden", "true");
   node.ownerDocument.body.appendChild(node);
-  printSubtree(node, options, () => {
+  void printSubtree(node, options, () => {
     node.remove();
   });
 }

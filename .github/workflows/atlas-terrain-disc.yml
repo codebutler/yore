@@ -29,7 +29,7 @@ on:
     branches: [main]
     paths:
       - "scripts/atlas/build-terrain-disc.mjs"
-      - "sdk/system/files/internal/iso-builder.ts"
+      - "scripts/lib/iso-builder.ts"
   workflow_dispatch:
 
 concurrency: atlas-terrain-disc

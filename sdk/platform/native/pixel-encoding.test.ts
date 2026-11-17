@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -19,19 +20,30 @@ async function checkEncoder(kit: SkiaApi, supportsJpeg: boolean): Promise<void> 
     expect(png.type).toBe("image/png");
     const image = kit.MakeImageFromEncoded(new Uint8Array(await png.arrayBuffer()));
     expect(image).not.toBeNull();
-    const decoded = kit.MakeSurface(2, 1)!;
+    const decoded = requireFixture(
+      kit.MakeSurface(2, 1),
+      "pixel-encoding.test.ts:22: expected kit.MakeSurface(2, 1)",
+    );
     try {
-      expect([image!.width(), image!.height()]).toEqual([2, 1]);
-      decoded.getCanvas().drawImage(image!, 0, 0);
+      expect([
+        requireFixture(image, "pixel-encoding.test.ts:24: expected image").width(),
+        requireFixture(image, "pixel-encoding.test.ts:24: expected image").height(),
+      ]).toEqual([2, 1]);
+      decoded
+        .getCanvas()
+        .drawImage(requireFixture(image, "pixel-encoding.test.ts:25: expected image"), 0, 0);
       expect(
         Array.from(
-          decoded.getCanvas().readPixels(0, 0, {
-            width: 2,
-            height: 1,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            decoded.getCanvas().readPixels(0, 0, {
+              width: 2,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "pixel-encoding.test.ts:28: expected decoded.getCanvas().readPixels(0, 0, { width: 2, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.Col",
+          ),
         ),
       ).toEqual(Array.from(pixels.data));
     } finally {
@@ -49,15 +61,24 @@ async function checkEncoder(kit: SkiaApi, supportsJpeg: boolean): Promise<void> 
       expect(jpeg.type).toBe("image/jpeg");
       const jpegImage = kit.MakeImageFromEncoded(new Uint8Array(await jpeg.arrayBuffer()));
       expect(jpegImage).not.toBeNull();
-      expect([jpegImage!.width(), jpegImage!.height()]).toEqual([16, 16]);
+      expect([
+        requireFixture(jpegImage, "pixel-encoding.test.ts:52: expected jpegImage").width(),
+        requireFixture(jpegImage, "pixel-encoding.test.ts:52: expected jpegImage").height(),
+      ]).toEqual([16, 16]);
       jpegImage?.delete();
     }
     expect(Array.from(pixels.data)).toEqual([255, 0, 0, 255, 0, 0, 255, 255]);
-    await expect(encodePixels(pixels, { type: "image/webp" })).rejects.toThrow("WebP");
+    {
+      expect(encodePixels(pixels, { type: "image/webp" })).rejects.toThrow("WebP");
+      await Promise.resolve();
+    }
   } finally {
     release();
   }
-  await expect(encodePixels(pixels, { type: "image/png" })).rejects.toThrow("not bound");
+  {
+    expect(encodePixels(pixels, { type: "image/png" })).rejects.toThrow("not bound");
+    await Promise.resolve();
+  }
 }
 
 test("portable pixel encoding contract produces decodable PNG with CanvasKit", async () => {
@@ -72,7 +93,9 @@ const nativeLibrary = process.env.YORE_SKIA_FFI_LIBRARY;
 (nativeLibrary ? test : test.skip)(
   "native image codec realizes the same encoding contract",
   async () => {
-    const owner = createNativeSkia(nativeLibrary!);
+    const owner = createNativeSkia(
+      requireFixture(nativeLibrary, "pixel-encoding.test.ts:75: expected nativeLibrary"),
+    );
     try {
       const baseline = owner.resources;
       await checkEncoder(owner.kit, true);

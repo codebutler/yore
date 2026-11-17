@@ -92,11 +92,11 @@ export interface ToyHost {
     rows: number,
     kinds?: readonly DesktopObstacleKind[],
   ): void;
-  registerKeyHandler(name: string, fn: (k: KeySample) => boolean | void): Dispose;
+  registerKeyHandler(name: string, fn: (k: KeySample) => boolean | undefined): Dispose;
   /** A primary-button click on the game, where it landed in page pixels.
    *  The handler returns true when the game used the click, which keeps it
    *  from the desktop under a wallpaper. */
-  onClick(handler: (click: ToyClick) => boolean | void): Dispose;
+  onClick(handler: (click: ToyClick) => boolean | undefined): Dispose;
   isDark(): boolean;
   onQuit(fn: () => void): void;
   teardown(): void;

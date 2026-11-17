@@ -5,6 +5,7 @@
 // microtask later as content from elsewhere (`local` false). The generic
 // test over the real Session is sdk/lib/documents/internal/value-document.test.ts.
 
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { signal } from "../../sdk/std/signal.ts";
@@ -47,7 +48,7 @@ function relay() {
       const next = text(units);
       for (const k of Object.keys(next))
         if (seen[k] !== next[k]) {
-          shared.set(k, units[k]!);
+          shared.set(k, requiredFixtureValue(units[k], "units[k]"));
           stats.writes++;
         }
       for (const k of Object.keys(seen))
@@ -76,7 +77,9 @@ function relay() {
         for (const fn of shares) fn();
       },
       /** A peer joining reads the session's map as it is. */
-      join: () => me.deliver(),
+      join: () => {
+        me.deliver();
+      },
       /** The host shares what it has. */
       host(value: JsonValue) {
         doc.value = value;
@@ -111,9 +114,9 @@ function fakeModels(start = "base", lookups = { count: 0 }, held?: (() => void)[
         ? [{ id: "h", label: "Hartford, CT", detail: "", lon: -72.7, lat: 41.8 }]
         : [];
     },
-    newId: () => `stop-new-${++n}`,
+    newId: () => `stop-new-${String(++n)}`,
   });
-  const views = createViews({ newId: () => `view-new-${++n}` });
+  const views = createViews({ newId: () => `view-new-${String(++n)}` });
   const pinFns: ((p: TripPin[], l: string) => void)[] = [];
   const calls = {
     shown: [] as string[],
@@ -262,7 +265,12 @@ describe("a shared trip", () => {
     // Joining applied the host's trip on the peer's own map (base), which
     // looked Hartford up again — and wrote nothing.
     expect(s.lookups.count).toBeGreaterThan(0);
-    expect(s.peerModels.models.stops.snapshot()[0]!.resolvedOn).toBe("base");
+    expect(
+      requiredFixtureValue(
+        s.peerModels.models.stops.snapshot()[0],
+        "s.peerModels.models.stops.snapshot()[0]",
+      ).resolvedOn,
+    ).toBe("base");
     expect(s.r.stats.writes).toBe(s.hostWrites);
     // Nor once it may edit, until the user edits.
     s.peer.doc.verify(true);
@@ -377,7 +385,7 @@ describe("a shared trip", () => {
     const f = fakeModels("base", { count: 0 }, held);
     let applied = 0;
     bindTrip(peer.doc, f.models, { ...env(), stopsApplied: () => void applied++ });
-    held.shift()!();
+    requiredFixtureValue(held.shift(), "held.shift()")();
     await settle();
     const host = r.member(true);
     // The trip arrives (stops, on 1992), then the edition changes again

@@ -29,6 +29,7 @@
 // before abbreviations, 2006 before 1992 — any fixed choice works, because the
 // index and the query fold the same way. Pure and headless.
 
+import { must } from "../must.ts";
 /** [feature type, standard, short or "", translation or ""] */
 export const TYPES_2006: readonly (readonly [string, string, string, string])[] = [
   ["Academia", "Acade", "Acad", "Academy"],
@@ -777,7 +778,8 @@ const TYPE_KEYS: ReadonlyMap<string, string> = (() => {
   const keys = new Map<string, string>();
   const add = (spelling: string, feature: string) => {
     const s = foldWord(spelling);
-    if (s && !keys.has(s)) keys.set(s, keyOf.get(foldWord(feature))!);
+    if (s && !keys.has(s))
+      keys.set(s, must(keyOf.get(foldWord(feature)), "keyOf.get(foldWord(feature))"));
   };
   // Full names first, then each abbreviation column, 2006 before 1992.
   for (const r of TYPES_2006) add(r[0], r[0]);

@@ -95,11 +95,12 @@ export const bindings: readonly ServiceBinding[] = [
             (ok) => {
               if (ok && !c.signal.aborted) a.fn({ e });
             },
-            (error: unknown) =>
+            (error: unknown) => {
               console.warn(
                 "wren: a change of atlas.shownRoute was dropped: its permission check failed",
                 error,
-              ),
+              );
+            },
           );
       });
       live = true;

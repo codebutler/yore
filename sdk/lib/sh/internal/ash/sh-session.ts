@@ -1,3 +1,4 @@
+import { templateText } from "../../../../std/value-text.ts";
 import type { TerminalIO } from "../../../../system/kernel/futex.ts";
 // sdk/lib/sh/internal/ash/sh-session.js — the ash (sh.wasm) session backend (M2/M2b/M2c).
 // Runs BusyBox ash as a real WASI process in a dedicated worker, backed by the
@@ -28,7 +29,7 @@ import { createHostCommands } from "../../../../system/commands.ts";
 import { runSsh } from "../../../../net/ssh.ts";
 import { runPing } from "../commands/ping-command.ts";
 import { runIfconfig } from "../commands/ifconfig-command.ts";
-import { createModuleWorker } from "../../../../platform/make-worker.ts";
+import { createModuleWorker, type ModuleWorker } from "../../../../platform/make-worker.ts";
 import { LineDiscipline } from "../../../../system/kernel/internal/tty/line-discipline.ts";
 import * as vfs from "../../../../system/files.ts";
 import { desktop } from "./desktop.ts";
@@ -90,8 +91,18 @@ function withReadAll(read: StdinRead): { read: StdinRead; readAll: () => Promise
 }
 
 /** Unwrap an error's message for display, tolerating a non-Error throw. */
-function errMsg(err: unknown): unknown {
-  return err instanceof Error ? err.message : err;
+function errMsg(err: unknown): string {
+  return templateText(err instanceof Error ? err.message : err);
+}
+
+/** Keep detached host completions on the terminal's existing error channel.
+ * Callers start the operation first, preserving synchronous throws and dispatch order. */
+function observeHostCompletion(completion: void | Promise<void>): void {
+  if (completion) {
+    void completion.catch((error: unknown) => {
+      console.error("[sh-session] asynchronous host operation failed:", error);
+    });
+  }
 }
 
 interface SinkQueue {
@@ -150,7 +161,7 @@ const FULLSCREEN = new Set(["vi", "vim", "less", "more", "hexedit", "ed", "bc", 
 const SH_WASM_URL = new URL("../../../../../vendor/busybox/sh.wasm", import.meta.url);
 const SH_WORKER_URL = new URL("./sh-worker.ts", import.meta.url);
 
-let shModulePromise = null;
+let shModulePromise: Promise<WebAssembly.Module> | null = null;
 
 /** Compile sh.wasm once; subsequent calls return the cached Module. */
 function loadSh() {
@@ -161,7 +172,7 @@ function loadSh() {
 }
 
 /** Load coreutils+busybox+file+curl+vim packages once; used by the spawn callback. */
-let packagesPromise = null;
+let packagesPromise: Promise<Awaited<ReturnType<typeof loadCoreutils>>[]> | null = null;
 
 function loadPackages() {
   return (packagesPromise ??= Promise.all([
@@ -276,7 +287,7 @@ export async function openShSession(
         }),
       );
     }
-    if (ctx.terminal && FULLSCREEN.has(command)) {
+    if (FULLSCREEN.has(command)) {
       rawTerminalUsers++;
       ld.setMode("raw");
       fullscreenForeground = true;
@@ -361,7 +372,9 @@ export async function openShSession(
       if (chunks.length || isEof) return Promise.resolve(true);
       if (ms <= 0) return Promise.resolve(false);
       return new Promise((resolve) => {
-        const t = setTimeout(() => resolve(false), ms);
+        const t = setTimeout(() => {
+          resolve(false);
+        }, ms);
         peekWaiters.push(() => {
           clearTimeout(t);
           resolve(true);
@@ -414,7 +427,7 @@ export async function openShSession(
   };
 
   // Live child sh.wasm workers (forkshell children, M6) — terminated on kill.
-  const childWorkers: Set<Worker> = new Set();
+  const childWorkers = new Set<ModuleWorker>();
 
   /** Immediate-EOF stdin for capture/background children. */
   const eofRead: StdinRead = () => Promise.resolve(null);
@@ -439,6 +452,10 @@ export async function openShSession(
   let fgJob: Job | null = null;
 
   function createJob(label: string): Job {
+    let exitResolve!: (code: number) => void;
+    const exitPromise = new Promise<number>((resolve) => {
+      exitResolve = resolve;
+    });
     const job: Job = {
       pid: nextPid++,
       jobNo: nextJobNo++,
@@ -448,13 +465,10 @@ export async function openShSession(
       controls: [],
       pendingGos: [],
       stdinQueue: null,
-      exitResolve: null!,
-      exitPromise: null!,
+      exitResolve,
+      exitPromise,
       stopResolve: null,
     };
-    job.exitPromise = new Promise((r) => {
-      job.exitResolve = r;
-    });
     jobs.set(job.pid, job);
     return job;
   }
@@ -531,11 +545,11 @@ export async function openShSession(
   function jobLine(job: Job) {
     const st =
       job.state === "done"
-        ? `Done(${job.exitCode})`
+        ? `Done(${String(job.exitCode)})`
         : job.state === "stopped"
           ? "Stopped"
           : "Running";
-    return `[${job.jobNo}]  ${String(job.pid).padEnd(6)} ${st.padEnd(10)} ${job.label}\n`;
+    return `[${String(job.jobNo)}]  ${String(job.pid).padEnd(6)} ${st.padEnd(10)} ${job.label}\n`;
   }
 
   /** Re-attach the terminal foreground to `job` and wait (shared by the fg
@@ -547,7 +561,7 @@ export async function openShSession(
     const r = await foregroundWait(job);
     currentSink = prevSink;
     if (r === "stopped") {
-      write(`\n[${job.jobNo}]+  Stopped    ${job.label}\n`);
+      write(`\n[${String(job.jobNo)}]+  Stopped    ${job.label}\n`);
       return 148; // 128 + SIGTSTP, bash-style
     }
     job.stdinQueue?.eof();
@@ -559,8 +573,12 @@ export async function openShSession(
   // registry, so they work in both fork children and pipelines.
   const jobCommands = new Map<string, (ctx: ShCtx) => number | Promise<number>>();
   {
-    const W = (ctx: ShCtx) => (t: string) => ctx.stdout.write(enc.encode(t.replace(/\n/g, "\r\n")));
-    const E = (ctx: ShCtx) => (t: string) => ctx.stderr.write(enc.encode(t.replace(/\n/g, "\r\n")));
+    const W = (ctx: ShCtx) => (t: string) => {
+      ctx.stdout.write(enc.encode(t.replace(/\n/g, "\r\n")));
+    };
+    const E = (ctx: ShCtx) => (t: string) => {
+      ctx.stderr.write(enc.encode(t.replace(/\n/g, "\r\n")));
+    };
 
     jobCommands.set("jobs", (ctx: ShCtx) => {
       const w = W(ctx);
@@ -616,7 +634,7 @@ export async function openShSession(
         return 1;
       }
       resumeJob(job);
-      W(ctx)(`[${job.jobNo}]+ ${job.label} &\n`);
+      W(ctx)(`[${String(job.jobNo)}]+ ${job.label} &\n`);
       return 0;
     });
 
@@ -692,7 +710,7 @@ export async function openShSession(
   ) {
     const interactive = stdinRead === null;
     const withStdin: (fn: (q: { read: StdinRead }) => Promise<number>) => Promise<number> =
-      interactive ? withForeground : (fn) => fn({ read: stdinRead as StdinRead });
+      interactive ? withForeground : (fn) => fn({ read: stdinRead });
     // The spawn callback: given argv from ash's yore.spawn, run the applet via the
     // worker-based bin runner. Stdio is wired to the process's `emit` sink.
     // M2c: stdin is routed from the terminal's LD while the applet is running.
@@ -717,8 +735,16 @@ export async function openShSession(
         : { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd };
       return await withStdin((q) => {
         const stdinPipe = withReadAll(() => q.read());
-        const stdout = { write: (b: Uint8Array) => emit(b) };
-        const stderr = { write: (b: Uint8Array) => emitData(b) };
+        const stdout = {
+          write: (b: Uint8Array) => {
+            emit(b);
+          },
+        };
+        const stderr = {
+          write: (b: Uint8Array) => {
+            emitData(b);
+          },
+        };
         // winsize: live tty size getter for vi's TIOCGWINSZ shim (#119).
         const ctx: ShCtx = {
           argv,
@@ -731,8 +757,8 @@ export async function openShSession(
           stdinIsTty: interactive,
           winsize: () => ({ cols: winCols, rows: winRows }),
         };
-        return runner(ctx).catch((err) => {
-          emitData(enc.encode(`${argv[0]}: ${errMsg(err)}\n`));
+        return runner(ctx).catch((err: unknown) => {
+          emitData(enc.encode(`${String(argv[0])}: ${errMsg(err)}\n`));
           return 1;
         });
       });
@@ -761,7 +787,7 @@ export async function openShSession(
         const pipes = stages.slice(0, -1).map(() => makeSinkQueue());
         const pipeAt = (index: number) => {
           const pipe = pipes[index];
-          if (!pipe) throw new Error(`Missing pipeline queue ${index}`);
+          if (!pipe) throw new Error(`Missing pipeline queue ${String(index)}`);
           return pipe;
         };
         const aborters = stages.map(() => new AbortController());
@@ -769,15 +795,24 @@ export async function openShSession(
         const runs = stages.map((argv: string[], i: number) => {
           const isLast = i === stages.length - 1;
           const aborter = aborters[i];
-          if (!aborter) throw new Error(`Missing abort controller for pipeline stage ${i}`);
+          if (!aborter) throw new Error(`Missing abort controller for pipeline stage ${String(i)}`);
           const stdinPipe = withReadAll(i === 0 ? () => q.read() : () => pipeAt(i - 1).read());
           const stdout = isLast
-            ? { write: (b: Uint8Array) => emit(b) }
+            ? {
+                write: (b: Uint8Array) => {
+                  emit(b);
+                },
+              }
             : {
-                write: (b: Uint8Array) =>
-                  pipeAt(i).push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+                write: (b: Uint8Array) => {
+                  pipeAt(i).push(b instanceof Uint8Array ? b : new Uint8Array(b));
+                },
               };
-          const stderr = { write: (b: Uint8Array) => emitData(b) };
+          const stderr = {
+            write: (b: Uint8Array) => {
+              emitData(b);
+            },
+          };
 
           const ctx: ShCtx = {
             argv,
@@ -792,7 +827,7 @@ export async function openShSession(
             signal: aborter.signal,
           };
           return runner(ctx)
-            .catch((err) => {
+            .catch((err: unknown) => {
               emitData(enc.encode(`${argv[0] ?? "pipeline"}: ${errMsg(err)}\n`));
               return 1;
             })
@@ -895,17 +930,25 @@ export async function openShSession(
           : stdoutCollect
             ? {
                 write: (b: Uint8Array) =>
-                  stdoutCollect!.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+                  stdoutCollect.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
               }
-            : { write: (b: Uint8Array) => emit(b) };
+            : {
+                write: (b: Uint8Array) => {
+                  emit(b);
+                },
+              };
         const stderr = ttyStderr
           ? { write: emitData }
           : stderrCollect
             ? {
                 write: (b: Uint8Array) =>
-                  stderrCollect!.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+                  stderrCollect.chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
               }
-            : { write: (b: Uint8Array) => emitData(b) };
+            : {
+                write: (b: Uint8Array) => {
+                  emitData(b);
+                },
+              };
 
         const ctx: ShCtx = {
           argv,
@@ -923,7 +966,7 @@ export async function openShSession(
         try {
           exitCode = await runner(ctx);
         } catch (err) {
-          emitData(enc.encode(`${argv[0]}: ${errMsg(err)}\n`));
+          emitData(enc.encode(`${String(argv[0])}: ${errMsg(err)}\n`));
           exitCode = 1;
         }
 
@@ -984,7 +1027,11 @@ export async function openShSession(
       const stdout = {
         write: (b: Uint8Array) => chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
       };
-      const stderr = { write: (b: Uint8Array) => emitData(b) }; // stderr goes to terminal as usual
+      const stderr = {
+        write: (b: Uint8Array) => {
+          emitData(b);
+        },
+      }; // stderr goes to terminal as usual
 
       // We don't use withForeground here: $(external) runs while ash is blocked
       // waiting for yore_spawn_capture to return; there is no concurrent terminal
@@ -1031,11 +1078,13 @@ export async function openShSession(
     // it (148 back to ash, like bash). Background (`&`) children are tracked
     // jobs too: ash gets the pid back for `$!`, and `jobs`/`wait`/`fg`/`kill`
     // act on them.
-    async function forkRun(block: Uint8Array<ArrayBufferLike>, bg: number) {
+    async function forkRun(block: Uint8Array, bg: number) {
       if (bg) {
         const job = createJob("subshell &");
-        void runForkChild(block, { emit: emitData, stdinRead: eofRead, job, tty: true }).then((c) =>
-          jobDone(job, c),
+        void runForkChild(block, { emit: emitData, stdinRead: eofRead, job, tty: true }).then(
+          (c) => {
+            jobDone(job, c);
+          },
         );
         return job.pid;
       }
@@ -1048,14 +1097,18 @@ export async function openShSession(
       const job = createJob("subshell");
       const q = makeSinkQueue();
       job.stdinQueue = q;
-      void runForkChild(block, { emit, stdinRead: () => q.read(), terminal: true, job }).then((c) =>
-        jobDone(job, c),
+      void runForkChild(block, { emit, stdinRead: () => q.read(), terminal: true, job }).then(
+        (c) => {
+          jobDone(job, c);
+        },
       );
-      return attachForeground(job, (t: string) => emitData(enc.encode(t.replace(/\n/g, "\r\n"))));
+      return attachForeground(job, (t: string) => {
+        emitData(enc.encode(t.replace(/\n/g, "\r\n")));
+      });
     }
 
-    async function forkCapture(block: Uint8Array<ArrayBufferLike>) {
-      const chunks: Uint8Array<ArrayBufferLike>[] = [] as Uint8Array[];
+    async function forkCapture(block: Uint8Array) {
+      const chunks: Uint8Array[] = [] as Uint8Array[];
       const status = await runForkChild(block, {
         emit: (b) => chunks.push(b instanceof Uint8Array ? b : new Uint8Array(b)),
         stdinRead: eofRead,
@@ -1091,11 +1144,11 @@ export async function openShSession(
         const pipes = blocks.slice(0, -1).map(() => makeSinkQueue());
         const pipeAt = (index: number) => {
           const pipe = pipes[index];
-          if (!pipe) throw new Error(`Missing fork pipeline queue ${index}`);
+          if (!pipe) throw new Error(`Missing fork pipeline queue ${String(index)}`);
           return pipe;
         };
         const kills = blocks.map(() => null as (() => void) | null);
-        const runs = blocks.map((block: Uint8Array<ArrayBufferLike>, i: number) => {
+        const runs = blocks.map((block: Uint8Array, i: number) => {
           const isLast = i === blocks.length - 1;
           const stageStdin = i === 0 ? (q ? () => q.read() : eofRead) : () => pipeAt(i - 1).read();
           const stageReadable =
@@ -1108,8 +1161,9 @@ export async function openShSession(
             ? bg
               ? emitData
               : emit
-            : (/** @type {Uint8Array} */ b: Uint8Array) =>
+            : (/** @type {Uint8Array} */ b: Uint8Array) => {
                 pipeAt(i).push(b instanceof Uint8Array ? b : new Uint8Array(b));
+              };
           return runForkChild(block, {
             emit: stageEmit,
             stdinRead: stageStdin,
@@ -1130,20 +1184,23 @@ export async function openShSession(
       };
       if (bg) {
         const job = createJob("pipeline &");
-        void exec(null, job).then((c) => jobDone(job, c));
+        void exec(null, job).then((c) => {
+          jobDone(job, c);
+        });
         return job.pid;
       }
       if (!interactive) {
-        return exec(
-          stdinRead ? { read: stdinRead, waitReadable: () => Promise.resolve(true) } : null,
-          null,
-        );
+        return exec({ read: stdinRead, waitReadable: () => Promise.resolve(true) }, null);
       }
       const job = createJob("pipeline");
       const q = makeSinkQueue();
       job.stdinQueue = q;
-      void exec(q, job).then((c) => jobDone(job, c));
-      return attachForeground(job, (t: string) => emitData(enc.encode(t.replace(/\n/g, "\r\n"))));
+      void exec(q, job).then((c) => {
+        jobDone(job, c);
+      });
+      return attachForeground(job, (t: string) => {
+        emitData(enc.encode(t.replace(/\n/g, "\r\n")));
+      });
     }
 
     return {
@@ -1201,7 +1258,10 @@ export async function openShSession(
       // syscall (fork children write stdout through the futex too, so a pure
       // producer parks at its next write).
       const gatedEmit = (/** @type {Uint8Array} */ b: Uint8Array) => {
-        if (job && job.state === "stopped") job.pendingGos.push(() => emit(b));
+        if (job && job.state === "stopped")
+          job.pendingGos.push(() => {
+            emit(b);
+          });
         else emit(b);
       };
       const env = makeSpawnEnv(gatedEmit, terminal ? null : stdinRead, tty);
@@ -1210,11 +1270,16 @@ export async function openShSession(
         stdinReadable, // read -t in fork children (#182)
         terminal: controllingTerminal,
         ...env,
-        stdoutWrite: (b: Uint8Array<ArrayBufferLike>) => gatedEmit(b),
+        stdoutWrite: (b: Uint8Array) => {
+          gatedEmit(b);
+        },
       });
       const service = () => {
-        if (job && job.state === "stopped") job.pendingGos.push(() => childServicer.service());
-        else childServicer.service();
+        if (job && job.state === "stopped")
+          job.pendingGos.push(() => {
+            observeHostCompletion(childServicer.service());
+          });
+        else observeHostCompletion(childServicer.service());
       };
       const w = createModuleWorker(SH_WORKER_URL);
       childWorkers.add(w);
@@ -1223,22 +1288,29 @@ export async function openShSession(
         if (settled) return;
         settled = true;
         childWorkers.delete(w);
-        w.terminate();
+        observeHostCompletion(w.terminate());
         resolve(code);
       };
-      onSpawn?.(() => done(143));
+      onSpawn?.(() => {
+        done(143);
+      });
       job?.controls.push({
-        kill: (code: number) => done(code),
+        kill: (code: number) => {
+          done(code);
+        },
         // #180 trap delivery: store the signo in the child's SAB cell; the
         // child polls it at evaltree/cmdloop and runs its own traps.
-        signal: (signo: number) => raiseSignal(childSab, signo),
+        signal: (signo: number) => {
+          raiseSignal(childSab, signo);
+        },
       });
-      w.onmessage = (e) => {
+      w.onmessage = (e: MessageEvent<unknown>) => {
         const m = e.data;
+        if (typeof m !== "object" || m === null || !("t" in m)) return;
         if (m.t === "go") service();
-        else if (m.t === "out") gatedEmit(m.b);
-        else if (m.t === "err") emitData(m.b);
-        else if (m.t === "exit") done(m.code);
+        else if (m.t === "out" && "b" in m && m.b instanceof Uint8Array) gatedEmit(m.b);
+        else if (m.t === "err" && "b" in m && m.b instanceof Uint8Array) emitData(m.b);
+        else if (m.t === "exit" && "code" in m && typeof m.code === "number") done(m.code);
       };
       w.onerror = (e) => {
         console.error("[sh-session] forkshell child worker error:", e);
@@ -1281,21 +1353,24 @@ export async function openShSession(
         ashReading = false;
       });
     },
-    ttyMode: (lflag: number) => ld.setLocalModes(lflag),
+    ttyMode: (lflag: number) => {
+      ld.setLocalModes(lflag);
+    },
     stdinReadable: (ms: number) => ashQueue.waitReadable(ms), // read -t (#182)
     ...rootEnv,
   });
 
   const worker = createModuleWorker(SH_WORKER_URL);
 
-  worker.onmessage = (e) => {
+  worker.onmessage = (e: MessageEvent<unknown>) => {
     const m = e.data;
-    if (m.t === "go") servicer.service();
-    else if (m.t === "out") emitData(m.b);
-    else if (m.t === "err") emitData(m.b);
-    else if (m.t === "exit") {
-      emitData(enc.encode(`\r\n[ash exited ${m.code}]\r\n`));
-      worker.terminate();
+    if (typeof m !== "object" || m === null || !("t" in m)) return;
+    if (m.t === "go") observeHostCompletion(servicer.service());
+    else if (m.t === "out" && "b" in m && m.b instanceof Uint8Array) emitData(m.b);
+    else if (m.t === "err" && "b" in m && m.b instanceof Uint8Array) emitData(m.b);
+    else if (m.t === "exit" && "code" in m && typeof m.code === "number") {
+      emitData(enc.encode(`\r\n[ash exited ${String(m.code)}]\r\n`));
+      observeHostCompletion(worker.terminate());
     }
   };
   worker.onerror = (e) => {
@@ -1303,14 +1378,26 @@ export async function openShSession(
     // blocked by COEP, or no SharedArrayBuffer) is often detail-less in
     // Chromium — message/filename come back empty. Surface whatever we can and
     // log the raw event + nested error so the console has the real cause.
-    const where = e?.filename ? ` (${e.filename}:${e.lineno ?? "?"}:${e.colno ?? "?"})` : "";
+    const event: {
+      filename?: string;
+      lineno?: number;
+      colno?: number;
+      message?: unknown;
+      error?: unknown;
+    } = e;
+    const where = event.filename
+      ? ` (${event.filename}:${String(event.lineno ?? "?")}:${String(event.colno ?? "?")})`
+      : "";
+    // This consumed-property projection preserves native optional property reads,
+    // including JavaScript's boxing of a primitive thrown value.
+    const nested = event.error as { readonly message?: unknown } | null | undefined;
     const detail =
-      e?.message ||
-      e?.error?.message ||
+      event.message ||
+      nested?.message ||
       "worker failed to load — see console (usually a module/COEP/SharedArrayBuffer issue)";
-    console.error("[sh-session] sh-worker error event:", e, "nested error:", e?.error);
-    emitData(enc.encode(`\r\n[sh-wasm error: ${detail}${where}]\r\n`));
-    worker.terminate();
+    console.error("[sh-session] sh-worker error event:", e, "nested error:", event.error);
+    emitData(enc.encode(`\r\n[sh-wasm error: ${templateText(detail)}${where}]\r\n`));
+    observeHostCompletion(worker.terminate());
   };
 
   // The line discipline for the renderer↔ash input path, in the modes ash
@@ -1323,9 +1410,15 @@ export async function openShSession(
   // applet's queue, so typed lines go to the applet rather than ash.  ^D and
   // ^C EOF only the applet's queue; ash's queue is untouched.
   const ld = new LineDiscipline({
-    onEcho: (b: Uint8Array) => emitData(b),
-    onRaw: (b: Uint8Array) => currentSink.push(b), // raw mode (vi): keystrokes byte-for-byte to the program
-    onLine: (b: Uint8Array) => currentSink.push(b),
+    onEcho: (b: Uint8Array) => {
+      emitData(b);
+    },
+    onRaw: (b: Uint8Array) => {
+      currentSink.push(b);
+    }, // raw mode (vi): keystrokes byte-for-byte to the program
+    onLine: (b: Uint8Array) => {
+      currentSink.push(b);
+    },
     onSignal: (sig: string) => {
       if (sig === "SIGINT") {
         if (fgJob) {
@@ -1384,7 +1477,7 @@ export async function openShSession(
         "ping", // vnet ICMP + p2p echo (commands/ping-command.ts) — not a WASI applet
         "ifconfig", // interface report (commands/ifconfig-command.ts) — not a WASI applet
       ]),
-    ].sort(),
+    ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
   });
 
   return {
@@ -1407,9 +1500,9 @@ export async function openShSession(
     },
     kill: () => {
       closeStdin();
-      for (const w of childWorkers) w.terminate();
+      for (const w of childWorkers) observeHostCompletion(w.terminate());
       childWorkers.clear();
-      worker.terminate();
+      observeHostCompletion(worker.terminate());
     },
   };
 }

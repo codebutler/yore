@@ -9,6 +9,8 @@
 // Browser-free leaf (no DOM / VFS / storage at import) so it loads under
 // `bun test`.
 
+import { requiredItem } from "./array.ts";
+
 /** English stoplist — short on purpose; over-pruning hurts phrase-ish queries. */
 export const STOPWORDS = new Set(
   (
@@ -149,7 +151,7 @@ export function buildMemoryIndex(docs: readonly MemoryFtsDoc[]): MemoryFtsIndex 
     titles.push(doc.title);
     for (const tok of tokenize(`${doc.title} ${doc.text}`)) {
       let m = postings.get(tok);
-      if (!m) postings.set(tok, (m = new Map()));
+      if (!m) postings.set(tok, (m = new Map<number, number>()));
       m.set(docNum, (m.get(docNum) || 0) + 1);
     }
   }
@@ -165,5 +167,5 @@ export function searchMemoryIndex(index: MemoryFtsIndex, query: string): string[
     (term) => index.postings.get(term),
     (docNum) => index.titles[docNum],
   );
-  return ranked.map((n) => index.ids[n]!);
+  return ranked.map((n) => requiredItem(index.ids, n));
 }

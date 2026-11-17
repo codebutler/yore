@@ -387,13 +387,15 @@ export class NativeDesktopValueAdapter {
     // This replacement barrier is also the cancellation captured for the
     // current recovery. A later ResyncSnapshot verifies it; it must not cancel
     // the same old routes a second time.
-    this.#recovery!.cancellationCaptured = true;
+    this.#ensureRecovery().cancellationCaptured = true;
     let installation: SkiaDesktopFrameInstallation;
     try {
       installation = this.#router.recoverGeometry(() => {
         this.#assertInstallationCurrent(operation, observed);
         const result = candidate.install();
         if (result.status === "rejected") throw result.error;
+        // Propagate the original acquired failure; wrapping would change error identity.
+        // oxlint-disable-next-line typescript/only-throw-error
         if (result.terminalError !== undefined) throw result.terminalError;
         this.#assertInstallationCurrent(operation, observed);
         if (!result.receipt.current())
@@ -443,25 +445,23 @@ export class NativeDesktopValueAdapter {
       return this.#fail(new Error("Native input batch delivery is not reentrant"));
     const operation = ++this.#operation;
     this.#batchActive = true;
-    let completed = false;
     try {
       for (const observation of batch.observations) {
-        if (this.#disposed) return;
+        if (this.#isDisposed()) return;
         if (this.#operation !== operation)
           throw new Error("Native input batch was synchronously superseded");
         this.#consume(observation, operation);
-        if (this.#disposed) return;
+        if (this.#isDisposed()) return;
         if (this.#operation !== operation)
           throw new Error("Native input batch was synchronously superseded");
       }
-      completed = true;
     } catch (error) {
       if (this.#disposed) throw error;
       this.#fail(error);
     } finally {
       this.#batchActive = false;
     }
-    if (completed && this.#retryAfterBatch && !this.#disposed) {
+    if (this.#retryAfterBatch && !this.#isDisposed()) {
       this.#retryAfterBatch = false;
       this.retryPendingCommands();
     }
@@ -549,8 +549,8 @@ export class NativeDesktopValueAdapter {
         if (!observation.keyboardReleased || observation.pointerButtons !== 0)
           throw new Error("Native resynchronization did not release physical input state");
         this.#ensureRecovery();
-        this.#recovery!.snapshot = observation;
-        this.#recovery!.acknowledged = false;
+        this.#ensureRecovery().snapshot = observation;
+        this.#ensureRecovery().acknowledged = false;
         this.#captureRecovery(() => {});
         if (this.#disposed || this.#operation !== operation) return;
         this.#retryResync(operation);
@@ -597,7 +597,7 @@ export class NativeDesktopValueAdapter {
     if (
       this.#disposed ||
       this.#operation !== operation ||
-      !this.#admissionsLive ||
+      !this.#admissionsAreLive() ||
       this.#binding !== binding ||
       !binding.current()
     )
@@ -628,19 +628,31 @@ export class NativeDesktopValueAdapter {
     }
   }
 
-  #ensureRecovery(): void {
-    this.#recovery ??= { cancellationCaptured: false, snapshot: null, acknowledged: false };
+  #ensureRecovery(): RecoveryRecord {
+    return (this.#recovery ??= {
+      cancellationCaptured: false,
+      snapshot: null,
+      acknowledged: false,
+    });
+  }
+
+  #isDisposed(): boolean {
+    return this.#disposed;
+  }
+
+  #admissionsAreLive(): boolean {
+    return this.#admissionsLive;
   }
 
   #captureRecovery(publish: () => void): void {
     this.#ensureRecovery();
-    if (this.#recovery!.cancellationCaptured) {
+    if (this.#ensureRecovery().cancellationCaptured) {
       publish();
       return;
     }
     // Capture before entering the router: it cancels old routes before calling
     // publish, even when publish throws. Never repeat that cancellation.
-    this.#recovery!.cancellationCaptured = true;
+    this.#ensureRecovery().cancellationCaptured = true;
     this.#router.recoverGeometry(publish);
   }
 
@@ -725,7 +737,7 @@ export class NativeDesktopValueAdapter {
     throw error;
   }
 
-  #terminate(primary: unknown | typeof NO_TERMINAL_FAILURE, message: string): void {
+  #terminate(primary: unknown, message: string): void {
     if (this.#disposed) {
       if (primary !== NO_TERMINAL_FAILURE) throw primary;
       return;

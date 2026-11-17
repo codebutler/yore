@@ -19,6 +19,7 @@
 // `SAME_PLACE_METERS` of a row already listed is that row. Rows that still
 // read alike are told apart by their block: " · nos. 100–128".
 
+import { atIndex, must } from "./must.ts";
 import type { AddressAnswer } from "./address-answer.ts";
 import { haversineMeters } from "./network.ts";
 import type { Hit } from "./search-index.ts";
@@ -164,12 +165,12 @@ export async function searchAddress(
   t(
     `parse ${JSON.stringify(query)} → ${parse.kind}` +
       (parse.kind === "query"
-        ? ` ${parse.queries.map((q) => `[${q.number} ${q.dirp}|${q.core}|${q.type}|${q.dirs} place=${q.place ?? "-"} state=${q.state ?? "-"} zip=${q.zip ?? "-"}]`).join(" ")}`
+        ? ` ${parse.queries.map((q) => `[${String(q.number)} ${q.dirp}|${q.core}|${q.type}|${q.dirs} place=${q.place ?? "-"} state=${q.state ?? "-"} zip=${q.zip ?? "-"}]`).join(" ")}`
         : ""),
   );
   if (parse.kind === "no-locality") return { kind: "needLocality" };
   if (parse.kind !== "query") return { kind: "notFound", year };
-  const first = parse.queries[0]!;
+  const first = atIndex(parse.queries, 0);
   const states = statesFor(first, src);
   t(`states ${states.join(",") || "(none)"}`);
 
@@ -190,19 +191,19 @@ export async function searchAddress(
     const codes = townCodes(first, src, state);
     const matched = matchEntries(parse.queries, entries, codes);
     t(
-      `state ${state}: ${entries.length} candidates over ${new Set(parse.queries.map((q) => q.core)).size} cores;` +
+      `state ${state}: ${String(entries.length)} candidates over ${String(new Set(parse.queries.map((q) => q.core)).size)} cores;` +
         ` town codes place ${[...codes.places].join(",") || "-"} cousub ${[...codes.cousubs].join(",") || "-"};` +
-        ` ${matched.length} in range`,
+        ` ${String(matched.length)} in range`,
     );
     for (const e of matched) {
       if (hits.length >= ADDRESS_HITS) break;
       // One side of one chain is one place, whichever of its names matched.
-      const k = `${e.tlid}:${e.side}`;
+      const k = `${String(e.tlid)}:${e.side}`;
       if (seen.has(k)) continue;
       seen.add(k);
       const chain = (await src.tiles.tile(e.tile[0], e.tile[1])).find((c) => c.tlid === e.tlid);
       if (!chain) {
-        t(`chain ${e.tlid} is not in tile ${e.tile.join(",")}: left out`);
+        t(`chain ${String(e.tlid)} is not in tile ${e.tile.join(",")}: left out`);
         continue;
       }
       const at = interpolate(e, first.number, chain.pts);
@@ -211,7 +212,7 @@ export async function searchAddress(
         .filter(Boolean)
         .join(", ");
       const approx = at.approx && year !== 1992;
-      const label = `${first.number} ${streetLabel(e)}`;
+      const label = `${String(first.number)} ${streetLabel(e)}`;
       const same = hits.find(
         (h) =>
           h.label === label &&
@@ -219,11 +220,11 @@ export async function searchAddress(
           haversineMeters(h.lon, h.lat, at.lon, at.lat) <= SAME_PLACE_METERS,
       );
       if (same) {
-        t(`chain ${e.tlid}${e.side}: the same address as ${same.id}`);
+        t(`chain ${String(e.tlid)}${e.side}: the same address as ${same.id}`);
         continue;
       }
       const hit: Hit = {
-        id: `addr:${e.tlid}:${e.side}:${first.number}`,
+        id: `addr:${String(e.tlid)}:${e.side}:${String(first.number)}`,
         label,
         detail: approx ? `${where} · approx.` : where,
         marks: [],
@@ -237,7 +238,7 @@ export async function searchAddress(
         ],
       };
       hits.push(hit);
-      blocks.set(hit, `nos. ${Math.min(e.from, e.to)}–${Math.max(e.from, e.to)}`);
+      blocks.set(hit, `nos. ${String(Math.min(e.from, e.to))}–${String(Math.max(e.from, e.to))}`);
     }
   }
   if (hits.length === 0) return { kind: "notFound", year };
@@ -245,7 +246,8 @@ export async function searchAddress(
   for (const h of hits) {
     const alike = hits.filter((x) => x.label === h.label && x.detail === h.detail);
     if (alike.length < 2) continue;
-    for (const x of alike) if (!x.detail.includes(" · nos. ")) x.detail += ` · ${blocks.get(x)!}`;
+    for (const x of alike)
+      if (!x.detail.includes(" · nos. ")) x.detail += ` · ${must(blocks.get(x), "blocks.get(x)")}`;
   }
   // The cap kept the first matches (the typed parse's first); listed by town,
   // a stable sort, so within a town they stay first.

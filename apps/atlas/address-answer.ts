@@ -23,11 +23,11 @@ export function addressNote(a: AddressAnswer): string | null {
     case "hits":
       return null;
     case "notFound":
-      return `Not found in the ${a.year} map`;
+      return `Not found in the ${String(a.year)} map`;
     case "needLocality":
       return NEED_LOCALITY_TEXT;
     case "noAddressData":
-      return `The installed ${a.year} disc has no street addresses.`;
+      return `The installed ${String(a.year)} disc has no street addresses.`;
     case "needTiger":
       return NEED_TIGER_TEXT;
   }

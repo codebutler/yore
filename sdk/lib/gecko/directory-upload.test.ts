@@ -1,8 +1,10 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { collectDirectoryUpload, type DirectoryEntry } from "./directory-upload.ts";
 
 test("directory upload preserves nested names, duplicate base names and empty files", async () => {
-  const entries: Record<string, DirectoryEntry[]> = {
+  const entries: Partial<Record<string, DirectoryEntry[]>> = {
     "/picked": [
       { name: "one", path: "/picked/one", type: "folder" },
       { name: "two", path: "/picked/two", type: "folder" },
@@ -18,8 +20,17 @@ test("directory upload preserves nested names, duplicate base names and empty fi
   };
   const files = await collectDirectoryUpload(
     "/picked",
-    async (path) => entries[path] || [],
-    async (entry) => new Blob([Buffer.from(bytes[entry.path!]!, "base64")]),
+    (path) => fixturePromise(() => entries[path] ?? []),
+    (entry) =>
+      fixturePromise(
+        () =>
+          new Blob([
+            Buffer.from(
+              bytes[requireFixture(entry.path, "directory-upload.test.ts:22: expected entry.path")],
+              "base64",
+            ),
+          ]),
+      ),
     new AbortController().signal,
   );
   expect(files.map((file) => file.path)).toEqual(["one/café.bin", "two/café.bin", "empty.bin"]);
@@ -33,33 +44,44 @@ test("directory upload preserves nested names, duplicate base names and empty fi
 });
 
 test("invalid or unreadable descendants fail the whole selection", async () => {
-  await expect(
-    collectDirectoryUpload(
-      "/picked",
-      async () => [{ name: "../escape", path: "/elsewhere", type: "file" }],
-      async () => new Blob(),
-      new AbortController().signal,
-    ),
-  ).rejects.toThrow("Invalid file entry");
-  await expect(
-    collectDirectoryUpload(
-      "/picked",
-      async () => [{ name: "unreadable", path: "/picked/unreadable", type: "file" }],
-      async () => {
-        throw new Error("read denied");
-      },
-      new AbortController().signal,
-    ),
-  ).rejects.toThrow("read denied");
+  {
+    expect(
+      collectDirectoryUpload(
+        "/picked",
+        () => fixturePromise(() => [{ name: "../escape", path: "/elsewhere", type: "file" }]),
+        () => fixturePromise(() => new Blob()),
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("Invalid file entry");
+    await Promise.resolve();
+  }
+  {
+    expect(
+      collectDirectoryUpload(
+        "/picked",
+        () =>
+          fixturePromise(() => [{ name: "unreadable", path: "/picked/unreadable", type: "file" }]),
+        () => {
+          return fixturePromise(() => {
+            throw new Error("read denied");
+          });
+        },
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("read denied");
+    await Promise.resolve();
+  }
 });
 
 test("an empty folder produces an empty upload without inventing a file", async () => {
   expect(
     await collectDirectoryUpload(
       "/picked",
-      async () => [],
-      async () => {
-        throw new Error("no file should be read");
+      () => fixturePromise(() => []),
+      () => {
+        return fixturePromise(() => {
+          throw new Error("no file should be read");
+        });
       },
       new AbortController().signal,
     ),
@@ -69,21 +91,27 @@ test("an empty folder produces an empty upload without inventing a file", async 
 test("cancellation stops enumeration before a later read", async () => {
   const controller = new AbortController();
   let reads = 0;
-  await expect(
-    collectDirectoryUpload(
-      "/picked",
-      async () => [
-        { name: "first", path: "/picked/first", type: "file" },
-        { name: "second", path: "/picked/second", type: "file" },
-      ],
-      async () => {
-        reads++;
-        controller.abort(new Error("closed"));
-        return new Blob();
-      },
-      controller.signal,
-    ),
-  ).rejects.toThrow("closed");
+  {
+    expect(
+      collectDirectoryUpload(
+        "/picked",
+        () =>
+          fixturePromise(() => [
+            { name: "first", path: "/picked/first", type: "file" },
+            { name: "second", path: "/picked/second", type: "file" },
+          ]),
+        () => {
+          return fixturePromise(() => {
+            reads++;
+            controller.abort(new Error("closed"));
+            return new Blob();
+          });
+        },
+        controller.signal,
+      ),
+    ).rejects.toThrow("closed");
+    await Promise.resolve();
+  }
   expect(reads).toBe(1);
 });
 
@@ -95,28 +123,37 @@ test("failed or cancelled enumeration closes readers already opened", async () =
       { name: "first", path: "/picked/first", type: "file" },
       { name: "second", path: "/picked/second", type: "file" },
     ];
-    await expect(
-      collectDirectoryUpload(
-        "/picked",
-        async () => entries,
-        async (entry) => {
-          if (entry.name === "second") {
-            if (abort) controller.abort(new Error("closed"));
-            else throw new Error("read denied");
-          }
-          return {
-            size: 1,
-            async read() {
-              return Uint8Array.of(1);
-            },
-            async close() {
-              closes++;
-            },
-          };
-        },
-        controller.signal,
-      ),
-    ).rejects.toThrow(abort ? "closed" : "read denied");
+    {
+      expect(
+        collectDirectoryUpload(
+          "/picked",
+          () => fixturePromise(() => entries),
+          (entry) => {
+            return fixturePromise(() => {
+              if (entry.name === "second") {
+                if (abort) controller.abort(new Error("closed"));
+                else throw new Error("read denied");
+              }
+              return {
+                size: 1,
+                read() {
+                  return fixturePromise(() => {
+                    return Uint8Array.of(1);
+                  });
+                },
+                close() {
+                  return fixturePromise(() => {
+                    closes++;
+                  });
+                },
+              };
+            });
+          },
+          controller.signal,
+        ),
+      ).rejects.toThrow(abort ? "closed" : "read denied");
+      await Promise.resolve();
+    }
     expect(closes).toBe(abort ? 2 : 1);
   }
 });

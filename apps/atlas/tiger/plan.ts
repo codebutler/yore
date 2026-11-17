@@ -17,6 +17,7 @@
 // `failure.reason` "budget" and the miles searched, while a stop whose piece
 // of the map reaches nothing else fails "unroutable".
 
+import { atIndex, must } from "../must.ts";
 import type { TigerFiles } from "../data-source.ts";
 import { buildItinerary, TIGER_SCALE, type City, type ItineraryContext } from "../itinerary.ts";
 import {
@@ -127,7 +128,7 @@ function cachedTiles(
     cache.set(k, entry);
     bytesHeld += entry.bytes;
     while (cache.size > 1 && (cache.size > size || bytesHeld > maxBytes))
-      drop(cache.keys().next().value!);
+      drop(must(cache.keys().next().value, "cache.keys().next().value"));
   };
   return {
     bytes: (tx, ty) => reader.bytes(tx, ty),
@@ -190,8 +191,8 @@ export async function openTigerSource(files: TigerFiles): Promise<TigerSource> {
       const from = graph.geomOffset[edge];
       const to = graph.geomOffset[edge + 1];
       if (from === undefined || to === undefined)
-        throw new Error(`graph-geom.bin: no line for edge ${edge}`);
-      if (to > geom.size) throw new Error(`graph-geom.bin: edge ${edge} past the end`);
+        throw new Error(`graph-geom.bin: no line for edge ${String(edge)}`);
+      if (to > geom.size) throw new Error(`graph-geom.bin: edge ${String(edge)} past the end`);
       return decodeLine(new Uint8Array(await geom.slice(from, to).arrayBuffer()));
     },
     places: JSON.parse(placesText) as PlacesFile,
@@ -218,11 +219,11 @@ export interface TigerTrace {
 /** A trace as one `[atlas-route]` line. */
 export function traceLine(src: TigerSource, t: TigerTrace): string {
   return (
-    `TIGER ${src.year}: graph load ${src.openMs.toFixed(0)} ms` +
-    ` (decode ${src.decodeMs.toFixed(1)} ms, ${src.graph.edgeA.length} edges), ${t.legs} legs` +
-    ` (${t.approximate} by main roads), windows ${t.windows}, tiles read ${t.tilesRead}` +
+    `TIGER ${String(src.year)}: graph load ${src.openMs.toFixed(0)} ms` +
+    ` (decode ${src.decodeMs.toFixed(1)} ms, ${String(src.graph.edgeA.length)} edges), ${String(t.legs)} legs` +
+    ` (${String(t.approximate)} by main roads), windows ${String(t.windows)}, tiles read ${String(t.tilesRead)}` +
     ` (${(t.bytesRead / 1e6).toFixed(2)} MB), search ${t.searchMs.toFixed(0)} ms,` +
-    ` nodes settled ${t.settled}, largest ellipse ${(t.ellipseBytes / 1e6).toFixed(2)} MB`
+    ` nodes settled ${String(t.settled)}, largest ellipse ${(t.ellipseBytes / 1e6).toFixed(2)} MB`
   );
 }
 
@@ -261,7 +262,7 @@ function windowCache(src: TigerSource): (s: { lon: number; lat: number }) => Pro
   const windows = new Map<string, Promise<StopWindow>>();
   const load = (tx: number, ty: number) => src.tiles.tile(tx, ty);
   return (s) => {
-    const k = `${s.lon},${s.lat}`;
+    const k = `${String(s.lon)},${String(s.lat)}`;
     let w = windows.get(k);
     if (!w) {
       w = stopWindow(src.graph, s.lon, s.lat, load, TILE_DEG);
@@ -279,13 +280,13 @@ export async function planTiger(
   req: PlanRequest,
   opts: TigerPlanOptions = {},
 ): Promise<PlanResult> {
-  const editionUsed = `atlas-${src.year}`;
+  const editionUsed = `atlas-${String(src.year)}`;
   const stops: ResolvedStop[] = req.stops.map((s, i) => ({
     lon: s.lon,
     lat: s.lat,
-    label: s.label ?? `Stop ${i + 1}`,
+    label: s.label ?? `Stop ${String(i + 1)}`,
   }));
-  if (req.roundTrip && stops.length >= 2) stops.push(stops[0]!);
+  if (req.roundTrip && stops.length >= 2) stops.push(atIndex(stops, 0));
   const budget = opts.budget ?? byteBudget((tx, ty) => src.tiles.bytes(tx, ty));
   const load = (tx: number, ty: number) => src.tiles.tile(tx, ty);
   const windowOf = windowCache(src);
@@ -298,11 +299,11 @@ export async function planTiger(
   let failure: PlanResult["failure"];
   const windows = new Set<string>();
   for (let i = 0; i + 1 < stops.length; i++) {
-    const wa = await windowOf(stops[i]!);
-    const wb = await windowOf(stops[i + 1]!);
+    const wa = await windowOf(atIndex(stops, i));
+    const wb = await windowOf(atIndex(stops, i + 1));
     windows
-      .add(`${stops[i]!.lon},${stops[i]!.lat}`)
-      .add(`${stops[i + 1]!.lon},${stops[i + 1]!.lat}`);
+      .add(`${String(atIndex(stops, i).lon)},${String(atIndex(stops, i).lat)}`)
+      .add(`${String(atIndex(stops, i + 1).lon)},${String(atIndex(stops, i + 1).lat)}`);
     const leg = await routeLeg(src.graph, wa, wb, req.options, load, budget, TILE_DEG, stats);
     if (!isRoute(leg)) {
       failedLeg = i;
@@ -386,8 +387,8 @@ export async function tigerTimeMatrix(
       if (i === j) continue;
       const leg = await routeLeg(
         src.graph,
-        await windowOf(stops[i]!),
-        await windowOf(stops[j]!),
+        await windowOf(atIndex(stops, i)),
+        await windowOf(atIndex(stops, j)),
         o,
         load,
         none,

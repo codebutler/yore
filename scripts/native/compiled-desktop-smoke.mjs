@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,6 +7,7 @@ import { startNativeDesktop, createNativeStorage } from "./desktop.ts";
 
 // Runs the packaged desktop itself, including a Wren app and a native worker.
 // Temporary user data never touches the person's normal profile.
+/** @param {string} contents @param {string} repository @param {string|undefined} output @param {string} [resizeHelper] */
 export async function smokePackagedDesktop(contents, repository, output, resizeHelper) {
   assert.ok(output, "--smoke-test requires an output directory");
   output = resolve(output);
@@ -52,8 +54,8 @@ export async function smokePackagedDesktop(contents, repository, output, resizeH
           if (i < 20) helper.symbols.resizeWindow(id, 800 + (i % 7) * 53, 600 + (i % 5) * 37);
           else helper.symbols.zoomWindow(id);
           await Bun.sleep(600);
-          assert.ok(desktop.active, `Desktop stopped during resize ${i}`);
-          assert.ok(window.poll().submitted > before, `No fresh frame after resize ${i}`);
+          assert.ok(desktop.active, `Desktop stopped during resize ${String(i)}`);
+          assert.ok(window.poll().submitted > before, `No fresh frame after resize ${String(i)}`);
         }
         console.log(
           "[package-smoke] survived 20 animated resizes and 4 maximize/restore transitions",
@@ -69,7 +71,7 @@ export async function smokePackagedDesktop(contents, repository, output, resizeH
     try {
       const document = await pdf.engine.open(
         new Uint8Array(await readFile(join(repository, "documents/welcome.pdf"))),
-        { password: async () => null },
+        { password: () => promiseFrom(() => null) },
       );
       console.log("[package-smoke] parsed PDF");
       assert.ok(document.pageSizes.length > 0, "Packaged PDF worker must parse a page");

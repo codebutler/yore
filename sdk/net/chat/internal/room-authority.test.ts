@@ -179,7 +179,11 @@ test("overlapping joins reject a different password before either settles", asyn
     );
   const outcomes = await Promise.race([
     Promise.all([noPassword, wrongPassword]),
-    new Promise<string[]>((resolve) => setTimeout(() => resolve(["timed out"]), 100)),
+    new Promise<string[]>((resolve) =>
+      setTimeout(() => {
+        resolve(["timed out"]);
+      }, 100),
+    ),
   ]);
   const same = pending.join("private-room", "correct", () => Promise.resolve("different"));
   finish("joined");
@@ -473,11 +477,15 @@ test("curated rooms reject founder claims while their owner's topic is valid", a
 });
 
 test("joining a slug with another password throws without disclosing passwords", () => {
-  expect(() => sameRoomPassword("one", "two", slug)).toThrow(
-    `Already in ${slug} with a different password`,
-  );
-  expect(() => sameRoomPassword(null, "one", slug)).toThrow();
-  expect(() => sameRoomPassword("one", "one", slug)).not.toThrow();
+  expect(() => {
+    sameRoomPassword("one", "two", slug);
+  }).toThrow(`Already in ${slug} with a different password`);
+  expect(() => {
+    sameRoomPassword(null, "one", slug);
+  }).toThrow();
+  expect(() => {
+    sameRoomPassword("one", "one", slug);
+  }).not.toThrow();
 });
 
 test("replayed private chat line is dropped and stale presence expires", () => {

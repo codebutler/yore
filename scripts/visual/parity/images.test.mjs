@@ -2,6 +2,9 @@ import { expect, test } from "bun:test";
 import { PNG } from "pngjs";
 import { compareImages, cropPng, deviceRect, dominantShare, padTo } from "./images.mjs";
 
+/** @param {number} width
+ * @param {number} height
+ * @param {[number,number,number]} color */
 function solid(width, height, [r, g, b]) {
   const png = new PNG({ width, height });
   for (let i = 0; i < width * height; i++) {

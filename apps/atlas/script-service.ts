@@ -6,6 +6,7 @@
 // AtlasRoute — are here, headless and bun-tested (wren.test.ts), and the
 // window supplies only its map, roads and trip.
 
+import { must } from "./must.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import { candidates, search, type HitKind, type SearchIndex } from "./search-index.ts";
@@ -29,7 +30,7 @@ export const MAX_PIN_ID = 64;
  *  never echoed: it may be huge). */
 function capped(text: string, what: string, max = MAX_STRING): string {
   if (text.length > max)
-    throw new YoreError(`${what} is longer than ${max} characters`, "INVALID_ARGUMENT");
+    throw new YoreError(`${what} is longer than ${String(max)} characters`, "INVALID_ARGUMENT");
   return text;
 }
 
@@ -147,7 +148,7 @@ export function createAtlasService(target: () => Promise<AtlasScriptTarget>) {
       signal?: AbortSignal,
     ): Promise<AtlasRoute> {
       if (stops.length > MAX_STOPS)
-        throw new YoreError(`a route has at most ${MAX_STOPS} stops`, "INVALID_ARGUMENT");
+        throw new YoreError(`a route has at most ${String(MAX_STOPS)} stops`, "INVALID_ARGUMENT");
       for (const stop of stops) capped(stop, "a stop");
       const t = await target();
       const places: ResolvedStop[] = [];
@@ -175,7 +176,7 @@ export function createAtlasService(target: () => Promise<AtlasScriptTarget>) {
       ended(signal);
       const res = await t.plan(req, signal);
       const letters = stops.map((_s, i) => stopLetter(i));
-      if (roundTrip) letters.push(letters[0]!);
+      if (roundTrip) letters.push(must(letters[0], "letters[0]"));
       const failed = failureText(res, letters);
       if (failed) throw new YoreError(failed, "NO_ROUTE");
       return routeValue(res, stops);
@@ -190,11 +191,11 @@ export function createAtlasService(target: () => Promise<AtlasScriptTarget>) {
         Math.abs(lon) > 180 ||
         Math.abs(lat) > 90
       )
-        throw new YoreError(`no place at ${lon}, ${lat}`, "INVALID_ARGUMENT");
+        throw new YoreError(`no place at ${String(lon)}, ${String(lat)}`, "INVALID_ARGUMENT");
       capped(label, "a label");
       const t = await editableTarget();
       if (t.pins().length >= MAX_PINS)
-        throw new YoreError(`a trip has at most ${MAX_PINS} pushpins`, "INVALID_ARGUMENT");
+        throw new YoreError(`a trip has at most ${String(MAX_PINS)} pushpins`, "INVALID_ARGUMENT");
       return pinValue(t.addPin(lon, lat, label));
     },
     async removePin(id: string): Promise<void> {
@@ -209,15 +210,15 @@ export function createAtlasService(target: () => Promise<AtlasScriptTarget>) {
 
 /** What a window gives `windowScriptTarget`. */
 export interface WindowTargetDeps {
-  edition(): string;
-  editable(): boolean;
+  readonly edition: () => string;
+  readonly editable: () => boolean;
   /** The map shown's Find index (pins included), once it is here; rejects
    *  when `signal` aborts first. */
   index(signal?: AbortSignal): Promise<SearchIndex>;
   routeClient: Pick<RouteClient, "plan" | "address" | "cancel">;
-  trip(): TripSettings;
-  now(): number;
-  pins(): readonly TripPin[];
+  readonly trip: () => TripSettings;
+  readonly now: () => number;
+  readonly pins: () => readonly TripPin[];
   addPin(lon: number, lat: number, label: string): void;
   removePin(id: string): void;
 }
@@ -230,7 +231,7 @@ const STOP_LOOKUP_LIMIT = 1000;
  *  (or each other's). */
 export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
   let lanes = 0;
-  const lane = (): string => `script-${++lanes}`;
+  const lane = (): string => `script-${String(++lanes)}`;
   /** An address in a lane of its own, dropped when `signal` aborts. */
   const address = async (
     edition: string,
@@ -238,7 +239,9 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
     signal?: AbortSignal,
   ): Promise<AddressAnswer | null> => {
     const own = lane();
-    const drop = (): void => deps.routeClient.cancel(own);
+    const drop = (): void => {
+      deps.routeClient.cancel(own);
+    };
     signal?.addEventListener("abort", drop, { once: true });
     try {
       const a = await deps.routeClient.address(edition, query, own);
@@ -269,13 +272,20 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
         lookup: (q) => candidates(index, q, STOP_LOOKUP_LIMIT),
         lookupAddress: (q) =>
           address(edition, q, signal).then((a) => {
-            if (a === null) queueMicrotask(() => unanswered());
+            if (a === null)
+              queueMicrotask(() => {
+                unanswered();
+              });
             return a;
           }),
       });
-      const id = row.stops.get()[0]!.id;
+      const id = must(row.stops.get()[0], "row.stops.get()[0]").id;
       row.setSource(id, { kind: "place", query });
-      const current = () => row.stops.get().find((s) => s.id === id)!;
+      const current = () =>
+        must(
+          row.stops.get().find((s) => s.id === id),
+          "row.stops.get().find((s) => s.id === id)",
+        );
       // An address waits for its lookup: until the row leaves "pending"
       // (its own handler settles it), the lookup goes unanswered, or the
       // program ends.
@@ -284,13 +294,19 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
         const finish = (fail?: Error): void => {
           if (done) return;
           done = true;
-          queueMicrotask(() => stop());
+          queueMicrotask(() => {
+            stop();
+          });
           signal?.removeEventListener("abort", onAbort);
           if (fail) reject(fail);
           else resolve();
         };
-        const onAbort = (): void => finish(new YoreError("the program ended", "CANCELLED"));
-        unanswered = () => finish();
+        const onAbort = (): void => {
+          finish(new YoreError("the program ended", "CANCELLED"));
+        };
+        unanswered = () => {
+          finish();
+        };
         signal?.addEventListener("abort", onAbort, { once: true });
         const stop = effect(() => {
           if (rowState(current()) !== "pending") finish();
@@ -303,7 +319,9 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
     async plan(req, signal) {
       ended(signal);
       const own = lane();
-      const drop = (): void => deps.routeClient.cancel(own);
+      const drop = (): void => {
+        deps.routeClient.cancel(own);
+      };
       signal?.addEventListener("abort", drop, { once: true });
       try {
         const res = await deps.routeClient.plan(req, own);

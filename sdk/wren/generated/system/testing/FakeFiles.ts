@@ -38,5 +38,29 @@ export const FakeFiles = defineClass("FakeFiles", {
         docs: '```wren\nimport "system/testing" for Fake\nFake.files.write("/Home/b.txt", "b")\nFake.files.write("/Home/a.txt", "a")\nSystem.print(Fake.files.list("/Home")) //> [/Home/a.txt, /Home/b.txt]\n```',
       },
     ),
+    remove: method(
+      { path: t.string },
+      t.void,
+      "Takes the file at path away, as another program deleting it would (no watch hears it).",
+      {
+        docs: '```wren\nimport "system/testing" for Fake\nFake.files.write("/Home/a.txt", "milk")\nFake.files.remove("/Home/a.txt")\nSystem.print(Fake.files.exists("/Home/a.txt")) //> false\n```',
+      },
+    ),
+    onNext: method(
+      { operation: t.enum(["read", "write", "remove", "uniqueName", "list"]), fn: t.fn({}) },
+      t.void,
+      "Runs `fn` while the program's next file call of this kind is in flight: what another program does meanwhile.",
+      {
+        docs: 'The kinds are "read" (readText), "write" (write, writeText, writeById),\n"remove" (remove, removeById), "uniqueName" and "list". The block runs\nbefore that call answers, so it tests what the program does when\nsomething changes during a file wait. Each `onNext` is used once.\n\n```wren\nimport "system/testing" for Fake\nimport "system/files" for Files\nif (false) {\n  Fake.files.write("/Home/a.txt", "milk")\n  Fake.files.onNext("read") { Fake.files.write("/Home/a.txt", "eggs") }\n  System.print(Files.readText("/Home/a.txt")) // eggs: the block ran first\n}\n```',
+      },
+    ),
+    failNext: method(
+      { operation: t.enum(["read", "write", "remove", "uniqueName", "list"]), message: t.string },
+      t.void,
+      "Makes the program's next file call of this kind fail with `message`, as a full disk or a vanished file would.",
+      {
+        docs: '```wren\nimport "system/testing" for Fake\nimport "system/files" for Files\nif (false) {\n  Fake.files.write("/Home/a.txt", "milk")\n  Fake.files.failNext("read", "disk on fire")\n  System.print(Fiber.new { Files.readText("/Home/a.txt") }.try()) // disk on fire\n}\n```',
+      },
+    ),
   },
 });

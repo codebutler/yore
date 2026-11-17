@@ -24,11 +24,14 @@ const INTERNAL = new Set([
 const toolkit = readFileSync(TOOLKIT, "utf8");
 const rules = readFileSync(RULES, "utf8");
 
+/** @param {string} path @param {string} source */
 function parse(path, source = readFileSync(path, "utf8")) {
   return ts.createSourceFile(path, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
 }
 
+/** @param {string} path */
 function exportedClassNames(path) {
+  /** @type {Set<string>} */
   const names = new Set();
   for (const statement of parse(path).statements) {
     if (!ts.isClassDeclaration(statement) || !statement.name) continue;
@@ -73,4 +76,6 @@ if (undocumented.length) {
   for (const name of undocumented) console.error("  " + name);
   process.exit(1);
 }
-console.log(`✓ widget-docs gate: all ${exported.length} toolkit widgets are named in gui-apps.md.`);
+console.log(
+  `✓ widget-docs gate: all ${String(exported.length)} toolkit widgets are named in gui-apps.md.`,
+);

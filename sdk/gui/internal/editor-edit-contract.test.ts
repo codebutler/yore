@@ -1,3 +1,4 @@
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { CodeEditor } from "./widgets/code-editor.ts";
 import { TextEditingSession } from "./text-editing.ts";
@@ -28,7 +29,7 @@ test("mounted and unmounted edits share line bounds, CRLF and insertion ordering
       expect(changed.document).toBe(expected);
       unmounted.applyEdits(edits, "Refactor");
       expect(unmounted.getValue()).toBe(expected);
-      expect(unmounted.snapshot().state.content?.codeEditor?.document).toBe(expected);
+      expect(widgetKernel(unmounted).snapshot().state.content.codeEditor?.document).toBe(expected);
       const restored = session.apply(
         { input: { type: "command", action: { type: "undo" } } },
         false,

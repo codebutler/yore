@@ -8,6 +8,7 @@
 // only its fixed format, caps it, and accepts only an atlas:route link;
 // anything else is shown as the plain text it is.
 
+import { must } from "./must.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import { Box, Button, Canvas, Text, type Widget } from "../../sdk/gui/toolkit.ts";
 import { dispatchUrl } from "../../sdk/system/urls.ts";
@@ -24,7 +25,7 @@ const TICK_GAP = 14;
 /** The trip's miles from the summary's first line ("1,103 mi · …"), or 0. */
 function summaryMiles(m: DirectionsMail): number {
   const hit = /^([\d,]+(?:\.\d+)?) mi\b/.exec(m.summary[0] ?? "");
-  const miles = hit ? Number(hit[1]!.replace(/,/g, "")) : 0;
+  const miles = hit ? Number(must(hit[1], "hit[1]").replace(/,/g, "")) : 0;
   return Number.isFinite(miles) ? miles : 0;
 }
 
@@ -33,7 +34,8 @@ function summaryMiles(m: DirectionsMail): number {
  *  or at the summary's miles when that is further: a one-highway trip has no
  *  numbered step at all), a tick per step where there is room. */
 export function cardRibbonItems(m: DirectionsMail, height = CARD_RIBBON.height): RibbonItem[] {
-  const end = (k: number): number => m.steps[k]!.total + m.steps[k]!.miles;
+  const end = (k: number): number =>
+    must(m.steps[k], "m.steps[k]").total + must(m.steps[k], "m.steps[k]").miles;
   const total = summaryMiles(m);
   const at: number[] = [];
   let k = 0;
@@ -47,7 +49,7 @@ export function cardRibbonItems(m: DirectionsMail, height = CARD_RIBBON.height):
         : i === m.stops.length - 1
           ? Math.max(k ? end(k - 1) : last, total)
           : m.legs[i]
-            ? m.steps[k]!.total
+            ? must(m.steps[k], "m.steps[k]").total
             : last;
     last = Math.max(last, here);
     at.push(last);
@@ -56,10 +58,10 @@ export function cardRibbonItems(m: DirectionsMail, height = CARD_RIBBON.height):
   const span = Math.max(at.at(-1) ?? 0, 1e-9);
   const y = (miles: number): number => PAD + (Math.min(miles, span) / span) * (height - 2 * PAD);
   const stops: RibbonItem[] = m.stops.map((label, i) => ({
-    y: y(at[i]!),
+    y: y(must(at[i], "at[i]")),
     kind: "stop",
     label,
-    miles: at[i]!,
+    miles: must(at[i], "at[i]"),
     step: 0,
     letter: mailStopLetter(m, i),
     tone: i === 0 ? "start" : i === m.stops.length - 1 ? "end" : "mid",

@@ -9,6 +9,23 @@ import { identityParticipants } from "./session-participants.ts";
 import { onPageHide } from "../../../platform/lifecycle.ts";
 import { setDevHook } from "../../../platform/dev-hooks.ts";
 import * as vfsApi from "../../files.ts";
+
+type StorageWithEstimate = { estimate: () => Promise<StorageEstimate> };
+
+function hasStorageEstimate(value: unknown): value is StorageWithEstimate {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "estimate" in value &&
+    typeof value.estimate === "function"
+  );
+}
+
+function storageEstimate(): Promise<StorageEstimate | undefined> {
+  const storage: unknown = Reflect.get(navigator, "storage");
+  return hasStorageEstimate(storage) ? storage.estimate() : Promise.resolve(undefined);
+}
+
 export type { FileEntry, FileIcon, FileRecord } from "./entries.ts";
 export type {
   SessionInfo,
@@ -66,7 +83,7 @@ export const browserFileSystem = createVfsInstance({
   neighbors: netFS,
   sharedPaths: getSharedPathsSync,
   participants: identityParticipants,
-  storageEstimate: () => navigator.storage?.estimate?.() ?? Promise.resolve(undefined),
+  storageEstimate,
 });
 export const {
   unmount,
@@ -90,6 +107,7 @@ export const {
   move,
   readBlob,
   readText,
+  readTexts,
   writeText,
   writeBlob,
   readFork,

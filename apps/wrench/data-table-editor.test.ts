@@ -34,7 +34,7 @@ test("Store connection derives typed columns and preserves surviving field setti
       column.id === "name" ? { ...column, header: "Contact", width: 220 } : column,
     ),
   };
-  const refreshed = tableForRecord([fields[0]!, { name: "city", type: "String" }], changed, true);
+  const refreshed = tableForRecord([fields[0], { name: "city", type: "String" }], changed, true);
   expect(refreshed.columns.map((column) => column.id)).toEqual(["name", "city"]);
   expect(refreshed.columns[0]).toMatchObject({ header: "Contact", width: 220 });
   expect(refreshed.columns[1]).toMatchObject({ cell: "item.city.value" });

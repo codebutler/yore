@@ -63,7 +63,9 @@ const collab = createYoreLink<WrenchShareEntry>({
 
     return {
       // The host copies its project in before anyone joins.
-      seed: () => bind("host"),
+      seed: () => {
+        bind("host");
+      },
       observe() {
         if (!sync) bind("peer");
       },
@@ -105,7 +107,9 @@ async function bindCode(
         timeline: () => history.timeline(),
         jumpTo: (position) => void history.jumpTo(position),
         subscribe: (fn) => history.subscribe(fn),
-        record: (label) => history.record(label),
+        record: (label) => {
+          history.record(label);
+        },
       },
     },
     release() {

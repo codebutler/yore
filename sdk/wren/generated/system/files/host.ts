@@ -93,7 +93,9 @@ export const bindings: readonly ServiceBinding[] = [
         },
         { signal: c.signal },
       );
-      wrapFileWatch.after(r, "cancel", () => a.fn.release());
+      wrapFileWatch.after(r, "cancel", () => {
+        a.fn.release();
+      });
       return wrapFileWatch.wrap(r);
     },
     list: async (a, _c) => {
@@ -114,7 +116,7 @@ export const bindings: readonly ServiceBinding[] = [
         a.path,
         ((r) => ({
           ...compact(r),
-          icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
+          icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.record),
         { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
       ),
@@ -145,7 +147,7 @@ export const bindings: readonly ServiceBinding[] = [
         a.path,
         ((r) => ({
           ...compact(r),
-          icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
+          icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.partial),
         { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
       ),
@@ -157,6 +159,10 @@ export const bindings: readonly ServiceBinding[] = [
       return await bytesOf(r);
     },
     readText: async (a, _c) => await M.readText(a.path),
+    readTexts: async (a, _c) => {
+      const r = await M.readTexts([...a.paths]);
+      return [...r];
+    },
     writeText: async (a, c) =>
       await M.writeText(a.path, a.text, {
         ...((r) => ({ ...compact(r) }))(a.opts),
@@ -185,7 +191,7 @@ export const bindings: readonly ServiceBinding[] = [
         a.id,
         ((r) => ({
           ...compact(r),
-          icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
+          icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.record),
         { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
       ),
@@ -194,7 +200,7 @@ export const bindings: readonly ServiceBinding[] = [
         a.id,
         ((r) => ({
           ...compact(r),
-          icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
+          icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.partial),
         { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
       ),

@@ -58,11 +58,11 @@ export function censusUrl(path: string): string {
 
 /** A file's place in the mirror, below its root. */
 export function mirrorKey(year: SourceYear, path: string): string {
-  return `${year}/${path}`;
+  return `${String(year)}/${path}`;
 }
 
 export function manifestKey(year: SourceYear): string {
-  return `${year}/manifest.json`;
+  return `${String(year)}/manifest.json`;
 }
 
 export interface ManifestFile {
@@ -91,7 +91,8 @@ export function mergeManifest(
   old: SourceManifest | null,
   add: ManifestFile[],
 ): SourceManifest {
-  if (old && old.year !== year) throw new Error(`manifest is for ${old.year}, not ${year}`);
+  if (old && old.year !== year)
+    throw new Error(`manifest is for ${String(old.year)}, not ${String(year)}`);
   const byPath = new Map((old?.files ?? []).map((f) => [f.path, f]));
   for (const f of add) byPath.set(f.path, f);
   return {
@@ -104,13 +105,13 @@ export function mergeManifest(
 export function parseManifest(text: string, year: SourceYear): SourceManifest {
   const m = JSON.parse(text) as SourceManifest;
   if (m.year !== year || !Array.isArray(m.files))
-    throw new Error(`not a ${year} TIGER source manifest`);
+    throw new Error(`not a ${String(year)} TIGER source manifest`);
   for (const f of m.files)
     if (
       typeof f.path !== "string" ||
       typeof f.bytes !== "number" ||
       !/^[0-9a-f]{64}$/.test(f.sha256) ||
-      (f.source !== "census" && f.source !== "wayback") ||
+      ((f.source as string) !== "census" && f.source !== "wayback") ||
       (f.source === "wayback" && !/^\d{14}$/.test(f.capture ?? ""))
     )
       throw new Error(`manifest entry ${JSON.stringify(f)} is malformed`);
@@ -121,13 +122,13 @@ export function parseManifest(text: string, year: SourceYear): SourceManifest {
 export function manifestCounties(m: SourceManifest, st: string): string[] {
   const dir = ARCHIVES[m.year].dir(st);
   const names = m.files.filter((f) => f.path.startsWith(dir)).map((f) => f.path.slice(dir.length));
-  return parseCounties(names.join("\n"), st, `${m.year} ${st} in the source manifest`);
+  return parseCounties(names.join("\n"), st, `${String(m.year)} ${st} in the source manifest`);
 }
 
 /** The manifest's entry for `path`; throws when it has none. */
 export function manifestEntry(m: SourceManifest, path: string): ManifestFile {
   const f = m.files.find((x) => x.path === path);
-  if (!f) throw new Error(`${path} is not in the ${m.year} source manifest`);
+  if (!f) throw new Error(`${path} is not in the ${String(m.year)} source manifest`);
   return f;
 }
 
@@ -135,7 +136,7 @@ export function manifestEntry(m: SourceManifest, path: string): ManifestFile {
 export function checkAgainst(f: ManifestFile, bytes: number, sha256: string): void {
   if (bytes !== f.bytes || sha256 !== f.sha256)
     throw new Error(
-      `${f.path}: ${bytes} bytes, sha256 ${sha256}; the manifest says ${f.bytes} bytes, ${f.sha256}`,
+      `${f.path}: ${String(bytes)} bytes, sha256 ${sha256}; the manifest says ${String(f.bytes)} bytes, ${f.sha256}`,
     );
 }
 
@@ -219,12 +220,12 @@ export async function fetchWithFallback(
       f.log?.(`${url}: Wayback capture ${ts} is not a valid archive; trying an older one`);
     } catch (e) {
       f.log?.(
-        `${url}: Wayback capture ${ts} failed (${String((e as Error).message).slice(0, 120)})`,
+        `${url}: Wayback capture ${ts} failed (${(e instanceof Error ? e.message : String(e)).slice(0, 120)})`,
       );
     }
     f.drop();
   }
   throw new Error(
-    `${url}: Census failed (${String((censusError as Error)?.message ?? censusError).slice(0, 200)}) and no Wayback capture of ${captures.length} is valid`,
+    `${url}: Census failed (${(censusError instanceof Error ? censusError.message : String(censusError)).slice(0, 200)}) and no Wayback capture of ${String(captures.length)} is valid`,
   );
 }

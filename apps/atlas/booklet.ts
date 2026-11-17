@@ -11,6 +11,7 @@
 // the pages' miles meet end to end and every step's stretch lies inside its
 // page's.
 
+import { must } from "./must.ts";
 import type { Itinerary } from "./itinerary.ts";
 import { MI } from "./ribbon.ts";
 
@@ -32,7 +33,7 @@ export function bookletPages(it: Itinerary, perPage = STEPS_PER_PAGE): BookletPa
   const n = it.steps.length;
   const size = Math.max(1, Math.floor(perPage));
   const pages: BookletPage[] = [];
-  const startOf = (i: number) => it.steps[i]!.totalMeters / MI;
+  const startOf = (i: number) => must(it.steps[i], "it.steps[i]").totalMeters / MI;
   // The trip's end: its length, or past its last stretch should a step run on.
   const last = it.steps.at(-1);
   const end = Math.max(it.meters, last ? last.totalMeters + last.legMeters : 0) / MI;

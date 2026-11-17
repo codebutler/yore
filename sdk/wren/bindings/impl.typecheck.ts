@@ -48,7 +48,7 @@ const okImpl = {
   wire: (fire: {
     Click: (a: Record<string, never>) => void;
     MouseDown: (a: { button: number; x: number; y: number }) => void;
-  }) => {
+  }): undefined => {
     fire.Click({});
     fire.MouseDown({ button: 1, x: 2, y: 3 });
   },
@@ -100,25 +100,25 @@ const Files = defineService("Files", {
 });
 
 implement(Files, {
-  read: async ({ path }) => path,
+  read: ({ path }) => Promise.resolve(path),
   list: ({ path }) => [{ name: path }],
   pick: ({ mode }) => (mode === "open" ? "/Home" : null),
 });
 implement(Files, {
-  read: async ({ path }) => path,
+  read: ({ path }) => Promise.resolve(path),
   // @ts-expect-error — a listed record needs its declared field.
   list: () => [{ title: "x" }],
   pick: () => null,
 });
 implement(Files, {
-  read: async ({ path }) => path,
+  read: ({ path }) => Promise.resolve(path),
   list: () => [],
   // @ts-expect-error — "print" is not one of the enum's options.
   pick: ({ mode }) => (mode === "print" ? null : null),
 });
 // @ts-expect-error — a full implementation needs every member; `stub` is the partial one.
-implement(Files, { read: async ({ path }) => path });
-stub(Files, { read: async ({ path }) => path });
+implement(Files, { read: ({ path }) => Promise.resolve(path) });
+stub(Files, { read: ({ path }) => Promise.resolve(path) });
 
 // A VM member (a `wren` body) and a design-only prop have no host side, and
 // a class whose events the VM delivers takes no `wire`.

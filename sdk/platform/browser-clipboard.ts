@@ -12,13 +12,15 @@ export const browserClipboard: ClipboardHost = {
   // read with the user, and a second read after an await may be refused.
   async readRich() {
     try {
-      if (!navigator.clipboard.read) {
-        const text = await navigator.clipboard.readText();
+      const clipboard: Pick<Clipboard, "readText"> & Partial<Pick<Clipboard, "read">> =
+        navigator.clipboard;
+      if (!clipboard.read) {
+        const text = await clipboard.readText();
         return { text, html: "" };
       }
       let text: string | null = null;
       let html = "";
-      for (const item of await navigator.clipboard.read()) {
+      for (const item of await clipboard.read()) {
         if (text === null && item.types.includes("text/plain"))
           text = await (await item.getType("text/plain")).text();
         if (!html && item.types.includes("text/html"))
@@ -29,6 +31,9 @@ export const browserClipboard: ClipboardHost = {
     } catch {
       return null;
     }
+  },
+  writeTextOrThrow(text) {
+    return navigator.clipboard.writeText(text);
   },
   async writeText(text) {
     try {
@@ -75,6 +80,8 @@ export function observeBrowserClipboard(): () => void {
     if (out === text) return;
     event.clipboardData.setData("text/plain", out);
     event.preventDefault();
+    // Keep the native editing/undo behavior of this browser compatibility fallback.
+    // oxlint-disable-next-line typescript/no-deprecated
     if (event.type === "cut") document.execCommand("delete");
   };
   const paste = (event: ClipboardEvent) => {
@@ -94,6 +101,8 @@ export function observeBrowserClipboard(): () => void {
       return;
     // insertText retains the browser's editing/undo transaction and input event.
     event.preventDefault();
+    // Keep the native editing/undo behavior of this browser compatibility fallback.
+    // oxlint-disable-next-line typescript/no-deprecated
     document.execCommand("insertText", false, out);
   };
   document.addEventListener("copy", copy);

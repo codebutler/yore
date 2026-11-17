@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { decodeRichTextDocument, encodeRichTextDocument } from "../../sdk/gui/rich-text-codec.ts";
 import { parseRichHtml } from "../../sdk/platform/renderer/rich-text-html.ts";
@@ -13,18 +14,24 @@ function editor() {
   const loads: string[] = [];
   return {
     loads,
-    async loadHtml(html: string) {
-      loads.push("html");
-      root = parseRichHtml(html, policy).root;
-      return html;
+    loadHtml(html: string) {
+      return fixturePromise(() => {
+        loads.push("html");
+        root = parseRichHtml(html, policy).root;
+        return html;
+      });
     },
-    async loadTree(tree: RichTextTreeNode) {
-      loads.push("tree");
-      root = tree;
-      return "";
+    loadTree(tree: RichTextTreeNode) {
+      return fixturePromise(() => {
+        loads.push("tree");
+        root = tree;
+        return "";
+      });
     },
-    async checkpointTree() {
-      return root;
+    checkpointTree() {
+      return fixturePromise(() => {
+        return root;
+      });
     },
     edit(html: string) {
       root = parseRichHtml(html, policy).root;
@@ -36,8 +43,10 @@ test("historical HTML stays byte-for-byte unchanged on no-op close, then writes 
   const source = "<p>Legacy <b>note</b></p>";
   const surface = editor();
   const writes: string[] = [];
-  const owner = createPagePersistence(async (body) => {
-    writes.push(body);
+  const owner = createPagePersistence((body) => {
+    return fixturePromise(() => {
+      writes.push(body);
+    });
   });
   owner.loaded(await loadPageDocument(source, surface, policy));
   expect(surface.loads).toEqual(["html"]);
@@ -47,15 +56,17 @@ test("historical HTML stays byte-for-byte unchanged on no-op close, then writes 
   await owner.save(checkpointPageDocument(surface, policy));
   expect(writes).toHaveLength(1);
   expect(writes[0]).toStartWith("YORE-RICH-TEXT\n");
-  expect(decodeRichTextDocument(writes[0]!, policy).html).toBe("<p>Changed</p>");
+  expect(decodeRichTextDocument(writes[0], policy).html).toBe("<p>Changed</p>");
 });
 
 test("versioned Page load uses the tree action and does not rewrite an unchanged file", async () => {
   const source = encodeRichTextDocument(parseRichHtml("<h1>Saved</h1>", policy).root, policy);
   const surface = editor();
   const writes: string[] = [];
-  const owner = createPagePersistence(async (body) => {
-    writes.push(body);
+  const owner = createPagePersistence((body) => {
+    return fixturePromise(() => {
+      writes.push(body);
+    });
   });
   owner.loaded(await loadPageDocument(source, surface, policy));
   expect(surface.loads).toEqual(["tree"]);
@@ -66,8 +77,10 @@ test("versioned Page load uses the tree action and does not rewrite an unchanged
 test("reverting from an edited tree to historical HTML resets the save baseline", async () => {
   const surface = editor();
   const writes: string[] = [];
-  const owner = createPagePersistence(async (body) => {
-    writes.push(body);
+  const owner = createPagePersistence((body) => {
+    return fixturePromise(() => {
+      writes.push(body);
+    });
   });
   owner.loaded(await loadPageDocument("<p>Original</p>", surface, policy));
   surface.edit("<p>Edited</p>");
@@ -75,17 +88,18 @@ test("reverting from an edited tree to historical HTML resets the save baseline"
   owner.loaded(await loadPageDocument("<p>Original</p>", surface, policy));
   await owner.save(checkpointPageDocument(surface, policy));
   expect(writes).toHaveLength(1);
-  expect(decodeRichTextDocument(writes[0]!, policy).html).toBe("<p>Edited</p>");
+  expect(decodeRichTextDocument(writes[0], policy).html).toBe("<p>Edited</p>");
 });
 
 test("unsupported Page versions fail before they reach the editor or a save", async () => {
   const surface = editor();
-  await expect(
+  expect(
     loadPageDocument(
       'YORE-RICH-TEXT\n{"format":"yore.rich-text-tree","version":999}',
       surface,
       policy,
     ),
   ).rejects.toThrow("Unsupported rich-text document version");
+  await Promise.resolve();
   expect(surface.loads).toEqual([]);
 });

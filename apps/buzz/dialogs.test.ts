@@ -1,7 +1,9 @@
-import { expect, test } from "bun:test";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
+import { expect, spyOn, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
-import { Window } from "../../sdk/gui/toolkit.ts";
+import { Button, Image, Input, Window } from "../../sdk/gui/toolkit.ts";
 import {
   buildAwayView,
   buildGetinfoView,
@@ -14,7 +16,9 @@ import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -75,11 +79,11 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
     fromName: "Alyx",
     roomSlug: "retained-lounge",
     password: "secret",
-    onAccept: ({ roomSlug, password }) => calls.push(`accept:${roomSlug}:${password}`),
+    onAccept: ({ roomSlug, password }) => calls.push(`accept:${roomSlug}:${String(password)}`),
     onClose: () => calls.push("invite-close"),
   });
   const join = buildJoinChatView(recordingWindow(joinRenderer, "join"), {
-    onJoin: (slug, password) => calls.push(`join:${slug}:${password}`),
+    onJoin: (slug, password) => calls.push(`join:${slug}:${String(password)}`),
     onClose: () => calls.push("join-close"),
   });
 
@@ -107,11 +111,25 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
   const prefsSave = prefsNodes.find(
     (node) => node.kind === "button" && node.state.content.text === "Save",
   );
-  prefsRenderer.emit(press(prefsSave!.id));
+  prefsRenderer.emit(
+    press(
+      requiredFixtureValue(
+        prefsSave,
+        "Buzz utility dialogs retain controls, callbacks, semantic styling, and disposal requires prefsSave",
+      ).id,
+    ),
+  );
   const prefsCancel = prefsNodes.find(
     (node) => node.kind === "button" && node.state.content.text === "Cancel",
   );
-  prefsRenderer.emit(press(prefsCancel!.id));
+  prefsRenderer.emit(
+    press(
+      requiredFixtureValue(
+        prefsCancel,
+        "Buzz utility dialogs retain controls, callbacks, semantic styling, and disposal requires prefsCancel",
+      ).id,
+    ),
+  );
 
   const awayNodes = descendants(away.root);
   const awayArea = awayNodes.find((node) => node.kind === "text-area");
@@ -121,15 +139,36 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
     size: 18,
   });
   expect(awayArea?.state.control.value).toBe("At lunch");
-  awayRenderer.emit({ type: "input", id: awayArea!.id, value: "Back soon" });
+  awayRenderer.emit({
+    type: "input",
+    id: requiredFixtureValue(
+      awayArea,
+      "Buzz utility dialogs retain controls, callbacks, semantic styling, and disposal requires awayArea",
+    ).id,
+    value: "Back soon",
+  });
   const awayConfirm = awayNodes.find(
     (node) => node.kind === "button" && node.state.content.text === "I'm Away",
   );
-  awayRenderer.emit(press(awayConfirm!.id));
+  awayRenderer.emit(
+    press(
+      requiredFixtureValue(
+        awayConfirm,
+        "Buzz utility dialogs retain controls, callbacks, semantic styling, and disposal requires awayConfirm",
+      ).id,
+    ),
+  );
   const awayCancel = awayNodes.find(
     (node) => node.kind === "button" && node.state.content.text === "Cancel",
   );
-  awayRenderer.emit(press(awayCancel!.id));
+  awayRenderer.emit(
+    press(
+      requiredFixtureValue(
+        awayCancel,
+        "Buzz utility dialogs retain controls, callbacks, semantic styling, and disposal requires awayCancel",
+      ).id,
+    ),
+  );
 
   await Promise.resolve();
   const getinfoNodes = descendants(getinfo.root);
@@ -142,7 +181,14 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
   const inviteAccept = descendants(invite.root).find(
     (node) => node.kind === "button" && node.state.content.text === "Accept",
   );
-  inviteRenderer.emit(press(inviteAccept!.id));
+  inviteRenderer.emit(
+    press(
+      requiredFixtureValue(
+        inviteAccept,
+        "Buzz utility dialogs retain controls, callbacks, semantic styling, and disposal requires inviteAccept",
+      ).id,
+    ),
+  );
 
   const joinNodes = descendants(join.root);
   const joinInputs = joinNodes.filter((node) => node.kind === "text-field");
@@ -153,7 +199,14 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
   const goChat = joinNodes.find(
     (node) => node.kind === "button" && node.state.content.text === "Go Chat",
   );
-  joinRenderer.emit(press(goChat!.id));
+  joinRenderer.emit(
+    press(
+      requiredFixtureValue(
+        goChat,
+        "Buzz utility dialogs retain controls, callbacks, semantic styling, and disposal requires goChat",
+      ).id,
+    ),
+  );
 
   expect(calls).toEqual([
     'save:{"screenName":"Gordon","profile":"Silent professional","autoConnect":false,"soundsEnabled":true,"sendReadReceipts":false,"shareActivity":true,"shareMeetings":true,"awayDuringMeetings":false}',
@@ -176,4 +229,141 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
     expect(view.root.childNodes).toHaveLength(0);
   }
   expect(renderers.map((renderer) => renderer.unmounts.length)).toEqual([0, 0, 0, 0, 0]);
+});
+
+for (const trigger of ["button", "enter"] as const) {
+  test(`join ${trigger} retains both callbacks after the first closes its window`, async () => {
+    const host = recordingEnvironment();
+    const win = new Window({ frame: { name: "join-retirement" } });
+    const joining = Promise.withResolvers<undefined>();
+    const closing = Promise.withResolvers<undefined>();
+    const calls: string[] = [];
+    const hooks = {
+      onJoin(slug: string, password: string | null) {
+        expect(this).toBe(hooks);
+        expect(password).toBeNull();
+        calls.push(slug);
+        win.dispose();
+        return joining.promise;
+      },
+      onClose() {
+        expect(this).toBe(hooks);
+        calls.push("close");
+        return closing.promise;
+      },
+    };
+    host.environment.mount(win);
+    const view = buildJoinChatView(win, hooks);
+    win.setVisibility(true);
+    const field = requiredFixtureValue(
+      descendants(win)
+        .filter((node): node is Input => node instanceof Input)
+        .at(0),
+      "join room name",
+    );
+    field.value("cool-room");
+    const own = spyOn(host.environment.retirement, "own");
+    try {
+      if (trigger === "button") {
+        const button = requiredFixtureValue(
+          descendants(win).find(
+            (node): node is Button => node instanceof Button && node.getText() === "Go Chat",
+          ),
+          "Go Chat button",
+        );
+        host.renderer.emit(press(button.id));
+      } else
+        host.renderer.emit({
+          type: "key",
+          id: field.id,
+          kind: "down",
+          key: "Enter",
+          code: "Enter",
+          repeat: false,
+          composing: false,
+          modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+        });
+      expect(calls).toEqual(["cool-room", "close"]);
+      expect(own).toHaveBeenCalledWith(joining.promise);
+      expect(own).toHaveBeenCalledWith(closing.promise);
+      let settled = false;
+      const retirement = host.environment.retirement.settled();
+      const observed = retirement.then(
+        () => {
+          settled = true;
+        },
+        () => {
+          settled = true;
+        },
+      );
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      const failure = new Error("join failed");
+      joining.reject(failure);
+      closing.resolve();
+      try {
+        await retirement;
+        throw new Error("join failure must remain owned");
+      } catch (error) {
+        expect(error).toBe(failure);
+      }
+      await observed;
+    } finally {
+      joining.resolve();
+      closing.resolve();
+      own.mockRestore();
+      view.dispose();
+      win.dispose();
+    }
+  });
+}
+
+test("Get Info retires pending metadata and skips late avatar publication", async () => {
+  const host = recordingEnvironment();
+  const win = new Window({ frame: { name: "info-retirement" } });
+  const avatar = Promise.withResolvers<string>();
+  const warning = Promise.withResolvers<number>();
+  host.environment.mount(win);
+  const view = buildGetinfoView(win, {
+    pubkey: "peer",
+    iconSvg: avatar.promise,
+    warningLevel: warning.promise,
+  });
+  const image = requiredFixtureValue(
+    descendants(win).find((node): node is Image => node instanceof Image),
+    "Info avatar",
+  );
+  const source = spyOn(image, "source");
+  try {
+    win.dispose();
+    let settled = false;
+    const retirement = host.environment.retirement.settled();
+    const observed = retirement.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    const failure = new Error("warning lookup failed");
+    avatar.resolve("<svg></svg>");
+    warning.reject(failure);
+    try {
+      await retirement;
+      throw new Error("metadata failure must remain owned");
+    } catch (error) {
+      expect(error).toBe(failure);
+    }
+    await observed;
+    expect(source).not.toHaveBeenCalled();
+  } finally {
+    avatar.resolve("");
+    warning.resolve(0);
+    source.mockRestore();
+    view.dispose();
+    win.dispose();
+  }
 });

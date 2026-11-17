@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { SCALE_BAR_MAX_PX, createViews, scaleBar } from "./views.ts";
 
@@ -20,7 +21,7 @@ describe("saved views", () => {
 
   test("load, save, rename, delete report labels", () => {
     let n = 0;
-    const m = createViews({ newId: () => `v${++n}` });
+    const m = createViews({ newId: () => `v${String(++n)}` });
     const labels: string[] = [];
     m.onEdit((l) => labels.push(l));
     const stored = [{ id: "v1", name: "Home", ...place }];
@@ -37,7 +38,7 @@ describe("saved views", () => {
     expect(labels).toEqual(["Save View", "Rename View", "Delete View"]);
     expect(m.list()).toEqual([{ id: "v2", name: "West Coast", ...place, cx: 9 }]);
     // The list is a copy: changing it changes nothing in the model.
-    m.list()[0]!.name = "x";
+    requiredFixtureValue(m.list()[0], "m.list()[0]").name = "x";
     expect(m.get("v2")?.name).toBe("West Coast");
   });
 });
@@ -51,7 +52,7 @@ test("a view id generator that only repeats taken ids throws", () => {
 describe("scale bar", () => {
   test("picks 1/2/5×10ⁿ miles ≤ 120 px", () => {
     for (const scale of [2, 7, 30, 85, 220, 1000, 5000, 60000]) {
-      const bar = scaleBar(scale)!;
+      const bar = requiredFixtureValue(scaleBar(scale), "expected scaleBar(scale)");
       expect(bar.px).toBeLessThanOrEqual(SCALE_BAR_MAX_PX + 1e-9);
       // It is the largest such length: the next one up does not fit.
       const pxPerMile = bar.px / bar.miles;
@@ -67,7 +68,10 @@ describe("scale bar", () => {
   test("known values and labels", () => {
     // 69.09 px per degree = 1 px per mile: 120 px fits 100 mi.
     expect(scaleBar(69.09)).toMatchObject({ miles: 100, label: "100 mi" });
-    expect(scaleBar(69.09)!.px).toBeCloseTo(100, 6);
+    expect(requiredFixtureValue(scaleBar(69.09), "expected scaleBar(69.09)").px).toBeCloseTo(
+      100,
+      6,
+    );
     expect(scaleBar(69.09 * 6)).toMatchObject({ miles: 20, label: "20 mi" });
     expect(scaleBar(69.09 * 500)).toMatchObject({ miles: 0.2, label: "0.2 mi" });
     expect(scaleBar(0)).toBeNull();

@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 // Wrench code model — pure, bun-tested, no DOM/VFS at load.
 //
 // One Wren text per form. Everything the Code tab and the runtime need to know
@@ -77,7 +78,7 @@ export function handlersFor(
   if (!cls) return out;
   for (const object of objects)
     for (const event of object.events) {
-      const name = object.wired[event];
+      const name = propertyAt(object.wired, event);
       if (name === undefined || out.has(name)) continue;
       const member = cls.members.find((m) => m.kind === "method" && m.name === name);
       if (member) out.set(name, { object: object.name, event, member });
@@ -205,7 +206,7 @@ export function procedureOptions(
   if (!target) return [];
   const handlers = handlersFor(o, formName, objects);
   return target.events.map((event) => {
-    const method = target.wired[event];
+    const method = propertyAt(target.wired, event);
     return {
       value: event,
       label: method ? `${event} — ${method}` : event,

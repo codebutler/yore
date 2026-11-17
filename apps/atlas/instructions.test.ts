@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { plainText, Run } from "../../sdk/gui/styled-text.ts";
 import type { Itinerary, Step } from "./itinerary.ts";
@@ -169,11 +170,11 @@ describe("itineraryRows", () => {
       { letter: "C" },
     ]);
     expect(rows.map((r) => r.muted)).toEqual([false, true, false, true, false, true, false, false]);
-    expect(rows[2]!.head).toBe("NE");
-    expect(rows[1]!.head).toBe("");
-    expect(rows[2]!.leg).toBe("300");
-    expect(rows[1]!.leg).toBe("");
-    expect(rows[3]!.total).toBe("250");
+    expect(requiredFixtureValue(rows[2], "expected rows[2]").head).toBe("NE");
+    expect(requiredFixtureValue(rows[1], "expected rows[1]").head).toBe("");
+    expect(requiredFixtureValue(rows[2], "expected rows[2]").leg).toBe("300");
+    expect(requiredFixtureValue(rows[1], "expected rows[1]").leg).toBe("");
+    expect(requiredFixtureValue(rows[3], "expected rows[3]").total).toBe("250");
     // The day is shown on each day's first row.
     expect(rows.map((r) => r.time)).toEqual([
       "Sat 8:00 AM",
@@ -185,11 +186,16 @@ describe("itineraryRows", () => {
       "11:00 AM",
       "5:30 PM",
     ]);
-    expect(rows[3]!.facts).toEqual({ day: 1, hours: 8 });
+    expect(requiredFixtureValue(rows[3], "expected rows[3]").facts).toEqual({ day: 1, hours: 8 });
   });
 
   test("a round trip's return is A", () => {
-    expect(itineraryRows(trip(true)).at(-1)!.mark).toEqual({ letter: "A" });
+    expect(
+      requiredFixtureValue(
+        itineraryRows(trip(true)).at(-1),
+        "expected itineraryRows(trip(true)).at(-1)",
+      ).mark,
+    ).toEqual({ letter: "A" });
   });
 });
 

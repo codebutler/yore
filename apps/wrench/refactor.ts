@@ -219,18 +219,36 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
       }
       const value = {
         get: () => codeOf(u.unit),
-        set: (code: string) => writeCode(u.unit, code),
+        set: (code: string) => {
+          writeCode(u.unit, code);
+        },
         label: u.label,
       };
       const editor = opts.editorOf?.(u.unit) ?? null;
       if (editor) {
         const history = editor.history();
         members.push(
-          member(history, () => editor.applyEdits(editorEdits(u.edits), plan.label), value, 0),
+          member(
+            history,
+            () => {
+              editor.applyEdits(editorEdits(u.edits), plan.label);
+            },
+            value,
+            0,
+          ),
         );
       } else {
         const history = project.storeOf(u.unit)?.history ?? null;
-        members.push(member(history, () => writeCode(u.unit, u.after), value, 0));
+        members.push(
+          member(
+            history,
+            () => {
+              writeCode(u.unit, u.after);
+            },
+            value,
+            0,
+          ),
+        );
       }
     }
     if (designer && "moduleId" in designer) {
@@ -281,9 +299,9 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
     }
     opts.linked.link(plan.label, members);
     dbg("apply", plan.label, {
-      units: plan.units.map((u) => `${u.label}:${u.edits.length}`),
+      units: plan.units.map((u) => `${u.label}:${String(u.edits.length)}`),
       designer,
-      members: members.map((m) => ("history" in m ? `step ${m.stepId}` : m.label)),
+      members: members.map((m) => ("history" in m ? `step ${String(m.stepId)}` : m.label)),
     });
     return null;
   }

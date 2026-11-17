@@ -4,6 +4,7 @@
 // when it becomes a stop. Pure and headless (map-marks.test.ts); the engine
 // (map-canvas.ts) and the right-click menu (map-menu.ts) use it.
 
+import { atIndex, must } from "./must.ts";
 import type { Itinerary } from "./itinerary.ts";
 import { FLAG, FLAG_HIT, type FlagTone } from "./map-frame.ts";
 import { describePlace, type NearestPlace } from "./nearest.ts";
@@ -32,7 +33,7 @@ export function stopMarkers(it: Itinerary): StopMarker[] {
   const keys = [...letters.keys()];
   const out: StopMarker[] = [];
   keys.forEach((i, n) => {
-    const s = it.steps[i]!;
+    const s = atIndex(it.steps, i);
     // The start stands where its first drive begins; a stop or the arrival
     // carries the stop's own point.
     const at = s.kind === "depart" ? s.path[0] : s.path.at(-1);
@@ -41,7 +42,7 @@ export function stopMarkers(it: Itinerary): StopMarker[] {
     out.push({
       lon: at[0],
       lat: at[1],
-      letter: letters.get(i)!,
+      letter: must(letters.get(i), "letters.get(i)"),
       tone: n === 0 ? "start" : n === keys.length - 1 ? "end" : "mid",
       step: i,
       row: back ? 0 : n,

@@ -1,3 +1,9 @@
+import { captureMethod } from "./testing/capture-method.ts";
+import { rejects } from "node:assert/strict";
+import { windowSystem } from "../../gui/internal/widgets/window.ts";
+import { promiseFrom } from "../../std/promise.ts";
+import { required as strictFixture } from "../../std/testing/required.ts";
+import { fixturePromise } from "../../std/testing/promise.ts";
 // A form's lifecycle on the real run host (runtime.ts, real windows on a
 // recorded desktop): inside its own Unload — and in another form's code
 // while that Unload runs — `Forms.X` is still the closing form, never a
@@ -53,11 +59,13 @@ beforeAll(() => {
           clearInterval,
           scheduleFrame: () => () => {},
         },
-        windows: { showHideMilliseconds: 0, close: async () => true },
+        windows: { showHideMilliseconds: 0, close: () => fixturePromise(() => true) },
         // The run's process record only: nothing here launches an app.
         createFactoryContext: (scope) => ({ appId: scope.appId }) as AppFactoryContext,
-        loadDevelopmentHost: async () => {
-          throw new Error("No development host");
+        loadDevelopmentHost: () => {
+          return fixturePromise(() => {
+            throw new Error("No development host");
+          });
         },
       }),
     ),
@@ -70,8 +78,12 @@ beforeAll(() => {
   });
   releases.push(
     bindWindowMounts(mounts),
-    () => mounts.dispose(),
-    () => system.dispose(),
+    () => {
+      mounts.dispose();
+    },
+    () => {
+      system.dispose();
+    },
   );
 });
 afterAll(() => {
@@ -93,7 +105,8 @@ class Main {
 }`,
   );
   const sessions: ProgramSession[] = [];
-  const open = ProgramSession.prototype.open;
+  // Capture once; the spy below applies it to the actual session receiver.
+  const open = captureMethod(ProgramSession.prototype, "open");
   const watching = spyOn(ProgramSession.prototype, "open").mockImplementation(function (
     this: ProgramSession,
     ...args: Parameters<typeof open>
@@ -122,8 +135,10 @@ class Main {
       host.scheduler.flush();
       return printed.includes("ready") && desktop.windows().length === 1;
     }, "desktop startup");
-    const desktopOwner = sessions[0]!;
-    await desktop.windows()[0]!.close();
+    const desktopOwner = strictFixture(sessions[0], "expected sessions[0]");
+    windowSystem(
+      strictFixture(desktop.windows()[0], "expected desktop.windows()[0]"),
+    ).pressCloseBox();
     await awaitUntil(() => {
       host.scheduler.flush();
       return desktop.state() === "ended";
@@ -134,7 +149,7 @@ class Main {
     expect(printed).toEqual(["ready"]);
     expect(output.filter((e) => e.kind === "error")).toEqual([]);
     sandbox = await startProgramHost(p, { thread: "main", endWhenClosed: true });
-    const sandboxOwner = sessions[1]!;
+    const sandboxOwner = strictFixture(sessions[1], "expected sessions[1]");
     expect(await sandbox.closeWindow(0)).toBe(0);
     expect(sandbox.hasEnded()).toBe(true);
     expect(sandboxOwner.signal.aborted).toBe(true);
@@ -152,8 +167,8 @@ class Main {
 function project(code1: string, code2: string): ProjectDoc {
   let p = blankProject();
   p = addForm(p, "f_2").project;
-  p = replaceForm(p, "f_1", setCode(p.forms[0]!.doc, code1));
-  const two = addControl(p.forms[1]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" });
+  p = replaceForm(p, "f_1", setCode(p.forms[0].doc, code1));
+  const two = addControl(p.forms[1].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" });
   p = replaceForm(p, "f_2", setCode(two.doc, code2));
   return wireByName(p);
 }
@@ -218,7 +233,11 @@ test("shared preparation preserves desktop diagnostics and sandbox error attribu
     },
   ]) {
     const base = blankProject();
-    const p = replaceForm(base, "f_1", setCode(base.forms[0]!.doc, sample.code));
+    const p = replaceForm(
+      base,
+      "f_1",
+      setCode(strictFixture(base.forms[0], "expected base.forms[0]").doc, sample.code),
+    );
     const diagnostics: { unit: string; line: number; message: string }[] = [];
     const shown: [string, number][] = [];
     const handle = startRun(
@@ -238,18 +257,23 @@ test("shared preparation preserves desktop diagnostics and sandbox error attribu
         title: "Source probe",
         path: "",
         placeKey: "probe",
-        readLibrary: async () => null,
+        readLibrary: () => promiseFrom(() => null),
       },
     );
     try {
       await handle.ended;
       expect(diagnostics).toHaveLength(1);
       expect(diagnostics[0]).toMatchObject({ unit: "f_1", line: sample.line });
-      expect(diagnostics[0]!.message).toContain(sample.message);
+      expect(strictFixture(diagnostics[0], "expected diagnostics[0]").message).toContain(
+        sample.message,
+      );
       // Only a VM compile error opens the source editor automatically.
       expect(shown).toEqual(sample.message === "Expected expression" ? [["f_1", 3]] : []);
       // The test API continues to reject; it does not emit IDE callbacks.
-      await expect(startProgramHost(p)).rejects.toThrow(sample.message);
+      await rejects(
+        startProgramHost(p),
+        (error: unknown) => error instanceof Error && error.message.includes(sample.message),
+      );
     } finally {
       handle.end();
       await handle.ended;
@@ -292,7 +316,11 @@ class Form2 is Form {
 }
 `,
       ),
-      (handle) => handle.windows()[0]!.command("probe")!.run(),
+      (handle) =>
+        strictFixture(
+          strictFixture(handle.windows()[0], "expected handle.windows()[0]").command("probe"),
+          'expected handle.windows()[0]!.command("probe")',
+        ).run(),
       "done",
     );
     expect(printed).toEqual([

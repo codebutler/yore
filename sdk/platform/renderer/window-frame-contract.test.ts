@@ -160,35 +160,43 @@ test("frame geometry normalization preserves presence and owns percent values", 
 });
 
 test("initial frame geometry admits finite pixels without widening mount options", () => {
-  expect(() =>
-    validateWindowFrameInitialGeometry({ name: "negative", left: -20, top: -10 }),
-  ).not.toThrow();
-  expect(() => validateWindowFrameInitialGeometry({ name: "intrinsic" })).not.toThrow();
-  expect(() => validateWindowFrameInitialGeometry({ name: "bad", width: -1 })).toThrow(
-    "nonnegative",
-  );
-  expect(() =>
-    validateWindowFrameInitialGeometry({ name: "bad", left: Number.POSITIVE_INFINITY }),
-  ).toThrow("finite");
-  expect(() =>
+  expect(() => {
+    validateWindowFrameInitialGeometry({ name: "negative", left: -20, top: -10 });
+  }).not.toThrow();
+  expect(() => {
+    validateWindowFrameInitialGeometry({ name: "intrinsic" });
+  }).not.toThrow();
+  expect(() => {
+    validateWindowFrameInitialGeometry({ name: "bad", width: -1 });
+  }).toThrow("nonnegative");
+  expect(() => {
+    validateWindowFrameInitialGeometry({ name: "bad", left: Number.POSITIVE_INFINITY });
+  }).toThrow("finite");
+  expect(() => {
     validateWindowFrameInitialGeometry({
       name: "bad",
       width: { unit: "percent", value: 50 },
-    } as never),
-  ).toThrow("numeric");
-  expect(() =>
-    validateWindowFrameInitialGeometry({ name: "bad-paper", paper: "paper" } as never),
-  ).toThrow("paper option must be boolean");
+    } as never);
+  }).toThrow("numeric");
+  expect(() => {
+    validateWindowFrameInitialGeometry({ name: "bad-paper", paper: "paper" } as never);
+  }).toThrow("paper option must be boolean");
   const inherited = Object.assign(Object.create({ width: Number.NaN }), {
     name: "inherited",
   }) as WindowFrameOptions;
-  expect(() => validateWindowFrameInitialGeometry(inherited)).toThrow("finite");
+  expect(() => {
+    validateWindowFrameInitialGeometry(inherited);
+  }).toThrow("finite");
 });
 
 test("Window body sizes admit finite positive content dimensions", () => {
-  expect(() => validateWindowFrameBodySize(123.5, 77.5)).not.toThrow();
+  expect(() => {
+    validateWindowFrameBodySize(123.5, 77.5);
+  }).not.toThrow();
   for (const value of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
-    expect(() => validateWindowFrameBodySize(value, 80)).toThrow("finite and positive");
+    expect(() => {
+      validateWindowFrameBodySize(value, 80);
+    }).toThrow("finite and positive");
 });
 
 test("frame events and commands are closed, value-only protocols", () => {

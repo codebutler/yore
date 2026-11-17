@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { effect, root } from "../../sdk/std/signal.ts";
 import type { AddressAnswer } from "./address-answer.ts";
@@ -16,7 +17,12 @@ import { DEFAULT_TRIP } from "./trip.ts";
 function lineDist(xs: number[]): Float64Array {
   const n = xs.length;
   const d = new Float64Array(n * n);
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) d[i * n + j] = Math.abs(xs[i]! - xs[j]!);
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++)
+      d[i * n + j] = Math.abs(
+        requiredFixtureValue(xs[i], "expected xs[i]") -
+          requiredFixtureValue(xs[j], "expected xs[j]"),
+      );
   return d;
 }
 
@@ -28,7 +34,20 @@ describe("optimizeOrder", () => {
     expect(order[order.length - 1]).toBe(xs.length - 1);
     expect([...order].sort((a, b) => a - b)).toEqual(xs.map((_, i) => i));
     const len = (o: number[]) =>
-      o.reduce((t, v, i) => (i ? t + Math.abs(xs[v]! - xs[o[i - 1]!]!) : 0), 0);
+      o.reduce(
+        (t, v, i) =>
+          i
+            ? t +
+              Math.abs(
+                requiredFixtureValue(xs[v], "expected xs[v]") -
+                  requiredFixtureValue(
+                    xs[requiredFixtureValue(o[i - 1], "expected o[i - 1]")],
+                    'expected xs[requiredFixtureValue(o[i - 1], "expected o[i - 1]")]',
+                  ),
+              )
+            : 0,
+        0,
+      );
     expect(len(order)).toBeLessThan(len(xs.map((_, i) => i)));
     expect(len(order)).toBe(60);
   });
@@ -42,7 +61,7 @@ describe("optimizeOrder", () => {
 });
 
 const cand = (label: string, i = 0): Candidate => ({
-  id: `${label}-${i}`,
+  id: `${label}-${String(i)}`,
   label,
   detail: "",
   lon: -90 + i,
@@ -56,7 +75,9 @@ describe("stop list", () => {
     const s = m.stops.get();
     expect(s.length).toBe(2);
     expect(s.every((x) => x.resolved === null && x.candidates.length === 0)).toBe(true);
-    expect(s[0]!.id).not.toBe(s[1]!.id);
+    expect(requiredFixtureValue(s[0], "expected s[0]").id).not.toBe(
+      requiredFixtureValue(s[1], "expected s[1]").id,
+    );
   });
 
   test("add inserts before the last stop; remove keeps two", () => {
@@ -64,13 +85,24 @@ describe("stop list", () => {
     const [a, b] = ids(m);
     m.add();
     const [, c] = ids(m);
-    expect(ids(m)).toEqual([a!, c!, b!]);
-    m.remove(c!);
-    m.setSource(a!, { kind: "point", lon: 1, lat: 2, label: "x" });
-    m.remove(b!);
+    expect(ids(m)).toEqual([
+      requiredFixtureValue(a, "expected a"),
+      requiredFixtureValue(c, "expected c"),
+      requiredFixtureValue(b, "expected b"),
+    ]);
+    m.remove(requiredFixtureValue(c, "expected c"));
+    m.setSource(requiredFixtureValue(a, "expected a"), {
+      kind: "point",
+      lon: 1,
+      lat: 2,
+      label: "x",
+    });
+    m.remove(requiredFixtureValue(b, "expected b"));
     expect(m.stops.get().length).toBe(2);
-    expect(m.stops.get()[1]!.id).toBe(b!);
-    m.setSource(a!, { kind: "place", query: "" });
+    expect(requiredFixtureValue(m.stops.get()[1], "expected m.stops.get()[1]").id).toBe(
+      requiredFixtureValue(b, "expected b"),
+    );
+    m.setSource(requiredFixtureValue(a, "expected a"), { kind: "place", query: "" });
     m.add();
     expect(new Set([a, b, c, ...ids(m)]).size).toBe(4);
   });
@@ -88,17 +120,35 @@ describe("stop list", () => {
     m.add();
     m.add();
     const [a, b, c, d] = ids(m);
-    m.move(a!, 2);
-    expect(ids(m)).toEqual([b!, c!, a!, d!]);
+    m.move(requiredFixtureValue(a, "expected a"), 2);
+    expect(ids(m)).toEqual([
+      requiredFixtureValue(b, "expected b"),
+      requiredFixtureValue(c, "expected c"),
+      requiredFixtureValue(a, "expected a"),
+      requiredFixtureValue(d, "expected d"),
+    ]);
   });
 
   test("single candidate resolves; point resolves directly", () => {
     const m = createStops({ lookup: () => [cand("Denver, CO")] });
     const [a, b] = ids(m);
-    m.setSource(a!, { kind: "place", query: "denv" });
-    expect(m.stops.get()[0]!.resolved).toEqual({ lon: -90, lat: 38, label: "Denver, CO" });
-    m.setSource(b!, { kind: "point", lon: 3, lat: 4, label: "Pin" });
-    expect(m.stops.get()[1]!.resolved).toEqual({ lon: 3, lat: 4, label: "Pin" });
+    m.setSource(requiredFixtureValue(a, "expected a"), { kind: "place", query: "denv" });
+    expect(requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved).toEqual({
+      lon: -90,
+      lat: 38,
+      label: "Denver, CO",
+    });
+    m.setSource(requiredFixtureValue(b, "expected b"), {
+      kind: "point",
+      lon: 3,
+      lat: 4,
+      label: "Pin",
+    });
+    expect(requiredFixtureValue(m.stops.get()[1], "expected m.stops.get()[1]").resolved).toEqual({
+      lon: 3,
+      lat: 4,
+      label: "Pin",
+    });
   });
 
   test("ambiguous place keeps candidates and stays unresolved", () => {
@@ -109,30 +159,46 @@ describe("stop list", () => {
     ];
     const m = createStops({ lookup: () => list });
     const [a] = ids(m);
-    m.setSource(a!, { kind: "place", query: "Springfield" });
-    const s = m.stops.get()[0]!;
+    m.setSource(requiredFixtureValue(a, "expected a"), { kind: "place", query: "Springfield" });
+    const s = requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]");
     expect(s.candidates.length).toBe(3);
     expect(s.resolved).toBeNull();
-    m.resolve(a!, 1);
-    expect(m.stops.get()[0]!.resolved?.label).toBe("Springfield, MO");
+    m.resolve(requiredFixtureValue(a, "expected a"), 1);
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("Springfield, MO");
   });
 
   test("exact label match wins over other candidates; none leaves unresolved", () => {
     const list = [cand("Denver, CO", 0), cand("Denver, NC", 1)];
     const m = createStops({ lookup: (q) => (q === "zzz" ? [] : list) });
     const [a, b] = ids(m);
-    m.setSource(a!, { kind: "place", query: "denver, co" });
-    expect(m.stops.get()[0]!.resolved?.label).toBe("Denver, CO");
-    m.setSource(b!, { kind: "place", query: "zzz" });
-    expect(m.stops.get()[1]!.resolved).toBeNull();
-    expect(m.stops.get()[1]!.candidates).toEqual([]);
+    m.setSource(requiredFixtureValue(a, "expected a"), { kind: "place", query: "denver, co" });
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("Denver, CO");
+    m.setSource(requiredFixtureValue(b, "expected b"), { kind: "place", query: "zzz" });
+    expect(requiredFixtureValue(m.stops.get()[1], "expected m.stops.get()[1]").resolved).toBeNull();
+    expect(requiredFixtureValue(m.stops.get()[1], "expected m.stops.get()[1]").candidates).toEqual(
+      [],
+    );
   });
 
   test("round trip flag appends the first stop to the request points", () => {
     const m = createStops({ lookup: () => [] });
     const [a, b] = ids(m);
-    m.setSource(a!, { kind: "point", lon: 1, lat: 1, label: "A" });
-    m.setSource(b!, { kind: "point", lon: 2, lat: 2, label: "B" });
+    m.setSource(requiredFixtureValue(a, "expected a"), {
+      kind: "point",
+      lon: 1,
+      lat: 1,
+      label: "A",
+    });
+    m.setSource(requiredFixtureValue(b, "expected b"), {
+      kind: "point",
+      lon: 2,
+      lat: 2,
+      label: "B",
+    });
     expect(m.points.get().length).toBe(2);
     m.setRoundTrip(true);
     expect(m.points.get().map((p) => p.label)).toEqual(["A", "B", "A"]);
@@ -196,14 +262,14 @@ describe("trips", () => {
     ]);
     // No-ops report nothing.
     m.setRoundTrip(true);
-    m.move(ids(m)[0]!, 0);
+    m.move(requiredFixtureValue(ids(m)[0], "ids(m)[0]"), 0);
     m.remove("nope");
     // The same source again, and emptying an empty row when two are left.
     const [first, second] = ids(m);
-    m.setSource(first!, { kind: "place", query: "" });
-    m.remove(second!);
+    m.setSource(requiredFixtureValue(first, "first"), { kind: "place", query: "" });
+    m.remove(requiredFixtureValue(second, "second"));
     expect(labels.length).toBe(6);
-    m.choose(ids(m)[0]!, cand("Denver, CO"));
+    m.choose(requiredFixtureValue(ids(m)[0], "ids(m)[0]"), cand("Denver, CO"));
     m.applyOrder([...ids(m)].reverse());
     expect(labels.slice(6)).toEqual(["Change Stop A", "Optimize Stops"]);
   });
@@ -212,7 +278,7 @@ describe("trips", () => {
     let ready = false;
     const m = createStops({
       lookup: () => (ready ? [cand("Denver, CO")] : null),
-      lookupAddress: async () => ({ kind: "hits", hits: [] }) as AddressAnswer,
+      lookupAddress: () => Promise.resolve<AddressAnswer>({ kind: "hits", hits: [] }),
     });
     m.load(stored, false);
     const labels: string[] = [];
@@ -223,17 +289,19 @@ describe("trips", () => {
     m.indexUnavailable();
     await Promise.resolve();
     expect(labels).toEqual([]);
-    expect(m.stops.get()[0]!.resolved?.label).toBe("Denver, CO");
-    expect(m.snapshot()[0]!.resolvedOn).toBe("atlas-2006");
+    expect(requiredFixtureValue(m.stops.get()[0], "m.stops.get()[0]").resolved?.label).toBe(
+      "Denver, CO",
+    );
+    expect(requiredFixtureValue(m.snapshot()[0], "m.snapshot()[0]").resolvedOn).toBe("atlas-2006");
   });
 
   test("a user's pick records the edition shown", () => {
     let shown = "atlas-1992";
     const m = createStops({ lookup: () => [], edition: () => shown });
     const [a, b] = ids(m);
-    m.setSource(a!, { kind: "point", lon: 1, lat: 2, label: "x" });
+    m.setSource(requiredFixtureValue(a, "a"), { kind: "point", lon: 1, lat: 2, label: "x" });
     shown = "base";
-    m.choose(b!, cand("Denver, CO"));
+    m.choose(requiredFixtureValue(b, "b"), cand("Denver, CO"));
     expect(m.snapshot().map((s) => s.resolvedOn)).toEqual(["atlas-1992", "base"]);
   });
 
@@ -241,13 +309,13 @@ describe("trips", () => {
     const m = createStops({ lookup: () => [] });
     m.load(stored, false);
     m.reresolve("atlas-2006");
-    expect(m.stops.get()[0]!.missingOn).toBe("2006");
-    expect(m.snapshot()[0]).toEqual(stored[0]!);
+    expect(requiredFixtureValue(m.stops.get()[0], "m.stops.get()[0]").missingOn).toBe("2006");
+    expect(m.snapshot()[0]).toEqual(requiredFixtureValue(stored[0], "stored[0]"));
   });
 
   test("newId names new rows", () => {
     let n = 0;
-    const m = createStops({ lookup: () => [], newId: () => `id${++n}` });
+    const m = createStops({ lookup: () => [], newId: () => `id${String(++n)}` });
     expect(ids(m)).toEqual(["id1", "id2"]);
     expect(m.add()).toBe("id3");
     // The default counter counts on from loaded rows.
@@ -279,7 +347,7 @@ describe("trips", () => {
     const labels: string[] = [];
     m.onEdit((l) => labels.push(l));
     const id = m.add(1, { kind: "point", lon: 1, lat: 2, label: "Here" });
-    expect(m.stops.get()[1]!.resolved?.label).toBe("Here");
+    expect(requiredFixtureValue(m.stops.get()[1], "m.stops.get()[1]").resolved?.label).toBe("Here");
     m.add();
     m.setRoundTrip(true);
     labels.length = 0;
@@ -302,14 +370,14 @@ describe("trips", () => {
     m.onEdit((l) => labels.push(l));
     m.setSource("a1", { kind: "place", query: "Denver, CO" });
     expect(labels).toEqual([]);
-    expect(m.snapshot()[0]).toEqual(stored[0]!);
+    expect(m.snapshot()[0]).toEqual(requiredFixtureValue(stored[0], "stored[0]"));
   });
 
   test("load keeps a missing resolvedOn null", () => {
     const m = createStops({ lookup: () => [] });
-    const row = { ...stored[0]!, resolvedOn: null };
-    m.load([row, stored[1]!], false);
-    expect(m.snapshot()[0]!.resolvedOn).toBeNull();
+    const row = { ...requiredFixtureValue(stored[0], "stored[0]"), resolvedOn: null };
+    m.load([row, requiredFixtureValue(stored[1], "stored[1]")], false);
+    expect(requiredFixtureValue(m.snapshot()[0], "m.snapshot()[0]").resolvedOn).toBeNull();
   });
 
   test("adding a row inside an effect does not subscribe it to the list", () => {
@@ -355,22 +423,32 @@ describe("addresses and edition switches", () => {
     const a = answers();
     const m = createStops({ lookup: () => [], lookupAddress: a.lookupAddress });
     const [id] = ids(m);
-    m.setSource(id!, { kind: "place", query: ADDR });
-    expect(m.stops.get()[0]!.pending).toBe(true);
-    expect(m.stops.get()[0]!.resolved).toBeNull();
+    m.setSource(requiredFixtureValue(id, "expected id"), { kind: "place", query: ADDR });
+    expect(requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").pending).toBe(true);
+    expect(requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved).toBeNull();
     expect(a.calls.map((c) => [c.query, c.lane])).toEqual([[ADDR, id]]);
-    a.calls[0]!.answer({ kind: "hits", hits: [cow] });
+    requiredFixtureValue(a.calls[0], "expected a.calls[0]").answer({ kind: "hits", hits: [cow] });
     await settled();
-    const s = m.stops.get()[0]!;
+    const s = requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]");
     expect(s.pending).toBeUndefined();
     expect(s.resolved).toEqual({ lon: -72.55, lat: 41.32, label: "199 Cow Hill Rd, Clinton, CT" });
     // Not found: the answer's sentence, no guess.
-    m.setSource(id!, { kind: "place", query: "99999 Cow Hill Rd, Clinton, CT" });
-    a.calls[1]!.answer({ kind: "notFound", year: 1992 });
+    m.setSource(requiredFixtureValue(id, "expected id"), {
+      kind: "place",
+      query: "99999 Cow Hill Rd, Clinton, CT",
+    });
+    requiredFixtureValue(a.calls[1], "expected a.calls[1]").answer({
+      kind: "notFound",
+      year: 1992,
+    });
     await settled();
-    expect(m.stops.get()[0]!.resolved).toBeNull();
-    expect(m.stops.get()[0]!.note).toBe("Not found in the 1992 map");
-    expect(m.stops.get()[0]!.missingOn).toBeUndefined();
+    expect(requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved).toBeNull();
+    expect(requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").note).toBe(
+      "Not found in the 1992 map",
+    );
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").missingOn,
+    ).toBeUndefined();
   });
 
   test("late answer for an old query is dropped", async () => {
@@ -380,17 +458,21 @@ describe("addresses and edition switches", () => {
       lookupAddress: a.lookupAddress,
     });
     const [id] = ids(m);
-    m.setSource(id!, { kind: "place", query: ADDR });
-    m.setSource(id!, { kind: "place", query: "Middletown" });
-    expect(m.stops.get()[0]!.resolved?.label).toBe("Middletown, CT");
-    a.calls[0]!.answer({ kind: "hits", hits: [cow] });
+    m.setSource(requiredFixtureValue(id, "expected id"), { kind: "place", query: ADDR });
+    m.setSource(requiredFixtureValue(id, "expected id"), { kind: "place", query: "Middletown" });
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("Middletown, CT");
+    requiredFixtureValue(a.calls[0], "expected a.calls[0]").answer({ kind: "hits", hits: [cow] });
     await settled();
-    expect(m.stops.get()[0]!.resolved?.label).toBe("Middletown, CT");
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("Middletown, CT");
     // A superseded answer (null) changes nothing either.
-    m.setSource(id!, { kind: "place", query: ADDR });
-    a.calls[1]!.answer(null);
+    m.setSource(requiredFixtureValue(id, "expected id"), { kind: "place", query: ADDR });
+    requiredFixtureValue(a.calls[1], "expected a.calls[1]").answer(null);
     await settled();
-    expect(m.stops.get()[0]!.pending).toBe(true);
+    expect(requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").pending).toBe(true);
   });
 
   test("reresolve marks a missing place", async () => {
@@ -402,10 +484,15 @@ describe("addresses and edition switches", () => {
     });
     const [first, second] = ids(m);
     const third = m.add(2);
-    m.setSource(first!, { kind: "place", query: "Haddam" });
-    m.setSource(second!, { kind: "point", lon: -72.6, lat: 41.5, label: "41.5, -72.6" });
+    m.setSource(requiredFixtureValue(first, "expected first"), { kind: "place", query: "Haddam" });
+    m.setSource(requiredFixtureValue(second, "expected second"), {
+      kind: "point",
+      lon: -72.6,
+      lat: 41.5,
+      label: "41.5, -72.6",
+    });
     m.setSource(third, { kind: "place", query: ADDR });
-    a.calls[0]!.answer({ kind: "hits", hits: [cow] });
+    requiredFixtureValue(a.calls[0], "expected a.calls[0]").answer({ kind: "hits", hits: [cow] });
     await settled();
     expect(m.points.get()).toHaveLength(3);
 
@@ -413,32 +500,47 @@ describe("addresses and edition switches", () => {
     towns = [cand("Middletown, CT", 1)];
     m.reresolve("base");
     let [h, p, addr] = m.stops.get();
-    expect(h!.missingOn).toBe("built-in");
-    expect(h!.resolved).toBeNull();
-    expect(p!.resolved).toEqual({ lon: -72.6, lat: 41.5, label: "41.5, -72.6" });
-    expect(addr!.pending).toBe(true);
-    a.calls[1]!.answer({ kind: "needTiger" });
+    expect(requiredFixtureValue(h, "expected h").missingOn).toBe("built-in");
+    expect(requiredFixtureValue(h, "expected h").resolved).toBeNull();
+    expect(requiredFixtureValue(p, "expected p").resolved).toEqual({
+      lon: -72.6,
+      lat: 41.5,
+      label: "41.5, -72.6",
+    });
+    expect(requiredFixtureValue(addr, "expected addr").pending).toBe(true);
+    requiredFixtureValue(a.calls[1], "expected a.calls[1]").answer({ kind: "needTiger" });
     await settled();
     addr = m.stops.get()[2];
-    expect(addr!.missingOn).toBe("built-in");
-    expect(addr!.note).toBe("Street addresses need a TIGER edition — choose one in Layers.");
+    expect(requiredFixtureValue(addr, "expected addr").missingOn).toBe("built-in");
+    expect(requiredFixtureValue(addr, "expected addr").note).toBe(
+      "Street addresses need a TIGER edition — choose one in Layers.",
+    );
 
     // On 1992 the address is not in that year's ranges: "Not in the 1992 map".
     m.reresolve("atlas-1992");
-    a.calls[2]!.answer({ kind: "notFound", year: 1992 });
+    requiredFixtureValue(a.calls[2], "expected a.calls[2]").answer({
+      kind: "notFound",
+      year: 1992,
+    });
     await settled();
-    expect(m.stops.get()[2]!.missingOn).toBe("1992");
-    expect(m.stops.get()[2]!.note).toBeUndefined();
+    expect(requiredFixtureValue(m.stops.get()[2], "expected m.stops.get()[2]").missingOn).toBe(
+      "1992",
+    );
+    expect(
+      requiredFixtureValue(m.stops.get()[2], "expected m.stops.get()[2]").note,
+    ).toBeUndefined();
 
     // Back: both find their places again.
     towns = [cand("Haddam, CT"), cand("Middletown, CT", 1)];
     m.reresolve("atlas-2006");
-    a.calls[3]!.answer({ kind: "hits", hits: [cow] });
+    requiredFixtureValue(a.calls[3], "expected a.calls[3]").answer({ kind: "hits", hits: [cow] });
     await settled();
     [h, p, addr] = m.stops.get();
-    expect(h!.resolved?.label).toBe("Haddam, CT");
-    expect(h!.missingOn).toBeUndefined();
-    expect(addr!.resolved?.label).toBe("199 Cow Hill Rd, Clinton, CT");
+    expect(requiredFixtureValue(h, "expected h").resolved?.label).toBe("Haddam, CT");
+    expect(requiredFixtureValue(h, "expected h").missingOn).toBeUndefined();
+    expect(requiredFixtureValue(addr, "expected addr").resolved?.label).toBe(
+      "199 Cow Hill Rd, Clinton, CT",
+    );
     expect(m.points.get()).toHaveLength(3);
   });
 
@@ -446,11 +548,15 @@ describe("addresses and edition switches", () => {
     let towns = [cand("Clinton, CT")];
     const m = createStops({ lookup: () => towns });
     const [id] = ids(m);
-    m.setSource(id!, { kind: "place", query: "Clinton" });
-    expect(m.stops.get()[0]!.resolved?.label).toBe("Clinton, CT");
+    m.setSource(requiredFixtureValue(id, "expected id"), { kind: "place", query: "Clinton" });
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("Clinton, CT");
     towns = [cand("Clinton, IA", 1), cand("Clinton, CT")];
     m.reresolve("atlas-2006");
-    expect(m.stops.get()[0]!.resolved?.label).toBe("Clinton, CT");
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("Clinton, CT");
   });
 
   test("a picked place is found again by its label", () => {
@@ -460,49 +566,65 @@ describe("addresses and edition switches", () => {
       lookup: (q) => towns.filter((t) => t.label.startsWith(q) && !q.includes(",")),
     });
     const [id] = ids(m);
-    m.choose(id!, towns[0]!);
+    m.choose(
+      requiredFixtureValue(id, "expected id"),
+      requiredFixtureValue(towns[0], "expected towns[0]"),
+    );
     m.reresolve("atlas-1992");
-    expect(m.stops.get()[0]!.resolved?.label).toBe("Middletown, CT");
-    expect(m.stops.get()[0]!.missingOn).toBeUndefined();
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("Middletown, CT");
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").missingOn,
+    ).toBeUndefined();
   });
 
-  test("a pin named like an address is the pin", async () => {
+  test("a pin named like an address is the pin", () => {
     const a = answers();
     const pin = cand("42 Elm St");
     const m = createStops({ lookup: () => [pin], lookupAddress: a.lookupAddress });
     const [id] = ids(m);
-    m.setSource(id!, { kind: "place", query: "42 Elm St" });
-    expect(m.stops.get()[0]!.resolved?.label).toBe("42 Elm St");
+    m.setSource(requiredFixtureValue(id, "expected id"), { kind: "place", query: "42 Elm St" });
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("42 Elm St");
     expect(a.calls).toHaveLength(0);
     m.reresolve("base");
-    expect(m.stops.get()[0]!.resolved?.label).toBe("42 Elm St");
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("42 Elm St");
     expect(a.calls).toHaveLength(0);
   });
 
   test("the place a row had is found among many of the same name", () => {
-    const many = Array.from({ length: 12 }, (_, i) => cand(`Springfield, S${i}`, i));
+    const many = Array.from({ length: 12 }, (_, i) => cand(`Springfield, S${String(i)}`, i));
     const m = createStops({ lookup: () => many });
     const [id] = ids(m);
-    m.choose(id!, many[10]!);
+    m.choose(
+      requiredFixtureValue(id, "expected id"),
+      requiredFixtureValue(many[10], "expected many[10]"),
+    );
     m.reresolve("atlas-2006");
-    const s = m.stops.get()[0]!;
+    const s = requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]");
     expect(s.resolved?.label).toBe("Springfield, S10");
     expect(s.missingOn).toBeUndefined();
     // Typed afresh, the row lists at most ROW_CHOICES of them.
-    m.setSource(id!, { kind: "place", query: "Springfield" });
-    expect(m.stops.get()[0]!.candidates).toHaveLength(ROW_CHOICES);
+    m.setSource(requiredFixtureValue(id, "expected id"), { kind: "place", query: "Springfield" });
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").candidates,
+    ).toHaveLength(ROW_CHOICES);
   });
 
   test("a row waiting for an index that cannot be built settles as not found", () => {
     let asked = 0;
     const m = createStops({ lookup: () => null, onIndexNeeded: () => asked++ });
     const [id] = ids(m);
-    m.setSource(id!, { kind: "place", query: "Haddam" });
-    expect(m.stops.get()[0]!.pending).toBe(true);
+    m.setSource(requiredFixtureValue(id, "expected id"), { kind: "place", query: "Haddam" });
+    expect(requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").pending).toBe(true);
     expect(asked).toBe(1);
     expect(m.waitingForIndex()).toBe(true);
     m.indexUnavailable();
-    const s = m.stops.get()[0]!;
+    const s = requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]");
     expect(s.pending).toBeUndefined();
     expect(s.resolved).toBeNull();
     expect(s.candidates).toEqual([]);
@@ -510,7 +632,7 @@ describe("addresses and edition switches", () => {
     expect(m.waitingForIndex()).toBe(false);
   });
 
-  test("the index landing re-runs only the rows waiting for it", async () => {
+  test("the index landing re-runs only the rows waiting for it", () => {
     const a = answers();
     let ready = false;
     const m = createStops({
@@ -518,15 +640,17 @@ describe("addresses and edition switches", () => {
       lookupAddress: a.lookupAddress,
     });
     const [first, second] = ids(m);
-    m.setSource(first!, { kind: "place", query: "Haddam" });
-    m.setSource(second!, { kind: "place", query: ADDR });
+    m.setSource(requiredFixtureValue(first, "expected first"), { kind: "place", query: "Haddam" });
+    m.setSource(requiredFixtureValue(second, "expected second"), { kind: "place", query: ADDR });
     expect(a.calls).toHaveLength(1);
     ready = true;
     m.indexLanded("atlas-1992");
-    expect(m.stops.get()[0]!.resolved?.label).toBe("Haddam, CT");
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("Haddam, CT");
     // The address row is not looked up a second time.
     expect(a.calls).toHaveLength(1);
-    expect(m.stops.get()[1]!.pending).toBe(true);
+    expect(requiredFixtureValue(m.stops.get()[1], "expected m.stops.get()[1]").pending).toBe(true);
   });
 
   test("an approximate address keeps approx. in its label, and is found again", async () => {
@@ -534,30 +658,47 @@ describe("addresses and edition switches", () => {
     const m = createStops({ lookup: () => [], lookupAddress: a.lookupAddress });
     const [id] = ids(m);
     const approx = { ...cow, detail: "Clinton, CT 06413 · approx." };
-    m.setSource(id!, { kind: "place", query: ADDR });
-    a.calls[0]!.answer({ kind: "hits", hits: [approx, { ...approx, id: "addr:2:R:199" }] });
+    m.setSource(requiredFixtureValue(id, "expected id"), { kind: "place", query: ADDR });
+    requiredFixtureValue(a.calls[0], "expected a.calls[0]").answer({
+      kind: "hits",
+      hits: [approx, { ...approx, id: "addr:2:R:199" }],
+    });
     await settled();
-    const c = m.stops.get()[0]!.candidates[0]!;
+    const c = requiredFixtureValue(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").candidates[0],
+      'expected requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").ca',
+    );
     expect(c.label).toBe("199 Cow Hill Rd, Clinton, CT (approx.)");
-    m.choose(id!, c);
-    expect(m.stops.get()[0]!.resolved?.label).toBe("199 Cow Hill Rd, Clinton, CT (approx.)");
+    m.choose(requiredFixtureValue(id, "expected id"), c);
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("199 Cow Hill Rd, Clinton, CT (approx.)");
     m.reresolve("atlas-2006");
     // The worker is asked without the suffix; the row finds its place again.
-    expect(a.calls[1]!.query).toBe("199 Cow Hill Rd, Clinton, CT");
-    a.calls[1]!.answer({ kind: "hits", hits: [approx, { ...approx, id: "addr:2:R:199" }] });
+    expect(requiredFixtureValue(a.calls[1], "expected a.calls[1]").query).toBe(
+      "199 Cow Hill Rd, Clinton, CT",
+    );
+    requiredFixtureValue(a.calls[1], "expected a.calls[1]").answer({
+      kind: "hits",
+      hits: [approx, { ...approx, id: "addr:2:R:199" }],
+    });
     await settled();
-    expect(m.stops.get()[0]!.resolved?.label).toBe("199 Cow Hill Rd, Clinton, CT (approx.)");
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("199 Cow Hill Rd, Clinton, CT (approx.)");
   });
 
   test("a place waits while the edition's index is on its way", () => {
     let ready = false;
     const m = createStops({ lookup: () => (ready ? [cand("Haddam, CT")] : null) });
     const [id] = ids(m);
-    m.setSource(id!, { kind: "place", query: "Haddam" });
-    expect(m.stops.get()[0]!.pending).toBe(true);
+    m.setSource(requiredFixtureValue(id, "expected id"), { kind: "place", query: "Haddam" });
+    expect(requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").pending).toBe(true);
     ready = true;
     m.indexLanded("atlas-1992");
-    expect(m.stops.get()[0]!.resolved?.label).toBe("Haddam, CT");
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("Haddam, CT");
   });
 
   test("an address edit is reported once its lookup settles", async () => {
@@ -570,14 +711,19 @@ describe("addresses and edition switches", () => {
       snaps.push(m.snapshot());
     });
     const [id] = ids(m);
-    m.setSource(id!, { kind: "place", query: ADDR });
+    m.setSource(requiredFixtureValue(id, "id"), { kind: "place", query: ADDR });
     expect(labels).toEqual([]);
     expect(m.pendingEdits()).toBe(true);
-    a.calls[0]!.answer({ kind: "hits", hits: [cow] });
+    requiredFixtureValue(a.calls[0], "a.calls[0]").answer({ kind: "hits", hits: [cow] });
     await settled();
     expect(labels).toEqual(["Change Stop A"]);
     expect(m.pendingEdits()).toBe(false);
-    expect(snaps[0]![0]!.resolved?.label).toBe("199 Cow Hill Rd, Clinton, CT");
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(snaps[0], "snaps[0]")[0],
+        'requiredFixtureValue(snaps[0], "snaps[0]")[0]',
+      ).resolved?.label,
+    ).toBe("199 Cow Hill Rd, Clinton, CT");
   });
 
   test("another edit, or flushPending, reports a waiting edit first, unresolved", async () => {
@@ -590,19 +736,32 @@ describe("addresses and edition switches", () => {
       snaps.push(m.snapshot());
     });
     const [first, second] = ids(m);
-    m.setSource(first!, { kind: "place", query: ADDR });
+    m.setSource(requiredFixtureValue(first, "first"), { kind: "place", query: ADDR });
     m.setRoundTrip(true);
     expect(labels).toEqual(["Change Stop A", "Round Trip"]);
-    expect(snaps[0]![0]!.resolved).toBeNull();
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(snaps[0], "snaps[0]")[0],
+        'requiredFixtureValue(snaps[0], "snaps[0]")[0]',
+      ).resolved,
+    ).toBeNull();
     // The answer arriving later reports nothing more.
-    a.calls[0]!.answer({ kind: "hits", hits: [cow] });
+    requiredFixtureValue(a.calls[0], "a.calls[0]").answer({ kind: "hits", hits: [cow] });
     await settled();
     expect(labels.length).toBe(2);
-    m.setSource(second!, { kind: "place", query: "9 Cow Hill Rd, Clinton, CT" });
+    m.setSource(requiredFixtureValue(second, "second"), {
+      kind: "place",
+      query: "9 Cow Hill Rd, Clinton, CT",
+    });
     m.flushPending();
     expect(labels).toEqual(["Change Stop A", "Round Trip", "Change Stop B"]);
-    expect(snaps[2]![1]!.resolved).toBeNull();
-    a.calls[1]!.answer({ kind: "hits", hits: [cow] });
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(snaps[2], "snaps[2]")[1],
+        'requiredFixtureValue(snaps[2], "snaps[2]")[1]',
+      ).resolved,
+    ).toBeNull();
+    requiredFixtureValue(a.calls[1], "a.calls[1]").answer({ kind: "hits", hits: [cow] });
     await settled();
     expect(labels.length).toBe(3);
   });
@@ -617,7 +776,9 @@ describe("addresses and edition switches", () => {
     ready = true;
     m.indexLanded("base");
     expect(labels).toEqual(["Add Stop"]);
-    expect(m.snapshot()[1]!.resolved?.label).toBe("Denver, CO");
+    expect(requiredFixtureValue(m.snapshot()[1], "m.snapshot()[1]").resolved?.label).toBe(
+      "Denver, CO",
+    );
   });
 });
 

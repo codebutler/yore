@@ -20,6 +20,7 @@
 // Every output is deterministic: the same counties give the same bytes,
 // whatever order they were added in.
 
+import { atIndex } from "../../../apps/atlas/must.ts";
 import {
   appendFileSync,
   closeSync,
@@ -242,7 +243,7 @@ class Column<T extends Float64Array | Int32Array | Uint32Array | Uint8Array> {
     this.#a[this.length++] = v;
   }
   get(i: number): number {
-    return this.#a[i]!;
+    return atIndex(this.#a, i);
   }
 }
 
@@ -270,8 +271,8 @@ export class GraphSpool {
     const bytes = encodeLine(c.pts);
     writeSync(this.#fd, bytes);
     this.#tlid.push(c.tlid);
-    const a = c.pts[0]!;
-    const b = c.pts[c.pts.length - 1]!;
+    const a = atIndex(c.pts, 0);
+    const b = atIndex(c.pts, c.pts.length - 1);
     this.#ends.push(a[0]);
     this.#ends.push(a[1]);
     this.#ends.push(b[0]);
@@ -305,23 +306,25 @@ export class GraphSpool {
     const fd = openSync(this.path, "r");
     return {
       count: n,
-      tlid: (i) => this.#tlid.get(order[i]!),
+      tlid: (i) => this.#tlid.get(atIndex(order, i)),
       end: (i, e) => [
-        this.#ends.get(4 * order[i]! + 2 * e),
-        this.#ends.get(4 * order[i]! + 2 * e + 1),
+        this.#ends.get(4 * atIndex(order, i) + 2 * e),
+        this.#ends.get(4 * atIndex(order, i) + 2 * e + 1),
       ],
-      layer: (i, e) => ((this.#layers.get(order[i]!) >> e) & 1) as 0 | 1,
-      roadKey: (i) => this.#roadKeys[this.#road.get(order[i]!)]!,
-      cm: (i) => this.#cm.get(order[i]!),
+      layer: (i, e) => ((this.#layers.get(atIndex(order, i)) >> e) & 1) as 0 | 1,
+      roadKey: (i) => atIndex(this.#roadKeys, this.#road.get(atIndex(order, i))),
+      cm: (i) => this.#cm.get(atIndex(order, i)),
       pts: (i) => {
-        const j = order[i]!;
+        const j = atIndex(order, i);
         const len = this.#at.get(2 * j + 1);
         const buf = new Uint8Array(len);
         if (readSync(fd, buf, 0, len, this.#at.get(2 * j)) !== len)
-          throw new Error(`graph spool: short read of chain ${this.#tlid.get(j)}`);
+          throw new Error(`graph spool: short read of chain ${String(this.#tlid.get(j))}`);
         return decodeLine(buf);
       },
-      close: () => closeSync(fd),
+      close: () => {
+        closeSync(fd);
+      },
     };
   }
 }
@@ -364,7 +367,7 @@ export class TileSpool {
       for (const e of entries) {
         const buf = new Uint8Array(e.length);
         if (readSync(src, buf, 0, e.length, e.at) !== e.length)
-          throw new Error(`tile spool: short read of ${e.tx},${e.ty}`);
+          throw new Error(`tile spool: short read of ${String(e.tx)},${String(e.ty)}`);
         writeSync(dst, buf);
         size += e.length;
       }
@@ -558,8 +561,12 @@ export class TigerDiscBuild {
     };
     const buckets = this.clock.time("bucket passes (merge + layer + tiles)", () =>
       runBuckets(fileBuckets(join(this.#work, "buckets")), this.#o, {
-        tile: (tx, ty, chains) => tiles.add(tx, ty, chains),
-        graphChain: (c) => spool.add(c),
+        tile: (tx, ty, chains) => {
+          tiles.add(tx, ty, chains);
+        },
+        graphChain: (c) => {
+          spool.add(c);
+        },
         address: (st, entry) => {
           const list = pending.get(st);
           if (list) list.push(JSON.stringify(entry));
@@ -572,7 +579,7 @@ export class TigerDiscBuild {
     collectGarbage();
     this.#drop(join(this.#work, "buckets"));
     log(
-      `buckets: ${buckets.buckets} (${buckets.chains} chains, ${buckets.duplicates} duplicates merged, ${buckets.provisionalMerged} P/A merged, disagreements resolved ${JSON.stringify(buckets.mergeResolved)}, ${buckets.spanning} spanning); rss ${Math.round(sampleRss() / 1048576)} MB`,
+      `buckets: ${String(buckets.buckets)} (${String(buckets.chains)} chains, ${String(buckets.duplicates)} duplicates merged, ${String(buckets.provisionalMerged)} P/A merged, disagreements resolved ${JSON.stringify(buckets.mergeResolved)}, ${String(buckets.spanning)} spanning); rss ${String(Math.round(sampleRss() / 1048576))} MB`,
     );
     const local = this.clock.time("local.bin encode", () =>
       tiles.finish(join(disc, "routing", "local.bin")),
@@ -603,7 +610,10 @@ export class TigerDiscBuild {
       const path = join(addrDir, `${st}.ndjson`);
       const shard = this.clock.time("address shards", () => {
         const builder = new AddressShardBuilder();
-        if (existsSync(path)) forEachLine(path, (l) => builder.add(JSON.parse(l) as AddressEntry));
+        if (existsSync(path))
+          forEachLine(path, (l) => {
+            builder.add(JSON.parse(l) as AddressEntry);
+          });
         addressEntries[st] = builder.count;
         sampleRss();
         return builder.finish(gzip);
@@ -662,7 +672,7 @@ export class TigerDiscBuild {
     writeFileSync(join(disc, "routing", "graph-geom.bin"), built.geom);
     collectGarbage();
     log(
-      `graph: ${built.stats.nodes} nodes, ${built.stats.edges} edges from ${built.stats.chains} chains; rss ${Math.round(sampleRss() / 1048576)} MB`,
+      `graph: ${String(built.stats.nodes)} nodes, ${String(built.stats.edges)} edges from ${String(built.stats.chains)} chains; rss ${String(Math.round(sampleRss() / 1048576))} MB`,
     );
     const places = this.clock.time("places + highways", () =>
       gzip(utf8.encode(JSON.stringify(placesFile(this.#localities, this.#counties, this.#zips)))),

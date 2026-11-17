@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { MAX_LINK, parseAtlasLink, routeLink } from "./links.ts";
 import { MAX_STOPS, MAX_STRING } from "./trip-file.ts";
@@ -44,7 +45,10 @@ test("routeLink round-trips", () => {
     { kind: "place", query: "St. Louis & Co" },
     { kind: "place", query: "Cheyenne, WY" },
   ];
-  expect(parseAtlasLink(routeLink(s)!)).toEqual({ kind: "route", stops: s });
+  expect(parseAtlasLink(requiredFixtureValue(routeLink(s), "routeLink(s)"))).toEqual({
+    kind: "route",
+    stops: s,
+  });
   expect(routeLink(s)).toContain("via=40.50000%2C-105.25000");
 });
 
@@ -73,7 +77,8 @@ test("caps: link length, stop count, query length", () => {
   expect(parseAtlasLink(`atlas:route?from=A&to=${"b".repeat(MAX_STRING + 1)}`)).toBeNull();
   expect(parseAtlasLink(`atlas:find?q=${"a".repeat(MAX_STRING + 1)}`)).toBeNull();
   expect(parseAtlasLink(`atlas:find?q=${"a".repeat(MAX_STRING)}`)).not.toBeNull();
-  const vias = (n: number) => Array.from({ length: n }, (_, i) => `via=${i % 10}`).join("&");
+  const vias = (n: number) =>
+    Array.from({ length: n }, (_, i) => `via=${String(i % 10)}`).join("&");
   // MAX_STOPS stops in all (from + vias + to) is allowed; one more is not.
   expect(parseAtlasLink(`atlas:route?from=A&${vias(MAX_STOPS - 2)}&to=B`)).not.toBeNull();
   expect(parseAtlasLink(`atlas:route?from=A&${vias(MAX_STOPS - 1)}&to=B`)).toBeNull();
@@ -112,7 +117,7 @@ test("routeLink needs two stops and a link that parses back", () => {
     { kind: "point", lon: -104.123456789, lat: 39.1, label: "Home" },
     { kind: "place", query: "B" },
   ]);
-  expect(parseAtlasLink(link!)).toEqual({
+  expect(parseAtlasLink(requiredFixtureValue(link, "link"))).toEqual({
     kind: "route",
     stops: [
       { kind: "point", lon: -104.12346, lat: 39.1, label: "39.1, -104.12346" },

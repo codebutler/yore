@@ -6,7 +6,7 @@ import { expect, mock, test } from "bun:test";
 const asked: string[] = [];
 // Everything else in the module stays real (a module mock lasts the run).
 const real = await import("../../dialog.ts");
-mock.module("../../dialog.ts", () => ({
+await mock.module("../../dialog.ts", () => ({
   ...real,
   customDialog: (opts: { title: string }) => {
     asked.push(opts.title);

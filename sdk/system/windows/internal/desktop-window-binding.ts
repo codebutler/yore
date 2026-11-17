@@ -31,7 +31,9 @@ export function hasOpenTransientWindow(): boolean {
 export function bindDesktopWindowSystem(system: DesktopWindowSystem): () => void {
   if (selected) throw new Error("Desktop window system is already initialized");
   if (system.disposed) throw new Error("Cannot bind a disposed desktop window system");
-  const unbindOwner = bindWindowOwnerPolicy((child, owner) => system.setOwner(child, owner));
+  const unbindOwner = bindWindowOwnerPolicy((child, owner) => {
+    system.setOwner(child, owner);
+  });
   selected = system;
   let active = true;
   return () => {
@@ -47,9 +49,17 @@ export function bindDesktopWindowSystem(system: DesktopWindowSystem): () => void
 /** Keep the existing public notifications on the shared semantic identity. */
 export function createDesktopWindowSystem(scheduler: UiScheduler): DesktopWindowSystem {
   return new DesktopWindowSystem(scheduler, {
-    windowsChanged: () => busEmit(TOPIC_WINDOWS_CHANGED),
-    windowOpened: (win) => busEmit(TOPIC_WINDOW_OPENED, win),
-    windowClosing: (win) => busEmit(TOPIC_BEFORE_CLOSE, win),
-    windowClosed: (settlement) => busEmit(TOPIC_WINDOW_CLOSED, settlement),
+    windowsChanged: () => {
+      busEmit(TOPIC_WINDOWS_CHANGED);
+    },
+    windowOpened: (win) => {
+      busEmit(TOPIC_WINDOW_OPENED, win);
+    },
+    windowClosing: (win) => {
+      busEmit(TOPIC_BEFORE_CLOSE, win);
+    },
+    windowClosed: (settlement) => {
+      busEmit(TOPIC_WINDOW_CLOSED, settlement);
+    },
   });
 }

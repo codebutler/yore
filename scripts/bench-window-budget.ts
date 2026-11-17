@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../sdk/std/testing/required.ts";
 // What per-window budget accounting (#1969) costs a frame.
 //
 //   bun scripts/bench-window-budget.ts [frames-per-block] [blocks]
@@ -34,7 +35,10 @@ const kit = await init({
 const face = new Uint8Array(
   readFileSync(new URL(`../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
 ).buffer;
-const surface = kit.MakeSurface(1280, 800)!;
+const surface = requiredFixtureValue(
+  kit.MakeSurface(1280, 800),
+  "Expected fixture value: kit.MakeSurface(1280, 800)",
+);
 const text = new SkiaText(kit, { ui: face, prose: face, workbench: face, mono: face, code: face });
 const renderer = new SkiaWidgetRenderer();
 const target = {
@@ -60,12 +64,15 @@ const target = {
 const sentence = "The quick brown fox jumps over the lazy dog, again and again. ";
 const article = Array.from(
   { length: 12 },
-  (_, i) => `## Section ${i}\n\n${sentence.repeat(8)}\n\n- one\n- two **bold** \`code\``,
+  (_, i) => `## Section ${String(i)}\n\n${sentence.repeat(8)}\n\n- one\n- two **bold** \`code\``,
 ).join("\n\n");
 const markdown = new MarkdownView(markdownDocument(article));
 markdown.w(600).h(800);
 const lights = Array.from({ length: 7 }, (_, w) => {
-  const rows = Array.from({ length: 30 }, (_, r) => new Text(`Window ${w} row ${r}`));
+  const rows = Array.from(
+    { length: 30 },
+    (_, r) => new Text(`Window ${String(w)} row ${String(r)}`),
+  );
   const box = new Box().flexCol();
   for (const row of rows) box.child(row);
   box.w(300).h(600);
@@ -78,7 +85,11 @@ let frame = 0;
 function drawFrame(): void {
   frame++;
   markdown.w(600 - (frame % 2) * 20);
-  for (const light of lights) light.rows[frame % light.rows.length]!.text(`changed ${frame}`);
+  for (const light of lights)
+    requiredFixtureValue(
+      light.rows[frame % light.rows.length],
+      "Expected fixture value: light.rows[frame % light.rows.length]",
+    ).text(`changed ${String(frame)}`);
   for (const mount of mounts) mount.flush();
   for (const root of roots) {
     const tree = renderer.tree(root.id);
@@ -101,7 +112,10 @@ function setMode(mode: Mode): () => void {
 
 const median = (values: number[]) => {
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)]!;
+  return requiredFixtureValue(
+    sorted[Math.floor(sorted.length / 2)],
+    "Expected fixture value: sorted[Math.floor(sorted.length / 2)]",
+  );
 };
 
 for (let i = 0; i < 10; i++) drawFrame(); // warm up caches and the JIT
@@ -141,15 +155,15 @@ function pairCost(active: boolean): number {
 
 const off = median(samples.off);
 console.log(
-  `environment: bun ${Bun.version}, CanvasKit CPU surface, ${os.cpus().length} cores ` +
-    `(${os.cpus()[0]?.model}), ${roots.length} roots, ${FRAMES * BLOCKS} frames per mode`,
+  `environment: bun ${Bun.version}, CanvasKit CPU surface, ${String(os.cpus().length)} cores ` +
+    `(${String(os.cpus()[0]?.model)}), ${String(roots.length)} roots, ${String(FRAMES * BLOCKS)} frames per mode`,
 );
 for (const mode of ["off", "on", "detail"] as const) {
   const ms = median(samples[mode]);
   const delta = mode === "off" ? "" : ` (${(((ms - off) / off) * 100).toFixed(1)}% vs off)`;
   console.log(`  ${mode.padEnd(6)} median ${ms.toFixed(3)} ms/frame${delta}`);
 }
-console.log(`  slices charged per frame (detail): ${slices}`);
+console.log(`  slices charged per frame (detail): ${String(slices)}`);
 console.log(
   `  one begin/end pair: ${pairCost(false).toFixed(1)} ns off, ${pairCost(true).toFixed(1)} ns on`,
 );

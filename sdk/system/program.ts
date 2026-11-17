@@ -134,7 +134,7 @@ export async function resource(program: Program, name: string): Promise<Uint8Arr
  * ```
  */
 export function checkResourceName(name: string): string {
-  const parts = String(name).split("/");
+  const parts = name.split("/");
   if (
     !name ||
     name.includes("\\") ||
@@ -178,7 +178,9 @@ function listen<K extends ProgramIntent["kind"]>(
   listenForIntents(
     program,
     kind,
-    (intent) => handler(intent as Extract<ProgramIntent, { kind: K }>),
+    (intent) => {
+      handler(intent as Extract<ProgramIntent, { kind: K }>);
+    },
     options.signal,
   );
 }
@@ -206,7 +208,14 @@ export function onOpen(
   handler: (e: OpenEvent) => void,
   options: ListenOptions = {},
 ): void {
-  listen(program, "open", (i) => handler({ paths: [...i.paths] }), options);
+  listen(
+    program,
+    "open",
+    (i) => {
+      handler({ paths: [...i.paths] });
+    },
+    options,
+  );
 }
 
 /**
@@ -232,7 +241,14 @@ export function onUrl(
   handler: (e: UrlEvent) => void,
   options: ListenOptions = {},
 ): void {
-  listen(program, "url", (i) => handler({ url: i.url, scheme: i.scheme, rest: i.rest }), options);
+  listen(
+    program,
+    "url",
+    (i) => {
+      handler({ url: i.url, scheme: i.scheme, rest: i.rest });
+    },
+    options,
+  );
 }
 
 /**
@@ -251,7 +267,14 @@ export function onUrl(
  * @wren-callback handler held
  */
 export function onLaunch(program: Program, handler: () => void, options: ListenOptions = {}): void {
-  listen(program, "launch", () => handler(), options);
+  listen(
+    program,
+    "launch",
+    () => {
+      handler();
+    },
+    options,
+  );
 }
 
 let verbRequest: (ask: ProgramAsk) => VerbRequest;
@@ -337,7 +360,15 @@ export function onVerb(
   handler: (req: VerbRequest) => void,
   options: ListenOptions = {},
 ): void {
-  answerAsks(program, "verb", name, (ask) => handler(verbRequest(ask)), options.signal);
+  answerAsks(
+    program,
+    "verb",
+    name,
+    (ask) => {
+      handler(verbRequest(ask));
+    },
+    options.signal,
+  );
 }
 
 /**
@@ -363,7 +394,15 @@ export function onExport(
   handler: (req: ExportRequest) => void,
   options: ListenOptions = {},
 ): void {
-  answerAsks(program, "export", format, (ask) => handler(exportRequest(ask)), options.signal);
+  answerAsks(
+    program,
+    "export",
+    format,
+    (ask) => {
+      handler(exportRequest(ask));
+    },
+    options.signal,
+  );
 }
 
 /**

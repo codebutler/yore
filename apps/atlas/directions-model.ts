@@ -7,6 +7,7 @@
 // ⋯ menu (Trip Settings…, Clear Route) is declared before the panel is built,
 // and the map and Read Aloud reach it too.
 
+import { atIndex, must } from "./must.ts";
 import type { Color } from "../../sdk/std/color.ts";
 import {
   computed,
@@ -74,8 +75,8 @@ export function dataLimitsLine(shown: string, discRouting: boolean | null): stri
   const year = tigerEditionYear(shown);
   if (year !== null) {
     return discRouting === false
-      ? `${year} map shown; directions use the built-in highways.`
-      : `${year} map: no one-way or turn data; times are estimates.`;
+      ? `${String(year)} map shown; directions use the built-in highways.`
+      : `${String(year)} map: no one-way or turn data; times are estimates.`;
   }
   if (shown === "atlas-data" && discRouting === false)
     return "Detailed map shown; directions use the built-in highways until the Detailed disc is updated.";
@@ -122,7 +123,7 @@ export function rowNote(stop: Stop): string | null {
         ? "Looking up the address…"
         : "Loading places…";
     case "missing":
-      return stop.note ?? `Not in the ${stop.missingOn} map`;
+      return stop.note ?? `Not in the ${String(stop.missingOn)} map`;
     default:
       return null;
   }
@@ -163,16 +164,16 @@ export function buildPlanRequest(input: RequestInput): RequestPlan {
     const state = rowState(row);
     if (state === "choose" || state === "notFound" || state === "pending") blocked.push(row.id);
     else if (state === "resolved") {
-      const r = row.resolved!;
+      const r = must(row.resolved, "row.resolved");
       stops.push({ lon: r.lon, lat: r.lat, label: r.label });
       letters.push(stopLetter(i));
     }
   });
   if (blocked.length) return { kind: "blocked", rows: blocked };
   if (stops.length < 2)
-    return cut < 0 ? { kind: "waiting" } : { kind: "blocked", rows: [input.rows[cut]!.id] };
+    return cut < 0 ? { kind: "waiting" } : { kind: "blocked", rows: [atIndex(input.rows, cut).id] };
   const roundTrip = input.roundTrip && cut < 0;
-  if (roundTrip) letters.push(letters[0]!);
+  if (roundTrip) letters.push(atIndex(letters, 0));
   return {
     kind: "ready",
     letters,
@@ -191,7 +192,8 @@ export function buildPlanRequest(input: RequestInput): RequestPlan {
  *  search ran out of budget, else "No route between B and C". */
 export function failureText(res: PlanResult, letters: readonly string[]): string | null {
   if (res.failedLeg === undefined) return null;
-  if (res.failure?.reason === "budget") return `No route found within ${res.failure.miles} mi`;
+  if (res.failure?.reason === "budget")
+    return `No route found within ${String(res.failure.miles)} mi`;
   return failedLegText(res.failedLeg, letters);
 }
 
@@ -208,23 +210,23 @@ export function failedLegText(failedLeg: number, letters: readonly string[]): st
 
 const METERS_PER_MILE = 1609.344;
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+const plural = (n: number, one: string): string => `${String(n)} ${one}${n === 1 ? "" : "s"}`;
 
 /** "h:mm AM" on the local clock. */
 export function clockText(ms: number): string {
   const d = new Date(ms);
   const h = d.getHours();
-  return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  return `${String(h % 12 || 12)}:${String(d.getMinutes()).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
 /** The summary box: the one place route totals appear. */
 export function summaryLines(it: Itinerary): { totals: string; arrival: string; fuel: string } {
   const miles = Math.round(it.meters / METERS_PER_MILE).toLocaleString("en-US");
   const minutes = Math.round(it.seconds / 60);
-  const time = `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} m`;
+  const time = `${String(Math.floor(minutes / 60))} h ${String(minutes % 60).padStart(2, "0")} m`;
   const end = it.steps.at(-1)?.clock;
   const arriveAt =
-    end === undefined ? "" : `${DAY_NAMES[new Date(end).getDay()]} ${clockText(end)}`;
+    end === undefined ? "" : `${String(DAY_NAMES[new Date(end).getDay()])} ${clockText(end)}`;
   const dollars = it.fuelCost.toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -247,7 +249,7 @@ export function departureDate(nowMs: number): number {
 export function optimizedIds(rows: readonly Stop[], order: readonly number[]): string[] {
   const resolved = rows.filter((r) => r.resolved);
   let k = 0;
-  return rows.map((r) => (r.resolved ? resolved[order[k++]!]!.id : r.id));
+  return rows.map((r) => (r.resolved ? atIndex(resolved, atIndex(order, k++)).id : r.id));
 }
 
 /** "08:00" (or "8:0") → hour and minute; null when it is no time of day. */
@@ -316,8 +318,8 @@ export interface DirectionsDeps {
   /** The wall clock (sdk/std/time's `now`). */
   now(): number;
   /** Timers (a test passes fake ones). */
-  setTimer?(fn: () => void, ms: number): unknown;
-  clearTimer?(handle: unknown): void;
+  setTimer?: (fn: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
   /** `[atlas-route]` tracing (`yore.atlas.routeDebug`). */
   debug?: boolean;
   /** Whether the trip may be edited now (a shared trip's peer waits for
@@ -361,7 +363,11 @@ export interface Directions {
 
 export function createDirections(deps: DirectionsDeps): Directions {
   const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-  const clearTimer = deps.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+  const clearTimer =
+    deps.clearTimer ??
+    ((h) => {
+      clearTimeout(h as ReturnType<typeof setTimeout>);
+    });
   const dbg = (...a: unknown[]): void => {
     if (deps.debug) console.debug("[atlas-route] directions", ...a);
   };
@@ -514,7 +520,9 @@ export function createDirections(deps: DirectionsDeps): Directions {
     async optimize() {
       const rows = untrack(() => stops.stops.get());
       if (!untrack(() => canOptimize.get())) return;
-      const points = rows.filter((r) => r.resolved).map((r) => ({ ...r.resolved! }));
+      const points = rows
+        .filter((r) => r.resolved)
+        .map((r) => ({ ...must(r.resolved, "r.resolved") }));
       let order: number[];
       try {
         order = await deps.routeClient.optimize(

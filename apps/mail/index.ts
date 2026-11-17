@@ -1,3 +1,4 @@
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
@@ -63,6 +64,12 @@ import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts
 import { buildComposeView, type ComposeViewHandle } from "./compose-view.ts";
 import { createMailPreview, pubkeyDialog, newCardDialog, type MailPreview } from "./mail-window.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};
+
 const AUTOSAVE_MS = 400;
 
 export function create(context: AppFactoryContext) {
@@ -74,7 +81,21 @@ export function create(context: AppFactoryContext) {
   let selectedEnv: MailEnvelope | null = null;
   let mailWatch: MailWatch | null = null;
   let pageHideUnbind: (() => void) | null = null;
-  const tray = createMailTray({ onClick: () => toggleAppVisibility("mail") });
+  const retirement = new AsyncRetirement();
+  let retiring = false;
+  const isRetiring = () => retiring;
+  let quitReceipt: Promise<void> | undefined;
+  // Keep the native receipt and its fulfillment intact for direct GUI callers;
+  // the app also owns notifications whose producers ignore callback results.
+  function ownTask<T>(completion: Promise<T>): Promise<T> {
+    retirement.own(completion);
+    return completion;
+  }
+  const tray = createMailTray({
+    onClick: () => {
+      retirement.own(toggleAppVisibility("mail"));
+    },
+  });
 
   // ── main window ─────────────────────────────────────────────────────────────
   // The mailbox window, captured at mount so dialogs raised from it (add
@@ -82,15 +103,19 @@ export function create(context: AppFactoryContext) {
   let mailWin: Window | null = null;
   function mailViewOpts(): MailViewOpts {
     return {
-      onCompose: () => void openCompose(),
+      onCompose: () => openCompose(),
       onReply: () => onReply(),
       onForward: () => onForward(),
-      onDelete: () => void onDelete(),
-      onInspectSignature: () => void inspectSelectedSignature(),
-      onSelectFolder: (f) => void selectFolder(f),
-      onRowClick: (id) => void selectMessage(id),
-      onFromClick: () => void onFromClick(),
-      onCopyAddress: () => void copyAddress(),
+      onDelete: () => ownTask(onDelete()),
+      onInspectSignature: () => ownTask(inspectSelectedSignature()),
+      onSelectFolder: (f) => {
+        retirement.own(selectFolder(f));
+      },
+      onRowClick: (id) => {
+        retirement.own(selectMessage(id));
+      },
+      onFromClick: () => ownTask(onFromClick()),
+      onCopyAddress: () => ownTask(copyAddress()),
     };
   }
 
@@ -121,28 +146,41 @@ export function create(context: AppFactoryContext) {
       return v;
     },
     {
-      onQuit: (mailView) => mailView.dispose(),
+      onQuit: (mailView) => {
+        mailView.dispose();
+      },
     },
   );
 
-  async function show(): Promise<void> {
+  function show(): Promise<void> {
+    return ownTask(showMailbox());
+  }
+  async function showMailbox(): Promise<void> {
     await loadIdentity();
+    if (isRetiring()) return;
     await app.show();
+    if (isRetiring()) {
+      await app.onQuit();
+      return;
+    }
     tray.ensure();
     wireBusOnce();
     if (!pageHideUnbind) {
       pageHideUnbind = onPageHide(() => {
-        for (const entry of composeWindows.values()) void flushDraft(entry);
+        for (const entry of composeWindows.values()) retirement.own(flushDraft(entry));
       });
     }
     await refreshList();
     await refreshUnread();
-    connectMail().catch((e: unknown) => console.error("[mail] net start:", e));
+    if (!isRetiring())
+      retirement.own(connectMail().catch((e: unknown) => console.error("[mail] net start:", e)));
   }
 
   function wireBusOnce(): void {
     if (mailWatch) return;
-    mailWatch = watchMail((change) => void onMailChange(change.kind, change.item?.envelope));
+    mailWatch = watchMail((change) => {
+      retirement.own(onMailChange(change.kind, change.item?.envelope));
+    });
   }
 
   // Compose windows follow the "peers" changes (their recipient label).
@@ -199,7 +237,8 @@ export function create(context: AppFactoryContext) {
     }
     selectedEnv = item.envelope;
     view?.showPreview(item.envelope);
-    void preview?.setBody(item.envelope);
+    const body = preview?.setBody(item.envelope);
+    if (body) retirement.own(body);
     if (currentFolder === "Inbox" && !item.envelope.readAt) {
       await markRead(id);
       const read = { ...item, envelope: { ...item.envelope, readAt: Date.now() } };
@@ -224,10 +263,10 @@ export function create(context: AppFactoryContext) {
     await inspectProof(proof);
   }
 
-  function onReply(): void {
+  function onReply(): Promise<void> | undefined {
     const env = selectedEnv;
     if (!env) return;
-    void openCompose({
+    return openCompose({
       to: env.from,
       toName: env.fromName,
       subject: replySubject(env.subject),
@@ -235,10 +274,10 @@ export function create(context: AppFactoryContext) {
     });
   }
 
-  function onForward(): void {
+  function onForward(): Promise<void> | undefined {
     const env = selectedEnv;
     if (!env) return;
-    void openCompose({
+    return openCompose({
       subject: forwardSubject(env.subject),
       body: forwardBody(env, env.sentAt ? new Date(env.sentAt).toLocaleString() : ""),
     });
@@ -300,13 +339,17 @@ export function create(context: AppFactoryContext) {
   }
 
   async function copyAddress(): Promise<void> {
-    const nav = (
-      globalThis as typeof globalThis & {
-        navigator: { clipboard?: { writeText(s: string): Promise<void> } };
-      }
-    ).navigator;
     try {
-      await nav.clipboard?.writeText(currentIdentity().pubkey);
+      const navigatorValue: unknown = Reflect.get(globalThis, "navigator");
+      const clipboard: unknown =
+        typeof navigatorValue === "object" && navigatorValue !== null
+          ? Reflect.get(navigatorValue, "clipboard")
+          : undefined;
+      if (typeof clipboard !== "object" || clipboard === null || !("writeText" in clipboard))
+        throw new Error("Clipboard unavailable");
+      const writeText = clipboard.writeText;
+      if (typeof writeText !== "function") throw new Error("Clipboard unavailable");
+      await writeText.call(clipboard, currentIdentity().pubkey);
     } catch (e) {
       console.error("[mail] copy:", e);
     }
@@ -332,7 +375,10 @@ export function create(context: AppFactoryContext) {
   const composeWindows = new Map<string, ComposeEntry>();
   let counter = 0;
 
-  async function openCompose(
+  function openCompose(optsIn: Parameters<typeof mountCompose>[0] = {}): Promise<void> {
+    return ownTask(mountCompose(optsIn));
+  }
+  async function mountCompose(
     optsIn: {
       to?: string;
       toName?: string;
@@ -345,6 +391,7 @@ export function create(context: AppFactoryContext) {
     } = {},
   ): Promise<void> {
     await loadIdentity();
+    if (isRetiring()) return;
     const { to, toName, subject, body, draftId, kind } = optsIn;
     if (draftId) {
       for (const entry of composeWindows.values()) {
@@ -354,7 +401,7 @@ export function create(context: AppFactoryContext) {
         }
       }
     }
-    const sessionId = "compose-" + ++counter + "-" + Date.now().toString(36);
+    const sessionId = "compose-" + String(++counter) + "-" + Date.now().toString(36);
     let entryRef: ComposeEntry | undefined;
     const { win, value } = await mountToolkitWindow(
       {
@@ -368,14 +415,24 @@ export function create(context: AppFactoryContext) {
       },
       (window) =>
         buildComposeView(window, {
-          onPickRecipient: (bounds) => entryRef && openToPicker(entryRef, bounds),
-          onSubjectInput: () => entryRef && scheduleAutosave(entryRef),
-          onBodyInput: () => entryRef && scheduleAutosave(entryRef),
-          onDiscard: () => entryRef && void discard(entryRef),
-          onSend: () => entryRef && void send(entryRef),
+          onPickRecipient: (bounds) => entryRef && ownTask(openToPicker(entryRef, bounds)),
+          onSubjectInput: () => {
+            if (entryRef) scheduleAutosave(entryRef);
+          },
+          onBodyInput: () => {
+            if (entryRef) scheduleAutosave(entryRef);
+          },
+          onDiscard: () => entryRef && ownTask(discard(entryRef)),
+          onSend: () => entryRef && ownTask(send(entryRef)),
         }),
     );
-    const cview = value as ComposeViewHandle;
+    if (!value) throw new TypeError("Mail compose view was not constructed");
+    const cview = value;
+    if (isRetiring()) {
+      cview.dispose();
+      destroyWindowGroup(win);
+      return;
+    }
     const entry: ComposeEntry = {
       sessionId,
       win,
@@ -393,7 +450,9 @@ export function create(context: AppFactoryContext) {
     };
     composeWindows.set(sessionId, entry);
     entryRef = entry;
-    const onRoster = () => refreshToLabel(entry);
+    const onRoster = () => {
+      refreshToLabel(entry);
+    };
     rosterListeners.add(onRoster);
     entry.rosterUnsub = () => rosterListeners.delete(onRoster);
     cview.setSubject(subject || "");
@@ -403,15 +462,23 @@ export function create(context: AppFactoryContext) {
       setRecipient(entry, to, toName || "");
     }
     if (draftId) await loadDraftInto(entry, draftId);
+    if (isRetiring()) {
+      cleanupCompose(entry);
+      return;
+    }
     onWindowClose(win, () => {
-      flushDraft(entry, true).catch((e) => console.error("[mail] flush on close:", e));
+      retirement.own(
+        flushDraft(entry, true).catch((e: unknown) => console.error("[mail] flush on close:", e)),
+      );
       entry.rosterUnsub?.();
       entry.rosterUnsub = null;
       entry.cview.dispose();
       composeWindows.delete(entry.sessionId);
     });
     showWindowGroup(win);
-    setTimeout(() => cview.focusBody(), 80);
+    setTimeout(() => {
+      if (!isRetiring() && !win.isClosed()) cview.focusBody();
+    }, 80);
   }
 
   function setRecipient(entry: ComposeEntry, pubkey: string, name: string): void {
@@ -458,9 +525,9 @@ export function create(context: AppFactoryContext) {
       for (const c of bookEntries) {
         const name = c.title || "(unnamed)";
         items.push(
-          new Menu(`${name} · ${c.mailPubkey.slice(0, 12)}…`).onClick(() =>
-            setRecipient(entry, c.mailPubkey, name),
-          ),
+          new Menu(`${name} · ${c.mailPubkey.slice(0, 12)}…`).onClick(() => {
+            setRecipient(entry, c.mailPubkey, name);
+          }),
         );
       }
     }
@@ -471,7 +538,9 @@ export function create(context: AppFactoryContext) {
         const name = p.screenName || "(unnamed)";
         items.push(
           new Menu(`${name} · ${p.pubkey.slice(0, 12)}…${isSelf ? " — yourself" : ""}`).onClick(
-            () => setRecipient(entry, p.pubkey, p.screenName || ""),
+            () => {
+              setRecipient(entry, p.pubkey, p.screenName || "");
+            },
           ),
         );
       }
@@ -479,7 +548,7 @@ export function create(context: AppFactoryContext) {
     if (bookEntries.length === 0 && peers.length === 0)
       items.push(new Menu("No known peers yet").header());
     items.push(new Menu().separator());
-    items.push(new Menu("Paste pubkey…").onClick(() => void promptForPubkey(entry)));
+    items.push(new Menu("Paste pubkey…").onClick(() => ownTask(promptForPubkey(entry))));
     openContextMenu(
       bounds.left,
       bounds.bottom + 2,
@@ -518,10 +587,9 @@ export function create(context: AppFactoryContext) {
   function scheduleAutosave(entry: ComposeEntry): void {
     entry.dirty = true;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
-    entry.saveTimer = setTimeout(
-      () => flushDraft(entry).catch((e) => console.error("[mail] autosave:", e)),
-      AUTOSAVE_MS,
-    );
+    entry.saveTimer = setTimeout(() => {
+      retirement.own(flushDraft(entry).catch((e: unknown) => console.error("[mail] autosave:", e)));
+    }, AUTOSAVE_MS);
   }
 
   function draftOf(entry: ComposeEntry): MailDraft {
@@ -606,7 +674,7 @@ export function create(context: AppFactoryContext) {
     // content and remove the ad-hoc window itself — a view's dispose only
     // clears content, it does not close the frame (sdk/gui/view.ts).
     entry.cview.dispose();
-    if (entry.win) destroyWindowGroup(entry.win);
+    destroyWindowGroup(entry.win);
     composeWindows.delete(entry.sessionId);
   }
 
@@ -617,29 +685,53 @@ export function create(context: AppFactoryContext) {
   function isVisible(): boolean {
     return app.isVisible();
   }
-  function openFile(entry: { path?: string; id?: string }): void {
+  function openFile(entry: { path?: string; id?: string } | null | undefined): void {
     if (!entry?.path) {
-      void show();
+      retirement.own(show());
       return;
     }
     if (entry.path.startsWith("/Home/Library/Mail/Drafts/") && entry.id) {
-      void openCompose({ draftId: entry.id });
+      retirement.own(openCompose({ draftId: entry.id }));
       return;
     }
-    void show();
+    retirement.own(show());
   }
-  function onQuit(): void {
-    for (const entry of composeWindows.values()) {
-      void flushDraft(entry, true).catch((e) => console.error("[mail] flush on quit:", e));
-      cleanupCompose(entry);
+  function onQuit(): Promise<void> {
+    if (quitReceipt) return quitReceipt;
+    retiring = true;
+    let primary: unknown;
+    let failed = false;
+    // Publish before cleanup callbacks can reenter. The drain starts after the
+    // original eager cleanup sequence has admitted all of its native receipts.
+    quitReceipt = Promise.resolve().then(async () => {
+      try {
+        await retirement.settled();
+      } catch (cleanup) {
+        if (failed) throw new AggregateError([primary, cleanup], "Mail shutdown failed");
+        throw cleanup;
+      }
+      if (failed) throw primary;
+    });
+    try {
+      for (const entry of composeWindows.values()) {
+        retirement.own(
+          flushDraft(entry, true).catch((e: unknown) => console.error("[mail] flush on quit:", e)),
+        );
+        cleanupCompose(entry);
+      }
+      mailWatch?.cancel();
+      mailWatch = null;
+      rosterListeners.clear();
+      pageHideUnbind?.();
+      pageHideUnbind = null;
+      tray.dispose();
+      const mailboxQuit = app.onQuit();
+      if (mailboxQuit) retirement.own(mailboxQuit);
+    } catch (error) {
+      primary = error;
+      failed = true;
     }
-    mailWatch?.cancel();
-    mailWatch = null;
-    rosterListeners.clear();
-    pageHideUnbind?.();
-    pageHideUnbind = null;
-    tray.dispose();
-    app.onQuit();
+    return quitReceipt;
   }
 
   return { show, hide, isVisible, openFile, onQuit, openCompose };

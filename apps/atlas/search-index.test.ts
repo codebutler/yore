@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { NetRoad } from "./network.ts";
@@ -56,9 +57,15 @@ const index = buildSearchIndex({
 
 describe("search index", () => {
   test("spring finds Colorado Springs first by population among Springs", () => {
-    const names = search(index, "springs").groups[0]!.items.map((h) => h.label);
+    const names = requiredFixtureValue(
+      search(index, "springs").groups[0],
+      'expected search(index, "springs").groups[0]',
+    ).items.map((h) => h.label);
     expect(names.slice(0, 3)).toEqual(["Colorado Springs", "Palm Springs", "Hot Springs"]);
-    const spring = search(index, "spring").groups.find((g) => g.kind === "cities")!;
+    const spring = requiredFixtureValue(
+      search(index, "spring").groups.find((g) => g.kind === "cities"),
+      'expected search(index, "spring").groups.find((g) => g.kind === "cities")',
+    );
     // Names that begin with the query come first (Springfield), then the Springs by size.
     expect(spring.items.map((h) => h.label)).toEqual([
       "Springfield",
@@ -66,38 +73,84 @@ describe("search index", () => {
       "Palm Springs",
       "Hot Springs",
     ]);
-    expect(spring.items[1]!.detail).toBe("CO · 587k");
+    expect(requiredFixtureValue(spring.items[1], "expected spring.items[1]").detail).toBe(
+      "CO · 587k",
+    );
   });
 
   test("marks the matched characters", () => {
-    const hit = search(index, "dnv").groups[0]!.items[0]!;
+    const hit = requiredFixtureValue(
+      requiredFixtureValue(
+        search(index, "dnv").groups[0],
+        'expected search(index, "dnv").groups[0]',
+      ).items[0],
+      'expected requiredFixtureValue(search(index, "dnv").groups[0], "expected search(',
+    );
     expect(hit.label).toBe("Denver");
     expect(hit.marks).toEqual([0, 2, 3]);
-    expect(search(index, "den").groups[0]!.items[0]!.marks).toEqual([0, 1, 2]);
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          search(index, "den").groups[0],
+          'expected search(index, "den").groups[0]',
+        ).items[0],
+        'expected requiredFixtureValue(search(index, "den").groups[0], "expected search(',
+      ).marks,
+    ).toEqual([0, 1, 2]);
   });
 
   test("I-80 groups as one highway per state", () => {
-    const hw = search(index, "I-80").groups.find((g) => g.kind === "highways")!;
+    const hw = requiredFixtureValue(
+      search(index, "I-80").groups.find((g) => g.kind === "highways"),
+      'expected search(index, "I-80").groups.find((g) => g.kind === "highways")',
+    );
     expect(hw.items.map((h) => h.id).sort()).toEqual(["hwy:I-80|NE", "hwy:I-80|WY"]);
-    const wy = hw.items.find((h) => h.id.endsWith("|WY"))!;
+    const wy = requiredFixtureValue(
+      hw.items.find((h) => h.id.endsWith("|WY")),
+      'expected hw.items.find((h) => h.id.endsWith("|WY"))',
+    );
     expect(wy.extent).toEqual([-110, 41, -105.5, 41]);
     expect(wy.detail.startsWith("WY · ")).toBe(true);
     // A typed "i80" finds it too; US-30 is its own highway.
-    expect(search(index, "i80").groups[0]!.items.length).toBe(2);
-    expect(search(index, "US-30").groups[0]!.items[0]!.id).toBe("hwy:US-30|WY");
+    expect(
+      requiredFixtureValue(
+        search(index, "i80").groups[0],
+        'expected search(index, "i80").groups[0]',
+      ).items.length,
+    ).toBe(2);
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          search(index, "US-30").groups[0],
+          'expected search(index, "US-30").groups[0]',
+        ).items[0],
+        'expected requiredFixtureValue(search(index, "US-30").groups[0], "expected searc',
+      ).id,
+    ).toBe("hwy:US-30|WY");
   });
 
   test("pins match by label", () => {
-    const pins = search(index, "cabin").groups.find((g) => g.kind === "pins")!;
+    const pins = requiredFixtureValue(
+      search(index, "cabin").groups.find((g) => g.kind === "pins"),
+      'expected search(index, "cabin").groups.find((g) => g.kind === "pins")',
+    );
     expect(pins.items[0]).toMatchObject({ label: "Spring cabin", lon: -100, lat: 41 });
   });
 
   test("coordinates row", () => {
     const r = search(index, " 39.7392, -104.9903 ");
-    expect(r.groups[0]!.kind).toBe("coordinates");
-    expect(r.groups[0]!.items[0]).toMatchObject({ lat: 39.7392, lon: -104.9903 });
+    expect(requiredFixtureValue(r.groups[0], "expected r.groups[0]").kind).toBe("coordinates");
+    expect(requiredFixtureValue(r.groups[0], "expected r.groups[0]").items[0]).toMatchObject({
+      lat: 39.7392,
+      lon: -104.9903,
+    });
     // lon, lat order is read when only it fits the map.
-    expect(search(index, "-104.99, 39.74").groups[0]!.items[0]).toMatchObject({ lat: 39.74 });
+    expect(
+      requiredFixtureValue(
+        search(index, "-104.99, 39.74").groups[0],
+        'expected search(index, "-104.99, 39.74").groups[0]',
+      ).items[0],
+    ).toMatchObject({ lat: 39.74 });
   });
 
   test("out-of-bbox coordinates give no row", () => {
@@ -152,7 +205,10 @@ describe("search index", () => {
     const idx = buildSearchIndex({ cities: towns, roads, pins: [], states, highways: rows });
     expect(idx.highways.map((h) => h.id)).toEqual(["hwy:S9:CT", "hwy:S17ALT:CT"]);
     expect(search(idx, "I-80").groups.some((g) => g.kind === "highways")).toBe(false);
-    const hw = search(idx, "CT 9").groups.find((g) => g.kind === "highways")!;
+    const hw = requiredFixtureValue(
+      search(idx, "CT 9").groups.find((g) => g.kind === "highways"),
+      'expected search(idx, "CT 9").groups.find((g) => g.kind === "highways")',
+    );
     expect(hw.items[0]).toMatchObject({
       label: "CT 9",
       detail: "CT · 47 mi",
@@ -160,7 +216,15 @@ describe("search index", () => {
       lat: 41.5,
       extent: [-72.7, 41.2, -72.4, 41.8],
     });
-    expect(search(idx, "17 alt").groups[0]!.items[0]!.label).toBe("CT 17 Alt");
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          search(idx, "17 alt").groups[0],
+          'expected search(idx, "17 alt").groups[0]',
+        ).items[0],
+        'expected requiredFixtureValue(search(idx, "17 alt").groups[0], "expected search',
+      ).label,
+    ).toBe("CT 17 Alt");
   });
 
   test("county detail", () => {
@@ -182,9 +246,18 @@ describe("search index", () => {
       { name: "Clinton", state: "Connecticut", lon: -73.0, lat: 41.9, county: "Litchfield County" },
     ];
     const idx = buildSearchIndex({ cities: ct, roads: [], pins: [] });
-    const town = search(idx, "Middletown").groups[0]!.items[0]!;
+    const town = requiredFixtureValue(
+      requiredFixtureValue(
+        search(idx, "Middletown").groups[0],
+        'expected search(idx, "Middletown").groups[0]',
+      ).items[0],
+      'expected requiredFixtureValue(search(idx, "Middletown").groups[0], "expected se',
+    );
     expect(town.detail).toBe("CT · Middlesex County");
-    const clintons = search(idx, "Clinton").groups[0]!.items;
+    const clintons = requiredFixtureValue(
+      search(idx, "Clinton").groups[0],
+      'expected search(idx, "Clinton").groups[0]',
+    ).items;
     expect(clintons.map((h) => h.detail).sort()).toEqual([
       "CT · Litchfield County",
       "CT · Middlesex County",
@@ -229,13 +302,21 @@ describe("search index", () => {
     ];
     const idx = buildSearchIndex({ cities: tiger, roads: [], pins: [] });
     // Equal weights keep the source's order (deterministic).
-    expect(search(idx, "Boston").groups[0]!.items.map((h) => h.detail)).toEqual([
+    expect(
+      requiredFixtureValue(
+        search(idx, "Boston").groups[0],
+        'expected search(idx, "Boston").groups[0]',
+      ).items.map((h) => h.detail),
+    ).toEqual([
       "MA · Suffolk County",
       "AR · Franklin County",
       "GA · Thomas County",
       "AR · Madison County",
     ]);
-    expect(candidates(idx, "Boston")[0]!.label).toBe("Boston, MA");
+    expect(
+      requiredFixtureValue(candidates(idx, "Boston")[0], 'expected candidates(idx, "Boston")[0]')
+        .label,
+    ).toBe("Boston, MA");
   });
 
   test("formats populations", () => {
@@ -267,12 +348,30 @@ describe("search index on the real data", () => {
     console.log(`[atlas-search] build ${buildMs.toFixed(1)} ms, query ${queryMs.toFixed(2)} ms`);
     expect(buildMs).toBeLessThan(100);
     expect(queryMs).toBeLessThan(10);
-    const cs = search(big, "colorado springs").groups[0]!.items[0]!;
+    const cs = requiredFixtureValue(
+      requiredFixtureValue(
+        search(big, "colorado springs").groups[0],
+        'expected search(big, "colorado springs").groups[0]',
+      ).items[0],
+      'expected requiredFixtureValue(search(big, "colorado springs").groups[0], "expec',
+    );
     expect(cs.detail.startsWith("CO · ")).toBe(true);
-    const i80 = search(big, "I-80").groups.find((g) => g.kind === "highways")!.items;
-    const states80 = i80.map((h) => h.id.split("|")[1]).sort();
-    expect(states80).toEqual(expect.arrayContaining(["CA", "NV", "UT", "WY", "NE", "IA", "IL"]));
-    expect(search(big, "rawlins").groups[0]!.items[0]!.detail.startsWith("WY")).toBe(true);
+    const i80 = requiredFixtureValue(
+      search(big, "I-80").groups.find((g) => g.kind === "highways"),
+      'expected search(big, "I-80").groups.find((g) => g.kind === "highways")',
+    ).items;
+    const states80 = i80.map((h) => h.id.split("|")[1]);
+    for (const state of ["CA", "NV", "UT", "WY", "NE", "IA", "IL"])
+      expect(states80).toContain(state);
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          search(big, "rawlins").groups[0],
+          'expected search(big, "rawlins").groups[0]',
+        ).items[0],
+        'expected requiredFixtureValue(search(big, "rawlins").groups[0], "expected searc',
+      ).detail.startsWith("WY"),
+    ).toBe(true);
   });
 });
 
@@ -311,8 +410,14 @@ describe("an edition's reach", () => {
       ],
       pins: [],
     });
-    const hit = search(withAlaska, "61.2181, -149.9003").groups[0]!;
+    const hit = requiredFixtureValue(
+      search(withAlaska, "61.2181, -149.9003").groups[0],
+      'expected search(withAlaska, "61.2181, -149.9003").groups[0]',
+    );
     expect(hit.kind).toBe("coordinates");
-    expect(hit.items[0]!).toMatchObject({ lat: 61.2181, lon: -149.9003 });
+    expect(requiredFixtureValue(hit.items[0], "expected hit.items[0]")).toMatchObject({
+      lat: 61.2181,
+      lon: -149.9003,
+    });
   });
 });

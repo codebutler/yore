@@ -120,5 +120,5 @@ export function installWidgetKernelAccess(route: (node: WidgetNode) => WidgetKer
 export function widgetKernel<N extends WidgetNode>(node: N): WidgetKernel<N> {
   if (!access) throw new Error("WidgetNode is not loaded");
   // Every hook returns `node` itself, so it is the caller's type.
-  return access(node) as WidgetKernel as WidgetKernel<N>;
+  return access(node) as WidgetKernel<N>;
 }

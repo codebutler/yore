@@ -68,6 +68,7 @@ export interface WheelScrollSample {
 export function wheelScrollIntent(sample: WheelScrollSample): ScrollIntent {
   if (![sample.deltaX, sample.deltaY].every(Number.isFinite))
     throw new Error("Wheel values must be finite");
+  const lineStep = sample.unit === "line" ? sample.lineStep : SCROLL_LINE_STEP;
   if (
     sample.unit === "line" &&
     (sample.lineStep === undefined || !Number.isFinite(sample.lineStep) || sample.lineStep <= 0)
@@ -79,10 +80,12 @@ export function wheelScrollIntent(sample: WheelScrollSample): ScrollIntent {
     x = y;
     y = 0;
   }
+  if (lineStep === undefined)
+    throw new Error("Line-mode wheel input requires a positive host lineStep");
   return {
     x: x === 0 ? null : { unit: sample.unit, delta: x },
     y: y === 0 ? null : { unit: sample.unit, delta: y },
-    lineStep: sample.unit === "line" ? sample.lineStep! : SCROLL_LINE_STEP,
+    lineStep,
   };
 }
 

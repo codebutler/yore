@@ -1,6 +1,7 @@
 // Stop-list logic for Atlas. Pure and headless (bun-tested); it runs in the
 // routing worker where it needs the network.
 
+import { atIndex, must } from "./must.ts";
 import { type ReadSignal, computed, signal, untrack } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { addressNote, type AddressAnswer } from "./address-answer.ts";
@@ -32,7 +33,7 @@ export function optimizeOrder(dist: ArrayLike<number>, n: number): number[] {
   if (n <= 3) return order;
   // An unreachable pair is very far, not infinite, so sums still compare.
   const d = (a: number, b: number): number => {
-    const x = dist[a * n + b]!;
+    const x = atIndex(dist, a * n + b);
     return Number.isFinite(x) ? x : 1e12;
   };
 
@@ -40,7 +41,7 @@ export function optimizeOrder(dist: ArrayLike<number>, n: number): number[] {
   const rest = new Set(order.slice(1, n - 1));
   const seq = [0];
   while (rest.size) {
-    const from = seq[seq.length - 1]!;
+    const from = atIndex(seq, seq.length - 1);
     let best = -1;
     let bestD = Infinity;
     for (const c of rest) {
@@ -57,7 +58,7 @@ export function optimizeOrder(dist: ArrayLike<number>, n: number): number[] {
 
   const cost = (s: number[]): number => {
     let t = 0;
-    for (let i = 1; i < s.length; i++) t += d(s[i - 1]!, s[i]!);
+    for (let i = 1; i < s.length; i++) t += d(atIndex(s, i - 1), atIndex(s, i));
     return t;
   };
   // 2-opt: reverse an interior run while that shortens the (directed) tour.
@@ -231,7 +232,7 @@ export interface StopsOptions {
 /** The stop list: two empty stops to begin with, ids never reused. */
 export function createStops(opts: StopsOptions): StopsModel {
   let counter = 0;
-  const counted = (): string => `stop-${++counter}`;
+  const counted = (): string => `stop-${String(++counter)}`;
   const stops = signal<Stop[]>([]);
   const fresh = (): Stop => {
     const taken = new Set(untrack(() => stops.get()).map((s) => s.id));
@@ -296,8 +297,9 @@ export function createStops(opts: StopsOptions): StopsModel {
     if (roundTrip.get() && first && out.length) out.push(first);
     return out;
   });
-  const patch = (id: string, f: (s: Stop) => Stop): void =>
+  const patch = (id: string, f: (s: Stop) => Stop): void => {
     stops.set(stops.get().map((s) => (s.id === id ? f(s) : s)));
+  };
   /** A row with only its source: nothing resolved, nothing to choose. */
   const bare = (s: Stop, source: StopSource = s.source): Stop => ({
     id: s.id,
@@ -530,7 +532,7 @@ export function createStops(opts: StopsOptions): StopsModel {
       const to = Math.max(0, Math.min(index, list.length));
       if (to === from) return;
       flushPending();
-      list.splice(to, 0, s!);
+      list.splice(to, 0, must(s, "s"));
       stops.set(list);
       edited("Move Stop");
     },

@@ -42,7 +42,7 @@ export function parseCounties(listing: string, st: string, what: string): string
     if (m[1]?.startsWith(st)) codes.add(m[1]);
   if (codes.size === 0)
     throw new Error(
-      `${what}: the archive lists no counties (${listing.length} bytes: ${JSON.stringify(listing.slice(0, 300))})`,
+      `${what}: the archive lists no counties (${String(listing.length)} bytes: ${JSON.stringify(listing.slice(0, 300))})`,
     );
   return [...codes].sort();
 }
@@ -54,7 +54,7 @@ export function parseCounties(listing: string, st: string, what: string): string
  * plain URL, so asking for the same URL again gets the same page.
  */
 export function retryUrl(url: string, attempt: number): string {
-  return attempt <= 1 ? url : `${url}${url.includes("?") ? "&" : "?"}retry=${attempt}`;
+  return attempt <= 1 ? url : `${url}${url.includes("?") ? "&" : "?"}retry=${String(attempt)}`;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { isUnknownArray } from "../../std/array.ts";
 import { Y } from "../../../vendor/yjs/yjs.mjs";
 import {
   codeEditorCollaborationOptions,
@@ -6,6 +7,34 @@ import {
 import type { CodeEditorCollaborationId } from "../../platform/renderer/code-editor-contract.ts";
 import type { EditingSelection } from "./editing-session-contract.ts";
 import type { ThemeColor } from "../../platform/renderer/types.ts";
+
+function presenceRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function presenceId(value: unknown): boolean {
+  return (
+    presenceRecord(value) &&
+    typeof value.client === "number" &&
+    Number.isSafeInteger(value.client) &&
+    value.client >= 0 &&
+    typeof value.clock === "number" &&
+    Number.isSafeInteger(value.clock) &&
+    value.clock >= 0
+  );
+}
+/** The Yjs JSON boundary consumes type/item IDs, tname and assoc. Nullish
+ * defaults match the pinned RelativePosition implementation exactly. */
+function relativePresence(value: unknown): Y.RelativePosition | null {
+  if (
+    !presenceRecord(value) ||
+    (value.type != null && !presenceId(value.type)) ||
+    (value.item != null && !presenceId(value.item)) ||
+    (value.tname != null && typeof value.tname !== "string") ||
+    (value.assoc != null && (typeof value.assoc !== "number" || !Number.isInteger(value.assoc)))
+  )
+    return null;
+  return Y.createRelativePositionFromJSON(value);
+}
 
 export interface RemoteEditingSelection extends EditingSelection {
   readonly client: number;
@@ -36,10 +65,13 @@ export class TextCollaboration {
     this.#options.undoManager.trackedOrigins.add(this.#origin);
     this.#options.text.observe(this.#observe);
     this.#options.awareness.on("change", this.#awareness);
-    this.#unregister = onCodeEditorCollaborationDispose(id, () => this.dispose());
+    this.#unregister = onCodeEditorCollaborationDispose(id, () => {
+      this.dispose();
+    });
   }
 
   get document(): string {
+    // Y.Text implements text serialization in its own toString(), not Object coercion.
     return this.#options.text.toString();
   }
   get canUndo(): boolean {
@@ -99,14 +131,15 @@ export class TextCollaboration {
   publish(selections: readonly EditingSelection[] | null, primary = 0): void {
     if (this.#disposed) return;
     const cursors =
-      selections?.map((selection) => ({
-        anchor: Y.relativePositionToJSON(
+      selections?.map((selection) => {
+        const anchor: unknown = Y.relativePositionToJSON(
           Y.createRelativePositionFromTypeIndex(this.#options.text, selection.anchor),
-        ),
-        head: Y.relativePositionToJSON(
+        );
+        const head: unknown = Y.relativePositionToJSON(
           Y.createRelativePositionFromTypeIndex(this.#options.text, selection.focus),
-        ),
-      })) ?? null;
+        );
+        return { anchor, head };
+      }) ?? null;
     const cursor = cursors?.[primary] ?? null;
     const yoreSelections = cursors ? { version: 1, ranges: cursors, primary } : null;
     const key = JSON.stringify({ cursor, yoreSelections });
@@ -115,38 +148,38 @@ export class TextCollaboration {
     // Keep the y-codemirror primary cursor for older peers. Publish the full
     // selection set atomically, so observers never see two different revisions.
     const awareness = this.#options.awareness;
-    const state = awareness.getLocalState();
-    if (state) awareness.setLocalState({ ...state, cursor, yoreSelections });
+    const state: unknown = awareness.getLocalState();
+    if (presenceRecord(state)) awareness.setLocalState({ ...state, cursor, yoreSelections });
   }
 
   selections(): readonly RemoteEditingSelection[] {
     const { text, awareness } = this.#options;
     if (this.#disposed || !text.doc) return [];
     const result: RemoteEditingSelection[] = [];
-    for (const [client, state] of awareness.getStates()) {
-      if (client === awareness.clientID || !state.cursor?.anchor || !state.cursor?.head) continue;
+    for (const [client, raw] of awareness.getStates()) {
+      const state: unknown = raw;
+      if (client === awareness.clientID || !presenceRecord(state)) continue;
+      const primary = state.cursor;
+      if (!presenceRecord(primary) || !primary.anchor || !primary.head) continue;
       const extension = state.yoreSelections;
-      const cursors =
-        extension?.version === 1 && Array.isArray(extension.ranges)
+      const cursors: readonly unknown[] =
+        presenceRecord(extension) && extension.version === 1 && isUnknownArray(extension.ranges)
           ? extension.ranges
-          : [state.cursor];
+          : [primary];
+      const user = presenceRecord(state.user) ? state.user : undefined;
       for (const cursor of cursors) {
         // Remote awareness is untrusted. Malformed cursor data must not stop
         // editing or turn into an invalid native geometry request.
         try {
-          const anchor = Y.createAbsolutePositionFromRelativePosition(
-            Y.createRelativePositionFromJSON(cursor.anchor),
-            text.doc,
-          );
-          const focus = Y.createAbsolutePositionFromRelativePosition(
-            Y.createRelativePositionFromJSON(cursor.head),
-            text.doc,
-          );
+          if (!presenceRecord(cursor)) continue;
+          const relativeAnchor = relativePresence(cursor.anchor);
+          const relativeFocus = relativePresence(cursor.head);
+          if (!relativeAnchor || !relativeFocus) continue;
+          const anchor = Y.createAbsolutePositionFromRelativePosition(relativeAnchor, text.doc);
+          const focus = Y.createAbsolutePositionFromRelativePosition(relativeFocus, text.doc);
           if (!anchor || !focus || anchor.type !== text || focus.type !== text) continue;
           const hex =
-            typeof state.user?.color === "string"
-              ? /^#([\da-f]{6})$/i.exec(state.user.color)?.[1]
-              : null;
+            typeof user?.color === "string" ? /^#([\da-f]{6})$/i.exec(user.color)?.[1] : null;
           const color: ThemeColor = hex
             ? {
                 rgb: [
@@ -161,8 +194,7 @@ export class TextCollaboration {
             client,
             anchor: anchor.index,
             focus: focus.index,
-            name:
-              typeof state.user?.name === "string" ? state.user.name.slice(0, 80) : "Collaborator",
+            name: typeof user?.name === "string" ? user.name.slice(0, 80) : "Collaborator",
             color,
           });
         } catch {

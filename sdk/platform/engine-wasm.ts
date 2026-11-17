@@ -20,13 +20,14 @@ function engineImports(imports: WasmImports): WebAssembly.Imports {
 
 async function fetchBytes(url: URL): Promise<ArrayBuffer> {
   const response = await fetch(url, { credentials: "same-origin" });
-  if (!response.ok) throw new Error(`${response.status} : ${response.url || url.href}`);
+  if (!response.ok) throw new Error(`${String(response.status)} : ${response.url || url.href}`);
   return response.arrayBuffer();
 }
 
 export const engineWasmHost: WasmHost = {
   async instantiate(url: URL, given: WasmImports): Promise<WasmInstance> {
-    const engine = globalThis.WebAssembly;
+    const host: { WebAssembly?: typeof WebAssembly } = globalThis;
+    const engine = host.WebAssembly;
     const imports = engineImports(given);
     if (engine === undefined) throw new Error("This realm's JavaScript engine has no WebAssembly");
     // A browser compiles while the bytes arrive. Bun reads a file: URL whole.

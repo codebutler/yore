@@ -13,7 +13,9 @@ self.onmessage = async (event: MessageEvent<BaselineWorkerRequest>) => {
       new Uint8Array(buffer),
       overlay.stream().pipeThrough(new DecompressionStream("gzip")),
       expectedBlockSize,
-      (written, total) => self.postMessage({ type: "progress", written, total }),
+      (written, total) => {
+        self.postMessage({ type: "progress", written, total });
+      },
     );
     self.postMessage({ type: "done" });
   } catch (error) {

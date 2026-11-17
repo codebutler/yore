@@ -19,7 +19,7 @@ function fixture() {
   let reenter: (() => void) | null = null;
   const host = {
     setBodySize(target: Identity, width: number, height: number) {
-      calls.push(`${target.name}:${width}x${height}`);
+      calls.push(`${target.name}:${String(width)}x${String(height)}`);
       const outcome = thrown ?? succeeds;
       const callback = reenter;
       reenter = null;
@@ -30,8 +30,9 @@ function fixture() {
     isMaximized: () => maximized,
     isResizing: () => resizing,
   };
-  const apply = (width: number, height: number) =>
+  const apply = (width: number, height: number) => {
     applyWaylandBodySize(record, width, height, host);
+  };
   return {
     win,
     record,
@@ -109,7 +110,9 @@ describe("Wayland body-size realization", () => {
   test("does not overwrite a newer size applied by synchronous reentry", () => {
     const value = fixture();
     value.record._framedSize = { win: value.win, framed: "160x120" };
-    value.reenter(() => value.apply(640, 480));
+    value.reenter(() => {
+      value.apply(640, 480);
+    });
     value.apply(320, 240);
     expect(value.calls).toEqual(["current:320x240", "current:640x480"]);
     expect(value.record._framedSize).toEqual({ win: value.win, framed: "640x480" });
@@ -120,7 +123,9 @@ describe("Wayland body-size realization", () => {
     const value = fixture();
     value.record._framedSize = { win: value.win, framed: "160x120" };
     value.reenter(() => {
-      value.reenter(() => value.apply(320, 240));
+      value.reenter(() => {
+        value.apply(320, 240);
+      });
       value.apply(640, 480);
     });
     value.apply(320, 240);
@@ -132,7 +137,9 @@ describe("Wayland body-size realization", () => {
   test("lets reentry restore the previously accepted size", () => {
     const value = fixture();
     value.record._framedSize = { win: value.win, framed: "160x120" };
-    value.reenter(() => value.apply(160, 120));
+    value.reenter(() => {
+      value.apply(160, 120);
+    });
     value.apply(320, 240);
     expect(value.calls).toEqual(["current:320x240", "current:160x120"]);
     expect(value.record._framedSize).toEqual({ win: value.win, framed: "160x120" });
@@ -142,7 +149,9 @@ describe("Wayland body-size realization", () => {
   test("preserves host failures and invalidates their request", () => {
     const value = fixture();
     value.throw(new Error("renderer failed"));
-    expect(() => value.apply(320, 240)).toThrow("renderer failed");
+    expect(() => {
+      value.apply(320, 240);
+    }).toThrow("renderer failed");
     expect(value.record._framedSize).toBeUndefined();
     expect(value.record._bodySizeRequest).toBeUndefined();
   });

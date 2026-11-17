@@ -1,6 +1,6 @@
 // Chrome trace collected by the repository-pinned agent-browser trace start/stop.
 // Event durations are inclusive CPU-thread spans (including waits), NOT GPU timer queries.
-import { summarizeInteractionTrace } from "./interaction-trace.ts";
+import { summarizeInteractionTrace, parseInteractionCapture } from "./interaction-trace.ts";
 
 const args = process.argv.slice(2);
 const includeTimeline = args.includes("--input-timeline");
@@ -12,22 +12,29 @@ if (!path || files.length > 2 || files.some((file) => file.startsWith("--")))
   );
 const {
   parseBrowserTrace,
+  isTimedTraceEvent,
   summarizePresentation,
   summarizeScheduler,
   summarizeEventLatency,
   summarizeInclusiveThreadSpans,
 } = await import("./browser-trace.ts");
-const events = parseBrowserTrace(await Bun.file(path).text()).sort((a, b) => a.ts - b.ts);
+const events = parseBrowserTrace(await Bun.file(path).text())
+  .filter(isTimedTraceEvent)
+  .sort((a, b) => a.ts - b.ts);
 const starts = events.filter((event) => event.name === "yore-skia-capture-start");
 const ends = events.filter((event) => event.name === "yore-skia-capture-end");
 if (starts.length !== 1 || ends.length !== 1)
   throw new Error("Trace must contain exactly one complete Skia capture interval");
-const start = starts[0]!.ts,
-  end = ends[0]!.ts;
+const start = starts[0].ts,
+  end = ends[0].ts;
 if (!(end > start)) throw new Error("Invalid capture interval");
-const captureFile = files[1] ? await Bun.file(files[1]).json() : null;
+const captureFile: unknown = files[1] ? await Bun.file(files[1]).json() : null;
 // Drivers wrap the passive capture in result; direct console exports do not.
-const capture = captureFile?.result ?? captureFile;
+const candidate =
+  captureFile !== null && typeof captureFile === "object" && "result" in captureFile
+    ? (captureFile.result ?? captureFile)
+    : captureFile;
+const capture = candidate ? parseInteractionCapture(candidate) : null;
 const states: Record<string, number> = {};
 let highLatency = 0,
   missingContent = 0;

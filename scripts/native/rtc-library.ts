@@ -2,6 +2,7 @@
 // checks it was built from this checkout's pins and shim. A missing or stale
 // library leaves YoreNet unavailable on the native desktop, said by name in
 // the log and by the network probe — never a silent fallback.
+import { z } from "zod";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -26,7 +27,9 @@ export function nativeRtcLibrary(
     };
   const provenancePath = join(dirname(path), "provenance.json");
   if (!existsSync(provenancePath)) return { unavailable: `no ${provenancePath}` };
-  const provenance = JSON.parse(readFileSync(provenancePath, "utf8"));
+  const provenance = z
+    .looseObject({ sha256: z.string(), manifestSha256: z.string(), shimSha256: z.string() })
+    .parse(JSON.parse(readFileSync(provenancePath, "utf8")));
   const stale =
     provenance.sha256 !== sha(path)
       ? "the library changed after it was built"

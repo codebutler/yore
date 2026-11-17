@@ -22,6 +22,7 @@ import { ensureScriptc } from "./toolchain.mjs";
 const REPOSITORY = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
 /** The declaration files scriptc type-checks a program against. */
+/** @param {string} cacheDir */
 export function ambientFiles(cacheDir) {
   const ambient = join(cacheDir, "scriptc", "packages", "compiler", "ambient");
   const fallback = join(ambient, "node-fallback");
@@ -37,6 +38,7 @@ export function ambientFiles(cacheDir) {
 }
 
 /** The nearest project config, as selected by scriptc for its entry point. */
+/** @param {string} entry */
 export function projectConfig(entry) {
   let directory = dirname(entry);
   for (;;) {
@@ -51,6 +53,7 @@ export function projectConfig(entry) {
 /** A tsconfig checking `entries` against scriptc's declarations. Project
  * strictness flags are inherited, while DOM and ambient @types are excluded.
  * Like one scriptc invocation, the first entry selects the project config. */
+/** @param {string[]} entries @param {string[]} ambient */
 export function scriptcTsconfig(entries, ambient) {
   return {
     extends: projectConfig(entries[0]),
@@ -78,14 +81,16 @@ export function scriptcTsconfig(entries, ambient) {
 }
 
 /** Error lines of tsc's output, grouped by code and normalized message. */
+/** @param {string} output */
 export function summarizeTsc(output) {
+  /** @type {Map<string,number>} */
   const byMessage = new Map();
   let total = 0;
   for (const line of output.split("\n")) {
     const match = /\): error (TS\d+): (.*)$/.exec(line);
     if (!match) continue;
     total++;
-    const message = `${match[1]} ${match[2].replace(/'[^']*'/g, (quoted) =>
+    const message = `${String(match[1])} ${match[2].replace(/'[^']*'/g, (quoted) =>
       match[2].startsWith("Cannot find name") ? quoted : "'…'",
     )}`;
     byMessage.set(message, (byMessage.get(message) ?? 0) + 1);
@@ -102,6 +107,7 @@ if (import.meta.main) {
   const config = join(temporary, "tsconfig.json");
   writeFileSync(config, JSON.stringify(scriptcTsconfig(entries, ambientFiles(dirname(cli)))));
   const started = performance.now();
+  /** @type {{stdout:string|null,stderr:string|null,status:number|null,error?:Error}} */
   const result = spawnSync("bun", ["--bun", "tsc", "-p", config], {
     cwd: REPOSITORY,
     encoding: "utf8",
@@ -112,7 +118,9 @@ if (import.meta.main) {
   if (result.error) console.error(result.error.message);
   process.stdout.write(output);
   const { total, byMessage } = summarizeTsc(output);
-  console.log(`\n${total} errors in ${((performance.now() - started) / 1000).toFixed(1)} s`);
+  console.log(
+    `\n${String(total)} errors in ${((performance.now() - started) / 1000).toFixed(1)} s`,
+  );
   for (const [message, count] of byMessage.slice(0, 25))
     console.log(`${String(count).padStart(5)} ${message}`);
   process.exit(result.error ? 1 : (result.status ?? 1));

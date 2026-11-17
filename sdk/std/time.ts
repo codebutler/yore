@@ -63,7 +63,13 @@ export function yyyymmdd(): string {
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
-  return `${yyyy}${mm}${dd}`;
+  return `${String(yyyy)}${mm}${dd}`;
+}
+
+// Keep foreign numeric coercion inside the promise executor, where invalid
+// conversions reject the pause rather than throwing from its caller.
+function pauseMilliseconds(value: unknown): number {
+  return Math.max(0, Number(value) || 0);
 }
 
 /**
@@ -81,7 +87,7 @@ export function yyyymmdd(): string {
  * ```
  */
 export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, Math.max(0, Number(ms) || 0)));
+  return new Promise((resolve) => setTimeout(resolve, pauseMilliseconds(ms)));
 }
 
 /**

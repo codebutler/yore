@@ -4,6 +4,7 @@
 // worker would read. `routingFixture` is the committed Middlesex County, CT
 // records.
 
+import { atIndex } from "../../../apps/atlas/must.ts";
 import { gzipSync } from "node:zlib";
 import {
   decodeGraph,
@@ -40,7 +41,7 @@ export interface RoutingFixture {
   lines: Map<number, [number, number][]>;
   /** Decoded tiles by `tileKey`. */
   tiles: Map<string, TileChain[]>;
-  load(tx: number, ty: number): TileChain[];
+  load: (tx: number, ty: number) => TileChain[];
   /** Every decoded routable chain, each once, in tile order. */
   all: TileChain[];
   /** The exhaustive network: every decoded chain. */
@@ -91,7 +92,10 @@ export async function decodeRouting(
   const graph = decodeGraph(graphBin.slice().buffer);
   const lines = new Map<number, [number, number][]>();
   for (let e = 0; e < graph.edgeA.length; e++)
-    lines.set(e, decodeLine(geom.subarray(graph.geomOffset[e]!, graph.geomOffset[e + 1]!)));
+    lines.set(
+      e,
+      decodeLine(geom.subarray(atIndex(graph.geomOffset, e), atIndex(graph.geomOffset, e + 1))),
+    );
   const blockBytes = new Map<string, number>();
   const dir = tileDirectory(localBin);
   for (const e of dir) blockBytes.set(tileKey(e.tx, e.ty), e.length);

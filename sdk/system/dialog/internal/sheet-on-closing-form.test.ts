@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // A Form whose Unload is running is closed (`isClosed()` from close() on)
 // and still on its desktop: a dialog its Unload raises ("Save changes?") is
 // a sheet on it, and a form shown as a dialog on it is not refused as a
@@ -42,10 +44,12 @@ beforeAll(() => {
           clearInterval,
           scheduleFrame: () => () => {},
         },
-        windows: { showHideMilliseconds: 0, close: async () => true },
+        windows: { showHideMilliseconds: 0, close: () => fixturePromise(() => true) },
         createFactoryContext: (scope) => ({ appId: scope.appId }) as AppFactoryContext,
-        loadDevelopmentHost: async () => {
-          throw new Error("No development host");
+        loadDevelopmentHost: () => {
+          return fixturePromise(() => {
+            throw new Error("No development host");
+          });
         },
       }),
     ),
@@ -58,8 +62,12 @@ beforeAll(() => {
   });
   releases.push(
     bindWindowMounts(mounts),
-    () => mounts.dispose(),
-    () => system.dispose(),
+    () => {
+      mounts.dispose();
+    },
+    () => {
+      system.dispose();
+    },
   );
 });
 afterAll(() => {
@@ -106,7 +114,11 @@ test("a form whose Unload runs is still a sheet's parent until its window goes",
   // Closed, and still a valid sheet parent while its Unload runs.
   expect(seen).toEqual([true, true, true]);
   expect(form.isVisible()).toBe(true);
-  expect(await sheet).toBe("mounted");
+  const sheetCompletion = requireFixture<Promise<unknown>>(
+    sheet,
+    "sheet-on-closing-form.test.ts:116: expected sheet completion",
+  );
+  expect(await sheetCompletion).toBe("mounted");
   release();
   await closing;
   await settle();

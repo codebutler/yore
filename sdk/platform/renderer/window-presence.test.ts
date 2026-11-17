@@ -9,7 +9,9 @@ import {
   presenceTarget,
 } from "./window-presence.ts";
 
-afterEach(() => setAnimationDurationProvider((ms) => ms));
+afterEach(() => {
+  setAnimationDurationProvider((ms) => ms);
+});
 
 test("a hidden window is clear and tipped back; a shown one is opaque and flat", () => {
   expect(presenceTarget({ visible: false, active: true, dialog: false })).toEqual({

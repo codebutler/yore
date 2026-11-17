@@ -27,6 +27,7 @@
 // Chains are handled in TLID order throughout, so tiles and the graph come
 // out exactly as from the whole set sorted by TLID (buckets.test.ts).
 
+import { atIndex, must } from "../../../apps/atlas/must.ts";
 import { drawClass, inGraphChain } from "../../../apps/atlas/tiger/classes.ts";
 import { tileKey, tileOfMicro, type AddressEntry } from "../../../apps/atlas/tiger/format.ts";
 import { streetParts } from "../../../apps/atlas/tiger/names.ts";
@@ -99,7 +100,9 @@ function checkSizes(o: BucketOptions): void {
   const b = Math.round(o.bucketDeg * 1e6);
   const t = Math.round(o.tileDeg * 1e6);
   if (t <= 0 || b % t !== 0)
-    throw new Error(`bucket size ${o.bucketDeg}° is not a multiple of tile size ${o.tileDeg}°`);
+    throw new Error(
+      `bucket size ${String(o.bucketDeg)}° is not a multiple of tile size ${String(o.tileDeg)}°`,
+    );
 }
 
 /** One copy of a routable chain as a county filed it: `county` is the 5-digit FIPS. */
@@ -256,15 +259,19 @@ function mergeCopies(records: BucketRecord[], issues?: MergeIssues): BucketRecor
   }
   const out: BucketRecord[] = [];
   for (const tlid of [...byTlid.keys()].sort((a, b) => a - b)) {
-    const copies = byTlid.get(tlid)!.sort((a, b) => (a.county < b.county ? -1 : 1));
+    const copies = must(byTlid.get(tlid), "byTlid.get(tlid)").sort((a, b) =>
+      a.county < b.county ? -1 : 1,
+    );
     let chain: TigerChain;
     try {
       for (let i = 1; i < copies.length; i++)
-        if (copies[i]!.county === copies[i - 1]!.county)
-          throw new Error(`TLID ${tlid}: filed twice by county ${copies[i]!.county}`);
+        if (atIndex(copies, i).county === atIndex(copies, i - 1).county)
+          throw new Error(
+            `TLID ${String(tlid)}: filed twice by county ${atIndex(copies, i).county}`,
+          );
       const ctx = (r: BucketRecord): MergeContext | undefined =>
         issues && {
-          counties: [copies[0]!.county, r.county],
+          counties: [atIndex(copies, 0).county, r.county],
           resolved: (kind) => {
             const set = issues.resolved.get(kind);
             if (set) set.add(tlid);
@@ -273,31 +280,31 @@ function mergeCopies(records: BucketRecord[], issues?: MergeIssues): BucketRecor
         };
       chain = copies
         .slice(1)
-        .reduce((m, r) => mergeDuplicate(m, r.chain, ctx(r)), copies[0]!.chain);
+        .reduce((m, r) => mergeDuplicate(m, r.chain, ctx(r)), atIndex(copies, 0).chain);
     } catch (e) {
       if (!issues) throw e;
       issues.conflicts.add(
         `${(e as Error).message} (counties ${copies.map((r) => r.county).join(", ")})`,
       );
-      chain = copies[0]!.chain;
+      chain = atIndex(copies, 0).chain;
     }
     if (issues && new Set(copies.map((r) => r.chain.cfcc)).size > 1) issues.provisional.add(tlid);
-    out.push({ county: copies[0]!.county, chain });
+    out.push({ county: atIndex(copies, 0).county, chain });
   }
   return out;
 }
 
 /** A merged routable chain as topology takes it; `road.state` when both sides are one state. */
 export function topoOf(c: TigerChain): Omit<TopoChain, "ends"> {
-  if (c.cls === null) throw new Error(`TLID ${c.tlid}: not routable`);
+  if (c.cls === null) throw new Error(`TLID ${String(c.tlid)}: not routable`);
   const state = c.stateL !== "" && c.stateL === c.stateR ? STATE_NAMES[c.stateL] : undefined;
   return topoInput({ ...c, cls: c.cls }, state);
 }
 
 export interface BucketSource {
   /** Every bucket with a chain. */
-  keys(): string[];
-  read(key: string): BucketRecord[];
+  keys: () => string[];
+  read: (key: string) => BucketRecord[];
 }
 
 export interface BucketSink {
@@ -342,7 +349,7 @@ export function memoryBuckets(passes: CountyPass[]): BucketSource & { all(): Buc
       const seen = new Set<string>();
       return keys.flatMap((k) =>
         read(k).filter((r) => {
-          const id = `${r.county}:${r.chain.tlid}`;
+          const id = `${r.county}:${String(r.chain.tlid)}`;
           if (seen.has(id)) return false;
           seen.add(id);
           return true;
@@ -372,13 +379,13 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
     );
     if (count) {
       duplicates += records.length - merged.length;
-      for (const r of merged) if (pointBucket(r.chain.pts[0]!, o.bucketDeg) === k) chains++;
+      for (const r of merged) if (pointBucket(atIndex(r.chain.pts, 0), o.bucketDeg) === k) chains++;
     }
     return { merged, layered: layerChains(merged.map((r) => topoOf(r.chain))) };
   };
   const spans = (c: TopoChain): boolean => bucketKeys(c.pts, o.bucketDeg).length > 1;
   const endPoint = (c: TopoChain, e: 0 | 1): [number, number] =>
-    e === 0 ? c.pts[0]! : c.pts[c.pts.length - 1]!;
+    e === 0 ? atIndex(c.pts, 0) : atIndex(c.pts, c.pts.length - 1);
 
   // Pass 1: each spanning chain's end layers, from the buckets holding its ends.
   const seams = new Map<number, [number, number]>();
@@ -397,7 +404,8 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
     const layered = raw.map((c) => {
       const s = seams.get(c.tlid);
       if (!s) return c;
-      if (s[0] < 0 || s[1] < 0) throw new Error(`TLID ${c.tlid}: an end's bucket did not layer it`);
+      if (s[0] < 0 || s[1] < 0)
+        throw new Error(`TLID ${String(c.tlid)}: an end's bucket did not layer it`);
       return { ...c, ends: [s[0] as 0 | 1, s[1] as 0 | 1] as [0 | 1, 0 | 1] };
     });
     const tiles = new Map<string, TopoChain[]>();
@@ -415,17 +423,18 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
         }
     }
     const order = [...tiles.keys()].map(parseKey).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    for (const [tx, ty] of order) sink.tile(tx, ty, tiles.get(tileKey(tx, ty))!);
+    for (const [tx, ty] of order)
+      sink.tile(tx, ty, must(tiles.get(tileKey(tx, ty)), "tiles.get(tileKey(tx, ty))"));
     for (const c of layered)
-      if (pointBucket(c.pts[0]!, o.bucketDeg) === k && inGraphChain(c)) sink.graphChain(c);
+      if (pointBucket(atIndex(c.pts, 0), o.bucketDeg) === k && inGraphChain(c)) sink.graphChain(c);
     for (const r of merged)
-      if (pointBucket(r.chain.pts[0]!, o.bucketDeg) === k)
+      if (pointBucket(atIndex(r.chain.pts, 0), o.bucketDeg) === k)
         for (const { state, entry } of addressEntries(r.chain, r.county.slice(0, 2), o.tileDeg))
           sink.address(state, entry);
   }
   if (issues.conflicts.size > 0)
     throw new Error(
-      `${issues.conflicts.size} chains' copies disagree:\n  ${[...issues.conflicts].sort().join("\n  ")}`,
+      `${String(issues.conflicts.size)} chains' copies disagree:\n  ${[...issues.conflicts].sort().join("\n  ")}`,
     );
   return {
     buckets: keys.length,

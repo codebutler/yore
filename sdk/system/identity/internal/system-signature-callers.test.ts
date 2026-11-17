@@ -20,10 +20,10 @@ function nobleSignerImport(source: string): boolean {
   for (const match of source.matchAll(
     /\bimport\s*\{([^}]*)\}\s*from\s*["'][^"']*noble-secp[^"']*["']/g,
   )) {
-    for (const specifier of (match[1] ?? "").split(",")) {
+    for (const specifier of match[1].split(",")) {
       const named = /^\s*schnorr(?:\s+as\s+([\w$]+))?\s*$/.exec(specifier);
       if (!named) continue;
-      const local = named[1] ?? "schnorr";
+      const local = named[1] || "schnorr";
       if (new RegExp(`\\b${local}\\s*\\.\\s*sign(?:Async)?\\s*\\(`).test(source)) return true;
     }
   }
@@ -31,7 +31,11 @@ function nobleSignerImport(source: string): boolean {
     /\bimport\s+\*\s+as\s+([\w$]+)\s+from\s*["'][^"']*noble-secp[^"']*["']/g,
   )) {
     const local = match[1];
-    if (new RegExp(`\\b${local}\\s*\\.\\s*schnorr\\s*\\.\\s*sign(?:Async)?\\s*\\(`).test(source))
+    if (
+      new RegExp(`\\b${String(local)}\\s*\\.\\s*schnorr\\s*\\.\\s*sign(?:Async)?\\s*\\(`).test(
+        source,
+      )
+    )
       return true;
   }
   return false;

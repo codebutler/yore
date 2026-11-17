@@ -184,7 +184,7 @@ test("history retains the most recent 100 document transactions", () => {
       state,
       {
         baseRevision: state.revision,
-        label: `Edit ${i}`,
+        label: `Edit ${String(i)}`,
         edits: [
           { type: "text", path: [0], from: 0, to: state.current.source.length, text: String(i) },
         ],

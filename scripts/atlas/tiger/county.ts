@@ -33,6 +33,7 @@
 // (remainder)"). Classes that are not roads are left out of `chains` and
 // counted in the stats.
 
+import { atIndex, must } from "../../../apps/atlas/must.ts";
 import {
   effectiveClass,
   UnknownCfccError,
@@ -185,7 +186,7 @@ export function assembleCounty(
   stats: CountyStats;
 } {
   const fileName = (t: RecordType): string => recordFileName(t, vintage, state, county);
-  const read = <T extends RecordType>(t: T): string => files[t] ?? "";
+  const read = (t: RecordType): string => files[t] ?? "";
   const rt1 = readRecords(
     required(files, "1", vintage, state, county),
     "1",
@@ -209,7 +210,7 @@ export function assembleCounty(
 
   const byTlid = new Map<number, RT1>();
   for (const r of rt1) {
-    if (byTlid.has(r.tlid)) throw new Error(`${fileName("1")}: TLID ${r.tlid} filed twice`);
+    if (byTlid.has(r.tlid)) throw new Error(`${fileName("1")}: TLID ${String(r.tlid)} filed twice`);
     byTlid.set(r.tlid, r);
   }
   const linked = <T extends { tlid: number; seq: number }>(
@@ -219,7 +220,7 @@ export function assembleCounty(
     const m = new Map<number, T[]>();
     for (const r of recs) {
       if (!byTlid.has(r.tlid)) {
-        throw new Error(`${fileName(t)}: TLID ${r.tlid} is not in ${fileName("1")}`);
+        throw new Error(`${fileName(t)}: TLID ${String(r.tlid)} is not in ${fileName("1")}`);
       }
       const list = m.get(r.tlid);
       if (list) list.push(r);
@@ -229,8 +230,10 @@ export function assembleCounty(
     for (const list of m.values()) {
       let last = 0;
       const seqs = list.map((r) => (Number.isNaN(r.seq) ? (last += 1e-3) : (last = r.seq)));
-      const order = list.map((_, i) => i).sort((a, b) => seqs[a]! - seqs[b]! || a - b);
-      const sorted = order.map((i) => list[i]!);
+      const order = list
+        .map((_, i) => i)
+        .sort((a, b) => atIndex(seqs, a) - atIndex(seqs, b) || a - b);
+      const sorted = order.map((i) => atIndex(list, i));
       list.splice(0, list.length, ...sorted);
     }
     return m;
@@ -273,7 +276,7 @@ export function assembleCounty(
         const f = feats.get(id);
         if (!f)
           throw new Error(
-            `${fileName("4")}: TLID ${r.tlid} links FEAT ${id}, not in ${fileName("5")}`,
+            `${fileName("4")}: TLID ${String(r.tlid)} links FEAT ${String(id)}, not in ${fileName("5")}`,
           );
         alts.push(f);
       }
@@ -387,7 +390,7 @@ function entityNames(
     if (vintage !== 1992 && !rtcYearUsed(r.dataYear)) continue;
     const name = vintage === 1992 && r.kind !== "county" ? stripLsad(r.name) : r.name;
     let key: string;
-    if (r.kind === "county") key = `C${r.county}`;
+    if (r.kind === "county") key = `C${String(r.county)}`;
     else if (r.kind === "cousub") {
       if (r.county !== county) continue;
       key = `M${r.code}`;
@@ -401,7 +404,7 @@ function entityNames(
         // "Seven Springs" three times and "Three Springs" once): the first
         // filed name stays, and the conflict is counted.
         if (have !== name)
-          conflicts.push(`${r.kind} ${state}:${key.slice(1)} "${have}" / "${name}"`);
+          conflicts.push(`${r.kind} ${state}:${key.slice(1)} "${String(have)}" / "${name}"`);
         continue;
       }
       if (r.dataYear !== "") continue; // the blank (current) row is kept
@@ -429,7 +432,7 @@ function placeLocalities(
 ): Locality[] {
   const inside = new Map<string, TigerChain[]>();
   for (const c of chains) {
-    const r = byTlid.get(c.tlid)!;
+    const r = must(byTlid.get(c.tlid), "byTlid.get(c.tlid)");
     // A side outside this county (a boundary chain) carries its neighbour's
     // codes, which this county's name records need not hold.
     const ours = [
@@ -458,7 +461,10 @@ function placeLocalities(
   const out: Locality[] = [];
   for (const [key, list] of inside) {
     const [kind, code] = key.split(":") as ["place" | "cousub", string];
-    const name = (kind === "place" ? places : cousubs).get(code)!;
+    const name = must(
+      (kind === "place" ? places : cousubs).get(code),
+      '(kind === "place" ? places : cousubs).get(code)',
+    );
     const [lon, lat] = localityPoint(list);
     out.push({
       kind,
@@ -477,13 +483,13 @@ function placeLocalities(
 
 /** Ruling 5: the midpoint (µdeg) of the chain nearest the length-weighted mean of the chains' midpoints. */
 function localityPoint(list: TigerChain[]): [number, number] {
-  const k = Math.cos(((list[0]!.pts[0]![1] / 1e6) * Math.PI) / 180);
+  const k = Math.cos(((atIndex(atIndex(list, 0).pts, 0)[1] / 1e6) * Math.PI) / 180);
   const mids = list.map((c) => ({ tlid: c.tlid, ...midpoint(c.pts, k) }));
   const total = mids.reduce((s, m) => s + m.len, 0);
   const w = (m: { len: number }): number => (total > 0 ? m.len / total : 1 / mids.length);
   const mx = mids.reduce((s, m) => s + m.p[0] * w(m), 0);
   const my = mids.reduce((s, m) => s + m.p[1] * w(m), 0);
-  let best = mids[0]!;
+  let best = atIndex(mids, 0);
   let bestD = Number.POSITIVE_INFINITY;
   for (const m of mids) {
     const d = Math.hypot((m.p[0] - mx) * k, m.p[1] - my);
@@ -500,22 +506,25 @@ function midpoint(pts: [number, number][], k: number): { p: [number, number]; le
   const seg: number[] = [];
   let len = 0;
   for (let i = 1; i < pts.length; i++) {
-    const d = Math.hypot((pts[i]![0] - pts[i - 1]![0]) * k, pts[i]![1] - pts[i - 1]![1]);
+    const d = Math.hypot(
+      (atIndex(pts, i)[0] - atIndex(pts, i - 1)[0]) * k,
+      atIndex(pts, i)[1] - atIndex(pts, i - 1)[1],
+    );
     seg.push(d);
     len += d;
   }
   let left = len / 2;
   for (let i = 1; i < pts.length; i++) {
-    const d = seg[i - 1]!;
+    const d = atIndex(seg, i - 1);
     if (left <= d && d > 0) {
       const t = left / d;
-      const [ax, ay] = pts[i - 1]!;
-      const [bx, by] = pts[i]!;
+      const [ax, ay] = atIndex(pts, i - 1);
+      const [bx, by] = atIndex(pts, i);
       return { p: [ax + (bx - ax) * t, ay + (by - ay) * t], len };
     }
     left -= d;
   }
-  return { p: pts[0]!, len };
+  return { p: atIndex(pts, 0), len };
 }
 
 function same(a: unknown, b: unknown): boolean {
@@ -593,7 +602,7 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain, ctx?: MergeContex
   const b = !same(a.pts, bIn.pts) && same(a.pts, [...bIn.pts].reverse()) ? reversed(bIn) : bIn;
   const fail = (field: string, x: unknown, y: unknown): never => {
     throw new Error(
-      `TLID ${a.tlid}: duplicate copies differ in ${field}: ${JSON.stringify(x)} vs ${JSON.stringify(y)}`,
+      `TLID ${String(a.tlid)}: duplicate copies differ in ${field}: ${JSON.stringify(x)} vs ${JSON.stringify(y)}`,
     );
   };
   if (a.tlid !== b.tlid) fail("tlid", a.tlid, b.tlid);
@@ -615,7 +624,7 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain, ctx?: MergeContex
     const got = fill(`ranges ${s}`, ra, rb, (v) => v.length === 0);
     if (got) ranges.push(...got);
     else {
-      ctx!.resolved("ranges");
+      must(ctx, "ctx").resolved("ranges");
       ranges.push(...(owns(rb) && !owns(ra) ? rb : ra));
     }
   }
@@ -629,7 +638,7 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain, ctx?: MergeContex
     primary = a.primary;
     const caseOnly =
       JSON.stringify(a.primary).toLowerCase() === JSON.stringify(b.primary).toLowerCase();
-    ctx!.resolved(caseOnly ? "nameCase" : "name");
+    must(ctx, "ctx").resolved(caseOnly ? "nameCase" : "name");
     if (!caseOnly) addAlt(b.primary);
   }
   for (const f of b.alts) addAlt(f);
@@ -637,8 +646,8 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain, ctx?: MergeContex
   let stateL = fill("stateL", a.stateL, b.stateL, (v) => v === "");
   let stateR = fill("stateR", a.stateR, b.stateR, (v) => v === "");
   if (stateL === undefined || stateR === undefined) {
-    ctx!.resolved("state");
-    const [ca, cb] = ctx!.counties;
+    must(ctx, "ctx").resolved("state");
+    const [ca, cb] = must(ctx, "ctx").counties;
     const names = (c: TigerChain, county: string) =>
       c.stateL === county.slice(0, 2) || c.stateR === county.slice(0, 2);
     const from = names(b, cb) && !names(a, ca) ? b : a;

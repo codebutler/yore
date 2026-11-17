@@ -48,9 +48,12 @@ describe("Neighbors hello authentication", () => {
       ),
     );
     expect(await verifyHello({ ...hello, sig: old }, "transport-a", new Map(), now)).toBeNull();
-    await expect(
-      sign(systemTranscript(HELLO_TAG, helloFields(body)), { program: {} as Program }),
-    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    {
+      expect(
+        sign(systemTranscript(HELLO_TAG, helloFields(body)), { program: {} as Program }),
+      ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+      await Promise.resolve();
+    }
   });
 
   test("three minute window, increasing timestamps and one skew warning per peer", async () => {

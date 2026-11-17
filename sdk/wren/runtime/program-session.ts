@@ -1,3 +1,5 @@
+import { defined } from "../invariants.ts";
+import { promiseFrom } from "../../std/promise.ts";
 // One project's execution resources. The desktop and the test driver supply
 // their environment and services; neither owns another VM or form lifetime.
 
@@ -129,9 +131,9 @@ export class ProgramSession {
         void after(
           0,
           () => {
-            void this.dispose().catch((error: unknown) =>
-              console.warn("[wren-run] teardown failed:", error),
-            );
+            void this.dispose().catch((error: unknown) => {
+              console.warn("[wren-run] teardown failed:", error);
+            });
           },
           { signal: this.signal },
         ),
@@ -154,6 +156,11 @@ export class ProgramSession {
     );
   }
 
+  // Read after async acquisition; the signal may have changed while awaiting.
+  #isEnded(): boolean {
+    return this.signal.aborted;
+  }
+
   /** Fire and track one request. External adapters retain their startup
    *  admission checks; the session owns attribution to its exact delivery. */
   ask(kind: AskKind, name: string, value: JsonValue): Promise<JsonValue> {
@@ -166,18 +173,24 @@ export class ProgramSession {
     try {
       admitted = this.#options.beforeAsk?.(kind, name);
     } catch (error) {
-      return Promise.reject(error);
+      return promiseFrom(() => {
+        throw error;
+      });
     }
     if (!admitted) return fire();
     let ended!: () => void;
     const ending = new Promise<never>((_, reject) => {
-      ended = () => reject(new Error("The app has ended."));
+      ended = () => {
+        reject(new Error("The app has ended."));
+      };
       this.signal.addEventListener("abort", ended, { once: true });
       if (this.signal.aborted) ended();
     });
     return Promise.race([admitted, ending])
       .then(fire)
-      .finally(() => this.signal.removeEventListener("abort", ended));
+      .finally(() => {
+        this.signal.removeEventListener("abort", ended);
+      });
   }
 
   get bindings(): HostBindings | null {
@@ -209,7 +222,9 @@ export class ProgramSession {
     this.#forms.set(id, form);
     // Leave follows the awaited Unload. Forced disposal also waits for the
     // Form's close before releasing its callbacks, as in the run host.
-    const release = () => this.#release(form);
+    const release = () => {
+      this.#release(form);
+    };
     windowSystem(host).onLeave(release);
     host.own(() => {
       void host
@@ -287,7 +302,7 @@ export class ProgramSession {
   #takeReports(library: boolean, run: number | null): ErrorReport[] {
     const records: WrenErrorRecord[] = [];
     for (let i = 0; i < this.#records.length; ) {
-      const entry = this.#records[i]!;
+      const entry = defined(this.#records[i], "report entry");
       if (entry.run === run) {
         records.push(entry.record);
         this.#records.splice(i, 1);
@@ -434,7 +449,9 @@ export class ProgramSession {
             if (!prepared.forms.some((form) => form.id === docFormId(id)))
               throw new Error("That form is not in the running project.");
             const host = wrapForm.unwrap(
-              this.#bindings!.resolve(ref) as Parameters<typeof wrapForm.unwrap>[0],
+              defined(this.#bindings, "active program bindings").resolve(ref) as Parameters<
+                typeof wrapForm.unwrap
+              >[0],
             );
             this.adopt(id, host);
             return "null";
@@ -489,7 +506,7 @@ export class ProgramSession {
           },
         },
       });
-      if (this.signal.aborted) {
+      if (this.#isEnded()) {
         await created.dispose();
         throw new Error("The program has ended.");
       }

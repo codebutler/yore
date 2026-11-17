@@ -26,6 +26,7 @@
 // heading or leg; state, stop and overnight rows are muted. Time is the row's
 // clock, with the weekday on each day's first row.
 
+import { must } from "./must.ts";
 import { run, type Run } from "../../sdk/gui/styled-text.ts";
 import { clockText } from "./directions-model.ts";
 import type { Compass8, Itinerary, RoadRef, Step } from "./itinerary.ts";
@@ -80,7 +81,7 @@ function labelNamesRoad(label: string, road: RoadRef): boolean {
 }
 
 function hoursText(hours: number): string {
-  return `${Number((Math.round(hours * 10) / 10).toFixed(1))}`;
+  return String(Number((Math.round(hours * 10) / 10).toFixed(1)));
 }
 
 /** The instruction's parts; `place` styles a bold place name, `road` a road. */
@@ -113,7 +114,7 @@ function parts(
     case "bear":
     case "turn":
     case "sharp": {
-      const verb = SIDE_VERBS[step.kind]!;
+      const verb = must(SIDE_VERBS[step.kind], "SIDE_VERBS[step.kind]");
       return onto(step.side ? `${verb} ${step.side}` : verb, "onto");
     }
     case "exit":
@@ -135,7 +136,7 @@ function parts(
       const day = facts?.day ?? 1;
       const near = step.near ? ` near ${step.near}` : "";
       const hours = facts ? ` — ${hoursText(facts.hours)} h driven` : "";
-      return [`Day ${day} ends${near}${hours}`];
+      return [`Day ${String(day)} ends${near}${hours}`];
     }
   }
 }
@@ -202,9 +203,9 @@ export function itineraryRows(it: Itinerary): ItineraryRow[] {
     else if (step.kind === "overnight") mark = { night: true };
     else if (!POINT_KINDS.has(step.kind)) mark = { number: ++number };
     const d = new Date(step.clock);
-    const date = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const date = `${String(d.getFullYear())}-${String(d.getMonth())}-${String(d.getDate())}`;
     const clock = clockText(step.clock);
-    const time = date === lastDate ? clock : `${DAY_NAMES[d.getDay()]} ${clock}`;
+    const time = date === lastDate ? clock : `${String(DAY_NAMES[d.getDay()])} ${clock}`;
     lastDate = date;
     const point = POINT_KINDS.has(step.kind);
     const row: ItineraryRow = {

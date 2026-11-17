@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -49,9 +51,9 @@ async function fixture(overrides: Partial<QuickLaunchDependencies> = {}) {
     desktopEnvironment: () => host.environment,
     vfs: applicationVfs(vfs),
     appsById: { calc: { label: "Calc" } },
-    loadAppModule: async () => ({ show: () => calls.push("show") }),
+    loadAppModule: () => fixturePromise(() => ({ show: () => calls.push("show") })),
     openApp: () => calls.push("openApp"),
-    openEntry: (entry) => calls.push(`openEntry:${entry.path}`),
+    openEntry: (entry) => calls.push(`openEntry:${String(entry.path)}`),
     glyphForEntry: (entry) => resolveEntryGlyph(entry, null),
     glyphForApp: () => glyphFromName("px-calculator"),
     isMobile: () => false,
@@ -69,9 +71,14 @@ async function fixture(overrides: Partial<QuickLaunchDependencies> = {}) {
     new Surface().child(view).open(host.environment);
     return view;
   }
-  const pin = (name: string) => nodes(view).find((node) => node.state.semantics.label === name)!;
+  const findPin = (name: string) => nodes(view).find((node) => node.state.semantics.label === name);
+  const pin = (name: string) =>
+    requiredFixtureValue(findPin(name), `Quick Launch pin ${name} is ready`);
   function emit(event: WidgetEvent) {
-    const root = roots.find((root) => nodes(root).some((node) => node.id === event.id))!;
+    const root = requiredFixtureValue(
+      roots.find((root) => nodes(root).some((node) => node.id === event.id)),
+      "shell/taskbar/quick-launch-instance.test.ts requires roots.find((root) => nodes(root).some((node) => node.id === event.id))",
+    );
     return host.renderer.emit(
       event,
       host.renderer.mounts.find((tree) => tree.root.id === root.id),
@@ -111,6 +118,7 @@ async function fixture(overrides: Partial<QuickLaunchDependencies> = {}) {
     errors,
     open,
     pin,
+    findPin,
     press,
     context,
     emit,
@@ -123,10 +131,11 @@ test("real VFS pins preserve aliases, duplicate names, ordinals and user removal
   try {
     await f.owner.pinToQuickLaunch({ name: "Calc.app", target: appPath, icon: "px-calculator" });
     await f.owner.pinToQuickLaunch({ name: "Calc.app", target: appPath });
-    expect((await f.vfs.list(directory)).map((entry) => entry.name).sort()).toEqual([
-      "Calc",
-      "Calc 2",
-    ]);
+    expect(
+      (await f.vfs.list(directory))
+        .map((entry) => requiredFixtureValue(entry.name, "VFS pin entries have names"))
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ).toEqual(["Calc", "Calc 2"]);
     expect(await f.owner.isPinned(appPath)).toBe(true);
     expect([`${directory}/Calc`, `${directory}/Calc 2`]).toContain(
       await f.owner.findPinByTarget(appPath),
@@ -156,13 +165,16 @@ test("actual pin clicks show apps while context Open uses openApp, and non-app p
     await f.owner.pinToQuickLaunch({ name: "Calc", target: appPath });
     await f.owner.pinToQuickLaunch({ name: "Home", target: "/Home" });
     f.open();
-    await settle(() => !!f.pin("Calc") && !!f.pin("Home"));
+    await settle(() => !!f.findPin("Calc") && !!f.findPin("Home"));
     f.press(f.pin("Calc"));
     await settle(() => f.calls.includes("show"));
     expect(f.calls).toEqual(["closeMenu", "show"]);
     f.context(f.pin("Calc"));
     await settle(() => f.roots.length === 2);
-    const open = nodes(f.roots[1]).find((node) => node.state.content.text === "Open")!;
+    const open = requiredFixtureValue(
+      nodes(f.roots[1]).find((node) => node.state.content.text === "Open"),
+      'actual pin clicks show apps while context Open uses openApp, and non-app pins use the opener requires nodes(f.roots[1]).find((node) => node.state.content.text === "Open")',
+    );
     expect(open).toBeDefined();
     f.emit({
       type: "pointer",
@@ -196,7 +208,7 @@ test("actual reorder gesture persists original ordinal policy including dense-ke
     for (const name of ["A", "B", "C"]) await f.owner.pinToQuickLaunch({ name, target: appPath });
     await f.vfs.patch(`${directory}/B`, { ordinal: 101 });
     f.open();
-    await settle(() => !!f.pin("C"));
+    await settle(() => !!f.findPin("C"));
     const c = f.pin("C");
     const drag = (phase: "start" | "end", x: number): WidgetEvent => ({
       type: "drag",
@@ -243,7 +255,7 @@ test("disposal cancels either bootstrap frame and leaves no asynchronous patches
     try {
       await f.owner.pinToQuickLaunch({ name: "Calc", target: appPath });
       f.open();
-      await settle(() => !!f.pin("Calc"));
+      await settle(() => !!f.findPin("Calc"));
       if (frames) f.scheduler.advance(0);
       expect(f.scheduler.pending).toBeGreaterThan(0);
       f.owner.dispose();
@@ -276,7 +288,7 @@ test("disposal invalidates pending app loads and pin context reads", async () =>
   try {
     await f.owner.pinToQuickLaunch({ name: "Calc", target: appPath });
     f.open();
-    await settle(() => !!f.pin("Calc"));
+    await settle(() => !!f.findPin("Calc"));
     f.press(f.pin("Calc"));
     await settle(() => loading);
     f.context(f.pin("Calc"));
@@ -301,17 +313,17 @@ test("VFS re-add cancels the original exit timer; disposal cancels a later exit"
   try {
     await f.owner.pinToQuickLaunch({ name: "Calc", target: appPath });
     f.open();
-    await settle(() => !!f.pin("Calc"));
+    await settle(() => !!f.findPin("Calc"));
     f.scheduler.advance(0);
     f.scheduler.advance(0);
     await f.owner.unpinFromQuickLaunch(`${directory}/Calc`);
-    await settle(() => f.pin("Calc")?.state.paint.opacity === 0);
+    await settle(() => f.findPin("Calc")?.state.paint.opacity === 0);
     await f.owner.pinToQuickLaunch({ name: "Calc", target: appPath });
-    await settle(() => f.pin("Calc")?.state.paint.opacity === 1);
+    await settle(() => f.findPin("Calc")?.state.paint.opacity === 1);
     f.scheduler.advance(250);
     expect(f.pin("Calc")).toBeDefined();
     await f.owner.unpinFromQuickLaunch(`${directory}/Calc`);
-    await settle(() => f.pin("Calc")?.state.paint.opacity === 0);
+    await settle(() => f.findPin("Calc")?.state.paint.opacity === 0);
     f.owner.dispose();
     f.scheduler.flush();
     expect(f.scheduler.pending).toBe(0);
@@ -358,8 +370,10 @@ test("subscription cleanup failure still retires views and cancels pending frame
   try {
     await f.owner.pinToQuickLaunch({ name: "Calc", target: appPath });
     const view = f.open();
-    await settle(() => !!f.pin("Calc"));
-    expect(() => f.owner.dispose()).toThrow("Quick Launch disposal failed");
+    await settle(() => !!f.findPin("Calc"));
+    expect(() => {
+      f.owner.dispose();
+    }).toThrow("Quick Launch disposal failed");
     f.scheduler.flush();
     expect(view.lifecycle).toBe("disposed");
     expect(f.scheduler.pending).toBe(0);
@@ -380,7 +394,7 @@ test("failed non-app activation reaches the explicit error surface dependency", 
   try {
     await f.owner.pinToQuickLaunch({ name: "Home", target: "/Home" });
     f.open();
-    await settle(() => !!f.pin("Home"));
+    await settle(() => !!f.findPin("Home"));
     f.press(f.pin("Home"));
     await settle(() => f.errors.length > 0);
     expect(f.errors).toEqual(["Open pin"]);
@@ -397,12 +411,12 @@ test("desktop owners keep pin watches and disposal isolated", async () => {
     first.open();
     second.open();
     await first.owner.pinToQuickLaunch({ name: "First", target: appPath });
-    await settle(() => !!first.pin("First"));
-    expect(second.pin("First")).toBeUndefined();
+    await settle(() => !!first.findPin("First"));
+    expect(second.findPin("First")).toBeUndefined();
     expect(await second.owner.isPinned(appPath)).toBe(false);
     first.owner.dispose();
     await second.owner.pinToQuickLaunch({ name: "Second", target: appPath });
-    await settle(() => !!second.pin("Second"));
+    await settle(() => !!second.findPin("Second"));
     second.press(second.pin("Second"));
     await settle(() => second.calls.includes("show"));
     expect(first.calls).toEqual([]);

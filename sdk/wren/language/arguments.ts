@@ -1,3 +1,6 @@
+import { defined as checkedInvariant } from "../invariants.ts";
+import { propertyAt } from "../../std/record.ts";
+import { itemAt } from "../../std/array.ts";
 // Argument completions (docs/superpowers/plans/2026-09-29-wren-type-hints.md
 // § 3.5, § 4.1): the values a binding's parameter takes, offered where the
 // caret is. The service finds the call and the parameter's declared type
@@ -61,10 +64,11 @@ export function openString(tok: Token, offset: number): boolean {
  *  a key of a map, or the value of a map's key. Null when a map's key is
  *  not a plain string (a computed key has no field). */
 export function stepIn(tokens: readonly Token[], open: number, until: number): ArgumentStep | null {
-  if (tokens[open]!.text === "[") return { kind: "element" };
+  if (checkedInvariant(tokens[open], "required tokens[open]").text === "[")
+    return { kind: "element" };
   let colon = -1;
   for (let j = open + 1, d = 0; j < until; j++) {
-    const x = tokens[j]!;
+    const x = checkedInvariant(tokens[j], "required tokens[j]");
     if (x.kind !== "punct") continue;
     if (x.text === "(" || x.text === "[" || x.text === "{") d++;
     else if (x.text === ")" || x.text === "]" || x.text === "}") d--;
@@ -72,7 +76,7 @@ export function stepIn(tokens: readonly Token[], open: number, until: number): A
     else if (d === 0 && x.text === ":") colon = j;
   }
   if (colon < 0) return { kind: "key" };
-  const key = tokens[colon - 1];
+  const key = itemAt(tokens, colon - 1);
   const name = key?.kind === "string" ? plainString(key.text) : null;
   return name === null ? null : { kind: "value", key: name };
 }
@@ -82,7 +86,7 @@ export function stepIn(tokens: readonly Token[], open: number, until: number): A
 export function keysWritten(tokens: readonly Token[], open: number): string[] {
   const out: string[] = [];
   for (let j = open + 1, d = 0; j < tokens.length; j++) {
-    const x = tokens[j]!;
+    const x = checkedInvariant(tokens[j], "required tokens[j]");
     if (x.kind === "punct") {
       if (x.text === "(" || x.text === "[" || x.text === "{") d++;
       else if (x.text === ")" || x.text === "]" || x.text === "}") {
@@ -113,7 +117,7 @@ export function expectedAt(declared: Type, steps: readonly ArgumentStep[]): Type
       at = list?.kind === "class" ? (list.args?.[0] ?? null) : null;
     } else {
       const rec = recordIn(at);
-      at = rec?.kind === "record" ? (rec.fields[step.key]?.type ?? null) : null;
+      at = rec?.kind === "record" ? (propertyAt(rec.fields, step.key)?.type ?? null) : null;
     }
   }
   return at;
@@ -172,5 +176,5 @@ function recordIn(t: Type): Type | null {
 /** A string token's value when it has no escapes or interpolation. */
 function plainString(text: string): string | null {
   const m = /^"([^"\\%]*)"$/.exec(text);
-  return m ? m[1]! : null;
+  return m ? checkedInvariant(m[1], "required m[1]") : null;
 }

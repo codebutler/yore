@@ -1,17 +1,27 @@
 import { describe, expect, test } from "bun:test";
 import { fetchChecked, listCounties, retryUrl, withRetries } from "./retry.ts";
 
-const noSleep = (waits: number[]) => async (ms: number) => void waits.push(ms);
+/** The message a promise is rejected with (fails if it resolves). */
+function rejectionOf(p: Promise<unknown>): Promise<string> {
+  return p.then(
+    () => {
+      throw new Error("expected a rejection");
+    },
+    (e: unknown) => (e instanceof Error ? e.message : String(e)),
+  );
+}
+
+const noSleep = (waits: number[]) => (ms: number) => {
+  waits.push(ms);
+  return Promise.resolve();
+};
 
 describe("withRetries", () => {
   test("retries with doubling, capped backoff then succeeds", async () => {
     const waits: number[] = [];
     let n = 0;
     const r = await withRetries(
-      async () => {
-        if (++n < 5) throw new Error("bad");
-        return "ok";
-      },
+      () => (++n < 5 ? Promise.reject(new Error("bad")) : Promise.resolve("ok")),
       { tries: 6, baseMs: 5000, maxMs: 30000, sleep: noSleep(waits) },
     );
     expect(r).toBe("ok");
@@ -19,14 +29,14 @@ describe("withRetries", () => {
   });
   test("throws the last error after `tries`", async () => {
     let n = 0;
-    await expect(
-      withRetries(
-        async () => {
-          throw new Error(`e${++n}`);
-        },
-        { tries: 3, sleep: noSleep([]) },
+    expect(
+      await rejectionOf(
+        withRetries(() => Promise.reject(new Error(`e${String(++n)}`)), {
+          tries: 3,
+          sleep: noSleep([]),
+        }),
       ),
-    ).rejects.toThrow("e3");
+    ).toMatch("e3");
     expect(n).toBe(3);
   });
 });
@@ -40,16 +50,21 @@ describe("listCounties", () => {
     ];
     let i = 0;
     const waits: number[] = [];
-    const r = await listCounties(async () => bodies[i++], "09", "1992 09", {
+    const r = await listCounties(() => Promise.resolve(bodies[i++] ?? ""), "09", "1992 09", {
       sleep: noSleep(waits),
     });
     expect(r).toEqual(["09001", "09003"]);
     expect(waits.length).toBe(2);
   });
   test("fails after all tries with the body in the message", async () => {
-    await expect(
-      listCounties(async () => "garbage", "09", "1992 09", { tries: 2, sleep: noSleep([]) }),
-    ).rejects.toThrow(/no counties \(7 bytes: "garbage"\)/);
+    expect(
+      await rejectionOf(
+        listCounties(() => Promise.resolve("garbage"), "09", "1992 09", {
+          tries: 2,
+          sleep: noSleep([]),
+        }),
+      ),
+    ).toMatch(/no counties \(7 bytes: "garbage"\)/);
   });
 });
 
@@ -67,13 +82,15 @@ describe("fetchChecked", () => {
     const fetched: number[] = [];
     const dropped: string[] = [];
     const got = await fetchChecked(
-      async (attempt) => {
+      (attempt) => {
         fetched.push(attempt);
-        return attempt === 1 ? "html" : attempt === 2 ? "empty" : "zip";
+        return Promise.resolve(attempt === 1 ? "html" : attempt === 2 ? "empty" : "zip");
       },
-      async (body) => {
-        if (body === "html") throw new Error("unzip: End-of-central-directory signature not found");
-        if (body === "empty") throw new Error("no RT1");
+      (body) => {
+        if (body === "html")
+          return Promise.reject(new Error("unzip: End-of-central-directory signature not found"));
+        if (body === "empty") return Promise.reject(new Error("no RT1"));
+        return Promise.resolve();
       },
       (body) => dropped.push(body),
       { tries: 4, sleep: noSleep([]) },
@@ -84,16 +101,16 @@ describe("fetchChecked", () => {
   });
   test("throws the last failure once the tries run out, with every copy dropped", async () => {
     const dropped: number[] = [];
-    await expect(
-      fetchChecked(
-        async (attempt) => attempt,
-        async (n) => {
-          throw new Error(`bad ${n}`);
-        },
-        (n) => dropped.push(n),
-        { tries: 2, sleep: noSleep([]) },
+    expect(
+      await rejectionOf(
+        fetchChecked(
+          (attempt) => Promise.resolve(attempt),
+          (n) => Promise.reject(new Error(`bad ${String(n)}`)),
+          (n) => dropped.push(n),
+          { tries: 2, sleep: noSleep([]) },
+        ),
       ),
-    ).rejects.toThrow("bad 2");
+    ).toMatch("bad 2");
     expect(dropped).toEqual([1, 2]);
   });
 });

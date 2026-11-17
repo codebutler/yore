@@ -37,7 +37,10 @@ function notify() {
 }
 
 export function handleIncoming(
-  payload: { body: unknown; fromPubkey: string; screenName?: string; ts?: number },
+  payload:
+    | { body: unknown; fromPubkey: string; screenName?: string; ts?: number }
+    | null
+    | undefined,
   peerId: string,
 ) {
   if (!payload || typeof payload.body !== "string") return;
@@ -61,7 +64,7 @@ export function appendLocal(body: string) {
   scrollback.push({
     fromPubkey: "self",
     screenName: "me",
-    body: String(body).slice(0, 1000),
+    body: body.slice(0, 1000),
     ts: Date.now(),
     kind: "self",
   });

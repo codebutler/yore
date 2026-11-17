@@ -64,7 +64,9 @@ function sameBackdrop(a: TransientBackdropRect | null, b: TransientBackdropRect)
 }
 
 function titlebarHeight(win: Window): number {
-  return windowTitlebarHeight(widgetKernel(windowFrameNode(win)).state.content.windowFrame!);
+  const frame = widgetKernel(windowFrameNode(win)).state.content.windowFrame;
+  if (!frame) throw new Error("Window presentation requires a window frame");
+  return windowTitlebarHeight(frame);
 }
 
 interface TransientGeometry {
@@ -99,12 +101,14 @@ function transientGeometry(
   const { scheduler, geometry, preferences } = environment.services;
   const original: Point | null = parent ? parent.frame() : null;
   let target: Point | null = null;
+  const currentTarget = () => target;
   let placedFor = { width: 0, height: 0 };
   let movedByUser = false;
   let appeared = false;
   // Departing: only the departure's motion places the pair now.
   let leaving = false;
   let disposed = false;
+  const isDisposed = () => disposed;
   let updating = false;
   let backdrop: TransientBackdropRect | null = null;
   // The move in progress: a newer one retires it.
@@ -113,7 +117,7 @@ function transientGeometry(
   const stops: Array<() => void> = [];
 
   const live = () =>
-    !disposed && win.lifecycle === "mounted" && (!parent || parent.lifecycle === "mounted");
+    !isDisposed() && win.lifecycle === "mounted" && (!parent || parent.lifecycle === "mounted");
   const movable = () => !!parent && !movedByUser && !parent.isMaximized();
   const showBackdrop = (rect: TransientBackdropRect) => {
     if (sameBackdrop(backdrop, rect)) return;
@@ -137,8 +141,9 @@ function transientGeometry(
     });
   };
   const moveParent = (to: Point) => {
-    const frame = parent!.frame();
-    if (frame.left !== to.left || frame.top !== to.top) parent!.setGeometry(to);
+    if (!parent) throw new Error("Sheet motion requires a parent window");
+    const frame = parent.frame();
+    if (frame.left !== to.left || frame.top !== to.top) parent.setGeometry(to);
   };
   const atTarget = () => {
     if (!parent || !target) return false;
@@ -208,7 +213,10 @@ function transientGeometry(
           };
           stopSlide = stop;
           const frame = (now: number) => {
-            if (!current()) return end();
+            if (!current()) {
+              end();
+              return;
+            }
             started ??= now;
             const progress = Math.min(1, (now - started) / SHEET_SLIDE_MS);
             record.sliding = progress < 1;
@@ -222,7 +230,7 @@ function transientGeometry(
   };
 
   const update = () => {
-    if (disposed || updating || win.lifecycle !== "mounted") return;
+    if (isDisposed() || updating || win.lifecycle !== "mounted") return;
     updating = true;
     try {
       if (parent) {
@@ -259,10 +267,14 @@ function transientGeometry(
           // A target, once set, stays until the sheet leaves: a sheet that
           // shrinks so the pair would now fit leaves the parent where it is,
           // and its departure still takes the parent home.
-          if (next && (next.left !== target?.left || next.top !== target?.top)) {
+          if (next && (next.left !== currentTarget()?.left || next.top !== currentTarget()?.top)) {
             target = next;
             // A sheet that grows after it arrived slides the parent again.
-            if (appeared && active === null) void motion("restore")!.slide();
+            if (appeared && active === null) {
+              const arrival = motion("restore");
+              if (!arrival) throw new Error("Sheet arrival requires a parent window");
+              void arrival.slide();
+            }
           }
         }
         glue();
@@ -310,12 +322,14 @@ function transientGeometry(
     // with its group or resized, and re-centres when its own size changes.
     let cancel = () => {};
     const pin = () => {
-      if (disposed) return;
+      if (isDisposed()) return;
       update();
       if (live()) cancel = scheduler.frame(pin);
     };
     cancel = scheduler.frame(pin);
-    stops.push(() => cancel());
+    stops.push(() => {
+      cancel();
+    });
   }
 
   return {
@@ -331,7 +345,7 @@ function transientGeometry(
       if (active && !active.sliding) active = null;
     },
     dispose() {
-      if (disposed) return;
+      if (isDisposed()) return;
       const restore = !!parent && !!original && movable() && !!target && (!!active || atTarget());
       stopSlide?.();
       disposed = true;
@@ -345,7 +359,7 @@ function transientGeometry(
       }
       // Retired without its departure (a forced close): put the parent back.
       try {
-        if (restore && parent!.lifecycle === "mounted") moveParent(original!);
+        if (restore && parent.lifecycle === "mounted") moveParent(original);
       } catch (error) {
         failures.push(error);
       }
@@ -366,12 +380,17 @@ function retainedPresentation(
     .fixed()
     .background(parent ? foregroundColor() : rgbColor(0, 0, 0))
     .opacity(parent ? SHEET_DIM_OPACITY : MODAL_BACKDROP_OPACITY);
-  dim.onClick(() => request.dismiss());
+  dim.onClick(request.dismiss.bind(request));
   dim.open(environment);
   const genie = async (motion: SheetMotion, direction: "minimize" | "restore") =>
     request.genie() &&
     windowEffects().hostsEnabled() &&
-    (await windowEffects().sheet(frameSystem(win).frameId(), motion.neck, direction, motion.step));
+    (await windowEffects().sheet(
+      frameSystem(win).frameId(),
+      motion.neck.bind(motion),
+      direction,
+      motion.step.bind(motion),
+    ));
   return {
     backdrop(rect) {
       dim.left(rect.left).top(rect.top).w(rect.width).h(rect.height).z(rect.zIndex);
@@ -388,7 +407,9 @@ function retainedPresentation(
       return !!receipt?.current() && !receipt.visible;
     },
     setVisible: (visible) => dim.hidden(!visible),
-    dispose: () => dim.dispose(),
+    dispose: () => {
+      dim.dispose();
+    },
   };
 }
 
@@ -409,7 +430,9 @@ export async function presentTransientWindow(
     modal: request.modal,
     sheet: parent,
     genie: () => !!parent && fxEnabled("genie"),
-    dismiss: () => dismissDialog(win),
+    dismiss: () => {
+      dismissDialog(win);
+    },
   };
   const fillWorkingArea =
     widgetKernel(windowFrameNode(win)).state.content.windowFrame?.mobile === true &&
@@ -424,6 +447,7 @@ export async function presentTransientWindow(
     throw error;
   }
   let disposed = false;
+  const isDisposed = () => disposed;
   let closing: Promise<void> | null = null;
   let geometry: TransientGeometry | null = null;
   let releaseInput = () => {};
@@ -432,7 +456,7 @@ export async function presentTransientWindow(
   let stopVisibility = () => {};
   let stopEscape = () => {};
   const dispose = () => {
-    if (disposed) return;
+    if (isDisposed()) return;
     disposed = true;
     const failures: unknown[] = [];
     for (const stop of [
@@ -440,10 +464,12 @@ export async function presentTransientWindow(
       stopVisibility,
       stopEscape,
       () => geometry?.dispose(),
-      peer.dispose,
+      peer.dispose.bind(peer),
       releaseInput,
       resumeInput,
-      () => restoreFocus(focus),
+      () => {
+        restoreFocus(focus);
+      },
     ]) {
       try {
         stop();
@@ -458,7 +484,7 @@ export async function presentTransientWindow(
   const teardown = (): Promise<void> => {
     if (closing) return closing;
     closing = (async () => {
-      if (disposed) return;
+      if (isDisposed()) return;
       const motion = geometry?.motion("minimize") ?? null;
       // The keys and focus go back as the transient starts to leave, not when
       // its departure animation ends: typing straight after Cancel or Escape
@@ -482,11 +508,16 @@ export async function presentTransientWindow(
           if (win.lifecycle !== "mounted") return null;
           const receipt = frameSystem(win).applyFrameState({ visible: false, active: false });
           if (receipt.current()) frameSystem(win).selectInputLead(false);
-          return { current: receipt.current, visible: receipt.state.visible };
+          return { current: receipt.current.bind(receipt), visible: receipt.state.visible };
         }, motion);
       } catch (error) {
         const failures = [error];
-        for (const cleanup of [dispose, () => win.dispose()]) {
+        for (const cleanup of [
+          dispose,
+          () => {
+            win.dispose();
+          },
+        ]) {
           try {
             cleanup();
           } catch (failure) {
@@ -507,7 +538,7 @@ export async function presentTransientWindow(
         peer.setInputBlocked?.(false);
         resumeInput();
         // It stays: it takes the keys back, and what had its focus.
-        if (!disposed && win.lifecycle === "mounted") {
+        if (!isDisposed() && win.lifecycle === "mounted") {
           focus = captureFocus(environment);
           releaseInput = windowSystem.presentTransient(win, parent);
           restoreFocus(own);
@@ -540,7 +571,7 @@ export async function presentTransientWindow(
         return true;
       });
     releaseInput = windowSystem.presentTransient(win, parent);
-    if (disposed) {
+    if (isDisposed()) {
       releaseInput();
       throw new Error("Transient window retired during input admission");
     }
@@ -556,18 +587,20 @@ export async function presentTransientWindow(
       fillWorkingArea,
       environment,
       peer,
-      presentation.dismiss,
+      presentation.dismiss.bind(presentation),
     );
     geometry.update();
-    stopParent = parent
-      ? windowSystem.registration(parent)!.onTerminal(() => {
-          try {
-            dismissDialog(win);
-          } finally {
-            win.dispose();
-          }
-        })
-      : () => {};
+    if (parent) {
+      const registration = windowSystem.registration(parent);
+      if (!registration) throw new SheetOwnerRetired(parent);
+      stopParent = registration.onTerminal(() => {
+        try {
+          dismissDialog(win);
+        } finally {
+          win.dispose();
+        }
+      });
+    }
     setPresentationTeardown(win, kind, teardown);
     await environment.services.fonts.ready(["ui", "mono", "display"]);
     // Retired once off its desktop (a Form whose Unload runs still owns its
@@ -583,13 +616,13 @@ export async function presentTransientWindow(
       const stop = environment.services.scheduler.frame(() => geometry?.update());
       win.own(stop);
     }
-    if (parent && !disposed)
+    if (parent && !isDisposed())
       stopVisibility = effect(() => {
         parent.isSuspended();
         const state = frameSystem(parent).frameState();
         const visible = state.visible && !state.closed && !state.minimized && !state.offDesktop;
         untrack(() => {
-          if (disposed || win.lifecycle !== "mounted") return;
+          if (isDisposed() || win.lifecycle !== "mounted") return;
           frameSystem(win).applyFrameState({
             visible,
             minimized: state.minimized,

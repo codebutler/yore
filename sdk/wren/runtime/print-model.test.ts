@@ -8,7 +8,7 @@ const hello = parseProject(
     new URL("../../../test-fixtures/wrench/legacy-samples/hello.wrench", import.meta.url),
     "utf8",
   ),
-).forms[0]!.doc;
+).forms[0].doc;
 
 test("formAsText lists the form, then each control's geometry and changed props", () => {
   const text = formAsText(hello);

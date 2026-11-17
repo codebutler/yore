@@ -1,3 +1,4 @@
+import type { Window } from "../../../gui/toolkit.ts";
 // The file picker's browse view, as the picker sees it: a rail of locations,
 // a path field and a folder listing that the picker frames with its own dialog,
 // Save As field and OK button. The picker is a system dialog; the browse view
@@ -36,6 +37,9 @@ export interface PickerBrowseOptions {
   onSelectionChange(paths: ReadonlySet<string>): void;
   /** The view moved to another folder; nothing is selected there yet. */
   onNavigate(path: string): void;
+  /** The picker's own window, once it is open: what a sheet opened from the
+   *  view (a neighbor's sign-in) hangs from. */
+  dialogParent?(): Window | null;
 }
 
 export interface PickerBrowseView {

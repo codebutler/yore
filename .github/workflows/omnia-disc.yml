@@ -48,7 +48,7 @@ on:
     paths:
       - "scripts/build-omnia-iso-package.mjs"
       - "scripts/omnia/**"
-      - "sdk/system/files/internal/iso-builder.ts"
+      - "scripts/lib/iso-builder.ts"
       - "data/omnia/_sources/**"
   # Just "Run workflow" — the version is ALWAYS auto-derived (live latest.json
   # + 1), so there is no version to get wrong (a pinned/blank version is what

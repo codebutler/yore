@@ -84,7 +84,7 @@ export function createExternalFileDrop(options: {
     pending.add(task);
     void task.then(
       () => pending.delete(task),
-      (error) => {
+      (error: unknown) => {
         pending.delete(task);
         report(error);
       },
@@ -99,7 +99,7 @@ export function createExternalFileDrop(options: {
     // Await every read even after one fails, so teardown never abandons IO.
     const results = await Promise.allSettled(batch.map(options.read ?? readDroppedFile));
     if (retired || generation !== acquired) return;
-    const failures = results.flatMap((result) =>
+    const failures = results.flatMap((result): unknown[] =>
       result.status === "rejected" ? [result.reason] : [],
     );
     if (failures.length) {
@@ -188,7 +188,9 @@ export function createExternalFileDrop(options: {
         }
         const results = await Promise.allSettled(pending);
         failures.push(
-          ...results.flatMap((result) => (result.status === "rejected" ? [result.reason] : [])),
+          ...results.flatMap((result): unknown[] =>
+            result.status === "rejected" ? [result.reason] : [],
+          ),
         );
         failures.push(...reportingFailures);
         if (failures.length === 1) throw failures[0];

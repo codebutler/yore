@@ -30,7 +30,7 @@ function drawn(source: string, options: InlayHintOptions = BOTH): string[] {
     byLine.set(h.line, list);
   }
   return [...byLine].map(([line, hints]) => {
-    let text = lines[line - 1]!;
+    let text = lines[line - 1];
     for (const h of [...hints].sort((a, b) => b.col - a.col))
       text =
         text.slice(0, h.col - 1) +
@@ -139,17 +139,22 @@ q = null
     ]);
   });
 
-  test("a method's declared result types what it returns; its body does not", () => {
+  test("a declared result or a one-line body types what it returns; a block body does not", () => {
     const source = `class Rect {
   construct new() {}
   static unit() as Rect { Rect.new() }
   static guess() { Rect.new() }
+  static later() {
+    return Rect.new()
+  }
 }
 var u = Rect.unit()
 var g = Rect.guess()
+var l = Rect.later()
 `;
     expect(drawn(source, { parameters: false, types: true })).toEqual([
       "var u‹: Rect› = Rect.unit()",
+      "var g‹: Rect› = Rect.guess()",
     ]);
   });
 });

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { assembleCounty, type TigerChain } from "../../../scripts/atlas/tiger/county.ts";
 import { ctFiles } from "../../../scripts/atlas/tiger/fixture.ts";
@@ -15,6 +16,11 @@ import {
 import type { AddressEntry } from "./format.ts";
 import { streetParts } from "./names.ts";
 
+/** Every one of `want` is in `got`. */
+function expectContains(got: readonly string[], want: readonly string[]): void {
+  for (const w of want) expect(got).toContain(w);
+}
+
 // Each vintage is assembled once; the shared runner's timeout is 15 s a test.
 const memo = new Map<Vintage, TigerChain[]>();
 function chain(vintage: Vintage, tlid: number): TigerChain {
@@ -24,13 +30,13 @@ function chain(vintage: Vintage, tlid: number): TigerChain {
     memo.set(vintage, chains);
   }
   const c = chains.find((x) => x.tlid === tlid);
-  if (!c) throw new Error(`no TLID ${tlid} in ${vintage}`);
+  if (!c) throw new Error(`no TLID ${String(tlid)} in ${String(vintage)}`);
   return c;
 }
 
 /** The entries a chain's sides index as (what the address build writes). */
 function entries(c: TigerChain): AddressEntry[] {
-  const p = streetParts(c.primary!);
+  const p = streetParts(requiredFixtureValue(c.primary, "expected c.primary"));
   return c.ranges.map((r) => ({ ...p, ...r, tlid: c.tlid, tile: [0, 0] }));
 }
 
@@ -42,7 +48,7 @@ function queries(text: string): AddressQuery[] {
 
 /** The typed parse. */
 function query(text: string): AddressQuery {
-  return queries(text)[0]!;
+  return requiredFixtureValue(queries(text)[0], "expected queries(text)[0]");
 }
 
 const COW_HILL = 113891510;
@@ -203,36 +209,56 @@ describe("address", () => {
     const q = query("181 Cow Hill Rd, Clinton, CT");
     const hits = matchEntries(q, entries(c), CLINTON);
     expect(hits.map((e) => [e.side, e.from, e.to])).toEqual([["L", 175, 187]]);
-    const at = interpolate(hits[0]!, 181, c.pts);
+    const at = interpolate(requiredFixtureValue(hits[0], "expected hits[0]"), 181, c.pts);
     expect(at.approx).toBe(true);
     // t = 0.5: halfway along the line, 12 m to its left.
     const deg = c.pts.map(([x, y]) => [x / 1e6, y / 1e6] as const);
     const seg: number[] = [];
     let total = 0;
     for (let i = 1; i < deg.length; i++) {
-      const d = haversineMeters(deg[i - 1]![0], deg[i - 1]![1], deg[i]![0], deg[i]![1]);
+      const d = haversineMeters(
+        requiredFixtureValue(deg[i - 1], "expected deg[i - 1]")[0],
+        requiredFixtureValue(deg[i - 1], "expected deg[i - 1]")[1],
+        requiredFixtureValue(deg[i], "expected deg[i]")[0],
+        requiredFixtureValue(deg[i], "expected deg[i]")[1],
+      );
       seg.push(d);
       total += d;
     }
     let walked = 0;
     let i = 0;
-    while (walked + seg[i]! < total / 2) walked += seg[i++]!;
-    const f = (total / 2 - walked) / seg[i]!;
+    while (walked + requiredFixtureValue(seg[i], "expected seg[i]") < total / 2)
+      walked += requiredFixtureValue(seg[i++], "expected seg[i++]");
+    const f = (total / 2 - walked) / requiredFixtureValue(seg[i], "expected seg[i]");
     const mid = {
-      lon: deg[i]![0] + (deg[i + 1]![0] - deg[i]![0]) * f,
-      lat: deg[i]![1] + (deg[i + 1]![1] - deg[i]![1]) * f,
+      lon:
+        requiredFixtureValue(deg[i], "expected deg[i]")[0] +
+        (requiredFixtureValue(deg[i + 1], "expected deg[i + 1]")[0] -
+          requiredFixtureValue(deg[i], "expected deg[i]")[0]) *
+          f,
+      lat:
+        requiredFixtureValue(deg[i], "expected deg[i]")[1] +
+        (requiredFixtureValue(deg[i + 1], "expected deg[i + 1]")[1] -
+          requiredFixtureValue(deg[i], "expected deg[i]")[1]) *
+          f,
     };
     expect(haversineMeters(mid.lon, mid.lat, at.lon, at.lat)).toBeCloseTo(ADDRESS_OFFSET_M, 0);
-    expect(leftOf(c.pts[i]!, c.pts[i + 1]!, at)).toBeCloseTo(ADDRESS_OFFSET_M, 0);
+    expect(
+      leftOf(
+        requiredFixtureValue(c.pts[i], "expected c.pts[i]"),
+        requiredFixtureValue(c.pts[i + 1], "expected c.pts[i + 1]"),
+        at,
+      ),
+    ).toBeCloseTo(ADDRESS_OFFSET_M, 0);
   });
 
   test("Cow Hill 2006 right side is offset right", () => {
     const c = chain(2006, COW_HILL);
     const hits = matchEntries(query("212 Cow Hill Rd, 06413"), entries(c), CLINTON);
     expect(hits.map((e) => [e.side, e.from, e.to])).toEqual([["R", 210, 212]]);
-    const at = interpolate(hits[0]!, 212, c.pts);
-    const a = c.pts[0]!;
-    const b = c.pts.at(-1)!;
+    const at = interpolate(requiredFixtureValue(hits[0], "expected hits[0]"), 212, c.pts);
+    const a = requiredFixtureValue(c.pts[0], "expected c.pts[0]");
+    const b = requiredFixtureValue(c.pts.at(-1), "expected c.pts.at(-1)");
     expect(leftOf(a, b, at)).toBeLessThan(0);
   });
 
@@ -240,11 +266,15 @@ describe("address", () => {
     const c = chain(1992, COW_HILL);
     const hits = matchEntries(query("199 Cow Hill Road 06413"), entries(c), CLINTON);
     expect(hits.map((e) => [e.side, e.from, e.to])).toEqual([["L", 195, 203]]);
-    expect(interpolate(hits[0]!, 199, c.pts).approx).toBe(false);
+    expect(interpolate(requiredFixtureValue(hits[0], "expected hits[0]"), 199, c.pts).approx).toBe(
+      false,
+    );
     // The other side: 226–240, even.
     const right = matchEntries(query("230 Cow Hill Rd, Clinton, CT"), entries(c), CLINTON);
     expect(right.map((e) => [e.side, e.from, e.to])).toEqual([["R", 226, 240]]);
-    expect(interpolate(right[0]!, 230, c.pts).approx).toBe(false);
+    expect(
+      interpolate(requiredFixtureValue(right[0], "expected right[0]"), 230, c.pts).approx,
+    ).toBe(false);
   });
 
   test("parity", () => {
@@ -272,7 +302,7 @@ describe("address", () => {
   test("range ends", () => {
     const c = chain(2006, COW_HILL);
     for (const n of [175, 187]) {
-      const hits = matchEntries(query(`${n} Cow Hill Rd, Clinton`), entries(c), CLINTON);
+      const hits = matchEntries(query(`${String(n)} Cow Hill Rd, Clinton`), entries(c), CLINTON);
       expect(hits.map((e) => e.side)).toEqual(["L"]);
     }
     expect(matchEntries(query("173 Cow Hill Rd, Clinton"), entries(c), CLINTON)).toEqual([]);
@@ -333,14 +363,15 @@ describe("address", () => {
     // a county files it as, after the typed one.
     const cores = (text: string) => queries(text).map((q) => q.core);
     for (const typed of ["US 1", "US Hwy 1", "United States Highway 1", "U.S. Route 1", "US-1"])
-      expect(cores(`105 ${typed}, Clinton`)).toEqual(
-        expect.arrayContaining(["US HWY 1", "UNITED STATES HIGHWAY 1"]),
-      );
+      expectContains(cores(`105 ${typed}, Clinton`), ["US HWY 1", "UNITED STATES HIGHWAY 1"]);
     for (const typed of ["CT 9", "Route 9", "State Highway 9", "St Rte 9", "Rte 9"])
-      expect(cores(`5 ${typed}, Middletown`)).toEqual(
-        expect.arrayContaining(["STATE HWY 9", "STATE HIGHWAY 9", "ROUTE 9", "ST RTE 9"]),
-      );
-    expect(cores("5 I-95, Clinton")).toEqual(expect.arrayContaining(["I- 95", "INTERSTATE 95"]));
+      expectContains(cores(`5 ${typed}, Middletown`), [
+        "STATE HWY 9",
+        "STATE HIGHWAY 9",
+        "ROUTE 9",
+        "ST RTE 9",
+      ]);
+    expectContains(cores("5 I-95, Clinton"), ["I- 95", "INTERSTATE 95"]);
     // The typed spelling first, never twice.
     const q = cores("5 State Hwy 9, Middletown");
     expect(q[0]).toBe("STATE HWY 9");
@@ -349,9 +380,7 @@ describe("address", () => {
     expect(cores("5 Route 9, Middletown")).toContain("US HWY 9");
     expect(cores("5 CT 9, Middletown")).not.toContain("US HWY 9");
     // An alternate route: only its "(ALT)" filings, never the route itself.
-    expect(cores("5 CT 14 Alt, Clinton")).toEqual(
-      expect.arrayContaining(["STATE HIGHWAY 14 (ALT)", "STATE HWY 14 (ALT)"]),
-    );
+    expectContains(cores("5 CT 14 Alt, Clinton"), ["STATE HIGHWAY 14 (ALT)", "STATE HWY 14 (ALT)"]);
     expect(cores("5 Route 14 Alt, Clinton")).toContain("STATE HIGHWAY 14 (ALT)");
     expect(cores("5 State Highway 14 (Alt), Clinton")).toContain("STATE HWY 14 (ALT)");
     // The route's own spellings only with the ALT type kept (filed "State Hwy
@@ -360,20 +389,17 @@ describe("address", () => {
     expect(altQs.length).toBeGreaterThan(0);
     for (const x of altQs) expect(x.type).toBe("ALT");
     // Business, bypass and scenic routes: every filed form of the variant.
-    expect(cores("5 US 1 Bus, Clinton")).toEqual(
-      expect.arrayContaining(["US HWY 1 (BUS)", "UNITED STATES HIGHWAY 1 BUSINESS"]),
-    );
-    expect(cores("5 US 30 Bypass, Clinton")).toEqual(
-      expect.arrayContaining(["US HWY 30 BYP", "US HWY 30 (BYPASS)"]),
-    );
+    expectContains(cores("5 US 1 Bus, Clinton"), [
+      "US HWY 1 (BUS)",
+      "UNITED STATES HIGHWAY 1 BUSINESS",
+    ]);
+    expectContains(cores("5 US 30 Bypass, Clinton"), ["US HWY 30 BYP", "US HWY 30 (BYPASS)"]);
     expect(cores("5 CT 9 Scenic, Clinton")).toContain("STATE HIGHWAY 9 (SCENIC)");
     expect(
       queries("5 US 30 Byp, Clinton").some((x) => x.core === "US HWY 30" && x.type === "BYP"),
     ).toBe(true);
     // A state route filed under its state's name or code ("Illinois Route 4").
-    expect(cores("5 IL 4, Springfield")).toEqual(
-      expect.arrayContaining(["ILLINOIS ROUTE 4", "IL ROUTE 4"]),
-    );
+    expectContains(cores("5 IL 4, Springfield"), ["ILLINOIS ROUTE 4", "IL ROUTE 4"]);
     expect(cores("5 Route 4, Springfield, IL")).toContain("ILLINOIS ROUTE 4");
     expect(cores("5 IL Route 4, Springfield")).toContain("STATE HWY 4");
     expect(cores("5 Vt Rte 9, Bennington")).toContain("VERMONT ROUTE 9");
@@ -382,9 +408,7 @@ describe("address", () => {
     expect(cores("5 SC S-10-123, Columbia")).toContain("STATE HWY S-10-123");
     expect(cores("5 State Hwy S-10-123, Columbia")).toContain("ST HWY S-10-123");
     // Filed (or typed) without the space before the number.
-    expect(cores("5 St Hwy106, Clinton")).toEqual(
-      expect.arrayContaining(["STATE HWY 106", "ST HWY106"]),
-    );
+    expectContains(cores("5 St Hwy106, Clinton"), ["STATE HWY 106", "ST HWY106"]);
     expect(cores("5 Route 106, Clinton")).toContain("ST HWY106");
     // Other streets are left alone.
     expect(routeAliases("MAIN")).toEqual([]);

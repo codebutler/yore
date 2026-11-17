@@ -8,6 +8,7 @@
 // map selects the row here, and the table scrolls it into view; Enter or a
 // double-click zooms the map to the row's stretch (route-hit.ts stepTarget).
 
+import { atIndex } from "../must.ts";
 import {
   Box,
   DataTable,
@@ -58,16 +59,21 @@ export function buildItineraryPanel(ctx: AtlasContext): Widget {
   const ribbonPane = pane();
   const tablePane = pane();
   // Each later part gets a reactive root of its own, disposed with its pane.
-  const later = (host: Box, build: () => Widget) =>
+  const later = (host: Box, build: () => Widget) => {
     root((dispose) => {
       host.own(dispose);
       host.child(build());
     });
+  };
   let timer = setTimeout(() => {
     later(tablePane, () => buildTable(ctx));
-    timer = setTimeout(() => later(ribbonPane, () => buildRibbon(ctx)), 0);
+    timer = setTimeout(() => {
+      later(ribbonPane, () => buildRibbon(ctx));
+    }, 0);
   }, 0);
-  tablePane.own(() => clearTimeout(timer));
+  tablePane.own(() => {
+    clearTimeout(timer);
+  });
   return new SplitView(ribbonPane, tablePane, {
     persistKey: "atlas.itinerary",
     // The spec's ≈190 px clips junction labels: "I-29 NE Council Bluffs" ends
@@ -87,13 +93,13 @@ function buildTable(ctx: AtlasContext): Widget {
   let rows: ItineraryRow[] = [];
   let cells: DataTableCell[][] = [];
   let serial = 0;
-  const idOf = (i: number) => `${serial}:${i}`;
+  const idOf = (i: number) => `${String(serial)}:${String(i)}`;
   const indexOf = (id: string) => Number(id.slice(id.indexOf(":") + 1));
 
   const show = (selected: number | null) => {
     const data: DataTableRow[] = rows.map((row, i) => ({
       id: idOf(i),
-      cells: cells[i]!,
+      cells: atIndex(cells, i),
       selected: i === selected,
       muted: row.muted,
     }));
@@ -116,11 +122,15 @@ function buildTable(ctx: AtlasContext): Widget {
         ]);
         // "San Francisco → Denver → Chicago · 31 steps" (driving rows).
         const places = it
-          ? [...stopLetters(it).keys()].map((i) => (it.steps[i]!.near ?? "").replace(/,.*$/, ""))
+          ? [...stopLetters(it).keys()].map((i) =>
+              (atIndex(it.steps, i).near ?? "").replace(/,.*$/, ""),
+            )
           : [];
         const steps = rows.filter((r) => r.head !== "").length;
         header.text(
-          places.length ? `${places.join(" → ")} · ${steps} ${steps === 1 ? "step" : "steps"}` : "",
+          places.length
+            ? `${places.join(" → ")} · ${String(steps)} ${steps === 1 ? "step" : "steps"}`
+            : "",
         );
         show(ctx.selectedStep.get());
       });
@@ -136,7 +146,9 @@ function buildTable(ctx: AtlasContext): Widget {
     }),
   );
 
-  table.onRowClick(({ id }) => ctx.selectedStep.set(indexOf(id)));
+  table.onRowClick(({ id }) => {
+    ctx.selectedStep.set(indexOf(id));
+  });
   table.onRowDblClick((id) => {
     const i = indexOf(id);
     ctx.selectedStep.set(i);

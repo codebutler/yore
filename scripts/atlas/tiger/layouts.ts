@@ -82,11 +82,11 @@ const RT2: Layout = {
     TLID: f(6, 15, "int"),
     RTSQ: f(16, 18, "int"),
     ...Object.fromEntries(
-      Array.from({ length: RT2_POINTS }, (_, i) => {
+      Array.from({ length: RT2_POINTS }, (_, i): [string, Field][] => {
         const at = RT2_FIRST_POINT + i * 19;
         return [
-          [`LONG${i + 1}`, f(at, at + 9, "coord")],
-          [`LAT${i + 1}`, f(at + 10, at + 18, "coord")],
+          [`LONG${String(i + 1)}`, f(at, at + 9, "coord")],
+          [`LAT${String(i + 1)}`, f(at + 10, at + 18, "coord")],
         ];
       }).flat(),
     ),
@@ -210,7 +210,7 @@ export function layoutFor(type: RecordType, vintage: Vintage): Layout {
       if (vintage === 1992) throw new Error("TIGER/Line 1992 has no record type C");
       return vintage === 2006 ? rtc(122, 63) : rtc(112, 53);
     case "NAM":
-      if (vintage !== 1992) throw new Error(`TIGER/Line ${vintage} has no NAM file`);
+      if (vintage !== 1992) throw new Error(`TIGER/Line ${String(vintage)} has no NAM file`);
       return NAM_1992;
   }
 }

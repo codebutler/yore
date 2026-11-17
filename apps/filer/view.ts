@@ -24,6 +24,7 @@ import {
   type TreeNode,
   Text,
   Segmented,
+  Slider,
   ListView,
   Icon,
   run,
@@ -31,7 +32,13 @@ import {
 import { computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import type { TreeNodeData } from "./store.ts";
+import {
+  ICON_SIZES,
+  iconSizeStep,
+  loadIconSize,
+  saveIconSize,
+  type TreeNodeData,
+} from "./store.ts";
 import type { FolderViewMode } from "../../shell/file-manager/folder-view.ts";
 import type { GlyphSpec } from "../../sdk/system/icons.ts";
 
@@ -58,6 +65,8 @@ export interface FilerViewHandle {
   dock: DockLayout;
   documents: DocumentLayout<FilerDocumentTab>;
   viewMode: Signal<FilerViewMode>;
+  /** The icon view's picture size, in pixels. */
+  iconSize: Signal<number>;
   /** Whether the Find panel is open (docked, floating or auto-hidden). */
   findVisible: ReadSignal<boolean>;
   findQuery: Signal<string>;
@@ -89,15 +98,15 @@ interface FilerViewOptions {
   initialPath: string;
   tabs: ReadSignal<readonly FilerDocumentTab[]>;
   activeTab: Signal<string | null>;
-  onNewTab: () => void;
+  onNewTab: () => unknown;
   onCloseTab: (id: string) => void;
   onAdoptTab: (request: DocumentAdoptRequest) => void;
   windowHost: (request: DocumentTearOffRequest) => void;
   preview: Box;
-  /** Navigate the current tab's history (the Back, Forward and Up commands). */
-  onBack: () => void;
-  onForward: () => void;
-  onUp: () => void;
+  /** Navigate the current tab's history; the Back, Forward and Up commands. */
+  onBack: () => unknown;
+  onForward: () => unknown;
+  onUp: () => unknown;
   /** Which of back, forward and up the current tab can do right now. */
   navState: ReadSignal<{ back: boolean; forward: boolean; up: boolean }>;
   /** A match was picked in the Find panel: show it in its folder. */
@@ -118,6 +127,7 @@ function toTreeNode(n: TreeNodeData): TreeNode {
 
 function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const viewMode = signal<FilerViewMode>("icons");
+  const iconSize = signal(loadIconSize());
   const findQuery = signal("");
   const findItems = signal<readonly FilerFindItem[]>([]);
   const findSelected = signal<string | null>(null);
@@ -129,8 +139,12 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .grow()
     .minH(0)
     .value(opts.initialPath)
-    .onSelect((id) => opts.onTreeSelect(id))
-    .onToggle((id, expanded) => opts.onTreeToggle(id, expanded))
+    .onSelect((id) => {
+      opts.onTreeSelect(id);
+    })
+    .onToggle((id, expanded) => {
+      opts.onTreeToggle(id, expanded);
+    })
     .onContext((d) => {
       if (d.kind !== "root" && d.id) opts.onTreeContext(d.id, d.x, d.y);
     });
@@ -156,7 +170,9 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     { variant: "icons" },
   )
     .bindValue(viewMode)
-    .onChange((value) => viewMode.set(value));
+    .onChange((value) => {
+      viewMode.set(value);
+    });
 
   const pathFieldBox = new Box().grow().minW(0);
 
@@ -221,8 +237,11 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const stepTab = (delta: number) => () => {
     const ids = documents.focusedTabs();
     const index = ids.indexOf(opts.activeTab.get() ?? "");
-    if (ids.length > 1 && index >= 0)
-      opts.activeTab.set(ids[(index + delta + ids.length) % ids.length]!);
+    if (ids.length > 1 && index >= 0) {
+      const next = ids[(index + delta + ids.length) % ids.length];
+      if (next === undefined) throw new Error("Filer tab cycle has no next tab");
+      opts.activeTab.set(next);
+    }
   };
   window.addCommand(
     new Command("filer.next-tab", "Next Tab").group("Tabs").shortcut("ctrl+tab").onRun(stepTab(1)),
@@ -245,7 +264,9 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
         .group("View")
         .indicator("radio")
         .bindChecked(computed(() => viewMode.get() === mode))
-        .onRun(() => viewMode.set(mode)),
+        .onRun(() => {
+          viewMode.set(mode);
+        }),
     );
   window.titleCommands([]);
 
@@ -266,7 +287,9 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   // panel's carries its icon, so the field shows none of its own.
   const findField = new SearchField({ placeholder: "Find by name", magnifier: false })
     .bindValue(findQuery)
-    .onInput((value) => findQuery.set(value))
+    .onInput((value) => {
+      findQuery.set(value);
+    })
     .flexNone()
     .borderBottom(accentColor(0.15));
   const findStatus = new Text()
@@ -284,8 +307,12 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const findList = new ListView<string>()
     .noBorder()
     .bindValue(findSelected)
-    .onChange((path) => opts.onFindReveal(path))
-    .onItemDoubleClick((path) => opts.onFindOpen(path))
+    .onChange((path) => {
+      opts.onFindReveal(path);
+    })
+    .onItemDoubleClick((path) => {
+      opts.onFindOpen(path);
+    })
     .onRowNeeded(({ index, row }) => {
       const item = findItems.get()[index];
       if (!item) return;
@@ -389,10 +416,23 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .minW(0)
     .minH(0);
   const statusLabel = new Text().selectable().bindText(statusText);
+  // Icon size: small glyphs to large thumbnails. Only icon view has one.
+  const iconSizeSlider = new Slider({ min: 0, max: ICON_SIZES.length - 1, step: 1 })
+    .bindValue(computed(() => iconSizeStep(iconSize.get())))
+    .onInput((step) => {
+      const px = ICON_SIZES[Math.round(step)] ?? ICON_SIZES[0];
+      iconSize.set(px);
+      saveIconSize(px);
+    })
+    .w(96)
+    .tooltip("Icon size")
+    .ariaLabel("Icon size")
+    .bindVisible(computed(() => viewMode.get() === "icons"));
   const statusBar = new StatusBar()
     .gap(6)
     .child(statusLabel)
     .child(new Spacer())
+    .child(iconSizeSlider)
     .child(dock.panelsButton());
   const status = new Box().child(statusBar);
 
@@ -412,6 +452,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     dock,
     documents,
     viewMode,
+    iconSize,
     findVisible,
     findQuery,
     findItems,

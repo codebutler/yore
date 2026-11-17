@@ -44,8 +44,12 @@ function loadScript(): Promise<void> {
   scriptPromise = new Promise<void>((resolve, reject) => {
     const s = document.createElement("script");
     s.src = `${ASSET_BASE}/selfie_segmentation.js`;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error("Failed to load selfie_segmentation.js"));
+    s.onload = () => {
+      resolve();
+    };
+    s.onerror = () => {
+      reject(new Error("Failed to load selfie_segmentation.js"));
+    };
     document.head.appendChild(s);
   });
   return scriptPromise;
@@ -58,7 +62,7 @@ async function ensureSegmenter(): Promise<Segmenter> {
   if (!Ctor) throw new Error("SelfieSegmentation global missing after load");
   segmenter = new Ctor({ locateFile: (file) => `${ASSET_BASE}/${file}` });
   segmenter.setOptions({ modelSelection: 1 }); // landscape model — faster
-  segmenter.onResults((results) => {
+  segmenter.onResults((results: SegmenterResults | null | undefined) => {
     if (!results?.segmentationMask) return;
     const previous = latestMask;
     latestMask = results.segmentationMask;
@@ -88,14 +92,19 @@ export async function start(video: HTMLVideoElement): Promise<void> {
 function pump(): void {
   if (!active) return;
   if (loopId !== null) return;
+  const run = () => {
+    tick().catch((error: unknown) => {
+      console.warn("[cam/seg] tick failed:", error);
+    });
+  };
   const tick = async () => {
     loopId = null;
     if (!active || !segmenter || !videoEl || !videoEl.videoWidth) {
-      if (active) loopId = setTimeout(tick, 100);
+      if (active) loopId = setTimeout(run, 100);
       return;
     }
     if (inFlight) {
-      loopId = setTimeout(tick, 16);
+      loopId = setTimeout(run, 16);
       return;
     }
     inFlight = true;
@@ -105,9 +114,9 @@ function pump(): void {
       /* transient errors are common during teardown */
     }
     inFlight = false;
-    if (active) loopId = setTimeout(tick, 50); // ~20fps segmentation
+    if (isActive()) loopId = setTimeout(run, 50); // ~20fps segmentation
   };
-  loopId = setTimeout(tick, 0);
+  loopId = setTimeout(run, 0);
 }
 
 export function stop(): void {

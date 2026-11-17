@@ -106,7 +106,12 @@ export function create() {
     cam = { ...OVERVIEW };
     target = { ...OVERVIEW };
     attach();
-    cancelFrame = nextFrame(canvas!, loop);
+    cancelFrame = nextFrame(activeCanvas(), loop);
+  }
+
+  function activeCanvas(): Canvas {
+    if (!canvas) throw new Error("Mandelbrot canvas is not mounted");
+    return canvas;
   }
 
   function stop() {
@@ -242,7 +247,7 @@ export function create() {
 
   function render() {
     if (!blit || !imageData || !iterBuf || !mask || !cellAlpha) return;
-    const isDark = prefersDark(environmentOf(canvas!));
+    const isDark = prefersDark(environmentOf(activeCanvas()));
     // Two color stops: deep accent for cells near the boundary (high iter
     // count), light accent for cells that escape fast. Light-mode "deep"
     // is intentionally very dark so the set itself reads as a solid stain
@@ -256,7 +261,8 @@ export function create() {
     const data = imageData.data;
     const valueAt = (values: ArrayLike<number>, index: number, label: string): number => {
       const value = values[index];
-      if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+      if (value === undefined)
+        throw new RangeError(`${label} index ${String(index)} is out of range`);
       return value;
     };
     const N: number = iterBuf.length;
@@ -356,7 +362,7 @@ export function create() {
       computeField();
     }
     render();
-    cancelFrame = nextFrame(canvas!, loop);
+    cancelFrame = nextFrame(activeCanvas(), loop);
   }
 
   function attach() {
@@ -385,7 +391,7 @@ export function create() {
     // beat the desktop context-menu handler. Mousedowns landing on a
     // window pass through (we check the mask at start) so window dragging
     // still works.
-    const pointerActions = environmentOf(canvas!).services.pointerAction;
+    const pointerActions = environmentOf(activeCanvas()).services.pointerAction;
     if (!pointerActions) throw new Error("Desktop pointer actions are unavailable");
     const offPointer = pointerActions.subscribe((p) => {
       if (p.phase === "down") {

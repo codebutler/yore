@@ -237,7 +237,7 @@ export class TableGridModel<T> {
       return;
     }
 
-    const columns: ColumnDef<T, unknown>[] = this.#columns.map((column) => ({
+    const columns: ColumnDef<T>[] = this.#columns.map((column) => ({
       id: column.id,
       accessorFn: column.accessor,
       header: column.header,

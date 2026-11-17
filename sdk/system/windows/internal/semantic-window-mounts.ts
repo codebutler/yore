@@ -102,7 +102,7 @@ export interface DesktopWindowComposition {
     install(
       appWindow: Window,
       config: DocumentCfg,
-      options: { readonly ownerClose?: () => void },
+      options: { readonly ownerClose?: () => void | Promise<void> },
     ): Dispose;
   };
 }
@@ -224,7 +224,7 @@ type BodyPart = WidgetNode | null | undefined;
 type BodyNode = BodyPart | BodyPart[];
 
 function cacheKey(manifest: WindowManifest): string | null {
-  if (manifest.instanceKey != null) return `${manifest.app}:${manifest.instanceKey}`;
+  if (manifest.instanceKey != null) return `${manifest.app}:${String(manifest.instanceKey)}`;
   return manifest.singleton ? manifest.app : null;
 }
 
@@ -314,10 +314,13 @@ export function createSemanticWindowMounts(
       appWindow.lifecycle === "mounted" &&
       windowSystem.registration(appWindow)?.current() === true &&
       composition.presentation.isWindowMounted(appWindow),
-    (appWindow) => appWindow.dispose(),
+    (appWindow) => {
+      appWindow.dispose();
+    },
     reportLateError,
   );
   let disposed = false;
+  const isDisposed = (): boolean => disposed;
 
   const mountWindow = async (
     manifest: WindowManifest,
@@ -422,7 +425,7 @@ export function createSemanticWindowMounts(
         rawBody && typeof (rawBody as Promise<BodyNode>).then === "function"
           ? await (rawBody as Promise<BodyNode>)
           : (rawBody as BodyNode);
-      if (disposed || (processScope && !processScope.current()))
+      if (isDisposed() || (processScope && !processScope.current()))
         throw new Error("Window mount ownership became stale");
       if (Array.isArray(body)) {
         for (const part of body) if (part) appWindow.child(part);
@@ -430,7 +433,7 @@ export function createSemanticWindowMounts(
 
       if (manifest.sheet) frameSystem(appWindow).prepareSheet();
       uiMount = await composition.host.mountWindow(appWindow, manifest);
-      if (disposed || (processScope && !processScope.current()))
+      if (isDisposed() || (processScope && !processScope.current()))
         throw new Error("Window mount ownership became stale");
       mounted.add(appWindow);
       frameSystem(appWindow).configure({
@@ -498,14 +501,14 @@ export function createSemanticWindowMounts(
       if (manifest.sheet && !frameSystem(manifest.sheet).onDesktop())
         throw new SheetOwnerRetired(manifest.sheet);
       if (
-        disposed ||
+        isDisposed() ||
         !registration.current() ||
         (processScope && !processScope.ownsWindow(appWindow))
       )
         throw new Error("Window mount ownership became stale");
       await manifest.setup?.(appWindow);
       if (
-        disposed ||
+        isDisposed() ||
         !registration.current() ||
         (processScope && !processScope.ownsWindow(appWindow))
       )
@@ -539,9 +542,10 @@ export function createSemanticWindowMounts(
   const mounts: SemanticWindowMounts = {
     mountWindow,
     get: (appId: string, instanceKey?: string | number | null) =>
-      cache.get(instanceKey != null ? `${appId}:${instanceKey}` : appId),
-    clear: (appId: string, instanceKey?: string | number | null) =>
-      cache.clear(instanceKey != null ? `${appId}:${instanceKey}` : appId),
+      cache.get(instanceKey != null ? `${appId}:${String(instanceKey)}` : appId),
+    clear: (appId: string, instanceKey?: string | number | null) => {
+      cache.clear(instanceKey != null ? `${appId}:${String(instanceKey)}` : appId);
+    },
     values: (appId?: string) =>
       cache.values().filter((appWindow) => appId === undefined || appWindow.app() === appId),
     dispose: () => {

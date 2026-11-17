@@ -1,5 +1,7 @@
 // Per-share Trystero rooms for folder-sync.
 
+import { wirePayload } from "./wire-payload.ts";
+import { promiseFrom } from "../../../std/promise.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import {
@@ -35,32 +37,25 @@ export interface PeerInfo {
   lastSeen: number;
 }
 
-type RoomHandle = {
-  leave: () => void;
-  makeAction: (name: string) => readonly unknown[];
-  onPeerJoin: (fn: (id: string) => void) => void;
-  onPeerLeave: (fn: (id: string) => void) => void;
-};
-
 export interface ShareRoomActions {
-  sendHello: (payload: HelloPayload, peerId?: string) => void | Promise<void>;
-  sendManGet: (payload: ManGetPayload, peerId: string) => void;
-  sendManPut: (payload: ManPutPayload, peerId: string) => void;
-  sendNeed: (payload: NeedPayload, peerId: string) => void;
-  sendChunk: (bytes: Uint8Array, meta: ChunkMeta, peerId: string) => void;
-  sendChg: (payload: ChgPayload, peerId?: string) => void;
-  sendAck: (payload: AckPayload, peerId?: string) => void;
+  sendHello: (payload: HelloPayload, peerId?: string) => Promise<void>;
+  sendManGet: (payload: ManGetPayload, peerId: string) => Promise<void>;
+  sendManPut: (payload: ManPutPayload, peerId: string) => Promise<void>;
+  sendNeed: (payload: NeedPayload, peerId: string) => Promise<void>;
+  sendChunk: (bytes: Uint8Array, meta: ChunkMeta, peerId: string) => Promise<void>;
+  sendChg: (payload: ChgPayload, peerId?: string) => Promise<void>;
+  sendAck: (payload: AckPayload, peerId?: string) => Promise<void>;
 }
 
 export interface ShareRoomHooks {
-  onPeer: (peer: PeerInfo) => void;
+  onPeer: (peer: PeerInfo) => unknown;
   onPeerLeave: (peerId: string) => void;
-  onManGet: (payload: ManGetPayload, peerId: string) => void;
-  onManPut: (payload: ManPutPayload, peerId: string) => void;
-  onNeed: (payload: NeedPayload, peerId: string) => void;
-  onChunk: (bytes: Uint8Array | null, meta: ChunkMeta, peerId: string) => void;
-  onChg: (payload: ChgPayload, peerId: string) => void;
-  onAck: (payload: AckPayload, peerId: string) => void;
+  onManGet: (payload: ManGetPayload, peerId: string) => unknown;
+  onManPut: (payload: ManPutPayload, peerId: string) => unknown;
+  onNeed: (payload: NeedPayload, peerId: string) => unknown;
+  onChunk: (bytes: Uint8Array | null, meta: ChunkMeta, peerId: string) => unknown;
+  onChg: (payload: ChgPayload, peerId: string) => unknown;
+  onAck: (payload: AckPayload, peerId: string) => unknown;
   getVectorClock: () => VectorClock;
   getHostname: () => string;
 }
@@ -70,8 +65,8 @@ export interface ShareRoom {
   roomId: string;
   actions: ShareRoomActions;
   peers: Map<string, PeerInfo>;
-  leave: () => void;
-  announce: () => void;
+  leave: () => Promise<void>;
+  announce: () => Promise<void>;
 }
 
 export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): Promise<ShareRoom> {
@@ -88,7 +83,9 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
     // Storage may be unavailable in tests or private browsing.
   }
   const debug = wireDebug
-    ? (...args: unknown[]) => console.debug("[sync-wire]", ...args)
+    ? (...args: unknown[]) => {
+        console.debug("[sync-wire]", ...args);
+      }
     : () => {};
   const accepts = (kind: string, incoming: string | undefined): boolean => {
     const accepted = incoming === wireShareId;
@@ -99,34 +96,16 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
     });
     return accepted;
   };
-  const room = trystero.joinRoom({ appId: APP_ID, password: share.secret }, roomName) as RoomHandle;
+  const room = trystero.joinRoom({ appId: APP_ID, password: share.secret }, roomName);
 
   const peers = new Map<string, PeerInfo>();
 
-  const [sendManGet, recvManGet] = room.makeAction(ACT_MAN_GET) as [
-    (p: ManGetPayload, t?: string) => void,
-    (fn: (p: ManGetPayload, id: string) => void) => void,
-  ];
-  const [sendManPut, recvManPut] = room.makeAction(ACT_MAN_PUT) as [
-    (p: ManPutPayload, t?: string) => void,
-    (fn: (p: ManPutPayload, id: string) => void) => void,
-  ];
-  const [sendNeed, recvNeed] = room.makeAction(ACT_NEED) as [
-    (p: NeedPayload, t?: string) => void,
-    (fn: (p: NeedPayload, id: string) => void) => void,
-  ];
-  const [sendChunkRaw, recvChunk] = room.makeAction(ACT_CHUNK) as [
-    (bytes: Uint8Array, t?: string, meta?: ChunkMeta) => void,
-    (fn: (bytes: unknown, id: string, meta?: ChunkMeta) => void) => void,
-  ];
-  const [sendChg, recvChg] = room.makeAction(ACT_CHG) as [
-    (p: ChgPayload, t?: string) => void,
-    (fn: (p: ChgPayload, id: string) => void) => void,
-  ];
-  const [sendAck, recvAck] = room.makeAction(ACT_ACK) as [
-    (p: AckPayload, t?: string) => void,
-    (fn: (p: AckPayload, id: string) => void) => void,
-  ];
+  const [sendManGet, recvManGet] = room.makeAction(ACT_MAN_GET);
+  const [sendManPut, recvManPut] = room.makeAction(ACT_MAN_PUT);
+  const [sendNeed, recvNeed] = room.makeAction(ACT_NEED);
+  const [sendChunkRaw, recvChunk] = room.makeAction(ACT_CHUNK);
+  const [sendChg, recvChg] = room.makeAction(ACT_CHG);
+  const [sendAck, recvAck] = room.makeAction(ACT_ACK);
 
   async function buildHello(): Promise<HelloPayload> {
     const base = {
@@ -142,49 +121,55 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
     return { ...base, sig };
   }
 
-  const presence = installPresenceProtocol<HelloPayload>(room, {
+  const presence = installPresenceProtocol(room, {
     action: ACT_HELLO,
     heartbeatMs: HEARTBEAT_MS,
     build: () => buildHello(),
-    recv: (payload, peerId) => {
-      void (async () => {
-        if (!accepts("hello", payload?.shareId)) return;
-        if (payload.v !== PROTOCOL_VERSION) {
-          debug("reject hello version", { peerId, v: payload.v });
-          return;
-        }
-        if (payload.pubkey === id.signingPubkey) return;
-        if (
-          !(await verifyPayload(payload as HelloPayload & Record<string, unknown>, (reason) =>
-            debug("reject hello", { reason, peerId }),
-          ))
-        ) {
-          console.warn("[folder-sync] bad hello sig from", peerId);
-          return;
-        }
-        const peer: PeerInfo = {
-          peerId,
-          pubkey: payload.pubkey,
-          hostname: payload.hostname || "peer",
-          vectorClock: payload.vectorClock || {},
-          lastSeen: Date.now(),
-        };
-        peers.set(peerId, peer);
-        hooks.onPeer(peer);
-      })();
+    recv: async (raw, peerId) => {
+      const payload = wirePayload("hello", raw);
+      if (!payload || !accepts("hello", payload.shareId)) return;
+      if (payload.v !== PROTOCOL_VERSION) {
+        debug("reject hello version", { peerId, v: payload.v });
+        return;
+      }
+      if (payload.pubkey === id.signingPubkey) return;
+      if (
+        !(await verifyPayload(payload as HelloPayload & Record<string, unknown>, (reason) => {
+          debug("reject hello", { reason, peerId });
+        }))
+      ) {
+        console.warn("[folder-sync] bad hello sig from", peerId);
+        return;
+      }
+      const peer: PeerInfo = {
+        peerId,
+        pubkey: payload.pubkey,
+        hostname: payload.hostname || "peer",
+        vectorClock: payload.vectorClock,
+        lastSeen: Date.now(),
+      };
+      peers.set(peerId, peer);
+      await hooks.onPeer(peer);
     },
   });
 
-  recvManGet((p, peerId) => {
-    if (accepts("manGet", p?.shareId)) hooks.onManGet(p, peerId);
+  recvManGet((raw, peerId) => {
+    const p = wirePayload("manGet", raw);
+    if (p && accepts("manGet", p.shareId)) return hooks.onManGet(p, peerId);
+    return undefined;
   });
-  recvManPut((p, peerId) => {
-    if (accepts("manPut", p?.shareId)) hooks.onManPut(p, peerId);
+  recvManPut((raw, peerId) => {
+    const p = wirePayload("manPut", raw);
+    if (p && accepts("manPut", p.shareId)) return hooks.onManPut(p, peerId);
+    return undefined;
   });
-  recvNeed((p, peerId) => {
-    if (accepts("need", p?.shareId)) hooks.onNeed(p, peerId);
+  recvNeed((raw, peerId) => {
+    const p = wirePayload("need", raw);
+    if (p && accepts("need", p.shareId)) return hooks.onNeed(p, peerId);
+    return undefined;
   });
-  recvChunk((bytes, peerId, meta) => {
+  recvChunk((bytes, peerId, rawMeta) => {
+    const meta = wirePayload("chunk", rawMeta);
     if (!meta || !accepts("chunk", meta.shareId)) return;
     const u8 =
       bytes instanceof Uint8Array
@@ -192,26 +177,27 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
         : bytes instanceof ArrayBuffer
           ? new Uint8Array(bytes)
           : null;
-    hooks.onChunk(u8, meta, peerId);
+    return hooks.onChunk(u8, meta, peerId);
   });
-  recvChg((p, peerId) => {
-    if (!accepts("chg", p?.shareId)) return;
-    void (async () => {
-      if (p.v !== PROTOCOL_VERSION) {
-        debug("reject chg version", { peerId, v: p.v });
-        return;
-      }
-      if (
-        !(await verifyPayload(p as ChgPayload & Record<string, unknown>, (reason) =>
-          debug("reject chg", { reason, peerId }),
-        ))
-      )
-        return;
-      hooks.onChg(p, peerId);
-    })();
+  recvChg(async (raw, peerId) => {
+    const p = wirePayload("chg", raw);
+    if (!p || !accepts("chg", p.shareId)) return;
+    if (p.v !== PROTOCOL_VERSION) {
+      debug("reject chg version", { peerId, v: p.v });
+      return;
+    }
+    if (
+      !(await verifyPayload(p as ChgPayload & Record<string, unknown>, (reason) => {
+        debug("reject chg", { reason, peerId });
+      }))
+    )
+      return;
+    await hooks.onChg(p, peerId);
   });
-  recvAck((p, peerId) => {
-    if (accepts("ack", p?.shareId)) hooks.onAck(p, peerId);
+  recvAck((raw, peerId) => {
+    const p = wirePayload("ack", raw);
+    if (p && accepts("ack", p.shareId)) return hooks.onAck(p, peerId);
+    return undefined;
   });
 
   room.onPeerLeave((peerId) => {
@@ -223,10 +209,12 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
   void SELF;
 
   const actions: ShareRoomActions = {
-    sendHello: async (payload, peerId) => {
-      // Prefer presence.announce; keep signature for API completeness.
-      void payload;
-      presence.announce(peerId);
+    sendHello: (payload, peerId) => {
+      return promiseFrom(() => {
+        // Prefer presence.announce; keep signature for API completeness.
+        void payload;
+        return presence.announce(peerId);
+      });
     },
     sendManGet: (payload, peerId) => sendManGet(payload, peerId),
     sendManPut: (payload, peerId) => sendManPut(payload, peerId),
@@ -236,22 +224,17 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
     sendAck: (payload, peerId) => sendAck(payload, peerId),
   };
 
+  let leaving: Promise<void> | undefined;
   return {
     shareId: share.id,
     roomId: share.roomId,
     actions,
     peers,
     leave: () => {
-      try {
-        presence.stop();
-      } catch {
-        /* */
-      }
-      try {
-        room.leave();
-      } catch {
-        /* */
-      }
+      if (leaving) return leaving;
+      presence.stop();
+      leaving = promiseFrom(() => room.leave());
+      return leaving;
     },
     announce: () => presence.announce(),
   };

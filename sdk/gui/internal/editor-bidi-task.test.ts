@@ -15,10 +15,14 @@ const request = (text = "abc אבג xyz"): EditorBidiRequest => ({
 });
 const controlled = (terminate = () => Promise.resolve()) =>
   controlledEditorWorker<EditorBidiInput, EditorBidiReply>(terminate);
+const deliverMalformed = (host: ReturnType<typeof controlled>, value: unknown) => {
+  // @ts-expect-error Exercise malformed data arriving across the runtime worker boundary.
+  host.deliver(value);
+};
 const outcome = <T>(promise: Promise<T>) =>
   promise.then(
     (value) => ({ ok: true as const, value }),
-    (error) => ({ ok: false as const, error }),
+    (error: unknown) => ({ ok: false as const, error }),
   );
 
 test("owned bidi worker returns visual movement and retires naturally", async () => {
@@ -104,7 +108,7 @@ test("worker replacement awaits old retirement and disposal is one exact barrier
 });
 
 test("retirement rejection is retained by disposal and later requests", async () => {
-  const failure = { retirement: "failed" };
+  const failure = new Error("retirement failed");
   const host = controlled(() => Promise.reject(failure));
   const task = new EditorBidiTask(host.spawn);
   const pending = outcome(task.run(request()));
@@ -130,6 +134,39 @@ test("sparse worker results cannot admit missing selections", async () => {
     ok: false,
     error: { message: "Bidi worker returned an invalid result" },
   });
+  await task.dispose();
+});
+
+test("worker boundary rejects malformed ranges and preserves valid result identity", async () => {
+  const malformed: unknown[] = [
+    [42],
+    [{}],
+    [{ anchor: 4, focus: 4, bidi: { level: "1", association: 1 } }],
+    [{ anchor: 4, focus: 4, bidi: { level: 1, association: 9 } }],
+    { length: 1 },
+  ];
+  for (const result of malformed) {
+    const host = controlled();
+    const task = new EditorBidiTask(host.spawn);
+    const pending = outcome(task.run(request()));
+    const sent = host.sent[0];
+    if (!sent) throw new Error("Bidi fixture did not receive its ordering request");
+    deliverMalformed(host, { id: sent.id, ok: true, result });
+    expect(await pending).toMatchObject({
+      ok: false,
+      error: { message: "Bidi worker returned an invalid result" },
+    });
+    await task.dispose();
+  }
+
+  const host = controlled();
+  const task = new EditorBidiTask(host.spawn);
+  const result = [{ anchor: 4, focus: 4, bidi: { level: 1, association: 1 } }];
+  const pending = task.run(request());
+  const sent = host.sent[0];
+  if (!sent) throw new Error("Bidi fixture did not receive its ordering request");
+  host.deliver({ id: sent.id, ok: true, result });
+  expect(await pending).toBe(result);
   await task.dispose();
 });
 
@@ -162,8 +199,8 @@ test("closing active bidi work cancels its consumer and awaits worker terminatio
 });
 
 test("synchronous worker send and termination failures retain exact identities", async () => {
-  const sendFailure = { send: "failed" };
-  const retireFailure = { terminate: "failed" };
+  const sendFailure = new Error("send failed");
+  const retireFailure = new Error("retirement failed");
   const host = controlled(() => {
     throw retireFailure;
   });

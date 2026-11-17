@@ -50,10 +50,12 @@ export function reminderTiming(
   if (phase === "over") return null;
   if (phase === "live") {
     const minutes = Math.floor((at - instance.dtStart) / 60_000);
-    return minutes ? `started ${minutes} minute${minutes === 1 ? "" : "s"} ago` : "starts now";
+    return minutes
+      ? `started ${String(minutes)} minute${minutes === 1 ? "" : "s"} ago`
+      : "starts now";
   }
   const minutes = Math.max(1, Math.ceil((instance.dtStart - at) / 60_000));
-  return `starts in ${minutes} minute${minutes === 1 ? "" : "s"}`;
+  return `starts in ${String(minutes)} minute${minutes === 1 ? "" : "s"}`;
 }
 
 export function nextReminder<T extends MeetingInstance>(
@@ -64,7 +66,7 @@ export function nextReminder<T extends MeetingInstance>(
   let next: { at: number; key: string; instance: T } | null = null;
   for (const instance of instances) {
     if (!instance.meeting || meetingPhase(instance, at) === "over") continue;
-    const key = `${instance.parentId || instance.id}:${instance.originalStart ?? instance.dtStart}`;
+    const key = `${instance.parentId || instance.id}:${String(instance.originalStart ?? instance.dtStart)}`;
     if (fired.has(key)) continue;
     const reminderAt = Math.max(at, instance.dtStart - 5 * 60_000);
     if (!next || reminderAt < next.at) next = { at: reminderAt, key, instance };

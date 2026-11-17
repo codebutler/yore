@@ -133,7 +133,7 @@ function runDetectionUpgrade(entry: GlyphEntry, apply: (spec: GlyphSpec) => void
       if (typeof det.icon === "string") {
         const icon = glyphIcon(det.icon);
         if (icon) apply(icon);
-      } else if (det.icon && typeof det.icon === "object") apply(det.icon);
+      } else if (typeof det.icon === "object") apply(det.icon);
     })
     .catch(() => {});
 }

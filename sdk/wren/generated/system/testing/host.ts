@@ -10,6 +10,7 @@ import {
 import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../system/testing.ts";
 import * as D from "./index.ts";
+import { wrapCommand } from "../../gui/commands/host.ts";
 import { wrapWidget } from "../../gui/toolkit/host.ts";
 
 export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => {
@@ -24,6 +25,10 @@ export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => 
       "[]": (a, _c) => {
         const r = o.lookup(a.name);
         return wrapWidget.wrap(r);
+      },
+      command: (a, _c) => {
+        const r = o.command(a.name);
+        return wrapCommand.wrap(r);
       },
       click: async (a, _c) => {
         await o.click(a.name);
@@ -134,6 +139,18 @@ export const membersFakeFiles = (o: M.FakeFiles): ClassImpl<typeof D.FakeFiles> 
       list: (a, _c) => {
         const r = o.list(a.folder);
         return [...r];
+      },
+      remove: (a, _c) => {
+        o.remove(a.path);
+      },
+      onNext: (a, _c) => {
+        o.onNext(a.operation, () => {
+          a.fn({});
+          a.fn.release();
+        });
+      },
+      failNext: (a, _c) => {
+        o.failNext(a.operation, a.message);
       },
     },
     events: {},

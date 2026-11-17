@@ -26,19 +26,19 @@ import type { AmpStore, PanelId } from "./store.ts";
 import type { AmpDriver } from "./amp-window.ts";
 
 export interface ControlsCallbacks {
-  onPlay: () => void;
-  onPause: () => void;
-  onStop: () => void;
-  onPrev: () => void;
-  onNext: () => void;
-  onEject: () => void;
-  onToggleShuffle: () => void;
-  onCycleRepeat: () => void;
-  onToggleCat: () => void;
-  onToggleMute: () => void;
+  onPlay: () => unknown;
+  onPause: () => unknown;
+  onStop: () => unknown;
+  onPrev: () => unknown;
+  onNext: () => unknown;
+  onEject: () => unknown;
+  onToggleShuffle: () => unknown;
+  onCycleRepeat: () => unknown;
+  onToggleCat: () => unknown;
+  onToggleMute: () => unknown;
   onVolume: (v: number) => void;
-  onToggleTime: () => void;
-  onTogglePanel: (id: PanelId) => void;
+  onToggleTime: () => unknown;
+  onTogglePanel: (id: PanelId) => unknown;
 }
 
 export interface ControlsOpts {
@@ -137,7 +137,9 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .w(100)
     .tooltip("Volume")
     .bindValue(computed(() => Math.round(store.volume.get() * 100)))
-    .onInput((v) => cb.onVolume(v / 100));
+    .onInput((v) => {
+      cb.onVolume(v / 100);
+    });
 
   const panelToggle = (id: PanelId, label: string, tip: string) =>
     miniBtn(new Button(label).look("tool"))
@@ -175,7 +177,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   // Icon child, NOT ToolButton.icon(): the `icon` attribute mode maps to the
   // borderless .yore-toolbar-btn--icon face — the classic .amp-btn transport was
   // bordered, same as the mute/VZ/PL/SQ buttons above.
-  const iconBtn = (icon: string, tip: string, onClick: () => void): Button =>
+  const iconBtn = (icon: string, tip: string, onClick: () => unknown): Button =>
     new Button().look("tool").child(new Icon(icon)).tooltip(tip).minW(32).onClick(onClick);
 
   const playBtn = iconBtn("play-solid", "Play", () => cb.onPlay()).bindVisible(
@@ -261,10 +263,14 @@ function hostWindow(window: Window, attach: (host: Box) => void): ViewHandle {
 }
 
 export function buildVizView(window: Window, driver: AmpDriver): ViewHandle {
-  return hostWindow(window, (host) => driver.attachViz(host));
+  return hostWindow(window, (host) => {
+    driver.attachViz(host);
+  });
 }
 export function buildPlaylistView(window: Window, driver: AmpDriver): ViewHandle {
-  return hostWindow(window, (host) => driver.attachPlaylist(host));
+  return hostWindow(window, (host) => {
+    driver.attachPlaylist(host);
+  });
 }
 export function buildSequencerView(window: Window, driver: AmpDriver): ViewHandle {
   return mountView(window, (cx) => {

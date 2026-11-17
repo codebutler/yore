@@ -1,3 +1,8 @@
+import { z } from "zod";
+const receiptSchema = z.object({
+  kind: z.literal("session-ended"),
+  action: z.enum(["logoff", "restart", "reset"]).nullable(),
+});
 import { mkdir, rmdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { SessionAction } from "../../sdk/platform/session.ts";
@@ -47,16 +52,13 @@ export async function launchNativeSession(
     stdin: "inherit",
     stdout: "inherit",
     stderr: "inherit",
-    ipc(message) {
-      if (
-        receipt ||
-        message?.kind !== "session-ended" ||
-        ![null, "logoff", "restart", "reset"].includes(message.action)
-      ) {
+    ipc(message: unknown) {
+      const parsed = receiptSchema.safeParse(message);
+      if (receipt || !parsed.success) {
         invalid = true;
         return;
       }
-      receipt = message;
+      receipt = parsed.data;
     },
   });
   let interrupted = false;
@@ -64,15 +66,21 @@ export async function launchNativeSession(
     interrupted = true;
     child.kill(signal);
   };
-  const interrupt = () => forward("SIGINT");
-  const terminate = () => forward("SIGTERM");
+  const interrupt = () => {
+    forward("SIGINT");
+  };
+  const terminate = () => {
+    forward("SIGTERM");
+  };
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", terminate);
   try {
     const status = await child.exited;
-    if (status !== 0 || invalid || !receipt)
-      throw new Error(`Native session failed (exit ${status}); restart cancelled`);
-    return interrupted ? null : (receipt as { action: SessionAction | null }).action;
+    const readState = () => ({ receipt, invalid, interrupted });
+    const state = readState();
+    if (status !== 0 || state.invalid || !state.receipt)
+      throw new Error(`Native session failed (exit ${String(status)}); restart cancelled`);
+    return state.interrupted ? null : state.receipt.action;
   } finally {
     process.off("SIGINT", interrupt);
     process.off("SIGTERM", terminate);

@@ -1,4 +1,197 @@
+/** @import {PackageEntry} from "../../sdk/system/packages/internal/registry.ts" */
+/** @typedef {{version:PackageEntry["version"],image:Pick<PackageEntry,"url"|"bytes"|"sha256">}} GeckoProbePointer */
+/** @typedef {{pointer:GeckoProbePointer,isoUrl?:string,fixture:string,reverse?:boolean,nojit?:boolean,glTrace?:boolean,chromeTrace?:boolean,env?:Record<string,string>,installOnly?:boolean}} GeckoProbeSetup */
+/** @import {GeckoWorkerMessage,GeckoSessionMessage,GeckoCommandOp} from "../../sdk/lib/gecko/internal/protocol.ts" */
+/** @import {GeckoProbeEngine} from "./lib/gecko-probe-types.ts" */
 // Browser-side provisioning for surf-gecko-probe.mjs. Never imported by the app.
+/** Install only inside the diagnostic engine worker, before native GL creation.
+ * Kept self-contained because the worker wrapper serializes this function. */
+export function traceGeckoWorkerGl() {
+  /** @param {...unknown} values */
+  const traceLog = (...values) => {
+    postMessage({ geckoGlTrace: values });
+  };
+  traceLog("worker initialized", typeof OffscreenCanvas);
+  const offscreenAvailable = /** @type {unknown} */ (Reflect.get(globalThis, "OffscreenCanvas"));
+  if (!offscreenAvailable) return;
+  /** @param {unknown} value @returns {object} */
+  const objectKey = (value) => {
+    if (value === null || (typeof value !== "object" && typeof value !== "function"))
+      throw new TypeError("Invalid GL trace object handle");
+    return value;
+  };
+  /** @template T @param {WeakMap<object,T>} map @param {unknown} key */
+  const readWeak = (map, key) =>
+    key !== null && (typeof key === "object" || typeof key === "function")
+      ? map.get(key)
+      : undefined;
+  /** @param {WeakSet<object>} set @param {unknown} key */
+  const hasWeak = (set, key) =>
+    key !== null && (typeof key === "object" || typeof key === "function") && set.has(key);
+  /** @param {ArrayBufferView} view @param {unknown} offset @returns {unknown[]} */
+  const sample = (view, offset) => {
+    if (!("subarray" in view) || typeof view.subarray !== "function")
+      throw new TypeError("GL trace upload view has no subarray method");
+    const start = offset || 0;
+    if (typeof start !== "number" && typeof start !== "string" && typeof start !== "boolean")
+      throw new TypeError("GL trace upload offset is not numeric");
+    const end = typeof start === "string" ? start + "16" : Number(start) + 16;
+    const values = /** @type {unknown} */ (Reflect.apply(view.subarray, view, [start, end]));
+    if (
+      values === null ||
+      typeof values !== "object" ||
+      !(Symbol.iterator in values) ||
+      typeof values[Symbol.iterator] !== "function"
+    )
+      throw new TypeError("GL trace upload slice is not iterable");
+    return Array.from(/** @type {Iterable<unknown>} */ (values));
+  };
+  // Native factory capture is forwarded with the original canvas receiver.
+  // eslint-disable-next-line typescript/unbound-method
+  const create = OffscreenCanvas.prototype.getContext;
+  /** @this {OffscreenCanvas} @param {Parameters<OffscreenCanvas["getContext"]>} args */
+  OffscreenCanvas.prototype.getContext = function (...args) {
+    const ctx = create.apply(this, args);
+    if (!ctx || !args[0].startsWith("webgl")) return ctx;
+    if (!(ctx instanceof WebGLRenderingContext || ctx instanceof WebGL2RenderingContext))
+      return ctx;
+    const marked = /** @type {unknown} */ (Reflect.get(ctx, "__geckoTrace"));
+    if (marked) return ctx;
+    if (!Reflect.set(ctx, "__geckoTrace", true))
+      throw new TypeError("Cannot mark traced GL context");
+    traceLog("context created", args[0]);
+    const getError = ctx.getError.bind(ctx);
+    /** @type {Set<number>} */
+    const errors = new Set();
+    /** @type {WeakMap<object,unknown>} */
+    const uniforms = new WeakMap();
+    /** @type {WeakSet<object>} */
+    const canvasTextures = new WeakSet();
+    /** @type {WeakMap<object,unknown>} */
+    const programSwizzles = new WeakMap();
+    /** @type {WeakMap<object,(string|null)[]>} */
+    const programShaders = new WeakMap();
+    /** @type {Set<string>} */
+    const seenDraws = new Set();
+    /** @type {object|undefined} */
+    let program;
+    let drawLogs = 0;
+    let colorLogs = 0;
+    let uploadLogs = 0;
+    /** @type {Set<string>} */
+    const names = new Set();
+    /** @type {unknown} */
+    let prototype = Object.getPrototypeOf(ctx);
+    while (prototype !== null && typeof prototype === "object") {
+      for (const name of Object.getOwnPropertyNames(prototype)) names.add(name);
+      prototype = Object.getPrototypeOf(prototype);
+    }
+    for (const name of names) {
+      if (name === "constructor" || name === "getError") continue;
+      const method = /** @type {unknown} */ (Reflect.get(ctx, name));
+      if (typeof method !== "function") continue;
+      /** @param {...unknown} values */
+      const intercepted = function (...values) {
+        const result = /** @type {unknown} */ (Reflect.apply(method, ctx, values));
+        if (name === "useProgram")
+          program = typeof values[0] === "object" && values[0] !== null ? values[0] : undefined;
+        if (name === "attachShader") {
+          const owner = objectKey(values[0]);
+          const shader = values[1];
+          if (!(shader instanceof WebGLShader))
+            throw new TypeError("GL trace received an invalid shader handle");
+          const sources = programShaders.get(owner) || [];
+          const source = ctx.getShaderSource(shader);
+          sources.push(source);
+          programShaders.set(owner, sources);
+        }
+        if (name === "getUniformLocation" && result) uniforms.set(objectKey(result), values[1]);
+        if (name === "uniform1i" && readWeak(uniforms, values[0]) === "uColor0Swizzle")
+          programSwizzles.set(objectKey(program), values[1]);
+        if (name === "texSubImage2D" && values[4] === 240 && values[5] === 160)
+          canvasTextures.add(objectKey(ctx.getParameter(32873)));
+        if (
+          name.startsWith("draw") &&
+          hasWeak(canvasTextures, ctx.getParameter(32873)) &&
+          drawLogs++ < 300
+        ) {
+          const detail = JSON.stringify({
+            name,
+            swizzle: program ? programSwizzles.get(program) : undefined,
+            shaders: (program ? programShaders.get(program) || [] : []).map((source) => {
+              if (source === null) throw new TypeError("GL trace received no shader source");
+              return {
+                header: source.slice(0, 250),
+                swizzles: source
+                  .split("\n")
+                  .filter(
+                    (line) =>
+                      line.includes("swizzleColor0") ||
+                      line.includes("uColor0Swizzle") ||
+                      line.includes("// shader"),
+                  ),
+              };
+            }),
+          });
+          if (!seenDraws.has(detail)) {
+            seenDraws.add(detail);
+            traceLog("canvas draw", detail);
+          }
+        }
+        if (
+          name === "uniform1i" &&
+          readWeak(uniforms, values[0]) === "uColor0Swizzle" &&
+          colorLogs++ < 80
+        )
+          traceLog("color swizzle", values[1]);
+        if (
+          (name === "texImage2D" || name === "texSubImage2D") &&
+          values[6] === 6408 &&
+          typeof values[4] === "number" &&
+          values[4] >= 160 &&
+          uploadLogs++ < 20
+        )
+          traceLog(
+            "color upload",
+            name,
+            JSON.stringify(
+              values.map((v, i) =>
+                ArrayBuffer.isView(v)
+                  ? {
+                      bytes: v.byteLength,
+                      start: sample(v, values[i + 1]),
+                    }
+                  : typeof v === "object"
+                    ? // Native handle descriptions deliberately retain the original String coercion.
+                      // eslint-disable-next-line typescript/no-base-to-string
+                      String(v)
+                    : v,
+              ),
+            ),
+          );
+        const error = getError();
+        if (error) {
+          errors.add(error);
+          traceLog(args[0], name, JSON.stringify(values), error, new Error().stack);
+        }
+        return result;
+      };
+      if (!Reflect.set(ctx, name, intercepted))
+        throw new TypeError(`Cannot intercept GL method ${name}`);
+    }
+    ctx.getError = () => {
+      const error = errors.values().next().value;
+      if (error) {
+        errors.delete(error);
+        return error;
+      }
+      return getError();
+    };
+    return ctx;
+  };
+}
+
+/** @param {GeckoProbeSetup} options */
 export async function setup({
   pointer,
   isoUrl,
@@ -14,124 +207,10 @@ export async function setup({
   if (glTrace) {
     // Diagnostic-only native GL tracing in engine workers. Preserve each
     // observed error for the guest's getError rather than consuming it.
-    const trace = function () {
-      const traceLog = (...values) => postMessage({ geckoGlTrace: values });
-      traceLog("worker initialized", typeof OffscreenCanvas);
-      if (!globalThis.OffscreenCanvas) return;
-      const create = OffscreenCanvas.prototype.getContext;
-      OffscreenCanvas.prototype.getContext = function (...args) {
-        const ctx = create.apply(this, args);
-        if (!ctx || !String(args[0]).startsWith("webgl") || ctx.__geckoTrace) return ctx;
-        ctx.__geckoTrace = true;
-        traceLog("context created", args[0]);
-        const getError = ctx.getError.bind(ctx);
-        const errors = new Set();
-        const uniforms = new WeakMap();
-        const canvasTextures = new WeakSet();
-        const programSwizzles = new WeakMap();
-        const programShaders = new WeakMap();
-        const seenDraws = new Set();
-        let program;
-        let drawLogs = 0;
-        let colorLogs = 0;
-        let uploadLogs = 0;
-        const names = new Set();
-        for (let proto = Object.getPrototypeOf(ctx); proto; proto = Object.getPrototypeOf(proto)) {
-          for (const name of Object.getOwnPropertyNames(proto)) names.add(name);
-        }
-        for (const name of names) {
-          if (name === "constructor" || name === "getError" || typeof ctx[name] !== "function")
-            continue;
-          const method = ctx[name].bind(ctx);
-          ctx[name] = function (...values) {
-            const result = method(...values);
-            if (name === "useProgram") program = values[0];
-            if (name === "attachShader") {
-              const sources = programShaders.get(values[0]) || [];
-              sources.push(ctx.getShaderSource(values[1]));
-              programShaders.set(values[0], sources);
-            }
-            if (name === "getUniformLocation" && result) uniforms.set(result, values[1]);
-            if (name === "uniform1i" && uniforms.get(values[0]) === "uColor0Swizzle")
-              programSwizzles.set(program, values[1]);
-            if (name === "texSubImage2D" && values[4] === 240 && values[5] === 160)
-              canvasTextures.add(ctx.getParameter(32873));
-            if (
-              name.startsWith("draw") &&
-              canvasTextures.has(ctx.getParameter(32873)) &&
-              drawLogs++ < 300
-            ) {
-              const detail = JSON.stringify({
-                name,
-                swizzle: programSwizzles.get(program),
-                shaders: (programShaders.get(program) || []).map((source) => ({
-                  header: source.slice(0, 250),
-                  swizzles: source
-                    .split("\n")
-                    .filter(
-                      (line) =>
-                        line.includes("swizzleColor0") ||
-                        line.includes("uColor0Swizzle") ||
-                        line.includes("// shader"),
-                    ),
-                })),
-              });
-              if (!seenDraws.has(detail)) {
-                seenDraws.add(detail);
-                traceLog("canvas draw", detail);
-              }
-            }
-            if (
-              name === "uniform1i" &&
-              uniforms.get(values[0]) === "uColor0Swizzle" &&
-              colorLogs++ < 80
-            )
-              traceLog("color swizzle", values[1]);
-            if (
-              (name === "texImage2D" || name === "texSubImage2D") &&
-              values[6] === 6408 &&
-              values[4] >= 160 &&
-              uploadLogs++ < 20
-            )
-              traceLog(
-                "color upload",
-                name,
-                JSON.stringify(
-                  values.map((v, i) =>
-                    ArrayBuffer.isView(v)
-                      ? {
-                          bytes: v.byteLength,
-                          start: Array.from(
-                            v.subarray(values[i + 1] || 0, (values[i + 1] || 0) + 16),
-                          ),
-                        }
-                      : typeof v === "object"
-                        ? String(v)
-                        : v,
-                  ),
-                ),
-              );
-            const error = getError();
-            if (error) {
-              errors.add(error);
-              traceLog(args[0], name, JSON.stringify(values), error, new Error().stack);
-            }
-            return result;
-          };
-        }
-        ctx.getError = () => {
-          const error = errors.values().next().value;
-          if (error) {
-            errors.delete(error);
-            return error;
-          }
-          return getError();
-        };
-        return ctx;
-      };
-    };
+    const trace = traceGeckoWorkerGl;
     const OriginalWorker = globalThis.Worker;
     globalThis.Worker = class extends OriginalWorker {
+      /** @param {string|URL} url @param {WorkerOptions} [options] */
       constructor(url, options) {
         const load =
           options?.type === "module"
@@ -143,17 +222,30 @@ export async function setup({
           }),
         );
         super(wrapper, options);
-        this.addEventListener("message", (event) => {
-          if (!event.data?.geckoGlTrace) return;
-          event.stopImmediatePropagation();
-          console.warn("[gecko-gl-trace]", ...event.data.geckoGlTrace);
-        });
+        this.addEventListener(
+          "message",
+          /** @param {MessageEvent<unknown>} event */
+          (event) => {
+            const data = event.data;
+            if (
+              data === null ||
+              typeof data !== "object" ||
+              !("geckoGlTrace" in data) ||
+              !Array.isArray(data.geckoGlTrace)
+            )
+              return;
+            event.stopImmediatePropagation();
+            /** @type {unknown[]} */
+            const values = data.geckoGlTrace;
+            console.warn("[gecko-gl-trace]", ...values);
+          },
+        );
       }
     };
   }
   const originalFetch = globalThis.fetch.bind(globalThis);
   globalThis.fetch = (input, init) =>
-    String(input?.url || input).endsWith("/packages/gecko/latest.json")
+    (input instanceof Request ? input.url : String(input)).endsWith("/packages/gecko/latest.json")
       ? Promise.resolve(
           new Response(JSON.stringify(pointer), {
             headers: { "Content-Type": "application/json" },
@@ -165,6 +257,7 @@ export async function setup({
   const files = await import("../../sdk/system/files.ts");
   const { mountIso, ejectBySourceId } =
     await import("../../sdk/system/files/internal/iso-mount.ts");
+  /** @param {string} path */
   const mkdirp = async (path) => {
     let current = "";
     for (const part of path.split("/").filter(Boolean)) {
@@ -190,12 +283,12 @@ export async function setup({
       unmountExisting: ejectBySourceId,
       verify: verifyBytes,
       ui: {
-        chooseComponents: async (o) => o.components.map((c) => c.pkgId),
+        chooseComponents: (o) => Promise.resolve(o.components.map((c) => c.pkgId)),
         begin: () => ({ signal: new AbortController().signal }),
         progress: () => {},
-        fail: async () => "cancel",
-        confirmUpdate: async () => "update",
-        finish: async () => {},
+        fail: () => Promise.resolve("cancel"),
+        confirmUpdate: () => Promise.resolve("update"),
+        finish: () => Promise.resolve(),
       },
     },
   );
@@ -220,7 +313,7 @@ export async function setup({
   // A normal-update/reload probe only seeds the old disc. Reload clears the
   // channel override above before the real installer checks the live channel.
   if (installOnly) return true;
-  instrumentSessions({ env, nojit });
+  instrumentGeckoSessions({ env, nojit });
   const { openApp } = await import("../../sdk/system/apps.ts");
   await openApp("surf", { url: "file:///Home/Documents/gecko-probe.html" });
   return true;
@@ -235,19 +328,24 @@ export async function setup({
 // against: evalChrome/load/save/setTheme, `cmd` once the engine is up, the
 // page canvas for coordinates, and `destroyed` after the worker quits.
 let probeCommand = 1_000_000_000;
-function instrumentSessions({ env, nojit }) {
-  if (globalThis.Worker.__geckoProbe) return;
+/** @param {{env?:Record<string,string>,nojit?:boolean}} options */
+export function instrumentGeckoSessions({ env, nojit }) {
+  const instrumented = /** @type {unknown} */ (Reflect.get(globalThis.Worker, "__geckoProbe"));
+  if (instrumented) return;
   const Base = globalThis.Worker;
   const claimed = new WeakSet();
-  globalThis.geckoProbeCallbacks ??= [];
+  const callbacks = (globalThis.geckoProbeCallbacks ??= []);
   globalThis.geckoProbeWheels = [];
   globalThis.geckoProbeEngines = [];
   // Every socket the engine opens through the session, as the page sees it:
   // connect requests and their answers, bytes each way, and closes.
   globalThis.geckoProbeSockets = [];
-  const socketLog = (entry) =>
+  /** @param {Record<string,unknown>} entry */
+  const socketLog = (entry) => {
     globalThis.geckoProbeSockets.push({ t: Math.round(performance.now()), ...entry });
+  };
   // The first bytes of each chunk, as Latin-1 text: enough to read an HTTP head.
+  /** @param {Uint8Array|undefined} bytes */
   const head = (bytes) =>
     bytes ? String.fromCharCode(...bytes.subarray(0, Math.min(bytes.byteLength, 240))) : undefined;
   // The placeholder canvas the session transferred: an unclaimed canvas in a
@@ -265,19 +363,23 @@ function instrumentSessions({ env, nojit }) {
       }
     }
     found.sort((a, b) => Number(b.hit) - Number(a.hit) || b.area - a.area);
-    const canvas = found[0]?.canvas ?? null;
+    const canvas = found.at(0)?.canvas ?? null;
     if (canvas) claimed.add(canvas);
     return canvas;
   };
+  /** @param {Worker} worker */
   const attach = (worker) => {
+    /** @type {Map<number,{resolve:(value:unknown)=>void,reject:(reason:Error)=>void}>} */
     const pending = new Map();
     const send = worker.postMessage.bind(worker);
+    /** @param {GeckoCommandOp} op @param {...unknown} args @returns {Promise<unknown>} */
     const command = (op, ...args) =>
       new Promise((resolve, reject) => {
         const id = probeCommand++;
         pending.set(id, { resolve, reject });
         send({ type: "cmd", id, op, args });
       });
+    /** @type {GeckoProbeEngine} */
     const engine = {
       cmd: false,
       destroyed: false,
@@ -285,12 +387,19 @@ function instrumentSessions({ env, nojit }) {
       canvas: null,
       opts: { env: {} },
       scopes: [],
-      evalChrome: (js) => command("eval", js),
+      evalChrome: async (js) => {
+        const result = await command("eval", js);
+        if (typeof result !== "string") throw new Error("Gecko eval returned a non-string result");
+        return result;
+      },
       load: (url) => command("load", url),
       save: (url, options) => command("save", url, options),
       setTheme: (theme) => command("theme", theme),
     };
+    /** @type {Map<number,{host:unknown,port:unknown,scope:unknown}>} */
     const connects = new Map();
+    /** The fixed gecko-session worker exchanges the SDK maintained protocol.
+     * @param {GeckoWorkerMessage|null|undefined} message @param {Transferable[]|StructuredSerializeOptions} [transfer] */
     worker.postMessage = (message, transfer) => {
       if (message?.type === "reply" && connects.has(message.id)) {
         const request = connects.get(message.id);
@@ -300,9 +409,9 @@ function instrumentSessions({ env, nojit }) {
         socketLog({
           op: `in-${message.op}`,
           sid: message.sid,
-          bytes: message.bytes?.byteLength,
-          head: head(message.bytes),
-          error: message.error,
+          bytes: "bytes" in message ? message.bytes.byteLength : undefined,
+          head: head("bytes" in message ? message.bytes : undefined),
+          error: "error" in message ? message.error : undefined,
         });
       if (message?.type === "boot") {
         const merged = { ...message.env, ...env };
@@ -321,46 +430,56 @@ function instrumentSessions({ env, nojit }) {
           mode: message.deltaMode ?? 0,
         });
       else if (message?.type === "quit") engine.destroyed = true;
-      return transfer === undefined ? send(message) : send(message, transfer);
+      if (transfer === undefined) send(message);
+      else if (Array.isArray(transfer)) send(message, transfer);
+      else send(message, transfer);
     };
-    worker.addEventListener("message", (event) => {
-      const data = event.data;
-      if (data?.type === "done" && pending.has(data.id)) {
-        event.stopImmediatePropagation();
-        const { resolve, reject } = pending.get(data.id);
-        pending.delete(data.id);
-        if (data.error !== undefined) reject(new Error(data.error));
-        else resolve(data.value);
-      } else if (data?.type === "ready") {
-        engine.canvas ??= surfCanvas();
-        engine.cmd = true;
-        globalThis.geckoProbeInitMs = performance.now() - globalThis.geckoProbeStart;
-      } else if (data?.type === "call") {
-        globalThis.geckoProbeCallbacks.push({ name: data.method, values: data.args });
-        if (data.method === "connect") {
-          const [host, port, scope] = data.args;
-          connects.set(data.id, { host, port, scope });
-          socketLog({ op: "connect", host, port, scope });
-        }
-      } else if (data?.type === "sock") {
-        socketLog({
-          op: `out-${data.op}`,
-          sid: data.sid,
-          bytes: data.bytes?.byteLength,
-          head: head(data.bytes),
-        });
-      } else if (data?.type === "quit-done") engine.destroyed = true;
-    });
+    worker.addEventListener(
+      "message",
+      /** @param {MessageEvent<GeckoSessionMessage|null|undefined>} event */
+      (event) => {
+        const data = event.data;
+        if (data?.type === "done" && pending.has(data.id)) {
+          event.stopImmediatePropagation();
+          const completion = pending.get(data.id);
+          if (!completion) return;
+          const { resolve, reject } = completion;
+          pending.delete(data.id);
+          if (data.error !== undefined) reject(new Error(data.error));
+          else resolve(data.value);
+        } else if (data?.type === "ready") {
+          engine.canvas ??= surfCanvas();
+          engine.cmd = true;
+          globalThis.geckoProbeInitMs = performance.now() - globalThis.geckoProbeStart;
+        } else if (data?.type === "call") {
+          callbacks.push({ name: data.method, values: data.args });
+          if (data.method === "connect") {
+            const [host, port, scope] = data.args;
+            connects.set(data.id, { host, port, scope });
+            socketLog({ op: "connect", host, port, scope });
+          }
+        } else if (data?.type === "sock") {
+          socketLog({
+            op: `out-${data.op}`,
+            sid: data.sid,
+            bytes: "bytes" in data ? data.bytes.byteLength : undefined,
+            head: head("bytes" in data ? data.bytes : undefined),
+          });
+        } else if (data?.type === "quit-done") engine.destroyed = true;
+      },
+    );
     if (globalThis.geckoProbeEngine)
       globalThis.geckoProbePreviousEngine = globalThis.geckoProbeEngine;
     globalThis.geckoProbeEngine = engine;
     globalThis.geckoProbeEngines.push(engine);
   };
   globalThis.Worker = class extends Base {
+    /** @param {string|URL} url @param {WorkerOptions} [options] */
     constructor(url, options) {
       super(url, options);
       if (options?.name === "gecko-session") attach(this);
     }
   };
-  globalThis.Worker.__geckoProbe = true;
+  if (!Reflect.set(globalThis.Worker, "__geckoProbe", true))
+    throw new Error("Could not mark the Gecko probe Worker wrapper");
 }

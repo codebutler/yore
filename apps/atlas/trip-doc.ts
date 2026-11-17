@@ -123,6 +123,13 @@ export function editionNoteText(planned: string, shown: string): string {
 
 type TripObject = Record<string, JsonValue>;
 
+/** A key `encodeTrip` always writes (null is a value, not an absence). */
+function encodedField(encoded: TripObject, key: string): JsonValue {
+  const value = encoded[key];
+  if (value === undefined) throw new Error(`Atlas: an encoded trip has no ${key}`);
+  return value;
+}
+
 const asObject = (v: JsonValue): TripObject =>
   v && typeof v === "object" && !Array.isArray(v) ? { ...(v as TripObject) } : {};
 
@@ -213,22 +220,22 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       annotations,
       measures,
     });
-    const next: TripObject = { ...base };
+    let next: TripObject = { ...base };
     // A new trip says what it is, and which map it is planned on, once.
     if (!("format" in next)) {
-      next.format = encoded.format!;
-      next.version = encoded.version!;
-      if (!("edition" in next)) next.edition = encoded.edition!;
+      next.format = encodedField(encoded, "format");
+      next.version = encodedField(encoded, "version");
+      if (!("edition" in next)) next.edition = encodedField(encoded, "edition");
     }
     const keys = PART_KEYS[part];
-    if (Array.isArray(keys)) for (const k of keys) next[k] = encoded[k]!;
-    else {
-      const { prefix } = keys as { prefix: string };
-      for (const k of Object.keys(next)) if (k.startsWith(prefix)) delete next[k];
-      for (const k of Object.keys(encoded)) if (k.startsWith(prefix)) next[k] = encoded[k]!;
-    }
+    if ("prefix" in keys) {
+      const { prefix } = keys;
+      next = Object.fromEntries(Object.entries(next).filter(([k]) => !k.startsWith(prefix)));
+      for (const k of Object.keys(encoded))
+        if (k.startsWith(prefix)) next[k] = encodedField(encoded, k);
+    } else for (const k of keys) next[k] = encodedField(encoded, k);
     // Where the map was goes out with each real edit (ruling 4).
-    next.view = encoded.view!;
+    next.view = encodedField(encoded, "view");
     dbg("set", label, changedKeys(base, next));
     base = next;
     lastSet = next;
@@ -324,7 +331,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         ? active
         : "base";
     const mine = ++ticket;
-    engine
+    void engine
       .showEdition(shown)
       .catch(() => false)
       .then((ok) => {
@@ -336,12 +343,19 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         if (restore) engine.restoreView(restore);
         reresolveStale(onMap);
         payStops();
+      })
+      .catch((error: unknown) => {
+        console.warn("atlas: showing the trip's edition failed", error);
       });
   };
 
   const unsubs: (() => void)[] = [
-    stops.onEdit((label) => write(label, "stops")),
-    views.onEdit((label) => write(label, "views")),
+    stops.onEdit((label) => {
+      write(label, "stops");
+    }),
+    views.onEdit((label) => {
+      write(label, "views");
+    }),
     engine.onPinsEdit((next, label) => {
       pins = next.map((p) => ({ ...p }));
       write(label, "pins");
@@ -416,7 +430,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       try {
         stops.load(
           sources.map((source, i) => ({
-            id: `stop-${i + 1}`,
+            id: `stop-${String(i + 1)}`,
             source,
             resolved:
               source.kind === "point"
@@ -487,11 +501,12 @@ export function withLegacyItems(
     view,
   });
   if (!("format" in next)) {
-    next.format = encoded.format!;
-    next.version = encoded.version!;
+    next.format = encodedField(encoded, "format");
+    next.version = encodedField(encoded, "version");
   }
-  for (const k of Object.keys(encoded)) if (k.startsWith("pin:")) next[k] = encoded[k]!;
-  next.views = encoded.views!;
-  next.view = encoded.view!;
+  for (const k of Object.keys(encoded))
+    if (k.startsWith("pin:")) next[k] = encodedField(encoded, k);
+  next.views = encodedField(encoded, "views");
+  next.view = encodedField(encoded, "view");
   return next;
 }

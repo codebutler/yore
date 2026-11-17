@@ -1,8 +1,9 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { chownSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildIsoFromDir } from "./iso-builder.ts";
+import { buildIsoFromDir } from "../../../../scripts/lib/iso-builder.ts";
 
 // Rock Ridge records owners: an image must not depend on the group of the
 // directory it was laid out in (the national Atlas discs did).
@@ -22,7 +23,11 @@ test("the image does not depend on the files' owner", () => {
     const first = build("1.iso");
     if (groups.length === 0) return; // nothing to change the group to here
     for (const p of [dir, join(dir, "sub"), join(dir, "a.txt"), join(dir, "sub", "b.txt")])
-      chownSync(p, process.getuid!(), groups[0]!);
+      chownSync(
+        p,
+        requiredFixtureValue(process.getuid, "expected process.getuid")(),
+        requiredFixtureValue(groups[0], "expected groups[0]"),
+      );
     expect(build("2.iso").equals(first)).toBe(true);
   } finally {
     rmSync(work, { recursive: true, force: true });

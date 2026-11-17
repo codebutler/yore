@@ -21,8 +21,12 @@ test("keyframe easing applies per interval with exact endpoints", () => {
   expect(sampleMotion(motion, 500).translateY).toBe(10);
   expect(sampleMotion(motion, 750).opacity).toBeCloseTo(0.75);
   expect(sampleMotion(motion, 1000).translateY).toBe(0);
-  expect(() => validateMotion({ ...motion, durationMs: 0 })).toThrow();
-  expect(() => validateMotion({ ...motion, frames: [{ offset: 0 }, { offset: 0 }] })).toThrow();
+  expect(() => {
+    validateMotion({ ...motion, durationMs: 0 });
+  }).toThrow();
+  expect(() => {
+    validateMotion({ ...motion, frames: [{ offset: 0 }, { offset: 0 }] });
+  }).toThrow();
 });
 test("cancelling pending and playing motion restores paint and releases the host clock", () => {
   const { environment, scheduler } = recordingEnvironment(320, false);

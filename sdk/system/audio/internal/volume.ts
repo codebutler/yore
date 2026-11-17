@@ -49,7 +49,7 @@ export function storeVolume(v: number) {
   audioProp.set({ volume: desiredVolume, muted });
 }
 
-export function storeMuted(m: boolean) {
+export function storeMuted(m: unknown) {
   muted = !!m;
   storage.setBool("yore-muted", muted);
   setMasterGainValue(effectiveGain());

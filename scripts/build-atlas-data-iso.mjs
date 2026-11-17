@@ -28,15 +28,70 @@
 //       --content-type application/x-iso9660-image --remote
 //   Verify: curl -I https://pc-previews.eric-c6b.workers.dev/packages/atlas-data/1.iso
 
-// @ts-nocheck — build-time / test-only Node module (not part of the browser
-// SDK surface); imports node: builtins the browser-targeted tsconfig can't type.
-import { buildIso } from "../sdk/system/files/internal/iso-builder.ts";
+import { buildIso } from "./lib/iso-builder.ts";
 import { sha256Hex } from "../sdk/system/packages/internal/verify.ts";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { convertTowns, readRoads, roadAttributes, routingRoads } from "./build-mapdata.mjs";
+import {
+  convertTowns,
+  readRoads,
+  roadAttributes,
+  routingRoads,
+  townCollection,
+} from "./build-mapdata.mjs";
+import { z } from "zod";
+
+const position = z.tuple([z.number(), z.number()]).rest(z.number());
+const ring = z.array(position);
+const polygon = z.array(ring);
+const polygonGeometry = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("Polygon"), coordinates: polygon }),
+  z.object({ type: z.literal("MultiPolygon"), coordinates: z.array(polygon) }),
+]);
+const lineGeometry = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("LineString"), coordinates: ring }),
+  z.object({ type: z.literal("MultiLineString"), coordinates: z.array(ring) }),
+]);
+const properties = z.object({
+  iso_a2: z.string().nullish(),
+  adm0_a3: z.string().nullish(),
+  sov_a3: z.string().nullish(),
+  postal: z.string().nullish(),
+  name: z.string().nullish(),
+  ISO_A2: z.string().nullish(),
+  ADM0_A3: z.string().nullish(),
+  NAME: z.string().nullish(),
+  NAMEASCII: z.string().nullish(),
+  ADM1NAME: z.string().nullish(),
+  POP_MAX: z.number().nullish(),
+  POP_MIN: z.number().nullish(),
+  ADM0CAP: z.number().nullish(),
+  STATEFP: z.string().nullish(),
+  state: z.string().nullish(),
+  MTFCC: z.string().nullish(),
+  pop: z.number().nullish(),
+});
+const collection = z.object({
+  features: z.array(
+    z.object({ properties, geometry: z.object({ type: z.string(), coordinates: z.unknown() }) }),
+  ),
+});
+// us.json: the built-in map. Roads, states and towns keep every attribute
+// (the disc's roads and the routing states and towns are those records).
+const baseSchema = z.object({
+  bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+  states: z.array(z.looseObject({ rings: polygon })),
+  lakes: z.array(z.object({ rings: polygon })),
+  roads: z.array(z.looseObject({ pts: ring })),
+  cities: z.array(z.unknown()),
+  towns: z.array(z.unknown()).optional(),
+});
+const routingSchema = z.object({ roads: z.array(z.unknown()) });
+/** @typedef {[number, number, ...number[]]} Position */
+/** @typedef {{roads: unknown[], states: unknown[], towns?: unknown[]}} RoutingData */
+/** @typedef {{bbox: readonly number[], states?: unknown[], lakes?: unknown[], roads?: unknown[], cities?: unknown[], counties?: unknown[], secondaryRoads?: unknown[], routing?: RoutingData, builtFrom?: string}} Dataset */
 
 export const VOLUME_LABEL = "Atlas Data";
 export const DISC_VERSION = 1;
@@ -45,28 +100,40 @@ export const DISC_VERSION = 1;
 export const ROUTING_VERSION = 1;
 
 // ── Geometry helpers (shared with the production ingest) ────────────────────
+/** @param {number} n */
 const round = (n, p = 1000) => Math.round(n * p) / p;
 
 // Perpendicular-distance (Douglas-Peucker) simplification on [lon,lat] pairs.
 // Identical algorithm to scripts/build-mapdata.mjs; the disc just runs it at a
 // finer tolerance so high zooms stay crisp.
+/** @param {Position[]} points
+ * @param {number} tol
+ * @returns {Position[]} */
 function simplify(points, tol) {
   if (points.length < 3) return points;
   const sqTol = tol * tol;
   const keep = new Uint8Array(points.length);
   keep[0] = keep[points.length - 1] = 1;
+  /** @type {[number, number][]} */
   const stack = [[0, points.length - 1]];
   while (stack.length) {
-    const [first, last] = stack.pop();
+    const segment = stack.pop();
+    if (!segment) throw new Error("Missing simplification segment");
+    const [first, last] = segment;
     let maxSq = 0;
     let idx = 0;
-    const [ax, ay] = points[first];
-    const [bx, by] = points[last];
+    const start = points[first],
+      end = points[last];
+    if (!start || !end) throw new Error("Missing simplification endpoint");
+    const [ax, ay] = start;
+    const [bx, by] = end;
     const dx = bx - ax;
     const dy = by - ay;
     const len = dx * dx + dy * dy;
     for (let i = first + 1; i < last; i++) {
-      const [px, py] = points[i];
+      const point = points[i];
+      if (!point) throw new Error("Missing simplification point");
+      const [px, py] = point;
       let t = len ? ((px - ax) * dx + (py - ay) * dy) / len : 0;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const cx = ax + t * dx;
@@ -82,6 +149,7 @@ function simplify(points, tol) {
       stack.push([first, idx], [idx, last]);
     }
   }
+  /** @type {Position[]} */
   const out = [];
   for (let i = 0; i < points.length; i++) {
     if (keep[i]) out.push([round(points[i][0]), round(points[i][1])]);
@@ -110,12 +178,19 @@ function simplify(points, tol) {
 //   secondaryRoads?:[{ pts, cls? }],
 //   builtFrom: string,
 // }
+/** @param {Dataset} dataset */
 export function buildAtlasDiscFiles(dataset) {
+  /** @type {Record<string, Uint8Array>} */
   const files = {};
+  /** @type {Record<string, number>} */
   const layers = {};
+  /** @param {unknown} obj */
   const gz = (obj) =>
     new Uint8Array(gzipSync(Buffer.from(JSON.stringify(obj), "utf8"), { level: 9 }));
 
+  /** @param {string} path
+   * @param {string} key
+   * @param {unknown} value */
   const put = (path, key, value) => {
     files[path] = gz(value);
     layers[key] = Array.isArray(value) ? value.length : 1;
@@ -152,21 +227,23 @@ export function buildAtlasDiscFiles(dataset) {
 // ── Mode: --from-base (re-shard the vendored base into the disc layout) ─────
 function datasetFromBase() {
   const basePath = fileURLToPath(new URL("../apps/atlas/us.json", import.meta.url));
-  const base = JSON.parse(readFileSync(basePath, "utf8"));
+  const base = baseSchema.parse(JSON.parse(readFileSync(basePath, "utf8")));
   const routingPath = fileURLToPath(new URL("../apps/atlas/us-routing.json", import.meta.url));
-  return {
+  /** @type {Dataset} */
+  const dataset = {
     bbox: base.bbox,
     states: base.states.map((s) => ({ rings: s.rings })),
     lakes: base.lakes.map((l) => ({ rings: l.rings })),
     roads: base.roads,
     cities: base.cities,
     routing: {
-      roads: JSON.parse(readFileSync(routingPath, "utf8")).roads,
+      roads: routingSchema.parse(JSON.parse(readFileSync(routingPath, "utf8"))).roads,
       states: base.states,
       towns: base.towns,
     },
     builtFrom: "us.json (base bootstrap)",
   };
+  return dataset;
 }
 
 // ── Mode: --source <dir> (production ingest from public-domain GeoJSON) ──────
@@ -180,14 +257,23 @@ function datasetFromBase() {
 //   tiger_prisecroads.json     (optional)   primary + secondary roads
 //   tiger_places.json          (optional)   incorporated places / CDPs
 // Unlike the base map (lower-48 clip), this keeps every US state + territory.
+/** @param {string} dir */
 export function datasetFromSource(dir) {
-  const read = (f) => JSON.parse(readFileSync(join(dir, f), "utf8"));
+  /** @param {string} f
+   * @returns {unknown} */
+  const json = (f) => JSON.parse(readFileSync(join(dir, f), "utf8"));
+  /** @param {string} f */
+  const read = (f) => collection.parse(json(f));
+  /** @param {string} f */
   const tryRead = (f) => {
+    /** @type {unknown} */
+    let value;
     try {
-      return read(f);
+      value = JSON.parse(readFileSync(join(dir, f), "utf8"));
     } catch {
       return null;
     }
+    return value === null ? null : collection.parse(value);
   };
   // Finer tolerance than the base map (~0.003 there) so detail survives.
   const TOL = 0.0008;
@@ -195,20 +281,34 @@ export function datasetFromSource(dir) {
   const ITINERARY_STATE_TOL = 0.01;
   // Initial framing stays on the lower-48 (the familiar road-atlas view); the
   // data, though, includes every US state + territory, revealed by panning.
+  /** @type {[number, number, number, number]} */
   const FRAME_BBOX = [-125, 24, -66.5, 49.5];
   // Wide clip box (continental US + Alaska + Hawaii) to drop Canada/Mexico
   // geometry that shares the Natural Earth North-America layers.
+  /** @type {[number, number, number, number]} */
   const CLIP = [-180, 17, -64, 72];
+  /** @param {number} lon
+   * @param {number} lat */
   const inClip = (lon, lat) => lon >= CLIP[0] && lon <= CLIP[2] && lat >= CLIP[1] && lat <= CLIP[3];
+  /** @param {Position[]} pts */
   const ptsTouch = (pts) => pts.some(([lon, lat]) => inClip(lon, lat));
 
-  const ringsOf = (geom) => {
-    const polys = geom.type === "MultiPolygon" ? geom.coordinates : [geom.coordinates];
+  /** @param {unknown} value */
+  const polygonsOf = (value) => {
+    const geom = polygonGeometry.parse(value);
+    return geom.type === "MultiPolygon" ? geom.coordinates : [geom.coordinates];
+  };
+  /** @param {unknown} value */
+  const ringsOf = (value) => {
+    const polys = polygonsOf(value);
+    /** @type {Position[][]} */
     const out = [];
     for (const poly of polys) for (const ring of poly) out.push(simplify(ring, TOL));
     return out;
   };
-  const linesOf = (geom) => {
+  /** @param {unknown} value */
+  const linesOf = (value) => {
+    const geom = lineGeometry.parse(value);
     const lines = geom.type === "MultiLineString" ? geom.coordinates : [geom.coordinates];
     return lines.map((l) => simplify(l, TOL));
   };
@@ -233,7 +333,7 @@ export function datasetFromSource(dir) {
   // Roads — clipped to the US box, each with the attributes the built-in
   // map's roads carry (name, kind, level, toll, expressway, alternate name),
   // after the reviewed corrections (scripts/atlas/ne-road-fixes.json).
-  const roadFeatures = readRoads(read);
+  const roadFeatures = readRoads(json);
   const roads = [];
   for (const f of roadFeatures) {
     for (const pts of linesOf(f.geometry))
@@ -241,12 +341,13 @@ export function datasetFromSource(dir) {
   }
 
   // Cities — Natural Earth populated_places uses UPPERCASE property names.
-  const citiesRaw = read("ne_10m_populated_places.json");
+  const citiesJson = json("ne_10m_populated_places.json");
+  const citiesRaw = collection.parse(citiesJson);
   const cities = [];
   for (const f of citiesRaw.features) {
     const p = f.properties;
     if (p.ISO_A2 !== "US" && p.ADM0_A3 !== "USA") continue;
-    const [lon, lat] = f.geometry.coordinates;
+    const [lon, lat] = position.parse(f.geometry.coordinates);
     cities.push({
       lon: round(lon),
       lat: round(lat),
@@ -276,14 +377,14 @@ export function datasetFromSource(dir) {
       .map((f) => ({
         name: f.properties.name,
         abbr: f.properties.postal ?? f.properties.iso_a2,
-        rings: (f.geometry.type === "MultiPolygon"
-          ? f.geometry.coordinates
-          : [f.geometry.coordinates]
-        ).flatMap((poly) => poly.map((ring) => simplify(ring, ITINERARY_STATE_TOL))),
+        rings: polygonsOf(f.geometry).flatMap((poly) =>
+          poly.map((ring) => simplify(ring, ITINERARY_STATE_TOL)),
+        ),
       })),
-    towns: convertTowns(citiesRaw.features, CLIP),
+    towns: convertTowns(townCollection.parse(citiesJson).features, CLIP),
   };
 
+  /** @type {{bbox: readonly number[], states: unknown[], lakes: unknown[], roads: typeof roads, cities: unknown[], routing: typeof routing, builtFrom: string, counties?: unknown[], secondaryRoads?: unknown[]}} */
   const dataset = { bbox: FRAME_BBOX, states, lakes, roads, cities, routing, builtFrom: dir };
 
   // Optional TIGER layers (only if present in the source dir).
@@ -307,7 +408,7 @@ export function datasetFromSource(dir) {
   const places = tryRead("tiger_places.json");
   if (places) {
     for (const f of places.features) {
-      const c = f.geometry.type === "Point" ? f.geometry.coordinates : null;
+      const c = f.geometry.type === "Point" ? position.parse(f.geometry.coordinates) : null;
       if (!c) continue;
       dataset.cities.push({
         lon: round(c[0]),
@@ -352,12 +453,14 @@ async function main() {
   mkdirSync(join(out, ".."), { recursive: true });
   writeFileSync(out, image);
 
-  const meta = JSON.parse(Buffer.from(await gunzip(files["/meta.json"])).toString());
+  const meta = z
+    .object({ layers: z.record(z.string(), z.number()) })
+    .parse(JSON.parse(Buffer.from(await gunzip(files["/meta.json"])).toString()));
   const sha256 = await sha256Hex(image);
   // Digest sidecar — the publish workflow reads { bytes, sha256 } to write the
   // channel pointer (packages/atlas-data/latest.json), exactly like Omnia's.
   writeFileSync(
-    `${out}.json`,
+    `${String(out)}.json`,
     JSON.stringify(
       { bytes: image.length, sha256, version: DISC_VERSION, layers: meta.layers },
       null,
@@ -366,7 +469,7 @@ async function main() {
   );
 
   const layerSummary = Object.entries(meta.layers)
-    .map(([k, v]) => `${k}:${v}`)
+    .map(([k, v]) => `${k}:${String(v)}`)
     .join("  ");
   console.log("wrote", out, image.length, "bytes");
   console.log("layers", layerSummary);
@@ -374,6 +477,7 @@ async function main() {
 }
 
 // Tiny gunzip for the summary print (avoids pulling a browser helper into Node).
+/** @param {Uint8Array} u8 */
 async function gunzip(u8) {
   const { gunzipSync } = await import("node:zlib");
   return gunzipSync(Buffer.from(u8));

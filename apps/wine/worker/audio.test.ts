@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 // audio.test.ts — the worker-side WebAudio proxy (issue #594 phase 3):
 // asserts the exact op stream the vendored audio code's calls serialize to,
 // since the main-thread shell replays it verbatim on the real context.
@@ -16,42 +18,13 @@ function harness() {
   const audio = createWorkerAudio((msg, transfer) =>
     posted.push({ msg, transfer: transfer ?? [] }),
   );
-  const AC = audio.AudioContextClass as new (opts?: { sampleRate?: number }) => {
-    sampleRate: number;
-    state: string;
-    currentTime: number;
-    destination: unknown;
-    resume(): Promise<void>;
-    createGain(): {
-      gain: { value: number; setValueAtTime(v: number, t: number): void };
-      connect(t: unknown): unknown;
-      disconnect(): void;
-      id: number;
-    };
-    createOscillator(): {
-      type: string;
-      frequency: { setValueAtTime(v: number, t: number): void };
-      onended: (() => void) | null;
-      connect(t: unknown): unknown;
-      start(t?: number): void;
-      stop(t?: number): void;
-      id: number;
-    };
-    createBufferSource(): {
-      buffer: unknown;
-      loop: boolean;
-      connect(t: unknown): unknown;
-      start(t?: number): void;
-      id: number;
-    };
-    createBuffer(
-      ch: number,
-      len: number,
-      rate: number,
-    ): { getChannelData(ch: number): Float32Array; duration: number };
-    decodeAudioData(data: ArrayBuffer): Promise<{ duration: number }>;
-  };
-  const flush = () => new Promise<void>((r) => queueMicrotask(() => r()));
+  const AC = audio.AudioContextClass;
+  const flush = () =>
+    new Promise<void>((r) => {
+      queueMicrotask(() => {
+        r();
+      });
+    });
   const ops = (): AudioOp[] =>
     posted.flatMap(({ msg }) => (msg.type === "audio-ops" ? msg.ops : []));
   return { posted, audio, AC, flush, ops };
@@ -92,14 +65,16 @@ describe("worker audio proxy", () => {
     expect(conns[1]).toMatchObject({ id: gain.id, target: 0 });
   });
 
-  test("currentTime is 0 until the first sync, then tracks it", async () => {
-    const { AC, audio } = harness();
-    const ac = new AC();
-    expect(ac.currentTime).toBe(0);
-    audio.onTime(12.5, "running");
-    expect(ac.currentTime).toBeGreaterThanOrEqual(12.5);
-    expect(ac.currentTime).toBeLessThan(13.5);
-    expect(ac.state).toBe("running");
+  test("currentTime is 0 until the first sync, then tracks it", () => {
+    return fixturePromise(() => {
+      const { AC, audio } = harness();
+      const ac = new AC();
+      expect(ac.currentTime).toBe(0);
+      audio.onTime(12.5, "running");
+      expect(ac.currentTime).toBeGreaterThanOrEqual(12.5);
+      expect(ac.currentTime).toBeLessThan(13.5);
+      expect(ac.state).toBe("running");
+    });
   });
 
   test("buffer uploads once, when first attached to a source", async () => {
@@ -143,7 +118,13 @@ describe("worker audio proxy", () => {
     const p = ac.decodeAudioData(new Uint8Array([1, 2, 3]).buffer);
     const decode = posted.find(({ msg }) => msg.type === "audio-decode");
     expect(decode).toBeTruthy();
-    const id = decode!.msg.type === "audio-decode" ? decode!.msg.id : -1;
+    const message = requiredFixtureValue(
+      decode,
+      "decodeAudioData round-trips through main requires decode",
+    ).msg;
+    if (message.type !== "audio-decode")
+      throw new Error("Expected the captured audio decode request");
+    const id = message.id;
     audio.onDecoded(id, true, 1.25);
     const buf = await p;
     expect(buf.duration).toBe(1.25);
@@ -153,10 +134,14 @@ describe("worker audio proxy", () => {
     const { posted, AC, audio } = harness();
     const ac = new AC();
     const p = ac.decodeAudioData(new ArrayBuffer(2));
-    const decode = posted.find(({ msg }) => msg.type === "audio-decode")!;
+    const decode = requiredFixtureValue(
+      posted.find(({ msg }) => msg.type === "audio-decode"),
+      'decode failure rejects requires posted.find(({ msg }) => msg.type === "audio-decode")',
+    );
     const id = decode.msg.type === "audio-decode" ? decode.msg.id : -1;
     audio.onDecoded(id, false, 0);
-    await expect(p).rejects.toThrow("decodeAudioData failed");
+    expect(p).rejects.toThrow("decodeAudioData failed");
+    await Promise.resolve();
   });
 
   test("onended: watch op emitted, callback fires on the reply", async () => {

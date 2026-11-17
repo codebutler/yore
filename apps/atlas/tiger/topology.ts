@@ -22,6 +22,7 @@
 // There is no distance join: node identity is the exact integer pair, in µdeg.
 // Chains that do not route never reach topology. Pure and headless.
 
+import { atIndex } from "../must.ts";
 import type { Edge, NetRoad, Network, RouteKind } from "../network.ts";
 import { haversineMeters } from "../network.ts";
 import type { TigerClass } from "./classes.ts";
@@ -69,13 +70,17 @@ function shares(a: string[], b: string[]): boolean {
  */
 export function isLimitedAccessEnd(atNode: EndpointInput[]): boolean {
   for (let i = 0; i < atNode.length; i++) {
-    const a = atNode[i]!;
+    const a = atIndex(atNode, i);
     // An unnamed freeway never ends: its terminus cannot be told from a gap
     // in its names.
     if (a.cls !== "A1" || a.identities.length === 0) continue;
     let continues = false;
     for (let j = 0; j < atNode.length && !continues; j++)
-      if (j !== i && atNode[j]!.cls === "A1" && shares(a.identities, atNode[j]!.identities))
+      if (
+        j !== i &&
+        atIndex(atNode, j).cls === "A1" &&
+        shares(a.identities, atIndex(atNode, j).identities)
+      )
         continues = true;
     if (!continues) return true;
   }
@@ -121,7 +126,7 @@ export function topoInput(
 }
 
 function key(p: [number, number]): string {
-  return `${p[0]},${p[1]}`;
+  return `${String(p[0])},${String(p[1])}`;
 }
 
 /**
@@ -134,7 +139,7 @@ export function layerChains(chains: Omit<TopoChain, "ends">[]): TopoChain[] {
   const atNode = new Map<string, number[]>(); // node key → chain end ids (2 * chain + end)
   chains.forEach((c, i) => {
     for (const end of [0, 1]) {
-      const k = key(end === 0 ? c.pts[0]! : c.pts[c.pts.length - 1]!);
+      const k = key(end === 0 ? atIndex(c.pts, 0) : atIndex(c.pts, c.pts.length - 1));
       const list = atNode.get(k);
       if (list) list.push(2 * i + end);
       else atNode.set(k, [2 * i + end]);
@@ -142,8 +147,8 @@ export function layerChains(chains: Omit<TopoChain, "ends">[]): TopoChain[] {
   });
   const layer = new Uint8Array(2 * chains.length);
   for (const ids of atNode.values()) {
-    const layers = nodeLayers(ids.map((id) => chains[id >> 1]!));
-    ids.forEach((id, k) => (layer[id] = layers[k]!));
+    const layers = nodeLayers(ids.map((id) => atIndex(chains, id >> 1)));
+    ids.forEach((id, k) => (layer[id] = atIndex(layers, k)));
   }
   return chains.map((c, i) => ({
     ...c,
@@ -225,10 +230,10 @@ function roadOf(c: TopoChain & { cm?: number }): { road: NetRoad; meters: number
   const p = c.pts;
   for (let k = 1; k < p.length; k++)
     meters += haversineMeters(
-      p[k - 1]![0] / 1e6,
-      p[k - 1]![1] / 1e6,
-      p[k]![0] / 1e6,
-      p[k]![1] / 1e6,
+      atIndex(p, k - 1)[0] / 1e6,
+      atIndex(p, k - 1)[1] / 1e6,
+      atIndex(p, k)[0] / 1e6,
+      atIndex(p, k)[1] / 1e6,
     );
   const out = { road: new TigerRoad(c), meters };
   roadsOf.set(c, out);
@@ -272,7 +277,7 @@ export function buildTigerNetwork(chains: (TopoChain & { cm?: number })[]): {
     let i = (Math.imul(x, 0x9e3779b1) ^ Math.imul(y ^ (layer << 30), 0x85ebca6b)) >>> 0;
     i = (i ^ (i >>> 15)) & mask;
     for (; ; i = (i + 1) & mask) {
-      const v = index[i]!;
+      const v = atIndex(index, i);
       if (v < 0) break;
       if (lon[v] === x && lat[v] === y && lay[v] === layer) return v;
     }
@@ -291,23 +296,27 @@ export function buildTigerNetwork(chains: (TopoChain & { cm?: number })[]): {
     chainOfRoad[r] = i;
     const { road, meters } = roadOf(c);
     roads.push(road);
-    const a = node(c.pts[0]!, c.ends[0]);
-    const b = node(c.pts[c.pts.length - 1]!, c.ends[1]);
+    const a = node(atIndex(c.pts, 0), c.ends[0]);
+    const b = node(atIndex(c.pts, c.pts.length - 1), c.ends[1]);
     const last = c.pts.length - 1;
     edges.push({ from: a, to: b, meters, road: r, seg: segAlong(last) });
     edges.push({ from: b, to: a, meters, road: r, seg: segAgainst(last) });
   });
 
   const out = new Uint32Array(n + 1);
-  for (const e of edges) out[e.from + 1]!++;
-  for (let v = 0; v < n; v++) out[v + 1]! += out[v]!;
+  for (const e of edges) out[e.from + 1] = atIndex(out, e.from + 1) + 1;
+  for (let v = 0; v < n; v++) out[v + 1] = atIndex(out, v + 1) + atIndex(out, v);
   const sorted = edges.slice();
   const fill = out.slice(0, n);
-  for (const e of edges) sorted[fill[e.from]!++] = e;
+  for (const e of edges) {
+    const slot = atIndex(fill, e.from);
+    fill[e.from] = slot + 1;
+    sorted[slot] = e;
+  }
   const nodes = new Float64Array(2 * n);
   for (let v = 0; v < n; v++) {
-    nodes[2 * v] = lon[v]! / 1e6;
-    nodes[2 * v + 1] = lat[v]! / 1e6;
+    nodes[2 * v] = atIndex(lon, v) / 1e6;
+    nodes[2 * v + 1] = atIndex(lat, v) / 1e6;
   }
   return {
     net: {

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   textareaEdit,
@@ -18,7 +19,10 @@ test("textarea projection maps normalized newlines back to exact document offset
 
 test("browser reconciliation preserves untouched bytes, directional selection and undo", () => {
   const base = "a\r\nb\rc\n";
-  const change = textareaEdit(base, "a\nbee\nc\n", 5, 2)!;
+  const change = requireFixture(
+    textareaEdit(base, "a\nbee\nc\n", 5, 2),
+    'textarea-edit.test.ts:21: expected textareaEdit(base, "a\\nbee\\nc\\n", 5, 2)',
+  );
   expect(change).toEqual({
     edit: { from: 4, to: 4, text: "ee" },
     selection: { anchor: 6, focus: 3 },
@@ -38,7 +42,10 @@ test("browser reconciliation preserves untouched bytes, directional selection an
 
 test("browser reconciliation changes whole surrogate pairs and rejects stale or read-only input", () => {
   const base = "x😀\r\ny";
-  const change = textareaEdit(base, "x😁\ny", 3, 3)!;
+  const change = requireFixture(
+    textareaEdit(base, "x😁\ny", 3, 3),
+    'textarea-edit.test.ts:41: expected textareaEdit(base, "x😁\\ny", 3, 3)',
+  );
   expect(change.edit).toEqual({ from: 1, to: 3, text: "😁" });
   const session = new TextEditingSession(base);
   const input = { type: "reconcile" as const, base, ...change };
@@ -59,7 +66,10 @@ test("large documents keep a small textarea window and map edits to source offse
   const at = focus - window.from - 1; // Normalized CRLF is one byte shorter.
   const value = window.text.replace(/\r\n/g, "\n");
   const edited = value.slice(0, at) + "Z" + value.slice(at);
-  const change = textareaWindowEdit(window, edited, at + 1, at + 1)!;
+  const change = requireFixture(
+    textareaWindowEdit(window, edited, at + 1, at + 1),
+    "textarea-edit.test.ts:62: expected textareaWindowEdit(window, edited, at + 1, at + 1)",
+  );
   expect(change.edit).toEqual({ from: focus, to: focus, text: "Z" });
   expect(change.selection).toEqual({ anchor: focus + 1, focus: focus + 1 });
   expect(textareaWindow(document, document.length).to).toBe(document.length);
@@ -75,12 +85,10 @@ test("native replacement covers a selection wider than the ordinary input window
   expect(textareaWindowContainsSelection(window, anchor, focus)).toBe(true);
   const before = window.text.slice(0, anchor - window.from);
   const after = window.text.slice(focus - window.from);
-  const change = textareaWindowEdit(
-    window,
-    before + "🙂" + after,
-    before.length + 2,
-    before.length + 2,
-  )!;
+  const change = requireFixture(
+    textareaWindowEdit(window, before + "🙂" + after, before.length + 2, before.length + 2),
+    'textarea-edit.test.ts:78: expected textareaWindowEdit( window, before + "🙂" + after, before.length + 2, before.length + 2, )',
+  );
   expect(change.edit).toEqual({ from: anchor, to: focus, text: "🙂" });
   const session = new TextEditingSession(document);
   expect(session.apply({ input: { type: "reconcile", base: document, ...change } }).document).toBe(

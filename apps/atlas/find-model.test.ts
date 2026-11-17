@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   ADDRESS_NOTE_ID,
@@ -22,7 +23,7 @@ const result: SearchResult = {
 test("rows carry a header per group", () => {
   const rows = findRows(result);
   expect(rows.map((r) => r.id)).toEqual(["hdr:cities", "a", "b", "hdr:highways", "c"]);
-  expect(rows[0]!.label).toBe("Cities");
+  expect(requiredFixtureValue(rows[0], "expected rows[0]").label).toBe("Cities");
   expect(firstHit(rows)).toBe("a");
 });
 
@@ -70,7 +71,7 @@ test("address rows", () => {
     "hdr:highways",
     "c",
   ]);
-  expect(rows[0]!.label).toBe("Addresses");
+  expect(requiredFixtureValue(rows[0], "expected rows[0]").label).toBe("Addresses");
   expect(firstHit(rows)).toBe("addr:1:L:199");
   expect(goToTarget(rows, null)?.id).toBe("addr:1:L:199");
   expect(findTotal(result, { kind: "hits", hits: [addr] })).toBe(4);
@@ -86,10 +87,13 @@ test("address rows", () => {
   ]);
   // Nothing to list: one dim, unselectable row saying why.
   const missing = findRows(result, { kind: "notFound", year: 1992 });
-  const note = missing.find((r) => r.id === ADDRESS_NOTE_ID)!;
+  const note = requiredFixtureValue(
+    missing.find((r) => r.id === ADDRESS_NOTE_ID),
+    "expected missing.find((r) => r.id === ADDRESS_NOTE_ID)",
+  );
   expect(note.label).toBe("Not found in the 1992 map");
   expect(note.header).toBe(true);
-  expect(missing[0]!.id).toBe(ADDRESS_NOTE_ID);
+  expect(requiredFixtureValue(missing[0], "expected missing[0]").id).toBe(ADDRESS_NOTE_ID);
   expect(firstHit(missing)).toBe("a");
   expect(moveSelection(missing, "a", -1)).toBe("a");
   expect(findRows({ total: 0, groups: [] }, { kind: "needLocality" }).map((r) => r.label)).toEqual([
@@ -112,7 +116,10 @@ test("needTiger row on base", () => {
   ]);
   expect(firstHit(rows)).toBeNull();
   expect(goToTarget(rows, ADDRESS_NOTE_ID)).toBeNull();
-  expect(findRows({ total: 0, groups: [] }, { kind: "noAddressData", year: 2000 })[0]!.label).toBe(
-    "The installed 2000 disc has no street addresses.",
-  );
+  expect(
+    requiredFixtureValue(
+      findRows({ total: 0, groups: [] }, { kind: "noAddressData", year: 2000 })[0],
+      'expected findRows({ total: 0, groups: [] }, { kind: "noAddressData", year: 2000',
+    ).label,
+  ).toBe("The installed 2000 disc has no street addresses.");
 });

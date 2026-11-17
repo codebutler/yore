@@ -37,7 +37,7 @@ interface ClipartItem {
   id: string;
   file: string;
   title: string;
-  tags: string[];
+  tags?: string[];
 }
 interface ClipartManifest {
   version: number;
@@ -49,10 +49,10 @@ function loadManifest(): Promise<ClipartManifest> {
   if (manifestPromise) return manifestPromise;
   const loading = fetch(MANIFEST_URL)
     .then((r) => {
-      if (!r.ok) throw new Error("manifest fetch failed: " + r.status);
+      if (!r.ok) throw new Error("manifest fetch failed: " + String(r.status));
       return r.json() as Promise<ClipartManifest>;
     })
-    .catch((err) => {
+    .catch((err: unknown) => {
       manifestPromise = null;
       throw err;
     });
@@ -164,7 +164,9 @@ export async function openClipartPicker(parent: DialogParent = null) {
       .hover(new Style().background(accent(0.08)).border(accent(0.6)))
       .bindSelected(computed(() => selectedId.get() === item.id))
       .selectedStyle(new Style().background(accent(0.18)).border(accent()))
-      .onClick(() => selectTile(item.id))
+      .onClick(() => {
+        selectTile(item.id);
+      })
       .onDoubleClick(() => {
         selectTile(item.id);
         acceptDialog();
@@ -193,7 +195,9 @@ export async function openClipartPicker(parent: DialogParent = null) {
   refresh(input.getValue());
 
   const dialog = customDialog({ parent, title: "Insert Clipart", body: wrap });
-  acceptDialog = () => dialog.accept();
+  acceptDialog = () => {
+    dialog.accept();
+  };
   const ok = await dialog.result();
   const selected = selectedId.get();
   if (!ok || !selected) return null;

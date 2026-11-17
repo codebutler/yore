@@ -10,8 +10,9 @@ import type { WorkerScope } from "./worker-scope.ts";
  * worker factory; other adapters coexist with raw event listeners. */
 export function webWorker<Out, In>(
   raw: Worker,
-  send: (message: Out, transfer: readonly ArrayBuffer[]) => void = (message, transfer) =>
-    raw.postMessage(message, [...transfer]),
+  send: (message: Out, transfer: readonly ArrayBuffer[]) => void = (message, transfer) => {
+    raw.postMessage(message, [...transfer]);
+  },
   delivery: "events" | "callbacks" = "events",
 ): HostWorker<Out, In> {
   const messages = new Set<(message: In) => void>();
@@ -28,7 +29,7 @@ export function webWorker<Out, In>(
   };
   const error = (event: ErrorEvent) => {
     if (!errors.size) return;
-    event.preventDefault?.();
+    event.preventDefault();
     for (const listener of errors)
       listener(event.error ?? new Error(event.message || "worker failed"));
   };
@@ -110,9 +111,13 @@ export function webWorkerScope<In, Out>(): WorkerScope<In, Out> {
       self.postMessage(message, { transfer: [...transfer] });
     },
     onMessage(listener) {
-      const receive = (event: MessageEvent<In>) => listener(event.data);
+      const receive = (event: MessageEvent<In>) => {
+        listener(event.data);
+      };
       self.addEventListener("message", receive);
-      return () => self.removeEventListener("message", receive);
+      return () => {
+        self.removeEventListener("message", receive);
+      };
     },
   };
 }

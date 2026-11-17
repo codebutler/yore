@@ -42,13 +42,15 @@ import { dirname, resolve } from "node:path";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
+/** @param {string} name
+ * @param {string} fallback */
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
   const v = i >= 0 ? process.argv[i + 1] : undefined;
   // --browser-args takes Chromium flags, which start with "--" themselves.
   return v && (name === "browser-args" || !v.startsWith("--")) ? v : fallback;
 }
-const BASE = (arg("url", "") || "").replace(/\/$/, "");
+const BASE = arg("url", "").replace(/\/$/, "");
 if (!BASE) {
   console.error("usage: bench-atlas.mjs --url <base> [--session <id>] [--out <json>]");
   process.exit(2);
@@ -83,6 +85,7 @@ const RAW = process.argv.includes("--raw");
 const REPEAT = Math.max(1, Number(arg("repeat", "1")) || 1);
 
 // agent-browser must run from the repo (an unpinned global one starts a second daemon).
+/** @param {...string} args */
 function ab(...args) {
   const r = spawnSync("bunx", ["agent-browser", "--session", SESSION, ...args], {
     cwd: REPO,
@@ -92,43 +95,67 @@ function ab(...args) {
   return r.stdout.trim();
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** @param {number} ms
+ * @returns {Promise<void>} */
+const sleep = (ms) =>
+  new Promise((r) => {
+    setTimeout(r, ms);
+  });
 
 // ---------------------------------------------------------------- CDP client
+/** A CDP message: a reply (`id`) or an event (`method`).
+ * @typedef {{id?: number, method?: string, params?: {args?: {value?: string | number | boolean}[]}, error?: {message: string}, result?: unknown}} CdpMessage */
+/** @typedef {{exceptionDetails?: {text: string, exception?: {description?: string}}, result: {value?: unknown}}} EvalReply */
 class Cdp {
+  /** @param {string} url */
   constructor(url) {
     this.ws = new WebSocket(url);
     this.id = 0;
+    /** @type {Map<number, {res: (value: unknown) => void, rej: (error: Error) => void}>} */
     this.pending = new Map();
+    /** @type {((m: CdpMessage) => void)[]} */
     this.listeners = [];
+    /** @type {Promise<void>} */
     this.ready = new Promise((res, rej) => {
-      this.ws.onopen = res;
-      this.ws.onerror = () => rej(new Error("cdp websocket error"));
+      this.ws.onopen = () => {
+        res();
+      };
+      this.ws.onerror = () => {
+        rej(new Error("cdp websocket error"));
+      };
     });
     this.ws.onmessage = (ev) => {
-      const m = JSON.parse(ev.data);
-      if (m.id && this.pending.has(m.id)) {
-        const { res, rej } = this.pending.get(m.id);
+      const m = /** @type {CdpMessage} */ (JSON.parse(String(ev.data)));
+      const waiting = m.id === undefined ? undefined : this.pending.get(m.id);
+      if (m.id !== undefined && waiting) {
         this.pending.delete(m.id);
-        if (m.error) rej(new Error(m.error.message));
-        else res(m.result);
+        if (m.error) waiting.rej(new Error(m.error.message));
+        else waiting.res(m.result);
       } else if (m.method) for (const l of this.listeners) l(m);
     };
   }
+  /** @param {string} method
+   * @param {Record<string, unknown>} [params]
+   * @returns {Promise<unknown>} */
   send(method, params = {}) {
     const id = ++this.id;
     this.ws.send(JSON.stringify({ id, method, params }));
     return new Promise((res, rej) => this.pending.set(id, { res, rej }));
   }
+  /** @param {(m: CdpMessage) => void} fn */
   on(fn) {
     this.listeners.push(fn);
   }
+  /** @param {string} expression
+   * @returns {Promise<unknown>} */
   async eval(expression) {
-    const r = await this.send("Runtime.evaluate", {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    });
+    const r = /** @type {EvalReply} */ (
+      await this.send("Runtime.evaluate", {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+      })
+    );
     if (r.exceptionDetails) {
       throw new Error(
         `eval failed: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`,
@@ -144,7 +171,9 @@ class Cdp {
 async function connect() {
   const browserWs = ab("get", "cdp-url");
   const http = browserWs.replace(/^ws/, "http").replace(/\/devtools\/.*$/, "");
-  const pages = await (await fetch(`${http}/json`)).json();
+  const pages = /** @type {{type: string, url: string, webSocketDebuggerUrl: string}[]} */ (
+    await (await fetch(`${http}/json`)).json()
+  );
   const page = pages.find((p) => p.type === "page" && p.url.startsWith(BASE));
   if (!page) throw new Error(`no page at ${BASE} in session ${SESSION}`);
   const cdp = new Cdp(page.webSocketDebuggerUrl);
@@ -159,6 +188,11 @@ async function connect() {
 // view is built), then: a long-task log, and a poller that copies every draw
 // record the recorder holds (the last 50, polled faster than 50 draws land)
 // into a Map keyed by start time.
+/** @typedef {(cdp: Cdp) => Promise<void>} Step */
+/** A scenario's run; it may add its own numbers to the result.
+ * @typedef {(cdp: Cdp) => Promise<void | Record<string, unknown>>} Run */
+/** @typedef {{name: string, run: Run, storage?: Record<string, string>, edition?: string, overlays?: string[], needs?: string[], optional?: string, warm?: Step, check?: Step, wholeOpen?: boolean, endShot?: boolean, noDraws?: boolean, skip?: string}} Scenario */
+/** @param {Scenario} scenario */
 function bootScript(scenario) {
   return `(() => {
     try {
@@ -201,6 +235,7 @@ const SHAPE = `(() => {
 })()`;
 
 // ----------------------------------------------------------------- fixtures
+/** @type {Partial<Record<string, string>>} */
 const FIXTURES = {
   "atlas-1992": "/test-fixtures/atlas-1992-ct.iso",
   "atlas-terrain": "/test-fixtures/atlas-terrain-sample.iso",
@@ -208,7 +243,9 @@ const FIXTURES = {
   "atlas-data": "/test-fixtures/atlas-data.iso",
 };
 
-/** Install a fixture disc under the package's real identity (offline, no R2). */
+/** Install a fixture disc under the package's real identity (offline, no R2).
+ * @param {Cdp} cdp
+ * @param {string} pkgId */
 async function ensureFixture(cdp, pkgId) {
   return cdp.eval(`(async () => {
     const vfs = await import("/sdk/system/files.ts");
@@ -234,9 +271,12 @@ async function ensureFixture(cdp, pkgId) {
 }
 
 // --------------------------------------------------------------- input steps
+/** @typedef {{x: number, y: number, w: number, h: number}} Rect */
+/** @param {Cdp} cdp */
 async function atlasRect(cdp) {
   // DOM renderer: the window element; Skia (no DOM): the window's frame.
-  const r = await cdp.eval(`(async () => {
+  const r = /** @type {Rect | null} */ (
+    await cdp.eval(`(async () => {
     const w = document.querySelector('.yore-window[app="atlas"]');
     if (w) {
       const b = w.getBoundingClientRect();
@@ -246,11 +286,17 @@ async function atlasRect(cdp) {
     if (!win) return null;
     const f = win.rect();
     return { x: f.left, y: f.top, w: f.width, h: f.height };
-  })()`);
+  })()`)
+  );
   if (!r) throw new Error("atlas window not found");
   return r;
 }
 
+/** @param {Cdp} cdp
+ * @param {string} type
+ * @param {number} x
+ * @param {number} y
+ * @param {{buttons?: number}} [extra] */
 async function mouse(cdp, type, x, y, extra = {}) {
   await cdp.send("Input.dispatchMouseEvent", {
     type,
@@ -263,7 +309,8 @@ async function mouse(cdp, type, x, y, extra = {}) {
   });
 }
 
-/** A square drag loop: 3 laps x 4 legs x 40 moves of 10 px, 16 ms apart. */
+/** A square drag loop: 3 laps x 4 legs x 40 moves of 10 px, 16 ms apart.
+ * @param {Cdp} cdp */
 async function panSweep(cdp) {
   const r = await atlasRect(cdp);
   const cx = Math.round(r.x + r.w / 2);
@@ -272,6 +319,7 @@ async function panSweep(cdp) {
   let y = cy;
   await mouse(cdp, "mouseMoved", x, y);
   await mouse(cdp, "mousePressed", x, y, { buttons: 1 });
+  /** @type {[number, number][]} */
   const legs = [
     [10, 0],
     [0, 10],
@@ -292,9 +340,11 @@ async function panSweep(cdp) {
 /** Plans San Francisco → Denver → Chicago through the Directions panel's
  *  controller (the same calls its rows and Get Directions make), waits for
  *  the route, fits it, then runs the pan sweep with the route on the map.
- *  The plan's round trip (worker time included) is printed on its own. */
+ *  The plan's round trip (worker time included) is printed on its own.
+ * @param {Cdp} cdp */
 async function routeOpen(cdp) {
-  const res = await cdp.eval(`(async () => {
+  const res = /** @type {{ms: number, miles: number}} */ (
+    await cdp.eval(`(async () => {
     const apps = await import("/sdk/system/apps.ts");
     const c = (await apps.loadAppModule("atlas")).active().context;
     const { candidates } = await import("/apps/atlas/search-index.ts");
@@ -317,7 +367,8 @@ async function routeOpen(cdp) {
     const ms = performance.now() - t0;
     c.engine.fitRoute();
     return { ms, miles: c.plan.get().itinerary.meters / 1609.344 };
-  })()`);
+  })()`)
+  );
   console.log(
     `route-open: plan ${res.ms.toFixed(0)} ms, ${res.miles.toFixed(0)} mi (SF → Denver → Chicago)`,
   );
@@ -330,10 +381,12 @@ async function routeOpen(cdp) {
  *  and the Itinerary panel it opens, fits the route (city zoom), then runs
  *  the pan sweep with route and itinerary on screen. Returns the page round
  *  trip and the worker's own search time, parsed from its `[atlas-route]`
- *  line (`yore.atlas.routeDebug`, set by the scenario). */
+ *  line (`yore.atlas.routeDebug`, set by the scenario).
+ * @param {Cdp} cdp */
 async function tigerRoute(cdp) {
   routeLines.length = 0;
-  const res = await cdp.eval(`(async () => {
+  const res = /** @type {{ms: number, miles: number, steps: number}} */ (
+    await cdp.eval(`(async () => {
     const apps = await import("/sdk/system/apps.ts");
     const c = (await apps.loadAppModule("atlas")).active().context;
     const { candidates } = await import("/apps/atlas/search-index.ts");
@@ -361,28 +414,32 @@ async function tigerRoute(cdp) {
     c.engine.fitRoute();
     const it = c.plan.get().itinerary;
     return { ms, miles: it.meters / 1609.344, steps: it.steps.length };
-  })()`);
+  })()`)
+  );
   await sleep(1500);
   const line = routeLines.find((l) => /TIGER \d{4}:/.test(l)) ?? "";
   const search = /search (\d+) ms/.exec(line);
   const workerMs = search ? Number(search[1]) : null;
   console.log(
-    `tiger-route: plan ${res.ms.toFixed(0)} ms page round trip, worker search ${workerMs ?? "?"} ms, ` +
-      `${res.miles.toFixed(1)} mi, ${res.steps} steps (Middletown → Old Saybrook, 1992)` +
+    `tiger-route: plan ${res.ms.toFixed(0)} ms page round trip, worker search ${String(workerMs ?? "?")} ms, ` +
+      `${res.miles.toFixed(1)} mi, ${String(res.steps)} steps (Middletown → Old Saybrook, 1992)` +
       (line ? `\n  ${line}` : "\n  (no [atlas-route] TIGER line seen)"),
   );
   if (!(res.steps > 0)) throw new Error("tiger-route: the itinerary has no steps");
-  const panAt = await cdp.eval("performance.now()");
+  const panAt = Number(await cdp.eval("performance.now()"));
   await panSweep(cdp);
   return { routeMs: round(res.ms), workerMs, ...(await sincePan(cdp, panAt)) };
 }
 
 /** The pan sweep's own numbers (the window also holds the plan's arrival):
- *  long tasks, the longest, and the slowest main-thread draw since `panAt`. */
+ *  long tasks, the longest, and the slowest main-thread draw since `panAt`.
+ * @param {Cdp} cdp
+ * @param {number} panAt */
 async function sincePan(cdp, panAt) {
   await sleep(800);
-  return cdp.eval(`(() => {
-    const b = window.__bench, t = ${panAt};
+  return /** @type {{panLongTasks: number, panLongest: number, panMaxDraw: number | null}} */ (
+    await cdp.eval(`(() => {
+    const b = window.__bench, t = ${String(panAt)};
     const long = b.long.filter((l) => l.at >= t).map((l) => l.ms);
     const draws = [...b.recs.values()].filter((r) => r.at >= t).map((r) => r.mainMs);
     return {
@@ -390,11 +447,13 @@ async function sincePan(cdp, panAt) {
       panLongest: long.length ? Math.round(Math.max(...long)) : 0,
       panMaxDraw: draws.length ? Math.round(Math.max(...draws) * 100) / 100 : null,
     };
-  })()`);
+  })()`)
+  );
 }
 
 /** tiger-route's control: the same view (the route's box) on the 1992
- *  edition with no route and no itinerary, then the same pan sweep. */
+ *  edition with no route and no itinerary, then the same pan sweep.
+ * @param {Cdp} cdp */
 async function tigerCity(cdp) {
   await cdp.eval(`(async () => {
     const apps = await import("/sdk/system/apps.ts");
@@ -406,7 +465,8 @@ async function tigerCity(cdp) {
 }
 
 /** One drag of (+300, +140) in 20 moves: ends away from where it started,
- *  so an --shot of its end shows a panned view (pairs with a full redraw). */
+ *  so an --shot of its end shows a panned view (pairs with a full redraw).
+ * @param {Cdp} cdp */
 async function panOffset(cdp) {
   const r = await atlasRect(cdp);
   let x = Math.round(r.x + r.w / 2);
@@ -422,6 +482,9 @@ async function panOffset(cdp) {
   await mouse(cdp, "mouseReleased", x, y);
 }
 
+/** @param {Cdp} cdp
+ * @param {number} deltaY
+ * @param {number} count */
 async function wheel(cdp, deltaY, count, gap = 120) {
   const r = await atlasRect(cdp);
   const x = Math.round(r.x + r.w / 2);
@@ -432,6 +495,7 @@ async function wheel(cdp, deltaY, count, gap = 120) {
   }
 }
 
+/** @param {Cdp} cdp */
 async function zoomSweep(cdp) {
   await wheel(cdp, -120, 12);
   await wheel(cdp, 120, 12);
@@ -442,21 +506,28 @@ async function zoomSweep(cdp) {
 // expected here; instead the scenario proves the flip took effect by comparing
 // screenshots of the dark and light states (a harness that saw no change must
 // not pass). The screenshots are taken outside the measured window.
+/** @param {Cdp} cdp */
 const shotHash = async (cdp) => {
-  const r = await cdp.send("Page.captureScreenshot", { format: "png" });
+  const r = /** @type {{data: string}} */ (
+    await cdp.send("Page.captureScreenshot", { format: "png" })
+  );
   const { createHash } = await import("node:crypto");
   return createHash("sha256").update(r.data).digest("hex");
 };
+/** @param {Cdp} cdp
+ * @param {string} value */
 const scheme = (cdp, value) =>
   cdp.send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-color-scheme", value }],
   });
+/** @param {Cdp} cdp */
 async function themeSwitch(cdp) {
   for (let i = 0; i < 6; i++) {
     await scheme(cdp, i % 2 ? "light" : "dark");
     await sleep(700);
   }
 }
+/** @param {Cdp} cdp */
 async function themeCheck(cdp) {
   await scheme(cdp, "dark");
   await sleep(1200);
@@ -469,17 +540,30 @@ async function themeCheck(cdp) {
 }
 
 // ------------------------------------------------------------------ measure
+/** @param {readonly number[]} a
+ * @param {number} q */
 const pct = (a, q) => {
   if (!a.length) return null;
   const s = [...a].sort((x, y) => x - y);
   return s[Math.max(0, Math.ceil(q * s.length) - 1)];
 };
+/** @param {number | null | undefined} v */
 const round = (v) => (v == null ? null : Math.round(v * 100) / 100);
 
-/** Collect one window's numbers from the page (since `t0` on the page clock). */
+/** Worker paint times (ms), with their per-step recording times and ask → painted latencies.
+ * @typedef {number[] & {ops: Record<string, number>[], latency: number[]}} Paints */
+/** @typedef {{at: number, mainMs: number, trigger: string, vertices: number, bytes: number}} DrawRecord */
+/** @typedef {{canvas: string, frames: number, flushedPerSecond: number, skipped: number, latencyP50: number, latencyP95: number, messageP95: number, runP95: number, flushP95: number, displayPaced: boolean}} CanvasSummary */
+/** @typedef {{recs: DrawRecord[], long: number[], longAt: {at: number, ms: number}[], frames: number[], stalls: unknown[], canvas: CanvasSummary | null, frameRecs: unknown[] | null, now: number}} Window */
+/** Collect one window's numbers from the page (since `t0` on the page clock).
+ * @param {Cdp} cdp
+ * @param {number} t0
+ * @param {Paints} paints
+ * @param {boolean} recorder */
 async function collect(cdp, t0, paints, recorder) {
-  const raw = await cdp.eval(`(() => {
-    const b = window.__bench, t0 = ${t0};
+  const raw = /** @type {Window} */ (
+    await cdp.eval(`(() => {
+    const b = window.__bench, t0 = ${String(t0)};
     const recs = [...b.recs.values()].filter((r) => r.at >= t0);
     const longAt = b.long.filter((l) => l.at >= t0);
     const long = longAt.map((l) => l.ms);
@@ -490,11 +574,13 @@ async function collect(cdp, t0, paints, recorder) {
     const cf = window.yoreCanvasFrames;
     const canvases = cf ? cf.summary(t0) : [];
     const canvas = canvases.sort((a, b) => b.frames - a.frames)[0] ?? null;
-    const frameRecs = ${RAW} && cf && canvas ? cf.records(t0).filter((f) => f.canvas === canvas.canvas) : null;
+    const frameRecs = ${String(RAW)} && cf && canvas ? cf.records(t0).filter((f) => f.canvas === canvas.canvas) : null;
     return { recs, long, longAt, frames, stalls, canvas, frameRecs, now: performance.now() };
-  })()`);
-  const gaps = raw.frames.slice(1).map((f, i) => f - raw.frames[i]);
+  })()`)
+  );
+  const gaps = raw.frames.slice(1).map((f, i) => f - (raw.frames[i] ?? f));
   const main = raw.recs.map((r) => r.mainMs);
+  /** @type {Record<string, number>} */
   const byTrigger = {};
   for (const r of raw.recs) byTrigger[r.trigger] = (byTrigger[r.trigger] ?? 0) + 1;
   return {
@@ -515,18 +601,20 @@ async function collect(cdp, t0, paints, recorder) {
       : null,
     frameKB: recorder
       ? round(
-          pct(
+          (pct(
             raw.recs.map((r) => r.bytes),
             0.5,
-          ) / 1024,
+          ) ?? 0) / 1024,
         )
       : null,
     // Mean worker recording ms per paint, by step kind.
     paintOps: (() => {
+      /** @type {Record<string, number | null>} */
       const sum = {};
       for (const o of paints.ops)
         for (const [k, v] of Object.entries(o)) sum[k] = (sum[k] ?? 0) + v;
-      for (const k of Object.keys(sum)) sum[k] = round(sum[k] / Math.max(1, paints.ops.length));
+      for (const [k, v] of Object.entries(sum))
+        sum[k] = round((v ?? 0) / Math.max(1, paints.ops.length));
       return sum;
     })(),
     paints: recorder ? paints.length : null,
@@ -564,6 +652,7 @@ async function collect(cdp, t0, paints, recorder) {
 }
 
 // ---------------------------------------------------------------- scenarios
+/** @type {Scenario[]} */
 const SCENARIOS = [
   {
     name: "cold-open",
@@ -619,6 +708,9 @@ const SCENARIOS = [
   { name: "theme-switch", run: themeSwitch, check: themeCheck, noDraws: true },
 ];
 
+/** @param {Cdp} cdp
+ * @param {boolean} recorder
+ * @param {string} label */
 async function waitSettled(cdp, recorder, label) {
   if (!recorder) {
     await sleep(2500);
@@ -628,7 +720,7 @@ async function waitSettled(cdp, recorder, label) {
   let since = Date.now();
   const deadline = Date.now() + 40000;
   while (Date.now() < deadline) {
-    const s = await cdp.eval(SHAPE);
+    const s = /** @type {{draws: number, paintP95: number} | null} */ (await cdp.eval(SHAPE));
     if (s && s.draws === last && s.draws > 0 && Date.now() - since > 1200) return;
     if (!s || s.draws !== last) since = Date.now();
     last = s ? s.draws : -1;
@@ -637,7 +729,12 @@ async function waitSettled(cdp, recorder, label) {
   throw new Error(`${label}: draws never settled`);
 }
 
+/** @param {Cdp} cdp
+ * @param {Scenario} sc
+ * @param {Paints} paints
+ * @param {{bootId?: string}} ctx */
 async function runScenario(cdp, sc, paints, ctx) {
+  /** @type {string[]} */
   const missing = [];
   for (const id of sc.needs ?? []) {
     if (sc.optional === id && !DETAILED_FIXTURE) {
@@ -658,7 +755,7 @@ async function runScenario(cdp, sc, paints, ctx) {
 
   if (ctx.bootId)
     await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: ctx.bootId });
-  ctx.bootId = (
+  ctx.bootId = /** @type {{identifier: string}} */ (
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: bootScript(sc) })
   ).identifier;
   await cdp.send("Page.navigate", { url: `${BASE}/${QUERY}` });
@@ -674,7 +771,7 @@ async function runScenario(cdp, sc, paints, ctx) {
   paints.length = 0;
   paints.ops.length = 0;
   paints.latency.length = 0;
-  const t0 = await cdp.eval("performance.now()");
+  const t0 = Number(await cdp.eval("performance.now()"));
   // The app registry fills a moment after the desktop shows (Skia's canvas
   // appears before it): retry until Atlas is installed.
   await cdp.eval(`(async () => {
@@ -711,7 +808,7 @@ async function runScenario(cdp, sc, paints, ctx) {
     const [aw, ah] = ATLAS_SIZE.split("x").map(Number);
     await cdp.eval(`(async () => {
       const w = (await import("/sdk/system/apps.ts")).appWindows("atlas")[0];
-      w.setGeometry({ left: 0, top: 0, width: ${aw}, height: ${ah} });
+      w.setGeometry({ left: 0, top: 0, width: ${String(aw)}, height: ${String(ah)} });
     })()`);
   }
   if (DARK) await scheme(cdp, "dark");
@@ -719,6 +816,7 @@ async function runScenario(cdp, sc, paints, ctx) {
   const recorder = !!(await cdp.eval("!!window.yoreAtlasPerf"));
   await waitSettled(cdp, recorder, sc.name);
 
+  /** @type {Awaited<ReturnType<typeof collect>>} */
   let result;
   if (sc.wholeOpen) {
     result = await collect(cdp, t0, paints, recorder);
@@ -729,26 +827,30 @@ async function runScenario(cdp, sc, paints, ctx) {
     }
     if (SHOT) {
       const r = await atlasRect(cdp);
-      const shot = await cdp.send("Page.captureScreenshot", {
-        format: "png",
-        clip: { x: r.x, y: r.y, width: r.w, height: r.h, scale: 1 },
-      });
+      const shot = /** @type {{data: string}} */ (
+        await cdp.send("Page.captureScreenshot", {
+          format: "png",
+          clip: { x: r.x, y: r.y, width: r.w, height: r.h, scale: 1 },
+        })
+      );
       writeFileSync(`${SHOT}-${sc.name}.png`, Buffer.from(shot.data, "base64"));
     }
     paints.length = 0;
     paints.ops.length = 0;
     paints.latency.length = 0;
-    const w0 = await cdp.eval("performance.now()");
+    const w0 = Number(await cdp.eval("performance.now()"));
     const extra = await sc.run(cdp);
     await sleep(800);
     result = { ...(await collect(cdp, w0, paints, recorder)), ...extra };
     if (SHOT && sc.endShot) {
       await sleep(1500);
       const r = await atlasRect(cdp);
-      const shot = await cdp.send("Page.captureScreenshot", {
-        format: "png",
-        clip: { x: r.x, y: r.y, width: r.w, height: r.h, scale: 1 },
-      });
+      const shot = /** @type {{data: string}} */ (
+        await cdp.send("Page.captureScreenshot", {
+          format: "png",
+          clip: { x: r.x, y: r.y, width: r.w, height: r.h, scale: 1 },
+        })
+      );
       writeFileSync(`${SHOT}-${sc.name}-end.png`, Buffer.from(shot.data, "base64"));
     }
     if (sc.check) await sc.check(cdp);
@@ -756,8 +858,10 @@ async function runScenario(cdp, sc, paints, ctx) {
   return { name: sc.name, noDraws: !!sc.noDraws, ...result };
 }
 
+/** @param {Cdp} cdp */
 async function environment(cdp) {
-  return cdp.eval(`(() => {
+  return /** @type {Record<string, unknown>} */ (
+    await cdp.eval(`(() => {
     const c = document.createElement("canvas");
     const gl = c.getContext("webgl");
     const ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
@@ -769,7 +873,8 @@ async function environment(cdp) {
       glVendor: ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : "unavailable",
       glRenderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "unavailable",
     };
-  })()`);
+  })()`)
+  );
 }
 
 // --------------------------------------------------------------------- main
@@ -786,16 +891,21 @@ if (DPR) {
     mobile: false,
   });
 }
-const paints = [];
+/** @type {Paints} */
+const paints = Object.assign(/** @type {number[]} */ ([]), {
+  // Per-paint worker recording time by step kind (map-worker.ts).
+  /** @type {Record<string, number>[]} */
+  ops: [],
+  // Ask → painted per posted frame (map-canvas.ts), waiting included.
+  /** @type {number[]} */
+  latency: [],
+});
 // `[atlas-route]` console lines (tiger-route reads the worker's search time).
+/** @type {string[]} */
 const routeLines = [];
-// Per-paint worker recording time by step kind (map-worker.ts).
-paints.ops = [];
-// Ask → painted per posted frame (map-canvas.ts), waiting included.
-paints.latency = [];
 cdp.on((m) => {
   if (m.method !== "Runtime.consoleAPICalled") return;
-  const text = (m.params.args ?? []).map((a) => a.value ?? "").join(" ");
+  const text = (m.params?.args ?? []).map((a) => String(a.value ?? "")).join(" ");
   if (text.startsWith("[atlas-route]")) routeLines.push(text);
   const lat = /\[atlas-perf\] latency ([\d.]+) ms/.exec(text);
   if (lat) paints.latency.push(Number(lat[1]));
@@ -804,7 +914,7 @@ cdp.on((m) => {
     paints.push(Number(hit[1]));
     if (hit[2]) {
       try {
-        paints.ops.push(JSON.parse(hit[2]));
+        paints.ops.push(/** @type {Record<string, number>} */ (JSON.parse(hit[2])));
       } catch {}
     }
   }
@@ -824,7 +934,10 @@ const env = {
   dark: DARK,
   ...(await environment(cdp)),
 };
+/** @typedef {{name: string, skipped?: string, error?: string, noDraws?: boolean, recorder?: boolean, draws?: number | null} & Partial<Record<string, unknown>>} Result */
+/** @type {Result[]} */
 const results = [];
+/** @type {{bootId?: string}} */
 const ctx = {};
 for (const sc of SCENARIOS) {
   if (ONLY.length && !ONLY.includes(sc.name)) continue;
@@ -833,11 +946,11 @@ for (const sc of SCENARIOS) {
     continue;
   }
   for (let rep = 0; rep < REPEAT; rep++) {
-    const name = REPEAT > 1 ? `${sc.name}#${rep + 1}` : sc.name;
+    const name = REPEAT > 1 ? `${sc.name}#${String(rep + 1)}` : sc.name;
     try {
       results.push({ ...(await runScenario(cdp, sc, paints, ctx)), name });
     } catch (err) {
-      results.push({ name, error: String(err.message ?? err) });
+      results.push({ name, error: err instanceof Error ? err.message : String(err) });
     }
   }
 }
@@ -876,7 +989,8 @@ const cols = [
   ["routeMs", "routeMs"],
   ["workerMs", "workerMs"],
 ];
-const fmt = (v) => (v == null ? "-" : String(v));
+/** @param {unknown} v */
+const fmt = (v) => (v == null ? "-" : typeof v === "string" ? v : JSON.stringify(v));
 const lines = [
   `| scenario | ${cols.map((c) => c[1]).join(" | ")} |`,
   `|---|${cols.map(() => "---").join("|")}|`,
@@ -912,7 +1026,7 @@ if (OUT) writeFileSync(OUT, JSON.stringify(report, null, 2));
 // No vacuous pass: a measured scenario must have drawn (when a recorder exists);
 // any scenario that errored fails too.
 const bad = results.filter(
-  (r) => r.error || (!r.skipped && r.recorder && !r.noDraws && !(r.draws > 0)),
+  (r) => r.error || (!r.skipped && r.recorder && !r.noDraws && !((r.draws ?? 0) > 0)),
 );
 if (bad.length) {
   console.error(`FAIL: ${bad.map((r) => `${r.name} (${r.error ?? "zero draws"})`).join(", ")}`);

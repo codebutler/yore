@@ -2,6 +2,7 @@
 // label, named by its spoken text. A minimal document stands in for the
 // browser (the renderer only creates, styles and appends nodes here).
 
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { renderStyledText } from "./dom-styled-text.ts";
 
@@ -86,7 +87,7 @@ test("a badge renders one element with the glyph's mask, the label, and the spok
   });
   const badges = all(host).filter((n) => n.getAttribute("data-yore-run-badge") !== null);
   expect(badges.length).toBe(1);
-  const badge = badges[0]!;
+  const badge = requiredFixtureValue(badges[0], "expected badges[0]");
   expect(badge.getAttribute("aria-label")).toBe("US Route 30");
   expect(badge.getAttribute("role")).toBe("img");
   const inside = all(badge);
@@ -96,5 +97,5 @@ test("a badge renders one element with the glyph's mask, the label, and the spok
   expect(badge.style.getPropertyValue("mask")).toBe("");
   const label = inside.find((n) => n.textContent === "30");
   expect(label).toBeDefined();
-  expect(label!.getAttribute("aria-hidden")).toBe("true");
+  expect(requiredFixtureValue(label, "expected label").getAttribute("aria-hidden")).toBe("true");
 });

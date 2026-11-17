@@ -28,7 +28,8 @@ export function shieldSpec(road: RoadRef): { icon: string; label: string; spoken
   // "17 Alt" (a TIGER variant route) is read "17 Alternate", "1 Bus" "1 Business".
   const said = road.number.replace(
     / (\w+)$/,
-    (_all, v: string) => ` ${VARIANT_SPOKEN[v as RouteVariant] ?? v}`,
+    (_all, v: string) =>
+      ` ${Object.hasOwn(VARIANT_SPOKEN, v) ? VARIANT_SPOKEN[v as RouteVariant] : v}`,
   );
   switch (road.kind) {
     case "I":

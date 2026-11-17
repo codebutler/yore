@@ -67,7 +67,10 @@ export function loadWanPrefs(): WanPrefs {
       const declined = readLocalStorage(UPLINK_OFFERED_KEY) === "1";
       return { ...DEFAULT_PREFS, enabled: !declined };
     }
-    const parsed = JSON.parse(raw) as Partial<WanPrefs> & { url?: string };
+    const parsed = JSON.parse(raw) as Omit<Partial<WanPrefs>, "credentials"> & {
+      url?: string;
+      credentials?: { username?: string | number | boolean | null; password?: unknown };
+    };
     // Migrate the legacy { enabled, url } shape to a provider id.
     const legacyUrl = typeof parsed.url === "string" ? parsed.url : "";
     const provider =
@@ -78,8 +81,9 @@ export function loadWanPrefs(): WanPrefs {
           : DEFAULT_PROVIDER_ID;
     const prefs: WanPrefs = { enabled: !!parsed.enabled, provider };
     if (parsed.credentials && typeof parsed.credentials.password === "string") {
+      const username = parsed.credentials.username;
       prefs.credentials = {
-        username: String(parsed.credentials.username ?? ""),
+        username: typeof username === "string" ? username : String(username ?? ""),
         password: parsed.credentials.password,
       };
     }

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { WindowBudgetLedger, type WindowBudgetFrame } from "./window-budget.ts";
 import type { WidgetId } from "./renderer/types.ts";
@@ -46,7 +47,10 @@ test("nested slices on one window count each instant once, by kind", () => {
   budget.end(event);
   budget.end(input);
   budget.endFrame();
-  const reading = budget.read(A)!;
+  const reading = requireFixture(
+    budget.read(A),
+    "window-budget.test.ts:49: expected budget.read(A)",
+  );
   expect(reading.totalMs).toBe(11);
   expect(reading.lastFrameMs).toBe(11);
   expect(reading.byKind).toMatchObject({ input: 1, layout: 7, event: 3, paint: 0 });
@@ -70,8 +74,8 @@ test("a slice for another window inside a handler charges that window", () => {
   clock.t += 1;
   budget.end(event);
   budget.endFrame();
-  const a = budget.read(A)!;
-  const b = budget.read(B)!;
+  const a = requireFixture(budget.read(A), "window-budget.test.ts:73: expected budget.read(A)");
+  const b = requireFixture(budget.read(B), "window-budget.test.ts:74: expected budget.read(B)");
   expect(a.totalMs).toBe(8);
   expect(b.totalMs).toBe(30);
   // A's spans exclude B's 30ms: the handler's 3ms, the nested layout's 5ms.
@@ -94,16 +98,19 @@ test("frames roll into a ring with a worst frame, worst slice and over-budget st
   frame(5);
   frame(20);
   frame(40);
-  expect(budget.read(A)!.overBudgetStreak).toBe(2);
+  expect(
+    requireFixture(budget.read(A), "window-budget.test.ts:97: expected budget.read(A)")
+      .overBudgetStreak,
+  ).toBe(2);
   frame(30);
-  let reading = budget.read(A)!;
+  let reading = requireFixture(budget.read(A), "window-budget.test.ts:99: expected budget.read(A)");
   expect(reading.recentMs).toEqual([20, 40, 30]);
   expect(reading.recentTotalMs).toBe(90);
   expect(reading.recentWorstFrameMs).toBe(40);
   expect(reading.recentWorstSliceMs).toBe(40);
   expect(reading.overBudgetStreak).toBe(3);
   frame(0);
-  reading = budget.read(A)!;
+  reading = requireFixture(budget.read(A), "window-budget.test.ts:106: expected budget.read(A)");
   expect(reading.lastFrameMs).toBe(0);
   expect(reading.overBudgetStreak).toBe(0);
   expect(reading.worstSliceMs).toBe(40);
@@ -125,9 +132,9 @@ test("subscribing turns accounting on and reports each closed frame", () => {
   clock.t += 4;
   budget.endFrame();
   expect(frames).toHaveLength(1);
-  expect(frames[0]!.chargedMs).toBe(12);
-  expect(frames[0]!.intervalMs).toBe(116);
-  expect(frames[0]!.windows.map((w) => [w.frameId, w.lastFrameMs, w.overBudgetStreak])).toEqual([
+  expect(frames[0].chargedMs).toBe(12);
+  expect(frames[0].intervalMs).toBe(116);
+  expect(frames[0].windows.map((w) => [w.frameId, w.lastFrameMs, w.overBudgetStreak])).toEqual([
     [A, 12, 1],
   ]);
   stop();
@@ -143,8 +150,12 @@ test("an end that skips an inner slice closes it too", () => {
   clock.t += 5;
   budget.end(outer);
   budget.endFrame();
-  expect(budget.read(A)!.totalMs).toBe(1);
-  expect(budget.read(B)!.totalMs).toBe(5);
+  expect(
+    requireFixture(budget.read(A), "window-budget.test.ts:146: expected budget.read(A)").totalMs,
+  ).toBe(1);
+  expect(
+    requireFixture(budget.read(B), "window-budget.test.ts:147: expected budget.read(B)").totalMs,
+  ).toBe(5);
   // A later end for a slice already closed is ignored.
   budget.end(outer);
 });
@@ -162,14 +173,18 @@ test("a bound frame clock closes frames until a presenter closes them itself", (
   charge(3);
   charge(4);
   expect(requests).toHaveLength(1);
-  requests.shift()!();
-  expect(budget.read(A)!.recentMs).toEqual([7]);
+  requireFixture(requests.shift(), "window-budget.test.ts:166: expected requests.shift()")();
+  expect(
+    requireFixture(budget.read(A), "window-budget.test.ts:166: expected budget.read(A)").recentMs,
+  ).toEqual([7]);
   charge(2);
   expect(requests).toHaveLength(1);
   // The Skia desktop draws and closes its own frames: the clock goes quiet.
   budget.endFrame();
-  requests.shift()!();
-  expect(budget.read(A)!.recentMs).toEqual([7, 2]);
+  requireFixture(requests.shift(), "window-budget.test.ts:172: expected requests.shift()")();
+  expect(
+    requireFixture(budget.read(A), "window-budget.test.ts:172: expected budget.read(A)").recentMs,
+  ).toEqual([7, 2]);
   charge(1);
   expect(requests).toHaveLength(0);
 });
@@ -188,7 +203,7 @@ test("the desktop's shared work is charged apart from every window", () => {
   budget.end(shared);
   budget.endFrame();
   expect(frames[0]).toMatchObject({ chargedMs: 4, desktopMs: 13 });
-  expect(frames[0]!.desktop).toMatchObject({ lastFrameMs: 13, overBudgetStreak: 1 });
+  expect(frames[0].desktop).toMatchObject({ lastFrameMs: 13, overBudgetStreak: 1 });
   expect(budget.readings().map((reading) => reading.frameId)).toEqual([A]);
   expect(budget.readDesktop().byKind.paint).toBe(13);
   budget.reset();

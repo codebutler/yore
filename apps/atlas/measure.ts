@@ -1,3 +1,4 @@
+import { atIndex } from "./must.ts";
 // Measuring on the map: the distance and bearing of a clicked path and the
 // points of a circle of a given radius, on the sphere. Pure (no browser, no
 // storage), so it loads headless; the engine (map-canvas.ts) owns the state
@@ -43,9 +44,9 @@ export function pathStats(points: readonly LonLat[]): PathStats {
   const segments: PathStats["segments"] = [];
   let total = 0;
   for (let i = 1; i < points.length; i++) {
-    const miles = distanceMiles(points[i - 1]!, points[i]!);
+    const miles = distanceMiles(atIndex(points, i - 1), atIndex(points, i));
     total += miles;
-    segments.push({ miles, bearing: bearingDegrees(points[i - 1]!, points[i]!) });
+    segments.push({ miles, bearing: bearingDegrees(atIndex(points, i - 1), atIndex(points, i)) });
   }
   return { segments, total };
 }

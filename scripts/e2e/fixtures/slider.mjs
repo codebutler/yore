@@ -1,8 +1,9 @@
-import { Slider } from "/sdk/gui/internal/widgets/slider.ts";
-import { sliderState } from "/sdk/gui/internal/slider-model.ts";
-import { createDomUiEnvironment } from "/sdk/platform/renderer/dom/dom-ui-environment.ts";
-import { DomWidgetRenderer } from "/sdk/platform/renderer/dom/dom-renderer.ts";
-import { sliderFixture } from "/sdk/gui/internal/fixtures/slider.ts";
+/** @import * as RendererTypes from "../../../sdk/platform/renderer/types.ts" */
+import { Slider } from "../../../sdk/gui/internal/widgets/slider.ts";
+import { sliderState } from "../../../sdk/gui/internal/slider-model.ts";
+import { createFixtureDomEnvironment as createDomUiEnvironment } from "./dom-owner.ts";
+import { DomWidgetRenderer } from "../../../sdk/platform/renderer/dom/dom-renderer.ts";
+import { sliderFixture } from "../../../sdk/gui/internal/fixtures/slider.ts";
 
 export function mountSliderFixture() {
   const host = document.createElement("div");
@@ -28,16 +29,23 @@ export function mountDomSliderCorrelationFixture() {
   document.body.append(host);
   const renderer = new DomWidgetRenderer(undefined, "direct");
   const slider = new Slider(50, 50, 50, 1).w(129).h(18).controlId("slider-correlation");
+  /** @type {{type:string;phase?:string|null;operation?:number;target?:boolean}[]} */
   const trace = [];
   let operation = 0;
   let failInput = false;
+  /** @type {{type:"ignored"}} */
   const ignored = { type: "ignored" };
   const sink = new Proxy(
     {
       groupNamespace: "slider-correlation",
       beginSliderOperation: () => ++operation,
+      /** @param {Parameters<RendererTypes.WidgetHostInputSink["slider"]>[0]} input */
       slider: (input) => {
-        trace.push({ type: input.type, phase: input.phase ?? null, operation: input.operation });
+        trace.push({
+          type: input.type,
+          phase: "phase" in input ? input.phase : null,
+          operation: input.operation,
+        });
         if (failInput && input.type === "slider-native-input") {
           failInput = false;
           throw new Error("injected Slider adapter correlation failure");
@@ -45,7 +53,12 @@ export function mountDomSliderCorrelationFixture() {
         return { handled: true, response: ignored, nativeDefault: "allow", effects: [] };
       },
     },
-    { get: (target, key) => Reflect.get(target, key) ?? (() => ignored) },
+    {
+      get: (target, key) => {
+        const value = /** @type {unknown} */ (Reflect.get(target, key));
+        return value ?? (() => ignored);
+      },
+    },
   );
   const tree = renderer.mount(slider.snapshot(), host, () => ignored, sink);
   const projection = renderer.prepareSliderProjection(tree, 1, {
@@ -72,12 +85,18 @@ export function mountDomSliderCorrelationFixture() {
       };
     },
     async rapidFailedPointer() {
+      /** @param {ErrorEvent} event */
       const suppress = (event) => {
-        if (String(event.error?.message ?? event.message).includes("adapter correlation failure"))
+        if (
+          (event.error instanceof Error ? event.error.message : event.message).includes(
+            "adapter correlation failure",
+          )
+        )
           event.preventDefault();
       };
       addEventListener("error", suppress);
       failInput = true;
+      /** @param {string} type @param {number} buttons */
       const pointer = (type, buttons) =>
         input.dispatchEvent(
           new PointerEvent(type, {
@@ -130,7 +149,9 @@ export function runSliderStateContract() {
     const expected = Number(input.value),
       actual = sliderState(control).value;
     if (actual !== expected)
-      throw new Error(`Range normalization ${JSON.stringify(control)}: ${actual} != ${expected}`);
+      throw new Error(
+        `Range normalization ${JSON.stringify(control)}: ${String(actual)} != ${String(expected)}`,
+      );
   }
   const host = document.createElement("div");
   document.body.append(host);
@@ -144,7 +165,7 @@ export function runSliderStateContract() {
     const check = (value) => {
       if (native.value !== String(value) || slider.state.control.value !== String(value))
         throw new Error(
-          `Slider retained/native mismatch: ${slider.state.control.value}/${native.value}, expected ${value}`,
+          `Slider retained/native mismatch: ${String(slider.state.control.value)}/${native.value}, expected ${String(value)}`,
         );
     };
     check(500);
@@ -164,11 +185,18 @@ export function runSliderStateContract() {
 
 export function runDomSliderProjectionContract() {
   const renderer = new DomWidgetRenderer(undefined, "direct");
+  /** @type {{type:"ignored"}} */
   const ignored = { type: "ignored" };
   const sink = new Proxy(
     { groupNamespace: "slider-projection-contract" },
-    { get: (target, key) => Reflect.get(target, key) ?? (() => ignored) },
+    {
+      get: (target, key) => {
+        const value = /** @type {unknown} */ (Reflect.get(target, key));
+        return value ?? (() => ignored);
+      },
+    },
   );
+  /** @param {number} value */
   const mount = (value) => {
     const host = document.createElement("div");
     document.body.append(host);
@@ -182,6 +210,7 @@ export function runDomSliderProjectionContract() {
   const second = mount(20);
   const pending = mount(30);
   try {
+    /** @param {ReturnType<typeof mount>} fixture @param {number} revision @param {number} value */
     const project = (fixture, revision, value) =>
       renderer.prepareSliderProjection(fixture.tree, revision, {
         id: fixture.slider.id,
@@ -197,12 +226,14 @@ export function runDomSliderProjectionContract() {
     firstInitial.publish();
     secondInitial.publish();
 
+    /** @param {HTMLInputElement} input */
+    const readValue = (input) => input.value;
     first.input.value = "75";
     const rollback = project(first, 2, 80);
     rollback.commit();
     rollback.rollback();
     if (
-      first.input.value !== "50" ||
+      readValue(first.input) !== "50" ||
       first.input.getAttribute("aria-valuenow") !== "50" ||
       second.input.value !== "20"
     )
@@ -237,7 +268,7 @@ export function runDomSliderProjectionContract() {
     }
     if (
       failure !== "injected Slider projection failure" ||
-      first.input.value !== "50" ||
+      readValue(first.input) !== "50" ||
       first.input.min !== "0" ||
       first.input.max !== "100" ||
       first.input.step !== "1" ||

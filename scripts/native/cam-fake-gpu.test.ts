@@ -1,3 +1,5 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { PNG } from "pngjs";
 import { bindCameraHost } from "../../sdk/platform/camera.ts";
@@ -10,7 +12,10 @@ const enabled =
 test.skipIf(!enabled)(
   "Cam shows live frames, changes filter, applies a person mask, and saves JPEG on native Skia",
   async () => {
-    const journey = await startPageJourney(library!, "cam-fake");
+    const journey = await startPageJourney(
+      required(library, "scripts/native/cam-fake-gpu.test.ts:13"),
+      "cam-fake",
+    );
     const width = 64;
     const height = 48;
     const frame = new Uint8Array(width * height * 4);
@@ -27,32 +32,38 @@ test.skipIf(!enabled)(
     let closes = 0;
     let segmenting = false;
     const unbind = bindCameraHost({
-      async open() {
-        opens++;
-        return {
-          async frame() {
-            frames++;
-            return { width, height, data: frame };
-          },
-          segmentation: {
-            start() {
-              segmenting = true;
+      open() {
+        return promiseFrom(() => {
+          opens++;
+          return {
+            frame() {
+              return promiseFrom(() => {
+                frames++;
+                return { width, height, data: frame };
+              });
             },
-            stop() {
-              segmenting = false;
+            segmentation: {
+              start() {
+                segmenting = true;
+              },
+              stop() {
+                segmenting = false;
+              },
+              get loading() {
+                return segmenting && masks === 0;
+              },
+              mask() {
+                return promiseFrom(() => {
+                  masks++;
+                  return { width, height, data: mask };
+                });
+              },
             },
-            get loading() {
-              return segmenting && masks === 0;
+            close() {
+              closes++;
             },
-            async mask() {
-              masks++;
-              return { width, height, data: mask };
-            },
-          },
-          close() {
-            closes++;
-          },
-        };
+          };
+        });
       },
     });
     const apps = await import("../../sdk/system/apps.ts");
@@ -61,7 +72,10 @@ test.skipIf(!enabled)(
         `${text} control`,
         () => journey.find((content) => content.text === text) !== null,
       );
-      const target = journey.find((content) => content.text === text)!;
+      const target = required(
+        journey.find((content) => content.text === text),
+        "scripts/native/cam-fake-gpu.test.ts:64",
+      );
       const x = target.rect.left + target.rect.width / 2;
       const y = target.rect.top + target.rect.height / 2;
       journey.mouse(0x400, x, y);
@@ -74,7 +88,7 @@ test.skipIf(!enabled)(
       await journey.until("Cam's live preview", () => frames >= 3);
       await journey.until(
         "Cam's painted preview",
-        () => journey.find((content) => String(content.text ?? "").includes("64×48")) !== null,
+        () => journey.find((content) => (content.text ?? "").includes("64×48")) !== null,
       );
       expect(opens).toBe(1);
       expect(apps.appWindows("cam")).toHaveLength(1);
@@ -96,9 +110,11 @@ test.skipIf(!enabled)(
           ) {
             const i = (y * previewPng.width + x) * 4;
             if (
-              previewPng.data[i + 1]! > previewPng.data[i]! + 15 &&
-              previewPng.data[i + 1]! > previewPng.data[i + 2]! + 10 &&
-              previewPng.data[i + 1]! > 70
+              required(previewPng.data[i + 1], "scripts/native/cam-fake-gpu.test.ts:99") >
+                required(previewPng.data[i], "scripts/native/cam-fake-gpu.test.ts:99") + 15 &&
+              required(previewPng.data[i + 1], "scripts/native/cam-fake-gpu.test.ts:100") >
+                required(previewPng.data[i + 2], "scripts/native/cam-fake-gpu.test.ts:100") + 10 &&
+              required(previewPng.data[i + 1], "scripts/native/cam-fake-gpu.test.ts:101") > 70
             )
               previewInk++;
           }
@@ -132,9 +148,10 @@ test.skipIf(!enabled)(
       await journey.until("saved Cam snapshot", async () =>
         (await journey.files.list("/Home/Desktop")).some((file) => file.name.startsWith("Snap-")),
       );
-      const saved = (await journey.files.list("/Home/Desktop")).find((file) =>
-        file.name.startsWith("Snap-"),
-      )!;
+      const saved = required(
+        (await journey.files.list("/Home/Desktop")).find((file) => file.name.startsWith("Snap-")),
+        "scripts/native/cam-fake-gpu.test.ts:135",
+      );
       const blob = await journey.files.readBlob(saved.path);
       expect(blob.type).toBe("image/jpeg");
       const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -147,7 +164,10 @@ test.skipIf(!enabled)(
         image?.delete();
       }
     } finally {
-      await apps.killApp("cam");
+      {
+        apps.killApp("cam");
+        await Promise.resolve();
+      }
       unbind();
       await journey.dispose();
     }

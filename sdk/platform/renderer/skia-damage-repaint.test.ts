@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A node's own painting changed (#2026): the window's cached raster is
 // repainted inside that node's extent only, skipping every subtree that
 // cannot reach it, and comes out exactly as a full paint does.
@@ -28,13 +30,19 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
   .buffer;
 
 // A 4×4 mask: a diagonal of opaque pixels.
-const maskSurface = kit.MakeSurface(4, 4)!;
+const maskSurface = requireFixture(
+  kit.MakeSurface(4, 4),
+  "skia-damage-repaint.test.ts:31: expected kit.MakeSurface(4, 4)",
+);
 const ink = new kit.Paint();
 ink.setColor(kit.BLACK);
 maskSurface.getCanvas().clear(kit.TRANSPARENT);
 for (let i = 0; i < 4; i++) maskSurface.getCanvas().drawRect(kit.LTRBRect(i, i, i + 1, i + 1), ink);
 const maskImage = maskSurface.makeImageSnapshot();
-const maskBytes = maskImage.encodeToBytes()!;
+const maskBytes = requireFixture(
+  maskImage.encodeToBytes(),
+  "skia-damage-repaint.test.ts:37: expected maskImage.encodeToBytes()",
+);
 maskImage.delete();
 ink.delete();
 maskSurface.dispose();
@@ -43,7 +51,7 @@ function maximumPixelDelta(first: Uint8Array, second: Uint8Array): number {
   if (first.length !== second.length) return Infinity;
   let maximum = 0;
   for (let i = 0; i < first.length; i++)
-    maximum = Math.max(maximum, Math.abs(first[i]! - second[i]!));
+    maximum = Math.max(maximum, Math.abs(first[i] - second[i]));
   return maximum;
 }
 
@@ -59,7 +67,7 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
       .opacity(0.7)
       .foreground(Color.rgb(20, 40, 200))
       .background(Color.rgb(240, 240, 250))
-      .mask(`tile-${i}.png`);
+      .mask(`tile-${String(i)}.png`);
     if (i >= 12 && i % 5 === 0) tile.outline(Color.rgb(200, 0, 0), 2, 2);
     if (i >= 12 && i % 7 === 0) tile.shadow(Color.rgb(0, 0, 0), 2, 3, 6, 1);
     return tile;
@@ -77,7 +85,10 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
     .p(6)
     .children([label, grid, new Box().flexRow().child(rotated)]);
   const root = new Window({ frame: { name: "Damage", width: 320, height: 260 } }).child(content);
-  const surface = kit.MakeSurface(400, 320)!;
+  const surface = requireFixture(
+    kit.MakeSurface(400, 320),
+    "skia-damage-repaint.test.ts:80: expected kit.MakeSurface(400, 320)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const pending = new Map<string, () => void>();
@@ -90,7 +101,11 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
     reducedMotion: true,
     assets: {
       read: (path: string) =>
-        new Promise<Uint8Array>((resolve) => pending.set(path, () => resolve(maskBytes))),
+        new Promise<Uint8Array>((resolve) =>
+          pending.set(path, () => {
+            resolve(maskBytes);
+          }),
+        ),
     },
     environment: {
       typography: { family: "ui", size: 14 },
@@ -110,26 +125,35 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
   const paint = tree.painter.paint.bind(tree.painter);
   tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
     culls.push(cull);
-    return paint(canvas, scene, layout, sliders, progress, cull);
+    {
+      paint(canvas, scene, layout, sliders, progress, cull);
+      return;
+    }
   };
   const pixels = () => {
     surface.getCanvas().clear(kit.TRANSPARENT);
     renderer.draw(tree);
     const image = surface.makeImageSnapshot();
     try {
-      return image.readPixels(0, 0, {
-        width: 400,
-        height: 320,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Premul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      return requireFixture(
+        image.readPixels(0, 0, {
+          width: 400,
+          height: 320,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Premul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-damage-repaint.test.ts:120: expected image.readPixels(0, 0, { width: 400, height: 320, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Premul, colorSpace: kit.ColorSpace.SRGB",
+      );
     } finally {
       image.delete();
     }
   };
   const arrive = async (path: string) => {
-    pending.get(path)!();
+    requireFixture(
+      pending.get(path),
+      "skia-damage-repaint.test.ts:134: expected pending.get(path)",
+    )();
     pending.delete(path);
     // The decode and the renderer's notification are asynchronous.
     for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -151,7 +175,10 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
     // painted area is tiny.
     const batch = paths.splice(0, 12);
     for (const path of batch) {
-      pending.get(path)!();
+      requireFixture(
+        pending.get(path),
+        "skia-damage-repaint.test.ts:156: expected pending.get(path)",
+      )();
       pending.delete(path);
     }
     for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -166,7 +193,10 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
     const decorated = ["tile-14.png", "tile-15.png", "tile-20.png", "tile-21.png"];
     for (const path of decorated) {
       expect(paths.includes(path)).toBe(true);
-      pending.get(path)!();
+      requireFixture(
+        pending.get(path),
+        "skia-damage-repaint.test.ts:171: expected pending.get(path)",
+      )();
       pending.delete(path);
       paths.splice(paths.indexOf(path), 1);
     }
@@ -222,7 +252,10 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
 });
 
 test("resources return with a subtree moved between windows", () => {
-  const surface = kit.MakeSurface(400, 300)!;
+  const surface = requireFixture(
+    kit.MakeSurface(400, 300),
+    "skia-damage-repaint.test.ts:225: expected kit.MakeSurface(400, 300)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const holderA = new Box();
@@ -236,7 +269,7 @@ test("resources return with a subtree moved between windows", () => {
     scale: 1,
     palette: themePalette("light"),
     reducedMotion: true,
-    assets: { read: async () => maskBytes },
+    assets: { read: () => fixturePromise(() => maskBytes) },
     audioMedia: () => ({
       source() {},
       currentTime: 0,
@@ -315,7 +348,10 @@ test("an atlas sprite added by another window leaves this retained picture cache
   const second = new Window({ frame: { name: "Second", width: 180, height: 140 } }).child(
     new Box().w(24).h(24).mask(secondAsset),
   );
-  const surface = kit.MakeSurface(400, 300)!;
+  const surface = requireFixture(
+    kit.MakeSurface(400, 300),
+    "skia-damage-repaint.test.ts:318: expected kit.MakeSurface(400, 300)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const target = {
@@ -325,7 +361,7 @@ test("an atlas sprite added by another window leaves this retained picture cache
     scale: 1,
     palette: themePalette("light"),
     reducedMotion: true,
-    assets: { read: async () => svg },
+    assets: { read: () => fixturePromise(() => svg) },
     environment: {
       typography: { family: "ui" as const, size: 14 },
       metrics: {
@@ -352,7 +388,10 @@ test("an atlas sprite added by another window leaves this retained picture cache
       if (firstTree.masks.cache.atlas(firstAsset, 24, 24, 1)) break;
       await Bun.sleep(5);
     }
-    const atlas = firstTree.masks.cache.atlas(firstAsset, 24, 24, 1)!;
+    const atlas = requireFixture(
+      firstTree.masks.cache.atlas(firstAsset, 24, 24, 1),
+      "skia-damage-repaint.test.ts:355: expected firstTree.masks.cache.atlas(firstAsset, 24, 24, 1)",
+    );
     expect(atlas).not.toBeNull();
     expect(atlas.sprite(firstAsset, true)).not.toBeNull();
     renderer.draw(firstTree);
@@ -364,7 +403,10 @@ test("an atlas sprite added by another window leaves this retained picture cache
     firstTree.painter.paint = (...args) => {
       firstPaints++;
       firstPaintModes.push(args[6] === true);
-      return original(...args);
+      {
+        original(...args);
+        return;
+      }
     };
     renderer.draw(firstTree);
     expect(firstPaints).toBe(0);
@@ -411,7 +453,10 @@ test("fractional DPR and scrolled damage agree with a full paint", async () => {
   for (const scale of [1.25, 1.5, 2]) {
     const width = 400 * scale;
     const height = 300 * scale;
-    const surface = kit.MakeSurface(width, height)!;
+    const surface = requireFixture(
+      kit.MakeSurface(width, height),
+      "skia-damage-repaint.test.ts:414: expected kit.MakeSurface(width, height)",
+    );
     const text = new SkiaText(kit, { ui: face, mono: face, code: face });
     const renderer = new SkiaWidgetRenderer();
     let arrive!: () => void;
@@ -420,7 +465,7 @@ test("fractional DPR and scrolled damage agree with a full paint", async () => {
       .h(37)
       .flexNone()
       .background(Color.rgb(200, 40, 30))
-      .mask(`dpr-tile-${scale}.png`);
+      .mask(`dpr-tile-${String(scale)}.png`);
     const scroller = new Box()
       .w(130)
       .h(105)
@@ -437,7 +482,13 @@ test("fractional DPR and scrolled damage agree with a full paint", async () => {
       palette: themePalette("light"),
       reducedMotion: true,
       assets: {
-        read: () => new Promise<Uint8Array>((resolve) => (arrive = () => resolve(maskBytes))),
+        read: () =>
+          new Promise<Uint8Array>(
+            (resolve) =>
+              (arrive = () => {
+                resolve(maskBytes);
+              }),
+          ),
       },
       environment: {
         typography: { family: "ui", size: 14 },
@@ -457,18 +508,24 @@ test("fractional DPR and scrolled damage agree with a full paint", async () => {
     const paint = tree.painter.paint.bind(tree.painter);
     tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
       culls.push(cull);
-      return paint(canvas, scene, layout, sliders, progress, cull);
+      {
+        paint(canvas, scene, layout, sliders, progress, cull);
+        return;
+      }
     };
     const pixels = () => {
       surface.getCanvas().clear(kit.TRANSPARENT);
       renderer.draw(tree);
-      return surface.getCanvas().readPixels(0, 0, {
-        width,
-        height,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Premul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      return requireFixture(
+        surface.getCanvas().readPixels(0, 0, {
+          width,
+          height,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Premul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-damage-repaint.test.ts:465: expected surface.getCanvas().readPixels(0, 0, { width, height, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Premul, colorSpace: kit.ColorSpace.",
+      );
     };
     try {
       root.reveal(false);
@@ -504,11 +561,14 @@ test("fractional DPR and scrolled damage agree with a full paint", async () => {
 });
 
 test("editor paint invalidations survive recording and repainting", async () => {
-  const surface = kit.MakeSurface(400, 300)!;
+  const surface = requireFixture(
+    kit.MakeSurface(400, 300),
+    "skia-damage-repaint.test.ts:507: expected kit.MakeSurface(400, 300)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const editor = new CodeEditor()
-    .doc(Array.from({ length: 15 }, (_, i) => `line ${i}`).join("\n"))
+    .doc(Array.from({ length: 15 }, (_, i) => `line ${String(i)}`).join("\n"))
     .grow();
   const root = new Window({ frame: { name: "Editor", width: 260, height: 180 } }).child(editor);
   const mounted = root.mount(renderer, {
@@ -536,17 +596,23 @@ test("editor paint invalidations survive recording and repainting", async () => 
   const paint = tree.painter.paint.bind(tree.painter);
   tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
     culls.push(cull);
-    return paint(canvas, scene, layout, sliders, progress, cull);
+    {
+      paint(canvas, scene, layout, sliders, progress, cull);
+      return;
+    }
   };
   const draw = () => {
     renderer.draw(tree);
-    return surface.getCanvas().readPixels(0, 0, {
-      width: 400,
-      height: 300,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Premul,
-      colorSpace: kit.ColorSpace.SRGB,
-    })!;
+    return requireFixture(
+      surface.getCanvas().readPixels(0, 0, {
+        width: 400,
+        height: 300,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Premul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "skia-damage-repaint.test.ts:543: expected surface.getCanvas().readPixels(0, 0, { width: 400, height: 300, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Premul, colorSpace: kit.C",
+    );
   };
   try {
     root.reveal(false);
@@ -560,7 +626,7 @@ test("editor paint invalidations survive recording and repainting", async () => 
       tree.layout.get(editor.id).scrollbarGutter,
     ).vertical;
     expect(beforeBar).not.toBeNull();
-    editor.doc(Array.from({ length: 35 }, (_, i) => `line ${i}`).join("\n"));
+    editor.doc(Array.from({ length: 35 }, (_, i) => `line ${String(i)}`).join("\n"));
     mounted.flush();
     draw(); // the editor discovers its new extent while painting
     const after = tree.scrollMetrics(editor.id).scrollHeight;
@@ -573,7 +639,11 @@ test("editor paint invalidations survive recording and repainting", async () => 
       tree.layout.get(editor.id).scrollbarGutter,
     ).vertical;
     expect(bar).not.toBeNull();
-    expect(bar!.thumb.height).toBeLessThan(beforeBar!.thumb.height);
+    expect(
+      requireFixture(bar, "skia-damage-repaint.test.ts:576: expected bar").thumb.height,
+    ).toBeLessThan(
+      requireFixture(beforeBar, "skia-damage-repaint.test.ts:576: expected beforeBar").thumb.height,
+    );
     tree.invalidate();
     expect(maximumPixelDelta(repaired, draw())).toBeLessThanOrEqual(1);
     draw();
@@ -594,7 +664,10 @@ test("editor paint invalidations survive recording and repainting", async () => 
 });
 
 test("damage raised during a full or partial paint reaches the next frame", async () => {
-  const surface = kit.MakeSurface(400, 300)!;
+  const surface = requireFixture(
+    kit.MakeSurface(400, 300),
+    "skia-damage-repaint.test.ts:597: expected kit.MakeSurface(400, 300)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const tile = new Box()
@@ -632,7 +705,10 @@ test("damage raised during a full or partial paint reaches the next frame", asyn
       invalidateInsidePaint = false;
       tree.invalidateNode(tile.id);
     }
-    return paint(canvas, scene, layout, sliders, progress, cull);
+    {
+      paint(canvas, scene, layout, sliders, progress, cull);
+      return;
+    }
   };
   try {
     root.reveal(false);
@@ -665,8 +741,14 @@ test("a cached window composites active opacity like a direct full paint", async
       .h(70)
       .background(Color.rgb(220, 40, 70)),
   );
-  const surface = kit.MakeSurface(240, 180)!;
-  const scratch = kit.MakeSurface(240, 180)!;
+  const surface = requireFixture(
+    kit.MakeSurface(240, 180),
+    "skia-damage-repaint.test.ts:668: expected kit.MakeSurface(240, 180)",
+  );
+  const scratch = requireFixture(
+    kit.MakeSurface(240, 180),
+    "skia-damage-repaint.test.ts:669: expected kit.MakeSurface(240, 180)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const palette = themePalette("light");
@@ -692,13 +774,16 @@ test("a cached window composites active opacity like a direct full paint", async
   });
   const tree = renderer.tree(windowSystem(root).frameId());
   const pixels = (canvas: ReturnType<typeof surface.getCanvas>) =>
-    canvas.readPixels(0, 0, {
-      width: 240,
-      height: 180,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Premul,
-      colorSpace: kit.ColorSpace.SRGB,
-    })!;
+    requireFixture(
+      canvas.readPixels(0, 0, {
+        width: 240,
+        height: 180,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Premul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "skia-damage-repaint.test.ts:695: expected canvas.readPixels(0, 0, { width: 240, height: 180, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Premul, colorSpace: kit.ColorSpace.SRG",
+    );
   try {
     root.reveal(false);
     renderer.draw(tree);
@@ -756,7 +841,10 @@ test("quiet atlas convergence replaces a fallback raster but another size leaves
   const root = new Window({ frame: { name: "Quiet", width: 180, height: 140 } }).child(
     new Box().w(24).h(24).mask(asset),
   );
-  const surface = kit.MakeSurface(400, 300)!;
+  const surface = requireFixture(
+    kit.MakeSurface(400, 300),
+    "skia-damage-repaint.test.ts:759: expected kit.MakeSurface(400, 300)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   let frameRequested = false;
@@ -767,7 +855,7 @@ test("quiet atlas convergence replaces a fallback raster but another size leaves
     scale: 1,
     palette: themePalette("light"),
     reducedMotion: true,
-    assets: { read: async () => svg },
+    assets: { read: () => fixturePromise(() => svg) },
     invalidate: () => {
       frameRequested = true;
     },
@@ -816,7 +904,7 @@ test("quiet atlas convergence replaces a fallback raster but another size leaves
     expect(cache.stats.drawHits).toBe(total);
     expect(cache.stats.atlasHits).toBe(atlas);
     expect(cache.stats.atlasSnapshots).toBe(snapshots);
-    const other = new SkiaMasks(kit, async () => svg);
+    const other = new SkiaMasks(kit, () => fixturePromise(() => svg));
     try {
       await other.set(1, asset);
       frameRequested = false;
@@ -850,7 +938,10 @@ test("quiet atlas convergence replaces a fallback raster but another size leaves
 // raster pixels, so there is no tie to decide.
 test("a bounded repaint clips on whole raster pixels at a fractional scale", async () => {
   const scale = 1.5;
-  const surface = kit.MakeSurface(400 * scale, 300 * scale)!;
+  const surface = requireFixture(
+    kit.MakeSurface(400 * scale, 300 * scale),
+    "expected damage-repaint surface",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   // Odd CSS edges: at 1.5 each lands on a half raster pixel.
@@ -888,19 +979,23 @@ test("a bounded repaint clips on whole raster pixels at a fractional scale", asy
   const pixels = () => {
     surface.getCanvas().clear(kit.TRANSPARENT);
     renderer.draw(tree);
-    return surface.getCanvas().readPixels(0, 0, {
-      width: 400 * scale,
-      height: 300 * scale,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Premul,
-      colorSpace: kit.ColorSpace.SRGB,
-    })!;
+    return requireFixture(
+      surface.getCanvas().readPixels(0, 0, {
+        width: 400 * scale,
+        height: 300 * scale,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Premul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "expected damage-repaint pixels",
+    );
   };
   // Every clear under a clip: the innermost clip rect still in force (save
   // and restore followed), mapped to raster pixels.
   type Canvas = ReturnType<typeof surface.getCanvas>;
   const proto = Object.getPrototypeOf(surface.getCanvas()) as Canvas;
-  const { clipRect, clear, save, restore } = proto;
+  const original = Object.create(null) as Canvas;
+  Object.defineProperties(original, Object.getOwnPropertyDescriptors(proto));
   const clips = new Map<Canvas, (number[] | null)[]>();
   const stack = (canvas: Canvas) => {
     let found = clips.get(canvas);
@@ -908,38 +1003,49 @@ test("a bounded repaint clips on whole raster pixels at a fractional scale", asy
     return found;
   };
   const cleared: number[][] = [];
+  const coordinate = (value: unknown, label: string): number => {
+    if (typeof value !== "number") throw new Error(`Expected numeric ${label}`);
+    return value;
+  };
   proto.save = function (this: Canvas) {
     const own = stack(this);
-    own.push(own.at(-1)!);
-    return save.call(this);
+    own.push(own.at(-1) ?? null);
+    original.save.call(this);
   };
   proto.restore = function (this: Canvas) {
     const own = stack(this);
     if (own.length > 1) own.pop();
-    return restore.call(this);
+    original.restore.call(this);
   };
   proto.clipRect = function (this: Canvas, rect, op, antialias) {
     const m = this.getTotalMatrix();
-    const [l, t, r, b] = [rect[0]!, rect[1]!, rect[2]!, rect[3]!];
+    if (!(rect instanceof Float32Array))
+      throw new Error("Expected CanvasKit Float32Array clip rectangle");
+    const [l, t, r, b] = [
+      coordinate(rect[0], "clip left"),
+      coordinate(rect[1], "clip top"),
+      coordinate(rect[2], "clip right"),
+      coordinate(rect[3], "clip bottom"),
+    ];
     // Scale and translate only (no rotation in a window raster).
     stack(this)[stack(this).length - 1] = [
-      m[0]! * l + m[2]!,
-      m[4]! * t + m[5]!,
-      m[0]! * r + m[2]!,
-      m[4]! * b + m[5]!,
+      coordinate(m[0], "matrix scale x") * l + coordinate(m[2], "matrix x translation"),
+      coordinate(m[4], "matrix scale y") * t + coordinate(m[5], "matrix y translation"),
+      coordinate(m[0], "matrix scale x") * r + coordinate(m[2], "matrix x translation"),
+      coordinate(m[4], "matrix scale y") * b + coordinate(m[5], "matrix y translation"),
     ];
-    return clipRect.call(this, rect, op, antialias);
+    original.clipRect.call(this, rect, op, antialias);
   };
   proto.clear = function (this: Canvas, color) {
     const clip = stack(this).at(-1);
     if (clip) cleared.push(clip);
-    return clear.call(this, color);
+    original.clear.call(this, color);
   };
   const culls: Array<PaintCull | undefined> = [];
   const paintTree = tree.painter.paint.bind(tree.painter);
   tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
     culls.push(cull);
-    return paintTree(canvas, scene, layout, sliders, progress, cull);
+    paintTree(canvas, scene, layout, sliders, progress, cull);
   };
   try {
     root.reveal(false);
@@ -962,7 +1068,7 @@ test("a bounded repaint clips on whole raster pixels at a fractional scale", asy
     tree.invalidate();
     expect(maximumPixelDelta(partial, pixels())).toBeLessThanOrEqual(1);
   } finally {
-    Object.assign(proto, { clipRect, clear, save, restore });
+    Object.defineProperties(proto, Object.getOwnPropertyDescriptors(original));
     mounted.dispose();
     text.dispose();
     surface.dispose();

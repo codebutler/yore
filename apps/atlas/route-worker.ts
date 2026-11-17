@@ -98,16 +98,16 @@ function loadFiles(): Promise<Files> {
   return (files ||= (async () => {
     const [routing, us] = await Promise.all([
       fetch(new URL("./us-routing.json", import.meta.url)).then((r) => {
-        if (!r.ok) throw new Error(`us-routing.json: HTTP ${r.status}`);
+        if (!r.ok) throw new Error(`us-routing.json: HTTP ${String(r.status)}`);
         return r.json() as Promise<RoutingFile>;
       }),
       fetch(new URL("./us.json", import.meta.url)).then((r) => {
-        if (!r.ok) throw new Error(`us.json: HTTP ${r.status}`);
+        if (!r.ok) throw new Error(`us.json: HTTP ${String(r.status)}`);
         return r.json() as Promise<UsFile>;
       }),
     ]);
     return { routing, us };
-  })().catch((err) => {
+  })().catch((err: unknown) => {
     files = null;
     throw err;
   }));
@@ -141,7 +141,7 @@ function editionFile(edition: string): Promise<EditionFile> {
         roads: routingRoads(file),
         data: { states: file.states ?? us.states, cities: file.towns ?? us.towns ?? us.cities },
       };
-    })().catch((err) => {
+    })().catch((err: unknown) => {
       editionFiles.delete(edition);
       throw err;
     });
@@ -164,7 +164,7 @@ function load(edition: string): Promise<Loaded> {
       });
       buildMs.set(edition, performance.now() - t0);
       return { net, data };
-    })().catch((err) => {
+    })().catch((err: unknown) => {
       loaded.delete(edition);
       throw err;
     });
@@ -187,7 +187,7 @@ function tigerSource(edition: string): Promise<TigerSource> {
       indexes.delete(other);
       shardReaders.delete(other);
     }
-    p = openTigerSource(d.files).catch((err) => {
+    p = openTigerSource(d.files).catch((err: unknown) => {
       tigerSources.delete(edition);
       throw err;
     });
@@ -201,13 +201,13 @@ const isTiger = (edition: string): boolean => editionData.get(edition)?.kind ===
 /** A TIGER edition's address shard for one state (rejects when the disc has none). */
 function addressShard(edition: string, state: string): Promise<AddressShard> {
   let byState = shardReaders.get(edition);
-  if (!byState) shardReaders.set(edition, (byState = new Map()));
+  if (!byState) shardReaders.set(edition, (byState = new Map<string, Promise<AddressShard>>()));
   let p = byState.get(state);
   if (!p) {
     const d = editionData.get(edition);
     const blob = d?.kind === "tiger" ? d.files.address[state] : undefined;
     if (!blob) return Promise.reject(new Error(`${edition}: no address shard for state ${state}`));
-    p = addressShardReader(blob).catch((err) => {
+    p = addressShardReader(blob).catch((err: unknown) => {
       byState.delete(state);
       throw err;
     });
@@ -234,7 +234,7 @@ function searchIndex(edition: string): Promise<SearchIndex> {
         : editionFile(edition).then(({ roads, data }) =>
             buildSearchIndex({ cities: data.cities, roads, pins: [], states: data.states }),
           )
-    ).catch((err) => {
+    ).catch((err: unknown) => {
       indexes.delete(edition);
       throw err;
     });
@@ -291,7 +291,9 @@ async function answer(m: Request): Promise<void> {
         try {
           src = await tigerSource(m.edition);
         } catch (err) {
-          trace?.(`${m.edition} could not be read: ${err instanceof Error ? err.message : err}`);
+          trace?.(
+            `${m.edition} could not be read: ${String(err instanceof Error ? err.message : err)}`,
+          );
         }
       }
       const result = await searchAddress(

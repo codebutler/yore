@@ -33,6 +33,7 @@
 // `routeLink` writes for the link's own stops), so Open in Atlas follows a
 // link Atlas itself would have written.
 
+import { must } from "./must.ts";
 import { formatMiles, instructionText, itineraryRows } from "./instructions.ts";
 import type { Itinerary } from "./itinerary.ts";
 import { parseAtlasLink, routeLink } from "./links.ts";
@@ -77,7 +78,7 @@ const pad = (n: number): string => String(n).padStart(2, "0");
 /** Epoch ms → "YYYY-MM-DDTHH:MM" on the local clock. */
 function isoLocal(ms: number): string {
   const d = new Date(ms);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 /** The departure clock time `n` calendar days after `departMs`. */
@@ -113,13 +114,13 @@ export function calendarDays(
   });
   if (from < rows.length || !spans.length) spans.push({ from, to: rows.length - 1 });
   const total = spans.length;
-  let place = stops[0] ?? rows[0]!.step.near ?? "";
+  let place = stops[0] ?? must(rows[0], "rows[0]").step.near ?? "";
   return spans.map((span, n) => {
-    const last = rows[span.to]!.step;
+    const last = must(rows[span.to], "rows[span.to]").step;
     const end = n === total - 1 ? (stops.at(-1) ?? last.near ?? "") : (last.near ?? "");
     const lines = rows.slice(span.from, span.to + 1).map((r) => instructionText(r.step, r.facts));
     const day: CalendarDay = {
-      title: `Drive: ${place} → ${end} (Day ${n + 1} of ${total})`,
+      title: `Drive: ${place} → ${end} (Day ${String(n + 1)} of ${String(total)})`,
       start: isoLocal(dayStart(departMs, n)),
       end: isoLocal(last.clock),
       location: place,
@@ -133,7 +134,7 @@ export function calendarDays(
 /** The plan's stops by name, in letter order: the itinerary's own lettered
  *  rows (a round trip's return to A included), as Print Trip… lists them. */
 export function stopNames(it: Itinerary): string[] {
-  return [...stopLetters(it).keys()].map((i) => it.steps[i]!.near ?? "");
+  return [...stopLetters(it).keys()].map((i) => must(it.steps[i], "it.steps[i]").near ?? "");
 }
 
 /** Miles as the letter writes them (formatMiles), read back as a number. */
@@ -187,8 +188,8 @@ export function directionsMailBody(m: DirectionsMail): string {
     out.push(`${mailStopLetter(m, i)}  ${stop}`);
     const count = m.legs[i] ?? 0;
     for (let j = 0; j < count; j++, k++) {
-      const s = m.steps[k]!;
-      out.push(`${k + 1}. ${s.text} — ${miles(s.miles)} mi (${miles(s.total)})`);
+      const s = must(m.steps[k], "m.steps[k]");
+      out.push(`${String(k + 1)}. ${s.text} — ${miles(s.miles)} mi (${miles(s.total)})`);
     }
   });
   out.push("", `Open in Atlas: ${m.link}`);
@@ -224,13 +225,13 @@ export function parseDirectionsMail(body: string): DirectionsMail | null {
   if (!body.startsWith("Directions: ")) return null;
   const lines = body.split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
   // A text field may add or keep trailing blank lines.
-  while (lines.length && lines.at(-1)!.trim() === "") lines.pop();
+  while (lines.length && must(lines.at(-1), "lines.at(-1)").trim() === "") lines.pop();
   if (lines.length < 8) return null;
   const last = lines.length - 1;
   const tooLong = (l: string, n: number): boolean =>
     l.length > (n === 0 ? MAX_TITLE : n === last ? MAX_LINK_LINE : MAX_LINE);
   if (lines.some(tooLong)) return null;
-  const title = lines[0]!;
+  const title = must(lines[0], "lines[0]");
   const summary = lines.slice(1, 4);
   if (lines[4] !== "") return null;
   const stops: string[] = [];
@@ -239,29 +240,29 @@ export function parseDirectionsMail(body: string): DirectionsMail | null {
   let roundTrip = false;
   let i = 5;
   for (; i < lines.length && lines[i] !== ""; i++) {
-    const line = lines[i]!;
+    const line = must(lines[i], "lines[i]");
     const stop = STOP_LINE.exec(line);
     if (stop) {
       // A round trip's return (A again) is the last stop: nothing follows it.
       if (roundTrip || stops.length >= MAX_STOPS) return null;
       if (stop[1] === "A" && stops.length >= 2) roundTrip = true;
       else if (stop[1] !== stopLetter(stops.length)) return null;
-      stops.push(stop[2]!);
+      stops.push(must(stop[2], "stop[2]"));
       legs.push(0);
       continue;
     }
     const step = STEP_LINE.exec(line);
     if (!step || !stops.length || roundTrip || Number(step[1]) !== steps.length + 1) return null;
-    const miles = NUMBER(step[3]!);
-    const total = NUMBER(step[4]!);
+    const miles = NUMBER(must(step[3], "step[3]"));
+    const total = NUMBER(must(step[4], "step[4]"));
     if (steps.length >= MAX_STEPS || !valid(miles) || !valid(total)) return null;
-    steps.push({ text: step[2]!, miles, total });
-    legs[legs.length - 1]!++;
+    steps.push({ text: must(step[2], "step[2]"), miles, total });
+    legs[legs.length - 1] = must(legs.at(-1), "the current leg") + 1;
   }
   // The last stop's line follows the last step: it starts no leg.
   if (stops.length < 2 || legs.pop() !== 0) return null;
   if (i + 2 !== lines.length) return null;
-  const m = /^Open in Atlas: (\S+)$/.exec(lines[i + 1]!);
+  const m = /^Open in Atlas: (\S+)$/.exec(must(lines[i + 1], "lines[i + 1]"));
   const link = m?.[1] ?? "";
   if (!isCanonicalRouteLink(link)) return null;
   return { title, summary, stops, steps, legs, roundTrip, link };

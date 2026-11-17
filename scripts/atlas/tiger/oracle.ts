@@ -11,6 +11,7 @@
 // router finds no route for within the budget while exact has one is tallied
 // apart (`noRouteBudget`); a wrong "unroutable" is a miss.
 
+import { atIndex, must } from "../../../apps/atlas/must.ts";
 import { route, type RouteOptions } from "../../../apps/atlas/router.ts";
 import { haversineMeters } from "../../../apps/atlas/network.ts";
 import { tileKey, tileOf, type TileChain } from "../../../apps/atlas/tiger/format.ts";
@@ -98,11 +99,16 @@ function midpoint(c: TileChain): [number, number] {
   const pts = c.pts.map((p): [number, number] => [p[0] / 1e6, p[1] / 1e6]);
   let total = 0;
   for (let k = 1; k < pts.length; k++)
-    total += haversineMeters(pts[k - 1]![0], pts[k - 1]![1], pts[k]![0], pts[k]![1]);
+    total += haversineMeters(
+      atIndex(pts, k - 1)[0],
+      atIndex(pts, k - 1)[1],
+      atIndex(pts, k)[0],
+      atIndex(pts, k)[1],
+    );
   let want = total / 2;
   for (let k = 1; k < pts.length; k++) {
-    const a = pts[k - 1]!;
-    const b = pts[k]!;
+    const a = atIndex(pts, k - 1);
+    const b = atIndex(pts, k);
     const m = haversineMeters(a[0], a[1], b[0], b[1]);
     if (want <= m || k === pts.length - 1) {
       const u = m === 0 ? 0 : Math.min(1, want / m);
@@ -110,7 +116,7 @@ function midpoint(c: TileChain): [number, number] {
     }
     want -= m;
   }
-  return pts[0]!;
+  return atIndex(pts, 0);
 }
 
 /**
@@ -125,11 +131,19 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
   const mids = stops.map(midpoint);
   const tiles = mids.map((m) => tileOf(m[0], m[1], fx.deg));
   const cheb = (i: number, j: number) =>
-    Math.max(Math.abs(tiles[i]![0] - tiles[j]![0]), Math.abs(tiles[i]![1] - tiles[j]![1]));
+    Math.max(
+      Math.abs(atIndex(tiles, i)[0] - atIndex(tiles, j)[0]),
+      Math.abs(atIndex(tiles, i)[1] - atIndex(tiles, j)[1]),
+    );
   const isFar = (i: number, j: number) =>
     opts.farMeters === undefined
       ? cheb(i, j) > 1
-      : haversineMeters(mids[i]![0], mids[i]![1], mids[j]![0], mids[j]![1]) > opts.farMeters;
+      : haversineMeters(
+          atIndex(mids, i)[0],
+          atIndex(mids, i)[1],
+          atIndex(mids, j)[0],
+          atIndex(mids, j)[1],
+        ) > opts.farMeters;
   const t: Tally = {
     near: 0,
     far: 0,
@@ -152,12 +166,12 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
   const window = async (i: number): Promise<StopWindow> => {
     let w = windows.get(i);
     if (w) return w;
-    w = await stopWindow(fx.graph, mids[i]![0], mids[i]![1], fx.load, fx.deg);
+    w = await stopWindow(fx.graph, atIndex(mids, i)[0], atIndex(mids, i)[1], fx.load, fx.deg);
     windows.set(i, w);
     t.radii.set(w.radius, (t.radii.get(w.radius) ?? 0) + 1);
     if (!w.snap || !reachesGraph(fx.graph, w.makeLocal(), w.snap)) t.unreached++;
     let bytes = 0;
-    for (const [x, y] of windowTiles(tiles[i]![0], tiles[i]![1], w.radius))
+    for (const [x, y] of windowTiles(atIndex(tiles, i)[0], atIndex(tiles, i)[1], w.radius))
       bytes += fx.blockBytes.get(tileKey(x, y)) ?? 0;
     t.windowBytes.push(bytes);
     return w;
@@ -179,12 +193,20 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
       }
       const id = pair++;
       if (opts.progress && id % 10 === 0)
-        opts.progress(`${near ? "near" : "far"} ${near ? t.near : t.far}/${opts.pairs}`);
+        opts.progress(
+          `${near ? "near" : "far"} ${String(near ? t.near : t.far)}/${String(opts.pairs)}`,
+        );
       const wa = await window(i);
       const wb = await window(j);
-      if (!wa.snap || !wb.snap) throw new Error(`pair ${id}: a stop did not snap`);
-      const xa = moveSnap(wa.makeLocal().net, wa.snap, fx.exact.net)!;
-      const xb = moveSnap(wb.makeLocal().net, wb.snap, fx.exact.net)!;
+      if (!wa.snap || !wb.snap) throw new Error(`pair ${String(id)}: a stop did not snap`);
+      const xa = must(
+        moveSnap(wa.makeLocal().net, wa.snap, fx.exact.net),
+        "moveSnap(wa.makeLocal().net, wa.snap, fx.exact.net)",
+      );
+      const xb = must(
+        moveSnap(wb.makeLocal().net, wb.snap, fx.exact.net),
+        "moveSnap(wb.makeLocal().net, wb.snap, fx.exact.net)",
+      );
       let routable = false;
       let unroutable = false;
       for (const o of [QUICK, SHORT]) {
@@ -192,11 +214,11 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
         const obj = o.objective;
         const exact = route(fx.exact.net, xa, xb, o);
         const leg = await routeLeg(fx.graph, wa, wb, o, fx.load, budget, fx.deg);
-        const tag = `pair ${id} (${near ? "near" : "far"}, ${obj}, TLIDs ${stops[i]!.tlid}→${stops[j]!.tlid})`;
+        const tag = `pair ${String(id)} (${near ? "near" : "far"}, ${obj}, TLIDs ${String(atIndex(stops, i).tlid)}→${String(atIndex(stops, j).tlid)})`;
         if (!isRoute(leg)) {
           if (exact && leg.noRoute === "budget") {
             t.noRouteBudget.push(
-              `${tag}: exact ${shortest ? exact.meters : exact.seconds}, none within budget`,
+              `${tag}: exact ${String(shortest ? exact.meters : exact.seconds)}, none within budget`,
             );
             routable = true;
           } else if (exact) t.misses.push(`${tag}: exact route, hier "${leg.noRoute}"`);
@@ -215,19 +237,26 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
         const x = shortest ? exact.meters : exact.seconds;
         const y = shortest ? comp.meters : comp.seconds;
         const excess = x === 0 ? 0 : (y - x) / x;
-        const line = `${tag}: exact ${x}, hier ${y} (+${(100 * excess).toFixed(4)}%)`;
+        const line = `${tag}: exact ${String(x)}, hier ${String(y)} (+${(100 * excess).toFixed(4)}%)`;
         if (leg.approximate) {
           if (opts.approximateIsMiss) t.misses.push(`${line} over the budget`);
           else t.approximate[obj].push(line);
           const u = shortest ? comp.meters : reachMeters(comp.seconds);
-          t.overEllipse[obj].push(ellipseTiles(leg.a, leg.b, u, Infinity, fx.deg)!.length);
+          t.overEllipse[obj].push(
+            must(
+              ellipseTiles(leg.a, leg.b, u, Infinity, fx.deg),
+              "ellipseTiles(leg.a, leg.b, u, Infinity, fx.deg)",
+            ).length,
+          );
           if (y < x - 1e-6 * x) t.misses.push(`${line} below exact`);
           continue;
         }
         t.ellipse[obj].push(leg.tiles);
         t.maxExcess[obj] = Math.max(t.maxExcess[obj], excess);
         // Identical: same chains and cost; a different sequence only on an exact tie.
-        const xs = exact.edges.map((e) => fx.exact.net.roads[fx.exact.net.edges[e]!.road]!.tlid);
+        const xs = exact.edges.map(
+          (e) => atIndex(fx.exact.net.roads, atIndex(fx.exact.net.edges, e).road).tlid,
+        );
         const ys = compositeTlids(fx.graph, leg.local, comp);
         const same = xs.length === ys.length && xs.every((tl, k) => tl === ys[k]);
         if (same && Math.abs(y - x) <= 1e-6 * x) continue;
@@ -240,7 +269,7 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
       } else if (!routable) {
         if (near) t.nearUnroutable++;
         else t.farUnroutable++;
-      } else t.mixed.push(`pair ${id}: routes on one objective only`);
+      } else t.mixed.push(`pair ${String(id)}: routes on one objective only`);
     }
   }
   return t;
@@ -249,7 +278,7 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
 const mean = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
 const stat = (xs: number[]): string =>
-  xs.length ? `max ${Math.max(...xs)} mean ${mean(xs).toFixed(1)}` : "none";
+  xs.length ? `max ${String(Math.max(...xs))} mean ${mean(xs).toFixed(1)}` : "none";
 
 /** The app's byte budget over a fixture's tiles (their local.bin block lengths). */
 function fixtureByteBudget(fx: RoutingFixture, limit = ROUTE_BYTE_BUDGET): RouteBudget {
@@ -260,16 +289,16 @@ function fixtureByteBudget(fx: RoutingFixture, limit = ROUTE_BYTE_BUDGET): Route
 export function reportLines(
   label: string,
   t: Tally,
-  budget = `${ROUTE_BYTE_BUDGET} bytes`,
+  budget = `${String(ROUTE_BYTE_BUDGET)} bytes`,
 ): string[] {
   const out = [
-    `oracle ${label}: near ${t.near} (${t.nearUnroutable} unroutable), far ${t.far} (${t.farUnroutable} unroutable, ${t.bothNullBudget} of all unroutable said "budget"), mixed ${t.mixed.length}, ` +
-      `ties ${t.ties.length}, misses ${t.misses.length}, approximate quickest ${t.approximate.quickest.length} shortest ${t.approximate.shortest.length}, ` +
-      `no route within budget ${t.noRouteBudget.length}, max excess quickest ` +
+    `oracle ${label}: near ${String(t.near)} (${String(t.nearUnroutable)} unroutable), far ${String(t.far)} (${String(t.farUnroutable)} unroutable, ${String(t.bothNullBudget)} of all unroutable said "budget"), mixed ${String(t.mixed.length)}, ` +
+      `ties ${String(t.ties.length)}, misses ${String(t.misses.length)}, approximate quickest ${String(t.approximate.quickest.length)} shortest ${String(t.approximate.shortest.length)}, ` +
+      `no route within budget ${String(t.noRouteBudget.length)}, max excess quickest ` +
       `${(100 * t.maxExcess.quickest).toFixed(4)}% shortest ${(100 * t.maxExcess.shortest).toFixed(4)}%, ` +
       `ellipse tiles quickest ${stat(t.ellipse.quickest)} shortest ${stat(t.ellipse.shortest)}, over budget needs quickest ${stat(t.overEllipse.quickest)} shortest ${stat(t.overEllipse.shortest)} ` +
       `(budget ${budget}), window radii ${JSON.stringify([...t.radii].sort((a, b) => a[0] - b[0]))}, ` +
-      `unreached ${t.unreached}, window bytes mean ${Math.round(mean(t.windowBytes))}`,
+      `unreached ${String(t.unreached)}, window bytes mean ${String(Math.round(mean(t.windowBytes)))}`,
   ];
   for (const l of t.mixed) out.push(`  mixed ${l}`);
   for (const l of t.ties) out.push(`  tie ${l}`);

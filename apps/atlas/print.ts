@@ -13,6 +13,7 @@
 // releases (disposes) the content once the print has ended, or when the
 // next print or the window replaces it.
 
+import { must } from "./must.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import { Box, Canvas, Table, Text, type Widget } from "../../sdk/gui/toolkit.ts";
 import { Color } from "../../sdk/std/color.ts";
@@ -65,7 +66,7 @@ function firstPage(ctx: AtlasContext, it: Itinerary, title: string): Widget {
       .flexRow()
       .gap(8)
       .child(badge)
-      .child(new Text(it.steps[step]!.near ?? ""));
+      .child(new Text(must(it.steps[step], "it.steps[step]").near ?? ""));
   });
   const map = new Canvas().w(PRINT_MAP.width).h(PRINT_MAP.height).ariaLabel("Route map");
   const painter = canvasPainterWorker(map, new URL("./map-worker.ts", import.meta.url));
@@ -124,7 +125,7 @@ function stripPage(it: Itinerary, rows: readonly ItineraryRow[], page: BookletPa
       .padX(4)
       .nowrap();
   for (let i = page.from; i < page.to; i++) {
-    const row = rows[i]!;
+    const row = must(rows[i], "rows[i]");
     const r = table.body().row();
     const mark = markCell(row);
     const cells = [
@@ -141,7 +142,7 @@ function stripPage(it: Itinerary, rows: readonly ItineraryRow[], page: BookletPa
       cell
         .padX(4)
         .padY(1)
-        .align(ITINERARY_COLUMNS[k]!.align ?? "left");
+        .align(must(ITINERARY_COLUMNS[k], "ITINERARY_COLUMNS[k]").align ?? "left");
       if (k !== 1) cell.nowrap();
     });
     if (row.muted) r.opacity(0.7);

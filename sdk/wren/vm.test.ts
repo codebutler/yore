@@ -21,7 +21,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     // System.print writes the value and the newline as two separate calls.
     expect(vm.output()).toBe("hi\n42\n");
     expect(vm.errors()).toEqual([]);
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("evaluateValue answers an expression's text and class, or why it failed", async () => {
@@ -48,7 +48,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     // The program's state is unchanged, and it runs on.
     expect(await vm.interpret("System.print(counter)")).toBe(0);
     expect(vm.output()).toBe("41\n");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("vars persist across interprets in one VM", async () => {
@@ -56,7 +56,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     await vm.interpret("var counter = 41");
     await vm.interpret("counter = counter + 1\nSystem.print(counter)");
     expect(vm.output()).toBe("42\n");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("two VMs do not share state", async () => {
@@ -69,8 +69,8 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(b.output()).toBe("");
     await a.interpret("System.print(shared)");
     expect(a.output()).toBe("a\n");
-    a.dispose();
-    b.dispose();
+    await a.dispose();
+    await b.dispose();
   });
 
   test("compile error: rc 1, type 0 events with a 1-based line", async () => {
@@ -91,7 +91,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       expect(e.line).toBeGreaterThan(0);
       expect(e.message).toStartWith("Error at ");
     }
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("runtime error: rc 2, one type-1 message then type-2 stack frames", async () => {
@@ -109,7 +109,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       { type: 2, module: "main", line: 3, message: "go()" },
       { type: 2, module: "main", line: 6, message: "(script)" },
     ]);
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("runtime error from the VM itself reports the same shape", async () => {
@@ -119,7 +119,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       { type: 1, module: "", line: -1, message: "Subscript out of bounds." },
       { type: 2, module: "main", line: 2, message: "(script)" },
     ]);
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("library source is shared, and its frames are library frames", async () => {
@@ -133,9 +133,9 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(message).toEqual({ type: 1, module: "", line: -1, message: "lib" });
     // The library frame keeps its own line under "stdlib"; the caller's frame
     // is at the caller's own line.
-    expect(inner).toEqual({ type: 2, module: "stdlib", line: inner!.line, message: "boom()" });
+    expect(inner).toEqual({ type: 2, module: "stdlib", line: inner.line, message: "boom()" });
     expect(outer).toEqual({ type: 2, module: "main", line: 2, message: "(script)" });
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("a VM survives an error and keeps its state", async () => {
@@ -145,7 +145,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     vm.reset();
     expect(await vm.interpret("System.print(kept)")).toBe(0);
     expect(vm.output()).toBe("7\n");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("synchronous host method round-trips strings", async () => {
@@ -166,7 +166,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     await vm.interpret('System.print(Host.call("nosuch", "x").count)');
     expect(seen).toEqual(["hello"]);
     expect(vm.output()).toBe("HELLO\n0\n0\n");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("binary host method exchanges raw bytes", async () => {
@@ -180,16 +180,16 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
         "System.print(out.bytes[0])\nSystem.print(out.bytes[1])\n",
     );
     expect(vm.output()).toBe("255\n254\n");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("an async host method suspends the fiber and resumes it (ASYNCIFY)", async () => {
     const gate = deferred<string>();
-    const entered = deferred<void>();
+    const entered = deferred<undefined>();
     const vm = await createTestVM({
       methods: {
         slow: () => {
-          entered.resolve();
+          entered.resolve(undefined);
           return gate.promise;
         },
       },
@@ -210,16 +210,16 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     gate.resolve("mid");
     expect(await run).toBe(0);
     expect(vm.output()).toBe("a\nmid\nb\n");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("a parked VM serialises main VMs but never other worker VMs", async () => {
     const gate = deferred<string>();
-    const entered = deferred<void>();
+    const entered = deferred<undefined>();
     const a = await createTestVM({
       methods: {
         slow: () => {
-          entered.resolve();
+          entered.resolve(undefined);
           return gate.promise;
         },
       },
@@ -241,15 +241,15 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(await runB).toBe(0);
     expect(a.output()).toBe("a1\na2\n");
     expect(b.output()).toBe("b1\nb2\n");
-    a.dispose();
-    b.dispose();
+    await a.dispose();
+    await b.dispose();
   });
 
   test("dispose frees the VM id for reuse and detaches its host", async () => {
     const first = await createTestVM();
     const id = first.id;
     await first.interpret('var gone = "yes"');
-    first.dispose();
+    await first.dispose();
 
     const second = await createTestVM();
     if (thread === "main")
@@ -258,7 +258,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     // …but it is a brand-new VM: the old module state is gone.
     expect(await second.interpret("System.print(gone)")).toBe(1);
     expect(second.output()).toBe("");
-    second.dispose();
+    await second.dispose();
   });
   test.each([false, true])(
     "host failure becomes a Wren error (binary=%s), then VM recovers",
@@ -286,7 +286,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
         expect(await vm.interpret("System.print(kept)")).toBe(0);
         expect(vm.output()).toBe("42\n");
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     },
   );
@@ -303,7 +303,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       expect(await vm.interpret('Host.call("fail", "")')).toBe(2);
       expect(vm.errors()[0]?.message).toBe("sync failure");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -312,7 +312,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     const vm = await createVM({
       thread,
       write: (text) => events.push(`write:${text}`),
-      onError: (type) => events.push(`error:${type}`),
+      onError: (type) => events.push(`error:${String(type)}`),
       methods: {
         touch: () => {
           events.push("host");
@@ -338,17 +338,17 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
         "complete",
       ]);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
   test("interprets within a VM stay queued behind its host promise", async () => {
-    const entered = deferred<void>();
+    const entered = deferred<undefined>();
     const gate = deferred<string>();
     const vm = await createTestVM({
       methods: {
         slow: () => {
-          entered.resolve();
+          entered.resolve(undefined);
           return gate.promise;
         },
       },
@@ -364,18 +364,18 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       expect(vm.output()).toBe("42\n");
     } finally {
       gate.resolve("");
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
   test("dispose rejects active and queued work and ignores a late host reply", async () => {
-    const entered = deferred<void>();
+    const entered = deferred<undefined>();
     const gate = deferred<string>();
     let touched = false;
     const vm = await createTestVM({
       methods: {
         slow: () => {
-          entered.resolve();
+          entered.resolve(undefined);
           return gate.promise;
         },
         touch: () => {
@@ -385,20 +385,31 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     });
     const active = vm
       .interpret('Host.call("slow", "")\nHost.call("touch", "")')
-      .catch((e) => e.message);
-    const queued = vm.interpret('System.print("queued")').catch((e) => e.message);
+      .catch((e: unknown) => {
+        if (!(e instanceof Error)) throw new Error("Expected VM disposal Error", { cause: e });
+        return e.message;
+      });
+    const queued = vm.interpret('System.print("queued")').catch((e: unknown) => {
+      if (!(e instanceof Error)) throw new Error("Expected VM disposal Error", { cause: e });
+      return e.message;
+    });
     await entered.promise;
-    vm.dispose();
-    vm.dispose();
+    await vm.dispose();
+    await vm.dispose();
     expect(await active).toBe("wren: VM disposed");
     expect(await queued).toBe("wren: VM disposed");
-    expect(await vm.interpret("").catch((e) => e.message)).toBe("wren: VM disposed");
+    expect(
+      await vm.interpret("").catch((e: unknown) => {
+        if (!(e instanceof Error)) throw new Error("Expected VM disposal Error", { cause: e });
+        return e.message;
+      }),
+    ).toBe("wren: VM disposed");
     gate.resolve("late");
     const next = await createTestVM();
     expect(await next.interpret('System.print("fresh")')).toBe(0);
     expect(touched).toBe(false);
     expect(vm.output()).toBe("");
-    next.dispose();
+    await next.dispose();
   });
 
   test("binary results preserve slice bounds, ArrayBuffers and arbitrary bytes", async () => {
@@ -432,7 +443,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       expect(owned.byteLength).toBe(thread === "worker" ? 0 : 2);
       expect(received?.byteLength).toBe(thread === "worker" ? 0 : 2);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });

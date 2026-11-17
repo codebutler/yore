@@ -27,10 +27,7 @@ export function decideMerge(input: MergeInput): MergeOp {
   const localExists = diskHash !== null && diskType !== null;
   const localDirty =
     localExists &&
-    (synced == null ||
-      synced.hash !== diskHash ||
-      !!synced.deleted !== false ||
-      synced.type !== diskType);
+    (synced == null || synced.hash !== diskHash || !!synced.deleted || synced.type !== diskType);
 
   if (remote.deleted) {
     if (!localExists) return { op: "noop" };

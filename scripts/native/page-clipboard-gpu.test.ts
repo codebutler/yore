@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { GUI, SHIFT, TEXT_INPUT, startPageJourney } from "./page-journey.ts";
 
@@ -12,7 +13,10 @@ const shots = process.env.YORE_NATIVE_PAGE_SCREENSHOTS;
 gpu(
   "Page's clipboard, context menu and find work on the Skia renderer",
   async () => {
-    const j = await startPageJourney(library!, "page-clipboard-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-clipboard-gpu.test.ts:15"),
+      "page-clipboard-gpu",
+    );
     const { key, text, mouse, command, read, settle, capture, pointAt, until, find } = j;
     const window = () => j.desktop.renderer.window;
     try {
@@ -49,7 +53,10 @@ gpu(
       mouse(0x402, word.x, word.y, 3);
       await until("Page's menu", () => !!find((content) => content.text === "Copy"));
       await capture(shots, "page-context-menu");
-      const copy = find((content) => content.text === "Copy")!.rect;
+      const copy = required(
+        find((content) => content.text === "Copy"),
+        "scripts/native/page-clipboard-gpu.test.ts:52",
+      ).rect;
       mouse(0x400, copy.left + copy.width / 2, copy.top + copy.height / 2);
       mouse(0x401, copy.left + copy.width / 2, copy.top + copy.height / 2);
       mouse(0x402, copy.left + copy.width / 2, copy.top + copy.height / 2);
@@ -66,13 +73,20 @@ gpu(
       await capture(shots, "page-find");
       // The Find field holds one line: the wheel over it scrolls nothing.
       const target = () => j.desktop.renderer.host.renderer.editingTarget();
-      const before = target()!.caret!;
-      expect(target()!.multiline).toBe(false);
+      const before = required(
+        required(target(), "scripts/native/page-clipboard-gpu.test.ts:69").caret,
+        "scripts/native/page-clipboard-gpu.test.ts:69",
+      );
+      expect(required(target(), "scripts/native/page-clipboard-gpu.test.ts:70").multiline).toBe(
+        false,
+      );
       for (const dy of [-3, -3]) {
         j.wheel(before.left, before.top + before.height / 2, dy);
         await settle();
       }
-      expect(target()!.caret).toEqual(before);
+      expect(required(target(), "scripts/native/page-clipboard-gpu.test.ts:75").caret).toEqual(
+        before,
+      );
       const flat = read("read-offset-text");
       expect(command({ type: "read-selection" })).toEqual({
         type: "selection",
@@ -81,14 +95,16 @@ gpu(
       // The Find field's × (the toolkit SearchField's own, drawn by every
       // renderer) clears the search and its count.
       expect(find((content) => content.text === "1/2")).not.toBeNull();
-      let clear: ReturnType<ReturnType<typeof j.trees>[number]["rect"]> = null;
+      let clear: ReturnType<ReturnType<typeof j.trees>[number]["rect"]> | null = null;
       for (const tree of j.trees())
         tree.scene.walk((node) => {
           const semantics = (node.state as { semantics?: { label?: string } }).semantics;
           if (!clear && semantics?.label === "Clear") clear = tree.rect(node.id);
         });
-      if (!clear) throw new Error("The Find field has no clear button");
-      const { left, top, width, height } = clear;
+      const readClear = (): typeof clear => clear;
+      const button = readClear();
+      if (!button) throw new Error("The Find field has no clear button");
+      const { left, top, width, height } = button;
       for (const type of [0x400, 0x401, 0x402] as const)
         mouse(type, left + width / 2, top + height / 2);
       await until("the cleared search", () => !!find((content) => content.text === "0/0"));

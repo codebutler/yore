@@ -18,6 +18,7 @@
 // exactly what its local copies do). A ring of contractible nodes keeps one node. Deterministic: the same
 // chains give the same bytes.
 
+import { atIndex } from "../../../apps/atlas/must.ts";
 import { inGraphChain } from "../../../apps/atlas/tiger/classes.ts";
 import {
   chainCm,
@@ -80,15 +81,15 @@ export function buildGraph(chains: TopoChain[]): {
   const gc = chains.filter(inGraphChain);
   return buildGraphFrom({
     count: gc.length,
-    tlid: (i) => gc[i]!.tlid,
+    tlid: (i) => atIndex(gc, i).tlid,
     end: (i, e) => {
-      const p = gc[i]!.pts;
-      return e === 0 ? p[0]! : p[p.length - 1]!;
+      const p = atIndex(gc, i).pts;
+      return e === 0 ? atIndex(p, 0) : atIndex(p, p.length - 1);
     },
-    layer: (i, e) => gc[i]!.ends[e],
-    roadKey: (i) => graphRoadKey(gc[i]!),
-    cm: (i) => chainCm(gc[i]!.pts),
-    pts: (i) => gc[i]!.pts,
+    layer: (i, e) => atIndex(gc, i).ends[e],
+    roadKey: (i) => graphRoadKey(atIndex(gc, i)),
+    cm: (i) => chainCm(atIndex(gc, i).pts),
+    pts: (i) => atIndex(gc, i).pts,
   });
 }
 
@@ -111,7 +112,7 @@ export function buildGraphFrom(src: GraphSource): {
     for (const e of [0, 1] as const) {
       const p = src.end(i, e);
       const layer = src.layer(i, e);
-      const k = `${p[0]},${p[1]},${layer}`;
+      const k = `${String(p[0])},${String(p[1])},${String(layer)}`;
       let v = nodeIndex.get(k);
       if (v === undefined) {
         v = nLon.length;
@@ -122,19 +123,24 @@ export function buildGraphFrom(src: GraphSource): {
         endsAt.push([]);
       }
       nodeOfEnd[2 * i + e] = v;
-      endsAt[v]!.push(2 * i + e);
+      atIndex(endsAt, v).push(2 * i + e);
     }
   }
   const total = nLon.length;
   const order = Array.from({ length: total }, (_, v) => v).sort(
-    (a, b) => nLon[a]! - nLon[b]! || nLat[a]! - nLat[b]! || nLayer[a]! - nLayer[b]!,
+    (a, b) =>
+      atIndex(nLon, a) - atIndex(nLon, b) ||
+      atIndex(nLat, a) - atIndex(nLat, b) ||
+      atIndex(nLayer, a) - atIndex(nLayer, b),
   );
 
   const keep = new Uint8Array(total);
   for (let v = 0; v < total; v++) {
-    const e = endsAt[v]!;
+    const e = atIndex(endsAt, v);
     const contractible =
-      e.length === 2 && e[0]! >> 1 !== e[1]! >> 1 && roadKeys[e[0]! >> 1] === roadKeys[e[1]! >> 1];
+      e.length === 2 &&
+      atIndex(e, 0) >> 1 !== atIndex(e, 1) >> 1 &&
+      roadKeys[atIndex(e, 0) >> 1] === roadKeys[atIndex(e, 1) >> 1];
     keep[v] = contractible ? 0 : 1;
   }
 
@@ -163,27 +169,27 @@ export function buildGraphFrom(src: GraphSource): {
       members.push(c);
       const pts = src.pts(c);
       const seq = (end & 1) === 0 ? pts : pts.slice().reverse();
-      for (let k = line.length === 0 ? 0 : 1; k < seq.length; k++) line.push(seq[k]!);
+      for (let k = line.length === 0 ? 0 : 1; k < seq.length; k++) line.push(atIndex(seq, k));
       cm += src.cm(c);
       const out = end ^ 1;
-      const w = nodeOfEnd[out]!;
+      const w = atIndex(nodeOfEnd, out);
       if (keep[w]) {
-        walks.push({ a: from, b: w, members, cm, road: roadKeys[c]! });
+        walks.push({ a: from, b: w, members, cm, road: atIndex(roadKeys, c) });
         lines.push(encodeLine(line));
         return;
       }
-      const at = endsAt[w]!;
-      end = at[0] === out ? at[1]! : at[0]!;
+      const at = atIndex(endsAt, w);
+      end = at[0] === out ? atIndex(at, 1) : atIndex(at, 0);
     }
   };
   for (const v of order) {
     if (!keep[v]) continue;
-    for (const e of endsAt[v]!) if (!used[e >> 1]) walk(v, e);
+    for (const e of atIndex(endsAt, v)) if (!used[e >> 1]) walk(v, e);
   }
   // Rings of contractible nodes: keep the first node met, in node order.
   for (const v of order) {
     if (keep[v]) continue;
-    const e = endsAt[v]![0]!;
+    const e = atIndex(atIndex(endsAt, v), 0);
     if (used[e >> 1]) continue;
     keep[v] = 1;
     walk(v, e);
@@ -209,11 +215,12 @@ export function buildGraphFrom(src: GraphSource): {
   const geomOffset = new Float64Array(m + 1);
   const tlidFirst = new Uint32Array(m + 1);
   const tlidList: number[] = [];
-  let off = lines[0]!.length;
+  let off = atIndex(lines, 0).length;
   walks.forEach((w, i) => {
-    edgeA[i] = newId[w.a]!;
-    edgeB[i] = newId[w.b]!;
-    if (w.cm > 0xffffffff) throw new Error(`graph edge ${i}: ${w.cm} cm overflows u32`);
+    edgeA[i] = atIndex(newId, w.a);
+    edgeB[i] = atIndex(newId, w.b);
+    if (w.cm > 0xffffffff)
+      throw new Error(`graph edge ${String(i)}: ${String(w.cm)} cm overflows u32`);
     edgeCm[i] = w.cm;
     let r = roadIndex.get(w.road);
     if (r === undefined) {
@@ -225,7 +232,7 @@ export function buildGraphFrom(src: GraphSource): {
     tlidFirst[i] = tlidList.length;
     for (const c of w.members) tlidList.push(src.tlid(c));
     geomOffset[i] = off;
-    off += lines[i + 1]!.length;
+    off += atIndex(lines, i + 1).length;
   });
   geomOffset[m] = off;
   tlidFirst[m] = tlidList.length;
@@ -233,15 +240,23 @@ export function buildGraphFrom(src: GraphSource): {
   // CSR: each edge at both its nodes (a loop twice at its one), in edge order.
   const first = new Uint32Array(n + 1);
   for (let e = 0; e < m; e++) {
-    first[edgeA[e]! + 1]!++;
-    first[edgeB[e]! + 1]!++;
+    first[atIndex(edgeA, e) + 1] = atIndex(first, atIndex(edgeA, e) + 1) + 1;
+    first[atIndex(edgeB, e) + 1] = atIndex(first, atIndex(edgeB, e) + 1) + 1;
   }
-  for (let v = 0; v < n; v++) first[v + 1]! += first[v]!;
+  for (let v = 0; v < n; v++) first[v + 1] = atIndex(first, v + 1) + atIndex(first, v);
   const adjEdge = new Uint32Array(2 * m);
   const fill = first.slice(0, n);
   for (let e = 0; e < m; e++) {
-    adjEdge[fill[edgeA[e]!]!++] = e;
-    adjEdge[fill[edgeB[e]!]!++] = e;
+    {
+      const slot = atIndex(fill, atIndex(edgeA, e));
+      fill[atIndex(edgeA, e)] = slot + 1;
+      adjEdge[slot] = e;
+    }
+    {
+      const slot = atIndex(fill, atIndex(edgeB, e));
+      fill[atIndex(edgeB, e)] = slot + 1;
+      adjEdge[slot] = e;
+    }
   }
 
   const geom = new Uint8Array(off);
@@ -253,9 +268,9 @@ export function buildGraphFrom(src: GraphSource): {
 
   return {
     graph: {
-      nodeLon: Int32Array.from(kept, (v) => nLon[v]!),
-      nodeLat: Int32Array.from(kept, (v) => nLat[v]!),
-      nodeLayer: Uint8Array.from(kept, (v) => nLayer[v]!),
+      nodeLon: Int32Array.from(kept, (v) => atIndex(nLon, v)),
+      nodeLat: Int32Array.from(kept, (v) => atIndex(nLat, v)),
+      nodeLayer: Uint8Array.from(kept, (v) => atIndex(nLayer, v)),
       first,
       adjEdge,
       edgeA,

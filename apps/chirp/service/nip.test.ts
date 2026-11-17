@@ -1,6 +1,7 @@
 import { test, expect } from "bun:test";
 import {
   noteToChirpEvent,
+  noteToProfile,
   buildTextNote,
   buildReaction,
   buildBookmarkList,
@@ -102,4 +103,15 @@ test("contactsFromNote extracts p tags", () => {
     }),
   );
   expect(pks).toEqual(["aa".repeat(32), "bb".repeat(32)]);
+});
+
+test("metadata rejects primitive and null JSON while retaining object fields", () => {
+  for (const content of ["null", "1", "false", JSON.stringify("name")]) {
+    expect(noteToProfile(note({ kind: NIP.METADATA, content }))).toBeNull();
+  }
+  const raw = { name: "Alice", about: "About", custom: { untouched: true } };
+  const profile = noteToProfile(note({ kind: NIP.METADATA, content: JSON.stringify(raw) }));
+  expect(profile?.name).toBe("Alice");
+  expect(profile?.raw).toEqual(raw);
+  expect(noteToProfile(note({ kind: NIP.METADATA, content: "[]" }))?.raw).toEqual([]);
 });

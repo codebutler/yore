@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+/** @import * as ZodTypes from "zod" */
+/** @import * as ShellManifestTypes from "./shell-manifest.mjs" */
 
 // Capture two revisions with isolated agent-browser sessions, then run the
 // repository's existing browser-independent PNG diff and a strict manifest
@@ -8,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { shellManifestSchema } from "./shell-manifest.mjs";
 
 const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const captureScript = join(root, "scripts", "visual", "capture-shell.mjs");
@@ -16,15 +19,17 @@ const cli = join(root, "node_modules", ".bin", "agent-browser");
 
 function usage(message) {
   throw new Error(
-    `${message}\nUsage: bun scripts/visual/compare-shell.mjs --before-url URL --after-url URL --out DIR [--user NAME] [--apps ID[,ID...]|all] [--scenes all|apps|secondary]`,
+    `${String(message)}\nUsage: bun scripts/visual/compare-shell.mjs --before-url URL --after-url URL --out DIR [--user NAME] [--apps ID[,ID...]|all] [--scenes all|apps|secondary]`,
   );
 }
 
+/** @param {string[]} argv */
 function parseArgs(argv) {
+  /** @type {Record<string, string | undefined>} */
   const args = {};
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
-    if (!token.startsWith("--")) usage(`Unexpected argument: ${token}`);
+    if (!token.startsWith("--")) usage(`Unexpected argument: ${String(token)}`);
     const key = token.slice(2);
     if (key === "help") {
       console.log(
@@ -53,8 +58,9 @@ function parseArgs(argv) {
   };
 }
 
+/** @param {string} prefix */
 function sessionId(prefix) {
-  const uniquePrefix = `${prefix}-${process.pid}-${Date.now()}`;
+  const uniquePrefix = `${prefix}-${String(process.pid)}-${String(Date.now())}`;
   const result = spawnSync(
     cli,
     ["session", "id", "--scope", "worktree", "--prefix", uniquePrefix],
@@ -68,6 +74,12 @@ function sessionId(prefix) {
   return result.stdout.trim();
 }
 
+/** @param {string} url
+ * @param {string} out
+ * @param {string} session
+ * @param {string} user
+ * @param {string | undefined} apps
+ * @param {string | undefined} scenes */
 function capture(url, out, session, user, apps, scenes) {
   mkdirSync(out, { recursive: true });
   const captureArgs = ["--url", url, "--out", out, "--session", session, "--user", user];
@@ -81,13 +93,16 @@ function capture(url, out, session, user, apps, scenes) {
   if (result.status !== 0) throw new Error(`capture failed for ${url}`);
 }
 
+/** @param {string} before
+ * @param {string} after
+ * @param {string} diff */
 function runPngDiff(before, after, diff) {
   const result = spawnSync(
     process.execPath,
     [join(root, "scripts", "visual", "png-diff.mjs"), before, after, diff],
     { cwd: root, encoding: "utf8", stdio: "inherit" },
   );
-  if (result.status !== 0) throw new Error(`png-diff failed with exit ${result.status}`);
+  if (result.status !== 0) throw new Error(`png-diff failed with exit ${String(result.status)}`);
 }
 
 function ensureVisualDependencies() {
@@ -122,13 +137,16 @@ const FULL_STYLE_SURFACES = new Set([
   "appWindow",
 ]);
 
+/** @type {Partial<Record<string, string[]>>} */
 const SELECTED_STYLE_KEYS = {
   desktopCells: ["backgroundColor"],
 };
 
+/** @param {string} name
+ * @param {ZodTypes.infer<typeof ShellManifestTypes.shellSurfaceSchema>} surface */
 function comparableSurface(name, surface) {
   const styleKeys = FULL_STYLE_SURFACES.has(name) ? null : (SELECTED_STYLE_KEYS[name] ?? []);
-  const boxes = (surface.boxes || []).map((box) => {
+  const boxes = surface.boxes.map((box) => {
     const comparable = {
       x: box.x,
       y: box.y,
@@ -151,9 +169,11 @@ function comparableSurface(name, surface) {
   return { count: surface.count, boxes };
 }
 
+/** @param {string} beforePath
+ * @param {string} afterPath */
 function compareManifests(beforePath, afterPath) {
-  const before = JSON.parse(readFileSync(beforePath, "utf8"));
-  const after = JSON.parse(readFileSync(afterPath, "utf8"));
+  const before = shellManifestSchema.parse(JSON.parse(readFileSync(beforePath, "utf8")));
+  const after = shellManifestSchema.parse(JSON.parse(readFileSync(afterPath, "utf8")));
   const mismatches = [];
   const sceneNames = [
     ...new Set([...Object.keys(before.scenes || {}), ...Object.keys(after.scenes || {})]),
@@ -182,7 +202,7 @@ function compareManifests(beforePath, afterPath) {
         JSON.stringify(comparableSurface(surface, right))
       ) {
         mismatches.push(
-          `${scene}/${surface}: ${left.count ?? "?"} → ${right.count ?? "?"} elements or geometry/style changed`,
+          `${scene}/${surface}: ${String(left.count)} → ${String(right.count)} elements or geometry/style changed`,
         );
       }
     }
@@ -219,11 +239,11 @@ function main() {
   // Every comparison gets a fresh filesystem/profile namespace, shared by the
   // two revisions. Reusing the default account made package-install state from
   // an earlier run leak into only one side of later comparisons.
-  const user = args.user || `Visual-${process.pid}-${Date.now().toString(36)}`;
+  const user = args.user || `Visual-${String(process.pid)}-${Date.now().toString(36)}`;
 
-  console.log(`before: ${args.before}\nsession: ${beforeSession}`);
+  console.log(`before: ${String(args.before)}\nsession: ${beforeSession}`);
   capture(args.before, beforeDir, beforeSession, user, args.apps, args.scenes);
-  console.log(`after: ${args.after}\nsession: ${afterSession}`);
+  console.log(`after: ${String(args.after)}\nsession: ${afterSession}`);
   capture(args.after, afterDir, afterSession, user, args.apps, args.scenes);
   console.log("running PNG diff");
   runPngDiff(beforeDir, afterDir, diffDir);
@@ -236,7 +256,7 @@ function main() {
     console.log("manifest geometry/styles: EXACT");
     return;
   }
-  console.log(`manifest geometry/styles: ${comparison.mismatches.length} MISMATCH(ES)`);
+  console.log(`manifest geometry/styles: ${String(comparison.mismatches.length)} MISMATCH(ES)`);
   for (const mismatch of comparison.mismatches) console.log(`- ${mismatch}`);
   process.exitCode = 1;
 }

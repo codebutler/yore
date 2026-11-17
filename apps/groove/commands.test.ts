@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
@@ -14,7 +15,9 @@ import { buildGrooveView } from "./view.ts";
 function recordingWindow(renderer = new RecordingRenderer()): Window {
   const root = new Window({ frame: { name: "groove-commands", noResize: true } });
   const mounted = root.mount(renderer, "groove-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -84,14 +87,27 @@ test("Groove declares its commands, a title list and the old toolbar as the defa
 
 test("labels, icons, groups and chords", () => {
   const win = build(recordingWindow()).view.root;
-  const play = win.command("groove.play")!;
+  const play = requiredFixtureValue(
+    win.command("groove.play"),
+    'labels, icons, groups and chords requires win.command("groove.play")',
+  );
   expect([play.getLabel(), play.getIcon(), play.getShortcuts()]).toEqual([
     "Play / Pause",
     "play",
     ["space"],
   ]);
-  expect(win.command("groove.stop")!.getLabel()).toBe("Stop and Rewind");
-  expect(win.command("groove.stop")!.getIcon()).toBe("stop");
+  expect(
+    requiredFixtureValue(
+      win.command("groove.stop"),
+      'labels, icons, groups and chords requires win.command("groove.stop")',
+    ).getLabel(),
+  ).toBe("Stop and Rewind");
+  expect(
+    requiredFixtureValue(
+      win.command("groove.stop"),
+      'labels, icons, groups and chords requires win.command("groove.stop")',
+    ).getIcon(),
+  ).toBe("stop");
   // The slot and the controls row keep their old text buttons.
   const spec: Array<[string, string, string | null]> = [
     ["groove.library", "Library…", null],
@@ -101,17 +117,33 @@ test("labels, icons, groups and chords", () => {
     ["groove.octave-up", "Oct +", null],
   ];
   for (const [id, label, icon] of spec) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "labels, icons, groups and chords requires win.command(id)",
+    );
     expect([command.getLabel(), command.getIcon()]).toEqual([label, icon]);
   }
   expect(play.toolButton().getTooltip()).toBe("Play / pause (Space)");
-  expect(win.command("groove.library")!.getTooltip()).toBe("Open a MIDI from your music library");
-  expect(win.command("groove.delete")!.getShortcuts()).toEqual(["delete", "backspace"]);
+  expect(
+    requiredFixtureValue(
+      win.command("groove.library"),
+      'labels, icons, groups and chords requires win.command("groove.library")',
+    ).getTooltip(),
+  ).toBe("Open a MIDI from your music library");
+  expect(
+    requiredFixtureValue(
+      win.command("groove.delete"),
+      'labels, icons, groups and chords requires win.command("groove.delete")',
+    ).getShortcuts(),
+  ).toEqual(["delete", "backspace"]);
 });
 
 test("the play command is checked while the song plays", () => {
   const { view, transport } = build(recordingWindow());
-  const play = view.root.command("groove.play")!;
+  const play = requiredFixtureValue(
+    view.root.command("groove.play"),
+    'the play command is checked while the song plays requires view.root.command("groove.play")',
+  );
   expect(play.isChecked()).toBe(false);
   (transport.playing as unknown as { set(v: boolean): void }).set(true);
   expect(play.isChecked()).toBe(true);
@@ -119,8 +151,14 @@ test("the play command is checked while the song plays", () => {
 
 test("the tool commands follow and set the piano roll's tool", () => {
   const win = build(recordingWindow()).view.root;
-  const select = win.command("groove.tool-select")!;
-  const draw = win.command("groove.tool-draw")!;
+  const select = requiredFixtureValue(
+    win.command("groove.tool-select"),
+    'the tool commands follow and set the piano roll\'s tool requires win.command("groove.tool-select")',
+  );
+  const draw = requiredFixtureValue(
+    win.command("groove.tool-draw"),
+    'the tool commands follow and set the piano roll\'s tool requires win.command("groove.tool-draw")',
+  );
   const state = () => [select.isChecked(), draw.isChecked()];
   expect(state()).toEqual([true, false]);
   draw.run();
@@ -131,8 +169,14 @@ test("the tool commands follow and set the piano roll's tool", () => {
 
 test("the octave commands move the visible range within bounds", () => {
   const { editor, view } = build(recordingWindow());
-  const down = view.root.command("groove.octave-down")!;
-  const up = view.root.command("groove.octave-up")!;
+  const down = requiredFixtureValue(
+    view.root.command("groove.octave-down"),
+    'the octave commands move the visible range within bounds requires view.root.command("groove.octave-down")',
+  );
+  const up = requiredFixtureValue(
+    view.root.command("groove.octave-up"),
+    'the octave commands move the visible range within bounds requires view.root.command("groove.octave-up")',
+  );
   expect(editor.topPitch.get()).toBe(84);
   down.run();
   expect(editor.topPitch.get()).toBe(72);
@@ -144,8 +188,18 @@ test("the octave commands move the visible range within bounds", () => {
 
 test("the octave buttons say what they do, in their tooltips and names", () => {
   const { view } = build(recordingWindow());
-  expect(view.root.command("groove.octave-down")!.getTooltip()).toBe("Lower octave");
-  expect(view.root.command("groove.octave-up")!.getTooltip()).toBe("Higher octave");
+  expect(
+    requiredFixtureValue(
+      view.root.command("groove.octave-down"),
+      'the octave buttons say what they do, in their tooltips and names requires view.root.command("groove.octave-down")',
+    ).getTooltip(),
+  ).toBe("Lower octave");
+  expect(
+    requiredFixtureValue(
+      view.root.command("groove.octave-up"),
+      'the octave buttons say what they do, in their tooltips and names requires view.root.command("groove.octave-up")',
+    ).getTooltip(),
+  ).toBe("Higher octave");
   const names = descendants(view.root)
     .filter((node) => node.kind === "button")
     .map((node) => node.state.semantics.label);
@@ -172,13 +226,28 @@ test("Delete removes the selected notes once and is left alone with none", () =>
   const renderer = new RecordingRenderer();
   const { editor, view } = build(recordingWindow(renderer));
   editor.add(0, 60);
-  editor.selection.set(editor.active.get()!.notes.map((n) => n.id));
-  const count = () => editor.active.get()!.notes.length;
+  editor.selection.set(
+    requiredFixtureValue(editor.active.get(), "editor fixture has an active lane").notes.map(
+      (n) => n.id,
+    ),
+  );
+  const count = () =>
+    requiredFixtureValue(editor.active.get(), "editor fixture has an active lane").notes.length;
   expect(count()).toBe(1);
-  expect(view.root.command("groove.delete")!.isEnabled()).toBe(true);
+  expect(
+    requiredFixtureValue(
+      view.root.command("groove.delete"),
+      'Delete removes the selected notes once and is left alone with none requires view.root.command("groove.delete")',
+    ).isEnabled(),
+  ).toBe(true);
   press(renderer, view.canvas.id, "Delete");
   expect(count()).toBe(0);
-  expect(view.root.command("groove.delete")!.isEnabled()).toBe(false);
+  expect(
+    requiredFixtureValue(
+      view.root.command("groove.delete"),
+      'Delete removes the selected notes once and is left alone with none requires view.root.command("groove.delete")',
+    ).isEnabled(),
+  ).toBe(false);
 });
 
 test("pressing the piano roll gives it the focus, so the edit keys reach it", () => {
@@ -201,19 +270,45 @@ test("with the piano roll focused, Copy and Paste run once and Undo uses the his
   const remove = addEditCommands(win);
   try {
     editor.add(0, 60);
-    const notes = () => editor.active.get()!.notes.length;
-    editor.selection.set(editor.active.get()!.notes.map((n) => n.id));
-    host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: view.canvas.id, focused: true });
-    win.command("edit.copy")!.run();
-    win.command("edit.paste")!.run();
+    const notes = () =>
+      requiredFixtureValue(editor.active.get(), "editor fixture has an active lane").notes.length;
+    editor.selection.set(
+      requiredFixtureValue(editor.active.get(), "editor fixture has an active lane").notes.map(
+        (n) => n.id,
+      ),
+    );
+    requiredFixtureValue(
+      host.renderer.mounts.at(-1),
+      "with the piano roll focused, Copy and Paste run once and Undo uses the history requires host.renderer.mounts.at(-1)",
+    ).inputs.observeFocus({ id: view.canvas.id, focused: true });
+    requiredFixtureValue(
+      win.command("edit.copy"),
+      'with the piano roll focused, Copy and Paste run once and Undo uses the history requires win.command("edit.copy")',
+    ).run();
+    requiredFixtureValue(
+      win.command("edit.paste"),
+      'with the piano roll focused, Copy and Paste run once and Undo uses the history requires win.command("edit.paste")',
+    ).run();
     expect(notes()).toBe(2);
-    win.command("edit.undo")!.run();
+    requiredFixtureValue(
+      win.command("edit.undo"),
+      'with the piano roll focused, Copy and Paste run once and Undo uses the history requires win.command("edit.undo")',
+    ).run();
     expect(notes()).toBe(1);
-    win.command("edit.redo")!.run();
+    requiredFixtureValue(
+      win.command("edit.redo"),
+      'with the piano roll focused, Copy and Paste run once and Undo uses the history requires win.command("edit.redo")',
+    ).run();
     expect(notes()).toBe(2);
-    win.command("edit.select-all")!.run();
+    requiredFixtureValue(
+      win.command("edit.select-all"),
+      'with the piano roll focused, Copy and Paste run once and Undo uses the history requires win.command("edit.select-all")',
+    ).run();
     expect(editor.selection.get().length).toBe(2);
-    win.command("edit.cut")!.run();
+    requiredFixtureValue(
+      win.command("edit.cut"),
+      'with the piano roll focused, Copy and Paste run once and Undo uses the history requires win.command("edit.cut")',
+    ).run();
     expect(notes()).toBe(0);
   } finally {
     remove();
@@ -234,8 +329,13 @@ test("after a track row is pressed, Copy, Paste and Select All still act on the 
   const remove = addEditCommands(win);
   try {
     editor.add(0, 60);
-    const notes = () => editor.active.get()!.notes.length;
-    editor.selection.set(editor.active.get()!.notes.map((n) => n.id));
+    const notes = () =>
+      requiredFixtureValue(editor.active.get(), "editor fixture has an active lane").notes.length;
+    editor.selection.set(
+      requiredFixtureValue(editor.active.get(), "editor fixture has an active lane").notes.map(
+        (n) => n.id,
+      ),
+    );
     // A track row is a button with the track's name in it.
     const trackButton = descendants(view.root).find(
       (node) =>
@@ -245,16 +345,40 @@ test("after a track row is pressed, Copy, Paste and Select All still act on the 
         ),
     );
     expect(trackButton).toBeDefined();
-    host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: trackButton!.id, focused: true });
+    requiredFixtureValue(
+      host.renderer.mounts.at(-1),
+      "after a track row is pressed, Copy, Paste and Select All still act on the notes once requires host.renderer.mounts.at(-1)",
+    ).inputs.observeFocus({
+      id: requiredFixtureValue(
+        trackButton,
+        "after a track row is pressed, Copy, Paste and Select All still act on the notes once requires trackButton",
+      ).id,
+      focused: true,
+    });
     editor.selection.set([]);
-    win.command("edit.select-all")!.run();
+    requiredFixtureValue(
+      win.command("edit.select-all"),
+      'after a track row is pressed, Copy, Paste and Select All still act on the notes once requires win.command("edit.select-all")',
+    ).run();
     expect(editor.selection.get().length).toBe(1);
-    win.command("edit.copy")!.run();
-    win.command("edit.paste")!.run();
+    requiredFixtureValue(
+      win.command("edit.copy"),
+      'after a track row is pressed, Copy, Paste and Select All still act on the notes once requires win.command("edit.copy")',
+    ).run();
+    requiredFixtureValue(
+      win.command("edit.paste"),
+      'after a track row is pressed, Copy, Paste and Select All still act on the notes once requires win.command("edit.paste")',
+    ).run();
     expect(notes()).toBe(2);
     // The roll keeps its own answer while it has the focus: one paste.
-    host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: view.canvas.id, focused: true });
-    win.command("edit.paste")!.run();
+    requiredFixtureValue(
+      host.renderer.mounts.at(-1),
+      "after a track row is pressed, Copy, Paste and Select All still act on the notes once requires host.renderer.mounts.at(-1)",
+    ).inputs.observeFocus({ id: view.canvas.id, focused: true });
+    requiredFixtureValue(
+      win.command("edit.paste"),
+      'after a track row is pressed, Copy, Paste and Select All still act on the notes once requires win.command("edit.paste")',
+    ).run();
     expect(notes()).toBe(3);
   } finally {
     remove();

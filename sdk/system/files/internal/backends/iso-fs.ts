@@ -9,6 +9,7 @@
 // Ids: 'iso:<key>:<subPath>' — stable for the lifetime of the mount,
 // gone after eject (the disc has no persistent identity).
 
+import { promiseFrom } from "../../../../std/promise.ts";
 import { mimeForName as mimeFor } from "../mime.ts";
 import type { IsoNode } from "../iso9660.ts";
 
@@ -110,43 +111,53 @@ export function createIsoFs({
     isWritablePath: () => false,
     ownsId: (id: string) => typeof id === "string" && id.startsWith(idPrefix),
 
-    async list(sub: string) {
-      const kids = childrenOf.get(sub);
-      if (!kids) {
-        throw new YoreError(`No such directory: ${sub}`, "ENOENT");
-      }
-      return kids.map(clean);
+    list(sub: string) {
+      return promiseFrom(() => {
+        const kids = childrenOf.get(sub);
+        if (!kids) {
+          throw new YoreError(`No such directory: ${sub}`, "ENOENT");
+        }
+        return kids.map(clean);
+      });
     },
 
-    async stat(sub: string) {
-      return clean(byPath.get(sub));
+    stat(sub: string) {
+      return promiseFrom(() => {
+        return clean(byPath.get(sub));
+      });
     },
 
-    async statById(id: string) {
-      if (!id.startsWith(idPrefix)) return null;
-      return clean(byPath.get(id.slice(idPrefix.length)));
+    statById(id: string) {
+      return promiseFrom(() => {
+        if (!id.startsWith(idPrefix)) return null;
+        return clean(byPath.get(id.slice(idPrefix.length)));
+      });
     },
 
-    async pathFor(id: string) {
-      if (!id.startsWith(idPrefix)) return null;
-      const sub = id.slice(idPrefix.length);
-      return byPath.has(sub) ? sub : null;
+    pathFor(id: string) {
+      return promiseFrom(() => {
+        if (!id.startsWith(idPrefix)) return null;
+        const sub = id.slice(idPrefix.length);
+        return byPath.has(sub) ? sub : null;
+      });
     },
 
-    async readBlob(sub: string) {
-      const rec = byPath.get(sub);
-      if (!rec) {
-        throw new YoreError(`No such file: ${sub}`, "ENOENT");
-      }
-      if (rec.type === "folder") {
-        throw new YoreError(`Is a directory: ${sub}`, "EISDIR");
-      }
-      const off = rec._lba * SECTOR;
-      // Lazy typed slice — does NOT read the bytes up front (slice keeps a view
-      // on the source blob). Critical for big files like the vintage atlas
-      // PMTiles (~2GB): the tiled renderer range-reads a few KB per visible tile
-      // instead of materializing the whole archive into RAM at open.
-      return blob.slice(off, off + rec.size, rec.mime);
+    readBlob(sub: string) {
+      return promiseFrom(() => {
+        const rec = byPath.get(sub);
+        if (!rec) {
+          throw new YoreError(`No such file: ${sub}`, "ENOENT");
+        }
+        if (rec.type === "folder") {
+          throw new YoreError(`Is a directory: ${sub}`, "EISDIR");
+        }
+        const off = rec._lba * SECTOR;
+        // Lazy typed slice — does NOT read the bytes up front (slice keeps a view
+        // on the source blob). Critical for big files like the vintage atlas
+        // PMTiles (~2GB): the tiled renderer range-reads a few KB per visible tile
+        // instead of materializing the whole archive into RAM at open.
+        return blob.slice(off, off + rec.size, rec.mime);
+      });
     },
   };
 }

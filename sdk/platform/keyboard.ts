@@ -40,7 +40,7 @@ export interface KeyDispatchResult {
   readonly propagation: "continue" | "stop";
 }
 
-export type KeyHandler = (event: KeyInput) => boolean | void;
+export type KeyHandler = (event: KeyInput) => boolean | undefined;
 export type KeyboardTier = "global" | "semantic" | "transient";
 export type KeySequenceCancellationReason =
   | "host-cancelled"
@@ -68,7 +68,7 @@ export function keySequenceKey(
   );
 }
 export interface KeySequenceRoute {
-  deliver(event: KeyInput): boolean | void;
+  deliver(event: KeyInput): boolean | undefined;
   cancel(reason: KeySequenceCancellationReason): void;
 }
 /** Exact lifetime of one route returned by one sequence factory invocation. */

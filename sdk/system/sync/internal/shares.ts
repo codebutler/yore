@@ -54,7 +54,9 @@ export async function createShare(opts: {
   await saveShare(rec);
   await ensureOnline().catch(() => {});
   await engine.reloadShare(rec.id);
-  syncTray.refresh();
+  syncTray.refresh().catch((error: unknown) => {
+    console.error("[sync] tray refresh failed", error);
+  });
   return rec;
 }
 
@@ -89,14 +91,18 @@ export async function joinShare(opts: {
   await saveShare(rec);
   await ensureOnline().catch(() => {});
   await engine.reloadShare(rec.id);
-  syncTray.refresh();
+  syncTray.refresh().catch((error: unknown) => {
+    console.error("[sync] tray refresh failed", error);
+  });
   return rec;
 }
 
 export async function leaveShare(shareId: string): Promise<void> {
   await engine.stopSession(shareId);
   await deleteShare(shareId);
-  syncTray.refresh();
+  syncTray.refresh().catch((error: unknown) => {
+    console.error("[sync] tray refresh failed", error);
+  });
   const left = await listShares();
   status.setEnabled(left.length > 0);
   if (!left.length) {
@@ -112,7 +118,9 @@ export async function setSharePaused(shareId: string, paused: boolean): Promise<
   await saveShare(rec);
   if (paused) await engine.stopSession(shareId);
   else await engine.reloadShare(shareId);
-  syncTray.refresh();
+  syncTray.refresh().catch((error: unknown) => {
+    console.error("[sync] tray refresh failed", error);
+  });
 }
 
 export { engine, status };

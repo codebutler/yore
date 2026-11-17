@@ -48,13 +48,13 @@ export function getObstacleRects(kinds = DEFAULT_DESKTOP_OBSTACLES): DesktopObst
       const rect = win.rect();
       if (rect.width <= 0 || rect.height <= 0) continue;
       const frame = frameSystem(win).frameId();
-      result.push({ id: `window:${frame}`, kind: "window", frame, ...edges(rect) });
+      result.push({ id: `window:${String(frame)}`, kind: "window", frame, ...edges(rect) });
     }
   for (const [widget, kind] of published) {
     if (!kinds.includes(kind) || widget.lifecycle !== "mounted") continue;
     const rect = widget.measure();
     if (rect.width <= 0 || rect.height <= 0) continue;
-    result.push({ id: `${kind}:${widget.id}`, kind, frame: null, ...edges(rect) });
+    result.push({ id: `${kind}:${String(widget.id)}`, kind, frame: null, ...edges(rect) });
   }
   return result;
 }
@@ -79,7 +79,7 @@ export function getObstacleCellSet(
     const top = Math.floor(rect.top / cellSize),
       bottom = Math.ceil(rect.bottom / cellSize);
     for (let x = left; x < right; x += 1)
-      for (let y = top; y < bottom; y += 1) cells.add(`${x},${y}`);
+      for (let y = top; y < bottom; y += 1) cells.add(`${String(x)},${String(y)}`);
   }
   return cells;
 }
@@ -105,7 +105,9 @@ export function fillObstacleMask(
  *  cluster by dx, dy, kept on screen. Anything else is not punchable. */
 export function punchObstacle(id: string, dx: number, dy: number): void {
   if (!id.startsWith("window:")) return;
-  const hit = obstacleWindows().find((win) => `window:${frameSystem(win).frameId()}` === id);
+  const hit = obstacleWindows().find(
+    (win) => `window:${String(frameSystem(win).frameId())}` === id,
+  );
   if (!hit) return;
   frameSystem(hit).toggleCollapse();
   const { width, height } = viewport();

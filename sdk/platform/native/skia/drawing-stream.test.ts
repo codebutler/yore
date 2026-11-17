@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createNativeSkia } from "./ffi.ts";
 import { SkiaDrawingSurface } from "../../drawing/skia-surface.ts";
@@ -10,7 +11,9 @@ const library = process.env.YORE_SKIA_FFI_LIBRARY;
 (library ? test : test.skip)(
   "native Skia replays Painter paths, shaders, clips and pixel blits",
   () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(
+      requireFixture(library, "drawing-stream.test.ts:13: expected library"),
+    );
     const { kit } = owner;
     const baseline = owner.resources;
     const surface = new SkiaDrawingSurface(
@@ -79,16 +82,31 @@ const library = process.env.YORE_SKIA_FFI_LIBRARY;
         imageFilter: { kind: "shadow", dx: 1, dy: 1, sigma: 1, color: "#000000", only: true },
       });
       expect(surface.flush()).toBe(true);
-      expect(Array.from(surface.snapshot()!.slice((8 * 20 + 8) * 4, (8 * 20 + 8) * 4 + 4))).toEqual(
-        [255, 0, 0, 255],
-      );
+      expect(
+        Array.from(
+          requireFixture(
+            surface.snapshot(),
+            "drawing-stream.test.ts:82: expected surface.snapshot()",
+          ).slice((8 * 20 + 8) * 4, (8 * 20 + 8) * 4 + 4),
+        ),
+      ).toEqual([255, 0, 0, 255]);
       replayPicture(surface.begin(2), [{ op: "clear", args: ["#0088ff"] }]);
       surface.flush();
-      expect(Array.from(surface.snapshot()!.slice(0, 4))).toEqual([0, 136, 255, 255]);
+      expect(
+        Array.from(
+          requireFixture(
+            surface.snapshot(),
+            "drawing-stream.test.ts:87: expected surface.snapshot()",
+          ).slice(0, 4),
+        ),
+      ).toEqual([0, 136, 255, 255]);
     } finally {
       surface.dispose();
     }
-    const clipping = kit.MakeSurface(2, 2)!;
+    const clipping = requireFixture(
+      kit.MakeSurface(2, 2),
+      "drawing-stream.test.ts:91: expected kit.MakeSurface(2, 2)",
+    );
     try {
       const canvas = clipping.getCanvas();
       canvas.save();
@@ -118,7 +136,12 @@ const library = process.env.YORE_SKIA_FFI_LIBRARY;
         },
         true,
       );
-      expect(pixels.image()!.width()).toBe(2);
+      expect(
+        requireFixture(
+          pixels.image(),
+          "drawing-stream.test.ts:121: expected pixels.image()",
+        ).width(),
+      ).toBe(2);
     } finally {
       pixels.dispose();
     }

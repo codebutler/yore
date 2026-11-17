@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 import { DesktopTileEncoder } from "./desktop-tile-encoder.ts";
@@ -24,7 +25,10 @@ test("tile worker preserves its base across frames and transfers an exact patch"
     const patch = await encoder.encode(after);
     expect(patch).toBeInstanceOf(Uint8Array);
     expect(
-      applyTiles({ ...before, data: new Uint8ClampedArray(129 * 129 * 4) }, patch!)?.data,
+      applyTiles(
+        { ...before, data: new Uint8ClampedArray(129 * 129 * 4) },
+        requireFixture(patch, "desktop-tile-encoder.test.ts:27: expected patch"),
+      )?.data,
     ).toEqual(expected);
     expect(
       (await encoder.encode({ ...after, data: new Uint8ClampedArray(expected) }))?.length,
@@ -58,8 +62,15 @@ test("tile worker compresses repetitive deltas without changing their pixels", a
     const compressed = encoder.compressed;
     expect(patch).toBeInstanceOf(Uint8Array);
     expect(compressed).toBeInstanceOf(Uint8Array);
-    expect(compressed!.length).toBeLessThan(patch!.length);
-    expect(await inflateTiles(compressed!, patch!.length)).toEqual(patch);
+    expect(
+      requireFixture(compressed, "desktop-tile-encoder.test.ts:61: expected compressed").length,
+    ).toBeLessThan(requireFixture(patch, "desktop-tile-encoder.test.ts:61: expected patch").length);
+    expect(
+      await inflateTiles(
+        requireFixture(compressed, "desktop-tile-encoder.test.ts:62: expected compressed"),
+        requireFixture(patch, "desktop-tile-encoder.test.ts:62: expected patch").length,
+      ),
+    ).toEqual(patch);
   } finally {
     encoder.close();
   }
@@ -81,7 +92,9 @@ test("tile worker encodes the compared frame as a lossless PNG keyframe", async 
     expect(await encoder.encode({ width, height, data })).toBeNull();
     const first = await encoder.encodePng();
     expect(first).toBeInstanceOf(Uint8Array);
-    const decoded = PNG.sync.read(Buffer.from(first!));
+    const decoded = PNG.sync.read(
+      Buffer.from(requireFixture(first, "desktop-tile-encoder.test.ts:84: expected first")),
+    );
     expect([decoded.width, decoded.height]).toEqual([width, height]);
     expect(decoded.data).toEqual(Buffer.from(expected));
 
@@ -90,7 +103,11 @@ test("tile worker encodes the compared frame as a lossless PNG keyframe", async 
     const changedExpected = new Uint8ClampedArray(changed);
     await encoder.encode({ width, height, data: changed });
     const second = await encoder.encodePng();
-    expect(PNG.sync.read(Buffer.from(second!)).data).toEqual(Buffer.from(changedExpected));
+    expect(
+      PNG.sync.read(
+        Buffer.from(requireFixture(second, "desktop-tile-encoder.test.ts:93: expected second")),
+      ).data,
+    ).toEqual(Buffer.from(changedExpected));
   } finally {
     encoder.close();
   }

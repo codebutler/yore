@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test, afterEach } from "bun:test";
 import {
   acceptConnection,
@@ -42,16 +43,18 @@ afterEach(() => {
 
 test("acceptConnection tracks and kicks sessions", async () => {
   const killed: string[] = [];
-  setSessionFactoryForTests(async () => {
-    const id = `s-${killed.length}`;
-    return {
-      write() {},
-      onData() {},
-      resize() {},
-      kill() {
-        killed.push(id);
-      },
-    } satisfies ShellSession;
+  setSessionFactoryForTests(() => {
+    return fixturePromise(() => {
+      const id = `s-${String(killed.length)}`;
+      return {
+        write() {},
+        onData() {},
+        resize() {},
+        kill() {
+          killed.push(id);
+        },
+      } satisfies ShellSession;
+    });
   });
 
   const a = fakeSurface();
@@ -61,8 +64,8 @@ test("acceptConnection tracks and kicks sessions", async () => {
     peer: "test",
   });
   expect(sessionCount()).toBe(1);
-  expect(listSessions()[0]!.id).toBe(id);
-  expect(listSessions()[0]!.transport).toBe("telnet");
+  expect(listSessions()[0].id).toBe(id);
+  expect(listSessions()[0].transport).toBe("telnet");
 
   expect(kickSession(id)).toBe(true);
   expect(sessionCount()).toBe(0);
@@ -70,12 +73,14 @@ test("acceptConnection tracks and kicks sessions", async () => {
 });
 
 test("peer hangup removes the session from the table", async () => {
-  setSessionFactoryForTests(async () => ({
-    write() {},
-    onData() {},
-    resize() {},
-    kill() {},
-  }));
+  setSessionFactoryForTests(() =>
+    fixturePromise(() => ({
+      write() {},
+      onData() {},
+      resize() {},
+      kill() {},
+    })),
+  );
   const a = fakeSurface();
   await acceptConnection({ surface: a, transport: "telnet" });
   expect(sessionCount()).toBe(1);

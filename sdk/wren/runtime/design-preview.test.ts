@@ -1,3 +1,5 @@
+import { valueText } from "../value-text.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // previewBoundValues: a one-shot, sandboxed boot of a form up to (and not
 // including) its Load, returning what each bound row holds — what the
 // designer paints on its canvas in place of the formula.
@@ -37,7 +39,7 @@ function project(
   const p = replaceForm(blankProject(), "f_1", doc);
   return wireByName({
     ...p,
-    modules: modules.map((m, i) => ({ id: `m_${i}`, name: m.name, code: m.code })),
+    modules: modules.map((m, i) => ({ id: `m_${String(i)}`, name: m.name, code: m.code })),
   });
 }
 
@@ -234,7 +236,10 @@ while (true) {}
     expect(fakes.timers.list()).toEqual([]);
     const already = new AbortController();
     already.abort();
-    await expect(previewBoundValues(p, "Form1", { signal: already.signal })).rejects.toThrow();
+    {
+      expect(previewBoundValues(p, "Form1", { signal: already.signal })).rejects.toThrow();
+      await Promise.resolve();
+    }
   }, 20000);
 
   test("a form with no bound rows yields no values and no error", async () => {
@@ -291,9 +296,12 @@ class Pure { static colour { Color.hex("#336699").toString } }
           : m,
       ),
     };
-    expect(pending.modules.find((m) => m.name === "CalcState")!.code).toContain(
-      "pendingSignal.set",
-    );
+    expect(
+      requireFixture(
+        pending.modules.find((m) => m.name === "CalcState"),
+        'design-preview.test.ts:294: expected pending.modules.find((m) => m.name === "CalcState")',
+      ).code,
+    ).toContain("pendingSignal.set");
     const plus = await previewBoundValues(pending, "CalcForm", {});
     expect(plus.error).toBeUndefined();
     expect(plus.values.get("c_keyadd")).toEqual({ selected: true });
@@ -306,9 +314,12 @@ class Pure { static colour { Color.hex("#336699").toString } }
 // real adapter or service would be reached.
 describe("previewBoundValues refuses everything nothing fakes", () => {
   function spyOnReal(service: string, member: string) {
-    const binding = GENERATED_BINDINGS.find((b) => b.desc.name === service)!;
+    const binding = requireFixture(
+      GENERATED_BINDINGS.find((b) => b.desc.name === service),
+      "design-preview.test.ts:309: expected GENERATED_BINDINGS.find((b) => b.desc.name === service)",
+    );
     const impl = binding.impl as Record<string, (...a: unknown[]) => unknown>;
-    const original = impl[member]!;
+    const original = impl[member];
     const calls: unknown[][] = [];
     impl[member] = (...a: unknown[]) => {
       calls.push(a);
@@ -421,7 +432,7 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
     const realFetch = globalThis.fetch;
     // Everything else (the VM's own module loads) goes through.
     globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      if (String(input).includes("evil.example")) {
+      if (valueText(input).includes("evil.example")) {
         fetched.push(input);
         return Promise.reject(new Error("a preview must not fetch"));
       }
@@ -602,7 +613,7 @@ describe("previewBoundValues is bounded", () => {
   const manyTodos = (count: number): ProjectDoc => {
     const text = readFileSync(new URL("todo-form.wrench", SAMPLES), "utf8").replace(
       'value: "[]"',
-      `value: "(1..${count}).map {|i| Todo.new(\\"t%(i)\\") }.toList"`,
+      `value: "(1..${String(count)}).map {|i| Todo.new(\\"t%(i)\\") }.toList"`,
     );
     return parseProject(text);
   };
@@ -610,7 +621,7 @@ describe("previewBoundValues is bounded", () => {
   test("a Repeater builds only its ghost rows however many items it is bound to", async () => {
     const p = manyTodos(300);
     const stopped = await startProgramHost(p, {
-      startup: { form: p.forms[0]!.doc.form.name },
+      startup: { form: p.forms[0].doc.form.name },
       stopBeforeLoad: true,
     });
     try {
@@ -618,7 +629,7 @@ describe("previewBoundValues is bounded", () => {
     } finally {
       await stopped.dispose();
     }
-    const out = await previewBoundValues(p, p.forms[0]!.doc.form.name, {});
+    const out = await previewBoundValues(p, p.forms[0].doc.form.name, {});
     expect(out.error).toBeUndefined();
     // The Repeater's Items row is a list, not a scalar: it is not painted.
     expect(out.values.get("c_list")).toBeUndefined();

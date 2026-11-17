@@ -113,7 +113,7 @@ export type WrenValueResult =
 export type WrenVM = {
   id: number;
   /** 0 = success, 1 = compile error, 2 = runtime error. */
-  interpret(source: string, opts?: InterpretOptions): Promise<number>;
+  interpret(this: void, source: string, opts?: InterpretOptions): Promise<number>;
   /**
    * Edit and continue: replace the methods of the live class `className` with
    * those of `source`, a class declaration of the same name written in the
@@ -138,7 +138,7 @@ export type WrenVM = {
    * one. A test runner calls it before each test so each test draws the same
    * numbers however many ran before it.
    */
-  setRandomSeed(seed: number): Promise<void>;
+  setRandomSeed(this: void, seed: number): Promise<void>;
   /**
    * Evaluate one expression at the program's top level, between interprets
    * (it waits for every earlier one), and answer its value's text
@@ -146,7 +146,7 @@ export type WrenVM = {
    * runs. Not debugged; its errors are the answer, never `onError`'s.
    * Watches and Quick Watch between events read values this way.
    */
-  evaluateValue(expression: string): Promise<WrenValueResult>;
+  evaluateValue(this: void, expression: string): Promise<WrenValueResult>;
   /** False after dispose, or after a worker dies on its own. */
   alive(): boolean;
   /** Current top-level variables without running Wren code. */
@@ -155,7 +155,7 @@ export type WrenVM = {
    *  Settles once the VM's thread is gone: a worker's has exited (at once in
    *  a browser; Bun tears it down afterwards), a main VM's at once. Nothing
    *  needs to wait for it but a measurement of the next boot. */
-  dispose(): Promise<void>;
+  dispose(this: void): Promise<void>;
   /** Present when created with `debug`. */
   debugger?: WrenDebugger;
   /** Present when created with `watchdog`. */

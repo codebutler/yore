@@ -1,4 +1,4 @@
-// @ts-nocheck
+import type { HistoryTimeline } from "./history.ts";
 import { test, expect } from "bun:test";
 import { createHistory, editorHistory } from "./history.ts";
 
@@ -206,13 +206,15 @@ test("the restore guard stays up across an ASYNC restore tail", async () => {
   // unguarded record() would push a bogus step and nuke the redo stack.
   const box = { v: "" };
   /** @type {ReturnType<typeof createHistory>} */ let h: ReturnType<typeof createHistory>;
-  let tail;
+  const restoreTail: { pending?: Promise<void> } = {};
   h = createHistory({
     snapshot: () => box.v,
     restore: (s) => {
       box.v = s; // authoritative state: sync
-      tail = Promise.resolve().then(() => h.record()); // deferred re-entry → must be a no-op
-      return tail;
+      restoreTail.pending = Promise.resolve().then(() => {
+        h.record();
+      }); // deferred re-entry → must be a no-op
+      return restoreTail.pending;
     },
   });
   h.sync();
@@ -223,7 +225,7 @@ test("the restore guard stays up across an ASYNC restore tail", async () => {
 
   expect(h.undo()).toBe(true);
   expect(box.v).toBe("a");
-  await tail; // let the deferred record() run
+  await restoreTail.pending; // let the deferred record() run
 
   // The deferred record() must have been suppressed: no bogus step, redo intact.
   expect(h.canRedo()).toBe(true);
@@ -236,20 +238,20 @@ test("the restore guard releases once an async restore settles", async () => {
   // edits after the async restore finishes must record again.
   const box = { v: "" };
   /** @type {ReturnType<typeof createHistory>} */ let h: ReturnType<typeof createHistory>;
-  let tail;
+  const restoreTail: { pending?: Promise<void> } = {};
   h = createHistory({
     snapshot: () => box.v,
     restore: (s) => {
       box.v = s;
-      tail = Promise.resolve();
-      return tail;
+      restoreTail.pending = Promise.resolve();
+      return restoreTail.pending;
     },
   });
   h.sync();
   box.v = "a";
   h.commit(); // undoStack: ['']
   expect(h.undo()).toBe(true); // box.v -> '', async restore pending
-  await tail;
+  await restoreTail.pending;
   await Promise.resolve(); // settle + run the guard release
 
   box.v = "z";
@@ -282,7 +284,7 @@ test("a disabled history does nothing, so the platform's own undo can run", () =
 
 // ── Named steps + the History panel's timeline ──────────────────────────
 
-const labels = (h) => h.timeline().steps.map((s) => s.label);
+const labels = (h: { timeline(): HistoryTimeline }) => h.timeline().steps.map((s) => s.label);
 
 test("record(label) names the step; unlabeled steps read as Edit", () => {
   const { box, h } = model("a");
@@ -523,7 +525,7 @@ test("editorHistory adapts an editor's own named stack", () => {
       undoSide = [...undoSide, redoSide[0]];
       redoSide = redoSide.slice(1);
     },
-    labelNextEdit: (label) => calls.push(`label:${label}`),
+    labelNextEdit: (label: string) => calls.push(`label:${label}`),
   };
   let sharing = false;
   const h = editorHistory(editor, () => !sharing);

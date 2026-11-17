@@ -32,18 +32,18 @@ const PAPER = `:host-context(.yore-window[skin="paper"]) `;
 const PAPER_INACTIVE = `:host-context(.yore-window[skin="paper"]:not(.active)) `;
 
 export const SCROLLBAR_CSS = `
-::-webkit-scrollbar { width: ${S.size}px; height: ${S.size}px; }
+::-webkit-scrollbar { width: ${String(S.size)}px; height: ${String(S.size)}px; }
 /* Only the natural-direction buttons show: decrement at the start,
    increment at the end. */
 ::-webkit-scrollbar-button:start:increment,
 ::-webkit-scrollbar-button:end:decrement { display: none; }
 ::-webkit-scrollbar-button:vertical:start:decrement,
 ::-webkit-scrollbar-button:vertical:end:increment {
-  display: block; height: ${S.size}px; background-position: center; background-repeat: no-repeat;
+  display: block; height: ${String(S.size)}px; background-position: center; background-repeat: no-repeat;
 }
 ::-webkit-scrollbar-button:horizontal:start:decrement,
 ::-webkit-scrollbar-button:horizontal:end:increment {
-  display: block; width: ${S.size}px; background-position: center; background-repeat: no-repeat;
+  display: block; width: ${String(S.size)}px; background-position: center; background-repeat: no-repeat;
 }
 ::-webkit-scrollbar-button:vertical:start:decrement { background-image: var(--scrollbar-arrow-up); }
 ::-webkit-scrollbar-button:vertical:end:increment { background-image: var(--scrollbar-arrow-down); }
@@ -73,19 +73,19 @@ export const SCROLLBAR_CSS = `
 ::-webkit-scrollbar-button:horizontal:end:increment {
   border-top: ${rule(color(S.buttonRule))}; border-left: ${rule(color(S.buttonRule))};
 }
-${thin("::-webkit-scrollbar")} { width: ${S.thinSize}px; height: ${S.thinSize}px; }
+${thin("::-webkit-scrollbar")} { width: ${String(S.thinSize)}px; height: ${String(S.thinSize)}px; }
 ${thin("::-webkit-scrollbar-button:vertical:start:decrement")},
-${thin("::-webkit-scrollbar-button:vertical:end:increment")} { height: ${S.thinSize}px; }
+${thin("::-webkit-scrollbar-button:vertical:end:increment")} { height: ${String(S.thinSize)}px; }
 ${thin("::-webkit-scrollbar-button:horizontal:start:decrement")},
-${thin("::-webkit-scrollbar-button:horizontal:end:increment")} { width: ${S.thinSize}px; }
-${PAPER}::-webkit-scrollbar { width: ${S.paper.size}px; height: ${S.paper.size}px; }
+${thin("::-webkit-scrollbar-button:horizontal:end:increment")} { width: ${String(S.thinSize)}px; }
+${PAPER}::-webkit-scrollbar { width: ${String(S.paper.size)}px; height: ${String(S.paper.size)}px; }
 ${PAPER}::-webkit-scrollbar-button:vertical:start:decrement,
-${PAPER}::-webkit-scrollbar-button:vertical:end:increment { height: ${S.paper.size}px; }
+${PAPER}::-webkit-scrollbar-button:vertical:end:increment { height: ${String(S.paper.size)}px; }
 ${PAPER}::-webkit-scrollbar-button:horizontal:start:decrement,
-${PAPER}::-webkit-scrollbar-button:horizontal:end:increment { width: ${S.paper.size}px; }
+${PAPER}::-webkit-scrollbar-button:horizontal:end:increment { width: ${String(S.paper.size)}px; }
 ${PAPER}::-webkit-scrollbar-thumb { background: var(--paper-thumb); }
 ${PAPER}::-webkit-scrollbar-thumb:hover {
-  background: var(--paper-thumb); filter: brightness(${S.paper.thumbHoverBrightness});
+  background: var(--paper-thumb); filter: brightness(${String(S.paper.thumbHoverBrightness)});
 }
 ${PAPER_INACTIVE}::-webkit-scrollbar-track,
 ${PAPER_INACTIVE}::-webkit-scrollbar-corner,

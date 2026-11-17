@@ -17,7 +17,10 @@ export const CHECK_CONTROL_DEFAULTS = {
 
 /** The box's paint. Its focus ring is the control's own (`focus-ring.ts`,
  *  round the box and its caption), not the box's. */
-export function checkControlPaint(checked: boolean, enabled: boolean): PaintState {
+export function checkControlPaint(
+  checked: boolean,
+  enabled: boolean,
+): PaintState & Required<Pick<PaintState, "background" | "border">> {
   return {
     background: { token: "input" },
     border: {

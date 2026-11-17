@@ -14,7 +14,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1120, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Script Permission ${Date.now().toString(36)}`;
@@ -42,7 +42,14 @@ try {
         window.__scriptPermissionOnceGate = gate;
         window.__scriptPermissionOnceResult = gate.check(appId, "launch", "Regression App").then(
           () => ({ allowed: true }),
-          (error) => ({ allowed: false, code: error?.code }),
+          /** @param {unknown} error */
+          (error) => ({
+            allowed: false,
+            code:
+              error !== null && typeof error === "object" && "code" in error
+                ? error.code
+                : undefined,
+          }),
         );
       },
     );
@@ -100,9 +107,14 @@ try {
 
   const onceAgain = await page.evaluate(
     (appId) =>
-      window.__scriptPermissionOnceGate.check(appId, "quit", "Regression App").then(
+      window.__scriptPermissionOnceGate?.check(appId, "quit", "Regression App").then(
         () => ({ allowed: true }),
-        (error) => ({ allowed: false, code: error?.code }),
+        /** @param {unknown} error */
+        (error) => ({
+          allowed: false,
+          code:
+            error !== null && typeof error === "object" && "code" in error ? error.code : undefined,
+        }),
       ),
     onceId,
   );
@@ -117,7 +129,14 @@ try {
         window.__scriptPermissionNeverGate = gate;
         window.__scriptPermissionNeverResult = gate.check(appId, "launch", "Denied App").then(
           () => ({ allowed: true }),
-          (error) => ({ allowed: false, code: error?.code }),
+          /** @param {unknown} error */
+          (error) => ({
+            allowed: false,
+            code:
+              error !== null && typeof error === "object" && "code" in error
+                ? error.code
+                : undefined,
+          }),
         );
       });
   }, neverId);
@@ -132,9 +151,14 @@ try {
 
   const neverAgain = await page.evaluate(
     (appId) =>
-      window.__scriptPermissionNeverGate.check(appId, "quit", "Denied App").then(
+      window.__scriptPermissionNeverGate?.check(appId, "quit", "Denied App").then(
         () => ({ allowed: true }),
-        (error) => ({ allowed: false, code: error?.code }),
+        /** @param {unknown} error */
+        (error) => ({
+          allowed: false,
+          code:
+            error !== null && typeof error === "object" && "code" in error ? error.code : undefined,
+        }),
       ),
     neverId,
   );

@@ -1,4 +1,26 @@
 #!/usr/bin/env node
+import { z } from "zod";
+import { geckoPointerSchema, geckoRectSchema } from "./lib/gecko-report-schemas.mjs";
+const identitySchema = z.looseObject({ pubkey: z.string(), hostname: z.string() });
+const styleSchema = z.looseObject({
+  font: z.string(),
+  fontSize: z.string(),
+  color: z.string(),
+  background: z.string(),
+  padding: z.string(),
+  x: z.number(),
+  y: z.number(),
+  width: z.number(),
+  height: z.number(),
+});
+const sampleSchema = z.looseObject({
+  h1: styleSchema,
+  body: styleSchema,
+  input: styleSchema,
+  fonts: z.array(z.string()),
+  script: z.string().nullable(),
+});
+const requestSchema = z.looseObject({ kind: z.string(), ok: z.boolean() });
 // Published YoreNet documents in Surf’s Gecko browser. agent-browser only.
 // node scripts/e2e/surf-yorenet-probe.mjs BASE POINTER_JSON OUT_DIR
 // YORE_PROBE_PEERS=1 uses a second browser as publisher and real relay discovery.
@@ -15,12 +37,14 @@ const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix"
   encoding: "utf8",
 });
 if (scope.status !== 0) throw Error(scope.stderr);
-const session = `${scope.stdout.trim()}-${process.pid}`;
+const session = `${scope.stdout.trim()}-${String(process.pid)}`;
 const peerMode = process.env.YORE_PROBE_PEERS === "1";
 const traceMode = process.env.GECKO_PROBE_CHROME_TRACE;
 const publisher = peerMode ? `${session}-publisher` : session;
 mkdirSync(output, { recursive: true });
+/** @type {Record<string,unknown>&{session:string,tracing:string|boolean,checks:{name:string,ok:boolean,detail?:unknown}[],errors:string[],samples:Partial<Record<string,z.infer<typeof sampleSchema>>>,clicks?:unknown[],peers?:{publisher:z.infer<typeof identitySchema>,reader:z.infer<typeof identitySchema>,topology:string,requests?:z.infer<typeof requestSchema>[],connections?:unknown}}} */
 const report = { session, tracing: traceMode || false, checks: [], errors: [], samples: {} };
+/** @param {string[]} args @param {string} [input] @param {string} [target] */
 function cmd(args, input, target = session) {
   const r = spawnSync(cli, ["--session", target, ...args], {
     input,
@@ -31,18 +55,36 @@ function cmd(args, input, target = session) {
   if (r.status !== 0) throw Error(r.stderr || r.stdout || String(r.error));
   return r.stdout.trim();
 }
+/** @param {string} source @param {string} [target] @returns {unknown} */
 function ev(source, target = session) {
-  const r = JSON.parse(cmd(["--json", "eval", "--stdin"], source, target));
+  const r = z
+    .looseObject({
+      success: z.boolean(),
+      data: z.looseObject({ result: z.unknown().optional() }).optional(),
+    })
+    .parse(JSON.parse(cmd(["--json", "eval", "--stdin"], source, target)));
   if (!r.success) throw Error(JSON.stringify(r));
+  if (!r.data) throw new Error("agent-browser evaluation omitted its data envelope");
   return r.data.result;
 }
+/** @param {string} source */
 const publish = (source) => ev(source, publisher);
 const engine = "gecko";
+/** @param {string} source @returns {unknown} */
 function doc(source) {
-  return JSON.parse(
-    ev(`geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify((${source}) ?? null)`)})`),
+  return /** @type {unknown} */ (
+    JSON.parse(
+      z
+        .string()
+        .parse(
+          ev(
+            `geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify((${source}) ?? null)`)})`,
+          ),
+        ),
+    )
   );
 }
+/** @param {()=>unknown} fn @param {number} [timeout] */
 async function until(fn, timeout = 45000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
@@ -52,10 +94,12 @@ async function until(fn, timeout = 45000) {
   }
   throw Error("Timed out waiting for document state");
 }
+/** @param {string} name @param {unknown} ok @param {unknown} [detail] */
 function check(name, ok, detail) {
   report.checks.push({ name, ok: !!ok, detail });
   if (!ok) report.errors.push(name);
 }
+/** @param {string} path */
 async function nav(path) {
   ev(
     `(async()=>{await (await (await import('/sdk/system/apps.ts')).loadAppModule('surf')).open({url:'yore://'+probeIdentity.hostname+${JSON.stringify(path)}});return true;})()`,
@@ -70,13 +114,16 @@ async function nav(path) {
       doc(`document.querySelector('#request')?.textContent === 'Query: none; POST: none'`),
     );
 }
+/** @param {string} selector */
 function click(selector) {
-  const r = doc(
-    `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`,
+  const r = geckoRectSchema.parse(
+    doc(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`),
   );
-  const h = ev("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()");
-  const visible = ev(
-    `import('/sdk/platform/renderer/dom/compositor.ts').then(c=>{const w=document.querySelector('.yore-window[app="surf"]');return (c.windowHostBitmap(w)||w).getBoundingClientRect().toJSON()})`,
+  const h = geckoRectSchema.parse(ev("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()"));
+  const visible = geckoRectSchema.parse(
+    ev(
+      `import('/sdk/platform/renderer/dom/compositor.ts').then(c=>{const w=document.querySelector('.yore-window[app="surf"]');return (c.windowHostBitmap(w)||w).getBoundingClientRect().toJSON()})`,
+    ),
   );
   const x = r.x + r.width / 2;
   const y = r.y + r.height / 2;
@@ -117,7 +164,9 @@ try {
       );
       ev("import('/sdk/system/web.ts').then(w=>{w.ensureNetworkForBrowse();return true})", target);
     }
-    const identity = publish("import('/sdk/system/web/config.ts').then(m=>m.getWebIdentity())");
+    const identity = identitySchema.parse(
+      publish("import('/sdk/system/web/config.ts').then(m=>m.getWebIdentity())"),
+    );
     await until(
       () =>
         ev(
@@ -125,7 +174,9 @@ try {
         ),
       90000,
     );
-    const readerIdentity = ev("import('/sdk/system/web/config.ts').then(m=>m.getWebIdentity())");
+    const readerIdentity = identitySchema.parse(
+      ev("import('/sdk/system/web/config.ts').then(m=>m.getWebIdentity())"),
+    );
     check(
       "reader and publisher have distinct identities",
       identity.pubkey !== readerIdentity.pubkey,
@@ -136,7 +187,7 @@ try {
       topology: "independent browser processes on one host; real signaling and WebRTC",
     };
   }
-  const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
+  const pointer = geckoPointerSchema.parse(JSON.parse(readFileSync(pointerPath, "utf8")));
   report.image = pointer.image;
   if (traceMode === "buffer") {
     // Capture the transport handoffs without flooding the automation console
@@ -154,8 +205,8 @@ try {
   );
   // Resize through the window manager. A CSS write changes the child layout
   // without resizing its compositor bitmap, so later clicks can miss the window.
-  const windowRect = ev(
-    "document.querySelector('.yore-window[app=surf]').getBoundingClientRect().toJSON()",
+  const windowRect = geckoRectSchema.parse(
+    ev("document.querySelector('.yore-window[app=surf]').getBoundingClientRect().toJSON()"),
   );
   cmd([
     "mouse",
@@ -178,9 +229,12 @@ try {
     ),
   );
   check("Surf resize updates its compositing host", true);
-  if (peerMode) ev(`globalThis.probeIdentity=${JSON.stringify(report.peers.publisher)}`);
+  if (peerMode) {
+    if (!report.peers) throw new Error("Publisher peer identity is unavailable");
+    ev(`globalThis.probeIdentity=${JSON.stringify(report.peers.publisher)}`);
+  }
   let fixture = readFileSync(new URL("./fixtures/yorenet-document.md", import.meta.url), "utf8");
-  const id = ev("probeIdentity");
+  const id = identitySchema.parse(ev("probeIdentity"));
   fixture = fixture.replaceAll("{{HOST}}", id.hostname).replaceAll("{{KEY}}", id.pubkey);
   publish(
     `(async()=>{const f=await import('/sdk/system/files.ts');if(!await f.stat('/Home/Library/Web/Public/compare'))await f.mkdir('/Home/Library/Web/Public/compare');for(const name of ['index.md','result.md'])await f.write('/Home/Library/Web/Public/compare/'+name,{type:'webpage',name,body:${JSON.stringify(fixture)}});return true;})()`,
@@ -192,9 +246,13 @@ try {
         "import('/sdk/system/files.ts').then(f=>f.stat('/Home/Library/Web/Public/compare/index.md')).then(f=>!f)",
       ),
     );
-  const wire = ev(
-    `(async()=>{const w=await import('/sdk/system/web.ts');return await w.fetchPage(probeIdentity.pubkey,'/compare/',{});})()`,
-  );
+  const wire = z
+    .looseObject({ body: z.string() })
+    .parse(
+      ev(
+        `(async()=>{const w=await import('/sdk/system/web.ts');return await w.fetchPage(probeIdentity.pubkey,'/compare/',{});})()`,
+      ),
+    );
   check(
     "publisher returns compiled HTML for directory index",
     wire.body.includes("<h1>YoreNet document check</h1>") && !wire.body.includes("<?wren"),
@@ -206,9 +264,18 @@ try {
   publish(
     `(async()=>{const f=await import('/sdk/system/files.ts');await f.write('/Home/Library/Web/Public/compare/counter.md',{type:'webpage',name:'counter.md',body:${JSON.stringify(counter)}});await f.write('/Home/Library/Web/Public/compare/authored.html',{type:'webpage',name:'authored.html',body:${JSON.stringify(fullHtml)}});return true;})()`,
   );
-  const head = ev(
-    `(async()=>{const w=await import('/sdk/system/web.ts');const before=await w.fetchPage(probeIdentity.pubkey,'/compare/counter.md',{});const head=await w.fetchHead(probeIdentity.pubkey,'/compare/counter.md');const after=await w.fetchPage(probeIdentity.pubkey,'/compare/counter.md',{});let missing;try{await w.fetchHead(probeIdentity.pubkey,'/missing.md')}catch(e){missing=e.code}return {before:before.body,after:after.body,head:head.body,missing};})()`,
-  );
+  const head = z
+    .looseObject({
+      before: z.string(),
+      after: z.string(),
+      head: z.string(),
+      missing: z.unknown().optional(),
+    })
+    .parse(
+      ev(
+        `(async()=>{const w=await import('/sdk/system/web.ts');const before=await w.fetchPage(probeIdentity.pubkey,'/compare/counter.md',{});const head=await w.fetchHead(probeIdentity.pubkey,'/compare/counter.md');const after=await w.fetchPage(probeIdentity.pubkey,'/compare/counter.md',{});let missing;try{await w.fetchHead(probeIdentity.pubkey,'/missing.md')}catch(e){missing=e.code}return {before:before.body,after:after.body,head:head.body,missing};})()`,
+      ),
+    );
   check(
     "HEAD preserves counter state and missing-file errors",
     head.before.includes('id="count">1</p>') &&
@@ -226,7 +293,7 @@ try {
         `Array.from(document.fonts).some(f=>f.family.includes('Cairo')&&f.status==='loaded') && Array.from(document.fonts).some(f=>f.family.includes('Workbench')&&f.status==='loaded')`,
       ),
     );
-    report.samples[`${engine}-starter`] = doc(inspect);
+    report.samples[`${engine}-starter`] = sampleSchema.parse(doc(inspect));
     cmd(["screenshot", `${output}/${engine}-starter.png`]);
     await nav("/compare/");
     await until(() => doc(`document.fonts.status==='loaded'`));
@@ -240,11 +307,13 @@ try {
       `${engine}: page script runs`,
       doc(`document.documentElement.dataset.clientScript==='ran'`),
     );
-    for (const [selector, expected] of [
+    /** @type {readonly (readonly [string, string])[]} */
+    const linkCases = [
       ["#relative", "relative"],
       ["#explicit", "explicit"],
       ["#key-link", "key"],
-    ]) {
+    ];
+    for (const [selector, expected] of linkCases) {
       click(selector);
       await until(() =>
         doc(
@@ -254,11 +323,13 @@ try {
       check(`${engine}: ${selector} navigation`, true);
       await nav("/compare/");
     }
-    for (const [selector, expected] of [
+    /** @type {readonly (readonly [string, string])[]} */
+    const formCases = [
       ["#get-form button", "Query: Hello world + café"],
       ["#post-form button", "POST: Hello world + café"],
       ["#override-form button", "Query: Override"],
-    ]) {
+    ];
+    for (const [selector, expected] of formCases) {
       click(selector);
       await until(() =>
         doc(
@@ -290,7 +361,7 @@ try {
       `${engine}: inline handler runs`,
       doc(`document.documentElement.dataset.clientScript==='ran'`),
     );
-    report.samples[`${engine}-blue`] = doc(inspect);
+    report.samples[`${engine}-blue`] = sampleSchema.parse(doc(inspect));
     cmd(["screenshot", `${output}/${engine}-blue.png`]);
     click("#keep");
     cmd(["press", "Home"]);
@@ -319,7 +390,7 @@ try {
       `${engine}: authored input color survives`,
       doc(`getComputedStyle(document.querySelector('#authored')).color==='rgb(160, 0, 80)'`),
     );
-    report.samples[`${engine}-dark-green`] = doc(inspect);
+    report.samples[`${engine}-dark-green`] = sampleSchema.parse(doc(inspect));
     cmd(["screenshot", `${output}/${engine}-dark-green.png`]);
     await nav("/compare/authored.html");
     await until(() =>
@@ -335,21 +406,22 @@ try {
       `${engine}: full HTML script runs`,
       doc(`document.documentElement.dataset.clientScript==='ran'`),
     );
-    report.samples[`${engine}-authored`] = doc(inspect);
+    report.samples[`${engine}-authored`] = sampleSchema.parse(doc(inspect));
     cmd(["screenshot", `${output}/${engine}-authored.png`]);
   }
   for (const [mode, color, background] of [
     ["blue", "rgb(40, 70, 140)", "rgb(242, 246, 250)"],
     ["dark-green", "rgb(115, 215, 155)", "rgb(17, 34, 23)"],
   ]) {
-    const sample = report.samples[`gecko-${mode}`];
+    const sample = report.samples[`gecko-${String(mode)}`];
+    if (!sample) throw new Error(`Missing ${String(mode)} document sample`);
     check(
-      `${mode}: document theme`,
+      `${String(mode)}: document theme`,
       sample.h1.color === color && sample.body.background === background,
       sample,
     );
     check(
-      `${mode}: document fonts`,
+      `${String(mode)}: document fonts`,
       sample.h1.font === "Workbench, monospace" &&
         sample.body.font === "Cairo, sans-serif" &&
         sample.input.font === "VT323, sans-serif",
@@ -409,15 +481,19 @@ try {
   await until(() => doc(`document.querySelector('h1')?.textContent==='Local document'`));
   check("engine Back and Forward survive a native status screen", true);
   if (peerMode) {
-    report.peers.requests = publish("import('/sdk/system/web/request-log.ts').then(m=>m.getLog())");
+    const peers = report.peers;
+    if (!peers) throw new Error("Publisher peer results are unavailable");
+    peers.requests = z
+      .array(requestSchema)
+      .parse(publish("import('/sdk/system/web/request-log.ts').then(m=>m.getLog())"));
     // Page RPC probes arrive with the reader key. Gecko uses the publisher’s
     // HTTP gateway, which serves its own files through the self RPC path.
     for (const kind of ["get", "head", "post"])
       check(
         `publisher served ${kind} requests`,
-        report.peers.requests.some((r) => r.kind === kind && r.ok),
+        peers.requests.some((r) => r.kind === kind && r.ok),
       );
-    report.peers.connections = ev("import('/sdk/system/yorenet.ts').then(n=>n.getConnections())");
+    peers.connections = ev("import('/sdk/system/yorenet.ts').then(n=>n.getConnections())");
   }
 } catch (error) {
   report.errors.push(String(error));

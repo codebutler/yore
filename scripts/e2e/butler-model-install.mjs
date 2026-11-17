@@ -1,3 +1,4 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // scripts/e2e/butler-model-install.mjs — run after the dev server is up:
 //   node scripts/e2e/butler-model-install.mjs [http://localhost:PORT]
 //
@@ -23,6 +24,7 @@ const WIN = '.yore-window[app="installer"]';
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 
+await page.addInitScript(installBrowserInspection);
 if (BRIDGE) {
   await page.route(/huggingface\.co|githubusercontent\.com/, async (route) => {
     try {
@@ -63,7 +65,9 @@ console.log("install: OK");
 
 // ---- every manifest key present in the Cache API, sizes spot-checked ----
 const report = await page.evaluate(async (pkgId) => {
-  const manifest = (await import(`/sdk/system/packages/internal/manifests/${pkgId}.js`)).default;
+  const manifest = (await import("/sdk/system/packages/internal/manifests/butler-qwen3-0.6b.ts"))
+    .default;
+  /** @type {string[]} */
   const missing = [];
   let sized = 0;
   for (const f of manifest.files) {
@@ -75,7 +79,8 @@ const report = await page.evaluate(async (pkgId) => {
   const { filesStatus } = await import("/sdk/system/packages/internal/files-install.ts");
   const { cacheFileStore } = await import("/sdk/system/packages/internal/file-store.ts");
   const { getPackage } = await import("/sdk/system/packages/internal/registry.ts");
-  const st = await filesStatus(getPackage(pkgId), manifest, cacheFileStore());
+  const entry = getPackage(pkgId);
+  const st = await filesStatus(entry, manifest, cacheFileStore());
   return { total: manifest.files.length, missing, sized, state: st.state };
 }, PKG);
 console.log("cache:", JSON.stringify(report));
@@ -85,7 +90,7 @@ if (report.missing.length || report.sized !== report.total || report.state !== "
 
 // ---- re-ensure is offline: block upstream, must still resolve ----
 const ms = await page.evaluate(async (pkgId) => {
-  const realFetch = window.fetch;
+  const realFetch = window.fetch.bind(window);
   window.fetch = (u, ...a) => {
     const url = String(u instanceof Request ? u.url : u);
     if (/huggingface|githubusercontent/.test(url)) {
@@ -98,7 +103,7 @@ const ms = await page.evaluate(async (pkgId) => {
   window.fetch = realFetch;
   return Math.round(performance.now() - t0);
 }, PKG);
-console.log(`offline re-ensure: OK (${ms}ms)`);
+console.log(`offline re-ensure: OK (${String(ms)}ms)`);
 
 // ---- Butler launch → wizard for its (uninstalled) default model; cancel ----
 await page.evaluate(async () => {
@@ -111,7 +116,9 @@ await page.waitForSelector(`${WIN} [aria-label="Installer welcome"]:not([hidden]
 await page.locator(`${WIN} [aria-label="Installer cancel"]`).click();
 await page.waitForFunction(
   () =>
-    document.querySelector('.yore-window[app="butler"]')?.$root?.textContent?.includes("cancelled"),
+    window.__pcE2E
+      ?.root(document.querySelector('.yore-window[app="butler"]'))
+      ?.textContent.includes("cancelled"),
   null,
   { timeout: 20000 },
 );
@@ -119,11 +126,13 @@ console.log("butler wizard + cancel status: OK");
 
 // ---- remove drops every key ----
 const left = await page.evaluate(async (pkgId) => {
-  const manifest = (await import(`/sdk/system/packages/internal/manifests/${pkgId}.js`)).default;
+  const manifest = (await import("/sdk/system/packages/internal/manifests/butler-qwen3-0.6b.ts"))
+    .default;
   const { removeFiles } = await import("/sdk/system/packages/internal/files-install.ts");
   const { cacheFileStore } = await import("/sdk/system/packages/internal/file-store.ts");
   const { getPackage } = await import("/sdk/system/packages/internal/registry.ts");
-  await removeFiles(getPackage(pkgId), manifest, cacheFileStore());
+  const entry = getPackage(pkgId);
+  await removeFiles(entry, manifest, cacheFileStore());
   let present = 0;
   for (const f of manifest.files) {
     const c = await caches.open(f.scope);

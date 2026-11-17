@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent, WidgetId } from "../../sdk/platform/renderer/types.ts";
@@ -9,7 +10,9 @@ import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -46,7 +49,7 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     onShare: () => calls.push("share-command"),
     onChange: (value) => calls.push(`change:${value}`),
     onUserEdit: () => calls.push("user-edit"),
-    onSelectionChange: ({ line, col }) => calls.push(`selection:${line}:${col}`),
+    onSelectionChange: ({ line, col }) => calls.push(`selection:${String(line)}:${String(col)}`),
     onPreviewToggle: () => calls.push("preview"),
     onShareStatusClick: () => calls.push("share"),
   });
@@ -123,13 +126,19 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
 
   renderer.emit({
     type: "code-editor-change",
-    id: editor!.id,
+    id: requiredFixtureValue(
+      editor,
+      "Text retains its editor, sandboxed preview, status, and collaboration chrome requires editor",
+    ).id,
     document: "hello!",
     userEdit: true,
   });
   renderer.emit({
     type: "code-editor-selection",
-    id: editor!.id,
+    id: requiredFixtureValue(
+      editor,
+      "Text retains its editor, sandboxed preview, status, and collaboration chrome requires editor",
+    ).id,
     selection: { line: 2, col: 4 },
   });
   // The statusbar's eye is the Preview command's button.
@@ -140,7 +149,14 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
   const share = nodes.find((node) =>
     node.childNodes.some((child) => child.state.content.icon === "handshake"),
   );
-  renderer.emit(press(share!.id));
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        share,
+        "Text retains its editor, sandboxed preview, status, and collaboration chrome requires share",
+      ).id,
+    ),
+  );
   expect(calls).toEqual(["change:hello!", "user-edit", "selection:2:4", "preview", "share"]);
 
   view.dispose();

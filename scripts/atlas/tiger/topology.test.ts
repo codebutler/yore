@@ -2,6 +2,7 @@
 // (apps/atlas/tiger/topology.ts). Interchanges hand-checked against the
 // 2006 and 1992 chains.
 
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { route, snap, type RouteOptions } from "../../../apps/atlas/router.ts";
 import type { TigerClass } from "../../../apps/atlas/tiger/classes.ts";
@@ -36,16 +37,17 @@ function county(v: Vintage): { chains: TopoChain[]; net: ReturnType<typeof build
 
 function byTlid(v: Vintage, tlid: number): TopoChain {
   const c = county(v).chains.find((x) => x.tlid === tlid);
-  if (!c) throw new Error(`no chain ${tlid}`);
+  if (!c) throw new Error(`no chain ${String(tlid)}`);
   return c;
 }
 
 /** The layer of a chain's end at a µdeg point. */
 function layerAt(c: TopoChain, p: [number, number]): 0 | 1 {
   const same = (q: [number, number]) => q[0] === p[0] && q[1] === p[1];
-  if (same(c.pts[0]!)) return c.ends[0];
-  if (same(c.pts[c.pts.length - 1]!)) return c.ends[1];
-  throw new Error(`chain ${c.tlid} does not end at ${p.join(",")}`);
+  if (same(requiredFixtureValue(c.pts[0], "expected c.pts[0]"))) return c.ends[0];
+  if (same(requiredFixtureValue(c.pts[c.pts.length - 1], "expected c.pts[c.pts.length - 1]")))
+    return c.ends[1];
+  throw new Error(`chain ${String(c.tlid)} does not end at ${p.join(",")}`);
 }
 
 /** Network nodes at a µdeg point. */
@@ -59,13 +61,21 @@ function nodesAt(v: Vintage, p: [number, number]): number[] {
 
 /** A chain's middle vertex, degrees. */
 function mid(c: TopoChain): [number, number] {
-  const p = c.pts[c.pts.length >> 1]!;
+  const p = requiredFixtureValue(c.pts[c.pts.length >> 1], "expected c.pts[c.pts.length >> 1]");
   return [p[0] / 1e6, p[1] / 1e6];
 }
 
 function roadOfEdge(v: Vintage, i: number): TopoChain {
   const { net, chainOfRoad } = county(v).net;
-  return county(v).chains[chainOfRoad[net.edges[i]!.road]!]!;
+  return requiredFixtureValue(
+    county(v).chains[
+      requiredFixtureValue(
+        chainOfRoad[requiredFixtureValue(net.edges[i], "expected net.edges[i]").road],
+        'expected chainOfRoad[requiredFixtureValue(net.edges[i], "expected net.edges[i]"',
+      )
+    ],
+    "expected county(v).chains[requiredFixtureValue(chainOfRoad[requiredFixtureValue",
+  );
 }
 
 describe("limited-access rule, 2006 Middlesex", () => {
@@ -81,10 +91,17 @@ describe("limited-access rule, 2006 Middlesex", () => {
     const nodes = nodesAt(2006, p);
     expect(nodes.length).toBe(2);
     const { keys, net } = county(2006).net;
-    expect(nodes.map((n) => keys.layer[n]).sort()).toEqual([0, 1]);
+    expect(nodes.map((n) => keys.layer[n]).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([0, 1]);
     // No edge joins the two: every edge out of the street node is a street.
-    const street = nodes.find((n) => keys.layer[n] === 0)!;
-    for (let i = net.out[street]!; i < net.out[street + 1]!; i++)
+    const street = requiredFixtureValue(
+      nodes.find((n) => keys.layer[n] === 0),
+      "expected nodes.find((n) => keys.layer[n] === 0)",
+    );
+    for (
+      let i = requiredFixtureValue(net.out[street], "expected net.out[street]");
+      i < requiredFixtureValue(net.out[street + 1], "expected net.out[street + 1]");
+      i++
+    )
       expect(roadOfEdge(2006, i).cls).not.toBe("A1");
   });
 
@@ -105,12 +122,15 @@ describe("limited-access rule, 2006 Middlesex", () => {
     expect(saybrook.cls).toBe("A3");
     expect(nodesAt(2006, p).length).toBe(1);
     const net = county(2006).net.net;
-    const a = snap(net, ...mid(saybrook))!;
-    const b = snap(net, ...mid(ct82))!;
+    const a = requiredFixtureValue(
+      snap(net, ...mid(saybrook)),
+      "expected snap(net, ...mid(saybrook))",
+    );
+    const b = requiredFixtureValue(snap(net, ...mid(ct82)), "expected snap(net, ...mid(ct82))");
     expect(roadOfEdge(2006, a.edge).tlid).toBe(saybrook.tlid);
     expect(roadOfEdge(2006, b.edge).tlid).toBe(ct82.tlid);
     for (const o of [QUICK, SHORT]) {
-      const r = route(net, a, b, o)!;
+      const r = requiredFixtureValue(route(net, a, b, o), "expected route(net, a, b, o)");
       expect(r).not.toBeNull();
       expect(r.meters).toBeLessThan(3000);
     }
@@ -135,18 +155,25 @@ describe("limited-access rule, 2006 Middlesex", () => {
     for (const c of county(2006).chains)
       if (c.cls === "A1" && c.identities.includes("I95") && (!best || mid(c)[0] > mid(best)[0]))
         best = c;
-    expect(mid(best!)[0] - -72.366828).toBeGreaterThan(0.01); // > 0.8 km east
-    const a = snap(net, ...mid(spring))!;
-    const b = snap(net, ...mid(best!))!;
+    expect(mid(requiredFixtureValue(best, "expected best"))[0] - -72.366828).toBeGreaterThan(0.01); // > 0.8 km east
+    const a = requiredFixtureValue(snap(net, ...mid(spring)), "expected snap(net, ...mid(spring))");
+    const b = requiredFixtureValue(
+      snap(net, ...mid(requiredFixtureValue(best, "expected best"))),
+      'expected snap(net, ...mid(requiredFixtureValue(best, "expected best")))',
+    );
     expect(roadOfEdge(2006, b.edge).identities).toContain("I95");
     for (const o of [QUICK, SHORT]) {
       const r = route(net, a, b, o);
       expect(r).not.toBeNull();
-      const seq = r!.edges.map((i) => roadOfEdge(2006, i));
-      expect(seq[0]!.tlid).toBe(spring.tlid);
-      expect(seq[seq.length - 1]!.identities).toContain("I95");
+      const seq = requiredFixtureValue(r, "expected r").edges.map((i) => roadOfEdge(2006, i));
+      expect(requiredFixtureValue(seq[0], "expected seq[0]").tlid).toBe(spring.tlid);
+      expect(
+        requiredFixtureValue(seq[seq.length - 1], "expected seq[seq.length - 1]").identities,
+      ).toContain("I95");
       for (let k = 1; k < seq.length; k++) {
-        const into = seq[k - 1]!.road.name === "Springbrook Rd" && seq[k]!.cls === "A1";
+        const into =
+          requiredFixtureValue(seq[k - 1], "expected seq[k - 1]").road.name === "Springbrook Rd" &&
+          requiredFixtureValue(seq[k], "expected seq[k]").cls === "A1";
         expect(into).toBe(false);
       }
       // A legal entry: the route reaches I-95 through a ramp or a terminus.
@@ -165,9 +192,18 @@ describe("limited-access rule, 1992 Middlesex", () => {
     const amtrack = chains.filter((c) => c.road.name === "Amtrack");
     let checked = 0;
     for (const rail of amtrack)
-      for (const p of [rail.pts[0]!, rail.pts[rail.pts.length - 1]!]) {
+      for (const p of [
+        requiredFixtureValue(rail.pts[0], "expected rail.pts[0]"),
+        requiredFixtureValue(
+          rail.pts[rail.pts.length - 1],
+          "expected rail.pts[rail.pts.length - 1]",
+        ),
+      ]) {
         const at = chains.filter((c) =>
-          [c.pts[0]!, c.pts[c.pts.length - 1]!].some((q) => q[0] === p[0] && q[1] === p[1]),
+          [
+            requiredFixtureValue(c.pts[0], "expected c.pts[0]"),
+            requiredFixtureValue(c.pts[c.pts.length - 1], "expected c.pts[c.pts.length - 1]"),
+          ].some((q) => q[0] === p[0] && q[1] === p[1]),
         );
         if (!at.some((c) => c.cls === "A1" && c.identities.includes("I95"))) continue;
         // The freeways there continue, so this is no terminus.
@@ -188,8 +224,11 @@ describe("limited-access rule, 1992 Middlesex", () => {
 function counts(v: Vintage): { limitedAccess: number; shared: number; ends: number } {
   const at = new Map<string, { cls: TigerClass; identities: string[] }[]>();
   for (const c of county(v).chains)
-    for (const p of [c.pts[0]!, c.pts[c.pts.length - 1]!]) {
-      const k = `${p[0]},${p[1]}`;
+    for (const p of [
+      requiredFixtureValue(c.pts[0], "expected c.pts[0]"),
+      requiredFixtureValue(c.pts[c.pts.length - 1], "expected c.pts[c.pts.length - 1]"),
+    ]) {
+      const k = `${String(p[0])},${String(p[1])}`;
       const list = at.get(k);
       if (list) list.push(c);
       else at.set(k, [c]);

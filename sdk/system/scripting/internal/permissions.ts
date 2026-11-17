@@ -48,9 +48,9 @@ export function createPermissionGate({
   ask,
   denied = (appId, verb) => `scripts are not allowed to control ${appId} ("${verb}" denied)`,
 }: {
-  load(): PermissionsMap | undefined | Promise<PermissionsMap | undefined>;
-  save(map: PermissionsMap): unknown;
-  ask(appId: string, label: unknown): unknown;
+  load(this: void): PermissionsMap | undefined | Promise<PermissionsMap | undefined>;
+  save(this: void, map: PermissionsMap): unknown;
+  ask(this: void, appId: string, label: unknown): unknown;
   /** The refusal's message (default: the app-control wording). */
   denied?: (key: string, verb: string) => string;
 }) {
@@ -327,7 +327,7 @@ export async function setPermission(appId: string, value: SavedPermission | "ask
       | Record<string, SavedPermission>
       | undefined),
   };
-  if (value === "ask") delete cur[appId];
+  if (value === "ask") Reflect.deleteProperty(cur, appId);
   else cur[appId] = value;
   await setPref(PERMISSIONS_PREF_KEY, cur);
 }

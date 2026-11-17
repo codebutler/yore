@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
@@ -10,16 +11,18 @@ import type { WorkerLike } from "./route-client.ts";
 
 // The map draws in a painter worker the desktop starts; a headless view gets a
 // worker that never paints, which is all the commands need.
-beforeAll(() =>
+beforeAll(() => {
   providePainterWorkers(() => ({
     thread: {} as never,
     post() {},
     onMessage: () => () => {},
     onError: () => () => {},
     terminate() {},
-  })),
-);
-afterAll(() => providePainterWorkers(null));
+  }));
+});
+afterAll(() => {
+  providePainterWorkers(null);
+});
 
 /** A routing worker that never answers (the Find index never arrives). */
 const silentWorker = (): WorkerLike => ({
@@ -32,7 +35,9 @@ const silentWorker = (): WorkerLike => ({
 function recordingWindow(renderer = new RecordingRenderer()): Window {
   const root = new Window({ frame: { name: "atlas-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, "atlas-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -54,7 +59,10 @@ test("the toolbar holds exactly Zoom In, Zoom Out and Fit Route; Print Trip… l
     ["atlas.mail-directions", "Mail Directions…", "mail"],
   ];
   for (const [id, label, icon] of spec) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "Atlas declares its commands, an empty title list and the old toolbar as default requires win.command(id)",
+    );
     expect([command.getLabel(), command.getIcon()]).toEqual([label, icon]);
   }
   expect(win.getTitleCommands()).toEqual([
@@ -65,8 +73,10 @@ test("the toolbar holds exactly Zoom In, Zoom Out and Fit Route; Print Trip… l
     "document.share",
   ]);
   for (const id of ["atlas.print", "atlas.add-to-calendar", "atlas.mail-directions"])
-    expect(win.command(id)!.getGroup()).toBe("Trip");
-  expect(win.command("atlas.print")!.getShortcuts()).toEqual(["mod+p"]);
+    expect(requiredFixtureValue(win.command(id), "win.command(id)").getGroup()).toBe("Trip");
+  expect(
+    requiredFixtureValue(win.command("atlas.print"), 'win.command("atlas.print")').getShortcuts(),
+  ).toEqual(["mod+p"]);
   expect(win.toolbarEntries()).toEqual(["atlas.zoom-in", "atlas.zoom-out", "atlas.fit-route"]);
   expect(win.toolbarItems()).toEqual([]);
   view.onQuit();
@@ -83,11 +93,20 @@ test("there are no mode commands, no search item and no layers menu", () => {
 
 test("Fit Route and the Trip commands are disabled until there is a route", () => {
   const view = build();
-  const fit = view.root.command("atlas.fit-route")!;
+  const fit = requiredFixtureValue(
+    view.root.command("atlas.fit-route"),
+    "Fit Route is disabled until there is a route requires the Fit Route command",
+  );
   // Print Trip… follows the same rule: a plan with steps.
-  const print = view.root.command("atlas.print")!;
-  const calendar = view.root.command("atlas.add-to-calendar")!;
-  const mail = view.root.command("atlas.mail-directions")!;
+  const print = requiredFixtureValue(view.root.command("atlas.print"), "the Print Trip command");
+  const calendar = requiredFixtureValue(
+    view.root.command("atlas.add-to-calendar"),
+    "the Add to Calendar command",
+  );
+  const mail = requiredFixtureValue(
+    view.root.command("atlas.mail-directions"),
+    "the Mail Directions command",
+  );
   expect(fit.isEnabled()).toBe(false);
   expect([calendar.isEnabled(), mail.isEnabled()]).toEqual([false, false]);
   expect(print.isEnabled()).toBe(false);
@@ -141,7 +160,10 @@ test("Fit Route and the Trip commands are disabled until there is a route", () =
 
 test("Find is ⌘F and shows the Find panel in front, asking it for the caret", () => {
   const view = build();
-  const find = view.root.command("atlas.find")!;
+  const find = requiredFixtureValue(
+    view.root.command("atlas.find"),
+    "Find requires the Find command",
+  );
   expect(find.getShortcuts()).toEqual(["mod+f"]);
   const dock = view.context.dock;
   // Directions is the group's active tab by default.
@@ -188,11 +210,24 @@ test("+ (or =) and - zoom the map; typed into a field they stay text", () => {
   const renderer = new RecordingRenderer();
   const view = build(renderer);
   const win = view.root;
-  expect(win.command("atlas.zoom-in")!.getShortcuts()).toEqual(["+", "="]);
-  expect(win.command("atlas.zoom-out")!.getShortcuts()).toEqual(["-"]);
+  expect(
+    requiredFixtureValue(
+      win.command("atlas.zoom-in"),
+      '+ (or =) and - zoom the map; typed into the search field they stay text requires win.command("atlas.zoom-in")',
+    ).getShortcuts(),
+  ).toEqual(["+", "="]);
+  expect(
+    requiredFixtureValue(
+      win.command("atlas.zoom-out"),
+      '+ (or =) and - zoom the map; typed into the search field they stay text requires win.command("atlas.zoom-out")',
+    ).getShortcuts(),
+  ).toEqual(["-"]);
   const calls: string[] = [];
   for (const id of ["atlas.zoom-in", "atlas.zoom-out"]) {
-    win.command(id)!.run = () => {
+    requiredFixtureValue(
+      win.command(id),
+      "+ (or =) and - zoom the map; typed into the search field they stay text requires win.command(id)",
+    ).run = () => {
       calls.push(id);
       return true;
     };
@@ -253,7 +288,10 @@ test("the booklet is page 1 and one strip page per 16 steps, each after a page b
     },
     editionUsed: "base",
   });
-  const content = bookletContent(view.context, "Reno Run")!;
+  const content = requiredFixtureValue(
+    bookletContent(view.context, "Reno Run"),
+    'bookletContent(view.context, "Reno Run")',
+  );
   const pages = content.childNodes;
   expect(pages.length).toBe(1 + 3);
   view.onQuit();

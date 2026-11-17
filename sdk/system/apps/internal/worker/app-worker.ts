@@ -1,3 +1,5 @@
+import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
+import { propertyAt } from "../../../../std/record.ts";
 import { bindAudioAssets } from "../../../../platform/audio-assets.ts";
 import { fetchAudioAssets } from "../../../../platform/fetch-audio-assets.ts";
 import { bindCompressionHost, hasCompressionHost } from "../../../../platform/compression.ts";
@@ -138,8 +140,10 @@ const publishCompletedInputRound = (round: number, windowRef: WindowRef): void =
   if (!messages?.some((message) => message.kind === "patches") || !framePatchMailbox) return;
   const encoded = encodeFramePatchBundle(messages.map((message) => message.bytes));
   if (!encoded) return;
-  const first = messages[0]!.seq;
-  const last = messages.at(-1)!.seq;
+  const first = checkedInvariant(messages[0], "required messages[0]").seq;
+  const lastMessage = messages.at(-1);
+  if (!lastMessage) return;
+  const last = lastMessage.seq;
   const published = publishFramePatch(framePatchMailbox, first, last, round, windowRef, encoded);
   if (frameMailboxDebug)
     console.log(
@@ -198,7 +202,8 @@ function remoteWindowContext(appId: string): AppWindowContext {
         throw new Error(`Document windows are not supported in an app worker yet (${appId})`);
       // Only values cross: the callables and the toolkit objects stay here.
       const plain: Record<string, unknown> = { ...manifest };
-      for (const key of ["setup", "onClose", "body", "sheet", "document"]) delete plain[key];
+      for (const key of ["setup", "onClose", "body", "sheet", "document"])
+        Reflect.deleteProperty(plain, key);
       const { setup, onClose } = manifest;
       const reply = await call<{ ref: WindowRef; mirror: FrameMirror; fresh: boolean }>(
         "windows",
@@ -284,7 +289,7 @@ function unavailable(what: string): Error {
 }
 
 function remoteContext(appId: string, vfsMethods: readonly string[]): AppFactoryContext {
-  const vfs: Record<string, (...args: unknown[]) => unknown> = Object.create(null);
+  const vfs = Object.create(null) as Record<string, (...args: unknown[]) => unknown>;
   for (const method of vfsMethods) {
     vfs[method] =
       method === "watch"
@@ -302,9 +307,9 @@ function remoteContext(appId: string, vfsMethods: readonly string[]): AppFactory
       path: "",
       app: appId,
       end: () => {
-        void call("apps", "quitApp", [appId]).catch((error: unknown) =>
-          console.error("[app-worker] Program.end quit failed:", appId, error),
-        );
+        void call("apps", "quitApp", [appId]).catch((error: unknown) => {
+          console.error("[app-worker] Program.end quit failed:", appId, error);
+        });
       },
     }),
     windows: remoteWindowContext(appId),
@@ -438,7 +443,7 @@ function remoteAppRuntime(context: AppFactoryContext): AppRuntime {
       if (typeof name !== "string") return undefined;
       if (name === "APPS") return apps;
       if (APP_RUNTIME_CALLS.has(name)) return (...args: unknown[]) => call("apps", name, args);
-      const read = mirrored[name];
+      const read = propertyAt(mirrored, name);
       if (read) return read;
       return () => refuse(name);
     },
@@ -523,7 +528,11 @@ function handleMessage(message: MainMessage): void {
       void handleInit(message)
         .catch((error: unknown) => releaseServicesAfterFailure(error))
         .catch((error: unknown) => {
-          post({ kind: "reply", to: message.seq, error: String((error as Error)?.stack ?? error) });
+          post({
+            kind: "reply",
+            to: message.seq,
+            error: String((error as { stack?: unknown } | null | undefined)?.stack ?? error),
+          });
         });
       return;
     case "frame-mailbox":
@@ -548,7 +557,7 @@ function handleMessage(message: MainMessage): void {
             post({
               kind: "reply",
               to: message.seq,
-              error: String((error as Error)?.message ?? error),
+              error: String((error as { message?: unknown } | null | undefined)?.message ?? error),
             }),
         );
       return;
@@ -578,7 +587,9 @@ function handleMessage(message: MainMessage): void {
           for (const { event, route } of message.events)
             response = deliverWorkerInput(
               () => remote.root.deliverEvent(event, route),
-              (error) => console.warn("[apps-worker] input handler aborted", error),
+              (error) => {
+                console.warn("[apps-worker] input handler aborted", error);
+              },
             );
         flushStarted = wallMs();
         remote?.root.flush();
@@ -608,7 +619,9 @@ function handleMessage(message: MainMessage): void {
         if (remote)
           response = deliverWorkerInput(
             () => remote.root.deliverWindowKey(message.sample),
-            (error) => console.warn("[apps-worker] window key handler aborted", error),
+            (error) => {
+              console.warn("[apps-worker] window key handler aborted", error);
+            },
           );
         flushStarted = wallMs();
         remote?.root.flush();
@@ -630,7 +643,9 @@ function handleMessage(message: MainMessage): void {
       const started = wallMs();
       const response = deliverWorkerInput(
         () => (remote?.root.runCommand(message.path) ? { type: "consume" } : { type: "ignored" }),
-        (error) => console.warn("[apps-worker] command handler aborted", error),
+        (error) => {
+          console.warn("[apps-worker] command handler aborted", error);
+        },
       );
       remote?.root.flush();
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
@@ -645,7 +660,9 @@ function handleMessage(message: MainMessage): void {
           remote?.root.menuEvent(message.kind, message.token)
             ? { type: "consume" }
             : { type: "ignored" },
-        (error) => console.warn("[apps-worker] menu handler aborted", error),
+        (error) => {
+          console.warn("[apps-worker] menu handler aborted", error);
+        },
       );
       remote?.root.flush();
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
@@ -693,12 +710,26 @@ scope.onmessage = ({ data }) => {
   try {
     handleMessage(data);
   } catch (error) {
-    post({ kind: "fault", message: String((error as Error)?.stack ?? error) });
+    post({
+      kind: "fault",
+      message: String((error as { stack?: unknown } | null | undefined)?.stack ?? error),
+    });
   }
 };
 scope.onerror = (event) => {
-  post({ kind: "fault", message: String(event.error?.stack ?? event.message) });
+  post({
+    kind: "fault",
+    message: String(
+      // oxlint-disable-next-line typescript/no-base-to-string -- Preserve worker fault reporting for non-Error stack values.
+      (event.error as { stack?: unknown } | null | undefined)?.stack ?? event.message,
+    ),
+  });
 };
 scope.onunhandledrejection = (event) => {
-  post({ kind: "fault", message: String((event.reason as Error)?.stack ?? event.reason) });
+  post({
+    kind: "fault",
+    message: String(
+      (event.reason as { stack?: unknown } | null | undefined)?.stack ?? event.reason,
+    ),
+  });
 };

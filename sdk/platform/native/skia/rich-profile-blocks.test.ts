@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { singleFaceFontAssets } from "../../font-assets.ts";
@@ -12,7 +14,11 @@ const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const nativeTest = library ? test : test.skip;
 
 nativeTest("native profile headings follow Page's measured margins and collapsing", async () => {
-  const native = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const native = createNativeSkia(
+    requireFixture(library, "rich-profile-blocks.test.ts:15: expected library"),
+    undefined,
+    { systemFontFallback: true },
+  );
   const face = new Uint8Array(
     readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
   ).buffer;
@@ -49,7 +55,9 @@ nativeTest("native profile headings follow Page's measured margins and collapsin
         (block) => layout.treeCaret({ path: block === 3 ? [3] : [block, 0], offset: 0 }).top,
       );
       const chromium = [16, 49.59375, 94.9375, 128.53125, 128.53125, 157.921875, 195.703125];
-      tops.forEach((top, index) => expect(Math.abs(top - chromium[index])).toBeLessThan(0.1));
+      tops.forEach((top, index) => {
+        expect(Math.abs(top - chromium[index])).toBeLessThan(0.1);
+      });
       // The last H1's bottom margin stays inside the root padding.
       // Chromium: 195.703125 + 37.796875 + 7.56 + 16.
       expect(Math.abs(layout.height - (233.5 + 7.56 + 16))).toBeLessThan(0.1);
@@ -83,13 +91,16 @@ nativeTest("native profile headings follow Page's measured margins and collapsin
         (block) => two.treeCaret({ path: [block, 0], offset: 0 }).top,
       );
       const chromium = [16, 47.140625, 83.65625, 117.25, 165.1875, 201.703125];
-      tops.forEach((top, index) => expect(Math.abs(top - chromium[index])).toBeLessThan(0.1));
+      tops.forEach((top, index) => {
+        expect(Math.abs(top - chromium[index])).toBeLessThan(0.1);
+      });
     } finally {
       two.dispose();
     }
-    await expect(prepare("<p>some <code>code</code></p>")).rejects.toThrow(
-      "not implemented for CODE",
-    );
+    {
+      expect(prepare("<p>some <code>code</code></p>")).rejects.toThrow("not implemented for CODE");
+      await Promise.resolve();
+    }
   } finally {
     await text.layoutsSettled();
     text.dispose();
@@ -105,7 +116,11 @@ nativeTest(
       await import("../../../../docs/repros/page-blocks-fixture.ts");
     const { buildOffsetMap } = await import("../../text-offsets.ts");
     const { richTreePath } = await import("../../renderer/rich-text-selection.ts");
-    const native = createNativeSkia(library!, undefined, { systemFontFallback: true });
+    const native = createNativeSkia(
+      requireFixture(library, "rich-profile-blocks.test.ts:108: expected library"),
+      undefined,
+      { systemFontFallback: true },
+    );
     const face = new Uint8Array(
       readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
     ).buffer;
@@ -155,7 +170,10 @@ nativeTest(
       for (const probe of PAGE_BLOCKS_PROBES) {
         const at = map.pointAt(flat.indexOf(probe) + 1, "start");
         const caret = layout.treeCaret({
-          path: richTreePath(root, at.node as typeof root)!,
+          path: requireFixture(
+            richTreePath(root, at.node as typeof root),
+            "rich-profile-blocks.test.ts:158: expected richTreePath(root, at.node as typeof root)",
+          ),
           offset: at.offset,
         });
         const [x, y] = chromium[probe];
@@ -180,7 +198,11 @@ nativeTest("native profile lays tables out as Chromium's automatic table layout 
     await import("../../../../docs/repros/page-blocks-fixture.ts");
   const { buildOffsetMap } = await import("../../text-offsets.ts");
   const { richTreePath } = await import("../../renderer/rich-text-selection.ts");
-  const native = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const native = createNativeSkia(
+    requireFixture(library, "rich-profile-blocks.test.ts:183: expected library"),
+    undefined,
+    { systemFontFallback: true },
+  );
   const face = new Uint8Array(
     readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
   ).buffer;
@@ -215,7 +237,13 @@ nativeTest("native profile lays tables out as Chromium's automatic table layout 
     const map = buildOffsetMap(root);
     const point = (offset: number) => {
       const at = map.pointAt(offset, "start");
-      return { path: richTreePath(root, at.node as typeof root)!, offset: at.offset };
+      return {
+        path: requireFixture(
+          richTreePath(root, at.node as typeof root),
+          "rich-profile-blocks.test.ts:218: expected richTreePath(root, at.node as typeof root)",
+        ),
+        offset: at.offset,
+      };
     };
     for (const probe of PAGE_TABLES_PROBES) {
       const caret = layout.treeCaret(point(map.text.indexOf(probe) + 1));
@@ -266,7 +294,10 @@ nativeTest("native profile lays tables out as Chromium's automatic table layout 
       try {
         const at = offsets.pointAt(offsets.text.indexOf("two"), "start");
         const caret = prepared.treeCaret({
-          path: richTreePath(tree, at.node as typeof tree)!,
+          path: requireFixture(
+            richTreePath(tree, at.node as typeof tree),
+            "rich-profile-blocks.test.ts:269: expected richTreePath(tree, at.node as typeof tree)",
+          ),
           offset: at.offset,
         });
         return [caret.left, caret.top, prepared.height];
@@ -336,7 +367,11 @@ nativeTest("native profile places inline and floated objects where Chromium does
   const fixtures = await import("../../../../docs/repros/page-blocks-fixture.ts");
   const { buildOffsetMap } = await import("../../text-offsets.ts");
   const { richTreePath } = await import("../../renderer/rich-text-selection.ts");
-  const native = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const native = createNativeSkia(
+    requireFixture(library, "rich-profile-blocks.test.ts:339: expected library"),
+    undefined,
+    { systemFontFallback: true },
+  );
   const face = new Uint8Array(
     readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
   ).buffer;
@@ -354,8 +389,8 @@ nativeTest("native profile places inline and floated objects where Chromium does
       documents.push(document);
       return document;
     },
-    read: async (path: string) =>
-      readFileSync(new URL(`../../../../${path}`, import.meta.url), "utf8"),
+    read: (path: string) =>
+      fixturePromise(() => readFileSync(new URL(`../../../../${path}`, import.meta.url), "utf8")),
   };
   const layout = async (html: string) => {
     const root = parseRichHtml(
@@ -378,7 +413,10 @@ nativeTest("native profile places inline and floated objects where Chromium does
     const probe = (value: string) => {
       const at = map.pointAt(map.text.indexOf(value) + 1, "start");
       const caret = prepared.treeCaret({
-        path: richTreePath(root, at.node as typeof root)!,
+        path: requireFixture(
+          richTreePath(root, at.node as typeof root),
+          "rich-profile-blocks.test.ts:381: expected richTreePath(root, at.node as typeof root)",
+        ),
         offset: at.offset,
       });
       return [caret.left, caret.top + caret.height / 2];

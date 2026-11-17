@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
 import { inGraphChain } from "../../../apps/atlas/tiger/classes.ts";
@@ -65,7 +66,9 @@ describe("bucketed routing build", () => {
     for (const c of routable) {
       const keys = bucketKeys(c.pts, OPTS.bucketDeg);
       if (keys.length > 1) spanning++;
-      expect(seen.get(c.tlid)!.sort()).toEqual(keys.sort());
+      expect(requiredFixtureValue(seen.get(c.tlid), "expected seen.get(c.tlid)").sort()).toEqual(
+        keys.sort(),
+      );
     }
     expect(spanning).toBeGreaterThan(100);
   }, 60_000);
@@ -144,7 +147,12 @@ describe("bucketed routing build", () => {
   test("county pass is deterministic", () => {
     const run = (): string => {
       const p = countyPass(assembleCounty(ctFiles(1992), 1992, "09", "007"), "09", "007", OPTS);
-      return JSON.stringify([p.roads, p.places, [...p.buckets].sort(), p.bbox]);
+      return JSON.stringify([
+        p.roads,
+        p.places,
+        [...p.buckets].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+        p.bbox,
+      ]);
     };
     const a = run();
     expect(a.length).toBeGreaterThan(1_000_000);
@@ -166,7 +174,11 @@ describe("bucketed routing build", () => {
     const p = pass2006();
     const recs = memoryBuckets([p]).all();
     const pick = recs.filter((r) => bucketKeys(r.chain.pts, OPTS.bucketDeg).length > 1);
-    const [x, y, z] = [pick[0]!, pick[1]!, pick[2]!];
+    const [x, y, z] = [
+      requiredFixtureValue(pick[0], "expected pick[0]"),
+      requiredFixtureValue(pick[1], "expected pick[1]"),
+      requiredFixtureValue(pick[2], "expected pick[2]"),
+    ];
     const copy = (r: (typeof recs)[number], cfcc: string) => ({
       county: "09001",
       chain: { ...structuredClone(r.chain), cfcc },
@@ -185,9 +197,15 @@ describe("bucketed routing build", () => {
     };
     const none = { tile() {}, graphChain() {}, address() {} };
     // A copy naming another chain in other case is resolved and counted.
-    const named = recs.find((r) => r.chain.primary !== null && r !== x)!;
+    const named = requiredFixtureValue(
+      recs.find((r) => r.chain.primary !== null && r !== x),
+      "expected recs.find((r) => r.chain.primary !== null && r !== x)",
+    );
     const shout = structuredClone(named.chain);
-    shout.primary!.name = shout.primary!.name.toUpperCase();
+    requiredFixtureValue(shout.primary, "expected shout.primary").name = requiredFixtureValue(
+      shout.primary,
+      "expected shout.primary",
+    ).name.toUpperCase();
     const stats = runBuckets(src([...twins, { county: "09001", chain: shout }]), OPTS, none);
     expect(stats.provisionalMerged).toBe(1);
     expect(stats.mergeResolved).toEqual({ nameCase: 1 });
@@ -199,8 +217,8 @@ describe("bucketed routing build", () => {
       message = (e as Error).message;
     }
     expect(message).toStartWith("2 chains' copies disagree");
-    expect(message).toContain(`TLID ${y.chain.tlid}: duplicate copies differ in cfcc`);
-    expect(message).toContain(`TLID ${z.chain.tlid}: duplicate copies differ in cfcc`);
+    expect(message).toContain(`TLID ${String(y.chain.tlid)}: duplicate copies differ in cfcc`);
+    expect(message).toContain(`TLID ${String(z.chain.tlid)}: duplicate copies differ in cfcc`);
     expect(message).toContain("counties 09001, 09007");
   }, 60_000);
 
@@ -217,7 +235,7 @@ describe("bucketed routing build", () => {
     };
     const one = collect(memoryBuckets([p]));
     expect([...one.keys()]).toEqual(["09"]);
-    const entries = one.get("09")!;
+    const entries = requiredFixtureValue(one.get("09"), 'expected one.get("09")');
     expect(entries.length).toBeGreaterThan(10_000);
     const cow = entries.filter((x) => x.tlid === 113891510);
     expect(cow.find((x) => x.side === "L")).toMatchObject({
@@ -249,7 +267,10 @@ describe("bucketed routing build", () => {
   test("address entries index the primary and every alternate name", () => {
     const chains = assembleCounty(ctFiles(2006), 2006, "09", "007").chains;
     // Boston Post Rd, alternate United States Highway 1: each side under both.
-    const c = chains.find((x) => x.tlid === 113904404)!;
+    const c = requiredFixtureValue(
+      chains.find((x) => x.tlid === 113904404),
+      "expected chains.find((x) => x.tlid === 113904404)",
+    );
     const both = addressEntries(c, "09", 0.05).map((x) => x.entry);
     expect(both.length).toBe(2 * c.ranges.length);
     expect(new Set(both.map((e) => e.core))).toEqual(
@@ -261,7 +282,11 @@ describe("bucketed routing build", () => {
     const altOnly = addressEntries({ ...c, primary: null }, "09", 0.05).map((x) => x.entry);
     expect(altOnly.map((e) => e.core)).toEqual(c.ranges.map(() => "UNITED STATES HIGHWAY 1"));
     // Names that fold alike give one entry a side.
-    const dup = addressEntries({ ...c, alts: [c.primary!, ...c.alts] }, "09", 0.05);
+    const dup = addressEntries(
+      { ...c, alts: [requiredFixtureValue(c.primary, "expected c.primary"), ...c.alts] },
+      "09",
+      0.05,
+    );
     expect(dup.length).toBe(2 * c.ranges.length);
   }, 60_000);
 });

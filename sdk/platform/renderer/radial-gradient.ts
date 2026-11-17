@@ -22,31 +22,38 @@ export function radialRamp(stops: readonly GradientStop[], color: (value: ThemeC
   positions[positions.length - 1] ??= 100;
   let previous = -Infinity;
   for (let i = 0; i < positions.length; i++) {
-    if (positions[i] === undefined) continue;
-    if (!Number.isFinite(positions[i])) throw new Error("Invalid radial gradient stop");
-    positions[i] = Math.max(previous, positions[i]!);
-    previous = positions[i]!;
+    const position = positions[i];
+    if (position === undefined) continue;
+    if (!Number.isFinite(position)) throw new Error("Invalid radial gradient stop");
+    previous = Math.max(previous, position);
+    positions[i] = previous;
   }
+  const placed = (index: number): number => {
+    const position = positions[index];
+    if (position === undefined) throw new Error("Radial gradient stop has not been placed");
+    return position;
+  };
   for (let left = 0; left < positions.length - 1; ) {
     let right = left + 1;
     while (positions[right] === undefined) right++;
     for (let i = left + 1; i < right; i++)
-      positions[i] =
-        positions[left]! + ((positions[right]! - positions[left]!) * (i - left)) / (right - left);
+      positions[i] = placed(left) + ((placed(right) - placed(left)) * (i - left)) / (right - left);
     left = right;
   }
   let resolved = stops.map((stop, index) => ({
-    position: positions[index]!,
+    position: placed(index),
     color: color(stop.color),
   }));
   const requiredAt = <T>(values: readonly T[], index: number, label: string): T => {
     const value = values[index];
-    if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+    if (value === undefined)
+      throw new RangeError(`${label} index ${String(index)} is out of range`);
     return value;
   };
+  const lastStop = requiredAt(resolved, resolved.length - 1, "Last radial stop");
   const first = resolved.findIndex((stop) => stop.position >= 0);
-  if (first < 0 || resolved.at(-1)!.position === 0) {
-    const last = resolved.at(-1)!.color;
+  if (first < 0 || lastStop.position === 0) {
+    const last = lastStop.color;
     return {
       extent: 1,
       stops: [
@@ -64,14 +71,12 @@ export function radialRamp(stops: readonly GradientStop[], color: (value: ThemeC
       if (opacity === 0) return 0;
       const aChannel = a.color.rgb[index];
       const bChannel = b.color.rgb[index];
-      if (aChannel === undefined || bChannel === undefined)
-        throw new RangeError(`RGB channel ${index} is missing`);
       return (aChannel * a.color.opacity * (1 - t) + bChannel * b.color.opacity * t) / opacity;
     };
     const edge: RgbColor = { rgb: [channel(0), channel(1), channel(2)], opacity };
     resolved = [{ position: 0, color: edge }, ...resolved.slice(first)];
   }
-  const extent = Math.max(100, resolved.at(-1)!.position);
+  const extent = Math.max(100, lastStop.position);
   return {
     extent: extent / 100,
     stops: resolved.map((stop) => ({ ...stop, position: stop.position / extent })),
@@ -98,7 +103,7 @@ export function withHardStopBias(
   ramp: RadialRamp,
   geometry: { readonly rx: number; readonly ry: number },
 ): RadialRamp {
-  const hard = ramp.stops.some((stop, i) => i > 0 && stop.position === ramp.stops[i - 1]!.position);
+  const hard = ramp.stops.some((stop, i) => i > 0 && stop.position === ramp.stops[i - 1]?.position);
   const minor = Math.min(geometry.rx, geometry.ry);
   const major = Math.max(geometry.rx, geometry.ry);
   if (!hard || !(minor > 0)) return ramp;

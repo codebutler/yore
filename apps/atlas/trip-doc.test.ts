@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { signal } from "../../sdk/std/signal.ts";
@@ -71,9 +72,9 @@ function fakeModels(
         ? [{ id: "h", label: "Hartford, CT", detail: "", lon: -72.7, lat: 41.8 }]
         : [];
     },
-    newId: () => `stop-new-${++n}`,
+    newId: () => `stop-new-${String(++n)}`,
   });
-  const views = createViews({ newId: () => `view-new-${++n}` });
+  const views = createViews({ newId: () => `view-new-${String(++n)}` });
   const pinFns: ((p: TripPin[], l: string) => void)[] = [];
   const measureFns: ((m: Measure[], l: string) => void)[] = [];
   const noteFns: ((a: Annotation[], l: string) => void)[] = [];
@@ -110,11 +111,14 @@ function fakeModels(
     currentView: (): ViewPlace => ({ cx: 1, cy: 2, scale: 3 }),
     restoreView: (v: ViewPlace) => void calls.restored.push(v),
     setEditable: (on: boolean) => void calls.editable.push(on),
-    showEdition: async (id: string) => {
+    showEdition: (id: string) => {
       calls.shown.push(id);
-      return true;
+      return Promise.resolve(true);
     },
-    selectEdition: async () => void calls.selected++,
+    selectEdition: () => {
+      calls.selected++;
+      return Promise.resolve();
+    },
   };
   const models: TripModels = {
     stops,
@@ -232,7 +236,9 @@ describe("bindTrip", () => {
     // A later edit keeps the trip's own edition.
     f.models.stops.add();
     expect(sets.length).toBe(1);
-    expect((sets[0]!.value as { edition: string }).edition).toBe("atlas-1992");
+    expect((requiredFixtureValue(sets[0], "sets[0]").value as { edition: string }).edition).toBe(
+      "atlas-1992",
+    );
   });
 
   test("a place saved before its lookup settled is looked up on open, writing nothing", async () => {
@@ -269,7 +275,10 @@ describe("bindTrip", () => {
     await settle();
     f.models.stops.add();
     expect(sets.map((s) => s.label)).toEqual(["Add Stop"]);
-    const value = sets[0]!.value as { stops: unknown[]; view: unknown };
+    const value = requiredFixtureValue(sets[0], "sets[0]").value as {
+      stops: unknown[];
+      view: unknown;
+    };
     expect(value.stops.length).toBe(3);
     expect(value.view).toEqual({ cx: 1, cy: 2, scale: 3 });
   });
@@ -282,7 +291,10 @@ describe("bindTrip", () => {
     f.models.options.set({ objective: "shortest", avoidTolls: true, avoidFerries: false });
     binding.edited("Route Options", "options");
     expect(sets.map((s) => s.label)).toEqual(["Route Options"]);
-    expect((sets[0]!.value as { options: RouteOptions }).options.objective).toBe("shortest");
+    expect(
+      (requiredFixtureValue(sets[0], "sets[0]").value as { options: RouteOptions }).options
+        .objective,
+    ).toBe("shortest");
   });
 
   test("a link's route is one Route from Link edit that touches only stops", async () => {
@@ -298,11 +310,17 @@ describe("bindTrip", () => {
     await settle();
     expect(ok).toBe(true);
     expect(sets.map((s) => s.label)).toEqual(["Route from Link"]);
-    const written = sets[0]!.value as { stops: { id: string }[]; options?: unknown };
+    const written = requiredFixtureValue(sets[0], "sets[0]").value as {
+      stops: { id: string }[];
+      options?: unknown;
+    };
     expect(written.stops.map((s) => s.id)).toEqual(["stop-1", "stop-2"]);
     // Options were not this edit's: the value still has the file's own.
     expect(written.options).toEqual((tripValue() as { options?: unknown }).options);
-    expect(f.models.stops.stops.get()[0]!.resolved?.label).toBe("Hartford, CT");
+    expect(
+      requiredFixtureValue(f.models.stops.stops.get()[0], "f.models.stops.stops.get()[0]").resolved
+        ?.label,
+    ).toBe("Hartford, CT");
     expect(sets.length).toBe(1);
   });
 
@@ -407,7 +425,9 @@ describe("bindTrip", () => {
     await settle();
     f.models.edition.set("atlas-data");
     binding.edited("Edition → Detailed", "edition");
-    expect((sets[0]!.value as { edition: string }).edition).toBe("atlas-data");
+    expect((requiredFixtureValue(sets[0], "sets[0]").value as { edition: string }).edition).toBe(
+      "atlas-data",
+    );
   });
 });
 
@@ -416,7 +436,7 @@ test("legacy pushpins and views become trip items", () => {
   const out = legacyItems(
     [{ lon: -90, lat: 40, label: "Home" }, { lon: "x" }],
     [{ id: "old", name: "Chicago", cx: 1, cy: 2, scale: 3 }, null],
-    () => `id${++n}`,
+    () => `id${String(++n)}`,
   );
   expect(out.pins).toEqual([{ id: "id1", lon: -90, lat: 40, label: "Home", n: 1 }]);
   expect(out.views).toEqual([{ id: "id2", name: "Chicago", cx: 1, cy: 2, scale: 3 }]);
@@ -430,14 +450,14 @@ test("legacy items are held to the trip file's caps", () => {
     label: "x".repeat(5000),
   }));
   const views = Array.from({ length: MAX_VIEWS + 5 }, (_, i) => ({
-    name: `v${i}`,
+    name: `v${String(i)}`,
     cx: 1,
     cy: 2,
     scale: 3,
   }));
-  const out = legacyItems(pins, views, () => `id${++n}`);
+  const out = legacyItems(pins, views, () => `id${String(++n)}`);
   expect(out.pins.length).toBe(MAX_PINS);
-  expect(out.pins[0]!.label.length).toBe(MAX_STRING);
+  expect(requiredFixtureValue(out.pins[0], "out.pins[0]").label.length).toBe(MAX_STRING);
   expect(out.views.length).toBe(MAX_VIEWS);
   expect(new Set([...out.pins, ...out.views].map((x) => x.id)).size).toBe(MAX_PINS + MAX_VIEWS);
 });
@@ -479,10 +499,15 @@ describe("edits write only their own keys", () => {
     bindTrip(doc, f.models, env());
     await settle();
     // The re-resolve on the built-in map ran and wrote nothing.
-    expect(f.models.stops.snapshot()[0]!.resolvedOn).toBe("base");
+    expect(
+      requiredFixtureValue(f.models.stops.snapshot()[0], "f.models.stops.snapshot()[0]").resolvedOn,
+    ).toBe("base");
     f.measure([measure("m1", 1)]);
     expect(sets.length).toBe(1);
-    expect(diff(opened, sets[0]!.value)).toEqual(["measure:m1", "view"]);
+    expect(diff(opened, requiredFixtureValue(sets[0], "sets[0]").value)).toEqual([
+      "measure:m1",
+      "view",
+    ]);
   });
 
   test("a peer-style re-resolve then a pin drop sends no stops change", async () => {
@@ -493,10 +518,13 @@ describe("edits write only their own keys", () => {
     await settle();
     f.models.stops.reresolve("atlas-data");
     f.dropPin([pin("p1", 1)]);
-    expect(diff(opened, sets[0]!.value)).toEqual(["pin:p1", "view"]);
+    expect(diff(opened, requiredFixtureValue(sets[0], "sets[0]").value)).toEqual([
+      "pin:p1",
+      "view",
+    ]);
     // A removed pin's key goes.
     f.dropPin([]);
-    expect(diff(opened, sets[1]!.value)).toEqual(["view"]);
+    expect(diff(opened, requiredFixtureValue(sets[1], "sets[1]").value)).toEqual(["view"]);
   });
 
   test("a new draft's first edit says what it is", async () => {
@@ -505,7 +533,7 @@ describe("edits write only their own keys", () => {
     bindTrip(doc, f.models, env());
     await settle();
     f.models.stops.add();
-    expect(Object.keys(keysOf(sets[0]!.value)).sort()).toEqual(
+    expect(Object.keys(keysOf(requiredFixtureValue(sets[0], "sets[0]").value)).sort()).toEqual(
       ["edition", "format", "roundTrip", "stops", "version", "view"].sort(),
     );
   });
@@ -520,7 +548,9 @@ describe("edits write only their own keys", () => {
     bindTrip(doc, f.models, env());
     await settle();
     f.dropPin([pin("p1", 1)]);
-    expect(keysOf(sets[0]!.value)["note:n1"]).toEqual(opened["note:n1"]!);
+    expect(keysOf(requiredFixtureValue(sets[0], "sets[0]").value)["note:n1"]).toEqual(
+      requiredFixtureValue(opened["note:n1"], 'opened["note:n1"]'),
+    );
   });
 });
 
@@ -556,12 +586,17 @@ describe("incoming values apply only what changed", () => {
     doc.remote(before); // Undo the pin
     expect(f.calls.pins).toEqual([]);
     expect(f.models.stops.pendingEdits()).toBe(true);
-    a.calls[0]!.answer({ kind: "hits", hits: [cow] } as never);
+    requiredFixtureValue(a.calls[0], "a.calls[0]").answer({ kind: "hits", hits: [cow] } as never);
     await settle();
     expect(sets.map((s) => s.label)).toEqual(["Drop Pushpin", "Change Stop A"]);
-    const last = sets[1]!.value as Record<string, JsonValue>;
+    const last = requiredFixtureValue(sets[1], "sets[1]").value as Record<string, JsonValue>;
     expect(Object.keys(last).some((k) => k.startsWith("pin:"))).toBe(false);
-    expect((last.stops as { source: { query?: string } }[])[0]!.source.query).toBe(ADDR);
+    expect(
+      requiredFixtureValue(
+        (last.stops as { source: { query?: string } }[])[0],
+        "(last.stops as { source: { query?: string } }[])[0]",
+      ).source.query,
+    ).toBe(ADDR);
   });
 
   test("a peer value that changes the stops discards a waiting stop edit", async () => {
@@ -575,7 +610,7 @@ describe("incoming values apply only what changed", () => {
     const t = emptyTrip(DEFAULT_TRIP, "base");
     doc.remote(encodeTrip(t));
     expect(f.models.stops.pendingEdits()).toBe(false);
-    a.calls[0]!.answer({ kind: "hits", hits: [cow] } as never);
+    requiredFixtureValue(a.calls[0], "a.calls[0]").answer({ kind: "hits", hits: [cow] } as never);
     await settle();
     expect(sets.length).toBe(0);
     expect(lines.some((l) => l[0] === "skipped write")).toBe(true);
@@ -609,7 +644,9 @@ describe("fix round 1", () => {
     expect(sets.length).toBe(1);
     // The next edit builds on the redone trip.
     f.models.stops.add();
-    expect((sets[1]!.value as { stops: unknown[] }).stops.length).toBe(4);
+    expect(
+      (requiredFixtureValue(sets[1], "sets[1]").value as { stops: unknown[] }).stops.length,
+    ).toBe(4);
   });
 
   test("a History jump back to the newest step after two Undos", async () => {
@@ -655,7 +692,9 @@ describe("fix round 1", () => {
     expect(binding.editionNote.get()).toBe(note);
     doc.share(true);
     f.dropPin([pin("p1", 1)]);
-    expect((sets[0]!.value as { edition: string }).edition).toBe("atlas-1992");
+    expect((requiredFixtureValue(sets[0], "sets[0]").value as { edition: string }).edition).toBe(
+      "atlas-1992",
+    );
   });
 
   test("dispose twice is harmless", () => {
@@ -683,9 +722,12 @@ describe("annotations", () => {
     bindTrip(doc, f.models, env());
     await settle();
     f.annotate([line("n1", 1)], "Draw Line");
-    expect(sets.at(-1)!.label).toBe("Draw Line");
-    expect(diff(opened, sets[0]!.value)).toEqual(["note:n1", "view"]);
-    expect(keysOf(sets[0]!.value)["note:n1"]).toEqual({
+    expect(requiredFixtureValue(sets.at(-1), "sets.at(-1)").label).toBe("Draw Line");
+    expect(diff(opened, requiredFixtureValue(sets[0], "sets[0]").value)).toEqual([
+      "note:n1",
+      "view",
+    ]);
+    expect(keysOf(requiredFixtureValue(sets[0], "sets[0]").value)["note:n1"]).toEqual({
       kind: "line",
       points: [
         [-90, 40],
@@ -694,7 +736,7 @@ describe("annotations", () => {
       n: 1,
     });
     f.annotate([], "Delete Annotation");
-    expect(diff(opened, sets[1]!.value)).toEqual(["view"]);
+    expect(diff(opened, requiredFixtureValue(sets[1], "sets[1]").value)).toEqual(["view"]);
   });
 
   test("opening and incoming values load annotations without writing", async () => {
@@ -773,9 +815,9 @@ test("two quick Drop Pushpin edits are two Undo steps (the trip kind's own spec)
   };
   const open = await openDocumentFile(
     {
-      readById: async () => ({ body: files.body }),
-      writeById: async () => {},
-      pathFor: async () => "/Home/Documents/Trips/Road.trip",
+      readById: () => Promise.resolve({ body: files.body }),
+      writeById: () => Promise.resolve(),
+      pathFor: () => Promise.resolve("/Home/Documents/Trips/Road.trip"),
       follow: () => () => {},
       isDraftPath: () => false,
       isWritable: () => true,
@@ -858,7 +900,10 @@ test("a bad value right after a good one: the good one still lands, the note say
   const stops = t.stops as JsonValue[];
   doc.remote({
     ...t,
-    stops: [...stops, stops[0]!].map((s, i) => ({ ...(s as object), id: `s${i}` })),
+    stops: [...stops, requiredFixtureValue(stops[0], "stops[0]")].map((s, i) => ({
+      ...(s as object),
+      id: `s${String(i)}`,
+    })),
   });
   const warn = console.warn;
   console.warn = () => {};

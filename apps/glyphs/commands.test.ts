@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { recordingWindowEnvironment } from "../../sdk/gui/test-environment.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
@@ -15,7 +16,10 @@ function recordingWindow() {
 test("Glyphs declares its search command, an empty title list and the search field as default", () => {
   const { root: win, host } = recordingWindow();
   const view = buildGlyphsView(win);
-  const search = win.command("glyphs.focus-search")!;
+  const search = requiredFixtureValue(
+    win.command("glyphs.focus-search"),
+    'Glyphs declares its search command, an empty title list and the search field as default requires win.command("glyphs.focus-search")',
+  );
   expect([search.getLabel(), search.getIcon(), search.getShortcuts()]).toEqual([
     "Search",
     "search",

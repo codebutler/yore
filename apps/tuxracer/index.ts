@@ -32,8 +32,9 @@ export function create(context: AppFactoryContext) {
     },
     (window) => {
       const view = buildTuxRacerView(window);
-      driver = createTuxRacerDriver(view.host);
-      return { driver: () => driver! };
+      const createdDriver = createTuxRacerDriver(view.host);
+      driver = createdDriver;
+      return { driver: () => createdDriver };
     },
     {
       onShow: (inst) => void inst.driver().boot(),
@@ -42,7 +43,7 @@ export function create(context: AppFactoryContext) {
 
   return {
     ...app,
-    onQuit(): void {
+    onQuit() {
       try {
         driver?.teardown();
       } catch (e) {
@@ -58,7 +59,7 @@ export function create(context: AppFactoryContext) {
         console.warn("[tuxracer] audio teardown failed:", e);
       }
       driver = null;
-      app.onQuit();
+      return app.onQuit();
     },
   };
 }

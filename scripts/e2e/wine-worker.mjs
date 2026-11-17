@@ -12,11 +12,13 @@
 // "not responding" dialog appears → End Program → worker terminated, windows
 // swept. Screenshots land in --shots (default: OS tmp).
 
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import { chromium } from "playwright";
 import { readFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+/** @param {string} name @param {string} dflt @returns {string} */
 const arg = (name, dflt) => {
   const i = process.argv.indexOf("--" + name);
   return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : dflt;
@@ -26,6 +28,7 @@ const EXE = arg("exe", "");
 const SHOTS = arg("shots", path.join(tmpdir(), "wine-worker-shots"));
 const MODE = arg("mode", "native"); // native | managed
 
+/** @param {string} msg @returns {never} */
 const fail = (msg) => {
   console.error("FAIL:", msg);
   process.exit(1);
@@ -36,7 +39,10 @@ await mkdir(SHOTS, { recursive: true });
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (e) => {
+  console.log("[pageerror]", e.message);
+});
 page.on("console", (m) => {
   const t = m.text();
   if (/wine|worker|ERROR/i.test(t)) console.log("[console]", t.slice(0, 200));
@@ -44,14 +50,16 @@ page.on("console", (m) => {
 
 await page.goto(BASE + "/?user=E2E");
 // .ts transpilation (incl. the guest worker's dynamic import) needs the SW.
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 30000,
 });
 
 // Decoration mode under test, then reload so the app picks it up fresh.
-await page.evaluate((mode) => localStorage.setItem("yore.wine.decorations", mode), MODE);
+await page.evaluate((mode) => {
+  localStorage.setItem("yore.wine.decorations", mode);
+}, MODE);
 await page.reload();
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
   timeout: 30000,
 });
 
@@ -78,8 +86,8 @@ await page.evaluate(
 
 console.log(`[e2e] launching ${exeName} (mode=${MODE})…`);
 await page.evaluate(async (name) => {
-  const reg = await import("/sdk/system/apps.ts");
-  const wine = await reg.loadAppModule("wine");
+  const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
+  const wine = await loadWineApp();
   await wine.openExe("/Home/Programs/" + name);
 }, exeName);
 
@@ -88,7 +96,7 @@ await page.evaluate(async (name) => {
 await page.waitForFunction(
   () => {
     const win = document.querySelector('.yore-window[app="wine"]');
-    const cv = win?.$root?.querySelector("canvas");
+    const cv = window.__pcE2E?.root(win)?.querySelector("canvas");
     if (!cv) return false;
     const r = cv.getBoundingClientRect();
     return r.width > 50 && r.height > 30;
@@ -114,7 +122,8 @@ console.log("[e2e] guest window painted; runtime confined to the worker ✓");
 // ── Exercise input: click inside the client area + type ────────────────────
 const cvBox = await page.evaluate(() => {
   const win = document.querySelector('.yore-window[app="wine"]');
-  const cv = win.$root.querySelector("canvas");
+  const cv = window.__pcE2E?.root(win)?.querySelector("canvas");
+  if (!cv) throw new Error("Wine canvas is unavailable");
   const r = cv.getBoundingClientRect();
   return { x: r.left, y: r.top, w: r.width, h: r.height };
 });
@@ -152,8 +161,8 @@ const t0 = Date.now();
 await page.evaluate(() => 1 + 1);
 const mainThreadLatency = Date.now() - t0;
 if (mainThreadLatency > 1000)
-  fail(`main thread janked during guest freeze (${mainThreadLatency}ms)`);
-console.log(`[e2e] main thread responsive during freeze (${mainThreadLatency}ms) ✓`);
+  fail(`main thread janked during guest freeze (${String(mainThreadLatency)}ms)`);
+console.log(`[e2e] main thread responsive during freeze (${String(mainThreadLatency)}ms) ✓`);
 
 // Watchdog dialog appears (heartbeats stop → ~4s timeout + 1s poll). The
 // dialog is a yore-window: its body + buttons live in the window's shadow root
@@ -161,7 +170,7 @@ console.log(`[e2e] main thread responsive during freeze (${mainThreadLatency}ms)
 await page.waitForFunction(
   () => {
     const dlg = document.querySelector(".yore-dialog");
-    const root = dlg?.$root;
+    const root = window.__pcE2E?.root(dlg);
     return !!root && /not responding/i.test(root.textContent || "");
   },
   null,
@@ -173,8 +182,11 @@ console.log("[e2e] not-responding dialog shown ✓");
 // End the program (the button is inside the dialog's shadow root).
 await page.evaluate(() => {
   const dlg = document.querySelector(".yore-dialog");
-  const btns = [...dlg.$root.querySelectorAll("button")];
+  const root = window.__pcE2E?.root(dlg);
+  if (!root) throw new Error("Frozen Wine dialog is unavailable");
+  const btns = [...root.querySelectorAll("button")];
   const end = btns.find((b) => /end/i.test(b.textContent || ""));
+  if (!end) throw new Error("Frozen Wine dialog has no End action");
   end.click();
 });
 await page

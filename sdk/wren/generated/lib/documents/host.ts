@@ -10,6 +10,7 @@ import {
 import { compact, handleClass } from "../../../bindings/marshal.ts";
 import * as M from "../../../../lib/documents.ts";
 import * as D from "./index.ts";
+import type { DocumentOpen as U_DocumentOpen } from "../../../../lib/documents/internal/kind.ts";
 import { wrapDocument } from "../../gui/document/host.ts";
 
 export const membersDocumentKind = (o: M.DocumentKind): ClassImpl<typeof D.DocumentKind> => {
@@ -23,7 +24,7 @@ export const membersDocumentKind = (o: M.DocumentKind): ClassImpl<typeof D.Docum
             f == null
               ? undefined
               : (p0) => {
-                  f({ e: (p0 == null ? p0 : out_DocumentOpen(p0)) as never });
+                  f({ e: out_DocumentOpen(p0) as never });
                   f.release();
                 })(a.opened),
         ),
@@ -34,28 +35,17 @@ export const membersDocumentKind = (o: M.DocumentKind): ClassImpl<typeof D.Docum
     },
     events: {
       Open: (fire) => {
-        o.onOpen((p0) =>
-          fire({
-            e: {
-              document: wrapDocument.wrap(
-                ((value) => {
-                  if (value === undefined) throw new Error("Missing document in onOpen event");
-                  return value;
-                })(p0.document),
-              ),
-            },
-          }),
-        );
+        o.onOpen((p0) => fire({ e: { document: wrapDocument.wrap(p0.document) } }));
       },
     },
   };
 };
 export const wrapDocumentKind = handleClass(D.DocumentKind, M.DocumentKind, membersDocumentKind);
 function out_DocumentOpen(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_DocumentOpen & { source?: Parameters<typeof wrapDocumentKind.wrap>[0] | null };
   return {
     ...r,
-    document: r.document == null ? r.document : wrapDocument.wrap(r.document),
+    document: wrapDocument.wrap(r.document),
     source: r.source == null ? r.source : wrapDocumentKind.wrap(r.source),
   };
 }

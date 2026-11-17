@@ -157,7 +157,9 @@ function mountPanel(entry: PageEntry): FindState {
   };
   panels.set(entry, state);
 
-  search.onInput(() => runSearch(entry, state));
+  search.onInput(() => {
+    runSearch(entry, state);
+  });
   caseToggle.onChange((on) => {
     caseSensitive.set(on);
     runSearch(entry, state);
@@ -179,8 +181,12 @@ function mountPanel(entry: PageEntry): FindState {
     closeFind(entry);
     entry.surface?.focus();
   });
-  prevBtn.onClick(() => step(entry, state, -1));
-  nextBtn.onClick(() => step(entry, state, 1));
+  prevBtn.onClick(() => {
+    step(entry, state, -1);
+  });
+  nextBtn.onClick(() => {
+    step(entry, state, 1);
+  });
   closeBtn.onClick(() => {
     closeFind(entry);
     entry.surface?.focus();
@@ -239,7 +245,7 @@ function step(entry: PageEntry, state: FindState, dir: 1 | -1): void {
 function updateCount(state: FindState): void {
   const total = state.matches.length;
   const idx = total === 0 ? 0 : state.activeIdx + 1;
-  state.count.text(`${idx}/${total}`);
+  state.count.text(`${String(idx)}/${String(total)}`);
 }
 
 async function replaceMatches(entry: PageEntry, state: FindState, all: boolean): Promise<void> {

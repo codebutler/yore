@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import type { DissolveStyle } from "./window-effects-dissolve-model.ts";
 
 // These slots are the private mesh ABI. The style shaders are shared with
@@ -25,7 +26,7 @@ function translate(source: string): string {
     .replace(/\bvec([234])\b/g, "float$1")
     .replace(
       /\b(?:u_progress|u_dpr|u_viewport|u_rect|u_px|u_radial|u_origin|u_range|u_sweep|u_cellPx|u_noiseScale)\b/g,
-      (name) => uniforms[name]!,
+      (name) => checkedInvariant(uniforms[name], "required uniforms[name]"),
     )
     .replace(/\bv_(uv|span|life)\b/g, "v.$1")
     .replace(/\ba_seed\b/g, "a.seed")
@@ -130,8 +131,8 @@ export function effectParticleVertices(seeds: Float32Array): Float32Array {
     for (let j = 0; j < 6; j++) {
       const offset = (i * 6 + j) * 6;
       vertices.set(seeds.subarray(i * 4, i * 4 + 4), offset);
-      vertices[offset + 4] = corners[j * 2]!;
-      vertices[offset + 5] = corners[j * 2 + 1]!;
+      vertices[offset + 4] = checkedInvariant(corners[j * 2], "required corners[j * 2]");
+      vertices[offset + 5] = checkedInvariant(corners[j * 2 + 1], "required corners[j * 2 + 1]");
     }
   }
   return vertices;

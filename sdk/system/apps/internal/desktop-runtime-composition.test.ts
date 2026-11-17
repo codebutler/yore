@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -41,7 +43,9 @@ class RuntimeScheduler {
       this.#timers.set(id, cancel);
       return id as RuntimeTimer;
     },
-    clearTimeout: (timer) => this.#cancel(timer),
+    clearTimeout: (timer) => {
+      this.#cancel(timer);
+    },
     setInterval: (callback, milliseconds) => {
       const id = ++this.#next;
       const tick = () => {
@@ -52,7 +56,9 @@ class RuntimeScheduler {
       this.#timers.set(id, this.#scheduler.delay(milliseconds, tick));
       return id as RuntimeTimer;
     },
-    clearInterval: (timer) => this.#cancel(timer),
+    clearInterval: (timer) => {
+      this.#cancel(timer);
+    },
     scheduleFrame: (callback) => {
       let active = true;
       let cancelNative = () => {};
@@ -180,30 +186,36 @@ test("the full catalog opens, hides, quits, and recreates Calculator in Recordin
     windows: { showHideMilliseconds: 500, close },
     appContext: {
       assets: host.environment.services.assets,
-      openHttp: async () =>
-        Object.freeze({
-          disposition: "unavailable" as const,
-          reason: "web-content-unavailable" as const,
-        }),
+      openHttp: () =>
+        fixturePromise(() =>
+          Object.freeze({
+            disposition: "unavailable" as const,
+            reason: "web-content-unavailable" as const,
+          }),
+        ),
     },
     appWindows: {
       mounts,
       windowSystem,
       show: (window) => windowSystem.show(window),
-      hide: (window) => windowSystem.hide(window),
+      hide: (window) => {
+        windowSystem.hide(window);
+      },
       close,
       onBeforeClose: (window, callback) => {
         let callbacks = beforeClose.get(window);
         if (!callbacks) beforeClose.set(window, (callbacks = new Set()));
         callbacks.add(callback);
         return () => {
-          callbacks?.delete(callback);
-          if (callbacks?.size === 0) beforeClose.delete(window);
+          callbacks.delete(callback);
+          if (callbacks.size === 0) beforeClose.delete(window);
         };
       },
     },
-    loadDevelopmentHost: async () => {
-      throw new Error("The production Calculator lifecycle does not load the HMR host");
+    loadDevelopmentHost: () => {
+      return fixturePromise(() => {
+        throw new Error("The production Calculator lifecycle does not load the HMR host");
+      });
     },
   });
 
@@ -223,10 +235,16 @@ test("the full catalog opens, hides, quits, and recreates Calculator in Recordin
     visible: true,
   });
   expect(countCurrentKind(firstWindow, "button")).toBe(19);
-  expect(host.renderer.mounts.at(-1)!.root.id).toBe(firstWindow.frameId());
-  expect(runtime.listRunningProcesses()).toContainEqual(
-    expect.objectContaining({ id: "calc", windowCount: 1 }),
-  );
+  expect(
+    requireFixture(
+      host.renderer.mounts.at(-1),
+      "desktop-runtime-composition.test.ts:226: expected host.renderer.mounts.at(-1)",
+    ).root.id,
+  ).toBe(firstWindow.frameId());
+  expect(runtime.listRunningProcesses().find(({ id }) => id === "calc")).toMatchObject({
+    id: "calc",
+    windowCount: 1,
+  });
 
   first.hide?.();
   expect(firstWindow.frameState()).toMatchObject({ closed: true, visible: false });
@@ -264,8 +282,17 @@ test("the full catalog opens, hides, quits, and recreates Calculator in Recordin
   expect(host.scheduler.pending).toBe(0);
   expect(host.renderer.unmounts).toHaveLength(2);
 
-  await expect(runtime.dispose()).resolves.toBeUndefined();
-  expect(() => mounts.dispose()).not.toThrow();
-  expect(() => windowSystem.dispose()).not.toThrow();
-  expect(() => host.environment.dispose()).not.toThrow();
+  {
+    expect(runtime.dispose()).resolves.toBeUndefined();
+    await Promise.resolve();
+  }
+  expect(() => {
+    mounts.dispose();
+  }).not.toThrow();
+  expect(() => {
+    windowSystem.dispose();
+  }).not.toThrow();
+  expect(() => {
+    host.environment.dispose();
+  }).not.toThrow();
 });

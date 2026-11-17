@@ -72,7 +72,7 @@ export function workerService<Out, In>(name: string) {
           const failures = results.filter((result) => result.status === "rejected");
           if (failures.length)
             throw new AggregateError(
-              failures.map((result) => result.reason),
+              failures.map((result): unknown => result.reason),
               `${name} worker teardown failed`,
             );
           factory = null;

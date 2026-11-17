@@ -38,7 +38,7 @@ class Probe {
 }
 
 var bad = []
-for (depth in 0...${DEPTHS}) {
+for (depth in 0...${String(DEPTHS)}) {
   if (!Fiber.new { Probe.at(depth) }.call()) bad.add("at %(depth)")
   if (!(Fiber.new { Probe.through(depth) }.call() is String)) bad.add("through %(depth)")
 }
@@ -46,8 +46,8 @@ System.print(bad.isEmpty ? "ok" : bad.join(", "))
 `;
 
 const vms: TestVM[] = [];
-afterEach(() => {
-  for (const vm of vms.splice(0)) vm.dispose();
+afterEach(async () => {
+  for (const vm of vms.splice(0)) await vm.dispose();
 });
 
 describe.each(["main", "worker"] as const)("%s backend", (thread) => {

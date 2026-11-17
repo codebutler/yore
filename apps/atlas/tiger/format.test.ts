@@ -1,6 +1,7 @@
 // The disc's routing codecs (apps/atlas/tiger/format.ts): graph, lines,
 // local tiles and address shards round-trip exactly.
 
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
 import {
@@ -208,8 +209,12 @@ describe("tiles", () => {
     const a = tileKey(-1451, 826);
     const b = tileKey(-1450, 826);
     expect([...tiles.keys()].sort()).toEqual([a, b].sort());
-    expect(tiles.get(a)!.map((c) => c.tlid)).toEqual([113891510, 113876044]);
-    expect(tiles.get(b)!.map((c) => c.tlid)).toEqual([113891510]);
+    expect(requiredFixtureValue(tiles.get(a), "expected tiles.get(a)").map((c) => c.tlid)).toEqual([
+      113891510, 113876044,
+    ]);
+    expect(requiredFixtureValue(tiles.get(b), "expected tiles.get(b)").map((c) => c.tlid)).toEqual([
+      113891510,
+    ]);
 
     const bytes = encodeTiles(tiles, gzip);
     expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("ATL1");
@@ -220,9 +225,15 @@ describe("tiles", () => {
       [-1451, 826],
       [-1450, 826],
     ]);
-    expect(dir[0]!.offset).toBe(12 + 16 * 2);
-    expect(dir[1]!.offset).toBe(dir[0]!.offset + dir[0]!.length);
-    expect(dir[1]!.offset + dir[1]!.length).toBe(bytes.length);
+    expect(requiredFixtureValue(dir[0], "expected dir[0]").offset).toBe(12 + 16 * 2);
+    expect(requiredFixtureValue(dir[1], "expected dir[1]").offset).toBe(
+      requiredFixtureValue(dir[0], "expected dir[0]").offset +
+        requiredFixtureValue(dir[0], "expected dir[0]").length,
+    );
+    expect(
+      requiredFixtureValue(dir[1], "expected dir[1]").offset +
+        requiredFixtureValue(dir[1], "expected dir[1]").length,
+    ).toBe(bytes.length);
     const reader = await tileReader(new Blob([bytes]));
     const left = await reader.tile(-1451, 826);
     const right = await reader.tile(-1450, 826);
@@ -235,15 +246,15 @@ describe("tiles", () => {
     expect(left).toEqual([asTile(crossing), asTile(routed)]);
     expect(right).toEqual([asTile(crossing)]);
     for (const c of left) expect(Number.isInteger(c.cm) && c.cm > 0).toBe(true);
-    expect(left[1]!.road.identity).toBe("I95");
-    expect(left[0]!.road.identity).toBe(NO_IDENTITY);
+    expect(requiredFixtureValue(left[1], "expected left[1]").road.identity).toBe("I95");
+    expect(requiredFixtureValue(left[0], "expected left[0]").road.identity).toBe(NO_IDENTITY);
     expect(await reader.tile(0, 0)).toEqual([]);
     expect(uniqueChains([left, right]).map((c) => c.tlid)).toEqual([113891510, 113876044]);
     // A block past the end of the blob is refused, not read short.
     const cut = await tileReader(new Blob([bytes.subarray(0, bytes.length - 4)]));
     const last = await cut.tile(-1450, 826).then(
       () => "read",
-      (e: Error) => e.message,
+      (e: unknown) => (e instanceof Error ? e.message : String(e)),
     );
     expect(last).toContain("outside");
   });
@@ -284,8 +295,12 @@ describe("address shard", () => {
     const shard = await addressShardReader(new Blob([bytes]));
     const cow = await shard.lookup("COW HILL");
     expect(cow.map((e) => e.side).sort()).toEqual(["L", "R"]);
-    expect(cow.find((e) => e.side === "L")).toEqual(entries[1]!);
-    expect(await shard.lookup("ÉCOLE")).toEqual([entries[3]!]);
+    expect(cow.find((e) => e.side === "L")).toEqual(
+      requiredFixtureValue(entries[1], "expected entries[1]"),
+    );
+    expect(await shard.lookup("ÉCOLE")).toEqual([
+      requiredFixtureValue(entries[3], "expected entries[3]"),
+    ]);
     expect(await shard.lookup("MAIN")).toHaveLength(1);
     expect(await shard.lookup("NOWHERE")).toEqual([]);
     // Leftover directory bytes are refused.
@@ -294,7 +309,7 @@ describe("address shard", () => {
     view.setUint32(12, view.getUint32(12, true) + 1, true);
     const err = await addressShardReader(new Blob([loose])).then(
       () => "read",
-      (e: Error) => e.message,
+      (e: unknown) => (e instanceof Error ? e.message : String(e)),
     );
     expect(err).toContain("left in the directory");
     expect(await shard.lookup("")).toEqual([]);

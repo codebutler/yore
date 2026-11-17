@@ -64,6 +64,21 @@ export function welcomeSuppressed(env?: BootFlagEnv): boolean {
   }
 }
 
+/** `?neighborsDemo=1` or localStorage["yore.neighbors.demoSource"]="1": put
+ *  the demo hosts (in-memory classic Macs that need sign-in) under
+ *  /Neighbors, for driving and screenshotting the connect flow. Off unless
+ *  asked for; `?neighborsDemo=0` wins. */
+export function neighborsDemoEnabled(env?: BootFlagEnv): boolean {
+  try {
+    const params = new URLSearchParams(searchOf(env));
+    if (flagOff(params, "neighborsDemo")) return false;
+    if (params.get("neighborsDemo") === "1") return true;
+    return getItem(env, "yore.neighbors.demoSource") === "1";
+  } catch {
+    return false;
+  }
+}
+
 // Explicit opt-out only (`?saver=0` / yore.saver.disabled). Used to hard-block
 // every takeover path — idle, Lock, Preview, double-click. Webdriver alone
 // does NOT set this: Playwright still needs previewSaver() for the

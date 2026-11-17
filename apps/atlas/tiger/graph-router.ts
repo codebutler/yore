@@ -26,6 +26,7 @@
 //   edges a route used (their lines fetched by the caller), with each leg as
 //   a `PathResult` on it, for the itinerary and the drawn route.
 
+import { atIndex, must } from "../must.ts";
 import { haversineMeters, type NetRoad, type Network } from "../network.ts";
 import {
   CHANGE_PENALTY_S,
@@ -121,12 +122,12 @@ function localTables(net: Network): Costs {
   const time = new Float64Array(m);
   const ferry = new Uint8Array(m);
   for (let i = 0; i < m; i++) {
-    const e = net.edges[i]!;
-    const r = net.roads[e.road]!;
+    const e = atIndex(net.edges, i);
+    const r = atIndex(net.roads, e.road);
     if (r.cm === undefined || r.cls === undefined)
-      throw new Error(`atlas graph router: local road ${e.road} has no cm or class`);
+      throw new Error(`atlas graph router: local road ${String(e.road)} has no cm or class`);
     len[i] = r.cm / 100;
-    time[i] = driveSeconds(len[i]!, TIGER_MPH[r.cls]);
+    time[i] = driveSeconds(atIndex(len, i), TIGER_MPH[r.cls]);
     ferry[i] = r.cls === "ferry" ? 1 : 0;
   }
   const key = net.roads.map(roadKey);
@@ -143,9 +144,9 @@ function graphTables(g: TigerGraph): Costs {
   const time = new Float64Array(m);
   const ferry = new Uint8Array(m);
   for (let e = 0; e < m; e++) {
-    const r = g.roads[g.edgeRoad[e]!]!;
-    len[e] = g.edgeCm[e]! / 100;
-    time[e] = driveSeconds(len[e]!, TIGER_MPH[r.cls]);
+    const r = atIndex(g.roads, atIndex(g.edgeRoad, e));
+    len[e] = atIndex(g.edgeCm, e) / 100;
+    time[e] = driveSeconds(atIndex(len, e), TIGER_MPH[r.cls]);
     ferry[e] = r.cls === "ferry" ? 1 : 0;
   }
   const key = g.roads.map((r) => (r.cls === "ramp" ? null : `id:${r.identity}`));
@@ -184,7 +185,7 @@ export class StateTable {
   find(key: number): number {
     const mask = this.index.length - 1;
     for (let i = StateTable.hash(key) & mask; ; i = (i + 1) & mask) {
-      const e = this.index[i]!;
+      const e = atIndex(this.index, i);
       if (e < 0 || this.keys[e] === key) return e;
     }
   }
@@ -194,7 +195,7 @@ export class StateTable {
     const mask = this.index.length - 1;
     let i = StateTable.hash(key) & mask;
     for (; ; i = (i + 1) & mask) {
-      const e = this.index[i]!;
+      const e = atIndex(this.index, i);
       if (e < 0) break;
       if (this.keys[e] === key) return e;
     }
@@ -229,8 +230,8 @@ export class StateTable {
     const index = new Int32Array(this.index.length * 2).fill(-1);
     const mask = index.length - 1;
     for (let e = 0; e < this.size; e++) {
-      let i = StateTable.hash(this.keys[e]!) & mask;
-      while (index[i]! >= 0) i = (i + 1) & mask;
+      let i = StateTable.hash(atIndex(this.keys, e)) & mask;
+      while (atIndex(index, i) >= 0) i = (i + 1) & mask;
       index[i] = e;
     }
     this.index = index;
@@ -273,9 +274,9 @@ export function routeComposite(
     return id;
   };
   const lRoadName = Int32Array.from(lc.key, intern);
-  const lName = Int32Array.from(net.edges, (e) => lRoadName[e.road]!);
+  const lName = Int32Array.from(net.edges, (e) => atIndex(lRoadName, e.road));
   const gRoadName = Int32Array.from(gc.key, intern);
-  const gName = (e: number): number => gRoadName[g.edgeRoad[e]!]!;
+  const gName = (e: number): number => atIndex(gRoadName, atIndex(g.edgeRoad, e));
   const NONE = ids.size;
   const K = quick ? ids.size + 1 : 1;
   const nameOf = (n: number): number => (quick ? (n < 0 ? NONE : n) : 0);
@@ -286,24 +287,26 @@ export function routeComposite(
   const canon = new Int32Array(nL);
   const localOf = new Map<number, number>(); // graph node → local node
   for (let v = 0; v < nL; v++) {
-    const gv = findNode(g, keys.lon[v]!, keys.lat[v]!, keys.layer[v] as 0 | 1);
+    const gv = findNode(g, atIndex(keys.lon, v), atIndex(keys.lat, v), keys.layer[v] as 0 | 1);
     if (gv >= 0) {
       canon[v] = nL + gv;
       localOf.set(gv, v);
     } else canon[v] = v;
   }
-  const lonOf = (c: number): number => (c < nL ? net.nodes[2 * c]! : g.nodeLon[c - nL]! / 1e6);
-  const latOf = (c: number): number => (c < nL ? net.nodes[2 * c + 1]! : g.nodeLat[c - nL]! / 1e6);
+  const lonOf = (c: number): number =>
+    c < nL ? atIndex(net.nodes, 2 * c) : atIndex(g.nodeLon, c - nL) / 1e6;
+  const latOf = (c: number): number =>
+    c < nL ? atIndex(net.nodes, 2 * c + 1) : atIndex(g.nodeLat, c - nL) / 1e6;
   const hs = quick ? driveSeconds(1, TIGER_MAX_MPH) : 1;
   const h = (c: number): number => haversineMeters(lonOf(c), latOf(c), b.lon, b.lat) * hs;
 
-  const ea = net.edges[a.edge]!;
-  const eb = net.edges[b.edge]!;
-  const aName = nameOf(lName[a.edge]!);
-  const bName = nameOf(lName[b.edge]!);
-  const bCost = lCost[b.edge]!;
-  const bFrom = canon[eb.from]!;
-  const bTo = canon[eb.to]!;
+  const ea = atIndex(net.edges, a.edge);
+  const eb = atIndex(net.edges, b.edge);
+  const aName = nameOf(atIndex(lName, a.edge));
+  const bName = nameOf(atIndex(lName, b.edge));
+  const bCost = atIndex(lCost, b.edge);
+  const bFrom = atIndex(canon, eb.from);
+  const bTo = atIndex(canon, eb.to);
 
   // Step codes: local edge i → 2i; graph edge e driven A → B → 4e + 1, B → A → 4e + 3.
   const st = new StateTable();
@@ -314,22 +317,34 @@ export function routeComposite(
 
   const tb = sameEdgeT(net, a, b);
   if (tb !== null) {
-    goalG = Math.abs(tb - a.t) * lCost[a.edge]!;
+    goalG = Math.abs(tb - a.t) * atIndex(lCost, a.edge);
     heap.push(goalG, GOAL);
   }
   const relax = (state: number, c: number, d: number, from: number, step: number): void => {
     const e = st.add(state);
-    if (d >= st.g[e]!) return;
+    if (d >= atIndex(st.g, e)) return;
     st.g[e] = d;
     st.prev[e] = from;
     st.step[e] = step;
     heap.push(d + h(c), e);
   };
-  const aCost = lCost[a.edge]!;
+  const aCost = atIndex(lCost, a.edge);
   // The start state's step says which way the route leaves the snap (a loop
   // chain's ends are one node: the cheaper way wins the state).
-  relax(canon[ea.to]! * K + aName, canon[ea.to]!, (1 - a.t) * aCost, -1, 2 * a.edge);
-  relax(canon[ea.from]! * K + aName, canon[ea.from]!, a.t * aCost, -1, 2 * reverseOf(net, a.edge));
+  relax(
+    atIndex(canon, ea.to) * K + aName,
+    atIndex(canon, ea.to),
+    (1 - a.t) * aCost,
+    -1,
+    2 * a.edge,
+  );
+  relax(
+    atIndex(canon, ea.from) * K + aName,
+    atIndex(canon, ea.from),
+    a.t * aCost,
+    -1,
+    2 * reverseOf(net, a.edge),
+  );
   const bRev = reverseOf(net, b.edge);
 
   // Entering an edge named `en` from the state named `nm`: the new state's
@@ -345,10 +360,10 @@ export function routeComposite(
       if (f > goalG) continue;
       break;
     }
-    const state = st.keys[s]!;
+    const state = atIndex(st.keys, s);
     const c = Math.floor(state / K);
     const nm = state - c * K;
-    const d = st.g[s]!;
+    const d = atIndex(st.g, s);
     if (f > d + h(c) + 1e-9 * (1 + f)) continue; // stale entry
     if (d >= goalG) continue;
     if (stats) stats.settled++;
@@ -367,24 +382,24 @@ export function routeComposite(
     }
     const v = c < nL ? c : (localOf.get(c - nL) ?? -1);
     if (v >= 0)
-      for (let i = net.out[v]!; i < net.out[v + 1]!; i++) {
+      for (let i = atIndex(net.out, v); i < atIndex(net.out, v + 1); i++) {
         if (o.avoidFerries && lc.ferry[i]) continue;
-        const to = canon[net.edges[i]!.to]!;
-        const en = lName[i]!;
-        relax(to * K + nextName(nm, en), to, d + (lCost[i]! + change(nm, en)), s, 2 * i);
+        const to = atIndex(canon, atIndex(net.edges, i).to);
+        const en = atIndex(lName, i);
+        relax(to * K + nextName(nm, en), to, d + (atIndex(lCost, i) + change(nm, en)), s, 2 * i);
       }
     if (useGraph && c >= nL) {
       const gv = c - nL;
-      for (let k = g.first[gv]!; k < g.first[gv + 1]!; k++) {
-        const e = g.adjEdge[k]!;
+      for (let k = atIndex(g.first, gv); k < atIndex(g.first, gv + 1); k++) {
+        const e = atIndex(g.adjEdge, k);
         if (o.avoidFerries && gc.ferry[e]) continue;
         const en = gName(e);
         const next = nextName(nm, en);
-        const cost = gCost[e]! + change(nm, en);
+        const cost = atIndex(gCost, e) + change(nm, en);
         // A loop is listed twice at its node, consecutively: A → B, then B → A.
-        const loopAgain = g.edgeB[e] === gv && k > g.first[gv]! && g.adjEdge[k - 1] === e;
+        const loopAgain = g.edgeB[e] === gv && k > atIndex(g.first, gv) && g.adjEdge[k - 1] === e;
         const fwd = g.edgeA[e] === gv && !loopAgain;
-        const to = nL + (fwd ? g.edgeB[e]! : g.edgeA[e]!);
+        const to = nL + (fwd ? atIndex(g.edgeB, e) : atIndex(g.edgeA, e));
         relax(to * K + next, to, d + cost, s, 4 * e + (fwd ? 1 : 3));
       }
     }
@@ -392,49 +407,49 @@ export function routeComposite(
   if (goalG === Infinity) return null;
 
   const lstep = (i: number): CompositeStep => {
-    const e = net.edges[i]!;
+    const e = atIndex(net.edges, i);
     return { graph: false, edge: i, forward: e.seg[0] < e.seg[1] };
   };
   if (goalPrev === -2) {
     if (tb === a.t) return { steps: [], meters: 0, seconds: 0 };
-    const forward = tb! > a.t;
+    const forward = must(tb, "tb") > a.t;
     const edge = forward ? a.edge : reverseOf(net, a.edge);
-    const frac = Math.abs(tb! - a.t);
+    const frac = Math.abs(must(tb, "tb") - a.t);
     return {
       steps: [lstep(edge)],
-      meters: frac * lc.len[a.edge]!,
-      seconds: frac * lc.time[a.edge]!,
+      meters: frac * atIndex(lc.len, a.edge),
+      seconds: frac * atIndex(lc.time, a.edge),
     };
   }
   const mid: number[] = [];
   let s = goalPrev;
-  for (let from = st.prev[s]!; from !== -1; from = st.prev[s]!) {
-    mid.push(st.step[s]!);
+  for (let from = atIndex(st.prev, s); from !== -1; from = atIndex(st.prev, s)) {
+    mid.push(atIndex(st.step, s));
     s = from;
   }
   mid.reverse();
-  const startEdge = st.step[s]! / 2;
+  const startEdge = atIndex(st.step, s) / 2;
   const startFrac = startEdge === a.edge ? 1 - a.t : a.t;
   const endEdge = goalEdge;
   const endFrac = endEdge === b.edge ? b.t : 1 - b.t;
 
   const steps: CompositeStep[] = [lstep(startEdge)];
-  let meters = startFrac * lc.len[a.edge]! + endFrac * lc.len[b.edge]!;
-  let seconds = startFrac * lc.time[a.edge]! + endFrac * lc.time[b.edge]!;
-  let last = lName[a.edge]!;
+  let meters = startFrac * atIndex(lc.len, a.edge) + endFrac * atIndex(lc.len, b.edge);
+  let seconds = startFrac * atIndex(lc.time, a.edge) + endFrac * atIndex(lc.time, b.edge);
+  let last = atIndex(lName, a.edge);
   for (const code of mid) {
     let n: number;
     if (code % 2 === 0) {
       const i = code / 2;
       steps.push(lstep(i));
-      meters += lc.len[i]!;
-      seconds += lc.time[i]!;
-      n = lName[i]!;
+      meters += atIndex(lc.len, i);
+      seconds += atIndex(lc.time, i);
+      n = atIndex(lName, i);
     } else {
       const e = (code - 1) >> 2;
       steps.push({ graph: true, edge: e, forward: code % 4 === 1 });
-      meters += gc.len[e]!;
-      seconds += gc.time[e]!;
+      meters += atIndex(gc.len, e);
+      seconds += atIndex(gc.time, e);
       n = gName(e);
     }
     if (n >= 0) {
@@ -443,7 +458,7 @@ export function routeComposite(
     }
   }
   steps.push(lstep(endEdge));
-  const bn = lName[b.edge]!;
+  const bn = atIndex(lName, b.edge);
   if (bn >= 0 && last >= 0 && bn !== last) seconds += CHANGE_PENALTY_S;
   return { steps, meters, seconds };
 }
@@ -453,10 +468,17 @@ export function compositeTlids(g: TigerGraph, local: LocalNet, p: CompositePath)
   const out: number[] = [];
   for (const s of p.steps) {
     if (!s.graph) {
-      out.push(local.net.roads[local.net.edges[s.edge]!.road]!.tlid!);
+      out.push(
+        must(
+          atIndex(local.net.roads, atIndex(local.net.edges, s.edge).road).tlid,
+          "atIndex(local.net.roads, atIndex(local.net.edges, s.edge).road).tlid",
+        ),
+      );
       continue;
     }
-    const list = Array.from(g.tlids.subarray(g.tlidFirst[s.edge]!, g.tlidFirst[s.edge + 1]!));
+    const list = Array.from(
+      g.tlids.subarray(atIndex(g.tlidFirst, s.edge), atIndex(g.tlidFirst, s.edge + 1)),
+    );
     if (!s.forward) list.reverse();
     out.push(...list);
   }
@@ -475,15 +497,16 @@ export function localNet(chains: TileChain[]): LocalNet {
 export function reachesGraph(g: TigerGraph, local: LocalNet, s: Snap): boolean {
   const { net, keys } = local;
   const seen = new Uint8Array(net.nodes.length / 2);
-  const e = net.edges[s.edge]!;
+  const e = atIndex(net.edges, s.edge);
   const stack = [e.from, e.to];
   seen[e.from] = 1;
   seen[e.to] = 1;
   while (stack.length > 0) {
-    const v = stack.pop()!;
-    if (findNode(g, keys.lon[v]!, keys.lat[v]!, keys.layer[v] as 0 | 1) >= 0) return true;
-    for (let i = net.out[v]!; i < net.out[v + 1]!; i++) {
-      const w = net.edges[i]!.to;
+    const v = must(stack.pop(), "stack.pop()");
+    if (findNode(g, atIndex(keys.lon, v), atIndex(keys.lat, v), keys.layer[v] as 0 | 1) >= 0)
+      return true;
+    for (let i = atIndex(net.out, v); i < atIndex(net.out, v + 1); i++) {
+      const w = atIndex(net.edges, i).to;
       if (!seen[w]) {
         seen[w] = 1;
         stack.push(w);
@@ -529,8 +552,11 @@ export function makeWindow(
 ): StopWindow {
   let snapChain: StopWindow["snapChain"] = null;
   if (s) {
-    const e = net.edges[s.edge]!;
-    snapChain = { tlid: net.roads[e.road]!.tlid!, forward: e.seg[0] < e.seg[1] };
+    const e = atIndex(net.edges, s.edge);
+    snapChain = {
+      tlid: must(atIndex(net.roads, e.road).tlid, "atIndex(net.roads, e.road).tlid"),
+      forward: e.seg[0] < e.seg[1],
+    };
   }
   return {
     tile,
@@ -547,8 +573,8 @@ export function placeSnap(w: StopWindow, to: Network): Snap | null {
   if (!w.snap || !w.snapChain) return null;
   const { tlid, forward } = w.snapChain;
   for (let i = 0; i < to.edges.length; i++) {
-    const f = to.edges[i]!;
-    if (to.roads[f.road]!.tlid === tlid && f.seg[0] < f.seg[1] === forward)
+    const f = atIndex(to.edges, i);
+    if (atIndex(to.roads, f.road).tlid === tlid && f.seg[0] < f.seg[1] === forward)
       return { ...w.snap, edge: i };
   }
   return null;
@@ -574,7 +600,7 @@ export async function stopWindow(
   let w: StopWindow | null = null;
   for (let r = WINDOW_RADIUS; r <= MAX_WINDOW_RADIUS; r++) {
     const tiles = windowTiles(tx, ty, r);
-    const lists = await Promise.all(tiles.map(([x, y]) => load(x, y)));
+    const lists = await Promise.all(tiles.map(([x, y]) => Promise.resolve(load(x, y))));
     const chains = uniqueChains(lists);
     const local = localNet(chains);
     // A window's network is let go once it is made (`StopWindow`), so its
@@ -587,7 +613,7 @@ export async function stopWindow(
     const loaded = new Set(tiles.map(([x, y]) => tileKey(x, y)));
     if (cutOff(g, local, s, null, chains, loaded, deg)) break;
   }
-  return w!;
+  return must(w, "w");
 }
 
 /** The local network of a route between two stops' windows. */
@@ -600,12 +626,12 @@ export function pairNet(a: StopWindow, b: StopWindow): LocalNet {
  * (both TIGER networks with TLIDs); null when `to` lacks the chain.
  */
 export function moveSnap(from: Network, s: Snap, to: Network): Snap | null {
-  const e = from.edges[s.edge]!;
-  const tlid = from.roads[e.road]!.tlid;
+  const e = atIndex(from.edges, s.edge);
+  const tlid = atIndex(from.roads, e.road).tlid;
   const forward = e.seg[0] < e.seg[1];
   for (let i = 0; i < to.edges.length; i++) {
-    const f = to.edges[i]!;
-    if (to.roads[f.road]!.tlid === tlid && f.seg[0] < f.seg[1] === forward)
+    const f = atIndex(to.edges, i);
+    if (atIndex(to.roads, f.road).tlid === tlid && f.seg[0] < f.seg[1] === forward)
       return { ...s, edge: i };
   }
   return null;
@@ -629,7 +655,7 @@ export interface RouteBudget {
   /** The most the tiles a leg loads may cost together. */
   limit: number;
   /** A tile's cost, more than 0 (a search must end over empty tiles too). */
-  cost(tx: number, ty: number): number;
+  cost: (tx: number, ty: number) => number;
 }
 
 /** A budget of `n` tiles, each costing 1 (tests, and data with no directory). */
@@ -867,8 +893,8 @@ async function windowsRoute(
   stats?: SearchStats,
 ): Promise<{ path: CompositePath; local: LocalNet; a: Snap; b: Snap } | NoRoute> {
   const local = pairNet(wa, wb);
-  const a = placeSnap(wa, local.net)!;
-  const b = placeSnap(wb, local.net)!;
+  const a = must(placeSnap(wa, local.net), "placeSnap(wa, local.net)");
+  const b = must(placeSnap(wb, local.net), "placeSnap(wb, local.net)");
   const viaGraph = reachesGraph(g, local, a) && reachesGraph(g, local, b);
   const path = routeComposite(g, local, a, b, o, stats, viaGraph);
   return path
@@ -889,11 +915,14 @@ async function exactLeg(
 ): Promise<LegRoute> {
   let cost = 0;
   for (const [x, y] of tiles) cost += budget.cost(x, y);
-  const lists = await Promise.all(tiles.map(([x, y]) => load(x, y)));
+  const lists = await Promise.all(tiles.map(([x, y]) => Promise.resolve(load(x, y))));
   const big = localNet(uniqueChains([wa.chains, wb.chains, ...lists]));
-  const ea = placeSnap(wa, big.net)!;
-  const eb = placeSnap(wb, big.net)!;
-  const exact = routeComposite(g, big, ea, eb, o, stats)!;
+  const ea = must(placeSnap(wa, big.net), "placeSnap(wa, big.net)");
+  const eb = must(placeSnap(wb, big.net), "placeSnap(wb, big.net)");
+  const exact = must(
+    routeComposite(g, big, ea, eb, o, stats),
+    "routeComposite(g, big, ea, eb, o, stats)",
+  );
   return { path: exact, local: big, a: ea, b: eb, approximate: false, tiles: tiles.length, cost };
 }
 
@@ -943,10 +972,12 @@ async function ringSearch(
     for (const [x, y] of tiles.values()) spent += budget.cost(x, y);
     if (spent > budget.limit)
       return { noRoute: "budget", searchedMeters: (was + 0.5) * deg * RAD * R_M };
-    chains = uniqueChains(await Promise.all([...tiles.values()].map(([x, y]) => load(x, y))));
+    chains = uniqueChains(
+      await Promise.all([...tiles.values()].map(([x, y]) => Promise.resolve(load(x, y)))),
+    );
     local = localNet(chains);
-    a = placeSnap(wa, local.net)!;
-    b = placeSnap(wb, local.net)!;
+    a = must(placeSnap(wa, local.net), "placeSnap(wa, local.net)");
+    b = must(placeSnap(wb, local.net), "placeSnap(wb, local.net)");
     const path = routeComposite(
       g,
       local,
@@ -968,15 +999,24 @@ async function ringSearch(
  */
 export function trimLeg(leg: LegRoute, keep: TileChain[][]): LegRoute {
   const { net, chains } = leg.local;
-  const used = leg.path.steps.filter((s) => !s.graph).map((s) => chains[net.edges[s.edge]!.road]!);
+  const used = leg.path.steps
+    .filter((s) => !s.graph)
+    .map((s) => atIndex(chains, atIndex(net.edges, s.edge).road));
   const local = localNet(uniqueChains([...keep, used]));
   const edgeOf = new Map<number, number>(); // 2 × TLID + 1 along its line
   local.net.edges.forEach((e, i) =>
-    edgeOf.set(2 * local.net.roads[e.road]!.tlid! + (e.seg[0] < e.seg[1] ? 1 : 0), i),
+    edgeOf.set(
+      2 * must(atIndex(local.net.roads, e.road).tlid, "atIndex(local.net.roads, e.road).tlid") +
+        (e.seg[0] < e.seg[1] ? 1 : 0),
+      i,
+    ),
   );
   const move = (i: number): number => {
-    const e = net.edges[i]!;
-    const k = edgeOf.get(2 * net.roads[e.road]!.tlid! + (e.seg[0] < e.seg[1] ? 1 : 0));
+    const e = atIndex(net.edges, i);
+    const k = edgeOf.get(
+      2 * must(atIndex(net.roads, e.road).tlid, "atIndex(net.roads, e.road).tlid") +
+        (e.seg[0] < e.seg[1] ? 1 : 0),
+    );
     if (k === undefined) throw new Error("atlas graph router: a trimmed leg lost a chain");
     return k;
   };
@@ -1009,18 +1049,22 @@ function cutOff(
   const { net, keys } = local;
   const byTlid = new Map(chains.map((c) => [c.tlid, c]));
   const seen = new Uint8Array(net.nodes.length / 2);
-  const e = net.edges[s.edge]!;
-  const o = other ? net.edges[other.edge]! : null;
+  const e = atIndex(net.edges, s.edge);
+  const o = other ? atIndex(net.edges, other.edge) : null;
   const stack = [e.from, e.to];
   seen[e.from] = 1;
   seen[e.to] = 1;
   while (stack.length > 0) {
-    const v = stack.pop()!;
+    const v = must(stack.pop(), "stack.pop()");
     if (o && (v === o.from || v === o.to)) return false;
-    if (findNode(g, keys.lon[v]!, keys.lat[v]!, keys.layer[v] as 0 | 1) >= 0) return false;
-    for (let i = net.out[v]!; i < net.out[v + 1]!; i++) {
-      const f = net.edges[i]!;
-      const c = byTlid.get(net.roads[f.road]!.tlid!)!;
+    if (findNode(g, atIndex(keys.lon, v), atIndex(keys.lat, v), keys.layer[v] as 0 | 1) >= 0)
+      return false;
+    for (let i = atIndex(net.out, v); i < atIndex(net.out, v + 1); i++) {
+      const f = atIndex(net.edges, i);
+      const c = must(
+        byTlid.get(must(atIndex(net.roads, f.road).tlid, "atIndex(net.roads, f.road).tlid")),
+        'byTlid.get(must(atIndex(net.roads, f.road).tlid, "atIndex(net.roads, f',
+      );
       for (const [x, y] of c.pts) if (!loaded.has(tileKey(...tileOfMicro(x, y, deg)))) return false;
       if (!seen[f.to]) {
         seen[f.to] = 1;
@@ -1069,15 +1113,18 @@ export function materialize(
     for (const s of leg.path.steps) {
       if (!s.graph || byGraph.has(s.edge)) continue;
       const line = lines.get(s.edge);
-      if (!line) throw new Error(`atlas graph router: no line for graph edge ${s.edge}`);
-      const r = g.roads[g.edgeRoad[s.edge]!]!;
+      if (!line) throw new Error(`atlas graph router: no line for graph edge ${String(s.edge)}`);
+      const r = atIndex(g.roads, atIndex(g.edgeRoad, s.edge));
       byGraph.set(s.edge, inputs.length);
       inputs.push({
         tlid: -1,
         cls: r.cls,
         identities: [],
         pts: line,
-        ends: [g.nodeLayer[g.edgeA[s.edge]!] as 0 | 1, g.nodeLayer[g.edgeB[s.edge]!] as 0 | 1],
+        ends: [
+          g.nodeLayer[atIndex(g.edgeA, s.edge)] as 0 | 1,
+          g.nodeLayer[atIndex(g.edgeB, s.edge)] as 0 | 1,
+        ],
         road: {
           name: r.name,
           ...(r.alt !== undefined ? { alt: r.alt } : {}),
@@ -1085,30 +1132,40 @@ export function materialize(
           ...(r.state !== undefined ? { state: r.state } : {}),
           identity: r.identity,
         },
-        cm: g.edgeCm[s.edge]!,
+        cm: atIndex(g.edgeCm, s.edge),
       });
     }
   const { net, chainOfRoad } = buildTigerNetwork(inputs);
   // A graph edge's road is no one chain.
   for (let r = 0; r < net.roads.length; r++)
-    if (inputs[chainOfRoad[r]!]!.tlid === -1) delete net.roads[r]!.tlid;
+    if (atIndex(inputs, atIndex(chainOfRoad, r)).tlid === -1) delete atIndex(net.roads, r).tlid;
   // Directed edge per input chain: [along, against].
   const edgeOf: [number, number][] = inputs.map(() => [-1, -1]);
   net.edges.forEach((e, i) => {
-    const k = chainOfRoad[e.road]!;
-    edgeOf[k]![e.seg[0] < e.seg[1] ? 0 : 1] = i;
+    const k = atIndex(chainOfRoad, e.road);
+    atIndex(edgeOf, k)[e.seg[0] < e.seg[1] ? 0 : 1] = i;
   });
   const moveLocal = (local: LocalNet, i: number): number => {
-    const e = local.net.edges[i]!;
-    const k = byTlid.get(local.net.roads[e.road]!.tlid!)!;
-    return edgeOf[k]![e.seg[0] < e.seg[1] ? 0 : 1]!;
+    const e = atIndex(local.net.edges, i);
+    const k = must(
+      byTlid.get(
+        must(atIndex(local.net.roads, e.road).tlid, "atIndex(local.net.roads, e.road).tlid"),
+      ),
+      'byTlid.get(must(atIndex(local.net.roads, e.road).tlid, "atIndex(local.',
+    );
+    return atIndex(atIndex(edgeOf, k), e.seg[0] < e.seg[1] ? 0 : 1);
   };
   const out: PathResult[] = [];
   const snaps: [Snap, Snap][] = [];
   for (const leg of legs) {
-    const local = locals[leg.local]!;
+    const local = atIndex(locals, leg.local);
     const edges = leg.path.steps.map((s) =>
-      s.graph ? edgeOf[byGraph.get(s.edge)!]![s.forward ? 0 : 1]! : moveLocal(local, s.edge),
+      s.graph
+        ? atIndex(
+            atIndex(edgeOf, must(byGraph.get(s.edge), "byGraph.get(s.edge)")),
+            s.forward ? 0 : 1,
+          )
+        : moveLocal(local, s.edge),
     );
     out.push({ edges, meters: leg.path.meters, seconds: leg.path.seconds });
     snaps.push([

@@ -21,12 +21,8 @@ export function skiaColor(value: ArrayLike<number>): readonly [number, number, n
 }
 
 /** Read one value that a caller's index calculation requires to exist. */
-export function skiaAt<T extends {}>(
-  values: readonly (T | undefined)[],
-  index: number,
-  label: string,
-): T {
+export function skiaAt<T>(values: readonly (T | undefined)[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of bounds`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of bounds`);
   return value;
 }

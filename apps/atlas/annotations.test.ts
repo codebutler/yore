@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { annotationLabel, hitAnnotation, simplifyStroke } from "./annotations.ts";
 import type { Annotation, LonLat } from "./trip-file.ts";
@@ -63,7 +64,10 @@ describe("annotations", () => {
   test("simplify keeps ends and drops collinear points", () => {
     const stroke: LonLat[] = Array.from({ length: 100 }, (_, i) => [-100 + i * 0.01, 40]);
     const out = simplifyStroke(stroke, 2, SCALE);
-    expect(out).toEqual([stroke[0]!, stroke[99]!]);
+    expect(out).toEqual([
+      requiredFixtureValue(stroke[0], "stroke[0]"),
+      requiredFixtureValue(stroke[99], "stroke[99]"),
+    ]);
     // A corner survives.
     const corner: LonLat[] = [
       [0, 0],

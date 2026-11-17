@@ -1,8 +1,42 @@
-// @ts-nocheck — vendored Emscripten glue is intentionally untyped. Its worker
-// host compatibility surface lives in sdk/platform/vendors now.
-/* eslint-disable */
 import { installExecutorWorkerHost } from "../../sdk/platform/vendors/executor-worker-host.ts";
 import { workerFramePublisher } from "../../sdk/lib/worker-frame-publisher.ts";
+import { SyncVfsClient, I_TURN } from "../../sdk/system/kernel/futex.ts";
+import { createVfsFs, wasiErrno } from "../../sdk/lib/emscripten-vfs-fs.ts";
+import {
+  executorRuntime,
+  executorModule,
+  loadExecutorFactory,
+  type ExecutorModule,
+  type ExecutorFs,
+  type ExecutorOptions,
+} from "./executor-module.ts";
+import type { ExecutorCanvasTransfer } from "../../sdk/platform/vendors/executor-worker-host.ts";
+
+// Rejection handlers forward the logger's opaque completion. Console overrides
+// can return values or promises; this declaration preserves runtime lookup.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
+type BootMessage = {
+  type: "boot";
+  canvas?: ExecutorCanvasTransfer;
+  displayPaced?: boolean;
+  framePort?: MessagePort;
+  vfsSab: SharedArrayBuffer;
+  vfsDebug?: boolean;
+  scrapText?: string;
+  args: string[];
+  idbfsDir: string;
+  env?: Record<string, string>;
+  mounts?: string[];
+  nativeProfileDir?: string;
+};
+type WorkerMessage =
+  | BootMessage
+  | { type: "servicers-ready" | "quit" }
+  | { type: "scrap"; text?: string }
+  | { type: "input"; ev: "mouse" | "key"; kind: string };
 //
 // executor-worker.ts — hosts the Executor engine module OFF the browser main
 // thread, inside this dedicated Web Worker (the Executor leg of the sync-VFS
@@ -47,16 +81,20 @@ import { workerFramePublisher } from "../../sdk/lib/worker-frame-publisher.ts";
 const executorHost = installExecutorWorkerHost();
 
 // ───────────────────────── engine lifecycle ──────────────────────────────────
-let module = null;
+let module: ExecutorModule | null = null;
 let booted = false; // factory resolved (filters the PROXY_TO_PTHREAD stub exit)
 let exited = false;
-let syncTimer = null;
-let sabTimer = null;
-let servicersReady = null; // resolver for the rings handshake
+let syncTimer: ReturnType<typeof setInterval> | null = null;
+let sabTimer: ReturnType<typeof setInterval> | null = null;
+let servicersReady: (() => void) | null = null; // resolver for the rings handshake
 let scrapText = ""; // Yore clipboard mirror (page pushes; guest paste reads)
 
-function flush(m) {
-  return new Promise((resolve) => m.FS.syncfs(false, () => resolve()));
+function flush(m: { FS: ExecutorFs }): Promise<void> {
+  return new Promise((resolve) => {
+    m.FS.syncfs(false, () => {
+      resolve();
+    });
+  });
 }
 
 // Write upstream's --appearance resource packs into the instance System
@@ -64,7 +102,7 @@ function flush(m) {
 // Vendored under vendor/executor/appearance/ (`.ad` = the `%` resource-fork
 // sidecar — git-friendlier than a literal `%` filename). Idempotent overwrite
 // so pack refreshes land on the next boot.
-async function seedAppearancePacks(FS, systemFolder) {
+async function seedAppearancePacks(FS: ExecutorFs, systemFolder: string) {
   const base = new URL("../../vendor/executor/appearance/", import.meta.url);
   try {
     FS.mkdirTree(systemFolder);
@@ -85,7 +123,7 @@ async function seedAppearancePacks(FS, systemFolder) {
   }
 }
 
-async function boot(msg) {
+async function boot(msg: BootMessage) {
   scrapText = msg.scrapText || "";
   // Framed mode draws into the transferred canvas on the engine's own loop:
   // commit only, no frame callbacks. (Rootless mode blits on the main thread.)
@@ -109,12 +147,7 @@ async function boot(msg) {
   // mac-volume servicer over `msg.vfsSab`. This replaces the retired pc_vfs C
   // bridge (strong libc-symbol overrides), whose symbol-level interception is
   // exactly what stdio streams slipped under (#711).
-  const [futex, vfsfs, factoryMod] = await Promise.all([
-    import(new URL("../../sdk/system/kernel/futex.ts", import.meta.url).href),
-    import(new URL("../../sdk/lib/emscripten-vfs-fs.ts", import.meta.url).href),
-    import(new URL("../../vendor/executor/executor.mjs", import.meta.url).href),
-  ]);
-  const factory = factoryMod.default;
+  const factory = await loadExecutorFactory();
 
   // One futex client serves every mount; a per-mount wrapper turns VFSFS's
   // mount-relative paths back into the full guest paths ("/mac/...", "/ext/...")
@@ -122,35 +155,69 @@ async function boot(msg) {
   // Atomics.notify on the ring's turn slot — the servicer's waitAsync drain
   // parks there (mac-volume-servicer.ts "Wake protocol").
   const vfsCtrl = new Int32Array(msg.vfsSab, 0, 9 /* HEADER_SLOTS */);
-  const vfsClient = new futex.SyncVfsClient(msg.vfsSab, {
-    onGo: () => Atomics.notify(vfsCtrl, futex.I_TURN),
+  const vfsClient = new SyncVfsClient(msg.vfsSab, {
+    onGo: () => Atomics.notify(vfsCtrl, I_TURN),
   });
   // localStorage["yore.executor.vfsDebug"]="1" (page-read, passed in the boot
   // msg) → narrate every VFSFS client round + its result/errno ([yore-vfs]
   // lines) — the successor of the retired C bridge's PC_VFS_DEBUG, kept
   // in-tree per the instrument-before-theorizing rule.
+  const trace =
+    <A extends [string, ...unknown[]], R>(
+      op: string,
+      run: (...args: A) => R,
+      describe: (result: R) => string = () => "ok",
+    ) =>
+    (...args: A): R => {
+      try {
+        const result = run(...args);
+        console.log(`[yore-vfs] ${op} ${args[0]} -> ${describe(result)}`);
+        return result;
+      } catch (error) {
+        const fields: unknown =
+          error !== null && (typeof error === "object" || typeof error === "function")
+            ? Reflect.get(error, "code") || Reflect.get(error, "errno")
+            : undefined;
+        console.warn(`[yore-vfs] ${op} ${args[0]} !! ${String(fields ?? error)}`);
+        throw error;
+      }
+    };
   const rawClient = msg.vfsDebug
-    ? (() => {
-        const wrapped = {};
-        for (const op of ["stat", "list", "read", "write", "truncate", "mkdir", "remove", "move"]) {
-          wrapped[op] = (...a) => {
-            try {
-              const r = vfsClient[op](...a);
-              console.log(
-                `[yore-vfs] ${op} ${a[0]} -> ${op === "stat" ? JSON.stringify(r) : op === "list" ? (r?.length ?? 0) + " items" : op === "read" ? (r?.length ?? 0) + "b" : "ok"}`,
-              );
-              return r;
-            } catch (e) {
-              console.warn(`[yore-vfs] ${op} ${a[0]} !! ${(e && (e.code || e.errno)) ?? e}`);
-              throw e;
-            }
-          };
-        }
-        return wrapped;
-      })()
+    ? {
+        stat: trace(
+          "stat",
+          (path: string) => vfsClient.stat(path),
+          (result) => JSON.stringify(result),
+        ),
+        list: trace(
+          "list",
+          (path: string) => vfsClient.list(path),
+          (result) => `${String(result.length)} items`,
+        ),
+        read: trace(
+          "read",
+          (path: string, offset: number, length: number) => vfsClient.read(path, offset, length),
+          (result) => `${String(result.length)}b`,
+        ),
+        write: trace("write", (path: string, offset: number, bytes: Uint8Array) => {
+          return vfsClient.write(path, offset, bytes);
+        }),
+        truncate: trace("truncate", (path: string, size: number) => {
+          vfsClient.truncate(path, size);
+        }),
+        mkdir: trace("mkdir", (path: string) => {
+          vfsClient.mkdir(path);
+        }),
+        remove: trace("remove", (path: string) => {
+          vfsClient.remove(path);
+        }),
+        move: trace("move", (source: string, target: string) => {
+          vfsClient.move(source, target);
+        }),
+      }
     : vfsClient;
-  const prefixedClient = (prefix) => {
-    const full = (rel) => prefix + (rel === "/" ? "" : rel);
+  const prefixedClient = (prefix: string): Parameters<typeof createVfsFs>[1] => {
+    const full = (rel: string) => prefix + (rel === "/" ? "" : rel);
     return {
       stat: (p) => rawClient.stat(full(p)),
       list: (p) => rawClient.list(full(p)),
@@ -167,20 +234,28 @@ async function boot(msg) {
         for (let i = 0; i < bytes.length; i += cap)
           rawClient.write(full(p), off + i, bytes.subarray(i, Math.min(i + cap, bytes.length)));
       },
-      truncate: (p, size) => rawClient.truncate(full(p), size),
-      mkdir: (p) => rawClient.mkdir(full(p)),
-      remove: (p) => rawClient.remove(full(p)),
-      move: (s, d) => rawClient.move(full(s), full(d)),
+      truncate: (p, size) => {
+        rawClient.truncate(full(p), size);
+      },
+      mkdir: (p) => {
+        rawClient.mkdir(full(p));
+      },
+      remove: (p) => {
+        rawClient.remove(full(p));
+      },
+      move: (s, d) => {
+        rawClient.move(full(s), full(d));
+      },
     };
   };
 
   const idbfsDir = msg.idbfsDir;
-  const config = {
+  const config: ExecutorOptions = {
     canvas,
     arguments: msg.args,
     preRun: [
       () => {
-        const m = config;
+        const m = executorRuntime(config);
         for (const [k, v] of Object.entries(msg.env || {})) m.ENV[k] = v;
 
         // Browser workers restore this directory from IDBFS. Native workers
@@ -197,8 +272,10 @@ async function boot(msg) {
           m.addRunDependency("executor-appearance");
           const systemFolder = (msg.env && msg.env.SystemFolder) || idbfsDir + "/System Folder";
           seedAppearancePacks(m.FS, systemFolder)
-            .catch((e) => console.warn("[executor-worker] appearance seed failed:", e))
-            .finally(() => m.removeRunDependency("executor-appearance"));
+            .catch((e: unknown) => console.warn("[executor-worker] appearance seed failed:", e))
+            .finally(() => {
+              m.removeRunDependency("executor-appearance");
+            });
         };
         if (!msg.nativeProfileDir) {
           m.FS.mount(m.FS.filesystems.IDBFS, {}, idbfsDir);
@@ -221,11 +298,7 @@ async function boot(msg) {
         // an uncaught filesystem_error (found via yore.executor.vfsDebug).
         for (const prefix of msg.mounts || []) {
           if (prefix !== idbfsDir) m.FS.mkdir(prefix);
-          m.FS.mount(
-            vfsfs.createVfsFs(m.FS, prefixedClient(prefix), { errno: vfsfs.wasiErrno }),
-            {},
-            prefix,
-          );
+          m.FS.mount(createVfsFs(m.FS, prefixedClient(prefix), { errno: wasiErrno }), {}, prefix);
         }
         if (msg.nativeProfileDir) seedAppearance();
 
@@ -236,7 +309,9 @@ async function boot(msg) {
         // C data sits well below the initial memory size, so the boot-time
         // SAB stays valid for the ring even after memory growth.)
         m.addRunDependency("yore-servicers");
-        servicersReady = () => m.removeRunDependency("yore-servicers");
+        servicersReady = () => {
+          m.removeRunDependency("yore-servicers");
+        };
         self.postMessage({
           type: "rings",
           sab: m.HEAPU8.buffer,
@@ -247,8 +322,12 @@ async function boot(msg) {
     // Forward engine output through the same page-visible channel as worker
     // failures. Nested pthread console output is not visible to every browser
     // debugger; in particular that used to hide YORE_MACTCP_DEBUG traces.
-    print: (text) => self.postMessage({ type: "log", text }),
-    printErr: (text) => self.postMessage({ type: "stderr", text }),
+    print: (text) => {
+      self.postMessage({ type: "log", text });
+    },
+    printErr: (text) => {
+      self.postMessage({ type: "stderr", text });
+    },
     // Mac Scrap ↔ Yore clipboard bridge (#659). The SDL2 vdriver's putScrap/
     // getScrap call these via MAIN_THREAD_EM_ASM — on THIS thread now. Put
     // posts to the page (async is fine); Get must return synchronously, so it
@@ -269,7 +348,7 @@ async function boot(msg) {
     },
   };
 
-  module = await factory(config);
+  module = executorModule(await factory(config));
   booted = true;
 
   // Periodic pref flush (cheap: IDBFS diffs mtimes).
@@ -312,28 +391,38 @@ async function quit() {
     } catch (e) {
       console.warn("[executor-worker] final syncfs failed:", e);
     }
+    let audioClosed: Promise<void> | void = undefined;
     try {
-      m.SDL2?.audioContext?.close();
+      audioClosed = m.SDL2?.audioContext?.close();
     } catch {}
     try {
       m.PThread?.terminateAllThreads?.();
     } catch (e) {
       console.warn("[executor-worker] terminateAllThreads:", e);
     }
+    try {
+      await audioClosed;
+    } catch {}
   }
   self.postMessage({ type: "quit-done" });
   // Give the terminate a beat to settle, then die (kills any straggler
   // pthread workers with us).
-  setTimeout(() => self.close(), 250);
+  setTimeout(() => {
+    self.close();
+  }, 250);
 }
 
-self.onmessage = (e) => {
+self.onmessage = (e: MessageEvent<WorkerMessage>) => {
   const msg = e.data;
   switch (msg.type) {
     case "boot":
-      boot(msg).catch((err) => {
+      boot(msg).catch((err: unknown) => {
         console.warn("[executor-worker] boot failed:", err);
-        self.postMessage({ type: "err", text: "boot failed: " + ((err && err.stack) || err) });
+        const stack: unknown =
+          err !== null && (typeof err === "object" || typeof err === "function")
+            ? Reflect.get(err, "stack")
+            : undefined;
+        self.postMessage({ type: "err", text: "boot failed: " + String(stack || err) });
       });
       break;
     case "servicers-ready":

@@ -39,7 +39,7 @@ export function declaredMembers(cls: LangClass): LangMember[] {
   return [...cls.members]
     .sort((a, b) => rank(a) - rank(b))
     .filter((m) => {
-      const overload = `${memberId(m)}/${m.kind}/${m.params?.length ?? 0}`;
+      const overload = `${memberId(m)}/${m.kind}/${String(m.params?.length ?? 0)}`;
       if (written.has(overload)) return false;
       written.add(overload);
       return true;
@@ -99,7 +99,7 @@ export function classSource(cls: LangClass): ClassSource {
 /** A named record: `record Name {`, one field a line, `}`. A field that may
  *  be missing is written `or Null` (the record's rule for an optional key). */
 export function recordSource(record: Type & { kind: "record" }): string[] {
-  const lines = [`record ${record.name} {`];
+  const lines = [`record ${String(record.name)} {`];
   for (const [name, field] of Object.entries(record.fields))
     lines.push(`  ${name} as ${printType(field.type)}`);
   lines.push("}");

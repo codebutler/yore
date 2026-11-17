@@ -8,6 +8,7 @@ import { fileRows, normalizePath } from "../file-rows.ts";
 import type { FileHost } from "../host-services.ts";
 import { type ListViewItem, ListView } from "./list-view.ts";
 import { Widget, foregroundColor } from "./widget.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /**
  * The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*`
@@ -59,7 +60,7 @@ export class FileList extends Widget {
         for (const fn of this.#change) fn(this.#value);
       })
       .onItemDoubleClick((index) => {
-        const name = this.#files[index];
+        const name = itemAt(this.#files, index);
         if (name !== undefined) for (const fn of this.#doubleClick) fn(name);
       });
     this.reload();

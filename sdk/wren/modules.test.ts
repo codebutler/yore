@@ -4,6 +4,7 @@
 // repeated (the fork's idempotent import), so a REPL line or a second
 // concatenated file can state it again.
 
+import { required as requiredFixtureValue } from "../std/testing/required.ts";
 import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,7 +37,8 @@ for (const thread of ["main", "worker"] as const) {
     const vm = await createVM({
       thread,
       write: (text) => (out += text),
-      onError: (_type, module, line, message) => errors.push(`${module}:${line}: ${message}`),
+      onError: (_type, module, line, message) =>
+        errors.push(`${module}:${String(line)}: ${message}`),
       library: 'class Plumbing_ { static word { "plumbing" } }',
       modules: {
         greetings:
@@ -63,7 +65,7 @@ for (const thread of ["main", "worker"] as const) {
       expect(await vm.interpret('import "nowhere" for Thing')).toBe(2);
       expect(errors[0]).toContain("Could not load module 'nowhere'.");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 }
@@ -79,7 +81,7 @@ describe("app services", () => {
   // whose binding machinery and system services are the real ones.
   beforeAll(async () => {
     // Every other dialog stays real; the mock is undone after these tests.
-    mock.module("../system/dialog.ts", () => ({
+    await mock.module("../system/dialog.ts", () => ({
       ...realDialog,
       customDialog: (opts: Parameters<typeof realDialog.customDialog>[0]) => {
         if (opts.title !== "Script Permission") return realDialog.customDialog(opts);
@@ -124,11 +126,13 @@ describe("app services", () => {
     for (const [path, text] of emitProgram(readProgram(root, ["apps/demo/wren.ts"])))
       put(path, text);
     const dir = pathToFileURL(join(root, "sdk/wren/generated/apps/demo")).href;
-    ({ MODULE } = await import(`${dir}/index.ts`));
-    ({ bindings } = await import(`${dir}/host.ts`));
+    const index = (await import(`${dir}/index.ts`)) as { MODULE: typeof MODULE };
+    const host = (await import(`${dir}/host.ts`)) as { bindings: typeof bindings };
+    MODULE = index.MODULE;
+    bindings = host.bindings;
   });
-  afterAll(() => {
-    mock.module("../system/dialog.ts", () => realDialog);
+  afterAll(async () => {
+    await mock.module("../system/dialog.ts", () => realDialog);
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -141,14 +145,15 @@ describe("app services", () => {
   ) {
     const keys = generateKeypair();
     const releaseIdentity = bindIdentityPersistence({
-      getIdentity: async () => ({
-        ...keys,
-        screenName: "Ada",
-        prefs: { scriptAppPermissions: permissions },
-      }),
-      setIdentity: async () => {},
-      readNeighborIdentity: async () => null,
-      writeNeighborIdentity: async () => {},
+      getIdentity: () =>
+        Promise.resolve({
+          ...keys,
+          screenName: "Ada",
+          prefs: { scriptAppPermissions: permissions },
+        }),
+      setIdentity: () => Promise.resolve(),
+      readNeighborIdentity: () => Promise.resolve(null),
+      writeNeighborIdentity: () => Promise.resolve(),
     });
     const release = bindAppRuntime(
       createAppRuntime({
@@ -161,11 +166,9 @@ describe("app services", () => {
           clearInterval,
           scheduleFrame: () => () => {},
         },
-        windows: { showHideMilliseconds: 0, close: async () => true },
+        windows: { showHideMilliseconds: 0, close: () => Promise.resolve(true) },
         createFactoryContext: (scope) => ({ appId: scope.appId }) as AppFactoryContext,
-        loadDevelopmentHost: async () => {
-          throw new Error("No development host");
-        },
+        loadDevelopmentHost: () => Promise.reject(new Error("No development host")),
       }),
     );
     try {
@@ -201,14 +204,21 @@ describe("app services", () => {
   async function programVM() {
     let vm: Awaited<ReturnType<typeof createTestVM>> | null = null;
     const host = bindHost(bindings, {
-      interpretLibrary: (src) => vm!.interpret(src, { library: true }),
+      interpretLibrary: (src) => requiredFixtureValue(vm, "vm").interpret(src, { library: true }),
     });
     vm = await createTestVM({
       stdlib: true,
       methods: host.methods,
       modules: { [MODULE.path]: emitWrenModule(MODULE.descriptors, MODULE.path) },
     });
-    return { vm, dispose: () => (vm.dispose(), host.dispose()) };
+    return {
+      vm,
+      dispose: () => {
+        // The VM's own teardown settles on its own; the test does not wait.
+        void vm.dispose();
+        host.dispose();
+      },
+    };
   }
 
   test("a VM imports an app service", async () => {
@@ -377,7 +387,7 @@ describe("app services", () => {
         const warn = spyOn(console, "warn").mockImplementation((...a: unknown[]) => {
           warnings.push(a);
         });
-        let broken: ReturnType<typeof spyOn> | null = null;
+        let broken: { mockRestore(): void } | null = null;
         try {
           expect(
             await vm.interpret(

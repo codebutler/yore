@@ -1,10 +1,17 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 // Isolated engine harness: Bun module mocks must not leak into other test files.
 import assert from "node:assert/strict";
 import { mock } from "bun:test";
 import { PROTOCOL_VERSION } from "./protocol.ts";
 
+/** @import { ShareRecord } from "./store.ts" */
+/** @import { SyncEntry, NeedPayload } from "./protocol.ts" */
+/** @import { ShareRoomHooks, ShareRoom } from "./lobby.ts" */
+/** @import { ConflictRow } from "./status.ts" */
+
 const mode = process.argv[2] || "resume";
 
+/** @type {SyncEntry} */
 const existing = {
   path: "existing.txt",
   type: "file",
@@ -14,6 +21,7 @@ const existing = {
   peer: "alice",
   seq: 1,
 };
+/** @type {SyncEntry} */
 const added = {
   path: "added-while-paused.txt",
   type: "file",
@@ -23,6 +31,7 @@ const added = {
   peer: "alice",
   seq: 0,
 };
+/** @type {SyncEntry} */
 const modifiedBefore = {
   path: "edited-while-paused.txt",
   type: "file",
@@ -32,7 +41,9 @@ const modifiedBefore = {
   peer: "alice",
   seq: 1,
 };
+/** @type {SyncEntry} */
 const modifiedAfter = { ...modifiedBefore, size: 9, mtime: 2, hash: "after-hash" };
+/** @type {SyncEntry} */
 const removed = {
   path: "deleted-while-paused.txt",
   type: "file",
@@ -42,6 +53,7 @@ const removed = {
   peer: "alice",
   seq: 1,
 };
+/** @type {SyncEntry} */
 const newFolder = {
   path: "new-folder",
   type: "folder",
@@ -51,6 +63,7 @@ const newFolder = {
   peer: "alice",
   seq: 0,
 };
+/** @type {ShareRecord} */
 const share = {
   id: "local-share-id",
   name: "Family",
@@ -68,6 +81,7 @@ const share = {
   },
   lastSyncAt: null,
 };
+/** @type {ShareRecord} */
 const secondShare = {
   ...share,
   id: "second-local-share-id",
@@ -78,52 +92,72 @@ const secondShare = {
   localSeq: 0,
 };
 const shares = mode === "parallel-shares" ? [share, secondShare] : [share];
+/** @type {string[]} */
 let pathsAtJoin = [];
+/** @type {string[]} */
 let persistedPaths = [];
-let roomHooks = null;
+/** @type {{hooks:ShareRoomHooks|null}} */
+const captured = { hooks: null };
+/** @type {string[]} */
 const downloadRequests = [];
+/** @type {NeedPayload[]} */
 const needPayloads = [];
+/** @type {ConflictRow[]} */
 const conflicts = [];
+/** @type {string[]} */
 const joined = [];
 const absentPaths = new Set([removed.path]);
 let watcherCount = 0;
 let watcherCancelCount = 0;
 let roomLeaveCount = 0;
 let releaseSlowScan = () => {};
+/** @type {Promise<void>} */
 const slowScan = new Promise((resolve) => {
   releaseSlowScan = resolve;
 });
 
-mock.module("../../files.ts", () => ({
+await mock.module("../../files.ts", () => ({
   watch: () => {
     watcherCount++;
     return { cancel: () => watcherCancelCount++ };
   },
   write: async () => {},
-  mkdir: async (path) => absentPaths.delete(path.slice(share.localRoot.length + 1)),
-  moveToTrash: async (path) => absentPaths.add(path.slice(share.localRoot.length + 1)),
-  readBlob: async () => new Blob(),
-  openWrite: async () => ({ write: async () => {}, close: async () => {} }),
-  stat: async (path) => {
-    const rel = path.slice(share.localRoot.length + 1);
-    if (absentPaths.has(rel) || (mode === "folder-adopt" && rel === newFolder.path)) return null;
-    return { type: "file", modifiedAt: 1 };
+  /** @param {string} path */
+  mkdir: (path) => fixturePromise(() => absentPaths.delete(path.slice(share.localRoot.length + 1))),
+  /** @param {string} path */
+  moveToTrash: (path) =>
+    fixturePromise(() => absentPaths.add(path.slice(share.localRoot.length + 1))),
+  readBlob: () => fixturePromise(() => new Blob()),
+  openWrite: () => fixturePromise(() => ({ write: async () => {}, close: async () => {} })),
+  /** @param {string} path */
+  stat: (path) => {
+    return fixturePromise(() => {
+      const rel = path.slice(share.localRoot.length + 1);
+      if (absentPaths.has(rel) || (mode === "folder-adopt" && rel === newFolder.path)) return null;
+      return { type: "file", modifiedAt: 1 };
+    });
   },
 }));
-mock.module("../../identity/internal/keys.ts", () => ({
-  loadOrCreate: async () => ({ signingPubkey: "alice", signingPrivateKey: new Uint8Array() }),
+await mock.module("../../identity/internal/keys.ts", () => ({
+  loadOrCreate: () =>
+    fixturePromise(() => ({ signingPubkey: "alice", signingPrivateKey: new Uint8Array() })),
   current: () => ({ signingPubkey: "alice" }),
 }));
-mock.module("./store.ts", () => ({
-  listShares: async () => shares,
-  loadShare: async (id) => shares.find((item) => item.id === id) || null,
-  saveShare: async (record) => {
-    persistedPaths = Object.keys(record.synced);
+await mock.module("./store.ts", () => ({
+  listShares: () => fixturePromise(() => shares),
+  /** @param {string} id */
+  loadShare: (id) => fixturePromise(() => shares.find((item) => item.id === id) || null),
+  /** @param {ShareRecord} record */
+  saveShare: (record) => {
+    return fixturePromise(() => {
+      persistedPaths = Object.keys(record.synced);
+    });
   },
   inviteUrlFor: () => "sync:join",
   stagingPath: () => "/Home/Library/Sync/staging",
 }));
-mock.module("./manifest.ts", () => ({
+await mock.module("./manifest.ts", () => ({
+  /** @param {string} root */
   walkLocalTree: async (root) => {
     if (mode === "parallel-shares" && root === share.localRoot) await slowScan;
     if (root === secondShare.localRoot) {
@@ -141,24 +175,29 @@ mock.module("./manifest.ts", () => ({
       rootAvailable: true,
     };
   },
-  hashFileAt: async (path) => ({
-    hash: path.endsWith(modifiedAfter.path)
-      ? mode === "delete-adopt"
-        ? modifiedBefore.hash
-        : modifiedAfter.hash
-      : path.endsWith(added.path)
-        ? added.hash
-        : existing.hash,
-    size: 9,
-    mtime: 2,
-  }),
+  /** @param {string} path */
+  hashFileAt: (path) =>
+    fixturePromise(() => ({
+      hash: path.endsWith(modifiedAfter.path)
+        ? mode === "delete-adopt"
+          ? modifiedBefore.hash
+          : modifiedAfter.hash
+        : path.endsWith(added.path)
+          ? added.hash
+          : existing.hash,
+      size: 9,
+      mtime: 2,
+    })),
 }));
-mock.module("./lobby.ts", () => ({
+await mock.module("./lobby.ts", () => ({
+  /** @param {ShareRecord} record
+   * @param {ShareRoomHooks} hooks
+   * @returns {Promise<ShareRoom>} */
   joinShareRoom: async (record, hooks) => {
     joined.push(record.id);
     if (mode === "single-flight") await Bun.sleep(20);
     pathsAtJoin = Object.keys(record.synced);
-    roomHooks = hooks;
+    captured.hooks = hooks;
     return {
       shareId: share.id,
       roomId: share.roomId,
@@ -167,6 +206,7 @@ mock.module("./lobby.ts", () => ({
         sendHello: () => {},
         sendManGet: () => {},
         sendManPut: () => {},
+        /** @param {NeedPayload} payload */
         sendNeed: (payload) => {
           downloadRequests.push(payload.path);
           needPayloads.push(payload);
@@ -180,15 +220,16 @@ mock.module("./lobby.ts", () => ({
     };
   },
 }));
-mock.module("./status.ts", () => ({
+await mock.module("./status.ts", () => ({
   setShares: () => {},
   setEnabled: () => {},
   setTransfers: () => {},
+  /** @param {ConflictRow} row */
   addConflict: (row) => conflicts.push(row),
 }));
-mock.module("./sign.ts", () => ({ signPayload: async () => "signature" }));
-mock.module("../../neighbors/identity.ts", () => ({
-  getIdentity: async () => ({ hostname: "pc" }),
+await mock.module("./sign.ts", () => ({ signPayload: () => fixturePromise(() => "signature") }));
+await mock.module("../../neighbors/identity.ts", () => ({
+  getIdentity: () => fixturePromise(() => ({ hostname: "pc" })),
 }));
 
 const { reloadShare, startAllSessions, stopAllSessions, stopSession, getSessions } =
@@ -225,7 +266,8 @@ assert.equal(share.synced[added.path].hash, added.hash);
 assert.equal(share.synced[modifiedBefore.path].hash, modifiedAfter.hash);
 assert.equal(share.synced[removed.path].deleted, true);
 assert.equal(share.localSeq, mode === "folder-adopt" ? 5 : 4);
-assert.ok(roomHooks);
+assert.ok(captured.hooks);
+const roomHooks = captured.hooks;
 roomHooks.onPeer({
   peerId: "bob",
   pubkey: "bob",

@@ -62,8 +62,12 @@ export class DesktopTileDecoder {
         this.#base = pixels;
         pending.resolve(pixels);
       };
-      worker.onerror = (event) => this.#fail(event.message || "worker failed");
-      worker.onmessageerror = () => this.#fail("worker reply could not be read");
+      worker.onerror = (event) => {
+        this.#fail(event.message || "worker failed");
+      };
+      worker.onmessageerror = () => {
+        this.#fail("worker reply could not be read");
+      };
       this.#worker = worker;
     } catch (error) {
       console.warn("[remote-desktop] tile decoder worker unavailable", error);
@@ -105,7 +109,9 @@ export class DesktopTileDecoder {
     const id = ++this.#serial;
     const generation = this.#generation;
     return new Promise((resolve) => {
-      const timer = setTimeout(() => this.#fail("tile decoder timed out"), 5000);
+      const timer = setTimeout(() => {
+        this.#fail("tile decoder timed out");
+      }, 5000);
       this.#pending = { id, generation, bytes, encoding, resolve, timer };
       try {
         worker.postMessage({ type: "apply", generation, id, bytes, encoding });

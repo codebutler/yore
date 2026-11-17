@@ -5,6 +5,7 @@
 // through the `internal/` ISO parser and the discs are built with disc.ts, so
 // this test lives under scripts/.
 
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -86,14 +87,16 @@ type TigerMetaPaths = { year: number; states: string[] } & Record<
 >;
 
 const root = mkdtempSync(join(tmpdir(), "tiger-address-search-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => {
+  rmSync(root, { recursive: true, force: true });
+});
 
 /** Middlesex County, CT, of one vintage, built into a disc tree and read back. */
 function middlesexFiles(year: 2000 | 2006): TigerFiles {
-  const disc = join(root, `disc-${year}`);
+  const disc = join(root, `disc-${String(year)}`);
   const b = new TigerDiscBuild({
     year,
-    work: join(root, `work-${year}`),
+    work: join(root, `work-${String(year)}`),
     bucketDeg: 0.1,
     tileDeg: 0.05,
   });
@@ -119,8 +122,12 @@ beforeAll(async () => {
   discs.set(2006, await open(middlesexFiles(2006)));
 }, 240_000);
 
-function find(year: number, query: string, edition = `atlas-${year}`): Promise<AddressAnswer> {
-  const d = discs.get(year)!;
+function find(
+  year: number,
+  query: string,
+  edition = `atlas-${String(year)}`,
+): Promise<AddressAnswer> {
+  const d = requiredFixtureValue(discs.get(year), "expected discs.get(year)");
   return searchAddress(d.src, d.shards, edition, query);
 }
 
@@ -140,27 +147,43 @@ describe("address search on the CT discs", () => {
       expect(new Set(hits.map((h) => h.detail)).size).toBe(2);
       for (const h of hits) expect(h.detail).toMatch(/ · nos\. \d+–\d+$/);
       const [a, b] = hits;
-      expect(haversineMeters(a!.lon, a!.lat, b!.lon, b!.lat)).toBeGreaterThan(SAME_PLACE_METERS);
+      expect(
+        haversineMeters(
+          requiredFixtureValue(a, "expected a").lon,
+          requiredFixtureValue(a, "expected a").lat,
+          requiredFixtureValue(b, "expected b").lon,
+          requiredFixtureValue(b, "expected b").lat,
+        ),
+      ).toBeGreaterThan(SAME_PLACE_METERS);
     }
     // A single match keeps its plain detail.
-    expect(hitsOf(await find(1992, "199 Cow Hill Road, Clinton, CT"))[0]!.detail).toBe(
-      "Clinton, CT 06413",
-    );
+    expect(
+      requiredFixtureValue(
+        hitsOf(await find(1992, "199 Cow Hill Road, Clinton, CT"))[0],
+        'expected hitsOf(await find(1992, "199 Cow Hill Road, Clinton, CT"))[0]',
+      ).detail,
+    ).toBe("Clinton, CT 06413");
   }, 60_000);
 
   test("finds Cow Hill", async () => {
     const hits = hitsOf(await find(1992, "199 Cow Hill Road, Clinton, CT"));
     expect(hits.length).toBe(1);
-    const h = hits[0]!;
+    const h = requiredFixtureValue(hits[0], "expected hits[0]");
     expect(h.label).toBe("199 Cow Hill Rd");
     expect(h.detail.startsWith("Clinton, CT 06413")).toBe(true);
     expect(h.detail).not.toContain("approx.");
     // Known answer: the point is the county chain's (L 195–203, halfway,
     // 12 m left), so the tile's line runs start node → end node.
-    const c = assembleCounty(ctFiles(1992 as Vintage), 1992, "09", "007").chains.find(
-      (x) => x.tlid === COW_HILL_1992,
-    )!;
-    const r = c.ranges.find((x) => x.side === "L" && x.from === 195)!;
+    const c = requiredFixtureValue(
+      assembleCounty(ctFiles(1992 as Vintage), 1992, "09", "007").chains.find(
+        (x) => x.tlid === COW_HILL_1992,
+      ),
+      'expected assembleCounty(ctFiles(1992 as Vintage), 1992, "09", "007").chains.fin',
+    );
+    const r = requiredFixtureValue(
+      c.ranges.find((x) => x.side === "L" && x.from === 195),
+      'expected c.ranges.find((x) => x.side === "L" && x.from === 195)',
+    );
     const want = interpolate(
       { ...r, core: "", dirp: "", type: "", dirs: "", tlid: c.tlid, tile: [0, 0] },
       199,
@@ -192,7 +215,9 @@ describe("address search on the CT discs", () => {
   test("several", async () => {
     const hits = hitsOf(await find(1992, "1 Main St, 06355"));
     expect(hits.length).toBeGreaterThan(1);
-    const towns = hits.map((h) => h.detail.split(",")[0]!);
+    const towns = hits.map((h) =>
+      requiredFixtureValue(h.detail.split(",")[0], 'expected h.detail.split(",")[0]'),
+    );
     expect(new Set(towns).size).toBeGreaterThan(1);
     expect(towns).toEqual(towns.slice().sort((a, b) => a.localeCompare(b)));
   }, 60_000);
@@ -205,7 +230,7 @@ describe("address search on the CT discs", () => {
   }, 60_000);
 
   test("an edition without addresses", async () => {
-    const d = discs.get(1992)!;
+    const d = requiredFixtureValue(discs.get(1992), "expected discs.get(1992)");
     expect(await searchAddress(d.src, d.shards, "base", "199 Cow Hill Rd, Clinton")).toEqual({
       kind: "needTiger",
     });
@@ -233,12 +258,13 @@ describe("address search on the CT discs", () => {
   // However a numbered route is typed, an address on it is found: every
   // spelling finds the same sides as the spelling the county filed.
   for (const year of [1992, 2000, 2006] as const)
-    test(`route spellings (${year})`, async () => {
-      const d = discs.get(year)!;
+    test(`route spellings (${String(year)})`, async () => {
+      const d = requiredFixtureValue(discs.get(year), "expected discs.get(year)");
       const shard = await d.shards("09");
-      const clinton = d.src.places.localities.find(
-        (l) => l.kind === "cousub" && l.name === "Clinton",
-      )!;
+      const clinton = requiredFixtureValue(
+        d.src.places.localities.find((l) => l.kind === "cousub" && l.name === "Clinton"),
+        'expected d.src.places.localities.find( (l) => l.kind === "cousub" && l.name ===',
+      );
       const cases: [string, string, string[]][] = [
         ["US", "1", ["US 1", "US Hwy 1", "United States Highway 1", "US Route 1", "Route 1"]],
         ["S", "81", ["CT 81", "Route 81", "State Highway 81", "State Hwy 81", "Rte 81"]],
@@ -252,15 +278,15 @@ describe("address search on the CT discs", () => {
             break;
           }
         }
-        if (!filed) throw new Error(`${year}: no ${kind} ${n} address in Clinton`);
-        const want = hitsOf(await find(year, `${filed.from} ${filed.core}, Clinton`)).map(
+        if (!filed) throw new Error(`${String(year)}: no ${kind} ${n} address in Clinton`);
+        const want = hitsOf(await find(year, `${String(filed.from)} ${filed.core}, Clinton`)).map(
           (h) => h.id,
         );
         expect(want.length).toBeGreaterThan(0);
         for (const t of typed)
-          expect(hitsOf(await find(year, `${filed.from} ${t}, Clinton`)).map((h) => h.id)).toEqual(
-            want,
-          );
+          expect(
+            hitsOf(await find(year, `${String(filed.from)} ${t}, Clinton`)).map((h) => h.id),
+          ).toEqual(want);
       }
     }, 60_000);
 });

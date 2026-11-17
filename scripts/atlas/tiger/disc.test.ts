@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +26,9 @@ import { buildGraph } from "./graph-build.ts";
 
 const OPTS = { bucketDeg: 0.1, tileDeg: 0.05 };
 const root = mkdtempSync(join(tmpdir(), "tiger-disc-test-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => {
+  rmSync(root, { recursive: true, force: true });
+});
 
 describe("disc build stages", () => {
   test("spooled local.bin and graph equal the in-memory encoders; Find files", () => {
@@ -63,7 +66,10 @@ describe("disc build stages", () => {
     const rows = JSON.parse(
       gunzipSync(readFileSync(join(disc, "find", "highways.json.gz"))).toString(),
     ) as HighwayRow[];
-    const i95 = rows.find((x) => x.label === "I-95")!;
+    const i95 = requiredFixtureValue(
+      rows.find((x) => x.label === "I-95"),
+      'expected rows.find((x) => x.label === "I-95")',
+    );
     expect(i95.id).toBe("I95:CT");
     expect(i95.detail).toMatch(/^CT · \d+ mi$/);
     expect(rows.find((x) => x.label === "CT 9")).toBeDefined();
@@ -71,7 +77,7 @@ describe("disc build stages", () => {
     const kinds = rows.map((x) =>
       x.label.startsWith("I-") ? 0 : x.label.startsWith("US") ? 1 : 2,
     );
-    expect(kinds).toEqual([...kinds].sort());
+    expect(kinds).toEqual([...kinds].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
     for (const x of rows) {
       expect(x.lon).toBeGreaterThanOrEqual(x.extent[0]);
       expect(x.lon).toBeLessThanOrEqual(x.extent[2]);
@@ -118,9 +124,12 @@ describe("disc build stages", () => {
     const a = build(["007", "009"], "a");
     const b = build(["009", "007"], "b");
     expect([...b.keys()]).toEqual([...a.keys()]);
-    for (const [f, bytes] of a) expect(b.get(f)!).toEqual(bytes);
+    for (const [f, bytes] of a)
+      expect(requiredFixtureValue(b.get(f), "expected b.get(f)")).toEqual(bytes);
     // A state with no entries still gets a (valid, empty) shard.
-    expect(a.get("address/44.bin")!.length).toBe(16);
+    expect(
+      requiredFixtureValue(a.get("address/44.bin"), 'expected a.get("address/44.bin")').length,
+    ).toBe(16);
   }, 120_000);
 });
 
@@ -139,7 +148,10 @@ test("the bucket pass collects only once the heap has grown (Task 18b)", () => {
 test("forEachLine reads every line across chunk edges, multi-byte text included", () => {
   const dir = mkdtempSync(join(tmpdir(), "tiger-lines-"));
   try {
-    const lines = Array.from({ length: 200 }, (_, i) => `{"core":"CAÑADA ${i}","n":${i}}`);
+    const lines = Array.from(
+      { length: 200 },
+      (_, i) => `{"core":"CAÑADA ${String(i)}","n":${String(i)}}`,
+    );
     const path = join(dir, "a.ndjson");
     writeFileSync(path, lines.join("\n") + "\n\n");
     for (const chunk of [1, 3, 7, 64, 1 << 20]) {

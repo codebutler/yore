@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../../../sdk/std/promise.ts";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createCatalogVfs } from "../../../../../sdk/system/apps/internal/catalog-vfs.ts";
@@ -15,8 +16,10 @@ export function createCatalogProbe(rootDirectory: string, host: SqliteFileHost) 
     bundledWaps: NATIVE_BUNDLED_WAPS,
     readBundledBody: (url) => readFile(fileURLToPath(url), "utf8"),
     fileContent: {
-      async readSiteFile() {
-        throw new Error("unavailable: site-file reads in the standalone catalog probe");
+      readSiteFile() {
+        return promiseFrom(() => {
+          throw new Error("unavailable: site-file reads in the standalone catalog probe");
+        });
       },
       createReadUrl() {
         throw new Error("unavailable: URL leases in the standalone catalog probe");

@@ -10,6 +10,7 @@
 // Bus" for a business route, as names.ts shows a variant). An
 // edge on a state line (no single state) is left out of every row.
 
+import { atIndex, must } from "../../../apps/atlas/must.ts";
 import { STATE_ABBR } from "../../../apps/atlas/states.ts";
 import { VARIANTS, type RouteVariant } from "../../../apps/atlas/tiger/names.ts";
 import {
@@ -37,7 +38,11 @@ function parseIdentity(
 ): { kind: "I" | "US" | "S"; number: string; variant: string } | null {
   const m = IDENTITY.exec(id);
   return m
-    ? { kind: m[1] as "I" | "US" | "S", number: m[2]!, variant: m[3] ? VARIANT_OF.get(m[3])! : "" }
+    ? {
+        kind: m[1] as "I" | "US" | "S",
+        number: atIndex(m, 2),
+        variant: m[3] ? must(VARIANT_OF.get(m[3]), "VARIANT_OF.get(m[3])") : "",
+      }
     : null;
 }
 
@@ -59,9 +64,9 @@ export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
   const rows = new Map<string, Acc>();
   const rowOf: (Acc | undefined)[] = [];
   const line = (e: number): [number, number][] =>
-    decodeLine(geom.subarray(graph.geomOffset[e]!, graph.geomOffset[e + 1]!));
+    decodeLine(geom.subarray(atIndex(graph.geomOffset, e), atIndex(graph.geomOffset, e + 1)));
   for (let e = 0; e < graph.edgeA.length; e++) {
-    const road = graph.roads[graph.edgeRoad[e]!]!;
+    const road = atIndex(graph.roads, atIndex(graph.edgeRoad, e));
     const r = parseIdentity(road.identity);
     if (!r || road.state === undefined) continue;
     const abbr = STATE_ABBR[road.state];
@@ -93,7 +98,7 @@ export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
       };
       rows.set(id, acc);
     }
-    acc.cm += graph.edgeCm[e]!;
+    acc.cm += atIndex(graph.edgeCm, e);
     rowOf[e] = acc;
     const x = acc.row.extent;
     for (const [lon, lat] of line(e)) {
@@ -120,12 +125,12 @@ export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
   }
   const out: Acc[] = [...rows.values()];
   for (const a of out)
-    a.row.detail = `${a.abbr} · ${Math.max(1, Math.round(a.cm / CM_PER_MILE))} mi`;
+    a.row.detail = `${a.abbr} · ${String(Math.max(1, Math.round(a.cm / CM_PER_MILE)))} mi`;
   // An SC secondary road ("S-10-123") sorts after every plain number.
   const num = (s: string): number => (/^\d/.test(s) ? parseInt(s, 10) : Infinity);
   out.sort(
     (a, b) =>
-      KIND_RANK[a.kind]! - KIND_RANK[b.kind]! ||
+      must(KIND_RANK[a.kind], "KIND_RANK entry") - must(KIND_RANK[b.kind], "KIND_RANK entry") ||
       num(a.number) - num(b.number) ||
       (a.number < b.number ? -1 : a.number > b.number ? 1 : 0) ||
       variantRank(a.variant) - variantRank(b.variant) ||

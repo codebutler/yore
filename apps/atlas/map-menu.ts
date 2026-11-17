@@ -103,38 +103,56 @@ export function wireMapMenu(ctx: AtlasContext): void {
     const annotate = new Menu("Annotate")
       .icon("pen-square")
       .replaceItems([
-        item("Line", "paint-line", () => engine.annotateStart("line", lon, lat)),
-        item("Highlighter", "paint-brush", () => engine.annotateStart("highlight", lon, lat)),
+        item("Line", "paint-line", () => {
+          engine.annotateStart("line", lon, lat);
+        }),
+        item("Highlighter", "paint-brush", () => {
+          engine.annotateStart("highlight", lon, lat);
+        }),
         item("Text…", "text-box", () => void addText(lon, lat)),
         // Hidden by the menu when nothing follows it.
         new Menu().separator(),
         item("Delete This Annotation", "trash-filled", () => {
           if (hit) engine.removeAnnotation(hit);
         }).visible(hit !== null),
-        item("Clear Annotations", "paint-eraser", () => engine.clearAnnotations()).visible(
-          editable && notes.any,
-        ),
+        item("Clear Annotations", "paint-eraser", () => {
+          engine.clearAnnotations();
+        }).visible(editable && notes.any),
       ])
       .visible(editable);
     const menu = new Menu().replaceItems([
       new Menu(header).header(),
       // What's Here? and Center Map Here are the only rows a read-only trip keeps.
-      item("Route From Here", "flag", () => routeFrom(lon, lat)).visible(editable),
-      item("Route To Here", "target", () => routeTo(lon, lat)).visible(editable),
-      item("Add as Stop", "plus", () => addStop(lon, lat)).visible(editable),
+      item("Route From Here", "flag", () => {
+        routeFrom(lon, lat);
+      }).visible(editable),
+      item("Route To Here", "target", () => {
+        routeTo(lon, lat);
+      }).visible(editable),
+      item("Add as Stop", "plus", () => {
+        addStop(lon, lat);
+      }).visible(editable),
       new Menu().separator(),
       item("Drop Pushpin…", "map-pin", () => void dropPin(lon, lat)).visible(editable),
-      item("What's Here?", "info-box", () => engine.showCallout({ lon, lat })),
-      item("Measure From Here", "pencil-ruler", () => engine.measureStart(lon, lat)).visible(
-        editable,
-      ),
+      item("What's Here?", "info-box", () => {
+        engine.showCallout({ lon, lat });
+      }),
+      item("Measure From Here", "pencil-ruler", () => {
+        engine.measureStart(lon, lat);
+      }).visible(editable),
       item("Draw Radius…", "circle", () => void drawRadius(lon, lat)).visible(editable),
       annotate,
       item("Finish Measuring", "check", () => engine.measureFinish()).visible(measuring),
-      item("Finish Line", "check", () => engine.annotateFinish()).visible(notes.drawing),
-      item("Clear Measurements", "close", () => engine.measureClear()).visible(editable && any),
+      item("Finish Line", "check", () => {
+        engine.annotateFinish();
+      }).visible(notes.drawing),
+      item("Clear Measurements", "close", () => {
+        engine.measureClear();
+      }).visible(editable && any),
       new Menu().separator(),
-      item("Center Map Here", "gps", () => engine.centerOn(lon, lat, 0)),
+      item("Center Map Here", "gps", () => {
+        engine.centerOn(lon, lat, 0);
+      }),
     ]);
     openContextMenu(x, y, menu, environmentOf(ctx.window));
   };

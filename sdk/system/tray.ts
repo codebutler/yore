@@ -108,7 +108,7 @@ function trayId(id: string, options: TrayOptions): string {
  * Tray.remove("clock")
  * ```
  */
-export function add(spec: TrayIconSpec, options: TrayOptions = {}): void {
+export function add(spec: TrayIconSpec | null | undefined, options: TrayOptions = {}): void {
   if (!spec || !spec.id) throw new Error("tray.add: id required");
   const id = trayId(spec.id, options);
   const icon = putIcon({ ...spec, id });

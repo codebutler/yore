@@ -12,7 +12,7 @@ export function create() {
         instance.echoes++;
         return `demo: ${text}`;
       },
-      place: async (name: string): Promise<DemoPlace> => ({ name, miles: name.length }),
+      place: (name: string): Promise<DemoPlace> => Promise.resolve({ name, miles: name.length }),
     },
   };
   return instance;

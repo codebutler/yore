@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -32,7 +33,10 @@ function fixture(twoBars = false, initialScale = 1) {
   let time = 0;
   let reducedMotion = false;
   let scale = initialScale;
-  let surface = kit.MakeSurface(420 * scale, 50 * scale)!;
+  let surface = requireFixture(
+    kit.MakeSurface(420 * scale, 50 * scale),
+    "skia-progress-presentation.test.ts:35: expected kit.MakeSurface(420 * scale, 50 * scale)",
+  );
   const text = new SkiaText(kit, {});
   const palette = themePalette("light");
   const renderer = new SkiaWidgetRenderer();
@@ -77,13 +81,16 @@ function fixture(twoBars = false, initialScale = 1) {
     const image = surface.makeImageSnapshot();
     try {
       return new Uint8Array(
-        image.readPixels(left * scale, 10 * scale, {
-          width: 129 * scale,
-          height: 18 * scale,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          image.readPixels(left * scale, 10 * scale, {
+            width: 129 * scale,
+            height: 18 * scale,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-progress-presentation.test.ts:80: expected image.readPixels(left * scale, 10 * scale, { width: 129 * scale, height: 18 * scale, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpr",
+        ),
       );
     } finally {
       image.delete();
@@ -107,7 +114,10 @@ function fixture(twoBars = false, initialScale = 1) {
     scale(value: number) {
       const previous = surface;
       scale = value;
-      surface = kit.MakeSurface(420 * value, 50 * value)!;
+      surface = requireFixture(
+        kit.MakeSurface(420 * value, 50 * value),
+        "skia-progress-presentation.test.ts:110: expected kit.MakeSurface(420 * value, 50 * value)",
+      );
       previous.dispose();
     },
     dispose() {
@@ -170,6 +180,8 @@ test("accepted Progress lifetime boundaries restart exact phase zero before draw
     current.reduced(false);
     expect(difference(phaseZero, current.pixels()).maximum).toBe(0);
   } finally {
-    expect(() => current.dispose()).not.toThrow();
+    expect(() => {
+      current.dispose();
+    }).not.toThrow();
   }
 });

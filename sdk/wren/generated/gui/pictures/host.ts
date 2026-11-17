@@ -2,7 +2,15 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleClass, nul, opt, prefixed, revive } from "../../../bindings/marshal.ts";
+import {
+  compact,
+  handleClass,
+  nul,
+  opt,
+  prefixed,
+  requiredEventField,
+  revive,
+} from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/pictures.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
@@ -47,10 +55,7 @@ export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
         o.onTextInput((p0) => {
           fire({
             e: {
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onTextInput event");
-                return value;
-              })("type" in p0 ? p0.type : undefined),
+              type: requiredEventField("type" in p0 ? p0.type : undefined, "onTextInput.type"),
               text: nul("text" in p0 ? p0.text : undefined),
               start: nul("start" in p0 ? p0.start : undefined),
               length: nul("length" in p0 ? p0.length : undefined),
@@ -60,43 +65,17 @@ export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
       },
       Paint: (fire, c) => {
         o.onPaint((p0) => {
-          fire({
-            e: {
-              painter: ((value) => {
-                if (value === undefined) throw new Error("Missing painter in onPaint event");
-                return value;
-              })(p0.painter),
-            },
-          });
+          fire({ e: { painter: p0.painter } });
         }, c.drawing ?? undefined);
       },
       Update: (fire) => {
         o.onUpdate((p0) => {
-          fire({
-            e: {
-              elapsed: ((value) => {
-                if (value === undefined) throw new Error("Missing elapsed in onUpdate event");
-                return value;
-              })(p0.elapsed),
-              now: ((value) => {
-                if (value === undefined) throw new Error("Missing now in onUpdate event");
-                return value;
-              })(p0.now),
-            },
-          });
+          fire({ e: { elapsed: p0.elapsed, now: p0.now } });
         });
       },
       PointerLockChange: (fire) => {
         o.onPointerLockChange((p0) => {
-          fire({
-            e: {
-              locked: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing locked in onPointerLockChange event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { locked: p0 } });
         });
       },
     },
@@ -128,12 +107,12 @@ export const membersIcon = (o: M.Icon): ClassImpl<typeof D.Icon> => {
         o.spec(
           a.value == null
             ? null
-            : typeof a.value === "object" && a.value !== null
+            : typeof a.value === "object"
               ? ((r) => ({
                   ...compact(r),
-                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
-                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
-                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                  base: r.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r.overlay == null ? undefined : prefixed(r.overlay, "px-"),
                 }))(a.value)
               : typeof a.value === "string"
                 ? prefixed(a.value, "px-")
@@ -272,12 +251,12 @@ export const bindings: readonly ServiceBinding[] = [
         new M.Icon(
           a.spec == null
             ? undefined
-            : typeof a.spec === "object" && a.spec !== null
+            : typeof a.spec === "object"
               ? ((r) => ({
                   ...compact(r),
-                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
-                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
-                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                  base: r.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r.overlay == null ? undefined : prefixed(r.overlay, "px-"),
                 }))(a.spec)
               : a.spec,
           ((r) =>

@@ -1,3 +1,5 @@
+import { defined as checkedInvariant } from "../invariants.ts";
+import { itemAt } from "../../std/array.ts";
 // Code actions for one Wren unit — pure, headless, bun-tested
 // (actions.test.ts). Quick fixes for the diagnostics (./diagnostics.ts) and
 // refactorings that need none: Extract Method, Generate Event Handler, Add
@@ -78,10 +80,10 @@ function positionIn(starts: readonly number[], offset: number): Position {
   let hi = starts.length - 1;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (starts[mid]! <= offset) lo = mid;
+    if (checkedInvariant(starts[mid], "required starts[mid]") <= offset) lo = mid;
     else hi = mid - 1;
   }
-  return { line: lo + 1, col: offset - starts[lo]! + 1 };
+  return { line: lo + 1, col: offset - checkedInvariant(starts[lo], "required starts[lo]") + 1 };
 }
 
 /** One unit's replacements (offsets of its current text) as a UnitEdit. */
@@ -262,7 +264,7 @@ function quickFixes(host: ActionsHost, unit: SourceUnit, d: LangDiagnostic): Cod
  *  after a name), or -1. */
 function tokenAt(tokens: readonly Token[], offset: number): number {
   for (let k = 0; k < tokens.length; k++) {
-    const t = tokens[k]!;
+    const t = checkedInvariant(tokens[k], "required tokens[k]");
     if (t.start > offset) break;
     if (offset <= t.end) return k;
   }
@@ -279,7 +281,7 @@ function addImport(
 ): CodeAction[] {
   const tokens = scopes.tokens;
   const k = tokenAt(tokens, at);
-  const t = tokens[k];
+  const t = itemAt(tokens, k);
   if (!t || t.kind !== "ident" || !/^[A-Z]/.test(t.text) || tokens[k - 1]?.text === ".") return [];
   // Already imported (or declared here: `class Random`).
   if (importedNames(tokens).has(t.text)) return [];
@@ -357,7 +359,7 @@ function convertMapToRecord(
   const entries: [number, number][] = [];
   let start = from + 1;
   for (let k = from + 1, depth = 0; k < to - 1; k++) {
-    const x = tokens[k]!.text;
+    const x = checkedInvariant(tokens[k], "required tokens[k]").text;
     if (x === "(" || x === "[" || x === "{") depth++;
     else if (x === ")" || x === "]" || x === "}") depth--;
     else if (x === "," && depth === 0) {
@@ -369,7 +371,7 @@ function convertMapToRecord(
   if (!entries.length || tokens[to - 1]?.text !== "}") return [];
   const fields: string[] = [];
   for (const [a, b] of entries) {
-    const key = tokens[a];
+    const key = itemAt(tokens, a);
     if (key?.kind !== "string" || tokens[a + 1]?.text !== ":" || key.text.includes("%(")) return [];
     const name = key.text.slice(1, -1);
     if (!/^[a-z_]\w*$/i.test(name)) return [];
@@ -422,7 +424,7 @@ function generateHandlers(
 ): CodeAction[] {
   const tokens = scopes.tokens;
   const k = tokenAt(tokens, at);
-  const t = tokens[k];
+  const t = itemAt(tokens, k);
   if (!t || t.kind !== "ident") return [];
   const around = scopes.outline.classes.find((c) => at >= c.open && at <= (c.close ?? c.end));
   const className = host.provider.handlerClass?.(unit.id) ?? around?.name ?? null;
@@ -542,13 +544,13 @@ function extractMethod(unit: SourceUnit, scopes: UnitScopes, range: Range): Code
   let i0 = tokens.findIndex((t) => t.end > from);
   let i1 = -1;
   for (let k = tokens.length - 1; k >= 0; k--)
-    if (tokens[k]!.start < to) {
+    if (checkedInvariant(tokens[k], "required tokens[k]").start < to) {
       i1 = k;
       break;
     }
   if (i0 < 0 || i1 < i0) return null;
-  from = tokens[i0]!.start;
-  to = tokens[i1]!.end;
+  from = checkedInvariant(tokens[i0], "required tokens[i0]").start;
+  to = checkedInvariant(tokens[i1], "required tokens[i1]").end;
   const title = "Extract Method";
   const refuse = (why: string): CodeAction => ({ title, kind: "refactor", disabled: why });
 
@@ -568,7 +570,7 @@ function extractMethod(unit: SourceUnit, scopes: UnitScopes, range: Range): Code
   // Balanced brackets.
   let depth = 0;
   for (let k = i0; k <= i1; k++) {
-    const t = tokens[k]!;
+    const t = checkedInvariant(tokens[k], "required tokens[k]");
     if (t.kind !== "punct") continue;
     if (t.text === "(" || t.text === "[" || t.text === "{") depth++;
     else if (t.text === ")" || t.text === "]" || t.text === "}") {
@@ -577,21 +579,24 @@ function extractMethod(unit: SourceUnit, scopes: UnitScopes, range: Range): Code
   }
   if (depth !== 0) return refuse("Select whole statements or one expression.");
 
-  const before = tokens[i0 - 1];
-  const after = tokens[i1 + 1];
+  const before = itemAt(tokens, i0 - 1);
+  const after = itemAt(tokens, i1 + 1);
   const startsStatement =
     (brokeBetween(source, before, tokens[i0]) &&
       !(before?.kind === "punct" && CONTINUES.has(before.text))) ||
     before?.text === "{";
   const endsStatement =
     (brokeBetween(source, tokens[i1], after) &&
-      !(tokens[i1]!.kind === "punct" && CONTINUES.has(tokens[i1]!.text))) ||
+      !(
+        checkedInvariant(tokens[i1], "required tokens[i1]").kind === "punct" &&
+        CONTINUES.has(checkedInvariant(tokens[i1], "required tokens[i1]").text)
+      )) ||
     after?.text === "}";
   const statements = startsStatement && endsStatement;
 
   let loops = 0;
   for (let k = i0; k <= i1; k++) {
-    const t = tokens[k]!;
+    const t = checkedInvariant(tokens[k], "required tokens[k]");
     if (t.kind !== "ident") continue;
     if (t.text === "for" || t.text === "while") loops++;
     if (STOP_WORDS.has(t.text) && !(t.text === "super" && tokens[k + 1]?.text === "."))
@@ -601,9 +606,12 @@ function extractMethod(unit: SourceUnit, scopes: UnitScopes, range: Range): Code
   }
   if (!statements) {
     // One expression.
-    const first = tokens[i0]!;
-    const last = tokens[i1]!;
-    if (tokens[i0]!.line !== tokens[i1]!.line)
+    const first = checkedInvariant(tokens[i0], "required tokens[i0]");
+    const last = checkedInvariant(tokens[i1], "required tokens[i1]");
+    if (
+      checkedInvariant(tokens[i0], "required tokens[i0]").line !==
+      checkedInvariant(tokens[i1], "required tokens[i1]").line
+    )
       return refuse("Select whole statements or one expression.");
     if (first.kind === "ident" && EXPRESSION_STARTS.has(first.text))
       return refuse("Select whole statements or one expression.");
@@ -618,14 +626,20 @@ function extractMethod(unit: SourceUnit, scopes: UnitScopes, range: Range): Code
     )
       return refuse("Select one whole expression.");
     for (let k = i0, d = 0; k <= i1; k++) {
-      const x = tokens[k]!;
+      const x = checkedInvariant(tokens[k], "required tokens[k]");
       if (x.text === "(" || x.text === "[" || x.text === "{") d++;
       else if (x.text === ")" || x.text === "]" || x.text === "}") d--;
       else if (x.text === "=" && d === 0) return refuse("It assigns: select one expression.");
     }
     // A function goes before the statement the expression is in, which
     // must be one a declaration can go before (not `} else …`).
-    if (!cls && tokens[firstOfStatement(source, tokens, i0)]!.text === "}")
+    if (
+      !cls &&
+      checkedInvariant(
+        tokens[firstOfStatement(source, tokens, i0)],
+        "required tokens[firstOfStatement(source, tokens, i0)]",
+      ).text === "}"
+    )
       return refuse("Select whole statements, or an expression in a statement of its own.");
   }
 
@@ -633,7 +647,7 @@ function extractMethod(unit: SourceUnit, scopes: UnitScopes, range: Range): Code
   const idents: Token[] = [];
   const later: Token[] = [];
   const addIdents = (list: Token[], k: number) => {
-    const t = tokens[k]!;
+    const t = checkedInvariant(tokens[k], "required tokens[k]");
     if (t.kind === "ident") list.push(t);
     else if (t.kind === "string")
       for (const inner of interpolations(t)) list.push(...inner.filter((x) => x.kind === "ident"));
@@ -677,9 +691,9 @@ function extractMethod(unit: SourceUnit, scopes: UnitScopes, range: Range): Code
   );
   if (usedAfter.length > 1)
     return refuse(`${usedAfter.map((l) => l.name).join(" and ")} are used after it.`);
-  const result = usedAfter[0] ?? null;
+  const result = itemAt(usedAfter, 0) ?? null;
   if (result && !statements) return refuse(`${result.name} is used after it.`);
-  if (result && !(tokens[tokenIndex.get(result.at.start)! - 1]?.text === "var"))
+  if (result && !(itemAt(tokens, (tokenIndex.get(result.at.start) ?? NaN) - 1)?.text === "var"))
     return refuse(`${result.name} is used after it.`);
 
   // ── The new member (or function) and its call ─────────────────────────
@@ -691,7 +705,7 @@ function extractMethod(unit: SourceUnit, scopes: UnitScopes, range: Range): Code
       .map((l) => l.name),
   ]);
   let name = "extracted";
-  for (let n = 2; taken.has(name); n++) name = `extracted${n}`;
+  for (let n = 2; taken.has(name); n++) name = `extracted${String(n)}`;
   const firstIndent = indentAt(source, from);
   // The selection's text, trailing comments on its last line included.
   const eol = source.indexOf("\n", to);
@@ -737,7 +751,12 @@ function extractMethod(unit: SourceUnit, scopes: UnitScopes, range: Range): Code
   }
   // Top-level code: a function, right where the code was, sees every
   // variable the code saw.
-  const statementStart = statements ? from : tokens[firstOfStatement(source, tokens, i0)]!.start;
+  const statementStart = statements
+    ? from
+    : checkedInvariant(
+        tokens[firstOfStatement(source, tokens, i0)],
+        "required tokens[firstOfStatement(source, tokens, i0)]",
+      ).start;
   const indent = indentAt(source, statementStart);
   const fnBody = statements
     ? reindent(text, `${indent}  `) + (result ? `\n${indent}  return ${result.name}` : "")
@@ -765,7 +784,7 @@ function extractMethod(unit: SourceUnit, scopes: UnitScopes, range: Range): Code
 function firstOfStatement(source: string, tokens: readonly Token[], k: number): number {
   let j = k;
   while (j > 0) {
-    const prev = tokens[j - 1]!;
+    const prev = checkedInvariant(tokens[j - 1], "required tokens[j - 1]");
     if (
       brokeBetween(source, prev, tokens[j]) &&
       !(prev.kind === "punct" && CONTINUES.has(prev.text))

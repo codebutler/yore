@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -15,7 +16,12 @@ test.skipIf(!process.env.YORE_SKIA_FFI_LIBRARY)(
   "shared mobile dialog chrome renders and retires on actual native Skia",
   async () => {
     const { createNativeSkia } = await import("../native/skia/ffi.ts");
-    const native = createNativeSkia(process.env.YORE_SKIA_FFI_LIBRARY!);
+    const native = createNativeSkia(
+      requireFixture(
+        process.env.YORE_SKIA_FFI_LIBRARY,
+        "skia-dialog-presentation.test.ts:18: expected process.env.YORE_SKIA_FFI_LIBRARY",
+      ),
+    );
     const browser = await init({
       locateFile: (name) =>
         fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
@@ -35,7 +41,10 @@ test.skipIf(!process.env.YORE_SKIA_FFI_LIBRARY)(
       ),
     };
     const render = (kit: SkiaApi, mobile: boolean) => {
-      const surface = kit.MakeSurface(320, 480)!;
+      const surface = requireFixture(
+        kit.MakeSurface(320, 480),
+        "skia-dialog-presentation.test.ts:38: expected kit.MakeSurface(320, 480)",
+      );
       const text = new SkiaText(kit, fonts);
       const renderer = new SkiaWidgetRenderer();
       const root = new Window({
@@ -82,7 +91,11 @@ test.skipIf(!process.env.YORE_SKIA_FFI_LIBRARY)(
           colorSpace: kit.ColorSpace.SRGB,
         });
         expect(pixels).not.toBeNull();
-        expect(pixels!.some((value) => value !== 0)).toBe(true);
+        expect(
+          requireFixture(pixels, "skia-dialog-presentation.test.ts:85: expected pixels").some(
+            (value) => value !== 0,
+          ),
+        ).toBe(true);
         return { rect, pixels };
       } finally {
         mounted.dispose();

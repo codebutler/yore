@@ -2,6 +2,7 @@
 // change the TypeScript (@wren-control, @wren-design, @wren-default) and regenerate.
 
 import type { DesignerControl } from "../../bindings/designer.ts";
+import { AddressFieldDesign } from "./AddressField.ts";
 import { ArtboardDesign } from "./Artboard.ts";
 import { AssistantCharacterDesign } from "./AssistantCharacter.ts";
 import { AudioPlayerDesign } from "./AudioPlayer.ts";
@@ -74,6 +75,7 @@ import { WebViewDesign } from "./WebView.ts";
 
 /** Every control a designer places, by widget name. */
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
+  AddressFieldDesign,
   ArtboardDesign,
   AssistantCharacterDesign,
   AudioPlayerDesign,

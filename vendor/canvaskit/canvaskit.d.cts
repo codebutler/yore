@@ -407,6 +407,22 @@ export interface CanvasKit {
      * invalid (or an unrecognized codec), null will be returned. See Image.h for more details.
      * @param bytes
      */
+    /**
+     * Parses an SVG document with Skia's SVG module (built with `svg`), its
+     * text set in a paragraph font provider. Returns null if it is invalid.
+     * @param fonts - the provider the document's text is set in.
+     * @param bytes - the document.
+     */
+    MakeSVG?(fonts: TypefaceFontProvider, bytes: Uint8Array): SvgDocument | null;
+
+    /**
+     * A family's primary face's ascent, descent and x-height (positive, in
+     * pixels) at a size, weight and slant; null for an unknown family. Built
+     * with `svg`.
+     */
+    fontMetrics?(fonts: TypefaceFontProvider, family: string, size: number, weight: number,
+                 slant: FontSlant): { ascent: number; descent: number; xHeight: number } | null;
+
     MakeImageFromEncoded(bytes: Uint8Array | ArrayBuffer): Image | null;
 
     /**
@@ -3041,6 +3057,18 @@ export interface RuntimeEffect extends EmbindObject<"RuntimeEffect"> {
  * See SkShader.h for more on this class. The objects are opaque.
  */
 export type Shader = EmbindObject<"Shader">;
+
+/**
+ * An SVG document parsed by `MakeSVG`.
+ */
+export interface SvgDocument extends EmbindObject<"SvgDocument"> {
+    /** The root's authored width in pixels, or null when absent or relative. */
+    readonly width: number | null;
+    /** The root's authored height in pixels, or null when absent or relative. */
+    readonly height: number | null;
+    /** Draws the document scaled into a box. */
+    render(canvas: Canvas, x: number, y: number, width: number, height: number): void;
+}
 
 export interface Surface extends EmbindObject<"Surface"> {
     /**

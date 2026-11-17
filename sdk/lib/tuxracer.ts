@@ -1,3 +1,4 @@
+import type { TuxracerReply, TuxracerRequest } from "./tuxracer/internal/protocol.ts";
 // A Tux Racer session on a retained Canvas: the vendored game runs in its own
 // module worker, renders WebGL2 into the transferred canvas and draws its HUD
 // into a second, transparent canvas over it; its sounds play on the desktop's
@@ -67,7 +68,7 @@ export async function startTuxracer(
   // An element may set its volume before its source.
   const volumes = new Map<number, number>();
   const reply = (value: TuxracerAudioReply) => {
-    if (!disposed) worker.postMessage({ type: "audio", reply: value });
+    if (!disposed) worker.postMessage({ type: "audio", reply: value } satisfies TuxracerRequest);
   };
   const audio = (request: TuxracerAudioRequest) => {
     dbg(
@@ -76,8 +77,12 @@ export async function startTuxracer(
       request.op === "load" ? request.url : request.op === "volume" ? request.volume : "",
     );
     if (request.op === "load") {
-      if (!request.url.startsWith(base)) return reply({ id: request.id, error: "not a site file" });
-      media.get(request.id)?.dispose();
+      if (!request.url.startsWith(base)) {
+        reply({ id: request.id, error: "not a site file" });
+        return;
+      }
+      // The desktop audio-media session tracks decoder retirement and cleanup errors.
+      void media.get(request.id)?.dispose();
       const sound = createAudioMedia();
       media.set(request.id, sound);
       sound.volume = volumes.get(request.id) ?? 1;
@@ -94,7 +99,9 @@ export async function startTuxracer(
       const sound = media.get(request.id);
       if (!sound) return;
       sound.seek(request.offset);
-      sound.play().catch((error: unknown) => dbg("play failed", request.id, error));
+      sound.play().catch((error: unknown) => {
+        dbg("play failed", request.id, error);
+      });
     } else if (request.op === "volume") {
       volumes.set(request.id, request.volume);
       const sound = media.get(request.id);
@@ -140,7 +147,7 @@ export async function startTuxracer(
           clearTimeout(deadline);
           resolve();
         };
-        worker.postMessage({ type: "quit" });
+        worker.postMessage({ type: "quit" } satisfies TuxracerRequest);
       });
       worker.terminate();
     })());
@@ -152,7 +159,7 @@ export async function startTuxracer(
     void dispose();
   };
 
-  worker.onmessage = ({ data }) => {
+  worker.onmessage = ({ data }: MessageEvent<TuxracerReply>) => {
     if (data.type === "quit-done") return quitResolve?.();
     if (disposed) return;
     switch (data.type) {
@@ -177,10 +184,9 @@ export async function startTuxracer(
     event.preventDefault();
     fail(event.message);
   };
-  const timer = setTimeout(
-    () => readyReject(new Error("Tux Racer did not finish loading within 60 seconds")),
-    60_000,
-  );
+  const timer = setTimeout(() => {
+    readyReject(new Error("Tux Racer did not finish loading within 60 seconds"));
+  }, 60_000);
   try {
     postCanvasToWorker(
       worker,

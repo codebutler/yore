@@ -1,3 +1,5 @@
+import type { JsonValue } from "../../sdk/std/json-value.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   TRIP_FORMAT,
@@ -72,7 +74,8 @@ function full(): Trip {
 describe("trip file", () => {
   test("round-trips a full trip", () => {
     const t = full();
-    expect(decodeTrip(JSON.parse(JSON.stringify(encodeTrip(t))), d)).toEqual(t);
+    const written = JSON.parse(JSON.stringify(encodeTrip(t))) as JsonValue;
+    expect(decodeTrip(written, d)).toEqual(t);
   });
 
   test("only a known edition id is kept; anything else is the default", () => {
@@ -161,8 +164,8 @@ describe("trip file", () => {
     }
     const t = decodeTrip(e, d);
     expect(t.pins.length).toBe(MAX_PINS);
-    expect(t.pins[0]!.id).toBe("000000");
-    expect(t.pins[0]!.label.length).toBe(MAX_STRING);
+    expect(requiredFixtureValue(t.pins[0], "t.pins[0]").id).toBe("000000");
+    expect(requiredFixtureValue(t.pins[0], "t.pins[0]").label.length).toBe(MAX_STRING);
   });
 
   test("out-of-range settings fall back to the default", () => {
@@ -176,7 +179,7 @@ describe("trip file", () => {
   test("a __proto__ key does not pollute or crash", () => {
     const e = JSON.parse(
       `{"format":"${TRIP_FORMAT}","version":1,"__proto__":{"x":1},"pin:__proto__":{"lon":1,"lat":2,"label":"","n":1}}`,
-    );
+    ) as JsonValue;
     const t = decodeTrip(e, d);
     expect(({} as { x?: number }).x).toBeUndefined();
     expect(t.pins.length).toBe(1);
@@ -190,6 +193,9 @@ describe("trip file", () => {
     ];
     const t = decodeTrip(e, d);
     expect(t.stops.length).toBe(1);
-    expect(t.stops[0]!.source).toEqual({ kind: "place", query: "One" });
+    expect(requiredFixtureValue(t.stops[0], "t.stops[0]").source).toEqual({
+      kind: "place",
+      query: "One",
+    });
   });
 });

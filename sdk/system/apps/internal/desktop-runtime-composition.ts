@@ -29,7 +29,7 @@ export class AppContentTooLargeError extends Error {
     readonly path: string,
     readonly byteLength: number,
   ) {
-    super(`Application content exceeds ${APP_CONTENT_MAX_TEXT_BYTES} bytes: ${path}`);
+    super(`Application content exceeds ${String(APP_CONTENT_MAX_TEXT_BYTES)} bytes: ${path}`);
     this.name = "AppContentTooLargeError";
   }
 }
@@ -72,7 +72,7 @@ function createProcessVfs(scope: AppProcessScope, source: AppVfs): AppVfs {
   const assertCurrent = () => {
     if (!scope.current()) throw new AppRuntimeStaleOperationError(scope.appId);
   };
-  const projected: Record<string, (...args: unknown[]) => unknown> = Object.create(null);
+  const projected = Object.create(null) as Record<string, (...args: unknown[]) => unknown>;
   for (const [name, operation] of Object.entries(source)) {
     if (typeof operation !== "function") {
       throw new TypeError(`App VFS operation is not callable: ${name}`);
@@ -108,7 +108,9 @@ function createProcessVfs(scope: AppProcessScope, source: AppVfs): AppVfs {
       options,
     );
     try {
-      scope.own(() => watch.cancel());
+      scope.own(() => {
+        watch.cancel();
+      });
     } catch (error) {
       watch.cancel();
       throw error;
@@ -122,7 +124,7 @@ function createProcessVfs(scope: AppProcessScope, source: AppVfs): AppVfs {
 function validateContentPath(path: string): string {
   const segments = path.split("/");
   const hasControlCharacter = Array.from(path).some((character) => {
-    const codePoint = character.codePointAt(0)!;
+    const codePoint = character.codePointAt(0) ?? 0;
     return codePoint <= 0x1f || codePoint === 0x7f;
   });
   if (
@@ -162,15 +164,18 @@ function validateHttpUrl(value: string): string {
   return url.href;
 }
 
-function copyUrlIntentResult(result: AppUrlIntentResult): AppUrlIntentResult {
-  if (result?.disposition === "opened" && result.target === "in-process-content") {
+function copyUrlIntentResult(value: unknown): AppUrlIntentResult {
+  if (!value || typeof value !== "object")
+    throw new AppUrlIntentContractError("URL intent callback returned an unsupported result");
+  const result = value as { disposition?: unknown; target?: unknown; reason?: unknown };
+  if (result.disposition === "opened" && result.target === "in-process-content") {
     return Object.freeze({ disposition: "opened", target: "in-process-content" });
   }
-  if (result?.disposition === "delegated" && result.target === "external-os") {
+  if (result.disposition === "delegated" && result.target === "external-os") {
     return Object.freeze({ disposition: "delegated", target: "external-os" });
   }
   if (
-    result?.disposition === "unavailable" &&
+    result.disposition === "unavailable" &&
     (result.reason === "web-content-unavailable" || result.reason === "policy-denied")
   ) {
     return Object.freeze({ disposition: "unavailable", reason: result.reason });
@@ -187,7 +192,9 @@ function createProcessContext(
   vfs: AppVfs,
 ): AppFactoryContext {
   const retired = new AbortController();
-  scope.own(() => retired.abort(new AppRuntimeStaleOperationError(scope.appId)));
+  scope.own(() => {
+    retired.abort(new AppRuntimeStaleOperationError(scope.appId));
+  });
   const assertCurrent = () => {
     if (!scope.current()) throw new AppRuntimeStaleOperationError(scope.appId);
   };

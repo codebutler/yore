@@ -29,6 +29,7 @@ export function snapEnabled(): boolean {
 
 /** Turns snapping windows to the grid on or off (remembered). */
 export function setSnapEnabled(on: boolean): boolean {
+  // oxlint-disable-next-line typescript/no-unnecessary-type-conversion -- scripting callers preserve JavaScript truthiness coercion at runtime.
   const v = !!on;
   cached = v;
   writeLocalStorage(KEY, v ? "1" : "0");

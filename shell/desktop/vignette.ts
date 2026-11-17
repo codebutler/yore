@@ -24,5 +24,9 @@ export function createVignette(environment: UiEnvironment): { dispose(): void } 
       { color: VIGNETTE.edge, position: 100 },
     ]);
   const mount = environment.mount(root);
-  return { dispose: () => mount.dispose() };
+  return {
+    dispose: () => {
+      mount.dispose();
+    },
+  };
 }

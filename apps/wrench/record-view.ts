@@ -42,7 +42,8 @@ interface RuleRow {
 }
 
 export function recordView(project: ProjectStore, id: string): Widget {
-  const record = project.records.get().find((item) => item.id === id)!;
+  const record = project.records.get().find((item) => item.id === id);
+  if (!record) throw new TypeError(`Cannot edit a missing record: ${id}`);
   let rowSeq = 0;
   const nextRowId = () => String(++rowSeq);
   const fields = signal<FieldRow[]>(
@@ -94,11 +95,15 @@ export function recordView(project: ProjectStore, id: string): Widget {
     const known = fieldCells.get(row.id);
     if (known) return known;
     const cells: readonly Widget[] = [
-      fieldInput(row.name, "Field name").onInput((value) => updateField(row, { name: value })),
-      fieldInput(row.type, "Field type").onInput((value) => updateField(row, { type: value })),
-      fieldInput(row.defaultValue, "Field starting value").onInput((value) =>
-        updateField(row, { defaultValue: value, hasDefault: value.trim() !== "" }),
-      ),
+      fieldInput(row.name, "Field name").onInput((value) => {
+        updateField(row, { name: value });
+      }),
+      fieldInput(row.type, "Field type").onInput((value) => {
+        updateField(row, { type: value });
+      }),
+      fieldInput(row.defaultValue, "Field starting value").onInput((value) => {
+        updateField(row, { defaultValue: value, hasDefault: value.trim() !== "" });
+      }),
     ];
     fieldCells.set(row.id, cells);
     return cells;
@@ -118,7 +123,9 @@ export function recordView(project: ProjectStore, id: string): Widget {
         })),
       ),
     )
-    .onRowClick(({ id }) => selectedField.set(id))
+    .onRowClick(({ id }) => {
+      selectedField.set(id);
+    })
     .rowSelection()
     .empty("No fields")
     .bindInert(locked);
@@ -170,14 +177,14 @@ export function recordView(project: ProjectStore, id: string): Widget {
     const known = ruleCells.get(row.id);
     if (known) return known;
     const cells: readonly Widget[] = [
-      fieldInput(row.message, "Rule message").onInput((value) =>
-        updateRule(row, { message: value }),
-      ),
+      fieldInput(row.message, "Rule message").onInput((value) => {
+        updateRule(row, { message: value });
+      }),
       new Text().bindText(
         computed(() =>
           row.custom.get()
             ? "Custom condition"
-            : `${row.conditions.get().length} condition${row.conditions.get().length === 1 ? "" : "s"}`,
+            : `${String(row.conditions.get().length)} condition${row.conditions.get().length === 1 ? "" : "s"}`,
         ),
       ),
     ];
@@ -204,7 +211,9 @@ export function recordView(project: ProjectStore, id: string): Widget {
         })),
       ),
     )
-    .onRowClick(({ id }) => selectedRule.set(id))
+    .onRowClick(({ id }) => {
+      selectedRule.set(id);
+    })
     .rowSelection()
     .empty("No validation rules")
     .h(120)
@@ -396,7 +405,9 @@ export function recordView(project: ProjectStore, id: string): Widget {
     { variant: "connected-bottom" },
   )
     .bindValue(section)
-    .onChange((value) => section.set(value))
+    .onChange((value) => {
+      section.set(value);
+    })
     .pane("fields", fieldsPane)
     .pane("rules", rulesPane);
   tabs.grow().minH(0);

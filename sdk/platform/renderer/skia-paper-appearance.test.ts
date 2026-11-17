@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
@@ -30,11 +31,20 @@ function appearance(red: number, colorId = "paper"): WindowFramePaperAppearance 
 }
 
 function fixture(red: number) {
-  const surface = kit.MakeSurface(40, 40)!;
+  const surface = requireFixture(
+    kit.MakeSurface(40, 40),
+    "skia-paper-appearance.test.ts:33: expected kit.MakeSurface(40, 40)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({
-    frame: { name: `paper-${red}`, noTitlebar: true, noResize: true, width: 40, height: 40 },
+    frame: {
+      name: `paper-${String(red)}`,
+      noTitlebar: true,
+      noResize: true,
+      width: 40,
+      height: 40,
+    },
   });
   const marker = new Box().w(20).h(20).background(Color.accent);
   const baseMarker = new Box().w(20).h(20).background(Color.danger);
@@ -75,17 +85,20 @@ function fixture(red: number) {
     const image = surface.makeImageSnapshot();
     try {
       return Array.from(
-        image.readPixels(
-          Math.floor(rect.left + rect.width / 2),
-          Math.floor(rect.top + rect.height / 2),
-          {
-            width: 1,
-            height: 1,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          },
-        )!,
+        requireFixture(
+          image.readPixels(
+            Math.floor(rect.left + rect.width / 2),
+            Math.floor(rect.top + rect.height / 2),
+            {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            },
+          ),
+          "skia-paper-appearance.test.ts:78: expected image.readPixels( Math.floor(rect.left + rect.width / 2), Math.floor(rect.top + rect.height / 2), { width: 1, height: 1, colorType: kit.ColorType.RGBA",
+        ),
       );
     } finally {
       image.delete();
@@ -193,7 +206,9 @@ test("Skia rejects nested or malformed paper updates before mutating the batch",
     ).toThrow("only on the tree root");
     expect(host.tree.scene.has(windowSystem(nested).frameId())).toBe(false);
 
-    expect(() =>
+    expect(() => {
+      // Deliberately send malformed protocol input with the original renderer receiver.
+      // oxlint-disable-next-line typescript/unbound-method
       Reflect.apply(host.renderer.apply, host.renderer, [
         host.tree,
         [
@@ -204,8 +219,8 @@ test("Skia rejects nested or malformed paper updates before mutating the batch",
             changes: { windowPaper: false },
           },
         ],
-      ]),
-    ).toThrow("must be an object");
+      ]);
+    }).toThrow("must be an object");
     expect(host.tree.scene.get(host.root.id).state.layout.width).toBe(before);
   } finally {
     host.dispose();

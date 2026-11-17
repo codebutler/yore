@@ -36,7 +36,7 @@ System.print([note.path, note.getTitle(), note.isLoaded()])
       expect(rc).toBe(0);
       expect(vm.output()).toBe("[a.txt, Hello, false]\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -51,7 +51,7 @@ System.print([Button.new().getText(), Button.new("OK").getText(), Form.new().isL
       expect(rc).toBe(0);
       expect(vm.output()).toBe("[, OK, false]\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -71,7 +71,7 @@ Twice.new()
         "Form is made already: its constructor runs once.",
       );
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -90,7 +90,7 @@ System.print(Odd.new().isLoaded())
       expect(rc).toBe(0);
       expect(vm.output()).toBe("false\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -105,7 +105,7 @@ Bad.new()
 `);
       expect(vm.errors().map((e) => e.message)).toContain("Expected 'Map' argument for 'options'");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });

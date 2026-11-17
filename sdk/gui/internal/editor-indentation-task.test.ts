@@ -1,6 +1,7 @@
 import type { EditorIndentationInput, EditorIndentationReply } from "./editor-worker-contract.ts";
 import { controlledEditorWorker } from "./editor-worker-host.fixture.ts";
 import { expect, test } from "bun:test";
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { EditorIndentationTask } from "./editor-indentation-task.ts";
 
 test("owned indentation worker analyzes exact CRLF bytes", async () => {
@@ -20,8 +21,12 @@ test("owned indentation worker analyzes exact CRLF bytes", async () => {
 
 const controlledWorker = () => {
   const host = controlledEditorWorker<EditorIndentationInput, EditorIndentationReply>();
-  const respond = (index: number) =>
-    host.deliver({ id: host.sent[index].id, result: { edits: [], selections: [] } });
+  const respond = (index: number) => {
+    host.deliver({
+      id: requiredFixtureValue(host.sent[index], "indentation request").id,
+      result: { edits: [], selections: [] },
+    });
+  };
   return { ...host, respond };
 };
 
@@ -66,11 +71,13 @@ test("worker death preserves failure identity and the next request creates a fre
 
 test("cancellation and awaited idempotent disposal preserve exact failure identities", async () => {
   const { worker, spawn } = controlledWorker();
-  const failure = { retirementFailed: true };
+  const failure = new Error("retirement failed");
   let finish!: () => void;
   worker.terminate = () =>
     new Promise<void>((_resolve, reject) => {
-      finish = () => reject(failure);
+      finish = () => {
+        reject(failure);
+      };
     });
   const task = new EditorIndentationTask(spawn);
   const pending = task
@@ -90,5 +97,11 @@ test("cancellation and awaited idempotent disposal preserve exact failure identi
   expect(settled).toBe(false);
   finish();
   expect(await rejected).toBe(failure);
-  await expect(task.run("late", "wren", [{ anchor: 0, focus: 0 }])).rejects.toThrow("disposed");
+  const lateError = await task.run("late", "wren", [{ anchor: 0, focus: 0 }]).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  expect(lateError).toBeInstanceOf(Error);
+  if (!(lateError instanceof Error)) throw new Error("expected a disposed task error");
+  expect(lateError.message).toContain("disposed");
 });

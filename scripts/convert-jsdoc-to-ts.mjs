@@ -42,11 +42,12 @@ if (mode === "--rewrite-specifiers") {
   // Single pass: match ANY quoted specifier ending in .js, resolve it against
   // the referencing file, and rewrite the suffix only when it resolves to one
   // of the renamed files. O(files) regardless of how many targets there are.
-  const renamedJs = new Set(files.map((f) => f.replace(/\.ts$/, ".js")));
+  const renamedJs = new Set(files.map(/** @param {string} f */ (f) => f.replace(/\.ts$/, ".js")));
   const roots = ["js", "sdk", "scripts", "index.html", "sw.js", "boot.js"];
   const exts = new Set([".js", ".ts", ".mjs", ".html"]);
   const hits = [];
   const SPEC_RE = /(["'`])((?:\.{1,2}|\/js|\/sdk)[^"'`\n]*)\.js\1/g;
+  /** @param {string} p */
   const walk = (p) => {
     const st = statSync(p);
     if (st.isDirectory()) {
@@ -55,19 +56,20 @@ if (mode === "--rewrite-specifiers") {
       return;
     }
     if (![...exts].some((x) => p.endsWith(x))) return;
-    let changed = false;
     const src = readFileSync(p, "utf8");
-    const next = src.replace(SPEC_RE, (m, q, stem) => {
-      const spec = `${stem}.js`;
-      let abs;
-      if (spec.startsWith(".")) abs = resolve(dirname(p), spec);
-      else if (spec.startsWith("/")) abs = resolve(process.cwd(), spec.slice(1));
-      else return m;
-      if (!renamedJs.has(abs)) return m;
-      changed = true;
-      return `${q}${stem}.ts${q}`;
-    });
-    if (changed) {
+    const next = src.replace(
+      SPEC_RE,
+      (/** @type {string} */ m, /** @type {string} */ q, /** @type {string} */ stem) => {
+        const spec = `${stem}.js`;
+        let abs;
+        if (spec.startsWith(".")) abs = resolve(dirname(p), spec);
+        else if (spec.startsWith("/")) abs = resolve(process.cwd(), spec.slice(1));
+        else return m;
+        if (!renamedJs.has(abs)) return m;
+        return `${q}${stem}.ts${q}`;
+      },
+    );
+    if (next !== src) {
       writeFileSync(p, next);
       hits.push(relative(process.cwd(), p));
     }
@@ -77,7 +79,7 @@ if (mode === "--rewrite-specifiers") {
       walk(resolve(r));
     } catch {}
   }
-  console.log(`rewrote specifiers in ${hits.length} file(s)`);
+  console.log(`rewrote specifiers in ${String(hits.length)} file(s)`);
   process.exit(0);
 }
 
@@ -102,6 +104,7 @@ const compilerOptions = {
   noImplicitAny: true,
 };
 
+/** @type {ts.LanguageServiceHost} */
 const host = {
   getScriptFileNames: () => files,
   getScriptVersion: (f) => String(fileVersions.get(f) ?? 0),
@@ -112,11 +115,11 @@ const host = {
   getCurrentDirectory: () => process.cwd(),
   getCompilationSettings: () => compilerOptions,
   getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
-  fileExists: ts.sys.fileExists,
-  readFile: ts.sys.readFile,
-  readDirectory: ts.sys.readDirectory,
-  directoryExists: ts.sys.directoryExists,
-  getDirectories: ts.sys.getDirectories,
+  fileExists: (path) => ts.sys.fileExists(path),
+  readFile: (path) => ts.sys.readFile(path),
+  readDirectory: (...args) => ts.sys.readDirectory(...args),
+  directoryExists: (path) => ts.sys.directoryExists(path),
+  getDirectories: (path) => ts.sys.getDirectories(path),
 };
 const service = ts.createLanguageService(host, ts.createDocumentRegistry());
 
@@ -158,6 +161,7 @@ for (const f of files) {
         const edits = combined.changes.filter((c) => c.fileName === f);
         if (edits.length === 0) break;
         let text = fileText.get(f);
+        if (text === undefined) throw new Error(`File text is absent: ${f}`);
         // apply text changes back-to-front
         const all = edits.flatMap((c) => c.textChanges).sort((a, b) => b.span.start - a.span.start);
         for (const ch of all) {
@@ -165,7 +169,9 @@ for (const f of files) {
             text.slice(0, ch.span.start) + ch.newText + text.slice(ch.span.start + ch.span.length);
         }
         fileText.set(f, text);
-        fileVersions.set(f, fileVersions.get(f) + 1);
+        const version = fileVersions.get(f);
+        if (version === undefined) throw new Error(`File version is absent: ${f}`);
+        fileVersions.set(f, version + 1);
         if (++rounds > 10) break; // safety
       }
     } catch (err) {
@@ -173,10 +179,12 @@ for (const f of files) {
       // whole batch — keep the file's last good text and move on; whatever
       // the fix couldn't express is hand-pass residue anyway.
       console.log(
-        `${relative(process.cwd(), f)}: ${pass.fixId} CRASHED (${String((err && err.message) || err).slice(0, 120)})`,
+        `${relative(process.cwd(), f)}: ${pass.fixId} CRASHED (${String((err instanceof Error && err.message) || err).slice(0, 120)})`,
       );
     }
-    console.log(`${relative(process.cwd(), f)}: ${pass.fixId} (${rounds} round(s))`);
+    console.log(`${relative(process.cwd(), f)}: ${pass.fixId} (${String(rounds)} round(s))`);
   }
-  writeFileSync(f, fileText.get(f));
+  const finalText = fileText.get(f);
+  if (finalText === undefined) throw new Error(`File text is absent: ${f}`);
+  writeFileSync(f, finalText);
 }

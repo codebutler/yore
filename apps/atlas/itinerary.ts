@@ -89,6 +89,7 @@
 // `meters`/`seconds` are the legs' (the router's), `gallons` = miles / mpg,
 // `fuelCost` = gallons × price.
 
+import { atIndex, must } from "./must.ts";
 import {
   haversineMeters,
   isFerry,
@@ -238,7 +239,7 @@ export function bearingDeg(a: [number, number], b: [number, number]): number {
 /** The 8-point compass sector of a bearing (each 45° wide, N centred on 0°). */
 export function compass8(bearing: number): Compass8 {
   const b = ((bearing % 360) + 360) % 360;
-  return COMPASS[Math.floor((b + 22.5) / 45) % 8]!;
+  return atIndex(COMPASS, Math.floor((b + 22.5) / 45) % 8);
 }
 
 function clean(name: string): string {
@@ -248,7 +249,12 @@ function clean(name: string): string {
 function lineMeters(line: [number, number][]): number {
   let m = 0;
   for (let k = 1; k < line.length; k++)
-    m += haversineMeters(line[k - 1]![0], line[k - 1]![1], line[k]![0], line[k]![1]);
+    m += haversineMeters(
+      atIndex(line, k - 1)[0],
+      atIndex(line, k - 1)[1],
+      atIndex(line, k)[0],
+      atIndex(line, k)[1],
+    );
   return m;
 }
 
@@ -256,8 +262,8 @@ function lineMeters(line: [number, number][]): number {
 function pointAlong(line: [number, number][], m: number): [number, number] {
   let left = m;
   for (let k = 1; k < line.length; k++) {
-    const a = line[k - 1]!;
-    const b = line[k]!;
+    const a = atIndex(line, k - 1);
+    const b = atIndex(line, k);
     const d = haversineMeters(a[0], a[1], b[0], b[1]);
     if (left <= d) {
       const u = d === 0 ? 0 : left / d;
@@ -265,7 +271,7 @@ function pointAlong(line: [number, number][], m: number): [number, number] {
     }
     left -= d;
   }
-  return line[line.length - 1]!;
+  return atIndex(line, line.length - 1);
 }
 
 function reversed(line: [number, number][]): [number, number][] {
@@ -275,14 +281,14 @@ function reversed(line: [number, number][]): [number, number][] {
 /** Bearing of a line's first `window` metres (start to the point there). */
 function bearingOut(line: [number, number][], window: number): number {
   const len = lineMeters(line);
-  return bearingDeg(line[0]!, pointAlong(line, Math.min(len, window)));
+  return bearingDeg(atIndex(line, 0), pointAlong(line, Math.min(len, window)));
 }
 
 /** Bearing of a line's last `window` metres (the point there to the end). */
 function bearingIn(line: [number, number][], window: number): number {
   const back = reversed(line);
   const len = lineMeters(back);
-  return bearingDeg(pointAlong(back, Math.min(len, window)), back[0]!);
+  return bearingDeg(pointAlong(back, Math.min(len, window)), atIndex(back, 0));
 }
 
 function append(out: [number, number][], pts: [number, number][]): void {
@@ -298,8 +304,8 @@ function inRings(rings: [number, number][][], x: number, y: number): boolean {
   let inside = false;
   for (const ring of rings)
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const a = ring[i]!;
-      const b = ring[j]!;
+      const a = atIndex(ring, i);
+      const b = atIndex(ring, j);
       if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0])
         inside = !inside;
     }
@@ -329,7 +335,7 @@ function stateBoxes(states: StateRing[]): StateBox[] {
 /** Index of the state containing (x, y), or -1. */
 function stateAt(boxes: StateBox[], x: number, y: number): number {
   for (let i = 0; i < boxes.length; i++) {
-    const s = boxes[i]!;
+    const s = atIndex(boxes, i);
     if (x < s.box[0] || x > s.box[2] || y < s.box[1] || y > s.box[3]) continue;
     if (inRings(s.rings, x, y)) return i;
   }
@@ -352,17 +358,18 @@ function stateRuns(
 ): Run[] {
   const raw: Run[] = [];
   const push = (state: number, at: number, pt: [number, number]) => {
-    if (raw.length === 0 || raw[raw.length - 1]!.state !== state) raw.push({ state, at, pt });
+    if (raw.length === 0 || atIndex(raw, raw.length - 1).state !== state)
+      raw.push({ state, at, pt });
   };
   const lerp = (a: [number, number], b: [number, number], t: number): [number, number] => [
     a[0] + (b[0] - a[0]) * t,
     a[1] + (b[1] - a[1]) * t,
   ];
-  let prev = stateAt(boxes, line[0]![0], line[0]![1]);
-  push(prev, 0, line[0]!);
+  let prev = stateAt(boxes, atIndex(line, 0)[0], atIndex(line, 0)[1]);
+  push(prev, 0, atIndex(line, 0));
   for (let k = 1; k < line.length; k++) {
-    const a = line[k - 1]!;
-    const b = line[k]!;
+    const a = atIndex(line, k - 1);
+    const b = atIndex(line, k);
     const end = stateAt(boxes, b[0], b[1]);
     // Walk the segment's changes in order: bisect for where `prev` ends.
     let t0 = 0;
@@ -378,11 +385,11 @@ function stateRuns(
       }
       const pt = lerp(a, b, hi);
       const s = stateAt(boxes, pt[0], pt[1]);
-      push(s, cum[k - 1]! + (cum[k]! - cum[k - 1]!) * hi, pt);
+      push(s, atIndex(cum, k - 1) + (atIndex(cum, k) - atIndex(cum, k - 1)) * hi, pt);
       prev = s;
       t0 = hi;
     }
-    if (prev !== end) push(end, cum[k]!, b);
+    if (prev !== end) push(end, atIndex(cum, k), b);
     prev = end;
   }
   return settleRuns(raw, hold);
@@ -391,7 +398,8 @@ function stateRuns(
 /** Unknown (< 0) is not a state: drop it, then merge equal neighbours. */
 function mergeRuns(runs: Run[]): Run[] {
   const out: Run[] = [];
-  for (const r of runs) if (out.length === 0 || out[out.length - 1]!.state !== r.state) out.push(r);
+  for (const r of runs)
+    if (out.length === 0 || atIndex(out, out.length - 1).state !== r.state) out.push(r);
   return out;
 }
 
@@ -404,7 +412,7 @@ function settleRuns(raw: Run[], hold: number): Run[] {
     let drop = -1;
     let dropLen = hold;
     for (let i = 1; i < runs.length - 1; i++) {
-      const len = runs[i + 1]!.at - runs[i]!.at;
+      const len = atIndex(runs, i + 1).at - atIndex(runs, i).at;
       if (len < dropLen) {
         dropLen = len;
         drop = i;
@@ -453,8 +461,8 @@ function cityEvents(
   const grid = new Map<number, number[]>();
   const cellKey = (cx: number, cy: number) => cx * 4096 + cy;
   for (let k = 1; k < line.length; k++) {
-    const a = line[k - 1]!;
-    const b = line[k]!;
+    const a = atIndex(line, k - 1);
+    const b = atIndex(line, k);
     for (let cx = cell(Math.min(a[0], b[0])); cx <= cell(Math.max(a[0], b[0])); cx++)
       for (let cy = cell(Math.min(a[1], b[1])); cy <= cell(Math.max(a[1], b[1])); cy++) {
         const list = grid.get(cellKey(cx, cy));
@@ -497,12 +505,12 @@ function cityEvents(
     const ks = near.subarray(0, n).sort();
     let last = -1;
     for (let j = 0; j < n; j++) {
-      const k = ks[j]!;
+      const k = atIndex(ks, j);
       if (k === last) continue;
       if (k !== last + 1) close();
       last = k;
-      const a = line[k - 1]!;
-      const b = line[k]!;
+      const a = atIndex(line, k - 1);
+      const b = atIndex(line, k);
       if (
         Math.min(a[1], b[1]) > c.lat + pad ||
         Math.max(a[1], b[1]) < c.lat - pad ||
@@ -525,7 +533,7 @@ function cityEvents(
       }
       if (d < best) {
         best = d;
-        bestAt = cum[k - 1]! + (cum[k]! - cum[k - 1]!) * u;
+        bestAt = atIndex(cum, k - 1) + (atIndex(cum, k) - atIndex(cum, k - 1)) * u;
       }
     }
     close();
@@ -563,8 +571,8 @@ interface Stretch {
 }
 
 function roadKey(net: Network, road: number): string {
-  const r = net.roads[road]!;
-  const key = r.identity ? `id:${r.identity}` : r.name ? `${r.lvl}:${r.name}` : `#${road}`;
+  const r = atIndex(net.roads, road);
+  const key = r.identity ? `id:${r.identity}` : r.name ? `${r.lvl}:${r.name}` : `#${String(road)}`;
   return isFerry(r) ? `ferry:${key}` : key;
 }
 
@@ -575,10 +583,10 @@ function stretchesOf(net: Network, pieces: PathPiece[], hop: number): Stretch[] 
   for (const p of pieces) {
     // A stop exactly on a node starts (or ends) with none of an edge: nothing to drive.
     if (p.meters === 0) continue;
-    const e = net.edges[p.edge]!;
-    if (e.connector || net.roads[e.road]!.ramp) {
+    const e = atIndex(net.edges, p.edge);
+    if (e.connector || atIndex(net.roads, e.road).ramp) {
       lead.push(p);
-      if (net.roads[e.road]!.ramp) leadRamp = true;
+      if (atIndex(net.roads, e.road).ramp) leadRamp = true;
       continue;
     }
     const key = roadKey(net, e.road);
@@ -593,7 +601,7 @@ function stretchesOf(net: Network, pieces: PathPiece[], hop: number): Stretch[] 
         pieces: [...lead, p],
         firstNamed: lead.length,
         viaRamp: leadRamp,
-        ferry: isFerry(net.roads[e.road]!),
+        ferry: isFerry(atIndex(net.roads, e.road)),
       });
     lead = [];
     leadRamp = false;
@@ -608,7 +616,7 @@ function stretchesOf(net: Network, pieces: PathPiece[], hop: number): Stretch[] 
   for (let changed = true; changed; ) {
     changed = false;
     for (let i = 1; i + 1 < out.length; i++) {
-      const [a, h, b] = [out[i - 1]!, out[i]!, out[i + 1]!];
+      const [a, h, b] = [atIndex(out, i - 1), atIndex(out, i), atIndex(out, i + 1)];
       if (a.key === b.key && !h.ferry && meters(h) < hop) {
         a.pieces.push(...h.pieces, ...b.pieces);
         a.viaRamp ||= h.viaRamp || b.viaRamp;
@@ -626,7 +634,7 @@ const ROUTE_NUMBER = new RegExp(
 );
 
 export function roadRef(net: Network, road: number): RoadRef {
-  const r = net.roads[road]!;
+  const r = atIndex(net.roads, road);
   // A TIGER variant route keeps its own number: "17 Alt", "1 Bus" (names.ts
   // routeLabel); South Carolina's secondary roads are "S-10-123".
   const numeric = (s: string | undefined) => (s && ROUTE_NUMBER.test(s) ? s : undefined);
@@ -646,14 +654,15 @@ function stretchRef(net: Network, st: Stretch): RoadRef {
   if (!ref.number || ref.name !== ref.number) return ref;
   const by = new Map<string, number>();
   for (const p of st.pieces) {
-    const e = net.edges[p.edge]!;
-    if (e.connector || net.roads[e.road]!.ramp) continue;
+    const e = atIndex(net.edges, p.edge);
+    if (e.connector || atIndex(net.roads, e.road).ramp) continue;
     const r = roadRef(net, e.road);
     if (r.kind === ref.kind && r.number === ref.number && r.name !== r.number)
       by.set(r.name, (by.get(r.name) ?? 0) + p.meters);
   }
   let best: string | null = null;
-  for (const [name, m] of by) if (best === null || m > by.get(best)!) best = name;
+  for (const [name, m] of by)
+    if (best === null || m > must(by.get(best), "by.get(best)")) best = name;
   return best === null ? ref : { ...ref, name: best };
 }
 
@@ -691,10 +700,10 @@ export function buildItinerary(
   let s = 0;
   for (let i = 0; i < legs.length; i++) {
     legStart.push({ m, s });
-    const a = snaps?.[i]?.[0] ?? snap(net, stops[i]!.lon, stops[i]!.lat);
-    const b = snaps?.[i]?.[1] ?? snap(net, stops[i + 1]!.lon, stops[i + 1]!.lat);
+    const a = snaps?.[i]?.[0] ?? snap(net, atIndex(stops, i).lon, atIndex(stops, i).lat);
+    const b = snaps?.[i]?.[1] ?? snap(net, atIndex(stops, i + 1).lon, atIndex(stops, i + 1).lat);
     if (!a || !b) throw new Error("atlas itinerary: a stop does not snap");
-    const pieces = pathPieces(net, a, b, legs[i]!);
+    const pieces = pathPieces(net, a, b, atIndex(legs, i));
     legPieces.push(pieces);
     for (const p of pieces) {
       placed.push({ piece: p, leg: i, m0: m, s0: s });
@@ -713,8 +722,14 @@ export function buildItinerary(
     const k0 = len === 0 ? 0 : pl.piece.meters / len;
     let along = 0;
     for (let k = 0; k < geo.length; k++) {
-      if (k > 0) along += haversineMeters(geo[k - 1]![0], geo[k - 1]![1], geo[k]![0], geo[k]![1]);
-      const q = geo[k]!;
+      if (k > 0)
+        along += haversineMeters(
+          atIndex(geo, k - 1)[0],
+          atIndex(geo, k - 1)[1],
+          atIndex(geo, k)[0],
+          atIndex(geo, k)[1],
+        );
+      const q = atIndex(geo, k);
       const l = line[line.length - 1];
       if (l && l[0] === q[0] && l[1] === q[1]) continue;
       line.push(q);
@@ -730,7 +745,7 @@ export function buildItinerary(
     let hi = placed.length - 1;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (placed[mid]!.m0 <= at) lo = mid;
+      if (atIndex(placed, mid).m0 <= at) lo = mid;
       else hi = mid - 1;
     }
     const pl = placed[lo];
@@ -741,8 +756,8 @@ export function buildItinerary(
   /** Bearing of the route at `at` metres (over a short window either side). */
   const bearingAt = (at: number): number => {
     const i = Math.max(0, cum.findIndex((c) => c > at) - 1);
-    const a = line[Math.min(i, line.length - 2)] ?? line[0]!;
-    const b = line[Math.min(i + 1, line.length - 1)] ?? line[0]!;
+    const a = line[Math.min(i, line.length - 2)] ?? atIndex(line, 0);
+    const b = line[Math.min(i + 1, line.length - 1)] ?? atIndex(line, 0);
     return bearingDeg(a, b);
   };
 
@@ -757,7 +772,7 @@ export function buildItinerary(
     bearing: number,
     stop?: ResolvedStop,
   ): string => {
-    const end = legStart[leg + 1]!.m;
+    const end = atIndex(legStart, leg + 1).m;
     const inFront = (ev: CityEvent) => {
       const d = Math.abs(((bearingDeg(here, [ev.lon, ev.lat]) - bearing + 540) % 360) - 180);
       return d <= TOWARD_DEGREES;
@@ -770,35 +785,35 @@ export function buildItinerary(
         haversineMeters(here[0], here[1], ev.lon, ev.lat) > scale.hereMeters &&
         (!stop || haversineMeters(stop.lon, stop.lat, ev.lon, ev.lat) > scale.hereMeters),
     );
-    return e ? e.name : clean(stops[leg + 1]!.label);
+    return e ? e.name : clean(atIndex(stops, leg + 1).label);
   };
 
   const rows: Row[] = [];
   // Instruction rows, leg by leg, with stop rows between.
   for (let i = 0; i < legs.length; i++) {
-    const stretches = stretchesOf(net, legPieces[i]!, scale.hopMeters);
-    let at = legStart[i]!.m;
+    const stretches = stretchesOf(net, atIndex(legPieces, i), scale.hopMeters);
+    let at = atIndex(legStart, i).m;
     let prevLine: [number, number][] | null = null;
     let prevLimited = false;
     for (let k = 0; k < stretches.length; k++) {
-      const st = stretches[k]!;
+      const st = atIndex(stretches, k);
       const path: [number, number][] = [];
       for (const p of st.pieces) append(path, p.line);
       const named: [number, number][] = [];
       for (const p of st.pieces.slice(st.firstNamed)) append(named, p.line);
       const legMeters = st.pieces.reduce((sum, p) => sum + p.meters, 0);
-      const limited = limitedAccess(net.roads[st.road]!);
+      const limited = limitedAccess(atIndex(net.roads, st.road));
       const step: Omit<Step, "clock"> = {
         kind: "depart",
         road: stretchRef(net, st),
         toward: towardAt(
           at,
           i,
-          path[0]!,
-          bearingDeg(path[0]!, path[path.length - 1]!),
+          atIndex(path, 0),
+          bearingDeg(atIndex(path, 0), atIndex(path, path.length - 1)),
           k === 0 ? stops[i] : undefined,
         ),
-        heading: compass8(bearingDeg(path[0]!, path[path.length - 1]!)),
+        heading: compass8(bearingDeg(atIndex(path, 0), atIndex(path, path.length - 1))),
         legMeters,
         totalMeters: at,
         path,
@@ -806,16 +821,16 @@ export function buildItinerary(
       if (st.ferry) {
         // The crossing's own name when it has one ("Glastonbury-Rocky Hill
         // Ferry"), never the route it carries.
-        const name = clean(net.roads[st.road]!.name);
-        if (/ferry/i.test(name)) step.road = { kind: net.roads[st.road]!.lvl, name };
+        const name = clean(atIndex(net.roads, st.road).name);
+        if (/ferry/i.test(name)) step.road = { kind: atIndex(net.roads, st.road).lvl, name };
         else delete step.road;
       }
-      if (k === 0) step.near = clean(stops[i]!.label);
+      if (k === 0) step.near = clean(atIndex(stops, i).label);
       else if (st.ferry) step.kind = "ferry";
       else {
         let angle =
           bearingOut(named, scale.bearingWindowMeters) -
-          bearingIn(prevLine!, scale.bearingWindowMeters);
+          bearingIn(must(prevLine, "prevLine"), scale.bearingWindowMeters);
         angle = ((angle + 540) % 360) - 180;
         const abs = Math.abs(angle);
         if (st.viaRamp && prevLimited) step.kind = "exit";
@@ -833,8 +848,8 @@ export function buildItinerary(
       prevLine = path;
       prevLimited = limited;
     }
-    const end = legStart[i + 1]!.m;
-    const stop = stops[i + 1]!;
+    const end = atIndex(legStart, i + 1).m;
+    const stop = atIndex(stops, i + 1);
     const last = i === legs.length - 1;
     const lastStep = rows[rows.length - 1]?.step;
     rows.push({
@@ -846,18 +861,18 @@ export function buildItinerary(
         totalMeters: end,
         path: [[stop.lon, stop.lat]],
       },
-      secs: legStart[i + 1]!.s,
+      secs: atIndex(legStart, i + 1).s,
     });
   }
   if (legs.length === 0 && stops.length === 1)
     rows.push({
       step: {
         kind: "arrive",
-        near: clean(stops[0]!.label),
+        near: clean(atIndex(stops, 0).label),
         heading: "N",
         legMeters: 0,
         totalMeters: 0,
-        path: [[stops[0]!.lon, stops[0]!.lat]],
+        path: [[atIndex(stops, 0).lon, atIndex(stops, 0).lat]],
       },
       secs: 0,
     });
@@ -871,12 +886,12 @@ export function buildItinerary(
     const names: string[] = [];
     const raw: Run[] = [];
     for (const pl of placed) {
-      const nm = net.roads[net.edges[pl.piece.edge]!.road]!.state;
+      const nm = atIndex(net.roads, atIndex(net.edges, pl.piece.edge).road).state;
       if (nm === undefined) continue;
       let idx = names.indexOf(nm);
       if (idx < 0) idx = names.push(nm) - 1;
-      if (raw.length === 0 || raw[raw.length - 1]!.state !== idx)
-        raw.push({ state: idx, at: pl.m0, pt: pl.piece.line[0]! });
+      if (raw.length === 0 || atIndex(raw, raw.length - 1).state !== idx)
+        raw.push({ state: idx, at: pl.m0, pt: atIndex(pl.piece.line, 0) });
     }
     stateNames = names;
     runs = settleRuns(raw, scale.stateHoldMeters);
@@ -884,25 +899,25 @@ export function buildItinerary(
     runs = stateRuns(stateBoxes(ctx.states), line, cum, scale.stateHoldMeters);
   const states: string[] = [];
   for (const r of runs) {
-    const name = stateNames[r.state]!;
+    const name = atIndex(stateNames, r.state);
     if (!states.includes(name)) states.push(name);
   }
   for (const r of runs.slice(1)) {
     let legIdx = 0;
-    while (legIdx + 1 < legs.length && legStart[legIdx + 1]!.m <= r.at) legIdx++;
+    while (legIdx + 1 < legs.length && atIndex(legStart, legIdx + 1).m <= r.at) legIdx++;
     let idx = rows.findIndex((row) => row.step.totalMeters > r.at);
     if (idx < 0) idx = rows.length - 1; // before the arrive row
     // The road in force: the last instruction row before this point.
     let road: RoadRef | undefined;
     for (let j = idx - 1; j >= 0; j--)
-      if (rows[j]!.step.road) {
-        road = rows[j]!.step.road;
+      if (atIndex(rows, j).step.road) {
+        road = atIndex(rows, j).step.road;
         break;
       }
     rows.splice(idx, 0, {
       step: {
         kind: "state",
-        state: stateNames[r.state]!,
+        state: atIndex(stateNames, r.state),
         ...(road ? { road } : {}),
         toward: towardAt(r.at, legIdx, r.pt, bearingAt(r.at)),
         heading: compass8(bearingAt(r.at)),
@@ -916,7 +931,7 @@ export function buildItinerary(
 
   // Overnights: split the route where each day's driving reaches hoursPerDay.
   const limit = ctx.trip.hoursPerDay * 3600;
-  const total = legStart[legs.length]!.s;
+  const total = atIndex(legStart, legs.length).s;
   /** Where driving time `t` is reached: metres along and the seconds there (a
    *  time inside a change penalty is placed before the penalty). */
   const reach = (t: number): { at: number; secs: number } => {
@@ -924,10 +939,10 @@ export function buildItinerary(
     let hi = placed.length - 1;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (placed[mid]!.s0 <= t) lo = mid;
+      if (atIndex(placed, mid).s0 <= t) lo = mid;
       else hi = mid - 1;
     }
-    const pl = placed[lo]!;
+    const pl = atIndex(placed, lo);
     if (t <= pl.s0 + pl.piece.penalty) return { at: pl.m0, secs: pl.s0 };
     const f =
       pl.piece.seconds === 0 ? 1 : Math.min(1, (t - pl.s0 - pl.piece.penalty) / pl.piece.seconds);
@@ -935,19 +950,19 @@ export function buildItinerary(
   };
   const pointAt = (at: number): [number, number] => {
     const k = cum.findIndex((c) => c >= at);
-    if (k <= 0) return k === 0 ? line[0]! : line[line.length - 1]!;
-    const span = cum[k]! - cum[k - 1]!;
-    const u = span === 0 ? 0 : (at - cum[k - 1]!) / span;
-    const a = line[k - 1]!;
-    const b = line[k]!;
+    if (k <= 0) return k === 0 ? atIndex(line, 0) : atIndex(line, line.length - 1);
+    const span = atIndex(cum, k) - atIndex(cum, k - 1);
+    const u = span === 0 ? 0 : (at - atIndex(cum, k - 1)) / span;
+    const a = atIndex(line, k - 1);
+    const b = atIndex(line, k);
     return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
   };
   const lineBetween = (from: number, to: number): [number, number][] => {
     const out: [number, number][] = [pointAt(from)];
     for (let k = 0; k < line.length; k++)
-      if (cum[k]! > from && cum[k]! < to) append(out, [line[k]!]);
+      if (atIndex(cum, k) > from && atIndex(cum, k) < to) append(out, [atIndex(line, k)]);
     append(out, [pointAt(to)]);
-    return out.length > 1 ? out : [out[0]!, out[0]!];
+    return out.length > 1 ? out : [atIndex(out, 0), atIndex(out, 0)];
   };
   const instruction = (row: Row) =>
     !["state", "stop", "arrive", "overnight"].includes(row.step.kind);
@@ -960,7 +975,7 @@ export function buildItinerary(
       const pt = pointAt(night.at);
       const near = nearestCity(ctx.cities, pt);
       let leg = 0;
-      while (leg + 1 < legs.length && legStart[leg + 1]!.m <= night.at) leg++;
+      while (leg + 1 < legs.length && atIndex(legStart, leg + 1).m <= night.at) leg++;
       // Rows at this point that end the day's last step come first (a stop),
       // then the overnight, then everything after it.
       let idx = rows.findIndex(
@@ -970,10 +985,10 @@ export function buildItinerary(
       );
       if (idx < 0) idx = rows.length;
       let j = idx - 1;
-      while (j >= 0 && !instruction(rows[j]!)) j--;
-      const covering = j >= 0 ? rows[j]! : undefined;
+      while (j >= 0 && !instruction(atIndex(rows, j))) j--;
+      const covering = j >= 0 ? atIndex(rows, j) : undefined;
       const inserted: Row[] = [];
-      const heading = covering?.step.heading ?? rows[Math.max(0, idx - 1)]!.step.heading;
+      const heading = covering?.step.heading ?? atIndex(rows, Math.max(0, idx - 1)).step.heading;
       inserted.push({
         step: {
           kind: "overnight",
@@ -994,15 +1009,22 @@ export function buildItinerary(
           const after = lineBetween(night.at, end);
           covering.step.legMeters = night.at - start;
           covering.step.path = before;
-          covering.step.heading = compass8(bearingDeg(before[0]!, before[before.length - 1]!));
-          inserted[0]!.step.heading = covering.step.heading;
+          covering.step.heading = compass8(
+            bearingDeg(atIndex(before, 0), atIndex(before, before.length - 1)),
+          );
+          atIndex(inserted, 0).step.heading = covering.step.heading;
           inserted.push({
             step: {
               kind: "depart",
               ...(covering.step.road ? { road: covering.step.road } : {}),
               ...(near ? { near } : {}),
-              toward: towardAt(night.at, leg, pt, bearingDeg(after[0]!, after[after.length - 1]!)),
-              heading: compass8(bearingDeg(after[0]!, after[after.length - 1]!)),
+              toward: towardAt(
+                night.at,
+                leg,
+                pt,
+                bearingDeg(atIndex(after, 0), atIndex(after, after.length - 1)),
+              ),
+              heading: compass8(bearingDeg(atIndex(after, 0), atIndex(after, after.length - 1))),
               legMeters: end - night.at,
               totalMeters: night.at,
               path: after,

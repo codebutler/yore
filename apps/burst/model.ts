@@ -46,7 +46,7 @@ export const DOC_MAX_SIZE = 8192;
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
-  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
   return value;
 }
 
@@ -96,7 +96,7 @@ export function createSymbolFromSelection(doc: BurstDoc, objs: BurstObj[], name:
   if (!Array.isArray(doc.symbols)) doc.symbols = [];
   const symbol: BurstSymbol = {
     id: allocId(doc),
-    name: name || `Symbol ${doc.symbols.length + 1}`,
+    name: name || `Symbol ${String(doc.symbols.length + 1)}`,
     w: box.w,
     h: box.h,
     children,
@@ -153,7 +153,7 @@ export function addSlice(doc: BurstDoc, rect: BurstBox, name: string): BurstSlic
   const id = allocId(doc);
   const slice: BurstSlice = {
     id,
-    name: name || `Slice ${doc.slices.length + 1}`,
+    name: name || `Slice ${String(doc.slices.length + 1)}`,
     x: Math.round(rect.x),
     y: Math.round(rect.y),
     w: Math.round(rect.w),
@@ -286,7 +286,7 @@ function base(
   w: number,
   h: number,
   name: string,
-): BurstObj {
+): BurstObj & { id: number } {
   return {
     id: allocId(doc),
     kind,
@@ -553,7 +553,7 @@ export function reorder(doc: BurstDoc, id: BurstId, where: string) {
   if (!found) return false;
   const { list, index } = found;
   const [obj] = list.splice(index, 1);
-  if (!obj) throw new RangeError(`Burst object index ${index} is out of range`);
+  if (!obj) throw new RangeError(`Burst object index ${String(index)} is out of range`);
   if (where === "front") list.push(obj);
   else if (where === "back") list.unshift(obj);
   else if (where === "up") list.splice(Math.min(index + 1, list.length), 0, obj);
@@ -623,7 +623,7 @@ export function addLayer(doc: BurstDoc, name?: string): BurstLayer {
   const id = allocId(doc);
   const layer: BurstLayer = {
     id,
-    name: name || `Layer ${doc.layers.length + 1}`,
+    name: name || `Layer ${String(doc.layers.length + 1)}`,
     visible: true,
     locked: false,
     objects: [],
@@ -889,8 +889,12 @@ export function objectStepName(obj: { kind: string; name?: string | null }): str
 
 /** …for a selection: the one object's name, or "3 objects". */
 export function objectsStepName(objs: readonly { kind: string; name?: string | null }[]): string {
-  if (objs.length === 1) return objectStepName(objs[0]!);
-  return `${objs.length} objects`;
+  if (objs.length === 1) {
+    const only = objs[0];
+    if (only === undefined) throw new Error("Single object selection is empty");
+    return objectStepName(only);
+  }
+  return `${String(objs.length)} objects`;
 }
 
 const REORDER_NAMES: Record<string, string> = {

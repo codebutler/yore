@@ -2,6 +2,7 @@
 // `atlas:find?q=…` fills Find. Pure and headless (bun-tested); the
 // `atlas:join?…` invite is the Trips kind's own and never reaches here.
 
+import { must } from "./must.ts";
 import type { StopSource } from "./stops.ts";
 import { MAX_STOPS, MAX_STRING } from "./trip-file.ts";
 
@@ -23,7 +24,7 @@ function sourceOf(q: string): StopSource | null {
   const lat = Number(m[1]);
   const lon = Number(m[2]);
   if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
-  return { kind: "point", lon, lat, label: `${lat}, ${lon}` };
+  return { kind: "point", lon, lat, label: `${String(lat)}, ${String(lon)}` };
 }
 
 /**
@@ -33,13 +34,13 @@ function sourceOf(q: string): StopSource | null {
  * or `q` is ignored after the first (first wins); `via` repeats.
  */
 export function parseAtlasLink(url: string): AtlasLink | null {
-  if (String(url).length > MAX_LINK) return null;
-  const m = /^atlas:([a-z]+)\?(.*)$/is.exec(String(url).trim());
+  if (url.length > MAX_LINK) return null;
+  const m = /^atlas:([a-z]+)\?(.*)$/is.exec(url.trim());
   if (!m) return null;
-  const verb = m[1]!.toLowerCase();
+  const verb = must(m[1], "m[1]").toLowerCase();
   let params: URLSearchParams;
   try {
-    params = new URLSearchParams(m[2]!.replace(/#.*$/, ""));
+    params = new URLSearchParams(must(m[2], "m[2]").replace(/#.*$/, ""));
   } catch {
     return null;
   }

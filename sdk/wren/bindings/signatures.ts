@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // Descriptor → member signatures: Wren's canonical arity spelling (the same
 // one Help keys docs/wren/**.md by — `static read(_)`, `caption=(_)`), the
 // display form with parameter names, the host method it reaches, and a typed
@@ -56,7 +57,14 @@ const OPERATOR = /^[^A-Za-z_]/;
 function arities(params: Params): string[][] {
   const names = Object.keys(params);
   let required = names.length;
-  while (required > 0 && params[names[required - 1]!]!.optional) required--;
+  while (
+    required > 0 &&
+    checkedInvariant(
+      params[checkedInvariant(names[required - 1], "required names[required - 1]")],
+      "required parameter",
+    ).optional
+  )
+    required--;
   const out: string[][] = [];
   for (let n = required; n <= names.length; n++) out.push(names.slice(0, n));
   return out;
@@ -79,7 +87,9 @@ function notation(w: WrenType, param = false): string {
 }
 
 function typedParams(params: Params, names: readonly string[]): string {
-  return names.map((n) => `${n} as ${notation(params[n]!, true)}`).join(", ");
+  return names
+    .map((n) => `${n} as ${notation(checkedInvariant(params[n], "required params[n]"), true)}`)
+    .join(", ");
 }
 
 function returns(type: WrenType): string {

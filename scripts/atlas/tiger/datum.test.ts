@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { datumFor, nad27ToNad83 } from "./datum.ts";
 import { ctRecords } from "./fixture.ts";
@@ -5,14 +6,21 @@ import { readRecords } from "./reader.ts";
 
 function startNodes(vintage: 1992 | 2000): Map<number, [number, number]> {
   const out = new Map<number, [number, number]>();
-  for (const r of readRecords(ctRecords(vintage, "1"), "1", vintage, `rt1-${vintage}`)) {
+  for (const r of readRecords(ctRecords(vintage, "1"), "1", vintage, `rt1-${String(vintage)}`)) {
     out.set(r.tlid, r.from);
   }
   return out;
 }
-const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+const median = (xs: number[]) =>
+  requiredFixtureValue(
+    [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)],
+    "expected [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]",
+  );
 const p90 = (xs: number[]) =>
-  [...xs].map(Math.abs).sort((a, b) => a - b)[Math.floor(xs.length * 0.9)]!;
+  requiredFixtureValue(
+    [...xs].map(Math.abs).sort((a, b) => a - b)[Math.floor(xs.length * 0.9)],
+    "expected [...xs].map(Math.abs).sort((a, b) => a - b)[Math.floor(xs.length * 0.9",
+  );
 
 describe("datum", () => {
   test("datumFor", () => {

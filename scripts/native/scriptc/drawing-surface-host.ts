@@ -12,7 +12,12 @@ export function createScriptcSurfaceHost(
     events,
     () => {
       const backend = createStaticNativeSkia();
-      return { kit: backend.kit, dispose: () => backend.dispose() };
+      return {
+        kit: backend.kit,
+        dispose: () => {
+          backend.dispose();
+        },
+      };
     },
     (path) => readFileSync(join(options.assetRoot, path)),
   );

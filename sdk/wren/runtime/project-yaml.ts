@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // Wrench project files are YAML — pure, bun-tested, no DOM at load.
 //
 // Reading goes through the vendored `yaml` package with YAML_SCHEMA (YAML
@@ -81,7 +82,8 @@ function unprintable(code: number): boolean {
 
 /** Whether any character of `text` is one only an escape can carry. */
 function hasUnprintable(text: string): boolean {
-  for (const ch of text) if (unprintable(ch.codePointAt(0)!)) return true;
+  for (const ch of text)
+    if (unprintable(defined(ch.codePointAt(0), "ch.codePointAt(0) must exist"))) return true;
   return false;
 }
 
@@ -99,8 +101,8 @@ function quoted(text: string): string {
   for (const ch of text) {
     const known = ESCAPES[ch];
     if (known) out += known;
-    else if (unprintable(ch.codePointAt(0)!)) {
-      const code = ch.codePointAt(0)!;
+    else if (unprintable(defined(ch.codePointAt(0), "ch.codePointAt(0) must exist"))) {
+      const code = defined(ch.codePointAt(0), "ch.codePointAt(0) must exist");
       out += code <= 0xff ? `\\x${hex(code, 2)}` : `\\u${hex(code, 4)}`;
     } else out += ch;
   }
@@ -115,7 +117,8 @@ function scalar(value: string | number | boolean | null): string {
   if (value === null) return "null";
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "number") {
-    if (!Number.isFinite(value)) throw new Error(`A project file cannot hold the number ${value}.`);
+    if (!Number.isFinite(value))
+      throw new Error(`A project file cannot hold the number ${String(value)}.`);
     return String(value);
   }
   return plainSafe(value) ? value : quoted(value);
@@ -192,7 +195,7 @@ function writeSequence(list: readonly YamlValue[], indent: number, lines: string
       // `- first: …` then the rest of the mapping under it.
       const start = lines.length;
       writeMapping(item, indent + 2, lines);
-      lines[start] = `${pad}- ${lines[start]!.slice(indent + 2)}`;
+      lines[start] = `${pad}- ${defined(lines[start], "required lines[start]").slice(indent + 2)}`;
     } else writeValue(`${pad}-`, item, indent + 2, lines);
   }
 }

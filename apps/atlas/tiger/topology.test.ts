@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { route, snap } from "../router.ts";
 import type { TigerClass } from "./classes.ts";
@@ -119,34 +120,64 @@ describe("buildTigerNetwork", () => {
   const { net, keys, chainOfRoad } = buildTigerNetwork(chains);
 
   test("networks over the same chain objects share their roads (Task 18b)", () => {
-    const again = buildTigerNetwork([chains[2]!, chains[0]!]);
-    expect(again.net.roads[0]).toBe(net.roads[2]!);
-    expect(again.net.roads[1]).toBe(net.roads[0]!);
+    const again = buildTigerNetwork([
+      requiredFixtureValue(chains[2], "expected chains[2]"),
+      requiredFixtureValue(chains[0], "expected chains[0]"),
+    ]);
+    expect(again.net.roads[0]).toBe(requiredFixtureValue(net.roads[2], "expected net.roads[2]"));
+    expect(again.net.roads[1]).toBe(requiredFixtureValue(net.roads[0], "expected net.roads[0]"));
     // Nodes are numbered afresh; each road's ends still match its chain.
     for (const e of again.net.edges) {
-      const c = [chains[2]!, chains[0]!][again.chainOfRoad[e.road]!]!;
-      const end = e.seg[0] === 0 ? c.pts[0]! : c.pts[c.pts.length - 1]!;
+      const c = requiredFixtureValue(
+        [
+          requiredFixtureValue(chains[2], "expected chains[2]"),
+          requiredFixtureValue(chains[0], "expected chains[0]"),
+        ][requiredFixtureValue(again.chainOfRoad[e.road], "expected again.chainOfRoad[e.road]")],
+        'expected [requiredFixtureValue(chains[2], "expected chains[2]"), requiredFixtur',
+      );
+      const end =
+        e.seg[0] === 0
+          ? requiredFixtureValue(c.pts[0], "expected c.pts[0]")
+          : requiredFixtureValue(c.pts[c.pts.length - 1], "expected c.pts[c.pts.length - 1]");
       expect([again.keys.lon[e.from], again.keys.lat[e.from]]).toEqual(end);
     }
   });
 
   test("two nodes at the overpass coordinate, one per layer", () => {
     const at = [...keys.lon.keys()].filter((v) => keys.lon[v] === 0 && keys.lat[v] === 0);
-    expect(at.map((v) => keys.layer[v]).sort()).toEqual([0, 1]);
+    expect(at.map((v) => keys.layer[v]).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([0, 1]);
     expect(net.nodes.length).toBe(2 * keys.lon.length);
     expect(Array.from(chainOfRoad)).toEqual([0, 1, 2, 3]);
   });
   test("one edge each way per chain, CSR by from-node, metres along the line", () => {
     expect(net.edges.length).toBe(8);
     for (let v = 0; v < keys.lon.length; v++)
-      for (let i = net.out[v]!; i < net.out[v + 1]!; i++) expect(net.edges[i]!.from).toBe(v);
-    expect(net.edges[0]!.meters).toBeCloseTo(1111.95, 1);
+      for (
+        let i = requiredFixtureValue(net.out[v], "expected net.out[v]");
+        i < requiredFixtureValue(net.out[v + 1], "expected net.out[v + 1]");
+        i++
+      )
+        expect(requiredFixtureValue(net.edges[i], "expected net.edges[i]").from).toBe(v);
+    expect(requiredFixtureValue(net.edges[0], "expected net.edges[0]").meters).toBeCloseTo(
+      1111.95,
+      1,
+    );
   });
   test("the street cannot reach the freeway", () => {
-    const a = snap(net, 0, -0.005)!;
-    const b = snap(net, 0.005, 0)!;
-    expect(net.roads[net.edges[a.edge]!.road]!.tlid).toBe(3);
-    expect(net.roads[net.edges[b.edge]!.road]!.tlid).toBe(2);
+    const a = requiredFixtureValue(snap(net, 0, -0.005), "expected snap(net, 0, -0.005)");
+    const b = requiredFixtureValue(snap(net, 0.005, 0), "expected snap(net, 0.005, 0)");
+    expect(
+      requiredFixtureValue(
+        net.roads[requiredFixtureValue(net.edges[a.edge], "expected net.edges[a.edge]").road],
+        'expected net.roads[requiredFixtureValue(net.edges[a.edge], "expected net.edges[',
+      ).tlid,
+    ).toBe(3);
+    expect(
+      requiredFixtureValue(
+        net.roads[requiredFixtureValue(net.edges[b.edge], "expected net.edges[b.edge]").road],
+        'expected net.roads[requiredFixtureValue(net.edges[b.edge], "expected net.edges[',
+      ).tlid,
+    ).toBe(2);
     const o = { objective: "quickest", avoidTolls: false, avoidFerries: false } as const;
     expect(route(net, a, b, o)).toBeNull();
   });
@@ -224,16 +255,16 @@ describe("a loop chain", () => {
         "Circle",
       ),
     ]);
-    expect(chains[1]!.ends).toEqual([0, 0]);
+    expect(requiredFixtureValue(chains[1], "expected chains[1]").ends).toEqual([0, 0]);
     const { net } = buildTigerNetwork(chains);
     const loop = net.edges.filter((e) => e.road === 1);
     expect(loop.length).toBe(2);
     for (const e of loop) expect(e.from).toBe(e.to);
     const o = { objective: "quickest", avoidTolls: false, avoidFerries: false } as const;
-    const a = snap(net, 0, 0.005)!;
-    const b = snap(net, 0, 0.015)!;
-    expect(net.edges[b.edge]!.road).toBe(1);
-    const r = route(net, a, b, o)!;
+    const a = requiredFixtureValue(snap(net, 0, 0.005), "expected snap(net, 0, 0.005)");
+    const b = requiredFixtureValue(snap(net, 0, 0.015), "expected snap(net, 0, 0.015)");
+    expect(requiredFixtureValue(net.edges[b.edge], "expected net.edges[b.edge]").road).toBe(1);
+    const r = requiredFixtureValue(route(net, a, b, o), "expected route(net, a, b, o)");
     expect(r).not.toBeNull();
     // Up the street (~556 m), then round the circle to its top (~1.3 km).
     expect(r.meters).toBeGreaterThan(1500);

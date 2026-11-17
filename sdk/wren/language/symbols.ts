@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // The Wren symbol index — pure, headless, bun-tested (symbols.test.ts). What
 // a program declares, and every place each declaration is used, across all
 // of a provider's source units: the ground Find All References and Rename
@@ -192,7 +193,7 @@ export function interpolations(tok: Token): Token[][] {
       let depth = 0;
       let close = rest.length;
       for (let i = 0; i < rest.length; i++) {
-        const t = rest[i]!;
+        const t = checkedInvariant(rest[i], "required rest[i]");
         if (t.kind !== "punct") continue;
         if (t.text === "(") depth++;
         else if (t.text === ")") {
@@ -209,7 +210,11 @@ export function interpolations(tok: Token): Token[][] {
         .map((t) => ({ ...t, start: t.start + shift, end: t.end + shift }));
       out.push(inner);
       for (const t of inner) if (t.kind === "string") out.push(...interpolations(t));
-      k = bodyStart + (close < rest.length ? rest[close]!.start + 1 : text.length);
+      k =
+        bodyStart +
+        (close < rest.length
+          ? checkedInvariant(rest[close], "required rest[close]").start + 1
+          : text.length);
       continue;
     }
     k++;
@@ -221,7 +226,7 @@ export function interpolations(tok: Token): Token[][] {
 function openerBack(tokens: readonly Token[], close: number): number {
   let depth = 0;
   for (let k = close; k >= 0; k--) {
-    const x = tokens[k]!;
+    const x = checkedInvariant(tokens[k], "required tokens[k]");
     if (x.kind !== "punct") continue;
     if (x.text === "]") depth++;
     else if (x.text === "[" && --depth === 0) return k;
@@ -252,8 +257,22 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       );
       for (const f of cls.fields) if (f.type) parts.push(`field ${f.name} as ${f.type.text}`);
       for (const m of cls.members) {
-        const types = `(${m.parameters.map((p) => p.type?.text ?? "").join(",")})${m.returns ? ` as ${m.returns.text}` : ""}`;
-        parts.push(`${m.isStatic ? "static " : ""}${m.kind} ${m.name}/${m.params.length}${types}`);
+        const expressionBody = m.expressionBody;
+        const types = `(${m.parameters.map((p) => p.type?.text ?? "").join(",")})${
+          m.returns
+            ? ` as ${m.returns.text}`
+            : m.returnsNothing
+              ? " as Null"
+              : expressionBody
+                ? ` = ${scopes.tokens
+                    .filter((t) => t.start >= expressionBody[0] && t.end <= expressionBody[1])
+                    .map((t) => t.text)
+                    .join(" ")}`
+                : ""
+        }`;
+        parts.push(
+          `${m.isStatic ? "static " : ""}${m.kind} ${m.name}/${String(m.params.length)}${types}`,
+        );
       }
     }
     // A module variable's annotation types it in every unit that imports it.
@@ -261,14 +280,17 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       if (l.kind === "module" && l.annotation) parts.push(`var ${l.name} as ${l.annotation.text}`);
     sig = parts.join("\n");
     unitSignatures.set(source, sig);
-    if (unitSignatures.size > 128) unitSignatures.delete(unitSignatures.keys().next().value!);
+    if (unitSignatures.size > 128) {
+      const first = unitSignatures.keys().next();
+      if (!first.done) unitSignatures.delete(first.value);
+    }
     return sig;
   }
   const classSignatures = new WeakMap<LangClass, string>();
   function classSignature(cls: LangClass): string {
     let sig = classSignatures.get(cls);
     if (sig === undefined) {
-      sig = `${cls.name}<${cls.superclass}:${cls.members
+      sig = `${cls.name}<${String(cls.superclass)}:${cls.members
         .map((m) => `${m.isStatic ? "s" : ""}${m.name}>${m.returns ? label(m.returns) : ""}`)
         .join(",")}`;
       classSignatures.set(cls, sig);
@@ -276,7 +298,13 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     return sig;
   }
   const defSignature = (d: Definition | undefined) =>
-    !d ? "" : d.kind === "provider" ? d.ref : d.kind === "source" ? `${d.unit}:${d.line}` : "";
+    !d
+      ? ""
+      : d.kind === "provider"
+        ? d.ref
+        : d.kind === "source"
+          ? `${d.unit}:${String(d.line)}`
+          : "";
   const libraries = new WeakMap<WrenLibrary, number>();
   let libraryCount = 0;
   function world(): string {
@@ -300,7 +328,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     const library = host.library();
     if (library) {
       if (!libraries.has(library)) libraries.set(library, ++libraryCount);
-      parts.push(`lib ${libraries.get(library)}`);
+      parts.push(`lib ${String(libraries.get(library))}`);
     }
     return parts.join("\n");
   }
@@ -390,7 +418,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
 
   function localSymbol(unit: string, line: number, col: number, name: string, param: boolean) {
     return {
-      key: `local:${unit}:${line}:${col}`,
+      key: `local:${unit}:${String(line)}:${String(col)}`,
       name,
       kind: param ? "parameter" : "variable",
       definition: { kind: "source", unit, line, col },
@@ -438,7 +466,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
         if (d?.kind !== "source") return null;
         const owner = unit ? host.enclosingClass(unit, offset) : null;
         return {
-          key: `field:${d.unit}:${d.line}:${d.col}`,
+          key: `field:${d.unit}:${String(d.line)}:${String(d.col)}`,
           name: r.name,
           kind: "field",
           ...(owner ? { owner } : {}),
@@ -457,7 +485,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
           key:
             r.typeName.kind === "record"
               ? `record:${r.name}`
-              : `typeparam:${d.unit}:${d.line}:${d.col}`,
+              : `typeparam:${d.unit}:${String(d.line)}:${String(d.col)}`,
           name: r.name,
           kind: "type",
           ...(r.typeName.owner ? { owner: r.typeName.owner } : {}),
@@ -512,7 +540,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
   function memberNameToken(scopes: UnitScopes, m: { start: number; name: string }): Token | null {
     const base = baseName(m.name);
     for (let k = tokenIndexFrom(scopes.tokens, m.start); k < scopes.tokens.length; k++) {
-      const t = scopes.tokens[k]!;
+      const t = checkedInvariant(scopes.tokens[k], "required scopes.tokens[k]");
       if (t.kind !== "ident") return null;
       if (t.text === "foreign" || t.text === "static" || t.text === "construct") continue;
       return t.text === base ? t : null;
@@ -560,7 +588,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
 
     for (const tokens of lists)
       for (let k = 0; k < tokens.length; k++) {
-        const t = tokens[k]!;
+        const t = checkedInvariant(tokens[k], "required tokens[k]");
         if (t.kind !== "ident" || WREN_KEYWORDS.has(t.text)) continue;
         const prev = tokens[k - 1]?.text;
         // An attribute (`#doc`, `#!test(skip = true)`) is not code, and
@@ -594,7 +622,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
           }
           if (tokens[q]?.kind !== "ident") break;
           for (let s = 0; s < subscripts; s++) parts.unshift("[]");
-          parts.unshift(tokens[q]!.text);
+          parts.unshift(checkedInvariant(tokens[q], "required tokens[q]").text);
           j = q - 1;
         }
         // `foo().bar`, `list[0].bar`, `"x".bar`: a receiver of unknown class.
@@ -736,8 +764,11 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       // exactly one class answers that name.
       const name = occurrence.key.slice("send:".length);
       const families = [...answering(name)];
-      if (families.length === 1 && families[0]!.startsWith("member:"))
-        symbol = infoOf(families[0]!, all);
+      if (
+        families.length === 1 &&
+        checkedInvariant(families[0], "required families[0]").startsWith("member:")
+      )
+        symbol = infoOf(checkedInvariant(families[0], "required families[0]"), all);
     }
     return symbol ? { unit, occurrence, symbol, all } : null;
   }
@@ -751,7 +782,13 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     if (found) return found;
     // A member no code mentions yet (declared only by the provider).
     const m = /^member:([^:]+):([si]):(.+)$/.exec(key);
-    return m ? memberSymbol(m[1]!, m[3]!, m[2] === "s") : null;
+    return m
+      ? memberSymbol(
+          checkedInvariant(m[1], "required m[1]"),
+          checkedInvariant(m[3], "required m[3]"),
+          m[2] === "s",
+        )
+      : null;
   }
 
   /** Why a symbol cannot be renamed, or null. */
@@ -779,7 +816,8 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
   }
 
   function reference(found: Found): SymbolReference {
-    const unit = host.unitNamed(found.unit)!;
+    const unit = host.unitNamed(found.unit);
+    if (!unit) throw new Error(`Missing source unit ${found.unit}`);
     const scopes = host.analyze(unit.source);
     const { occurrence: o } = found;
     const end = o.end;
@@ -846,7 +884,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     const unit = host.unitNamed(unitId);
     if (!unit) return unitId;
     const line = positionOf(host.analyze(unit.source), offset).line;
-    return `${unit.label ?? unit.id}, line ${line}`;
+    return `${unit.label ?? unit.id}, line ${String(line)}`;
   }
 
   function conflictError(
@@ -1007,7 +1045,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       edits.sort((a, b) => a.start - b.start);
       let after = unit.source;
       for (let i = edits.length - 1; i >= 0; i--) {
-        const e = edits[i]!;
+        const e = checkedInvariant(edits[i], "required edits[i]");
         after = after.slice(0, e.start) + e.text + after.slice(e.end);
       }
       units.push({
@@ -1052,7 +1090,11 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       // A send of unknown receiver is the program member it must be when
       // exactly one class answers the name; otherwise its namesakes.
       const families = [...answering(key.slice("send:".length))];
-      if (families.length === 1 && families[0]!.startsWith("member:")) key = families[0]!;
+      if (
+        families.length === 1 &&
+        checkedInvariant(families[0], "required families[0]").startsWith("member:")
+      )
+        key = checkedInvariant(families[0], "required families[0]");
     }
     const name = key.startsWith("member:") ? key.split(":").slice(3).join(":") : null;
     const sends =
@@ -1065,7 +1107,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       let hi = tokens.length - 1;
       while (lo <= hi) {
         const mid = (lo + hi) >> 1;
-        const s = tokens[mid]!.start;
+        const s = checkedInvariant(tokens[mid], "required tokens[mid]").start;
         if (s === start) return mid;
         if (s < start) lo = mid + 1;
         else hi = mid - 1;

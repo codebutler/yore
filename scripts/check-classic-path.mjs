@@ -30,12 +30,15 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const root = process.cwd();
+/** @type {string[]} */
 const findings = [];
 
 // ── 1. customElements.define — zero in js/ and sdk/ ──────────────────────
 const SOURCE_RE = /\.(js|mjs|ts|tsx)$/;
 const DEFINE_RE = /\bcustomElements\s*\.\s*define\s*\(/;
+/** @type {string[]} */
 const srcFiles = [];
+/** @param {string} p */
 const walkSource = (p) => {
   for (const e of readdirSync(p)) {
     if (e === "node_modules") continue;
@@ -80,6 +83,7 @@ if (
 // ── 2. per-app style.css / template.html — the classic app shape ─────────
 const appsDir = join(root, "apps");
 if (existsSync(appsDir)) {
+  /** @param {string} p */
   const walkApps = (p) => {
     for (const e of readdirSync(p)) {
       if (e === "node_modules") continue;
@@ -101,13 +105,13 @@ if (findings.length) {
   console.error("✗ classic-path gate: the retired classic app path must not return (#420).\n");
   for (const f of findings) console.error("  " + f);
   console.error(
-    `\n${findings.length} finding(s). The classic per-app path (custom elements, ` +
+    `\n${String(findings.length)} finding(s). The classic per-app path (custom elements, ` +
       "per-app template.html/style.css, the template loader) is deleted — build UI on " +
       "the sdk/gui toolkit instead (add a widget if one is missing).",
   );
   process.exit(1);
 }
 console.log(
-  `✓ classic-path gate: ${srcFiles.length} js/sdk source files — zero custom elements, ` +
+  `✓ classic-path gate: ${String(srcFiles.length)} js/sdk source files — zero custom elements, ` +
     "zero per-app template.html/style.css, zero template-loader.",
 );

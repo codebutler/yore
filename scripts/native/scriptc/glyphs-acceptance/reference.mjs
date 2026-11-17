@@ -1,20 +1,27 @@
+/** @import { ScenarioStep } from "../glyphs/scenario.ts" */
 // External Bun-native reference driver. The real host owns rendering, factory,
 // services and input decoding; this file supplies SDL samples and checks output.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { resolve, join, basename } from "node:path";
 import { inventoryAssets, repository } from "./assets.mjs";
 import { fileRecord, sourceRecord } from "./provenance.mjs";
 import { toolkitScenario, glyphsFilterScenario } from "./scenario.mjs";
 import { verifyNativeScenario } from "./assertions.mjs";
 
 const args = process.argv.slice(2);
+/** @param {string} name */
 const arg = (name) => args.find((value) => value.startsWith(`--${name}=`))?.slice(name.length + 3);
 for (const name of ["source-root", "library", "out"])
   if (!arg(name)) throw new Error(`Required --${name}=/absolute/path`);
-const root = resolve(arg("source-root"));
-const out = resolve(arg("out"));
-const library = resolve(arg("library"));
+const requiredArg = (/** @type {string} */ name) => {
+  const value = arg(name);
+  if (!value) throw new Error(`Required --${name}=/absolute/path`);
+  return value;
+};
+const root = resolve(requiredArg("source-root"));
+const out = resolve(requiredArg("out"));
+const library = resolve(requiredArg("library"));
 const app = arg("app") ?? "glyphs";
 if (!["toolkit", "glyphs"].includes(app)) throw new Error("--app must be toolkit or glyphs");
 for (const source of [root, repository])
@@ -25,8 +32,11 @@ if (existsSync(out) && readdirSync(out).length)
 mkdirSync(out, { recursive: true });
 const assets = inventoryAssets(root);
 const before = sourceRecord(root);
+/** @type {{name:string,command:{executable:string,argv:string[],cwd:string},startedAt:string,finishedAt:string,exitCode:number|null,signal:NodeJS.Signals|null,error:string|null}[]} */
 const runs = [];
+/** @type {{passed:boolean,schema?:number,runtime?:string,app?:string,checks?:ReturnType<typeof verifyNativeScenario>["checks"],error?:string,sourceError?:string} | undefined} */
 let verification;
+/** @param {string} name @param {{steps: ScenarioStep[]}} scenario */
 function run(name, scenario) {
   const scenarioPath = join(out, `${name}-scenario.json`);
   writeFileSync(scenarioPath, JSON.stringify(scenario, null, 2) + "\n");
@@ -49,8 +59,8 @@ function run(name, scenario) {
     timeout: 120000,
     maxBuffer: 1 << 24,
   });
-  writeFileSync(join(out, `${name}.stdout.log`), result.stdout ?? "");
-  writeFileSync(join(out, `${name}.stderr.log`), result.stderr ?? "");
+  writeFileSync(join(out, `${name}.stdout.log`), result.stdout);
+  writeFileSync(join(out, `${name}.stderr.log`), result.stderr);
   runs.push({
     name,
     command: { executable: process.execPath, argv, cwd: out },
@@ -64,15 +74,17 @@ function run(name, scenario) {
   if (!result.stdout.includes("[bun-native-reference] clean shutdown"))
     throw new Error(`${name} did not report cleanup`);
 }
+/** @type {ScenarioStep[]} */
+const assetWaitSteps = app === "glyphs" ? [{ type: "wait-for-assets", maxFrames: 120 }] : [];
 try {
   run("baseline", {
     steps: [
       {
         type: "wait-for-text",
-        text: app === "glyphs" ? `${assets.total} icons` : "Ready",
+        text: app === "glyphs" ? `${String(assets.total)} icons` : "Ready",
         maxFrames: 120,
       },
-      ...(app === "glyphs" ? [{ type: "wait-for-assets", maxFrames: 120 }] : []),
+      ...assetWaitSteps,
       {
         type: "checkpoint",
         image: join(out, "baseline.png"),
@@ -80,7 +92,9 @@ try {
       },
     ],
   });
-  const baseline = JSON.parse(readFileSync(join(out, "baseline.json"), "utf8"));
+  const baseline = /** @type {unknown} */ (
+    JSON.parse(readFileSync(join(out, "baseline.json"), "utf8"))
+  );
   const scenario =
     app === "toolkit" ? toolkitScenario(baseline, out) : glyphsFilterScenario(baseline, out);
   run("interaction", scenario);
@@ -88,11 +102,8 @@ try {
     scenario.steps
       .filter((step) => step.type === "checkpoint")
       .map((step) => [
-        step.snapshot
-          .split("/")
-          .at(-1)
-          .replace(/\.json$/, ""),
-        JSON.parse(readFileSync(step.snapshot, "utf8")),
+        basename(step.snapshot).replace(/\.json$/, ""),
+        /** @type {unknown} */ (JSON.parse(readFileSync(step.snapshot, "utf8"))),
       ]),
   );
   verification = verifyNativeScenario(app, snapshots, assets);
@@ -137,5 +148,5 @@ try {
     ) + "\n",
   );
   console.log(JSON.stringify({ runtime: "bun-native-reference", app, out, verification }));
-  if (!verification.passed) process.exitCode = 1;
+  if (!verification?.passed) process.exitCode = 1;
 }

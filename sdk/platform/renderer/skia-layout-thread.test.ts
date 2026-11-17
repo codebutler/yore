@@ -1,3 +1,5 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
+import { requiredProperty as requiredFixtureProperty } from "../../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { bindModuleWorkerFactory } from "../make-worker.ts";
@@ -19,7 +21,7 @@ function fixture() {
   function makeWorker() {
     return {
       onmessage: null as ((event: { data: LayoutFromWorker }) => void) | null,
-      onerror: null as ((event: { message: string }) => void) | null,
+      onerror: null as ((event: ErrorEvent) => void) | null,
       onmessageerror: null as (() => void) | null,
       messages: [] as LayoutToWorker[],
       terminated: false,
@@ -30,7 +32,9 @@ function fixture() {
         this.terminated = true;
       },
       receive(data: LayoutFromWorker) {
-        this.onmessage!({ data });
+        requiredFixtureProperty(this, "onmessage", "Missing test capability: onmessage").onmessage({
+          data,
+        });
       },
     };
   }
@@ -66,7 +70,7 @@ test("preload queues init before loaded, mounts nothing and has no idle expiry u
     const release = preloadLayoutThread(fonts, 0);
     expect(layoutThreadCount()).toBe(1);
     expect(f.workers).toHaveLength(1);
-    const worker = f.workers[0]!;
+    const worker = requireFixture(f.workers[0], "Expected worker fixture");
     expect(worker.messages).toEqual([]);
     expect(timer).not.toHaveBeenCalled();
     worker.receive({ type: "loaded" });
@@ -93,9 +97,15 @@ test("font changes before first use reach the preloaded worker before layout", a
     const changed: LayoutFonts = { faces: { mono: new ArrayBuffer(4) }, stacks: {} };
     channel.fonts(changed, 1);
     channel.fonts(changed, 1);
-    f.workers[0]!.receive({ type: "loaded" });
-    expect(f.workers[0]!.messages.map((m) => m.type)).toEqual(["init", "mount", "fonts"]);
-    expect(f.workers[0]!.messages[2]).toEqual({ type: "fonts", fonts: changed, fontRevision: 1 });
+    requireFixture(f.workers[0], "Expected worker fixture").receive({ type: "loaded" });
+    expect(
+      requireFixture(f.workers[0], "Expected worker fixture").messages.map((m) => m.type),
+    ).toEqual(["init", "mount", "fonts"]);
+    expect(requireFixture(f.workers[0], "Expected worker fixture").messages[2]).toEqual({
+      type: "fonts",
+      fonts: changed,
+      fontRevision: 1,
+    });
     expect(channel.fontRevision).toBe(1);
     channel.dispose();
   } finally {
@@ -110,7 +120,7 @@ test("releasing an unused preload terminates it and ordinary attach can start ag
     release();
     release();
     await Promise.resolve();
-    expect(f.workers[0]!.terminated).toBe(true);
+    expect(f.workers.at(0)?.terminated).toBe(true);
     expect(layoutThreadCount()).toBe(0);
     f.attach();
     expect(f.workers).toHaveLength(2);
@@ -125,8 +135,12 @@ test("preload never grows a live pool and failed speculative startup is retried 
     preloadLayoutThread(fonts, 0);
     preloadLayoutThread(fonts, 0)();
     expect(f.workers).toHaveLength(1);
-    expect(f.workers[0]!.terminated).toBe(false);
-    f.workers[0]!.onerror!({ message: "startup failed" });
+    expect(requireFixture(f.workers[0], "Expected worker fixture").terminated).toBe(false);
+    requiredFixtureProperty(
+      requireFixture(f.workers[0], "Expected worker fixture"),
+      "onerror",
+      "Missing test capability: onerror",
+    ).onerror(new ErrorEvent("error", { message: "startup failed" }));
     expect(layoutThreadCount()).toBe(0);
     const first = f.attach();
     preloadLayoutThread(fonts, 0)();
@@ -140,6 +154,6 @@ test("preload never grows a live pool and failed speculative startup is retried 
   }
 });
 
-test("preload requires a host worker factory", async () => {
+test("preload requires a host worker factory", () => {
   expect(() => preloadLayoutThread(fonts, 0)).toThrow("requires a worker factory");
 });

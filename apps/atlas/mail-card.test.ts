@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { cardRibbonItems } from "./mail-card.ts";
 import type { DirectionsMail } from "./share-out.ts";
@@ -23,8 +24,12 @@ test("the thumbnail puts each stop where its leg starts, the last at the end", (
     ["B", 100],
     ["C", 200],
   ]);
-  expect(stops[0]!.y).toBeLessThan(stops[1]!.y);
-  expect(stops[1]!.y).toBeLessThan(stops[2]!.y);
+  expect(requiredFixtureValue(stops[0], "stops[0]").y).toBeLessThan(
+    requiredFixtureValue(stops[1], "stops[1]").y,
+  );
+  expect(requiredFixtureValue(stops[1], "stops[1]").y).toBeLessThan(
+    requiredFixtureValue(stops[2], "stops[2]").y,
+  );
   // Ticks are left out where a mark is already near (step 1 sits on A, step 3 on B).
   const ticks = items.filter((i) => i.kind === "town");
   expect(ticks.map((t) => t.miles)).toEqual([40]);
@@ -50,5 +55,7 @@ test("a trip with no numbered steps puts the last stop at the summary's miles", 
     ["A", 0],
     ["B", 1103],
   ]);
-  expect(stops[0]!.y).toBeLessThan(stops[1]!.y);
+  expect(requiredFixtureValue(stops[0], "stops[0]").y).toBeLessThan(
+    requiredFixtureValue(stops[1], "stops[1]").y,
+  );
 });

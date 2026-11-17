@@ -8,8 +8,12 @@ export function loadBrowserRuntimeBundle(url: string): Promise<void> {
   const loaded = new Promise<void>((resolve, reject) => {
     const script = document.createElement("script");
     script.src = url;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error(`Failed to load runtime bundle: ${url}`));
+    script.onload = () => {
+      resolve();
+    };
+    script.onerror = () => {
+      reject(new Error(`Failed to load runtime bundle: ${url}`));
+    };
     document.head.appendChild(script);
   });
   bundles.set(url, loaded);

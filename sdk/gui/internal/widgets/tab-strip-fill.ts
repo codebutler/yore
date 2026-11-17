@@ -8,6 +8,7 @@ import { Tab } from "./tab.ts";
 import { TabStripOverflow } from "./tab-strip-overflow.ts";
 import type { TabOption, TabsVariant } from "./tabs-types.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { requiredItem } from "../../../std/array.ts";
 
 /** Fills a tablist with one tab per option. The strip is ONE Tab stop, the
  *  selected tab (WAI-ARIA tabs pattern): Left/Right move to the neighbouring
@@ -23,7 +24,7 @@ import { widgetKernel } from "../widget-kernel-access.ts";
  *  are made once and follow the current tabs. */
 export class TabStripFill<T extends string> {
   readonly #strip: Widget;
-  readonly #current: Signal<T>;
+  readonly #current: Signal<T | "">;
   readonly #variant: TabsVariant;
   readonly #onActivate: ((value: T) => void) | undefined;
   readonly #compact: boolean;
@@ -38,7 +39,7 @@ export class TabStripFill<T extends string> {
 
   constructor(
     strip: Widget,
-    current: Signal<T>,
+    current: Signal<T | "">,
     variant: TabsVariant,
     onActivate?: (value: T) => void,
     compact = false,
@@ -56,11 +57,13 @@ export class TabStripFill<T extends string> {
       tabs: () =>
         this.#tabs.map((widget, index) => ({
           widget,
-          label: this.#options[index]!.label,
-          icon: this.#options[index]!.icon,
+          label: requiredItem(this.#options, index).label,
+          icon: requiredItem(this.#options, index).icon,
         })),
       selected: () => this.#options.findIndex((option) => option.value === current.get()),
-      activate: (index) => this.#activate(index),
+      activate: (index) => {
+        this.#activate(index);
+      },
     });
     // Synchronous, so a key that selects a tab past the edge can focus it.
     this.#own(
@@ -145,7 +148,7 @@ export class TabStripFill<T extends string> {
                   : null;
         if (next === null) return;
         this.#activate(next);
-        this.#tabs[next]!.focus();
+        requiredItem(this.#tabs, next).focus();
         return { type: "consume" };
       });
       this.#strip.insert(tab, index);
@@ -155,7 +158,7 @@ export class TabStripFill<T extends string> {
   }
 
   #activate(index: number): void {
-    const value = this.#options[index]!.value;
+    const value = requiredItem(this.#options, index).value;
     if (this.#current.get() !== value) {
       this.#current.set(value);
       this.#onActivate?.(value);
@@ -167,7 +170,7 @@ export class TabStripFill<T extends string> {
 export function fillTabStrip<T extends string>(
   strip: Widget,
   options: readonly TabOption<T>[],
-  current: Signal<T>,
+  current: Signal<T | "">,
   variant: TabsVariant,
   onActivate?: (value: T) => void,
   compact = false,

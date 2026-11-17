@@ -37,7 +37,9 @@ test("node transport transfers buffers, removes listeners and awaits service tea
   }
   expect(exits).toBe(1);
   expect(owned.signal.aborted).toBe(true);
-  expect(() => owned.worker.postMessage({ type: "close" })).toThrow("exited");
+  expect(() => {
+    owned.worker.postMessage({ type: "close" });
+  }).toThrow("exited");
   owned.worker.onExit(() => {
     exits++;
   });
@@ -50,7 +52,9 @@ test("node natural exit retires the transport and reports late exit subscribers"
   try {
     worker.postMessage({ type: "close" });
     await exited;
-    expect(() => worker.postMessage({ type: "close" })).toThrow("exited");
+    expect(() => {
+      worker.postMessage({ type: "close" });
+    }).toThrow("exited");
     let late = 0;
     worker.onExit(() => {
       late++;
@@ -65,7 +69,9 @@ test("node termination is idempotent and refuses posts before it settles", async
   const worker = createWorker();
   const closing = worker.terminate();
   expect(worker.terminate()).toBe(closing);
-  expect(() => worker.postMessage({ type: "close" })).toThrow("exited");
+  expect(() => {
+    worker.postMessage({ type: "close" });
+  }).toThrow("exited");
   await closing;
   expect(worker.terminate()).toBe(closing);
 });

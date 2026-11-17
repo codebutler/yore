@@ -28,7 +28,8 @@
 // (A mirror in R2 for CI is the planned follow-up; see
 // .claude/rules/disc-packages.md.)
 
-// @ts-nocheck — build-time CLI (curl / unzip shell-outs).
+// A build-time CLI (curl / unzip shell-outs).
+/** @import {ManifestFile} from "./sources.ts" */
 import {
   copyFileSync,
   existsSync,
@@ -74,11 +75,13 @@ export const DEFAULT_ROOT = join(homedir(), "Library", "Caches", "pc", "tiger-so
 
 async function main() {
   const argv = process.argv.slice(2);
+  /** @param {string} k
+   * @param {string} d */
   const arg = (k, d) => {
     const i = argv.indexOf(k);
-    return i !== -1 && argv[i + 1] ? argv[i + 1] : d;
+    return argv[i + 1] && i !== -1 ? argv[i + 1] : d;
   };
-  const year = Number(arg("--year"));
+  const year = Number(arg("--year", ""));
   if (!isSourceYear(year)) {
     console.error(
       "usage: bun scripts/atlas/tiger/mirror.mjs --year 1992|2000|2006 [--states all|<fips,…>] [--root <dir>] [--seed <cache dir>]",
@@ -90,9 +93,13 @@ async function main() {
   for (const st of states) stateName(st);
   const root = arg("--root", DEFAULT_ROOT).replace(/^~(?=\/)/, homedir());
   const seed = arg("--seed", "");
-  const log = (m) => console.log(m);
+  /** @param {string} m */
+  const log = (m) => {
+    console.log(m);
+  };
   const net = semaphore(Number(process.env.ATLAS_NET || 3));
   const census = openArchive({ source: { kind: "census" }, year, net, log });
+  /** @param {string} path */
   const at = (path) => join(root, mirrorKey(year, path));
 
   const mPath = join(root, manifestKey(year));
@@ -108,6 +115,7 @@ async function main() {
   const listed = () => new Map(manifest.files.map((f) => [f.path, f]));
 
   // Every file of the chosen states, with the record it must hold.
+  /** @type {{path: string, need: string, seed: string}[]} */
   const files = [];
   for (const st of states) {
     if (year === 1992)
@@ -122,9 +130,9 @@ async function main() {
         need: recordFileName("1", year, st, c.slice(2)),
         seed: join(st, `${c}.zip`),
       });
-    log(`[${year}] ${st}: listed`);
+    log(`[${String(year)}] ${st}: listed`);
   }
-  log(`[${year}] ${files.length} files for ${states.length} states`);
+  log(`[${String(year)}] ${String(files.length)} files for ${String(states.length)} states`);
 
   let verified = 0;
   let fromWayback = 0;
@@ -133,6 +141,7 @@ async function main() {
   const wayback = semaphore(2);
   let added = 0;
   let fetched = 0;
+  /** @type {ManifestFile[]} */
   let pending = [];
   const flush = () => {
     if (pending.length) manifest = mergeManifest(year, manifest, pending);
@@ -144,6 +153,7 @@ async function main() {
   async function worker() {
     while (next < files.length) {
       const f = files[next++];
+      if (!f) break;
       const file = at(f.path);
       const entry = have.get(f.path);
       if (entry && existsSync(file)) {
@@ -162,9 +172,10 @@ async function main() {
         }
       }
       if (existsSync(file) && (await member(file, f.need)) === undefined) {
-        log(`[${year}] ${f.path}: no ${f.need}; fetching again`);
+        log(`[${String(year)}] ${f.path}: no ${f.need}; fetching again`);
         rmSync(file, { force: true });
       }
+      /** @type {{source: "census", url: string} | {source: "wayback", url: string, capture: string}} */
       let from = { source: "census", url: censusUrl(f.path) };
       if (!existsSync(file)) {
         const has = async () => existsSync(file) && (await member(file, f.need)) !== undefined;
@@ -179,7 +190,9 @@ async function main() {
             await wayback(() => run("wayback", "curl", [...POLITE, "-o", file, u]));
           },
           valid: has,
-          drop: () => rmSync(file, { force: true }),
+          drop: () => {
+            rmSync(file, { force: true });
+          },
           log,
         });
         fetched++;
@@ -195,7 +208,9 @@ async function main() {
       added++;
       if (pending.length >= 100) flush();
       if ((verified + added) % 300 === 0)
-        log(`[${year}] ${verified + added}/${files.length} (${fetched} fetched)`);
+        log(
+          `[${String(year)}] ${String(verified + added)}/${String(files.length)} (${String(fetched)} fetched)`,
+        );
     }
   }
   try {
@@ -204,7 +219,7 @@ async function main() {
     flush();
   }
   log(
-    `[${year}] mirror ${root}/${year}: ${verified} verified, ${added} added (${fetched} fetched: ${fetched - fromWayback} from Census, ${fromWayback} from the Wayback Machine); manifest lists ${manifest.files.length} files`,
+    `[${String(year)}] mirror ${root}/${String(year)}: ${String(verified)} verified, ${String(added)} added (${String(fetched)} fetched: ${String(fetched - fromWayback)} from Census, ${String(fromWayback)} from the Wayback Machine); manifest lists ${String(manifest.files.length)} files`,
   );
 }
 

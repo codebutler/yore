@@ -1,3 +1,4 @@
+import { required as requireFixture, requiredProperty } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { createTestVM, deferred, tick, until } from "../test-vm.ts";
 import type { HostBindings } from "./dispatch.ts";
@@ -26,8 +27,8 @@ const IsolationProbe = defineService("IsolationProbe", {
 
 test("watchdog End sweeps an early block's due callbacks", async () => {
   const blocks: WrenCallback<Record<string, never>>[] = [];
-  const waiting = deferred<void>();
-  const flagged = deferred<void>();
+  const waiting = deferred<undefined>();
+  const flagged = deferred<undefined>();
   const output: string[] = [];
   const errors: string[] = [];
   const settledRuns: number[] = [];
@@ -38,7 +39,12 @@ test("watchdog End sweeps an early block's due callbacks", async () => {
     library: emitWren(reachable([Probe])),
     write: (text) => output.push(text),
     onError: (_type, _module, _line, message) => errors.push(message),
-    watchdog: { budgetMs: 50, onNotResponding: () => flagged.resolve() },
+    watchdog: {
+      budgetMs: 50,
+      onNotResponding: () => {
+        flagged.resolve(undefined);
+      },
+    },
     hosts: {
       bindings: [
         implement(Probe, {
@@ -61,13 +67,16 @@ CallerProbe.keep { System.print("due after End") }
 CallerProbe.keep { CallerProbe.wait() }`);
     expect(errors).toEqual([]);
     expect(rc).toBe(0);
-    blocks[2]!({});
-    await until(() => bindings!.parked(), "the VM parks in its host call");
-    expect(bindings!.parked()).toBe(true);
-    blocks[0]!({});
-    blocks[1]!({});
+    requireFixture(blocks[2], "fixture entry")({});
+    await until(
+      () => requireFixture<HostBindings>(bindings, "host bindings").parked(),
+      "the VM parks in its host call",
+    );
+    expect(requireFixture<HostBindings>(bindings, "host bindings").parked()).toBe(true);
+    requireFixture(blocks[0], "fixture entry")({});
+    requireFixture(blocks[1], "fixture entry")({});
     await flagged.promise;
-    vm.watchdog!.end();
+    requireFixture(vm.watchdog, "VM watchdog").end();
     await until(
       () => output.join("").includes("due after End"),
       "the program prints due after End",
@@ -75,10 +84,10 @@ CallerProbe.keep { CallerProbe.wait() }`);
     expect(errors.filter((message) => message === WATCHDOG_MESSAGE)).toEqual([WATCHDOG_MESSAGE]);
     expect(output.join("")).toContain("due after End");
     await until(() => settledRuns.length === 3, "each fired invocation settles after End");
-    expect(settledRuns.toSorted()).toEqual([1, 2, 3]);
+    expect(settledRuns.slice().sort((a, b) => a - b)).toEqual([1, 2, 3]);
   } finally {
-    waiting.resolve();
-    vm.dispose();
+    waiting.resolve(undefined);
+    await vm.dispose();
   }
 }, 15_000);
 
@@ -103,7 +112,12 @@ test("a callback fired by a worker host call does not block the host answer", as
         implement(Clock, {
           tick: ({ fn }) => void (tickBlock = fn),
           paint: ({ fn }) => void (paintBlock = fn),
-          refresh: () => paintBlock!({}),
+          refresh: () => {
+            requireFixture<WrenCallback<Record<string, never>>>(
+              paintBlock,
+              "caller.test.ts:98: expected paintBlock",
+            )({});
+          },
         }),
       ],
       onBlockSettled: ({ id }) => void settled.push(id),
@@ -117,15 +131,15 @@ CallerClock.tick {
   System.print("tick")
 }`),
     ).toBe(0);
-    tickBlock!({});
+    requireFixture<WrenCallback<Record<string, never>>>(tickBlock, "callback")({});
     await until(() => settled.length >= 2, "2 blocks settle");
     expect(settled).toHaveLength(2);
-    tickBlock!({});
+    requireFixture<WrenCallback<Record<string, never>>>(tickBlock, "callback")({});
     await until(() => settled.length >= 4, "4 blocks settle");
     expect(settled).toHaveLength(4);
     expect(vm.output()).toBe("tick\npaint\ntick\npaint\n");
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -141,7 +155,9 @@ test("the debugger stops on an early block error under a waiting handler's try",
     debug: {
       stopOnErrors: true,
       blocks: {},
-      onPause: (pause) => stopped.resolve(pause),
+      onPause: (pause) => {
+        stopped.resolve(pause);
+      },
     },
     hosts: {
       bindings: [
@@ -167,20 +183,23 @@ IsolationProbe.keep {
         { debug: true },
       ),
     ).toBe(0);
-    blocks[1]!({});
-    await until(() => bindings!.parked(), "the VM parks in its host call");
-    blocks[0]!({});
+    requireFixture(blocks[1], "fixture entry")({});
+    await until(
+      () => requireFixture<HostBindings>(bindings, "host bindings").parked(),
+      "the VM parks in its host call",
+    );
+    requireFixture(blocks[0], "fixture entry")({});
     const pause = await stopped.promise;
     expect(pause).toMatchObject({ reason: "error", line: 1 });
     expect(vm.output()).toBe("");
-    vm.debugger!.resume("continue");
+    requireFixture(vm.debugger, "caller.test.ts:167: expected vm.debugger").resume("continue");
     waiting.resolve("real answer");
     await until(() => vm.output().includes("try: null\n"), "the program prints try: null");
     expect(vm.output()).toBe("real answer\ntry: null\n");
   } finally {
     vm.debugger?.resume("continue");
     waiting.resolve("real answer");
-    vm.dispose();
+    await vm.dispose();
   }
 }, 10_000);
 
@@ -189,6 +208,7 @@ describe.each(["main", "worker"] as const)("block caller on %s VM", (thread) => 
     const blocks: WrenCallback<Record<string, never>>[] = [];
     const waiting = deferred<string>();
     const settled: Array<{
+      kind: "fire" | "release";
       id: number;
       failed: number | null;
       idle: boolean;
@@ -222,10 +242,13 @@ IsolationProbe.keep {
   System.print("outer done")
 }`),
       ).toBe(0);
-      blocks[1]!({});
-      await until(() => bindings!.parked(), "the VM parks in its host call");
-      expect(bindings!.parked()).toBe(true);
-      blocks[0]!({});
+      requireFixture(blocks[1], "fixture entry")({});
+      await until(
+        () => requireFixture<HostBindings>(bindings, "host bindings").parked(),
+        "the VM parks in its host call",
+      );
+      expect(requireFixture<HostBindings>(bindings, "host bindings").parked()).toBe(true);
+      requireFixture(blocks[0], "fixture entry")({});
       await until(() => settled.some((value) => value.early), "the early block settles");
       expect(settled.find((value) => value.early)).toEqual({
         kind: "fire",
@@ -244,7 +267,7 @@ IsolationProbe.keep {
       expect(vm.output()).toBe("reply: real answer\ntry: null\nouter done\n");
     } finally {
       waiting.resolve("real answer");
-      vm.dispose();
+      await vm.dispose();
     }
   });
   test("a failed middle block does not skip the rest of an early batch", async () => {
@@ -276,11 +299,14 @@ IsolationProbe.keep { Fiber.abort("middle") }
 IsolationProbe.keep { System.print("three") }
 IsolationProbe.keep { System.print(IsolationProbe.wait()) }`),
       ).toBe(0);
-      blocks[3]!({});
-      await until(() => bindings!.parked(), "the VM parks in its host call");
-      blocks[0]!({});
-      blocks[1]!({});
-      blocks[2]!({});
+      requireFixture(blocks[3], "fixture entry")({});
+      await until(
+        () => requireFixture<HostBindings>(bindings, "host bindings").parked(),
+        "the VM parks in its host call",
+      );
+      requireFixture(blocks[0], "fixture entry")({});
+      requireFixture(blocks[1], "fixture entry")({});
+      requireFixture(blocks[2], "fixture entry")({});
       await until(
         () => vm.output().includes("three\n") && failed.length > 0,
         "the batch runs past its failed middle block",
@@ -298,7 +324,7 @@ IsolationProbe.keep { System.print(IsolationProbe.wait()) }`),
       expect(vm.output()).toBe("one\nthree\nanswer\n");
     } finally {
       waiting.resolve("answer");
-      vm.dispose();
+      await vm.dispose();
     }
   });
   test("a try inside an early block catches its error and a yield leaves later blocks runnable", async () => {
@@ -333,32 +359,42 @@ IsolationProbe.keep { Fiber.yield() }
 IsolationProbe.keep { System.print("after yield") }
 IsolationProbe.keep { System.print(IsolationProbe.wait()) }`),
       ).toBe(0);
-      blocks[3]!({});
-      await until(() => bindings!.parked(), "the VM parks in its host call");
-      blocks[0]!({});
-      blocks[1]!({});
-      blocks[2]!({});
+      requireFixture(blocks[3], "fixture entry")({});
+      await until(
+        () => requireFixture<HostBindings>(bindings, "host bindings").parked(),
+        "the VM parks in its host call",
+      );
+      requireFixture(blocks[0], "fixture entry")({});
+      requireFixture(blocks[1], "fixture entry")({});
+      requireFixture(blocks[2], "fixture entry")({});
       // System.print sends text and newline separately; the early block's
       // leave notification follows both. Seeing its text is not completion.
       await until(
-        () => vm.output().includes("after yield\n") && !bindings!.runningBlocks().includes(3),
+        () =>
+          vm.output().includes("after yield\n") &&
+          !requireFixture<HostBindings>(bindings, "host bindings").runningBlocks().includes(3),
         "the block after the yield runs and leaves",
       );
       expect(vm.output()).toBe("caught\nafter yield\n");
       expect(vm.errors()).toEqual([]);
       expect(failed).toEqual([]);
-      expect(bindings!.runningBlocks()).toEqual([4]);
+      expect(
+        requireFixture<HostBindings>(
+          bindings,
+          "caller.test.ts:340: expected bindings",
+        ).runningBlocks(),
+      ).toEqual([4]);
       waiting.resolve("answer");
       await until(() => vm.output().includes("answer\n"), "the program prints answer");
       expect(vm.output()).toBe("caught\nafter yield\nanswer\n");
     } finally {
       waiting.resolve("answer");
-      vm.dispose();
+      await vm.dispose();
     }
   });
   test("a failed early block does not strand later idle callbacks", async () => {
     const blocks: WrenCallback<Record<string, never>>[] = [];
-    const waiting = deferred<void>();
+    const waiting = deferred<undefined>();
     let bindings: HostBindings | null = null;
     const vm = await createTestVM({
       thread,
@@ -381,23 +417,26 @@ IsolationProbe.keep { System.print(IsolationProbe.wait()) }`),
 CallerProbe.keep { System.print("later ran") }
 CallerProbe.keep { CallerProbe.wait() }`),
       ).toBe(0);
-      blocks[2]!({});
-      await until(() => bindings!.parked(), "the VM parks in its host call");
-      expect(bindings!.parked()).toBe(true);
-      blocks[0]!({});
+      requireFixture(blocks[2], "fixture entry")({});
+      await until(
+        () => requireFixture<HostBindings>(bindings, "host bindings").parked(),
+        "the VM parks in its host call",
+      );
+      expect(requireFixture<HostBindings>(bindings, "host bindings").parked()).toBe(true);
+      requireFixture(blocks[0], "fixture entry")({});
       await until(() => vm.errors().length > 0, "the block's error is reported");
       expect(vm.errors().some((error) => error.message.includes("early failed"))).toBe(true);
-      blocks[1]!({});
+      requireFixture(blocks[1], "fixture entry")({});
       await until(() => vm.output().includes("later ran"), "the program prints later ran");
       expect(vm.output()).toContain("later ran");
     } finally {
-      waiting.resolve();
-      vm.dispose();
+      waiting.resolve(undefined);
+      await vm.dispose();
     }
   });
   test("a dead early-answer ticket requeues its due blocks in order", async () => {
     const blocks: WrenCallback<Record<string, never>>[] = [];
-    const waiting = deferred<void>();
+    const waiting = deferred<undefined>();
     let bindings: HostBindings | null = null;
     const vm = await createTestVM({
       thread,
@@ -421,22 +460,25 @@ CallerProbe.keep { System.print("due one") }
 CallerProbe.keep { System.print("due two") }
 CallerProbe.keep { CallerProbe.wait() }`),
       ).toBe(0);
-      blocks[3]!({});
-      await until(() => bindings!.parked(), "the VM parks in its host call");
-      expect(bindings!.parked()).toBe(true);
-      blocks[0]!({});
-      blocks[1]!({});
-      blocks[2]!({});
+      requireFixture(blocks[3], "fixture entry")({});
+      await until(
+        () => requireFixture<HostBindings>(bindings, "host bindings").parked(),
+        "the VM parks in its host call",
+      );
+      expect(requireFixture<HostBindings>(bindings, "host bindings").parked()).toBe(true);
+      requireFixture(blocks[0], "fixture entry")({});
+      requireFixture(blocks[1], "fixture entry")({});
+      requireFixture(blocks[2], "fixture entry")({});
       await until(() => vm.output().includes("due two\n"), "the program prints due two");
       expect(vm.output()).toBe("due one\ndue two\n");
     } finally {
-      waiting.resolve();
-      vm.dispose();
+      waiting.resolve(undefined);
+      await vm.dispose();
     }
   });
   test("suspending an early block does not strand later callbacks", async () => {
     const blocks: WrenCallback<Record<string, never>>[] = [];
-    const waiting = deferred<void>();
+    const waiting = deferred<undefined>();
     let bindings: HostBindings | null = null;
     const vm = await createTestVM({
       thread,
@@ -459,17 +501,23 @@ CallerProbe.keep { CallerProbe.wait() }`),
 CallerProbe.keep { System.print("after suspend") }
 CallerProbe.keep { CallerProbe.wait() }`),
       ).toBe(0);
-      blocks[2]!({});
-      await until(() => bindings!.parked(), "the VM parks in its host call");
-      expect(bindings!.parked()).toBe(true);
-      blocks[0]!({});
-      await until(() => !bindings!.parked(), "the parked call is answered");
-      blocks[1]!({});
+      requireFixture(blocks[2], "fixture entry")({});
+      await until(
+        () => requireFixture<HostBindings>(bindings, "host bindings").parked(),
+        "the VM parks in its host call",
+      );
+      expect(requireFixture<HostBindings>(bindings, "host bindings").parked()).toBe(true);
+      requireFixture(blocks[0], "fixture entry")({});
+      await until(
+        () => !requireFixture<HostBindings>(bindings, "host bindings").parked(),
+        "the parked call is answered",
+      );
+      requireFixture(blocks[1], "fixture entry")({});
       await until(() => vm.output().includes("after suspend"), "the program prints after suspend");
       expect(vm.output()).toContain("after suspend");
     } finally {
-      waiting.resolve();
-      vm.dispose();
+      waiting.resolve(undefined);
+      await vm.dispose();
     }
   });
   test("settlement attributes a failed block and reports idle after queued work", async () => {
@@ -504,17 +552,29 @@ CallerProbe.keep { CallerProbe.wait() }`),
         await vm.interpret(`CallerProbe.keep { Fiber.abort("first") }
 CallerProbe.keep { System.print("second") }`),
       ).toBe(0);
-      expect(bindings!.blocksBusy()).toBe(false);
-      blocks[0]!({});
-      blocks[1]!({});
-      expect(bindings!.blocksBusy()).toBe(true);
+      expect(requireFixture<HostBindings>(bindings, "host bindings").blocksBusy()).toBe(false);
+      requireFixture(blocks[0], "fixture entry")({});
+      requireFixture(blocks[1], "fixture entry")({});
+      expect(requireFixture<HostBindings>(bindings, "host bindings").blocksBusy()).toBe(true);
       await until(() => settled.length >= 2, "2 blocks settle");
       expect(settled).toEqual([
-        { kind: "fire", id: ids[0]!, run: 1, failed: ids[0], idle: false },
-        { kind: "fire", id: ids[1]!, run: 2, failed: null, idle: true },
+        {
+          kind: "fire",
+          id: requireFixture(ids[0], "fixture entry"),
+          run: 1,
+          failed: ids[0],
+          idle: false,
+        },
+        {
+          kind: "fire",
+          id: requireFixture(ids[1], "fixture entry"),
+          run: 2,
+          failed: null,
+          idle: true,
+        },
       ]);
-      expect(bindings!.blocksBusy()).toBe(false);
-      blocks[1]!.release();
+      expect(requireFixture<HostBindings>(bindings, "host bindings").blocksBusy()).toBe(false);
+      requireFixture(blocks[1], "fixture entry").release();
       await until(() => settled.length >= 3, "3 blocks settle");
       expect(settled[2]).toEqual({
         kind: "release",
@@ -524,7 +584,7 @@ CallerProbe.keep { System.print("second") }`),
         idle: true,
       });
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -554,13 +614,13 @@ CallerProbe.keep { System.print("second") }`),
       await until(() => settled.length > 0, "a block settles");
       expect(settled.map((s) => s.kind)).toEqual(["release"]);
       // Its caller has ended: it is never fired, and a later release is a no-op.
-      blocks[0]!({});
-      blocks[0]!.release();
+      blocks[0]({});
+      blocks[0].release();
       for (let i = 0; i < 5; i++) await tick();
       expect(settled.map((s) => s.kind)).toEqual(["release"]);
       expect(vm.output()).not.toContain("ran");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -574,7 +634,7 @@ CallerProbe.keep { System.print("second") }`),
       idle: boolean;
       early?: boolean;
     }> = [];
-    const waiting = deferred<void>();
+    const waiting = deferred<undefined>();
     let bindings: HostBindings | null = null;
     const vm = await createTestVM({
       thread,
@@ -601,10 +661,13 @@ CallerProbe.keep { System.print("second") }`),
 }
 CallerProbe.keep { Fiber.abort("inner") }`),
       ).toBe(0);
-      blocks[0]!({});
-      await until(() => bindings!.parked(), "the VM parks in its host call");
-      expect(bindings!.parked()).toBe(true);
-      blocks[1]!({});
+      requireFixture(blocks[0], "fixture entry")({});
+      await until(
+        () => requireFixture<HostBindings>(bindings, "host bindings").parked(),
+        "the VM parks in its host call",
+      );
+      expect(requireFixture<HostBindings>(bindings, "host bindings").parked()).toBe(true);
+      requireFixture(blocks[1], "fixture entry")({});
       await until(() => settled.length > 0, "a block settles");
       expect(settled[0]).toEqual({
         kind: "fire",
@@ -614,7 +677,7 @@ CallerProbe.keep { Fiber.abort("inner") }`),
         idle: false,
         early: true,
       });
-      waiting.resolve();
+      waiting.resolve(undefined);
       await until(
         () => vm.output().includes("outer finished"),
         "the program prints outer finished",
@@ -623,15 +686,15 @@ CallerProbe.keep { Fiber.abort("inner") }`),
       await until(() => settled.length >= 2, "2 blocks settle");
       expect(settled[1]).toEqual({ kind: "fire", id: ids[0], run: 1, failed: null, idle: true });
     } finally {
-      waiting.resolve();
-      vm.dispose();
+      waiting.resolve(undefined);
+      await vm.dispose();
     }
   });
   test("queued blocks retain their adopted caller, including nested adoption", async () => {
     const signals = [new AbortController(), new AbortController(), new AbortController()];
     const seen: Array<[string, AbortSignal]> = [];
     const kept: WrenCallback<Record<string, never>>[] = [];
-    let current = signals[0]!.signal;
+    let current = signals[0].signal;
     const vm = await createTestVM({
       thread,
       stdlib: true,
@@ -656,23 +719,29 @@ CallerProbe.keep {
   CallerProbe.keep { CallerProbe.see("nested") }
 }`),
       ).toBe(0);
-      current = signals[1]!.signal;
+      current = signals[1].signal;
       expect(await vm.interpret('CallerProbe.keep { CallerProbe.see("B") }')).toBe(0);
-      current = signals[2]!.signal;
-      kept[0]!({});
-      kept[1]!({});
+      current = requireFixture(signals[2], "fixture entry").signal;
+      requireFixture(kept[0], "fixture entry")({});
+      requireFixture(kept[1], "fixture entry")({});
       await until(() => seen.length >= 2, "the host sees 2 calls");
       expect(vm.errors()).toEqual([]);
       expect(seen.map(([name]) => name)).toEqual(["A", "B"]);
-      expect(seen[0]![1]).toBe(signals[0]!.signal);
-      expect(seen[1]![1]).toBe(signals[1]!.signal);
-      kept[2]!({});
+      expect(requireFixture(seen[0], "fixture entry")[1]).toBe(
+        requireFixture(signals[0], "fixture entry").signal,
+      );
+      expect(requireFixture(seen[1], "fixture entry")[1]).toBe(
+        requireFixture(signals[1], "fixture entry").signal,
+      );
+      requireFixture(kept[2], "fixture entry")({});
       await until(() => seen.length >= 3, "the host sees 3 calls");
-      expect(seen[2]![0]).toBe("nested");
-      expect(seen[2]![1]).toBe(signals[0]!.signal);
+      expect(requireFixture(seen[2], "fixture entry")[0]).toBe("nested");
+      expect(requireFixture(seen[2], "fixture entry")[1]).toBe(
+        requireFixture(signals[0], "fixture entry").signal,
+      );
       expect(await vm.interpret("null")).toBe(0);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -699,7 +768,7 @@ CallerProbe.keep {
     });
     try {
       expect(await vm.interpret('CallerProbe.keep { Fiber.abort("boom") }')).toBe(0);
-      block!({});
+      requireFixture<WrenCallback<Record<string, never>>>(block, "callback")({});
       await until(() => vm.errors().length > 0, "the block's error is reported");
       expect(vm.errors().some((error) => error.message.includes("boom"))).toBe(true);
       current = direct.signal;
@@ -707,7 +776,7 @@ CallerProbe.keep {
       expect(seen).toHaveLength(1);
       expect(seen[0]).toBe(direct.signal);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -715,7 +784,7 @@ CallerProbe.keep {
     const signals = [new AbortController(), new AbortController(), new AbortController()];
     const seen: Array<[string, AbortSignal]> = [];
     const kept: WrenCallback<Record<string, never>>[] = [];
-    let current = signals[0]!.signal;
+    let current = signals[0].signal;
     const answer = deferred<string>();
     let offered = false;
     let bindings: HostBindings | null = null;
@@ -739,29 +808,32 @@ CallerProbe.keep {
       },
       methods: {
         "probe.park": () =>
-          bindings!.park(answer.promise, () => {
-            if (offered) return;
-            offered = true;
-            kept[0]!({});
-            kept[1]!({});
-          }),
+          requireFixture<HostBindings>(bindings, "caller.test.ts:722: expected bindings").park(
+            answer.promise,
+            () => {
+              if (offered) return;
+              offered = true;
+              kept[0]({});
+              kept[1]({});
+            },
+          ),
       },
     });
     try {
       expect(await vm.interpret('CallerProbe.keep { CallerProbe.see("A") }')).toBe(0);
-      current = signals[1]!.signal;
+      current = signals[1].signal;
       expect(await vm.interpret('CallerProbe.keep { CallerProbe.see("B") }')).toBe(0);
-      current = signals[2]!.signal;
+      current = signals[2].signal;
       expect(
         await vm.interpret('Host.callJSON("probe.park", null)\nCallerProbe.see("outer")'),
       ).toBe(0);
       expect(vm.errors()).toEqual([]);
       expect(seen.map(([name]) => name)).toEqual(["A", "B", "outer"]);
-      expect(seen[0]![1]).toBe(signals[0]!.signal);
-      expect(seen[1]![1]).toBe(signals[1]!.signal);
-      expect(seen[2]![1]).toBe(signals[2]!.signal);
+      expect(seen[0][1]).toBe(signals[0].signal);
+      expect(seen[1][1]).toBe(signals[1].signal);
+      expect(seen[2][1]).toBe(signals[2].signal);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -795,11 +867,14 @@ CallerProbe.keep {
       },
       methods: {
         "probe.park": () =>
-          bindings!.park(answer.promise, () => {
-            if (offered) return;
-            offered = true;
-            kept[1]!({});
-          }),
+          requireFixture<HostBindings>(bindings, "caller.test.ts:778: expected bindings").park(
+            answer.promise,
+            () => {
+              if (offered) return;
+              offered = true;
+              kept[1]({});
+            },
+          ),
       },
     });
     try {
@@ -812,16 +887,16 @@ CallerProbe.keep {
       current = inner.signal;
       expect(await vm.interpret('CallerProbe.keep { CallerProbe.see("inner") }')).toBe(0);
       current = changed.signal;
-      kept[0]!({});
+      requireFixture(kept[0], "fixture entry")({});
       await until(() => seen.length >= 2, "the host sees 2 calls");
       expect(vm.errors()).toEqual([]);
       expect(seen.map(([name]) => name)).toEqual(["inner", "outer"]);
-      expect(seen[0]![1]).toBe(inner.signal);
-      expect(seen[1]![1]).toBe(outer.signal);
+      expect(seen[0][1]).toBe(inner.signal);
+      expect(seen[1][1]).toBe(outer.signal);
       expect(await vm.interpret("null")).toBe(0);
     } finally {
       answer.resolve("null");
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -850,14 +925,14 @@ CallerProbe.keep {
     try {
       expect(await vm.interpret('CallerProbe.keep { CallerProbe.see("override") }')).toBe(0);
       current = changed.signal;
-      block!({});
+      requireFixture<WrenCallback<Record<string, never>>>(block, "callback")({});
       await until(() => seen.length > 0, "the host sees a call");
       expect(vm.errors()).toEqual([]);
       expect(seen).toHaveLength(1);
       expect(seen[0]).toBe(adopted.signal);
       expect(await vm.interpret("null")).toBe(0);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -889,21 +964,21 @@ CallerProbe.keep {
     try {
       expect(await vm.interpret('CallerProbe.keep { CallerProbe.see("Form2") }')).toBe(0);
       window = shownWindow;
-      block!({});
+      requireFixture<WrenCallback<Record<string, never>>>(block, "callback")({});
       await until(() => seen.length > 0, "the host sees a call");
       expect(vm.errors()).toEqual([]);
       expect(seen).toHaveLength(1);
       expect(seen[0]).toBe(shownWindow);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
   test("a failed block cannot become a parked successor's outer caller", async () => {
     const a = new AbortController();
     const b = new AbortController();
-    const gate = deferred<void>();
-    const entered = deferred<void>();
+    const gate = deferred<undefined>();
+    const entered = deferred<undefined>();
     const kept: WrenCallback<Record<string, never>>[] = [];
     const seen: AbortSignal[] = [];
     let current = a.signal;
@@ -917,7 +992,7 @@ CallerProbe.keep {
             keep: ({ fn }) => void kept.push(fn),
             see: (_args, caller) => void seen.push(caller.signal),
             wait: () => {
-              entered.resolve();
+              entered.resolve(undefined);
               return gate.promise;
             },
           }),
@@ -931,26 +1006,26 @@ CallerProbe.keep {
       expect(
         await vm.interpret('CallerProbe.keep {\n  CallerProbe.wait()\n  CallerProbe.see("B")\n}'),
       ).toBe(0);
-      kept[0]!({});
+      requireFixture(kept[0], "fixture entry")({});
       await until(() => vm.errors().length > 0, "the block's error is reported");
       expect(vm.errors().some((error) => error.message.includes("boom"))).toBe(true);
-      kept[1]!({});
+      kept[1]({});
       await entered.promise;
-      gate.resolve();
+      gate.resolve(undefined);
       await until(() => seen.length > 0, "the host sees a call");
       expect(seen).toHaveLength(1);
       expect(seen[0]).toBe(b.signal);
     } finally {
-      gate.resolve();
-      vm.dispose();
+      gate.resolve(undefined);
+      await vm.dispose();
     }
   });
 
   test("a second block parked in the next interpret retains its caller", async () => {
     const a = new AbortController();
     const b = new AbortController();
-    const gate = deferred<void>();
-    const entered = deferred<void>();
+    const gate = deferred<undefined>();
+    const entered = deferred<undefined>();
     const kept: WrenCallback<Record<string, never>>[] = [];
     const seen: Array<[string, AbortSignal]> = [];
     let current = a.signal;
@@ -964,7 +1039,7 @@ CallerProbe.keep {
             keep: ({ fn }) => void kept.push(fn),
             see: ({ name }, caller) => void seen.push([name, caller.signal]),
             wait: () => {
-              entered.resolve();
+              entered.resolve(undefined);
               return gate.promise;
             },
           }),
@@ -978,20 +1053,20 @@ CallerProbe.keep {
       expect(
         await vm.interpret('CallerProbe.keep {\n  CallerProbe.wait()\n  CallerProbe.see("B")\n}'),
       ).toBe(0);
-      kept[0]!({});
-      kept[1]!({});
+      kept[0]({});
+      kept[1]({});
       await entered.promise;
       // The first interpret's result may arrive while B is parked.
       for (let i = 0; i < 5; i++) await tick();
-      gate.resolve();
+      gate.resolve(undefined);
       await until(() => seen.length >= 2, "the host sees 2 calls");
       expect(vm.errors()).toEqual([]);
       expect(seen.map(([name]) => name)).toEqual(["A", "B"]);
-      expect(seen[0]![1]).toBe(a.signal);
-      expect(seen[1]![1]).toBe(b.signal);
+      expect(seen[0][1]).toBe(a.signal);
+      expect(seen[1][1]).toBe(b.signal);
     } finally {
-      gate.resolve();
-      vm.dispose();
+      gate.resolve(undefined);
+      await vm.dispose();
     }
   });
 });
@@ -999,8 +1074,8 @@ CallerProbe.keep {
 test("a recorded result while a worker block is parked preserves its caller", async () => {
   const adopted = new AbortController();
   const current = new AbortController();
-  const wait = deferred<void>();
-  const started = deferred<void>();
+  const wait = deferred<undefined>();
+  const started = deferred<undefined>();
   let owner = adopted.signal;
   let block: WrenCallback<Record<string, never>> | null = null;
   const seen: AbortSignal[] = [];
@@ -1014,7 +1089,7 @@ test("a recorded result while a worker block is parked preserves its caller", as
           keep: ({ fn }) => void (block = fn),
           see: (_args, caller) => void seen.push(caller.signal),
           wait: () => {
-            started.resolve();
+            started.resolve(undefined);
             return wait.promise;
           },
         }),
@@ -1030,27 +1105,38 @@ test("a recorded result while a worker block is parked preserves its caller", as
 }`),
     ).toBe(0);
     owner = current.signal;
-    block!({});
+    requireFixture<WrenCallback<Record<string, never>>>(
+      block,
+      "caller.test.ts:1014: expected block",
+    )({});
     await started.promise;
-    const surface = vm.drawing!.record();
-    await vm.drawing!.recorded(surface, 0);
-    wait.resolve();
+    const surface = requiredProperty(
+      requireFixture(vm.drawing, "caller.test.ts:1015: expected vm.drawing"),
+      "record",
+      "expected drawing.record",
+    ).record();
+    await requiredProperty(
+      requireFixture(vm.drawing, "caller.test.ts:1016: expected vm.drawing"),
+      "recorded",
+      "expected drawing.recorded",
+    ).recorded(surface, 0);
+    wait.resolve(undefined);
     await until(() => seen.length > 0, "the host sees a call");
     expect(vm.errors()).toEqual([]);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toBe(adopted.signal);
     expect(await vm.interpret("null")).toBe(0);
   } finally {
-    wait.resolve();
-    vm.dispose();
+    wait.resolve(undefined);
+    await vm.dispose();
   }
 });
 
 test("a paused block keeps its caller through a stopped-thread interpret", async () => {
   const adopted = new AbortController();
   const changed = new AbortController();
-  const paused = deferred<void>();
-  const finished = deferred<void>();
+  const paused = deferred<undefined>();
+  const finished = deferred<undefined>();
   const seen: AbortSignal[] = [];
   let current = adopted.signal;
   let block: WrenCallback<Record<string, never>> | null = null;
@@ -1059,7 +1145,12 @@ test("a paused block keeps its caller through a stopped-thread interpret", async
     thread: "worker",
     stdlib: true,
     library: emitWren(reachable([Probe])),
-    debug: { onPause: () => paused.resolve(), blocks: { stepInto: () => true } },
+    debug: {
+      onPause: () => {
+        paused.resolve(undefined);
+      },
+      blocks: { stepInto: () => true },
+    },
     hosts: {
       bindings: [
         implement(Probe, {
@@ -1070,14 +1161,17 @@ test("a paused block keeps its caller through a stopped-thread interpret", async
       ],
       caller: () => ({ signal: current }),
       onBlockSettled: ({ kind }) => {
-        if (kind === "fire") finished.resolve();
+        if (kind === "fire") finished.resolve(undefined);
       },
     },
   });
   try {
     expect(await vm.interpret('CallerProbe.keep { CallerProbe.see("after") }')).toBe(0);
     current = changed.signal;
-    block!({});
+    requireFixture<WrenCallback<Record<string, never>>>(
+      block,
+      "caller.test.ts:1061: expected block",
+    )({});
     await paused.promise;
     expect(seen).toEqual([]);
     const debugger_ = vm.debugger as EngineDebugger;
@@ -1088,6 +1182,6 @@ test("a paused block keeps its caller through a stopped-thread interpret", async
     expect(seen).toHaveLength(1);
     expect(seen[0]).toBe(adopted.signal);
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
 });

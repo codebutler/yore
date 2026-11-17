@@ -195,10 +195,18 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .ariaLabel("Page number")
     .tooltip("Page number")
     .bindValue(pageInputValue)
-    .onEnter((v) => h.onPageCommit(v))
-    .onBlur((v) => h.onPageCommit(v));
-  pageInput.onFocus(() => pageInputFocused.set(true));
-  pageInput.onBlur(() => pageInputFocused.set(false));
+    .onEnter((v) => {
+      h.onPageCommit(v);
+    })
+    .onBlur((v) => {
+      h.onPageCommit(v);
+    });
+  pageInput.onFocus(() => {
+    pageInputFocused.set(true);
+  });
+  pageInput.onBlur(() => {
+    pageInputFocused.set(false);
+  });
   const pageTotal = new Text().opacity(0.7).nowrap().bindText(pageTotalText);
   const zoomSelect = new Select([])
     .minW(104)
@@ -244,7 +252,9 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
       .expanded([...outlineExpanded.get()])
       .value(outlineValue.get());
   });
-  outlineTree.onSelect((id) => h.onOutlineSelect(id));
+  outlineTree.onSelect((id) => {
+    h.onOutlineSelect(id);
+  });
   const outlineEmpty = new EmptyState("No contents in this document", {
     variant: "padded-overlay",
   });
@@ -255,11 +265,17 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
 
   const searchField = new SearchField({ placeholder: "Find in document…" })
     .bindValue(searchQuery)
-    .onInput((value) => searchQuery.set(value));
+    .onInput((value) => {
+      searchQuery.set(value);
+    });
   // The field's own two-way Signal already keeps searchQuery current on every
   // keystroke (including its built-in clear button) — drive the engine's
   // debounced search off it (same recipe as Atlas's city search).
-  searchField.own(effect(() => h.onSearchInput(searchQuery.get())));
+  searchField.own(
+    effect(() => {
+      h.onSearchInput(searchQuery.get());
+    }),
+  );
   searchField.onKeys((key) => {
     if (key.kind === "down" && key.key === "Enter") h.onSearchEnter(key.shift);
   });
@@ -269,7 +285,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   const resultsBox = each(
     searchMatches,
     (item: SearchMatchItem) => {
-      const pageTag = new Text(`p.${item.page + 1}`)
+      const pageTag = new Text(`p.${String(item.page + 1)}`)
         .style("inline")
         .flexNone()
         .opacity(0.6)
@@ -305,7 +321,9 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
         .selectedStyle(new Style().background(accent(0.18)))
         .child(pageTag)
         .child(snippet)
-        .onClick(() => h.onMatchClick(item.k));
+        .onClick(() => {
+          h.onMatchClick(item.k);
+        });
       return row;
     },
     new Box().flexCol(),

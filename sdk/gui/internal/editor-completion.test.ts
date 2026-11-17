@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { CodeEditor } from "./widgets/code-editor.ts";
 import { TextEditingSession } from "./text-editing.ts";
@@ -22,16 +24,21 @@ const scope = {
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
 test("additional edits follow their original target through inserted lines and undo atomically", () => {
-  const codeState = new CodeEditor().completions({
-    symbols: [
-      {
-        name: "Color",
-        kind: "class",
-        members: [],
-        additionalEdits: [{ line: 2, col: 1, endLine: 2, endCol: 4, text: "imported" }],
-      },
-    ],
-  }).state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(
+      new CodeEditor().completions({
+        symbols: [
+          {
+            name: "Color",
+            kind: "class",
+            members: [],
+            additionalEdits: [{ line: 2, col: 1, endLine: 2, endCol: 4, text: "imported" }],
+          },
+        ],
+      }),
+    ).state.content.codeEditor,
+    'additional edits follow their original target through inserted lines and undo atomically requires widgetKernel(new CodeEditor().completions({ symbols: [ { name: "Color", kind: "class", members: [], ',
+  );
   const session = new TextEditingSession("header\r\nold\r\n");
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   apply({ type: "read" });
@@ -59,7 +66,10 @@ test("changed additional-edit targets are withheld until a fresh scope arrives",
       },
     ],
   };
-  let codeState = new CodeEditor().completions(completions).state.content.codeEditor!;
+  let codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().completions(completions)).state.content.codeEditor,
+    "changed additional-edit targets are withheld until a fresh scope arrives requires widgetKernel(new CodeEditor().completions(completions)).state.content.codeEditor",
+  );
   const session = new TextEditingSession("old\n");
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   apply({ type: "select", anchor: 0, focus: 3 });
@@ -76,16 +86,21 @@ test("changed additional-edit targets are withheld until a fresh scope arrives",
 });
 
 test("additional edits overlapping the completed word are rejected before any mutation", () => {
-  const codeState = new CodeEditor().completions({
-    symbols: [
-      {
-        name: "Color",
-        kind: "class",
-        members: [],
-        additionalEdits: [{ line: 1, col: 2, endLine: 1, endCol: 3, text: "bad" }],
-      },
-    ],
-  }).state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(
+      new CodeEditor().completions({
+        symbols: [
+          {
+            name: "Color",
+            kind: "class",
+            members: [],
+            additionalEdits: [{ line: 1, col: 2, endLine: 1, endCol: 3, text: "bad" }],
+          },
+        ],
+      }),
+    ).state.content.codeEditor,
+    'additional edits overlapping the completed word are rejected before any mutation requires widgetKernel(new CodeEditor().completions({ symbols: [ { name: "Color", kind: "class", members: [], ',
+  );
   const session = new TextEditingSession("Col");
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   apply({ type: "select", anchor: 3, focus: 3 });
@@ -103,9 +118,14 @@ test("additional edits outside the source document are rejected instead of clamp
     { line: 1, col: 1, endLine: 1, endCol: 5, text: "bad" },
     { line: 0, col: 1, endLine: 1, endCol: 1, text: "bad" },
   ]) {
-    const codeState = new CodeEditor().completions({
-      symbols: [{ name: "Color", kind: "class", members: [], additionalEdits: [edit] }],
-    }).state.content.codeEditor!;
+    const codeState = requiredFixtureValue(
+      widgetKernel(
+        new CodeEditor().completions({
+          symbols: [{ name: "Color", kind: "class", members: [], additionalEdits: [edit] }],
+        }),
+      ).state.content.codeEditor,
+      'additional edits outside the source document are rejected instead of clamped requires widgetKernel(new CodeEditor().completions({ symbols: [{ name: "Color", kind: "class", members: [], a',
+    );
     const session = new TextEditingSession("old\r\nCol");
     const apply = (input: EditingInput) =>
       session.apply({ input }, false, { code: true, codeState });
@@ -152,7 +172,10 @@ test("completion accepts abbreviated identifiers while ranking prefixes first", 
 });
 
 test("completion acceptance and additional import form one undo step before command-line submit", () => {
-  const codeState = new CodeEditor().commandLine().completions(scope).state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().commandLine().completions(scope)).state.content.codeEditor,
+    "completion acceptance and additional import form one undo step before command-line submit requires widgetKernel(new CodeEditor().commandLine().completions(scope)).state.content.codeEditor",
+  );
   const session = new TextEditingSession("");
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   const typed = apply({ type: "text", text: "Col" });
@@ -171,7 +194,10 @@ test("completion acceptance and additional import form one undo step before comm
 });
 
 test("explicit completion navigation and escape do not mutate text", () => {
-  const codeState = new CodeEditor().completions(scope).state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().completions(scope)).state.content.codeEditor,
+    "explicit completion navigation and escape do not mutate text requires widgetKernel(new CodeEditor().completions(scope)).state.content.codeEditor",
+  );
   const session = new TextEditingSession("");
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   expect(
@@ -184,7 +210,10 @@ test("explicit completion navigation and escape do not mutate text", () => {
 });
 
 test("completion follows fresh service scope and closes when the caret leaves its replacement span", () => {
-  let codeState = new CodeEditor().completions(scope).state.content.codeEditor!;
+  let codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().completions(scope)).state.content.codeEditor,
+    "completion follows fresh service scope and closes when the caret leaves its replacement span requires widgetKernel(new CodeEditor().completions(scope)).state.content.codeEditor",
+  );
   const session = new TextEditingSession("");
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   apply({ type: "text", text: "Con" });
@@ -204,8 +233,11 @@ test("completion follows fresh service scope and closes when the caret leaves it
 
 test("stale completion snapshots cannot apply positional edits against a newer document", () => {
   const document = "// new heading\r\nCol";
-  let codeState = new CodeEditor().completions({ ...scope, sourceDocument: "Col" }).state.content
-    .codeEditor!;
+  let codeState = requiredFixtureValue(
+    widgetKernel(new CodeEditor().completions({ ...scope, sourceDocument: "Col" })).state.content
+      .codeEditor,
+    'stale completion snapshots cannot apply positional edits against a newer document requires widgetKernel(new CodeEditor().completions({ ...scope, sourceDocument: "Col" })).state.content .codeE',
+  );
   const session = new TextEditingSession(document);
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   apply({ type: "select", anchor: document.length, focus: document.length });
@@ -243,12 +275,17 @@ test("context values complete inside strings and acceptance uses the supplied te
   };
   expect(editorCompletion('align("le', 9, null, false, context)?.from).toBe(7);
   expect(editorCompletion('align("le\n', 10, null, false, context)).toBeNull();
-  const codeState = new CodeEditor().contextCompletions({
-    ...context,
-    inString: false,
-    col: 1,
-    options: [{ label: "title", apply: '"title": ', kind: "key" }],
-  }).state.content.codeEditor!;
+  const codeState = requiredFixtureValue(
+    widgetKernel(
+      new CodeEditor().contextCompletions({
+        ...context,
+        inString: false,
+        col: 1,
+        options: [{ label: "title", apply: '"title": ', kind: "key" }],
+      }),
+    ).state.content.codeEditor,
+    "context values complete inside strings and acceptance uses the supplied text atomically requires widgetKernel(new CodeEditor().contextCompletions({ ...context, inString: false, col: 1, options: [{ ",
+  );
   const session = new TextEditingSession("");
   const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
   apply({ type: "text", text: "ti" });

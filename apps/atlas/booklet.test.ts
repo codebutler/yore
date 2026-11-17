@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { bookletPages, MIN_TAIL, STEPS_PER_PAGE } from "./booklet.ts";
@@ -21,19 +22,38 @@ function crossCountry(): Itinerary {
     towns: City[];
   };
   const at = (n: string): ResolvedStop => {
-    const c = us.cities.find((x) => x.name === n)!;
+    const c = requiredFixtureValue(
+      us.cities.find((x) => x.name === n),
+      "us.cities.find((x) => x.name === n)",
+    );
     return { lon: c.lon, lat: c.lat, label: n };
   };
   const stops = [at("San Francisco"), at("Denver"), at("Chicago")];
   const quick: RouteOptions = { objective: "quickest", avoidTolls: false, avoidFerries: false };
-  const legs = [0, 1].map(
-    (i) =>
+  const legs = [0, 1].map((i) =>
+    requiredFixtureValue(
       route(
         net,
-        snap(net, stops[i]!.lon, stops[i]!.lat)!,
-        snap(net, stops[i + 1]!.lon, stops[i + 1]!.lat)!,
+        requiredFixtureValue(
+          snap(
+            net,
+            requiredFixtureValue(stops[i], "stops[i]").lon,
+            requiredFixtureValue(stops[i], "stops[i]").lat,
+          ),
+          'snap(net, requiredFixtureValue(stops[i], "stops[i]").lon, requiredFixtureValue(stops[i], "stops[i]").lat)',
+        ),
+        requiredFixtureValue(
+          snap(
+            net,
+            requiredFixtureValue(stops[i + 1], "stops[i + 1]").lon,
+            requiredFixtureValue(stops[i + 1], "stops[i + 1]").lat,
+          ),
+          'snap(net, requiredFixtureValue(stops[i + 1], "stops[i + 1]").lon, requiredFixtureValue(stops[i + 1], "stops[i + 1]").lat)',
+        ),
         quick,
-      )!,
+      ),
+      'route( net, requiredFixtureValue(snap(net, requiredFixtureValue(stops[i], "stops[i]").lon, requiredFixtureValue(stops[i], "stops[i]").lat), "snap(net, requiredFixtureValue(stops[i], \\"stops[i]\\").lon, requiredFixtureValue(stops[i], \\"stops[i]\\").lat)"), requiredFixtureValue(snap(net, requiredFixtureValue(stops[i + 1], "stops[i + 1]").lon, requiredFixtureValue(stops[i + 1], "stops[i + 1]").lat), "snap(net, requiredFixtureValue(stops[i + 1], \\"stops[i + 1]\\").lon, requiredFixtureValue(stops[i + 1], \\"stops[i + 1]\\").lat)"), quick, )',
+    ),
   );
   return buildItinerary(net, legs, stops, {
     states: us.states,
@@ -66,28 +86,36 @@ describe("bookletPages", () => {
     const eps = 1e-6;
     for (const p of pages)
       for (let i = p.from; i < p.to; i++) {
-        const s = it.steps[i]!;
+        const s = requiredFixtureValue(it.steps[i], "it.steps[i]");
         expect(s.totalMeters / MI).toBeGreaterThanOrEqual(p.startMiles - eps);
         expect((s.totalMeters + s.legMeters) / MI).toBeLessThanOrEqual(p.endMiles + eps);
       }
     // The pages meet end to end, from the start to the trip's length.
-    expect(pages[0]!.startMiles).toBe(0);
+    expect(requiredFixtureValue(pages[0], "pages[0]").startMiles).toBe(0);
     for (let k = 1; k < pages.length; k++)
-      expect(pages[k]!.startMiles).toBe(pages[k - 1]!.endMiles);
-    expect(pages.at(-1)!.endMiles).toBeCloseTo(it.meters / MI, 6);
+      expect(requiredFixtureValue(pages[k], "pages[k]").startMiles).toBe(
+        requiredFixtureValue(pages[k - 1], "pages[k - 1]").endMiles,
+      );
+    expect(requiredFixtureValue(pages.at(-1), "pages.at(-1)").endMiles).toBeCloseTo(
+      it.meters / MI,
+      6,
+    );
   });
 
   test("a short trip is one page", () => {
     const short: Itinerary = { ...it, steps: it.steps.slice(0, 5) };
     const pages = bookletPages(short);
     expect(pages.length).toBe(1);
-    expect([pages[0]!.from, pages[0]!.to]).toEqual([0, 5]);
+    expect([
+      requiredFixtureValue(pages[0], "pages[0]").from,
+      requiredFixtureValue(pages[0], "pages[0]").to,
+    ]).toEqual([0, 5]);
     expect(bookletPages({ ...it, steps: [] })).toEqual([]);
   });
   test("a long trip: 120 steps, every one once, on 8 pages", () => {
     // The base-map fixture has 31 steps; a long trip is many more rows.
     const steps = Array.from({ length: 120 }, (_, i) => ({
-      ...it.steps[1]!,
+      ...requiredFixtureValue(it.steps[1], "it.steps[1]"),
       kind: i === 0 ? ("depart" as const) : i === 119 ? ("arrive" as const) : ("continue" as const),
       totalMeters: i * 10 * MI,
       legMeters: i === 119 ? 0 : 10 * MI,
@@ -107,7 +135,7 @@ describe("bookletPages", () => {
     const steps = (n: number): Itinerary => ({
       ...it,
       steps: Array.from({ length: n }, (_, i) => ({
-        ...it.steps[1]!,
+        ...requiredFixtureValue(it.steps[1], "it.steps[1]"),
         totalMeters: i * MI,
         legMeters: i === n - 1 ? 0 : MI,
       })),
@@ -126,7 +154,10 @@ describe("bookletPages", () => {
       );
       expect(order).toEqual(Array.from({ length: n }, (_, i) => i));
       if (pages.length > 1)
-        expect(pages.at(-1)!.to - pages.at(-1)!.from).toBeGreaterThanOrEqual(MIN_TAIL);
+        expect(
+          requiredFixtureValue(pages.at(-1), "pages.at(-1)").to -
+            requiredFixtureValue(pages.at(-1), "pages.at(-1)").from,
+        ).toBeGreaterThanOrEqual(MIN_TAIL);
     }
   });
 });

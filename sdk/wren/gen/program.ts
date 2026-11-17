@@ -1,3 +1,5 @@
+import { defined as checkedInvariant } from "../invariants.ts";
+import { itemAt } from "../../std/array.ts";
 // TypeScript → the generator's IR (ir.ts), with the TypeScript 6 compiler
 // API (`typescript-api`; TypeScript 7 has no programmatic API). Reads every
 // module whose file-level JSDoc says `@wren-service`, classifies its exports,
@@ -92,7 +94,9 @@ function templatePrefix(type: ts.Type): string | undefined {
   if (!(type.flags & ts.TypeFlags.TemplateLiteral)) return undefined;
   const t = type as ts.TemplateLiteralType;
   if (t.texts.length !== 2 || t.texts[1] !== "" || !t.texts[0]) return undefined;
-  return t.types[0]!.flags & ts.TypeFlags.String ? t.texts[0] : undefined;
+  return checkedInvariant(t.types[0], "required t.types[0]").flags & ts.TypeFlags.String
+    ? t.texts[0]
+    : undefined;
 }
 
 export function findTaggedModules(root: string): string[] {
@@ -128,7 +132,7 @@ function writtenTypeName(node: ts.Node | undefined): string | undefined {
   const names: string[] = [];
   for (const t of refs)
     if (ts.isTypeReferenceNode(t) && ts.isIdentifier(t.typeName)) names.push(t.typeName.text);
-  const name = names.length === 1 ? names[0]! : "";
+  const name = names.length === 1 ? checkedInvariant(names[0], "required names[0]") : "";
   return !name ||
     /^(Extract|Exclude|Omit|Pick|Partial|Required|Readonly|Record|NonNullable)$/.test(name)
     ? undefined
@@ -176,7 +180,7 @@ export function readProgram(
   files: readonly string[],
   options: ReadOptions = {},
 ): ProgramIR {
-  const config = ts.readConfigFile(join(root, "tsconfig.json"), ts.sys.readFile);
+  const config = ts.readConfigFile(join(root, "tsconfig.json"), ts.sys.readFile.bind(ts.sys));
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
   // An app's service is checked against what its create() publishes
   // (wrenService), so the app's entry module is read too.
@@ -210,7 +214,7 @@ export function readProgram(
         // must not reorder an SDK module's enum.
         .map((f) => ({
           f,
-          key: `${relative(root, f.fileName).startsWith("apps/") ? 1 : 0}${f.fileName}`,
+          key: `${relative(root, f.fileName).startsWith("apps/") ? "1" : "0"}${f.fileName}`,
         }))
         .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
         .map(({ f }) => f);
@@ -283,7 +287,7 @@ export function readProgram(
   /** The module's own JSDoc: the block that carries `@wren-service`. */
   const moduleDocs = new Set<ts.Node>();
   function moduleDoc(sf: ts.SourceFile): ts.JSDoc | null {
-    const first = sf.statements[0];
+    const first = itemAt(sf.statements, 0);
     if (!first) return null;
     // Every JSDoc block attached to the first statement (the public
     // getJSDocCommentsAndTags returns only the last, which is the
@@ -407,7 +411,7 @@ export function readProgram(
     const index = checker.getIndexInfosOfType(type);
     return (
       index.length === 1 &&
-      !!(index[0]!.keyType.flags & ts.TypeFlags.String) &&
+      !!(checkedInvariant(index[0], "required index[0]").keyType.flags & ts.TypeFlags.String) &&
       checker.getPropertiesOfType(type).length === 0
     );
   }
@@ -473,7 +477,7 @@ export function readProgram(
           return { k: "any" };
         case "class": {
           if (t.static) return fail("names a class object; a type is its instances.");
-          const of = (i: number) => (t.args?.[i] ? ir(t.args[i]!) : { k: "any" as const });
+          const of = (i: number) => (t.args?.[i] ? ir(t.args[i]) : { k: "any" as const });
           switch (t.name) {
             case "String":
               return { k: "string" };
@@ -510,19 +514,23 @@ export function readProgram(
         case "union": {
           const rest = t.of.filter((x) => !(x.kind === "class" && x.name === "Null"));
           if (rest.length < t.of.length) {
-            const inner = ir(rest.length === 1 ? rest[0]! : { kind: "union", of: rest });
+            const inner = ir(
+              rest.length === 1
+                ? checkedInvariant(rest[0], "required rest[0]")
+                : { kind: "union", of: rest },
+            );
             return inner && { ...inner, optional: true };
           }
           if (rest.every((x) => x.kind === "literal" && typeof x.value === "string"))
-            return { k: "enum", options: rest.map((x) => String((x as { value: string }).value)) };
+            return { k: "enum", options: rest.map((x) => (x as { value: string }).value) };
           const parts = rest.map(ir);
           return parts.every(Boolean) ? { k: "oneOf", of: parts as TypeIR[] } : null;
         }
         case "fn": {
           if (t.returns) return fail("gives its block a result; a block cannot answer the host.");
           const params = t.params.map((p, i) => ({
-            name: `arg${i + 1}`,
-            tsName: `arg${i + 1}`,
+            name: `arg${String(i + 1)}`,
+            tsName: `arg${String(i + 1)}`,
             type: ir(p),
           }));
           if (params.some((p) => !p.type)) return null;
@@ -621,7 +629,7 @@ export function readProgram(
       const args = checker.getTypeArguments(type as ts.TypeReference);
       if (checker.isTupleType(type) && new Set(args.map((a) => checker.typeToString(a))).size > 1)
         return fail(`the tuple ${checker.typeToString(type)} mixes types: use an interface.`);
-      const elem = args[0];
+      const elem = itemAt(args, 0);
       if (!elem) return fail("an untyped array.");
       const of = mapType(
         elem,
@@ -634,7 +642,7 @@ export function readProgram(
     const name = sym?.name ?? "";
     if (name === "Promise") {
       if (ctx.position !== "return") return fail("a Promise is only a return type.");
-      const arg = checker.getTypeArguments(type as ts.TypeReference)[0];
+      const arg = itemAt(checker.getTypeArguments(type as ts.TypeReference), 0);
       return arg ? mapType(arg, ctx, depth + 1) : { k: "void" };
     }
     if (name === "Uint8Array" || name === "ArrayBuffer" || name === "Blob")
@@ -648,14 +656,17 @@ export function readProgram(
     if (calls.length) {
       if (ctx.position !== "param")
         return fail("a function is only a parameter type (a block the script passes).");
-      return mapFn(calls[0]!, ctx);
+      return mapFn(checkedInvariant(calls[0], "required calls[0]"), ctx);
     }
     // A String-keyed Map of scalars (`Record<string, string>`, request
     // headers; a property grid's `string | number | boolean` values): no
     // named properties, one string index signature. Scalars cross the wire
     // as themselves, so a union of them needs no per-value conversion.
     if (isStringMap(type)) {
-      const value = checker.getIndexInfosOfType(type)[0]!.type;
+      const value = checkedInvariant(
+        checker.getIndexInfosOfType(type)[0],
+        "required checker.getIndexInfosOfType(type)[0]",
+      ).type;
       const of = mapType(
         value,
         { ...ctx, position: ctx.position === "return" ? "return" : "field" },
@@ -764,7 +775,7 @@ export function readProgram(
       add(o.aliasSymbol?.declarations?.[0]);
       // An intersection variant (`{ mode: "hug" } & AxisBounds`) is found
       // through its first part's declaration.
-      const part = o.isIntersection() ? o.types[0] : o;
+      const part = o.isIntersection() ? itemAt(o.types, 0) : o;
       let n: ts.Node | undefined = (part?.getSymbol()?.declarations?.[0] as ts.Node | undefined)
         ?.parent;
       while (
@@ -775,7 +786,9 @@ export function readProgram(
       if (n && ts.isTypeAliasDeclaration(n)) add(n);
     }
     for (const alias of candidates) {
-      const declared = checker.getDeclaredTypeOfSymbol(checker.getSymbolAtLocation(alias.name)!);
+      const symbol = checker.getSymbolAtLocation(alias.name);
+      if (!symbol) throw new Error(`Missing type alias symbol: ${alias.name.text}`);
+      const declared = checker.getDeclaredTypeOfSymbol(symbol);
       const members = declared.isUnion() ? declared.types : [declared];
       if (objects.every((o) => members.includes(o))) {
         // The alias itself may mix in scalars (LengthValue = number | Length):
@@ -800,11 +813,12 @@ export function readProgram(
       problems.push(`${ctx.where}: ${why}`);
       return null;
     };
-    if (rest.length === 1) return mapType(rest[0]!, ctx, depth + 1);
+    if (rest.length === 1)
+      return mapType(checkedInvariant(rest[0], "required rest[0]"), ctx, depth + 1);
     const strings = rest.filter(
       (t) => t.flags & (ts.TypeFlags.String | ts.TypeFlags.TemplateLiteral),
     );
-    const literals = rest.filter((t) => t.isStringLiteral()) as ts.StringLiteralType[];
+    const literals = rest.filter((t) => t.isStringLiteral());
     const numbers = rest.filter(
       (t) => t.flags & (ts.TypeFlags.Number | ts.TypeFlags.NumberLiteral),
     );
@@ -819,7 +833,10 @@ export function readProgram(
         !bools.includes(t),
     );
     const parts: TypeIR[] = [];
-    const prefix = strings.length === 1 ? templatePrefix(strings[0]!) : undefined;
+    const prefix =
+      strings.length === 1
+        ? templatePrefix(checkedInvariant(strings[0], "required strings[0]"))
+        : undefined;
     if (prefix && !literals.length && ctx.position !== "return")
       parts.push({ k: "string", prefix });
     else if (strings.length) parts.push({ k: ctx.text ? "text" : "string" });
@@ -829,15 +846,15 @@ export function readProgram(
           ? { k: "enum", options: writtenOrder(literals.map((l) => l.value)) }
           : {
               k: "string",
-              ...(ctx.position !== "return" ? { literals: [literals[0]!.value] } : {}),
+              ...(ctx.position !== "return"
+                ? { literals: [checkedInvariant(literals[0], "required literals[0]").value] }
+                : {}),
             },
       );
     if (numbers.length) {
       const allLiteral = numbers.every((n) => n.isNumberLiteral());
       // Ascending: TypeScript keeps a union's numbers in the order it met them.
-      const values = allLiteral
-        ? numbers.map((n) => (n as ts.NumberLiteralType).value).sort((a, b) => a - b)
-        : [];
+      const values = allLiteral ? numbers.map((n) => n.value).sort((a, b) => a - b) : [];
       const ints = !!ctx.int || (allLiteral && values.every(Number.isInteger));
       parts.push({
         k: ints ? "int" : "num",
@@ -849,16 +866,17 @@ export function readProgram(
     // (string | Run)[]`); a class not generated (not-generated.ts) drops
     // out, so the union widens when its class lands.
     const isClassType = (t: ts.Type) =>
-      !!(t.getSymbol()?.declarations ?? []).some((d) => ts.isClassDeclaration(d));
+      (t.getSymbol()?.declarations ?? []).some((d) => ts.isClassDeclaration(d));
     for (const t of objects.filter((o) => checker.isArrayType(o) || isClassType(o))) {
-      if (isClassType(t) && isDeferred(t.getSymbol()!.name)) continue;
+      const symbol = t.getSymbol();
+      if (isClassType(t) && symbol && isDeferred(symbol.name)) continue;
       const one = mapType(t, ctx, depth + 1);
       if (!one) return null;
       parts.push(one);
     }
     const shaped = objects.filter((o) => !checker.isArrayType(o) && !isClassType(o));
     if (shaped.length === 1) {
-      const one = mapType(shaped[0]!, ctx, depth + 1);
+      const one = mapType(checkedInvariant(shaped[0], "required shaped[0]"), ctx, depth + 1);
       if (!one) return null;
       parts.push(one);
     } else if (shaped.length > 1) {
@@ -886,7 +904,7 @@ export function readProgram(
         }
       }
     }
-    if (parts.length === 1) return parts[0]!;
+    if (parts.length === 1) return checkedInvariant(parts[0], "required parts[0]");
     // Two values (or handles) of different classes are told apart by class
     // (`fill is Gradient`), so a class is its own alternative.
     const kinds = parts.map((p) =>
@@ -1051,7 +1069,10 @@ export function readProgram(
       // recorded in the VM, read by the embedder after the handler.
       if (tags?.local) {
         const sigs = pt.getCallSignatures();
-        if (sigs.length !== 1 || sigs[0]!.parameters.length !== 0) {
+        if (
+          sigs.length !== 1 ||
+          checkedInvariant(sigs[0], "required sigs[0]").parameters.length !== 0
+        ) {
           problems.push(`${where}: @wren-local is for a method with no parameters.`);
           ok = false;
           continue;
@@ -1074,12 +1095,13 @@ export function readProgram(
         context.push({ tsName: prop.name, context: cx });
         continue;
       }
+      const recordName = writtenTypeName(decl);
       const mapped = mapType(
         pt,
         {
           where,
           position: ctx.position === "return" ? "return" : "field",
-          ...(writtenTypeName(decl) ? { recordName: writtenTypeName(decl)! } : {}),
+          ...(recordName ? { recordName } : {}),
           ...(tags?.int ? { int: true } : {}),
           ...(tags?.text ? { text: true } : {}),
           ...(tags?.type ? { typeExpr: tags.type } : {}),
@@ -1144,7 +1166,9 @@ export function readProgram(
     classNames.set(name, where);
   }
 
-  function isPublic(member: ts.ClassElement | ts.TypeElement): boolean {
+  function isPublic(
+    member: ts.ClassElement | ts.TypeElement,
+  ): member is (ts.ClassElement | ts.TypeElement) & { name: ts.PropertyName } {
     const flags = ts.getCombinedModifierFlags(member as ts.Declaration);
     if (flags & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) return false;
     const name = member.name;
@@ -1218,11 +1242,11 @@ export function readProgram(
     // or Box: its properties lay the children out), `… own` (the widget
     // lays them out itself: a Toolbar).
     const containerWords = (tags.container ?? "").trim().split(/\s+/).filter(Boolean);
-    const flowSpec =
+    const flowSpec: NonNullable<NonNullable<ClassBuilder["control"]>["flow"]> | undefined =
       containerWords[0] === "flow" &&
       (containerWords[1] === "row" || containerWords[1] === "column") &&
       (containerWords.length === 2 || (containerWords.length === 3 && containerWords[2] === "own"))
-        ? { direction: containerWords[1] as "row" | "column", own: containerWords[2] === "own" }
+        ? { direction: containerWords[1], own: containerWords[2] === "own" }
         : undefined;
     if (tags.container !== undefined && containerWords.length && !flowSpec)
       problems.push(`${where}: @wren-container takes nothing, or "flow row|column [own]".`);
@@ -1263,7 +1287,9 @@ export function readProgram(
     classHome.set(ir, home);
     // Members are read after every class is registered (types may refer
     // back to this one).
-    pendingClasses.push(() => fillClass(ir, decl, members));
+    pendingClasses.push(() => {
+      fillClass(ir, decl, members);
+    });
     return ir;
   }
 
@@ -1302,7 +1328,7 @@ export function readProgram(
       // that object's.
       for (const m of members as ts.NodeArray<ts.TypeElement>) {
         if (!isPublic(m)) continue;
-        const tsName = m.name!.getText();
+        const tsName = m.name.getText();
         const where = `${ir.file}: ${owner}.${tsName}`;
         if (refuseOperator(m, where, "an interface's member")) continue;
         const tags = tagsOf(m, "member", where);
@@ -1363,7 +1389,10 @@ export function readProgram(
           (e) => e.owner === owner && nameOf(e.member) === n && !ts.isAccessor(e.member),
         );
         if (prior >= 0) {
-          if (hasBody(m) && !hasBody(sources[prior]!.member))
+          if (
+            hasBody(m) &&
+            !hasBody(checkedInvariant(sources[prior], "required sources[prior]").member)
+          )
             sources[prior] = { owner, file, member: m };
           continue;
         }
@@ -1372,7 +1401,7 @@ export function readProgram(
       }
       for (const n of names) seen.add(n);
     };
-    const classDecl = decl as ts.ClassDeclaration;
+    const classDecl = decl;
     take(classDecl, true);
     for (let base = baseClassOf(classDecl); base; base = baseClassOf(base)) {
       // Generated: exported by a tagged module, or declared in a public
@@ -1387,7 +1416,7 @@ export function readProgram(
         for (let b: ts.ClassDeclaration | null = base; b; b = baseClassOf(b))
           for (const m of b.members) inherited.add(nameOf(m));
         for (let i = sources.length - 1; i >= 0; i--) {
-          const m = sources[i]!.member;
+          const m = checkedInvariant(sources[i], "required sources[i]").member;
           const n = nameOf(m);
           if (
             n !== "constructor" &&
@@ -1395,7 +1424,11 @@ export function readProgram(
             ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Override
           ) {
             // Its design tags still refine the row on this class.
-            const t = tagsOf(m, "member", `${sources[i]!.file}: ${ir.name}.${n}`);
+            const t = tagsOf(
+              m,
+              "member",
+              `${checkedInvariant(sources[i], "required sources[i]").file}: ${ir.name}.${n}`,
+            );
             if (t.design !== undefined || t.default !== undefined) {
               const overrides = new Map(ir.designOverrides ?? []);
               overrides.set(n, {
@@ -1427,7 +1460,8 @@ export function readProgram(
         ts.isTypeReferenceNode(m.type) &&
         m.type.typeName.getText() === "Promise" &&
         m.type.typeArguments?.length === 1 &&
-        m.type.typeArguments[0]!.kind === ts.SyntaxKind.ThisType);
+        checkedInvariant(m.type.typeArguments[0], "required m.type.typeArguments[0]").kind ===
+          ts.SyntaxKind.ThisType);
     /** A member's `@wren-slot`s: a constructor's Widget parameters, or a
      *  fluent setter's one Widget parameter (`setter` its name). */
     const addSlots = (
@@ -1444,15 +1478,21 @@ export function readProgram(
       const slots = [...(ir.control.slots ?? [])];
       for (const slot of tags.slots) {
         const index = m.parameters.findIndex((p) => p.name.getText() === slot.param);
-        const type = index < 0 ? null : checker.getTypeAtLocation(m.parameters[index]!);
+        const type =
+          index < 0
+            ? null
+            : checker.getTypeAtLocation(
+                checkedInvariant(m.parameters[index], "required m.parameters[index]"),
+              );
         const widget =
           type && /^Widget\b/.test(checker.typeToString(checker.getNonNullableType(type)));
         if (index < 0 || !widget) {
           problems.push(`${where}: @wren-slot ${slot.param} — not a Widget parameter.`);
           continue;
         }
-        if (slot.keyed) {
-          const keyIndex = m.parameters.findIndex((p) => p.name.getText() === slot.keyed!.param);
+        const keyed = slot.keyed;
+        if (keyed) {
+          const keyIndex = m.parameters.findIndex((p) => p.name.getText() === keyed.param);
           if (setter === null || keyIndex < 0 || m.parameters.length !== 2) {
             problems.push(
               `${where}: a keyed @wren-slot needs a method of the key and the widget (pane(value, widget)).`,
@@ -1516,7 +1556,7 @@ export function readProgram(
         continue;
       }
       if (!isPublic(m)) continue;
-      const tsName = m.name!.getText();
+      const tsName = m.name.getText();
       const where = `${declFile}: ${declOwner}.${tsName}`;
       if (isDeferred(`${declOwner}.${tsName}`)) continue;
       if (ts.isGetAccessorDeclaration(m) || ts.isSetAccessorDeclaration(m)) {
@@ -1655,7 +1695,7 @@ export function readProgram(
           // takes (`background(value: Color | null)`), not when the
           // parameter merely has a default (`enabled(value = true)`).
           if (fluent && crossing.length === 1 && fn.params.length === 1) {
-            const type = crossing[0]!.type;
+            const type = checkedInvariant(crossing[0], "required crossing[0]").type;
             const design =
               tags.design !== undefined || tags.default !== undefined
                 ? {
@@ -1714,7 +1754,7 @@ export function readProgram(
     // sugar over the two methods, so Wrench's assignments and a chain are
     // the same member.
     for (const [name, { fn, type, design }] of fluentOne) {
-      const cap = name[0]!.toUpperCase() + name.slice(1);
+      const cap = checkedInvariant(name[0], "required name[0]").toUpperCase() + name.slice(1);
       const reader = [name, `is${cap}`, `get${cap}`].map((n) => readers.get(n)).find(Boolean);
       if (!reader) continue;
       // A computed that reads the property follows it when an event of the
@@ -1769,7 +1809,8 @@ export function readProgram(
     for (const [key, { get, set, isStatic }] of accessors) {
       const tsName = key.replace(/^static /, "");
       const where = `${ir.file}: ${owner}.${tsName}`;
-      const node = get ?? set!;
+      const node = get ?? set;
+      if (!node) throw new Error(`Accessor without a declaration: ${where}`);
       const tags = tagsOf(node, "member", where);
       if (tags.hidden) continue;
       if (!get) {
@@ -1891,13 +1932,14 @@ export function readProgram(
         continue;
       }
       const written = writtenTypeName(p);
+      const typeExpr = tags.paramTypes.get(tsName);
       const ctx: Ctx = {
         where: pWhere,
         position: "param",
         ...(written ? { recordName: written } : {}),
         ...(tags.intParams.has(tsName) ? { int: true } : {}),
         ...(tags.textParams.has(tsName) ? { text: true } : {}),
-        ...(tags.paramTypes.has(tsName) ? { typeExpr: tags.paramTypes.get(tsName)! } : {}),
+        ...(typeExpr !== undefined ? { typeExpr } : {}),
       };
       // An options object: its caller-supplied fields drop out.
       const erased =
@@ -1905,26 +1947,27 @@ export function readProgram(
       const nonNull = erased.isUnion() ? erased.types.filter((t) => !isNullish(t)) : [erased];
       let mapped: TypeIR | null;
       let contextFields: { tsName: string; context: ContextIR }[] = [];
+      const firstDeclaration = nonNull[0]?.getSymbol()?.declarations?.[0];
       const objectLike =
         nonNull.length === 1 &&
-        nonNull[0]!.flags & ts.TypeFlags.Object &&
-        !nonNull[0]!.getCallSignatures().length &&
-        !checker.isArrayType(nonNull[0]!) &&
-        !checker.isTupleType(nonNull[0]!) &&
-        !isStringMap(nonNull[0]!) &&
-        !(
-          nonNull[0]!.getSymbol()?.declarations?.[0] &&
-          ts.isClassDeclaration(nonNull[0]!.getSymbol()!.declarations![0]!)
-        ) &&
-        !forcedValue(nonNull[0]!, pWhere) &&
+        checkedInvariant(nonNull[0], "required nonNull[0]").flags & ts.TypeFlags.Object &&
+        !checkedInvariant(nonNull[0], "required nonNull[0]").getCallSignatures().length &&
+        !checker.isArrayType(checkedInvariant(nonNull[0], "required nonNull[0]")) &&
+        !checker.isTupleType(checkedInvariant(nonNull[0], "required nonNull[0]")) &&
+        !isStringMap(checkedInvariant(nonNull[0], "required nonNull[0]")) &&
+        !(firstDeclaration && ts.isClassDeclaration(firstDeclaration)) &&
+        !forcedValue(checkedInvariant(nonNull[0], "required nonNull[0]"), pWhere) &&
         !ctx.typeExpr;
       if (
         objectLike &&
-        !["Uint8Array", "ArrayBuffer", "Blob"].includes(nonNull[0]!.getSymbol()?.name ?? "")
+        !["Uint8Array", "ArrayBuffer", "Blob"].includes(
+          checkedInvariant(nonNull[0], "required nonNull[0]").getSymbol()?.name ?? "",
+        )
       ) {
-        const rec = mapRecord(nonNull[0]!, ctx, 0);
+        const rec = mapRecord(checkedInvariant(nonNull[0], "required nonNull[0]"), ctx, 0);
         const recordDecl =
-          nonNull[0]!.aliasSymbol?.declarations?.[0] ?? nonNull[0]!.getSymbol()?.declarations?.[0];
+          checkedInvariant(nonNull[0], "required nonNull[0]").aliasSymbol?.declarations?.[0] ??
+          checkedInvariant(nonNull[0], "required nonNull[0]").getSymbol()?.declarations?.[0];
         const recordName =
           recordDecl &&
           (ts.isInterfaceDeclaration(recordDecl) || ts.isTypeAliasDeclaration(recordDecl)) &&
@@ -1959,7 +2002,7 @@ export function readProgram(
           name: tsName,
           tsName,
           type: { k: "any" },
-          context: contextFields[0]!.context,
+          context: checkedInvariant(contextFields[0], "required contextFields[0]").context,
           contextFields,
         });
         continue;
@@ -2027,10 +2070,10 @@ export function readProgram(
     if (m.type?.kind === ts.SyntaxKind.ThisType)
       return fail("needs a result; a fluent method (one returning this) cannot be a subscript.");
     if (m.parameters.length !== 1)
-      return fail(`takes exactly one index parameter, not ${m.parameters.length}.`);
+      return fail(`takes exactly one index parameter, not ${String(m.parameters.length)}.`);
     const fn = readFunction(m, "[]", where, tags);
     if (!fn) return null;
-    const p = fn.params[0]!;
+    const p = checkedInvariant(fn.params[0], "required fn.params[0]");
     if (p.rest) return fail(`takes one required index; the rest parameter ${p.tsName} is not one.`);
     if (p.context)
       return fail(
@@ -2054,17 +2097,17 @@ export function readProgram(
     where: string,
     tags: Tags,
   ): MethodIR | null | undefined {
-    const [first, ...rest] = m.parameters;
+    const first = itemAt(m.parameters, 0);
+    const rest = m.parameters.slice(1);
     if (!first || !ts.isIdentifier(first.name)) return undefined;
     const sym = checker.getNonNullableType(checker.getTypeAtLocation(first));
     const symName = sym.getSymbol()?.name ?? sym.aliasSymbol?.name;
     if (symName !== "ReadSignal" && symName !== "Signal") return undefined;
     const param = first.name.text;
-    let setter: string | null = null;
-    let negate = false;
+    const found: { setter: string | null; negate: boolean } = { setter: null, negate: false };
     const visit = (n: ts.Node) => {
       if (
-        !setter &&
+        !found.setter &&
         ts.isCallExpression(n) &&
         ts.isPropertyAccessExpression(n.expression) &&
         n.expression.expression.kind === ts.SyntaxKind.ThisKeyword &&
@@ -2072,22 +2115,22 @@ export function readProgram(
           // `value.get()`, or its negation (`this.hidden(!value.get())`).
           const negated =
             ts.isPrefixUnaryExpression(arg) && arg.operator === ts.SyntaxKind.ExclamationToken;
-          const a = negated ? (arg as ts.PrefixUnaryExpression).operand : arg;
+          const a = negated ? arg.operand : arg;
           const hit =
             ts.isCallExpression(a) &&
             ts.isPropertyAccessExpression(a.expression) &&
             ts.isIdentifier(a.expression.expression) &&
             a.expression.expression.text === param &&
             a.expression.name.text === "get";
-          if (hit) negate = negated;
+          if (hit) found.negate = negated;
           return hit;
         })
       )
-        setter = n.expression.name.text;
+        found.setter = n.expression.name.text;
       ts.forEachChild(n, visit);
     };
     if (m.body) visit(m.body);
-    if (!setter || rest.some((p) => !p.questionToken && !p.initializer)) {
+    if (!found.setter || rest.some((p) => !p.questionToken && !p.initializer)) {
       problems.push(
         `${where}: a bind method must call one fluent setter with ${param}.get() (this.${tsName.slice(4, 5).toLowerCase()}${tsName.slice(5)}(${param}.get())), so the Wren binding can call it.`,
       );
@@ -2118,7 +2161,7 @@ export function readProgram(
       returns: { k: "void" },
       async: false,
       fluent: true,
-      vm: { kind: "bind", setter, ...(negate ? { negate: true } : {}) },
+      vm: { kind: "bind", setter: found.setter, ...(found.negate ? { negate: true } : {}) },
       ...documented(docOf(jsDocs(m)), where),
     };
   }
@@ -2138,10 +2181,11 @@ export function readProgram(
     where: string,
     tags: Tags,
   ): EventIR | null | undefined {
-    const [first, ...rest] = m.parameters;
+    const first = itemAt(m.parameters, 0);
+    const rest = m.parameters.slice(1);
     if (!first || rest.some((p) => !p.questionToken && !p.initializer)) return undefined;
     const ft = checker.getNonNullableType(checker.getTypeAtLocation(first));
-    const sig = ft.getCallSignatures()[0];
+    const sig = itemAt(ft.getCallSignatures(), 0);
     if (!sig) return undefined;
     if (tags.hold) {
       const sampleParam = sig.parameters.find((p) => {
@@ -2215,7 +2259,7 @@ export function readProgram(
     }
     // One object parameter is the sample itself; scalars (or none) become
     // the fields of a value class made for the event.
-    const only = params.length === 1 ? params[0]! : null;
+    const only = params.length === 1 ? checkedInvariant(params[0], "required params[0]") : null;
     if (only && only.type.k === "value")
       return {
         name,
@@ -2297,10 +2341,16 @@ export function readProgram(
     where: string,
   ): { topic: string; initial: string } | undefined {
     const call = decl.initializer;
-    const isCall = !!call && ts.isCallExpression(call);
-    const [topic, initial] = isCall ? call.arguments : [];
+    const busCall = call && ts.isCallExpression(call) ? call : undefined;
+    const [topic, initial] = busCall ? busCall.arguments : [];
     const value = initial && literalValue(initial);
-    if (!topic || !ts.isStringLiteralLike(topic) || !value || !callsBusProperty(call!)) {
+    if (
+      !topic ||
+      !ts.isStringLiteralLike(topic) ||
+      !value ||
+      !busCall ||
+      !callsBusProperty(busCall)
+    ) {
       problems.push(
         `${where}: an app service's bus property is \`property("<topic>", <literal>)\` from sdk/system/bus.ts, so a program can read it without loading the app.`,
       );
@@ -2490,7 +2540,7 @@ export function readProgram(
     for (const exp of moduleSym ? checker.getExportsOfModule(moduleSym) : []) {
       const sym = exp.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exp) : exp;
       const decls = sym.declarations ?? [];
-      const decl = decls[0];
+      const decl = itemAt(decls, 0);
       if (!decl) continue;
       // A re-export of a public module belongs to the module that declares
       // (or re-exports) it; one from internal/ is this module's own (see the
@@ -2549,7 +2599,7 @@ export function readProgram(
           const doc = documented(docOf(jsDocs(tagNode)), where);
           const type = mapType(bus, { where, position: "return" });
           if (!type) continue;
-          const stem = name[0]!.toUpperCase() + name.slice(1);
+          const stem = checkedInvariant(name[0], "required name[0]").toUpperCase() + name.slice(1);
           const sample = `${stem}ChangeEvent`;
           const cls: ClassBuilder = {
             name: sample,
@@ -2613,7 +2663,7 @@ export function readProgram(
           constants.push({
             name: tags.name ?? exp.name,
             tsName: exp.name,
-            value: value as string | number | boolean,
+            value: value,
             ...documented(docOf(jsDocs(tagNode)), where),
           });
           continue;
@@ -2667,7 +2717,7 @@ export function readProgram(
       ...(app ? { app } : {}),
     });
   }
-  while (pendingClasses.length) pendingClasses.shift()!();
+  for (let pending = pendingClasses.shift(); pending; pending = pendingClasses.shift()) pending();
 
   // Every event's sample carries `source`: the object whose event it is, so
   // one handler (or block) serves several objects with the one signature
@@ -2699,7 +2749,9 @@ export function readProgram(
         continue;
       }
       const [first, ...rest] = list.map(chain);
-      const common = first!.find((name) => rest.every((c) => c.includes(name)));
+      const common = checkedInvariant(first, "required first").find((name) =>
+        rest.every((c) => c.includes(name)),
+      );
       if (!common) continue;
       // Generic in the object: `PressSample(of Button)` is a Button's, and
       // its `source` a Button (design § 3.4); a bare `PressSample` is the
@@ -2818,7 +2870,8 @@ export function readProgram(
   for (const cls of [...classes.values(), ...synthetic])
     moduleFor(classHome.get(cls) ?? cls.file).classes.push(cls);
   for (const m of out.values()) {
-    const cls = m.service && m.classes.find((c) => c.name === m.service!.name);
+    const service = m.service;
+    const cls = service && m.classes.find((c) => c.name === service.name);
     if (cls && m.service) {
       if (m.service.constants.length || m.service.props.length)
         problems.push(
@@ -2878,7 +2931,10 @@ export function readProgram(
   const records = new Map<string, string>();
   const visit = (node: unknown): void => {
     if (!node || typeof node !== "object") return;
-    if (Array.isArray(node)) return node.forEach(visit);
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
     const o = node as { k?: unknown; name?: unknown; fields?: unknown };
     if (o.k === "record" && !o.name && Array.isArray(o.fields) && o.fields.length)
       problems.push(

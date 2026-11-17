@@ -79,8 +79,8 @@ export function installAwareness(): () => void {
   try {
     patch({
       activity: activityProp.get(),
-      network: String(networkState.get()),
-      screensaver: !!screensaverActive.get(),
+      network: networkState.get(),
+      screensaver: screensaverActive.get(),
     });
     refreshFocus();
     refreshModal();

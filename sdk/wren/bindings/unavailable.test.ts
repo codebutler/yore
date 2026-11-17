@@ -1,3 +1,5 @@
+import { rejects } from "node:assert/strict";
+import { required as strictFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { bindHost } from "./dispatch.ts";
 import { ctor, defineClass, defineService, defineValue, event, method, prop } from "./define.ts";
@@ -52,17 +54,21 @@ test("descriptor-only refusals cover constructors, properties, values and handle
       expect(invoke, `${desc.name}.${member}`).toBeDefined();
       let error: unknown;
       try {
-        await invoke!(JSON.stringify(args));
+        await strictFixture(invoke, "expected invoke")(JSON.stringify(args));
       } catch (caught) {
         error = caught;
       }
       expect(String(error)).toContain(`${desc.name}.${member} is unavailable here`);
     }
-    await expect(
+    await rejects(
       Promise.resolve().then(() =>
-        bindings.binMethods[`${Service.wire}.bytes`]!(new TextEncoder().encode("{}")),
+        strictFixture(
+          bindings.binMethods[`${Service.wire}.bytes`],
+          "expected bindings.binMethods[`${Service.wire}.bytes`]",
+        )(new TextEncoder().encode("{}")),
       ),
-    ).rejects.toThrow("UnavailableService.bytes is unavailable here");
+      /UnavailableService.bytes is unavailable here/,
+    );
   } finally {
     bindings.dispose();
   }

@@ -1,11 +1,86 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { z } from "zod";
+const recordSchema = z.record(z.string(), z.unknown());
+/** @param {unknown} error */
+function errorCode(error) {
+  return typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+}
+/** @param {unknown} error */
+function errorText(error) {
+  const stack =
+    typeof error === "object" && error !== null && "stack" in error ? error.stack : undefined;
+  return String(stack ?? error);
+}
+/** @typedef {{processHandle:Bun.Subprocess<"ignore","pipe","pipe">,helperPid:number,childPid:number|null,ownedChildPids:Set<number>,stdout:ReturnType<typeof collect>,stderr:ReturnType<typeof collect>,exitPromise:Promise<number>,stageDeadline:number,lifetimeDeadline:number,cleaned:boolean}} Scenario */
+
 import { APP_TABLE } from "../../shell/app-table.ts";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 
 import { selectVerifiedNativeDesktopPackage } from "./native-desktop-package-record.mjs";
+
+const snapshotSchema = z.looseObject({
+  catalogSize: z.number(),
+  windows: z.number(),
+  roots: z.number(),
+  pointerBatches: z.number(),
+  wheelBatches: z.number(),
+  keyObservationsUnavailable: z.number(),
+  currentCanvasKitBytes: z.number(),
+  peakCanvasKitBytes: z.number(),
+  pendingSnapshotBytes: z.number(),
+  queuedEvents: z.number(),
+  retainedInputBatches: z.number(),
+  surfaceFrames: z.number(),
+  terminalGenerationCount: z.number(),
+  runtimeScheduled: z.number(),
+  lateCleanupFailures: z.number(),
+  failed: z.boolean(),
+  disposed: z.boolean(),
+  buttonCounts: z.array(z.number()),
+  processes: z.array(z.looseObject({ id: z.string(), windowCount: z.number() })),
+});
+const childSchema = z.looseObject({
+  classification: z.string(),
+  pid: z.number(),
+  parentPid: z.number(),
+  cleanupComplete: z.boolean(),
+  cleanupErrors: z.array(z.unknown()),
+  catalog: z.looseObject({
+    composition: z.string(),
+    acceptanceFixture: z.unknown(),
+    directAppImport: z.boolean(),
+    directCalculatorImport: z.boolean(),
+    live: snapshotSchema,
+    final: snapshotSchema,
+    inputAcceptance: recordSchema.nullable(),
+    brushAcceptance: z
+      .looseObject({
+        mode: z.enum(["draw", "reopen"]),
+        pointerClassification: z.string(),
+        canvasCount: z.number(),
+        beforeCanvasPngSha256: z.string(),
+        canvasPngSha256: z.string(),
+        routeResults: z.array(z.boolean()),
+        inode: z.string(),
+        path: z.string(),
+        recordType: z.string(),
+        bodySha256: z.string(),
+        bodyPngSha256: z.string(),
+      })
+      .nullable(),
+  }),
+  session: z.looseObject({
+    helloReceived: z.boolean(),
+    helloAckSent: z.boolean(),
+    heartbeat: z.number(),
+    schedulerAdvanceCalls: z.number(),
+    physicalKeyboardDelivery: z.string(),
+  }),
+  memory: z.looseObject({ maximumCanvasKitBytes: z.number() }),
+});
 
 const packageDirectory = "/private/tmp/yore-native-helper-phase2-sdl";
 const packageEvidencePath =
@@ -45,40 +120,48 @@ const probeEvidencePath = resolve(outputDirectory, "probe-desktop.json");
 const fixtureSidecarPath = `${childEvidencePath}.fixture.json`;
 const lifetimeMilliseconds = 20_000;
 const stageMilliseconds = 17_000;
+/** @param {Uint8Array} bytes */
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 await mkdir(outputDirectory, { recursive: true });
 if (!brushMode) await mkdir(resolve(outputDirectory, "vfs"), { recursive: true });
-if (brushMode) await mkdir(brushVfsRoot, { recursive: true });
+if (brushMode) {
+  assert.ok(brushVfsRoot, "Brush VFS root is absent");
+  await mkdir(brushVfsRoot, { recursive: true });
+}
 if (brushMode)
   await writeFile(
     fixtureSidecarPath,
     `${JSON.stringify({ schema: 1, kind: "brush", mode: brushMode, vfsRoot: brushVfsRoot }, null, 2)}\n`,
   );
 
+/** @param {number} pid */
 function processAlive(pid) {
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    if (error.code === "ESRCH") return false;
+    if (errorCode(error) === "ESRCH") return false;
     throw error;
   }
 }
 
+/** @param {ReadableStream<Uint8Array>} stream */
 function collect(stream) {
+  /** @type {string[]} */
   const lines = [];
+  /** @type {ReadableStreamDefaultReader<Uint8Array> | undefined} */
   let reader;
   const completed = (async () => {
     reader = stream.getReader();
     const decoder = new TextDecoder();
     let remainder = "";
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       remainder += decoder.decode(value, { stream: true });
       const parts = remainder.split("\n");
-      remainder = parts.pop();
+      remainder = parts.pop() ?? "";
       lines.push(...parts);
     }
     remainder += decoder.decode();
@@ -87,11 +170,17 @@ function collect(stream) {
   return { lines, completed, cancel: () => reader?.cancel() };
 }
 
+/** @param {readonly string[]} lines
+ * @param {string} tag */
 function tagged(lines, tag) {
-  const line = lines.find((value) => value.startsWith(`${tag} `));
-  return line ? JSON.parse(line.slice(tag.length + 1)) : null;
+  const line = lines.find(/** @param {string} value */ (value) => value.startsWith(`${tag} `));
+  return line ? recordSchema.parse(JSON.parse(line.slice(tag.length + 1))) : null;
 }
 
+/** @template T
+ * @param {Scenario} scenario
+ * @param {T | PromiseLike<T>} promise
+ * @param {string} stage */
 function bounded(scenario, promise, stage, cleanup = false) {
   const deadline = cleanup ? scenario.lifetimeDeadline : scenario.stageDeadline;
   const remaining = Math.max(0, deadline - performance.now());
@@ -100,11 +189,15 @@ function bounded(scenario, promise, stage, cleanup = false) {
     Promise.resolve(promise).then((value) => ({ value })),
     Bun.sleep(remaining).then(() => ({ timeout: true })),
   ]).then((result) => {
-    if (result.timeout) throw new Error(`Desktop probe deadline at ${stage}`);
+    if ("timeout" in result) throw new Error(`Desktop probe deadline at ${stage}`);
     return result.value;
   });
 }
 
+/** @template T
+ * @param {Scenario} scenario
+ * @param {()=>T | PromiseLike<T>} predicate
+ * @param {string} stage */
 async function waitFor(scenario, predicate, stage, cleanup = false) {
   const deadline = cleanup ? scenario.lifetimeDeadline : scenario.stageDeadline;
   while (performance.now() < deadline) {
@@ -120,6 +213,8 @@ async function waitFor(scenario, predicate, stage, cleanup = false) {
   throw new Error(`Desktop probe deadline at ${stage}`);
 }
 
+/** @param {Scenario} scenario
+ * @param {number} pid */
 async function directChildren(scenario, pid, cleanup = false) {
   const query = Bun.spawn(["/usr/bin/pgrep", "-P", String(pid)], {
     stdout: "pipe",
@@ -147,7 +242,7 @@ async function directChildren(scenario, pid, cleanup = false) {
 
 async function slotFiles() {
   return (await readdir("/private/tmp"))
-    .filter((name) => name.startsWith("yore-native-pixel-"))
+    .filter(/** @param {string} name */ (name) => name.startsWith("yore-native-pixel-"))
     .sort();
 }
 
@@ -170,6 +265,7 @@ const processHandle = Bun.spawn(helperArguments, {
   env: process.env,
 });
 const startedAt = performance.now();
+/** @type {Scenario} */
 const scenario = {
   processHandle,
   helperPid: processHandle.pid,
@@ -182,8 +278,11 @@ const scenario = {
   lifetimeDeadline: startedAt + lifetimeMilliseconds,
   cleaned: false,
 };
+/** @type {unknown} */
 let evidence;
+/** @type {unknown} */
 let failure;
+/** @type {{schema:number,stage:string,helperPid:number,childPid:number|null,bundle:string,stdout:readonly string[],stderr:readonly string[]} & Record<string,unknown>} */
 let handoff = {
   schema: 1,
   stage: "spawned",
@@ -194,6 +293,7 @@ let handoff = {
   stderr: [],
 };
 
+/** @param {Record<string,unknown>} [values] */
 async function persistHandoff(values = {}) {
   handoff = {
     ...handoff,
@@ -209,12 +309,14 @@ async function persistHandoff(values = {}) {
   );
 }
 
+/** @param {readonly number[]} pids */
 async function observeGone(pids, cleanup = false) {
   await waitFor(scenario, () => pids.every((pid) => !processAlive(pid)), "process death", cleanup);
 }
 
 async function cleanup() {
   if (scenario.cleaned) return;
+  /** @type {unknown[]} */
   const cleanupErrors = [];
   try {
     if (processAlive(scenario.helperPid)) {
@@ -228,13 +330,13 @@ async function cleanup() {
     try {
       if (processAlive(pid)) process.kill(pid, 9);
     } catch (error) {
-      if (error.code !== "ESRCH") cleanupErrors.push(error);
+      if (errorCode(error) !== "ESRCH") cleanupErrors.push(error);
     }
   }
   try {
     if (processAlive(scenario.helperPid)) scenario.processHandle.kill(9);
   } catch (error) {
-    if (error.code !== "ESRCH") cleanupErrors.push(error);
+    if (errorCode(error) !== "ESRCH") cleanupErrors.push(error);
   }
   try {
     await bounded(scenario, scenario.exitPromise, "cleanup helper exit", true);
@@ -278,17 +380,18 @@ try {
     "READY",
   );
   assert.equal(ready.helperPid, scenario.helperPid);
+  const reportedChildPid = z.number().int().min(2).parse(ready.childPid);
   const direct = await waitFor(
     scenario,
     async () => {
       const values = await directChildren(scenario, scenario.helperPid);
-      return values.includes(ready.childPid) ? values : null;
+      return values.includes(reportedChildPid) ? values : null;
     },
     "validated direct child",
   );
   assert.equal(direct.length, 1);
-  scenario.childPid = ready.childPid;
-  scenario.ownedChildPids.add(ready.childPid);
+  scenario.childPid = reportedChildPid;
+  scenario.ownedChildPids.add(reportedChildPid);
   await persistHandoff({ stage: "validated-ready", childPid: scenario.childPid });
 
   const exitCode = await bounded(scenario, scenario.exitPromise, "helper exit");
@@ -297,10 +400,11 @@ try {
     Promise.all([scenario.stdout.completed, scenario.stderr.completed]),
     "natural pipe EOF",
   );
-  await observeGone([scenario.helperPid, scenario.childPid]);
+  await observeGone([scenario.helperPid, reportedChildPid]);
 
   const result = tagged(scenario.stdout.lines, "PHASE2_RESULT");
-  const child = JSON.parse(
+  /** @type {unknown} */
+  const rawChild = JSON.parse(
     await bounded(scenario, readFile(childEvidencePath, "utf8"), "child evidence"),
   );
   let capture = null;
@@ -312,13 +416,14 @@ try {
     stage: "natural-exit-evidence-collected",
     exitCode,
     result,
-    child,
+    child: rawChild,
     captureBytes: capture?.byteLength ?? null,
     slotsBefore,
     slotsAfter,
   });
 
   assert.equal(exitCode, 0);
+  const child = childSchema.parse(rawChild);
   assert.ok(result, `Missing PHASE2_RESULT; stderr: ${scenario.stderr.lines.join("\n")}`);
   assert.equal(result.classification, "graceful-bgra-session-shutdown");
   assert.ok(capture, "Native surface bitmap was not produced");
@@ -328,17 +433,17 @@ try {
   assert.equal(result.frameReleases, result.verifiedFrames);
   assert.equal(
     result.verifiedFrames,
-    result.framesPresented +
-      result.preparationFailures +
-      result.supersededFrames +
-      result.staleFrameDiscards,
+    z.number().parse(result.framesPresented) +
+      z.number().parse(result.preparationFailures) +
+      z.number().parse(result.supersededFrames) +
+      z.number().parse(result.staleFrameDiscards),
   );
   assert.equal(
     result.sharedReadCompletions,
-    result.framesPresented +
-      result.staleAfterCopyDiscards +
-      result.stalePreparedDiscards +
-      result.staleBeforeInstallDiscards,
+    z.number().parse(result.framesPresented) +
+      z.number().parse(result.staleAfterCopyDiscards) +
+      z.number().parse(result.stalePreparedDiscards) +
+      z.number().parse(result.staleBeforeInstallDiscards),
   );
   assert.equal(result.checksumMismatches, 0);
   assert.equal(result.preparationFailures, 0);
@@ -346,16 +451,16 @@ try {
   assert.equal(result.staleFrameDiscards, 0);
   assert.equal(result.initialLogicalWidth, 960);
   assert.equal(result.resizedLogicalWidth, 1024);
-  assert.ok(result.initialScale > 0 && result.resizedScale > 0);
+  assert.ok(z.number().parse(result.initialScale) > 0 && z.number().parse(result.resizedScale) > 0);
   assert.equal(result.resizeCommandQueued, true);
   assert.equal(result.resizeCommandAccepted, true);
   assert.equal(result.resizeGeometryObserved, true);
-  assert.ok(result.geometryChanges >= 2);
+  assert.ok(z.number().parse(result.geometryChanges) >= 2);
   assert.equal(result.adapterOwnedBytes, 0);
   assert.equal(result.capturedView, true);
   assert.equal(result.imagesCleared, true);
-  assert.equal(result.bitmapWidth, 1024 * result.resizedScale);
-  assert.equal(result.bitmapHeight, 720 * result.resizedScale);
+  assert.equal(result.bitmapWidth, 1024 * z.number().parse(result.resizedScale));
+  assert.equal(result.bitmapHeight, 720 * z.number().parse(result.resizedScale));
   assert.ok(capture.byteLength > 54);
   assert.equal(result.shutdownRequested, true);
   assert.equal(result.shutdownAck, true);
@@ -386,10 +491,13 @@ try {
   if (brushMode) assert.equal(live.buttonCounts.length, 1);
   else assert.deepEqual(live.buttonCounts, [19, 19]);
   assert.equal(live.processes.length, 1);
-  assert.equal(live.processes[0].id, brushMode ? "brush" : "calc");
-  assert.equal(live.processes[0].windowCount, brushMode ? 1 : 2);
+  const liveProcess = live.processes.at(0);
+  assert.ok(liveProcess, "Catalog process is absent");
+  assert.equal(liveProcess.id, brushMode ? "brush" : "calc");
+  assert.equal(liveProcess.windowCount, brushMode ? 1 : 2);
   assert.equal(live.keyObservationsUnavailable, 0);
   if (desktopInputAcceptance) {
+    assert.ok(child.catalog.inputAcceptance, "Input acceptance evidence is absent");
     assert.ok(live.pointerBatches > 0);
     assert.ok(live.wheelBatches > 0);
     assert.equal(child.catalog.inputAcceptance.classification, "synthetic-sdl-to-real-controls");
@@ -418,6 +526,7 @@ try {
   } else assert.equal(child.catalog.inputAcceptance, null);
   if (brushMode) {
     const brush = child.catalog.brushAcceptance;
+    assert.ok(brush, "Brush acceptance evidence is absent");
     assert.equal(brush.mode, brushMode);
     assert.equal(brush.pointerClassification, brushMode === "draw" ? "synthetic-router" : "none");
     assert.ok(brush.canvasCount >= 2);
@@ -471,18 +580,21 @@ try {
       await readFile(resolve(import.meta.dir, "native-desktop-input-acceptance.ts")),
     ),
   };
-  assert.equal(sourceHashes.desktopEntrySourceSha256, packaged.inputs.desktopEntrySourceSha256);
+  assert.equal(
+    sourceHashes.desktopEntrySourceSha256,
+    recordSchema.parse(packaged.inputs).desktopEntrySourceSha256,
+  );
   assert.equal(
     sourceHashes.desktopEntryOwnershipSourceSha256,
-    packaged.inputs.desktopEntryOwnershipSourceSha256,
+    recordSchema.parse(packaged.inputs).desktopEntryOwnershipSourceSha256,
   );
   assert.equal(
     sourceHashes.nativeDesktopCatalogChildSourceSha256,
-    packaged.inputs.nativeDesktopCatalogChildSourceSha256,
+    recordSchema.parse(packaged.inputs).nativeDesktopCatalogChildSourceSha256,
   );
   assert.equal(
     sourceHashes.nativeDesktopInputAcceptanceSourceSha256,
-    packaged.inputs.nativeDesktopInputAcceptanceSourceSha256,
+    recordSchema.parse(packaged.inputs).nativeDesktopInputAcceptanceSourceSha256,
   );
 
   evidence = {
@@ -508,7 +620,7 @@ try {
       packageRecordSha256: packageSelection.packageRecordSha256,
       packageSelection: packageSelection.selection,
       bundle,
-      packagedOutputCount: packaged.catalogBuild.outputs.length,
+      packagedOutputCount: packageSelection.outputs.length,
       bundledBinaryHashes,
       sourceHashes,
       ...(brushMode ? { fixtureSidecarPath, brushVfsRoot } : {}),
@@ -547,7 +659,7 @@ try {
   failure = error;
   await persistHandoff({
     stage: "failed",
-    failure: String(error?.stack ?? error),
+    failure: errorText(error),
     childPid: scenario.childPid,
   }).catch(() => {});
 } finally {
@@ -560,5 +672,8 @@ try {
   }
 }
 
-if (failure) throw failure;
+if (failure) {
+  // oxlint-disable-next-line typescript/only-throw-error -- Preserve the exact originally caught probe or cleanup failure.
+  throw failure;
+}
 console.log(JSON.stringify(evidence, null, 2));

@@ -4,7 +4,9 @@ import type { TransferZipRequest, TransferZipReply } from "./transfer-zip-contra
 
 const scope = webWorkerScope<TransferZipRequest, TransferZipReply>();
 serveTransferZipWorker({
-  onMessage: scope.onMessage,
+  onMessage(listener) {
+    return scope.onMessage.call(this, listener);
+  },
   postMessage() {
     throw new Error("ZIP reply post failed");
   },

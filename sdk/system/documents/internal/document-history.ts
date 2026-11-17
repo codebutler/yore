@@ -130,7 +130,7 @@ function wirePanel(win: Window): HistoryPanel {
 
   const refreshRestore = () => {
     const revert = getWindowRevert(win);
-    canRestore.set(!!revert && (revert.enabled ? !!revert.enabled() : true));
+    canRestore.set(!!revert && (revert.enabled ? revert.enabled() : true));
   };
   dbg(serial, "build", windowSystem(win).instanceKey());
 
@@ -205,7 +205,9 @@ function wirePanel(win: Window): HistoryPanel {
     selectedVersion,
     selectedSession,
     canRestore,
-    onSelectSession: (sid) => selectedSession.set(sid),
+    onSelectSession: (sid) => {
+      selectedSession.set(sid);
+    },
     onRevertSession: (sid) => {
       const group = saved.get().sessions.find((g) => g.id === sid);
       const start = group?.startVersion;
@@ -257,7 +259,9 @@ function wirePanel(win: Window): HistoryPanel {
   });
   // The share gate (revert.enabled) has no event of its own — re-read it
   // whenever the panel is used.
-  panel.onFocusChange(() => refreshRestore());
+  panel.onFocusChange(() => {
+    refreshRestore();
+  });
 
   panel.own(() => {
     dbg(serial, "dispose");

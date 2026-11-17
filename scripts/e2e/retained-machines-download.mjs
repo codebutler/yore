@@ -1,3 +1,5 @@
+/** @import {Locator} from "playwright" */
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // Prompt, progress, error, lifecycle, and visual proof for Machines' download sheet.
 
 import assert from "node:assert/strict";
@@ -6,12 +8,15 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const referenceOnly = process.env.YORE_E2E_REFERENCE === "1";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
+/** @param {Locator} button */
 const activate = async (button) => {
   await button.focus();
   await page.keyboard.press("Enter");
@@ -28,7 +33,9 @@ try {
       await import("/sdk/system/windows/toolkit-app.ts");
     const { buildDownloadView } = await import("/apps/machines/download-view.ts");
     const { closeWindow } = await import("/sdk/system/windows.ts");
-    window.__machinesDownloadProof = { downloads: 0, cancels: 0, views: [] };
+    /** @type {NonNullable<Window["__machinesDownloadProof"]>} */
+    const proof = { downloads: 0, cancels: 0, views: [] };
+    window.__machinesDownloadProof = proof;
     window.__openMachinesDownloadProof = async () => {
       const result = await mountToolkitWindow(
         {
@@ -46,15 +53,17 @@ try {
             size: 100 * 1024 * 1024,
             resumeBytes: 25 * 1024 * 1024,
             onCancel: () => {
-              window.__machinesDownloadProof.cancels++;
+              proof.cancels++;
               void closeWindow(result.win);
             },
-            onDownload: () => window.__machinesDownloadProof.downloads++,
+            onDownload: () => proof.downloads++,
           }),
       );
-      window.__machinesDownloadProof.views.push(result.value);
-      window.__machinesDownloadProof.current = result.value;
-      window.__machinesDownloadProof.win = result.win;
+      if (!result.value) throw new Error("Download view is missing");
+      const view = result.value;
+      proof.views.push(view);
+      proof.current = view;
+      proof.win = result.win;
       onWindowClose(result.win, () => result.value?.dispose());
     };
     await window.__openMachinesDownloadProof();
@@ -76,9 +85,7 @@ try {
     console.log(`SHOT ${shot}`);
   } else {
     await sheet.evaluate((windowElement) => {
-      window.__retainedMachinesDownloadRoot = windowElement.$root.querySelector(
-        '[data-yore-recipe="window"]',
-      );
+      window.__retainedMachinesDownloadRoot = window.__pcE2E?.root(windowElement);
     });
     assert.equal(await page.evaluate(() => Boolean(window.__retainedMachinesDownloadRoot)), true);
 
@@ -87,10 +94,11 @@ try {
     assert.equal(await download.isEnabled(), true);
     assert.equal(await cancel.isEnabled(), true);
     await activate(download);
-    assert.equal(await page.evaluate(() => window.__machinesDownloadProof.downloads), 1);
+    assert.equal(await page.evaluate(() => window.__machinesDownloadProof?.downloads), 1);
 
     await page.evaluate(() => {
-      const view = window.__machinesDownloadProof.current;
+      const view = window.__machinesDownloadProof?.current;
+      if (!view) throw new Error("Download view is missing");
       view.setPhase("downloading");
       view.setProgress({
         loaded: 50 * 1024 * 1024,
@@ -107,7 +115,7 @@ try {
     assert.equal(await progress.getAttribute("aria-valuenow"), "50");
 
     await page.evaluate(() =>
-      window.__machinesDownloadProof.current.setError("Network proof failed"),
+      window.__machinesDownloadProof?.current?.setError("Network proof failed"),
     );
     await sheet.getByText("Network proof failed", { exact: true }).waitFor();
     assert.equal(await download.isEnabled(), true);
@@ -118,20 +126,23 @@ try {
     assert.deepEqual(
       await page.evaluate(() => ({
         connected: window.__retainedMachinesDownloadRoot?.isConnected,
-        lifecycle: window.__machinesDownloadProof.views[0].root.lifecycle,
-        cancels: window.__machinesDownloadProof.cancels,
+        lifecycle: window.__machinesDownloadProof?.views.at(0)?.root.lifecycle,
+        cancels: window.__machinesDownloadProof?.cancels,
       })),
       { connected: false, lifecycle: "disposed", cancels: 0 },
     );
 
-    await page.evaluate(() => window.__openMachinesDownloadProof());
+    await page.evaluate(() => {
+      const open = window.__openMachinesDownloadProof;
+      if (!open) throw new Error("Download opener is missing");
+      return open();
+    });
     sheet = page.locator('.yore-window[app="machines-download-proof"]');
     await sheet.getByRole("button", { name: "Cancel", exact: true }).waitFor();
     assert.equal(
       await sheet.evaluate(
         (windowElement) =>
-          windowElement.$root.querySelector('[data-yore-recipe="window"]') ===
-          window.__retainedMachinesDownloadRoot,
+          window.__pcE2E?.root(windowElement) === window.__retainedMachinesDownloadRoot,
       ),
       false,
     );
@@ -139,8 +150,8 @@ try {
     await sheet.waitFor({ state: "detached", timeout: 5_000 });
     assert.deepEqual(
       await page.evaluate(() => ({
-        lifecycle: window.__machinesDownloadProof.views[1].root.lifecycle,
-        cancels: window.__machinesDownloadProof.cancels,
+        lifecycle: window.__machinesDownloadProof?.views.at(1)?.root.lifecycle,
+        cancels: window.__machinesDownloadProof?.cancels,
       })),
       { lifecycle: "disposed", cancels: 1 },
     );

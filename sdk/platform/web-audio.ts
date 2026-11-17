@@ -247,7 +247,7 @@ function createBrowserPcmPlayer(at?: number) {
       const buf = ctx.createBuffer(channels.length, frames, sampleRate);
       for (let c = 0; c < channels.length; c++) {
         const channel = channels[c];
-        if (!channel) throw new RangeError(`PCM channel ${c} is missing`);
+        if (!channel) throw new RangeError(`PCM channel ${String(c)} is missing`);
         buf.copyToChannel(channel, c);
       }
       const src = ctx.createBufferSource();
@@ -329,9 +329,14 @@ export function createMixBus(): AudioMixBus {
     },
     scheduleMultiChannel(channels, sampleRate, atSeconds) {
       const g = graph();
-      if (!g || !channels.length || !channels[0]!.length) return 0;
-      const buf = g.ctx.createBuffer(channels.length, channels[0]!.length, sampleRate);
-      for (let ch = 0; ch < channels.length; ch++) buf.copyToChannel(channels[ch]!, ch);
+      const firstChannel = channels[0];
+      if (!g || !firstChannel?.length) return 0;
+      const buf = g.ctx.createBuffer(channels.length, firstChannel.length, sampleRate);
+      for (let ch = 0; ch < channels.length; ch++) {
+        const channel = channels[ch];
+        if (!channel) throw new Error(`Audio stream is missing channel ${String(ch)}`);
+        buf.copyToChannel(channel, ch);
+      }
       const src = g.ctx.createBufferSource();
       src.buffer = buf;
       src.connect(g.out);
@@ -426,7 +431,8 @@ export function createDacToneBus(): DacToneBus {
         osc.start();
       }
       if (gain > 0) osc.frequency.value = freqHz;
-      oscGain!.gain.value = gain;
+      if (!oscGain) throw new Error("Guest oscillator has no gain node");
+      oscGain.gain.value = gain;
     },
     destroy() {
       for (const [src] of live) {
@@ -469,7 +475,7 @@ export function createPcmStream(): PcmStream {
       const buf = ctx.createBuffer(channels.length, frames, sampleRate);
       for (let c = 0; c < channels.length; c++) {
         const channel = channels[c];
-        if (!channel) throw new RangeError(`PCM channel ${c} is missing`);
+        if (!channel) throw new RangeError(`PCM channel ${String(c)} is missing`);
         buf.copyToChannel(channel, c);
       }
       const src = ctx.createBufferSource();
@@ -483,7 +489,8 @@ export function createPcmStream(): PcmStream {
     },
     close() {
       try {
-        ctx?.close();
+        // Already-closed failures may also arrive asynchronously.
+        ctx?.close().catch(() => {});
       } catch {
         /* already closed */
       }
@@ -506,7 +513,9 @@ export const webAudioHost: AudioGraphHost = {
   sampleRate: audioSampleRate,
   outputLatency: audioOutputLatencySec,
   workletLatency: workletLatencySec,
-  playPcm: (clip) => createBrowserPcmPlayer(clip.at).play(clip.sampleRate, [clip.data]),
+  playPcm: (clip) => {
+    createBrowserPcmPlayer(clip.at).play(clip.sampleRate, [clip.data]);
+  },
   createPlayer: createPcmPlayer,
   playEncoded: playEncodedSound,
   createMixBus,

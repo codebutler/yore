@@ -52,7 +52,7 @@ async function resolve(
     return { refused: `Can't show ${type || "this content"} here.` };
   const text = await response.text();
   const html = /^text\/plain/i.test(type)
-    ? `<pre>${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)}</pre>`
+    ? `<pre>${text.replace(/[&<>]/g, (c) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;"))}</pre>`
     : text;
   return { url: documentUrl(html, page.sandbox) };
 }
@@ -66,6 +66,7 @@ export async function startGeckoWebContent(
   let current = first;
   let generation = 0;
   let disposed = false;
+  const isDisposed = () => disposed;
   let parked = false;
   let timer: ReturnType<typeof setInterval> | null = null;
   let draining = false;
@@ -75,18 +76,18 @@ export async function startGeckoWebContent(
     timer = null;
   };
   const drain = async () => {
-    if (draining || disposed) return;
+    if (draining || isDisposed()) return;
     draining = true;
     try {
       for (const report of parseBridgeReports(await gecko.evaluate(DRAIN_BRIDGE))) {
-        if (disposed) return;
+        if (isDisposed()) return;
         dbg("report", report.type);
         if (report.type === "link") events.link(report.href);
         else if (report.type === "form") events.form(report.verb, report.fields, report.action);
         else events.message(report.data);
       }
     } catch (error) {
-      if (!disposed) dbg("bridge drain failed", error);
+      if (!isDisposed()) dbg("bridge drain failed", error);
     } finally {
       draining = false;
     }
@@ -107,7 +108,9 @@ export async function startGeckoWebContent(
       controller: launch.controller,
       popupLayer: launch.popupLayer,
       status: () => {},
-      overlay: (message) => events.overlay(message),
+      overlay: (message) => {
+        events.overlay(message);
+      },
       title: () => {},
       location: () => {},
       // target=_blank and window.open: the embedder decides, as for a link.
@@ -121,10 +124,10 @@ export async function startGeckoWebContent(
             started.evaluate(bridgeScript(formsAllowed(page.sandbox), bridged(page.sandbox))),
           )
           .then(() => {
-            if (!disposed && page === current) startPoll();
+            if (!isDisposed() && page === current) startPoll();
           })
           .catch((error: unknown) => {
-            if (!disposed) dbg("bridge install failed", error);
+            if (!isDisposed()) dbg("bridge install failed", error);
           });
         events.loaded();
       },
@@ -148,7 +151,7 @@ export async function startGeckoWebContent(
           gecko.load({ url: resolved.url });
         },
         (error: unknown) => {
-          if (!disposed && mine === generation)
+          if (!isDisposed() && mine === generation)
             events.overlay(`Error: ${error instanceof Error ? error.message : String(error)}`);
         },
       );

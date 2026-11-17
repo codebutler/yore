@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { addControl, blankForm, type FormDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { createWrenchStore } from "./store.ts";
@@ -26,25 +27,41 @@ test("horizontal wrapping sorts spatially, keeps the gap, and is one undo step",
     height: 24,
     props: { flow: "row", gap: 20, padding: 0, items: "start" },
   });
-  expect(left).toMatchObject({ id: "left", parent: box!.id, width: 60, height: 24 });
-  expect(right).toMatchObject({ id: "right", parent: box!.id });
-  expect(store.selection.get()).toEqual([box!.id]);
+  expect(left).toMatchObject({ id: "left", parent: box.id, width: 60, height: 24 });
+  expect(right).toMatchObject({ id: "right", parent: box.id });
+  expect(store.selection.get()).toEqual([box.id]);
   expect(store.history.undo()).toBe(true);
   expect(store.doc.get()).toEqual(original);
   expect(store.history.canUndo()).toBe(false);
   expect(store.history.redo()).toBe(true);
-  expect(store.doc.get().controls[0]!.props.flow).toBe("row");
+  expect(store.doc.get().controls[0].props.flow).toBe("row");
 });
 
 test("vertical wrapping keeps the common parent and selected subtrees", () => {
   let doc = add(blankForm(), "outer", 20, 20, undefined, "Box");
   doc = add(doc, "inner", 10, 10, "outer", "Box");
   doc = add(doc, "child", 5, 5, "inner");
-  const result = wrapControls(doc, ["inner", "child"], "column")!;
-  const box = result.doc.controls.find((c) => c.id === result.id)!;
+  const result = requiredFixtureValue(
+    wrapControls(doc, ["inner", "child"], "column"),
+    'vertical wrapping keeps the common parent and selected subtrees requires wrapControls(doc, ["inner", "child"], "column")',
+  );
+  const box = requiredFixtureValue(
+    result.doc.controls.find((c) => c.id === result.id),
+    "vertical wrapping keeps the common parent and selected subtrees requires result.doc.controls.find((c) => c.id === result.id)",
+  );
   expect(box).toMatchObject({ parent: "outer", x: 0, y: 0, props: { flow: "column" } });
-  expect(result.doc.controls.find((c) => c.id === "inner")!.parent).toBe(box.id);
-  expect(result.doc.controls.find((c) => c.id === "child")!.parent).toBe("inner");
+  expect(
+    requiredFixtureValue(
+      result.doc.controls.find((c) => c.id === "inner"),
+      'vertical wrapping keeps the common parent and selected subtrees requires result.doc.controls.find((c) => c.id === "inner")',
+    ).parent,
+  ).toBe(box.id);
+  expect(
+    requiredFixtureValue(
+      result.doc.controls.find((c) => c.id === "child"),
+      'vertical wrapping keeps the common parent and selected subtrees requires result.doc.controls.find((c) => c.id === "child")',
+    ).parent,
+  ).toBe("inner");
 });
 
 test("controls from different parents wrap at their common ancestor using measured geometry", () => {
@@ -55,7 +72,10 @@ test("controls from different parents wrap at their common ancestor using measur
   store.setLaidOut((id) => (id === "a" ? { x: 30, y: 10, width: 80, height: 30 } : null));
   store.selection.set(["b", "a"]);
   store.wrapSelection("column");
-  const box = store.doc.get().controls.find((c) => store.selection.get().includes(c.id))!;
+  const box = requiredFixtureValue(
+    store.doc.get().controls.find((c) => store.selection.get().includes(c.id)),
+    "controls from different parents wrap at their common ancestor using measured geometry requires store.doc.get().controls.find((c) => store.selection.get().includes(c.id))",
+  );
   expect(box).toMatchObject({
     x: 50,
     y: 30,
@@ -99,8 +119,14 @@ test("wrapping keeps a tab slot and removes it from the new box's children", () 
   };
   doc = add(doc, "a", 20, 20, "tabs");
   doc = add(doc, "b", 20, 60, "tabs");
-  const slot = doc.controls.find((c) => c.id === "a")!.slot;
-  const result = wrapControls(doc, ["a", "b"], "column")!;
+  const slot = requiredFixtureValue(
+    doc.controls.find((c) => c.id === "a"),
+    'wrapping keeps a tab slot and removes it from the new box\'s children requires doc.controls.find((c) => c.id === "a")',
+  ).slot;
+  const result = requiredFixtureValue(
+    wrapControls(doc, ["a", "b"], "column"),
+    'wrapping keeps a tab slot and removes it from the new box\'s children requires wrapControls(doc, ["a", "b"], "column")',
+  );
   expect(result.doc.controls.find((c) => c.id === result.id)).toMatchObject({
     parent: "tabs",
     slot,
@@ -133,7 +159,10 @@ test("different tab pages wrap outside that pane, retaining the enclosing page",
       rect: { x: 10, y: 10 },
     }).doc;
   }
-  const result = wrapControls(doc, ["First", "Second"], "row")!;
+  const result = requiredFixtureValue(
+    wrapControls(doc, ["First", "Second"], "row"),
+    'different tab pages wrap outside that pane, retaining the enclosing page requires wrapControls(doc, ["First", "Second"], "row")',
+  );
   expect(result.doc.controls.find((c) => c.id === result.id)).toMatchObject({
     parent: "outer",
     slot: "Second",

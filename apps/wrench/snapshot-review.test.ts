@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { root } from "../../sdk/std/signal.ts";
 import { blankProject, projectResource } from "../../sdk/wren/runtime/project-model.ts";
@@ -34,7 +35,8 @@ test("the run's store is the project's snapshots/ resources, read live", async (
   await snapshots.write("other", new Uint8Array([3]));
   store.running.set(false);
   store.readOnly.set(true);
-  await expect(snapshots.write("third", new Uint8Array([4]))).rejects.toThrow("read only");
+  expect(snapshots.write("third", new Uint8Array([4]))).rejects.toThrow("read only");
+  await Promise.resolve();
 });
 
 test("Accept stores a different picture and passes the row; Reject of a new one removes it", () => {
@@ -81,7 +83,11 @@ test("Accept stores a different picture and passes the row; Reject of a new one 
     });
     const one = rowId("t", ["Board", "one"]);
     const two = rowId("t", ["Board", "two"]);
-    const status = (id: string) => tests.rows.get().find((r) => r.id === id)!.status;
+    const status = (id: string) =>
+      requiredFixtureValue(
+        tests.rows.get().find((r) => r.id === id),
+        "Accept stores a different picture and passes the row; Reject of a new one removes it requires tests.rows.get().find((r) => r.id === id)",
+      ).status;
     // A read-only peer cannot: nothing changes.
     store.readOnly.set(true);
     expect(review.accept(two, "board")).toContain("read only");
@@ -142,7 +148,10 @@ test("Accept All accepts every snapshot of the latest run, the filter notwithsta
     expect(tests.pendingSnapshots.get()).toBe(0);
     tests.filter.set("");
     const status = (t: string) =>
-      tests.rows.get().find((r) => r.id === rowId("t", ["Board", t]))!.status;
+      requiredFixtureValue(
+        tests.rows.get().find((r) => r.id === rowId("t", ["Board", t])),
+        'Accept All accepts every snapshot of the latest run, the filter notwithstanding requires tests.rows.get().find((r) => r.id === rowId("t", ["Board", t]))',
+      ).status;
     expect([status("one"), status("two"), status("three")]).toEqual(["pass", "pass", "fail"]);
     // Removed since the run: stored afresh.
     expect(projectResource(store.snapshot(), "snapshots/a.png")).toEqual(image(5).png);
@@ -163,7 +172,7 @@ test("Accept All leaves the snapshots an earlier run left on rows a filtered rer
       diff: null,
       differing: 0,
     });
-    const failed = (test: string, name: string) =>
+    const failed = (test: string, name: string) => {
       tests.result({
         file: "t",
         path: ["Board", test],
@@ -173,6 +182,7 @@ test("Accept All leaves the snapshots an earlier run left on rows a filtered rer
         failure: { message: "differs", line: 3 },
         snapshots: [different(name)],
       });
+    };
     tests.begin(files);
     failed("one", "a");
     failed("two", "b");
@@ -182,7 +192,10 @@ test("Accept All leaves the snapshots an earlier run left on rows a filtered rer
     tests.finish({ passed: 0, failed: 1, skipped: 0, newSnapshots: 0, ms: 1 });
     expect(snapshotReview(store, tests).acceptAll()).toEqual([]);
     const status = (t: string) =>
-      tests.rows.get().find((r) => r.id === rowId("t", ["Board", t]))!.status;
+      requiredFixtureValue(
+        tests.rows.get().find((r) => r.id === rowId("t", ["Board", t])),
+        'Accept All leaves the snapshots an earlier run left on rows a filtered rerun skipped requires tests.rows.get().find((r) => r.id === rowId("t", ["Board", t]))',
+      ).status;
     expect([status("one"), status("two")]).toEqual(["fail", "pass"]);
     expect(projectResource(store.snapshot(), "snapshots/a.png")).toBeNull();
     expect(projectResource(store.snapshot(), "snapshots/b.png")).toEqual(image(7).png);

@@ -7,7 +7,7 @@ export function createFetchFileContentHost(siteBase: URL): FileContentHost {
   return {
     async readSiteFile(path) {
       const response = await fetch(new URL(path, base));
-      if (!response.ok) throw new Error("fetch " + path + " → HTTP " + response.status);
+      if (!response.ok) throw new Error("fetch " + path + " → HTTP " + String(response.status));
       return response.blob();
     },
     createReadUrl(blob) {

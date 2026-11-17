@@ -13,7 +13,6 @@
 // to GeoJSON with `ogr2ogr` and drop into the same dir as tiger_*.json — the
 // build script picks them up automatically when present.
 
-// @ts-nocheck — build-time Node script (not part of the browser SDK surface).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -32,7 +31,7 @@ for (const layer of LAYERS) {
   const url = `${BASE}/${layer}.geojson`;
   process.stdout.write(`fetching ${layer}… `);
   const resp = await fetch(url);
-  if (!resp.ok) throw new Error(`${layer}: HTTP ${resp.status}`);
+  if (!resp.ok) throw new Error(`${layer}: HTTP ${String(resp.status)}`);
   const buf = new Uint8Array(await resp.arrayBuffer());
   writeFileSync(join(dir, `${layer}.json`), buf);
   console.log(`${(buf.length / 1048576).toFixed(1)} MB`);

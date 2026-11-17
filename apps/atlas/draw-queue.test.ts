@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { canReuse, createDrawQueue, mergeTriggers, type BuiltView } from "./draw-queue.ts";
 
@@ -56,7 +57,7 @@ describe("createDrawQueue", () => {
       expect(q.ask("pan", 10)).toBeNull();
       expect(q.ask(later, 11)).toBeNull();
       expect(q.ask("pan", 12)).toBeNull();
-      const next = q.painted(2)!;
+      const next = requiredFixtureValue(q.painted(2), "expected q.painted(2)");
       expect(next).toEqual({ trigger: later, askedAt: 10 });
       expect(canReuse(next.trigger, built, { scale: 10, cx: 0, cy: 0 }, 800, 600, "s")).toBeNull();
     });

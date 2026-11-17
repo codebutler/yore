@@ -19,7 +19,7 @@ function seeded(seed: number): () => number {
 }
 
 function names(count: number): string[] {
-  return Array.from({ length: count }, (_, i) => `preset-${i}`);
+  return Array.from({ length: count }, (_, i) => `preset-${String(i)}`);
 }
 
 function make(
@@ -161,7 +161,7 @@ describe("preset playlist", () => {
     p.markFailed(2);
     const seen = new Set<number>();
     for (let i = 0; i < 20; i++) seen.add(p.next());
-    expect([...seen].sort()).toEqual([3, 4]);
+    expect([...seen].sort((a, b) => a - b)).toEqual([3, 4]);
   });
 
   test("all failed terminates and stays put", () => {

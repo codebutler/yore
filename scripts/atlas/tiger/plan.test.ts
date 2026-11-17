@@ -3,6 +3,7 @@
 // as Blobs the way the routing worker gets them. The ISO is read through the
 // `internal/` ISO parser, so this test lives under scripts/.
 
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -99,13 +100,16 @@ describe("planTiger on the CT 1992 disc", () => {
     expect(
       rows.some(
         (s) =>
-          (s.road!.kind === "I" && s.road!.number === "95") ||
-          (s.road!.kind === "S" && s.road!.number === "9"),
+          (requiredFixtureValue(s.road, "expected s.road").kind === "I" &&
+            requiredFixtureValue(s.road, "expected s.road").number === "95") ||
+          (requiredFixtureValue(s.road, "expected s.road").kind === "S" &&
+            requiredFixtureValue(s.road, "expected s.road").number === "9"),
       ),
     ).toBe(true);
     // Every road row is a TIGER road: a name or a number off the disc, never
     // a Natural Earth "Major Highway" type.
-    for (const s of rows) expect(s.road!.name.length).toBeGreaterThan(0);
+    for (const s of rows)
+      expect(requiredFixtureValue(s.road, "expected s.road").name.length).toBeGreaterThan(0);
   }, 60_000);
 
   test("CT 9 shown with its name", async () => {
@@ -127,16 +131,19 @@ describe("planTiger on the CT 1992 disc", () => {
     // answer, not "Merge".
     const mid = { lon: -72.660329, lat: 41.5503345, label: "Middletown, CT" };
     const r = await planTiger(src, { states: [], cities: [] }, req([mid, OLD_SAYBROOK]));
-    const ct9 = r.itinerary.steps.find((s) => s.road?.kind === "S" && s.road.number === "9")!;
+    const ct9 = requiredFixtureValue(
+      r.itinerary.steps.find((s) => s.road?.kind === "S" && s.road.number === "9"),
+      'expected r.itinerary.steps.find((s) => s.road?.kind === "S" && s.road.number ==',
+    );
     expect(ct9.kind).toBe("turn");
     expect(ct9.heading).toBe("SE");
     expect(ct9.toward).not.toBe("Portland");
     const towns = new Map(tigerTowns(src.places).map((t) => [t.name, t]));
     for (const s of r.itinerary.steps) {
       if (!s.toward || s.legMeters <= 0 || s.toward === "Old Saybrook") continue;
-      const t = towns.get(s.toward)!;
-      const from = s.path[0]!;
-      const to = s.path.at(-1)!;
+      const t = requiredFixtureValue(towns.get(s.toward), "expected towns.get(s.toward)");
+      const from = requiredFixtureValue(s.path[0], "expected s.path[0]");
+      const to = requiredFixtureValue(s.path.at(-1), "expected s.path.at(-1)");
       const diff = Math.abs(
         ((bearingDeg(from, [t.lon, t.lat]) - bearingDeg(from, to) + 540) % 360) - 180,
       );
@@ -158,7 +165,7 @@ describe("planTiger on the CT 1992 disc", () => {
     expect(m.length).toBe(9);
     for (let i = 0; i < 3; i++)
       for (let j = 0; j < 3; j++) {
-        const v = m[i * 3 + j]!;
+        const v = requiredFixtureValue(m[i * 3 + j], "expected m[i * 3 + j]");
         expect(Number.isFinite(v)).toBe(true);
         if (i === j) expect(v).toBe(0);
         else expect(v).toBeGreaterThan(0);
@@ -238,7 +245,9 @@ describe("planTiger on the CT 1992 disc", () => {
   }, 60_000);
 
   test("address cores are each looked up once", async () => {
-    const shard = await addressShardReader(files.address["09"]!);
+    const shard = await addressShardReader(
+      requiredFixtureValue(files.address["09"], 'expected files.address["09"]'),
+    );
     const asked: string[] = [];
     const spy = {
       lookup: (c: string) => {
@@ -253,7 +262,10 @@ describe("planTiger on the CT 1992 disc", () => {
     expect(asked.length).toBe(new Set(p.queries.map((q) => q.core)).size);
     expect(new Set(asked).size).toBe(asked.length);
     expect(entries.some((e) => e.core === "COW HILL")).toBe(true);
-    const clinton = src.places.localities.find((l) => l.kind === "cousub" && l.name === "Clinton")!;
+    const clinton = requiredFixtureValue(
+      src.places.localities.find((l) => l.kind === "cousub" && l.name === "Clinton"),
+      'expected src.places.localities.find((l) => l.kind === "cousub" && l.name === "C',
+    );
     const hits = matchEntries(p.queries, entries, {
       places: new Set(),
       cousubs: new Set([clinton.code]),
@@ -324,7 +336,7 @@ describe("planTiger on the CT 1992 disc", () => {
     const clinton = towns.filter((t) => t.name === "Clinton");
     expect(clinton.length).toBe(1);
     expect(clinton[0]).toMatchObject({ state: "Connecticut", county: "Middlesex County" });
-    const keys = towns.map((t) => `${t.name}|${t.county}`);
+    const keys = towns.map((t) => `${t.name}|${String(t.county)}`);
     expect(new Set(keys).size).toBe(keys.length);
   });
 

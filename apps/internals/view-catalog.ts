@@ -38,7 +38,9 @@ export function buildCatalogTab(): Box {
     { variant: "subtle" },
   )
     .bindValue(sub)
-    .onChange((value) => sub.set(value));
+    .onChange((value) => {
+      sub.set(value);
+    });
 
   const body = bindWidget(() => {
     if (sub.get() === "apps") return buildAppsSub();

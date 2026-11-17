@@ -5,6 +5,7 @@
 // preview — so that what a program or a test builds there reaches the
 // sandbox's host services and never the page's desktop.
 
+import { promiseFrom } from "../../std/promise.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { UiEnvironment } from "../../platform/ui-environment.ts";
 import { ManualUiScheduler } from "../../platform/ui-scheduler.ts";
@@ -37,8 +38,10 @@ export function screenlessEnvironment(width = 320, reducedMotion = true) {
       scheduler,
       keyboard,
       assets: {
-        read: async () => {
-          throw new Error("No recording host assets");
+        read: () => {
+          return promiseFrom(() => {
+            throw new Error("No recording host assets");
+          });
         },
       },
       fonts: { ready: async () => {} },

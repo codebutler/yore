@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "./testing/required.ts";
 import { expect, test } from "bun:test";
 import { Color, normalizeHex } from "./color.ts";
 
@@ -48,9 +49,24 @@ test("parse reads everything toString writes", () => {
     Color.hex("#abcdef"),
     Color.adaptive("#010203", "#fefdfc"),
   ])
-    expect(Color.parse(color.toString())!.equals(color)).toBe(true);
-  expect(Color.parse(" window ")!.token).toBe("window");
-  expect(Color.parse("#fff/#000")!.hexIn("dark")).toBe("#000000");
+    expect(
+      requiredFixtureValue(
+        Color.parse(color.toString()),
+        "parse reads everything toString writes requires Color.parse(color.toString())",
+      ).equals(color),
+    ).toBe(true);
+  expect(
+    requiredFixtureValue(
+      Color.parse(" window "),
+      'parse reads everything toString writes requires Color.parse(" window ")',
+    ).token,
+  ).toBe("window");
+  expect(
+    requiredFixtureValue(
+      Color.parse("#fff/#000"),
+      'parse reads everything toString writes requires Color.parse("#fff/#000")',
+    ).hexIn("dark"),
+  ).toBe("#000000");
   expect(Color.parse("nope")).toBeNull();
   expect(Color.parse("#fff/nope")).toBeNull();
   expect(Color.parse("")).toBeNull();
@@ -81,7 +97,13 @@ test("opacity: solid colours keep their text; a translucent one round-trips with
     "#336699/#88aadd@0.4",
     "#000000@0",
   ]);
-  for (const color of forms) expect(Color.parse(color.toString())!.equals(color)).toBe(true);
+  for (const color of forms)
+    expect(
+      requiredFixtureValue(
+        Color.parse(color.toString()),
+        "opacity: solid colours keep their text; a translucent one round-trips with @ requires Color.parse(color.toString())",
+      ).equals(color),
+    ).toBe(true);
   // withOpacity sets, it does not multiply; out-of-range clamps.
   expect(Color.accent.withOpacity(0.5).withOpacity(0.2).opacity).toBe(0.2);
   expect(Color.accent.withOpacity(3).opacity).toBe(1);
@@ -89,4 +111,13 @@ test("opacity: solid colours keep their text; a translucent one round-trips with
   expect(Color.accent.equals(Color.accent.withOpacity(0.5))).toBe(false);
   for (const bad of ["accent@", "accent@2", "accent@x", "@0.5", "#336699@-1"])
     expect(Color.parse(bad)).toBeNull();
+});
+
+test("foreign colour components retain numeric and text normalization", () => {
+  const rgb: unknown = Reflect.apply(Color.rgb.bind(Color), undefined, ["1", "2", "3"]);
+  const parsed: unknown = Reflect.apply(Color.parse.bind(Color), undefined, [123]);
+  if (!(rgb instanceof Color) || !(parsed instanceof Color))
+    throw new Error("Expected normalized colour values");
+  expect(rgb.toString()).toBe("#010203");
+  expect(parsed.toString()).toBe("#112233");
 });

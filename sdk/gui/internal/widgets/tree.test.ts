@@ -1,7 +1,11 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { optionalTestKernel } from "../test-widget-node.ts";
+import { TestWidgetNode } from "../test-widget-node.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import type { RenderCommand, RenderSnapshot } from "../../../platform/renderer/types.ts";
-import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { effect, signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Tree, type TreeNode } from "./tree.ts";
@@ -39,10 +43,10 @@ const nodes: TreeNode[] = [
 
 function fixture() {
   const renderer = new RecordingRenderer();
-  const before = new WidgetNode("button");
+  const before = new TestWidgetNode("button");
   const tree = new Tree().nodes(nodes);
-  const after = new WidgetNode("button");
-  const mounted = new WidgetNode("column")
+  const after = new TestWidgetNode("button");
+  const mounted = new TestWidgetNode("column")
     .append(before)
     .append(tree)
     .append(after)
@@ -57,7 +61,7 @@ function fixture() {
   const rowId = (id: string) =>
     tree.childNodes.find(
       (row) =>
-        row.state.semantics.label ===
+        widgetKernel(row).state.semantics.label ===
         nodes.flatMap((n) => [n, ...(n.children ?? [])]).find((n) => n.id === id)?.label,
     )?.id;
   const focusIds = () =>
@@ -123,7 +127,12 @@ test("arrows walk the visible rows, expand, collapse, and climb", () => {
   expect(selects.slice(6)).toEqual(["c:branch", "a:branch"]);
   const scrolled = renderer.commands.filter((c) => c.type === "scroll-into-view").map((c) => c.id);
   expect(scrolled.at(-1)).toBe(rowId("a"));
-  expect(scrolled).toContain(a2Row!);
+  expect(scrolled).toContain(
+    requiredFixtureValue(
+      a2Row,
+      "arrows walk the visible rows, expand, collapse, and climb requires a2Row",
+    ),
+  );
   mounted.dispose();
 });
 
@@ -171,8 +180,10 @@ test("collapsing an ancestor keeps the selection on a visible row", () => {
   tree.expanded([]);
   tree.value("a1");
   expect(selects).toEqual(["a:branch", "a1:leaf"]);
-  const selected = tree.childNodes.find((row) => row.state.semantics.selected === true);
-  expect(selected?.state.semantics.label).toBe("A");
+  const selected = tree.childNodes.find(
+    (row) => widgetKernel(row).state.semantics.selected === true,
+  );
+  expect(optionalTestKernel(selected)?.state.semantics.label).toBe("A");
   // Enter on the clamped branch is consumed (it would fall through to the
   // window if the hidden row were still the selection). It also expands A,
   // so the next arrow steps into A1 rather than jumping from "nothing".
@@ -203,15 +214,19 @@ const noMods = { ctrl: false, meta: false, alt: false, shift: false };
 function outline(list: TreeNode[]) {
   const renderer = new RecordingRenderer();
   const tree = new Tree().nodes(list);
-  const mounted = new WidgetNode("column").append(tree).mount(renderer, "window");
+  const mounted = new TestWidgetNode("column").append(tree).mount(renderer, "window");
   const inputs = renderer.mounts[0].inputs;
   const renames: string[] = [];
   const toggled: string[] = [];
   const selects: string[] = [];
   tree.onRename((id, name) => renames.push(`${id}=${name}`));
-  tree.onRowToggle((id, toggle, on) => toggled.push(`${id}:${toggle}:${on}`));
+  tree.onRowToggle((id, toggle, on) => toggled.push(`${id}:${toggle}:${String(on)}`));
   tree.onSelect((id) => selects.push(id));
-  const row = (label: string) => tree.childNodes.find((r) => r.state.semantics.label === label)!;
+  const row = (label: string) =>
+    requiredFixtureValue(
+      tree.childNodes.find((r) => widgetKernel(r).state.semantics.label === label),
+      "sdk/gui/internal/widgets/tree.test.ts requires tree.childNodes.find((r) => widgetKernel(r).state.semantics.label === label)",
+    );
   const press = (id: number, clickCount = 1) =>
     renderer.emit({
       type: "press",
@@ -224,7 +239,7 @@ function outline(list: TreeNode[]) {
       modifiers: noMods,
     });
   const field = (label: string) =>
-    row(label).childNodes.find((child) => child.state.semantics.label === "Name");
+    row(label).childNodes.find((child) => widgetKernel(child).state.semantics.label === "Name");
   return { renderer, tree, mounted, inputs, renames, toggled, selects, row, press, field };
 }
 
@@ -243,9 +258,18 @@ test("F2 renames the selected row; Enter reports a changed name and refocuses th
   const input = field("Y");
   expect(input).toBeDefined();
   // The tree stands down while the field has the keys.
-  inputs.observeFocus({ id: input!.id, focused: true });
+  inputs.observeFocus({
+    id: requiredFixtureValue(
+      input,
+      "F2 renames the selected row; Enter reports a changed name and refocuses the tree requires input",
+    ).id,
+    focused: true,
+  });
   inputs.key(key("ArrowUp"));
-  expect(tree.childNodes.find((r) => r.state.semantics.selected)?.state.semantics.label).toBe("Y");
+  expect(
+    optionalTestKernel(tree.childNodes.find((r) => widgetKernel(r).state.semantics.selected))?.state
+      .semantics.label,
+  ).toBe("Y");
   (input as unknown as Input).value("  Yak ");
   inputs.key(key("Enter"));
   expect(renames).toEqual(["y=Yak"]);
@@ -259,13 +283,25 @@ test("Escape, an unchanged name and an opted-out row report nothing", () => {
   const { tree, mounted, inputs, renames, field, renderer } = outline(flat);
   expect(tree.beginRename("x")).toBe(true);
   expect(tree.beginRename("y")).toBe(false); // one at a time
-  inputs.observeFocus({ id: field("X")!.id, focused: true });
+  inputs.observeFocus({
+    id: requiredFixtureValue(
+      field("X"),
+      'Escape, an unchanged name and an opted-out row report nothing requires field("X")',
+    ).id,
+    focused: true,
+  });
   inputs.key(key("Escape"));
   expect(field("X")).toBeUndefined();
   const focused = renderer.commands.filter((c) => c.type === "focus").map((c) => c.id);
   expect(focused.at(-1)).toBe(tree.id);
   tree.beginRename("x");
-  inputs.observeFocus({ id: field("X")!.id, focused: true });
+  inputs.observeFocus({
+    id: requiredFixtureValue(
+      field("X"),
+      'Escape, an unchanged name and an opted-out row report nothing requires field("X")',
+    ).id,
+    focused: true,
+  });
   inputs.key(key("Enter"));
   expect(tree.beginRename("z")).toBe(false);
   expect(renames).toEqual([]);
@@ -275,7 +311,10 @@ test("Escape, an unchanged name and an opted-out row report nothing", () => {
 test("a click-away blur commits the name without stealing focus", () => {
   const { tree, mounted, inputs, renames, field, renderer } = outline(flat);
   tree.beginRename("x");
-  const input = field("X")!;
+  const input = requiredFixtureValue(
+    field("X"),
+    'a click-away blur commits the name without stealing focus requires field("X")',
+  );
   inputs.observeFocus({ id: input.id, focused: true });
   (input as unknown as Input).value("  Xen ");
   const before = renderer.commands.filter((c) => c.type === "focus").length;
@@ -331,10 +370,16 @@ const layer = (): TreeNode => ({
 
 test("row toggles report the state they ask for without selecting the row", () => {
   const { tree, mounted, press, row, toggled, selects } = outline([layer()]);
-  const tools = row("X").childNodes.at(-1)!;
-  expect(tools.childNodes.map((t) => t.state.semantics.pressed)).toEqual([false, true]);
-  press(tools.childNodes[0]!.id);
-  press(tools.childNodes[1]!.id);
+  const tools = requiredFixtureValue(
+    row("X").childNodes.at(-1),
+    'row toggles report the state they ask for without selecting the row requires row("X").childNodes.at(-1)',
+  );
+  expect(tools.childNodes.map((t) => widgetKernel(t).state.semantics.pressed)).toEqual([
+    false,
+    true,
+  ]);
+  press(tools.childNodes[0].id);
+  press(tools.childNodes[1].id);
   expect(toggled).toEqual(["x:lock:true", "x:hide:false"]);
   expect(selects).toEqual([]);
   // Same toggles → the same buttons; a flip rebuilds only this row's set.
@@ -359,7 +404,9 @@ test("sortable drags land between siblings, inside open branches, and honour fix
   const { renderer, tree, mounted, row } = outline(list);
   tree.expanded(["f"]);
   const moves: string[] = [];
-  tree.sortable({ topLevel: false }).onReorder((m) => moves.push(`${m.id}>${m.parent}@${m.index}`));
+  tree
+    .sortable({ topLevel: false })
+    .onReorder((m) => moves.push(`${m.id}>${String(m.parent)}@${String(m.index)}`));
   // Rows F, A, B, C are 20px tall from y=0.
   const drag = (label: string, phase: "start" | "move" | "end", y: number, hitRows: number) => {
     if (phase !== "start") {
@@ -387,10 +434,10 @@ test("sortable drags land between siblings, inside open branches, and honour fix
   // A (y 20–40) to the lower half of C (y 60–80) → last.
   drag("A", "start", 30, 0);
   drag("A", "move", 75, 4);
-  expect(row("C").state.paint.shadow).toMatchObject({ inset: true, offsetY: -2 });
+  expect(widgetKernel(row("C")).state.paint.shadow).toMatchObject({ inset: true, offsetY: -2 });
   drag("A", "end", 75, 4);
   expect(moves).toEqual(["a>f@2"]);
-  expect(row("C").state.paint.shadow).toBeUndefined();
+  expect(widgetKernel(row("C")).state.paint.shadow).toBeUndefined();
   // C to the lower half of the open branch F → first child.
   drag("C", "start", 70, 0);
   drag("C", "end", 15, 1);
@@ -400,7 +447,15 @@ test("sortable drags land between siblings, inside open branches, and honour fix
   drag("B", "start", 50, 0);
   drag("B", "end", 5, 1);
   // A fixed row does not move.
-  tree.nodes([{ ...list[0]!, children: list[0]!.children!.map((n) => ({ ...n, fixed: true })) }]);
+  tree.nodes([
+    {
+      ...list[0],
+      children: requiredFixtureValue(
+        list[0].children,
+        "sortable drags land between siblings, inside open branches, and honour fixed rows requires list[0].children",
+      ).map((n) => ({ ...n, fixed: true })),
+    },
+  ]);
   drag("A", "start", 30, 0);
   drag("A", "end", 75, 4);
   expect(moves).toEqual(["a>f@2", "c>f@0"]);
@@ -410,15 +465,19 @@ test("sortable drags land between siblings, inside open branches, and honour fix
 test("a tree driven from an app effect keeps its highlight live across re-runs", () => {
   const renderer = new RecordingRenderer();
   const tree = new Tree();
-  const mounted = new WidgetNode("column").append(tree).mount(renderer, "window");
-  const row = (label: string) => tree.childNodes.find((r) => r.state.semantics.label === label)!;
+  const mounted = new TestWidgetNode("column").append(tree).mount(renderer, "window");
+  const row = (label: string) =>
+    requiredFixtureValue(
+      tree.childNodes.find((r) => widgetKernel(r).state.semantics.label === label),
+      "a tree driven from an app effect keeps its highlight live across re-runs requires tree.childNodes.find((r) => widgetKernel(r).state.semantics.label === label)",
+    );
   // The rows are first built inside the effect, under its owner.
   const current = signal("x");
   const stop = effect(() => void tree.nodes(flat).value(current.get()));
   current.set("y");
   current.set("z");
-  expect(row("Z").state.semantics.selected).toBe(true);
-  expect(row("X").state.semantics.selected).toBe(false);
+  expect(widgetKernel(row("Z")).state.semantics.selected).toBe(true);
+  expect(widgetKernel(row("X")).state.semantics.selected).toBe(false);
   stop();
   mounted.dispose();
 });
@@ -439,9 +498,13 @@ function multi(list: TreeNode[] = nodes, expanded: string[] = ["a", "c"]) {
   });
   const selects: string[] = [];
   tree.onSelect((id) => selects.push(id));
-  const mounted = new WidgetNode("column").append(tree).mount(renderer, "window");
+  const mounted = new TestWidgetNode("column").append(tree).mount(renderer, "window");
   const inputs = renderer.mounts[0].inputs;
-  const row = (label: string) => tree.childNodes.find((r) => r.state.semantics.label === label)!;
+  const row = (label: string) =>
+    requiredFixtureValue(
+      tree.childNodes.find((r) => widgetKernel(r).state.semantics.label === label),
+      "sdk/gui/internal/widgets/tree.test.ts requires tree.childNodes.find((r) => widgetKernel(r).state.semantics.label === label)",
+    );
   const click = (label: string, mods: Mods = {}, clickCount = 1) =>
     renderer.emit({
       type: "press",
@@ -456,12 +519,12 @@ function multi(list: TreeNode[] = nodes, expanded: string[] = ["a", "c"]) {
   const press = (value: string, mods: Mods = {}) => inputs.key({ ...key(value), ...mods });
   const shown = () =>
     tree.childNodes
-      .filter((r) => r.state.semantics.selected === true)
-      .map((r) => r.state.semantics.label);
+      .filter((r) => widgetKernel(r).state.semantics.selected === true)
+      .map((r) => widgetKernel(r).state.semantics.label);
   const ringed = () =>
     tree.childNodes
-      .filter((r) => r.state.paint.focusMark === true)
-      .map((r) => r.state.semantics.label);
+      .filter((r) => widgetKernel(r).state.paint.focusMark === true)
+      .map((r) => widgetKernel(r).state.semantics.label);
   return {
     renderer,
     tree,
@@ -480,7 +543,7 @@ function multi(list: TreeNode[] = nodes, expanded: string[] = ["a", "c"]) {
 
 test("single-select trees stay single: no multiselectable, a modified click is a plain click", () => {
   const { tree, renderer, mounted, row, selects } = outline(flat);
-  expect(tree.state.semantics.multiselectable).toBeUndefined();
+  expect(widgetKernel(tree).state.semantics.multiselectable).toBeUndefined();
   const clickWith = (label: string, mods: Mods) =>
     renderer.emit({
       type: "press",
@@ -496,19 +559,23 @@ test("single-select trees stay single: no multiselectable, a modified click is a
   clickWith("Y", { shift: true });
   expect(selects).toEqual(["x", "y"]);
   expect(
-    tree.childNodes.filter((r) => r.state.semantics.selected).map((r) => r.state.semantics.label),
+    tree.childNodes
+      .filter((r) => widgetKernel(r).state.semantics.selected)
+      .map((r) => widgetKernel(r).state.semantics.label),
   ).toEqual(["Y"]);
   // No row carries a ring; the tree's own focus style is the indicator.
-  expect(tree.childNodes.some((r) => r.state.paint.outline !== undefined)).toBe(false);
+  expect(tree.childNodes.some((r) => widgetKernel(r).state.paint.outline !== undefined)).toBe(
+    false,
+  );
   mounted.dispose();
 });
 
 test("multiSelect marks the tree multiselectable and each row's selected state", () => {
   const { tree, mounted, values, shown, row } = multi();
-  expect(tree.state.semantics.multiselectable).toBe(true);
+  expect(widgetKernel(tree).state.semantics.multiselectable).toBe(true);
   values.set(["a1", "b"]);
   expect(shown()).toEqual(["A1", "B"]);
-  expect(row("A").state.semantics.selected).toBe(false);
+  expect(widgetKernel(row("A")).state.semantics.selected).toBe(false);
   mounted.dispose();
 });
 
@@ -543,10 +610,14 @@ test("click selects one, Ctrl/Cmd-click toggles, Shift-click takes the visible r
 test("the tree shows only what the app answers", () => {
   const renderer = new RecordingRenderer();
   const tree = new Tree().nodes(flat).multiSelect();
-  const mounted = new WidgetNode("column").append(tree).mount(renderer, "window");
+  const mounted = new TestWidgetNode("column").append(tree).mount(renderer, "window");
   const got: string[][] = [];
   tree.onSelectionChange((s) => got.push([...s.values]));
-  const row = (label: string) => tree.childNodes.find((r) => r.state.semantics.label === label)!;
+  const row = (label: string) =>
+    requiredFixtureValue(
+      tree.childNodes.find((r) => widgetKernel(r).state.semantics.label === label),
+      "the tree shows only what the app answers requires tree.childNodes.find((r) => widgetKernel(r).state.semantics.label === label)",
+    );
   renderer.emit({
     type: "press",
     id: row("Y").id,
@@ -558,9 +629,9 @@ test("the tree shows only what the app answers", () => {
     modifiers: noMods,
   });
   expect(got).toEqual([["y"]]);
-  expect(tree.childNodes.some((r) => r.state.semantics.selected)).toBe(false);
+  expect(tree.childNodes.some((r) => widgetKernel(r).state.semantics.selected)).toBe(false);
   tree.values(["z"]);
-  expect(row("Z").state.semantics.selected).toBe(true);
+  expect(widgetKernel(row("Z")).state.semantics.selected).toBe(true);
   mounted.dispose();
 });
 
@@ -634,7 +705,7 @@ test("a selected row hidden by a collapse stays selected; the focus climbs", () 
   tree.expanded(["c"]);
   expect(ringed()).toEqual(["A"]);
   tree.expanded(["a", "c"]);
-  expect(row("A1").state.semantics.selected).toBe(true);
+  expect(widgetKernel(row("A1")).state.semantics.selected).toBe(true);
   mounted.dispose();
 });
 
@@ -656,7 +727,9 @@ test("a sortable drag of a selected row moves its selected siblings as one block
   const moves: string[] = [];
   tree
     .sortable({ topLevel: false })
-    .onReorder((m) => moves.push(`${m.id}[${m.ids.join(",")}]>${m.parent}@${m.index}`));
+    .onReorder((m) =>
+      moves.push(`${m.id}[${m.ids.join(",")}]>${String(m.parent)}@${String(m.index)}`),
+    );
   // Rows F, A, B, C, D, G, G1 are 20px tall from y=0.
   const drag = (label: string, phase: "start" | "move" | "end", y: number, hitRows: number) => {
     if (phase !== "start") {
@@ -686,7 +759,7 @@ test("a sortable drag of a selected row moves its selected siblings as one block
   values.set(["c", "a", "g1"]);
   drag("A", "start", 30, 0);
   drag("A", "move", 95, 5);
-  expect(row("D").state.paint.shadow).toMatchObject({ inset: true, offsetY: -2 });
+  expect(widgetKernel(row("D")).state.paint.shadow).toMatchObject({ inset: true, offsetY: -2 });
   drag("A", "end", 95, 5);
   // The block comes in tree order, whichever row was grabbed.
   expect(moves).toEqual(["a[a,c]>f@2"]);
@@ -712,12 +785,16 @@ test("a modified double-click selects instead of renaming", () => {
   click("X");
   click("Y", { meta: true }, 2);
   expect(
-    tree.childNodes.some((r) => r.childNodes.some((c) => c.state.semantics.label === "Name")),
+    tree.childNodes.some((r) =>
+      r.childNodes.some((c) => widgetKernel(c).state.semantics.label === "Name"),
+    ),
   ).toBe(false);
   expect(shown()).toEqual(["X", "Y"]);
   click("Y", {}, 2);
   expect(
-    tree.childNodes.some((r) => r.childNodes.some((c) => c.state.semantics.label === "Name")),
+    tree.childNodes.some((r) =>
+      r.childNodes.some((c) => widgetKernel(c).state.semantics.label === "Name"),
+    ),
   ).toBe(true);
   mounted.dispose();
 });
@@ -730,7 +807,7 @@ test("rows written from an app effect realize the current selection, not the pre
     const renderer = new RecordingRenderer();
     const tree = new Tree().expanded(["a", "c"]);
     if (multiMode) tree.multiSelect();
-    const mounted = new WidgetNode("column").append(tree).mount(renderer, "window");
+    const mounted = new TestWidgetNode("column").append(tree).mount(renderer, "window");
     const current = signal<readonly string[]>(["a1"]);
     const stop = effect(() => {
       const ids = current.get();
@@ -752,7 +829,7 @@ test("rows written from an app effect realize the current selection, not the pre
         }
       return tree.childNodes
         .filter((row) => realized.get(row.id) === true)
-        .map((row) => row.state.semantics.label);
+        .map((row) => widgetKernel(row).state.semantics.label);
     };
     expect(shown()).toEqual(["A1"]);
     current.set(multiMode ? ["b", "c1"] : ["b"]);
@@ -780,7 +857,9 @@ test("a multi-select dnd drop onto a branch moves every selected row in one call
   ];
   const { renderer, tree, mounted, values, proposals, row, click } = multi(list, ["f", "g"]);
   const moves: string[] = [];
-  tree.dnd().onMove((source, target, ids) => moves.push(`${source}[${ids.join(",")}]>${target}`));
+  tree
+    .dnd()
+    .onMove((source, target, ids) => moves.push(`${source}[${ids.join(",")}]>${String(target)}`));
   // Rows F, A, B, G, G1, H, X are 20px tall from y=0.
   const drag = (label: string, phase: "start" | "move" | "end", y: number, hitRows: number) => {
     // Under the 4px threshold nothing is measured.
@@ -810,10 +889,10 @@ test("a multi-select dnd drop onto a branch moves every selected row in one call
   values.set(["x", "a", "g1"]);
   drag("A", "start", 30, 0);
   drag("A", "move", 105, 6);
-  expect(row("H").state.paint.outline).toBeDefined();
+  expect(widgetKernel(row("H")).state.paint.outline).toBeDefined();
   drag("A", "end", 105, 6);
   expect(moves).toEqual(["a[a,g1,x]>h"]);
-  expect(row("H").state.paint.outline).toBeUndefined();
+  expect(widgetKernel(row("H")).state.paint.outline).toBeUndefined();
   // A selected branch carries its selected children; dropping into a dragged
   // subtree lands nowhere.
   values.set(["g", "g1"]);
@@ -844,7 +923,9 @@ test("single-select dnd reports the dragged row alone and never selects on drag"
   const moves: string[] = [];
   const selected: string[] = [];
   tree.onSelect((id) => selected.push(id));
-  tree.dnd().onMove((source, target, ids) => moves.push(`${source}[${ids.join(",")}]>${target}`));
+  tree
+    .dnd()
+    .onMove((source, target, ids) => moves.push(`${source}[${ids.join(",")}]>${String(target)}`));
   // Rows A, A1, A2, B, C, C1 are 20px tall from y=0.
   const emit = (label: string, phase: "start" | "move" | "end", y: number, hitRows: number) => {
     if (phase !== "start") {
@@ -896,7 +977,15 @@ test("an app selection opens its collapsed ancestors and scrolls its row in", ()
   expect(selects).toEqual([]);
   const row = rowId("c1");
   expect(row).toBeDefined();
-  expect(scrolls(renderer).map((c) => [c.id, c.block])).toEqual([[row!, "center"]]);
+  expect(scrolls(renderer).map((c) => [c.id, c.block])).toEqual([
+    [
+      requiredFixtureValue(
+        row,
+        "an app selection opens its collapsed ancestors and scrolls its row in requires row",
+      ),
+      "center",
+    ],
+  ]);
   // A reveal is not a focus request.
   expect(focusIds()).toEqual([]);
   mounted.dispose();
@@ -920,7 +1009,7 @@ test("a tree that grows in a scrolling pane is judged by the pane's view", () =>
   const renderer = new RecordingRenderer();
   const tree = new Tree().nodes(nodes).expanded(["a", "c"]);
   const pane = new Box().scrollY().child(tree);
-  const mounted = new WidgetNode("column").append(pane).mount(renderer, "window");
+  const mounted = new TestWidgetNode("column").append(pane).mount(renderer, "window");
   // The tree is 400 tall and shows everything; the pane shows 0–100.
   renderer.commandResults.push(layout(0, 400), layout(0, 100), layout(300, 18));
   tree.value("c1");
@@ -938,7 +1027,10 @@ test("re-pushing the same value never re-opens a branch the user closed", () => 
   const reveals = () => scrolls(renderer).filter((c) => c.block === "center");
   expect(reveals()).toHaveLength(1);
   // The user closes A with its twisty (the selection stays A1, hidden).
-  const twisty = tree.childNodes.find((row) => row.id === rowId("a"))!.childNodes[0];
+  const twisty = requiredFixtureValue(
+    tree.childNodes.find((row) => row.id === rowId("a")),
+    're-pushing the same value never re-opens a branch the user closed requires tree.childNodes.find((row) => row.id === rowId("a"))',
+  ).childNodes[0];
   renderer.emit({
     type: "press",
     id: twisty.id,
@@ -963,7 +1055,10 @@ test("the app echoing a click reveals nothing", () => {
   const { tree, mounted, renderer, rowId, toggles } = fixture();
   renderer.emit({
     type: "press",
-    id: rowId("b")!,
+    id: requiredFixtureValue(
+      rowId("b"),
+      'the app echoing a click reveals nothing requires rowId("b")',
+    ),
     button: 0,
     clientX: 5,
     clientY: 5,
@@ -983,7 +1078,7 @@ test("a reveal waits for its node and for the tree to be laid out", () => {
   // A path named at construction, before the nodes arrive.
   const tree = new Tree().value("c1");
   tree.onToggle((id, open) => toggles.push(`${id}:${open ? "open" : "shut"}`));
-  const mounted = new WidgetNode("column").append(tree).mount(renderer, "window");
+  const mounted = new TestWidgetNode("column").append(tree).mount(renderer, "window");
   expect(scrolls(renderer)).toEqual([]);
   // A hidden tab: the tree has no height, so the scroll waits.
   renderer.commandResults.push(layout(0, 0));
@@ -991,7 +1086,10 @@ test("a reveal waits for its node and for the tree to be laid out", () => {
   expect(toggles).toEqual(["c:open"]);
   expect(scrolls(renderer)).toEqual([]);
   // Shown again: its own resize finishes the reveal (a row's does not).
-  const c1 = tree.childNodes.find((row) => row.state.semantics.label === "C1")!;
+  const c1 = requiredFixtureValue(
+    tree.childNodes.find((row) => widgetKernel(row).state.semantics.label === "C1"),
+    'a reveal waits for its node and for the tree to be laid out requires tree.childNodes.find((row) => widgetKernel(row).state.semantics.label === "C1")',
+  );
   renderer.emit({ type: "resize", id: c1.id, width: 100, height: 18 });
   expect(scrolls(renderer)).toEqual([]);
   renderer.commandResults.push(layout(0, 200), layout(300, 18));
@@ -1029,13 +1127,18 @@ test("an onToggle handler that re-pushes the tree during a reveal", () => {
     tree.nodes(deep).expanded(open);
   });
   tree.nodes(deep).expanded(open);
-  const mounted = new WidgetNode("column").append(tree).mount(renderer, "window");
+  const mounted = new TestWidgetNode("column").append(tree).mount(renderer, "window");
   tree.value("leaf");
   expect([...open]).toEqual(["r", "m", "k"]);
   // The selection never climbed to a parent on the way.
-  const selected = tree.childNodes.filter((row) => row.state.semantics.selected === true);
-  expect(selected.map((row) => row.state.semantics.label)).toEqual(["Leaf"]);
-  const leaf = tree.childNodes.find((row) => row.state.semantics.label === "Leaf")!;
+  const selected = tree.childNodes.filter(
+    (row) => widgetKernel(row).state.semantics.selected === true,
+  );
+  expect(selected.map((row) => widgetKernel(row).state.semantics.label)).toEqual(["Leaf"]);
+  const leaf = requiredFixtureValue(
+    tree.childNodes.find((row) => widgetKernel(row).state.semantics.label === "Leaf"),
+    'an onToggle handler that re-pushes the tree during a reveal requires tree.childNodes.find((row) => widgetKernel(row).state.semantics.label === "Leaf")',
+  );
   expect(scrolls(renderer).map((c) => [c.id, c.block])).toEqual([[leaf.id, "center"]]);
   mounted.dispose();
 });
@@ -1044,12 +1147,16 @@ test("an app that closes the revealed branch again wins, and the reveal ends", (
   const renderer = new RecordingRenderer();
   const tree = new Tree().nodes(nodes);
   tree.onToggle(() => tree.expanded([]));
-  const mounted = new WidgetNode("column").append(tree).mount(renderer, "window");
+  const mounted = new TestWidgetNode("column").append(tree).mount(renderer, "window");
   tree.value("c1");
   expect(scrolls(renderer).filter((c) => c.block === "center")).toEqual([]);
   // No pending reveal is left to re-open it on the next resize.
   renderer.emit({ type: "resize", id: tree.id, width: 100, height: 200 });
-  expect(tree.childNodes.map((row) => row.state.semantics.label)).toEqual(["A", "B", "C"]);
+  expect(tree.childNodes.map((row) => widgetKernel(row).state.semantics.label)).toEqual([
+    "A",
+    "B",
+    "C",
+  ]);
   mounted.dispose();
 });
 
@@ -1080,7 +1187,7 @@ const leaves = (count: number, prefix = "n"): TreeNode[] =>
 function bigFixture(nodes: TreeNode[], viewport = 22 * 10) {
   const renderer = new RecordingRenderer();
   const tree = new Tree().nodes(nodes);
-  const mounted = tree.mount(renderer, "window");
+  const mounted = widgetKernel(tree).mount(renderer, "window");
   renderer.emit({ type: "resize", id: tree.id, width: 200, height: viewport });
   const selects: string[] = [];
   const toggles: string[] = [];
@@ -1088,7 +1195,9 @@ function bigFixture(nodes: TreeNode[], viewport = 22 * 10) {
   tree.onToggle((id, open) => toggles.push(`${id}:${open ? "open" : "shut"}`));
   const inputs = renderer.mounts[0].inputs;
   const realized = () =>
-    tree.childNodes.map((row) => row.state.semantics.label).filter((l): l is string => !!l);
+    tree.childNodes
+      .map((row) => widgetKernel(row).state.semantics.label)
+      .filter((l): l is string => !!l);
   const scrollTops = () =>
     renderer.commands.flatMap((c) => (c.type === "scroll-to" && c.id === tree.id ? [c.top] : []));
   inputs.observeFocus({ id: tree.id, focused: true });
@@ -1099,13 +1208,16 @@ test("A tree realizes only the rows near the view past 400 rows shown", () => {
   const { renderer, tree, mounted, realized } = bigFixture(leaves(5000));
   expect(realized()[0]).toBe("n00000");
   expect(realized().length).toBeLessThan(30);
-  expect(tree.childNodes[0]!.state.layout.height).toEqual({ unit: "px", value: 0 });
+  expect(widgetKernel(tree.childNodes[0]).state.layout.height).toEqual({ unit: "px", value: 0 });
   renderer.emit({ type: "scroll", id: tree.id, left: 0, top: 22 * 3000, width: 200, height: 220 });
   expect(realized()).toContain("n03000");
   expect(realized()).not.toContain("n00000");
   expect(realized().length).toBeLessThan(30);
-  const first = Number(realized()[0]!.slice(1));
-  expect(tree.childNodes[0]!.state.layout.height).toEqual({ unit: "px", value: first * 22 });
+  const first = Number(realized()[0].slice(1));
+  expect(widgetKernel(tree.childNodes[0]).state.layout.height).toEqual({
+    unit: "px",
+    value: first * 22,
+  });
   mounted.dispose();
 });
 
@@ -1171,7 +1283,12 @@ test("Shift+End in a windowed multi-select tree proposes rows it never realized"
   tree.values(["n00000"]);
   inputs.key({ ...key("End"), shift: true });
   expect(proposals.at(-1)).toHaveLength(5000);
-  expect(proposals.at(-1)!.at(-1)).toBe("n04999");
+  expect(
+    requiredFixtureValue(
+      proposals.at(-1),
+      "Shift+End in a windowed multi-select tree proposes rows it never realized requires proposals.at(-1)",
+    ).at(-1),
+  ).toBe("n04999");
   mounted.dispose();
 });
 
@@ -1195,7 +1312,10 @@ class LaidOutRenderer extends RecordingRenderer {
       (command.type === "measure-layout" || command.type === "measure") &&
       this.rects.has(command.id)
     ) {
-      const { top, height } = this.rects.get(command.id)!;
+      const { top, height } = requiredFixtureValue(
+        this.rects.get(command.id),
+        "sdk/gui/internal/widgets/tree.test.ts requires this.rects.get(command.id)",
+      );
       this.commands.push(command);
       return {
         type: "rect" as const,
@@ -1210,13 +1330,15 @@ test("A windowed tree in a scrolling pane windows and pages by the pane, not its
   const renderer = new LaidOutRenderer();
   const tree = new Tree().nodes(leaves(1000));
   const pane = new Box().scrollY().child(tree);
-  const mounted = pane.mount(renderer, "window");
+  const mounted = widgetKernel(pane).mount(renderer, "window");
   renderer.rects.set(pane.id, { top: 0, height: 299 });
   renderer.rects.set(tree.id, { top: 0, height: 22 * 1000 });
   // The tree grows to its rows: its own size is all of them.
   renderer.emit({ type: "resize", id: tree.id, width: 200, height: 22 * 1000 });
   const realized = () =>
-    tree.childNodes.map((row) => row.state.semantics.label).filter((l): l is string => !!l);
+    tree.childNodes
+      .map((row) => widgetKernel(row).state.semantics.label)
+      .filter((l): l is string => !!l);
   expect(realized().length).toBeLessThan(40);
   const selects: string[] = [];
   tree.onSelect((id) => selects.push(id));

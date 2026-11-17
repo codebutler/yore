@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // The Repeater control (F16 § 6): its template controls are not form
 // members, the generated base class drives its rows from Items and links
 // Selected, and on the VM a row is built per item (kept by identity), a
@@ -17,7 +18,7 @@ import { addControl, blankForm, setCode, setBind } from "./form-model.ts";
 import { startTestRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
 import { templateExtent, templateMap } from "./repeater-model.ts";
-import { ownControls, rowControls } from "./control-source.ts";
+import { buildClassSource, ownControls, rowControls } from "./control-source.ts";
 import { bootFormParts, formBaseSource, formObjects, formRepeaters } from "./prelude.ts";
 
 const SAMPLES = new URL("../../../test-fixtures/wrench/", import.meta.url);
@@ -26,12 +27,15 @@ const todoForm = (): ProjectDoc =>
 
 describe("the model", () => {
   test("template controls belong to their Repeater, size one row, and leave the form's build", () => {
-    const doc = todoForm().forms[0]!.doc;
+    const doc = todoForm().forms[0].doc;
     expect([...templateMap(doc.controls)]).toEqual([
       ["c_done", "c_list"],
       ["c_remove", "c_list"],
     ]);
-    const list = doc.controls.find((c) => c.id === "c_list")!;
+    const list = requireFixture(
+      doc.controls.find((c) => c.id === "c_list"),
+      'repeater.test.ts:34: expected doc.controls.find((c) => c.id === "c_list")',
+    );
     expect(templateExtent(doc.controls, list)).toEqual({ width: 340, height: 24 });
     expect(ownControls(doc.controls).map((c) => c.id)).toEqual([
       "c_entry",
@@ -46,8 +50,8 @@ describe("the model", () => {
       ["c_remove", null, 260, 0],
     ]);
     // A row keeps the template's wiring and bindings.
-    expect(row.controls[1]!.handlers).toEqual({ Click: "removeClick" });
-    expect(row.controls[0]!.binds).toEqual({
+    expect(row.controls[1].handlers).toEqual({ Click: "removeClick" });
+    expect(row.controls[0].binds).toEqual({
       checked: { formula: "item.done", twoWay: true },
       text: { formula: "item.text" },
     });
@@ -56,7 +60,7 @@ describe("the model", () => {
 
 describe("the generated base class", () => {
   test("template controls are no getters; bindings_ drives the rows; rowBindings_ binds a row's controls over item", () => {
-    const doc = todoForm().forms[0]!.doc;
+    const doc = todoForm().forms[0].doc;
     expect(formObjects(doc).map((o) => o.name)).toEqual(["entry", "list", "status", "clearButton"]);
     const repeaters = formRepeaters(doc.controls);
     expect(repeaters).toEqual([
@@ -87,6 +91,7 @@ describe("the generated base class", () => {
             default: "",
           },
         ],
+        rowSize: 24,
       },
     ]);
     const source = formBaseSource({
@@ -95,10 +100,11 @@ describe("the generated base class", () => {
       handlers: [],
       ...bootFormParts(doc),
     });
-    // The rows are the Repeater's generated `each` over Items, one row per
-    // item built by the form's controls class (control-source.ts).
+    // The rows follow Items, each built by the form's controls class
+    // (control-source.ts) as the Repeater shows it; 24 is the template's
+    // row height.
     expect(source).toContain(
-      'WrenchRepeat_.rows_(this, "c_list", this.list, "list.Items", Fn.new { todos }, Fn.new {|item, index| TodoForm__Build_.row_c__list_(this, item, index) })',
+      'WrenchRepeat_.rows_(this, "c_list", this.list, "list.Items", Fn.new { todos }, Fn.new {|item, index| TodoForm__Build_.row_c__list_(this, item, index) }, 24)',
     );
     expect(source).not.toContain("wrench.rows");
     expect(source).toContain("rowBindings_(id, row, item, index) {");
@@ -130,7 +136,7 @@ describe("on the VM: Todo (Form)", () => {
       expect(run.vm.errors()).toEqual([]);
       let rows = run.rows("list");
       expect(rows.length).toBe(3);
-      expect(rows.map((r) => run.get(r.doneBox!, "text"))).toEqual([
+      expect(rows.map((r) => run.get(r.doneBox, "text"))).toEqual([
         "Write the Repeater",
         "Bind its rows",
         "Ship Todo (Form)",
@@ -139,89 +145,157 @@ describe("on the VM: Todo (Form)", () => {
       expect(run.get("status", "text")).toBe("3 things left");
       // A real click on a row's checkbox: the link writes the item's cell,
       // the tray Computed and the rows bound to it follow.
-      const first = rows[0]!;
-      await run.click(first.doneBox!);
-      expect(run.get(first.doneBox!, "checked")).toBe(true);
+      const first = rows[0];
+      await run.click(first.doneBox);
+      expect(run.get(first.doneBox, "checked")).toBe(true);
       await run.vm.interpret("System.print(Forms.TodoForm.todos.value[0].done.value)");
+      await run.settled();
       expect(run.vm.output()).toContain("true");
       expect(run.get("status", "text")).toBe("2 things left");
       expect(run.get("clearButton", "enabled")).toBe(true);
       // The cell drives the row too.
       await run.vm.interpret("Forms.TodoForm.todos.value[0].done.set(false)");
-      expect(run.get(first.doneBox!, "checked")).toBe(false);
+      await run.settled();
+      expect(run.get(first.doneBox, "checked")).toBe(false);
       expect(run.get("status", "text")).toBe("3 things left");
       // A row's Remove: the handler gets the row's item (F16 § 6.4); the
       // other rows keep their widgets (same ids).
-      await run.fire(rows[1]!.removeButton!, "Click");
+      await run.fire(rows[1].removeButton, "Click");
       expect(run.vm.errors()).toEqual([]);
       rows = run.rows("list");
-      expect(rows.map((r) => run.get(r.doneBox!, "text"))).toEqual([
+      expect(rows.map((r) => run.get(r.doneBox, "text"))).toEqual([
         "Write the Repeater",
         "Ship Todo (Form)",
       ]);
-      expect(rows[0]!.doneBox).toBe(first.doneBox!);
+      expect(rows[0].doneBox).toBe(first.doneBox);
       // Clear Done removes the ticked rows.
-      await run.click(rows[1]!.doneBox!);
+      await run.click(rows[1].doneBox);
       await run.fire("clearButton", "Click");
-      expect(run.rows("list").map((r) => run.get(r.doneBox!, "text"))).toEqual([
+      expect(run.rows("list").map((r) => run.get(r.doneBox, "text"))).toEqual([
         "Write the Repeater",
       ]);
       expect(run.get("status", "text")).toBe("1 thing left");
       expect(run.get("clearButton", "enabled")).toBe(false);
       // Unload: the rows' bindings and widgets go with the form.
       await run.vm.interpret("Forms.TodoForm.close()");
+      await run.settled();
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
-  test("200 items build 200 rows; one toggle touches one row", async () => {
+  test("5000 items build only the rows in view; one toggle touches one row", async () => {
     const run = await startTestRun(todoForm(), { rowsDebug: true });
     try {
-      // The floor: plain Wren work of a fixed size, timed in this VM so a
-      // loaded CI host slows both alike.
-      const f0 = performance.now();
-      await run.vm.interpret(`var floorList = []
-for (i in 1..100000) {
-  var m = {"x": i, "y": "%(i)"}
-  floorList.add(m["y"])
-}`);
-      const floor = performance.now() - f0;
-      expect(run.vm.errors()).toEqual([]);
-      run.vm.reset();
       const t0 = performance.now();
       await run.vm.interpret(
-        'Forms.TodoForm.todos.set((1..200).map {|i| Todo.new("Item %(i)") }.toList)',
+        'Forms.TodoForm.todos.set((1..5000).map {|i| Todo.new("Item %(i)") }.toList)',
       );
+      await run.settled();
       const built = performance.now() - t0;
       expect(run.vm.errors()).toEqual([]);
-      // yore.wrench.rowsDebug's line: every row built, and in how long.
-      const line = /\[wrench-rows\] c_list: 200 rows, 200 built in ([\d.]+) ms/.exec(
-        run.vm.output(),
-      );
-      expect(line).not.toBeNull();
-      const rowsMs = Number(line![1]);
-      // 200 rows cost about the floor (measured 1.2x). Each host call once
-      // re-encoded its arguments the slow way and the rows took 3.8x.
-      expect(rowsMs).toBeLessThan(floor * 2.5);
+      // yore.wrench.rowsDebug: the list has 5000 rows, and only the ones in
+      // view (the Repeater's window, a screenful plus a few) are built.
+      const output = run.vm.output();
+      expect(output).toContain("[wrench-rows] c_list: 5000 rows,");
+      const builds = output.match(/\[wrench-rows\] c_list: row \d+ built/g) ?? [];
+      expect(builds.length).toBeGreaterThan(0);
+      expect(builds.length).toBeLessThan(40);
       const rows = run.rows("list");
-      expect(rows.length).toBe(200);
-      expect(run.get(rows[199]!.doneBox!, "text")).toBe("Item 200");
-      expect(run.get("status", "text")).toBe("200 things left");
+      expect(rows.length).toBe(builds.length);
+      expect(
+        run.get(
+          requireFixture(requireFixture(rows[3], "fourth visible row").doneBox, "row checkbox"),
+          "text",
+        ),
+      ).toBe("Item 4");
+      expect(run.get("status", "text")).toBe("5000 things left");
+      run.vm.reset();
       const t1 = performance.now();
-      await run.vm.interpret("Forms.TodoForm.todos.value[42].done.set(true)");
+      await run.vm.interpret("Forms.TodoForm.todos.value[3].done.set(true)");
+      await run.settled();
       const toggled = performance.now() - t1;
-      expect(run.get(rows[42]!.doneBox!, "checked")).toBe(true);
-      expect(run.get("status", "text")).toBe("199 things left");
-      // Rows are kept by identity: the same widgets after the toggle.
-      expect(run.rows("list")[42]!.doneBox).toBe(rows[42]!.doneBox!);
+      expect(
+        run.get(
+          requireFixture(requireFixture(rows[3], "fourth visible row").doneBox, "row checkbox"),
+          "checked",
+        ),
+      ).toBe(true);
+      expect(run.get("status", "text")).toBe("4999 things left");
+      // The toggle changes a cell, not the list: no row is built again.
+      expect(run.vm.output()).not.toContain("built in");
+      expect(requireFixture(run.rows("list")[3], "fourth visible row after toggle").doneBox).toBe(
+        requireFixture(requireFixture(rows[3], "fourth visible row").doneBox, "row checkbox"),
+      );
       console.log(
-        `[repeater] 200 rows built in ${built.toFixed(0)} ms (rows ${rowsMs} ms, floor ${floor.toFixed(0)} ms); one toggle ${toggled.toFixed(1)} ms`,
+        `[repeater] 5000 items: ${String(builds.length)} rows built, ${built.toFixed(0)} ms; one toggle ${toggled.toFixed(1)} ms`,
       );
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
+  });
+});
+
+describe("rows on request", () => {
+  test("a place that holds another item is rebuilt once: its old content goes", async () => {
+    const run = await startTestRun(todoForm());
+    try {
+      await run.vm.interpret(
+        'Forms.TodoForm.todos.set(["a", "b", "c"].map {|t| Todo.new(t) }.toList)',
+      );
+      await run.settled();
+      const before = run.rows("list");
+      await run.vm.interpret(
+        'var l = Forms.TodoForm.todos.value.toList\nl[1] = Todo.new("x")\nForms.TodoForm.todos.set(l)',
+      );
+      await run.settled();
+      expect(run.vm.errors()).toEqual([]);
+      const after = run.rows("list");
+      expect(
+        after.map((r) => run.get(requireFixture(r.doneBox, "expected r.doneBox"), "text")),
+      ).toEqual(["a", "x", "c"]);
+      // The places that kept their item kept their row; the other holds
+      // one row's controls, the new ones.
+      expect(requireFixture(after[0], "expected after[0]").doneBox).toBe(
+        requireFixture(
+          requireFixture(before[0], "expected before[0]").doneBox,
+          "expected before[0]!.doneBox",
+        ),
+      );
+      expect(requireFixture(after[1], "expected after[1]").doneBox).not.toBe(
+        requireFixture(
+          requireFixture(before[1], "expected before[1]").doneBox,
+          "expected before[1]!.doneBox",
+        ),
+      );
+      const shell = requireFixture(
+        (run.widget("list") as unknown as { getRows(): { childNodes: unknown[] }[] }).getRows()[1],
+        'expected (\n        run.widget("list") as unknown as { getRows(): { childNodes: unknown[] }[] }\n      ).getRows()[1]',
+      );
+      expect(shell.childNodes.length).toBe(1);
+    } finally {
+      await run.vm.dispose();
+    }
+  });
+
+  test("a Repeater scrolls its own rows: the form does not clip it", () => {
+    const doc = requireFixture(todoForm().forms[0], "expected todoForm().forms[0]").doc;
+    const source = buildClassSource({
+      name: "TodoForm",
+      kind: "form",
+      controls: doc.controls,
+      frame: { width: doc.form.width, height: doc.form.height },
+      backColor: null,
+    });
+    const line = requireFixture(
+      source.split("\n").find((l) => /WrenchW?Repeater_?\.new\(/.test(l)),
+      'expected source.split("\\n").find((l) => /WrenchW?Repeater_?\\.new\\(/.test(l))',
+    );
+    expect(line).toBeDefined();
+    expect(line).not.toContain('overflow("hidden")');
+    // Another container (the form's own Box) still clips what is placed in it.
+    expect(source).toContain('overflow("hidden")');
   });
 });
 
@@ -230,19 +304,21 @@ describe("an item that appears more than once", () => {
     const run = await startTestRun(todoForm());
     try {
       await run.vm.interpret('var t = Todo.new("twice")\nForms.TodoForm.todos.set([t, t])');
+      await run.settled();
       expect(run.vm.errors()).toEqual([]);
       const before = run.rows("list");
       expect(before.length).toBe(2);
       await run.vm.interpret(
         'Forms.TodoForm.todos.set(Forms.TodoForm.todos.value + [Todo.new("once")])',
       );
+      await run.settled();
       expect(run.vm.errors()).toEqual([]);
       const after = run.rows("list");
-      expect(after.map((r) => run.get(r.doneBox!, "text"))).toEqual(["twice", "twice", "once"]);
+      expect(after.map((r) => run.get(r.doneBox, "text"))).toEqual(["twice", "twice", "once"]);
       // The two rows it had are the same widgets.
       expect(after.slice(0, 2).map((r) => r.doneBox)).toEqual(before.map((r) => r.doneBox));
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });
@@ -253,7 +329,7 @@ describe("Selected and Selectable (F16 § 6.1)", () => {
     const { setBind, setProp } = await import("./form-model.ts");
     const { replaceForm } = await import("./project-model.ts");
     const p = todoForm();
-    let doc = p.forms[0]!.doc;
+    let doc = p.forms[0].doc;
     doc = setProp(doc, "c_list", "rowsSelectable", true);
     doc = setBind(doc, "c_list", "selected", { formula: "picked", twoWay: true });
     doc = {
@@ -272,26 +348,40 @@ describe("Selected and Selectable (F16 § 6.1)", () => {
       await run.vm.interpret(
         'Forms.TodoForm.todos.set(["a", "b", "c"].map {|t| Todo.new(t) }.toList)',
       );
+      await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(run.get("list", "selectedIndex")).toBeNull();
       // Code sets the cell: the row is picked.
       await run.vm.interpret("Forms.TodoForm.picked.set(Forms.TodoForm.todos.value[1])");
+      await run.settled();
       expect(run.get("list", "selectedIndex")).toBe(1);
       // A press on a row (the widget's own pick) writes the cell.
       const rows = run.rows("list");
-      await run.fire(rows[2]!.doneBox!, "MouseDown", { x: 1, y: 1 });
+      await run.fire(rows[2].doneBox, "MouseDown", { x: 1, y: 1 });
       await run.vm.interpret("System.print(Forms.TodoForm.picked.value.text.value)");
+      await run.settled();
+      expect(run.vm.output().trim().split("\n").at(-1)).toBe("c");
+      // An item before the picked one goes: the pick moves with its item.
+      await run.vm.interpret(
+        'Forms.TodoForm.todos.set(Forms.TodoForm.todos.value.where {|t| t.text.value != "a" }.toList)',
+      );
+      await run.settled();
+      expect(run.get("list", "selectedIndex")).toBe(1);
+      await run.vm.interpret("System.print(Forms.TodoForm.picked.value.text.value)");
+      await run.settled();
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("c");
       // The picked item goes: the pick, and the cell, clear.
       await run.vm.interpret(
         'Forms.TodoForm.todos.set(Forms.TodoForm.todos.value.where {|t| t.text.value != "c" }.toList)',
       );
+      await run.settled();
       await run.vm.interpret("System.print(Forms.TodoForm.picked.value == null)");
+      await run.settled();
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("true");
       expect(run.get("list", "selectedIndex")).toBeNull();
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });
@@ -323,7 +413,7 @@ class Form1 is Form {
       expect(run.get("box", "checked")).toBe(false);
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });
@@ -334,12 +424,12 @@ describe("a row belongs to the form its Repeater is on", () => {
     // row's Remove is TodoForm's and still removes it.
     let p = todoForm();
     p = addForm(p, "f_2").project;
-    const other = p.forms[1]!.doc.form.name;
+    const other = p.forms[1].doc.form.name;
     p = replaceForm(
       p,
       "f_2",
       setCode(
-        p.forms[1]!.doc,
+        p.forms[1].doc,
         `import "gui/form" for Form
 class ${other} is Form {
   Form_Load(e) {
@@ -352,17 +442,18 @@ class ${other} is Form {
     const run = await startTestRun(wireByName(p));
     try {
       const shown = await run.vm.interpret(`Forms.${other}.show()\nForms.${other}.close()`);
+      await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(shown).toBe(0);
       expect(run.loaded()).toEqual(["TodoForm"]);
       const rows = run.rows("list");
       expect(rows.length).toBe(1);
-      expect(await run.fire(rows[0]!.removeButton!, "Click")).toBe(0);
+      expect(await run.fire(rows[0].removeButton, "Click")).toBe(0);
       expect(run.vm.errors()).toEqual([]);
       expect(run.rows("list")).toEqual([]);
       expect(run.get("status", "text")).toBe("0 things left");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });
@@ -372,7 +463,7 @@ describe("Items a formula computes afresh", () => {
     // Items is a fresh list of fresh objects each time it runs: a row's index
     // is its place in the list its rows were made from.
     let p = todoForm();
-    const doc = p.forms[0]!.doc;
+    const doc = p.forms[0].doc;
     p = replaceForm(
       p,
       "f_1",
@@ -391,13 +482,14 @@ describe("Items a formula computes afresh", () => {
       expect(
         await run.vm.interpret('Forms.TodoForm.todos.set([Todo.new("a"), Todo.new("b")])'),
       ).toBe(0);
+      await run.settled();
       expect(run.vm.errors()).toEqual([]);
       const rows = run.rows("list");
-      expect(rows.map((r) => run.get(r.doneBox!, "text"))).toEqual(["a!", "b!"]);
-      expect(await run.fire(rows[1]!.removeButton!, "Click")).toBe(0);
+      expect(rows.map((r) => run.get(r.doneBox, "text"))).toEqual(["a!", "b!"]);
+      expect(await run.fire(rows[1].removeButton, "Click")).toBe(0);
       expect(run.vm.output()).toContain("index 1\n");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });
@@ -409,7 +501,10 @@ describe("a UserControl's control belongs to the form the UserControl is on", ()
     // runs once Form2 has closed (a UserControl has no bound rows, so
     // this is how its controls meet another form).
     let p = addUserControl(todoForm(), "u_part").project;
-    const unit = p.userControls.find((u) => u.id === "u_part")!;
+    const unit = requireFixture(
+      p.userControls.find((u) => u.id === "u_part"),
+      'repeater.test.ts:412: expected p.userControls.find((u) => u.id === "u_part")',
+    );
     let partDoc = addControl(unit.doc, "Button", {
       rect: { x: 0, y: 0 },
       id: "c_b",
@@ -434,12 +529,12 @@ describe("a UserControl's control belongs to the form the UserControl is on", ()
     host = setCode(host, 'import "gui/form" for Form\nclass Form1 is Form {\n}\n');
     p = replaceForm(p, "f_1", host);
     p = addForm(p, "f_2").project;
-    const other = p.forms[1]!.doc.form.name;
+    const other = p.forms[1].doc.form.name;
     p = replaceForm(
       p,
       "f_2",
       setCode(
-        p.forms[1]!.doc,
+        p.forms[1].doc,
         `import "gui/form" for Form
 class ${other} is Form {
   Form_Load(e) { Forms.Form1.part.wire() }
@@ -450,6 +545,7 @@ class ${other} is Form {
     const run = await startTestRun(wireByName(p));
     try {
       const shown = await run.vm.interpret(`Forms.${other}.show()\nForms.${other}.close()`);
+      await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(shown).toBe(0);
       expect(run.loaded()).toEqual(["Form1"]);
@@ -457,7 +553,7 @@ class ${other} is Form {
       expect(run.vm.errors()).toEqual([]);
       expect(run.vm.output()).toBe("clicked\n");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });

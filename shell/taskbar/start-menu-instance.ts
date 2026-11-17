@@ -55,7 +55,7 @@ interface StartMenuItem {
   submenuPath?: string;
   submenuItems?: () => StartMenuItem[] | Promise<StartMenuItem[]>;
   openOnClick?: boolean;
-  activate?: () => void;
+  activate?: () => unknown;
   vfsEntry?: FileEntry;
 }
 interface AppInfo {
@@ -64,7 +64,7 @@ interface AppInfo {
   category?: string;
   kind?: string;
   startMenu?: boolean;
-  subItems?: () => Promise<Array<{ label?: string; icon?: string; onClick?: () => void }>>;
+  subItems?: () => Promise<Array<{ label?: string; icon?: string; onClick?: () => unknown }>>;
 }
 
 interface StartMenuKeyboardRow {
@@ -140,6 +140,15 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     scheduleFrame: hostScheduleFrame,
     onStartMenuCloseRequest,
   } = dependencies;
+  // Keyboard, hover and tray notification ports discard callback results.
+  // Capture their desktop owner before a callback can close its own surface.
+  function ownAction(run: (environment: UiEnvironment) => unknown): unknown {
+    const environment = desktopEnvironment();
+    const result = run(environment);
+    if (result instanceof Promise) environment.retirement.own(result);
+    return result;
+  }
+
   function wireStartMenuKeyboard(
     items: StartMenuKeyboardRow[],
     onClose: () => void,
@@ -148,7 +157,9 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     if (!items.length) return () => {};
     let active = 0;
     const highlight = () => {
-      items.forEach((item, index) => item.setHighlighted(index === active));
+      items.forEach((item, index) => {
+        item.setHighlighted(index === active);
+      });
       items[active]?.row.scrollIntoView();
     };
     items.forEach((item, index) =>
@@ -162,43 +173,46 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
 
     let unregister: Dispose | null = null;
     let cancelled = false;
-    Promise.resolve().then(() => {
-      if (cancelled) return;
-      unregister = desktopEnvironment().services.keyboard.push("start-menu", (event) => {
-        if (event.kind !== "down") return;
-        if (event.key === "Escape") {
-          onClose();
+    ownAction(() =>
+      Promise.resolve().then(() => {
+        if (cancelled) return;
+        unregister = desktopEnvironment().services.keyboard.push("start-menu", (event) => {
+          if (event.kind !== "down") return;
+          if (event.key === "Escape") {
+            onClose();
+            return true;
+          }
+          if (event.key === "ArrowDown") active = (active + 1) % items.length;
+          else if (event.key === "ArrowUp") active = (active - 1 + items.length) % items.length;
+          else if (event.key === "Home") active = 0;
+          else if (event.key === "End") active = items.length - 1;
+          else if (event.key === "ArrowRight" && items[active]?.expand) {
+            const activeItem = items[active];
+            activeItem?.expand?.();
+            return true;
+          } else if (event.key === "ArrowLeft" && opts.onLeft) {
+            opts.onLeft();
+            return true;
+          } else if (event.key === "Enter" || event.key === " ") {
+            items[active]?.activate();
+            return true;
+          } else if (event.key === "Tab") {
+            onClose();
+            return true;
+          } else if (event.key.length === 1 && !event.meta && !event.ctrl && !event.alt) {
+            const jump = jumpToLetter(
+              items.map((item) => item.label),
+              active,
+              event.key,
+            );
+            if (jump == null) return false;
+            active = jump;
+          } else return false;
+          highlight();
           return true;
-        }
-        if (event.key === "ArrowDown") active = (active + 1) % items.length;
-        else if (event.key === "ArrowUp") active = (active - 1 + items.length) % items.length;
-        else if (event.key === "Home") active = 0;
-        else if (event.key === "End") active = items.length - 1;
-        else if (event.key === "ArrowRight" && items[active]?.expand) {
-          items[active]?.expand?.();
-          return true;
-        } else if (event.key === "ArrowLeft" && opts.onLeft) {
-          opts.onLeft();
-          return true;
-        } else if (event.key === "Enter" || event.key === " ") {
-          items[active]?.activate();
-          return true;
-        } else if (event.key === "Tab") {
-          onClose();
-          return true;
-        } else if (event.key.length === 1 && !event.meta && !event.ctrl && !event.alt) {
-          const jump = jumpToLetter(
-            items.map((item) => item.label),
-            active,
-            event.key,
-          );
-          if (jump == null) return false;
-          active = jump;
-        } else return false;
-        highlight();
-        return true;
-      });
-    });
+        });
+      }),
+    );
     return () => {
       cancelled = true;
       unregister?.();
@@ -220,7 +234,9 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     cancel = install(run);
     scheduled.add(cancel);
   }
-  const scheduleFrame = (callback: () => void) => schedule(hostScheduleFrame, callback);
+  const scheduleFrame = (callback: () => void) => {
+    schedule(hostScheduleFrame, callback);
+  };
   function cancelScheduled() {
     const pending = [...scheduled];
     scheduled.clear();
@@ -229,6 +245,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
   const openState = signal(false);
   const startMenuOpen: ReadSignal<boolean> = computed(() => openState.get());
   let main: StartMenuSurface | null = null;
+  const readMain = () => main;
   let mainKbOff: Dispose | null = null;
   let outsideOff: Dispose | null = null;
   let openToken = 0;
@@ -309,12 +326,15 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     root.own(
       effect(() => {
         const visible = visibleInMenu.get();
+        const currentTop = visible ? top.get() : undefined;
+        const currentLeft = visible ? left.get() : undefined;
+        const currentWidth = visible ? width.get() : undefined;
         widgetKernel(root)
           .layout({
             position: visible ? "fixed" : undefined,
-            top: visible && top.get() !== undefined ? px(top.get()!) : undefined,
-            left: visible && left.get() !== undefined ? px(left.get()!) : undefined,
-            width: visible && width.get() !== undefined ? px(width.get()!) : undefined,
+            top: visible && currentTop !== undefined ? px(currentTop) : undefined,
+            left: visible && currentLeft !== undefined ? px(currentLeft) : undefined,
+            width: visible && currentWidth !== undefined ? px(currentWidth) : undefined,
           })
           .flexWrap(visible ? "wrap" : "nowrap")
           .gap(visible ? 10 : 2)
@@ -400,7 +420,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
         ((await vfsList(desktop)) as FileEntry[]).map((item) => item.name || item.label),
       );
       let name = label;
-      for (let n = 2; names.has(name); n++) name = `${label} ${n}`;
+      for (let n = 2; names.has(name); n++) name = `${label} ${String(n)}`;
       await mkAlias(`${desktop}/${name}`, entry.path, {
         icon: fileIconForGlyph(glyphForEntry(entry)),
       });
@@ -473,12 +493,15 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
           label: entry.label || entry.name,
           icon: glyph,
           vfsEntry: entry,
-          submenuItems: async () =>
-            (await app.subItems!()).map((item) => ({
+          submenuItems: async () => {
+            const subItems = app.subItems;
+            if (!subItems) throw new TypeError("App submenu provider is no longer available");
+            return (await subItems.call(app)).map((item) => ({
               label: item.label,
               icon: (item.icon && glyphFromName(item.icon)) || glyph,
               activate: item.onClick,
-            })),
+            }));
+          },
         };
       return {
         label: entry.label || entry.name,
@@ -499,12 +522,16 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       if (!entry) break;
       entry.kbOff?.();
       const mobile = isMobile();
-      void entry.surface
-        .exit(
-          mobile ? { translateX: percent(100) } : { opacity: 0, translateX: px(-6) },
-          mobile ? 180 : 140,
-        )
-        .then(() => entry.surface.dispose());
+      ownAction(() =>
+        entry.surface
+          .exit(
+            mobile ? { translateX: percent(100) } : { opacity: 0, translateX: px(-6) },
+            mobile ? 180 : 140,
+          )
+          .then(() => {
+            entry.surface.dispose();
+          }),
+      );
     }
     submenuDepth.set(submenuStack.length);
     refreshQuickLaunchLayout();
@@ -538,7 +565,12 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     const current = main;
     main = null;
     openState.set(false);
-    if (current) void current.exit(rootSlideTransform(), 180).then(() => current.dispose());
+    if (current)
+      ownAction(() =>
+        current.exit(rootSlideTransform(), 180).then(() => {
+          current.dispose();
+        }),
+      );
   }
 
   function closeStartMenu() {
@@ -588,7 +620,10 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       return;
     const mobile = isMobile();
     const narrow = !mobile && isNarrowViewport();
-    const surface = new StartMenuSurface().controlId(`yore-start-submenu-${depth}`).top(0).left(0);
+    const surface = new StartMenuSurface()
+      .controlId(`yore-start-submenu-${String(depth)}`)
+      .top(0)
+      .left(0);
     const content = new Box()
       .flexCol()
       .minW(mobile ? 0 : 180)
@@ -658,7 +693,9 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
             .mR(4),
         )
         .child(new Text(spec.label || "Back").style("inline"))
-        .onClick(() => removeSubmenusFromDepth(depth));
+        .onClick(() => {
+          removeSubmenusFromDepth(depth);
+        });
       content.child(back);
     }
     if (!items.length) {
@@ -712,14 +749,22 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
         onActive: () => {},
       });
     }
-    if (token !== openToken || request !== submenuRequest || main?.lifecycle !== "mounted") {
+    if (token !== openToken || request !== submenuRequest || readMain()?.lifecycle !== "mounted") {
       surface.dispose();
       return;
     }
     pendingSubmenuDepth = -1;
-    const off = wireStartMenuKeyboard(rowList, () => removeSubmenusFromDepth(depth), {
-      onLeft: () => removeSubmenusFromDepth(depth),
-    });
+    const off = wireStartMenuKeyboard(
+      rowList,
+      () => {
+        removeSubmenusFromDepth(depth);
+      },
+      {
+        onLeft: () => {
+          removeSubmenusFromDepth(depth);
+        },
+      },
+    );
     submenuStack.push({ surface, depth, row: parent, kbOff: off });
     submenuDepth.set(submenuStack.length);
   }
@@ -737,7 +782,9 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     const highlighted = signal(false);
     const folder = !!(item.submenuPath || item.submenuItems);
     const row = new Box()
-      .controlId(`start-menu-entry-${item.vfsEntry?.path || item.submenuPath || item.label}`)
+      .controlId(
+        `start-menu-entry-${String(item.vfsEntry?.path || item.submenuPath || item.label)}`,
+      )
       .flexRow()
       .items("center")
       .gap(mobile ? 12 : 10)
@@ -771,26 +818,34 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       }
       onItemHover();
       if (folder)
-        safeZone().open(
-          sample.x,
-          sample.y,
-          () => void showSubmenu(row, item, ownerDepth, { x: sample.x, y: sample.y }),
-        );
-      else safeZone().open(sample.x, sample.y, () => removeSubmenusFromDepth(ownerDepth));
+        safeZone().open(sample.x, sample.y, () => {
+          ownAction(() => showSubmenu(row, item, ownerDepth, { x: sample.x, y: sample.y }));
+        });
+      else
+        safeZone().open(sample.x, sample.y, () => {
+          removeSubmenusFromDepth(ownerDepth);
+        });
     });
     row.onClick((event) => {
-      event.consume();
-      // A finger (or Pencil) can't hover a folder open, so a TAP drills in — on the phone
-      // menu and on a tablet's desktop menu alike. Keyed on this event's pointer,
-      // not the device: a mouse click on a touch laptop still activates.
-      if (folder && (isMobile() || event.pointerType === "touch" || event.pointerType === "pen")) {
-        // Already open for this row (a hover-capable Pencil, or the hover half
-        // of this same tap) — leave it rather than tearing it down to remount.
-        if (submenuStack[ownerDepth]?.row !== row) void showSubmenu(row, item, ownerDepth, event);
-      } else if (item.activate) {
-        closeMenus();
-        item.activate();
-      } else if (folder) void showSubmenu(row, item, ownerDepth, event);
+      ownAction(() => {
+        event.consume();
+        // A finger (or Pencil) can't hover a folder open, so a TAP drills in — on the phone
+        // menu and on a tablet's desktop menu alike. Keyed on this event's pointer,
+        // not the device: a mouse click on a touch laptop still activates.
+        if (
+          folder &&
+          (isMobile() || event.pointerType === "touch" || event.pointerType === "pen")
+        ) {
+          // Already open for this row (a hover-capable Pencil, or the hover half
+          // of this same tap) — leave it rather than tearing it down to remount.
+          if (submenuStack[ownerDepth]?.row !== row)
+            return showSubmenu(row, item, ownerDepth, event);
+        } else if (item.activate) {
+          closeMenus();
+          return item.activate();
+        } else if (folder) return showSubmenu(row, item, ownerDepth, event);
+        return;
+      });
     });
     const pinEntry = item.vfsEntry;
     const target = pinTargetForEntry(pinEntry);
@@ -798,54 +853,68 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     const appItems = appContextItems(pinEntry?.appId);
     if (pinEntry && (target || appItems.length))
       row.onRightClick((event) => {
-        void (target ? isQlPinned(target) : Promise.resolve(false)).then((pinned) => {
-          const menu = new Menu();
-          if (target)
-            menu.add(
-              new Menu(pinned ? "Remove from quick launch" : "Add to quick launch").onClick(() => {
-                void (async () => {
-                  if (pinned) {
-                    const pin = await findPinByTarget(target);
-                    if (pin) unpinFromQuickLaunch(pin);
-                  } else {
-                    pinToQuickLaunch({
-                      name: pinEntry.label || pinEntry.name,
-                      target,
-                      icon: pinEntry.icon || null,
-                    });
-                  }
-                })();
-              }),
-            );
-          if (target)
-            menu.add(
-              new Menu("Add to desktop").onClick(() => {
-                void addToDesktop(pinEntry);
-              }),
-            );
-          if (target && appItems.length) menu.add(new Menu().separator());
-          for (const extra of appItems)
-            menu.add(
-              new Menu(extra.label).icon(extra.icon ?? null).onClick(() => {
-                closeMenus();
-                void extra.action();
-              }),
-            );
-          openContextMenu(event.x, event.y, menu, desktopEnvironment());
+        ownAction((environment) => {
+          return (target ? isQlPinned(target) : Promise.resolve(false)).then((pinned) => {
+            if (disposed || environment.disposed) return;
+            const menu = new Menu();
+            if (target)
+              menu.add(
+                new Menu(pinned ? "Remove from quick launch" : "Add to quick launch").onClick(
+                  () => {
+                    return (async () => {
+                      if (pinned) {
+                        const pin = await findPinByTarget(target);
+                        if (pin) return unpinFromQuickLaunch(pin);
+                      } else {
+                        return pinToQuickLaunch({
+                          name: pinEntry.label || pinEntry.name,
+                          target,
+                          icon: pinEntry.icon || null,
+                        });
+                      }
+                    })();
+                  },
+                ),
+              );
+            if (target)
+              menu.add(
+                new Menu("Add to desktop").onClick(() => {
+                  return addToDesktop(pinEntry);
+                }),
+              );
+            if (target && appItems.length) menu.add(new Menu().separator());
+            for (const extra of appItems)
+              menu.add(
+                new Menu(extra.label).icon(extra.icon ?? null).onClick(() => {
+                  closeMenus();
+                  return extra.action();
+                }),
+              );
+            openContextMenu(event.x, event.y, menu, environment);
+          });
         });
       });
     const kb: StartMenuKeyboardRow = {
       row,
       label: item.label,
-      setHighlighted: (value: boolean) => highlighted.set(value),
-      activate: () => {
-        if (folder && !item.activate) void showSubmenu(row, item, ownerDepth);
-        else if (item.activate) {
-          closeMenus();
-          item.activate();
-        }
+      setHighlighted: (value: boolean) => {
+        highlighted.set(value);
       },
-      expand: folder ? () => void showSubmenu(row, item, ownerDepth) : undefined,
+      activate: () => {
+        ownAction(() => {
+          if (folder && !item.activate) return showSubmenu(row, item, ownerDepth);
+          if (item.activate) {
+            closeMenus();
+            return item.activate();
+          }
+          return;
+        });
+      },
+      expand: folder
+        ? () => {
+            ownAction(() => showSubmenu(row, item, ownerDepth));
+          }
+        : undefined,
     };
     return { row, kb };
   }
@@ -871,7 +940,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       { label: "Lock", icon: "px-lock", activate: () => lockScreen() },
       { label: "Log Off…", icon: "px-logout", activate: () => showLogOffDialog() },
     );
-    const hostname = ((await getIdentity()) as { hostname?: string }).hostname || "";
+    const hostname = (await getIdentity()).hostname || "";
     if (token !== openToken) return;
     const mobile = isMobile();
     const narrow = !mobile && isNarrowViewport();
@@ -1031,8 +1100,12 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
 
   function initStartMenu(trigger: Box): Dispose {
     startTrigger = trigger;
-    const toggle = () => void toggleStartMenu();
-    const close = () => closeStartMenu();
+    const toggle = () => {
+      ownAction(toggleStartMenu);
+    };
+    const close = () => {
+      closeStartMenu();
+    };
     const offMeta = onMetaTap(toggle);
     const offClose = onStartMenuCloseRequest(close);
     const offKeys = onGlobalKeys((event) => {
@@ -1077,7 +1150,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     toggleStartMenu,
     initStartMenu,
     positionQuickLaunchRoot,
-    dispose() {
+    dispose(this: void) {
       if (disposed) return;
       disposed = true;
       // Invalidate before invoking any user/renderer cleanup, and keep releasing
@@ -1095,7 +1168,9 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       for (const release of Array.from(registrations)) cleanup(release);
       registrations.clear();
       cleanup(cancelScheduled);
-      cleanup(() => safeZone().end());
+      cleanup(() => {
+        safeZone().end();
+      });
       for (const entry of submenuStack.splice(0)) if (entry.kbOff) cleanup(entry.kbOff);
       if (mainKbOff) cleanup(mainKbOff);
       if (outsideOff) cleanup(outsideOff);
@@ -1104,7 +1179,10 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       openState.set(false);
       submenuDepth.set(0);
       cleanup(clearQuickLaunchLayout);
-      for (const surface of Array.from(surfaces)) cleanup(() => surface.dispose());
+      for (const surface of Array.from(surfaces))
+        cleanup(() => {
+          surface.dispose();
+        });
       surfaces.clear();
       if (failures.length) throw new AggregateError(failures, "Start menu disposal failed");
     },

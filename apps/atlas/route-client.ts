@@ -39,7 +39,7 @@ export interface WorkerLike {
 
 export const SUPERSEDED: Superseded = { superseded: true };
 
-export function isSuperseded<T extends object>(r: T | Superseded): r is Superseded {
+export function isSuperseded(r: object): r is Superseded {
   return "superseded" in r;
 }
 
@@ -140,7 +140,7 @@ export function createRouteClient(
       dbg(
         "reply",
         m.id,
-        m.error ?? `${m.ms?.toFixed(1)} ms`,
+        m.error ?? `${String(m.ms?.toFixed(1))} ms`,
         m.buildMs ? `(network ${m.buildMs.toFixed(0)} ms)` : "",
         p ? "" : "(dropped: superseded)",
       );
@@ -182,8 +182,8 @@ export function createRouteClient(
             !data
               ? "none"
               : data.kind === "ne"
-                ? `${data.roads.size} B`
-                : `TIGER ${data.files.year}, local.bin ${data.files.local.size} B`,
+                ? `${String(data.roads.size)} B`
+                : `TIGER ${String(data.files.year)}, local.bin ${String(data.files.local.size)} B`,
             `${(performance.now() - t0).toFixed(0)} ms`,
           );
           if (worker === w) w.postMessage({ type: "roads", edition, data });

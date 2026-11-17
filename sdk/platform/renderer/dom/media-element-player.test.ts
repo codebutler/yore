@@ -39,7 +39,9 @@ function fixture() {
     player,
     element,
     events,
-    resolve: () => resolve(),
+    resolve: () => {
+      resolve();
+    },
     loads: () => loads,
     sets: () => sets,
   };
@@ -75,7 +77,9 @@ test("media reports native value events and finite clock values", () => {
     { type: "media-time", currentTime: 5, duration: 0 },
     { type: "media-playing", playing: false },
   ]);
-  expect(() => f.player.command({ type: "seek", seconds: NaN })).toThrow("Invalid seek time");
+  expect(() => {
+    f.player.command({ type: "seek", seconds: NaN });
+  }).toThrow("Invalid seek time");
   f.player.dispose();
 });
 

@@ -11,6 +11,7 @@
 // overlays are on-demand disc packages (issue #288) the Layers panel installs
 // on first pick — see data-source.ts. Opening a trip never installs one.
 
+import { must } from "./must.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { WindowDocument } from "../../sdk/gui/document.ts";
@@ -41,7 +42,9 @@ const LEGACY_PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 const tripDefaults = () => ({
   settings: loadTrip({
     get: () => getAppValue("atlas", "trip"),
-    set: (v) => setAppValue("atlas", "trip", v),
+    set: (v) => {
+      setAppValue("atlas", "trip", v);
+    },
   }),
   edition: getActiveEditionId(),
 });
@@ -65,7 +68,8 @@ export function tripOpener(deps: TripOpenDeps) {
   return async (e: { document: WindowDocument }): Promise<void> => {
     decodeTrip(e.document.value, tripDefaults());
     const installed = await deps.installed();
-    let view: AtlasViewHandle | null = null;
+    // Filled by setup, which runs inside mount.
+    const built: { view: AtlasViewHandle | null } = { view: null };
     const win = await deps.mount({
       app: "atlas",
       title: "Atlas",
@@ -79,11 +83,11 @@ export function tripOpener(deps: TripOpenDeps) {
       minWidth: 720,
       minHeight: 540,
       setup: (w) => {
-        view = deps.build(w, e.document, installed);
+        built.view = deps.build(w, e.document, installed);
       },
     });
     deps.show(win);
-    if (view) await deps.opened?.(win, view, e.document);
+    if (built.view) await deps.opened?.(win, built.view, e.document);
   };
 }
 
@@ -138,20 +142,26 @@ export function create(context: AppFactoryContext) {
 
   // `Atlas.shownRoute`: the route of the trip window worked in last.
   const routeLead = createShownRouteLead<AtlasViewHandle>(
-    (route) => shownRoute.set(route),
+    (route) => {
+      shownRoute.set(route);
+    },
     (view) => view.shownRoute,
   );
 
   const open = tripOpener({
     mount: (m) => context.windows.mount(m),
-    show: (w) => context.windows.show(w),
+    show: (w) => {
+      context.windows.show(w);
+    },
     installed: currentEditions,
     build: (win, document, installed) => {
       const view = buildAtlasView(win, { document, installed });
       views.set(win, view);
       viewsByDocument.set(document, view);
       // A stop still waiting on its lookup is written before the close saves.
-      const release = context.windows.onBeforeClose(win, () => view.flush());
+      const release = context.windows.onBeforeClose(win, () => {
+        view.flush();
+      });
       const stopPublishing = routeLead.built(view);
       win.onActiveChange((active) => {
         if (active) routeLead.activated(view);
@@ -215,7 +225,7 @@ export function create(context: AppFactoryContext) {
     // A trip window the user can see (not hidden, not minimized).
     isVisible: () => context.windows.windows().some((w) => w.isShowing() && !w.isMinimized()),
     openFile(entry: { path?: string }) {
-      if (entry?.path) return trips.open(entry.path);
+      if (entry.path) return trips.open(entry.path);
       return false;
     },
     openUrl(url: string | URL) {
@@ -233,18 +243,18 @@ export function create(context: AppFactoryContext) {
           // The seed belongs to the draft this create() makes: its own
           // opened callback gets that draft's view (never a peer, a file or
           // another link's window).
-          let seeded = false;
+          const seed = { shown: false };
           const made = await trips.create((e) => {
             const view = viewsByDocument.get(e.document);
-            if (view?.seedRoute(link.stops)) seeded = true;
+            if (view?.seedRoute(link.stops)) seed.shown = true;
           });
-          if (made && !seeded) console.warn("atlas: a link's route could not be shown");
-          return made && seeded;
+          if (made && !seed.shown) console.warn("atlas: a link's route could not be shown");
+          return made && seed.shown;
         }
         // Find: the frontmost trip, or a new one.
         const front = context.windows.frontmost();
         let target = front ? views.get(front) : undefined;
-        if (target) context.windows.show(front!);
+        if (target) context.windows.show(must(front, "front"));
         else {
           await trips.create((e) => {
             target = viewsByDocument.get(e.document);

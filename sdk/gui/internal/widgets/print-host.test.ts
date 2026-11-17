@@ -1,3 +1,4 @@
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
@@ -8,14 +9,14 @@ import { recordingEnvironment } from "../../test-environment.ts";
 
 test("PrintHost is an invisible, inert 0×0 box", () => {
   const host = new PrintHost();
-  expect(host.state.layout).toMatchObject({
+  expect(widgetKernel(host).state.layout).toMatchObject({
     position: "absolute",
     width: { value: 0, unit: "px" },
     height: { value: 0, unit: "px" },
     overflowX: "hidden",
     overflowY: "hidden",
   });
-  expect(host.state.semantics.inert).toBe(true);
+  expect(widgetKernel(host).state.semantics.inert).toBe(true);
 });
 
 test("printContent mounts the content under the host and prints the CONTENT", () => {
@@ -23,7 +24,7 @@ test("printContent mounts the content under the host and prints the CONTENT", ()
   const root = new Box();
   const host = new PrintHost();
   root.child(host);
-  root.mount(renderer, "app");
+  widgetKernel(root).mount(renderer, "app");
 
   const page = new Box();
   host.printContent(page, { title: "Listing", orientation: "landscape", margin: "narrow" });
@@ -41,7 +42,7 @@ test("printContent mounts the content under the host and prints the CONTENT", ()
 test("the next print replaces and disposes the last content; clearContent drops it", () => {
   const renderer = new RecordingRenderer();
   const host = new PrintHost();
-  host.mount(renderer, "app");
+  widgetKernel(host).mount(renderer, "app");
 
   const first = new Box();
   host.printContent(first);
@@ -57,8 +58,8 @@ test("the next print replaces and disposes the last content; clearContent drops 
 
 test("pageBreakBefore is a layout fragmentation hint, and can be turned off", () => {
   const page = new Box().pageBreakBefore();
-  expect(page.state.layout.pageBreakBefore).toBe(true);
-  expect(page.pageBreakBefore(false).state.layout.pageBreakBefore).toBe(false);
+  expect(widgetKernel(page).state.layout.pageBreakBefore).toBe(true);
+  expect(widgetKernel(page.pageBreakBefore(false)).state.layout.pageBreakBefore).toBe(false);
 });
 
 test("content with pictures prints once each has loaded or failed (renderers decode after mount)", async () => {

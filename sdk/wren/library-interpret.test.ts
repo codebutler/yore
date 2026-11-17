@@ -1,12 +1,15 @@
+import { fixturePromise } from "../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { interpretLibrarySource } from "./library-interpret.ts";
 
 test("library interpret settles after its errors, including when interpret fails", async () => {
   const order: string[] = [];
   const result = await interpretLibrarySource(
-    async () => {
-      order.push("error");
-      return 2;
+    () => {
+      return fixturePromise(() => {
+        order.push("error");
+        return 2;
+      });
     },
     "BusDispatch_.fire(1, null)",
     () => order.push("settled"),
@@ -15,15 +18,20 @@ test("library interpret settles after its errors, including when interpret fails
   expect(order).toEqual(["error", "settled"]);
 
   const failed: string[] = [];
-  await expect(
-    interpretLibrarySource(
-      async () => {
-        failed.push("error");
-        throw new Error("boom");
-      },
-      "x",
-      () => failed.push("settled"),
-    ),
-  ).rejects.toThrow("boom");
+  {
+    expect(
+      interpretLibrarySource(
+        () => {
+          return fixturePromise(() => {
+            failed.push("error");
+            throw new Error("boom");
+          });
+        },
+        "x",
+        () => failed.push("settled"),
+      ),
+    ).rejects.toThrow("boom");
+    await Promise.resolve();
+  }
   expect(failed).toEqual(["error", "settled"]);
 });

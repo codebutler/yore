@@ -63,6 +63,11 @@ import {
 import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
 import { parseTypeText, recordLangClasses } from "../../sdk/wren/runtime/record-model.ts";
+import { trayItemType } from "./tray-type.ts";
+import { TRAY_ITEM_SOURCES } from "../../sdk/wren/runtime/tray-model.ts";
+
+/** The classes whose rows are a member (`#items`): a Store, a Query. */
+const ITEM_CLASSES: ReadonlySet<string> = new Set(TRAY_ITEM_SOURCES.map((s) => s.className));
 import {
   exportNeedsMethod,
   projectNames,
@@ -557,12 +562,9 @@ export function wrenchLanguageProvider(
           ? items.args?.[0]
           : items;
       if (held?.kind === "class" && held.name === "List" && held.args?.[0]) item = held.args[0];
-      // A Store or a Query over one holds its record class.
-      if (
-        held?.kind === "class" &&
-        (held.name === "Store" || held.name === "Query") &&
-        held.args?.[0]
-      )
+      // A class whose rows are a member (#items: a Store, a Query over one)
+      // holds its type argument.
+      if (held?.kind === "class" && ITEM_CLASSES.has(held.name) && held.args?.[0])
         item = held.args[0];
     }
     const name = form.doc.controls.find((c) => c.id === repeater)?.name ?? repeater;
@@ -653,19 +655,7 @@ export function wrenchLanguageProvider(
         ...(form.doc.form.userControl ? [] : formRunMembers()),
         // The component tray (F16 § 4): each item a getter typed by its kind.
         ...(form.doc.tray ?? []).map((t): LangMember => {
-          const of: Type = (t.type && parseTypeText(t.type)) || { kind: "any" };
-          const type: Type =
-            t.kind === "Signal"
-              ? { kind: "class", name: "Signal", args: [of] }
-              : t.kind === "Computed"
-                ? { kind: "class", name: "Computed", args: [of] }
-                : t.kind === "Store"
-                  ? {
-                      kind: "class",
-                      name: "Store",
-                      args: [(t.of && parseTypeText(t.of)) || { kind: "any" }],
-                    }
-                  : { kind: "class", name: t.kind };
+          const type = trayItemType(t);
           return {
             name: t.name,
             kind: "getter",

@@ -131,6 +131,10 @@ export interface LangClass {
  *  program (Wrench's formula popover) prints a type without reaching the
  *  typing layer. */
 export { printType } from "../typing/print.ts";
+/** A declared type with type parameters replaced by what they are bound to:
+ *  a member's type as a generic class's instance sees it (Wrench's connect
+ *  drag reads a Store(of Todo)'s members with it). */
+export { substitute } from "../typing/members.ts";
 
 export interface SourceUnit {
   readonly id: string;

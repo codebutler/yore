@@ -4,6 +4,7 @@
 
 import type { Type } from "../../sdk/wren/language/types.ts";
 import type { PropSpec } from "../../sdk/wren/runtime/controls/types.ts";
+import { TRAY_ITEM_SOURCES } from "../../sdk/wren/runtime/tray-model.ts";
 import { fitsRow } from "./language-provider.ts";
 
 /** What a formula row takes. `list`: a list of items (a List, a Store or
@@ -41,8 +42,9 @@ export function withoutNull(type: Type): Type {
 }
 
 const LISTS: ReadonlySet<string> = new Set(["List", "Sequence"]);
-/** A Store or Query is read as its items (WrenchBind_.items_). */
-const COLLECTIONS: ReadonlySet<string> = new Set(["Store", "Query"]);
+/** A class whose rows are a member (`#items`: a Store, a Query) is read as
+ *  them (WrenchBind_.items_). */
+const COLLECTIONS: ReadonlySet<string> = new Set(TRAY_ITEM_SOURCES.map((s) => s.className));
 
 /** A list-shaped source: a List, a Store, a Query, or a cell or block of one. */
 export function isListLike(type: Type | null): boolean {

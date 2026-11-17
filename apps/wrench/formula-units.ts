@@ -9,7 +9,7 @@ import { specFormulas, specsOf } from "../../sdk/wren/runtime/spec-model.ts";
 import type { SourceUnit } from "../../sdk/wren/language/types.ts";
 import type { ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
 import type { ControlSpec, FormDoc } from "../../sdk/wren/runtime/form-model.ts";
-import type { TrayItemSpec } from "../../sdk/wren/runtime/tray-model.ts";
+import { trayKind, trayRowValue } from "../../sdk/wren/runtime/tray-model.ts";
 
 export const FORMULA_PREFIX = "formula:";
 
@@ -33,7 +33,7 @@ export function parseFormulaUnit(id: string): FormulaUnitRef | null {
 }
 
 /** The label a hover says a formula is declared in: `Form1 ▸ status.Text`. */
-function unitLabel(form: FormDoc, object: ControlSpec | TrayItemSpec, key: string): string {
+function unitLabel(form: FormDoc, object: ControlSpec, key: string): string {
   const row =
     key === "formula" || key === "value" ? "" : `.${key[0]!.toUpperCase()}${key.slice(1)}`;
   return `${form.form.name} ▸ ${object.name}${row}`;
@@ -76,24 +76,21 @@ export function formFormulaUnits(formId: string, doc: FormDoc): SourceUnit[] {
         scratch: true,
         formula: true,
       });
-  for (const t of doc.tray ?? []) {
-    if (t.kind === "Computed")
+  // A tray item's formula rows (a Computed's Formula) and its expression
+  // rows when written (a Signal's Value), by their kind's declared roles.
+  for (const t of doc.tray ?? [])
+    for (const row of trayKind(t.kind)?.rows ?? []) {
+      if (row.role !== "formula" && row.role !== "expression") continue;
+      const text = String(trayRowValue(t, row.key) ?? "");
+      if (row.role === "expression" && !text) continue;
       out.push({
-        id: formulaUnitId({ formId, objectId: t.id, key: "formula" }),
-        source: t.formula ?? "",
-        label: unitLabel(doc, t, "formula"),
+        id: formulaUnitId({ formId, objectId: t.id, key: row.key }),
+        source: text,
+        label: `${doc.form.name} ▸ ${t.name}`,
         scratch: true,
         formula: true,
       });
-    else if (t.kind === "Signal" && t.value)
-      out.push({
-        id: formulaUnitId({ formId, objectId: t.id, key: "value" }),
-        source: t.value,
-        label: unitLabel(doc, t, "value"),
-        scratch: true,
-        formula: true,
-      });
-  }
+    }
   return out;
 }
 
@@ -160,14 +157,15 @@ export function bindingCycles(formId: string, doc: FormDoc): BindingCycle[] {
     byName.set(node.name, [...(byName.get(node.name) ?? []), node.id]);
   };
   for (const t of doc.tray ?? []) {
-    const key = t.kind === "Computed" ? "formula" : t.kind === "Signal" ? "value" : null;
-    const text = key === "formula" ? t.formula : key === "value" ? t.value : undefined;
+    const row = trayKind(t.kind)?.rows.find((r) => r.role === "formula" || r.role === "expression");
+    const text = row ? String(trayRowValue(t, row.key) ?? "") : "";
     add({
       id: t.id,
       name: t.name,
-      unit: key && text ? formulaUnitId({ formId, objectId: t.id, key }) : null,
-      // A Signal's Value runs once: it does not depend on anything live.
-      names: key === "formula" ? headNames(text ?? "") : [],
+      unit: row && text ? formulaUnitId({ formId, objectId: t.id, key: row.key }) : null,
+      // An expression row (a Signal's Value) runs once: it does not depend
+      // on anything live.
+      names: row?.role === "formula" ? headNames(text) : [],
     });
   }
   for (const c of doc.controls)

@@ -73,6 +73,7 @@ import {
   type ProjectInfo,
   type ProjectResource,
 } from "../../sdk/wren/runtime/project-model.ts";
+import { trayKind } from "../../sdk/wren/runtime/tray-model.ts";
 import { blankForm } from "../../sdk/wren/runtime/form-model.ts";
 import {
   createWrenchStore,
@@ -126,7 +127,8 @@ export function declTabId(className: string): string {
 export function resourceTabId(name: string): string {
   return `resource:${name}`;
 }
-export function storeDataTabId(formId: string, itemId: string): string {
+/** A tray item's editor tab (its kind's `#trayEditor`). */
+export function trayEditorTabId(formId: string, itemId: string): string {
   return `data:${formId}:${itemId}`;
 }
 export function parseTabId(id: string): ProjectTab | null {
@@ -223,7 +225,8 @@ export interface ProjectStore {
   openDesign(formId: string): void;
   openCode(unitId: string): void;
   openRecord(recordId: string): void;
-  openStoreData(formId: string, itemId: string): void;
+  /** A tray item's editor tab, when its kind declares one (`#trayEditor`). */
+  openTrayEditor(formId: string, itemId: string): void;
   /** An embedded resource's editor tab. */
   openResource(name: string): void;
   openPreferences(): void;
@@ -548,6 +551,13 @@ export function createProjectStore(
   openInitialTabs(initial);
 
   const storeOf = (formId: string) => entries.get().find((e) => e.id === formId)?.store;
+  /** Whether a form's tray item has an editor tab: its kind declares one. */
+  const hasTrayEditor = (formId: string, itemId: string): boolean => {
+    const item = storeOf(formId)
+      ?.doc.get()
+      .tray?.find((t) => t.id === itemId);
+    return !!item && trayKind(item.kind)?.editor !== undefined;
+  };
 
   // The panels' form: a form tab's form when one is active, else the last.
   const activeForm = computed(() => {
@@ -696,13 +706,9 @@ export function createProjectStore(
     openCode: (unitId) => open({ id: codeTabId(unitId), kind: "code", unit: unitId }),
     openPreferences: () =>
       open({ id: PROJECT_PREFERENCES_TAB, kind: "preferences", unit: "project" }),
-    openStoreData: (formId, itemId) => {
-      if (
-        storeOf(formId)
-          ?.doc.get()
-          .tray?.some((item) => item.id === itemId && item.kind === "Store")
-      )
-        open({ id: storeDataTabId(formId, itemId), kind: "data", unit: formId, item: itemId });
+    openTrayEditor: (formId, itemId) => {
+      if (hasTrayEditor(formId, itemId))
+        open({ id: trayEditorTabId(formId, itemId), kind: "data", unit: formId, item: itemId });
     },
     openRecord: (recordId) => {
       if (records.get().some((record) => record.id === recordId))
@@ -736,13 +742,7 @@ export function createProjectStore(
           continue;
         if (tab.kind === "record" && !untrack(() => records.get()).some((r) => r.id === tab.unit))
           continue;
-        if (
-          tab.kind === "data" &&
-          !storeOf(tab.unit)
-            ?.doc.get()
-            .tray?.some((item) => item.id === tab.item && item.kind === "Store")
-        )
-          continue;
+        if (tab.kind === "data" && !hasTrayEditor(tab.unit, tab.item ?? "")) continue;
         if (!reopen.some((t) => t.id === id)) reopen.push(tab);
       }
       if (!reopen.length) return [];
@@ -1108,14 +1108,15 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     selectedTray: read((x) => x.selectedTray),
     selectObject: (value) => now().selectObject(value),
     addTrayItem: (kind, name) => now().addTrayItem(kind, name),
-    setStoreInitial: (id, rows) => now().setStoreInitial(id, rows),
+    setTrayInitial: (id, rows) => now().setTrayInitial(id, rows),
     bound: read((x) => x.bound),
     bindFormula: (key, formula, twoWay) => now().bindFormula(key, formula, twoWay),
     moveBinding: (fromId, fromKey, toId, toKey, formula, twoWay) =>
       now().moveBinding(fromId, fromKey, toId, toKey, formula, twoWay),
     unbind: (key) => now().unbind(key),
     setSpec: (key, value) => now().setSpec(key, value),
-    connectToStore: (key, value, storeName) => now().connectToStore(key, value, storeName),
+    connectToStore: (key, value, storeName, selection) =>
+      now().connectToStore(key, value, storeName, selection),
     setFormulaText: (objectId, key, text, label) =>
       now().setFormulaText(objectId, key, text, label),
     editProperty: (edit) => now().editProperty(edit),

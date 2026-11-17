@@ -202,7 +202,7 @@ import {
   trayDefaultsFor,
   type LaidOut,
 } from "./props.ts";
-import { trayKind } from "../../sdk/wren/runtime/tray-model.ts";
+import { trayKind, trayRowWith } from "../../sdk/wren/runtime/tray-model.ts";
 import {
   REPEATER_ITEMS_KEY,
   REPEATER_SELECTED_KEY,
@@ -455,7 +455,7 @@ export interface WrenchStore {
    *  its id, or null while the form is locked. */
   addTrayItem(kind: string, name?: string): string | null;
   /** Replace a Store component's starting rows as one undoable edit. */
-  setStoreInitial(id: string, rows: readonly Readonly<Record<string, unknown>>[]): string | null;
+  setTrayInitial(id: string, rows: readonly Readonly<Record<string, unknown>>[]): string | null;
   /** The selected control's bound rows (F16 § 5), by row key; empty for
    *  the form, a multi-selection or a tray item. */
   readonly bound: ReadSignal<readonly PropertyBinding[]>;
@@ -480,7 +480,14 @@ export interface WrenchStore {
   setSpec(key: string, value: DesignJson): string | null;
   /** Set the selected control's spec `key` (one that shows a Record's
    *  fields) and bind its Items and Selected to a tray Store, in one step. */
-  connectToStore(key: string, value: DesignJson, storeName: string): string | null;
+  /** Lay a control's spec out and bind its Items to a tray item's rows, and
+   *  its Selected to the item's `selection` cell when it has one. */
+  connectToStore(
+    key: string,
+    value: DesignJson,
+    storeName: string,
+    selection: string | null,
+  ): string | null;
   /** Rewrite one formula (the rename engine's half: a control or tray item
    *  renamed): a control's bound row, or a tray item's `formula` / `value`;
    *  one step. */
@@ -1408,17 +1415,18 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       record(setSpecIn(doc.get(), only.id, key, value), `Edit ${only.name} ${spec.label}`);
       return null;
     },
-    connectToStore(key, value, storeName) {
+    connectToStore(key, value, storeName, selection) {
       const [only, ...more] = selected.get();
       if (!only || more.length || !specOf(only.type, key)) return `Select one control with ${key}.`;
       if (running.get() || readOnly.get()) return "End the run to edit the form.";
       dropPreview();
       let next = setSpecIn(doc.get(), only.id, key, value);
       next = setBind(next, only.id, REPEATER_ITEMS_KEY, { formula: storeName });
-      next = setBind(next, only.id, REPEATER_SELECTED_KEY, {
-        formula: `${storeName}.selection`,
-        twoWay: true,
-      });
+      if (selection !== null)
+        next = setBind(next, only.id, REPEATER_SELECTED_KEY, {
+          formula: `${storeName}.${selection}`,
+          twoWay: true,
+        });
       record(next, `Connect ${only.name} to ${storeName}`);
       return null;
     },
@@ -1447,7 +1455,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           was.twoWay ? { formula: text, twoWay: true } : { formula: text },
         );
       } else if (trayItemById(d, objectId)) {
-        if (key !== "formula" && key !== "value") return `${key} is not a formula row.`;
+        const role = trayKind(trayItemById(d, objectId)!.kind)?.rows.find(
+          (r) => r.key === key,
+        )?.role;
+        if (role !== "formula" && role !== "expression") return `${key} is not a formula row.`;
         next = setTrayField(d, objectId, key, text);
       } else return `No object ${objectId}.`;
       record(next, label);
@@ -1462,11 +1473,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       trayPick.set(added.item.id);
       return added.item.id;
     },
-    setStoreInitial(id, rows) {
+    setTrayInitial(id, rows) {
       if (readOnly.get()) return "This project is read-only.";
       if (running.get()) return "The program is running. End it to edit the form.";
       const item = trayItemById(doc.get(), id);
-      if (item?.kind !== "Store") return "Select a Store component.";
+      // Default data is rows of the Record a record row names (a Store's Of).
+      if (!item || !trayRowWith(trayKind(item.kind), "record"))
+        return "Select a component that holds a Record's rows.";
       dropPreview();
       record(
         setTrayField(doc.get(), id, "initial", JSON.stringify(rows)),

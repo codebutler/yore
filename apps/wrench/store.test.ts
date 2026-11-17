@@ -1364,7 +1364,7 @@ describe("bound rows (F16.4)", () => {
       ],
       rows: [],
     };
-    expect(store.connectToStore("columns", table, "contacts")).toBeNull();
+    expect(store.connectToStore("columns", table, "contacts", "selection")).toBeNull();
     expect(store.doc.get().controls[0]).toMatchObject({
       specs: { columns: table },
       binds: {

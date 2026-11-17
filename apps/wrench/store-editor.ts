@@ -1,5 +1,7 @@
-// A Store component's starting rows, edited by the Record's fields rather
-// than as the JSON kept in the form document.
+// A tray item's default data (the record-data designer editor, a kind's
+// `#trayEditor = "record-data"`: a Store's): rows of the Record its record
+// row names, edited by the Record's fields rather than as the JSON kept in
+// its `initial` prop.
 import {
   Box,
   Button,
@@ -17,6 +19,12 @@ import {
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
 import type { RecordField } from "../../sdk/wren/runtime/record-model.ts";
+import {
+  trayKind,
+  trayRowValue,
+  trayRowWith,
+  type TrayItemSpec,
+} from "../../sdk/wren/runtime/tray-model.ts";
 import type { ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
 
@@ -70,10 +78,21 @@ function parseCell(field: RecordField, text: string): unknown {
   }
 }
 
-export function storeEditorView(project: ProjectStore, form: WrenchStore, itemId: string): Widget {
+/** The Record an item's record row names (a Store's Of), or "" when it
+ *  has none. */
+function recordNameOf(item: TrayItemSpec | undefined): string {
+  const row = item ? trayRowWith(trayKind(item.kind), "record") : null;
+  const name = item && row ? trayRowValue(item, row.key) : null;
+  return typeof name === "string" ? name : "";
+}
+
+export function recordDataView(project: ProjectStore, form: WrenchStore, itemId: string): Widget {
   let record = project.records
     .get()
-    .find((entry) => entry.name === form.doc.get().tray?.find((item) => item.id === itemId)?.of);
+    .find(
+      (entry) =>
+        entry.name === recordNameOf(form.doc.get().tray?.find((item) => item.id === itemId)),
+    );
   let nextId = 0;
   let saved = "";
   const rows = signal<DraftRow[]>([]);
@@ -102,7 +121,7 @@ export function storeEditorView(project: ProjectStore, form: WrenchStore, itemId
       if (serialized !== saved) {
         const previous = saved;
         saved = serialized;
-        const refused = form.setStoreInitial(itemId, currentData);
+        const refused = form.setTrayInitial(itemId, currentData);
         if (refused) {
           saved = previous;
           problem.set(refused);
@@ -200,13 +219,16 @@ export function storeEditorView(project: ProjectStore, form: WrenchStore, itemId
   // changes refresh the grid from the project instead of retaining stale rows.
   effect(() => {
     const item = form.doc.get().tray?.find((entry) => entry.id === itemId);
-    const nextRecord = project.records.get().find((entry) => entry.name === item?.of);
+    const recordRow = item ? trayRowWith(trayKind(item.kind), "record") : null;
+    const nextRecord = project.records.get().find((entry) => entry.name === recordNameOf(item));
     const initial = typeof item?.props.initial === "string" ? item.props.initial : "[]";
     untrack(() => {
-      available.set(item?.kind === "Store" && !!nextRecord);
-      if (item?.kind !== "Store" || !nextRecord) {
+      available.set(!!item && !!recordRow && !!nextRecord);
+      if (!item || !recordRow || !nextRecord) {
         problem.set(
-          item ? "Choose a Record in this Store's Of property." : "This Store has been removed.",
+          item
+            ? `Choose a Record in this ${item.kind}'s ${recordRow?.label ?? "record"} property.`
+            : `This component has been removed.`,
         );
         rows.set([]);
         saved = "";

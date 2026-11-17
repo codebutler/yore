@@ -22,7 +22,7 @@ import {
 import { customDialog } from "../../sdk/system/dialog.ts";
 import type { RecordField } from "../../sdk/wren/runtime/record-model.ts";
 import type { DesignJson } from "../../sdk/wren/runtime/spec-model.ts";
-import type { DesignerEditor } from "./designer-editors.ts";
+import type { SpecEditor } from "./designer-editors.ts";
 
 /** Use a Record's fields as the initial view of a Store-backed table. */
 export function tableForRecord(
@@ -363,7 +363,7 @@ const asDesign = (value: DesignJson): DataTableDesign => value as unknown as Dat
 const asJson = (value: DataTableDesign): DesignJson => value as unknown as DesignJson;
 
 /** The editor a `@wren-editor table-columns` spec opens. */
-export const tableColumnsEditor: DesignerEditor = {
+export const tableColumnsEditor: SpecEditor = {
   label: "Edit Columns and Rows…",
   async edit(name, value, parent) {
     const next = await editDataTable(name, asDesign(value), parent);

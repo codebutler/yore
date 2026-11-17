@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { DataTableDesign } from "../../sdk/gui/toolkit.ts";
 import { DataTableDesign as Design } from "../../sdk/wren/generated/designer/DataTable.ts";
 import { tableForRecord } from "./data-table-editor.ts";
-import { DESIGNER_EDITORS } from "./designer-editors.ts";
+import { specEditor } from "./designer-editors.ts";
 
 /** The spec default a new table gets (its `@wren-default`). */
 const newTable = () => Design.specs![0]!.default as unknown as DataTableDesign;
@@ -48,7 +48,7 @@ test("Store connection derives typed columns and preserves surviving field setti
 test("the table's spec opens the editor registered under its @wren-editor id", () => {
   const spec = Design.specs![0]!;
   expect(spec.editor).toBe("table-columns");
-  const editor = DESIGNER_EDITORS[spec.editor!]!;
+  const editor = specEditor(spec.editor)!;
   expect(editor.label).toBe("Edit Columns and Rows…");
   expect(editor.fromRecord).toBeDefined();
 });

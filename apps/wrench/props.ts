@@ -61,6 +61,8 @@ import {
 import {
   trayKind,
   trayKindDefaults,
+  trayRowValue,
+  trayRowWith,
   type TrayItemSpec,
 } from "../../sdk/wren/runtime/tray-model.ts";
 import {
@@ -497,22 +499,23 @@ export function traySpecsFor(
   recordNames?: readonly string[],
 ): readonly PropSpec[] {
   const kind = trayKind(item.kind);
-  const rows = (kind?.rows ?? []).map(
-    (row): PropSpec =>
-      item.kind === "Store" && row.key === "of" && recordNames
-        ? {
-            ...row,
-            kind: "enum",
-            options: [
-              { value: "", label: "(Choose Record)" },
-              ...recordNames.map((name) => ({ value: name, label: name })),
-              ...(item.of && !recordNames.includes(item.of)
-                ? [{ value: item.of, label: `${item.of} (missing)` }]
-                : []),
-            ],
-          }
-        : row,
-  );
+  // A record row (a Store's Of) picks one of the project's Records.
+  const rows = (kind?.rows ?? []).map((row): PropSpec => {
+    const { role, ...spec } = row;
+    if (role !== "record" || !recordNames) return spec;
+    const current = String(trayRowValue(item, row.key) ?? "");
+    return {
+      ...spec,
+      kind: "enum",
+      options: [
+        { value: "", label: "(Choose Record)" },
+        ...recordNames.map((name) => ({ value: name, label: name })),
+        ...(current && !recordNames.includes(current)
+          ? [{ value: current, label: `${current} (missing)` }]
+          : []),
+      ],
+    };
+  });
   return [TRAY_NAME_SPEC, ...rows, ...eventRows(doc, kind?.events ?? [])];
 }
 
@@ -522,7 +525,8 @@ export function traySignature(
   item: TrayItemSpec,
   recordNames?: readonly string[],
 ): string {
-  return `tray|${item.kind}|${handlerChoices(doc).join(",")}|${recordNames?.join(",") ?? ""}|${item.kind === "Store" ? (item.of ?? "") : ""}`;
+  const record = trayRowWith(trayKind(item.kind), "record");
+  return `tray|${item.kind}|${handlerChoices(doc).join(",")}|${recordNames?.join(",") ?? ""}|${record ? String(trayRowValue(item, record.key) ?? "") : ""}`;
 }
 
 /** What one tray row reads: the item's own text (name, type, value,
@@ -530,20 +534,7 @@ export function traySignature(
 export function readTrayProp(item: TrayItemSpec, key: string): PropValue {
   const event = eventOfKey(key);
   if (event !== null) return item.handlers?.[event] ?? "";
-  switch (key) {
-    case "name":
-      return item.name;
-    case "type":
-      return item.type ?? "";
-    case "of":
-      return item.of ?? "";
-    case "value":
-      return item.value ?? "";
-    case "formula":
-      return item.formula ?? "";
-    default:
-      return item.props[key] ?? null;
-  }
+  return key === "name" ? item.name : trayRowValue(item, key);
 }
 
 export function trayValuesFor(doc: FormDoc, item: TrayItemSpec): GridValues {

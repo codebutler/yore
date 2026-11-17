@@ -22,6 +22,7 @@ import {
   type KindDeps,
 } from "./kind.ts";
 import { createTestSessionHub } from "../../../wren/runtime/test-session.ts";
+import { YoreError } from "../../../std/errors.ts";
 
 const SPEC: DocumentKindSpec = { type: "jot", label: "Jots", icon: "note", content: "text" };
 
@@ -455,6 +456,28 @@ describe("telling the user", () => {
     // open() is the caller's: it hears the error and nothing is shown twice.
     f.reported.length = 0;
     await kind.open("/Home/Library/Jots/Drafts/Future.jot").catch(() => {});
+    expect(f.reported).toEqual([]);
+  });
+
+  test("a refusal is told once: not over a shown window, not after a block reported it", async () => {
+    const f = fake({
+      "/Home/Library/Jots/Drafts/Shown.jot": "x",
+      "/Home/Library/Jots/Drafts/Wren.jot": "y",
+    });
+    const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
+    kind.onOpen((e) => {
+      if (e.document.path.endsWith("Wren.jot"))
+        throw new YoreError("DocumentKind.Open failed", "BLOCK_FAILED");
+      new Window({ frame: { name: "jot" }, document: e.document });
+      throw new Error("the form failed after showing");
+    });
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      await kind.start({ drafts: true });
+    } finally {
+      console.warn = warn;
+    }
     expect(f.reported).toEqual([]);
   });
 

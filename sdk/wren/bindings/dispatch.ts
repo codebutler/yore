@@ -9,6 +9,7 @@
 // subscriptions, callbacks into the VM) is per `bindHost` call; one call per
 // VM, disposed with it.
 
+import { YoreError } from "../../std/errors.ts";
 import { validateArgs } from "../../system/scripting/dictionary.ts";
 import { makeProgram, programSpec, type Program } from "../../system/program/internal/program.ts";
 import { desktopEnvironment } from "../../system/environment.ts";
@@ -509,7 +510,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const awaited = awaitedRuns.get(run);
     if (!awaited) return;
     awaitedRuns.delete(run);
-    if (failed) awaited.reject(new Error(`${awaited.label} failed`));
+    // The block's own error has been reported by its run (the error hook):
+    // BLOCK_FAILED tells a host not to report it again.
+    if (failed) awaited.reject(new YoreError(`${awaited.label} failed`, "BLOCK_FAILED"));
     else awaited.resolve();
   }
   function runDropped(run: number): void {

@@ -192,9 +192,13 @@ async function settle(
   const result = await opened;
   if (typeof result === "boolean") return result;
   if (result.failure) {
-    if (rethrow) throw result.failure.error;
-    logFailure("onOpen", result.failure.error);
-    refused?.(result.failure.error);
+    const { error } = result.failure;
+    if (rethrow) throw error;
+    logFailure("onOpen", error);
+    // Told once: not over a window that did open, and not again when a
+    // program's block already reported its own error (BLOCK_FAILED).
+    if (!result.shown && !(error instanceof YoreError && error.code === "BLOCK_FAILED"))
+      refused?.(error);
   }
   return result.shown;
 }

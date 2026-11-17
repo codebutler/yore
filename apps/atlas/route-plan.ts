@@ -78,7 +78,7 @@ export function planRoute(
   const stops: ResolvedStop[] = req.stops.map((s, i) => ({
     lon: s.lon,
     lat: s.lat,
-    label: s.label ?? `Stop ${i + 1}`,
+    label: s.label ?? `Stop ${String(i + 1)}`,
   }));
   if (req.roundTrip && stops.length >= 2) stops.push(atIndex(stops, 0));
   const legs: PathResult[] = [];

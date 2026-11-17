@@ -152,7 +152,7 @@ export interface SearchIndex {
 export function formatPopulation(pop: number): string {
   if (!(pop > 0)) return "";
   if (pop >= 1_000_000) return `${(pop / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  if (pop >= 1000) return `${Math.round(pop / 1000)}k`;
+  if (pop >= 1000) return `${String(Math.round(pop / 1000))}k`;
   return String(pop);
 }
 
@@ -310,7 +310,7 @@ function buildHighways(roads: NetRoad[], stateAt: (lon: number, lat: number) => 
       out.push({
         id: `hwy:${p.label}|${p.abbr}`,
         label: p.label,
-        detail: p.abbr ? `${p.abbr} · ${miles} mi` : `${miles} mi`,
+        detail: p.abbr ? `${p.abbr} · ${String(miles)} mi` : `${String(miles)} mi`,
         miles: p.miles,
         lon,
         lat,
@@ -442,7 +442,7 @@ export function search(index: SearchIndex, query: string, limit = 50): SearchRes
   add(
     "pins",
     rank(q, index.pins, (p) => p.label).map(({ item: p, marks }, i) => ({
-      id: `pin:${p.label}|${i}`,
+      id: `pin:${p.label}|${String(i)}`,
       label: p.label,
       detail: "Pushpin",
       marks,
@@ -461,7 +461,8 @@ export function candidates(index: SearchIndex, query: string, limit = 8): Candid
   for (const g of groups) {
     if (g.kind === "highways") continue;
     for (const h of g.items) {
-      const label = g.kind === "cities" ? `${h.label}, ${h.detail.split(" · ")[0]}` : h.label;
+      const label =
+        g.kind === "cities" ? `${h.label}, ${String(h.detail.split(" · ")[0])}` : h.label;
       out.push({ id: h.id, label, detail: h.detail, lon: h.lon, lat: h.lat });
     }
   }

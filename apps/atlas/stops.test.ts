@@ -51,7 +51,7 @@ describe("optimizeOrder", () => {
 });
 
 const cand = (label: string, i = 0): Candidate => ({
-  id: `${label}-${i}`,
+  id: `${label}-${String(i)}`,
   label,
   detail: "",
   lon: -90 + i,

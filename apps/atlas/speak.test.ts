@@ -40,10 +40,14 @@ describe("createReader", () => {
       },
       stop: () => {
         stops++;
-        resolvers.splice(0).forEach((r) => r(false));
+        resolvers.splice(0).forEach((r) => {
+          r(false);
+        });
       },
     };
-    const steps = Array.from({ length: n }, (_, i) => step("continue", { toward: `T${i}` }));
+    const steps = Array.from({ length: n }, (_, i) =>
+      step("continue", { toward: `T${String(i)}` }),
+    );
     const reader = createReader({
       steps: () => steps,
       voice: () => voice,

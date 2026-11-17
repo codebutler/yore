@@ -279,9 +279,9 @@ describe("createDirections", () => {
     const client = {
       plan: (req: PlanRequest) =>
         new Promise<PlanResult | Superseded>((resolve) => sent.push({ req, resolve })),
-      optimize: async (pts: { lon: number; lat: number }[], e?: string) => {
+      optimize: (pts: { lon: number; lat: number }[], e?: string) => {
         optimizeEditions.push(e);
-        return optimizeOrder.shift() ?? pts.map((_, i) => i);
+        return Promise.resolve(optimizeOrder.shift() ?? pts.map((_, i) => i));
       },
     };
     const stops = createStops({ lookup: () => [] });
@@ -304,8 +304,9 @@ describe("createDirections", () => {
     const fire = (): void => {
       for (const t of timers.splice(0)) if (t.live) t.fn();
     };
-    const point = (id: string, lon: number): void =>
-      stops.setSource(id, { kind: "point", lon, lat: 40, label: `P${lon}` });
+    const point = (id: string, lon: number): void => {
+      stops.setSource(id, { kind: "point", lon, lat: 40, label: `P${String(lon)}` });
+    };
     return {
       d,
       stops,
@@ -503,7 +504,7 @@ describe("createDirections edge cases", () => {
           sent++;
           return new Promise(() => {});
         },
-        optimize: async () => [],
+        optimize: () => Promise.resolve([]),
       },
       plan: signal(null),
       tripStore: { get: () => null, set: () => {} },
@@ -522,8 +523,8 @@ describe("createDirections edge cases", () => {
       stops,
       routeClient: {
         plan: () => new Promise(() => {}),
-        optimize: async () => {
-          throw new Error("atlas route worker died");
+        optimize: () => {
+          return Promise.reject(new Error("atlas route worker died"));
         },
       },
       plan: signal(null),
@@ -546,7 +547,7 @@ describe("createDirections edge cases", () => {
     });
     for (const lon of [1, 2]) {
       const id = stops.add();
-      stops.setSource(id, { kind: "point", lon, lat: 0, label: `P${lon}` });
+      stops.setSource(id, { kind: "point", lon, lat: 0, label: `P${String(lon)}` });
     }
     await d.optimize();
     expect(d.error.get()).toBe("atlas route worker died");

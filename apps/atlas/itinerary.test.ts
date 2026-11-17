@@ -104,7 +104,7 @@ function plan(
       'expected snap(net, requiredFixtureValue(stops[i + 1], "expected stops[i + 1]").',
     );
     const r = route(net, a, b, QUICK);
-    if (!r) throw new Error(`no route for leg ${i}`);
+    if (!r) throw new Error(`no route for leg ${String(i)}`);
     legs.push(r);
   }
   const it = buildItinerary(net, legs, stops, {
@@ -699,7 +699,7 @@ describe("SF→Denver→Chicago", () => {
 
   test("road sequence, states, miles, days", () => {
     const shield = (s: Step) =>
-      `${requiredFixtureValue(s.road, "expected s.road").kind === "I" ? "I-" : requiredFixtureValue(s.road, "expected s.road").kind}${requiredFixtureValue(s.road, "expected s.road").number}`;
+      `${requiredFixtureValue(s.road, "expected s.road").kind === "I" ? "I-" : requiredFixtureValue(s.road, "expected s.road").kind}${String(requiredFixtureValue(s.road, "expected s.road").number)}`;
     // The roads driven for 50 miles or more, consecutive repeats folded.
     const main: string[] = [];
     for (const s of instructions(it))

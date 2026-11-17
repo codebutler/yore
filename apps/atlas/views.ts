@@ -76,7 +76,7 @@ export function createViews(store: ViewStore): ViewsModel {
     views: list,
     save(name, place) {
       const id = freshId();
-      const label = name.trim() || `View ${current.length + 1}`;
+      const label = name.trim() || `View ${String(current.length + 1)}`;
       write([...current, { id, name: label, cx: place.cx, cy: place.cy, scale: place.scale }]);
       return id;
     },

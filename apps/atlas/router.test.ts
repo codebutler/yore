@@ -521,7 +521,7 @@ function dijkstra(net: Network, a: Snap, b: Snap, o: RouteOptions, len: Float64A
   const dist = new Map<string, number>();
   const heap: [number, number, string][] = [];
   const push = (d: number, v: number, k: string) => {
-    const id = `${v}|${k}`;
+    const id = `${String(v)}|${k}`;
     if (d >= (dist.get(id) ?? Infinity)) return;
     dist.set(id, d);
     heap.push([d, v, k]);
@@ -576,7 +576,7 @@ function dijkstra(net: Network, a: Snap, b: Snap, o: RouteOptions, len: Float64A
   push(a.t * cost(a.edge), ea.from, aKey);
   while (heap.length) {
     const [d, v, k] = pop();
-    if (d > (dist.get(`${v}|${k}`) ?? Infinity)) continue;
+    if (d > (dist.get(`${String(v)}|${k}`) ?? Infinity)) continue;
     if (d >= best) break;
     const pen = quick && k !== bKey ? CHANGE_PENALTY_S : 0;
     if (v === eb.from) best = Math.min(best, d + b.t * cost(b.edge) + pen);
@@ -783,7 +783,7 @@ describe("A* equals Dijkstra on us-routing.json", () => {
       if (r !== null) throw new Error(`${label}: A* found a route Dijkstra did not`);
       return;
     }
-    if (r === null) throw new Error(`${label}: A* found no route; Dijkstra ${want}`);
+    if (r === null) throw new Error(`${label}: A* found no route; Dijkstra ${String(want)}`);
     for (let k = 1; k < r.edges.length; k++)
       expect(
         requiredFixtureValue(
@@ -798,7 +798,7 @@ describe("A* equals Dijkstra on us-routing.json", () => {
       );
     const got = o.objective === "quickest" ? r.seconds : r.meters;
     if (Math.abs(got - want) > 1e-6 * Math.max(1, want))
-      throw new Error(`${label}: A* ${got} vs Dijkstra ${want}`);
+      throw new Error(`${label}: A* ${String(got)} vs Dijkstra ${String(want)}`);
   };
 
   for (let batch = 0; batch < BATCHES; batch++) {
@@ -812,7 +812,7 @@ describe("A* equals Dijkstra on us-routing.json", () => {
             { avoidTolls: true, avoidFerries: true },
           ]
         : [{ avoidTolls: false, avoidFerries: false }];
-    test(`batch ${batch + 1} of ${BATCHES}: both objectives${batch === 0 ? ", avoid options" : ""}`, () => {
+    test(`batch ${String(batch + 1)} of ${String(BATCHES)}: both objectives${batch === 0 ? ", avoid options" : ""}`, () => {
       const per = Math.ceil(pairs.length / BATCHES);
       for (const [a, b] of pairs.slice(batch * per, (batch + 1) * per))
         for (const objective of ["quickest", "shortest"] as const)

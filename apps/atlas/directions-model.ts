@@ -156,23 +156,23 @@ export function failedLegText(failedLeg: number, letters: readonly string[]): st
 
 const METERS_PER_MILE = 1609.344;
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+const plural = (n: number, one: string): string => `${String(n)} ${one}${n === 1 ? "" : "s"}`;
 
 /** "h:mm AM" on the local clock. */
 export function clockText(ms: number): string {
   const d = new Date(ms);
   const h = d.getHours();
-  return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  return `${String(h % 12 || 12)}:${String(d.getMinutes()).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
 /** The summary box: the one place route totals appear. */
 export function summaryLines(it: Itinerary): { totals: string; arrival: string; fuel: string } {
   const miles = Math.round(it.meters / METERS_PER_MILE).toLocaleString("en-US");
   const minutes = Math.round(it.seconds / 60);
-  const time = `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} m`;
+  const time = `${String(Math.floor(minutes / 60))} h ${String(minutes % 60).padStart(2, "0")} m`;
   const end = it.steps.at(-1)?.clock;
   const arriveAt =
-    end === undefined ? "" : `${DAY_NAMES[new Date(end).getDay()]} ${clockText(end)}`;
+    end === undefined ? "" : `${String(DAY_NAMES[new Date(end).getDay()])} ${clockText(end)}`;
   const dollars = it.fuelCost.toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -261,8 +261,8 @@ export interface DirectionsDeps {
   /** The wall clock (sdk/std/time's `now`). */
   now(): number;
   /** Timers (a test passes fake ones). */
-  setTimer?(fn: () => void, ms: number): unknown;
-  clearTimer?(handle: unknown): void;
+  setTimer?: (fn: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
   /** `[atlas-route]` tracing (`yore.atlas.routeDebug`). */
   debug?: boolean;
 }
@@ -297,7 +297,11 @@ export interface Directions {
 
 export function createDirections(deps: DirectionsDeps): Directions {
   const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-  const clearTimer = deps.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+  const clearTimer =
+    deps.clearTimer ??
+    ((h) => {
+      clearTimeout(h as ReturnType<typeof setTimeout>);
+    });
   const dbg = (...a: unknown[]): void => {
     if (deps.debug) console.debug("[atlas-route] directions", ...a);
   };
@@ -457,7 +461,9 @@ export function createDirections(deps: DirectionsDeps): Directions {
       }
       // The rows changed while the worker thought: leave them be.
       if (untrack(() => stops.stops.get()) !== rows) return;
-      optimizedIds(rows, order).forEach((id, i) => stops.move(id, i));
+      optimizedIds(rows, order).forEach((id, i) => {
+        stops.move(id, i);
+      });
     },
     dispose() {
       cancelTimer();

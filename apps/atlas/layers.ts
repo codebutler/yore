@@ -161,8 +161,8 @@ export function hasDirectionsData(meta: JsonValue | null | undefined): boolean {
 export function formatBytes(bytes: number): string {
   if (!(bytes > 0)) return "…";
   const mb = bytes / (1024 * 1024);
-  if (mb >= 1024) return `${Number((mb / 1024).toPrecision(2))} GB`;
-  return `${Math.max(1, Math.round(mb))} MB`;
+  if (mb >= 1024) return `${String(Number((mb / 1024).toPrecision(2)))} GB`;
+  return `${String(Math.max(1, Math.round(mb)))} MB`;
 }
 
 /** What the panel knows about a disc: the package's state and size, and,

@@ -109,7 +109,7 @@ const asResolved = (c: Candidate): ResolvedStop => ({ lon: c.lon, lat: c.lat, la
 export function createStops(opts: { lookup(query: string): Candidate[] }): StopsModel {
   let counter = 0;
   const fresh = (): Stop => ({
-    id: `stop-${++counter}`,
+    id: `stop-${String(++counter)}`,
     source: { kind: "place", query: "" },
     resolved: null,
     candidates: [],
@@ -125,8 +125,9 @@ export function createStops(opts: { lookup(query: string): Candidate[] }): Stops
     if (roundTrip.get() && first && out.length) out.push(first);
     return out;
   });
-  const patch = (id: string, f: (s: Stop) => Stop): void =>
+  const patch = (id: string, f: (s: Stop) => Stop): void => {
     stops.set(stops.get().map((s) => (s.id === id ? f(s) : s)));
+  };
 
   return {
     stops,

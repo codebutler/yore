@@ -18,9 +18,9 @@ export function spokenMiles(meters: number): string {
   if (miles < 0.5) return "less than a mile";
   if (miles < 9.95) {
     const t = Number(miles.toFixed(1));
-    return t === 1 ? "1 mile" : `${t} miles`;
+    return t === 1 ? "1 mile" : `${String(t)} miles`;
   }
-  return `${Math.round(miles)} miles`;
+  return `${String(Math.round(miles))} miles`;
 }
 
 /** One step as speech: its instruction in spoken shield names, then how far. */
@@ -71,7 +71,7 @@ export function createReader(deps: ReaderDeps): Reader {
       if (mine !== token) return;
       deps.select(i);
       const text = spokenStep(atIndex(steps, i), deps.facts?.(i));
-      dbg(`step ${i}: ${text}`);
+      dbg(`step ${String(i)}: ${text}`);
       try {
         await must(voice, "voice").speak(text);
       } catch (e) {

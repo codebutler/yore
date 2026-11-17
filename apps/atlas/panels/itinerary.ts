@@ -56,7 +56,7 @@ export function buildItineraryPanel(ctx: AtlasContext): Widget {
   let rows: ItineraryRow[] = [];
   let cells: DataTableCell[][] = [];
   let serial = 0;
-  const idOf = (i: number) => `${serial}:${i}`;
+  const idOf = (i: number) => `${String(serial)}:${String(i)}`;
   const indexOf = (id: string) => Number(id.slice(id.indexOf(":") + 1));
 
   const show = (selected: number | null) => {
@@ -90,7 +90,7 @@ export function buildItineraryPanel(ctx: AtlasContext): Widget {
             )
           : [];
         const steps = rows.filter((r) => r.head !== "").length;
-        header.text(places.length ? `${places.join(" → ")} · ${steps} steps` : "");
+        header.text(places.length ? `${places.join(" → ")} · ${String(steps)} steps` : "");
         show(ctx.selectedStep.get());
       });
     }),
@@ -105,7 +105,9 @@ export function buildItineraryPanel(ctx: AtlasContext): Widget {
     }),
   );
 
-  table.onRowClick(({ id }) => ctx.selectedStep.set(indexOf(id)));
+  table.onRowClick(({ id }) => {
+    ctx.selectedStep.set(indexOf(id));
+  });
   table.onRowDblClick((id) => {
     const i = indexOf(id);
     ctx.selectedStep.set(i);

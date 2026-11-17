@@ -484,7 +484,17 @@ test("icons replay under the tile image, so a badge's label in the image stays o
   try {
     draw();
     await Bun.sleep(0);
-    const ready = result();
+    const ready: TextRasterResult = {
+      ...result(),
+      icons: [
+        {
+          name: "shield-us",
+          rect: { left: 0, top: 0, width: 16, height: 16 },
+          color: [0, 0, 1, 1],
+          badge: true,
+        },
+      ],
+    };
     // The image is opaque red where the label would be: the top-left 8×8.
     for (let y = 0; y < 8; y++)
       for (let x = 0; x < 8; x++) {
@@ -492,12 +502,6 @@ test("icons replay under the tile image, so a badge's label in the image stays o
         ready.pixels[i] = 255;
         ready.pixels[i + 3] = 255;
       }
-    ready.icons.push({
-      name: "shield-us",
-      rect: { left: 0, top: 0, width: 16, height: 16 },
-      color: [0, 0, 1, 1],
-      badge: true,
-    } as never);
     requireFixture(f.pending.shift(), "expected f.pending.shift()")(ready);
     await Bun.sleep(0);
     draw();
@@ -546,7 +550,16 @@ test("a plain icon still draws over the tile image (a highlight or chip under it
   try {
     draw();
     await Bun.sleep(0);
-    const ready = result();
+    const ready: TextRasterResult = {
+      ...result(),
+      icons: [
+        {
+          name: "shield-us",
+          rect: { left: 0, top: 0, width: 16, height: 16 },
+          color: [0, 0, 1, 1],
+        },
+      ],
+    };
     // The image is opaque red where the label would be: the top-left 8×8.
     for (let y = 0; y < 8; y++)
       for (let x = 0; x < 8; x++) {
@@ -554,11 +567,6 @@ test("a plain icon still draws over the tile image (a highlight or chip under it
         ready.pixels[i] = 255;
         ready.pixels[i + 3] = 255;
       }
-    ready.icons.push({
-      name: "shield-us",
-      rect: { left: 0, top: 0, width: 16, height: 16 },
-      color: [0, 0, 1, 1],
-    } as never);
     requireFixture(f.pending.shift(), "expected f.pending.shift()")(ready);
     await Bun.sleep(0);
     draw();

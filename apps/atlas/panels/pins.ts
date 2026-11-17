@@ -35,15 +35,18 @@ async function saveCurrentView(ctx: AtlasContext): Promise<void> {
 async function clearPushpins(ctx: AtlasContext): Promise<void> {
   const n = untrack(() => ctx.pins.get().length);
   if (!n) return;
-  const ok = await confirmDialog(`Remove ${n === 1 ? "the pushpin" : `all ${n} pushpins`}?`, {
-    title: "Clear Pushpins",
-    okLabel: "Clear",
-    parent: ctx.window,
-  });
+  const ok = await confirmDialog(
+    `Remove ${n === 1 ? "the pushpin" : `all ${String(n)} pushpins`}?`,
+    {
+      title: "Clear Pushpins",
+      okLabel: "Clear",
+      parent: ctx.window,
+    },
+  );
   if (ok) ctx.engine.clearPins();
 }
 
-const pinKey = (i: number): string => `pin:${i}`;
+const pinKey = (i: number): string => `pin:${String(i)}`;
 const pinIndex = (key: string): number => Number(key.slice(4));
 
 export function buildPinsPanel(ctx: AtlasContext): Widget {
@@ -68,7 +71,7 @@ export function buildPinsPanel(ctx: AtlasContext): Widget {
     if (!p) return;
     ctx.engine.goTo(p);
     ctx.engine.showCallout({
-      id: `pin:${pinIndex(key)}`,
+      id: `pin:${String(pinIndex(key))}`,
       label: p.label || "Pushpin",
       detail: "Pushpin",
       marks: [],

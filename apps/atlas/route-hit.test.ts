@@ -9,7 +9,7 @@ import {
   NE_JOIN_METERS,
   NE_LINK_METERS,
 } from "./network.ts";
-import { planRoute } from "./route-plan.ts";
+import { planRoute, type PlanData } from "./route-plan.ts";
 import { routingRoads, type RoutingFile } from "./router.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 import { hitStep, routeLine, stepBoxes, stepTarget } from "./route-hit.ts";
@@ -102,7 +102,10 @@ test("real cross-country routes draw no stroke longer than the longest road segm
   // across the lake (Wyoming back to the Nevada line and on again).
   const dir = new URL("./", import.meta.url);
   const file = JSON.parse(readFileSync(new URL("us-routing.json", dir), "utf8")) as RoutingFile;
-  const us = JSON.parse(readFileSync(new URL("us.json", dir), "utf8"));
+  const us = JSON.parse(readFileSync(new URL("us.json", dir), "utf8")) as {
+    states: PlanData["states"];
+    towns: PlanData["cities"];
+  };
   const net = buildNetwork(routingRoads(file), {
     joinMeters: NE_JOIN_METERS,
     bridgeMeters: NE_BRIDGE_METERS,
@@ -129,7 +132,7 @@ test("real cross-country routes draw no stroke longer than the longest road segm
       { states: us.states, cities: us.towns },
       {
         edition: "base",
-        stops: t.map(([lon, lat], i) => ({ lon, lat, label: `S${i}` })),
+        stops: t.map(([lon, lat], i) => ({ lon, lat, label: `S${String(i)}` })),
         options: { objective: "quickest", avoidTolls: false, avoidFerries: false },
         trip: DEFAULT_TRIP,
         roundTrip: false,

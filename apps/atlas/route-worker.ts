@@ -60,16 +60,16 @@ function loadFiles(): Promise<Files> {
   return (files ||= (async () => {
     const [routing, us] = await Promise.all([
       fetch(new URL("./us-routing.json", import.meta.url)).then((r) => {
-        if (!r.ok) throw new Error(`us-routing.json: HTTP ${r.status}`);
+        if (!r.ok) throw new Error(`us-routing.json: HTTP ${String(r.status)}`);
         return r.json() as Promise<RoutingFile>;
       }),
       fetch(new URL("./us.json", import.meta.url)).then((r) => {
-        if (!r.ok) throw new Error(`us.json: HTTP ${r.status}`);
+        if (!r.ok) throw new Error(`us.json: HTTP ${String(r.status)}`);
         return r.json() as Promise<UsFile>;
       }),
     ]);
     return { routing, us };
-  })().catch((err) => {
+  })().catch((err: unknown) => {
     files = null;
     throw err;
   }));
@@ -102,7 +102,7 @@ function editionFile(edition: string): Promise<EditionFile> {
         roads: routingRoads(file),
         data: { states: file.states ?? us.states, cities: file.towns ?? us.towns ?? us.cities },
       };
-    })().catch((err) => {
+    })().catch((err: unknown) => {
       editionFiles.delete(edition);
       throw err;
     });
@@ -125,7 +125,7 @@ function load(edition: string): Promise<Loaded> {
       });
       buildMs.set(edition, performance.now() - t0);
       return { net, data };
-    })().catch((err) => {
+    })().catch((err: unknown) => {
       loaded.delete(edition);
       throw err;
     });
@@ -142,7 +142,7 @@ function searchIndex(edition: string): Promise<SearchIndex> {
       .then(({ roads, data }) =>
         buildSearchIndex({ cities: data.cities, roads, pins: [], states: data.states }),
       )
-      .catch((err) => {
+      .catch((err: unknown) => {
         indexes.delete(edition);
         throw err;
       });

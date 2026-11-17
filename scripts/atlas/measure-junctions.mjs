@@ -19,9 +19,7 @@
 import { readFileSync } from "node:fs";
 import { buildNetwork } from "../../apps/atlas/network.ts";
 
-/** @typedef {import("../../apps/atlas/network.ts").Network} Network */
-/** @typedef {import("../../apps/atlas/network.ts").NetRoad} NetRoad */
-/** @typedef {import("../../apps/atlas/network.ts").NetworkOptions} NetworkOptions */
+/** @import {Network, NetRoad, NetworkOptions} from "../../apps/atlas/network.ts" */
 /** A routing road as us-routing.json stores it (scripts/build-mapdata.mjs).
  * @typedef {{pts: [number, number][], name: string, type: string, lvl: NetRoad["lvl"], toll?: number, xw?: number, alt?: string}} RoutingRoad */
 /** @typedef {{nodes: number, meters: number, roads: Map<number, number>, lon: number, lat: number}} Component */

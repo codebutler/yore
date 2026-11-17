@@ -141,7 +141,9 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
             ? install(s.id).then((ok) => (ok ? ctx.engine.selectEdition(s.id) : undefined))
             : ctx.engine.selectEdition(s.id);
         void run
-          .catch((err: unknown) => console.warn(`atlas: ${s.id} install failed`, err))
+          .catch((err: unknown) => {
+            console.warn(`atlas: ${s.id} install failed`, err);
+          })
           .finally(() => {
             resyncRadios();
             settled();
@@ -208,7 +210,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     switchRow("Lakes & rivers", L.water, swatch(INKS.water, W.river)),
     cityLabelsRow(L.cityLabels),
     switchRow(
-      computed(() => `Pushpins (${ctx.pins.get().length})`),
+      computed(() => `Pushpins (${String(ctx.pins.get().length)})`),
       L.pins,
       swatch(PIN_FLAG, W.route),
     ),
@@ -234,12 +236,14 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
         .grow()
         .minW(0)
         .bindValue(percent)
-        .onInput((v) => L.terrainOpacity.set(v / 100)),
+        .onInput((v) => {
+          L.terrainOpacity.set(v / 100);
+        }),
       new Text()
         .tabularNums()
         .nowrap()
         .w(36)
-        .bindText(computed(() => `${percent.get()}%`)),
+        .bindText(computed(() => `${String(percent.get())}%`)),
     ]);
 
   return new Box()
@@ -295,7 +299,9 @@ function switchRow(
     .grow()
     .minW(0)
     .bindChecked(value)
-    .onChange((on) => value.set(on));
+    .onChange((on) => {
+      value.set(on);
+    });
   if (typeof label !== "string") check.bindText(label);
   const row = new Box().flexRow().items("center").gap(8).children([check, sample]);
   if (applies) {
@@ -320,6 +326,8 @@ function cityLabelsRow(value: Signal<CityLabels>): Box {
       ])
         .ariaLabel("City labels")
         .bindValue(value)
-        .onChange((v) => value.set(v as CityLabels)),
+        .onChange((v) => {
+          value.set(v as CityLabels);
+        }),
     ]);
 }

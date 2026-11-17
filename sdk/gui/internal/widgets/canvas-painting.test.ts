@@ -126,11 +126,11 @@ test("a frame asked for while one runs is remembered once, not queued", () => {
 
 test("with frame stats off, asking for and painting frames reads no clock", () => {
   const s = setup(false);
-  const real = performance.now;
+  const real = performance.now.bind(performance);
   let reads = 0;
   performance.now = () => {
     reads++;
-    return real.call(performance);
+    return real();
   };
   try {
     s.canvas.refresh();

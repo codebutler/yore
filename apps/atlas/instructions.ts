@@ -79,7 +79,7 @@ function labelNamesRoad(label: string, road: RoadRef): boolean {
 }
 
 function hoursText(hours: number): string {
-  return `${Number((Math.round(hours * 10) / 10).toFixed(1))}`;
+  return String(Number((Math.round(hours * 10) / 10).toFixed(1)));
 }
 
 /** The instruction's parts; `place` styles a bold place name, `road` a road. */
@@ -129,7 +129,7 @@ function parts(
       const day = facts?.day ?? 1;
       const near = step.near ? ` near ${step.near}` : "";
       const hours = facts ? ` — ${hoursText(facts.hours)} h driven` : "";
-      return [`Day ${day} ends${near}${hours}`];
+      return [`Day ${String(day)} ends${near}${hours}`];
     }
   }
 }
@@ -196,9 +196,9 @@ export function itineraryRows(it: Itinerary): ItineraryRow[] {
     else if (step.kind === "overnight") mark = { night: true };
     else if (!POINT_KINDS.has(step.kind)) mark = { number: ++number };
     const d = new Date(step.clock);
-    const date = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const date = `${String(d.getFullYear())}-${String(d.getMonth())}-${String(d.getDate())}`;
     const clock = clockText(step.clock);
-    const time = date === lastDate ? clock : `${DAY_NAMES[d.getDay()]} ${clock}`;
+    const time = date === lastDate ? clock : `${String(DAY_NAMES[d.getDay()])} ${clock}`;
     lastDate = date;
     const point = POINT_KINDS.has(step.kind);
     const row: ItineraryRow = {

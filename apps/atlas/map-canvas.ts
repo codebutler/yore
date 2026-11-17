@@ -342,7 +342,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
   void loadBase()
     .then((b) => {
       if (quitting) return;
-      nearest = createNearest({ roads: b.roads ?? [], towns: b.towns ?? [] });
+      nearest = createNearest({ roads: b.roads, towns: b.towns ?? [] });
     })
     .catch(() => {});
   // Measuring (measure.ts): paths of points, the last one open while
@@ -428,8 +428,14 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
             ferries: ds.roads.some((r) => r.type === "Ferry Route"),
           },
     );
-    if (ds.tiled) ds.tiled.onLoad = () => scheduleDraw("tile");
-    for (const o of ds.overlays || []) o.src.onLoad = () => scheduleDraw("overlay");
+    if (ds.tiled)
+      ds.tiled.onLoad = () => {
+        scheduleDraw("tile");
+      };
+    for (const o of ds.overlays || [])
+      o.src.onLoad = () => {
+        scheduleDraw("overlay");
+      };
   }
 
   // At most two frames in flight: one painting and the next one waiting in
@@ -506,7 +512,9 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     if (perfDebug) askedAt.set(message.seq, asked);
     canvasEl.refresh();
     if (stuck) clearTimeout(stuck);
-    stuck = setTimeout(() => painted(queue.last()), 1000);
+    stuck = setTimeout(() => {
+      painted(queue.last());
+    }, 1000);
   }
 
   function drawNow(trigger: DrawTrigger, asked: number): void {
@@ -710,7 +718,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     if (perfDebug) {
       const r = must(perf.records().at(-1), "perf.records().at(-1)");
       console.debug(
-        `[atlas-perf] ${r.trigger} main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${r.vertices} vtx ${r.bytes} B`,
+        `[atlas-perf] ${r.trigger} main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${String(r.vertices)} vtx ${String(r.bytes)} B`,
       );
     }
   }
@@ -912,7 +920,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       out.push({ op: "line", lines: [pts], ink: "casing", width: 4 });
       out.push({ op: "line", lines: [pts], ink: "measure", width: 2.4 });
       // The label sits at the circle's top (its first point is due north).
-      const label = miles < 100 ? `${+miles.toFixed(1)} mi` : formatMiles(miles);
+      const label = miles < 100 ? `${String(+miles.toFixed(1))} mi` : formatMiles(miles);
       tags.push([atIndex(pts, 0) - label.length * 3, atIndex(pts, 1) - 12, label]);
     }
     if (dots.length) out.push({ op: "dots", dots, ink: "measure", radius: 3.5 });
@@ -1045,7 +1053,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
 
   function pinsChanged(): void {
     state.pins.set(pins.slice());
-    void savePins();
+    savePins();
     draw("other");
   }
   function addPin(lon: number, lat: number, label: string): void {
@@ -1312,7 +1320,9 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
         const order = (x: OverlayRec) =>
           (OVERLAY_SOURCES as SourceRow[]).findIndex((s) => s.id === x.id);
         data.overlays = [...(data.overlays || []), rec].sort((a, b) => order(a) - order(b));
-        rec.src.onLoad = () => scheduleDraw("overlay");
+        rec.src.onLoad = () => {
+          scheduleDraw("overlay");
+        };
       }
       draw("overlay");
       state.message.set(`${meta.label} on.`);
@@ -1426,7 +1436,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     o.scale = Math.min(o.width / w, o.height / h) * 0.94;
     o.cx = (worldX(minLon) + worldX(maxLon)) / 2;
     o.cy = (worldY(minLat) + worldY(maxLat)) / 2;
-    const key = `${o.width}x${o.height}`;
+    const key = `${String(o.width)}x${String(o.height)}`;
     if (o.posted === key) {
       overviewRect(o);
       return;

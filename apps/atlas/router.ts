@@ -230,7 +230,7 @@ function reverseOf(net: Network, i: number): number {
     )
       return j;
   }
-  throw new Error(`atlas router: edge ${i} has no reverse`);
+  throw new Error(`atlas router: edge ${String(i)} has no reverse`);
 }
 
 /**

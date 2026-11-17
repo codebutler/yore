@@ -15,6 +15,16 @@ import { stopLetters } from "./ribbon.ts";
 import { route, routingRoads, snap, snapLinear, type RoutingFile } from "./router.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 
+/** The message a promise is rejected with (fails if it resolves). */
+function rejectionOf(p: Promise<unknown>): Promise<string> {
+  return p.then(
+    () => {
+      throw new Error("expected a rejection");
+    },
+    (e: unknown) => (e instanceof Error ? e.message : String(e)),
+  );
+}
+
 class FakeWorker implements WorkerLike {
   sent: { id: number; type: string }[] = [];
   terminated = false;
@@ -82,8 +92,8 @@ describe("route client", () => {
     const p = c.plan(REQ);
     const q = c.optimize([]);
     requiredFixtureValue(workers[0], "expected workers[0]").onerror?.({ message: "boom" });
-    await expect(p).rejects.toThrow("boom");
-    await expect(q).rejects.toThrow("boom");
+    expect(await rejectionOf(p)).toContain("boom");
+    expect(await rejectionOf(q)).toContain("boom");
     expect(requiredFixtureValue(workers[0], "expected workers[0]").terminated).toBe(true);
     const again = c.plan(REQ);
     expect(workers.length).toBe(2);
@@ -104,7 +114,7 @@ describe("route client", () => {
     w.onmessage?.({
       data: { id: requiredFixtureValue(w.sent[0], "expected w.sent[0]").id, error: "no network" },
     });
-    await expect(p).rejects.toThrow("no network");
+    expect(await rejectionOf(p)).toContain("no network");
   });
 });
 
@@ -266,9 +276,9 @@ describe("route client: an edition's roads", () => {
     const c = createRouteClient(
       () => w,
       false,
-      async (e) => {
+      (e) => {
         asked.push(e);
-        return blob;
+        return Promise.resolve(blob);
       },
     );
     const p = c.plan(DETAILED);
@@ -291,7 +301,7 @@ describe("route client: an edition's roads", () => {
     const c = createRouteClient(
       () => w,
       false,
-      async () => blob,
+      () => Promise.resolve(blob),
     );
     void c.plan(REQ);
     expect(w.sent.map((m) => m.type)).toEqual(["plan"]);
@@ -302,7 +312,7 @@ describe("route client: an edition's roads", () => {
     const c = createRouteClient(
       () => w,
       false,
-      async () => null,
+      () => Promise.resolve(null),
     );
     void c.plan(DETAILED);
     await flush();
@@ -336,9 +346,9 @@ describe("route client: an edition's roads", () => {
     const c = createRouteClient(
       () => w,
       false,
-      async () => {
+      () => {
         n++;
-        return blob;
+        return Promise.resolve(blob);
       },
     );
     void c.plan(DETAILED);
@@ -355,7 +365,7 @@ describe("route client: an edition's roads", () => {
     const c = createRouteClient(
       () => w,
       false,
-      async () => blob,
+      () => Promise.resolve(blob),
     );
     void c.index("atlas-data");
     void c.optimize([{ lon: 0, lat: 0 }], "atlas-data");
@@ -374,12 +384,12 @@ describe("route client: an edition's roads", () => {
         return w;
       },
       false,
-      async () => blob,
+      () => Promise.resolve(blob),
     );
     const p = c.plan(DETAILED);
     await flush();
     requiredFixtureValue(workers[0], "expected workers[0]").onerror?.({ message: "boom" });
-    await expect(p).rejects.toThrow("boom");
+    expect(await rejectionOf(p)).toContain("boom");
     void c.plan(DETAILED);
     await flush();
     expect(requiredFixtureValue(workers[1], "expected workers[1]").sent.map((m) => m.type)).toEqual(

@@ -455,7 +455,7 @@ interface Stretch {
 
 function roadKey(net: Network, road: number): string {
   const r = atIndex(net.roads, road);
-  return r.name ? `${r.lvl}:${r.name}` : `#${road}`;
+  return r.name ? `${r.lvl}:${r.name}` : `#${String(road)}`;
 }
 
 function stretchesOf(net: Network, pieces: PathPiece[]): Stretch[] {

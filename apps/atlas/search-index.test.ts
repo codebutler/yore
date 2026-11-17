@@ -223,8 +223,9 @@ describe("search index on the real data", () => {
       search(big, "I-80").groups.find((g) => g.kind === "highways"),
       'expected search(big, "I-80").groups.find((g) => g.kind === "highways")',
     ).items;
-    const states80 = i80.map((h) => h.id.split("|")[1]).sort();
-    expect(states80).toEqual(expect.arrayContaining(["CA", "NV", "UT", "WY", "NE", "IA", "IL"]));
+    const states80 = i80.map((h) => h.id.split("|")[1]);
+    for (const state of ["CA", "NV", "UT", "WY", "NE", "IA", "IL"])
+      expect(states80).toContain(state);
     expect(
       requiredFixtureValue(
         requiredFixtureValue(

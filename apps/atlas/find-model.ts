@@ -73,5 +73,5 @@ export function goToTarget(rows: readonly FindRow[], selected: string | null): H
 
 export function countLine(total: number): string {
   if (total === 0) return "No matches";
-  return `${total} ${total === 1 ? "match" : "matches"} · Enter goes to the first`;
+  return `${String(total)} ${total === 1 ? "match" : "matches"} · Enter goes to the first`;
 }

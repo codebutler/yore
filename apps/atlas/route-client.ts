@@ -99,7 +99,7 @@ export function createRouteClient(
       dbg(
         "reply",
         m.id,
-        m.error ?? `${m.ms?.toFixed(1)} ms`,
+        m.error ?? `${String(m.ms?.toFixed(1))} ms`,
         m.buildMs ? `(network ${m.buildMs.toFixed(0)} ms)` : "",
         p ? "" : "(dropped: superseded)",
       );
@@ -133,7 +133,7 @@ export function createRouteClient(
           dbg(
             "roads",
             edition,
-            roads ? `${roads.size} B` : "none",
+            roads ? `${String(roads.size)} B` : "none",
             `${(performance.now() - t0).toFixed(0)} ms`,
           );
           if (worker === w) w.postMessage({ type: "roads", edition, roads });

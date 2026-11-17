@@ -1229,7 +1229,7 @@ class WrenchBind_ {
     var held = WrenchItems_.items_(v)
     if (held != null) return items_(held, label)
     if (v is Fn) return items_(v.call(), label)
-    if (v is Signal || v is Computed) return items_(v.value, label)
+    if (v is Signal || v is Computed) return items_(v.value, label) // wren-name-ok: std/signal's cells: the reactive core a binding reads (F16), not a tray kind
     return Signal.list_(v, label)
   }
   // A design-time preview builds only the rows the designer itself shows
@@ -1272,7 +1272,7 @@ class WrenchBind_ {
       Host.postJSON("wrench.bindingFailed", [fid, label])
       Fiber.abort(fiber.error)
     }
-    if (v is Signal || v is Computed) v = v.value
+    if (v is Signal || v is Computed) v = v.value // wren-name-ok: std/signal's cells: the reactive core a binding reads (F16), not a tray kind
     pulse_(fid, pulse)
     return v == null ? default : v
   }
@@ -1286,7 +1286,7 @@ class WrenchBind_ {
   }
   // A two-way row needs a cell: what the formula gives must be a Signal.
   static cell_(v, label) {
-    if (v is Signal) return v
+    if (v is Signal) return v // wren-name-ok: std/signal's cells: the reactive core a binding reads (F16), not a tray kind
     Fiber.abort("%(label): the formula is not a cell, so it cannot be written back. Link a Signal (a tray Signal, a record field).")
   }
   // A two-way row whose formula is a chain (store.selection.value.name):
@@ -1570,6 +1570,7 @@ export function preludeSource(
     // A tray kind is its declared module's class (a Store is lib/store's, a
     // Timer std/timers', F16 § 4.4), imported only when a tray holds one;
     // its module's #items classes come with it.
+    // wren-name-ok: what the std/signal import above already brings in
     ...trayImports(tray, TRAY_KINDS_ALL, ["Signal", "Computed"]),
     // A Repeater's Items reads the rows of a #items class (a Store, a
     // Query) through WrenchItems_ — the one class in the prelude that names

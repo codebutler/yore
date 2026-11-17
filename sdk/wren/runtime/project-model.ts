@@ -621,6 +621,7 @@ export function documentProject(): ProjectDoc {
               width: 640,
               height: 480,
               tabIndex: 0,
+              // wren-name-ok: the TextArea's Input event, not the Input widget
               handlers: { Input: "editorInput" },
               props: { widthSizing: "fill", heightSizing: "fill" },
             },

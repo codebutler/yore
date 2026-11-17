@@ -473,6 +473,7 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   "Refs_",
   "Runtime",
   "Time",
+  // wren-name-ok: std/timers' class is a name the program already has, like Time
   "Timer",
   "Timers",
   "Token",

@@ -225,6 +225,7 @@ export function libraryBaseSource(project: ProjectDoc, path: string): string | n
     ...trayImports(
       units.flatMap((u) => u.tray ?? []),
       TRAY_KINDS_ALL,
+      // wren-name-ok: what the std/signal import below already brings in
       ["Signal"],
     ),
     // A UserControl's `live { … }` is a Computed (prelude.ts, F16 § 2.1).

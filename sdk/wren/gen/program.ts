@@ -2106,6 +2106,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     if (!first || !ts.isIdentifier(first.name)) return undefined;
     const sym = checker.getNonNullableType(checker.getTypeAtLocation(first));
     const symName = sym.getSymbol()?.name ?? sym.aliasSymbol?.name;
+    // wren-name-ok: sdk/std/signal.ts's types, which a bind<Stem> parameter takes
     if (symName !== "ReadSignal" && symName !== "Signal") return undefined;
     const param = first.name.text;
     let setter: string | null = null;

@@ -97,6 +97,12 @@ the goal; Load mostly wires what rows cannot say.
 
 A gap is fixed in the shared Wrench/toolkit layer, never worked around in
 one app with code that knows the app (CLAUDE.md's no-app-specific rule).
+The same holds one layer down: the Wrench runtime and IDE keep no
+per-widget or per-tray-kind code. A control's or kind's behaviour is a
+declaration on its class (`@wren-*`, `#tray…`), and
+`scripts/check-wren-runtime-widget-names.mjs` (in `bun run typecheck`)
+fails on a branch, table or bridge that names one
+(`.claude/rules/wren.md` § "The runtime keeps no per-widget code").
 
 ## Types
 

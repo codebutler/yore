@@ -791,6 +791,7 @@ function propLines(
     // (F16 § 2.1: `label.text = live { … }`), before the value checks.
     ...(p.bind
       ? [
+          // wren-name-ok: std/signal's cells: the reactive core a binding reads (F16), not a tray kind
           "if (value is Signal || value is Computed || value is Fn) {",
           `  this.${p.bind}(value)`,
           "  return value",
@@ -1147,6 +1148,7 @@ export function emitWrenModule(descs: readonly AnyDesc[], module: string): strin
   // A module whose classes bind signals tells the page where a reactive
   // flush begins and ends: the setters the flush posts then land as one
   // batch (sdk/wren/index.ts's post). Idempotent across modules.
+  // wren-name-ok: std/signal's Signal class carries the reactive flush hook
   if (bases.get("std/signal")?.has("Signal"))
     header.push(
       "",

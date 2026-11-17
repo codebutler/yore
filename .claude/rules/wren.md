@@ -729,6 +729,33 @@ registers every class by its bare name (`Refs_.registerClass`,
 `ClassModules_`), so generation fails when two modules would generate classes
 of one name (`gui/styled-text`'s `Run` and a second `Run`). Rename one.
 
+## The runtime keeps no per-widget code
+
+The Wren runtime, the bindings generator and Wrench (`sdk/wren/runtime/`,
+`sdk/wren/gen/`, `sdk/wren/bindings/`, `apps/wrench/`) never branch on a
+widget or a tray kind. What one can do is DECLARED on it — `@wren-*` tags on
+the TypeScript class (below), `#tray…` attributes on a Wren library class —
+and the runtime reads the declarations. A new widget or kind that needs
+something new gets a new tag or attribute, never an `if`, a `case`, a table
+keyed by its name or a `Wrench<Name>_` bridge class.
+
+**Gate:** `scripts/check-wren-runtime-widget-names.mjs`, run by
+`bun run typecheck`, no ledger. Its names are every generated designer
+control and tray kind/class (`sdk/wren/generated/designer`,
+`sdk/wren/generated/tray`), not a list of its own. It flags a name used to
+decide or look up — compared, a `case`, a list/Set element, an index, an
+object key, `.has/.get/…("X")`, a literal type, `instanceof X`,
+`Wrench<Name>…_` — and, in the Wren the runtime emits, `is X` and `== "X"`.
+A name as a property value or call argument (`label: "Text"`, template seed
+data) is data and passes; comments and `*.test.ts` are skipped. A use that
+is not per-widget handling carries `// wren-name-ok: <why>` on its line or
+the line above (a Wren comment inside emitted Wren works too): std/signal's
+`Signal`/`Computed` read as the reactive core a binding follows, a reserved
+global, an event that shares a widget's name. A marker needs its reason and
+must cover a hit. Apps/wrench reads cell types through
+`apps/wrench/cell-type.ts` (`heldType`, `isCell`) rather than spelling the
+class names.
+
 ## Bindings — generated from the TypeScript
 
 Every Wren class a script calls into on the host is **generated from the

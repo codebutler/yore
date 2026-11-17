@@ -139,7 +139,9 @@ Pinned to Node 22 (have ambient-node `run:` steps):
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`
 - `gecko-disc.yml`, `gecko-promote.yml` — provenance validation, candidate packaging, and serialized promotion/rollback
 - `omnia-disc.yml` — `bunx wrangler r2 object put` + several `node -e` steps
-- `atlas-data-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step
+- `atlas-data-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step.
+  Manual only (`workflow_dispatch`, no `push:`), like `atlas-vintage-disc.yml`:
+  a publish changes every user's install and needs Eric's go-ahead at the time
 - `atlas-terrain-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step
   (builds tippecanoe from source — not in apt; worldwide NE-10m terrain disc)
 - `atlas-hydro-disc.yml` — `node -e` pointer step (uploads via rclone, not wrangler —
@@ -150,6 +152,7 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   rclone now, NOT wrangler — the national disc is multi-GB and `wrangler r2 object
   put` caps single files at 300 MiB; rclone's S3 multipart carries any size (same
   R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
+  Manual only (`workflow_dispatch`): a merge to `main` never republishes it.
 
 No pin needed (no ambient-node step):
 - `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test;

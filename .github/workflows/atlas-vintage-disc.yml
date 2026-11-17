@@ -14,7 +14,7 @@
 #      app resolves the live version/digest at runtime (no commit-back, #297).
 #
 # Heavy: "--states all" downloads ~3,200 county archives per year, so this is a
-# manual, long-running job (not on push). EVERY road class (CFCC A1–A4 + other)
+# manual, long-running job (workflow_dispatch only). EVERY road class (CFCC A1–A4 + other)
 # is kept — tippecanoe's per-zoom feature-filter (-j on the road class) is the
 # level-of-detail lever (interstates nationwide, local streets only once you
 # zoom into a city).
@@ -24,19 +24,9 @@
 name: Rebuild Atlas vintage editions
 
 on:
-  # Auto-republish when the disc build pipeline changes on main (like the Omnia
-  # workflow). The version auto-derives from the live channel pointer, so a
-  # merge that changes how the discs are built ships new discs with an "Update
-  # available" prompt — no commit-back, no redeploy, no push race (#297). A push
-  # rebuilds ALL three years (a pipeline change affects every edition); the path
-  # filter keeps it from firing on unrelated merges. Heavy (~3,200 counties ×
-  # 3 years), but that matches Omnia's re-ingest-on-change model.
-  push:
-    branches: [main]
-    paths:
-      - "scripts/atlas/build-tiger-edition.mjs"
-      - "scripts/build-atlas-data-iso.mjs" # the shared buildAtlasDiscFiles core
-      - "scripts/lib/iso-builder.ts"
+  # Manual only: publishing a disc changes every user's install, so no merge to
+  # main publishes one; each publish needs an explicit go-ahead at the time
+  # (Atlas directions spec, "Publishing").
   # Manual single-year (or all) rebuild.
   workflow_dispatch:
     inputs:
@@ -61,13 +51,11 @@ jobs:
         year: ["1992", "2000", "2006"]
     steps:
       - uses: actions/checkout@v4.2.2
-      # On a push (auto-republish) there is no `year` input, so build every
-      # year; on manual dispatch the choice input gates which year(s) run.
+      # The choice input gates which year(s) run.
       - name: Should this year run?
         id: gate
         run: |
-          if [ "${{ github.event_name }}" != "workflow_dispatch" ] \
-             || [ "${{ inputs.year }}" = "all" ] \
+          if [ "${{ inputs.year }}" = "all" ] \
              || [ "${{ inputs.year }}" = "${{ matrix.year }}" ]; then
             echo "run=yes" >> "$GITHUB_OUTPUT"
           else

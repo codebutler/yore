@@ -12,6 +12,20 @@ export interface LineGeom {
 }
 export interface RoadGeom extends LineGeom {
   cls?: string;
+  /** Built-in map: route number or name, "I"/"US"/"S"/"O"/"F" level, NE type. */
+  name?: string;
+  lvl?: string;
+  type?: string;
+}
+/** A built-in map town (us.json `towns`): the denser place list. */
+export interface TownGeom {
+  lon: number;
+  lat: number;
+  name: string;
+  state: string;
+  pop?: number;
+  /** 0 (biggest) to 8. */
+  rank?: number;
 }
 export interface CityGeom {
   lon: number;
@@ -33,6 +47,7 @@ export interface BaseMapJson {
   lakes: RingGeom[];
   roads: RoadGeom[];
   cities: CityGeom[];
+  towns?: TownGeom[];
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -58,10 +73,27 @@ function isRingGeom(value: unknown): value is RingGeom {
 function isLineGeom(value: unknown): value is LineGeom {
   return record(value) && arrayOf(value.pts, position);
 }
+function optionalString(value: unknown): boolean {
+  return value === undefined || typeof value === "string";
+}
 function isRoadGeom(value: unknown): value is RoadGeom {
   return (
     isLineGeom(value) &&
-    (!("cls" in value) || value.cls === undefined || typeof value.cls === "string")
+    (!("cls" in value) || value.cls === undefined || typeof value.cls === "string") &&
+    (!("name" in value) || optionalString(value.name)) &&
+    (!("lvl" in value) || optionalString(value.lvl)) &&
+    (!("type" in value) || optionalString(value.type))
+  );
+}
+function isTownGeom(value: unknown): value is TownGeom {
+  return (
+    record(value) &&
+    numeric(value.lon) &&
+    numeric(value.lat) &&
+    typeof value.name === "string" &&
+    typeof value.state === "string" &&
+    (value.pop === undefined || numeric(value.pop)) &&
+    (value.rank === undefined || numeric(value.rank))
   );
 }
 function isCityGeom(value: unknown): value is CityGeom {
@@ -114,7 +146,8 @@ function isBaseMap(value: unknown): value is BaseMapJson {
     arrayOf(value.states, isRingGeom) &&
     arrayOf(value.lakes, isRingGeom) &&
     arrayOf(value.roads, isRoadGeom) &&
-    arrayOf(value.cities, isCityGeom)
+    arrayOf(value.cities, isCityGeom) &&
+    (value.towns === undefined || arrayOf(value.towns, isTownGeom))
   );
 }
 export function baseMap(value: unknown): BaseMapJson {

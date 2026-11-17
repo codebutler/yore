@@ -18,25 +18,19 @@
 #      the offline fallback.
 #
 # Natural Earth master can change between rebuilds, so the digest lives in
-# latest.json. The version is ALWAYS auto-bumped (live latest.json + 1), on both
-# triggers — a run can never overwrite an existing version. Flipping latest.json
-# gives existing installs the "Update available" prompt.
+# latest.json. The version is ALWAYS auto-bumped (live latest.json + 1) — a run
+# can never overwrite an existing version. Flipping latest.json gives existing
+# installs the "Update available" prompt.
+#
+# Manual only (workflow_dispatch): publishing a disc changes every user's
+# install, so no merge to main publishes one; each publish needs an explicit
+# go-ahead at the time (Atlas directions spec, "Publishing").
 #
 # Required repo secrets: CLOUDFLARE_API_TOKEN (R2 read/write), CLOUDFLARE_ACCOUNT_ID.
 
 name: Rebuild Atlas Data disc
 
 on:
-  # Auto-republish when the disc build pipeline changes on main. The version
-  # auto-derives from the live channel pointer, so a merge that changes how the
-  # disc is built ships a new disc with an "Update available" prompt — no commit
-  # back, no redeploy, no push race (#297).
-  push:
-    branches: [main]
-    paths:
-      - "scripts/build-atlas-data-iso.mjs"
-      - "scripts/atlas/fetch-sources.mjs"
-      - "scripts/lib/iso-builder.ts"
   # Just "Run workflow" — the version is ALWAYS auto-derived (live latest.json
   # + 1), so there is nothing to get wrong.
   workflow_dispatch:

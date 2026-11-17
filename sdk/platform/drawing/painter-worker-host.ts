@@ -57,7 +57,7 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
         surfaces.get(data.surface)?.committed();
         break;
       case "idle":
-        surfaces.get(data.surface)?.idle();
+        surfaces.get(data.surface)?.idle(data.timing);
         break;
       case "message":
         for (const fn of messages) fn(data.data);

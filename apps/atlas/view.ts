@@ -33,9 +33,10 @@ import { mountAtlasEngine } from "./map-canvas.ts";
 import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { candidates, type SearchIndex } from "./search-index.ts";
-import { createStops, type TripStore } from "./stops.ts";
+import { createStops, loadTrip, type TripStore } from "./stops.ts";
+import { emptyTrip, tripId } from "./trip-file.ts";
 import { describePlace } from "./nearest.ts";
-import { ROAD_SOURCES, discMeta, editionData } from "./data-source.ts";
+import { ROAD_SOURCES, discMeta, editionData, getActiveEditionId } from "./data-source.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
 import {
@@ -142,7 +143,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   const state = createAtlasState();
 
   const stage = new Box().grow().minH(0).minW(0).relative().clip();
-  const engine = mountAtlasEngine(stage, state, window);
+  const engine = mountAtlasEngine(stage, state, window, { newId: tripId });
 
   // The routing worker plans routes and builds Find's index; the index comes
   // back once as plain data and every query is answered here, synchronously.
@@ -265,6 +266,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   /** Matches a stop row's lookup sees (the index's own search is capped at 1000). */
   const STOP_LOOKUP_LIMIT = 1000;
   const stops = createStops({
+    newId: tripId,
+    edition: () => untrack(() => state.edition.get()),
     lookup: (q) => {
       const idx = untrack(() => index.get());
       // The shown edition's index is on its way: the row waits for it.
@@ -360,6 +363,16 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     .grow()
     .minW(0)
     .minH(0);
+  // Until trips are documents (the next step), the window shows an empty
+  // trip and its edits stay in this window.
+  const views = createViews({ newId: tripId });
+  {
+    const blank = emptyTrip(loadTrip(tripStore), getActiveEditionId());
+    stops.load(blank.stops, blank.roundTrip);
+    views.load(blank.views);
+    engine.setPins(blank.pins);
+    engine.setMeasures(blank.measures);
+  }
   const context: AtlasContext = {
     window,
     engine,
@@ -377,10 +390,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     layers,
     pins: state.pins,
     layerSupport: state.layerSupport,
-    views: createViews({
-      get: () => getAppValue("atlas", "views"),
-      set: (v) => setAppValue("atlas", "views", v),
-    }),
+    views,
     dock,
     findRequested: signal(0),
     reader,

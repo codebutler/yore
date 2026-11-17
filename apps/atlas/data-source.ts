@@ -18,7 +18,7 @@
 // Edition installs are OPTIONAL and user-driven (the Layers panel →
 // loadEdition runs the Setup wizard on demand); launching Atlas never forces one.
 
-import { ensureDisc } from "../../sdk/system/packages.ts";
+import { ensureDisc, packages } from "../../sdk/system/packages.ts";
 import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
 import { readBlob, stat as vfsStat } from "../../sdk/system/files.ts";
@@ -404,6 +404,28 @@ export async function loadActive() {
     ds = await loadBase();
   }
   return attachOverlays(ds);
+}
+
+/** Is an edition's disc installed at the catalog's current version? (A
+ *  stale one would open the Setup wizard on mount.) False when the catalog
+ *  cannot be read. */
+export async function editionCurrent(id: string): Promise<boolean> {
+  try {
+    return (await packages()).some((p) => p.id === id && p.state === "current");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Load an edition for a trip, WITHOUT installing and WITHOUT remembering it
+ * as the user's choice: call it only for "base" or a disc `editionCurrent`
+ * says is current (ensureDisc then mounts it at once).
+ */
+export async function loadInstalledEdition(id: string) {
+  if (id === "base") return attachOverlays(await loadBase());
+  const base = await ensureDisc(id);
+  return attachOverlays(await loadFromDisc(base, id));
 }
 
 /**

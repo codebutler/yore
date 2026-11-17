@@ -23,7 +23,14 @@ import type { RouteClient } from "./route-client.ts";
 import type { PlanRequest, PlanResult } from "./route-plan.ts";
 import type { Objective, RouteOptions } from "./router.ts";
 import { looksLikeAddress } from "./tiger/address.ts";
-import { loadTrip, saveTrip, type Stop, type StopsModel, type TripStore } from "./stops.ts";
+import {
+  loadTrip,
+  saveTrip,
+  stopLetter,
+  type Stop,
+  type StopsModel,
+  type TripStore,
+} from "./stops.ts";
 import { TRIP_RANGES, type TripSettings } from "./trip.ts";
 
 /** The line every Directions panel on the Natural Earth map shows. */
@@ -83,16 +90,7 @@ export const OPTIMIZE_MIN_STOPS = 4;
 
 export type DirectionsOptions = RouteOptions;
 
-/** A, B, C … Z, AA, AB … */
-export function stopLetter(index: number): string {
-  let n = index;
-  let out = "";
-  do {
-    out = String.fromCharCode(65 + (n % 26)) + out;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
-  return out;
-}
+export { stopLetter };
 
 /** The start is green, the end red, the stops between amber (theme tokens). */
 export function stopColor(index: number, count: number): Color {
@@ -490,7 +488,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
       busy.set(false);
       failure.set(null);
       error.set(null);
-      stops.roundTrip.set(false);
+      stops.setRoundTrip(false);
       const ids = untrack(() => stops.stops.get()).map((s) => s.id);
       // remove() empties a row once only two are left.
       for (const id of ids) stops.remove(id);
@@ -516,7 +514,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
       }
       // The rows changed while the worker thought: leave them be.
       if (untrack(() => stops.stops.get()) !== rows) return;
-      optimizedIds(rows, order).forEach((id, i) => stops.move(id, i));
+      stops.applyOrder(optimizedIds(rows, order));
     },
     dispose() {
       cancelTimer();

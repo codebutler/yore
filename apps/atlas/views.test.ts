@@ -1,24 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import type { JsonValue } from "../../sdk/std/json-value.ts";
-import { SCALE_BAR_MAX_PX, createViews, loadViews, scaleBar, type ViewStore } from "./views.ts";
-
-function memoryStore(initial: JsonValue | null = null): ViewStore & { value: JsonValue | null } {
-  const s = {
-    value: initial,
-    get: () => s.value,
-    set: (v: JsonValue) => {
-      s.value = v;
-    },
-  };
-  return s;
-}
+import { SCALE_BAR_MAX_PX, createViews, scaleBar } from "./views.ts";
 
 const place = { cx: 1.5, cy: -40, scale: 120 };
 
 describe("saved views", () => {
-  test("save, rename, delete and persist", () => {
-    const store = memoryStore();
-    const m = createViews(store);
+  test("save, rename and delete", () => {
+    const m = createViews();
     const a = m.save("Denver", place);
     const b = m.save("  ", { ...place, scale: 300 });
     expect(m.views.get().map((v) => v.name)).toEqual(["Denver", "View 2"]);
@@ -28,24 +15,29 @@ describe("saved views", () => {
     expect(m.rename("nope", "x")).toBe(false);
     expect(m.get(a)?.name).toBe("Mile High");
     m.remove(b);
-    expect(m.views.get().map((v) => v.name)).toEqual(["Mile High"]);
-    // A fresh model over the same store sees the saved list.
-    expect(createViews(store).views.get()).toEqual([{ id: a, name: "Mile High", ...place }]);
+    expect(m.list()).toEqual([{ id: a, name: "Mile High", ...place }]);
   });
 
-  test("loading drops damaged and duplicate entries", () => {
-    const good = { id: "a", name: "A", cx: 1, cy: 2, scale: 3 };
-    const store = memoryStore([
-      good,
-      { ...good, name: "dup" },
-      { id: "b", name: "B", cx: "x", cy: 2, scale: 3 },
-      { id: "c", name: "C", cx: 1, cy: 2, scale: 0 },
-      42,
-      null,
-    ] as JsonValue);
-    expect(loadViews(store)).toEqual([good]);
-    expect(loadViews(memoryStore("junk"))).toEqual([]);
-    expect(loadViews(memoryStore())).toEqual([]);
+  test("load, save, rename, delete report labels", () => {
+    let n = 0;
+    const m = createViews({ newId: () => `v${++n}` });
+    const labels: string[] = [];
+    m.onEdit((l) => labels.push(l));
+    const stored = [{ id: "v1", name: "Home", ...place }];
+    m.load(stored);
+    expect(labels).toEqual([]);
+    expect(m.list()).toEqual(stored);
+    // The loaded id is taken, so the new view gets the next one.
+    const id = m.save("Coast", { ...place, cx: 9 });
+    expect(id).toBe("v2");
+    m.rename(id, "West Coast");
+    m.remove("v1");
+    m.remove("nope");
+    expect(labels).toEqual(["Save View", "Rename View", "Delete View"]);
+    expect(m.list()).toEqual([{ id: "v2", name: "West Coast", ...place, cx: 9 }]);
+    // The list is a copy: changing it changes nothing in the model.
+    m.list()[0]!.name = "x";
+    expect(m.get("v2")?.name).toBe("West Coast");
   });
 });
 

@@ -1,8 +1,8 @@
 // Atlas's Pins panel: the pushpins and the saved views, each a list. Click a
 // pin to go there (its callout opens), F2 renames it, Delete removes it; a
 // saved view is gone to the same way. The panel's ⋯ menu saves the view now
-// on screen and clears the pushpins. Pushpins are the engine's (they save
-// themselves); saved views are views.ts's.
+// on screen and clears the pushpins. Pushpins are the engine's and saved
+// views are views.ts's; both belong to the trip.
 
 import { Box, ListView, Menu, Text, type Widget } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal, untrack } from "../../../sdk/std/signal.ts";
@@ -43,16 +43,13 @@ async function clearPushpins(ctx: AtlasContext): Promise<void> {
   if (ok) ctx.engine.clearPins();
 }
 
-const pinKey = (i: number): string => `pin:${i}`;
-const pinIndex = (key: string): number => Number(key.slice(4));
-
 export function buildPinsPanel(ctx: AtlasContext): Widget {
   const pinPick = signal<string | null>(null);
   const viewPick = signal<string | null>(null);
 
   const pinRows = computed(() =>
-    ctx.pins.get().map((p, i) => ({
-      id: pinKey(i),
+    ctx.pins.get().map((p) => ({
+      id: p.id,
       label: p.label || "Pushpin",
       // The nearest town, or the point itself where none is near (the
       // nearest lookup is empty until the built-in map has loaded).
@@ -63,12 +60,13 @@ export function buildPinsPanel(ctx: AtlasContext): Widget {
   );
   const viewRows = computed(() => ctx.views.views.get().map((v) => ({ id: v.id, label: v.name })));
 
-  const goToPin = (key: string): void => {
-    const p = untrack(() => ctx.pins.get())[pinIndex(key)];
+  const pinById = (id: string) => untrack(() => ctx.pins.get()).find((p) => p.id === id);
+  const goToPin = (id: string): void => {
+    const p = pinById(id);
     if (!p) return;
     ctx.engine.goTo(p);
     ctx.engine.showCallout({
-      id: `pin:${pinIndex(key)}`,
+      id: `pin:${p.id}`,
       label: p.label || "Pushpin",
       detail: "Pushpin",
       marks: [],
@@ -76,9 +74,8 @@ export function buildPinsPanel(ctx: AtlasContext): Widget {
       lat: p.lat,
     });
   };
-  const renamePin = async (key: string): Promise<void> => {
-    const i = pinIndex(key);
-    const p = untrack(() => ctx.pins.get())[i];
+  const renamePin = async (id: string): Promise<void> => {
+    const p = pinById(id);
     if (!p) return;
     const name = await promptDialog("Rename the pushpin:", {
       title: "Rename Pushpin",
@@ -86,7 +83,7 @@ export function buildPinsPanel(ctx: AtlasContext): Widget {
       okLabel: "Rename",
       parent: ctx.window,
     });
-    if (name !== null) ctx.engine.renamePin(i, name.trim());
+    if (name !== null) ctx.engine.renamePin(id, name.trim());
   };
   const renameView = async (id: string): Promise<void> => {
     const v = ctx.views.get(id);
@@ -137,7 +134,7 @@ export function buildPinsPanel(ctx: AtlasContext): Widget {
         () => pinPick.get(),
         (id) => void renamePin(id),
         (id) => {
-          ctx.engine.removePin(pinIndex(id));
+          ctx.engine.removePin(id);
           pinPick.set(null);
         },
       ),

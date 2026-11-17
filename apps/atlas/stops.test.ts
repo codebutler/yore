@@ -8,6 +8,7 @@ import {
   ROW_CHOICES,
   saveTrip,
 } from "./stops.ts";
+import type { TripStop } from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 
 /** Distance matrix of points on a line. */
@@ -132,8 +133,136 @@ describe("stop list", () => {
     m.setSource(a!, { kind: "point", lon: 1, lat: 1, label: "A" });
     m.setSource(b!, { kind: "point", lon: 2, lat: 2, label: "B" });
     expect(m.points.get().length).toBe(2);
-    m.roundTrip.set(true);
+    m.setRoundTrip(true);
     expect(m.points.get().map((p) => p.label)).toEqual(["A", "B", "A"]);
+  });
+});
+
+describe("trips", () => {
+  const stored: TripStop[] = [
+    {
+      id: "a1",
+      source: { kind: "place", query: "Denver, CO" },
+      resolved: { lon: -105, lat: 39.7, label: "Denver, CO" },
+      resolvedOn: "atlas-1992",
+    },
+    { id: "b2", source: { kind: "place", query: "Nowhere" }, resolved: null, resolvedOn: null },
+    {
+      id: "c3",
+      source: { kind: "point", lon: -100, lat: 40, label: "Near Elm" },
+      resolved: { lon: -100, lat: 40, label: "Near Elm" },
+      resolvedOn: "base",
+    },
+  ];
+
+  test("load keeps stored places and resolves nothing", () => {
+    let lookups = 0;
+    const m = createStops({
+      lookup: () => {
+        lookups++;
+        return [];
+      },
+    });
+    const labels: string[] = [];
+    m.onEdit((l) => labels.push(l));
+    m.load(stored, true);
+    expect(lookups).toBe(0);
+    expect(labels).toEqual([]);
+    expect(ids(m)).toEqual(["a1", "b2", "c3"]);
+    expect(m.roundTrip.get()).toBe(true);
+    expect(m.points.get().map((p) => p.label)).toEqual(["Denver, CO", "Near Elm", "Denver, CO"]);
+    expect(m.snapshot()).toEqual(stored);
+  });
+
+  test("user operations report one labelled edit each", () => {
+    const m = createStops({ lookup: (q) => (q === "denver" ? [cand("Denver, CO")] : []) });
+    const labels: string[] = [];
+    m.onEdit((l) => labels.push(l));
+    const added = m.add();
+    expect(ids(m)[1]).toBe(added);
+    m.setSource(added, { kind: "place", query: "denver" });
+    m.move(added, 0);
+    m.reverse();
+    m.setRoundTrip(true);
+    m.remove(added);
+    expect(labels).toEqual([
+      "Add Stop",
+      "Change Stop B",
+      "Move Stop",
+      "Reverse Stops",
+      "Round Trip",
+      "Remove Stop",
+    ]);
+    // No-ops report nothing.
+    m.setRoundTrip(true);
+    m.move(ids(m)[0]!, 0);
+    m.remove("nope");
+    expect(labels.length).toBe(6);
+    m.choose(ids(m)[0]!, cand("Denver, CO"));
+    m.applyOrder([...ids(m)].reverse());
+    expect(labels.slice(6)).toEqual(["Change Stop A", "Optimize Stops"]);
+  });
+
+  test("re-resolving and the index landing report no edit", async () => {
+    let ready = false;
+    const m = createStops({
+      lookup: () => (ready ? [cand("Denver, CO")] : null),
+      lookupAddress: async () => ({ kind: "hits", hits: [] }) as AddressAnswer,
+    });
+    m.load(stored, false);
+    const labels: string[] = [];
+    m.onEdit((l) => labels.push(l));
+    m.reresolve("atlas-2006");
+    ready = true;
+    m.indexLanded("atlas-2006");
+    m.indexUnavailable();
+    await Promise.resolve();
+    expect(labels).toEqual([]);
+    expect(m.stops.get()[0]!.resolved?.label).toBe("Denver, CO");
+    expect(m.snapshot()[0]!.resolvedOn).toBe("atlas-2006");
+  });
+
+  test("a user's pick records the edition shown", () => {
+    let shown = "atlas-1992";
+    const m = createStops({ lookup: () => [], edition: () => shown });
+    const [a, b] = ids(m);
+    m.setSource(a!, { kind: "point", lon: 1, lat: 2, label: "x" });
+    shown = "base";
+    m.choose(b!, cand("Denver, CO"));
+    expect(m.snapshot().map((s) => s.resolvedOn)).toEqual(["atlas-1992", "base"]);
+  });
+
+  test("a place missing on the shown edition stays in the snapshot", () => {
+    const m = createStops({ lookup: () => [] });
+    m.load(stored, false);
+    m.reresolve("atlas-2006");
+    expect(m.stops.get()[0]!.missingOn).toBe("2006");
+    expect(m.snapshot()[0]).toEqual(stored[0]!);
+  });
+
+  test("newId names new rows", () => {
+    let n = 0;
+    const m = createStops({ lookup: () => [], newId: () => `id${++n}` });
+    expect(ids(m)).toEqual(["id1", "id2"]);
+    expect(m.add()).toBe("id3");
+    // The default counter counts on from loaded rows.
+    const d = createStops({ lookup: () => [] });
+    d.load(
+      ["stop-1", "stop-2", "stop-3"].map((id) => ({
+        id,
+        source: { kind: "place", query: "" },
+        resolved: null,
+        resolvedOn: null,
+      })),
+      false,
+    );
+    const fresh = d.add();
+    expect(["stop-1", "stop-2", "stop-3"]).not.toContain(fresh);
+    // A generator that repeats a loaded id is asked again.
+    const queue = ["n1", "n2", "a1", "n3"];
+    const r = createStops({ lookup: () => [], newId: () => queue.shift() ?? "zz" });
+    r.load(stored, false);
+    expect(r.add()).toBe("n3");
   });
 });
 

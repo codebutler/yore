@@ -13,6 +13,7 @@ import type { PlanResult } from "./route-plan.ts";
 import type { SearchIndex } from "./search-index.ts";
 import type { LayerSupport } from "./store.ts";
 import type { StopsModel, TripStore } from "./stops.ts";
+import type { TripPin } from "./trip-file.ts";
 import type { ViewsModel } from "./views.ts";
 
 export interface AtlasContext {
@@ -43,10 +44,10 @@ export interface AtlasContext {
   /** Which map layers show (layers.ts), saved under prefs "atlas"/"layers". */
   layers: LayerVisibility;
   /** The pushpins on the map (the engine owns them). */
-  pins: ReadSignal<readonly { lon: number; lat: number; label: string }[]>;
+  pins: ReadSignal<readonly TripPin[]>;
   /** Which road switches mean something on the edition on the map. */
   layerSupport: ReadSignal<LayerSupport>;
-  /** The saved views (views.ts), saved under prefs "atlas"/"views". */
+  /** The saved views (views.ts), the trip's. */
   views: ViewsModel;
   /** Read Directions Aloud (speak.ts): the Directions ⋯ menu toggles it. */
   reader: Reader;

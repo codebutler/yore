@@ -153,7 +153,10 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
                 hasFerryData(routingEdition(ctx.edition.get(), ctx.editionRouting.get())),
               ),
             ),
-          check("Round trip", stops.roundTrip).w(130),
+          check("Round trip", {
+            get: () => stops.roundTrip.get(),
+            set: (on) => stops.setRoundTrip(on),
+          }).w(130),
         ]),
       new Text()
         .style("caption")

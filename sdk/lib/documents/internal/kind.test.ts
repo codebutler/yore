@@ -21,6 +21,7 @@ import {
   type DocumentKindSpec,
   type KindDeps,
 } from "./kind.ts";
+import type { DocumentHistory } from "./value-document.ts";
 import { createTestSessionHub } from "../../../wren/runtime/test-session.ts";
 import { YoreError } from "../../../std/errors.ts";
 
@@ -30,7 +31,12 @@ interface Fake {
   readonly deps: KindDeps;
   /** Files by path: their inode and body. */
   readonly files: Map<string, { id: string; body: string }>;
-  readonly installed: { win: Window; cfg: DocumentCfg; inode: string }[];
+  readonly installed: {
+    win: Window;
+    cfg: DocumentCfg;
+    inode: string;
+    history: DocumentHistory;
+  }[];
   readonly removed: { path: string; edited: boolean }[];
   readonly reported: string[];
   readonly reshown: Window[];
@@ -97,7 +103,7 @@ function fake(files: Record<string, string> = {}): Fake {
       removeDraft: async (path, edited) => void f.removed.push({ path, edited }),
       install: (win, doc) => {
         keys.set(win, doc.inode);
-        f.installed.push({ win, cfg: doc.cfg, inode: doc.inode });
+        f.installed.push({ win, cfg: doc.cfg, inode: doc.inode, history: doc.history });
       },
       instanceKey: (win) => keys.get(win) ?? null,
       onDesktop: (win) => f.onDesktop.has(win),
@@ -166,6 +172,19 @@ describe("opening a file", () => {
     expect(await kind.open("/Home/Documents/Jots/Shopping.jot")).toBe(true);
     expect(windows).toHaveLength(1);
     expect(f.reshown).toEqual([win]);
+  });
+
+  test("coalesce: false makes every set its own Undo step; the default merges a quick same-label pair", async () => {
+    for (const coalesce of [false, true]) {
+      const f = fake({ "/a.jot": "x" });
+      const { kind, windows } = kindWith(f, { ...SPEC, coalesce });
+      expect(await kind.open("/a.jot")).toBe(true);
+      const doc = windows[0]!.doc;
+      doc.set("xy", "Add");
+      doc.set("xyz", "Add");
+      const steps = f.installed[0]!.history.timeline().steps.map((s) => s.label);
+      expect(steps).toEqual(coalesce ? ["Add"] : ["Add", "Add"]);
+    }
   });
 
   test("two asks at once for one file make one window", async () => {

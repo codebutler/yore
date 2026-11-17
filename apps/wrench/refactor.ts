@@ -36,6 +36,7 @@ import { userControlEventClass } from "../../sdk/wren/runtime/controls/user-cont
 import { editorEdits } from "../../sdk/wren/language/edits.ts";
 import { commandById, popupById } from "../../sdk/wren/runtime/command-model.ts";
 import { parseFormulaUnit } from "./formula-units.ts";
+import { trayRowText } from "../../sdk/wren/runtime/tray-model.ts";
 import { trayItemById } from "../../sdk/wren/runtime/form-model.ts";
 import { controlRef, parseControlRef } from "./language-provider.ts";
 import type { ProjectStore, RenameEngine } from "./project-store.ts";
@@ -87,7 +88,7 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
       return control.binds?.[ref.key]?.formula ?? null;
     }
     const item = doc.tray?.find((t) => t.id === ref.objectId);
-    return item ? ((ref.key === "value" ? item.value : item.formula) ?? null) : null;
+    return trayRowText(item, ref.key);
   };
   const codeOf = (unit: string): string =>
     formulaOf(unit) ??

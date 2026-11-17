@@ -42,7 +42,7 @@ export type DesignerEditor = SpecEditor | TrayEditor;
 export const DESIGNER_EDITORS: Readonly<Record<string, DesignerEditor>> = {
   "table-columns": tableColumnsEditor,
   // A tray item's default data: rows of the Record its record row names
-  // (a Store's Of), kept as JSON in its `initial` prop.
+  // (a Store's Of), kept as JSON in the prop its kind declares (`#trayEditor(data = …)`).
   "record-data": {
     label: "Edit Default Data…",
     tab: "Default Data",

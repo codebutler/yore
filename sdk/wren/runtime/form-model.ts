@@ -85,7 +85,13 @@ import {
   type StateLooks,
   type StateName,
 } from "./state-looks.ts";
-import { newTrayId, trayItemRecord, trayKindDefaults, type TrayItemSpec } from "./tray-model.ts";
+import {
+  isTrayFieldKey,
+  newTrayId,
+  trayItemRecord,
+  trayKindDefaults,
+  type TrayItemSpec,
+} from "./tray-model.ts";
 
 /** Each command's parent id (command-tree.ts). */
 export { commandParents };
@@ -576,7 +582,8 @@ export function renameTrayItem(doc: FormDoc, id: string, name: string): FormDoc 
  *  props. */
 export function setTrayField(doc: FormDoc, id: string, key: string, value: PropValue): FormDoc {
   return mapTrayItem(doc, id, (t) => {
-    if (key === "type" || key === "of" || key === "value" || key === "formula") {
+    // The keys the file keeps as the item's own fields (TRAY_FIELD_KEYS).
+    if (isTrayFieldKey(key)) {
       const text = value === null ? "" : String(value);
       if ((t[key] ?? "") === text) return t;
       const { [key]: _was, ...rest } = t;

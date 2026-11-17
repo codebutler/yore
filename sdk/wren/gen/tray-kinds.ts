@@ -12,8 +12,10 @@
 //            kind = "text", description = "…")   a Properties row, in order
 //   #trayEvent(name = "Ready", sample = "String", description = "…")
 //   #trayDispose = "dispose"           what lets an item go at unload
-//   #trayEditor = "record-data"        Wrench's editor for an item (a
-//                                      registered designer editor's id)
+//   #trayEditor(id = "record-data", data = "initial")
+//                                      Wrench's editor for an item (a
+//                                      registered designer editor's id),
+//                                      and the prop it keeps its value in
 //   #trayHistory = "history"           a window's history follows it
 //   #trayCommand(id = …, label = …, icon = …, group = …, run = …,
 //                enabled = …)          a command it gives its window
@@ -79,12 +81,14 @@ const GROUP_KEYS: Readonly<Record<string, readonly string[]>> = {
   trayRow: ["key", "label", "role", "kind", "description"],
   trayEvent: ["name", "sample", "description"],
   trayCommand: ["id", "label", "icon", "group", "run", "enabled"],
+  trayEditor: ["id", "data"],
 };
 const REQUIRED: Readonly<Record<string, readonly string[]>> = {
   tray: ["label", "icon", "description", "make"],
   trayRow: ["key", "label", "description"],
   trayEvent: ["name", "description"],
   trayCommand: ["id", "label", "icon", "group", "run"],
+  trayEditor: ["id"],
 };
 
 /** Every kind and item source the modules declare, in module and class order. */
@@ -239,8 +243,22 @@ function readClass(
   const dispose = once("trayDispose");
   const disposeName = dispose ? single(dispose, fail) : null;
   if (disposeName) method0(disposeName, "#trayDispose");
-  const editor = once("trayEditor");
-  const editorId = editor ? single(editor, fail) : null;
+  const editorAttr = once("trayEditor");
+  const editor = editorAttr ? group(editorAttr, fail) : null;
+  const editorId = editor?.id ?? null;
+  const editorData = editor?.data ?? null;
+  // The prop an editor keeps its value in is a prop of its own, never a
+  // row's (the grid edits rows), spelt as a member name.
+  if (editorData !== null) {
+    if (!/^[a-z][A-Za-z0-9]*$/.test(editorData))
+      fail(
+        `#trayEditor's data "${editorData}" is not a prop name (lowercase, letters and digits).`,
+      );
+    else if (rows.some((r) => r.key === editorData))
+      fail(
+        `#trayEditor's data "${editorData}" is a row's key: the editor's value is a prop of its own.`,
+      );
+  }
   const history = once("trayHistory");
   const historyName = history ? single(history, fail) : null;
   if (historyName) getter(historyName, "#trayHistory");
@@ -284,6 +302,7 @@ function readClass(
     make: head.make!,
     ...(disposeName ? { dispose: disposeName } : {}),
     ...(editorId ? { editor: editorId } : {}),
+    ...(editorData ? { editorData } : {}),
     ...(historyName ? { history: historyName } : {}),
     ...(command ? { command } : {}),
     ...(connect ? { connect } : {}),

@@ -136,7 +136,7 @@ import {
 import { bindingMenuEntries, buildBindingEditor } from "./binding-editor.ts";
 import { bindingSources, type BindingContext } from "./binding-selector.ts";
 import { rowExpectation, type BindingExpectation } from "./binding-fit.ts";
-import { trayConnectMembers, traySelectionMember } from "./tray-type.ts";
+import { trayConnectMembers, trayFormulaRow, traySelectionMember } from "./tray-type.ts";
 import { buildBindingsPanel } from "./bindings-view.ts";
 import { bindingCycles, formulaUnitId } from "./formula-units.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
@@ -1583,9 +1583,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       return record?.fields.length ? [{ item, record, selection }] : [];
     });
     if (!choices.length) {
-      opts.onRejected("Add a Record with fields and a Store component first.");
+      opts.onRejected("Add a Record with fields and a component that keeps its records first.");
       return;
     }
+    // The dialog names what it offers: the kind's label when every choice
+    // is of one kind (a Store), else "Component".
+    const labels = new Set(choices.map(({ item }) => trayKind(item.kind)?.label ?? item.kind));
+    const noun = labels.size === 1 ? [...labels][0]! : "Component";
     let chosen = choices[0]!.item.id;
     const picker = new Select()
       .entries(
@@ -1596,21 +1600,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       )
       .value(chosen)
       .w(260)
-      .ariaLabel("Store")
+      .ariaLabel(noun)
       .onChange((value) => {
         chosen = value;
       });
     const dialog = customDialog({
-      title: `Connect ${control.name} to Store`,
+      title: `Connect ${control.name} to ${noun}`,
       body: new Box()
         .flexCol()
         .gap(8)
         .w(360)
         .children([
-          new Text("Store"),
+          new Text(noun),
           picker,
           new Text(
-            `${entry.spec.label} follow the Record fields. Items and Selected are bound to the Store.`,
+            `${entry.spec.label} follow the Record fields. Items and Selected are bound to the ${noun}.`,
           ).size(12),
         ]),
       okLabel: "Connect",
@@ -2866,7 +2870,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         return form.unbind(cord.key);
       }
       const name = trayItemById(form.doc.get(), cord.target.id)?.name ?? cord.target.id;
-      return form.setFormulaText(cord.target.id, "formula", "", `Clear ${name}'s formula`);
+      return form.setFormulaText(cord.target.id, cord.key, "", `Clear ${name}'s formula`);
     };
     function buildLabel(cord: CordSpec): Text {
       const onCycleNow = computed(() => onCycle.get().has(cord.unit));
@@ -3057,7 +3061,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         // A tray item takes a formula in its kind's formula row (a
         // Computed's Formula).
         const t = trayItemById(form.doc.get(), target.id);
-        const row = t ? trayRowWith(trayKind(t.kind), "formula") : null;
+        const row = trayFormulaRow(t);
         if (!t || !row || (only && only !== row.key)) return [];
         return members.slice(0, CANDIDATE_CAP).map((m) => {
           const formula = m.name ? `${name}.${m.name}` : name;
@@ -3233,12 +3237,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           refusal = form.bindFormula(c.key, c.formula, c.twoWay);
         } else {
           const name = trayItemById(form.doc.get(), target.id)?.name ?? "";
-          refusal = form.setFormulaText(
-            target.id,
-            "formula",
-            c.formula,
-            `Bind ${name} ← ${c.formula}`,
-          );
+          refusal = form.setFormulaText(target.id, c.key, c.formula, `Bind ${name} ← ${c.formula}`);
         }
         if (refusal) {
           opts.onRejected(refusal);
@@ -3253,8 +3252,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         picked = true;
         send({ kind: "dragEnd", recoil: false }, true);
         selectEnd(target);
-        const key =
-          rebind?.key ?? candidates[0]?.key ?? (target.kind === "tray" ? "formula" : "text");
+        // A tray item's formula row is its kind's (a Computed's Formula).
+        const trayRow =
+          target.kind === "tray" ? trayFormulaRow(trayItemById(form.doc.get(), target.id)) : null;
+        const key = rebind?.key ?? candidates[0]?.key ?? trayRow?.key ?? "text";
         if (!grid.editFormula(key, sourceName))
           setTimeout(() => grid.editFormula(key, sourceName), 0);
       };

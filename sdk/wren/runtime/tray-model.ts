@@ -99,8 +99,12 @@ export interface TrayKindSpec {
    *  item's rows (each as its role says), its other props and its
    *  `"name"`. Absent (a generated kind): `new`, given its props. */
   readonly make?: string;
-  /** The designer editor that edits an item (`#trayEditor`), by id. */
+  /** The designer editor that edits an item (`#trayEditor(id = …)`), by id. */
   readonly editor?: string;
+  /** The prop that editor keeps its value in (`#trayEditor(data = …)`: a
+   *  Store's default data is its `initial`). The kind's maker reads the
+   *  same prop from its rows map. */
+  readonly editorData?: string;
   /** The getter whose history a form's window follows (`#trayHistory`):
    *  the form's first such item gives its window History, Undo and Redo. */
   readonly history?: string;
@@ -159,7 +163,12 @@ export const TRAY_ITEM_SOURCES: readonly TrayItemsSource[] = WREN_ITEM_SOURCES;
 
 /** The keys a tray item's file record keeps as its own fields rather than
  *  under `props` (the `.wrench` format): whatever kind's row they are. */
-export const TRAY_FIELD_KEYS: readonly string[] = ["type", "of", "value", "formula"];
+export const TRAY_FIELD_KEYS = ["type", "of", "value", "formula"] as const;
+
+/** Whether a row's key is one of TRAY_FIELD_KEYS. */
+export function isTrayFieldKey(key: string): key is (typeof TRAY_FIELD_KEYS)[number] {
+  return (TRAY_FIELD_KEYS as readonly string[]).includes(key);
+}
 
 /** One row's stored value: an item field for TRAY_FIELD_KEYS (text, "" when
  *  absent), else its prop (null when absent). */
@@ -176,6 +185,13 @@ export function trayRowValue(item: TrayItemSpec, key: string): PropValue {
     default:
       return item.props[key] ?? null;
   }
+}
+
+/** One row's stored text (a formula row's formula), or null when the item
+ *  is absent or the row holds no text. */
+export function trayRowText(item: TrayItemSpec | undefined, key: string): string | null {
+  const value = item ? trayRowValue(item, key) : null;
+  return typeof value === "string" ? value : null;
 }
 
 /** The row of a kind that gives an item its type argument (role `type` or
@@ -309,7 +325,7 @@ export function trayMakerSource(
         entries.push(`${key}: ${wrenLiteral(value)}`);
     }
   }
-  entries.push(...literals([...kind.rows.map((r) => r.key), ...TRAY_FIELD_KEYS]));
+  entries.push(...literals(kind.rows.map((r) => r.key)));
   return `${kind.className}.${kind.make}({${entries.join(", ")}})`;
 }
 

@@ -121,6 +121,24 @@ describe("a library class's #tray attributes", () => {
     expect(problems(cls(`${head}\n#connect(value, missing)`))).toEqual([
       'fixture/cell.wren: class Cell: #connect "missing" is not a getter of the class.',
     ]);
+    // An editor is a group: its id, and the prop it keeps its value in.
+    expect(problems(cls(`${head}\n#trayEditor = "record-data"`))).toEqual([
+      "fixture/cell.wren: class Cell: #trayEditor is a group: #trayEditor(id = …, data = …).",
+    ]);
+    expect(
+      problems(
+        cls(
+          `${head}\n#trayRow(key = "rows", label = "Rows", description = "d")\n#trayEditor(id = "record-data", data = "rows")`,
+        ),
+      ),
+    ).toEqual([
+      "fixture/cell.wren: class Cell: #trayEditor's data \"rows\" is a row's key: the editor's value is a prop of its own.",
+    ]);
+    expect(
+      problems(cls(`${head}\n#trayEditor(id = "record-data", data = "Initial Rows")`)),
+    ).toEqual([
+      'fixture/cell.wren: class Cell: #trayEditor\'s data "Initial Rows" is not a prop name (lowercase, letters and digits).',
+    ]);
     expect(problems(cls('#items = "nope"'))).toEqual([
       'fixture/cell.wren: class Cell: #items "nope" is not a getter of the class.',
     ]);

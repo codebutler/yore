@@ -112,6 +112,7 @@ export const WREN_TRAY_KINDS: readonly TrayKindSpec[] = [
     make: "tray_",
     dispose: "dispose",
     editor: "record-data",
+    editorData: "initial",
     history: "history",
     connect: ["items", "count", "selection", "state", "valid"],
     items: "items",

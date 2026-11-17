@@ -147,7 +147,7 @@ test("every @wren-ts-only and @wren-after-release tag is one the generator read"
         if (rel !== "sdk/wren/generated" && rel !== "sdk/wren/gen") walk(rel);
       } else if (rel.endsWith(".ts") && !rel.endsWith(".test.ts")) {
         const tags = readFileSync(join(ROOT, rel), "utf8").match(
-          /^\s*\*\s*@wren-(?:ts-only|after-release)\b/gm,
+          /(?:^\s*\*|\/\*\*)\s*@wren-(?:ts-only|after-release)\b/gm,
         );
         if (tags) written.set(rel, tags.length);
       }

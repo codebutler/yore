@@ -64,7 +64,7 @@ import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
 import { parseTypeText, recordLangClasses } from "../../sdk/wren/runtime/record-model.ts";
 import { trayItemType } from "./tray-type.ts";
-import { TRAY_ITEM_SOURCES } from "../../sdk/wren/runtime/tray-model.ts";
+import { TRAY_ITEM_SOURCES, trayRowText } from "../../sdk/wren/runtime/tray-model.ts";
 
 /** The classes whose rows are a member (`#items`): a Store, a Query. */
 const ITEM_CLASSES: ReadonlySet<string> = new Set(TRAY_ITEM_SOURCES.map((s) => s.className));
@@ -873,9 +873,10 @@ export function formulaProblems(
   const source =
     (control ? specFormulaText(control.type, control.specs, ref.key) : null) ??
     control?.binds?.[ref.key]?.formula ??
-    form.doc.tray?.find((t) => t.id === ref.objectId)?.[
-      ref.key === "value" ? "value" : "formula"
-    ] ??
+    trayRowText(
+      form.doc.tray?.find((t) => t.id === ref.objectId),
+      ref.key,
+    ) ??
     "";
   const whole = (
     code: LangDiagnostic["code"],

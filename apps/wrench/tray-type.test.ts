@@ -68,5 +68,9 @@ describe("a tray item's type and what it offers", () => {
     expect(declared.map((k) => k.kind)).toEqual(["Store"]);
     for (const k of declared)
       expect([k.kind, trayEditor(k.editor) !== null]).toEqual([k.kind, true]);
+    // The record-data editor keeps its rows in the prop the kind declares.
+    expect(declared.map((k) => [k.kind, k.editor, k.editorData])).toEqual([
+      ["Store", "record-data", "initial"],
+    ]);
   });
 });

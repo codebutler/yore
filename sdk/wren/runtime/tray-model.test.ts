@@ -272,7 +272,8 @@ const INTRINSIC_KINDS = [
 /** A declared kind as the old catalog spelt it: no declaration-only parts. */
 function asCatalogued(kind: TrayKindSpec): Record<string, unknown> {
   const out: Record<string, unknown> = { ...kind };
-  for (const key of ["make", "editor", "history", "command", "connect", "items"]) delete out[key];
+  for (const key of ["make", "editor", "editorData", "history", "command", "connect", "items"])
+    delete out[key];
   out.rows = kind.rows.map((row) => {
     const plain: Record<string, unknown> = { ...row };
     delete plain.role;

@@ -11,7 +11,7 @@
 
 import type { DesignTemplate } from "../bindings/designer.ts";
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
-import { TRAY_FIELD_KEYS, trayKind, trayRowWith } from "./tray-model.ts";
+import { isTrayFieldKey, trayKind, trayRowWith } from "./tray-model.ts";
 
 const TEMPLATES = new Map<string, DesignTemplate>(
   DESIGNER_CONTROLS.flatMap((d) => (d.template ? [[d.widget, d.template] as const] : [])),
@@ -143,7 +143,7 @@ export function repeaterItemType(
   const kind = trayKind(item.kind ?? "");
   const record = trayRowWith(kind, "record");
   if (kind?.items && record) {
-    const name = TRAY_FIELD_KEYS.includes(record.key)
+    const name = isTrayFieldKey(record.key)
       ? (item as Readonly<Record<string, unknown>>)[record.key]
       : item.props?.[record.key];
     return (typeof name === "string" && name.trim()) || null;

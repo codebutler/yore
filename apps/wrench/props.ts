@@ -544,16 +544,21 @@ export function trayValuesFor(doc: FormDoc, item: TrayItemSpec): GridValues {
   return values;
 }
 
+/** The row roles whose text a fresh item starts without. */
+const EMPTY_ROLES: ReadonlySet<string> = new Set(["type", "expression", "formula"]);
+
 /** A fresh item of the kind: its rows' defaults (the grid bolds what differs);
  *  (Name) and the intrinsic texts are always set. */
 export function trayDefaultsFor(doc: FormDoc, item: TrayItemSpec): GridValues {
   const out: Record<string, GridValue> = {};
   const defaults = trayKindDefaults(item.kind);
+  const roles = new Map(trayKind(item.kind)?.rows.map((r) => [r.key, r.role]) ?? []);
   for (const spec of traySpecsFor(doc, item)) {
     if (spec.key === "name") continue;
     if (eventOfKey(spec.key) !== null) out[spec.key] = "";
-    else if (spec.key === "type" || spec.key === "value" || spec.key === "formula")
-      out[spec.key] = "";
+    // A type, expression or formula row (a Signal's Type and Value, a
+    // Computed's Formula) starts empty.
+    else if (EMPTY_ROLES.has(roles.get(spec.key) ?? "")) out[spec.key] = "";
     else if (spec.key in defaults) out[spec.key] = toGridValue(defaults[spec.key]!);
   }
   return out;

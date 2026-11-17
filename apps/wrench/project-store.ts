@@ -1108,7 +1108,7 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     selectedTray: read((x) => x.selectedTray),
     selectObject: (value) => now().selectObject(value),
     addTrayItem: (kind, name) => now().addTrayItem(kind, name),
-    setTrayInitial: (id, rows) => now().setTrayInitial(id, rows),
+    setTrayData: (id, rows) => now().setTrayData(id, rows),
     bound: read((x) => x.bound),
     bindFormula: (key, formula, twoWay) => now().bindFormula(key, formula, twoWay),
     moveBinding: (fromId, fromKey, toId, toKey, formula, twoWay) =>

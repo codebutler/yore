@@ -1,7 +1,7 @@
 // A tray item's default data (the record-data designer editor, a kind's
-// `#trayEditor = "record-data"`: a Store's): rows of the Record its record
-// row names, edited by the Record's fields rather than as the JSON kept in
-// its `initial` prop.
+// `#trayEditor(id = "record-data", data = …)`: a Store's): rows of the
+// Record its record row names, edited by the Record's fields rather than as
+// the JSON kept in the prop its kind declares (a Store's `initial`).
 import {
   Box,
   Button,
@@ -121,7 +121,7 @@ export function recordDataView(project: ProjectStore, form: WrenchStore, itemId:
       if (serialized !== saved) {
         const previous = saved;
         saved = serialized;
-        const refused = form.setTrayInitial(itemId, currentData);
+        const refused = form.setTrayData(itemId, currentData);
         if (refused) {
           saved = previous;
           problem.set(refused);
@@ -221,7 +221,9 @@ export function recordDataView(project: ProjectStore, form: WrenchStore, itemId:
     const item = form.doc.get().tray?.find((entry) => entry.id === itemId);
     const recordRow = item ? trayRowWith(trayKind(item.kind), "record") : null;
     const nextRecord = project.records.get().find((entry) => entry.name === recordNameOf(item));
-    const initial = typeof item?.props.initial === "string" ? item.props.initial : "[]";
+    const dataKey = item ? trayKind(item.kind)?.editorData : undefined;
+    const stored = item && dataKey ? item.props[dataKey] : undefined;
+    const initial = typeof stored === "string" ? stored : "[]";
     untrack(() => {
       available.set(!!item && !!recordRow && !!nextRecord);
       if (!item || !recordRow || !nextRecord) {

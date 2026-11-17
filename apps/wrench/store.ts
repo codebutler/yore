@@ -455,7 +455,9 @@ export interface WrenchStore {
    *  its id, or null while the form is locked. */
   addTrayItem(kind: string, name?: string): string | null;
   /** Replace a Store component's starting rows as one undoable edit. */
-  setTrayInitial(id: string, rows: readonly Readonly<Record<string, unknown>>[]): string | null;
+  /** Keep a tray item's default data (rows of its record row's Record) in
+   *  the prop its kind's editor declares (`#trayEditor(data = …)`). */
+  setTrayData(id: string, rows: readonly Readonly<Record<string, unknown>>[]): string | null;
   /** The selected control's bound rows (F16 § 5), by row key; empty for
    *  the form, a multi-selection or a tray item. */
   readonly bound: ReadSignal<readonly PropertyBinding[]>;
@@ -1473,16 +1475,18 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       trayPick.set(added.item.id);
       return added.item.id;
     },
-    setTrayInitial(id, rows) {
+    setTrayData(id, rows) {
       if (readOnly.get()) return "This project is read-only.";
       if (running.get()) return "The program is running. End it to edit the form.";
       const item = trayItemById(doc.get(), id);
-      // Default data is rows of the Record a record row names (a Store's Of).
-      if (!item || !trayRowWith(trayKind(item.kind), "record"))
-        return "Select a component that holds a Record's rows.";
+      const kind = item ? trayKind(item.kind) : undefined;
+      // Default data is rows of the Record a record row names (a Store's
+      // Of), kept where its editor declares (a Store's `initial`).
+      if (!item || !kind?.editorData || !trayRowWith(kind, "record"))
+        return "Select a component that keeps a Record's rows.";
       dropPreview();
       record(
-        setTrayField(doc.get(), id, "initial", JSON.stringify(rows)),
+        setTrayField(doc.get(), id, kind.editorData, JSON.stringify(rows)),
         `Edit ${item.name} data`,
       );
       return null;

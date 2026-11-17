@@ -219,7 +219,9 @@ class Query(of T) {
 #trayEvent(name = "Failed", sample = "String", description = "The Store could not read its file; e is why.")
 // Its pending save written, its file watch let go.
 #trayDispose = "dispose"
-#trayEditor = "record-data"
+// Its default data, edited with Wrench's record-data editor, is kept in its
+// "initial" prop: tray_ reads rows["initial"].
+#trayEditor(id = "record-data", data = "initial")
 #trayHistory = "history"
 #connect(items, count, selection, state, valid)
 #items = "items"
@@ -462,9 +464,9 @@ class Store(of T) {
   toString as String { "Store(%(_items.value.count) items)" }
 
   // A tray Store (#tray's make): a Store of its Of row's Record, starting
-  // from its default data (`initial`, a JSON list of records the
-  // record-data editor keeps), kept in its Persist file and shared through
-  // the Share component its Share row names.
+  // from its default data (the "initial" prop #trayEditor declares: a JSON
+  // list of records the record-data editor keeps), kept in its Persist
+  // file and shared through the Share component its Share row names.
   static tray_(rows) {
     var name = rows["name"]
     if (rows["of"] == null) Fiber.abort("%(name): a Store needs one of the project's Records in its Of row.")

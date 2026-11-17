@@ -8,8 +8,10 @@ import { parseTypeText } from "../../sdk/wren/runtime/record-model.ts";
 import {
   trayKind,
   trayRowValue,
+  trayRowWith,
   trayTypeRow,
   type TrayItemSpec,
+  type TrayRowSpec,
 } from "../../sdk/wren/runtime/tray-model.ts";
 
 /** A tray item's type: its kind's class, with the type argument its type
@@ -23,6 +25,13 @@ export function trayItemType(item: TrayItemSpec): Type {
   const text = trayRowValue(item, row.key);
   const arg: Type = (typeof text === "string" && text && parseTypeText(text)) || { kind: "any" };
   return { kind: "class", name, args: [arg] };
+}
+
+/** The row a formula is written into when a cord drops on a tray item: its
+ *  kind's formula row (a Computed's Formula), whatever its key. Null for a
+ *  kind with none. */
+export function trayFormulaRow(item: TrayItemSpec | undefined): TrayRowSpec | null {
+  return item ? trayRowWith(trayKind(item.kind), "formula") : null;
 }
 
 /** A class model the helpers read (the language service's library). */

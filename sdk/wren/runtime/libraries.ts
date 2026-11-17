@@ -54,7 +54,7 @@ import {
   type ProjectSource,
   type SourceUnit,
 } from "./project-model.ts";
-import { trayImports } from "./tray-model.ts";
+import { TRAY_KINDS_ALL, trayImports } from "./tray-model.ts";
 
 /** One `import "<file>.wrench" for …` line. */
 export interface LibraryImport {
@@ -220,15 +220,13 @@ export function libraryBaseSource(project: ProjectDoc, path: string): string | n
   const units = preludeForms(libraryControls(project, path));
   return [
     'import "main" for WrenchForms_, WrenchParts_, WrenchHost_, WrenchPlace_, WrenchBind_, WrenchTray_, WrenchRowsDebug_, Refs_',
-    // A generated tray kind is its declared module's class (a Timer is
-    // std/timers', F16 § 4.4).
-    ...trayImports(units.flatMap((u) => u.tray ?? [])),
-    ...(units.some((u) => u.tray?.some((t) => t.kind === "Store"))
-      ? ['import "lib/store" for Store']
-      : []),
-    ...(units.some((u) => u.tray?.some((t) => t.kind === "Share"))
-      ? ['import "lib/share" for Share']
-      : []),
+    // A tray kind is its declared module's class (a Store is lib/store's, a
+    // Timer std/timers', F16 § 4.4).
+    ...trayImports(
+      units.flatMap((u) => u.tray ?? []),
+      TRAY_KINDS_ALL,
+      ["Signal"],
+    ),
     // A UserControl's `live { … }` is a Computed (prelude.ts, F16 § 2.1).
     'import "std/signal" for Signal',
     // Their controls classes (control-source.ts), over the widget classes.

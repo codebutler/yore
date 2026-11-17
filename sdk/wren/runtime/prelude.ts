@@ -123,8 +123,10 @@ import {
   templateOf,
 } from "./repeater-model.ts";
 import {
+  TRAY_KINDS_ALL,
   trayDropSource,
   trayImports,
+  trayItemSources,
   trayKind,
   trayMakerSource,
   type TrayItemSpec,
@@ -1149,14 +1151,14 @@ class WrenchTray_ {
     }
     if (__unloading != null) __unloading.remove(form.fid_)
   }
-  // A tray Share's session name: its Session row, else its owner's
-  // (trayName_: a form's title, a UserControl's class name).
-  static sessionName_(owner) { owner.trayName_ }
-  // A tray Share's invite: its Invite row, else the one the program was
-  // launched with (Program.launchUrl: a made app opened by an invite) —
-  // the first Share a FORM makes takes it; a UserControl's never does
-  // (takesLaunchInvite_), so which Share joins does not depend on whether a
-  // UserControl's tray was made first — else null: it hosts.
+  // An item's owner's name, for a "title" row left empty (a Share's
+  // Session): trayName_, a form's title or a UserControl's class name.
+  static ownerName_(owner) { owner.trayName_ }
+  // An "invite" row (a Share's Invite): its text, else the invite the
+  // program was launched with (Program.launchUrl: a made app opened by an
+  // invite) — the first such item a FORM makes takes it; a UserControl's
+  // never does (takesLaunchInvite_), so which item joins does not depend on
+  // whether a UserControl's tray was made first — else null.
   static invite_(owner, text) {
     if (text is String && text.trim() != "") return text
     if (!owner.takesLaunchInvite_) return null
@@ -1165,21 +1167,22 @@ class WrenchTray_ {
     var url = WrenchProgram_.launchUrl()
     return url is String && url.contains(":join?") ? url : null
   }
-  // A form's first Store's history is its window's (F16 § 10.5, R6): an
-  // UndoHistory that follows the Store's timeline, whose Undo, Redo and
-  // jump are the Store's own — the History panel shows its steps, and Undo
-  // and Redo act on it. Not on a document window, whose history is its
-  // document's.
-  static history_(form, id) {
+  // A form's first item whose kind declares a history (#trayHistory, a
+  // Store's) gives its window that history (F16 § 10.5, R6): an
+  // UndoHistory that follows its timeline, whose Undo, Redo and jump are
+  // its own — the History panel shows its steps, and Undo and Redo act on
+  // it. "of" reads the history from the item. Not on a document window,
+  // whose history is its document's.
+  static history_(form, id, of) {
     if (form.document_ != null) return
-    var store = own_(form, id)
+    var history = of.call(own_(form, id))
     var shown = WrenchUndoHistory_.new()
-    var follow = Fn.new { shown.timeline(store.history.timeline) }
-    store.history.subscribe(follow)
+    var follow = Fn.new { shown.timeline(history.timeline) }
+    history.subscribe(follow)
     follow.call()
-    shown.onUndo {|e| store.history.undo() }
-    shown.onRedo {|e| store.history.redo() }
-    shown.onJumpTo {|e| store.history.jumpTo(e.position) }
+    shown.onUndo {|e| history.undo() }
+    shown.onRedo {|e| history.redo() }
+    shown.onJumpTo {|e| history.jumpTo(e.position) }
     form.undoHistory(shown)
     title_(form, ["edit.undo", "edit.redo", "edit.history"])
   }
@@ -1223,7 +1226,7 @@ class WrenchBind_ {
   // std/signal reads as a list (a List, or a Signal, Computed or Fn holding
   // one), read inside the effect that calls it, so the rows follow it.
   static items_(v, label) {
-    var held = WrenchStore_.items_(v)
+    var held = WrenchItems_.items_(v)
     if (held != null) return items_(held, label)
     if (v is Fn) return items_(v.call(), label)
     if (v is Signal || v is Computed) return items_(v.value, label)
@@ -1542,6 +1545,8 @@ export function preludeSource(
   records: readonly RecordUnit[] = [],
   opts: PreludeOptions = {},
 ): string {
+  /** Every tray item of the program's forms and UserControls. */
+  const tray = [...forms, ...userControls].flatMap((f) => f.tray ?? []);
   const parts = [
     HOST_SOURCE,
     // Close to tray (Project Properties ▸ App): a close box hides its form
@@ -1562,44 +1567,35 @@ export function preludeSource(
     // prelude's own WrenchBind_ names both classes, so the import is
     // unconditional.
     'import "std/signal" for Signal, Computed',
-    // A generated tray kind is its declared module's class (a Timer is
-    // std/timers', F16 § 4.4).
-    ...trayImports([...forms, ...userControls].flatMap((f) => f.tray ?? [])),
-    // A tray Store is lib/store's (F16 § 7): imported when one exists, and
-    // a Repeater's Items reads a Store or Query through WrenchStore_ — the
-    // one class in the prelude that names them, so a project without a
-    // Store never loads the module.
-    ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Store"))
-      ? [
-          'import "lib/store" for Store, Query',
-          'import "gui/undo-history" for UndoHistory as WrenchUndoHistory_',
-          "class WrenchStore_ {",
-          "  static items_(v) { (v is Store || v is Query) ? v.items : null }",
-          "}",
-        ]
-      : [
-          "class WrenchStore_ {",
-          "  static items_(v) { null }",
-          "}",
-          // Named by WrenchTray_.history_, which only a Store reaches.
-          "class WrenchUndoHistory_ {}",
-        ]),
-    // A tray Share is lib/share's (F16 § 7.5): imported when one exists.
-    ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Share"))
-      ? ['import "lib/share" for Share']
-      : []),
-    // The running program (a tray Share's launch invite; the Verbs and
+    // A tray kind is its declared module's class (a Store is lib/store's, a
+    // Timer std/timers', F16 § 4.4), imported only when a tray holds one;
+    // its module's #items classes come with it.
+    ...trayImports(tray, TRAY_KINDS_ALL, ["Signal", "Computed"]),
+    // A Repeater's Items reads the rows of a #items class (a Store, a
+    // Query) through WrenchItems_ — the one class in the prelude that names
+    // them, made from the declarations of the classes the tray imports.
+    "class WrenchItems_ {",
+    `  static items_(v) { ${[
+      ...trayItemSources(tray).map((s) => `v is ${s.className} ? v.${s.member} :`),
+      "null",
+    ].join(" ")} }`,
+    "}",
+    // A kind whose history a window follows (#trayHistory: a Store's) needs
+    // the toolkit's UndoHistory; WrenchTray_.history_ names it either way.
+    ...(tray.some((t) => trayKind(t.kind)?.history)
+      ? ['import "gui/undo-history" for UndoHistory as WrenchUndoHistory_']
+      : ["class WrenchUndoHistory_ {}"]),
+    // The running program (a tray item's launch invite; the Verbs and
     // Exports registered after the project compiles, verbsSource).
     'import "system/program" for Program as WrenchProgram_',
     'import "system/wallpaper" for Wallpaper as WrenchWallpaper_',
     'import "std/color" for Color as WrenchLayerColor_',
     // A form's commands and popups are the toolkit's Command and Menu
-    // (formCommandLines), and so is a tray Share's Share…: imported under
-    // names of the prelude's own, so the project may still declare a
-    // class Command or Menu.
-    ...([...forms, ...userControls].some(
-      (f) => f.commands?.length || f.tray?.some((t) => t.kind === "Share"),
-    )
+    // (formCommandLines), and so is a tray item's declared command (a
+    // Share's Share…): imported under names of the prelude's own, so the
+    // project may still declare a class Command or Menu.
+    ...([...forms, ...userControls].some((f) => f.commands?.length) ||
+    tray.some((t) => trayKind(t.kind)?.command)
       ? ['import "gui/commands" for Command as WrenchCommand_']
       : []),
     ...([...forms, ...userControls].some((f) => f.popups?.length)
@@ -2027,14 +2023,18 @@ function boundRowsLines(
     ...(unit.tray ?? []).flatMap((t) => [
       `    WrenchTray_.make_(this, ${wrenString(t.id)}, Fn.new { ${trayMakerSource(t)} })`,
     ]),
-    // The form's first Store's history is its window's (History, Undo, Redo).
+    // The form's first item whose kind declares a history (#trayHistory: a
+    // Store's) gives its window History, Undo and Redo.
     ...(!opts.window ? [] : (unit.tray ?? []))
-      .filter((t) => t.kind === "Store")
+      .filter((t) => trayKind(t.kind)?.history)
       .slice(0, 1)
-      .map((t) => `    WrenchTray_.history_(this, ${wrenString(t.id)})`),
-    // The form's first Share gives its window Share… (F16 § 7.5): a
-    // command that shows the session's own invite window.
-    ...(opts.window ? shareCommandLines(unit.tray ?? []) : []),
+      .map(
+        (t) =>
+          `    WrenchTray_.history_(this, ${wrenString(t.id)}, Fn.new {|item| item.${trayKind(t.kind)!.history} })`,
+      ),
+    // Each command a tray kind declares (#trayCommand: a Share's Share…,
+    // F16 § 7.5) is given to the window by the form's first such item.
+    ...(opts.window ? trayCommandLines(unit.tray ?? []) : []),
     "  }",
     `  trayDrop_() { WrenchTray_.drop_(this, ${trayDropSource(unit.tray ?? [])}) }`,
     // The bound rows (F16 § 5): bindings_() makes them after tray_() and
@@ -2174,24 +2174,28 @@ function formCommandLines(
   return ["  commands__ { _commands }", "  commands_() {", "    _commands = {}", ...body, "  }"];
 }
 
-/** A tray Share's Share… command's id. */
-export const FORM_SHARE_COMMAND = "form.share";
-
-/** The Share… command (`form.share`) a form's first tray Share gives its
- *  window, after its tray is made: the generated Command, run by showing
- *  the session's invite (`Share.showInvite`), listed at the end of the
- *  window's title palette. */
-function shareCommandLines(tray: readonly { readonly kind: string; readonly name: string }[]) {
-  const share = tray.find((t) => t.kind === "Share");
-  if (!share) return [];
-  return [
-    `    var share = WrenchCommand_.new(${wrenString(FORM_SHARE_COMMAND)}, "Share…").icon("handshake").group("Share")`,
-    `    share.onRun {|e| this.${share.name}.showInvite() }`,
-    // Live while the session is: once left, its invite has nothing to show.
-    `    share.bindEnabled(Fn.new { this.${share.name}.state.value != "left" })`,
-    "    this.addCommand(share)",
-    "    WrenchTray_.title_(this, [share.id])",
-  ];
+/** The commands a form's tray gives its window (`#trayCommand`, a Share's
+ *  Share…): for each declared command, the form's first item whose kind
+ *  declares it, after its tray is made. The generated Command runs the
+ *  item's declared method, is enabled while its declared getter is true,
+ *  and is listed at the end of the window's title palette. */
+function trayCommandLines(tray: readonly TrayItemSpec[]): string[] {
+  const seen = new Set<string>();
+  return tray.flatMap((t) => {
+    const command = trayKind(t.kind)?.command;
+    if (!command || seen.has(command.id)) return [];
+    seen.add(command.id);
+    const v = `command${seen.size}`;
+    return [
+      `    var ${v} = WrenchCommand_.new(${wrenString(command.id)}, ${wrenString(command.label)}).icon(${wrenString(command.icon)}).group(${wrenString(command.group)})`,
+      `    ${v}.onRun {|e| this.${t.name}.${command.run}() }`,
+      ...(command.enabled
+        ? [`    ${v}.bindEnabled(Fn.new { this.${t.name}.${command.enabled} })`]
+        : []),
+      `    this.addCommand(${v})`,
+      `    WrenchTray_.title_(this, [${v}.id])`,
+    ];
+  });
 }
 
 /** The members a placed UserControl's object has whatever it exposes: the

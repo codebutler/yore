@@ -11,6 +11,7 @@
 
 import type { DesignTemplate } from "../bindings/designer.ts";
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
+import { TRAY_FIELD_KEYS, trayKind, trayRowWith } from "./tray-model.ts";
 
 const TEMPLATES = new Map<string, DesignTemplate>(
   DESIGNER_CONTROLS.flatMap((d) => (d.template ? [[d.widget, d.template] as const] : [])),
@@ -122,6 +123,7 @@ export function repeaterItemType(
       readonly kind?: string;
       readonly type?: string;
       readonly of?: string;
+      readonly props?: Readonly<Record<string, unknown>>;
     }[];
   },
   repeaterId: string,
@@ -136,7 +138,16 @@ export function repeaterItemType(
   if (!head) return null;
   const item = doc.tray?.find((t) => t.name === head);
   if (!item) return null;
-  if (item.kind === "Store") return item.of?.trim() || null;
+  // A kind whose rows are a member (#items) of the Record its record row
+  // names (a Store's Of) holds that Record's records.
+  const kind = trayKind(item.kind ?? "");
+  const record = trayRowWith(kind, "record");
+  if (kind?.items && record) {
+    const name = TRAY_FIELD_KEYS.includes(record.key)
+      ? (item as Readonly<Record<string, unknown>>)[record.key]
+      : item.props?.[record.key];
+    return (typeof name === "string" && name.trim()) || null;
+  }
   if (head !== formula) return null;
   const type = item.type?.replace(/\s+/g, " ").trim();
   if (!type) return null;

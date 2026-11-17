@@ -166,6 +166,23 @@ export interface Tags {
    *  (`selectedKey`, `onSelectionChange`) gives `selectedItem`. `dim` names
    *  the row's boolean a designer sets on the copies it sketches. */
   readonly rows?: { readonly dim?: string };
+  /** `@wren-ts-only <reason>` / `@wren-after-release <reason>` (a class, a
+   *  member, a field, a module export): the declaration is public in
+   *  TypeScript and left out of Wren, by design or until the work lands.
+   *  The reason is a sentence a program's author reads in Help. */
+  readonly notInWren?: NotInWrenTag;
+  /** `@wren-tray-dispose <member>` (a `@wren-tray` class): the public
+   *  instance method, taking nothing, that lets an item go when its form
+   *  unloads (a Timer's `cancel`). */
+  readonly trayDispose?: string;
+}
+
+/** What `@wren-ts-only` / `@wren-after-release` declare. */
+export interface NotInWrenTag {
+  /** "ts-only": Wren cannot have it, by design; "after-release": Wren gets
+   *  it when the work lands. */
+  readonly kind: "ts-only" | "after-release";
+  readonly reason: string;
 }
 
 /** What `@wren-formula` declares. */
@@ -231,6 +248,9 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-formula": { sites: ["field"], arg: "text" },
   "wren-rows": { sites: ["member"], arg: "text" },
   "wren-rows-from": { sites: ["field"], arg: "word" },
+  "wren-ts-only": { sites: ["class", "member", "field"], arg: "text" },
+  "wren-after-release": { sites: ["class", "member", "field"], arg: "text" },
+  "wren-tray-dispose": { sites: ["class"], arg: "word" },
 };
 
 /** Tags a subscript operator cannot carry, and why: each would make it
@@ -457,6 +477,27 @@ export function readTags(
         if (w) t.rowsFrom = w;
         break;
       }
+      case "wren-ts-only":
+      case "wren-after-release": {
+        const kind = name === "wren-ts-only" ? "ts-only" : "after-release";
+        if (t.notInWren)
+          fail(
+            t.notInWren.kind === kind
+              ? `is given twice.`
+              : `contradicts @wren-${t.notInWren.kind}: a declaration is left out of Wren for one reason.`,
+          );
+        else if (!/^[A-Z].*\.$/s.test(text))
+          fail(
+            `takes the reason Wren does not have it, a sentence a program's author reads in Help (a capital first, a full stop last), got "${text}".`,
+          );
+        else t.notInWren = { kind, reason: text.replace(/\s+/g, " ") };
+        break;
+      }
+      case "wren-tray-dispose": {
+        const w = word();
+        if (w) t.trayDispose = w;
+        break;
+      }
       case "wren-rows": {
         const dim = /^dim=([A-Za-z_]\w*)$/.exec(words[0] ?? "");
         if (words.length > 1 || (words.length === 1 && !dim))
@@ -562,6 +603,10 @@ export function readTags(
   }
   if (t.value && t.handle) errors.push(`${where}: @wren-value and @wren-handle contradict.`);
   if (t.instance && t.static) errors.push(`${where}: @wren-instance and @wren-static contradict.`);
+  if (t.notInWren && t.hidden)
+    errors.push(
+      `${where}: @wren-${t.notInWren.kind} and @wren-hidden contradict: a declaration is left out of Wren for one reason.`,
+    );
   // After every tag is read, so their order cannot change the answer.
   if (t.operator) {
     for (const [tag, has, why] of OPERATOR_CONFLICTS)

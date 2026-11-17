@@ -327,6 +327,9 @@ export class WebView extends Widget {
   /**
    * Posts a message that may carry binary data, handing the `transfer`
    * buffers over to the page instead of copying them (a ROM's bytes).
+   *
+   * @wren-ts-only It hands binary buffers to the page without copying them; a script's values
+   * cross as JSON, so Wren uses postMessage.
    */
   postMessageWithTransfer(message: WebViewMessage, transfer: readonly ArrayBuffer[]): this {
     if (this.#engineMode) {

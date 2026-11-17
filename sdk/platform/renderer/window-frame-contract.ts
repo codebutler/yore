@@ -323,7 +323,12 @@ export interface WindowFrameAppearance {
   readonly icon?: string | null;
   /** An image to use as its icon, by URL (null: none). */
   readonly iconImage?: string | null;
-  /** The window's own icon as pixels (a guest program's), shown where `iconImage` would be. */
+  /**
+   * The window's own icon as pixels (a guest program's), shown where `iconImage` would be.
+   *
+   * @wren-ts-only A window icon as raw pixels is for programs that produce pixels themselves
+   * (an emulator's guest windows); a Wren program names its icon with setIcon.
+   */
   readonly iconPixels?: CanvasPixels | null;
   /** What its taskbar button says (null: its title). */
   readonly taskLabel?: string | null;

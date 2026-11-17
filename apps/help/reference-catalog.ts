@@ -69,7 +69,7 @@ export interface RefClass {
   readonly doc: string;
   readonly wrenDoc?: string;
   readonly members: readonly RefMember[];
-  /** Why Wren does not have it (sdk/wren/gen/not-generated.ts). */
+  /** Why Wren does not have it (the declaration's `@wren-ts-only` / `@wren-after-release`). */
   readonly notInWren?: NotInWren;
 }
 
@@ -106,7 +106,7 @@ export interface RefMember {
   readonly wrenDoc?: string;
   /** Text of a `@deprecated` tag. */
   readonly deprecated?: string;
-  /** Why Wren does not have it (sdk/wren/gen/not-generated.ts). */
+  /** Why Wren does not have it (the declaration's `@wren-ts-only` / `@wren-after-release`). */
   readonly notInWren?: NotInWren;
 }
 

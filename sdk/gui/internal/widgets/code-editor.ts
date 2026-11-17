@@ -441,7 +441,13 @@ export class CodeEditor extends Widget {
     return result.value;
   }
 
-  /** Binds the text to a shared editing session (null: its own text again). */
+  /**
+   * Binds the text to a shared editing session (null: its own text again).
+   *
+   * @wren-ts-only It binds the editor to a live shared-editing document (a Yjs text). A Wren
+   * program shares a document through YoreLink's Session instead; sharing a CodeEditor that way
+   * comes with G7.3's document sharing.
+   */
   collaboration(collaboration: CodeEditorCollaborationId | null): this {
     return this.#setState({ collaboration });
   }

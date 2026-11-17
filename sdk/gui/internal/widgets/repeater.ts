@@ -907,7 +907,12 @@ export class Repeater extends Widget {
 
   /** Replaces the rows with data and an on-request row builder. The builder
    * runs only for the visible window; rows are disposed on exit. The eager
-   * child API remains available separately for callers that own row widgets. */
+   * child API remains available separately for callers that own row widgets.
+   *
+   * @wren-ts-only The renderer needs a row widget synchronously as it enters view; a Wren
+   * worker cannot answer a widget factory during that render. Wren uses the existing child
+   * methods.
+   */
   data<T>(items: readonly T[], makeRow: (item: T, index: number) => WidgetNode): this {
     // A change, not a read: a caller building rows inside its own effect
     // must not come to depend on them.

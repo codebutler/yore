@@ -334,7 +334,12 @@ export class IconGrid extends Widget {
 
   /** Replaces the grid with keyed data. Only visible items ask `makeContent`
    * for a widget; that widget is disposed when it leaves the window. Keep
-   * item state in the data, since a later visit makes a fresh widget. */
+   * item state in the data, since a later visit makes a fresh widget.
+   *
+   * @wren-ts-only The renderer needs a widget synchronously as an item enters view; a Wren
+   * worker cannot answer a widget factory during that render. Wren uses the existing tile
+   * methods.
+   */
   data<T extends IconGridTileOptions>(
     items: readonly T[],
     makeContent: (id: string, opts: T) => Widget,
@@ -490,14 +495,24 @@ export class IconGrid extends Widget {
     return tile;
   }
 
-  /** The mounted tile wrapper, if this item is in the current window. */
+  /**
+   * The mounted tile wrapper, if this item is in the current window.
+   *
+   * @wren-ts-only This is a synchronous lookup for a native file drag; Wren programs use
+   * tileWidget and revealTile.
+   */
   visibleTileWidget(id: string): Widget | undefined {
     return (
       this.#window.frames.find(({ record }) => record.opts.id === id)?.record.tile ?? undefined
     );
   }
 
-  /** Keep a drag source mounted while autoscroll moves its row offscreen. */
+  /**
+   * Keep a drag source mounted while autoscroll moves its row offscreen.
+   *
+   * @wren-ts-only A native file drag must retain its source until the browser reports drop;
+   * Wren programs do not own that host lifecycle.
+   */
   holdTile(id: string): () => void {
     const record = this.#records.get(id);
     return record ? this.#window.hold(record) : () => {};

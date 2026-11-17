@@ -409,8 +409,24 @@ export interface ModuleIR {
   readonly classes: readonly ClassIR[];
 }
 
+/** A public declaration left out of Wren (`@wren-ts-only` /
+ *  `@wren-after-release`), and why. Help's API Reference shows the reason
+ *  on the declaration's Wren page. */
+export interface LeftOutIR {
+  /** `Name` (a module export, a class) or `Class.member` (a member, a
+   *  field of a value interface; `Class.constructor`), named where it is
+   *  declared. */
+  readonly key: string;
+  readonly kind: "ts-only" | "after-release";
+  readonly reason: string;
+  /** The repo-relative file that declares it. */
+  readonly file: string;
+}
+
 export interface ProgramIR {
   readonly modules: readonly ModuleIR[];
+  /** Every declaration the tags leave out of Wren, by key. */
+  readonly leftOut: readonly LeftOutIR[];
 }
 
 /** Every class of the program, by Wren name. */

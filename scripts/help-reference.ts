@@ -17,12 +17,6 @@ import ts from "typescript-api";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { findTaggedModules, readProgram } from "../sdk/wren/gen/program.ts";
-import {
-  AFTER_RELEASE,
-  NOT_GENERATED,
-  TS_ONLY,
-  type NotGenerated,
-} from "../sdk/wren/gen/not-generated.ts";
 import { wrenModulePath } from "../sdk/wren/gen/module-path.ts";
 import type { ClassIR, ProgramIR } from "../sdk/wren/gen/ir.ts";
 import { GENERATED_MODULES } from "../sdk/wren/generated/index.ts";
@@ -713,14 +707,11 @@ function handWrittenSigs(cls: WrenClass, doc: ClassDoc | null): WrenSig[] {
   });
 }
 
-/** Why `key` (`Name` or `Class.member`) is not generated, or undefined. */
-function notGeneratedMatcher(): (key: string) => NotInWren | undefined {
-  const entry = (kind: NotInWren["kind"]) => (x: NotGenerated) => ({
-    re: new RegExp(`^${x.entry.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`),
-    why: { kind, reason: x.reason },
-  });
-  const all = [...AFTER_RELEASE.map(entry("after-release")), ...TS_ONLY.map(entry("ts-only"))];
-  return (key) => all.find((x) => x.re.test(key))?.why;
+/** Why `key` (`Name` or `Class.member`) is left out of Wren, or undefined:
+ *  the declaration's `@wren-ts-only` / `@wren-after-release` tag. */
+function leftOutMatcher(ir: ProgramIR): (key: string) => NotInWren | undefined {
+  const byKey = new Map(ir.leftOut.map((x) => [x.key, { kind: x.kind, reason: x.reason }]));
+  return (key) => byKey.get(key);
 }
 
 export interface BuildOptions {
@@ -733,10 +724,9 @@ export interface BuildOptions {
 /** The whole catalog. */
 export function buildReferenceCatalog(root: string, options: BuildOptions = {}): ReferenceCatalog {
   const files = options.files ?? publicModules(root);
-  const ir =
-    options.ir ?? readProgram(root, findTaggedModules(root), { notGenerated: NOT_GENERATED });
+  const ir = options.ir ?? readProgram(root, findTaggedModules(root));
   const tsModules = readTypeScript(root, files);
-  const notInWren = notGeneratedMatcher();
+  const notInWren = leftOutMatcher(ir);
   const descriptors = descriptorSignatures();
   const read = (path: string) => readFileSync(join(root, path), "utf8");
 

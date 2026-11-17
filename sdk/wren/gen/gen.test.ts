@@ -766,13 +766,93 @@ export class Base {
     });
   });
 
-  test("a member on the not-generated list is left out; a stale entry is an error", () => {
-    const ir = readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.children"] });
-    const base = ir.modules[0]!.classes.find((c) => c.name === "Base")!;
-    expect(base.methods.map((m) => m.name)).not.toContain("children");
-    expect(() =>
-      readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.gone"] }),
-    ).toThrow('"Base.gone" matches nothing any more');
+  // A declaration is left out of Wren by its own tag, with the reason Help
+  // shows: no name list, so the class and member names are the fixture's.
+  const leaving = (tag: string, reason = "It reads too late for a script.") => ({
+    ...files,
+    "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"].replace(
+      "  /** Puts children inside. */",
+      `  /** Puts children inside.\n   * @${tag} ${reason}\n   */`,
+    ),
+  });
+
+  test("@wren-ts-only and @wren-after-release leave a member out, with the reason, on the IR", () => {
+    for (const [tag, kind] of [
+      ["wren-ts-only", "ts-only"],
+      ["wren-after-release", "after-release"],
+    ] as const) {
+      const ir = readProgram(fixture(leaving(tag)), ["sdk/ui.ts"]);
+      const base = ir.modules[0]!.classes.find((c) => c.name === "Base")!;
+      expect(base.methods.map((m) => m.name)).not.toContain("children");
+      expect(ir.leftOut).toEqual([
+        {
+          key: "Base.children",
+          kind,
+          reason: "It reads too late for a script.",
+          file: "sdk/ui/internal/widgets.ts",
+        },
+      ]);
+    }
+    expect(readProgram(fixture(files), ["sdk/ui.ts"]).leftOut).toEqual([]);
+  });
+
+  test("a left-out class drops out of Wren; a member whose type reaches it must be left out too", () => {
+    const withPanel = (panelTag: string, memberTag: string) => ({
+      "sdk/ui.ts": `/**
+ * A fixture toolkit.
+ *
+ * @wren-service
+ */
+export { Shelf, Panel } from "./ui/internal/shelf.ts";
+`,
+      "sdk/ui/internal/shelf.ts": `/** A panel.
+ * ${panelTag}
+ */
+export class Panel {
+  /** Makes one. */
+  constructor() {}
+}
+/** A shelf. */
+export class Shelf {
+  /** Makes one. */
+  constructor() {}
+  /** Its panel.${memberTag ? `\n   * ${memberTag}` : ""}
+   */
+  panel(): Panel { return new Panel(); }
+}
+`,
+    });
+    const ir = readProgram(
+      fixture(
+        withPanel(
+          "@wren-after-release Panels come later.",
+          "@wren-after-release Panels come later.",
+        ),
+      ),
+      ["sdk/ui.ts"],
+    );
+    expect(ir.modules[0]!.classes.map((c) => c.name)).toEqual(["Shelf"]);
+    expect(ir.leftOut.map((x) => x.key)).toEqual(["Panel", "Shelf.panel"]);
+    expect(problems(withPanel("@wren-after-release Panels come later.", ""))).toEqual([
+      expect.stringContaining(
+        "a member's type reaches this @wren-after-release class; leave the member out too",
+      ),
+    ]);
+  });
+
+  test("the reason is a sentence, and a declaration is left out for one reason", () => {
+    expect(problems(leaving("wren-ts-only", ""))).toEqual([
+      expect.stringContaining("@wren-ts-only takes the reason Wren does not have it"),
+    ]);
+    expect(problems(leaving("wren-ts-only", "too late"))).toEqual([
+      expect.stringContaining("@wren-ts-only takes the reason Wren does not have it"),
+    ]);
+    expect(
+      problems(leaving("wren-ts-only", "It is late.\n   * @wren-after-release It is later.")),
+    ).toEqual([expect.stringContaining("@wren-after-release contradicts @wren-ts-only")]);
+    expect(problems(leaving("wren-ts-only", "It is late.\n   * @wren-hidden it is gone"))).toEqual([
+      expect.stringContaining("@wren-ts-only and @wren-hidden contradict"),
+    ]);
   });
 });
 

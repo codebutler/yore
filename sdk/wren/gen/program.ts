@@ -54,6 +54,7 @@ import type {
   EventIR,
   FieldIR,
   FunctionIR,
+  LeftOutIR,
   MethodIR,
   ParamIR,
   ProgramIR,
@@ -158,22 +159,8 @@ interface Ctx {
   readonly typeExpr?: string;
 }
 
-export interface ReadOptions {
-  /** Exports and members left out (sdk/wren/gen/not-generated.ts: after
-   *  the release, or TypeScript only by design): `Name` (an export of a
-   *  tagged module), `Class.member` (a member TS declares on class `Class`,
-   *  or a field of a value interface), with `*` matching any run of
-   *  characters. An entry that matches nothing is a generation error, so
-   *  the lists cannot outlive their reasons. */
-  readonly notGenerated?: readonly string[];
-}
-
 /** Read `files` (repo-relative) into the IR. Throws GenerationError. */
-export function readProgram(
-  root: string,
-  files: readonly string[],
-  options: ReadOptions = {},
-): ProgramIR {
+export function readProgram(root: string, files: readonly string[]): ProgramIR {
   const config = ts.readConfigFile(join(root, "tsconfig.json"), ts.sys.readFile);
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
   const program = ts.createProgram(
@@ -218,23 +205,16 @@ export function readProgram(
     }
     return literalOrders.get(literalKey(values)) ?? [...values];
   }
-  const deferred = (options.notGenerated ?? []).map((entry) => ({
-    entry,
-    re: new RegExp(`^${entry.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`),
-    used: false,
-  }));
-  /** Is `key` (`Name` or `Class.member`) deferred? Marks the entry used. */
-  function isDeferred(key: string): boolean {
-    let hit = false;
-    for (const d of deferred)
-      if (d.re.test(key)) {
-        d.used = true;
-        hit = true;
-      }
-    return hit;
+  /** Declarations `@wren-ts-only` / `@wren-after-release` leave out, by
+   *  key (a member a private ancestor folds into several classes is one). */
+  const leftOut = new Map<string, LeftOutIR>();
+  /** Does `tags` leave the declaration out of Wren? Records it under `key`. */
+  function isLeftOut(tags: Tags | undefined, key: string, node: ts.Node): boolean {
+    if (!tags?.notInWren) return false;
+    if (!leftOut.has(key))
+      leftOut.set(key, { key, ...tags.notInWren, file: rel(node.getSourceFile()) });
+    return true;
   }
-  /** Is `name` deferred? (No bookkeeping: a check, not a use.) */
-  const deferredName = (name: string) => deferred.some((d) => d.re.test(name));
   /** Classes a tagged module exports (declared there, or re-exported). */
   const exportedClasses = new Set<ts.ClassDeclaration>();
   const wrenParams = (params: readonly ParamIR[]) => params.filter((p) => !p.context && !p.hidden);
@@ -841,17 +821,19 @@ export function readProgram(
     }
     if (bools.length) parts.push({ k: "bool" });
     // Arrays and classes are alternatives of their own (`string | Run |
-    // (string | Run)[]`); a class not generated (not-generated.ts) drops
-    // out, so the union widens when its class lands.
-    const isClassType = (t: ts.Type) =>
-      !!(t.getSymbol()?.declarations ?? []).some((d) => ts.isClassDeclaration(d));
-    for (const t of objects.filter((o) => checker.isArrayType(o) || isClassType(o))) {
-      if (isClassType(t) && isDeferred(t.getSymbol()!.name)) continue;
+    // (string | Run)[]`); a class left out of Wren (`@wren-ts-only`,
+    // `@wren-after-release`) drops out, so the union widens when its class
+    // lands.
+    const classDeclOf = (t: ts.Type) =>
+      (t.getSymbol()?.declarations ?? []).find((d) => ts.isClassDeclaration(d));
+    for (const t of objects.filter((o) => checker.isArrayType(o) || classDeclOf(o))) {
+      const cls = classDeclOf(t);
+      if (cls && isLeftOut(foldedClassTags(cls), t.getSymbol()!.name, cls)) continue;
       const one = mapType(t, ctx, depth + 1);
       if (!one) return null;
       parts.push(one);
     }
-    const shaped = objects.filter((o) => !checker.isArrayType(o) && !isClassType(o));
+    const shaped = objects.filter((o) => !checker.isArrayType(o) && !classDeclOf(o));
     if (shaped.length === 1) {
       const one = mapType(shaped[0]!, ctx, depth + 1);
       if (!one) return null;
@@ -1040,7 +1022,8 @@ export function readProgram(
       const tags = decl ? tagsOf(decl, "field", where) : undefined;
       if (tags?.hidden || prop.name.startsWith("_")) continue;
       const holderName = decl ? holderOf(decl) : undefined;
-      if (holderName && isDeferred(`${holderName}.${prop.name}`)) continue;
+      if (decl && isLeftOut(tags, holderName ? `${holderName}.${prop.name}` : prop.name, decl))
+        continue;
       const pt = checker.getTypeOfSymbol(prop);
       // A `@wren-local` no-argument method (an event's preventDefault()):
       // recorded in the VM, read by the embedder after the handler.
@@ -1174,9 +1157,9 @@ export function readProgram(
       );
       return null;
     }
-    if (isDeferred(tsName)) {
+    if (tags.notInWren) {
       problems.push(
-        `${where}: a member's type reaches this class that is not generated (not-generated.ts); list the member too.`,
+        `${where}: a member's type reaches this @wren-${tags.notInWren.kind} class; leave the member out too (@wren-ts-only or @wren-after-release, with why).`,
       );
       return null;
     }
@@ -1380,7 +1363,7 @@ export function readProgram(
       // file (the kernel's WidgetNode); a private one (internal/, platform)
       // folds into its subclass.
       const basePublic = !isInternal(base);
-      if ((exportedClasses.has(base) || basePublic) && !deferredName(base.name?.getText() ?? "")) {
+      if ((exportedClasses.has(base) || basePublic) && !foldedClassTags(base).notInWren) {
         const parent = classFor(base);
         if (parent) ir.extends = parent.name;
         // Members an ancestor declares are the superclass's to generate.
@@ -1526,7 +1509,7 @@ export function readProgram(
         const where = `${ir.file}: ${owner} constructor`;
         if (refuseOperator(m, where, "a constructor")) continue;
         const tags = tagsOf(m, "member", where);
-        if (tags.hidden || isDeferred(`${declOwner}.constructor`)) continue;
+        if (tags.hidden || isLeftOut(tags, `${declOwner}.constructor`, m)) continue;
         const fn = readFunction(m, "new", where, tags);
         if (fn) ir.constructor = fn;
         addSlots(m, tags, where, null);
@@ -1535,7 +1518,7 @@ export function readProgram(
       if (!isPublic(m)) continue;
       const tsName = m.name!.getText();
       const where = `${declFile}: ${declOwner}.${tsName}`;
-      if (isDeferred(`${declOwner}.${tsName}`)) continue;
+      if (isLeftOut(tagsOf(m, "member", where), `${declOwner}.${tsName}`, m)) continue;
       if (ts.isGetAccessorDeclaration(m) || ts.isSetAccessorDeclaration(m)) {
         // Accessors are read after the methods; refuse a subscript on
         // either half here, where each half is seen.
@@ -2438,8 +2421,7 @@ export function readProgram(
       const tagNode = ts.isVariableDeclaration(decl) ? decl.parent.parent : decl;
       const tags = tagsOf(tagNode, site, where);
       if (tags.hidden || exp.name.startsWith("_")) continue;
-      const declName = (decl as ts.NamedDeclaration).name?.getText();
-      if (isDeferred(exp.name) || (declName && isDeferred(declName))) continue;
+      if (isLeftOut(tags, exp.name, tagNode)) continue;
       if (ts.isClassDeclaration(decl)) {
         classFor(decl);
         continue;
@@ -3012,12 +2994,10 @@ export function readProgram(
     for (const v of Object.values(node)) visit(v);
   };
   visit([...out.values()]);
-  for (const d of deferred)
-    if (!d.used)
-      problems.push(`not-generated.ts: "${d.entry}" matches nothing any more; delete the entry.`);
   if (problems.length) throw new GenerationError([...new Set(problems)]);
   return {
     modules: [...out.values()].sort((a, b) => a.module.localeCompare(b.module)),
+    leftOut: [...leftOut.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
   };
 }
 

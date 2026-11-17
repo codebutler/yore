@@ -88,7 +88,12 @@ export function canonicalJson(value: CanonicalValue): string {
   return encode(value, "$", 0);
 }
 
-/** UTF-8 encoding of canonicalJson for TypeScript signing and hashing. */
+/**
+ * UTF-8 encoding of canonicalJson for TypeScript signing and hashing.
+ *
+ * @wren-ts-only Wren signs the UTF-8 bytes of Canonical.json directly; TypeScript needs a byte
+ * array helper.
+ */
 export function canonicalBytes(value: CanonicalValue): Uint8Array {
   return new TextEncoder().encode(canonicalJson(value));
 }

@@ -1496,7 +1496,20 @@ export function hi(): string { return "hi"; }`),
     expect(handWritten.join("\n")).toContain("hand-written wrenModule");
   });
 
-  test("an app service's bus property reads through the app, for the reader", () => {
+  const fakeBus = {
+    "sdk/system/bus.ts": `export interface BusProperty<T> {
+  get(): T;
+  set(next: T): void;
+  on(fn: (next: T, prev: T) => void): () => boolean;
+}
+export function property<T>(topic: string, initial: T): BusProperty<T> {
+  let v = initial;
+  void topic;
+  return { get: () => v, set: (n) => void (v = n), on: () => () => true };
+}`,
+  };
+
+  test("an app service's bus property is its topic's cell, read for the reader", () => {
     const root = fixture({
       "sdk/system/bus.ts": `export interface BusProperty<T> {
   get(): T;
@@ -1517,14 +1530,69 @@ export function create() {
 }
 `,
     });
-    const files = emitProgram(readProgram(root, findTaggedModules(root)));
+    const ir = readProgram(root, findTaggedModules(root));
+    expect(ir.modules.find((m) => m.app)!.service!.props[0]!.bus).toEqual({
+      topic: "t.mood",
+      initial: '"calm"',
+    });
+    const files = emitProgram(ir);
     const host = files.get("sdk/wren/generated/apps/demo/host.ts")!;
-    expect(host).toContain('appWrenService<Service>("demo", "mood", c.signal)).mood.get()');
-    expect(host).toContain("get: async (c: Caller)");
-    expect(host).toContain("service.mood.on(");
-    // A caller that ended while the service was fetched subscribes nothing.
-    expect(host).toContain("if (c.signal.aborted) {");
-    expect(host.indexOf("if (c.signal.aborted)")).toBeLessThan(host.indexOf("service.mood.on("));
+    // Never through the app (its instance would be created): the topic's
+    // own cell, after the reader's permission.
+    expect(host).not.toContain("appWrenService");
+    expect(host).toContain("property<");
+    expect(host).toContain('("t.mood", "calm")');
+    expect(host).toContain(
+      'await appAccess("demo", "mood", c.signal); const r = cell_mood().get()',
+    );
+    expect(host).toContain("cell_mood().on(");
+    // A caller that ended while it was asked subscribes nothing; each change
+    // is delivered only while the caller is still allowed.
+    expect(host.indexOf("if (c.signal.aborted)")).toBeLessThan(host.indexOf("cell_mood().on("));
+    expect(host).toContain('appStillAllowed("demo", c.signal)');
+  });
+
+  test("an app service's bus property names its topic and initial value literally", () => {
+    const found = problems({
+      ...fakeBus,
+      "apps/demo/wren.ts": service(`import { property } from "../../sdk/system/bus.ts";
+const TOPIC = "t." + "mood";
+/** The demo's mood. */
+export const mood = property<string>(TOPIC, "calm");`),
+      "apps/demo/index.ts": "export function create() { return { wrenService: {} }; }\n",
+    });
+    expect(found.join("\n")).toContain('is `property("<topic>", <literal>)`');
+  });
+
+  test("an app service never hands a script a handle", () => {
+    const found = problems({
+      "sdk/rooms.ts": service(`/** A room.
+ * @wren-handle
+ */
+export class Room {
+  /** Makes one. */
+  constructor() {}
+  /** Leaves. */
+  leave(): void {}
+}
+/** Joins one. */
+export function join(): Room { return new Room(); }`),
+      "apps/demo/wren.ts": service(`import { Room } from "../../sdk/rooms.ts";
+/** The app's room. */
+export function room(): Room { return new Room(); }`),
+      "apps/demo/index.ts": `import { room } from "./wren.ts";
+export function create() { return { wrenService: { room } }; }
+`,
+    });
+    expect(found.join("\n")).toContain("room passes Room; an app's service crosses data only");
+  });
+
+  test("a worker app cannot publish a Wren service", () => {
+    const found = problems({
+      ...demoApp(),
+      "apps/demo/manifest.ts": 'export default { worker: "./worker.ts" };\n',
+    });
+    expect(found.join("\n")).toContain("runs the app in a worker");
   });
 
   test("an app service whose adapter would import the app fails", () => {

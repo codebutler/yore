@@ -2289,6 +2289,64 @@ export function readProgram(
     { file: string; service: ServiceIR | null; sf: ts.SourceFile; thread?: "vm"; app?: string }
   >();
 
+  /** An app service's bus property, `property("topic", initial)` with
+   *  literals: the adapter opens the topic's cell itself, so a program
+   *  reading it never loads the app (sdk/system/bus.ts: first caller wins). */
+  function appBusLiteral(
+    decl: ts.VariableDeclaration,
+    where: string,
+  ): { topic: string; initial: string } | undefined {
+    const call = decl.initializer;
+    const [topic, initial] = call && ts.isCallExpression(call) ? call.arguments : [];
+    const value = initial && literalValue(initial);
+    if (!topic || !ts.isStringLiteralLike(topic) || !value) {
+      problems.push(
+        `${where}: an app service's bus property is \`property("<topic>", <literal>)\`, so a program can read it without loading the app.`,
+      );
+      return undefined;
+    }
+    return { topic: topic.text, initial: JSON.stringify(value.v) };
+  }
+
+  /** A literal expression's value (`null`, a string, number or boolean, or
+   *  arrays and objects of them), or null when it is not one. */
+  function literalValue(e: ts.Expression): { v: unknown } | null {
+    while (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e))
+      e = e.expression;
+    if (e.kind === ts.SyntaxKind.NullKeyword) return { v: null };
+    if (e.kind === ts.SyntaxKind.TrueKeyword) return { v: true };
+    if (e.kind === ts.SyntaxKind.FalseKeyword) return { v: false };
+    if (ts.isStringLiteralLike(e)) return { v: e.text };
+    if (ts.isNumericLiteral(e)) return { v: Number(e.text) };
+    if (
+      ts.isPrefixUnaryExpression(e) &&
+      e.operator === ts.SyntaxKind.MinusToken &&
+      ts.isNumericLiteral(e.operand)
+    )
+      return { v: -Number(e.operand.text) };
+    if (ts.isArrayLiteralExpression(e)) {
+      const out: unknown[] = [];
+      for (const x of e.elements) {
+        const v = literalValue(x);
+        if (!v) return null;
+        out.push(v.v);
+      }
+      return { v: out };
+    }
+    if (ts.isObjectLiteralExpression(e)) {
+      const out: Record<string, unknown> = {};
+      for (const p of e.properties) {
+        if (!ts.isPropertyAssignment(p) || !(ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)))
+          return null;
+        const v = literalValue(p.initializer);
+        if (!v) return null;
+        out[p.name.text] = v.v;
+      }
+      return { v: out };
+    }
+    return null;
+  }
+
   /** An app's service (`apps/<id>/wren.ts`) is reached at run time through
    *  the app's instance: `create()` must publish a `wrenService` whose
    *  members are what the service file exports (the generated adapter calls
@@ -2327,10 +2385,9 @@ export function readProgram(
     const exported = new Map(
       checker.getExportsOfModule(moduleSym).map((e) => [e.name, aliased(e)]),
     );
-    const names = new Set([
-      ...service.functions.map((f) => f.busChange ?? f.tsName),
-      ...service.props.map((p) => p.tsName),
-    ]);
+    // Functions only: a bus property is read from its topic's cell, never
+    // through the app (so reading it never loads the app).
+    const names = new Set(service.functions.filter((f) => !f.busChange).map((f) => f.tsName));
     for (const name of names) {
       const want = exported.get(name);
       const have = published.getProperty(name);
@@ -2512,7 +2569,8 @@ export function readProgram(
           claimName(sample, `${file} (${name})`);
           synthetic.push(cls);
           classHome.set(cls, file);
-          props.push({ name, tsName: exp.name, type, ...doc });
+          const cell = appOfServiceFile(file) ? appBusLiteral(decl, where) : undefined;
+          props.push({ name, tsName: exp.name, type, ...doc, ...(cell ? { bus: cell } : {}) });
           functions.push({
             name: `on${stem}Change`,
             tsName: exp.name,
@@ -2578,9 +2636,14 @@ export function readProgram(
         problems.push(
           `${file}: an app's service runs on the page, through the app; @wren-thread vm cannot apply.`,
         );
-      if (/\bwrenModule\s*[:(]/.test(ts.sys.readFile(join(root, `apps/${app}/manifest.ts`)) ?? ""))
+      const manifest = ts.sys.readFile(join(root, `apps/${app}/manifest.ts`)) ?? "";
+      if (/\bwrenModule\s*[:(]/.test(manifest))
         problems.push(
           `${file}: apps/${app}/manifest.ts already has a hand-written wrenModule named "${app}"; an app has one or the other.`,
+        );
+      if (/\bworker\s*:/.test(manifest))
+        problems.push(
+          `${file}: apps/${app}/manifest.ts runs the app in a worker, whose instance (and wrenService) the page cannot reach; a worker app cannot publish a Wren service yet.`,
         );
       if (service && moduleSym) checkAppService(app, file, sf, moduleSym, service);
     }
@@ -2842,7 +2905,61 @@ export function readProgram(
     for (const v of Object.values(node)) visit(v);
   };
   visit([...out.values()]);
-  // An app's service is named after the app; that name must be free.
+  // An app's service is named after the app; that name must be free. And it
+  // crosses data only: a handle (a Room, a Session, a Window, a Widget) the
+  // app made with its own trust would be the program's to use ungated.
+  const allClasses = new Map([...classes.values(), ...synthetic].map((c) => [c.name, c] as const));
+  const handlesIn = (t: TypeIR, seen: Set<string>): string[] => {
+    switch (t.k) {
+      case "handle":
+        return [t.cls];
+      case "value": {
+        if (seen.has(t.cls)) return [];
+        seen.add(t.cls);
+        const c = allClasses.get(t.cls);
+        if (!c) return [];
+        // A value class is a value of its fields; one with host members of
+        // its own (a TypeScript class) is refused by classFor already.
+        return c.fields.flatMap((f) => handlesIn(f.type, seen));
+      }
+      case "list":
+      case "map":
+        return handlesIn(t.of, seen);
+      case "oneOf":
+        return t.of.flatMap((x) => handlesIn(x, seen));
+      case "record":
+        return t.fields.flatMap((f) => handlesIn(f.type, seen));
+      case "fn":
+        return t.params.flatMap((p) => handlesIn(p.type, seen));
+      default:
+        return [];
+    }
+  };
+  for (const m of out.values()) {
+    if (!m.app || !m.service) continue;
+    for (const f of m.service.functions) {
+      const found = [
+        ...f.params.flatMap((p) => handlesIn(p.type, new Set())),
+        ...handlesIn(f.returns, new Set()),
+      ];
+      const contexts = f.params.filter((p) => p.context && p.context !== "signal");
+      if (found.length)
+        problems.push(
+          `${m.file}: ${f.tsName} passes ${[...new Set(found)].join(", ")}; an app's service crosses data only (values, records, scalars, lists and maps of them, blocks), never a handle the app could make with its own trust.`,
+        );
+      if (contexts.length)
+        problems.push(
+          `${m.file}: ${f.tsName} takes the caller's ${contexts.map((p) => p.context).join(", ")}; an app's service is given only the caller's lifetime (an AbortSignal).`,
+        );
+    }
+    for (const p of m.service.props) {
+      const found = handlesIn(p.type, new Set());
+      if (found.length)
+        problems.push(
+          `${m.file}: ${p.tsName} holds ${[...new Set(found)].join(", ")}; an app's service crosses data only, never a handle.`,
+        );
+    }
+  }
   for (const m of out.values()) {
     if (!m.app) continue;
     const other = [...out.values()].find((o) => o !== m && o.module === m.module);

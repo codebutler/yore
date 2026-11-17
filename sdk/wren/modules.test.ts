@@ -15,22 +15,14 @@ import type { ServiceBinding } from "./bindings/define.ts";
 import type { AppFactoryContext, AppManifest } from "../system/apps.ts";
 import { emitWrenModule } from "./bindings/emit-wren.ts";
 import { emitProgram } from "./gen/emit-ts.ts";
-import { findTaggedModules, readProgram } from "./gen/program.ts";
-import { createTestVM } from "./test-vm.ts";
+import { readProgram } from "./gen/program.ts";
+import { createTestVM, until } from "./test-vm.ts";
 
 // The permission prompt ("Allow scripts to control Demo?") answers what the
-// test says; every other dialog stays real (a module mock lasts the run).
+// app-service tests say (mocked for those tests only, below).
 let permissionAnswer: unknown = false;
 const asked: string[] = [];
-const realDialog = await import("../system/dialog.ts");
-mock.module("../system/dialog.ts", () => ({
-  ...realDialog,
-  customDialog: (opts: Parameters<typeof realDialog.customDialog>[0]) => {
-    if (opts.title !== "Script Permission") return realDialog.customDialog(opts);
-    asked.push(opts.title);
-    return { result: () => Promise.resolve(permissionAnswer) };
-  },
-}));
+const realDialog = { ...(await import("../system/dialog.ts")) };
 const { bindAppRuntime } = await import("../system/apps.ts");
 const { createAppRuntime } = await import("../system/apps/internal/app-runtime.ts");
 const { bindIdentityPersistence } =
@@ -86,6 +78,15 @@ describe("app services", () => {
   // build would: into sdk/wren/generated/apps/demo/ of a throwaway tree
   // whose binding machinery and system services are the real ones.
   beforeAll(async () => {
+    // Every other dialog stays real; the mock is undone after these tests.
+    mock.module("../system/dialog.ts", () => ({
+      ...realDialog,
+      customDialog: (opts: Parameters<typeof realDialog.customDialog>[0]) => {
+        if (opts.title !== "Script Permission") return realDialog.customDialog(opts);
+        asked.push(opts.title);
+        return { result: () => Promise.resolve(permissionAnswer) };
+      },
+    }));
     root = mkdtempSync(join(tmpdir(), "wren-app-service-"));
     const put = (path: string, text: string) => {
       mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -100,24 +101,36 @@ describe("app services", () => {
           module: "esnext",
           moduleResolution: "bundler",
           allowImportingTsExtensions: true,
+          // The real sdk/system below is a symlink; its bus.ts must read as
+          // this tree's sdk/system/bus.ts.
+          preserveSymlinks: true,
           noEmit: true,
         },
       }),
     );
+    mkdirSync(join(root, "sdk/wren"), { recursive: true });
+    symlinkSync(join(REPO, "sdk/wren/bindings"), join(root, "sdk/wren/bindings"));
+    symlinkSync(join(REPO, "sdk/system"), join(root, "sdk/system"));
     for (const file of ["wren.ts", "index.ts"])
       put(
         `apps/demo/${file}`,
-        readFileSync(join(import.meta.dir, "gen/fixtures/apps/demo", file), "utf8"),
+        readFileSync(join(import.meta.dir, "gen/fixtures/apps/demo", file), "utf8") +
+          // A bus property beside the committed fixture's functions (its
+          // import is this tree's, not the fixture directory's).
+          (file === "wren.ts"
+            ? `\nimport { property } from "../../sdk/system/bus.ts";\n/** The demo's mood. */\nexport const mood = property<string>("yore.demo.mood", "calm");\n`
+            : ""),
       );
-    for (const [path, text] of emitProgram(readProgram(root, findTaggedModules(root))))
+    for (const [path, text] of emitProgram(readProgram(root, ["apps/demo/wren.ts"])))
       put(path, text);
-    symlinkSync(join(REPO, "sdk/wren/bindings"), join(root, "sdk/wren/bindings"));
-    symlinkSync(join(REPO, "sdk/system"), join(root, "sdk/system"));
     const dir = pathToFileURL(join(root, "sdk/wren/generated/apps/demo")).href;
     ({ MODULE } = await import(`${dir}/index.ts`));
     ({ bindings } = await import(`${dir}/host.ts`));
   });
-  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  afterAll(() => {
+    mock.module("../system/dialog.ts", () => realDialog);
+    rmSync(root, { recursive: true, force: true });
+  });
 
   /** A desktop whose apps are `catalog`, and whose saved script permissions
    *  are `permissions`, for the length of `body`. */
@@ -186,8 +199,11 @@ describe("app services", () => {
 
   /** A plain VM (no app of its own) that can import the generated module. */
   async function programVM() {
-    const host = bindHost(bindings);
-    const vm = await createTestVM({
+    let vm: Awaited<ReturnType<typeof createTestVM>> | null = null;
+    const host = bindHost(bindings, {
+      interpretLibrary: (src) => vm!.interpret(src, { library: true }),
+    });
+    vm = await createTestVM({
       stdlib: true,
       methods: host.methods,
       modules: { [MODULE.path]: emitWrenModule(MODULE.descriptors, MODULE.path) },
@@ -288,5 +304,63 @@ describe("app services", () => {
         dispose();
       }
     });
+  }, 30_000);
+  test("a bus property is read without loading the app", async () => {
+    const { manifest, state } = demoApp();
+    await withApps(
+      { demo: manifest },
+      async () => {
+        const { property } = await import("../system/bus.ts");
+        const { vm, dispose } = await programVM();
+        try {
+          expect(await vm.interpret('import "demo" for Demo\nSystem.print(Demo.mood)')).toBe(0);
+          property("yore.demo.mood", "calm").set("busy");
+          expect(await vm.interpret("System.print(Demo.mood)")).toBe(0);
+          expect(vm.output()).toBe("calm\nbusy\n");
+          expect(state.loads).toBe(0);
+        } finally {
+          dispose();
+          property("yore.demo.mood", "calm").set("calm");
+        }
+      },
+      { demo: "always" },
+    );
+  }, 30_000);
+
+  test("a bus property's changes stop once the program's permission is revoked", async () => {
+    const { manifest, state } = demoApp();
+    await withApps(
+      { demo: manifest },
+      async () => {
+        const { property } = await import("../system/bus.ts");
+        const { setPref, PERMISSIONS } = {
+          ...(await import("../system/identity/internal/keys.ts")),
+          PERMISSIONS: (await import("../system/scripting/internal/permissions.ts"))
+            .PERMISSIONS_PREF_KEY,
+        };
+        const mood = property("yore.demo.mood", "calm");
+        const { vm, dispose } = await programVM();
+        try {
+          expect(
+            await vm.interpret(
+              'import "demo" for Demo\nDemo.onMoodChange {|e| System.print(e.value) }',
+            ),
+          ).toBe(0);
+          mood.set("busy");
+          await until(() => vm.output() === "busy\n", "the first change delivered");
+          await setPref(PERMISSIONS, { demo: "never" });
+          mood.set("sleepy");
+          mood.set("calm");
+          // Give the queued deliveries their turns: none reaches the block.
+          for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+          expect(vm.output()).toBe("busy\n");
+          expect(state.loads).toBe(0);
+        } finally {
+          dispose();
+          mood.set("calm");
+        }
+      },
+      { demo: "always" },
+    );
   }, 30_000);
 });

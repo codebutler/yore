@@ -740,21 +740,32 @@ bus properties, tags, docs, examples) is the same, with these differences:
   `: AppInstance` hides it). The adapter calls
   `appWrenService(id, member, caller)` (`sdk/system/scripting/internal/
   app-service.ts`) and then the member.
-- **Every call (a bus property's read included) asks for the calling
-  program's permission**, the same "Allow scripts to control <App>?" that
-  `Apps.tell` asks, through the one per-caller gate
+- **Every call (a bus property's read and subscription included) asks for
+  the calling program's permission**, the same "Allow scripts to control
+  <App>?" that `Apps.tell` asks, through the one per-caller gate
   (`scripting/internal/app-control.ts`), so a "Once" covers both. The app's
-  own trust never stands in for the program calling it. Then the app's
-  instance is loaded. An app not installed is `UNKNOWN_APP`; a refusal is
-  `PERMISSION_DENIED` and the app is never loaded; an instance that does not
-  publish the member (a `worker:` app's, today) is `UNKNOWN_APP`.
-- **Data only:** a class declared in the app (handle or value class), a
-  named union of object types or a self-referential record declared there,
-  and `@wren-thread vm` are refused, since each needs the app's module. Use
-  interfaces. (SDK classes a member names are imported as usual.)
+  own trust never stands in for the program calling it. Then a function's
+  call loads the app's instance. An app not installed is `UNKNOWN_APP`; a
+  refusal is `PERMISSION_DENIED` and the app is never loaded.
+- **A bus property never loads the app.** It is declared
+  `property("<topic>", <literal>)` (the generator refuses anything else),
+  and the adapter opens that topic's cell itself (`sdk/system/bus.ts`: the
+  first caller wins), so a read or an `on<X>Change` works whether or not
+  the app runs; `wrenService` publishes functions only. A subscription
+  delivers each change only while the caller is still allowed
+  (`appStillAllowed`), so a later Never stops it.
+- **Data only, and no handles:** parameters and results are values,
+  records, scalars, lists and maps of them, and blocks. A handle class (an
+  SDK one included: a `Room`, a `Session`, a `Window`, a widget) is refused,
+  since it would hand the script an object the app made with its own trust,
+  never gated again; so is any caller context but the caller's
+  `AbortSignal`. A class declared in the app, a named union of object types
+  or a self-referential record declared there, and `@wren-thread vm` are
+  refused too, since each needs the app's module. Use interfaces.
 - **The name must be free:** not another module's path, not `apps`, `main`,
   `meta` or `random`, and not an app whose manifest has a hand-written
-  `wrenModule` (Buzz keeps its own).
+  `wrenModule` (Buzz keeps its own). A `worker:` app is refused: the page
+  cannot reach its instance.
 
 The fixture app is `sdk/wren/gen/fixtures/apps/demo/` (the real build skips
 `fixtures/`); `gen.test.ts` and `modules.test.ts` generate it into a throwaway

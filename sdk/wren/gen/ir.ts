@@ -322,6 +322,10 @@ export interface ServicePropIR extends DocIR {
   readonly name: string;
   readonly tsName: string;
   readonly type: TypeIR;
+  /** An app service's bus property: its topic and initial value (JSON), as
+   *  its declaration `property(topic, initial)` writes them. The adapter
+   *  reads the topic's cell itself, so reading it never loads the app. */
+  readonly bus?: { readonly topic: string; readonly initial: string };
 }
 
 /** One tagged TypeScript module and what it generates. */

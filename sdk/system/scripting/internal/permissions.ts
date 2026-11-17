@@ -88,7 +88,17 @@ export function createPermissionGate({
     throw new PermissionError(denied(appId, verb));
   }
 
-  return { check };
+  /** Whether `appId` is allowed now, without asking: a saved Always, or a
+   *  Once this gate gave. (A subscription granted earlier stops delivering
+   *  once this turns false: the user chose Never since.) */
+  async function allowed(appId: string): Promise<boolean> {
+    const saved = ((await load()) || {})[appId];
+    if (saved === "always") return true;
+    if (saved === "never") return false;
+    return onceGrants.has(appId);
+  }
+
+  return { check, allowed };
 }
 
 /** The saved decisions, from identity prefs (one map for every kind). */

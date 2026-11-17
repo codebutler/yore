@@ -804,14 +804,9 @@ export type ServiceImpl<S extends ServiceDesc> = MethodsImpl<S["methods"]> &
 export type AppServiceReturn<M> =
   M extends MethodDesc<infer _P, infer R> ? Awaitable<ReturnOf<R>> : never;
 
-/** An app's service bus property, as its adapter reads it from the app. */
-export type AppServiceProperty<P> =
-  P extends PropDesc<infer T, infer _RO>
-    ? {
-        get(): HostOf<T>;
-        on(fn: (next: HostOf<T>, prev: HostOf<T>) => void): () => unknown;
-      }
-    : never;
+/** An app's service bus property's value, as its adapter reads the
+ *  topic's cell (sdk/system/bus.ts) without loading the app. */
+export type AppServicePropertyValue<P> = P extends PropDesc<infer T, infer _RO> ? HostOf<T> : never;
 
 /** A value's fields as the host sees them. */
 export type FieldsOf<V extends ValueDesc> = ArgsOf<V["allFields"]>;

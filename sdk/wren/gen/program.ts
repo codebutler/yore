@@ -140,6 +140,13 @@ type ClassBuilder = {
   -readonly [K in keyof ClassIR]: ClassIR[K] extends readonly (infer E)[] ? E[] : ClassIR[K];
 };
 
+/** The class-level designer facts a subclass inherits (designer.ts reads
+ *  them up the lineage), so a private ancestor's fold into its subclass:
+ *  `@wren-exclusive-group`, `@wren-placed`, `@wren-design-outline`,
+ *  `@wren-paint-surface`. Own-only facts (`@wren-role`, `@wren-control
+ *  order=`) are not here. */
+const FOLDED_CLASS_FACTS = ["exclusiveGroup", "placed", "designOutline", "paintSurface"] as const;
+
 interface Ctx {
   readonly where: string;
   /** The name the declaration wrote for the type (`sample: ResizeSample`),
@@ -293,6 +300,18 @@ export function readProgram(
   function tagsOf(node: ts.Node, site: TagSite, where: string): Tags {
     const { tags, errors } = readTags(rawTags(jsDocs(node)), site, where);
     problems.push(...errors);
+    return tags;
+  }
+
+  /** A private (folded) ancestor's class tags, read once per declaration
+   *  however many subclasses fold it, so its errors are reported once. */
+  const foldedTags = new Map<ts.ClassDeclaration, Tags>();
+  function foldedClassTags(base: ts.ClassDeclaration): Tags {
+    let tags = foldedTags.get(base);
+    if (!tags) {
+      tags = tagsOf(base, "class", `${rel(base.getSourceFile())}: ${base.name?.getText()}`);
+      foldedTags.set(base, tags);
+    }
     return tags;
   }
 
@@ -1392,16 +1411,15 @@ export function readProgram(
         }
         break;
       }
-      // A private ancestor's `@wren-paint-surface` is its subclass's (a
-      // Shape paints itself through Drawn), unless the class says its own.
-      if (ir.paintSurface === undefined) {
-        const folded = tagsOf(
-          base,
-          "class",
-          `${rel(base.getSourceFile())}: ${base.name?.getText()}`,
-        );
-        if (folded.paintSurface !== undefined) ir.paintSurface = folded.paintSurface;
-      }
+      // A private ancestor folds into its subclass, its class-level
+      // designer facts included: each inherited one (FOLDED_CLASS_FACTS)
+      // the class does not declare itself is the nearest folded ancestor's
+      // (a Shape paints itself through Drawn). Own-only facts (`role`,
+      // `@wren-control order=`) never fold.
+      const folded = foldedClassTags(base);
+      for (const key of FOLDED_CLASS_FACTS)
+        if (ir[key] === undefined && folded[key] !== undefined)
+          (ir as Record<typeof key, unknown>)[key] = folded[key];
       take(base, false);
     }
     /** One-parameter fluent methods and zero-parameter readers, by name:

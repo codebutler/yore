@@ -2191,7 +2191,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         // A UserControl's design picture paints into the control it names
         // (`#previewCanvas`), which its class declares a program paints
         // (`@wren-paint-surface event=…`).
-        if (isSurface) {
+        if (isSurface && kind.design.paintSurface?.event !== undefined) {
           const own = untrack(() =>
             project.project.get().userControls.find((u) => u.id === formId),
           );

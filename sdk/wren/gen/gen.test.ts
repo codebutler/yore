@@ -1200,7 +1200,7 @@ export class Crate extends Widget {
  *
  * @wren-service
  */
-export { Widget, Brush, Easel, Mural, Splat } from "./paint/internal/widgets.ts";
+export { Widget, Brush, Easel, Mural, Splat, Splotch } from "./paint/internal/widgets.ts";
 export type { EaselStroke, EaselTick } from "./paint/internal/widgets.ts";
 `,
       "sdk/paint/internal/widgets.ts": `/** The root. */
@@ -1286,6 +1286,17 @@ export class Splat extends Blot {
     super();
   }
 }
+/**
+ * Another splat.
+ *
+ * @wren-control icon=square size=10x10
+ */
+export class Splotch extends Blot {
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+}
 `,
     });
     const of = (files: Record<string, string>) => {
@@ -1294,6 +1305,13 @@ export class Splat extends Blot {
         ir.modules.flatMap((m) => m.classes.map((c) => [c.name, c] as const)),
       );
       return (name: string) => designerFacts(classes.get(name)!, classes).paintSurface;
+    };
+    const factsOf = (files: Record<string, string>) => {
+      const ir = readProgram(fixture(files), ["sdk/paint.ts"]);
+      const classes = new Map(
+        ir.modules.flatMap((m) => m.classes.map((c) => [c.name, c] as const)),
+      );
+      return (name: string) => designerFacts(classes.get(name)!, classes);
     };
 
     test("names the event a program paints it in, the painter field and the frame event; a subclass inherits it", () => {
@@ -1306,6 +1324,40 @@ export class Splat extends Blot {
       const plain = of(easels("", ""));
       expect(plain("Easel")).toBeUndefined();
       expect(plain("Splat")).toBeUndefined();
+    });
+
+    test("a private ancestor folds every inherited designer fact into its subclasses, never an own-only one", () => {
+      const of = factsOf(
+        easels(
+          "",
+          "@wren-paint-surface\n * @wren-placed overflow=hidden\n * @wren-exclusive-group overflow\n * @wren-role container",
+        ),
+      );
+      for (const name of ["Splat", "Splotch"]) {
+        expect(of(name).paintSurface).toEqual({});
+        expect(of(name).placed).toEqual([["overflow", "hidden"]]);
+        expect(of(name).exclusiveGroup).toBe("overflow");
+        // `@wren-role` is the class's own: it does not fold.
+        expect(of(name).role).toBeUndefined();
+      }
+      // `@wren-control order=` on a private ancestor does not fold either.
+      const ordered = easels("", "@wren-control icon=square size=10x10 order=7");
+      expect(factsOf(ordered)("Splat").order).toBeUndefined();
+      // A subclass's own declaration wins over the folded one.
+      const own = easels("", "@wren-placed overflow=hidden");
+      own["sdk/paint/internal/widgets.ts"] = own["sdk/paint/internal/widgets.ts"]!.replace(
+        " * A splat.\n *\n * @wren-control icon=square size=10x10",
+        " * A splat.\n *\n * @wren-control icon=square size=10x10\n * @wren-placed overflow=clip",
+      );
+      expect(factsOf(own)("Splat").placed).toEqual([["overflow", "clip"]]);
+      expect(factsOf(own)("Splotch").placed).toEqual([["overflow", "hidden"]]);
+    });
+
+    test("a private ancestor's tag error is reported once, however many subclasses fold it", () => {
+      const found = problems(easels("", "@wren-placed a=b=c"));
+      expect(found.filter((p) => p.includes("@wren-placed"))).toEqual([
+        expect.stringContaining("Blot: @wren-placed"),
+      ]);
     });
 
     test("an event, painter or frame event the class does not have is an error", () => {

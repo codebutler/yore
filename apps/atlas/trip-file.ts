@@ -8,6 +8,7 @@
 // two peers editing different items touch different keys.
 
 import type { JsonValue } from "../../sdk/std/json-value.ts";
+import { isRoadEdition } from "./editions.ts";
 import type { RouteOptions } from "./router.ts";
 import type { StopSource } from "./stops.ts";
 import { TRIP_RANGES, type ResolvedStop, type TripSettings } from "./trip.ts";
@@ -274,7 +275,12 @@ export function decodeTrip(
     }
   }
   return {
-    edition: typeof value.edition === "string" ? value.edition : defaults.edition,
+    // Only an edition Atlas knows: anything else (a newer Atlas's, a damaged
+    // file's) is the default, never a stranger's string in the note line.
+    edition:
+      typeof value.edition === "string" && isRoadEdition(value.edition)
+        ? value.edition
+        : defaults.edition,
     stops: decodeStops(value.stops, base.stops),
     roundTrip: value.roundTrip === true,
     options: decodeOptions(value.options),

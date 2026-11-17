@@ -16,7 +16,7 @@ const d = { settings: DEFAULT_TRIP, edition: "built-in" };
 
 function full(): Trip {
   return {
-    edition: "1992",
+    edition: "atlas-1992",
     stops: [
       {
         id: "a",
@@ -73,6 +73,13 @@ describe("trip file", () => {
   test("round-trips a full trip", () => {
     const t = full();
     expect(decodeTrip(JSON.parse(JSON.stringify(encodeTrip(t))), d)).toEqual(t);
+  });
+
+  test("only a known edition id is kept; anything else is the default", () => {
+    for (const edition of ["base", "atlas-data", "atlas-1992", "atlas-2000", "atlas-2006"])
+      expect(decodeTrip({ format: TRIP_FORMAT, version: 1, edition }, d).edition).toBe(edition);
+    for (const edition of ["atlas-2049", "", "x".repeat(100_000), 7, null])
+      expect(decodeTrip({ format: TRIP_FORMAT, version: 1, edition }, d).edition).toBe(d.edition);
   });
 
   test("an empty value is an empty trip", () => {

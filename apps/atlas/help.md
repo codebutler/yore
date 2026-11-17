@@ -217,7 +217,8 @@ Right-click the map for:
 - **Center Map Here.**
 
 Measurements, radii and annotations are part of the trip: they are saved
-with it, each one is a step you can undo, and they print with its map.
+with it, each one is a step you can undo, and Print Trip… draws the ones
+that fall inside its map of the route.
 
 Drag a stop's flag to move the stop; drag the route itself to add a stop
 where you let go.
@@ -233,8 +234,8 @@ Current View…** and **Clear Pushpins**.
 
 A new Atlas window is a draft trip. Everything you do in it is saved as you
 go: the stops and their route options, Trip Settings, the edition, pushpins,
-saved views, measurements, annotations and where the map was. Name it (double-
-click the title, or **Save…** in the title's File page) and it moves to
+saved views, measurements, annotations and where the map was. Name it
+(**Save…** in the title's File page, or double-click the title) and it moves to
 Documents ▸ Trips; until then it waits among the drafts and comes back the
 next time you open Atlas. **Open…** and **Recents** reopen a trip, and
 double-clicking a trip in Filer opens it. Every change is one step in **Undo**
@@ -249,14 +250,14 @@ installed for you. A line under the route options says so — "Planned on the
 1992 map — shown on the built-in map." — and each stop is looked up again
 there. The trip keeps its own edition until you choose another one in Layers.
 
-### Print Trip…
+### Printing
 
 **Print Trip…** (⌘P, Ctrl+P) prints a booklet: a first page with the trip's
 name, its totals, the lettered stops and the map of the whole route, then one
 page per stretch of the trip with the strip map beside its steps. It always
-prints black on white, whatever the desktop's colours.
+prints in the light colours, whatever the desktop's theme.
 
-### Add to Calendar… and Mail Directions…
+### Calendar and Mail
 
 **Add to Calendar…** adds one Travel event to Calendar for each driving day
 ("Drive: Elko → Salt Lake City (Day 1 of 3)"), with that day's steps and a
@@ -273,7 +274,7 @@ Both need a planned route with at least two stops found on the map.
 
 ### Links
 
-Atlas answers `atlas:` links wherever they are clicked (Mail, Text, Help):
+Atlas answers two kinds of `atlas:` link:
 
 - `atlas:route?from=Denver,+CO&via=Cheyenne,+WY&to=Billings,+MT` opens a new
   trip with those stops and plans it. A stop may be a place, an address or a
@@ -283,7 +284,7 @@ Atlas answers `atlas:` links wherever they are clicked (Mail, Text, Help):
 A link that cannot be read, or one longer than 8192 characters or with more
 than 200 stops, does nothing.
 
-### YoreLink…
+### Sharing live
 
 **YoreLink…** shares the trip live: copy the invite and send it. Whoever opens
 it gets a window on the same trip, and every stop, option, pushpin,
@@ -308,8 +309,8 @@ System.print("%(trip.miles) mi in %(trip.minutes) min")
 for (step in trip.steps) System.print(step.text)
 ```
 
-`Atlas.find(query)` lists places as Find does, `Atlas.route(stops,
-options)` plans a route without changing the trip, `Atlas.pins()`,
+`Atlas.find(query)` lists places as Find does,
+`Atlas.route(stops, options)` plans a route without changing the trip, `Atlas.pins()`,
 `Atlas.addPin(lon, lat, label)` and `Atlas.removePin(id)` work on the trip's
 pushpins (each an edit you can undo in the window), `Atlas.edition()` names
 the map's edition, and `Atlas.shownRoute` (with `Atlas.onShownRouteChange`)

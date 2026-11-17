@@ -177,33 +177,60 @@ const segAlong = (last: number): [number, number] =>
 const segAgainst = (last: number): [number, number] =>
   (against[last] ??= Object.freeze([last, 0]) as [number, number]);
 
+/**
+ * A chain's road: its points in degrees are made from the chain's µdeg
+ * points when read, never kept (a route's networks hold hundreds of
+ * thousands of chains and read the points of a few: the snapped and driven
+ * ones). Fields as `NetRoad`; written only by `materialize` (a graph edge's
+ * road loses `tlid`).
+ */
+class TigerRoad implements NetRoad {
+  name: string;
+  type = "";
+  lvl: RouteKind;
+  toll = false;
+  expressway = false;
+  cls: TigerClass;
+  declare alt?: string;
+  declare ramp?: true;
+  declare state?: string;
+  declare tlid?: number;
+  declare identity?: string;
+  declare cm?: number;
+  readonly #micro: [number, number][];
+  constructor(c: TopoChain & { cm?: number }) {
+    this.#micro = c.pts;
+    this.name = c.road.name;
+    this.lvl = c.road.lvl;
+    this.cls = c.cls;
+    if (c.road.alt !== undefined) this.alt = c.road.alt;
+    if (c.cls === "ramp") this.ramp = true;
+    if (c.road.state !== undefined) this.state = c.road.state;
+    this.tlid = c.tlid;
+    if (c.road.identity !== undefined) this.identity = c.road.identity;
+    if (c.cm !== undefined) this.cm = c.cm;
+  }
+  get pts(): [number, number][] {
+    return this.#micro.map((p): [number, number] => [p[0] / 1e6, p[1] / 1e6]);
+  }
+}
+
 /** A chain's road and length, made once per chain object (see `buildTigerNetwork`). */
 const roadsOf = new WeakMap<TopoChain, { road: NetRoad; meters: number }>();
 
 function roadOf(c: TopoChain & { cm?: number }): { road: NetRoad; meters: number } {
   const have = roadsOf.get(c);
   if (have) return have;
-  const pts = c.pts.map((p): [number, number] => [p[0] / 1e6, p[1] / 1e6]);
-  const identity = c.road.identity;
-  const road: NetRoad = {
-    pts,
-    name: c.road.name,
-    type: "",
-    lvl: c.road.lvl,
-    toll: false,
-    expressway: false,
-    ...(c.road.alt !== undefined ? { alt: c.road.alt } : {}),
-    cls: c.cls,
-    ...(c.cls === "ramp" ? { ramp: true as const } : {}),
-    ...(c.road.state !== undefined ? { state: c.road.state } : {}),
-    tlid: c.tlid,
-    ...(identity !== undefined ? { identity } : {}),
-    ...(c.cm !== undefined ? { cm: c.cm } : {}),
-  };
   let meters = 0;
-  for (let k = 1; k < pts.length; k++)
-    meters += haversineMeters(pts[k - 1]![0], pts[k - 1]![1], pts[k]![0], pts[k]![1]);
-  const out = { road, meters };
+  const p = c.pts;
+  for (let k = 1; k < p.length; k++)
+    meters += haversineMeters(
+      p[k - 1]![0] / 1e6,
+      p[k - 1]![1] / 1e6,
+      p[k]![0] / 1e6,
+      p[k]![1] / 1e6,
+    );
+  const out = { road: new TigerRoad(c), meters };
   roadsOf.set(c, out);
   return out;
 }
@@ -216,11 +243,12 @@ function roadOf(c: TopoChain & { cm?: number }): { road: NetRoad; meters: number
  * read from a local tile carries its `cm`, which the road keeps (the router's
  * length for it).
  *
- * A chain's NetRoad (its points in degrees) is made once per chain object and
- * shared by every network built over that object: a route's window, pair,
+ * A chain's NetRoad (`TigerRoad`, whose degree points are made when read)
+ * is made once per chain object and shared by every network built over
+ * that object: a route's window, pair,
  * ellipse and itinerary networks are mostly the same tile chains, and their
  * geometry was most of each network's memory (Task 18b: a Boston window's
- * network was 47 MB, half of it points). Roads are never written after this.
+ * network was 47 MB, half of it points).
  */
 export function buildTigerNetwork(chains: (TopoChain & { cm?: number })[]): {
   net: Network;

@@ -629,6 +629,13 @@ export interface TileReader {
   bytes(tx: number, ty: number): number;
 }
 
+const SHARED_ENDS: readonly [0 | 1, 0 | 1][] = [
+  Object.freeze([0, 0]) as [0, 0],
+  Object.freeze([0, 1]) as [0, 1],
+  Object.freeze([1, 0]) as [1, 0],
+  Object.freeze([1, 1]) as [1, 1],
+];
+
 /** Reads local.bin's directory once; each tile is one Blob slice. */
 export async function tileReader(blob: Blob): Promise<TileReader> {
   const head = new DataView(await blob.slice(0, TILES_HEADER).arrayBuffer());
@@ -666,10 +673,25 @@ export async function tileReader(blob: Blob): Promise<TileReader> {
           `local.bin: tile ${tx},${ty} block ${off}+${len} outside ${blob.size} bytes`,
         );
       const list = JSON.parse(await inflate(blob.slice(off, off + len))) as TileChain[];
+      // Chains of one street share one road, identity list and end layers
+      // (a city tile files a street's name on dozens of chains); the decoded
+      // copies were a large share of a route's heap (Task 18b). Nothing
+      // writes them after this.
+      const roads = new Map<string, TileChain["road"]>();
+      const ids = new Map<string, string[]>();
       for (const c of list) {
         if (!Number.isInteger(c.cm) || c.cm < 0)
           throw new Error(`local.bin: tile ${tx},${ty} chain ${c.tlid} has no cm`);
         c.road.identity = c.road.identity || NO_IDENTITY;
+        const rk = JSON.stringify(c.road);
+        const r = roads.get(rk);
+        if (r) c.road = r;
+        else roads.set(rk, c.road);
+        const ik = c.identities.join("\u0000");
+        const i = ids.get(ik);
+        if (i) c.identities = i;
+        else ids.set(ik, c.identities);
+        c.ends = SHARED_ENDS[c.ends[0] * 2 + c.ends[1]]!;
       }
       return list;
     },

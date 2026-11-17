@@ -448,7 +448,7 @@ function cityEvents(
   // segment fails the box test below, which only ends a pass (`close`), so
   // a gap in the candidates ends one too. A national route against every
   // town was ~12 s (Task 18b).
-  const CELL = 0.5;
+  const CELL = 0.1;
   const cell = (x: number) => Math.floor(x / CELL);
   const grid = new Map<number, number[]>();
   const cellKey = (cx: number, cy: number) => cx * 4096 + cy;
@@ -462,6 +462,7 @@ function cityEvents(
         else grid.set(cellKey(cx, cy), [k]);
       }
   }
+  let near = new Int32Array(1024);
   for (const c of cities) {
     const kx = Math.cos(c.lat * RAD);
     let best = Infinity;
@@ -478,14 +479,26 @@ function cityEvents(
         });
       best = Infinity;
     };
-    const near = new Set<number>();
+    // The candidates, sorted and without repeats, in one reused buffer.
+    let n = 0;
     const px = pad / kx;
     for (let cx = cell(c.lon - px); cx <= cell(c.lon + px); cx++)
-      for (let cy = cell(c.lat - pad); cy <= cell(c.lat + pad); cy++)
-        for (const k of grid.get(cellKey(cx, cy)) ?? []) near.add(k);
-    if (near.size === 0) continue;
+      for (let cy = cell(c.lat - pad); cy <= cell(c.lat + pad); cy++) {
+        const list = grid.get(cellKey(cx, cy));
+        if (!list) continue;
+        if (n + list.length > near.length) {
+          const grown = new Int32Array(Math.max(2 * near.length, n + list.length));
+          grown.set(near.subarray(0, n));
+          near = grown;
+        }
+        for (const k of list) near[n++] = k;
+      }
+    if (n === 0) continue;
+    const ks = near.subarray(0, n).sort();
     let last = -1;
-    for (const k of [...near].sort((x, y) => x - y)) {
+    for (let j = 0; j < n; j++) {
+      const k = ks[j]!;
+      if (k === last) continue;
       if (k !== last + 1) close();
       last = k;
       const a = line[k - 1]!;
@@ -505,8 +518,7 @@ function cityEvents(
       const vy = b[1] - a[1];
       const l2 = vx * vx + vy * vy;
       const u = l2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * vx + ay * vy) / l2));
-      const p: [number, number] = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
-      const d = haversineMeters(p[0], p[1], c.lon, c.lat);
+      const d = haversineMeters(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, c.lon, c.lat);
       if (d > toward) {
         close();
         continue;

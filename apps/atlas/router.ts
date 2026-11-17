@@ -442,17 +442,26 @@ function snapResult(
 
 /** A min-heap of (key, state) pairs (shared with tiger/graph-router.ts). */
 export class Heap {
-  private keys: number[] = [];
-  private vals: number[] = [];
+  // Typed and grown by doubling: a national search pushes millions of
+  // entries, and two number[]s of them were a large share of its JS heap.
+  private keys = new Float64Array(1024);
+  private vals = new Float64Array(1024);
+  private n = 0;
   get size(): number {
-    return this.keys.length;
+    return this.n;
   }
   push(key: number, val: number): void {
+    if (this.n === this.keys.length) {
+      const k = new Float64Array(this.n * 2);
+      k.set(this.keys);
+      this.keys = k;
+      const v = new Float64Array(this.n * 2);
+      v.set(this.vals);
+      this.vals = v;
+    }
     const ks = this.keys;
     const vs = this.vals;
-    let i = ks.length;
-    ks.push(key);
-    vs.push(val);
+    let i = this.n++;
     while (i > 0) {
       const p = (i - 1) >> 1;
       if (ks[p]! <= key) break;
@@ -468,9 +477,9 @@ export class Heap {
     const ks = this.keys;
     const vs = this.vals;
     const top = vs[0]!;
-    const key = ks.pop()!;
-    const val = vs.pop()!;
-    const n = ks.length;
+    const n = --this.n;
+    const key = ks[n]!;
+    const val = vs[n]!;
     if (n > 0) {
       let i = 0;
       for (;;) {

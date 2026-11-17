@@ -135,14 +135,8 @@ import {
 } from "../../sdk/wren/runtime/tray-model.ts";
 import { bindingMenuEntries, buildBindingEditor } from "./binding-editor.ts";
 import { bindingSources, type BindingContext } from "./binding-selector.ts";
-import {
-  heldType,
-  isCell,
-  rowExpectation,
-  withoutNull,
-  type BindingExpectation,
-} from "./binding-fit.ts";
-import { trayItemType } from "./tray-type.ts";
+import { rowExpectation, type BindingExpectation } from "./binding-fit.ts";
+import { trayConnectMembers, traySelectionMember } from "./tray-type.ts";
 import { buildBindingsPanel } from "./bindings-view.ts";
 import { bindingCycles, formulaUnitId } from "./formula-units.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
@@ -299,12 +293,7 @@ import {
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import {
-  substitute,
-  type LangClass,
-  type LangMember,
-  type Type,
-} from "../../sdk/wren/language/types.ts";
+import type { LangClass, LangMember } from "../../sdk/wren/language/types.ts";
 
 /** No preview has failed a row of this form. */
 const NO_PREVIEW_FAILURES: PreviewFailures = new Map();
@@ -1569,16 +1558,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const kind = trayKind(item.kind);
       const row = trayRowWith(kind, "record");
       if (!kind?.items || !row) return [];
-      const lib = opts.library.get();
-      const cls = lib?.classes.get(kind.className);
-      const param = cls?.typeParams?.[0]?.name;
-      const selection =
-        cls?.members.find((m) => {
-          if (m.kind !== "getter" || m.isStatic || !isCell(m.returns ?? null)) return false;
-          const held = heldType(m.returns ?? null);
-          const one = held ? withoutNull(held) : null;
-          return one?.kind === "param" && one.name === param;
-        })?.name ?? null;
+      const selection = traySelectionMember(item, opts.library.get()?.classes ?? null);
       return [{ item, record: String(trayRowValue(item, row.key) ?? ""), selection }];
     });
   const editSpec = (key: string) => {
@@ -1638,6 +1618,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
     if ((await dialog.result()) !== true) return;
     const choice = choices.find(({ item }) => item.id === chosen);
+    // Selected links to the cell of the item's class that holds the picked
+    // row, read from the language library: until it has loaded (or for a
+    // class with none) the binding is refused, not half made.
+    if (choice && choice.selection === null) {
+      opts.onRejected(
+        opts.library.get()
+          ? `${choice.item.name} has no cell for the picked row to link Selected to.`
+          : "The Wren library is still loading: try Connect again in a moment.",
+      );
+      return;
+    }
     const now = untrack(() => store.selected.get());
     if (!choice || now.length !== 1 || now[0]?.id !== control.id) return;
     const previous = now[0].specs?.[key];
@@ -2995,20 +2986,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         // class model with the item's type argument (a Store(of Todo)'s
         // selection is a Signal(of Todo or Null)); else its readable
         // properties.
-        const kind = trayKind(t.kind);
-        const type = trayItemType(t);
-        if (kind?.connect === "self") return [{ name: "", type }];
-        if (kind?.connect) {
-          const cls = opts.library.get()?.classes.get(kind.className);
-          const args = type.kind === "class" ? (type.args ?? []) : [];
-          const bindings = new Map<string, Type>(
-            (cls?.typeParams ?? []).map((p, i) => [p.name, args[i] ?? { kind: "any" }]),
-          );
-          return kind.connect.flatMap((name) => {
-            const m = cls?.members.find((x) => x.name === name && !x.isStatic);
-            return m?.returns ? [{ name, type: substitute(m.returns, bindings) }] : [];
-          });
-        }
+        const offered = trayConnectMembers(t, opts.library.get()?.classes ?? null);
+        if (offered) return offered;
         return readable(t.kind);
       }
       const control = controlById(form.doc.get(), end.id);
@@ -4486,8 +4465,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 .minH(0)
                 .scrollY()
                 .bindInert(locked)
-            : info.kind === "data" && form && trayTabEditor(info)
-              ? trayTabEditor(info)!.view(project, form, info.item!)
+            : info.kind === "data"
+              ? form && trayTabEditor(info)
+                ? trayTabEditor(info)!.view(project, form, info.item!)
+                : new Text("This component has no editor.").p(12)
               : info.kind === "record"
                 ? recordView(project, info.unit)
                 : info.kind === "design" && form

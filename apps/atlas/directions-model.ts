@@ -488,10 +488,8 @@ export function createDirections(deps: DirectionsDeps): Directions {
       busy.set(false);
       failure.set(null);
       error.set(null);
-      stops.setRoundTrip(false);
-      const ids = untrack(() => stops.stops.get()).map((s) => s.id);
-      // remove() empties a row once only two are left.
-      for (const id of ids) stops.remove(id);
+      // One edit: the rows and round trip together.
+      stops.clear();
       deps.plan.set(null);
     },
     async optimize() {

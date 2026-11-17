@@ -460,7 +460,10 @@ describe("createDirections", () => {
     h.point(b!.id, 2);
     h.point(h.stops.add(), 3);
     h.d.getDirections();
+    const labels: string[] = [];
+    h.stops.onEdit((l) => labels.push(l));
     h.d.clearRoute();
+    expect(labels).toEqual(["Clear Route"]);
     h.sent[0]!.resolve(result(9));
     await flush();
     expect(h.plan.get()).toBeNull();

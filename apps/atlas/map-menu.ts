@@ -46,8 +46,8 @@ export function wireMapMenu(ctx: AtlasContext): void {
     changed();
   };
   const addStop = (lon: number, lat: number): void => {
-    // add() with no index goes before the last stop.
-    stops.setSource(stops.add(), pointSource(lon, lat));
+    // add() with no index goes before the last stop; one "Add Stop".
+    stops.add(undefined, pointSource(lon, lat));
     changed();
   };
   const dropPin = async (lon: number, lat: number): Promise<void> => {
@@ -113,6 +113,6 @@ export function wireMapMenu(ctx: AtlasContext): void {
   // ends the stretch.
   engine.onRouteDrag(({ step, markers, lon, lat }) => {
     const at = viaInsertIndex(rows(), markers, step);
-    stops.setSource(stops.add(at), pointSource(lon, lat));
+    stops.add(at, pointSource(lon, lat));
   });
 }

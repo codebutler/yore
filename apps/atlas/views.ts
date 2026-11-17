@@ -48,11 +48,13 @@ export function createViews(opts: ViewsOptions = {}): ViewsModel {
   let counter = 0;
   const freshId = (): string => {
     const taken = new Set(current.map((v) => v.id));
-    let id: string;
-    let tries = 0;
-    do id = opts.newId ? opts.newId() : `v${Date.now().toString(36)}${(counter++).toString(36)}`;
-    while (taken.has(id) && ++tries < 100);
-    return id;
+    for (let tries = 0; tries < 100; tries++) {
+      const id = opts.newId
+        ? opts.newId()
+        : `v${Date.now().toString(36)}${(counter++).toString(36)}`;
+      if (!taken.has(id)) return id;
+    }
+    throw new Error("atlas: no free view id");
   };
   const set = (next: readonly SavedView[]): void => {
     current = next;

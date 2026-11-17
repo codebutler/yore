@@ -42,6 +42,12 @@ describe("saved views", () => {
   });
 });
 
+test("a view id generator that only repeats taken ids throws", () => {
+  const m = createViews({ newId: () => "v1" });
+  m.save("A", place);
+  expect(() => m.save("B", place)).toThrow();
+});
+
 describe("scale bar", () => {
   test("picks 1/2/5×10ⁿ miles ≤ 120 px", () => {
     for (const scale of [2, 7, 30, 85, 220, 1000, 5000, 60000]) {

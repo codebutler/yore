@@ -319,6 +319,8 @@ export function mountAtlasEngine(
   const pinListeners = new Set<(pins: TripPin[], label: string) => void>();
   // Flag and route drags edit the trip: off while it is read-only.
   let editable = true;
+  // Set by wirePointer: ends a flag or route drag in progress.
+  let cancelEditDrag: () => void = () => {};
   // The plan's stop flags (none at overnight restarts).
   let markers: StopMarker[] = [];
   let routePath: RoutePath | null = null;
@@ -916,13 +918,16 @@ export function mountAtlasEngine(
     const copy = measures.map(copyMeasure);
     for (const fn of measureListeners) fn(copy, label);
   }
-  // Escape: the callout first, then ending measuring, then clearing.
+  // Escape: the callout first, then ending measuring, then clearing. A
+  // read-only trip's measurements are not the user's to clear, so the key is
+  // left to whatever else hears it.
   function syncMeasureKeys(): void {
-    if (measuring || measureAny()) {
+    if (measuring || (editable && measureAny())) {
       measureKeys ??= pushHandler("atlas-measure", (e) => {
         if (e.key !== "Escape" || (window && !window.isActive())) return false;
         if (closeCallout()) return true;
         if (measuring) return measureFinish();
+        if (!editable) return false;
         measureClear();
         return true;
       });
@@ -1080,6 +1085,15 @@ export function mountAtlasEngine(
       | { kind: "flag"; marker: number }
       | { kind: "route-press" | "route"; step: number; startX: number; startY: number };
     let gesture: Gesture = { kind: "none" };
+    // A trip turning read-only mid-drag drops the drag: nothing is reported.
+    cancelEditDrag = () => {
+      if (gesture.kind !== "flag" && gesture.kind !== "route" && gesture.kind !== "route-press")
+        return;
+      gesture = { kind: "none" };
+      canvasEl.cursor("grab");
+      preview([]);
+      measurePreview();
+    };
     let lastX = 0;
     let lastY = 0;
     // Hovering the route: the latest pointer position, hit-tested once a frame.
@@ -1348,8 +1362,9 @@ export function mountAtlasEngine(
 
   async function showEdition(id: string): Promise<boolean> {
     await booted;
-    if (quitting) return false;
-    if (id === (data?.edition || "base")) return true;
+    // No map at all (the boot load failed): nothing is shown.
+    if (quitting || !data) return false;
+    if (id === (data.edition || "base")) return true;
     try {
       const ds = (await loadShownEdition(id, {
         installed: editionCurrent,
@@ -1587,7 +1602,10 @@ export function mountAtlasEngine(
       return () => measureListeners.delete(fn);
     },
     setEditable: (on) => {
+      if (editable === on) return;
       editable = on;
+      if (!on) cancelEditDrag();
+      syncMeasureKeys();
     },
     nearestRoadAndTown: nearestPlace,
     addPin,

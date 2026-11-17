@@ -1546,9 +1546,8 @@ export type RenderResult =
       readonly bounds: VectorCanvasBounds | null;
     }
   | { readonly type: "vector-canvas-png"; readonly bytes: Promise<Uint8Array> }
-  /** A print a host finishes later (the native print panel): settles when
-   *  it was printed or cancelled. */
-  /** A print under way: settles once it has ended (the live UI restored). */
+  /** A print under way: settles once it has ended — printed or cancelled
+   *  (the native print panel), or the live UI restored (the browser). */
   | { readonly type: "print-task"; readonly value: Promise<void> };
 
 /** The modifier keys held during an event: shift, ctrl, alt and meta. */

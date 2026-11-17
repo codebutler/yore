@@ -1215,6 +1215,7 @@ export function readProgram(
       ...(tags.exclusiveGroup !== undefined ? { exclusiveGroup: tags.exclusiveGroup } : {}),
       ...(tags.placed !== undefined ? { placed: tags.placed } : {}),
       ...(tags.designOutline !== undefined ? { designOutline: tags.designOutline } : {}),
+      ...(tags.role !== undefined ? { role: tags.role } : {}),
       name: tags.name ?? tsName,
       tsName,
       kind,

@@ -10,7 +10,7 @@
 // annotated — applied at run, never previewed: no code runs in the designer)
 // and the events it RAISES, each delivered as a `<Name><Event>Event`.
 
-import { Box, type Widget } from "../../../gui/toolkit.ts";
+import type { Widget } from "../../../gui/toolkit.ts";
 import {
   userControlIcon,
   type ExposedProp,
@@ -21,8 +21,9 @@ import { surfaceImageParts } from "../print-view.ts";
 import { paintControlPreview } from "../control-preview.ts";
 import { codeProperties } from "./code-properties.ts";
 import { stateStyles } from "./state-styles.ts";
+import { containerWidget } from "./widget-control.ts";
 import {
-  builtinControlType,
+  containerControlType,
   effectiveDefaults,
   type AnyControlInstance,
   type ControlRegistry,
@@ -133,9 +134,10 @@ export function exposedKeys(types: ControlRegistry, doc: FormDoc): Set<string> {
  *  control-source.ts), never here. `types` is the registry it is in (a
  *  UserControl may place another, and its forwarded rows are its controls'). */
 export function userControlType(unit: UserControlUnit, types: () => ControlRegistry): ControlType {
-  // Not Box's `propDefaults`: it answers for Box's rows, and a placed
-  // UserControl's defaults are its own `defaultProps`.
-  const { propDefaults: _boxDefaults, ...box } = builtinControlType("Box")!;
+  // Not the plain container's `propDefaults`: it answers for that
+  // control's rows, and a placed UserControl's defaults are its own
+  // `defaultProps`.
+  const { propDefaults: _boxDefaults, ...box } = containerControlType();
   const doc = unit.doc;
   const name = doc.form.name;
   const size = { width: doc.form.width, height: doc.form.height };
@@ -223,7 +225,7 @@ export function userControlType(unit: UserControlUnit, types: () => ControlRegis
           if (!container) return null;
           let layer = layers.get(slotName);
           if (!layer) {
-            layer = new Box().absolute().inset(0);
+            layer = containerWidget().absolute().inset(0);
             container.append(layer);
             layers.set(slotName, layer);
           }

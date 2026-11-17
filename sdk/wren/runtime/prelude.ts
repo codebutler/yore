@@ -82,13 +82,14 @@ import { FORM_OBJECT, findClass, outline, tokenize, type EventObject } from "./c
 import { commandChildren, tidySeparators } from "./command-tree.ts";
 import {
   COLOR_CLASS,
+  CONTAINER_CLASS,
   FONT_CLASS,
   buildClassName,
   buildClassSource,
   controlImports,
   rowBuilderName,
-  widgetClass,
 } from "./control-source.ts";
+import { CONTAINER_DESIGN } from "./controls/catalog.ts";
 import { codeProperties } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import { builtinControlType } from "./controls/registry.ts";
@@ -186,16 +187,13 @@ function parsed(kind: string, expr: string): string {
   return expr;
 }
 
-/** A Box's Visible, Enabled and Tag rows: what a UserControl's surface
- *  takes from the form that places it. */
-const SURFACE_ROWS = (() => {
-  const box = DESIGNER_CONTROLS.find((d) => d.widget === "Box")!;
-  return ["visible", "enabled", "tag"].map((key) => {
-    const row = box.rows.find((r) => r.key === key);
-    if (!row) throw new Error(`Box has no ${key} row.`);
-    return { key, setter: row.setter, reader: row.reader };
-  });
-})();
+/** The plain container's (`@wren-role container`) Visible, Enabled and Tag
+ *  rows: what a UserControl's surface takes from the form that places it. */
+const SURFACE_ROWS = ["visible", "enabled", "tag"].map((key) => {
+  const row = CONTAINER_DESIGN.rows.find((r) => r.key === key);
+  if (!row) throw new Error(`${CONTAINER_DESIGN.widget} has no ${key} row.`);
+  return { key, setter: row.setter, reader: row.reader };
+});
 
 /** A UserControl's forwarded properties (F15.3): each reads and writes its
  *  control's row, through the row's generated setter and reader. */
@@ -230,7 +228,7 @@ function forwardedLines(u: {
  *  TabbedPane's `pane(name, box)`) — from each Toolbox type's designer
  *  metadata, the same slots a designed one has. */
 function containerSlotsSource(): string {
-  const box = `${widgetClass("Box")}.new().relative().overflow("hidden")`;
+  const box = `${CONTAINER_CLASS}.new().relative().overflow("hidden")`;
   const cases = DESIGNER_CONTROLS.filter((d) => d.container && d.slots.length).map((d) => {
     const named: string[] = [];
     const made: string[] = [];

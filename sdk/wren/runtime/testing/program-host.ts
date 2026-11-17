@@ -50,9 +50,9 @@ import {
   projectControls,
   registryUserControls,
 } from "../controls/project-controls.ts";
-import { builtinControlType } from "../controls/registry.ts";
-/** A UserControl's surface is read as the Box it is. */
-const BOX_KIND = builtinControlType("Box")!;
+import { builtinControlType, containerControlType } from "../controls/registry.ts";
+/** A UserControl's surface is read as the plain container it is. */
+const CONTAINER_KIND = containerControlType();
 import type { JsonValue } from "../../../std/json-value.ts";
 import { findClass, outline } from "../code-model.ts";
 import {
@@ -754,7 +754,7 @@ export async function startProgramHost(
             if (known && known.instance.widget === node) known.formId = formId;
             else if (spec) {
               const kind = types.has(spec.type) ? types.type(spec.type) : null;
-              const instance = (kind?.observe ?? BOX_KIND.observe!)(node, spec.props);
+              const instance = (kind?.observe ?? CONTAINER_KIND.observe!)(node, spec.props);
               keep({ spec: { ...spec, id }, instance, formId, owner: ownerAt(formId, doc, local) });
               if (local.includes("@")) rowControls.add(id);
               if (local.includes("/")) partControls.add(id);

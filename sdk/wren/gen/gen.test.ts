@@ -27,7 +27,7 @@ import { bindingLangClass, loadWrenLibrary } from "../language/library.ts";
 import { createWrenLanguageService } from "../language/service.ts";
 import { createTestVM } from "../test-vm.ts";
 import { wrenModulePath, wrenServiceName } from "./module-path.ts";
-import { designerFacts } from "./designer.ts";
+import { checkDesigners, designerFacts } from "./designer.ts";
 import { emitProgram } from "./emit-ts.ts";
 import { GenerationError, findTaggedModules, readProgram } from "./program.ts";
 import { readTags } from "./tags.ts";
@@ -1116,6 +1116,32 @@ export class Crate extends Widget {
     ).toEqual([
       ["Box", "isBordered"],
       ["Image", "getFile"],
+    ]);
+  });
+
+  test("@wren-role container marks the one plain container; it is not inherited", async () => {
+    const of = facts(kit("@wren-role container"));
+    expect(of("Choice").role).toBe("container");
+    // A subclass is not the container too.
+    expect(of("Fancy").role).toBeUndefined();
+    expect(readTags([{ name: "wren-role", text: "box" }], "class", "x").errors).toEqual([
+      expect.stringContaining('@wren-role takes "container"'),
+    ]);
+    // Exactly one control holds it, and it takes placed controls itself.
+    const { DESIGNER_CONTROLS } = await import("../generated/designer/index.ts");
+    expect(DESIGNER_CONTROLS.filter((d) => d.role).map((d) => [d.widget, d.role])).toEqual([
+      ["Box", "container"],
+    ]);
+    expect(checkDesigners(DESIGNER_CONTROLS)).toEqual([]);
+    const crate = { ...DESIGNER_CONTROLS.find((d) => d.widget === "Frame")!, widget: "Crate" };
+    const none = DESIGNER_CONTROLS.map(({ role: _, ...d }) => d);
+    expect(checkDesigners(none)).toEqual([expect.stringContaining("@wren-role container")]);
+    expect(checkDesigners([...DESIGNER_CONTROLS, { ...crate, role: "container" }])).toEqual([
+      expect.stringContaining("Box, Crate"),
+    ]);
+    const split = DESIGNER_CONTROLS.find((d) => d.widget === "SplitView")!;
+    expect(checkDesigners([...none, { ...split, role: "container" }])).toEqual([
+      expect.stringContaining("SplitView"),
     ]);
   });
 });

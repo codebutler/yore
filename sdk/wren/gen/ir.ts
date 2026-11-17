@@ -302,6 +302,8 @@ export interface ClassIR extends DocIR {
   /** `@wren-design-outline <reader>`: falsy means the control shows nothing
    *  of itself, and a designer outlines it. A subclass inherits it. */
   readonly designOutline?: string;
+  /** `@wren-role container`: the designer's one plain container. Not inherited. */
+  readonly role?: "container";
   /** `@wren-tray`: a non-visual class Wrench's component tray holds an
    *  instance of (F16 § 4); the tag's text names its glyph (`icon=clock`). */
   readonly tray?: { readonly spec: string };

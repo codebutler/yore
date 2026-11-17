@@ -6,6 +6,7 @@
 
 import { describe, expect, spyOn, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./registry.ts";
+import { CONTAINER_DESIGN, containerDesign } from "./catalog.ts";
 import { designTypeOf, widgetControlType } from "./widget-control.ts";
 import type { ClassDesc } from "../../bindings/define.ts";
 import { CONTROL_TYPES } from "./registry.ts";
@@ -888,5 +889,20 @@ describe("designer capabilities come from the declaration, not the widget's name
     // Anything else when it paints nothing at all.
     expect(outlined("Spacer", {})).toBe(true);
     expect(outlined("Text", { text: "Hello" })).toBe(false);
+  });
+
+  test("the plain container is the control that declares @wren-role container", () => {
+    const { role: _, ...plainBox } = designOf("Box");
+    const crate = { ...designOf("Frame"), widget: "Crate", role: "container" as const };
+    expect(containerDesign([plainBox, crate]).widget).toBe("Crate");
+    expect(() => containerDesign([plainBox])).toThrow(/@wren-role container/);
+    expect(CONTAINER_DESIGN.widget).toBe("Box");
+    // What the runtime makes as a plain container is that control's widget:
+    // a missing type's stand-in, a slot's box.
+    const missing = BUILTIN_CONTROLS.type("NoSuchControl").build("design", {});
+    expect(designTypeOf(missing.widget)).toBe(CONTAINER_DESIGN.widget);
+    const split = BUILTIN_CONTROLS.type("SplitView").build("design", {});
+    expect(designTypeOf(split.slot!("a")!)).toBe(CONTAINER_DESIGN.widget);
+    for (const c of [missing, split]) c.dispose();
   });
 });

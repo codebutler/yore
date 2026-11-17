@@ -20,6 +20,7 @@
 
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import type { DesignerControl } from "../bindings/designer.ts";
+import { CONTAINER_DESIGN } from "./controls/catalog.ts";
 import { builtinControlType, controlShape } from "./controls/registry.ts";
 import type { ControlSpec } from "./form-model.ts";
 import { parentMap, slotNames } from "./control-tree.ts";
@@ -48,7 +49,8 @@ import { wrenLiteral, wrenString } from "./wren-literal.ts";
 export const COLOR_CLASS = "WrenchColor_";
 export const FONT_CLASS = "WrenchFont_";
 export const STYLE_CLASS = "WrenchStyle_";
-export const BOX_CLASS = widgetClass("Box");
+/** The plain container's class (`@wren-role container`). */
+export const CONTAINER_CLASS = widgetClass(CONTAINER_DESIGN.widget);
 
 /** The call that puts a control of a set of exclusive options
  *  (`@wren-exclusive-group`, a Radio) in its set, `name` (one per form and
@@ -67,7 +69,7 @@ export function widgetClass(widget: string): string {
 const DESIGNS = new Map<string, DesignerControl>(DESIGNER_CONTROLS.map((d) => [d.widget, d]));
 
 /** The import lines emitted source needs: every widget class `types` names
- *  (Box always), Color, Font and Style. */
+ *  (the plain container always), Color, Font and Style. */
 export function controlImports(types: Iterable<string>): string[] {
   const byModule = new Map<string, Set<string>>();
   const add = (module: string, cls: string) => {
@@ -75,7 +77,7 @@ export function controlImports(types: Iterable<string>): string[] {
     if (!set) byModule.set(module, (set = new Set()));
     set.add(cls);
   };
-  add(DESIGNS.get("Box")!.module, "Box");
+  add(CONTAINER_DESIGN.module, CONTAINER_DESIGN.widget);
   for (const type of types) {
     const design = DESIGNS.get(type);
     if (design) add(design.module, type);
@@ -247,7 +249,7 @@ export function scopeSource(scope: ControlScope): string[] {
   const slotBox = (part: boolean) => {
     const name = `s${slotSerial++}`;
     lines.push(
-      `    var ${name} = ${BOX_CLASS}.new().relative().overflow("hidden")${part ? ".grow().minW(0).minH(0)" : `.widthSizing("fill").heightSizing("fill")`}`,
+      `    var ${name} = ${CONTAINER_CLASS}.new().relative().overflow("hidden")${part ? ".grow().minW(0).minH(0)" : `.widthSizing("fill").heightSizing("fill")`}`,
     );
     return name;
   };
@@ -431,7 +433,7 @@ function keyedMaker(design: DesignerControl, w: string): string {
   const args: string[] = [];
   args[via.keyIndex] = "name";
   args[via.widgetIndex] = "box";
-  return `Fn.new {|name|\n      var box = ${BOX_CLASS}.new().relative().overflow("hidden").grow().minW(0).minH(0)\n      ${w}.${via.member}(${Array.from(args, (a) => a ?? "null").join(", ")})\n      return box\n    }`;
+  return `Fn.new {|name|\n      var box = ${CONTAINER_CLASS}.new().relative().overflow("hidden").grow().minW(0).minH(0)\n      ${w}.${via.member}(${Array.from(args, (a) => a ?? "null").join(", ")})\n      return box\n    }`;
 }
 
 /** The controls a form or UserControl builds itself: every one but a
@@ -524,8 +526,8 @@ export function buildClassSource(unit: BuildUnit): string {
     // window's height is its content's, and every control in it is placed,
     // so a box that only filled would print as nothing.
     unit.kind === "form"
-      ? `    var root = ${BOX_CLASS}.new().relative().clip().z(0).widthSizing("fill").growAuto().h(${unit.frame.height}).minH(0)`
-      : `    var root = ${BOX_CLASS}.new().relative().flexNone().clip().z(0)`,
+      ? `    var root = ${CONTAINER_CLASS}.new().relative().clip().z(0).widthSizing("fill").growAuto().h(${unit.frame.height}).minH(0)`
+      : `    var root = ${CONTAINER_CLASS}.new().relative().flexNone().clip().z(0)`,
     `    ${self}.surface_ = root`,
     ...(unit.kind === "form"
       ? [
@@ -571,7 +573,7 @@ export function buildClassSource(unit: BuildUnit): string {
       // It spans the list across (a column's rows are as wide as the list,
       // so the pick's wash is too) and paints nothing of its own: the list
       // shows through, whatever it sits on.
-      `    var root = ${BOX_CLASS}.new().relative().flexNone()${across ? `.width(${width})` : `.widthSizing("fill")`}.height(${height}).minW(0).minH(0).clip().z(0).foreground(${COLOR_CLASS}.foreground)${picking}`,
+      `    var root = ${CONTAINER_CLASS}.new().relative().flexNone()${across ? `.width(${width})` : `.widthSizing("fill")`}.height(${height}).minW(0).minH(0).clip().z(0).foreground(${COLOR_CLASS}.foreground)${picking}`,
       // The row is drawn as it was designed: the list's own row around it
       // (a ListView's, which pads its content) adds no padding, and keeps
       // its hover and pick washes.

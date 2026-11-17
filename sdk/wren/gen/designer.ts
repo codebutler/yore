@@ -117,7 +117,7 @@ function templateOf(
 export function designerFacts(
   c: ClassIR,
   classes: ReadonlyMap<string, ClassIR>,
-): Pick<DesignerControl, "exclusiveGroup" | "placed" | "designOutline"> {
+): Pick<DesignerControl, "exclusiveGroup" | "placed" | "designOutline" | "role"> {
   const chain = lineage(c, classes);
   const exclusiveGroup = chain.find((k) => k.exclusiveGroup !== undefined)?.exclusiveGroup;
   const placed = chain.find((k) => k.placed !== undefined)?.placed;
@@ -126,7 +126,31 @@ export function designerFacts(
     ...(exclusiveGroup !== undefined ? { exclusiveGroup } : {}),
     ...(placed !== undefined ? { placed } : {}),
     ...(designOutline !== undefined ? { designOutline } : {}),
+    // The plain container is one class, not its subclasses too.
+    ...(c.role !== undefined ? { role: c.role } : {}),
   };
+}
+
+/** What only the whole set of controls can say is wrong: exactly one
+ *  control is the plain container (`@wren-role container`), and it takes
+ *  placed controls itself (a placed container with no slots). A tree with
+ *  no controls at all (a service-only fixture) needs none. */
+export function checkDesigners(controls: readonly DesignerControl[]): string[] {
+  const problems: string[] = [];
+  if (!controls.some((c) => !c.tray)) return problems;
+  const containers = controls.filter((c) => c.role === "container");
+  if (containers.length !== 1)
+    problems.push(
+      containers.length
+        ? `@wren-role container is on ${containers.map((c) => c.widget).join(", ")}: one control is the plain container.`
+        : "No control declares @wren-role container: a designer needs one plain container.",
+    );
+  for (const c of containers)
+    if (c.container !== "place" || c.slots.length)
+      problems.push(
+        `${c.file}: ${c.widget} @wren-role container must take placed controls itself (@wren-container, no slots).`,
+      );
+  return problems;
 }
 
 /** A control's Properties rows (alphabetical by label, as the window lists them). */
@@ -392,6 +416,7 @@ export async function probeDesigner(
         tray: true,
       });
     }
+  problems.push(...checkDesigners(controls));
   return { controls: controls.sort((a, b) => a.widget.localeCompare(b.widget)), problems };
 }
 

@@ -1,3 +1,4 @@
+import { CONTAINER_DESIGN } from "./catalog.ts";
 import { controlMetadata, wrenchRows } from "./metadata.ts";
 // The one generic control (plan 2026-09-25-wrench-g1.md § G1.3c-2b): a
 // Wrench control IS a toolkit widget. Its type comes from the widget's
@@ -12,7 +13,7 @@ import { controlMetadata, wrenchRows } from "./metadata.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { setWidgetDesignMode, setWidgetDesignRows } from "../../../gui/internal/widgets/widget.ts";
 import * as Toolkit from "../../../gui/toolkit.ts";
-import { Box, Color, foregroundColor, type Widget } from "../../../gui/toolkit.ts";
+import { Color, foregroundColor, type Widget } from "../../../gui/toolkit.ts";
 import { Font } from "../../../std/font.ts";
 import { storage } from "../../../system/prefs/app-state.ts";
 import { validateArgs } from "../../../system/scripting/dictionary.ts";
@@ -47,6 +48,12 @@ const WIDGETS: Readonly<Record<string, new () => Widget>> = Object.fromEntries(
     return typeof cls === "function" ? [[design.widget, cls as new () => Widget]] : [];
   }),
 );
+
+/** A fresh widget of the plain container (`@wren-role container`): the box
+ *  the designer puts placed controls in when a control gives them a slot. */
+export function containerWidget(): Widget {
+  return new WIDGETS[CONTAINER_DESIGN.widget]!();
+}
 
 /** The design type of a widget a program made (`Button.new()`): the most
  *  specific designer class it is an instance of, or null. */
@@ -330,7 +337,7 @@ export function widgetControlType(
    *  content the widget puts in a box it sizes itself (an Artboard's
    *  surface, a block box): it fills that box. */
   const slotBox = (part: boolean) => {
-    const box = new Box().relative().overflow("hidden");
+    const box = containerWidget().relative().overflow("hidden");
     if (part) box.grow().minW(0).minH(0);
     else box.widthSizing("fill").heightSizing("fill");
     return box;

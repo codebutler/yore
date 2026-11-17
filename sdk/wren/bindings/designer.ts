@@ -149,4 +149,8 @@ export interface DesignerControl {
    *  an Image with no picture), so the designer outlines it. Without one,
    *  a control is outlined when it paints nothing at all. */
   readonly designOutline?: string;
+  /** `@wren-role container` (its own, never inherited): the one plain
+   *  container a designer makes when it needs a box — a slot's, a stand-in
+   *  for a control no one provides, Wrap in Box, a UserControl's surface. */
+  readonly role?: "container";
 }

@@ -130,6 +130,10 @@ export interface Tags {
    *  falsy answer means the control shows nothing of itself, so a designer
    *  outlines it. A subclass inherits it. */
   readonly designOutline?: string;
+  /** `@wren-role container` (a control class): the one plain container a
+   *  designer makes when it needs a box (a slot's, a stand-in for a missing
+   *  control, Wrap in Box). Not inherited. */
+  readonly role?: "container";
 }
 
 /** One `@wren-placed` call: a fluent member and its arguments. */
@@ -175,6 +179,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-exclusive-group": { sites: ["class"], arg: "word" },
   "wren-placed": { sites: ["class"], arg: "text" },
   "wren-design-outline": { sites: ["class"], arg: "word" },
+  "wren-role": { sites: ["class"], arg: "word" },
 };
 
 /** Tags a subscript operator cannot carry, and why: each would make it
@@ -343,6 +348,10 @@ export function readTags(
         if (w) t[name === "wren-exclusive-group" ? "exclusiveGroup" : "designOutline"] = w;
         break;
       }
+      case "wren-role":
+        if (text === "container") t.role = "container";
+        else fail(`takes "container" (the designer's plain container), got "${text}".`);
+        break;
       case "wren-placed": {
         const calls: PlacedCall[] = [];
         for (const w of words) {

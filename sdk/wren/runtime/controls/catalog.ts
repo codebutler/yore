@@ -2,6 +2,21 @@
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { controlMetadata, type ControlMetadata } from "./metadata.ts";
 import type { ControlSlot } from "./types.ts";
+import type { DesignerControl } from "../../bindings/designer.ts";
+
+/** The one control a designer makes when it needs a plain container (a
+ *  slot's box, a stand-in for a control no one provides, Wrap in Box, a
+ *  UserControl's surface): the one that declares `@wren-role container`. */
+export function containerDesign(
+  designs: readonly DesignerControl[] = DESIGNER_CONTROLS,
+): DesignerControl {
+  const found = designs.find((d) => d.role === "container");
+  if (!found) throw new Error("Wrench: no control declares @wren-role container.");
+  return found;
+}
+
+/** The plain container's designer metadata. */
+export const CONTAINER_DESIGN = containerDesign();
 
 /** Toolbox order for the classic controls: pictures and text first, then
  *  the buttons, the lists, the ranges, the files, the shapes and the layout

@@ -350,4 +350,5 @@ export const BoxDesign: DesignerControl = {
     },
   ],
   designOutline: "isBordered",
+  role: "container",
 };

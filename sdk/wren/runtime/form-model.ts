@@ -67,6 +67,7 @@ import {
   effectiveDefaults,
   type ControlRegistry,
 } from "./controls/registry.ts";
+import { CONTAINER_DESIGN } from "./controls/catalog.ts";
 import { newDataTableSpec, type DataTableSpec } from "./datatable-model.ts";
 import { PRELUDE_CLASS_NAMES } from "./form-members.ts";
 import { anchoredRect, axisMode, effectiveAnchors } from "./layout.ts";
@@ -952,6 +953,10 @@ export interface AddControlOptions {
 /** Appends a control of `type` on top (last = frontmost), named by `nextName`,
  *  sized to the type's default when the rect carries no size, clamped to the
  *  form and the type's minimum. */
+/** The plain container's control type (`@wren-role container`): what
+ *  wrapping controls in a box makes. */
+export const CONTAINER_TYPE: string = CONTAINER_DESIGN.widget;
+
 export function addControl(
   doc: FormDoc,
   type: string,

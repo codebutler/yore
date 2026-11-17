@@ -1,4 +1,4 @@
-import { BUILTIN_DESIGNS, OTHER_SHAPE } from "./catalog.ts";
+import { BUILTIN_DESIGNS, CONTAINER_DESIGN, OTHER_SHAPE } from "./catalog.ts";
 export { controlShape, type ControlShape } from "./catalog.ts";
 // Control registry — every control the Toolbox offers, as a generic control
 // type over a toolkit widget's generated designer metadata
@@ -42,6 +42,11 @@ export const CONTROL_TYPES: readonly ControlType[] = BUILTIN_TYPES.filter(
 /** A Toolbox control, or null for any other type name. */
 export function builtinControlType(type: string): ControlType | null {
   return BUILTIN_TYPES.find((k) => k.type === type) ?? null;
+}
+
+/** The plain container's control type (`@wren-role container`). */
+export function containerControlType(): ControlType {
+  return builtinControlType(CONTAINER_DESIGN.widget)!;
 }
 
 /**
@@ -94,7 +99,7 @@ const placeholders = new Map<string, ControlType>();
 function placeholderType(type: string): ControlType {
   let found = placeholders.get(type);
   if (found) return found;
-  const box = builtinControlType("Box")!;
+  const box = containerControlType();
   const missing = () =>
     new Error(`${type} is not a control this project has: no UserControl or library provides it.`);
   found = {

@@ -407,6 +407,40 @@ describe("YoreLink", () => {
     expect(peer.windows[0]!.doc.value).toBe("draft one");
     expect(documentTitle(peer.windows[0]!.doc.path)).toBe("Plan");
   });
+
+  test("one session, one window: a second open of an invite brings its window forward", async () => {
+    const hub = createTestSessionHub();
+    const ada = { pubkey: "a".repeat(64), screenName: "Ada" };
+    const bob = { pubkey: "b".repeat(64), screenName: "Bob" };
+    const share: DocumentKindSpec = { ...SPEC, share: true, scheme: "jot" };
+    const hostFake = fake({ "/Home/Documents/Jots/Plan.jot": "draft one" });
+    (hostFake.deps as { host: KindDeps["host"] }).host = async (o) => hub.sessions(ada).host(o);
+    const host = kindWith(hostFake, share);
+    await host.kind.open("/Home/Documents/Jots/Plan.jot");
+    host.windows[0]!.win.command(DOCUMENT_SHARE_COMMAND)!.run();
+    await tick();
+    await tick();
+    const invite = hub.hostedBy(ada.pubkey)[0]!;
+
+    const peerFake = fake();
+    let joins = 0;
+    (peerFake.deps as { join: KindDeps["join"] }).join = async (i) => {
+      joins++;
+      return hub.sessions(bob).join(i);
+    };
+    const peer = kindWith(peerFake, share);
+    // Two at once, then one more: one join, one window, brought forward.
+    const both = await Promise.all([peer.kind.join(invite), peer.kind.join(invite)]);
+    expect(both).toEqual([true, true]);
+    expect(await peer.kind.join(invite)).toBe(true);
+    expect(joins).toBe(1);
+    expect(peer.windows).toHaveLength(1);
+    expect(peerFake.reshown).toEqual([peer.windows[0]!.win]);
+    // The host opening its own invite brings its document's window forward.
+    expect(await host.kind.join(invite)).toBe(true);
+    expect(host.windows).toHaveLength(1);
+    expect(hostFake.reshown).toEqual([host.windows[0]!.win]);
+  });
 });
 
 describe("one document, one window", () => {

@@ -50,9 +50,9 @@ class DocumentKind {
   create() as Bool
 
   // Opens an invite someone sent (`<scheme>:join?…`) in a window of its own:
-  // a peer's copy, with no file, read only until the host is there. False
-  // when it could not; fails with the `onOpen` handler's error when that
-  // failed.
+  // a peer's copy, with no file, read only until the host is there. A session
+  // already showing in a window is brought forward instead. False when it
+  // could not; fails with the `onOpen` handler's error when that failed.
   join(invite as String) as Bool
 
   // The launch: opens the files the program was launched with (and the

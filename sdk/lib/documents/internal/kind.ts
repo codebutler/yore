@@ -19,6 +19,7 @@ import { Command } from "../../../gui/commands.ts";
 import type { DocumentCfg } from "../../../system/documents/model.ts";
 import type { SessionParticipant } from "../../../system/files.ts";
 import type { Session } from "../../../net/yorelink.ts";
+import { parseJoinParams } from "../../../net/yorelink/invite.ts";
 import { YoreError } from "../../../std/errors.ts";
 import {
   claimIntents,
@@ -209,6 +210,16 @@ export function refusalMessage(path: string, error: unknown): string {
   return `Can’t open “${fileName(path)}” — ${reason}`;
 }
 
+/** The session an invite (`<scheme>:join?s=…&k=…`) is for: its secret, or
+ *  null when it is not one. */
+function inviteSecret(invite: string): string | null {
+  try {
+    return parseJoinParams(new URL(invite))?.secret ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** One open document and the window showing it. */
 interface Shown {
   readonly open: OpenDocument;
@@ -254,6 +265,8 @@ export class DocumentKind {
   readonly #shown = new Set<Shown>();
   /** Opens of one file under way, by inode: a second ask shares the first. */
   readonly #opening = new Map<string, Promise<Opened>>();
+  /** Joins of one session under way, by its secret: a second ask shares the first. */
+  readonly #joining = new Map<string, Promise<Opened>>();
   /** Whether `start` has run: only then does the kind take the program's
    *  intents (the ones that waited for it, then each as it comes). */
   #started = false;
@@ -340,7 +353,7 @@ export class DocumentKind {
     return this.#openFile(path, true);
   }
 
-  /** Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. False when it could not; fails with the `onOpen` handler's error when that failed. */
+  /** Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. A session already showing in a window is brought forward instead. False when it could not; fails with the `onOpen` handler's error when that failed. */
   join(invite: string): Promise<boolean> {
     return this.#join(invite, true);
   }
@@ -500,15 +513,43 @@ export class DocumentKind {
     return this.#show(shown);
   }
 
+  /** Open `invite` in a window, or bring forward the window already in its
+   *  session. One session, one window: a second Session on the same room in
+   *  one page shares the transport's room (Trystero hands back the joined
+   *  room), and its handlers replace the first's, so the first window stops
+   *  hearing the session. */
   async #join(invite: string, rethrow = false): Promise<boolean> {
     if (!this.#spec.share || this.#signal.aborted) return false;
+    const key = inviteSecret(invite);
+    if (key !== null) {
+      const showing = [...this.#shown].find(
+        (s) =>
+          s.win &&
+          !s.win.isClosed() &&
+          s.open.session()?.state !== "left" &&
+          inviteSecret(s.open.session()?.invite ?? "") === key,
+      );
+      if (showing?.win) {
+        this.#deps.reshow(showing.win);
+        return true;
+      }
+      const under = this.#joining.get(key);
+      if (under) return settle(under, rethrow);
+      const joined = this.#joinNow(invite).finally(() => this.#joining.delete(key));
+      this.#joining.set(key, joined);
+      return settle(joined, rethrow);
+    }
+    return settle(this.#joinNow(invite), rethrow);
+  }
+
+  async #joinNow(invite: string): Promise<Opened> {
     let session: Session;
     try {
       session = await this.#deps.join(invite, this.#sessionOptions());
     } catch (error) {
       logFailure(`joining ${invite}`, error);
       this.#deps.report("The invite could not be opened.", null);
-      return false;
+      return { shown: false };
     }
     let shown: Shown | null = null;
     const open = openSharedDocument({ type: this.#spec.type, content: this.#content() }, session, {
@@ -533,7 +574,7 @@ export class DocumentKind {
       const win = shown?.win;
       if (win && !win.isClosed()) win.title(documentTitle(open.document.path) || "Connecting…");
     });
-    return settle(this.#show(shown), rethrow);
+    return this.#show(shown);
   }
 
   /** Ask the program for a window for `shown`'s document: whether one

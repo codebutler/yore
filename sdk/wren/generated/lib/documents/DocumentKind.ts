@@ -29,7 +29,7 @@ export const DocumentKind = defineClass("DocumentKind", {
     join: method(
       { invite: t.string },
       t.bool,
-      "Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. False when it could not; fails with the `onOpen` handler's error when that failed.",
+      "Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. A session already showing in a window is brought forward instead. False when it could not; fails with the `onOpen` handler's error when that failed.",
     ),
     start: method(
       { options: t.optional(t.record({ drafts: t.optional(t.bool) }, "DocumentStartOptions")) },

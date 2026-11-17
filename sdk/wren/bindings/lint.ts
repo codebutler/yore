@@ -106,6 +106,8 @@ export function lintDescriptor(desc: AnyDesc): string[] {
     checkParams(at(member), m.params);
     checkType(`${at(member)} returns`, m.returns, true);
     if (m.where === "vm" && !m.wren?.trim()) out.push(`${at(member)}: a VM member needs a body.`);
+    if (m.after !== undefined && (m.where !== "host" || !m.fluent || !m.after.trim()))
+      out.push(`${at(member)}: only a fluent host method has statements to run after it.`);
   };
 
   /** Public members are lowerCamel; an internal one ends in `_`; a VM

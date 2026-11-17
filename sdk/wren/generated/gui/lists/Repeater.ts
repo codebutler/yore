@@ -215,7 +215,7 @@ export const Repeater = defineClass("Repeater", {
       { index: t.optional(t.num) },
       t.void,
       "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With keyed rows (`rowKeys`) the pick is the key at that index and follows it; with only a count (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again. A place the list does not have (past its rows, or any place before it has rows) is refused with an error; a pick made before its row arrives is `selectedKey`'s.",
-      { fluent: true, nowait: true },
+      { fluent: true, nowait: true, after: "Signal.codePickAt_(this, index)" },
     ),
     getRowWidgets: method(
       {},
@@ -227,7 +227,7 @@ export const Repeater = defineClass("Repeater", {
       { key: t.optional(t.oneOf(t.string, t.num)) },
       t.void,
       "Picks the row with that key (`rowKeys`; null: none). The pick stays on the key when the rows move, and clears when the key leaves. A key no row has yet waits for it: the index is null until a row with that key arrives, and a change of keys without it clears it silently. A list with only a count, or rows of its own, keys each row by its index.",
-      { fluent: true, nowait: true },
+      { fluent: true, nowait: true, after: "Signal.codePick_(this, key)" },
     ),
     getSelectedKey: method(
       {},
@@ -260,7 +260,7 @@ export const Repeater = defineClass("Repeater", {
     linkSelectedItem: method(
       { cell: t.cell(t.any) },
       t.void,
-      "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick writes the row's item, and an item that leaves the list clears the cell.",
+      "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick (the user's, or one made in code with selectedIndex or selectedKey) writes the row's item, and an item that leaves the list clears the cell.",
       { wren: "Signal.pickLink_(this, cell)\nreturn this", fluent: true },
     ),
     bindSelectedItem: method(

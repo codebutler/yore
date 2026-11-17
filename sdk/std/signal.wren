@@ -363,6 +363,17 @@ class Signal(of T) {
   static pick_(widget) { Rows_.of(widget).picked }
   // Picks the row holding an item (none when the list does not hold it).
   static pick_(widget, item) { Rows_.of(widget).pick_(item) }
+  // A pick made in code (selectedKey, selectedIndex), after the host has
+  // it: the VM's pick follows it as a user's does, unreported. Only a list
+  // that follows items keeps a pick in the VM.
+  static codePick_(widget, key) {
+    var rows = widget.rowsState_
+    if (rows != null) rows.codePicked_(key)
+  }
+  static codePickAt_(widget, index) {
+    var rows = widget.rowsState_
+    if (rows != null) rows.codePickedAt_(index)
+  }
   // The picked item linked two ways to a cell: the cell picks, a pick
   // writes the cell, and an item that leaves the list clears it.
   static pickLink_(widget, cell) {
@@ -694,9 +705,9 @@ class Rows_ {
     for (key in candidates) if (Object.same(_byKey[key], item)) return key
     return null
   }
-  // The item of the row the widget has picked now: a pick made in code
-  // (selectedIndex) included, which no event reports. The cell is still
-  // read, so a computation follows the user's picks; nothing is written.
+  // The item of the row the widget has picked now. The cell is read, so a
+  // computation follows every pick: the user's (SelectionChange) and one
+  // made in code (codePicked_, after selectedKey or selectedIndex).
   picked {
     listen_()
     _picked.value
@@ -820,6 +831,25 @@ class Rows_ {
       if (_cell != null) _cell.set(item)
     }
   }
+  // A pick made in code, by key, once the host has it: written as a
+  // user's pick is (the item, a linked cell), never reported. A key no row
+  // has (one the host keeps waiting) is no item. Not while pick_ itself
+  // picks: a cell holding an item the list lacks keeps it.
+  codePicked_(key) {
+    if (_picking) return
+    if (key != null && !_byKey.containsKey(key)) key = null
+    _pickedKey = key
+    var item = key == null ? null : _byKey[key]
+    _picked.set(item)
+    if (_cell != null) _cell.set(item)
+  }
+  // By place: the key at it. A place the rows lack the host refuses, and
+  // the pick here stays where it was.
+  codePickedAt_(index) {
+    if (index == null) return codePicked_(null)
+    if (!(index is Num) || !index.isInteger || index < 0 || index >= _keys.count) return
+    codePicked_(_keys[index])
+  }
   // Picks the row holding an item. The row picked now stays picked while it
   // holds that item: of two equal items ("Ada" twice), the one the user
   // picked is kept, never moved to the first.
@@ -828,7 +858,9 @@ class Rows_ {
     if (item != null && _pickedKey != null && _byKey.containsKey(_pickedKey) && Object.same(_byKey[_pickedKey], item)) return
     var key = keyOf_(item)
     _pickedKey = key
+    _picking = true
     _widget.selectedKey(key)
+    _picking = false
     _picked.set(key == null ? null : item)
   }
   link_(cell) {

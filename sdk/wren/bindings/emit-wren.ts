@@ -746,7 +746,8 @@ function methodLines(
         nowait,
       });
       body[body.length - 1] = body[body.length - 1]!.replace(/^return /, "");
-      out.push(...block(head, [...body, "return this"], "  "));
+      const after = m.after?.split("\n") ?? [];
+      out.push(...block(head, [...body, ...after, "return this"], "  "));
     } else {
       const nowait = m.nowait === true && !local && m.returns.type === "void";
       out.push(

@@ -159,6 +159,9 @@ export interface MethodIR extends FunctionIR {
   /** The page is told, never asked: the call is a one-way post (a property
    *  setter, a `@wren-nowait` member), so the fiber does not park on it. */
   readonly nowait?: boolean;
+  /** Wren statements the VM runs after the fluent host call (the bindings'
+   *  `after`): VM state that follows it (a list's pick made in code). */
+  readonly after?: string;
   /** Its own type parameters (`each(of T)`), named by `param` in its
    *  params' types. */
   readonly typeParams?: readonly { readonly name: string; readonly bound?: string }[];

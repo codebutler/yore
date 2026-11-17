@@ -640,7 +640,9 @@ called anything.
   `items(names)`) fills it the same way; a new list in the cell is a
   change, so set `names.value = names.value + ["c"]` rather than adding to
   the list in place. `selectedItem` is the picked item and `selectedIndex`
-  its place — both **`null`** when nothing is picked.
+  its place — both **`null`** when nothing is picked. A pick made in code
+  (`listView1.selectedIndex = 1`) is a pick too: a **Selected** row bound
+  to a cell follows it, though only the user's raise SelectionChange.
 - **A Select** is filled the same way: `select1.items(["Small", "Medium"])`,
   with `selectedItem` and `selectedIndex` as a ListView's.
 - [Help's API Reference](help://ref:gui/toolkit) has every control's page:

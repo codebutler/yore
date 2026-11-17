@@ -169,6 +169,11 @@ export interface MethodDesc<
    *  fiber does not park (a setter; a `@wren-nowait` member). A failure
    *  is reported asynchronously, by member name. */
   readonly nowait?: boolean;
+  /** A fluent host method's VM half: Wren statements run after the host
+   *  call (its parameters in scope), before the receiver is returned. For
+   *  state the VM keeps beside the host's that the call changes (a list's
+   *  pick made in code, which no event reports). */
+  readonly after?: string;
 }
 
 /** A constructor. Each entry is one arity: a constructor cannot delegate to
@@ -274,6 +279,7 @@ type MethodOptions = {
   readonly fluent?: boolean;
   readonly typeParams?: readonly TypeParamDesc[];
   readonly nowait?: boolean;
+  readonly after?: string;
 };
 
 export function method<
@@ -298,6 +304,7 @@ export function method<
     ...(options?.fluent ? { fluent: true } : {}),
     ...(options?.typeParams?.length ? { typeParams: options.typeParams } : {}),
     ...(options?.nowait ? { nowait: true } : {}),
+    ...(options?.after ? { after: options.after } : {}),
   };
 }
 

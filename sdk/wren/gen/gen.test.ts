@@ -861,6 +861,10 @@ export class Story extends Feed {}
       kind: "selectedItem",
       mode: "bind",
     });
+    // Its own pick made in code is followed in the VM after the post.
+    expect(cls.methods.find((m) => m.name === "selectedKey")?.after).toBe(
+      "Signal.codePick_(this, key)",
+    );
     // A subclass inherits them through Wren's own inheritance.
     const story = ir.modules[0]!.classes.find((c) => c.name === "Story")!;
     expect(story.extends).toBe("Feed");

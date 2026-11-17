@@ -71,40 +71,87 @@ test("Chat Room ignores a second Connect while Chat.join waits", async () => {
   }
 });
 
-test("Chat Room ignores a second Connect while Rooms.join waits", async () => {
-  const fakes = createFakes();
+/** Rooms.join counted, and held at the gate once `hold` is set. */
+function heldRoomsJoin(fakes: ReturnType<typeof createFakes>) {
   const binding = fakes.bindings.find((b) => b.desc === Rooms) as ServiceBinding<typeof Rooms>;
   const join = binding.impl.join!;
   const waiting = gate();
-  let calls = 0;
+  const state = { calls: 0, hold: false, waiting };
   Object.assign(binding.impl, {
     join: async (args: Parameters<typeof join>[0]) => {
-      calls++;
-      await waiting.promise;
+      state.calls++;
+      if (state.hold) await waiting.promise;
       return join(args);
     },
   });
+  return state;
+}
+
+/** A second Connect while the first one's Rooms.join waits is ignored. */
+async function secondConnectIgnored(
+  run: Awaited<ReturnType<typeof startProgramHost>>,
+  rooms: ReturnType<typeof heldRoomsJoin>,
+) {
+  rooms.calls = 0;
+  rooms.hold = true;
+  const first = run.fire("connectButton", "Click");
+  await entered(() => rooms.calls, 1);
+  expect(run.get("connectButton", "enabled")).toBe(false);
+  const second = run.fire("connectButton", "Click");
+  await Bun.sleep(20);
+  expect(rooms.calls).toBe(1);
+  rooms.waiting.release();
+  await Promise.all([first, second]);
+  expect(run.get("connectButton", "enabled")).toBe(true);
+  expect(run.get("topicLabel", "text")).toBe("YoreNet channel: wrench-chat");
+}
+
+test("Chat Room ignores a second Connect while Rooms.join waits", async () => {
+  const fakes = createFakes();
+  const rooms = heldRoomsJoin(fakes);
   const run = await startProgramHost(fixture("chat-room"), { fakes });
   try {
     // The user picks the YoreNet channel: opens the drop-down, then clicks
-    // its row. (Setting selectedIndex is a pick made in code, which a
-    // Select, like a ListView, does not report, so the two-way Selected
-    // cell the sample reads at Connect would never hear it.)
+    // its row.
     await run.click("transport");
     const yoreNet = (run.widget("transport") as Select).getRowWidgets()[1]!;
     await run.click(yoreNet, true);
-    const first = run.fire("connectButton", "Click");
-    await entered(() => calls, 1);
-    expect(run.get("connectButton", "enabled")).toBe(false);
-    const second = run.fire("connectButton", "Click");
-    await Bun.sleep(20);
-    expect(calls).toBe(1);
-    waiting.release();
-    await Promise.all([first, second]);
-    expect(run.get("connectButton", "enabled")).toBe(true);
-    expect(run.get("topicLabel", "text")).toBe("YoreNet channel: wrench-chat");
+    await secondConnectIgnored(run, rooms);
   } finally {
-    waiting.release();
+    rooms.waiting.release();
+    run.vm.dispose();
+  }
+});
+
+test("Chat Room connects on the YoreNet channel its own code picks", async () => {
+  // The program picks the transport in code (selectedIndex, unreported):
+  // the two-way Selected cell Connect reads follows it all the same.
+  const loads = `          _connecting = false
+          connect_()`;
+  const text = readFileSync(
+    new URL("../../../test-fixtures/wrench/legacy-samples/chat-room.wrench", import.meta.url),
+    "utf8",
+  );
+  expect(text).toContain(loads);
+  const project = parseProject(
+    text.replace(
+      loads,
+      `          _connecting = false
+          transport.selectedIndex = 1
+          connect_()`,
+    ),
+  );
+  const fakes = createFakes();
+  const rooms = heldRoomsJoin(fakes);
+  const run = await startProgramHost(project, { fakes });
+  try {
+    expect(run.vm.errors()).toEqual([]);
+    // Load connected on the channel it picked.
+    expect(rooms.calls).toBe(1);
+    expect(run.get("topicLabel", "text")).toBe("YoreNet channel: wrench-chat");
+    await secondConnectIgnored(run, rooms);
+  } finally {
+    rooms.waiting.release();
     run.vm.dispose();
   }
 });

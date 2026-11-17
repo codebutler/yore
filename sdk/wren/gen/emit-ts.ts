@@ -275,11 +275,12 @@ function vmBody(fn: MethodIR): string | null {
 
 function methodCode(fn: MethodIR, refs: Refs): string {
   const body = vmBody(fn);
-  if (body) refs.signal = true;
+  if (body || fn.after) refs.signal = true;
   const opts = [
     ...(body ? [`wren: ${str(body)}`] : []),
     ...(fn.fluent ? ["fluent: true"] : []),
     ...(fn.nowait ? ["nowait: true"] : []),
+    ...(fn.after ? [`after: ${str(fn.after)}`] : []),
     ...(fn.typeParams?.length ? [`typeParams: ${JSON.stringify(fn.typeParams)}`] : []),
   ];
   return `method(${paramsCode(fn.params, refs)}, ${typeCode(fn.returns, refs)}, ${str(fn.description)}${docsOpt(fn.docs, opts)})`;

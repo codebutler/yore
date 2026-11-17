@@ -218,7 +218,7 @@ export const Select = defineClass("Select", {
       { key: t.optional(t.oneOf(t.string, t.num)) },
       t.void,
       "Picks the row with that key (null: none). A key no row has yet waits for it, and a change of keys without it clears it silently. A pick made in code is not reported.",
-      { fluent: true, nowait: true },
+      { fluent: true, nowait: true, after: "Signal.codePick_(this, key)" },
     ),
     getSelectedKey: method(
       {},
@@ -229,7 +229,7 @@ export const Select = defineClass("Select", {
       { index: t.optional(t.num) },
       t.void,
       "Picks the row at that index (null: none). A pick made in code is not reported. A place the list does not have (past its rows, or any place before it has rows) is refused with an error; a pick made before its row arrives is `selectedKey`'s.",
-      { fluent: true, nowait: true },
+      { fluent: true, nowait: true, after: "Signal.codePickAt_(this, index)" },
     ),
     getSelectedIndex: method({}, t.optional(t.num), "The index of the picked row, or null."),
     estimatedRowSize: method(
@@ -269,7 +269,7 @@ export const Select = defineClass("Select", {
     linkSelectedItem: method(
       { cell: t.cell(t.any) },
       t.void,
-      "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick writes the row's item, and an item that leaves the list clears the cell.",
+      "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick (the user's, or one made in code with selectedIndex or selectedKey) writes the row's item, and an item that leaves the list clears the cell.",
       { wren: "Signal.pickLink_(this, cell)\nreturn this", fluent: true },
     ),
     bindSelectedItem: method(

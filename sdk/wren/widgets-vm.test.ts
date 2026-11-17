@@ -1339,6 +1339,66 @@ System.print(list.selectedItem)
     expect(r.out).toBe("null\n[1, b, b]\nnull\n");
   });
 
+for (const kind of ["ListView", "Repeater", "Select"] as const)
+  for (const thread of ["main", "worker"] as const)
+    test(`a ${kind}'s pick made in code reaches its linked cell and what reads selectedItem, unreported (${thread})`, async () => {
+      // A pick is a pick, made by the user or in code: a two-way linked cell
+      // (a no-code form's Selected) and a Computed over selectedItem follow
+      // both. Only the user's is reported (SelectionChange).
+      await boot(thread);
+      const r = await run(`
+import "gui/lists" for ${kind}
+import "gui/toolkit" for Text
+import "std/signal" for Signal
+var xs = ["a", "b", "c"]
+var list = ${kind}.new().items(xs) {|x| Text.new(x) }
+var cell = Signal.new(null)
+list.linkSelectedItem(cell)
+var reported = 0
+list.onSelectionChange {|e| reported = reported + 1 }
+var runs = 0
+var shown = Signal.computed {
+  runs = runs + 1
+  return list.selectedItem
+}
+var seen = Signal.effect { shown.value }
+var before = runs
+list.selectedIndex = 1
+System.print([cell.value, shown.value, runs > before])
+list.selectedKey(list.getRowKeys()[2])
+System.print([cell.value, shown.value])
+list.selectedIndex(0)
+System.print(cell.value)
+list.selectedIndex = null
+System.print([cell.value, shown.value])
+list.selectedIndex = 2
+list.selectedKey(null)
+System.print([cell.value, list.selectedItem])
+System.print(reported)
+`);
+      expect(r.errors).toEqual([]);
+      expect(r.out).toBe("[b, b, true]\n[c, c]\na\n[null, null]\n[null, null]\n0\n");
+    });
+
+for (const thread of ["main", "worker"] as const)
+  test(`a refused selectedIndex leaves the linked cell where it was (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for ListView
+import "std/signal" for Signal
+var list = ListView.new().items(["a", "b"])
+var cell = Signal.new(null)
+list.linkSelectedItem(cell)
+list.selectedIndex = 1
+list.selectedIndex = 5
+System.print([cell.value, list.selectedItem])
+`);
+    // The page refuses the place (a post's failure, reported by member);
+    // the VM's pick never moved.
+    expect(r.out).toBe("[b, b]\n");
+    expect(r.errors.join("\n")).toContain("no row at 5");
+  });
+
 for (const thread of ["main", "worker"] as const)
   test(`a ListView's default row follows its item's cells without being built again (${thread})`, async () => {
     await boot(thread);

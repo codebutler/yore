@@ -2916,9 +2916,22 @@ function wrenParamCount(m: MethodIR): number {
 }
 
 /** The VM members a list with the on-request rows API gets (the shape
- *  rule in the class walk): `items`, and `selectedItem` with its link and
- *  bind. */
+ *  rule in the class walk): `items`, `selectedItem` with its link and
+ *  bind, and the VM half of its own picks made in code. */
 function pushRowsMembers(ir: ClassBuilder): void {
+  // A pick made in code (`selectedKey(key)`, `selectedIndex(index)` and the
+  // properties over them) is not reported, yet it is a pick: after the post
+  // the VM's own pick follows it, as a user's does, so a linked cell and
+  // what reads selectedItem see it (std/signal's Rows_).
+  const follows: Record<string, string> = {
+    selectedKey: "Signal.codePick_",
+    selectedIndex: "Signal.codePickAt_",
+  };
+  ir.methods = ir.methods.map((m) => {
+    const follow = follows[m.name];
+    if (!follow || !m.fluent || m.vm || m.params.length !== 1) return m;
+    return { ...m, after: `${follow}(this, ${m.params[0]!.name})` };
+  });
   const item = { k: "any", param: "T" } as const;
   ir.methods.push(
     {
@@ -2960,7 +2973,7 @@ function pushRowsMembers(ir: ClassBuilder): void {
       fluent: true,
       vm: { kind: "selectedItem", mode: "link" },
       description:
-        "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick writes the row's item, and an item that leaves the list clears the cell.",
+        "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick (the user's, or one made in code with selectedIndex or selectedKey) writes the row's item, and an item that leaves the list clears the cell.",
       docs: "",
     },
     {

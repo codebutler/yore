@@ -877,8 +877,9 @@ class Select is Widget {
   items(of T)(source as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num)) as Select
 
   // Links selectedItem both ways to a cell (a Signal): the cell picks the row
-  // holding its item, a pick writes the row's item, and an item that leaves
-  // the list clears the cell.
+  // holding its item, a pick (the user's, or one made in code with
+  // selectedIndex or selectedKey) writes the row's item, and an item that
+  // leaves the list clears the cell.
   linkSelectedItem(cell as Signal(of Any)) as Select
 
   // Follows a Signal, Computed or Fn with the picked item: the row holding it
@@ -1306,8 +1307,9 @@ class Repeater is Widget {
   items(of T)(source as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num)) as Repeater
 
   // Links selectedItem both ways to a cell (a Signal): the cell picks the row
-  // holding its item, a pick writes the row's item, and an item that leaves
-  // the list clears the cell.
+  // holding its item, a pick (the user's, or one made in code with
+  // selectedIndex or selectedKey) writes the row's item, and an item that
+  // leaves the list clears the cell.
   linkSelectedItem(cell as Signal(of Any)) as Repeater
 
   // Follows a Signal, Computed or Fn with the picked item: the row holding it

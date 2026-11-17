@@ -38,7 +38,7 @@ import { gzipSync } from "node:zlib";
 import {
   chainCm,
   decodeLine,
-  encodeAddressShard,
+  AddressShardBuilder,
   encodeGraph,
   encodeLine,
   encodeTileBlock,
@@ -117,6 +117,38 @@ export function collectGarbageIfGrown(
 }
 
 /** Peak resident memory seen so far, bytes (sampled at every stage step). */
+/**
+ * Calls `fn` with each non-empty line of a UTF-8 text file, read 4 MB at a
+ * time: the file is never one string, nor its lines one array (California's
+ * 2006 address NDJSON is 508 MB).
+ */
+export function forEachLine(
+  path: string,
+  fn: (line: string) => void,
+  chunkBytes = 4 * 1048576,
+): void {
+  const fd = openSync(path, "r");
+  const buf = new Uint8Array(chunkBytes);
+  const decoder = new TextDecoder();
+  let rest = "";
+  let at = 0;
+  try {
+    for (;;) {
+      const n = readSync(fd, buf, 0, buf.length, at);
+      if (n === 0) break;
+      at += n;
+      const text = rest + decoder.decode(buf.subarray(0, n), { stream: true });
+      const lines = text.split("\n");
+      rest = lines.pop() ?? "";
+      for (const l of lines) if (l) fn(l);
+    }
+    rest += decoder.decode();
+    if (rest) fn(rest);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 let peakRss = 0;
 export function sampleRss(): number {
   const r = process.memoryUsage().rss;
@@ -546,6 +578,77 @@ export class TigerDiscBuild {
       tiles.finish(join(disc, "routing", "local.bin")),
     );
     this.#drop(join(this.#work, "tile-blocks.bin"));
+    // The graph lives only inside #graphAndFind: it is garbage by the time
+    // the largest state's address entries are held.
+    const g = this.#graphAndFind(spool, disc, log);
+    collectGarbage();
+
+    // Address shards, one state at a time (each merged chain's entries once).
+    const filed = readdirSync(addrDir)
+      .filter((f) => f.endsWith(".ndjson"))
+      .map((f) => f.slice(0, -".ndjson".length))
+      .sort();
+    // Every state the disc covers gets a shard, an empty one when no side
+    // there has a range, so the worker never meets a missing file.
+    const addressStates = [...new Set(states)].sort();
+    const addressDropped: Record<string, number> = {};
+    for (const st of filed)
+      if (!states.includes(st))
+        forEachLine(join(addrDir, `${st}.ndjson`), () => {
+          addressDropped[st] = (addressDropped[st] ?? 0) + 1;
+        });
+    const addressEntries: Record<string, number> = {};
+    let address = 0;
+    for (const st of addressStates) {
+      const path = join(addrDir, `${st}.ndjson`);
+      const shard = this.clock.time("address shards", () => {
+        const builder = new AddressShardBuilder();
+        if (existsSync(path)) forEachLine(path, (l) => builder.add(JSON.parse(l) as AddressEntry));
+        addressEntries[st] = builder.count;
+        sampleRss();
+        return builder.finish(gzip);
+      });
+      writeFileSync(join(disc, "address", `${st}.bin`), shard);
+      address += shard.length;
+      collectGarbage();
+    }
+
+    this.#drop(addrDir);
+    return {
+      buckets,
+      graph: g.stats,
+      tiles: tiles.tiles,
+      parts: {
+        graph: g.graphBytes,
+        graphGeom: g.geomBytes,
+        local,
+        address,
+        places: g.placesBytes,
+        highways: g.highwaysBytes,
+      },
+      addressStates,
+      addressEntries,
+      addressDropped,
+      highways: g.highwayRows,
+    };
+  }
+
+  /**
+   * graph.bin, graph-geom.bin, places.json.gz and find/highways.json.gz from
+   * the spooled graph chains. The built graph never leaves this call.
+   */
+  #graphAndFind(
+    spool: GraphSpool,
+    disc: string,
+    log: (msg: string) => void,
+  ): {
+    stats: ReturnType<typeof buildGraphFrom>["stats"];
+    graphBytes: number;
+    geomBytes: number;
+    placesBytes: number;
+    highwaysBytes: number;
+    highwayRows: number;
+  } {
     const src = spool.source();
     let built: ReturnType<typeof buildGraphFrom>;
     try {
@@ -561,38 +664,6 @@ export class TigerDiscBuild {
     log(
       `graph: ${built.stats.nodes} nodes, ${built.stats.edges} edges from ${built.stats.chains} chains; rss ${Math.round(sampleRss() / 1048576)} MB`,
     );
-
-    // Address shards, one state at a time (each merged chain's entries once).
-    const filed = readdirSync(addrDir)
-      .filter((f) => f.endsWith(".ndjson"))
-      .map((f) => f.slice(0, -".ndjson".length))
-      .sort();
-    // Every state the disc covers gets a shard, an empty one when no side
-    // there has a range, so the worker never meets a missing file.
-    const addressStates = [...new Set(states)].sort();
-    const addressDropped: Record<string, number> = {};
-    for (const st of filed)
-      if (!states.includes(st))
-        addressDropped[st] = readFileSync(join(addrDir, `${st}.ndjson`), "utf8")
-          .split("\n")
-          .filter(Boolean).length;
-    const addressEntries: Record<string, number> = {};
-    let address = 0;
-    for (const st of addressStates) {
-      const path = join(addrDir, `${st}.ndjson`);
-      const entries: AddressEntry[] = [];
-      if (existsSync(path))
-        for (const l of readFileSync(path, "utf8").split("\n"))
-          if (l) entries.push(JSON.parse(l) as AddressEntry);
-      sampleRss();
-      const shard = this.clock.time("address shards", () => encodeAddressShard(entries, gzip));
-      writeFileSync(join(disc, "address", `${st}.bin`), shard);
-      addressEntries[st] = entries.length;
-      address += shard.length;
-      collectGarbage();
-    }
-
-    this.#drop(addrDir);
     const places = this.clock.time("places + highways", () =>
       gzip(utf8.encode(JSON.stringify(placesFile(this.#localities, this.#counties, this.#zips)))),
     );
@@ -603,21 +674,12 @@ export class TigerDiscBuild {
     );
     writeFileSync(join(disc, "find", "highways.json.gz"), highways);
     return {
-      buckets,
-      graph: built.stats,
-      tiles: tiles.tiles,
-      parts: {
-        graph: graphBin.length,
-        graphGeom: built.geom.length,
-        local,
-        address,
-        places: places.length,
-        highways: highways.length,
-      },
-      addressStates,
-      addressEntries,
-      addressDropped,
-      highways: rows.length,
+      stats: built.stats,
+      graphBytes: graphBin.length,
+      geomBytes: built.geom.length,
+      placesBytes: places.length,
+      highwaysBytes: highways.length,
+      highwayRows: rows.length,
     };
   }
 

@@ -9,6 +9,7 @@ import {
   FORMAT_VERSION,
   decodeGraph,
   decodeLine,
+  AddressShardBuilder,
   encodeAddressShard,
   encodeGraph,
   encodeLine,
@@ -275,6 +276,11 @@ describe("address shard", () => {
     const bytes = encodeAddressShard(entries, gzip);
     expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("ATA1");
     expect(encodeAddressShard(entries.slice().reverse(), gzip)).toEqual(bytes);
+    // Built one entry at a time: the same bytes.
+    const builder = new AddressShardBuilder();
+    for (const e of entries) builder.add(e);
+    expect(builder.count).toBe(entries.length);
+    expect(builder.finish(gzip)).toEqual(bytes);
     const shard = await addressShardReader(new Blob([bytes]));
     const cow = await shard.lookup("COW HILL");
     expect(cow.map((e) => e.side).sort()).toEqual(["L", "R"]);

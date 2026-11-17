@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -13,7 +13,13 @@ import {
 import { layerChains } from "../../../apps/atlas/tiger/topology.ts";
 import { countyPass, memoryBuckets, mergeRecords, topoOf } from "./buckets.ts";
 import { assembleCounty } from "./county.ts";
-import { BUCKET_GC_GROWTH, collectGarbage, collectGarbageIfGrown, TigerDiscBuild } from "./disc.ts";
+import {
+  BUCKET_GC_GROWTH,
+  collectGarbage,
+  collectGarbageIfGrown,
+  forEachLine,
+  TigerDiscBuild,
+} from "./disc.ts";
 import { ctFiles } from "./fixture.ts";
 import { buildGraph } from "./graph-build.ts";
 
@@ -128,4 +134,25 @@ test("the bucket pass collects only once the heap has grown (Task 18b)", () => {
   // The collection reset the baseline to the heap after it.
   const after = process.memoryUsage().heapUsed;
   expect(collectGarbageIfGrown(1048576, () => after)).toBe(false);
+});
+
+test("forEachLine reads every line across chunk edges, multi-byte text included", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tiger-lines-"));
+  try {
+    const lines = Array.from({ length: 200 }, (_, i) => `{"core":"CAÑADA ${i}","n":${i}}`);
+    const path = join(dir, "a.ndjson");
+    writeFileSync(path, lines.join("\n") + "\n\n");
+    for (const chunk of [1, 3, 7, 64, 1 << 20]) {
+      const got: string[] = [];
+      forEachLine(path, (l) => got.push(l), chunk);
+      expect(got).toEqual(lines);
+    }
+    // No trailing newline: the last line still arrives.
+    writeFileSync(path, "a\nb");
+    const got: string[] = [];
+    forEachLine(path, (l) => got.push(l), 2);
+    expect(got).toEqual(["a", "b"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

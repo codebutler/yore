@@ -729,41 +729,73 @@ function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-export function encodeAddressShard(entries: AddressEntry[], gzip: Gzip): Uint8Array {
-  const byCore = new Map<string, string[]>();
-  for (const e of entries) {
+/**
+ * An address shard built one entry at a time: each entry is kept only as its
+ * JSON text, filed by core, so a large state (California, 2.8 M entries in
+ * 2006) never holds its entries as objects. `finish` gives the same bytes as
+ * `encodeAddressShard` over the same entries in any order.
+ */
+export class AddressShardBuilder {
+  #byCore = new Map<string, string[]>();
+  #count = 0;
+
+  add(e: AddressEntry): void {
     const j = JSON.stringify(entryJson(e));
-    const list = byCore.get(e.core);
+    const list = this.#byCore.get(e.core);
     if (list) list.push(j);
-    else byCore.set(e.core, [j]);
+    else this.#byCore.set(e.core, [j]);
+    this.#count++;
   }
-  const cores = [...byCore.keys()].sort(cmp);
-  const names = cores.map((c) => utf8.encode(c));
-  for (const [i, n] of names.entries())
-    if (n.length > 65535) throw new Error(`address shard: core too long: ${cores[i]}`);
-  const blocks = cores.map((c) => gzip(utf8.encode(`[${byCore.get(c)!.sort(cmp).join(",")}]`)));
-  let dirBytes = 0;
-  for (const n of names) dirBytes += 2 + n.length + 12;
-  let size = ADDRESS_HEADER + dirBytes;
-  for (const b of blocks) size += b.length;
-  const out = new Uint8Array(size);
-  const view = new DataView(out.buffer);
-  writeHeader(view, ADDRESS_MAGIC);
-  view.setUint32(8, cores.length, true);
-  view.setUint32(12, dirBytes, true);
-  let d = ADDRESS_HEADER;
-  let off = ADDRESS_HEADER + dirBytes;
-  names.forEach((n, i) => {
-    view.setUint16(d, n.length, true);
-    out.set(n, d + 2);
-    d += 2 + n.length;
-    view.setBigUint64(d, BigInt(off), true);
-    view.setUint32(d + 8, blocks[i]!.length, true);
-    d += 12;
-    out.set(blocks[i]!, off);
-    off += blocks[i]!.length;
-  });
-  return out;
+
+  /** How many entries were added. */
+  get count(): number {
+    return this.#count;
+  }
+
+  /** The shard's bytes; the builder is empty afterwards. */
+  finish(gzip: Gzip): Uint8Array {
+    const byCore = this.#byCore;
+    this.#byCore = new Map();
+    this.#count = 0;
+    const cores = [...byCore.keys()].sort(cmp);
+    const names = cores.map((c) => utf8.encode(c));
+    for (const [i, n] of names.entries())
+      if (n.length > 65535) throw new Error(`address shard: core too long: ${cores[i]}`);
+    // Each core's texts are let go as soon as its block is compressed.
+    const blocks = cores.map((c) => {
+      const block = gzip(utf8.encode(`[${byCore.get(c)!.sort(cmp).join(",")}]`));
+      byCore.delete(c);
+      return block;
+    });
+    let dirBytes = 0;
+    for (const n of names) dirBytes += 2 + n.length + 12;
+    let size = ADDRESS_HEADER + dirBytes;
+    for (const b of blocks) size += b.length;
+    const out = new Uint8Array(size);
+    const view = new DataView(out.buffer);
+    writeHeader(view, ADDRESS_MAGIC);
+    view.setUint32(8, cores.length, true);
+    view.setUint32(12, dirBytes, true);
+    let d = ADDRESS_HEADER;
+    let off = ADDRESS_HEADER + dirBytes;
+    names.forEach((n, i) => {
+      view.setUint16(d, n.length, true);
+      out.set(n, d + 2);
+      d += 2 + n.length;
+      view.setBigUint64(d, BigInt(off), true);
+      view.setUint32(d + 8, blocks[i]!.length, true);
+      d += 12;
+      out.set(blocks[i]!, off);
+      off += blocks[i]!.length;
+    });
+    return out;
+  }
+}
+
+export function encodeAddressShard(entries: AddressEntry[], gzip: Gzip): Uint8Array {
+  const b = new AddressShardBuilder();
+  for (const e of entries) b.add(e);
+  return b.finish(gzip);
 }
 
 export interface AddressShard {

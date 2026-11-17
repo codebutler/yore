@@ -193,6 +193,13 @@ export function create(context: AppFactoryContext) {
     // `import "atlas" for Atlas` (wren.ts): every call on the lead trip window.
     wrenService: createAtlasService(scriptTarget),
     scriptTarget,
+    /** The frontmost trip window's view (else the one worked in last), as
+     *  toolkitApp's `active()` gave before trips: what the bench and agent
+     *  checks drive (scripts/atlas/bench-atlas.mjs). */
+    active(): AtlasViewHandle | null {
+      const front = context.windows.frontmost();
+      return (front && views.get(front)) || routeLead.lead() || null;
+    },
     async show() {
       if (!starting) {
         // A trip opened already (a double-clicked file): no draft as well.

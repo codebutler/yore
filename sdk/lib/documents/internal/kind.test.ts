@@ -437,6 +437,27 @@ describe("one document, one window", () => {
 });
 
 describe("telling the user", () => {
+  test("a file the handler refuses on a system open (Recents, the Open dialog) is told as the file opener tells it", async () => {
+    const f = fake({ "/Home/Library/Jots/Drafts/Future.jot": "x" });
+    const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
+    kind.onOpen(() => {
+      throw new Error("This jot was saved by a newer Jotter.");
+    });
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      // The launch reopens the draft through the cfg's open, as Recents does.
+      await kind.start({ drafts: true });
+    } finally {
+      console.warn = warn;
+    }
+    expect(f.reported[0]).toBe("Can’t open “Future.jot” — This jot was saved by a newer Jotter.");
+    // open() is the caller's: it hears the error and nothing is shown twice.
+    f.reported.length = 0;
+    await kind.open("/Home/Library/Jots/Drafts/Future.jot").catch(() => {});
+    expect(f.reported).toEqual([]);
+  });
+
   test("a file that cannot be opened is told plainly; the error itself goes to the console", async () => {
     const f = fake({ "/Home/Documents/Jots/Broken.jot": "{oops" });
     const { kind } = kindWith(f, { ...SPEC, content: "json" });

@@ -123,7 +123,7 @@ export interface KindDeps extends Omit<DocumentFileDeps, "isDraftPath"> {
   pdf(text: string): Promise<unknown>;
   /** Tell the user something went wrong (`win`: where it happened). The
    *  message is for people; the error behind it goes to the console. */
-  report(message: string, win: Window | null): void;
+  report(message: string, win: Window | null, title?: string): void;
 }
 
 /** A window's title for a document: its file's name, without the extension. */
@@ -181,16 +181,28 @@ interface Opened {
 
 /** An open's answer for its caller: a caller that asked (open(), join())
  *  hears the handler's failure; the system's own opens (intents, the
- *  launch, the Open dialog) log it — the program reports its own handler's
- *  errors (a Wren block's are the run's). */
-async function settle(opened: Promise<Opened | boolean>, rethrow: boolean): Promise<boolean> {
+ *  launch, Recents, the Open dialog) log it and, given `refused`, tell the
+ *  user why the file did not open — as the desktop's file opener does for
+ *  an `open()` that fails. */
+async function settle(
+  opened: Promise<Opened | boolean>,
+  rethrow: boolean,
+  refused?: (error: unknown) => void,
+): Promise<boolean> {
   const result = await opened;
   if (typeof result === "boolean") return result;
   if (result.failure) {
     if (rethrow) throw result.failure.error;
     logFailure("onOpen", result.failure.error);
+    refused?.(result.failure.error);
   }
   return result.shown;
+}
+
+/** What the user reads when a file is refused: the file opener's words. */
+export function refusalMessage(path: string, error: unknown): string {
+  const reason = error instanceof Error ? error.message : String(error);
+  return `Can’t open “${fileName(path)}” — ${reason}`;
 }
 
 /** One open document and the window showing it. */
@@ -425,11 +437,13 @@ export class DocumentKind {
       this.#deps.reshow(showing.win);
       return true;
     }
+    const refused = (error: unknown) =>
+      this.#deps.report(refusalMessage(path, error), null, "Can’t open");
     const under = this.#opening.get(inode);
-    if (under) return settle(under, rethrow);
+    if (under) return settle(under, rethrow, refused);
     const opened = this.#openNow(path, inode).finally(() => this.#opening.delete(inode));
     this.#opening.set(inode, opened);
-    return settle(opened, rethrow);
+    return settle(opened, rethrow, refused);
   }
 
   async #openNow(path: string, inode: string): Promise<Opened> {

@@ -14,7 +14,7 @@ import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.t
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import type { ToolkitAppWindowContext } from "../toolkit-context.ts";
 import { makeDocumentKind, type KindDeps } from "../../../lib/documents/internal/kind.ts";
-import { setDocumentWindowConfig } from "../../documents/internal/document-window-config.ts";
+import { installKindWindow } from "../../../lib/documents/internal/install.ts";
 import { makeProgram } from "../../program/internal/program.ts";
 
 function deferred<T>() {
@@ -665,11 +665,11 @@ test("a window mounted with a document gets the chrome once", async () => {
     restoreDrafts: async () => 0,
     isDraftPath: () => false,
     removeDraft: async () => {},
-    // As lib/documents' install: the chrome's configuration and the file,
-    // for the mount to install the document chrome with.
+    // The desktop's own install (lib/documents): the chrome's configuration
+    // and the file, for the mount to install the document chrome with.
     install: (win, doc) => {
       kindInstalls++;
-      setDocumentWindowConfig(win, { cfg: doc.cfg, file: doc.inode });
+      installKindWindow(win, doc);
     },
     instanceKey: () => null,
     onDesktop: () => true,

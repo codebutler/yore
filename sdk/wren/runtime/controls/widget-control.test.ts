@@ -20,6 +20,7 @@ import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
 import { Checkbox, Color, Spacer, Text, type Widget } from "../../../gui/toolkit.ts";
+import { DataTable } from "../../../gui/lists.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
 import { widgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
@@ -975,5 +976,37 @@ describe("designer capabilities come from the declaration, not the widget's name
       "Box",
     ]);
     expect(containerNames(DESIGNER_CONTROLS)).not.toContain("ListView");
+  });
+
+  test("a control that declares specs and value rows gets them in the designer, not by its name", () => {
+    /** A table under another name. */
+    class Ledger extends DataTable {}
+    const declared = { ...designOf("DataTable"), widget: "Ledger" };
+    const type = widgetControlType(declared, Ledger, descOf("DataTable"));
+    const design = type.build("design", {});
+    const value = {
+      source: "static",
+      columns: [{ id: "who", header: "Who", cell: "", width: 80, align: "left", sortable: true }],
+      rows: [{ id: "ada", cells: { who: "Ada" } }],
+    };
+    // Its specs reach the widget: a static table's own rows show.
+    design.designSpecs!({ columns: value }, false);
+    expect((design.widget as Ledger).visibleRowIds()).toEqual(["ada"]);
+    // Items bound: rows sketched from its formulas, the copies dimmed
+    // through the declared field.
+    const items = {
+      ...value,
+      source: "items",
+      columns: [{ ...value.columns[0]!, cell: "item.name" }],
+    };
+    design.designSpecs!({ columns: items }, true);
+    expect((design.widget as Ledger).visibleRowIds()).toEqual(["sketch1", "sketch2", "sketch3"]);
+    const rows = design.widget.childNodes[0]!.childNodes[1]!.childNodes;
+    expect(rows.map((r) => (r as Widget).state.paint.opacity ?? 1)).toEqual([1, 0.55, 0.55]);
+    // Without the declarations it has none.
+    const { specs: _s, rowValues: _r, ...plain } = declared;
+    const bare = widgetControlType(plain, Ledger, descOf("DataTable")).build("design", {});
+    expect(bare.designSpecs).toBeUndefined();
+    for (const c of [design, bare]) c.dispose();
   });
 });

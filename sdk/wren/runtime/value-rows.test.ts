@@ -250,6 +250,12 @@ describe("a designed table", () => {
       await run.vm.interpret("System.print(Forms.Form1.people.getSelectedKey())");
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("1");
       expect(run.vm.errors()).toEqual([]);
+      // In code, the same table follows a Store's items with a block of its own.
+      await run.vm.interpret(
+        'Forms.Form1.people.items(Forms.Form1.contacts.items) {|c| {"cells": [c.name.value + "!"]} }',
+      );
+      expect(run.vm.errors()).toEqual([]);
+      expect(cellTexts(run.widget("people"))).toEqual([["Ada!"]]);
     } finally {
       run.vm.dispose();
     }

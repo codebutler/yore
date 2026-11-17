@@ -248,12 +248,13 @@ class ColumnBrowser is Widget {
 
 // A table of rows under sortable, resizable, reorderable column headers —
 // Filer's list view, Mail's message list. Rows are values (`data`): an id and
-// cells. The app keeps the selection (a row's `selected`); clicks and the
-// arrow keys report a row through `onRowClick`, Enter and a double-click
-// through `onRowDblClick`. `persist(key)` remembers the columns' order,
-// widths and sorting. Past 400 rows only the rows near the view exist
-// (`rowWidget` and `onRowBuilt` cover those), so a printed long table shows
-// only them.
+// cells. The app keeps the selection (a row's `selected`), or the table keeps
+// one pick by row id (`selectedKey`, `onSelectionChange`); `items` fills it
+// from a list, one row value per item. Clicks and the arrow keys report a row
+// through `onRowClick`, Enter and a double-click through `onRowDblClick`.
+// `persist(key)` remembers the columns' order, widths and sorting. Past 400
+// rows only the rows near the view exist (`rowWidget` and `onRowBuilt` cover
+// those), so a printed long table shows only them.
 class DataTable is Widget {
   // Makes an empty table (no columns, no rows).
   construct new()

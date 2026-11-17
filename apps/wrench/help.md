@@ -2216,7 +2216,7 @@ Bind **Selected** to a cell (Bind to… offers the cells that hold an item) if
 clicking a row should write the selected item: it is linked both ways, so
 setting the cell picks the row. Records keep their row identity as Items
 changes or the user sorts the table. In code the same table fills with
-`people.items(contacts) {|c| {"cells": [c.name.value]} }`, and `selectedItem`
+`people.items(contacts.items) {|c| {"cells": [c.name.value]} }`, and `selectedItem`
 is the picked row's item. **Remember layout as** gives the table a key for
 saving column order, widths and sort choice across runs.
 

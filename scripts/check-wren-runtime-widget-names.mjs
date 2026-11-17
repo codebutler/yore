@@ -17,8 +17,12 @@
 // - a name's string literal used to DECIDE or LOOK UP: compared (`===`,
 //   `!==`, `==`, `!=`), a `case`, an `in` test, an element of an array or a
 //   Set/Map literal, an index (`x["Repeater"]`), an object key, a
-//   `.has/.get/.set/.add/.delete/.includes/.indexOf("X")` argument, or a
-//   literal type (`kind: "Store" | …`);
+//   `.has/.get/.set/.add/.delete/.includes/.indexOf/.startsWith/.endsWith/
+//   .localeCompare("X")` argument, or a literal type (`kind: "Store" | …`);
+// - a name's string literal HELD for later use: a variable's initializer
+//   (`const T = "DataTable"`), an enum member's value, or a parameter's
+//   default (`(t = "Canvas")`), so a constant cannot carry a name past the
+//   comparisons above;
 // - an unquoted object key or `instanceof` naming one (not a class imported
 //   from vendor/: Yjs's `Y.Text` is not the Text widget);
 // - an identifier `Wrench<Name>…_` (a per-widget bridge class);
@@ -28,10 +32,11 @@
 // What it does NOT flag, on purpose: a name as a property VALUE or a call
 // ARGUMENT (`label: "Text"`, `type: "TextArea"` in a template's seed data,
 // `cls("Signal", …)`, `row("Icon", …)`). Those are data and display text, and
-// flagging them would bury the gate in markers. The blind spot this leaves:
+// flagging them would bury the gate in markers. The blind spots this leaves:
 // a table built of objects keyed by a property value
-// (`[{ widget: "Repeater", … }]`) or by registration calls
-// (`register("Repeater", …)`). Review those shapes by eye.
+// (`[{ widget: "Repeater", … }]`), registration calls
+// (`register("Repeater", …)`), and a name assembled at run time
+// (`"Re" + "peater"`). Review those shapes by eye.
 //
 // A use that is not per-widget handling — the reactive core's own class
 // names, a reserved Wren global — carries `// wren-name-ok: <why>` on its
@@ -46,7 +51,18 @@ const ROOT = new URL("..", import.meta.url).pathname;
 export const SCAN_ROOTS = ["sdk/wren/runtime", "sdk/wren/gen", "sdk/wren/bindings", "apps/wrench"];
 const RULE = ".claude/rules/wren.md § The runtime keeps no per-widget code";
 const MARKER = /wren-name-ok:(.*)$/;
-const MEMBERSHIP = new Set(["has", "get", "set", "add", "delete", "includes", "indexOf"]);
+const MEMBERSHIP = new Set([
+  "has",
+  "get",
+  "set",
+  "add",
+  "delete",
+  "includes",
+  "indexOf",
+  "startsWith",
+  "endsWith",
+  "localeCompare",
+]);
 const COMPARE = new Set([
   ts.SyntaxKind.EqualsEqualsEqualsToken,
   ts.SyntaxKind.ExclamationEqualsEqualsToken,
@@ -86,6 +102,9 @@ function literalRole(node) {
     return "an object key";
   if (ts.isComputedPropertyName(parent)) return "an object key";
   if (ts.isLiteralTypeNode(parent)) return "a literal type";
+  if (ts.isVariableDeclaration(parent) && parent.initializer === node) return "a held constant";
+  if (ts.isEnumMember(parent) && parent.initializer === node) return "an enum value";
+  if (ts.isParameter(parent) && parent.initializer === node) return "a parameter default";
   if (
     ts.isCallExpression(parent) &&
     parent.arguments.includes(node) &&

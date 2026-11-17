@@ -31,6 +31,20 @@ test("a branch, a table or a bridge naming a widget or tray kind is a hit", () =
     expect(hit.message).toContain(".claude/rules/wren.md");
 });
 
+test("a name held in a constant, an enum, a default or a prefix test is a hit", () => {
+  const source = [
+    'const T = "DataTable";', // 1
+    'let R = "Repeater";', // 2
+    'const C = "Canvas";', // 3
+    'enum K { Repeater = "Repeater" }', // 4
+    'function f(t = "Canvas") {}', // 5
+    'if (t.startsWith("Repeater")) {}', // 6
+    'if (t.endsWith("Store")) {}', // 7
+    'if (t.localeCompare("Timer") === 0) {}', // 8
+  ].join("\n");
+  expect(lines(source)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
 test("comments, data, labels and other libraries' classes pass", () => {
   const source = [
     '// a Repeater\'s rows; if (x === "Repeater") used to live here', // a comment

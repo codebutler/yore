@@ -744,7 +744,8 @@ keyed by its name or a `Wrench<Name>_` bridge class.
 control and tray kind/class (`sdk/wren/generated/designer`,
 `sdk/wren/generated/tray`), not a list of its own. It flags a name used to
 decide or look up — compared, a `case`, a list/Set element, an index, an
-object key, `.has/.get/…("X")`, a literal type, `instanceof X`,
+object key, `.has/.get/.startsWith/…("X")`, a literal type, a constant,
+enum value or parameter default holding one, `instanceof X`,
 `Wrench<Name>…_` — and, in the Wren the runtime emits, `is X` and `== "X"`.
 A name as a property value or call argument (`label: "Text"`, template seed
 data) is data and passes; comments and `*.test.ts` are skipped. A use that

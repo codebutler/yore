@@ -16,6 +16,8 @@ import type {
   SessionHost,
   WindowHost,
 } from "../sdk/gui/internal/host-services.ts";
+import { registerWebContentHost } from "../sdk/gui/web-content-host.ts";
+import type { WebContentSessionFactory } from "../sdk/gui/internal/engine-sessions.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
 import { list, readURL } from "../sdk/system/files.ts";
 import { mountBuiltWindow } from "../sdk/system/windows/mount.ts";
@@ -145,8 +147,18 @@ function boundPdfEngine(): PdfEngine | null {
 
 /** The desktop's services, each a delegate to what is installed at call time. */
 export function composeDesktopHostServices(
-  engines: Pick<SessionHost, "engine" | "webContent">,
+  engines: Pick<SessionHost, "engine"> & {
+    webContent: (this: SessionHost) => WebContentSessionFactory | null;
+  },
 ): UiHostServices {
+  // Snapshot offered methods as the original object spread did, including
+  // getter order. They still run against the composed session host.
+  const { webContent, ...sessionEngines } = { ...engines };
+  const sessions: SessionHost = {
+    ...sessionEngines,
+    pdf: () => boundPdfEngine(),
+  };
+  registerWebContentHost(sessions, () => webContent.call(sessions));
   const services: UiHostServices = {
     windows: desktopWindows,
     dockFloat: desktopFloats,
@@ -167,10 +179,7 @@ export function composeDesktopHostServices(
           drops.reportOutsideDropError(error);
         }),
     },
-    sessions: {
-      ...engines,
-      pdf: () => boundPdfEngine(),
-    },
+    sessions,
     // The page's local storage, under the keys the widgets have always used.
     // Storage that is gone (or full) keeps nothing, as before.
     widgetState: {

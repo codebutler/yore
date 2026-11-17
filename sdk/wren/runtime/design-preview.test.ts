@@ -1,3 +1,4 @@
+import { registerWebContentHost } from "../../gui/web-content-host.ts";
 import { valueText } from "../value-text.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
 // previewBoundValues: a one-shot, sandboxed boot of a form up to (and not
@@ -552,9 +553,9 @@ describe("previewBoundValues and widgets that start desktop sessions", () => {
     };
     const sessions: SessionHost = {
       engine: (kind) => ask(`engine ${kind}`),
-      webContent: () => ask("webContent"),
       pdf: () => ask("pdf"),
     };
+    registerWebContentHost(sessions, () => ask("webContent"));
     const host = recordingEnvironment(320, true, { host: { sessions } });
     const uninstall = installDesktopEnvironment(host.environment);
     return {

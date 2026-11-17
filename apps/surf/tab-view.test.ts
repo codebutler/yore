@@ -18,7 +18,6 @@ const hosted = () =>
     host: {
       sessions: {
         engine: (kind) => (kind === "gecko" ? gecko : null),
-        webContent: () => null,
         pdf: () => null,
       },
     },

@@ -12,6 +12,7 @@ import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding
 import { bindTestStorage } from "../../../sdk/platform/storage-test-fixture.ts";
 import { recordingWindowEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { testHostPlatform } from "../../../shell/test-host-platform.ts";
+import { webContentFactoryOf } from "../../../sdk/gui/web-content-host.ts";
 import { hostServicesOf } from "../../../sdk/gui/internal/host-services.ts";
 import { APPS, startAppProviders } from "../../../sdk/system/apps.ts";
 
@@ -63,7 +64,7 @@ test("the shared slice session discovers only Calc and releases hosts after its 
       "expected hostServicesOf(host.environment).sessions",
     );
     expect(() => services.engine("doom")).toThrow("unavailable: engine doom on scriptc");
-    expect(() => services.webContent()).toThrow("unavailable: web content on scriptc");
+    expect(() => webContentFactoryOf(services)).toThrow("unavailable: web content on scriptc");
   } finally {
     await session.dispose();
     await session.dispose();

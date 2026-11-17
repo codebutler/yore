@@ -19,7 +19,7 @@ import type { Window } from "./widgets/window.ts";
 import type { WindowShowRequest } from "./window-presenter.ts";
 import type { DockFloatHost } from "./dock-float-host.ts";
 import type { FileEntry } from "./file-rows.ts";
-import type { EngineSessionFactory, WebContentSessionFactory } from "./engine-sessions.ts";
+import type { EngineSessionFactory } from "./engine-sessions.ts";
 
 export type { DockFloatHost, DockFloatRequest } from "./dock-float-host.ts";
 export type { WindowShowRequest } from "./window-presenter.ts";
@@ -74,8 +74,6 @@ export interface ExternalFileHost {
 export interface SessionHost {
   /** The session factory for an EngineSurface of identity `kind`. */
   engine(kind: string): EngineSessionFactory | null;
-  /** The web engine a WebView uses where its renderer shows no pages itself. */
-  webContent(): WebContentSessionFactory | null;
   /** The PDF engine PdfPages opens documents with. */
   pdf(): PdfEngine | null;
 }

@@ -6,7 +6,7 @@
 
 import { describe, expect, spyOn, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./registry.ts";
-import { CONTAINER_DESIGN, containerDesign } from "./catalog.ts";
+import { BUILTIN_DESIGNS, CONTAINER_DESIGN, containerDesign, toolboxDesigns } from "./catalog.ts";
 import { designTypeOf, widgetControlType } from "./widget-control.ts";
 import type { ClassDesc } from "../../bindings/define.ts";
 import { CONTROL_TYPES } from "./registry.ts";
@@ -904,5 +904,39 @@ describe("designer capabilities come from the declaration, not the widget's name
     const split = BUILTIN_CONTROLS.type("SplitView").build("design", {});
     expect(designTypeOf(split.slot!("a")!)).toBe(CONTAINER_DESIGN.widget);
     for (const c of [missing, split]) c.dispose();
+  });
+
+  test("the Toolbox lists controls by their declared order, then by group and name", () => {
+    const at = (widget: string, order?: number) => ({
+      ...designOf("Spacer"),
+      widget,
+      category: "Layout",
+      ...(order !== undefined ? { order } : {}),
+    });
+    expect(
+      toolboxDesigns([at("Zed"), at("Second", 20), at("Alpha"), at("First", 10)]).map(
+        (d) => d.widget,
+      ),
+    ).toEqual(["First", "Second", "Alpha", "Zed"]);
+    // The toolkit's classic controls come first, as they always have.
+    expect(BUILTIN_DESIGNS.slice(0, 17).map((d) => d.widget)).toEqual([
+      "Canvas",
+      "Text",
+      "Input",
+      "TextArea",
+      "Frame",
+      "Button",
+      "Checkbox",
+      "Radio",
+      "Select",
+      "ListView",
+      "Slider",
+      "Image",
+      "Progress",
+      "FolderList",
+      "FileList",
+      "Shape",
+      "Box",
+    ]);
   });
 });

@@ -9,7 +9,7 @@ import { progressState } from "../progress-model.ts";
 /**
  * A progress bar: how much of a task is done, or an animated bar when that is unknown.
  *
- * @wren-control icon=wrench-progressbar size=150x20 min=20x8 omit=font,KeyDown,KeyUp,Focus,Blur event=Click
+ * @wren-control icon=wrench-progressbar size=150x20 min=20x8 omit=font,KeyDown,KeyUp,Focus,Blur event=Click order=130
  * @wren-category Values
  */
 export class Progress extends Widget {

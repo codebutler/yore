@@ -288,4 +288,5 @@ export const TextAreaDesign: DesignerControl = {
     ["minH", 0],
     ["resizable", "none"],
   ],
+  order: 40,
 };

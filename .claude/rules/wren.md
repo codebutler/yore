@@ -1131,14 +1131,16 @@ from it, so a Properties row cannot disagree with the setter's checks.
 window has metadata with no step: its `@wren-control` tag gives its
 designer facts — `icon=<a px- glyph, unique in the Toolbox when visible> size=WxH` (both
 required: the generator fails the build without them), `min=`, `rows=`,
-`omit=`, `event=` and optional `toolbox=hidden` for a specialized control that
+`omit=`, `event=`, `order=` and optional `toolbox=hidden` for a specialized control that
 existing forms may still load but the Toolbox does not offer for new placement.
 `@wren-category` gives its group (else "General"),
 `@wren-container` whether it holds others, and `@wren-design`/
 `@wren-default` its Properties and Events rows. The generic
 `widgetControlType` builds it from `generated/designer/<Widget>.ts`, found
-in the toolkit by name; `TOOLBOX_ORDER` (registry.ts) only orders the
-classic controls first, the rest follow by group and name. A widget that
+in the toolkit by name; `@wren-control order=<n>` (the class's own, never
+inherited, unique) puts the classic controls first in the Toolbox, and the
+rest follow by group and name (`toolboxDesigns` in
+`sdk/wren/runtime/controls/catalog.ts`; there is no hand-written order). A widget that
 must not be a control (system-owned) moves under `internal/`.
 `widget-control.test.ts` is the gate: every placeable generated widget has
 designer metadata, every visible one is in the Toolbox, and visible glyphs

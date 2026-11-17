@@ -231,4 +231,5 @@ export const ImageDesign: DesignerControl = {
     },
   ],
   designOutline: "getFile",
+  order: 120,
 };

@@ -267,4 +267,5 @@ export const CheckboxDesign: DesignerControl = {
     },
   ],
   placed: [["overflow", "hidden"], ["nowrap"]],
+  order: 70,
 };

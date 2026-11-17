@@ -153,4 +153,7 @@ export interface DesignerControl {
    *  container a designer makes when it needs a box — a slot's, a stand-in
    *  for a control no one provides, Wrap in Box, a UserControl's surface. */
   readonly role?: "container";
+  /** `@wren-control order=<n>` (its own, never inherited): where the
+   *  control sits in a Toolbox, before every control without one. */
+  readonly order?: number;
 }

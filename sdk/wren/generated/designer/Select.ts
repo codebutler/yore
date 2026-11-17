@@ -228,4 +228,5 @@ export const SelectDesign: DesignerControl = {
     default: "defaultRow",
   },
   placed: [["minW", 0]],
+  order: 90,
 };

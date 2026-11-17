@@ -1133,7 +1133,8 @@ export class Crate extends Widget {
       ["Box", "container"],
     ]);
     expect(checkDesigners(DESIGNER_CONTROLS)).toEqual([]);
-    const crate = { ...DESIGNER_CONTROLS.find((d) => d.widget === "Frame")!, widget: "Crate" };
+    const { order: _order, ...frame } = DESIGNER_CONTROLS.find((d) => d.widget === "Frame")!;
+    const crate = { ...frame, widget: "Crate" };
     const none = DESIGNER_CONTROLS.map(({ role: _, ...d }) => d);
     expect(checkDesigners(none)).toEqual([expect.stringContaining("@wren-role container")]);
     expect(checkDesigners([...DESIGNER_CONTROLS, { ...crate, role: "container" }])).toEqual([
@@ -1142,6 +1143,45 @@ export class Crate extends Widget {
     const split = DESIGNER_CONTROLS.find((d) => d.widget === "SplitView")!;
     expect(checkDesigners([...none, { ...split, role: "container" }])).toEqual([
       expect.stringContaining("SplitView"),
+    ]);
+  });
+
+  test("@wren-control order=<n> places a control in the Toolbox; it is not inherited, and two may not share one", async () => {
+    const files = kit("");
+    files["sdk/kit/internal/widgets.ts"] = files["sdk/kit/internal/widgets.ts"]!.replace(
+      "One of a set of choices.\n *\n * @wren-control icon=square size=10x10",
+      "One of a set of choices.\n *\n * @wren-control icon=square size=10x10 order=30",
+    );
+    const of = facts(files);
+    expect(of("Choice").order).toBe(30);
+    expect(of("Fancy").order).toBeUndefined();
+    expect(of("Crate").order).toBeUndefined();
+    const { DESIGNER_CONTROLS } = await import("../generated/designer/index.ts");
+    const ordered = DESIGNER_CONTROLS.filter((d) => d.order !== undefined)
+      .sort((a, b) => a.order! - b.order!)
+      .map((d) => d.widget);
+    expect(ordered).toEqual([
+      "Canvas",
+      "Text",
+      "Input",
+      "TextArea",
+      "Frame",
+      "Button",
+      "Checkbox",
+      "Radio",
+      "Select",
+      "ListView",
+      "Slider",
+      "Image",
+      "Progress",
+      "FolderList",
+      "FileList",
+      "Shape",
+      "Box",
+    ]);
+    const text = DESIGNER_CONTROLS.find((d) => d.widget === "Text")!;
+    expect(checkDesigners([...DESIGNER_CONTROLS, { ...text, widget: "Caption" }])).toEqual([
+      expect.stringContaining("order=20"),
     ]);
   });
 });

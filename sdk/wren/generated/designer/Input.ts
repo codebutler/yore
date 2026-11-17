@@ -294,4 +294,5 @@ export const InputDesign: DesignerControl = {
     },
   ],
   placed: [["minW", 0]],
+  order: 30,
 };

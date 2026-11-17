@@ -138,7 +138,7 @@ export function canvasPainting(canvas: Canvas): CanvasPainting {
  * clock.animate = true
  * ```
  *
- * @wren-control icon=paint-brush size=160x120 min=10x10 event=Paint
+ * @wren-control icon=paint-brush size=160x120 min=10x10 event=Paint order=10
  * @wren-category Pictures
  */
 export class Canvas extends Widget {

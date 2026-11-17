@@ -110,15 +110,25 @@ function templateOf(
   };
 }
 
-/** What a control class declares for the designer beyond its rows (its
- *  own declaration, or the nearest ancestor's): the member that names its
- *  set of exclusive options, the calls it gets in a fixed box, the reader
- *  that says whether it shows itself. Written only when declared. */
+/** What a control class declares for the designer beyond its rows: the
+ *  member that names its set of exclusive options, the calls it gets in a
+ *  fixed box and the reader that says whether it shows itself (its own
+ *  declaration, or the nearest ancestor's); whether it is the plain
+ *  container and its Toolbox place (its own only). Written only when
+ *  declared. */
 export function designerFacts(
   c: ClassIR,
   classes: ReadonlyMap<string, ClassIR>,
-): Pick<DesignerControl, "exclusiveGroup" | "placed" | "designOutline" | "role"> {
+  problems: string[] = [],
+): Pick<DesignerControl, "exclusiveGroup" | "placed" | "designOutline" | "role" | "order"> {
   const chain = lineage(c, classes);
+  // `@wren-control order=<n>`: this class's own place in a Toolbox.
+  const given = c.control
+    ? pairs(c.control.spec, `${c.file}: ${c.name} @wren-control`, problems).get("order")
+    : undefined;
+  const order = given !== undefined && /^\d+$/.test(given) ? Number(given) : undefined;
+  if (given !== undefined && order === undefined)
+    problems.push(`${c.file}: ${c.name} @wren-control order=${given} must be a whole number.`);
   const exclusiveGroup = chain.find((k) => k.exclusiveGroup !== undefined)?.exclusiveGroup;
   const placed = chain.find((k) => k.placed !== undefined)?.placed;
   const designOutline = chain.find((k) => k.designOutline !== undefined)?.designOutline;
@@ -128,6 +138,7 @@ export function designerFacts(
     ...(designOutline !== undefined ? { designOutline } : {}),
     // The plain container is one class, not its subclasses too.
     ...(c.role !== undefined ? { role: c.role } : {}),
+    ...(order !== undefined ? { order } : {}),
   };
 }
 
@@ -145,6 +156,14 @@ export function checkDesigners(controls: readonly DesignerControl[]): string[] {
         ? `@wren-role container is on ${containers.map((c) => c.widget).join(", ")}: one control is the plain container.`
         : "No control declares @wren-role container: a designer needs one plain container.",
     );
+  const byOrder = new Map<number, string[]>();
+  for (const c of controls)
+    if (c.order !== undefined) byOrder.set(c.order, [...(byOrder.get(c.order) ?? []), c.widget]);
+  for (const [order, widgets] of byOrder)
+    if (widgets.length > 1)
+      problems.push(
+        `@wren-control order=${order} is given to ${widgets.join(", ")}: one place each.`,
+      );
   for (const c of containers)
     if (c.container !== "place" || c.slots.length)
       problems.push(
@@ -360,7 +379,7 @@ export async function probeDesigner(
         rows: withDefaults,
         events,
         ...templateOf(c, classes),
-        ...designerFacts(c, classes),
+        ...designerFacts(c, classes, problems),
       });
     }
   // Component-tray kinds (`@wren-tray`, F16 § 4): every settable property

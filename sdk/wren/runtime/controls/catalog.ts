@@ -18,41 +18,20 @@ export function containerDesign(
 /** The plain container's designer metadata. */
 export const CONTAINER_DESIGN = containerDesign();
 
-/** Toolbox order for the classic controls: pictures and text first, then
- *  the buttons, the lists, the ranges, the files, the shapes and the layout
- *  boxes. */
-const TOOLBOX_ORDER = [
-  "Canvas",
-  "Text",
-  "Input",
-  "TextArea",
-  "Frame",
-  "Button",
-  "Checkbox",
-  "Radio",
-  "Select",
-  "ListView",
-  "Slider",
-  "Image",
-  "Progress",
-  "FolderList",
-  "FileList",
-  "Shape",
-  "Box",
-];
+/** Controls in Toolbox order: those with a declared place (`@wren-control
+ *  order=<n>`) first, by it, then the rest by group and name. */
+export function toolboxDesigns(designs: readonly DesignerControl[]): DesignerControl[] {
+  return [...designs].sort((a, b) =>
+    a.order !== undefined || b.order !== undefined
+      ? (a.order ?? Infinity) - (b.order ?? Infinity)
+      : a.category.localeCompare(b.category) || a.widget.localeCompare(b.widget),
+  );
+}
 
-/** All built-in controls, including ones hidden from the Toolbox. Existing
- *  forms and Wren code can still resolve hidden types. */
-export const BUILTIN_DESIGNS = [
-  ...TOOLBOX_ORDER.map((name) => {
-    const design = DESIGNER_CONTROLS.find((c) => c.widget === name);
-    if (!design) throw new Error(`Wrench: ${name} has no designer metadata (@wren-control).`);
-    return design;
-  }),
-  ...DESIGNER_CONTROLS.filter((c) => !c.tray && !TOOLBOX_ORDER.includes(c.widget)).sort(
-    (a, b) => a.category.localeCompare(b.category) || a.widget.localeCompare(b.widget),
-  ),
-];
+/** All built-in controls, including ones hidden from the Toolbox, in
+ *  Toolbox order. Existing forms and Wren code can still resolve hidden
+ *  types. */
+export const BUILTIN_DESIGNS = toolboxDesigns(DESIGNER_CONTROLS.filter((c) => !c.tray));
 
 const BUILTIN_METADATA = BUILTIN_DESIGNS.map(controlMetadata);
 

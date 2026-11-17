@@ -250,4 +250,5 @@ export const ListViewDesign: DesignerControl = {
     selected: "selectedItem",
     default: "defaultRow",
   },
+  order: 100,
 };

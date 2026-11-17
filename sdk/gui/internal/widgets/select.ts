@@ -51,7 +51,7 @@ import { SELECT_DEFAULTS } from "../../../platform/renderer/widget-defaults.ts";
  * ]).onChange((value) => console.log(value));
  * ```
  *
- * @wren-control icon=chevron-down size=120x26 min=40x20 event=Change
+ * @wren-control icon=chevron-down size=120x26 min=40x20 event=Change order=90
  * @wren-category Lists
  * @wren-container
  * @wren-placed minW=0

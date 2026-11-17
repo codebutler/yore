@@ -237,4 +237,5 @@ export const CanvasDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  order: 10,
 };

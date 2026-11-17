@@ -275,7 +275,7 @@ const LIST_VIEW_KEYS: readonly string[] = [
  * list.onRowNeeded {|e| e.row.rule().child(Text.new(people[e.key])) }
  * ```
  *
- * @wren-control icon=list-box size=120x90 min=30x24 rows=empty,bordered omit=direction,rowsSelectable,SelectionChange,ItemActivate event=Change
+ * @wren-control icon=list-box size=120x90 min=30x24 rows=empty,bordered omit=direction,rowsSelectable,SelectionChange,ItemActivate event=Change order=100
  * @wren-category Lists
  * @wren-container
  */

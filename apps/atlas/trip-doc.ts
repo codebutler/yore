@@ -145,6 +145,14 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
   let tripEdition = env.defaults().edition;
   let ticket = 0;
   let first = true;
+  /** An incoming value replaced the stops and the window has not heard it
+   *  yet (stopsApplied waits for the re-resolve). */
+  let owedStops = false;
+  const payStops = (): void => {
+    if (!owedStops) return;
+    owedStops = false;
+    env.stopsApplied?.();
+  };
 
   const write = (label: string, part: TripPart): void => {
     if (applying || disposed) return;
@@ -233,12 +241,13 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       applying = false;
     }
     // stopsApplied follows the re-resolve, so rows still being looked up
-    // read as pending (the window plans once they settle).
-    const applied = stopsLoaded && !opening ? () => env.stopsApplied?.() : null;
-    if (opening || has("edition")) showTripEdition(trip, restore, applied);
+    // read as pending (the window plans once they settle). It is owed until
+    // then, even past a newer edition change that supersedes this one.
+    if (stopsLoaded && !opening) owedStops = true;
+    if (opening || has("edition")) showTripEdition(trip, restore);
     else {
       if (stopsLoaded) reresolveStale(untrack(() => models.edition.get()));
-      applied?.();
+      payStops();
     }
   };
 
@@ -257,11 +266,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
 
   /** Shows the trip's edition when its disc is here, else the fallback
    *  (never installing), then re-resolves the stops planned on another. */
-  const showTripEdition = (
-    trip: Trip,
-    restore: Trip["view"],
-    applied: (() => void) | null,
-  ): void => {
+  const showTripEdition = (trip: Trip, restore: Trip["view"]): void => {
     tripEdition = trip.edition;
     const active = env.activeEdition();
     const shown = env.installed(trip.edition)
@@ -281,7 +286,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         if (onMap !== trip.edition) dbg("edition", trip.edition, "→", onMap);
         if (restore) engine.restoreView(restore);
         reresolveStale(onMap);
-        applied?.();
+        payStops();
       });
   };
 
@@ -327,6 +332,8 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         applying = false;
       }
       reresolveStale(untrack(() => models.edition.get()));
+      owedStops = true;
+      payStops();
     }
   });
 
@@ -349,6 +356,8 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         ticket++;
         tripEdition = untrack(() => models.edition.get());
         editionNote.set(null);
+        // A superseded incoming value's stops are still owed to the window.
+        payStops();
       }
       write(label, part);
     },

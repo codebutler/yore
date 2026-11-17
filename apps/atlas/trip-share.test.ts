@@ -100,7 +100,7 @@ function relay() {
   return { member, stats, shared };
 }
 
-function fakeModels(start = "base", lookups = { count: 0 }) {
+function fakeModels(start = "base", lookups = { count: 0 }, held?: (() => void)[]) {
   let n = 0;
   const stops = createStops({
     lookup: (q) => {
@@ -139,6 +139,8 @@ function fakeModels(start = "base", lookups = { count: 0 }) {
       setEditable: (on) => void calls.editable.push(on),
       showEdition: async (id) => {
         calls.shown.push(id);
+        // A test holding the map's switch releases each one itself.
+        if (held) await new Promise<void>((r) => held.push(r));
         return id === "base" || id === start;
       },
     },
@@ -366,5 +368,43 @@ describe("a shared trip", () => {
       (tripValue() as { stops: { source: unknown }[] }).stops.map((x) => x.source),
     );
     expect(s.peer.sets.length).toBe(0);
+  });
+
+  test("stops replaced by a value whose edition change is superseded still reach the window", async () => {
+    const r = relay();
+    const peer = r.member(true);
+    const held: (() => void)[] = [];
+    const f = fakeModels("base", { count: 0 }, held);
+    let applied = 0;
+    bindTrip(peer.doc, f.models, { ...env(), stopsApplied: () => void applied++ });
+    held.shift()!();
+    await settle();
+    const host = r.member(true);
+    // The trip arrives (stops, on 1992), then the edition changes again
+    // before the map has switched for the first.
+    host.doc.host(tripValue({ edition: "atlas-1992" }));
+    await settle();
+    host.doc.host(tripValue({ edition: "atlas-2000" }));
+    await settle();
+    expect(held).toHaveLength(2);
+    for (const release of held.splice(0)) release();
+    await settle();
+    expect(applied).toBe(1);
+  });
+
+  test("the stops put back when the host leaves reach the window", async () => {
+    const r = relay();
+    const host = r.member(true);
+    host.doc.host(tripValue());
+    const peer = r.member(true);
+    const f = fakeModels();
+    let applied = 0;
+    bindTrip(peer.doc, f.models, { ...env(), stopsApplied: () => void applied++ });
+    peer.doc.join();
+    await settle();
+    const before = applied;
+    f.models.stops.setSource("a", { kind: "place", query: "Later Town" });
+    peer.doc.verify(false);
+    expect(applied).toBe(before + 1);
   });
 });

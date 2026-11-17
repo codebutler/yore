@@ -29,6 +29,8 @@ import type { SavedView, ViewPlace, ViewsModel } from "./views.ts";
 /** What the binding needs of a window's document (a WindowDocument fits). */
 export interface TripDoc {
   readonly value: JsonValue;
+  /** The file's name, without its folder (a trip with no file: none). */
+  readonly name?: string;
   set(value: JsonValue, label: string): void;
   /** `local`: this program's own `set`; false for Undo, Redo, Revert, a peer. */
   onChange(fn: (e: { readonly local: boolean }) => void): void;

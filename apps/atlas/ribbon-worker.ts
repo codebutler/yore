@@ -24,6 +24,11 @@ import { STOP_INKS } from "./map-inks.ts";
 export type RibbonFrame = {
   items: RibbonItem[];
   selection: [number, number] | null;
+  /** Where the band runs, top and bottom; absent, from the first stop to the
+   *  last (a printed page runs it from edge to edge of its stretch). */
+  band?: [number, number];
+  /** Drawn for paper: black ink on white, whatever the theme. */
+  paper?: boolean;
 };
 
 // Columns.
@@ -38,12 +43,32 @@ const SHIELD_NUM = new Font("", 11);
 const middle = (y: number, font: Font) => y + font.size * 0.3;
 
 const fill = (c: Color) => new Paint().color(c);
-const INK = Color.foreground;
-const DIM = Color.foreground.withOpacity(0.55);
 const BAND = Color.warning;
-const RULE = Color.foreground.withOpacity(0.4);
-/** The dock panel's own background (DockPanelFrame paints `button`). */
-const PAPER = Color.button;
+
+/** The ribbon's inks: the panel's theme colours, or black on white for paper. */
+interface Inks {
+  ink: Color;
+  dim: Color;
+  rule: Color;
+  paper: Color;
+}
+const SCREEN: Inks = {
+  ink: Color.foreground,
+  dim: Color.foreground.withOpacity(0.55),
+  rule: Color.foreground.withOpacity(0.4),
+  /** The dock panel's own background (DockPanelFrame paints `button`). */
+  paper: Color.button,
+};
+const PRINT: Inks = {
+  ink: Color.black,
+  dim: Color.black.withOpacity(0.6),
+  rule: Color.black.withOpacity(0.45),
+  paper: Color.white,
+};
+let INK = SCREEN.ink;
+let DIM = SCREEN.dim;
+let RULE = SCREEN.rule;
+let PAPER = SCREEN.paper;
 
 // This worker is one ribbon's instance state: it starts with the canvas and
 // ends with it, so its module scope is the instance (not app-wide state).
@@ -117,11 +142,12 @@ function draw(p: Painter, f: RibbonFrame): void {
     }
     if (x < p.width) p.drawLine(x, y, p.width, y, dashed);
   }
-  // The band, from the first stop to the last.
+  // The band, from the first stop to the last (or where the frame says).
   const stops = items.filter((i) => i.kind === "stop");
-  if (stops.length) {
-    const top = stops[0]!.y;
-    const bottom = stops.at(-1)!.y;
+  const band: [number, number] | null =
+    f.band ?? (stops.length ? [stops[0]!.y, stops.at(-1)!.y] : null);
+  if (band) {
+    const [top, bottom] = band;
     p.drawRect(BAND_X, top, BAND_W, bottom - top, fill(BAND));
     if (f.selection) {
       const t = Math.max(top, f.selection[0]);
@@ -188,6 +214,7 @@ canvas.onMessage((data) => {
   if (isFrame(data)) frame = data;
 });
 canvas.onPaint(({ painter }) => {
+  ({ ink: INK, dim: DIM, rule: RULE, paper: PAPER } = frame?.paper ? PRINT : SCREEN);
   painter.clear(PAPER);
   if (frame) draw(painter, frame);
 });

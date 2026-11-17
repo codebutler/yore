@@ -35,6 +35,14 @@ export const Canvas = defineClass("Canvas", {
       fluent: true,
       nowait: true,
     }),
+    whenPainted: method(
+      {},
+      t.void,
+      "Resolves once the canvas has drawn the picture last asked for: the first Paint that starts after the latest `refresh` (or a painter worker's message) has finished.",
+      {
+        docs: 'A canvas that never paints resolves at once. One not yet shown resolves\nafter its first Paint, once it is shown. Printing waits on it, so\npictures drawn in a worker reach the paper.\n\n```wren\nimport "gui/pictures" for Canvas\nvar canvas = Canvas.new()\ncanvas.whenPainted()\nSystem.print("drawn") //> drawn\n```',
+      },
+    ),
     backing: method(
       { width: t.num, height: t.num },
       t.void,

@@ -36,6 +36,7 @@ import { candidates, type SearchIndex } from "./search-index.ts";
 import { createStops, loadTrip, type TripStore } from "./stops.ts";
 import { tripId } from "./trip-file.ts";
 import { bindTrip, type TripBinding, type TripDoc } from "./trip-doc.ts";
+import { printTrip } from "./print.ts";
 import type { RouteOptions } from "./router.ts";
 import { describePlace } from "./nearest.ts";
 import { ROAD_SOURCES, discMeta, editionData, getActiveEditionId } from "./data-source.ts";
@@ -511,9 +512,19 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   });
 
   // ── Commands ─────────────────────────────────────────────────────
-  // Three tools on the toolbar; Find is ⌘F and the palette. Atlas has no
-  // title list of its own.
+  // Three tools on the toolbar; Find is ⌘F and the palette. Print Trip… is
+  // first in the title list.
+  const tripTitle = (): string => {
+    const name = deps.document?.name;
+    return name ? name.replace(/\.trip$/i, "") : window.getTitle() || "Trip";
+  };
   for (const command of [
+    new Command("atlas.print", "Print Trip…")
+      .icon("printer")
+      .group("Trip")
+      .shortcut("mod+p")
+      .bindEnabled(computed(() => (plan.get()?.itinerary.steps.length ?? 0) > 0))
+      .onRun(() => printTrip(context, tripTitle())),
     // Plain + and - (= is + without Shift), as in Viewer; the browser's own
     // ⌘+/⌘- page zoom is left alone.
     new Command("atlas.zoom-in", "Zoom In")
@@ -543,7 +554,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       }),
   ])
     window.addCommand(command);
-  window.titleCommands([]);
+  window.titleCommands(["atlas.print"]);
   window.toolbar(["atlas.zoom-in", "atlas.zoom-out", "atlas.fit-route"], { id: "main" });
 
   // ── Status bar ───────────────────────────────────────────────────

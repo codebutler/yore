@@ -8,8 +8,11 @@ import {
   type Step,
 } from "./itinerary.ts";
 import { buildNetwork, NE_BRIDGE_METERS, NE_JOIN_METERS, NE_LINK_METERS } from "./network.ts";
+import { bookletPages } from "./booklet.ts";
 import {
   layoutRibbon,
+  layoutRibbonRange,
+  PAD,
   MAX_GAP,
   MI,
   milesToY,
@@ -267,5 +270,34 @@ describe("SF→Denver→Chicago", () => {
     expect(items.filter((i) => i.kind === "stop").map((i) => i.letter)).toEqual(["A", "B", "C"]);
     expect(items.filter((i) => i.kind === "town").length).toBeGreaterThan(10);
     expect(items.some((i) => i.kind === "junction" && i.label.startsWith("→ I-25"))).toBe(true);
+  });
+  test("range layout stays in range and monotonic", () => {
+    const pages = bookletPages(it, 8);
+    expect(pages.length).toBeGreaterThan(2);
+    const height = 860;
+    const seen: string[] = [];
+    const letters: (string | undefined)[] = [];
+    for (const p of pages) {
+      const items = layoutRibbonRange(it, p.from, p.to, height);
+      expect(items.length).toBeGreaterThan(0);
+      expectMonotonic(items);
+      for (const item of items) {
+        expect(item.step).toBeGreaterThanOrEqual(p.from);
+        expect(item.step).toBeLessThan(p.to);
+        expect(item.miles).toBeGreaterThanOrEqual(p.startMiles - 1e-6);
+        expect(item.miles).toBeLessThanOrEqual(p.endMiles + 1e-6);
+        expect(item.y).toBeGreaterThanOrEqual(PAD);
+        expect(item.y).toBeLessThanOrEqual(height - PAD);
+        if (item.kind === "state") seen.push(item.label);
+        if (item.kind === "stop") letters.push(item.letter);
+      }
+    }
+    // Every state line is on exactly one page; the letters are the trip's.
+    expect(seen).toEqual(it.states.slice(1));
+    expect(letters).toEqual(["A", "B", "C"]);
+    // A page too short for its items still fits them.
+    const tight = layoutRibbonRange(it, 0, it.steps.length, 200);
+    expectMonotonic(tight);
+    expect(tight.at(-1)!.y).toBeLessThanOrEqual(200 - PAD + 1e-9);
   });
 });

@@ -177,9 +177,19 @@ export function layoutRibbon(it: Itinerary, height: number): RibbonItem[] {
   const all = candidates(it);
   if (!all.length) return [];
   const total = Math.max(it.meters / MI, all.at(-1)!.miles, 1e-9);
-  const scale = Math.max(MIN_SCALE, (height - 2 * PAD) / total);
+  return place(all, 0, total, height);
+}
+
+/** Lays candidates out from `startMiles` over `spanMiles` (the header's rules). */
+function place(
+  all: readonly Candidate[],
+  startMiles: number,
+  spanMiles: number,
+  height: number,
+): RibbonItem[] {
+  const scale = Math.max(MIN_SCALE, (height - 2 * PAD) / Math.max(spanMiles, 1e-9));
   const out: RibbonItem[] = [];
-  let prevMiles = 0;
+  let prevMiles = startMiles;
   let prevY = PAD;
   for (let i = 0; i < all.length; i++) {
     const c = all[i]!;
@@ -202,6 +212,57 @@ export function layoutRibbon(it: Itinerary, height: number): RibbonItem[] {
     prevY = y;
   }
   return out;
+}
+
+/**
+ * One strip page's ribbon (Print Trip…, booklet.ts): the items of steps
+ * [fromStep, toStep) laid out down exactly `height` px, from the first step's
+ * mileage. Letters, tones and mileages are the whole trip's. Laid out by the
+ * same rules as `layoutRibbon`; when that runs past the page, towns give way
+ * (the least room first) until it fits, and a page still too full is
+ * squeezed onto it (its labels may then touch).
+ */
+export function layoutRibbonRange(
+  it: Itinerary,
+  fromStep: number,
+  toStep: number,
+  height: number,
+): RibbonItem[] {
+  const first = it.steps[fromStep];
+  if (!first || toStep <= fromStep) return [];
+  const all = candidates(it).filter((c) => c.step >= fromStep && c.step < toStep);
+  if (!all.length) return [];
+  const start = first.totalMeters / MI;
+  const lastStep = it.steps[Math.min(toStep, it.steps.length) - 1]!;
+  const end = Math.max(
+    (lastStep.totalMeters + lastStep.legMeters) / MI,
+    toStep < it.steps.length ? it.steps[toStep]!.totalMeters / MI : it.meters / MI,
+    all.at(-1)!.miles,
+  );
+  const bottom = height - PAD;
+  let kept = all.slice();
+  let items = place(kept, start, end - start, height);
+  // Towns give way, the most crowded first.
+  while ((items.at(-1)?.y ?? 0) > bottom) {
+    const towns = kept
+      .map((c, i) => ({ c, i }))
+      .filter(({ c }) => c.kind === "town")
+      .map(({ c, i }) => {
+        const prev = kept[i - 1]?.miles ?? start;
+        const next = kept[i + 1]?.miles ?? end;
+        return { i, room: Math.min(c.miles - prev, next - c.miles) };
+      });
+    if (!towns.length) break;
+    const worst = towns.reduce((a, b) => (b.room < a.room ? b : a));
+    kept = kept.filter((_, i) => i !== worst.i);
+    items = place(kept, start, end - start, height);
+  }
+  const lastY = items.at(-1)?.y ?? 0;
+  if (lastY > bottom) {
+    const k = (bottom - PAD) / (lastY - PAD);
+    items = items.map((item) => ({ ...item, y: PAD + (item.y - PAD) * k }));
+  }
+  return items;
 }
 
 /** The ribbon's drawn height: its items and padding, at least `height`. */

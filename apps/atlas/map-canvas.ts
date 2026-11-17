@@ -34,7 +34,7 @@ import {
   loadBase,
 } from "./data-source.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
-import type { MapInk, MapOverlay, MapStep } from "./map-frame.ts";
+import type { MapFrame, MapInk, MapOverlay, MapStep } from "./map-frame.ts";
 import {
   circlePoints,
   formatMiles,
@@ -75,6 +75,8 @@ import { scaleBar, type ViewPlace } from "./views.ts";
 /** How far past the edges (a fraction of the size, each way) a build reaches,
  *  so pans up to that far reuse it. */
 const MARGIN = 0.5;
+/** The space a printed map leaves around the route, px. */
+const PRINT_MARGIN = 24;
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
@@ -273,6 +275,11 @@ export interface AtlasEngine {
   onHoverStep(fn: (step: number) => void): void;
   /** Fits the view to the plan's route; nothing without one. */
   fitRoute(): void;
+  /** A draw of the map for paper, `width` × `height` px, for the map
+   *  worker: the route fitted with a 24 px margin (the whole map when there
+   *  is none), the shown layers, and no callout, measure preview or
+   *  selection. The window's own map is left as it is. */
+  printFrame(width: number, height: number): MapFrame;
   /** Where the map is now: restore it exactly with `restoreView`. */
   currentView(): ViewPlace;
   /** Goes to a view `currentView` gave. */
@@ -591,9 +598,45 @@ export function mountAtlasEngine(
     // this view. `provider(layer)` picks the FINEST overlay (overlays are in
     // catalog coarse→fine order) that provides the layer AND has tiles loaded —
     // falling back to the coarse world.json backdrop otherwise, so streaming-in
-    // never flashes empty ocean.
+    // never flashes empty ocean (composeSteps).
+    for (const o of d.overlays || []) o.src.refresh(W, H, unproject);
+
+    span.mark("tiles");
+
+    const signature = contentSignature(d);
+    const offset = canReuse(trigger, built, view, W, H, signature);
+    if (offset) {
+      post({ seq: queue.posted(), offset }, asked);
+      span.mark("post");
+      span.end({ vertices: 0, bytes: 16 });
+      return;
+    }
+    margin = trigger === "pan" ? MARGIN : 0;
+    built = { scale: view.scale, cx: view.cx, cy: view.cy, W, H, signature, margin };
+    composeSteps(d, (name) => span.mark(name));
+    if (callout) {
+      const [x, y] = project(callout.lon, callout.lat);
+      steps.push({ op: "callout", x, y, title: callout.title, detail: callout.detail });
+    }
+    span.mark("steps");
+    post({ seq: queue.posted(), steps }, asked);
+    span.mark("post");
+    const extra = frameSize(steps);
+    span.end(extra);
+    if (perfDebug) {
+      const r = perf.records().at(-1)!;
+      console.debug(
+        `[atlas-perf] ${r.trigger} main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${r.vertices} vtx ${r.bytes} B`,
+      );
+    }
+  }
+
+  /** Builds a draw of the map at the current view and size into `steps`:
+   *  the backdrop through the annotations (no callout). drawNow posts it;
+   *  printFrame builds one for paper. */
+  function composeSteps(d: AtlasData, mark: (name: "project") => void): void {
+    const { width: W, height: H } = size;
     const overlays = d.overlays || [];
-    for (const o of overlays) o.src.refresh(W, H, unproject);
     const provider = (layer: string) => {
       for (let i = overlays.length - 1; i >= 0; i--) {
         const o = requiredAt(overlays, i, "Atlas overlay");
@@ -609,19 +652,6 @@ export function mountAtlasEngine(
       }
       return null;
     };
-
-    span.mark("tiles");
-
-    const signature = contentSignature(d);
-    const offset = canReuse(trigger, built, view, W, H, signature);
-    if (offset) {
-      post({ seq: queue.posted(), offset }, asked);
-      span.mark("post");
-      span.end({ vertices: 0, bytes: 16 });
-      return;
-    }
-    margin = trigger === "pan" ? MARGIN : 0;
-    built = { scale: view.scale, cx: view.cx, cy: view.cy, W, H, signature, margin };
     steps = [];
 
     // water backdrop
@@ -685,7 +715,7 @@ export function mountAtlasEngine(
       }
     }
 
-    span.mark("project");
+    mark("project");
 
     // highways — tiled editions carry a CFCC class per road (P primary / S
     // secondary / A arterial / L local / O other); draw the hierarchy minor-first
@@ -771,20 +801,55 @@ export function mountAtlasEngine(
     steps.push(...measureSteps());
     const notes = annotationStep();
     if (notes) steps.push(notes);
-    if (callout) {
-      const [x, y] = project(callout.lon, callout.lat);
-      steps.push({ op: "callout", x, y, title: callout.title, detail: callout.detail });
-    }
-    span.mark("steps");
-    post({ seq: queue.posted(), steps }, asked);
-    span.mark("post");
-    const extra = frameSize(steps);
-    span.end(extra);
-    if (perfDebug) {
-      const r = perf.records().at(-1)!;
-      console.debug(
-        `[atlas-perf] ${r.trigger} main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${r.vertices} vtx ${r.bytes} B`,
-      );
+  }
+
+  /** A draw of the whole route for paper (see AtlasEngine.printFrame). */
+  function printFrame(width: number, height: number): MapFrame {
+    if (!data) return { seq: 1, steps: [] };
+    const saved = {
+      size: { ...size },
+      view: { ...view },
+      steps,
+      margin,
+      selectedStep,
+      callout,
+    };
+    try {
+      size.width = width;
+      size.height = height;
+      margin = 0;
+      selectedStep = null;
+      callout = null;
+      const coords = routePath?.coords;
+      if (coords?.length) {
+        let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (const [lon, lat] of coords) {
+          const x = worldX(lon);
+          const y = worldY(lat);
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+        const w = Math.max(1e-3, maxX - minX);
+        const h = Math.max(1e-3, maxY - minY);
+        const m = PRINT_MARGIN * 2;
+        view.scale = Math.max(2, Math.min(60000, Math.min((width - m) / w, (height - m) / h)));
+        view.cx = (minX + maxX) / 2;
+        view.cy = (minY + maxY) / 2;
+      } else fitView();
+      // The tiles of a streamed edition are the ones loaded for the window's
+      // map: a print never asks for tiles of its own.
+      composeSteps(data, () => {});
+      return { seq: 1, steps };
+    } finally {
+      size.width = saved.size.width;
+      size.height = saved.size.height;
+      Object.assign(view, saved.view);
+      steps = saved.steps;
+      margin = saved.margin;
+      selectedStep = saved.selectedStep;
+      callout = saved.callout;
     }
   }
 
@@ -1871,6 +1936,7 @@ export function mountAtlasEngine(
       hoverStep = fn;
     },
     fitRoute,
+    printFrame,
     currentView,
     restoreView,
     renamePin,

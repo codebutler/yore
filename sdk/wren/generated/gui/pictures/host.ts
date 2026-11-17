@@ -21,6 +21,9 @@ export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
       refresh: (_a, _c) => {
         o.refresh();
       },
+      whenPainted: async (_a, _c) => {
+        await o.whenPainted();
+      },
       backing: (a, _c) => {
         o.backing(a.width, a.height);
       },

@@ -3,6 +3,7 @@ import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { PrintHost } from "./print-host.ts";
 import { Image } from "./image.ts";
+import { Canvas } from "./canvas.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
 
 test("PrintHost is an invisible, inert 0×0 box", () => {
@@ -103,4 +104,37 @@ test("a print replaced before its pictures settle is never printed", async () =>
   expect(renderer.commands.filter((command) => command.type === "print")).toEqual([
     { type: "print", id: second.id, options: {} },
   ]);
+});
+
+/** A canvas whose picture lands `ms` after it is asked for (a painter worker). */
+class SlowCanvas extends Canvas {
+  constructor(readonly ms: number) {
+    super();
+  }
+  override whenPainted(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, this.ms));
+  }
+}
+
+test("print waits for a canvas's first frame", async () => {
+  const { environment, renderer } = recordingEnvironment();
+  const host = new PrintHost();
+  environment.mount(host);
+  const page = new Box().child(new SlowCanvas(100));
+  host.printContent(page);
+  const prints = () => renderer.commands.filter((command) => command.type === "print");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(prints()).toEqual([]);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(prints()).toEqual([{ type: "print", id: page.id, options: {} }]);
+});
+
+test("a canvas that never paints prints after a turn", async () => {
+  const { environment, renderer } = recordingEnvironment();
+  const host = new PrintHost();
+  environment.mount(host);
+  const page = new Box().child(new Canvas());
+  host.printContent(page);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(renderer.commands.filter((command) => command.type === "print")).toHaveLength(1);
 });

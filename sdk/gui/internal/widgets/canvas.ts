@@ -249,6 +249,25 @@ export class Canvas extends Widget {
     return this;
   }
 
+  /**
+   * Resolves once the canvas has drawn the picture last asked for: the first Paint that starts after the latest `refresh` (or a painter worker's message) has finished.
+   *
+   * A canvas that never paints resolves at once. One not yet shown resolves
+   * after its first Paint, once it is shown. Printing waits on it, so
+   * pictures drawn in a worker reach the paper.
+   *
+   * @example
+   * ```wren
+   * import "gui/pictures" for Canvas
+   * var canvas = Canvas.new()
+   * canvas.whenPainted()
+   * System.print("drawn") //> drawn
+   * ```
+   */
+  whenPainted(): Promise<void> {
+    return this.#painting?.whenPainted() ?? Promise.resolve();
+  }
+
   #paintingOf(): CanvasPainting {
     if (this.#painting) return this.#painting;
     const painting = new CanvasPainting(this);

@@ -19,9 +19,10 @@ import type { PrintOptions } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Widget } from "./widget.ts";
 import { Image } from "./image.ts";
+import { Canvas } from "./canvas.ts";
 
-/** The longest a print waits for its pictures, ms: a picture that never
- *  settles must not hold the print forever. */
+/** The longest a print waits for its pictures and canvases, ms: one that
+ *  never settles must not hold the print forever. */
 const IMAGE_WAIT_MS = 5000;
 
 /** The pictures in `root` that will load: they have an address and are not
@@ -30,6 +31,18 @@ function loadingImages(root: WidgetNode): Image[] {
   const found: Image[] = [];
   const walk = (node: WidgetNode) => {
     if (node instanceof Image && node.getSource() && !node.isLazy()) found.push(node);
+    for (const child of node.childNodes) walk(child);
+  };
+  walk(root);
+  return found;
+}
+
+/** The canvases in `root`: each is drawn by its own thread (a painter
+ *  worker), so its picture lands after it mounts. */
+function canvasesIn(root: WidgetNode): Canvas[] {
+  const found: Canvas[] = [];
+  const walk = (node: WidgetNode) => {
+    if (node instanceof Canvas) found.push(node);
     for (const child of node.childNodes) walk(child);
   };
   walk(root);
@@ -52,7 +65,10 @@ export class PrintHost extends Widget {
    *  whatever the previous print left here. The host must be mounted.
    *  Content with pictures prints once each has loaded (or failed): a
    *  renderer may decode a picture after it mounts (Skia does), and the
-   *  print would otherwise show it blank. */
+   *  print would otherwise show it blank. Likewise each canvas's first
+   *  picture after it mounts (`Canvas.whenPainted`): a painter worker draws
+   *  it after the canvas is shown, and a print in the same task would find
+   *  every canvas empty. */
   printContent(content: WidgetNode, options: PrintOptions = {}): this {
     this.#release();
     this.#content = content;
@@ -65,6 +81,7 @@ export class PrintHost extends Widget {
         }),
     );
     this.child(content);
+    for (const canvas of canvasesIn(content)) settled.push(canvas.whenPainted());
     if (!settled.length) {
       content.print(options);
       return this;

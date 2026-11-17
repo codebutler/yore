@@ -342,3 +342,36 @@ for (const target of ["canvas-worker-transfer", "drawing-command-stream"] as con
     expect(t.log.at(-1)).toBe("detach 7");
   });
 }
+
+test("whenPainted waits for every ask to be painted, then for the frame to be shown", async () => {
+  const s = setup(false);
+  let done = false;
+  void s.canvas.whenPainted().then(() => (done = true));
+  // The first Paint is running; a refresh while it runs is asked for too.
+  s.canvas.refresh();
+  s.t.idle();
+  await Promise.resolve();
+  expect(done).toBe(false);
+  s.t.idle();
+  await Promise.resolve();
+  // Painted, but not yet on screen: two display frames later.
+  expect(done).toBe(false);
+  s.scheduler.advance(16);
+  s.scheduler.advance(16);
+  await Promise.resolve();
+  expect(done).toBe(true);
+  // Caught up and idle: at once.
+  let again = false;
+  await s.canvas.whenPainted().then(() => (again = true));
+  expect(again).toBe(true);
+  s.canvas.dispose();
+});
+
+test("whenPainted resolves for a canvas that never paints, and on dispose", async () => {
+  await new Canvas().whenPainted();
+  const s = setup(false);
+  s.canvas.refresh();
+  const pending = s.canvas.whenPainted();
+  s.canvas.dispose();
+  await pending;
+});

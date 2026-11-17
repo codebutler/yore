@@ -114,6 +114,13 @@ export class CanvasPainting {
   #sentAt = 0;
   #nextAskedAt: number | null = null;
   #skipped = 0;
+  /** Asks for the picture (`refresh`, a resize, the first attach), counted;
+   *  the ask the running Paint answers; the last ask a finished Paint
+   *  answered. `whenPainted` waits for the last one to reach the first. */
+  #asks = 0;
+  #paintingAsk = 0;
+  #paintedAsk = 0;
+  #painted: (() => void)[] = [];
 
   constructor(canvas: Canvas) {
     this.#canvas = canvas;
@@ -152,7 +159,19 @@ export class CanvasPainting {
   }
 
   refresh(): void {
+    this.#asks++;
     this.#request("paint");
+  }
+
+  /** Resolves once the canvas has caught up: a Paint has finished that
+   *  answers every ask so far (refresh, resize, the first attach), including
+   *  any made after this call before it settles. */
+  whenPainted(): Promise<void> {
+    // A retained picture is drawn whole by its thread, with no Paint to wait for.
+    if (this.#picture) return Promise.resolve();
+    if (this.#asks > 0 && this.#paintedAsk >= this.#asks && this.#phase === "idle")
+      return Promise.resolve();
+    return new Promise((resolve) => this.#painted.push(resolve));
   }
 
   previewColorScheme(mode: "light" | "dark" | null): void {
@@ -214,6 +233,7 @@ export class CanvasPainting {
     this.#size = next;
     if (!this.#claim() && this.#surface !== null && !same) {
       this.#thread!.resize(this.#surface, next);
+      this.#asks++;
       this.#request("paint");
     }
   }
@@ -224,6 +244,8 @@ export class CanvasPainting {
   }
 
   dispose(): void {
+    // Nothing will be painted: no one waits for it.
+    for (const resolve of this.#painted.splice(0)) resolve();
     for (const fn of this.#cleanups.splice(0)) fn();
     this.#tick?.();
     this.#tick = null;
@@ -301,6 +323,7 @@ export class CanvasPainting {
     dbg(
       `attach surface=${this.#surface} ${size.width}x${size.height}@${size.density} displayPaced=${this.#displayPaced}`,
     );
+    this.#asks++;
     this.#request(this.#animate ? "update" : "paint");
     return true;
   }
@@ -366,6 +389,7 @@ export class CanvasPainting {
 
   #paint(): void {
     this.#phase = "paint";
+    this.#paintingAsk = this.#asks;
     if (frameStatsEnabled()) this.#sentAt = performance.now();
     const size = this.#size!;
     if (this.#remote) {
@@ -411,6 +435,11 @@ export class CanvasPainting {
     }
     this.#skipped = 0;
     dbg(`done frame=${this.#frame} committed=${this.#committed}`);
+    this.#paintedAsk = this.#paintingAsk;
+    // Caught up with every ask (a resize after the call clears the surface,
+    // so the Paint it asks for is waited for too).
+    if (this.#painted.length && this.#paintedAsk >= this.#asks && this.#pending === "none")
+      this.#presented(this.#painted.splice(0));
     if (this.#pending !== "none") {
       const want = this.#pending;
       this.#pending = "none";
@@ -420,6 +449,18 @@ export class CanvasPainting {
     // A display-paced frame that reached the surface is followed by a frame
     // callback (`frameDue`); anything else waits on the page's clock.
     if (this.#animate && !(this.#displayPaced && this.#committed)) this.#schedule();
+  }
+
+  /** Resolves `waiters` once the frame just drawn is on screen: a worker's
+   *  canvas shows a commit at the next display frame, not when the worker
+   *  says it is done (a print in between finds the canvas empty). */
+  #presented(waiters: (() => void)[]): void {
+    const scheduler = widgetKernel(this.#canvas).environment?.services.scheduler;
+    const done = () => {
+      for (const resolve of waiters) resolve();
+    };
+    if (!scheduler) return done();
+    scheduler.frame(() => scheduler.frame(done));
   }
 
   #schedule(): void {

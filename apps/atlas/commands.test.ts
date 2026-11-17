@@ -4,6 +4,7 @@ import { Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { providePainterWorkers } from "../../sdk/gui/internal/painter-workers.ts";
 import { buildAtlasView } from "./view.ts";
+import { bookletContent } from "./print.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import type { WorkerLike } from "./route-client.ts";
 
@@ -40,7 +41,7 @@ function build(renderer?: RecordingRenderer) {
   return buildAtlasView(recordingWindow(renderer), { spawnRouteWorker: silentWorker });
 }
 
-test("the toolbar holds exactly Zoom In, Zoom Out and Fit Route; the title list is empty", () => {
+test("the toolbar holds exactly Zoom In, Zoom Out and Fit Route; Print Trip… leads the title list", () => {
   const view = build();
   const win = view.root;
   const spec: Array<[string, string, string]> = [
@@ -48,12 +49,14 @@ test("the toolbar holds exactly Zoom In, Zoom Out and Fit Route; the title list 
     ["atlas.zoom-out", "Zoom Out", "minus"],
     ["atlas.fit-route", "Fit Route", "target"],
     ["atlas.find", "Find…", "search"],
+    ["atlas.print", "Print Trip…", "printer"],
   ];
   for (const [id, label, icon] of spec) {
     const command = win.command(id)!;
     expect([command.getLabel(), command.getIcon()]).toEqual([label, icon]);
   }
-  expect(win.getTitleCommands()).toEqual([]);
+  expect(win.getTitleCommands()[0]).toBe("atlas.print");
+  expect(win.command("atlas.print")!.getShortcuts()).toEqual(["mod+p"]);
   expect(win.toolbarEntries()).toEqual(["atlas.zoom-in", "atlas.zoom-out", "atlas.fit-route"]);
   expect(win.toolbarItems()).toEqual([]);
   view.onQuit();
@@ -68,10 +71,13 @@ test("there are no mode commands, no search item and no layers menu", () => {
   view.onQuit();
 });
 
-test("Fit Route is disabled until there is a route", () => {
+test("Fit Route and Print Trip… are disabled until there is a route", () => {
   const view = build();
   const fit = view.root.command("atlas.fit-route")!;
+  // Print Trip… follows the same rule: a plan with steps.
+  const print = view.root.command("atlas.print")!;
   expect(fit.isEnabled()).toBe(false);
+  expect(print.isEnabled()).toBe(false);
   const itinerary = {
     passes: [],
     meters: 1,
@@ -101,8 +107,10 @@ test("Fit Route is disabled until there is a route", () => {
   };
   view.context.plan.set({ itinerary: { ...itinerary, steps: [step] }, editionUsed: "base" });
   expect(fit.isEnabled()).toBe(true);
+  expect(print.isEnabled()).toBe(true);
   view.context.plan.set(null);
   expect(fit.isEnabled()).toBe(false);
+  expect(print.isEnabled()).toBe(false);
   view.onQuit();
 });
 
@@ -192,4 +200,36 @@ test("the perf dump global is set with its flag and goes on quit", () => {
   } finally {
     release();
   }
+});
+
+test("the booklet is page 1 and one strip page per 16 steps, each after a page break", () => {
+  const view = build();
+  expect(bookletContent(view.context, "Trip")).toBeNull();
+  const steps = Array.from({ length: 40 }, (_, i) => ({
+    kind: i === 0 ? ("depart" as const) : i === 39 ? ("arrive" as const) : ("continue" as const),
+    heading: "E" as const,
+    legMeters: i === 39 ? 0 : 1609.344,
+    totalMeters: i * 1609.344,
+    clock: 0,
+    near: i === 0 ? "Alpha" : i === 39 ? "Beta" : undefined,
+    road: i === 39 ? undefined : { kind: "I" as const, number: "80", name: "80" },
+    path: [] as [number, number][],
+  }));
+  view.context.plan.set({
+    itinerary: {
+      steps,
+      passes: [],
+      meters: 39 * 1609.344,
+      seconds: 3600,
+      days: 1,
+      states: ["Nevada"],
+      gallons: 1,
+      fuelCost: 4,
+    },
+    editionUsed: "base",
+  });
+  const content = bookletContent(view.context, "Reno Run")!;
+  const pages = content.childNodes;
+  expect(pages.length).toBe(1 + 3);
+  view.onQuit();
 });

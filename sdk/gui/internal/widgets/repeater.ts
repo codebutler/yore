@@ -760,8 +760,9 @@ export class Repeater extends Widget {
   }
 
   #measureRow(key: RepeaterKey, height: number): void {
+    if (this.#measured.get(key) === height) return;
     // localStorage["yore.repeater.measureDebug"]="1" traces each windowed
-    // row's measured size against the estimate.
+    // row's new measured size against the estimate.
     flagLog(
       "yore.repeater.measureDebug",
       "repeater-measure",
@@ -772,7 +773,6 @@ export class Repeater extends Widget {
       "estimate",
       this.#rowEstimate,
     );
-    if (this.#measured.get(key) === height) return;
     if (height === this.#rowEstimate && !this.#measured.has(key)) return;
     const index = this.#indexOfKey(key);
     if (index < 0) return;

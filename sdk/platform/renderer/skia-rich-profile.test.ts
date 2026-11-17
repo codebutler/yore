@@ -133,12 +133,17 @@ test("a host without system fonts lays Page's body out in its bound bundled face
     resolveFontFamily: (name: string) => browser.resolveFontFamily(name),
     fontFamilies: (role: Parameters<SkiaText["fontFamilies"]>[0]) => browser.fontFamilies(role),
     fontMetrics: (...args: Parameters<SkiaText["fontMetrics"]>) => browser.fontMetrics(...args),
-    editingLayoutAsync: (...args: Parameters<SkiaText["editingLayoutAsync"]>) => {
+    editingLayoutAsync: (request: Parameters<SkiaText["editingLayoutAsync"]>[0]) => {
       return fixturePromise(() => {
-        shaped.push(args[1].fontFamilies);
+        shaped.push(request.style.fontFamilies);
         if (shaped.length === 3) throw done;
         return browser.editingLayout(
-          ...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>),
+          request.value,
+          request.style,
+          request.width,
+          request.color,
+          request.styled,
+          request.paint,
         );
       });
     },
@@ -189,9 +194,16 @@ test("a floated object in a table cell wraps that cell's text and the cell conta
     resolveFontFamily: (name: string) => fonts.resolveFontFamily(name),
     fontFamilies: (role: Parameters<SkiaText["fontFamilies"]>[0]) => fonts.fontFamilies(role),
     fontMetrics: (...args: Parameters<SkiaText["fontMetrics"]>) => fonts.fontMetrics(...args),
-    editingLayoutAsync: (...args: Parameters<SkiaText["editingLayoutAsync"]>) =>
+    editingLayoutAsync: (request: Parameters<SkiaText["editingLayoutAsync"]>[0]) =>
       promiseFrom(() =>
-        fonts.editingLayout(...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>)),
+        fonts.editingLayout(
+          request.value,
+          request.style,
+          request.width,
+          request.color,
+          request.styled,
+          request.paint,
+        ),
       ),
   };
   const picture = { width: 48, height: 48, render() {}, delete() {} };
@@ -245,9 +257,16 @@ test("a table inside a table cell lays out as the browser's (its columns side by
     resolveFontFamily: (name: string) => fonts.resolveFontFamily(name),
     fontFamilies: (role: Parameters<SkiaText["fontFamilies"]>[0]) => fonts.fontFamilies(role),
     fontMetrics: (...args: Parameters<SkiaText["fontMetrics"]>) => fonts.fontMetrics(...args),
-    editingLayoutAsync: (...args: Parameters<SkiaText["editingLayoutAsync"]>) =>
+    editingLayoutAsync: (request: Parameters<SkiaText["editingLayoutAsync"]>[0]) =>
       promiseFrom(() =>
-        fonts.editingLayout(...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>)),
+        fonts.editingLayout(
+          request.value,
+          request.style,
+          request.width,
+          request.color,
+          request.styled,
+          request.paint,
+        ),
       ),
   };
   const source =
@@ -297,9 +316,16 @@ test("pasted margins in rem, % and auto lay out as the browser's (auto centres a
     resolveFontFamily: (name: string) => fonts.resolveFontFamily(name),
     fontFamilies: (role: Parameters<SkiaText["fontFamilies"]>[0]) => fonts.fontFamilies(role),
     fontMetrics: (...args: Parameters<SkiaText["fontMetrics"]>) => fonts.fontMetrics(...args),
-    editingLayoutAsync: (...args: Parameters<SkiaText["editingLayoutAsync"]>) =>
+    editingLayoutAsync: (request: Parameters<SkiaText["editingLayoutAsync"]>[0]) =>
       promiseFrom(() =>
-        fonts.editingLayout(...(args.slice(0, 6) as Parameters<SkiaText["editingLayout"]>)),
+        fonts.editingLayout(
+          request.value,
+          request.style,
+          request.width,
+          request.color,
+          request.styled,
+          request.paint,
+        ),
       ),
   };
   const left = async (source: string, block = 0) => {

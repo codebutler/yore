@@ -85,9 +85,9 @@ for (const wrapped of [false, true])
         });
         const originalAsync = surface.text.editingLayoutAsync.bind(surface.text);
         const asyncShape = spyOn(surface.text, "editingLayoutAsync").mockImplementation(
-          async (...args) => {
-            calls.push(args[0]);
-            return own(await originalAsync(...args));
+          async (request) => {
+            calls.push(request.value);
+            return own(await originalAsync(request));
           },
         );
         const source = Array.from(
@@ -220,11 +220,11 @@ gpuTest(
       host.host.environment.mount(win);
       const surface = host.host.renderer.tree(win.frameId()).editor(editor.id);
       let retired = false;
-      const pending = surface.text.editingLayoutAsync(
-        "pending native shaping ".repeat(20000),
-        { family: "mono", size: 16, nowrap: true },
-        400,
-      );
+      const pending = surface.text.editingLayoutAsync({
+        value: "pending native shaping ".repeat(20000),
+        style: { family: "mono", size: 16, nowrap: true },
+        width: 400,
+      });
       host.host.environment.retirement.own(
         pending.then((shape) => {
           shape.dispose();

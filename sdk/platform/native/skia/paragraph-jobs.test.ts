@@ -38,23 +38,27 @@ nativeTest(
     const style = { family: "ui", size: 14, lineHeight: 1.5 } as const;
     try {
       const baseline = owner.resources;
-      const normal = await text.editingLayoutAsync(
-        "unbreakable",
-        { ...style, wordBreak: "normal" },
-        10,
-      );
+      const normal = await text.editingLayoutAsync({
+        value: "unbreakable",
+        style: { ...style, wordBreak: "normal" },
+        width: 10,
+      });
       expect(normal.getLineMetrics().length).toBe(1);
       expect(normal.width).toBeGreaterThan(10);
       normal.dispose();
       expect(owner.resources).toBe(baseline);
-      const editor = await text.editingLayoutAsync("unbreakable", style, 10);
+      const editor = await text.editingLayoutAsync({
+        value: "unbreakable",
+        style: style,
+        width: 10,
+      });
       expect(editor.getLineMetrics().length).toBeGreaterThan(1);
       editor.dispose();
-      const paragraph = await text.editingLayoutAsync(
-        "one two three",
-        { ...style, wordBreak: "normal" },
-        55,
-      );
+      const paragraph = await text.editingLayoutAsync({
+        value: "one two three",
+        style: { ...style, wordBreak: "normal" },
+        width: 55,
+      });
       expect(paragraph.getLineMetrics().length).toBeGreaterThan(1);
       paragraph.dispose();
     } finally {
@@ -793,13 +797,13 @@ nativeTest("shared async editing geometry matches native synchronous shaping", a
               },
             };
             const sync = text.editingLayout(value, style, width, owner.kit.BLACK, styled);
-            const async = await text.editingLayoutAsync(
-              value,
-              style,
-              width,
-              owner.kit.BLACK,
-              styled,
-            );
+            const async = await text.editingLayoutAsync({
+              value: value,
+              style: style,
+              width: width,
+              color: owner.kit.BLACK,
+              styled: styled,
+            });
             try {
               expect(async.width).toBe(sync.width);
               expect(async.height).toBe(sync.height);
@@ -819,15 +823,15 @@ nativeTest("shared async editing geometry matches native synchronous shaping", a
     }
     const controller = new AbortController();
     const reason = { superseded: true };
-    const pending = text.editingLayoutAsync(
-      "cancel ".repeat(10000),
-      { family: "ui", size: 16 },
-      400,
-      undefined,
-      null,
-      null,
-      controller.signal,
-    );
+    const pending = text.editingLayoutAsync({
+      value: "cancel ".repeat(10000),
+      style: { family: "ui", size: 16 },
+      width: 400,
+      color: undefined,
+      styled: null,
+      paint: null,
+      signal: controller.signal,
+    });
     controller.abort(reason);
     expect(await pending.catch((error: unknown) => error)).toBe(reason);
     expect(text.resourceCount).toBe(0);
@@ -851,7 +855,15 @@ nativeTest(
     const style = { family: "ui", size: 16, lineHeight: 1.3, nowrap: true } as const;
     const create = (value: string) => text.editingLayout(value, style, 400);
     const background = (value: string, _ranges: readonly unknown[], signal: AbortSignal) =>
-      text.editingLayoutAsync(value, style, 400, undefined, null, null, signal);
+      text.editingLayoutAsync({
+        value: value,
+        style: style,
+        width: 400,
+        color: undefined,
+        styled: null,
+        paint: null,
+        signal: signal,
+      });
     try {
       blocks.update("previous ".repeat(20000), [], "same style", create, true, true, background);
       const obsolete = blocks.prepareAsync(0, 400, [0]);
@@ -887,11 +899,11 @@ nativeTest("text service requires awaited layouts before releasing shared fonts"
   const text = new SkiaText(owner.kit, { ui: face });
   try {
     expect(text.asyncEditingLayout).toBe(true);
-    const pending = text.editingLayoutAsync(
-      "pending ".repeat(20000),
-      { family: "ui", size: 16 },
-      400,
-    );
+    const pending = text.editingLayoutAsync({
+      value: "pending ".repeat(20000),
+      style: { family: "ui", size: 16 },
+      width: 400,
+    });
     expect(() => {
       text.dispose();
     }).toThrow("must be awaited");
@@ -902,9 +914,9 @@ nativeTest("text service requires awaited layouts before releasing shared fonts"
     text.dispose();
     expect(text.resourceCount).toBe(0);
     {
-      expect(text.editingLayoutAsync("late", { family: "ui", size: 16 }, 400)).rejects.toThrow(
-        "disposed",
-      );
+      expect(
+        text.editingLayoutAsync({ value: "late", style: { family: "ui", size: 16 }, width: 400 }),
+      ).rejects.toThrow("disposed");
       await Promise.resolve();
     }
   } finally {
@@ -1273,19 +1285,19 @@ nativeTest(
       lineHeight: number | { unit: "px"; value: number },
       parentHeight: number | "normal" = 1.2,
     ) =>
-      text.editingLayoutAsync(
-        "word",
-        { family: "ui", size: 20, lineHeight: parentHeight },
-        500,
-        owner.kit.BLACK,
-        {
+      text.editingLayoutAsync({
+        value: "word",
+        style: { family: "ui", size: 20, lineHeight: parentHeight },
+        width: 500,
+        color: owner.kit.BLACK,
+        styled: {
           state: {
             text: "word\u200b",
             links: [],
             ranges: [{ start: 0, end: 4, format: { scale: 2, lineHeight } }],
           },
         },
-      );
+      });
     try {
       const height = { unit: "px" as const, value: 80 };
       const pending = shape(height);
@@ -1534,7 +1546,7 @@ nativeTest(
       direction: "rtl" as "rtl" | "ltr",
     };
     try {
-      const pending = text.editingLayoutAsync("abc 123!", style, 400);
+      const pending = text.editingLayoutAsync({ value: "abc 123!", style: style, width: 400 });
       style.direction = "ltr";
       const rtl = await pending;
       const ltr = text.editingLayout("abc 123!", style, 400);

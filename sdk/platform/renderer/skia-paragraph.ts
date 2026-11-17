@@ -359,6 +359,17 @@ export const consoleMissingGlyphSink: MissingGlyphSink = (missing) => {
   console.warn(formatMissingGlyph(missing));
 };
 
+/** One shaping request; cancellation belongs to the caller, not the worker build. */
+export interface EditingLayoutRequest {
+  readonly value: string;
+  readonly style: ParagraphTypography;
+  readonly width: number;
+  readonly color?: InputColor;
+  readonly styled?: StyledParagraph | null;
+  readonly paint?: StyledParagraphPaint | null;
+  readonly signal?: AbortSignal;
+}
+
 /** Native shaping and line breaking; no browser font discovery or fallback. */
 export class SkiaParagraphText {
   readonly kit: CanvasKit;
@@ -1574,15 +1585,15 @@ export class SkiaParagraphText {
   }
 
   /** Shape in the background where supported; callers await before retiring fonts. */
-  async editingLayoutAsync(
-    value: string,
-    style: ParagraphTypography,
-    width: number,
-    color: InputColor = this.kit.BLACK,
-    styled: StyledParagraph | null = null,
-    paint: StyledParagraphPaint | null = null,
-    signal?: AbortSignal,
-  ) {
+  async editingLayoutAsync({
+    value,
+    style,
+    width,
+    color = this.kit.BLACK,
+    styled = null,
+    paint = null,
+    signal,
+  }: EditingLayoutRequest) {
     const factory = this.kit.ParagraphBuilder;
     // CanvasKit has no background paragraph worker. Rich documents still need
     // the same geometry, so shape them on this host's thread; native Skia

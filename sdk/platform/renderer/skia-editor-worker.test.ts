@@ -219,16 +219,17 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
     expect(loadingPaints).toBe(loadingBefore);
     delay = 0;
     const generation = new AbortController();
-    const retained = await text.deferredEditingLayout(
-      () => {},
-      "x".repeat(20000),
-      { family: "ui", size: 14, nowrap: true },
-      320,
-      kit.BLACK,
-      null,
-      null,
-      generation.signal,
-    );
+    const request = Object.freeze({
+      value: "x".repeat(20000),
+      style: { family: "ui", size: 14, nowrap: true } as const,
+      width: 320,
+      color: kit.BLACK,
+      styled: null,
+      paint: null,
+      signal: generation.signal,
+    });
+    const retained = await text.deferredEditingLayout(() => {}, request);
+    expect(request.signal).toBe(generation.signal);
     // Unchanged blocks survive update(), which aborts their build generation.
     generation.abort(new Error("new paragraph generation"));
     expect((await awaitEditingGeometry(() => retained.caret(19000))).left).toBeGreaterThan(1000);
@@ -323,7 +324,11 @@ test("persistent editor failure cannot hold font changes or repeatedly restart t
     await deadline(editor.layoutsSettled());
     // The renderer also releases parked builds whose caller supplied no signal.
     const direct = text
-      .deferredEditingLayout(() => {}, "y".repeat(100000), { family: "ui", size: 14 }, 320)
+      .deferredEditingLayout(() => {}, {
+        value: "y".repeat(100000),
+        style: { family: "ui", size: 14 },
+        width: 320,
+      })
       .catch((error: unknown) => error);
     await Bun.sleep(250);
     text.dispose();

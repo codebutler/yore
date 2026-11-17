@@ -170,15 +170,15 @@ export class SkiaRichParagraph {
         const end = Math.min(range.end, to) - from;
         return start < end ? [{ ...range, start, end }] : [];
       });
-      const shape = await text.editingLayoutAsync(
-        slice,
-        style,
-        at,
-        color,
-        { state: { text: slice + "\u200b", ranges: local, links: [] } },
-        paint,
-        signal,
-      );
+      const shape = await text.editingLayoutAsync({
+        value: slice,
+        style: style,
+        width: at,
+        color: color,
+        styled: { state: { text: slice + "\u200b", ranges: local, links: [] } },
+        paint: paint,
+        signal: signal,
+      });
       try {
         // Composition reads these repeatedly (floats, tables, page breaks).
         // Fetch once, as one batch, and retain outside the bounded query LRU.
@@ -322,15 +322,15 @@ export class SkiaRichParagraph {
   ): Promise<SkiaRichParagraph> {
     const preview = new RichTextWhitespace(source.slice(0, RICH_PARAGRAPH_EXCERPT));
     const notice = `${preview.text}…\n[${richParagraphCapacityNotice(reason)}]`;
-    const shape = await text.editingLayoutAsync(
-      notice,
-      { ...style, nowrap: false, pre: false, wrapAnywhere: true },
-      width,
-      color,
-      null,
-      null,
-      signal,
-    );
+    const shape = await text.editingLayoutAsync({
+      value: notice,
+      style: { ...style, nowrap: false, pre: false, wrapAnywhere: true },
+      width: width,
+      color: color,
+      styled: null,
+      paint: null,
+      signal: signal,
+    });
     if (signal.aborted) {
       shape.dispose();
       throw signal.reason;

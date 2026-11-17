@@ -24,6 +24,7 @@ import {
   DRAW_CACHE_CODE_UNITS,
   assertSkiaTextShadow,
   type MissingGlyphSink,
+  type EditingLayoutRequest,
   type ParagraphTypography,
   type ParagraphRangeFormat,
   type ParagraphSelection,
@@ -442,10 +443,15 @@ export class SkiaText {
   }
 
   editingLayout(
-    ...args: Parameters<SkiaParagraphText["editingLayout"]>
+    value: string,
+    style: ParagraphTypography,
+    width: number,
+    color?: InputColor,
+    styled?: StyledParagraph | null,
+    paint?: StyledParagraphPaint | null,
   ): ReturnType<SkiaParagraphText["editingLayout"]> {
     if (this.#disposed) throw new Error("Text renderer is disposed");
-    return this.#paragraph.editingLayout(...args);
+    return this.#paragraph.editingLayout(value, style, width, color, styled, paint);
   }
 
   get asyncEditingLayout(): boolean {
@@ -459,19 +465,35 @@ export class SkiaText {
     );
   }
 
-  editingLayoutAsync(
-    ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
-  ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
+  editingLayoutAsync({
+    value,
+    style,
+    width,
+    color,
+    styled,
+    paint,
+    signal,
+  }: EditingLayoutRequest): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
     if (this.#disposed) return Promise.reject(new Error("Text renderer is disposed"));
-    return this.#trackEditingLayout(this.#paragraph.editingLayoutAsync(...args));
+    return this.#trackEditingLayout(
+      this.#paragraph.editingLayoutAsync({ value, style, width, color, styled, paint, signal }),
+    );
   }
 
   /** Editor surfaces replay pending geometry through their input queue. */
   deferredEditingLayout(
     changed: () => void,
-    ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
+    { value, style, width, color, styled, paint, signal }: EditingLayoutRequest,
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
-    return this.#deferredEditingLayout(hasLongEditorLine(args[0]), changed, args);
+    return this.#deferredEditingLayout(hasLongEditorLine(value), changed, {
+      value,
+      style,
+      width,
+      color,
+      styled,
+      paint,
+      signal,
+    });
   }
 
   /** Rich paragraphs wrap as one shaping unit, including authored hard breaks. */
@@ -479,9 +501,9 @@ export class SkiaText {
   #richYield: Promise<void> | null = null;
   async richEditingLayout(
     changed: () => void,
-    ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
+    { value, style, width, color, styled, paint, signal }: EditingLayoutRequest,
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
-    if (!this.kit.ParagraphBuilder.runAsync && args[0].length < EDITOR_LINE_LIMIT) {
+    if (!this.kit.ParagraphBuilder.runAsync && value.length < EDITOR_LINE_LIMIT) {
       if (performance.now() - this.#richStarted >= 8) {
         const elapsed = performance.now() - this.#richStarted;
         this.#richYield ??= new Promise<void>((resolve) =>
@@ -494,32 +516,56 @@ export class SkiaText {
         );
         await this.#richYield;
       }
-      if (args[6]?.aborted) throw args[6].reason;
+      if (signal?.aborted) throw signal.reason;
     }
-    return this.#deferredEditingLayout(args[0].length >= EDITOR_LINE_LIMIT, changed, args, true);
+    return this.#deferredEditingLayout(
+      value.length >= EDITOR_LINE_LIMIT,
+      changed,
+      {
+        value,
+        style,
+        width,
+        color,
+        styled,
+        paint,
+        signal,
+      },
+      true,
+    );
   }
 
   #deferredEditingLayout(
     large: boolean,
     changed: () => void,
-    args: Parameters<SkiaParagraphText["editingLayoutAsync"]>,
+    { value, style, width, color, styled, paint, signal }: EditingLayoutRequest,
     refuseFailure = false,
   ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
     if (this.#disposed) return Promise.reject(new Error("Text renderer is disposed"));
     if (!this.#rasterThread || !large)
-      return this.#trackEditingLayout(this.#paragraph.editingLayoutAsync(...args));
+      return this.#trackEditingLayout(
+        this.#paragraph.editingLayoutAsync({ value, style, width, color, styled, paint, signal }),
+      );
     // Worker builds own a separate font provider. A failed worker must not
     // hold the main-thread font-change barrier while its editor stays open.
-    const owner = args[6],
+    const owner = signal,
       controller = new AbortController();
     const abort = () => {
       controller.abort(owner?.reason);
     };
     if (owner?.aborted) abort();
     else owner?.addEventListener("abort", abort, { once: true });
-    args[6] = controller.signal;
     this.#workerBuilds.add(controller);
-    return this.#workerEditingLayout(changed, ...args, refuseFailure).finally(() => {
+    return this.#workerEditingLayout(
+      changed,
+      value,
+      style,
+      width,
+      color,
+      styled,
+      paint,
+      controller.signal,
+      refuseFailure,
+    ).finally(() => {
       owner?.removeEventListener("abort", abort);
       this.#workerBuilds.delete(controller);
     });

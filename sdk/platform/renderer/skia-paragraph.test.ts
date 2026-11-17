@@ -1675,9 +1675,16 @@ test("shared rich shaping matches CSS mixed-run metrics under natural and explic
 test("rich document tree geometry preserves empty blocks and selection direction", async () => {
   const { fonts, text } = makeText();
   const host = {
-    editingLayoutAsync: (...args: Parameters<typeof text.editingLayoutAsync>) =>
+    editingLayoutAsync: (request: Parameters<typeof text.editingLayoutAsync>[0]) =>
       fixturePromise(() =>
-        text.editingLayout(...(args.slice(0, 6) as Parameters<typeof text.editingLayout>)),
+        text.editingLayout(
+          request.value,
+          request.style,
+          request.width,
+          request.color,
+          request.styled,
+          request.paint,
+        ),
       ),
   };
   const color = kit.BLACK;

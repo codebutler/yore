@@ -165,8 +165,8 @@ function harness() {
   };
   const text = new SkiaText(tracked, fonts);
   const service = {
-    editingLayoutAsync: (...args: Parameters<SkiaText["editingLayoutAsync"]>) =>
-      text.richEditingLayout(() => {}, ...args),
+    editingLayoutAsync: (request: Parameters<SkiaText["editingLayoutAsync"]>[0]) =>
+      text.richEditingLayout(() => {}, request),
     resolveFontFamily: (name: string) => text.resolveFontFamily(name),
     fontFamilies: (role: Parameters<SkiaText["fontFamilies"]>[0]) => text.fontFamilies(role),
     fontMetrics: (...args: Parameters<SkiaText["fontMetrics"]>) => text.fontMetrics(...args),

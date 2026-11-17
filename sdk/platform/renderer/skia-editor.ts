@@ -1058,19 +1058,18 @@ export class SkiaEditorSurface {
           : false,
         deferred && !this.style.vertical
           ? (value, ranges, signal) =>
-              this.text.deferredEditingLayout(
-                this.invalidate,
-                value,
-                { ...this.style, nowrap: !this.wrap },
-                width,
-                this.#color,
-                { state: { text: value + "\u200b", ranges, links: [] } },
-                {
+              this.text.deferredEditingLayout(this.invalidate, {
+                value: value,
+                style: { ...this.style, nowrap: !this.wrap },
+                width: width,
+                color: this.#color,
+                styled: { state: { text: value + "\u200b", ranges, links: [] } },
+                paint: {
                   color: (value) => this.colorFor?.(value) ?? this.#color ?? this.kit.BLACK,
                   icon: () => {},
                 },
-                signal,
-              )
+                signal: signal,
+              })
           : null,
       );
       this.#shaped = next;

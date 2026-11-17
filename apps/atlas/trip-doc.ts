@@ -312,8 +312,22 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
   });
   doc.onShareChange(() => {
     if (disposed) return;
+    const was = untrack(() => editable.get());
     editable.set(doc.editable);
     engine.setEditable(doc.editable);
+    // Turned read only (the host left) with a stop edit still waiting on its
+    // lookup: it can no longer be written, so the stops go back to the trip.
+    if (was && !doc.editable && stops.pendingEdits()) {
+      dbg("skipped write (read only)", "a stop edit waiting on its lookup: the stops go back");
+      const trip = decodeTrip(base, env.defaults());
+      applying = true;
+      try {
+        stops.load(trip.stops, trip.roundTrip);
+      } finally {
+        applying = false;
+      }
+      reresolveStale(untrack(() => models.edition.get()));
+    }
   });
 
   engine.setEditable(doc.editable);

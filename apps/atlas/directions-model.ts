@@ -320,6 +320,10 @@ export interface DirectionsDeps {
   clearTimer?(handle: unknown): void;
   /** `[atlas-route]` tracing (`yore.atlas.routeDebug`). */
   debug?: boolean;
+  /** Whether the trip may be edited now (a shared trip's peer waits for
+   *  its host): an answer that edits the stops (Optimize's order) that
+   *  comes back when it may not is dropped. Absent: always. */
+  editable?(): boolean;
 }
 
 export interface Directions {
@@ -525,8 +529,10 @@ export function createDirections(deps: DirectionsDeps): Directions {
         error.set(err instanceof Error ? err.message : String(err));
         return;
       }
-      // The rows changed while the worker thought: leave them be.
+      // The rows changed while the worker thought, or the trip turned read
+      // only (a peer whose host left): leave them be.
       if (untrack(() => stops.stops.get()) !== rows) return;
+      if (deps.editable && !deps.editable()) return;
       stops.applyOrder(optimizedIds(rows, order));
     },
     dispose() {

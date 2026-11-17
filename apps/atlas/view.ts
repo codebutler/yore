@@ -321,6 +321,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     },
   });
   const plan = signal<PlanResult | null>(null);
+  let tripRef: TripBinding | null = null;
   const directions = createDirections({
     stops,
     routeClient,
@@ -329,6 +330,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     edition: state.edition,
     now,
     debug: storage.getBool("yore.atlas.routeDebug"),
+    // The trip binding is made below; until then the trip is editable.
+    editable: () => (tripRef ? untrack(() => tripRef!.editable.get()) : true),
   });
   onCleanup(() => directions.dispose());
   // The itinerary row the user picked, linked between map, ribbon and table.
@@ -411,7 +414,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   };
   const installed = deps.installed ?? new Set(["base"]);
   const tripDebug = storage.getBool("yore.atlas.tripDebug");
-  const trip: TripBinding = bindTrip(
+  const trip: TripBinding = (tripRef = bindTrip(
     deps.document ?? memoryTrip(),
     {
       stops,
@@ -429,7 +432,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       stopsApplied: () => showStopsRoute(),
       debug: tripDebug ? (...a) => console.debug("[atlas-trip]", ...a) : undefined,
     },
-  );
+  ));
   onCleanup(() => trip.dispose());
   // A trip that opens with a route (two places or more) shows it again, and
   // so does Undo, Redo, Revert or a peer's value that brings the stops back

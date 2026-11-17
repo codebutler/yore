@@ -353,4 +353,18 @@ describe("a shared trip", () => {
     await settle();
     expect(f.calls.restored.length).toBe(1);
   });
+
+  test("a stop edit waiting on its lookup when the host leaves is dropped", async () => {
+    const s = await shared(tripValue());
+    s.peer.doc.verify(true);
+    const stops = s.peerModels.models.stops;
+    stops.setSource("a", { kind: "place", query: "Later Town" });
+    expect(stops.pendingEdits()).toBe(true);
+    s.peer.doc.verify(false);
+    expect(stops.pendingEdits()).toBe(false);
+    expect(stops.snapshot().map((x) => x.source)).toEqual(
+      (tripValue() as { stops: { source: unknown }[] }).stops.map((x) => x.source),
+    );
+    expect(s.peer.sets.length).toBe(0);
+  });
 });

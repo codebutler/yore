@@ -581,7 +581,9 @@ export async function stopWindow(
     // stop is snapped by one scan rather than through a snap grid.
     const s = chains.length > 0 ? snapLinear(local.net, lon, lat) : null;
     w = makeWindow([tx, ty], r, chains, local.net, s);
-    if (!s || reachesGraph(g, local, s)) break;
+    // No road in the window yet: keep growing.
+    if (!s) continue;
+    if (reachesGraph(g, local, s)) break;
     const loaded = new Set(tiles.map(([x, y]) => tileKey(x, y)));
     if (cutOff(g, local, s, null, chains, loaded, deg)) break;
   }

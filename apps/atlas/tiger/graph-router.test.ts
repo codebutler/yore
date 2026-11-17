@@ -484,6 +484,27 @@ describe("memory on long national trips (Task 18b)", () => {
           }
   });
 
+  test("a stop with no road in its first window grows until it finds one, and routes", async () => {
+    // South of the county's southernmost chain (Long Island Sound): a point
+    // whose radius-2 window holds no road but a larger one does.
+    const south = fx.all.reduce((a, c) => (mid(c)[1] < mid(a)[1] ? c : a));
+    const [lon, lat0] = mid(south);
+    let stop: [number, number] | null = null;
+    for (let k = 3; k <= 7 && !stop; k++) {
+      const lat = lat0 - k * TILE_DEG;
+      const [tx, ty] = tileOf(lon, lat);
+      if (windowTiles(tx, ty, 2).every(([x, y]) => fx.load(x, y).length === 0)) stop = [lon, lat];
+    }
+    expect(stop).not.toBeNull();
+    const w = await stopWindow(fx.graph, ...stop!, fx.load);
+    expect(w.radius).toBeGreaterThan(2);
+    expect(w.radius).toBeLessThanOrEqual(MAX_WINDOW_RADIUS);
+    expect(w.snap).not.toBeNull();
+    const other = await stopWindow(fx.graph, ...mid(fx.all[0]!), fx.load);
+    for (const o of [QUICK, SHORT])
+      expect(isRoute(await routeLeg(fx.graph, w, other, o, fx.load))).toBe(true);
+  });
+
   test("a stop window stops growing once its piece is wholly inside it", async () => {
     const island = islandChain();
     const w = await stopWindow(fx.graph, ...mid(island), fx.load);

@@ -1100,6 +1100,8 @@ export function mountAtlasEngine(
     if (measuring) measureFinish();
     if (tool) annotateFinish();
     tool = kind === "line" ? { kind, points: [[lon, lat]] } : { kind, points: null };
+    // No dash to wherever the pointer was in an earlier session.
+    measureHover = null;
     if (kind === "highlight") canvasEl.cursor("crosshair");
     syncMeasureKeys();
     toolPreview();
@@ -1129,7 +1131,8 @@ export function mountAtlasEngine(
     tool.points.push([lon, lat]);
     toolPreview();
   }
-  // A highlighter stroke released: simplified at 2 px, then the trip's.
+  // A highlighter stroke released: simplified at 2 px, then the trip's. A
+  // press that never moved 2 px (one point) is no stroke: nothing is reported.
   function highlightFinish(): void {
     if (tool?.kind !== "highlight") return;
     const points = tool.points ? simplifyStroke(tool.points, 2, view.scale) : [];
@@ -1433,7 +1436,9 @@ export function mountAtlasEngine(
           toolPreview();
         }
         if (g.kind === "highlight") {
-          if (tool?.kind === "highlight" && tool.points) tool.points.push([lon, lat]);
+          // The release point counts only if it moved 2 px from the last.
+          if (tool?.kind === "highlight" && tool.points && Math.hypot(x - g.x, y - g.y) >= 2)
+            tool.points.push([lon, lat]);
           highlightFinish();
         } else if (g.kind === "flag") {
           const marker = markers[g.marker];

@@ -26,7 +26,7 @@ import { classSource } from "../language/declaration-source.ts";
 import { bindingLangClass, loadWrenLibrary } from "../language/library.ts";
 import { createWrenLanguageService } from "../language/service.ts";
 import { createTestVM } from "../test-vm.ts";
-import { wrenModulePath, wrenServiceName } from "./module-path.ts";
+import { appOfServiceFile, wrenModulePath, wrenServiceName } from "./module-path.ts";
 import { emitProgram } from "./emit-ts.ts";
 import { GenerationError, findTaggedModules, readProgram } from "./program.ts";
 import { readTags } from "./tags.ts";
@@ -1387,4 +1387,182 @@ System.print(shelf.book("Emma") is Book)`);
     },
     60_000,
   );
+});
+
+describe("app services (apps/<id>/wren.ts)", () => {
+  /** The committed fixture app, as `apps/demo/` of a fixture tree. */
+  const demoApp = (): Record<string, string> => {
+    const dir = join(import.meta.dir, "fixtures/apps/demo");
+    return {
+      "apps/demo/wren.ts": readFileSync(join(dir, "wren.ts"), "utf8"),
+      "apps/demo/index.ts": readFileSync(join(dir, "index.ts"), "utf8"),
+    };
+  };
+
+  test("an app service's module is its app id", () => {
+    expect(wrenModulePath("apps/atlas/wren.ts")).toBe("atlas");
+    expect(wrenServiceName("apps/atlas/wren.ts")).toBe("Atlas");
+    expect(wrenModulePath("apps/settings-packages/wren.ts")).toBe("settings-packages");
+    expect(appOfServiceFile("apps/atlas/wren.ts")).toBe("atlas");
+    expect(appOfServiceFile("sdk/system/files.ts")).toBeNull();
+    // No other file under apps/ names a module.
+    expect(() => wrenModulePath("apps/atlas/view.ts")).toThrow("apps/<id>/wren.ts");
+  });
+
+  test("generation of a fixture app service", () => {
+    const root = fixture(demoApp());
+    expect(findTaggedModules(root)).toEqual(["apps/demo/wren.ts"]);
+    const ir = readProgram(root, findTaggedModules(root));
+    const m = ir.modules.find((x) => x.file === "apps/demo/wren.ts")!;
+    expect(m.module).toBe("demo");
+    expect(m.app).toBe("demo");
+    expect(m.service!.name).toBe("Demo");
+    expect(m.service!.functions.map((f) => f.name)).toEqual(["echo", "place"]);
+    expect(m.classes.map((c) => [c.name, c.kind])).toEqual([["DemoPlace", "value"]]);
+
+    const files = emitProgram(ir);
+    const dir = "sdk/wren/generated/apps/demo";
+    expect([...files.keys()].filter((f) => f.startsWith(dir)).sort()).toEqual([
+      `${dir}/Demo.ts`,
+      `${dir}/DemoPlace.ts`,
+      `${dir}/host.ts`,
+      `${dir}/index.ts`,
+    ]);
+    expect(files.get(`${dir}/index.ts`)).toContain('path: "demo"');
+    const host = files.get(`${dir}/host.ts`)!;
+    // Reached at run time through the app, on the caller's behalf; the app
+    // itself is never imported.
+    expect(host).not.toMatch(/from "[^"]*apps\/demo\//);
+    expect(host).toContain('appWrenService<Service>("demo", "echo", c.signal)');
+    expect(host).toContain("readonly echo:");
+    expect(files.get("sdk/wren/generated/index.ts")).toContain('from "./apps/demo/index.ts"');
+    expect(files.get("sdk/wren/generated/host.ts")).toContain('from "./apps/demo/host.ts"');
+  });
+
+  test("the app's create() must publish a matching wrenService", () => {
+    const { "apps/demo/wren.ts": wren } = demoApp();
+    const missing = problems({
+      "apps/demo/wren.ts": wren!,
+      "apps/demo/index.ts": "export function create() { return {}; }\n",
+    });
+    expect(missing.join("\n")).toContain("create()'s instance has no wrenService");
+    const partial = problems({
+      "apps/demo/wren.ts": wren!,
+      "apps/demo/index.ts": `export function create() {
+  return { wrenService: { echo: (n: number) => String(n) } };
+}
+`,
+    });
+    expect(partial.join("\n")).toContain("wrenService has no place");
+    expect(partial.join("\n")).toContain("wrenService.echo is");
+    expect(problems({ "apps/demo/wren.ts": wren! }).join("\n")).toContain(
+      "apps/demo/index.ts must export create()",
+    );
+  });
+
+  test("an app service crosses data only, under a free name, beside no hand-written module", () => {
+    const { "apps/demo/index.ts": index } = demoApp();
+    const classy = problems({
+      "apps/demo/wren.ts": service(`/** A thing. */
+export class Thing {
+  /** Makes one. */
+  constructor() {}
+  /** Its name. */
+  name(): string { return ""; }
+}
+/** Makes a thing. */
+export function make(): Thing { return new Thing(); }`),
+      "apps/demo/index.ts": `export function create() {
+  return { wrenService: { make: () => ({}) as never } };
+}
+`,
+    });
+    expect(classy.join("\n")).toContain("an app's Wren service crosses data only");
+    const reserved = problems({
+      "apps/random/wren.ts": demoApp()["apps/demo/wren.ts"]!,
+      "apps/random/index.ts": index!,
+    });
+    expect(reserved.join("\n")).toContain('the Wren module "random" is reserved');
+    const taken = problems({
+      ...demoApp(),
+      "sdk/demo.ts": service(`/** Says hi. */
+export function hi(): string { return "hi"; }`),
+    });
+    expect(taken.join("\n")).toContain(`the Wren module "demo" is sdk/demo.ts's`);
+    const handWritten = problems({
+      ...demoApp(),
+      "apps/demo/manifest.ts": "export default { wrenModule: async () => '' };\n",
+    });
+    expect(handWritten.join("\n")).toContain("hand-written wrenModule");
+  });
+
+  test("an app service's bus property reads through the app, for the reader", () => {
+    const root = fixture({
+      "sdk/system/bus.ts": `export interface BusProperty<T> {
+  get(): T;
+  set(next: T): void;
+  on(fn: (next: T, prev: T) => void): () => boolean;
+}
+export function property<T>(topic: string, initial: T): BusProperty<T> {
+  let v = initial;
+  void topic;
+  return { get: () => v, set: (n) => void (v = n), on: () => () => true };
+}`,
+      "apps/demo/wren.ts": service(`import { property } from "../../sdk/system/bus.ts";
+/** The demo's mood. */
+export const mood = property<string>("t.mood", "calm");`),
+      "apps/demo/index.ts": `import { mood } from "./wren.ts";
+export function create() {
+  return { wrenService: { mood } };
+}
+`,
+    });
+    const files = emitProgram(readProgram(root, findTaggedModules(root)));
+    const host = files.get("sdk/wren/generated/apps/demo/host.ts")!;
+    expect(host).toContain('appWrenService<Service>("demo", "mood", c.signal)).mood.get()');
+    expect(host).toContain("get: async (c: Caller)");
+    expect(host).toContain("service.mood.on(");
+    // A caller that ended while the service was fetched subscribes nothing.
+    expect(host).toContain("if (c.signal.aborted) {");
+    expect(host.indexOf("if (c.signal.aborted)")).toBeLessThan(host.indexOf("service.mood.on("));
+  });
+
+  test("an app service whose adapter would import the app fails", () => {
+    const root = fixture({
+      "apps/demo/wren.ts": service(`/** A length: pixels or automatic. */
+export type Size = { readonly unit: "px"; readonly value: number } | { readonly unit: "auto" };
+/** Sizes something. */
+export function size(s: Size): string { return s.unit; }`),
+      "apps/demo/index.ts": `import { size } from "./wren.ts";
+export function create() {
+  return { wrenService: { size } };
+}
+`,
+    });
+    const ir = readProgram(root, findTaggedModules(root));
+    expect(() => emitProgram(ir)).toThrow("would import the app for Size");
+  });
+
+  test("reading an app service leaves an SDK enum's order alone", () => {
+    const sdk = {
+      "sdk/greeter.ts": service(`/** Picks a side. */
+export function pick(side: "left" | "right"): string { return side; }`),
+    };
+    const alone = readProgram(fixture(sdk), ["sdk/greeter.ts"]);
+    const files = {
+      ...sdk,
+      "apps/demo/wren.ts": service(`/** Picks a side. */
+export function side(s: "right" | "left"): string { return s; }`),
+      "apps/demo/index.ts": `export function create() {
+  return { wrenService: { side: (s: "right" | "left") => s } };
+}
+`,
+    };
+    const root = fixture(files);
+    const both = readProgram(root, findTaggedModules(root));
+    const params = (ir: typeof alone) =>
+      ir.modules.find((m) => m.file === "sdk/greeter.ts")!.service!.functions[0]!.params[0]!.type;
+    expect(params(both)).toEqual(params(alone));
+    expect(params(both)).toEqual({ k: "enum", options: ["left", "right"] });
+  });
 });

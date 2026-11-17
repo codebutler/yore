@@ -230,7 +230,10 @@ export interface HostBindings {
 
 type ErasedMethod = (args: Record<string, unknown>, caller: Caller) => unknown;
 type ErasedInstance = {
-  readonly props: Record<string, { get(): unknown; set?(value: unknown): unknown }>;
+  readonly props: Record<
+    string,
+    { get(caller?: Caller): unknown; set?(value: unknown, caller?: Caller): unknown }
+  >;
   readonly methods: Record<string, ErasedMethod>;
   readonly wire?: (
     fire: Record<string, (args: Record<string, unknown>) => void | Promise<void>>,
@@ -511,7 +514,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     if (!awaited) return;
     awaitedRuns.delete(run);
     // The block's own error has been reported by its run (the error hook):
-    // BLOCK_FAILED tells a host not to report it again.
+    // BLOCK_FAILED tells a host not to report it again. An awaited event's
+    // host must wrap it: one that let it propagate would hand a script a
+    // bare `BLOCK_FAILED: <label> failed` (a future awaited event that
+    // does not wrap it would leak exactly that).
     if (failed) awaited.reject(new YoreError(`${awaited.label} failed`, "BLOCK_FAILED"));
     else awaited.resolve();
   }
@@ -1459,10 +1465,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         if (!p.readOnly) omit(`${wire}=`, { value: p.type }, { type: "void" });
         continue;
       }
-      register(wire, {}, p.type, () => accessor.get());
+      register(wire, {}, p.type, () => accessor.get(caller()));
       if (!p.readOnly)
         register(`${wire}=`, { value: p.type }, { type: "void" }, async (_raw, a) => {
-          await accessor.set!(a.value);
+          await accessor.set!(a.value, caller());
         });
     }
   }

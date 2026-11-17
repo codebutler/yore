@@ -61,7 +61,7 @@ import type {
   ServicePropIR,
   TypeIR,
 } from "./ir.ts";
-import { wrenModulePath, wrenServiceName } from "./module-path.ts";
+import { appOfServiceFile, wrenModulePath, wrenServiceName } from "./module-path.ts";
 import { RESERVED_TYPE_NAMES, type Type } from "../typing/model.ts";
 import { parseType } from "../typing/parse.ts";
 import { readTags, type RawTag, type TagSite, type Tags } from "./tags.ts";
@@ -76,7 +76,10 @@ export class GenerationError extends Error {
 const ROOTS = ["js", "sdk"];
 /** A JSDoc line carrying the tag (` * @wren-service Name`). */
 const TAG_LINE = /^\s*\*\s*@wren-service\b/m;
-const SKIP_DIR = /(^|\/)(node_modules|vendor|generated|internal)(\/|$)/;
+const SKIP_DIR = /(^|\/)(node_modules|vendor|generated|internal|fixtures)(\/|$)/;
+/** Module names an app's service may not take: the "apps" verb classes,
+ *  "main", and the VM's own optional modules. */
+const RESERVED_MODULES = new Set(["apps", "main", "meta", "random"]);
 
 const join = (...parts: string[]) => parts.join("/").replace(/\/+/g, "/");
 const relative = (root: string, file: string) =>
@@ -100,6 +103,12 @@ export function findTaggedModules(root: string): string[] {
       if (SKIP_DIR.test(rel) || /\.test\.tsx?$/.test(rel) || rel.endsWith(".d.ts")) continue;
       if (TAG_LINE.test(ts.sys.readFile(full) ?? "")) out.push(rel);
     }
+  }
+  // An app's own service: apps/<id>/wren.ts (module-path.ts), nothing else
+  // under apps/.
+  for (const id of ts.sys.getDirectories(join(root, "apps"))) {
+    const rel = `apps/${id}/wren.ts`;
+    if (TAG_LINE.test(ts.sys.readFile(join(root, rel)) ?? "")) out.push(rel);
   }
   return out.sort();
 }
@@ -169,8 +178,16 @@ export function readProgram(
 ): ProgramIR {
   const config = ts.readConfigFile(join(root, "tsconfig.json"), ts.sys.readFile);
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
+  // An app's service is checked against what its create() publishes
+  // (wrenService), so the app's entry module is read too.
+  const appEntries = files.flatMap((f) => {
+    const id = appOfServiceFile(f);
+    return id && ts.sys.fileExists(join(root, `apps/${id}/index.ts`))
+      ? [`apps/${id}/index.ts`]
+      : [];
+  });
   const program = ts.createProgram(
-    files.map((f) => join(root, f)),
+    [...files, ...appEntries].map((f) => join(root, f)),
     { ...parsed.options, noEmit: true },
   );
   const checker = program.getTypeChecker();
@@ -189,7 +206,14 @@ export function readProgram(
       const files = program
         .getSourceFiles()
         .filter((f) => !f.isDeclarationFile && !f.fileName.includes("/node_modules/"))
-        .sort((a, b) => (a.fileName < b.fileName ? -1 : a.fileName > b.fileName ? 1 : 0));
+        // An app's files come after the SDK's: reading an app service
+        // must not reorder an SDK module's enum.
+        .map((f) => ({
+          f,
+          key: `${relative(root, f.fileName).startsWith("apps/") ? 1 : 0}${f.fileName}`,
+        }))
+        .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+        .map(({ f }) => f);
       const visit = (node: ts.Node): void => {
         if (ts.isUnionTypeNode(node)) {
           const written: string[] = [];
@@ -1135,6 +1159,12 @@ export function readProgram(
     const tsName = (decl as ts.NamedDeclaration).name?.getText() ?? "";
     const where = `${file}: ${tsName}`;
     const home = homes.get(decl) ?? file;
+    if (home.startsWith("apps/") && (ts.isClassDeclaration(decl) || !appOfServiceFile(home))) {
+      problems.push(
+        `${where}: an app's Wren service crosses data only; declare it as an interface or type alias in apps/<id>/wren.ts (a class needs the app's module, which the generated bindings never import).`,
+      );
+      return null;
+    }
     if (isInternal(decl) && !homes.has(decl)) {
       problems.push(
         `${where}: a member's type reaches this class under internal/, and no public module re-exports it; export it from the area's public file.`,
@@ -2256,8 +2286,67 @@ export function readProgram(
 
   const modules = new Map<
     string,
-    { file: string; service: ServiceIR | null; sf: ts.SourceFile; thread?: "vm" }
+    { file: string; service: ServiceIR | null; sf: ts.SourceFile; thread?: "vm"; app?: string }
   >();
+
+  /** An app's service (`apps/<id>/wren.ts`) is reached at run time through
+   *  the app's instance: `create()` must publish a `wrenService` whose
+   *  members are what the service file exports (the generated adapter calls
+   *  them as if they were the exports). The generator is that type check:
+   *  the adapter cannot import the app. */
+  function checkAppService(
+    app: string,
+    file: string,
+    sf: ts.SourceFile,
+    moduleSym: ts.Symbol,
+    service: ServiceIR,
+  ): void {
+    const entryFile = `apps/${app}/index.ts`;
+    const entry = program.getSourceFile(join(root, entryFile));
+    const entrySym = entry && checker.getSymbolAtLocation(entry);
+    const aliased = (s: ts.Symbol) =>
+      s.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s) : s;
+    const create =
+      entrySym && checker.getExportsOfModule(entrySym).find((e) => e.name === "create");
+    if (!entry || !create) {
+      problems.push(
+        `${file}: ${entryFile} must export create(), whose instance publishes wrenService (the members ${file} exports).`,
+      );
+      return;
+    }
+    const sig = checker.getTypeOfSymbolAtLocation(aliased(create), entry).getCallSignatures()[0];
+    const instance = sig?.getReturnType();
+    const prop = instance?.getProperty("wrenService");
+    if (!instance || !prop || prop.flags & ts.SymbolFlags.Optional) {
+      problems.push(
+        `${entryFile}: create()'s instance has no wrenService for ${file}; return it (and let create() return its own type, not AppInstance, which hides it).`,
+      );
+      return;
+    }
+    const published = checker.getTypeOfSymbolAtLocation(prop, entry);
+    const exported = new Map(
+      checker.getExportsOfModule(moduleSym).map((e) => [e.name, aliased(e)]),
+    );
+    const names = new Set([
+      ...service.functions.map((f) => f.busChange ?? f.tsName),
+      ...service.props.map((p) => p.tsName),
+    ]);
+    for (const name of names) {
+      const want = exported.get(name);
+      const have = published.getProperty(name);
+      if (!want) continue;
+      const wantType = checker.getTypeOfSymbolAtLocation(want, sf);
+      if (!have) {
+        problems.push(`${entryFile}: wrenService has no ${name}, which ${file} exports.`);
+        continue;
+      }
+      const haveType = checker.getTypeOfSymbolAtLocation(have, entry);
+      if (!checker.isTypeAssignableTo(haveType, wantType))
+        problems.push(
+          `${entryFile}: wrenService.${name} is ${checker.typeToString(haveType)}, which is not ${file}'s ${name} (${checker.typeToString(wantType)}).`,
+        );
+    }
+  }
 
   /** Whether `exp` reaches `sf` through another PUBLIC module (`export *
    *  from "./lists.ts"`, or `export { X } from` one): then it is that
@@ -2483,7 +2572,25 @@ export function readProgram(
         ...documented(docOf([mdoc]), `${file} (module JSDoc)`),
       };
     }
-    modules.set(file, { file, service, sf, ...(mtags.thread ? { thread: mtags.thread } : {}) });
+    const app = appOfServiceFile(file);
+    if (app) {
+      if (mtags.thread)
+        problems.push(
+          `${file}: an app's service runs on the page, through the app; @wren-thread vm cannot apply.`,
+        );
+      if (/\bwrenModule\s*[:(]/.test(ts.sys.readFile(join(root, `apps/${app}/manifest.ts`)) ?? ""))
+        problems.push(
+          `${file}: apps/${app}/manifest.ts already has a hand-written wrenModule named "${app}"; an app has one or the other.`,
+        );
+      if (service && moduleSym) checkAppService(app, file, sf, moduleSym, service);
+    }
+    modules.set(file, {
+      file,
+      service,
+      sf,
+      ...(mtags.thread ? { thread: mtags.thread } : {}),
+      ...(app ? { app } : {}),
+    });
   }
   while (pendingClasses.length) pendingClasses.shift()!();
 
@@ -2611,12 +2718,20 @@ export function readProgram(
       service: ServiceIR | null;
       classes: ClassBuilder[];
       thread?: "vm";
+      app?: string;
     }
   >();
   const moduleFor = (file: string) => {
     let m = out.get(file);
     if (!m) {
-      m = { file, module: wrenModulePath(file), service: null, classes: [] };
+      const app = appOfServiceFile(file);
+      m = {
+        file,
+        module: wrenModulePath(file),
+        service: null,
+        classes: [],
+        ...(app ? { app } : {}),
+      };
       out.set(file, m);
     }
     return m;
@@ -2727,6 +2842,15 @@ export function readProgram(
     for (const v of Object.values(node)) visit(v);
   };
   visit([...out.values()]);
+  // An app's service is named after the app; that name must be free.
+  for (const m of out.values()) {
+    if (!m.app) continue;
+    const other = [...out.values()].find((o) => o !== m && o.module === m.module);
+    if (RESERVED_MODULES.has(m.module) || other)
+      problems.push(
+        `${m.file}: the Wren module "${m.module}" is ${other ? `${other.file}'s` : "reserved"}; an app's service cannot take it.`,
+      );
+  }
   for (const d of deferred)
     if (!d.used)
       problems.push(`not-generated.ts: "${d.entry}" matches nothing any more; delete the entry.`);

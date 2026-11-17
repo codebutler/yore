@@ -23,7 +23,7 @@ import {
   TS_ONLY,
   type NotGenerated,
 } from "../sdk/wren/gen/not-generated.ts";
-import { wrenModulePath } from "../sdk/wren/gen/module-path.ts";
+import { appOfServiceFile, wrenModulePath } from "../sdk/wren/gen/module-path.ts";
 import type { ClassIR, ProgramIR } from "../sdk/wren/gen/ir.ts";
 import { GENERATED_MODULES } from "../sdk/wren/generated/index.ts";
 import { bindingSignatures, type BindingSignature } from "../sdk/wren/bindings/signatures.ts";
@@ -84,6 +84,13 @@ export const AREAS: readonly { id: string; label: string; blurb: string }[] = [
     id: "wren-testie",
     label: "Testing",
     blurb: "Test suites and expectations, compatible with wren-testie.",
+  },
+  {
+    // apps/<id>/wren.ts: what an app publishes to programs (`import "atlas"
+    // for Atlas`). Listed as `apps/<id>`; imported by the app's id.
+    id: "apps",
+    label: "App services",
+    blurb: "What apps publish to programs, imported by the app's id.",
   },
 ];
 
@@ -933,14 +940,20 @@ export function buildReferenceCatalog(root: string, options: BuildOptions = {}):
   // a class homed outside the public tree): Wren-only.
   if (!options.files)
     for (const [file, gen] of irByFile) {
-      const id = wrenModulePath(file);
+      const wrenModule = wrenModulePath(file);
+      // An app's service (apps/<id>/wren.ts) is Wren's only: a TypeScript
+      // program reaches another app through loadAppModule, not an import.
+      const app = appOfServiceFile(file);
+      const id = app ? `apps/${wrenModule}` : wrenModule;
+      const doc = app && gen.service ? descriptorDoc(gen.service.name) : null;
+      const text = doc ? [doc.description, doc.docs].filter(Boolean).join("\n\n") : "";
       modules.push({
         id,
         title: id.slice(id.lastIndexOf("/") + 1),
         file: null,
-        wrenModule: id,
-        summary: "",
-        doc: "",
+        wrenModule,
+        summary: firstSentence(text),
+        doc: text,
         service: gen.service?.name ?? null,
         members: gen.service ? wrenOnly(descriptors.get(gen.service.name) ?? [], new Set()) : [],
         classes: gen.classes.map((c) => wrenOnlyClass(c, descriptors)),

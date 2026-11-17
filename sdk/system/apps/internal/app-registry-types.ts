@@ -128,6 +128,10 @@ export interface AppInstance {
   openConsole?(...args: unknown[]): unknown;
   openWith?(...args: unknown[]): unknown;
   runFileAction?(id: string, ctx: { entry: unknown }): unknown;
+  /** The app's Wren service (`apps/<id>/wren.ts`, `import "<id>" for …`):
+   *  the members that file exports. The generator checks them; the generated
+   *  bindings call them on a program's behalf, after its permission. */
+  wrenService?: object;
 }
 
 // A manifest thunk resolves to either a modern create() factory module or a

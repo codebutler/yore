@@ -113,7 +113,10 @@ lookup, and never hand-builds a completion list.
     `modules` and read by the library into `WrenLibrary.modules` — a
     namespace of its own, so a class there may share a library class's
     name (Buzz's `Chat`, net/chat's): a program means the module's class
-    only where it imports it from that module (`appImports`).
+    only where it imports it from that module (`appImports`). That
+    hand-written module runs only in the app's own VMs. An app's GENERATED
+    service (`apps/<id>/wren.ts`, below) is an ordinary generated module
+    every VM can import, and needs no manifest field.
   - `handlers(unit)` — the unit's event SLOTS: each object's events
     (`object`, `event`, `own` for the unit's own object — Wrench's form),
     the method the program wires to it (`method`, null for none) and the
@@ -719,6 +722,43 @@ table-tested in `sdk/wren/gen/gen.test.ts`, so moving TypeScript files (the
 hand-written library modules follow the same rule by their own path
 (`sdk/wren/stdlib/folder-action.wren` → `"wren/stdlib/folder-action"`), and
 `"apps"` holds the scriptable apps' generated classes.
+
+**An app's own service** is the one module outside `sdk/`:
+`apps/<id>/wren.ts`, with a file-level `@wren-service <Class>`, is the module
+`<id>` (`apps/atlas/wren.ts` → `import "atlas" for Atlas`; no other file under
+`apps/` names a module). It is generated into `sdk/wren/generated/apps/<id>/`,
+never into the app, and joins `GENERATED_MODULES`/`GENERATED_BINDINGS` like any
+module, so every VM's module map, the language library, Help (its "App
+services" area) and SIGNATURES.md list it. Every other rule (types, records,
+bus properties, tags, docs, examples) is the same, with these differences:
+
+- **The adapter never imports the app** (`sdk/` may not import `apps/`, even
+  `import type`). The app's `create()` instance publishes `wrenService`: the
+  members `wren.ts` exports. The generator reads `apps/<id>/index.ts` and
+  fails when `create()`'s instance has no `wrenService`, lacks a member, or
+  has one not assignable to the export (let `create()` return its own type;
+  `: AppInstance` hides it). The adapter calls
+  `appWrenService(id, member, caller)` (`sdk/system/scripting/internal/
+  app-service.ts`) and then the member.
+- **Every call (a bus property's read included) asks for the calling
+  program's permission**, the same "Allow scripts to control <App>?" that
+  `Apps.tell` asks, through the one per-caller gate
+  (`scripting/internal/app-control.ts`), so a "Once" covers both. The app's
+  own trust never stands in for the program calling it. Then the app's
+  instance is loaded. An app not installed is `UNKNOWN_APP`; a refusal is
+  `PERMISSION_DENIED` and the app is never loaded; an instance that does not
+  publish the member (a `worker:` app's, today) is `UNKNOWN_APP`.
+- **Data only:** a class declared in the app (handle or value class), a
+  named union of object types or a self-referential record declared there,
+  and `@wren-thread vm` are refused, since each needs the app's module. Use
+  interfaces. (SDK classes a member names are imported as usual.)
+- **The name must be free:** not another module's path, not `apps`, `main`,
+  `meta` or `random`, and not an app whose manifest has a hand-written
+  `wrenModule` (Buzz keeps its own).
+
+The fixture app is `sdk/wren/gen/fixtures/apps/demo/` (the real build skips
+`fixtures/`); `gen.test.ts` and `modules.test.ts` generate it into a throwaway
+tree and run it.
 
 A generated class's name is global, whatever its module: the binding runtime
 registers every class by its bare name (`Refs_.registerClass`,

@@ -135,7 +135,16 @@ if (designer.problems.length) {
   console.error(`Wren binding generation failed:\n  ${designer.problems.join("\n  ")}`);
   process.exit(1);
 }
-const files = format(new Map([...emitProgram(program), ...emitDesigner(designer.controls)]));
+let emitted;
+try {
+  emitted = emitProgram(program);
+} catch (error) {
+  // What the IR allows but no adapter can be written for (an app service
+  // that would import its app): a generation failure, not a crash.
+  console.error(`Wren binding generation failed:\n  ${error.message}`);
+  process.exit(1);
+}
+const files = format(new Map([...emitted, ...emitDesigner(designer.controls)]));
 const existing = listFiles(GENERATED_DIR);
 
 if (check) {

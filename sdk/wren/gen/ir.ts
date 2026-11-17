@@ -334,6 +334,10 @@ export interface ModuleIR {
   readonly service: ServiceIR | null;
   /** `@wren-thread vm`: the host side runs in the VM's own thread. */
   readonly thread?: "vm";
+  /** An app's own service (`apps/<id>/wren.ts`): the app id. Its host
+   *  adapter reaches the app at run time through the app's instance
+   *  (`wrenService`), never by importing it. */
+  readonly app?: string;
   /** Classes declared in this module (exported, or reached through a type). */
   readonly classes: readonly ClassIR[];
 }

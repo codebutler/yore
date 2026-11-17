@@ -2147,7 +2147,11 @@ starts as, `Type` what it holds (`List(of Todo)`), and code reads
 other values (`todos.value.count`), read with `.value`, never set. A
 **Timer** ticks (Interval, Enabled; its Tick is an event in Properties). A
 **Store** and a **Share** are below. Components are made when the form
-loads, in the strip's order, before Load runs, and let go when it unloads.
+loads, in the strip's order, before Load runs, and let go when it unloads:
+newest first, each the way its kind lets go (a Timer is cancelled, a Store
+writes its pending save, a Share leaves its session). From the moment the
+form starts unloading until its components are gone, none of them raises an
+event to the form — a Timer due during the Store's last save does not tick.
 
 ### Records
 
@@ -2222,7 +2226,7 @@ saving column order, widths and sort choice across runs.
 If the data already lives in a **Store** component, select the DataTable and
 click **Connect Store…**. Pick the Store: Wrench creates a column for each of
 its Record's fields and binds **Items** and **Selected** to the Store in one
-undoable step. **Edit Store Data…** opens the same starting-data editor used
+undoable step. **Edit Default Data…** opens the same starting-data editor used
 by the Store component. You can still adjust the table columns separately;
 connect to the same Store again after changing the Record's fields to refresh
 the columns while keeping settings for fields that remain.

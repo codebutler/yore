@@ -6,6 +6,7 @@
 // member, or moving one into Wren, is a review question.
 
 import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { findTaggedModules, readProgram } from "./program.ts";
 
@@ -132,4 +133,28 @@ test("the tags hold exactly what was ruled out of Wren, and nothing more", () =>
         "Wren signs the UTF-8 bytes of Canonical.json directly; TypeScript needs a byte array helper.",
     },
   ]);
+});
+
+test("every @wren-ts-only and @wren-after-release tag is one the generator read", () => {
+  // A tag on a declaration the generator never visits (a module that is not
+  // a service, a private member) would be silently ignored: count the tags
+  // as written, per file, against the declarations left out.
+  const written = new Map<string, number>();
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (rel !== "sdk/wren/generated" && rel !== "sdk/wren/gen") walk(rel);
+      } else if (rel.endsWith(".ts") && !rel.endsWith(".test.ts")) {
+        const tags = readFileSync(join(ROOT, rel), "utf8").match(
+          /^\s*\*\s*@wren-(?:ts-only|after-release)\b/gm,
+        );
+        if (tags) written.set(rel, tags.length);
+      }
+    }
+  };
+  walk("sdk");
+  const read = new Map<string, number>();
+  for (const x of ir.leftOut) read.set(x.file, (read.get(x.file) ?? 0) + 1);
+  expect(Object.fromEntries([...written].sort())).toEqual(Object.fromEntries([...read].sort()));
 });

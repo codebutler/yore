@@ -83,6 +83,14 @@ the goal; Load mostly wires what rows cannot say.
   come due while it waits (there is no room in raw bytes for the early
   answer); every other call does, `t.bytes` and string-list arguments
   included.
+- **Tray items let go newest first at unload, and say nothing meanwhile.**
+  From the start of a form's (or UserControl's) Unload until its tray items
+  are disposed, no item raises an event to it: a Timer due while a Store's
+  unload save is written does not tick. Each kind's dispose member is its
+  declaration (`#trayDispose` / `@wren-tray-dispose`), never a name the
+  runtime knows. A new tray kind is a declaration on its class (`#tray` on
+  a Wren library class, `@wren-tray` on a TypeScript one, the vocabulary in
+  `.claude/rules/wren.md`), never a branch in the runtime or Wrench.
 - **A Timer the test VM itself makes** is fired through the program host a
   test last opened, not the test: test a Store's save on a program
   (`sdk/wren/runtime/store-persist.test.ts`), not on a Store the test made.

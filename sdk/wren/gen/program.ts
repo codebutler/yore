@@ -1097,6 +1097,7 @@ export function readProgram(
         type: optional && !mapped.optional ? { ...mapped, optional: true } : mapped,
         description: decl ? docOf(jsDocs(decl)).description : "",
         ...(tags?.formula ? { formula: tags.formula } : {}),
+        ...(tags?.rowsFrom ? { rowsFrom: tags.rowsFrom } : {}),
       });
     }
     return ok ? { fields, context, flags } : null;
@@ -3080,6 +3081,10 @@ function pushRowsMembers(ir: ClassBuilder, values?: string): void {
     if (!follow || !m.fluent || m.vm || m.params.length !== 1) return m;
     return { ...m, after: `${follow}(this, ${m.params[0]!.name})` };
   });
+  // The members a pick in code goes through, as this class has them.
+  const codePicks = ["selectedIndex", "selectedKey"]
+    .filter((n) => ir.methods.some((m) => m.name === n && m.fluent))
+    .join(" or ");
   const item = { k: "any", param: "T" } as const;
   ir.methods.push(
     {
@@ -3127,8 +3132,7 @@ function pushRowsMembers(ir: ClassBuilder, values?: string): void {
       async: false,
       fluent: true,
       vm: { kind: "selectedItem", mode: "link" },
-      description:
-        "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick (the user's, or one made in code with selectedIndex or selectedKey) writes the row's item, and an item that leaves the list clears the cell.",
+      description: `Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick (the user's, or one made in code with ${codePicks}) writes the row's item, and an item that leaves the list clears the cell.`,
       docs: "",
     },
     {

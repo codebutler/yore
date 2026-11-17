@@ -24,7 +24,7 @@ record DataTableDesign {
 record DataTableDesignColumn {
   id as String
   header as String
-  cell as String
+  cell as String or Null
   sort as String or Null
   width as Num
   align as "left" or "right" or "center"
@@ -275,14 +275,16 @@ class DataTable is Widget {
 
   // Picks the row with this id (null: none), as a click would, and keeps the
   // pick: the row shows selected whatever its own `selected` says, the pick
-  // follows its id through new data, and a click or the arrow keys pick
-  // (reported through `onSelectionChange`). A pick made here is not reported.
+  // follows its id through new data (new data without it drops it, reported
+  // as null), and a click or the arrow keys pick (reported through
+  // `onSelectionChange`). A pick made here is not reported.
   selectedKey as String or Null
 
   // Picks the row with this id (null: none), as a click would, and keeps the
   // pick: the row shows selected whatever its own `selected` says, the pick
-  // follows its id through new data, and a click or the arrow keys pick
-  // (reported through `onSelectionChange`). A pick made here is not reported.
+  // follows its id through new data (new data without it drops it, reported
+  // as null), and a click or the arrow keys pick (reported through
+  // `onSelectionChange`). A pick made here is not reported.
   selectedKey=(value as String or Null)
 
   // The note shown while it has no rows ("" shows none).
@@ -311,14 +313,16 @@ class DataTable is Widget {
 
   // Picks the row with this id (null: none), as a click would, and keeps the
   // pick: the row shows selected whatever its own `selected` says, the pick
-  // follows its id through new data, and a click or the arrow keys pick
-  // (reported through `onSelectionChange`). A pick made here is not reported.
+  // follows its id through new data (new data without it drops it, reported
+  // as null), and a click or the arrow keys pick (reported through
+  // `onSelectionChange`). A pick made here is not reported.
   selectedKey() as DataTable
 
   // Picks the row with this id (null: none), as a click would, and keeps the
   // pick: the row shows selected whatever its own `selected` says, the pick
-  // follows its id through new data, and a click or the arrow keys pick
-  // (reported through `onSelectionChange`). A pick made here is not reported.
+  // follows its id through new data (new data without it drops it, reported
+  // as null), and a click or the arrow keys pick (reported through
+  // `onSelectionChange`). A pick made here is not reported.
   selectedKey(key as String) as DataTable
 
   // The id of the picked row (see `selectedKey`), or null.
@@ -357,8 +361,8 @@ class DataTable is Widget {
 
   // Links selectedItem both ways to a cell (a Signal): the cell picks the row
   // holding its item, a pick (the user's, or one made in code with
-  // selectedIndex or selectedKey) writes the row's item, and an item that
-  // leaves the list clears the cell.
+  // selectedKey) writes the row's item, and an item that leaves the list
+  // clears the cell.
   linkSelectedItem(cell as Signal(of Any)) as DataTable
 
   // Follows a Signal, Computed or Fn with the picked item: the row holding it

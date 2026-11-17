@@ -155,6 +155,10 @@ export interface Tags {
    *  into that list field of the row a `@wren-rows` setter takes; an empty
    *  formula falls back to the `or` field's (else gives ""). */
   readonly formula?: FormulaTag;
+  /** `@wren-rows-from <value>` (a top-level enum field of a spec's record):
+   *  the control's rows come from its Items (`@wren-rows`) while the field
+   *  holds `value`, and from the spec itself otherwise. */
+  readonly rowsFrom?: string;
   /** `@wren-rows [dim=<field>]` (a fluent setter of one List of records with an `id`):
    *  `items(source) {|item, index| row }` keeps one row value per item,
    *  kept by identity like the on-request rows, and hands them all to this
@@ -226,6 +230,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-editor": { sites: ["member"], arg: "word" },
   "wren-formula": { sites: ["field"], arg: "text" },
   "wren-rows": { sites: ["member"], arg: "text" },
+  "wren-rows-from": { sites: ["field"], arg: "word" },
 };
 
 /** Tags a subscript operator cannot carry, and why: each would make it
@@ -445,6 +450,11 @@ export function readTags(
             `takes nothing, a row field the results go into, and/or or=<field> (the formula used when this one is empty), got "${text}".`,
           );
         else t.formula = formula;
+        break;
+      }
+      case "wren-rows-from": {
+        const w = word();
+        if (w) t.rowsFrom = w;
         break;
       }
       case "wren-rows": {

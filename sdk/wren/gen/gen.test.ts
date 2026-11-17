@@ -2023,6 +2023,7 @@ describe("value rows and structured design properties are declarations, not name
     rowsTag = "@wren-rows",
     specTags = '@wren-spec layout\n   * @wren-editor ledger-layout\n   * @wren-default {"lines": []}',
     formulaTag = "@wren-formula values",
+    fromTag = "@wren-rows-from fed",
   ) => ({
     "sdk/ledger.ts": `/**
  * A fixture toolkit.
@@ -2054,6 +2055,12 @@ export interface LedgerLine {
 }
 /** A layout. */
 export interface LedgerLayout {
+  /**
+   * Where its rows come from.
+   *
+   * ${fromTag}
+   */
+  readonly mode?: "own" | "fed";
   /** Its lines. */
   readonly lines: readonly LedgerLine[];
 }
@@ -2115,6 +2122,10 @@ export class Journal extends Ledger {}
     expect(cls.methods.find((m) => m.name === "selectedKey")?.after).toBe(
       "Signal.codePick_(this, key)",
     );
+    // Its link's words name only the code picks it has.
+    const link = cls.methods.find((m) => m.name === "linkSelectedItem")!.description;
+    expect(link).toContain("made in code with selectedKey)");
+    expect(link).not.toContain("selectedIndex");
     expect(facts("Ledger").rowValues).toEqual({
       items: "items",
       selected: "selectedItem",
@@ -2140,10 +2151,12 @@ export class Journal extends Ledger {}
       editor: "ledger-layout",
       default: { lines: [] },
       formulas: [{ path: ["lines"], field: "show", target: "values" }],
+      rowsFrom: { field: "mode", value: "fed" },
     });
     expect(spec!.schema).toEqual({
       k: "record",
       fields: [
+        { name: "mode", schema: { k: "enum", options: ["own", "fed"] }, optional: true },
         {
           name: "lines",
           schema: {
@@ -2185,6 +2198,11 @@ export class Journal extends Ledger {}
     // A formula target with no rows to fill.
     expect(wrong(ledger(""))).toEqual([
       expect.stringContaining("a target needs @wren-rows on the class"),
+      expect.stringContaining("@wren-rows-from on mode needs @wren-rows on the class"),
+    ]);
+    // A @wren-rows-from value the field never holds.
+    expect(wrong(ledger("@wren-rows", undefined, undefined, "@wren-rows-from other"))).toEqual([
+      expect.stringContaining("@wren-rows-from other on mode: the field never holds that value"),
     ]);
     // A dim= that is no boolean field of the row.
     expect(wrong(ledger("@wren-rows dim=values"))).toEqual([

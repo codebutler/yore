@@ -244,6 +244,24 @@ function specsOf(
         )
           problems.push(`${at}: or=${f.or} names no formula field beside it.`);
       }
+      // `@wren-rows-from`: a top-level enum field one of whose values says
+      // the rows come from Items.
+      const marked = param.fields.filter((f) => f.rowsFrom !== undefined);
+      const from = marked[0];
+      if (marked.length > 1) problems.push(`${where}: @wren-rows-from is on more than one field.`);
+      else if (from && !rows)
+        problems.push(`${where}: @wren-rows-from on ${from.name} needs @wren-rows on the class.`);
+      else if (
+        from &&
+        !(
+          (from.type.k === "enum" && from.type.options.includes(from.rowsFrom!)) ||
+          ((from.type.k === "string" || from.type.k === "text") &&
+            from.type.literals?.includes(from.rowsFrom!))
+        )
+      )
+        problems.push(
+          `${where}: @wren-rows-from ${from.rowsFrom} on ${from.name}: the field never holds that value.`,
+        );
       out.push({
         key: spec.key,
         label: words(spec.key),
@@ -252,6 +270,9 @@ function specsOf(
         schema,
         default: dflt,
         formulas,
+        ...(from && rows && marked.length === 1
+          ? { rowsFrom: { field: from.name, value: from.rowsFrom! } }
+          : {}),
       });
     }
   return out;

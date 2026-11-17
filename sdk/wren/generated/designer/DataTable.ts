@@ -293,6 +293,7 @@ export const DataTableDesign: DesignerControl = {
                     schema: {
                       k: "string",
                     },
+                    optional: true,
                   },
                   {
                     name: "sort",
@@ -395,6 +396,10 @@ export const DataTableDesign: DesignerControl = {
           or: "cell",
         },
       ],
+      rowsFrom: {
+        field: "source",
+        value: "items",
+      },
     },
   ],
 };

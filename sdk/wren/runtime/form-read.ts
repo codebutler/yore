@@ -339,9 +339,38 @@ export function objectId(raw: unknown, what: string): string {
   return id;
 }
 
+/** Every field a stored control has (form-model's `controlRecord` writes
+ *  them). Any other is refused, naming it: a field this reader does not know
+ *  would be dropped on the next save, taking what it held with it. */
+const CONTROL_FIELDS: ReadonlySet<string> = new Set([
+  "id",
+  "type",
+  "name",
+  "x",
+  "y",
+  "width",
+  "height",
+  "tabIndex",
+  "locked",
+  "hidden",
+  "parent",
+  "slot",
+  "handlers",
+  "binds",
+  "specs",
+  "props",
+  "mobile",
+  "states",
+]);
+
 export function parseControl(raw: unknown, index: number): ControlSpec {
   const at = `controls[${index}]`;
   if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
+  for (const key of Object.keys(raw))
+    if (!CONTROL_FIELDS.has(key))
+      throw new FormParseError(
+        `${at}.${key} is not a control field (${[...CONTROL_FIELDS].join(", ")}); a structured design property goes under specs.`,
+      );
   const type = str(raw.type, `${at}.type`);
   // A type that is not a Toolbox control is kept as it is (F15): a
   // UserControl of the project or a library, resolved by the project's

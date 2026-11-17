@@ -79,6 +79,9 @@ export interface FieldIR {
   readonly description: string;
   /** `@wren-formula`: a spec's String field a designer evaluates per item. */
   readonly formula?: FormulaTag;
+  /** `@wren-rows-from`: the value of this spec field under which the rows
+   *  come from Items. */
+  readonly rowsFrom?: string;
 }
 
 export interface ParamIR {

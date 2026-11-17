@@ -155,6 +155,9 @@ export interface DesignSpec {
   readonly schema: DesignSchema;
   readonly default: DesignJson;
   readonly formulas: readonly DesignFormula[];
+  /** `@wren-rows-from`: the control's rows come from its Items while the
+   *  spec's top-level `field` holds `value`, and from the spec otherwise. */
+  readonly rowsFrom?: { readonly field: string; readonly value: string };
 }
 
 /** A JSON value (a spec's stored value). */

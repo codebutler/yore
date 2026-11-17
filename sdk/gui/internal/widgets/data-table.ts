@@ -118,6 +118,9 @@ export interface DataTableBackgroundContextMenuInfo {
 
 /**
  * One column of a designed table (`design`): what a designer stores for it.
+ * `cell` and `sort` are the designer's per-item formulas (Wren expressions
+ * over `item` and `index`) for a table filled from items; `design` itself
+ * never reads them, so a program leaves them out.
  */
 export interface DataTableDesignColumn {
   /** The column's id: unique in the table, what static rows key cells by. */
@@ -125,16 +128,16 @@ export interface DataTableDesignColumn {
   /** The header's text. */
   readonly header: string;
   /**
-   * What the column shows for each item of a table filled from items: a
-   * formula the designer evaluates per item (`item.name.value`). `design`
-   * itself does not read it.
+   * A designer's formula for what the column shows for each item of a table
+   * filled from items (`item.name.value`; absent: nothing). `design` itself
+   * does not read it.
    *
    * @wren-formula cells
    */
-  readonly cell: string;
+  readonly cell?: string;
   /**
-   * What the column sorts each item by, when not its cell: a formula like
-   * `cell` (empty: the cell).
+   * A designer's formula for what the column sorts each item by, when not
+   * its cell (absent or empty: the cell). `design` itself does not read it.
    *
    * @wren-formula sortKeys or=cell
    */
@@ -163,7 +166,11 @@ export interface DataTableDesignRow {
  * columns' order, widths and sorting are kept under.
  */
 export interface DataTableDesign {
-  /** "static": the rows below; "items": rows a program fills in. */
+  /**
+   * "static": the rows below; "items": rows a program fills in.
+   *
+   * @wren-rows-from items
+   */
   readonly source: "static" | "items";
   /** Remembers the columns' order, widths and sorting under this key. */
   readonly persistKey?: string;
@@ -386,12 +393,17 @@ export class DataTable extends Widget {
    * @wren-rows dim=muted
    */
   data(rows: readonly DataTableRow[]): this {
+    // A pick whose row left the data lets go (reported, as a list's pick is),
+    // so a later row that reuses the id is not picked by it.
+    const dropped = this.#pickedKey !== null && !rows.some((row) => row.id === this.#pickedKey);
+    if (dropped) this.#pickedKey = null;
     const kept = new Set<Widget>();
     for (const row of rows)
       for (const cell of row.cells) if (cell instanceof WidgetNode) kept.add(cell as Widget);
     this.#model.setData(rows);
     for (const widget of this.#cellWidgets) if (!kept.has(widget)) widget.dispose();
     this.#cellWidgets = kept;
+    if (dropped) for (const handler of this.#selectionChange.slice()) handler(null);
     return this;
   }
 
@@ -437,9 +449,9 @@ export class DataTable extends Widget {
   /**
    * Picks the row with this id (null: none), as a click would, and keeps
    * the pick: the row shows selected whatever its own `selected` says, the
-   * pick follows its id through new data, and a click or the arrow keys
-   * pick (reported through `onSelectionChange`). A pick made here is not
-   * reported.
+   * pick follows its id through new data (new data without it drops it,
+   * reported as null), and a click or the arrow keys pick (reported through
+   * `onSelectionChange`). A pick made here is not reported.
    */
   selectedKey(key: string | null): this {
     this.#keyed = true;

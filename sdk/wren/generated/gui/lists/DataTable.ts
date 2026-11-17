@@ -34,7 +34,7 @@ export const DataTable = defineClass("DataTable", {
     }),
     selectedKey: prop(
       t.optional(t.string),
-      "Picks the row with this id (null: none), as a click would, and keeps the pick: the row shows selected whatever its own `selected` says, the pick follows its id through new data, and a click or the arrow keys pick (reported through `onSelectionChange`). A pick made here is not reported.",
+      "Picks the row with this id (null: none), as a click would, and keeps the pick: the row shows selected whatever its own `selected` says, the pick follows its id through new data (new data without it drops it, reported as null), and a click or the arrow keys pick (reported through `onSelectionChange`). A pick made here is not reported.",
       { wren: { get: "return this.getSelectedKey()", set: "this.selectedKey(value)" } },
     ),
   },
@@ -128,7 +128,7 @@ export const DataTable = defineClass("DataTable", {
                 {
                   id: t.string,
                   header: t.string,
-                  cell: t.string,
+                  cell: t.optional(t.string),
                   sort: t.optional(t.string),
                   width: t.num,
                   align: t.enum(["left", "right", "center"]),
@@ -155,7 +155,7 @@ export const DataTable = defineClass("DataTable", {
     selectedKey: method(
       { key: t.optional(t.string) },
       t.void,
-      "Picks the row with this id (null: none), as a click would, and keeps the pick: the row shows selected whatever its own `selected` says, the pick follows its id through new data, and a click or the arrow keys pick (reported through `onSelectionChange`). A pick made here is not reported.",
+      "Picks the row with this id (null: none), as a click would, and keeps the pick: the row shows selected whatever its own `selected` says, the pick follows its id through new data (new data without it drops it, reported as null), and a click or the arrow keys pick (reported through `onSelectionChange`). A pick made here is not reported.",
       { fluent: true, nowait: true, after: "Signal.codePick_(this, key)" },
     ),
     getSelectedKey: method(
@@ -204,7 +204,7 @@ export const DataTable = defineClass("DataTable", {
     linkSelectedItem: method(
       { cell: t.cell(t.any) },
       t.void,
-      "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick (the user's, or one made in code with selectedIndex or selectedKey) writes the row's item, and an item that leaves the list clears the cell.",
+      "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick (the user's, or one made in code with selectedKey) writes the row's item, and an item that leaves the list clears the cell.",
       { wren: "Signal.pickLink_(this, cell)\nreturn this", fluent: true },
     ),
     bindSelectedItem: method(

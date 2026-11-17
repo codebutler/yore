@@ -96,6 +96,7 @@ import { builtinControlType } from "./controls/registry.ts";
 import type { EventSpec, PropValue } from "./controls/types.ts";
 import {
   rowValueSource,
+  rowsFromItems,
   specsOf,
   type ControlSpecs,
   type DesignLookup,
@@ -504,7 +505,8 @@ export function formDesigned(
     const specs = specsOf(c.type, lookup).flatMap((spec) =>
       c.specs?.[spec.key] !== undefined ? [{ member: spec.member, value: c.specs[spec.key] }] : [],
     );
-    const values = design.rowValues;
+    // Rows from Items, unless a spec says they are its own (a static table).
+    const values = rowsFromItems(design, c.specs) === false ? undefined : design.rowValues;
     const itemsFormula = c.binds?.[REPEATER_ITEMS_KEY]?.formula ?? null;
     const render = values ? rowValueSource(c.type, c.specs, "      ", lookup) : null;
     const rows =

@@ -190,6 +190,25 @@ export function withSpecFormula(
 
 // ── Row values ──────────────────────────────────────────────────────────────
 
+/** Whether a control's rows come from its Items now, as a spec's
+ *  `@wren-rows-from` field says (a table's Source); null when no spec of its
+ *  says (its Items, when bound, decide). */
+export function rowsFromItems(
+  design: DesignerControl,
+  specs: ControlSpecs | undefined,
+): boolean | null {
+  for (const spec of design.specs ?? []) {
+    if (!spec.rowsFrom) continue;
+    const value = specs?.[spec.key];
+    const field =
+      typeof value === "object" && value !== null && !Array.isArray(value)
+        ? (value as { readonly [key: string]: DesignJson })[spec.rowsFrom.field]
+        : undefined;
+    return field === spec.rowsFrom.value;
+  }
+  return null;
+}
+
 /** The block (`{|item, index| … }`) that makes one row value from an item,
  *  from the formula fields of a control's specs that name a target: each
  *  target is a list of the formulas' results in entry order, an empty
@@ -231,8 +250,9 @@ export function rowValueSource(
  *  (`@wren-rows`), so its layout is judged with rows in it: `count` rows,
  *  each target holding its formulas' text ("= item.name") or "…" for an
  *  empty one, the copies after the first dimmed through the row's `dim`
- *  field when it declares one. Null when nothing would fill its rows at run time (no Items
- *  bound and no formula written: its specs' own rows show instead). */
+ *  field when it declares one. Null when its rows do not come from Items:
+ *  its spec's `@wren-rows-from` field says so, or (with none) no Items is
+ *  bound and no formula written; its specs' own rows show instead. */
 export function sketchRows(
   design: DesignerControl,
   specs: ControlSpecs | undefined,
@@ -254,7 +274,12 @@ export function sketchRows(
       targets.set(f.formula.target, list);
     }
   }
-  if (!itemsBound && !written) return null;
+  // A spec that says where the rows come from decides: from Items, the
+  // sketch shows (blank cells where nothing is written yet); from the spec,
+  // its own rows show. Else Items bound or a formula written decides.
+  const from = rowsFromItems(design, specs);
+  if (from === false || (from === null && !itemsBound && !written)) return null;
+  if (!targets.size) return null;
   const dim = design.rowValues.dim;
   return Array.from({ length: count }, (_, i) => ({
     id: `sketch${i + 1}`,

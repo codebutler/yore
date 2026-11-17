@@ -83,6 +83,22 @@ describe("a designed table", () => {
     }
   });
 
+  test("a control field this reader does not know is refused, naming it: never dropped on the next save", () => {
+    const saved = readYaml(serializeForm(tableForm())) as Record<string, unknown>;
+    const control = (saved.controls as Record<string, unknown>[])[0]!;
+    // The shape an older Wrench wrote a table's columns in.
+    const old = {
+      ...saved,
+      controls: [{ ...control, table: { source: "items", columns: [], rows: [] } }],
+    };
+    expect(() => parseFormRecord(old)).toThrow("controls[0].table is not a control field");
+    // Any other unknown field, the same way.
+    const bogus = { ...saved, controls: [{ ...control, bogus: 1 }] };
+    expect(() => parseFormRecord(bogus)).toThrow("controls[0].bogus is not a control field");
+    // What the writer writes reads back.
+    expect(parseFormRecord(saved).controls[0]!.specs).toEqual(control.specs);
+  });
+
   test("a stored spec that does not fit its schema is refused, naming it", () => {
     expect(() =>
       parseSpecs(
@@ -311,9 +327,25 @@ describe("the declarations, under another name", () => {
       { id: "sketch2", cells: ["= item.name", "= item.at"], muted: true },
       { id: "sketch3", cells: ["= item.name", "= item.at"], muted: true },
     ]);
-    // Nothing bound and no formula written: no sketch (its own rows show).
-    const blank = { ...value, columns: value.columns.map((c) => ({ ...c, cell: "", sort: "" })) };
-    expect(sketchRows(ledger, { columns: blank }, false)).toBeNull();
+    // Its rows from Items (`@wren-rows-from`), nothing bound and nothing
+    // written: blank sketch rows, as before anything is written.
+    const blank = { ...value, columns: value.columns.map(({ cell: _c, sort: _s, ...c }) => c) };
+    expect(sketchRows(ledger, { columns: blank }, false)).toEqual([
+      { id: "sketch1", cells: ["…", "…"] },
+      { id: "sketch2", cells: ["…", "…"], muted: true },
+      { id: "sketch3", cells: ["…", "…"], muted: true },
+    ]);
+    // Its rows its own (a static Source): no sketch, even with Items bound
+    // and formulas written; its own rows show.
+    expect(sketchRows(ledger, { columns: { ...value, source: "static" } }, true)).toBeNull();
+    // A control whose specs do not say where its rows come from: Items bound
+    // or a formula written decides.
+    const unsaid: DesignerControl = {
+      ...ledger,
+      specs: ledger.specs!.map(({ rowsFrom: _, ...s }) => s),
+    };
+    expect(sketchRows(unsaid, { columns: { ...blank, source: "static" } }, false)).toBeNull();
+    expect(sketchRows(unsaid, { columns: { ...blank, source: "static" } }, true)).toHaveLength(3);
     const { dim: _, ...undimmed } = ledger.rowValues!;
     expect(sketchRows({ ...ledger, rowValues: undimmed }, { columns: value }, true)?.[1]).toEqual({
       id: "sketch2",
@@ -344,5 +376,11 @@ describe("the declarations, under another name", () => {
     });
     // Without the declarations, nothing.
     expect(formDesigned(controls, () => null)).toEqual([]);
+    // A static Source keeps its own rows: no Items fill, whatever is bound.
+    const [still] = formDesigned(
+      [{ ...controls[0]!, specs: { columns: { ...value, source: "static" } } }],
+      lookup,
+    );
+    expect(still!.rows).toBeUndefined();
   });
 });

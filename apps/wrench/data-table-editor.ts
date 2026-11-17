@@ -83,6 +83,7 @@ export async function editDataTable(
   const columns = signal<ColumnDraft[]>(
     initial.columns.map((c) => ({
       ...c,
+      cell: c.cell ?? "",
       sort: c.sort ?? "",
       width: String(c.width),
       valueType: c.valueType ?? "text",
@@ -332,7 +333,7 @@ export async function editDataTable(
   const resultColumns: DataTableDesignColumn[] = columns.get().map((c) => ({
     id: c.id,
     header: c.header.trim(),
-    cell: c.cell.trim(),
+    ...(c.cell.trim() ? { cell: c.cell.trim() } : {}),
     ...(c.sort.trim() ? { sort: c.sort.trim() } : {}),
     width: Math.round(Number(c.width)),
     align: c.align,

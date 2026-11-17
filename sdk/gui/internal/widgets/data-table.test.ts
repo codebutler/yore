@@ -762,13 +762,22 @@ test("selectedKey picks a row by id; a click or a key picks and reports it", () 
   renderer.mounts[0].inputs.key(key("ArrowUp"));
   expect(table.getSelectedKey()).toBe("Alpha");
   expect(changes).toEqual(["Charlie", "Alpha"]);
+  // New data without the picked row drops the pick (reported), so a later
+  // row reusing the id is not picked.
+  table.data(named(["Delta", "Charlie"]));
+  expect(table.getSelectedKey()).toBeNull();
+  expect(changes).toEqual(["Charlie", "Alpha", null]);
+  table.data(named(["Alpha", "Delta"]));
+  expect(table.getSelectedKey()).toBeNull();
+  expect(table.childNodes[0]!.childNodes[1]!.childNodes[0]!.state.semantics.selected).toBe(false);
+  table.selectedKey("Alpha");
   // New data keeps the pick by id; clearing it unpicks every row.
   table.data(named(["Alpha", "Echo"]));
   expect(table.childNodes[0]!.childNodes[1]!.childNodes[0]!.state.semantics.selected).toBe(true);
   table.selectedKey(null);
   expect(table.getSelectedKey()).toBeNull();
   expect(table.childNodes[0]!.childNodes[1]!.childNodes[0]!.state.semantics.selected).toBe(false);
-  expect(changes).toEqual(["Charlie", "Alpha"]);
+  expect(changes).toEqual(["Charlie", "Alpha", null]);
   mounted.dispose();
 });
 

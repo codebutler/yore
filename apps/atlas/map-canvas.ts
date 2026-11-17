@@ -34,7 +34,7 @@ import {
   loadBase,
 } from "./data-source.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
-import type { MapFrame, MapInk, MapOverlay, MapStep } from "./map-frame.ts";
+import { FLAG, type MapFrame, type MapInk, type MapOverlay, type MapStep } from "./map-frame.ts";
 import {
   circlePoints,
   formatMiles,
@@ -77,6 +77,8 @@ import { scaleBar, type ViewPlace } from "./views.ts";
 const MARGIN = 0.5;
 /** The space a printed map leaves around the route, px. */
 const PRINT_MARGIN = 24;
+/** Room a printed map leaves to the right of the route for a town's label. */
+const PRINT_LABEL_ROOM = 90;
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
@@ -276,8 +278,9 @@ export interface AtlasEngine {
   /** Fits the view to the plan's route; nothing without one. */
   fitRoute(): void;
   /** A draw of the map for paper, `width` × `height` px, for the map
-   *  worker: the route fitted with a 24 px margin (the whole map when there
-   *  is none), the shown layers, and no callout, measure preview or
+   *  worker: the route fitted with a 24 px margin, more above for the stop
+   *  flags and to the right for town labels (the whole map when there is no
+   *  route), the shown layers, and no callout, measure preview or
    *  selection. The window's own map is left as it is. */
   printFrame(width: number, height: number): MapFrame;
   /** Where the map is now: restore it exactly with `restoreView`. */
@@ -813,6 +816,7 @@ export function mountAtlasEngine(
       margin,
       selectedStep,
       callout,
+      openPath,
     };
     try {
       size.width = width;
@@ -820,6 +824,8 @@ export function mountAtlasEngine(
       margin = 0;
       selectedStep = null;
       callout = null;
+      // A path still being measured is a preview, not the trip's.
+      openPath = null;
       const coords = routePath?.coords;
       if (coords?.length) {
         let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -833,10 +839,19 @@ export function mountAtlasEngine(
         }
         const w = Math.max(1e-3, maxX - minX);
         const h = Math.max(1e-3, maxY - minY);
-        const m = PRINT_MARGIN * 2;
-        view.scale = Math.max(2, Math.min(60000, Math.min((width - m) / w, (height - m) / h)));
-        view.cx = (minX + maxX) / 2;
-        view.cy = (minY + maxY) / 2;
+        // Room past the route for what is drawn beside its ends: a flag
+        // stands up and to the right of its stop, and a town's label runs
+        // to the right of its dot.
+        const left = PRINT_MARGIN;
+        const right = PRINT_MARGIN + PRINT_LABEL_ROOM;
+        const top = PRINT_MARGIN + FLAG.pole + FLAG.height / 2;
+        const bottom = PRINT_MARGIN;
+        view.scale = Math.max(
+          2,
+          Math.min(60000, Math.min((width - left - right) / w, (height - top - bottom) / h)),
+        );
+        view.cx = (minX + maxX) / 2 + (right - left) / (2 * view.scale);
+        view.cy = (minY + maxY) / 2 + (bottom - top) / (2 * view.scale);
       } else fitView();
       // The tiles of a streamed edition are the ones loaded for the window's
       // map: a print never asks for tiles of its own.
@@ -850,6 +865,7 @@ export function mountAtlasEngine(
       margin = saved.margin;
       selectedStep = saved.selectedStep;
       callout = saved.callout;
+      openPath = saved.openPath;
     }
   }
 

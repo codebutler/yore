@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { bookletPages, STEPS_PER_PAGE } from "./booklet.ts";
+import { bookletPages, MIN_TAIL, STEPS_PER_PAGE } from "./booklet.ts";
 import { buildItinerary, type City, type Itinerary, type StateRing } from "./itinerary.ts";
 import { buildNetwork, NE_BRIDGE_METERS, NE_JOIN_METERS, NE_LINK_METERS } from "./network.ts";
 import { MI } from "./ribbon.ts";
@@ -54,8 +54,11 @@ describe("bookletPages", () => {
     const printed: number[] = [];
     for (const p of pages) for (let i = p.from; i < p.to; i++) printed.push(i);
     expect(printed).toEqual(it.steps.map((_, i) => i));
-    expect(pages.length).toBe(Math.ceil(it.steps.length / STEPS_PER_PAGE));
-    for (const p of pages) expect(p.to - p.from).toBeLessThanOrEqual(STEPS_PER_PAGE);
+    const n = it.steps.length;
+    const tail = n % STEPS_PER_PAGE;
+    const folded = tail > 0 && tail < MIN_TAIL && n > STEPS_PER_PAGE;
+    expect(pages.length).toBe(Math.ceil(n / STEPS_PER_PAGE) - (folded ? 1 : 0));
+    for (const p of pages) expect(p.to - p.from).toBeLessThan(STEPS_PER_PAGE + MIN_TAIL);
   });
 
   test("a page's miles cover its steps", () => {
@@ -98,5 +101,32 @@ describe("bookletPages", () => {
     expect(pages.map((p) => p.endMiles - p.startMiles)).toEqual([
       160, 160, 160, 160, 160, 160, 160, 70,
     ]);
+  });
+
+  test("no lone tail: a last page of under 4 steps joins the page before", () => {
+    const steps = (n: number): Itinerary => ({
+      ...it,
+      steps: Array.from({ length: n }, (_, i) => ({
+        ...it.steps[1]!,
+        totalMeters: i * MI,
+        legMeters: i === n - 1 ? 0 : MI,
+      })),
+      meters: (n - 1) * MI,
+    });
+    const sizes = (n: number) => bookletPages(steps(n)).map((p) => p.to - p.from);
+    expect(sizes(17)).toEqual([17]);
+    expect(sizes(19)).toEqual([19]);
+    expect(sizes(20)).toEqual([16, 4]);
+    expect(sizes(33)).toEqual([16, 17]);
+    expect(sizes(3)).toEqual([3]);
+    for (const n of [1, 16, 17, 18, 19, 20, 35, 49, 112]) {
+      const pages = bookletPages(steps(n));
+      const order = pages.flatMap((p) =>
+        Array.from({ length: p.to - p.from }, (_, k) => p.from + k),
+      );
+      expect(order).toEqual(Array.from({ length: n }, (_, i) => i));
+      if (pages.length > 1)
+        expect(pages.at(-1)!.to - pages.at(-1)!.from).toBeGreaterThanOrEqual(MIN_TAIL);
+    }
   });
 });

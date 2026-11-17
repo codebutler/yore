@@ -27,7 +27,7 @@ export type RibbonFrame = {
   /** Where the band runs, top and bottom; absent, from the first stop to the
    *  last (a printed page runs it from edge to edge of its stretch). */
   band?: [number, number];
-  /** Drawn for paper: black ink on white, whatever the theme. */
+  /** Drawn for paper: on white instead of the panel's colour. */
   paper?: boolean;
 };
 
@@ -45,30 +45,32 @@ const middle = (y: number, font: Font) => y + font.size * 0.3;
 const fill = (c: Color) => new Paint().color(c);
 const BAND = Color.warning;
 
-/** The ribbon's inks: the panel's theme colours, or black on white for paper. */
-interface Inks {
-  ink: Color;
-  dim: Color;
-  rule: Color;
-  paper: Color;
+const INK = Color.foreground;
+const DIM = Color.foreground.withOpacity(0.55);
+const RULE = Color.foreground.withOpacity(0.4);
+/** The dock panel's own background (DockPanelFrame paints `button`); on
+ *  paper, the page itself. A printed ribbon paints in the light scheme (the
+ *  print host's), so its inks are the light theme's. */
+const PANEL = Color.button;
+let PAPER = PANEL;
+
+/** `text` cut with an ellipsis to fit `room` px. */
+function fitText(p: Painter, text: string, font: Font, room: number): string {
+  if (p.measureText(text, font) <= room) return text;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (p.measureText(text.slice(0, mid).trimEnd() + "…", font) <= room) lo = mid;
+    else hi = mid - 1;
+  }
+  return text.slice(0, lo).trimEnd() + "…";
 }
-const SCREEN: Inks = {
-  ink: Color.foreground,
-  dim: Color.foreground.withOpacity(0.55),
-  rule: Color.foreground.withOpacity(0.4),
-  /** The dock panel's own background (DockPanelFrame paints `button`). */
-  paper: Color.button,
-};
-const PRINT: Inks = {
-  ink: Color.black,
-  dim: Color.black.withOpacity(0.6),
-  rule: Color.black.withOpacity(0.45),
-  paper: Color.white,
-};
-let INK = SCREEN.ink;
-let DIM = SCREEN.dim;
-let RULE = SCREEN.rule;
-let PAPER = SCREEN.paper;
+
+/** A label beside the band at `x`, cut to the ribbon's width. */
+function label(p: Painter, text: string, x: number, y: number, paint: Paint, font: Font): void {
+  p.drawText(fitText(p, text, font, p.width - x - 2), x, middle(y, font), paint, font);
+}
 
 // This worker is one ribbon's instance state: it starts with the canvas and
 // ends with it, so its module scope is the instance (not app-wide state).
@@ -160,7 +162,7 @@ function draw(p: Painter, f: RibbonFrame): void {
       case "town": {
         p.drawCircle(cx, it.y, 3.5, fill(PAPER));
         p.drawCircle(cx, it.y, 3.5, new Paint().stroke(1.5).color(INK));
-        p.drawText(it.label, LABEL_X, middle(it.y, LABEL), fill(INK), LABEL);
+        label(p, it.label, LABEL_X, it.y, fill(INK), LABEL);
         miles(p, it);
         break;
       }
@@ -185,7 +187,7 @@ function draw(p: Painter, f: RibbonFrame): void {
           ink,
         );
         const text = it.label.replace(/^→\s*/, "");
-        p.drawText(text, LABEL_X + 12, middle(it.y, LABEL), fill(INK), LABEL);
+        label(p, text, LABEL_X + 12, it.y, fill(INK), LABEL);
         miles(p, it);
         break;
       }
@@ -204,7 +206,7 @@ function draw(p: Painter, f: RibbonFrame): void {
     const letter = it.letter ?? "";
     const lw = p.measureText(letter, LABEL);
     p.drawText(letter, cx - lw / 2, middle(it.y, LABEL), fill(Color.white), LABEL);
-    p.drawText(it.label, LABEL_X, middle(it.y, LABEL), fill(INK), LABEL);
+    label(p, it.label, LABEL_X, it.y, fill(INK), LABEL);
     miles(p, it);
   }
 }
@@ -214,7 +216,7 @@ canvas.onMessage((data) => {
   if (isFrame(data)) frame = data;
 });
 canvas.onPaint(({ painter }) => {
-  ({ ink: INK, dim: DIM, rule: RULE, paper: PAPER } = frame?.paper ? PRINT : SCREEN);
+  PAPER = frame?.paper ? Color.white : PANEL;
   painter.clear(PAPER);
   if (frame) draw(painter, frame);
 });

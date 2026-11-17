@@ -16,8 +16,11 @@ import type { AtlasEngine } from "./map-canvas.ts";
 import type { RouteOptions } from "./router.ts";
 import { editionMapName, type StopSource, type StopsModel } from "./stops.ts";
 import {
+  decodePin,
   decodeTrip,
+  decodeViews,
   emptyTrip,
+  MAX_PINS,
   encodeTrip,
   type Annotation,
   type Measure,
@@ -422,30 +425,23 @@ export function legacyItems(
   viewsValue: unknown,
   newId: () => string,
 ): { pins: TripPin[]; views: SavedView[] } {
-  const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  // The trip file's own decoders and caps: a legacy file is as untrusted as a trip.
   const pins: TripPin[] = [];
   if (Array.isArray(pinsJson))
     for (const p of pinsJson) {
-      if (!p || typeof p !== "object") continue;
-      const { lon, lat, label } = p as Record<string, unknown>;
-      if (!finite(lon) || !finite(lat)) continue;
-      pins.push({
-        id: newId(),
-        lon,
-        lat,
-        label: typeof label === "string" ? label : "",
-        n: pins.length + 1,
-      });
+      if (pins.length >= MAX_PINS) break;
+      if (!p || typeof p !== "object" || Array.isArray(p)) continue;
+      const pin = decodePin("", { ...p, n: pins.length + 1 });
+      if (pin) pins.push({ ...pin, id: newId() });
     }
-  const views: SavedView[] = [];
-  if (Array.isArray(viewsValue))
-    for (const v of viewsValue) {
-      if (!v || typeof v !== "object") continue;
-      const { name, cx, cy, scale } = v as Record<string, unknown>;
-      if (typeof name !== "string" || !finite(cx) || !finite(cy) || !finite(scale) || scale <= 0)
-        continue;
-      views.push({ id: newId(), name, cx, cy, scale });
-    }
+  // Each entry gets a stand-in id to be decoded with; the kept ones get new ids.
+  const views = decodeViews(
+    Array.isArray(viewsValue)
+      ? viewsValue.map((v: unknown, i) =>
+          v && typeof v === "object" && !Array.isArray(v) ? { ...v, id: String(i) } : v,
+        )
+      : [],
+  ).map((v) => ({ ...v, id: newId() }));
   return { pins, views };
 }
 

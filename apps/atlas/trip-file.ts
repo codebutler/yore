@@ -179,7 +179,8 @@ function decodeViewPlace(v: unknown): ViewPlace | null {
   return { cx, cy, scale };
 }
 
-function decodeViews(v: unknown): SavedView[] {
+/** Saved views from untrusted JSON: damaged ones dropped, at most MAX_VIEWS. */
+export function decodeViews(v: unknown): SavedView[] {
   if (!Array.isArray(v)) return [];
   const out: SavedView[] = [];
   const seen = new Set<string>();
@@ -195,7 +196,8 @@ function decodeViews(v: unknown): SavedView[] {
   return out;
 }
 
-function decodePin(id: string, v: JsonValue | undefined): TripPin | null {
+/** One pin from untrusted JSON, or null when damaged. */
+export function decodePin(id: string, v: unknown): TripPin | null {
   if (!isObj(v)) return null;
   const { lon, lat, label, n } = v;
   if (!finite(lon) || !finite(lat) || !finite(n)) return null;

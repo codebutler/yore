@@ -14,6 +14,9 @@ import type { AddressAnswer } from "./address-answer.ts";
 import {
   encodeTrip,
   emptyTrip,
+  MAX_PINS,
+  MAX_STRING,
+  MAX_VIEWS,
   type Annotation,
   type Measure,
   type Trip,
@@ -417,6 +420,26 @@ test("legacy pushpins and views become trip items", () => {
   );
   expect(out.pins).toEqual([{ id: "id1", lon: -90, lat: 40, label: "Home", n: 1 }]);
   expect(out.views).toEqual([{ id: "id2", name: "Chicago", cx: 1, cy: 2, scale: 3 }]);
+});
+
+test("legacy items are held to the trip file's caps", () => {
+  let n = 0;
+  const pins = Array.from({ length: MAX_PINS + 5 }, () => ({
+    lon: 1,
+    lat: 2,
+    label: "x".repeat(5000),
+  }));
+  const views = Array.from({ length: MAX_VIEWS + 5 }, (_, i) => ({
+    name: `v${i}`,
+    cx: 1,
+    cy: 2,
+    scale: 3,
+  }));
+  const out = legacyItems(pins, views, () => `id${++n}`);
+  expect(out.pins.length).toBe(MAX_PINS);
+  expect(out.pins[0]!.label.length).toBe(MAX_STRING);
+  expect(out.views.length).toBe(MAX_VIEWS);
+  expect(new Set([...out.pins, ...out.views].map((x) => x.id)).size).toBe(MAX_PINS + MAX_VIEWS);
 });
 
 describe("edits write only their own keys", () => {

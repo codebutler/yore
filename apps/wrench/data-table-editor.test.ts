@@ -3,9 +3,12 @@ import type { DataTableDesign } from "../../sdk/gui/toolkit.ts";
 import { DataTableDesign as Design } from "../../sdk/wren/generated/designer/DataTable.ts";
 import { tableForRecord } from "./data-table-editor.ts";
 import { specEditor } from "./designer-editors.ts";
+import { required as requireFixture } from "../../sdk/std/testing/required.ts";
 
 /** The spec default a new table gets (its `@wren-default`). */
-const newTable = () => Design.specs![0]!.default as unknown as DataTableDesign;
+const newTable = () =>
+  requireFixture(Design.specs, "data-table-editor.test.ts:8: expected Design.specs")[0]
+    .default as unknown as DataTableDesign;
 
 test("Store connection derives typed columns and preserves surviving field settings on refresh", () => {
   const fields = [
@@ -46,9 +49,15 @@ test("Store connection derives typed columns and preserves surviving field setti
 });
 
 test("the table's spec opens the editor registered under its @wren-editor id", () => {
-  const spec = Design.specs![0]!;
+  const spec = requireFixture(
+    Design.specs,
+    "data-table-editor.test.ts:49: expected Design.specs",
+  )[0];
   expect(spec.editor).toBe("table-columns");
-  const editor = specEditor(spec.editor)!;
+  const editor = requireFixture(
+    specEditor(spec.editor),
+    "data-table-editor.test.ts:51: expected specEditor(spec.editor)",
+  );
   expect(editor.label).toBe("Edit Columns and Rows…");
   expect(editor.fromRecord).toBeDefined();
 });

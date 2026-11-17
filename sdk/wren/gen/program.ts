@@ -165,7 +165,7 @@ interface Ctx {
 
 /** Read `files` (repo-relative) into the IR. Throws GenerationError. */
 export function readProgram(root: string, files: readonly string[]): ProgramIR {
-  const config = ts.readConfigFile(join(root, "tsconfig.json"), ts.sys.readFile);
+  const config = ts.readConfigFile(join(root, "tsconfig.json"), ts.sys.readFile.bind(ts.sys));
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
   const program = ts.createProgram(
     files.map((f) => join(root, f)),
@@ -293,7 +293,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
   function foldedClassTags(base: ts.ClassDeclaration): Tags {
     let tags = foldedTags.get(base);
     if (!tags) {
-      tags = tagsOf(base, "class", `${rel(base.getSourceFile())}: ${base.name?.getText()}`);
+      tags = tagsOf(base, "class", `${rel(base.getSourceFile())}: ${String(base.name?.getText())}`);
       foldedTags.set(base, tags);
     }
     return tags;
@@ -845,7 +845,15 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       (t.getSymbol()?.declarations ?? []).find((d) => ts.isClassDeclaration(d));
     for (const t of objects.filter((o) => checker.isArrayType(o) || classDeclOf(o))) {
       const cls = classDeclOf(t);
-      if (cls && isLeftOut(foldedClassTags(cls), t.getSymbol()!.name, cls)) continue;
+      if (
+        cls &&
+        isLeftOut(
+          foldedClassTags(cls),
+          checkedInvariant(t.getSymbol(), "required t.getSymbol()").name,
+          cls,
+        )
+      )
+        continue;
       const one = mapType(t, ctx, depth + 1);
       if (!one) return null;
       parts.push(one);
@@ -1408,12 +1416,18 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
             ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Override
           ) {
             // Its design tags still refine the row on this class.
-            const t = tagsOf(m, "member", `${sources[i]!.file}: ${ir.name}.${n}`);
+            const t = tagsOf(
+              m,
+              "member",
+              `${checkedInvariant(sources[i], "required sources[i]").file}: ${ir.name}.${n}`,
+            );
             // So does `@wren-template` (a subclass's own default row, on
             // the hook it overrides).
             if (t.template) {
               if (ir.template)
-                problems.push(`${sources[i]!.file}: @wren-template is given twice in ${ir.name}.`);
+                problems.push(
+                  `${checkedInvariant(sources[i], "required sources[i]").file}: @wren-template is given twice in ${ir.name}.`,
+                );
               else ir.template = t.template;
             }
             if (t.design !== undefined || t.default !== undefined) {
@@ -2697,7 +2711,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       // becomes optional and that one member renders the default row.
       const own = c.methods.findIndex((m) => m.vm?.kind === "items");
       if (own >= 0) {
-        const rows = c.methods[own]!;
+        const rows = checkedInvariant(c.methods[own], "required c.methods[own]");
         const [source, block] = rows.params as [ParamIR, ParamIR];
         c.methods[own] = {
           ...rows,
@@ -2757,7 +2771,10 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
           m.fluent &&
           !m.vm &&
           wrenParamCount(m) === 1 &&
-          m.params.find((p) => !p.context && !p.hidden)!.type.k === "string",
+          checkedInvariant(
+            m.params.find((p) => !p.context && !p.hidden),
+            "required m.params.find((p) => !p.context && !p.hidden)",
+          ).type.k === "string",
       );
       if (!fits)
         problems.push(
@@ -2773,7 +2790,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         };
         if (!lineageMethods(c).some((m) => m.name === member && m.fluent && !m.vm && takes(m)))
           problems.push(
-            `${c.file}: ${c.name}: @wren-placed ${member} names no fluent method taking ${args.length} argument${args.length === 1 ? "" : "s"}.`,
+            `${c.file}: ${c.name}: @wren-placed ${member} names no fluent method taking ${String(args.length)} argument${args.length === 1 ? "" : "s"}.`,
           );
       }
     for (const c of byName.values()) {
@@ -2857,7 +2874,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         )
       )
         problems.push(
-          `${c.file}: ${c.name}: @wren-paint-surface painter=${surface.painter}: ${paint.sample} has no field ${surface.painter} holding an object (what the program draws with).`,
+          `${c.file}: ${c.name}: @wren-paint-surface painter=${String(surface.painter)}: ${paint.sample} has no field ${String(surface.painter)} holding an object (what the program draws with).`,
         );
       if (surface.update === undefined) continue;
       const tick = sampleOf(surface.update);
@@ -3083,7 +3100,10 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
 function rowValuesShape(ir: ClassBuilder, problems: string[]): boolean {
   const where = `${ir.file}: ${ir.name}: @wren-rows`;
   const setter = ir.methods.find((m) => m.name === ir.rowsSetter);
-  const param = setter?.params.length === 1 ? setter.params[0]!.type : undefined;
+  const param =
+    setter?.params.length === 1
+      ? checkedInvariant(setter.params[0], "required setter.params[0]").type
+      : undefined;
   if (
     !setter?.fluent ||
     param?.k !== "list" ||
@@ -3134,7 +3154,10 @@ function pushRowsMembers(ir: ClassBuilder, values?: string): void {
   ir.methods = ir.methods.map((m) => {
     const follow = follows[m.name];
     if (!follow || !m.fluent || m.vm || m.params.length !== 1) return m;
-    return { ...m, after: `${follow}(this, ${m.params[0]!.name})` };
+    return {
+      ...m,
+      after: `${follow}(this, ${checkedInvariant(m.params[0], "required m.params[0]").name})`,
+    };
   });
   // The members a pick in code goes through, as this class has them.
   const codePicks = ["selectedIndex", "selectedKey"]

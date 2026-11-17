@@ -90,7 +90,10 @@ export function paintControlPreview(
       )
       .join(", ")}}`;
   let dataLiteral = literal(props);
-  const spec = unit.doc.controls.find((c) => c.name === config.canvas)!;
+  const spec = defined(
+    unit.doc.controls.find((c) => c.name === config.canvas),
+    "required unit.doc.controls.find((c) => c.name === config.canvas)",
+  );
   const type = types.type(spec.type);
   const canvas = instances.get(spec.id)?.widget;
   const surface = canvas ? paintSurfaceOf(type.design, canvas) : null;

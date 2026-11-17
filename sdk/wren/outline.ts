@@ -644,19 +644,22 @@ function parseAttribute(
   let value: string | null = null;
   let entries: OutlineAttributeEntry[] | undefined;
   if (tokens[j]?.text === "=" && tokens[j + 1]) {
-    value = literalText(tokens[j + 1]!);
+    value = literalText(defined(tokens[j + 1], "required tokens[j + 1]"));
     j += 2;
   } else if (tokens[j]?.text === "(") {
     const close = matching(tokens, j, "(", ")");
     entries = [];
     for (let e = j + 1; e < close; ) {
-      const key = tokens[e]!;
+      const key = defined(tokens[e], "required tokens[e]");
       if (key.kind !== "ident") {
         e++;
         continue;
       }
       if (tokens[e + 1]?.text === "=" && e + 2 < close) {
-        entries.push({ key: key.text, value: literalText(tokens[e + 2]!) });
+        entries.push({
+          key: key.text,
+          value: literalText(defined(tokens[e + 2], "required tokens[e + 2]")),
+        });
         e += 3;
       } else {
         entries.push({ key: key.text, value: null });

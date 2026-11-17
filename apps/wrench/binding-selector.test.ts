@@ -46,7 +46,7 @@ const provider = wrenchLanguageProvider(
 const service = createWrenLanguageService({ library: () => library, provider });
 
 test("the picker uses typed form objects, inherited properties and repeater record fields", () => {
-  const form = p.forms[0]!;
+  const form = p.forms[0];
   const sources = bindingSources({
     doc: form.doc,
     scope: service.completionScope(`formula:${form.id}/c_done/checked`),
@@ -137,7 +137,7 @@ const listsProvider = wrenchLanguageProvider(
   { service: () => listsService },
 );
 const listsService = createWrenLanguageService({ library: () => library, provider: listsProvider });
-const listsForm = lists.forms[0]!;
+const listsForm = lists.forms[0];
 const records = new Set(lists.records.map((r) => r.name));
 function listContext(
   objectKey: string,
@@ -215,7 +215,10 @@ test("a detail field drills through the Store's selection into the picked record
     true,
   );
   const sources = bindingSources(context);
-  const selection = sources.find((s) => s.expression === "contacts.selection")!;
+  const selection = requiredFixtureValue(
+    sources.find((s) => s.expression === "contacts.selection"),
+    'binding-selector.test.ts:218: expected sources.find((s) => s.expression === "contacts.selection")',
+  );
   // It does not fit a String row itself, but a field under it does.
   expect(selection).toMatchObject({ fits: false, leads: true, drill: true });
   const fields = bindingChildren(selection, context);
@@ -240,7 +243,10 @@ test("a detail field drills through the Store's selection into the picked record
 test("a binding picked for Items round-trips through selectedBinding", () => {
   const context = listContext("c_people/items", { kind: "list" });
   const sources = bindingSources(context);
-  const store = sources.find((s) => s.expression === "contacts")!;
+  const store = requiredFixtureValue(
+    sources.find((s) => s.expression === "contacts"),
+    'binding-selector.test.ts:243: expected sources.find((s) => s.expression === "contacts")',
+  );
   for (const transform of ["", "value.take(2).toList"]) {
     const formula = transformedBinding(store, transform);
     expect(selectedBinding(formula, sources, context)).toEqual({ source: store, transform });

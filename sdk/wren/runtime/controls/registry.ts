@@ -12,6 +12,7 @@ import { Command } from "../../generated/gui/commands/Command.ts";
 import { Menu } from "../../generated/gui/toolkit/Menu.ts";
 import type { ControlType } from "./types.ts";
 import { widgetControlType } from "./widget-control.ts";
+import { defined } from "../../invariants.ts";
 
 export { effectiveDefaults } from "./types.ts";
 export type {
@@ -46,7 +47,10 @@ export function builtinControlType(type: string): ControlType | null {
 
 /** The plain container's control type (`@wren-role container`). */
 export function containerControlType(): ControlType {
-  return builtinControlType(CONTAINER_DESIGN.widget)!;
+  return defined(
+    builtinControlType(CONTAINER_DESIGN.widget),
+    "required builtinControlType(CONTAINER_DESIGN.widget)",
+  );
 }
 
 /**

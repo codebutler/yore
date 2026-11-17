@@ -22,6 +22,7 @@ import { isSelectOption, type SelectEntry } from "./select-types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Widget, accentColor, foregroundColor, type DesignRows } from "./widget.ts";
 import { SELECT_DEFAULTS } from "../../../platform/renderer/widget-defaults.ts";
+import { requiredValue } from "../invariant.ts";
 
 /**
  * A drop-down list: the user picks one of its items. In Wren it is filled
@@ -173,7 +174,9 @@ export class Select extends Widget {
 
   /** Sets the entries the list offers: options (a value and its label) and headers. */
   entries(entries: readonly SelectEntry[]): this {
-    untrack(() => this.#useKeys(null));
+    untrack(() => {
+      this.#useKeys(null);
+    });
     this.#entries.set(entries);
     const selectable = entries.filter(isSelectOption);
     const current = untrack(() => this.#value.get());
@@ -244,7 +247,9 @@ export class Select extends Widget {
   rowKeys(keys: readonly RepeaterKey[]): this {
     // A change, not a read: a caller filling the list inside its own effect
     // must not come to depend on it.
-    untrack(() => this.#useKeys([...keys]));
+    untrack(() => {
+      this.#useKeys([...keys]);
+    });
     return this;
   }
 
@@ -286,7 +291,9 @@ export class Select extends Widget {
   selectedIndex(index: number | null): this {
     const keys = this.#keys ?? [];
     checkRowPlace(index, keys.length, "Select");
-    return this.selectedKey(index === null ? null : keys[index]!);
+    return this.selectedKey(
+      index === null ? null : requiredValue(keys[index], "required keys[index]"),
+    );
   }
 
   /** The index of the picked row, or null. */
@@ -327,7 +334,9 @@ export class Select extends Widget {
   onRowNeeded(handler: (request: RepeaterRowRequest) => void): this {
     this.#rowNeeded.push(handler);
     // The face shows the program's row from now on.
-    untrack(() => this.#refreshFace(true));
+    untrack(() => {
+      this.#refreshFace(true);
+    });
     return this;
   }
 
@@ -413,7 +422,7 @@ export class Select extends Widget {
     if (!rebuild && (this.#face?.key ?? null) === key) return;
     this.#releaseFace();
     if (key === null) return;
-    const index = this.#keyIndex.get(key)!;
+    const index = requiredValue(this.#keyIndex.get(key), "required this.#keyIndex.get(key)");
     this.#faceInset(this.#rowNeeded.length > 0);
     if (this.#rowNeeded.length) {
       // The face cancels the Select's padding and the row puts it back: a
@@ -462,7 +471,9 @@ export class Select extends Widget {
       this.rowKeys(rows.labels).selectedKey(rows.labels[0] ?? null);
       return;
     }
-    untrack(() => this.#useKeys(null));
+    untrack(() => {
+      this.#useKeys(null);
+    });
     this.#faceHost?.replaceChildren([]);
     if (rows?.kind !== "template") {
       this.replaceChildren([this.#label, this.#caret]);
@@ -588,7 +599,9 @@ export class Select extends Widget {
       }
       if (row.lifecycle !== "disposed") row.dispose();
     };
-    list.onRowReleased(({ index, key, row }) => giveBack(index, key, row));
+    list.onRowReleased(({ index, key, row }) => {
+      giveBack(index, key, row);
+    });
     // The list goes with its popover, its rows before it: the rows the
     // program still holds go back to it then (it ends what it built).
     list.own(() => {

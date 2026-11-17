@@ -121,12 +121,12 @@ test("Chat Room ignores a second Connect while Rooms.join waits", async () => {
     // The user picks the YoreNet channel: opens the drop-down, then clicks
     // its row.
     await run.click("transport");
-    const yoreNet = (run.widget("transport") as Select).getRowWidgets()[1]!;
+    const yoreNet = (run.widget("transport") as Select).getRowWidgets()[1];
     await run.click(yoreNet, true);
     await secondConnectIgnored(run, rooms);
   } finally {
     rooms.waiting.release();
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });
 
@@ -159,7 +159,7 @@ test("Chat Room connects on the YoreNet channel its own code picks", async () =>
     await secondConnectIgnored(run, rooms);
   } finally {
     rooms.waiting.release();
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });
 
@@ -194,9 +194,9 @@ test("Hashtag Wall ignores a second Post while Nostr.publish waits", async () =>
     await Promise.all([first, second]);
     expect(run.get("postButton", "enabled")).toBe(true);
     const wall = run.widget("wall") as ListView;
-    expect(wall.getRowWidgets().map((row) => row.childNodes[0]?.state.content.text)).toEqual([
-      expect.stringContaining("hello #yore"),
-    ]);
+    expect<unknown[]>(
+      wall.getRowWidgets().map((row) => row.childNodes[0]?.state.content.text),
+    ).toEqual([expect.stringContaining("hello #yore")]);
     fail = true;
     run.type("message", "value", "again");
     await run.fire("postButton", "Click");

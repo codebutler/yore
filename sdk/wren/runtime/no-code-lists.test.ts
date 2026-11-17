@@ -8,6 +8,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { parseProject, projectResource } from "./project-model.ts";
 import { findClass, outline } from "./code-model.ts";
 import { runTests } from "./testing/runner.ts";
@@ -23,7 +24,7 @@ const project = parseProject(
 
 describe("lists with no code", () => {
   test("the form's class has no members", () => {
-    const form = project.forms[0]!.doc;
+    const form = project.forms[0].doc;
     expect(form.controls.map((c) => c.type)).toEqual([
       "ListView",
       "Repeater",
@@ -43,10 +44,12 @@ describe("lists with no code", () => {
       onResult: (r) => results.push(r),
       onProblem: (p) => problems.push(JSON.stringify(p)),
       snapshots: {
-        read: async (snapshot) => projectResource(project, snapshotResourceName(snapshot)),
-        write: async (snapshot) => {
-          throw new Error(`no-code-lists is missing the snapshot "${snapshot}"`);
-        },
+        read: (snapshot) =>
+          fixturePromise(() => projectResource(project, snapshotResourceName(snapshot))),
+        write: (snapshot) =>
+          fixturePromise(() => {
+            throw new Error(`no-code-lists is missing the snapshot "${snapshot}"`);
+          }),
       },
     }).done;
     expect(problems).toEqual([]);

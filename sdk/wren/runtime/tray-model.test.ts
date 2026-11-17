@@ -272,9 +272,18 @@ const INTRINSIC_KINDS = [
 
 /** A declared kind as the old catalog spelt it: no declaration-only parts. */
 function asCatalogued(kind: TrayKindSpec): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...kind };
-  for (const key of ["make", "editor", "editorData", "history", "command", "connect", "items"])
-    delete out[key];
+  const declarationOnly = new Set([
+    "make",
+    "editor",
+    "editorData",
+    "history",
+    "command",
+    "connect",
+    "items",
+  ]);
+  const out: Record<string, unknown> = Object.fromEntries(
+    Object.entries(kind).filter(([key]) => !declarationOnly.has(key)),
+  );
   out.rows = kind.rows.map((row) => {
     const plain: Record<string, unknown> = { ...row };
     delete plain.role;
@@ -477,7 +486,7 @@ describe("unloading lets the items go", () => {
         expect(fakes.files.read("/Home/Documents/notes.json")).toContain("milk");
         expect(run.vm.output()).toBe("");
       } finally {
-        run.vm.dispose();
+        await run.vm.dispose();
       }
     });
 
@@ -488,26 +497,31 @@ describe("unloading lets the items go", () => {
   for (const timerFirst of [true, false])
     test(`a Tick due during the unload save (Timer ${timerFirst ? "before" : "after"} the Store) is not raised`, async () => {
       const { run, fakes } = await notesRun(timerFirst);
-      const timer = run.timers().find((t) => t.kind === "timer")!;
-      let firing: Promise<string> | null = null;
+      const timer = requireFixture(
+        run.timers().find((t) => t.kind === "timer"),
+        'tray-model.test.ts:491: expected run.timers().find((t) => t.kind === "timer")',
+      );
+      // A holder, not a `let`: the write callback assigns it after the
+      // checker has narrowed a local to null.
+      const tick: { firing: Promise<string> | null } = { firing: null };
       fakes.files.onNext("write", () => {
-        firing = run.tick(timer.id).then(
-          (result) => `ticked:${result}`,
-          (error: Error) => `refused:${error.message}`,
+        tick.firing = run.tick(timer.id).then(
+          (result) => `ticked:${String(result)}`,
+          (error: unknown) => `refused:${error instanceof Error ? error.message : String(error)}`,
         );
       });
       try {
         await run.close();
-        expect(firing).not.toBeNull();
-        expect(await firing!).toBe(
-          timerFirst ? "ticked:0" : `refused:timer ${timer.id} is not armed`,
+        expect(tick.firing).not.toBeNull();
+        expect(await requireFixture(tick.firing, "tray-model.test.ts:502: expected firing")).toBe(
+          timerFirst ? "ticked:0" : `refused:timer ${String(timer.id)} is not armed`,
         );
         expect(run.vm.errors()).toEqual([]);
         expect(run.vm.output()).toBe("");
         expect(run.timers()).toEqual([]);
         expect(fakes.files.read("/Home/Documents/notes.json")).toContain("milk");
       } finally {
-        run.vm.dispose();
+        await run.vm.dispose();
       }
     });
 });
@@ -605,9 +619,12 @@ describe("a kind is its class's declarations, under any name", () => {
   const decl = wrenTrayDeclarations([
     { module: "fixture/cell", file: "fixture/cell.wren", source: CELL },
   ]);
-  const cell = decl.kinds[0]!;
+  const cell = decl.kinds[0];
   const kinds = [...TRAY_KINDS_ALL, cell];
-  const signalKind = TRAY_KINDS_ALL.find((k) => k.kind === "Signal")!;
+  const signalKind = requireFixture(
+    TRAY_KINDS_ALL.find((k) => k.kind === "Signal"),
+    'tray-model.test.ts:610: expected TRAY_KINDS_ALL.find((k) => k.kind === "Signal")',
+  );
 
   test("it appears in the catalog as Signal does, with its own name and module", () => {
     expect(decl.problems).toEqual([]);
@@ -639,7 +656,7 @@ describe("a kind is its class's declarations, under any name", () => {
       ).toBe(0);
       expect(vm.output()).toBe("21\n21\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });

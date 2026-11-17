@@ -773,7 +773,10 @@ function methodLines(
         local,
         nowait,
       });
-      body[body.length - 1] = body[body.length - 1]!.replace(/^return /, "");
+      body[body.length - 1] = defined(
+        body[body.length - 1],
+        "required body[body.length - 1]",
+      ).replace(/^return /, "");
       const after = m.after?.split("\n") ?? [];
       out.push(...block(head, [...body, ...after, "return this"], "  "));
     } else {

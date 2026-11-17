@@ -165,8 +165,12 @@ export class Canvas extends Widget {
     definePaintSurface(Canvas, (canvas) => ({
       picture: () => canvas.#paintingOf().shownPicture(),
       backing: () => fixedBacking(canvas),
-      resized: (width, height) => canvas.#paintingOf().resized(width, height),
-      previewColorScheme: (mode) => canvas.#paintingOf().previewColorScheme(mode),
+      resized: (width, height) => {
+        canvas.#paintingOf().resized(width, height);
+      },
+      previewColorScheme: (mode) => {
+        canvas.#paintingOf().previewColorScheme(mode);
+      },
       refresh: () => canvas.refresh(),
     }));
     provideFixedBacking((canvas) =>

@@ -1087,7 +1087,7 @@ System.print(list.items)
     const texts = () =>
       list
         .getRowWidgets()
-        .map((row) => (row.childNodes[0] as unknown as { getText?(): string })?.getText?.() ?? "");
+        .map((row) => (row.childNodes[0] as unknown as { getText?(): string }).getText?.() ?? "");
     await until(() => texts().join() === "Ada,Grace");
     expect(texts()).toEqual(["Ada", "Grace"]);
     const ada = list.getRowWidgets()[0];
@@ -1158,14 +1158,14 @@ System.print(plain.items)
     const [plain, custom, many] = kept as unknown as [Rows, Rows, Rows];
     const renderer = new RecordingRenderer();
     const mounted = [plain, custom, many].map((list, i) => {
-      const m = list.mount(renderer, `listview-vm-${i}`);
+      const m = list.mount(renderer, `listview-vm-${String(i)}`);
       renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
       return m;
     });
     const texts = (list: Rows) =>
       list
         .getRowWidgets()
-        .map((row) => (row.childNodes[0] as unknown as { getText?(): string })?.getText?.() ?? "");
+        .map((row) => (row.childNodes[0] as unknown as { getText?(): string }).getText?.() ?? "");
     await until(
       () => texts(plain).join() === "Ada,Grace" && texts(custom).join() === "<Ada>,<Grace>",
     );
@@ -1193,7 +1193,7 @@ System.print(plain.items)
     }
     await until(() => texts(many).includes("800") || texts(many).includes("820"));
     expect(texts(many)).not.toContain("0");
-    expect(vm!.errors()).toEqual([]);
+    expect(requireFixture(vm, "widgets-vm.test.ts:1196: expected vm").errors()).toEqual([]);
     for (const m of mounted) m.dispose();
   });
 
@@ -1220,7 +1220,7 @@ System.print(list.selectedItem)
     const texts = () =>
       list
         .getRowWidgets()
-        .map((row) => (row.childNodes[0] as unknown as { getText?(): string })?.getText?.() ?? "");
+        .map((row) => (row.childNodes[0] as unknown as { getText?(): string }).getText?.() ?? "");
     await until(() => texts().join() === "Ada,Grace,Ada");
     expect(texts()).toEqual(["Ada", "Grace", "Ada"]);
     await until(() => list.getSelectedIndex() === 1);
@@ -1228,7 +1228,7 @@ System.print(list.selectedItem)
     // The second "Ada" is a row of its own: the user's press picks it, not the first.
     renderer.emit({
       type: "press",
-      id: list.getRowWidgets()[2]!.id,
+      id: list.getRowWidgets()[2].id,
       button: 0,
       clientX: 10,
       clientY: 10,
@@ -1243,7 +1243,7 @@ System.print(list.selectedItem)
     }
     expect(shown).toBe("Ada 2\n");
     expect(list.getSelectedIndex()).toBe(2);
-    expect(vm!.errors()).toEqual([]);
+    expect(requireFixture(vm, "widgets-vm.test.ts:1246: expected vm").errors()).toEqual([]);
     mounted.dispose();
   });
 
@@ -1289,7 +1289,7 @@ async function pickInSelect(select: SelectNode, index: number): Promise<string[]
       select.getRowWidgets().every((r) => firstText(r) !== null),
   );
   const shown = select.getRowWidgets().map((row) => firstText(row) ?? "");
-  const row = select.getRowWidgets()[index]!;
+  const row = select.getRowWidgets()[index];
   // As a browser reports a click: the pointer goes down on the row, and the
   // press names the list (its press target).
   renderer.emit({
@@ -1311,7 +1311,7 @@ async function pickInSelect(select: SelectNode, index: number): Promise<string[]
   });
   renderer.emit({
     type: "press",
-    id: row.parent!.id,
+    id: requireFixture(row.parent, "widgets-vm.test.ts:1314: expected row.parent").id,
     button: 0,
     clientX: 5,
     clientY: 5,
@@ -1349,7 +1349,7 @@ System.print([size.selectedItem, size.selectedIndex])
     await until(() => firstText(select) === "Small");
     expect(firstText(select)).toBe("Small");
     expect(select.getRowWidgets()).toEqual([]);
-    expect(vm!.errors()).toEqual([]);
+    expect(requireFixture(vm, "widgets-vm.test.ts:1352: expected vm").errors()).toEqual([]);
   });
 
 for (const thread of ["main", "worker"] as const)
@@ -1378,7 +1378,7 @@ Probe.keep(pick)
       await tick();
     }
     expect(shown).toBe("4 3 b\n");
-    expect(vm!.errors()).toEqual([]);
+    expect(requireFixture(vm, "widgets-vm.test.ts:1381: expected vm").errors()).toEqual([]);
   });
 
 for (const thread of ["main", "worker"] as const)
@@ -1402,7 +1402,7 @@ System.print(who.rowKeys.count)
     }
     expect(shown).toBe("Ada 2\n");
     expect(select.getSelectedIndex()).toBe(2);
-    expect(vm!.errors()).toEqual([]);
+    expect(requireFixture(vm, "widgets-vm.test.ts:1405: expected vm").errors()).toEqual([]);
   });
 
 for (const thread of ["main", "worker"] as const)
@@ -1508,7 +1508,7 @@ Probe.keep(list)
     const texts = () =>
       list
         .getRowWidgets()
-        .map((row) => (row.childNodes[0] as unknown as { getText?(): string })?.getText?.() ?? "");
+        .map((row) => (row.childNodes[0] as unknown as { getText?(): string }).getText?.() ?? "");
     await until(() => texts().join() === "Ada,Grace");
     const before = list.getRowWidgets();
     const renamed = await run(`ada.name.set("Augusta")`);
@@ -1517,8 +1517,8 @@ Probe.keep(list)
     expect(texts()).toEqual(["Augusta", "Grace"]);
     // The same rows: the label followed the cell.
     expect(list.getRowWidgets()).toEqual(before);
-    expect(list.getRowWidgets()[0]).toBe(before[0]!);
-    expect(vm!.errors()).toEqual([]);
+    expect(list.getRowWidgets()[0]).toBe(before[0]);
+    expect(requireFixture(vm, "widgets-vm.test.ts:1521: expected vm").errors()).toEqual([]);
     mounted.dispose();
   });
 
@@ -1540,37 +1540,37 @@ fromRows.value = "Grace"
     const [fromItems, fromRows] = kept as unknown as [Rows, Rows];
     const renderer = new RecordingRenderer();
     const mounted = [fromItems, fromRows].map((list, i) => {
-      const m = list.mount(renderer, `looks-${i}`);
+      const m = list.mount(renderer, `looks-${String(i)}`);
       renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
       return m;
     });
-    const label = (list: Rows, i: number) =>
-      (list.getRowWidgets()[i]?.childNodes[0] as unknown as { getText?(): string })?.getText?.();
+    const label = (list: Rows, i: number) => {
+      const cell = list.getRowWidgets()[i]?.childNodes[0];
+      return cell ? (cell as unknown as { getText?(): string }).getText?.() : undefined;
+    };
     await until(
       () =>
         label(fromItems, 1) === "Grace" &&
-        fromItems.getRowWidgets()[1]!.state.semantics.selected === true,
+        fromItems.getRowWidgets()[1].state.semantics.selected === true,
     );
     // What a renderer draws: the list's type, each row's box and paint
     // (padding, foreground, the hover and selected washes), its label's.
     const look = (list: Rows) => ({
-      list: list.state.typography,
+      list: list.state.paint.typography,
       rows: list.getRowWidgets().map((row) => ({
-        recipe: row.recipe,
         layout: row.state.layout,
         paint: row.state.paint,
         selected: row.state.semantics.selected,
         role: row.state.semantics.role,
         label: {
-          layout: row.childNodes[0]!.state.layout,
-          paint: row.childNodes[0]!.state.paint,
-          typography: row.childNodes[0]!.state.typography,
-          text: row.childNodes[0]!.state.content.text,
+          layout: row.childNodes[0].state.layout,
+          paint: row.childNodes[0].state.paint,
+          text: row.childNodes[0].state.content.text,
         },
       })),
     });
     expect(look(fromItems)).toEqual(look(fromRows));
-    expect(look(fromItems).rows[1]!.selected).toBe(true);
-    expect(vm!.errors()).toEqual([]);
+    expect(look(fromItems).rows[1].selected).toBe(true);
+    expect(requireFixture(vm, "widgets-vm.test.ts:1574: expected vm").errors()).toEqual([]);
     for (const m of mounted) m.dispose();
   });

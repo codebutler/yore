@@ -30,6 +30,7 @@ import {
   withSpecFormula,
 } from "./spec-model.ts";
 import { startTestRun } from "./test-run.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 
 const column = {
   id: "name",
@@ -52,13 +53,18 @@ function tableForm() {
 function cellTexts(table: WidgetNode): string[][] {
   const body = table.childNodes[0]?.childNodes[1];
   return (body?.childNodes ?? []).map((row) =>
-    row.childNodes.map((cell) => String(cell.state.content.text ?? "")),
+    row.childNodes.map((cell) => cell.state.content.text ?? ""),
   );
 }
 
 describe("a designed table", () => {
   test("a new control gets its specs' defaults; designed columns and static rows survive serialization and configure the run", async () => {
-    expect(tableForm().controls[0]!.specs).toEqual({ columns: DataTableDesign.specs![0]!.default });
+    expect(tableForm().controls[0].specs).toEqual({
+      columns: requireFixture(
+        DataTableDesign.specs,
+        "value-rows.test.ts:61: expected DataTableDesign.specs",
+      )[0].default,
+    });
     const doc = setSpec(tableForm(), "c_table", "columns", {
       source: "static",
       persistKey: "contacts-grid",
@@ -72,20 +78,20 @@ describe("a designed table", () => {
     expect(saved).toContain("specs:");
     expect(saved).not.toMatch(/^\s+table:/m);
     const reopened = parseFormRecord(readYaml(saved) as Record<string, unknown>);
-    expect(reopened.controls[0]!.specs).toEqual(doc.controls[0]!.specs);
+    expect(reopened.controls[0].specs).toEqual(doc.controls[0].specs);
     const run = await startTestRun(replaceForm(blankProject(), "f_1", reopened));
     try {
       await run.vm.interpret("System.print(Forms.Form1.people.visibleRowIds())");
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("[ada, grace]");
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
   test("a control field this reader does not know is refused, naming it: never dropped on the next save", () => {
     const saved = readYaml(serializeForm(tableForm())) as Record<string, unknown>;
-    const control = (saved.controls as Record<string, unknown>[])[0]!;
+    const control = (saved.controls as Record<string, unknown>[])[0];
     // The shape an older Wrench wrote a table's columns in.
     const old = {
       ...saved,
@@ -96,7 +102,7 @@ describe("a designed table", () => {
     const bogus = { ...saved, controls: [{ ...control, bogus: 1 }] };
     expect(() => parseFormRecord(bogus)).toThrow("controls[0].bogus is not a control field");
     // What the writer writes reads back.
-    expect(parseFormRecord(saved).controls[0]!.specs).toEqual(control.specs);
+    expect(parseFormRecord(saved).controls[0].specs).toEqual(control.specs);
   });
 
   test("a stored spec that does not fit its schema is refused, naming it", () => {
@@ -110,7 +116,10 @@ describe("a designed table", () => {
     expect(() => parseSpecs("DataTable", { widths: {} }, "c")).toThrow("has no spec widths");
     // A left-out spec is its default.
     expect(parseSpecs("DataTable", {}, "c")).toEqual({
-      columns: DataTableDesign.specs![0]!.default,
+      columns: requireFixture(
+        DataTableDesign.specs,
+        "value-rows.test.ts:113: expected DataTableDesign.specs",
+      )[0].default,
     });
   });
 
@@ -164,7 +173,7 @@ describe("a designed table", () => {
       ]);
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
@@ -211,7 +220,13 @@ describe("a designed table", () => {
       expect(await last("Forms.Form1.people.getSelectedKey()")).toBe("2");
       // The user's click on a row reaches the cell.
       const table = run.widget("people") as DataTable;
-      await run.click(table.rowWidget("1")!, true);
+      await run.click(
+        requireFixture(
+          table.rowWidget("1"),
+          'value-rows.test.ts:214: expected table.rowWidget("1")',
+        ),
+        true,
+      );
       expect(await last("Forms.Form1.picked.value")).toBe("Ada");
       expect(await last("Forms.Form1.people.getSelectedKey()")).toBe("1");
       // A pick in code reaches the cell and selectedItem.
@@ -225,7 +240,7 @@ describe("a designed table", () => {
       expect(await last("Forms.Form1.people.selectedItem")).toBe("null");
       expect(run.vm.errors()).toEqual([]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
@@ -273,7 +288,7 @@ describe("a designed table", () => {
       expect(run.vm.errors()).toEqual([]);
       expect(cellTexts(run.widget("people"))).toEqual([["Ada!"]]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });
@@ -282,7 +297,7 @@ describe("the declarations, under another name", () => {
   /** A control under another name that declares the same specs and rows. */
   const ledger: DesignerControl = { ...DataTableDesign, widget: "Ledger" };
   const lookup = (type: string) => (type === "Ledger" ? ledger : null);
-  const spec = ledger.specs![0]!;
+  const spec = requireFixture(ledger.specs, "value-rows.test.ts:285: expected ledger.specs")[0];
   const value = {
     source: "items",
     columns: [
@@ -294,7 +309,7 @@ describe("the declarations, under another name", () => {
 
   test("its Items and Selected rows come from @wren-rows, without a template's Rows", () => {
     const rows = controlMetadata(ledger).props.map((p) => p.label);
-    expect(rows).toEqual(expect.arrayContaining(["Items", "Selected"]));
+    expect(rows).toEqual<unknown>(expect.arrayContaining(["Items", "Selected"]));
     expect(rows).not.toContain("Rows");
     expect(controlMetadata(ledger).repeats).toBeUndefined();
     const { rowValues: _, ...plain } = ledger;
@@ -342,11 +357,16 @@ describe("the declarations, under another name", () => {
     // or a formula written decides.
     const unsaid: DesignerControl = {
       ...ledger,
-      specs: ledger.specs!.map(({ rowsFrom: _, ...s }) => s),
+      specs: requireFixture(ledger.specs, "value-rows.test.ts:345: expected ledger.specs").map(
+        ({ rowsFrom: _, ...s }) => s,
+      ),
     };
     expect(sketchRows(unsaid, { columns: { ...blank, source: "static" } }, false)).toBeNull();
     expect(sketchRows(unsaid, { columns: { ...blank, source: "static" } }, true)).toHaveLength(3);
-    const { dim: _, ...undimmed } = ledger.rowValues!;
+    const { dim: _, ...undimmed } = requireFixture(
+      ledger.rowValues,
+      "value-rows.test.ts:349: expected ledger.rowValues",
+    );
     expect(sketchRows({ ...ledger, rowValues: undimmed }, { columns: value }, true)?.[1]).toEqual({
       id: "sketch2",
       cells: ["= item.name", "= item.at"],
@@ -367,8 +387,12 @@ describe("the declarations, under another name", () => {
       },
     ];
     const [designed] = formDesigned(controls, lookup);
-    expect(designed!.specs).toEqual([{ member: "design", value }]);
-    expect(designed!.rows).toMatchObject({
+    expect(requireFixture(designed, "value-rows.test.ts:370: expected designed").specs).toEqual([
+      { member: "design", value },
+    ]);
+    expect(
+      requireFixture(designed, "value-rows.test.ts:371: expected designed").rows,
+    ).toMatchObject({
       items: "items",
       selected: "selectedItem",
       itemsFormula: "entries",
@@ -378,9 +402,9 @@ describe("the declarations, under another name", () => {
     expect(formDesigned(controls, () => null)).toEqual([]);
     // A static Source keeps its own rows: no Items fill, whatever is bound.
     const [still] = formDesigned(
-      [{ ...controls[0]!, specs: { columns: { ...value, source: "static" } } }],
+      [{ ...controls[0], specs: { columns: { ...value, source: "static" } } }],
       lookup,
     );
-    expect(still!.rows).toBeUndefined();
+    expect(requireFixture(still, "value-rows.test.ts:384: expected still").rows).toBeUndefined();
   });
 });

@@ -330,8 +330,12 @@ export function scopeSource(scope: ControlScope): string[] {
         slots.set(s.name, box);
         args[s.via.index] = box;
       }
-    const kind = builtinControlType(spec.type)!;
-    const calls = kind.sourceCalls!(spec.props, { color: COLOR_CLASS, font: FONT_CLASS });
+    const kind = checkedInvariant(
+      builtinControlType(spec.type),
+      "required builtinControlType(spec.type)",
+    );
+    if (!kind.sourceCalls) throw new Error(`Wren source: ${spec.type} has no source generator.`);
+    const calls = kind.sourceCalls(spec.props, { color: COLOR_CLASS, font: FONT_CLASS });
     const group = exclusiveGroupCalls(
       design,
       `wrench-${scope.formName}-${parents.get(spec.id) ?? "form"}`,
@@ -539,7 +543,7 @@ export function buildClassSource(unit: BuildUnit): string {
     // window's height is its content's, and every control in it is placed,
     // so a box that only filled would print as nothing.
     unit.kind === "form"
-      ? `    var root = ${CONTAINER_CLASS}.new().relative().clip().z(0).widthSizing("fill").growAuto().h(${unit.frame.height}).minH(0)`
+      ? `    var root = ${CONTAINER_CLASS}.new().relative().clip().z(0).widthSizing("fill").growAuto().h(${String(unit.frame.height)}).minH(0)`
       : `    var root = ${CONTAINER_CLASS}.new().relative().flexNone().clip().z(0)`,
     `    ${self}.surface_ = root`,
     ...(unit.kind === "form"
@@ -586,7 +590,7 @@ export function buildClassSource(unit: BuildUnit): string {
       // It spans the list across (a column's rows are as wide as the list,
       // so the pick's wash is too) and paints nothing of its own: the list
       // shows through, whatever it sits on.
-      `    var root = ${CONTAINER_CLASS}.new().relative().flexNone()${across ? `.width(${width})` : `.widthSizing("fill")`}.height(${height}).minW(0).minH(0).clip().z(0).foreground(${COLOR_CLASS}.foreground)${picking}`,
+      `    var root = ${CONTAINER_CLASS}.new().relative().flexNone()${across ? `.width(${String(width)})` : `.widthSizing("fill")`}.height(${String(height)}).minW(0).minH(0).clip().z(0).foreground(${COLOR_CLASS}.foreground)${picking}`,
       // The row is drawn as it was designed: the list's own row around it
       // (a ListView's, which pads its content) adds no padding, and keeps
       // its hover and pick washes.

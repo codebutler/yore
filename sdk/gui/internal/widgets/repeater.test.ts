@@ -6,9 +6,11 @@
 // before the row was mounted (Wrench's Rolodex: a Store row added at run
 // time crashed the desktop).
 
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, setSystemTime, test } from "bun:test";
 import { Box, Text } from "../../toolkit.ts";
-import { Repeater, type RepeaterRow } from "./repeater.ts";
+import { Repeater } from "./repeater.ts";
+import type { RepeaterRow } from "./repeater-row.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { effect, root } from "../../../std/signal.ts";
 import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
@@ -292,7 +294,7 @@ test("changing the rows inside an effect does not make the effect depend on them
   list.append(new Box());
   list.replaceChildren([new Box(), new Box()]);
   list.selectedIndex(1);
-  list.remove(list.getRowWidgets()[1]!);
+  list.remove(list.getRowWidgets()[1]);
   stop();
   expect(runs).toBe(1);
 });
@@ -374,11 +376,11 @@ test("rowKeys moves a realized row to its new place instead of rebuilding it", (
   list.rowKeys(["a", "b", "c", "d", "e"]);
   expect(needed.map((n) => n.key)).toEqual(["a", "b", "c", "d", "e"]);
   expect(needed.map((n) => n.index)).toEqual([0, 1, 2, 3, 4]);
-  const rowA = needed[0]!.row;
+  const rowA = needed[0].row;
   list.rowKeys(["x", "a", "b", "c", "d", "e"]);
   expect(needed).toHaveLength(6);
-  expect(needed[5]!.key).toBe("x");
-  expect(needed[5]!.index).toBe(0);
+  expect(needed[5].key).toBe("x");
+  expect(needed[5].index).toBe(0);
   expect(released).toEqual([]);
   expect(list.getRowCount()).toBe(6);
   expect(list.getRowKeys()).toEqual(["x", "a", "b", "c", "d", "e"]);
@@ -386,7 +388,10 @@ test("rowKeys moves a realized row to its new place instead of rebuilding it", (
   expect(rows[1]).toBe(rowA);
   expect(rowA.lifecycle).toBe("mounted");
   // Its frame moved down one row.
-  expect(rowA.parent!.state.layout.top).toEqual({ unit: "px", value: 24 });
+  expect(
+    requiredFixtureValue(rowA.parent, "repeater.test.ts:389: expected rowA.parent").state.layout
+      .top,
+  ).toEqual({ unit: "px", value: 24 });
   // A key that left gives its row back.
   list.rowKeys(["x", "a", "c", "d", "e"]);
   expect(released.map((r) => r.key)).toEqual(["b"]);
@@ -419,7 +424,7 @@ test("the pick follows its key and drops when the key leaves", () => {
   expect(list.getSelectedKey()).toBe("c");
   // The picked row is the one marked selected, at its new place.
   const marked = list.getRowWidgets().filter((row) => row.state.semantics.selected === true);
-  expect(marked).toEqual([list.getRowWidgets()[0]!]);
+  expect(marked).toEqual([list.getRowWidgets()[0]]);
   list.rowKeys(["a"]);
   expect(list.getSelectedKey()).toBe(null);
   expect(list.getSelectedIndex()).toBe(null);
@@ -442,7 +447,7 @@ test("a pick whose key no row has yet waits for it", () => {
   expect(list.getSelectedIndex()).toBe(null);
   list.rowKeys(["a", "b"]);
   expect(list.getSelectedIndex()).toBe(1);
-  expect(list.getRowWidgets()[1]!.state.semantics.selected).toBe(true);
+  expect(list.getRowWidgets()[1].state.semantics.selected).toBe(true);
   // Picked before its row arrives; keys without it clear it, unreported.
   list.selectedKey("z");
   expect(list.getSelectedIndex()).toBe(null);
@@ -492,7 +497,10 @@ test("a double-click activates the keyed row it went down on, after the rows mov
   });
   const activated: number[] = [];
   list.onItemActivate((index) => activated.push(index));
-  const rowB = needed.find((n) => n.key === "b")!.row;
+  const rowB = requiredFixtureValue(
+    needed.find((n) => n.key === "b"),
+    'repeater.test.ts:495: expected needed.find((n) => n.key === "b")',
+  ).row;
   const bounds = { left: 0, top: 0, right: 200, bottom: 24, width: 200, height: 24 };
   const modifiers = { ctrl: false, meta: false, shift: false, alt: false };
   for (const phase of ["down", "up"] as const)
@@ -530,7 +538,7 @@ test("a pick outside the window follows its key", () => {
   const { list, needed, released } = keyedList(200);
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "keyed-far-pick");
-  const keys = Array.from({ length: 5000 }, (_, i) => `k${i}`);
+  const keys = Array.from({ length: 5000 }, (_, i) => `k${String(i)}`);
   list.rowKeys(keys);
   renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
   renderer.emit({ type: "scroll", id: list.id, left: 0, top: 4000 * 24, width: 320, height: 200 });
@@ -554,7 +562,11 @@ test("a moved row keeps its measured size", () => {
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "keyed-measure");
   list.rowKeys(["a", "b", "c"]);
-  const frameOf = (index: number) => list.getRowWidgets()[index]!.parent!;
+  const frameOf = (index: number) =>
+    requiredFixtureValue(
+      list.getRowWidgets()[index].parent,
+      "repeater.test.ts:557: expected list.getRowWidgets()[index]!.parent",
+    );
   renderer.emit({ type: "resize", id: frameOf(0).id, width: 200, height: 40 });
   expect(frameOf(1).state.layout.top).toEqual({ unit: "px", value: 40 });
   list.rowKeys(["x", "a", "b", "c"]);
@@ -573,7 +585,7 @@ test("a row that leaves the view after its key moved is released where its key i
   const { list, released } = keyedList(200);
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "keyed-release-index");
-  const keys = Array.from({ length: 1000 }, (_, i) => `k${i}`);
+  const keys = Array.from({ length: 1000 }, (_, i) => `k${String(i)}`);
   list.rowKeys(keys);
   renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
   list.rowKeys([...keys].reverse());
@@ -601,7 +613,9 @@ test("a waiting pick does not survive rows of the program's own", () => {
 test("virtual windows rows of a fixed size, with an overscan, and reports the range", () => {
   const list = new Repeater().virtual({ estimateSize: 20, overscan: 2 });
   list.onRowNeeded(({ row }) => row.child(new Box()));
-  list.onRowReleased(({ row }) => row.dispose());
+  list.onRowReleased(({ row }) => {
+    row.dispose();
+  });
   const heights: number[] = [];
   list.onContentHeightChange((height) => heights.push(height));
   list.rowCount(1000);
@@ -611,7 +625,10 @@ test("virtual windows rows of a fixed size, with an overscan, and reports the ra
   renderer.emit({ type: "resize", id: list.id, width: 200, height: 100 });
   expect(list.visibleRange()).toEqual({ start: 0, end: 8 });
   // A fixed-size row's frame is that size: it is not measured.
-  const frame = list.getRowWidgets()[0]!.parent!;
+  const frame = requiredFixtureValue(
+    list.getRowWidgets()[0].parent,
+    "repeater.test.ts:614: expected list.getRowWidgets()[0]!.parent",
+  );
   expect(frame.state.layout.height).toEqual({ unit: "px", value: 20 });
   expect(list.scrollToIndex(500)).toBe(false);
   expect(list.visibleRange()).toEqual({ start: 498, end: 508 });
@@ -621,7 +638,9 @@ test("virtual windows rows of a fixed size, with an overscan, and reports the ra
 test("restoreTop puts a row back under the top edge with the sizes it had", () => {
   const list = new Repeater().virtual({ estimateSize: 10, measureRows: true });
   list.onRowNeeded(({ row }) => row.child(new Box()));
-  list.onRowReleased(({ row }) => row.dispose());
+  list.onRowReleased(({ row }) => {
+    row.dispose();
+  });
   list.rowCount(100);
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "restore-repeater");
@@ -683,8 +702,10 @@ function namedList(names: readonly string[]) {
   list.onRowNeeded((request) => {
     request.row.child(new Text(names[request.index] ?? "?"));
   });
-  list.onRowReleased((request) => request.row.dispose());
-  list.rowKeys(names.map((_, i) => `k${i}`));
+  list.onRowReleased((request) => {
+    request.row.dispose();
+  });
+  list.rowKeys(names.map((_, i) => `k${String(i)}`));
   return list;
 }
 

@@ -70,11 +70,15 @@ const COMPARE = new Set([
   ts.SyntaxKind.ExclamationEqualsToken,
 ]);
 
-/** Every designer control's and tray kind's name, from the generated catalogs. */
+/**
+ * Every designer control's and tray kind's name, from the generated catalogs.
+ * @returns {Promise<Set<string>>}
+ */
 export async function runtimeNames() {
   const { DESIGNER_CONTROLS } = await import("../sdk/wren/generated/designer/index.ts");
   const { WREN_TRAY_KINDS, WREN_ITEM_SOURCES } =
     await import("../sdk/wren/generated/tray/index.ts");
+  /** @type {Set<string>} */
   const names = new Set([
     ...DESIGNER_CONTROLS.map((c) => c.widget),
     ...WREN_TRAY_KINDS.flatMap((k) => [k.kind, k.className]),
@@ -87,7 +91,11 @@ export async function runtimeNames() {
   return names;
 }
 
-/** What the string literal `node` is doing, when that is deciding or looking up. */
+/**
+ * What the string literal `node` is doing, when that is deciding or looking up.
+ * @param {ts.StringLiteral | ts.NoSubstitutionTemplateLiteral} node
+ * @returns {string | null}
+ */
 function literalRole(node) {
   const parent = node.parent;
   if (ts.isBinaryExpression(parent)) {
@@ -115,7 +123,11 @@ function literalRole(node) {
   return null;
 }
 
-/** Wren text inside a TS string: `is X`, `== "X"`, `"X" ==`, `WrenchX…_`. */
+/**
+ * Wren text inside a TS string: `is X`, `== "X"`, `"X" ==`, `WrenchX…_`.
+ * @param {Set<string>} names
+ * @returns {{ re: RegExp; what: string }[]}
+ */
 function wrenPatterns(names) {
   const alt = [...names].sort((a, b) => b.length - a.length).join("|");
   const q = `\\\\?"`;
@@ -141,6 +153,7 @@ export function findWidgetNames(source, names, fileName = "x.ts") {
   const bridge = new RegExp(`^Wrench(${[...names].join("|")})\\w*_$`);
   const wren = wrenPatterns(names);
   // A class imported from vendor/ (Yjs's Y.Text) is not a Yore widget.
+  /** @type {Set<string>} */
   const vendorLocals = new Set();
   for (const statement of file.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
@@ -152,13 +165,17 @@ export function findWidgetNames(source, names, fileName = "x.ts") {
     if (bindings && ts.isNamespaceImport(bindings)) vendorLocals.add(bindings.name.text);
     else if (bindings) for (const e of bindings.elements) vendorLocals.add(e.name.text);
   }
+  /** @param {ts.Expression} expr @returns {ts.Expression} */
   const rootOf = (expr) => (ts.isPropertyAccessExpression(expr) ? rootOf(expr.expression) : expr);
   /** @type {Map<number, string>} */
   const raw = new Map();
+  /** @param {number} pos */
   const lineAt = (pos) => file.getLineAndCharacterOfPosition(pos).line + 1;
+  /** @param {number} line @param {string} message */
   const add = (line, message) => {
     if (!raw.has(line)) raw.set(line, message);
   };
+  /** @param {ts.Node} node @param {string} text @param {number} offset */
   const scanText = (node, text, offset) => {
     // Wren line comments inside the emitted source are not code either.
     const code = text
@@ -168,9 +185,10 @@ export function findWidgetNames(source, names, fileName = "x.ts") {
     for (const { re, what } of wren)
       for (const m of code.matchAll(re)) {
         const before = code.slice(0, m.index).split("\n").length - 1;
-        add(lineAt(node.getStart(file) + offset) + before, `${what} names ${m[1]}`);
+        add(lineAt(node.getStart(file) + offset) + before, `${what} names ${String(m[1])}`);
       }
   };
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
       if (names.has(node.text)) {
@@ -211,6 +229,7 @@ export function findWidgetNames(source, names, fileName = "x.ts") {
   const lines = source.split("\n");
   /** @type {{ line: number; message: string }[]} */
   const hits = [];
+  /** @type {Set<number>} */
   const used = new Set();
   for (const [line, message] of raw) {
     const marker = [line, line - 1].find((l) => MARKER.test(lines[l - 1] ?? ""));
@@ -229,13 +248,17 @@ export function findWidgetNames(source, names, fileName = "x.ts") {
   return hits.sort((a, b) => a.line - b.line);
 }
 
-/** Whether the gate reads a file of this name: source, never a test. */
+/**
+ * Whether the gate reads a file of this name: source, never a test.
+ * @param {string} name
+ */
 export function isScanned(name) {
   return /\.(ts|tsx|js|mjs)$/.test(name) && !/\.test\.[cm]?[jt]sx?$/.test(name);
 }
 
 /** @param {string} dir @returns {string[]} */
 function sources(dir) {
+  /** @type {string[]} */
   const out = [];
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
@@ -253,12 +276,14 @@ if (import.meta.main) {
     if (!files.length) throw new Error(`widget-name gate: ${root} has no sources to scan`);
     for (const file of files)
       for (const hit of findWidgetNames(readFileSync(file, "utf8"), names, file))
-        offenders.push(`${relative(ROOT, file)}:${hit.line}: ${hit.message}`);
+        offenders.push(`${relative(ROOT, file)}:${String(hit.line)}: ${hit.message}`);
   }
   if (offenders.length) {
     console.error("✗ widget-name gate: the Wren runtime names a widget or tray kind:");
     for (const offender of offenders) console.error("  " + offender);
     process.exit(1);
   }
-  console.log(`✓ widget-name gate: no runtime branch names any of ${names.size} widgets/kinds.`);
+  console.log(
+    `✓ widget-name gate: no runtime branch names any of ${String(names.size)} widgets/kinds.`,
+  );
 }

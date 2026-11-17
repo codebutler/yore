@@ -10,7 +10,7 @@ const clock = () =>
 
 test("Clock's design picture gets literal, deterministic data from its UserControl", () => {
   const project = clock();
-  const unit = project.userControls[0]!;
+  const unit = project.userControls[0];
   expect(controlPreview(unit, {}, BUILTIN_CONTROLS)).toEqual({
     canvas: "face",
     data: { hour: 10, minute: 8, second: 30 },
@@ -294,11 +294,17 @@ import { widgetControlType } from "./controls/widget-control.ts";
 
 test("a control under another name that declares a paint surface is previewed like a Canvas", async () => {
   class Sketch extends PreviewCanvas {}
-  const declared = { ...DESIGNER_CONTROLS.find((d) => d.widget === "Canvas")!, widget: "Sketch" };
+  const declared = {
+    ...strictFixture(
+      DESIGNER_CONTROLS.find((d) => d.widget === "Canvas"),
+      'control-preview.test.ts:297: expected DESIGNER_CONTROLS.find((d) => d.widget === "Canvas")',
+    ),
+    widget: "Sketch",
+  };
   const desc = BUILTIN_CONTROLS.type("Canvas").desc;
   const { paintSurface: _, ...plain } = declared;
   const project = clock();
-  const original = project.userControls[0]!;
+  const original = project.userControls[0];
   const unit = {
     ...original,
     doc: {
@@ -317,7 +323,10 @@ class ${original.doc.form.name} is UserControl {
 `,
     },
   };
-  const id = unit.doc.controls.find((c) => c.name === "face")!.id;
+  const id = strictFixture(
+    unit.doc.controls.find((c) => c.name === "face"),
+    'control-preview.test.ts:320: expected unit.doc.controls.find((c) => c.name === "face")',
+  ).id;
   // Declared: found, subscribed and painted.
   const types = new ControlRegistry([widgetControlType(declared, Sketch, desc)]);
   expect(controlPreview(unit, {}, types)?.canvas).toBe("face");

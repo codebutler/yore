@@ -37,6 +37,7 @@ import type {
   TrayRowRole,
   TrayRowSpec,
 } from "../runtime/tray-model.ts";
+import { defined } from "../invariants.ts";
 
 /** A library module's source, by its module name. */
 export interface WrenModuleSource {
@@ -111,7 +112,7 @@ function group(
   attr: OutlineAttribute,
   fail: (message: string) => void,
 ): Readonly<Record<string, string>> | null {
-  const keys = GROUP_KEYS[attr.name]!;
+  const keys = defined(GROUP_KEYS[attr.name], "required GROUP_KEYS[attr.name]");
   if (!attr.entries) {
     fail(`#${attr.name} is a group: #${attr.name}(${keys.map((k) => `${k} = …`).join(", ")}).`);
     return null;
@@ -132,7 +133,7 @@ function group(
     }
     out[e.key] = e.value;
   }
-  for (const k of REQUIRED[attr.name]!)
+  for (const k of defined(REQUIRED[attr.name], "required REQUIRED[attr.name]"))
     if (!(k in out)) {
       fail(`#${attr.name} needs ${k}.`);
       return null;
@@ -205,7 +206,9 @@ function readClass(
       (m) => m.isStatic && m.name === head.make && m.parens && m.params.length === 1,
     )
   )
-    fail(`#tray's make "${head.make}" is not a static method of the class taking the rows map.`);
+    fail(
+      `#tray's make "${String(head.make)}" is not a static method of the class taking the rows map.`,
+    );
 
   const rows: TrayRowSpec[] = [];
   for (const a of named("trayRow")) {
@@ -213,20 +216,20 @@ function readClass(
     if (!r) continue;
     const kind = (r.kind ?? "text") as RowKind;
     if (!ROW_KINDS.includes(kind)) {
-      fail(`#trayRow ${r.key}'s kind "${kind}" is not one of ${ROW_KINDS.join(", ")}.`);
+      fail(`#trayRow ${String(r.key)}'s kind "${kind}" is not one of ${ROW_KINDS.join(", ")}.`);
       continue;
     }
     const role = r.role as TrayRowRole | undefined;
     if (role !== undefined && !ROLES.includes(role)) {
-      fail(`#trayRow ${r.key}'s role "${role}" is not one of ${ROLES.join(", ")}.`);
+      fail(`#trayRow ${String(r.key)}'s role "${role}" is not one of ${ROLES.join(", ")}.`);
       continue;
     }
-    if (rows.some((x) => x.key === r.key)) fail(`#trayRow ${r.key} is given twice.`);
+    if (rows.some((x) => x.key === r.key)) fail(`#trayRow ${String(r.key)} is given twice.`);
     rows.push({
-      key: r.key!,
-      label: r.label!,
+      key: defined(r.key, "required r.key"),
+      label: defined(r.label, "required r.label"),
       kind,
-      description: r.description!,
+      description: defined(r.description, "required r.description"),
       ...(role ? { role } : {}),
     } as TrayRowSpec);
   }
@@ -236,7 +239,14 @@ function readClass(
   const events = named("trayEvent").flatMap((a) => {
     const e = group(a, fail);
     return e
-      ? [{ name: e.name!, params: ["e"], description: e.description!, sample: e.sample ?? null }]
+      ? [
+          {
+            name: defined(e.name, "required e.name"),
+            params: ["e"],
+            description: defined(e.description, "required e.description"),
+            sample: e.sample ?? null,
+          },
+        ]
       : [];
   });
 
@@ -266,14 +276,14 @@ function readClass(
   const c = commandAttr ? group(commandAttr, fail) : null;
   let command: TrayCommandSpec | undefined;
   if (c) {
-    method0(c.run!, "#trayCommand's run");
+    method0(defined(c.run, "required c.run"), "#trayCommand's run");
     if (c.enabled) getter(c.enabled, "#trayCommand's enabled");
     command = {
-      id: c.id!,
-      label: c.label!,
-      icon: c.icon!,
-      group: c.group!,
-      run: c.run!,
+      id: defined(c.id, "required c.id"),
+      label: defined(c.label, "required c.label"),
+      icon: defined(c.icon, "required c.icon"),
+      group: defined(c.group, "required c.group"),
+      run: defined(c.run, "required c.run"),
       ...(c.enabled ? { enabled: c.enabled } : {}),
     };
   }
@@ -292,14 +302,14 @@ function readClass(
 
   const kind: TrayKindSpec = {
     kind: cls.name,
-    label: head.label!,
-    icon: head.icon!,
-    description: head.description!,
+    label: defined(head.label, "required head.label"),
+    icon: defined(head.icon, "required head.icon"),
+    description: defined(head.description, "required head.description"),
     module,
     className: cls.name,
     rows,
     events,
-    make: head.make!,
+    make: defined(head.make, "required head.make"),
     ...(disposeName ? { dispose: disposeName } : {}),
     ...(editorId ? { editor: editorId } : {}),
     ...(editorData ? { editorData } : {}),

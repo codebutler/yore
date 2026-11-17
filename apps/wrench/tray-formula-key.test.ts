@@ -25,6 +25,7 @@ import { formulaProblems, wrenchLanguageProvider } from "./language-provider.ts"
 import { createProjectStore } from "./project-store.ts";
 import { createWrenchRefactor } from "./refactor.ts";
 import { trayFormulaRow } from "./tray-type.ts";
+import { required as requireFixture } from "../../sdk/std/testing/required.ts";
 
 /** A formula kind whose formula row is keyed `expr`, in a module of its own. */
 const EXPR_SOURCE = `#tray(label = "Expr", icon = "chart-line", description = "A fixture formula.", make = "tray_")
@@ -39,7 +40,7 @@ class Expr {
 const decl = wrenTrayDeclarations([
   { module: "fixture/expr", file: "fixture/expr.wren", source: EXPR_SOURCE },
 ]);
-const EXPR = decl.kinds[0]!;
+const EXPR = decl.kinds[0];
 
 // The catalog is generated from the library modules; the fixture joins it
 // for these tests only (nothing in Wrench or the runtime is told its name).
@@ -68,7 +69,7 @@ const doubled: TrayItemSpec = {
 
 function project(tray: readonly TrayItemSpec[]): ProjectDoc {
   const p = blankProject();
-  return replaceForm(p, "f_1", { ...p.forms[0]!.doc, tray: [...tray] });
+  return replaceForm(p, "f_1", { ...p.forms[0].doc, tray: [...tray] });
 }
 
 describe("a tray kind's formula row, by its role", () => {
@@ -79,7 +80,7 @@ describe("a tray kind's formula row, by its role", () => {
   });
 
   test("its formula is a unit and a cord under that key", () => {
-    const doc = project([count, doubled]).forms[0]!.doc;
+    const doc = project([count, doubled]).forms[0].doc;
     expect(formFormulaUnits("f_1", doc).find((u) => u.id.includes("t_doubled"))?.id).toBe(
       formulaUnitId({ formId: "f_1", objectId: "t_doubled", key: "expr" }),
     );
@@ -90,14 +91,30 @@ describe("a tray kind's formula row, by its role", () => {
   });
 
   test("a cord dropped on it binds that key, and unbinding the cord clears it", () => {
-    const store = createProjectStore(project([count, doubled])).storeOf("f_1")!;
+    const store = requireFixture(
+      createProjectStore(project([count, doubled])).storeOf("f_1"),
+      'tray-formula-key.test.ts:93: expected createProjectStore(project([count, doubled])).storeOf("f_1")',
+    );
     // What the designer's drop writes: the candidate's key, its formula row's.
-    const key = trayFormulaRow(doubled)!.key;
+    const key = requireFixture(
+      trayFormulaRow(doubled),
+      "tray-formula-key.test.ts:95: expected trayFormulaRow(doubled)",
+    ).key;
     expect(store.setFormulaText("t_doubled", key, "count.value * 3", "Bind")).toBeNull();
-    const item = () => store.doc.get().tray!.find((t) => t.id === "t_doubled")!;
+    const item = () =>
+      requireFixture(
+        requireFixture(
+          store.doc.get().tray,
+          "tray-formula-key.test.ts:97: expected store.doc.get().tray",
+        ).find((t) => t.id === "t_doubled"),
+        'tray-formula-key.test.ts:97: expected store.doc.get().tray!.find((t) => t.id === "t_doubled")',
+      );
     expect(trayRowValue(item(), "expr")).toBe("count.value * 3");
     // Unbinding clears the cord's own key.
-    const cord = cordsFor("f_1", store.doc.get()).find((c) => c.target.id === "t_doubled")!;
+    const cord = requireFixture(
+      cordsFor("f_1", store.doc.get()).find((c) => c.target.id === "t_doubled"),
+      'tray-formula-key.test.ts:100: expected cordsFor("f_1", store.doc.get()).find((c) => c.target.id === "t_doubled")',
+    );
     expect(store.setFormulaText(cord.target.id, cord.key, "", "Clear")).toBeNull();
     expect(trayRowValue(item(), "expr")).toBe("");
     expect(store.setFormulaText("t_doubled", "formula", "1", "Bind")).toBe(
@@ -132,9 +149,18 @@ describe("a tray kind's formula row, by its role", () => {
         linked: createLinkedSteps(),
       }),
     );
-    const form = store.storeOf("f_1")!;
+    const form = requireFixture(
+      store.storeOf("f_1"),
+      'tray-formula-key.test.ts:135: expected store.storeOf("f_1")',
+    );
     expect(form.renameObject("t_count", "total")).toBeNull();
-    const item = form.doc.get().tray!.find((t) => t.id === "t_doubled")!;
+    const item = requireFixture(
+      requireFixture(
+        form.doc.get().tray,
+        "tray-formula-key.test.ts:137: expected form.doc.get().tray",
+      ).find((t) => t.id === "t_doubled"),
+      'tray-formula-key.test.ts:137: expected form.doc.get().tray!.find((t) => t.id === "t_doubled")',
+    );
     expect(trayRowValue(item, "expr")).toBe("total.value * 2");
   });
 });

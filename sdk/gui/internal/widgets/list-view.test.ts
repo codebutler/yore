@@ -136,7 +136,7 @@ test("an empty list shows its note; a long list windows its rows, a program's ro
   expect(widgetKernel(empty.childNodes[0]).state.content.text).toBe("Nothing here");
   const renderer = new RecordingRenderer();
   const long = new ListView(
-    Array.from({ length: AUTO_VIRTUAL_ROWS + 1 }, (_, i) => ({ id: i, label: `row ${i}` })),
+    Array.from({ length: AUTO_VIRTUAL_ROWS + 1 }, (_, i) => ({ id: i, label: `row ${String(i)}` })),
   );
   long.mount(renderer, "root");
   expect(long.visibleRange().end).toBeLessThan(AUTO_VIRTUAL_ROWS);
@@ -279,7 +279,7 @@ test("a double-click reports the pressed row though the press names the list", (
     .onItemDoubleClick((key) => opened.push(key));
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "double-list");
-  const row = list.getRowWidgets()[1]!;
+  const row = list.getRowWidgets()[1];
   const click = (clickCount: number) => {
     for (const phase of ["down", "up"] as const)
       renderer.emit({
@@ -329,14 +329,14 @@ test("the value stays while its key leaves the rows and comes back with it", () 
     { id: "b", label: "Banana" },
   ]);
   expect(list.getSelectedKey()).toBe("b");
-  expect(list.getRowWidgets()[1]!.state.semantics.selected).toBe(true);
+  expect(list.getRowWidgets()[1].state.semantics.selected).toBe(true);
 });
 
 test("a ListView's rows are ListView rows of the engine: no second row around them", () => {
   const list = new ListView<string>()
     .onRowNeeded(({ row }) => row.child(new Text("x")))
     .rows([{ id: "a", label: "A" }]);
-  const row = list.getRowWidgets()[0]!;
+  const row = list.getRowWidgets()[0];
   expect(row).toBeInstanceOf(ListViewRow);
   expect(row).toBeInstanceOf(RepeaterRow);
   expect(row.state.semantics.role).toBe("option");
@@ -352,7 +352,7 @@ test("a long list disposes the rows it scrolls past, and a program's scope with 
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "long-list");
   renderer.emit({ type: "resize", id: list.id, width: 200, height: 100 });
-  const first = list.getRowWidgets()[0]!;
+  const first = list.getRowWidgets()[0];
   renderer.emit({ type: "scroll", id: list.id, left: 0, top: 12000, width: 200, height: 24000 });
   expect(first.lifecycle).toBe("disposed");
   expect(ended).toBeGreaterThan(0);
@@ -370,7 +370,7 @@ test("revealIndex brings a row into view, in flow or windowed", () => {
   short.revealIndex(2);
   expect(renderer.commands.at(-1)).toMatchObject({
     type: "scroll-into-view",
-    id: short.getRowWidgets()[2]!.id,
+    id: short.getRowWidgets()[2].id,
   });
   // Past AUTO_VIRTUAL_ROWS a program's rows window: the row is scrolled to,
   // not looked for among children the list does not have.
@@ -414,8 +414,8 @@ test("a size the program gave the list stays when its rows become the program's 
 
 test("typing finds a row by its item's label, even one a long list has not built", () => {
   const items = Array.from({ length: 1000 }, (_, i) => ({
-    id: `r${i}`,
-    label: i === 900 ? "Zebra" : `Row ${i}`,
+    id: `r${String(i)}`,
+    label: i === 900 ? "Zebra" : `Row ${String(i)}`,
   }));
   const picked: string[] = [];
   const list = new ListView<string>(items).h(200).onChange((id) => picked.push(id));

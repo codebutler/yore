@@ -104,7 +104,7 @@ function makeSource(
   const base: BindingSource = {
     object,
     path,
-    property: path.length ? path[path.length - 1]! : cell ? "Value" : "(itself)",
+    property: path.at(-1) ?? (cell ? "Value" : "(itself)"),
     expression,
     valueExpression: cell ? `${expression}.value` : expression,
     writable,
@@ -272,7 +272,10 @@ export function selectedBinding(
   if (direct) return { source: direct, transform: "" };
   const match = /^Fn\.new \{\|value\| ([\s\S]*) \}\.call\(([^()]*)\)$/.exec(text);
   if (!match) return null;
-  const source = findSource(sources, match[2]!, (s) => s.valueExpression, ctx);
-  if (!source || transformedBinding(source, match[1]!) !== text) return null;
-  return { source, transform: match[1]! };
+  const transform = match[1];
+  const valueExpression = match[2];
+  if (transform === undefined || valueExpression === undefined) return null;
+  const source = findSource(sources, valueExpression, (s) => s.valueExpression, ctx);
+  if (!source || transformedBinding(source, transform) !== text) return null;
+  return { source, transform };
 }

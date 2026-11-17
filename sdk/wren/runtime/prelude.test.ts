@@ -280,7 +280,7 @@ System.print(list.tag["row"])`),
     expect(run.vm.output()).toBe(
       ["[0, null, null]", "4", "[2, fig]", "[1, fig]", "[null, null]", "start", "2", ""].join("\n"),
     );
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("a user constructor runs; an error in a handler blames the handler line", async () => {

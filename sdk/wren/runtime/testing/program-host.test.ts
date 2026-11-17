@@ -926,9 +926,12 @@ class Form1 is Form {
       },
     });
     try {
-      await expect(host.formSnapshot("Form1")).rejects.toThrow(
-        'Form1 has nothing a snapshot can draw: only a Canvas or a Shape is drawn. Snapshot a Canvas instead: Snapshot.of(form.paint("canvas1")).',
-      );
+      {
+        expect(host.formSnapshot("Form1")).rejects.toThrow(
+          'Form1 has nothing a snapshot can draw: only a Canvas or a Shape is drawn. Snapshot a Canvas instead: Snapshot.of(form.paint("canvas1")).',
+        );
+        await Promise.resolve();
+      }
     } finally {
       await host.dispose();
     }

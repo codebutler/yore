@@ -12,6 +12,7 @@ import type { Widget } from "../../gui/toolkit.ts";
 import type { ClassDesc } from "../bindings/define.ts";
 import type { DesignPaintSurface, DesignerControl } from "../bindings/designer.ts";
 import { eventMethodName } from "../bindings/emit-wren.ts";
+import { defined } from "../invariants.ts";
 
 /** A control's paint surface: what its class declares, and its widget's access. */
 export interface PaintSurface {
@@ -46,7 +47,9 @@ export function paintSurfaceNames(designs: readonly DesignerControl[]): {
 } {
   const drawn = designs.filter((d) => d.paintSurface !== undefined && !d.tray);
   return {
-    painted: drawn.filter((d) => d.paintSurface!.event !== undefined).map((d) => d.widget),
+    painted: drawn
+      .filter((d) => defined(d.paintSurface, "required d.paintSurface").event !== undefined)
+      .map((d) => d.widget),
     drawn: drawn.map((d) => d.widget),
   };
 }

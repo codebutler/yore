@@ -446,7 +446,7 @@ export function readTags(
           fail(
             `takes nothing, or default=<member> (the rows shown with no template), got "${text}".`,
           );
-        else t.template = given ? { default: given[1]! } : {};
+        else t.template = given ? { default: checkedInvariant(given[1], "required given[1]") } : {};
         break;
       }
       case "wren-exclusive-group":
@@ -460,11 +460,14 @@ export function readTags(
         let bad = false;
         for (const w of words) {
           const m = /^(event|painter|update)=([A-Za-z_]\w*)$/.exec(w);
-          if (!m || given.has(m[1]!)) {
+          if (!m || given.has(checkedInvariant(m[1], "required m[1]"))) {
             bad = true;
             break;
           }
-          given.set(m[1]!, m[2]!);
+          given.set(
+            checkedInvariant(m[1], "required m[1]"),
+            checkedInvariant(m[2], "required m[2]"),
+          );
         }
         if (
           bad ||
@@ -476,9 +479,15 @@ export function readTags(
           );
         else
           t.paintSurface = {
-            ...(given.has("event") ? { event: given.get("event")! } : {}),
-            ...(given.has("painter") ? { painter: given.get("painter")! } : {}),
-            ...(given.has("update") ? { update: given.get("update")! } : {}),
+            ...(given.has("event")
+              ? { event: checkedInvariant(given.get("event"), 'required given.get("event")') }
+              : {}),
+            ...(given.has("painter")
+              ? { painter: checkedInvariant(given.get("painter"), 'required given.get("painter")') }
+              : {}),
+            ...(given.has("update")
+              ? { update: checkedInvariant(given.get("update"), 'required given.get("update")') }
+              : {}),
           };
         break;
       }
@@ -488,7 +497,11 @@ export function readTags(
         break;
       }
       case "wren-editor":
-        if (words.length === 1 && /^[a-z][a-z0-9-]*$/.test(words[0]!)) t.editor = words[0]!;
+        if (
+          words.length === 1 &&
+          /^[a-z][a-z0-9-]*$/.test(checkedInvariant(words[0], "required words[0]"))
+        )
+          t.editor = checkedInvariant(words[0], "required words[0]");
         else fail(`takes an editor id (lowercase words joined by -), got "${text}".`);
         break;
       case "wren-formula": {
@@ -496,7 +509,8 @@ export function readTags(
         let bad = words.length > 2;
         for (const w of words) {
           const or = /^or=([A-Za-z_]\w*)$/.exec(w);
-          if (or && formula.or === undefined) formula.or = or[1]!;
+          if (or && formula.or === undefined)
+            formula.or = checkedInvariant(or[1], "required or[1]");
           else if (IDENT.test(w) && formula.target === undefined && formula.or === undefined)
             formula.target = w;
           else bad = true;
@@ -540,7 +554,7 @@ export function readTags(
           fail(
             `takes nothing, or dim=<field> (the row's boolean a designer sets on its sketched copies), got "${text}".`,
           );
-        else t.rows = dim ? { dim: dim[1]! } : {};
+        else t.rows = dim ? { dim: checkedInvariant(dim[1], "required dim[1]") } : {};
         break;
       }
       case "wren-role":
@@ -556,7 +570,10 @@ export function readTags(
             break;
           }
           const args = m[2] === undefined ? [] : m[2].split(",");
-          calls.push([m[1]!, ...args.map((a) => (/^-?\d+(?:\.\d+)?$/.test(a) ? Number(a) : a))]);
+          calls.push([
+            checkedInvariant(m[1], "required m[1]"),
+            ...args.map((a) => (/^-?\d+(?:\.\d+)?$/.test(a) ? Number(a) : a)),
+          ]);
         }
         if (!words.length) fail(`needs at least one fluent call.`);
         t.placed = calls;

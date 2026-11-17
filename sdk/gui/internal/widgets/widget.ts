@@ -604,7 +604,9 @@ export class Widget extends WidgetNode {
       widget.designModeChanged(value);
     };
     readDesign = (widget) => widget.#designMode;
-    showDesignRows = (widget, rows) => widget.designRowsChanged(rows);
+    showDesignRows = (widget, rows) => {
+      widget.designRowsChanged(rows);
+    };
     runEdit = (widget, operation) => {
       for (const handler of widget.#editHandlers.slice()) handler(operation);
     };

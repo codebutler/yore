@@ -40,14 +40,11 @@ import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { manifest as wrenchManifest } from "./manifest.ts";
 import type { AppWindow } from "../../sdk/system/scripting/apps.ts";
 
-import {
-  Button,
-  Checkbox,
-  Input,
-  Text,
-  type ListView,
-  type WidgetNode,
-} from "../../sdk/gui/toolkit.ts";
+import { Button, Checkbox, Input, Text, type ListView } from "../../sdk/gui/toolkit.ts";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import type { PainterCommand } from "../../sdk/platform/drawing/recording-surface.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
+import { isUnknownArray } from "../../sdk/std/array.ts";
 import { dragging } from "../../sdk/gui/internal/drag-drop.ts";
 
 function isFixtureObject(value: unknown): value is Record<string, unknown> {
@@ -347,9 +344,17 @@ describe("Address Book: Store", () => {
       expect(await addressBookLabels(sample)).toEqual(["Ada"]);
       // The user picks Ada's row: the click reaches the Store's selection.
       const table = (sample as TestRun & { widget(name: string): DataTable }).widget("contacts");
-      await sample.click(table.rowWidget(table.visibleRowIds()[0]!)!, true);
+      await sample.click(
+        requiredFixtureValue(
+          table.rowWidget(table.visibleRowIds()[0]),
+          "samples.test.ts:350: expected table.rowWidget(table.visibleRowIds()[0]!)",
+        ),
+        true,
+      );
       expect(sample.get("deleteButton", "enabled")).toBe(true);
-      sample.modalDo(() => sample.type("emailText", "value", "ada@lovelace.net"));
+      sample.modalDo(() => {
+        sample.type("emailText", "value", "ada@lovelace.net");
+      });
       sample.modal("okButton", "Click", {}, "Card");
       await sample.fire("editButton", "Click");
       const timeline = () =>

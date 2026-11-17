@@ -160,7 +160,9 @@ describe("a UserControl with slots (F15.6)", () => {
     expect(parseSlots(doc, `body = ${lbl}`)).toMatch(/cannot be a slot/);
     // The containers it suggests are the controls that take placed controls themselves.
     const [first, second] = containerNames(DESIGNER_CONTROLS, { placedItself: true });
-    expect(parseSlots(doc, `body = ${lbl}`)).toContain(`like a ${first} or a ${second}.`);
+    expect(parseSlots(doc, `body = ${lbl}`)).toContain(
+      `like a ${String(first)} or a ${String(second)}.`,
+    );
     expect(parseSlots(doc, "body = nothing")).toMatch(/has no control named nothing/);
     doc = setFormProp(doc, "slots", [{ name: "body", control: "c_box" }]);
     expect(formatSlots(doc)).toBe(`body = ${box}`);

@@ -190,9 +190,9 @@ const provider = wrenchLanguageProvider(
 );
 const service = createWrenLanguageService({ library: () => library, provider });
 function listsContext(objectKey: string, expected: BindingContext["expected"], link = false) {
-  const unit = `formula:${lists.forms[0]!.id}/${objectKey}`;
+  const unit = `formula:${lists.forms[0].id}/${objectKey}`;
   return {
-    doc: lists.forms[0]!.doc,
+    doc: lists.forms[0].doc,
     scope: service.completionScope(unit),
     typeOf: (e: string) => service.resolve(unit, e, { line: 1, col: 1 })?.type ?? null,
     expected,
@@ -275,7 +275,10 @@ test("an unbound row offers Bind to… (the picker) before Set Expression…; a 
 
 test("Bind to… opens an unbound widget row in Source mode, ready to pick", () => {
   const [bindTo] = bindingMenuEntries(false);
-  const s = setup("", bindTo!.preferCustom);
+  const s = setup(
+    "",
+    requiredFixtureValue(bindTo, "binding-editor.test.ts:278: expected bindTo").preferCustom,
+  );
   try {
     expect(s.mode.getValue()).toBe("source");
     s.change("Source object", "count");
@@ -287,7 +290,10 @@ test("Bind to… opens an unbound widget row in Source mode, ready to pick", () 
 
 test("Edit Expression… on a bound row keeps Custom, even for a formula the picker reads", () => {
   const [edit] = bindingMenuEntries(true);
-  const s = setup("count", edit!.preferCustom);
+  const s = setup(
+    "count",
+    requiredFixtureValue(edit, "binding-editor.test.ts:290: expected edit").preferCustom,
+  );
   try {
     expect(s.mode.getValue()).toBe("custom");
     expect(s.editor.expression.get()).toBe("count");

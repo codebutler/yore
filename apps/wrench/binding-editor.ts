@@ -179,7 +179,10 @@ export function buildBindingEditor(opts: {
       .bindEnabled(computed(() => !!object.get()))
       .onChange((value) => {
         const own = parent.get();
-        if (own && value === own.expression) return source.set(own);
+        if (own && value === own.expression) {
+          source.set(own);
+          return;
+        }
         const next = choices.get().find((s) => s.expression === value);
         source.set(next ? settle(next) : null);
       });
@@ -219,7 +222,9 @@ export function buildBindingEditor(opts: {
     .tooltip("Two-way: the row writes back to the cell")
     .bindChecked(computed(() => linkOn.get() && canLink.get()))
     .bindEnabled(canLink)
-    .onChange((on) => linkOn.set(on));
+    .onChange((on) => {
+      linkOn.set(on);
+    });
   const root = new Box()
     .flexCol()
     .gap(6)

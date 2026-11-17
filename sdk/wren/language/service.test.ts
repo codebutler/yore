@@ -487,8 +487,14 @@ describe("members a provider adds", () => {
     const service = createWrenLanguageService({ library: () => library, provider });
     const rows = () => {
       const scope = service.completionScope("f");
-      const self = scope.symbols.find((s) => s.name === "this" && !s.lines)!;
-      return (scope.types ?? []).find((t) => t.name === self.type)!.members.map((m) => m.name);
+      const self = requireFixture(
+        scope.symbols.find((s) => s.name === "this" && !s.lines),
+        'service.test.ts:490: expected scope.symbols.find((s) => s.name === "this" && !s.lines)',
+      );
+      return requireFixture(
+        (scope.types ?? []).find((t) => t.name === self.type),
+        "service.test.ts:491: expected (scope.types ?? []).find((t) => t.name === self.type)",
+      ).members.map((m) => m.name);
     };
     expect(rows()).toContain("button1");
     // A control dropped in a designer: no source changed.

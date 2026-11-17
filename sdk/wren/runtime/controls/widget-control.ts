@@ -56,7 +56,11 @@ const WIDGETS: Readonly<Record<string, new () => Widget>> = Object.fromEntries(
 /** A fresh widget of the plain container (`@wren-role container`): the box
  *  the designer puts placed controls in when a control gives them a slot. */
 export function containerWidget(): Widget {
-  return new WIDGETS[CONTAINER_DESIGN.widget]!();
+  const Container = defined(
+    WIDGETS[CONTAINER_DESIGN.widget],
+    "required WIDGETS[CONTAINER_DESIGN.widget]",
+  );
+  return new Container();
 }
 
 /** The design type of a widget a program made (`Button.new()`): the most
@@ -114,7 +118,8 @@ type FluentCall = readonly [string, ...(string | number)[]];
  *  widgets it builds, and a running form's Wren emits them (`sourceCalls`). */
 function placed(widget: Widget, calls: readonly FluentCall[]): void {
   const methods = widget as unknown as Record<string, (...a: unknown[]) => unknown>;
-  for (const [member, ...args] of calls) methods[member]!.apply(widget, args);
+  for (const [member, ...args] of calls)
+    defined(methods[member], "required methods[member]").apply(widget, args);
 }
 
 /** What would be invisible in the designer is outlined dashed so it can be
@@ -141,7 +146,10 @@ function designOutline(widget: Widget, design: DesignerControl): void {
   if (reader === undefined) invisible = paintsNothing();
   else {
     const shown = Boolean(
-      (widget as unknown as Record<string, () => unknown>)[reader]!.call(widget),
+      defined(
+        (widget as unknown as Record<string, () => unknown>)[reader],
+        "required (widget as unknown as Record<string, () => unknown>)[reader]",
+      ).call(widget),
     );
     const placesFreely = design.container === "place" && (state.layout.mode ?? "block") === "block";
     invisible = !shown && (!placesFreely || paintsNothing());
@@ -249,7 +257,11 @@ export function widgetControlType(
     // form's set at run time; in the designer a set of its own, so placing
     // one never turns another off.
     if (design.exclusiveGroup !== undefined)
-      (widget as unknown as Record<string, (name: string) => unknown>)[design.exclusiveGroup]!(
+      defined(
+        (widget as unknown as Record<string, (name: string) => unknown>)[design.exclusiveGroup],
+        `required the @wren-exclusive-group method ${design.exclusiveGroup}`,
+      ).call(
+        widget,
         mode === "run"
           ? (context?.group ?? "wrench-form")
           : `wrench-design-${Math.random().toString(36).slice(2, 10)}`,
@@ -342,22 +354,35 @@ export function widgetControlType(
         if (widget.isEnabled()) widget.activate();
       },
       ...(mode === "design" && design.template
-        ? { designRows: (rows) => setWidgetDesignRows(widget, rows) }
+        ? {
+            designRows: (rows) => {
+              setWidgetDesignRows(widget, rows);
+            },
+          }
         : {}),
       ...(mode === "design" && (design.specs?.length || design.rowValues)
         ? {
             designSpecs: (specs, itemsBound) => {
               for (const spec of design.specs ?? []) {
                 const value = specs?.[spec.key];
-                if (value !== undefined) methods[spec.member]!.call(widget, value);
+                if (value !== undefined)
+                  defined(methods[spec.member], "required methods[spec.member]").call(
+                    widget,
+                    value,
+                  );
               }
               const sketch = sketchRows(design, specs, itemsBound);
               if (design.rowValues && sketch)
-                methods[design.rowValues.setter]!.call(widget, sketch);
+                defined(
+                  methods[design.rowValues.setter],
+                  "required methods[design.rowValues.setter]",
+                ).call(widget, sketch);
             },
           }
         : {}),
-      dispose: () => widget.dispose(),
+      dispose: () => {
+        widget.dispose();
+      },
     };
   };
   /** A fresh container a form's controls go in: placed children sit in it

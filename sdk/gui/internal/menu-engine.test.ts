@@ -16,6 +16,7 @@ import {
   openMenu,
   type Viewport,
 } from "./menu-engine.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 
 const VP: Viewport = { width: 1000, height: 800 };
 
@@ -388,15 +389,20 @@ test("a muted row is drawn dim and still chosen, unlike a disabled one", async (
     );
     await settleMenu();
     host.scheduler.flush();
-    const scene = new RetainedScene(host.renderer.mounts.at(-1)!.root);
+    const scene = new RetainedScene(
+      requireFixture(
+        host.renderer.mounts.at(-1),
+        "menu-engine.test.ts:391: expected host.renderer.mounts.at(-1)",
+      ).root,
+    );
     for (const batch of host.renderer.batches) scene.apply(batch);
     // Each label's row: the nearest ancestor that sets an ink.
     const row = (label: string) => {
-      let id: string | null = null;
+      const ids: string[] = [];
       scene.walk((node) => {
-        if (node.state.content.text === label) id = node.id;
+        if (node.state.content.text === label) ids.push(node.id);
       });
-      for (let at = id; at !== null; at = scene.get(at).parent) {
+      for (let at: string | null = ids.at(-1) ?? null; at !== null; at = scene.get(at).parent) {
         const node = scene.get(at);
         if (node.state.paint.foreground) return node;
       }

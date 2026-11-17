@@ -1476,8 +1476,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         // A formula a structured design property holds (a column's cell).
         const inSpec = parseSpecFormulaKey(key);
         const spec = inSpec ? specOf(control.type, inSpec.spec) : null;
-        if (inSpec && spec && control.specs?.[spec.key] !== undefined) {
-          const value = withSpecFormula(spec, control.specs[spec.key]!, key, text);
+        const held = spec ? control.specs?.[spec.key] : undefined;
+        if (inSpec && spec && held !== undefined) {
+          const value = withSpecFormula(spec, held, key, text);
           record(setSpecIn(d, objectId, spec.key, value), label);
           return null;
         }
@@ -1489,13 +1490,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           key,
           was.twoWay ? { formula: text, twoWay: true } : { formula: text },
         );
-      } else if (trayItemById(d, objectId)) {
-        const role = trayKind(trayItemById(d, objectId)!.kind)?.rows.find(
-          (r) => r.key === key,
-        )?.role;
+      } else {
+        const item = trayItemById(d, objectId);
+        if (!item) return `No object ${objectId}.`;
+        const role = trayKind(item.kind)?.rows.find((r) => r.key === key)?.role;
         if (role !== "formula" && role !== "expression") return `${key} is not a formula row.`;
         next = setTrayField(d, objectId, key, text);
-      } else return `No object ${objectId}.`;
+      }
       record(next, label);
       return null;
     },

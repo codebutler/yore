@@ -68,11 +68,13 @@ describe("a row template is a declaration, not a name", () => {
     const feed = { ...RepeaterDesign, widget: "Feed" };
     const meta = controlMetadata(feed);
     expect(meta.repeats).toBe(true);
-    expect(meta.props.map((p) => p.label)).toEqual(expect.arrayContaining(["Items", "Selected"]));
+    expect(meta.props.map((p) => p.label)).toEqual<unknown>(
+      expect.arrayContaining(["Items", "Selected"]),
+    );
     const { template: _, ...plain } = RepeaterDesign;
     expect(controlMetadata(plain).repeats).toBeUndefined();
     expect(controlMetadata(plain).props.map((p) => p.label)).not.toContain("Items");
-    const doc = todoForm().forms[0]!.doc;
+    const doc = todoForm().forms[0].doc;
     const controls = doc.controls.map((c) => (c.id === "c_list" ? { ...c, type: "Feed" } : c));
     const isTemplate = (type: string) => type === "Feed";
     expect([...templateMap(controls, isTemplate)]).toEqual([
@@ -288,11 +290,15 @@ describe("rows on request", () => {
       ).toEqual(["a", "x", "c"]);
       // The places that kept their item kept their row; the other holds
       // one row's controls, the new ones.
-      expect(after[0]!.doneBox).toBe(before[0]!.doneBox!);
-      expect(after[1]!.doneBox).not.toBe(before[1]!.doneBox!);
+      expect(after[0].doneBox).toBe(
+        requireFixture(before[0].doneBox, "repeater.test.ts:291: expected before[0]!.doneBox"),
+      );
+      expect(after[1].doneBox).not.toBe(
+        requireFixture(before[1].doneBox, "repeater.test.ts:292: expected before[1]!.doneBox"),
+      );
       const shell = (
         run.widget("list") as unknown as { getRowWidgets(): { childNodes: unknown[] }[] }
-      ).getRowWidgets()[1]!;
+      ).getRowWidgets()[1];
       expect(shell.childNodes.length).toBe(1);
     } finally {
       await run.vm.dispose();
@@ -581,7 +587,7 @@ class ${other} is Form {
 describe("a row's index follows the row", () => {
   test("a kept row's index formula and its handler's index follow an insert above", async () => {
     let p = todoForm();
-    const doc = p.forms[0]!.doc;
+    const doc = p.forms[0].doc;
     p = replaceForm(
       p,
       "f_1",
@@ -599,20 +605,38 @@ describe("a row's index follows the row", () => {
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       const before = run.rows("list");
-      expect(before.map((r) => run.get(r.doneBox!, "text"))).toEqual(["1. a", "2. b"]);
+      expect(
+        before.map((r) =>
+          run.get(requireFixture(r.doneBox, "repeater.test.ts:602: expected r.doneBox"), "text"),
+        ),
+      ).toEqual(["1. a", "2. b"]);
       await run.vm.interpret(
         'Forms.TodoForm.todos.set([Todo.new("z")] + Forms.TodoForm.todos.value)',
       );
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       const after = run.rows("list");
-      expect(after.map((r) => run.get(r.doneBox!, "text"))).toEqual(["1. z", "2. a", "3. b"]);
+      expect(
+        after.map((r) =>
+          run.get(requireFixture(r.doneBox, "repeater.test.ts:609: expected r.doneBox"), "text"),
+        ),
+      ).toEqual(["1. z", "2. a", "3. b"]);
       // b's row was kept (same control), and now reads its new place.
-      expect(after[2]!.doneBox).toBe(before[1]!.doneBox!);
-      expect(await run.fire(after[2]!.removeButton!, "Click")).toBe(0);
+      expect(after[2].doneBox).toBe(
+        requireFixture(before[1].doneBox, "repeater.test.ts:611: expected before[1]!.doneBox"),
+      );
+      expect(
+        await run.fire(
+          requireFixture(
+            after[2].removeButton,
+            "repeater.test.ts:612: expected after[2]!.removeButton",
+          ),
+          "Click",
+        ),
+      ).toBe(0);
       expect(run.vm.output()).toContain("index 2\n");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });

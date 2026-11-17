@@ -758,7 +758,13 @@ export async function startProgramHost(
             if (known && known.instance.widget === node) known.formId = formId;
             else if (spec) {
               const kind = types.has(spec.type) ? types.type(spec.type) : null;
-              const instance = (kind?.observe ?? CONTAINER_KIND.observe!)(node, spec.props);
+              const instance = (
+                kind?.observe ??
+                requireFixture(
+                  CONTAINER_KIND.observe,
+                  "program-host.ts: expected CONTAINER_KIND.observe",
+                )
+              )(node, spec.props);
               keep({ spec: { ...spec, id }, instance, formId, owner: ownerAt(formId, doc, local) });
               if (local.includes("@")) rowControls.add(id);
               if (local.includes("/")) partControls.add(id);
@@ -1459,7 +1465,9 @@ export async function startProgramHost(
     const widget = control.instance.widget as unknown as Record<string, unknown>;
     for (const field of Object.keys(arg?.fields ?? {})) {
       if (field === "source" || field in sample) continue;
-      const stem = field[0]!.toUpperCase() + field.slice(1);
+      const stem =
+        requireFixture(field[0], "program-host.ts: expected field[0]").toUpperCase() +
+        field.slice(1);
       const read = widget[`get${stem}`] ?? widget[`is${stem}`];
       if (typeof read === "function") sample[field] = (read as () => unknown).call(widget);
     }
@@ -1796,7 +1804,7 @@ export async function startProgramHost(
       const example = painted[0] ? types.type(painted[0]) : null;
       // Its first control's name, as the designer names a new one.
       const first = example
-        ? `${example.namePrefix[0]!.toLowerCase()}${example.namePrefix.slice(1)}1`
+        ? `${requireFixture(example.namePrefix[0], "program-host.ts: expected example.namePrefix[0]").toLowerCase()}${example.namePrefix.slice(1)}1`
         : "";
       throw new Error(
         `${formName} has nothing a snapshot can draw: only a ${drawn.join(" or a ")} is drawn.` +
@@ -2196,7 +2204,13 @@ export async function startProgramHost(
     },
     controlId(name, formId) {
       const inRow = ROW_CONTROL.exec(name);
-      if (inRow) return rowControlId(inRow[1]!, Number(inRow[2]), inRow[3]!, formId);
+      if (inRow)
+        return rowControlId(
+          requireFixture(inRow[1], "program-host.ts: expected inRow[1]"),
+          Number(inRow[2]),
+          requireFixture(inRow[3], "program-host.ts: expected inRow[3]"),
+          formId,
+        );
       return namedControlId(name, formId);
     },
     parentOf(id) {
@@ -2307,7 +2321,11 @@ export async function startProgramHost(
       return settled();
     },
     async click(target, withPointer = false) {
-      const widget = typeof target === "string" ? all.get(idOf(target))!.instance.widget : target;
+      const widget =
+        typeof target === "string"
+          ? requireFixture(all.get(idOf(target)), "program-host.ts: expected all.get(idOf(target))")
+              .instance.widget
+          : target;
       touch(byWidget.get(widget as Widget));
       const shown = windows.find((w) => contains(w.window, widget.id));
       // A form's control: its form's tree (a row's control is in its
@@ -2318,19 +2336,37 @@ export async function startProgramHost(
       // Or a floating surface the sandbox opened (an open drop-down's row).
       const floating = shown || onForm ? null : floatingWith(widget);
       if (!shown && !onForm && !floating)
-        throw new Error(`no shown window or form holds widget ${widget.id}`);
+        throw new Error(`no shown window or form holds widget ${String(widget.id)}`);
       const emit = (event: WidgetEvent) =>
         shown
           ? shown.renderer.emit(event)
           : floating
             ? sandboxRun.renderer.emit(event, floating)
-            : formRenderers.get(onForm![0])!.emit(event, trees.get(onForm![0])!);
+            : requireFixture(
+                formRenderers.get(requireFixture(onForm, "expected onForm")[0]),
+                "expected formRenderers.get(onForm![0])",
+              ).emit(
+                event,
+                requireFixture(
+                  trees.get(requireFixture(onForm, "expected onForm")[0]),
+                  "expected trees.get(onForm![0])",
+                ),
+              );
       const bounds = { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 };
       const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
       if (widget.kind === "checkbox" || widget.kind === "radio") {
         const inputs = shown
-          ? shown.renderer.mounts.at(-1)!.inputs
-          : (floating ?? trees.get(onForm![0])!).inputs;
+          ? requireFixture(
+              shown.renderer.mounts.at(-1),
+              "program-host.ts: expected shown.renderer.mounts.at(-1)",
+            ).inputs
+          : (
+              floating ??
+              requireFixture(
+                trees.get(requireFixture(onForm, "program-host.ts: expected onForm")[0]),
+                "program-host.ts: expected trees.get(onForm![0])",
+              )
+            ).inputs;
         const operation = inputs.beginCheckOperation(widget.id, "pointer");
         const sample = {
           pointerId: 1,
@@ -2449,13 +2485,26 @@ export async function startProgramHost(
           if (!row) rows.set(build, (row = { out: {}, at: offset(node) }));
           row.out[c.spec.name] = c.spec.id;
           const at = offset(node);
-          if (at[0]! < row.at[0]! || (at[0] === row.at[0] && at[1]! < row.at[1]!)) row.at = at;
+          if (
+            requireFixture(at[0], "program-host.ts: expected at[0]") <
+              requireFixture(row.at[0], "program-host.ts: expected row.at[0]") ||
+            (at[0] === row.at[0] &&
+              requireFixture(at[1], "program-host.ts: expected at[1]") <
+                requireFixture(row.at[1], "program-host.ts: expected row.at[1]"))
+          )
+            row.at = at;
         }
         for (const child of childrenOf(node)) walk(child);
       };
       walk(widget);
       return [...rows.values()]
-        .sort((a, b) => a.at[0]! - b.at[0]! || a.at[1]! - b.at[1]!)
+        .sort(
+          (a, b) =>
+            requireFixture(a.at[0], "program-host.ts: expected a.at[0]") -
+              requireFixture(b.at[0], "program-host.ts: expected b.at[0]") ||
+            requireFixture(a.at[1], "program-host.ts: expected a.at[1]") -
+              requireFixture(b.at[1], "program-host.ts: expected b.at[1]"),
+        )
         .map((r) => r.out);
     },
     get(name, key) {

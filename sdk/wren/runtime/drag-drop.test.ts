@@ -13,6 +13,7 @@ import { addForm, blankProject, replaceForm, type ProjectDoc } from "./project-m
 import { startTestRun as startRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
 import { dragging } from "../../gui/internal/drag-drop.ts";
+import type { ListView } from "../../gui/lists.ts";
 
 /** The fixtures write their handlers as `button1_Click`; test-wiring.ts
  *  wires them, as the Events panel would. */
@@ -71,9 +72,9 @@ describe("drag and drop events", () => {
     expect(run.vm.output()).toBe(
       "start listView1 at 3,4\nover enter listView2 from listView1 with pear\ndrop pear on listView2 at 5,6\nend dropped=true target=listView2\n[[apple], [pear]]\n",
     );
-    expect(run.widget("listView1").getRowCount()).toBe(1);
-    expect(run.widget("listView2").getRowCount()).toBe(1);
-    run.vm.dispose();
+    expect((run.widget("listView1") as ListView).getRowCount()).toBe(1);
+    expect((run.widget("listView2") as ListView).getRowCount()).toBe(1);
+    await run.vm.dispose();
   });
 
   test("a drag with no data: e.data is null, e.dragSource the dragged control", async () => {
@@ -152,8 +153,8 @@ class Form1 is Form {
     expect(await run.vm.interpret(`System.print(Forms.Form1.files)`)).toBe(0);
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("2 on Form1 at 9,10; source null\n[/Home/a.txt, /Home/b c.txt]\n");
-    expect(run.widget("listView1").getRowCount()).toBe(2);
-    run.vm.dispose();
+    expect((run.widget("listView1") as ListView).getRowCount()).toBe(2);
+    await run.vm.dispose();
   });
 
   test("a drag event survives a modal form's loop (its events arrive as JSON)", async () => {

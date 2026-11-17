@@ -125,6 +125,7 @@ test("a narrow Select still shrinks its label to fit", () => {
 import { recordingEnvironment } from "../../test-environment.ts";
 import type { RepeaterRowRequest } from "./repeater.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 
 /** The first text under a widget, depth first. */
 function firstText(node: WidgetNode): string | null {
@@ -217,7 +218,7 @@ test("rows by key: the closed face is the picked key's row, given back when the 
   expect(select.childNodes).toHaveLength(2);
   select.selectedKey("a");
   expect(released.map((r) => r.key)).toEqual(["b"]);
-  expect(released[0]!.row).toBe(needed[0]!.row);
+  expect(released[0].row).toBe(needed[0].row);
   expect(firstText(select)).toBe("Ada");
   // Back to entries: the face's row goes back and the label shows.
   select.entries([{ value: "x", label: "Ex" }]);
@@ -231,7 +232,7 @@ test("rows by key: the open list is a ListView of the program's rows; a click pi
   const { select, needed, released, changes } = keyedSelect({ a: "Ada", b: "Bo", c: "Cy" });
   const values: string[] = [];
   select.onChange((value) => values.push(value));
-  const { environment, renderer } = recordingEnvironment(400);
+  const { environment, renderer, keyboard } = recordingEnvironment(400);
   environment.mount(select);
   select.rowKeys(["a", "b", "c"]).selectedKey("a");
   const bounds = { left: 0, top: 0, right: 120, bottom: 26, width: 120, height: 26 };
@@ -269,7 +270,7 @@ test("rows by key: the open list is a ListView of the program's rows; a click pi
     preventDefault: () => {},
     consume: () => {},
   });
-  environment.services.keyboard.dispatch(key("ArrowDown"));
+  keyboard.dispatch(key("ArrowDown"));
   expect(select.getSelectedKey()).toBe("a");
   expect(changes).toEqual([]);
   // A click on the last row picks it and closes the list. As a browser
@@ -277,7 +278,7 @@ test("rows by key: the open list is a ListView of the program's rows; a click pi
   // (its press target).
   renderer.emit({
     type: "pointer",
-    id: rows[2]!.id,
+    id: rows[2].id,
     phase: "down",
     pointerId: 1,
     pointerType: "mouse",
@@ -294,7 +295,7 @@ test("rows by key: the open list is a ListView of the program's rows; a click pi
   });
   renderer.emit({
     type: "press",
-    id: rows[2]!.parent!.id,
+    id: requireFixture(rows[2].parent, "select.test.ts:297: expected rows[2]!.parent").id,
     button: 0,
     clientX: 5,
     clientY: 5,
@@ -346,10 +347,12 @@ function openNamed(names: readonly string[]) {
     .onRowNeeded((request) => {
       request.row.child(new Select().defaultRow(names[request.index] ?? "?"));
     })
-    .onRowReleased((request) => request.row.dispose());
-  const { environment, renderer } = recordingEnvironment(400);
+    .onRowReleased((request) => {
+      request.row.dispose();
+    });
+  const { environment, renderer, keyboard } = recordingEnvironment(400);
   environment.mount(select);
-  select.rowKeys(names.map((_, i) => `k${i}`));
+  select.rowKeys(names.map((_, i) => `k${String(i)}`));
   const rect = (height: number) => ({
     type: "rect" as const,
     rect: { left: 0, top: 0, right: 120, bottom: height, width: 120, height },
@@ -373,8 +376,7 @@ function openNamed(names: readonly string[]) {
     bounds,
     modifiers: { shift: false, alt: false, ctrl: false, meta: false },
   });
-  const press = (key: string, shift = false) =>
-    environment.services.keyboard.dispatch(stackKey(key, shift));
+  const press = (key: string, shift = false) => keyboard.dispatch(stackKey(key, shift));
   const highlighted = () =>
     select.getRowWidgets().findIndex((row) => row.state.semantics.selected === true);
   return { select, press, highlighted };
@@ -382,7 +384,7 @@ function openNamed(names: readonly string[]) {
 
 test("the open list's PageDown moves by the rows in view", () => {
   const { select, press, highlighted } = openNamed(
-    Array.from({ length: 20 }, (_, i) => `Row ${i}`),
+    Array.from({ length: 20 }, (_, i) => `Row ${String(i)}`),
   );
   press("PageDown");
   expect(highlighted()).toBe(0);
@@ -422,28 +424,28 @@ test("a designer's template leaves the face empty, the caret kept", () => {
   const slot = new Box().w(120).h(24);
   setWidgetDesignRows(select, { kind: "template", rows: [slot, new Box()] });
   expect(select.childNodes).toHaveLength(2);
-  expect(select.childNodes[0]!.childNodes).toEqual([]);
-  expect(select.childNodes[1]!.state.content.icon).toBe("chevron-down-2");
+  expect(select.childNodes[0].childNodes).toEqual([]);
+  expect(select.childNodes[1].state.content.icon).toBe("chevron-down-2");
   // A template row is laid from the Select's edge, as the open list's rows are.
-  expect(select.childNodes[0]!.state.layout.margin).toMatchObject({ left: -6 });
+  expect(select.childNodes[0].state.layout.margin).toMatchObject({ left: -6 });
   setWidgetDesignRows(select, null);
   expect(select.childNodes).toHaveLength(2);
-  expect(select.childNodes[1]!.state.content.icon).toBe("chevron-down-2");
+  expect(select.childNodes[1].state.content.icon).toBe("chevron-down-2");
 });
 
 test("a designer's default rows show the first label in the face, the caret kept", () => {
   const select = new Select();
   setWidgetDesignRows(select, { kind: "default", labels: ["Item 1", "Item 2", "Item 3"] });
   expect(firstText(select)).toBe("Item 1");
-  expect(select.childNodes[1]!.state.content.icon).toBe("chevron-down-2");
+  expect(select.childNodes[1].state.content.icon).toBe("chevron-down-2");
   // A default row is text at the Select's own padding, like an entry's label.
-  expect(select.childNodes[0]!.state.layout.margin?.left ?? 0).toBe(0);
+  expect(select.childNodes[0].state.layout.margin?.left ?? 0).toBe(0);
 });
 
 test("a program's row in the face starts at the Select's edge, as in the open list", () => {
   const { select } = keyedSelect({ a: "Ada" });
   select.rowKeys(["a"]).selectedKey("a");
-  expect(select.childNodes[0]!.state.layout.margin).toMatchObject({
+  expect(select.childNodes[0].state.layout.margin).toMatchObject({
     left: -6,
     top: -4,
     bottom: -4,
@@ -453,7 +455,7 @@ test("a program's row in the face starts at the Select's edge, as in the open li
 test("a program's face row carries the Select's padding, so its default row's text stays put", () => {
   const { select } = keyedSelect({ a: "Ada" });
   select.rowKeys(["a"]).selectedKey("a");
-  const row = select.childNodes[0]!.childNodes[0]!;
+  const row = select.childNodes[0].childNodes[0];
   // The face cancels the Select's padding and the row puts it back: a
   // default row's text sits where an entry's label does; a program that
   // lays its row from the edge (Wrench's templates) zeroes it.

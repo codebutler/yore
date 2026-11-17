@@ -1002,7 +1002,9 @@ export function addControl(
     tabIndex: doc.controls.length,
     ...(parent ? { parent } : {}),
     ...(slot !== null ? { slot } : {}),
-    ...(defaultSpecs(type) ? { specs: defaultSpecs(type)! } : {}),
+    ...(defaultSpecs(type)
+      ? { specs: checkedInvariant(defaultSpecs(type), "required defaultSpecs(type)") }
+      : {}),
     // A UserControl's instance keeps only what the host sets (F15).
     props: builtinControlType(type)?.defaultProps(name) ?? {},
   };

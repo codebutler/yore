@@ -905,7 +905,7 @@ class WrenchForms_ {
   // formula leaves the others.
   static preview_(form) {
     WrenchBind_.isolate_ = true
-    WrenchBind_.limit_ = ${REPEATER_GHOST_ROWS}
+    WrenchBind_.limit_ = ${String(REPEATER_GHOST_ROWS)}
     form.loaded_ = true
     form.commands_()
     form.build_()
@@ -1767,7 +1767,7 @@ function rowFormula(b: BootBinding): BootBinding {
 
 /** `selectedItem` → `SelectedItem` (a generated `link<Stem>` member). */
 function capital(name: string): string {
-  return name[0]!.toUpperCase() + name.slice(1);
+  return defined(name[0], "required name[0]").toUpperCase() + name.slice(1);
 }
 
 /** One bound row's line in bindings_() / rowBindings_(): a one-way row is
@@ -2040,7 +2040,7 @@ function boundRowsLines(
       .slice(0, 1)
       .map(
         (t) =>
-          `    WrenchTray_.history_(this, ${wrenString(t.id)}, Fn.new {|item| item.${trayKind(t.kind)!.history} })`,
+          `    WrenchTray_.history_(this, ${wrenString(t.id)}, Fn.new {|item| item.${String(defined(trayKind(t.kind), "required trayKind(t.kind)").history)} })`,
       ),
     // Each command a tray kind declares (#trayCommand: a Share's Share…,
     // F16 § 7.5) is given to the window by the form's first such item.
@@ -2067,7 +2067,7 @@ function boundRowsLines(
         : []),
       ...(r.items !== null && !r.defaultRow
         ? [
-            `      this.${r.name}.estimatedRowSize(${r.rowSize})`,
+            `      this.${r.name}.estimatedRowSize(${String(r.rowSize)})`,
             `      this.${r.name}.${r.members.items}(Fn.new { WrenchBind_.rows_(Fn.new { ${r.items} }, ${wrenString(`${r.name}.Items`)}, ${wrenString(r.id)}) }) {|item, index| ${buildClassName(unit.name)}.${rowBuilderName(r.id)}(this, item, index) }`,
           ]
         : []),
@@ -2197,7 +2197,7 @@ function trayCommandLines(tray: readonly TrayItemSpec[]): string[] {
     const command = trayKind(t.kind)?.command;
     if (!command || seen.has(command.id)) return [];
     seen.add(command.id);
-    const v = `command${seen.size}`;
+    const v = `command${String(seen.size)}`;
     return [
       `    var ${v} = WrenchCommand_.new(${wrenString(command.id)}, ${wrenString(command.label)}).icon(${wrenString(command.icon)}).group(${wrenString(command.group)})`,
       `    ${v}.onRun {|e| this.${t.name}.${command.run}() }`,

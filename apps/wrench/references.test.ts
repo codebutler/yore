@@ -105,7 +105,10 @@ describe("Address Book", () => {
   });
 
   test("a control: its code uses; renaming it leaves its handlers' names alone", () => {
-    const refs = svc.references("f_book", at(p, "f_book", "names.items(", "names"))!;
+    const refs = requiredFixtureValue(
+      svc.references("f_book", at(p, "f_book", "names.items(", "names")),
+      'references.test.ts:108: expected svc.references("f_book", at(p, "f_book", "names.items(", "names"))',
+    );
     expect(refs.symbol).toMatchObject({
       kind: "object",
       owner: "Book",
@@ -219,7 +222,12 @@ describe("Address Book", () => {
     // ListView's items(source) overrides Widget's items(value): one symbol,
     // owned by the class that declares it first.
     const items = at(p, "f_book", "names.items(", "items");
-    expect(svc.references("f_book", items)!.symbol.owner).toBe("Widget");
+    expect(
+      requiredFixtureValue(
+        svc.references("f_book", items),
+        'references.test.ts:222: expected svc.references("f_book", items)',
+      ).symbol.owner,
+    ).toBe("Widget");
   });
 });
 

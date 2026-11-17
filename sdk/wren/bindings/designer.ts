@@ -264,7 +264,7 @@ export function designJsonProblem(schema: DesignSchema, value: unknown, at: stri
     case "list": {
       if (!Array.isArray(value)) return `${at} must be a list.`;
       for (let i = 0; i < value.length; i++) {
-        const problem = designJsonProblem(schema.of, value[i], `${at}[${i}]`);
+        const problem = designJsonProblem(schema.of, value[i], `${at}[${String(i)}]`);
         if (problem) return problem;
       }
       return null;

@@ -28,7 +28,9 @@ export abstract class Drawn extends Widget {
         drawn.picture(Math.max(1, Math.round(width)), Math.max(1, Math.round(height))),
       backing: () => null,
       resized: () => {},
-      previewColorScheme: (mode) => canvasPainting(drawn.#canvas).previewColorScheme(mode),
+      previewColorScheme: (mode) => {
+        canvasPainting(drawn.#canvas).previewColorScheme(mode);
+      },
       refresh: () => void drawn.repaint(),
     }));
   }

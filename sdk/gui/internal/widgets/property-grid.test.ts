@@ -1284,15 +1284,28 @@ test("a bindable row shows a link button that asks to edit its formula, filled w
   const requests: string[] = [];
   grid.onEditFormula((request) => requests.push(request.key));
   const tooltipOf = (label: string) =>
-    walk(row(grid, label)!).find(
+    walk(
+      requiredFixtureValue(
+        row(grid, label),
+        "property-grid.test.ts:1287: expected row(grid, label)",
+      ),
+    ).find(
       (n) => n.state.content.tooltip === "Bind to…" || n.state.content.tooltip === "Edit binding",
     );
   expect(tooltipOf("Tag")).toBeUndefined();
-  const button = tooltipOf("Text")!;
+  const button = requiredFixtureValue(
+    tooltipOf("Text"),
+    'property-grid.test.ts:1291: expected tooltipOf("Text")',
+  );
   expect(button.state.content.tooltip).toBe("Bind to…");
   press(renderer, button.id);
   expect(requests).toEqual(["text"]);
   grid.bound([{ key: "text", formula: "Data.x" }]);
-  expect(tooltipOf("Text")!.state.content.tooltip).toBe("Edit binding");
+  expect(
+    requiredFixtureValue(
+      tooltipOf("Text"),
+      'property-grid.test.ts:1296: expected tooltipOf("Text")',
+    ).state.content.tooltip,
+  ).toBe("Edit binding");
   mounted.dispose();
 });

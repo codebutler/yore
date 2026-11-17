@@ -504,8 +504,10 @@ describe("F3 property kinds", () => {
   test("list and path rows store their scalar text; the path is trimmed", () => {
     const d = withKinds();
     expect(
-      controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["s"], "segmentLabels", "b\na"), "s")!
-        .props.segmentLabels,
+      requiredFixtureValue(
+        controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["s"], "segmentLabels", "b\na"), "s"),
+        'props.test.ts:507: expected controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["s"], "segmentLabels", "b\\na"), "s")',
+      ).props.segmentLabels,
     ).toBe("b\na");
     expect(
       requiredFixtureValue(

@@ -377,7 +377,9 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
       await act(`open ${form}`, () => host.showForm(form));
       return createFormDriver(host, form, raster);
     },
-    dialogStep: (form, step) => queueDialogStep(host, form, step),
+    dialogStep: (form, step) => {
+      queueDialogStep(host, form, step);
+    },
   };
   return driver;
 }
@@ -464,6 +466,8 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
       await actOn(host, `open ${form}`, () => host.showForm(form));
       return createFormDriver(host, form, raster);
     },
-    dialogStep: (form, step) => queueDialogStep(host, form, step),
+    dialogStep: (form, step) => {
+      queueDialogStep(host, form, step);
+    },
   };
 }

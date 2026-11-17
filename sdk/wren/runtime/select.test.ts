@@ -19,7 +19,7 @@ const project = parseProject(
 );
 
 test("Selected links two ways to a Store's selection", async () => {
-  const form = project.forms[0]!.doc;
+  const form = project.forms[0].doc;
   expect(findClass(outline(form.code), form.form.name)?.members).toEqual([]);
   const results: TestResult[] = [];
   const problems: string[] = [];

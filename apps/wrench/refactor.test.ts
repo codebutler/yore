@@ -97,7 +97,12 @@ describe("the designer's renames go through the engine", () => {
     );
     const before = codeOf("f_book");
     expect(book.renameObject("c_names", "people")).toBeNull();
-    expect(book.doc.get().controls.find((c) => c.id === "c_names")!.name).toBe("people");
+    expect(
+      requiredFixtureValue(
+        book.doc.get().controls.find((c) => c.id === "c_names"),
+        'refactor.test.ts:100: expected book.doc.get().controls.find((c) => c.id === "c_names")',
+      ).name,
+    ).toBe("people");
     expect(codeOf("f_book")).toContain("people.items(Contacts.all");
     expect(codeOf("f_book")).toContain("namesItemDoubleClick(e as");
     expect(codeOf("f_book")).not.toMatch(/\bnames\b/);

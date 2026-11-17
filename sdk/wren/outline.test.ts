@@ -106,7 +106,9 @@ test("a group's entries in order, its strings read as the VM reads them", () => 
 class Cell {}
 `;
   const [cell] = outline(source).classes;
-  expect(cell!.attributes.map((a) => a.entries)).toEqual([
+  expect(
+    requireFixture(cell, "outline.test.ts:109: expected cell").attributes.map((a) => a.entries),
+  ).toEqual([
     [
       { key: "key", value: "value" },
       { key: "bare", value: null },

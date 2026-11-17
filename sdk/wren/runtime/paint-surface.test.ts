@@ -14,19 +14,23 @@ import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { Canvas as CanvasDesc } from "../generated/gui/pictures/Canvas.ts";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { paintEventWire, paintSurfaceNames, paintSurfaceOf } from "./paint-surface.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 
-const designOf = (name: string) => DESIGNER_CONTROLS.find((d) => d.widget === name)!;
+const designOf = (name: string) =>
+  requireFixture(
+    DESIGNER_CONTROLS.find((d) => d.widget === name),
+    "paint-surface.test.ts:18: expected DESIGNER_CONTROLS.find((d) => d.widget === name)",
+  );
 
 /** A Canvas under another name. */
 class Sketch extends Canvas {}
 
 /** A widget that paints itself, under another name than any toolkit's. */
 class Blot extends Drawn {
-  constructor() {
-    super();
-  }
   protected override picture(width: number, height: number): PictureCommand[] {
-    return [{ op: "clear", color: `${width}x${height}` } as unknown as PictureCommand];
+    return [
+      { op: "clear", color: `${String(width)}x${String(height)}` } as unknown as PictureCommand,
+    ];
   }
 }
 
@@ -34,7 +38,10 @@ describe("a paint surface is a declaration, not a name", () => {
   test("a Canvas under another name that declares one is painted like a Canvas; without it, it is not", () => {
     const declared = { ...designOf("Canvas"), widget: "Sketch" };
     const sketch = new Sketch();
-    const surface = paintSurfaceOf(declared, sketch)!;
+    const surface = requireFixture(
+      paintSurfaceOf(declared, sketch),
+      "paint-surface.test.ts:37: expected paintSurfaceOf(declared, sketch)",
+    );
     expect(surface.declared).toEqual({ event: "Paint", painter: "painter", update: "Update" });
     expect(surface.access.backing()).toBeNull();
     sketch.backing(20, 10);
@@ -52,7 +59,10 @@ describe("a paint surface is a declaration, not a name", () => {
   test("a widget under another name that paints itself shows its picture at the size asked", () => {
     const declared = { ...designOf("Shape"), widget: "Blot" };
     const blot = new Blot();
-    const surface = paintSurfaceOf(declared, blot)!;
+    const surface = requireFixture(
+      paintSurfaceOf(declared, blot),
+      "paint-surface.test.ts:55: expected paintSurfaceOf(declared, blot)",
+    );
     expect(surface.declared).toEqual({});
     expect(surface.access.picture(30, 20)).toEqual([
       { op: "clear", color: "30x20" } as unknown as PictureCommand,

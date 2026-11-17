@@ -157,7 +157,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       controlId: "c_names",
     });
     expect(names.hover?.text).toBe("Book.names: ListView");
-    expect(names.members).toEqual(
+    expect(names.members).toEqual<unknown>(
       expect.arrayContaining(["items", "selectedIndex", "selectedItem"]),
     );
     expect(names.members).not.toContain("addItem");

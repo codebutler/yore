@@ -786,8 +786,8 @@ type Parent<C> = C extends { readonly extends: infer X } ? X : null;
 type AllProps<C, D extends number = 8> = [D] extends [never]
   ? NoMembers
   : C extends ClassDesc & { readonly props: infer P }
-    ? (Parent<C> extends ClassDesc ? AllProps<Parent<C>, Depth[D]> : {}) & P
-    : {};
+    ? (Parent<C> extends ClassDesc ? AllProps<Parent<C>, Depth[D]> : NoMembers) & P
+    : NoMembers;
 // A class's own member of an inherited member's name decides that name's
 // kind (a VM `items(source, render)` over a widget's host `items(value)`):
 // the inherited host member's implementation still serves its own wire,
@@ -795,8 +795,8 @@ type AllProps<C, D extends number = 8> = [D] extends [never]
 type AllMethods<C, D extends number = 8> = [D] extends [never]
   ? NoMembers
   : C extends ClassDesc & { readonly methods: infer M }
-    ? (Parent<C> extends ClassDesc ? Omit<AllMethods<Parent<C>, Depth[D]>, keyof M> : {}) & M
-    : {};
+    ? (Parent<C> extends ClassDesc ? Omit<AllMethods<Parent<C>, Depth[D]>, keyof M> : NoMembers) & M
+    : NoMembers;
 type AllEvents<C, D extends number = 8> = [D] extends [never]
   ? NoMembers
   : C extends ClassDesc & { readonly events: infer E }

@@ -87,8 +87,14 @@ describe("project store", () => {
   test("Store data tabs are unique, belong to their form, and restore only existing Stores", () => {
     const project = createProjectStore(blankProject());
     const first = project.activeForm.get();
-    const form = project.storeOf(first)!;
-    const item = form.addTrayItem("Store")!;
+    const form = requiredFixtureValue(
+      project.storeOf(first),
+      "project-store.test.ts:90: expected project.storeOf(first)",
+    );
+    const item = requiredFixtureValue(
+      form.addTrayItem("Store"),
+      'project-store.test.ts:91: expected form.addTrayItem("Store")',
+    );
     const id = trayEditorTabId(first, item);
     project.addForm();
     project.openTrayEditor(first, item);

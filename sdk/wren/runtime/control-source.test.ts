@@ -187,7 +187,7 @@ describe("on the VM", () => {
       expect(group("c_r2")).toBe(group("c_r1"));
       expect(group("c_r3")).toBe("wrench-Form1-form");
     } finally {
-      sample.vm.dispose();
+      await sample.vm.dispose();
     }
   });
 
@@ -224,7 +224,10 @@ describe("on the VM", () => {
 
 describe("a set of exclusive options is a declaration", () => {
   test("a control under another name that declares @wren-exclusive-group is put in its set", () => {
-    const radio = DESIGNER_CONTROLS.find((d) => d.widget === "Radio")!;
+    const radio = requireFixture(
+      DESIGNER_CONTROLS.find((d) => d.widget === "Radio"),
+      'control-source.test.ts:227: expected DESIGNER_CONTROLS.find((d) => d.widget === "Radio")',
+    );
     const choice = { ...radio, widget: "Choice", exclusiveGroup: "join" };
     expect(exclusiveGroupCalls(choice, "wrench-Form1-c_frame")).toEqual([
       '.join("wrench-Form1-c_frame")',

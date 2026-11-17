@@ -16,6 +16,7 @@ import {
 } from "../bindings/designer.ts";
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { wrenLiteral } from "./wren-literal.ts";
+import { defined } from "../invariants.ts";
 
 export type { DesignJson, DesignSpec } from "../bindings/designer.ts";
 
@@ -109,7 +110,7 @@ function entriesAt(
 ): { id: string; record: JsonRecord }[] {
   if (!path.length) return isRecord(value) ? [{ id: "", record: value }] : [];
   if (!isRecord(value)) return [];
-  const next = value[path[0]!];
+  const next = value[defined(path[0], "required path[0]")];
   const rest = path.slice(1);
   if (!Array.isArray(next)) return entriesAt(next ?? null, rest);
   return (next as readonly DesignJson[]).flatMap((item, i) => {
@@ -143,7 +144,13 @@ export function parseSpecFormulaKey(
   key: string,
 ): { readonly spec: string; readonly entry: string; readonly field: string } | null {
   const m = /^spec:([^:]+):([^:]*):([^:]+)$/.exec(key);
-  return m ? { spec: m[1]!, entry: m[2]!, field: m[3]! } : null;
+  return m
+    ? {
+        spec: defined(m[1], "required m[1]"),
+        entry: defined(m[2], "required m[2]"),
+        field: defined(m[3], "required m[3]"),
+      }
+    : null;
 }
 
 /** The text of one formula of a control's specs (null: no such formula). */
@@ -156,7 +163,11 @@ export function specFormulaText(
   const parts = parseSpecFormulaKey(key);
   const spec = parts ? specOf(type, parts.spec, lookup) : null;
   if (!parts || !spec || !specs || specs[spec.key] === undefined) return null;
-  return specFormulas(spec, specs[spec.key]!).find((f) => f.key === key)?.text ?? null;
+  return (
+    specFormulas(spec, defined(specs[spec.key], "required specs[spec.key]")).find(
+      (f) => f.key === key,
+    )?.text ?? null
+  );
 }
 
 /** A spec value with one formula's text replaced (unchanged when the key
@@ -174,12 +185,16 @@ export function withSpecFormula(
   const walk = (at: DesignJson, path: readonly string[], rest: readonly string[]): DesignJson => {
     if (!isRecord(at)) return at;
     if (!path.length) return rest.length ? at : { ...at, [formula.field]: text };
-    const next = at[path[0]!];
-    if (!Array.isArray(next)) return { ...at, [path[0]!]: walk(next ?? null, path.slice(1), rest) };
+    const next = at[defined(path[0], "required path[0]")];
+    if (!Array.isArray(next))
+      return {
+        ...at,
+        [defined(path[0], "required path[0]")]: walk(next ?? null, path.slice(1), rest),
+      };
     const list = next as readonly DesignJson[];
     return {
       ...at,
-      [path[0]!]: list.map((item, i) => {
+      [defined(path[0], "required path[0]")]: list.map((item, i) => {
         const id = isRecord(item) && typeof item.id === "string" ? item.id : String(i);
         return id === rest[0] ? walk(item, path.slice(1), rest.slice(1)) : item;
       }),
@@ -282,7 +297,7 @@ export function sketchRows(
   if (!targets.size) return null;
   const dim = design.rowValues.dim;
   return Array.from({ length: count }, (_, i) => ({
-    id: `sketch${i + 1}`,
+    id: `sketch${String(i + 1)}`,
     ...Object.fromEntries(targets),
     // The first row is the sketch; the rest are its faded copies.
     ...(dim !== undefined && i > 0 ? { [dim]: true } : {}),

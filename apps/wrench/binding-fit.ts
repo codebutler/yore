@@ -29,7 +29,8 @@ export function isReadCell(type: Type | null): boolean {
 export function withoutNull(type: Type): Type {
   if (type.kind !== "union") return type;
   const rest = type.of.filter((t) => !(t.kind === "class" && t.name === "Null"));
-  return rest.length === 1 ? rest[0]! : { kind: "union", of: rest };
+  const [only] = rest;
+  return rest.length === 1 && only !== undefined ? only : { kind: "union", of: rest };
 }
 
 const LISTS: ReadonlySet<string> = new Set(["List", "Sequence"]);
@@ -63,7 +64,7 @@ export function fitsExpectation(type: Type | null, expected: BindingExpectation)
       return isListLike(type);
     case "cell":
       if (!isCell(type)) return false;
-      return !expected.item || fitsRow(withoutNull(heldType(type)!), expected.item);
+      return !expected.item || fitsRow(withoutNull(heldType(type) ?? type), expected.item);
     case "value": {
       const value = heldType(type) ?? type;
       return fitsRow(withoutNull(value), expected.type);

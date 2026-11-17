@@ -22,6 +22,7 @@ import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Widget, type DesignRows } from "./widget.ts";
 import { RepeaterRow, dressRepeaterRow, makeRepeaterRow } from "./repeater-row.ts";
+import { requiredValue } from "../invariant.ts";
 
 /** Which way a Repeater stacks its rows. */
 export type RepeaterDirection = "column" | "row";
@@ -95,7 +96,7 @@ export function checkRowPlace(index: number | null, count: number, owner = "Repe
   if (index === null) return;
   if (!Number.isInteger(index) || index < 0 || index >= count)
     throw new RangeError(
-      `${owner}.selectedIndex: no row at ${index} (the list has ${count} rows).`,
+      `${owner}.selectedIndex: no row at ${String(index)} (the list has ${String(count)} rows).`,
     );
 }
 
@@ -249,7 +250,7 @@ export class Repeater extends Widget {
 
   /** Makes an empty list. */
   constructor() {
-    super((new.target as typeof Repeater).widgetKind);
+    super(new.target.widgetKind);
     // It scrolls its own rows (a long list draws only those near the view,
     // as it scrolls), so in a column it takes the room it is given.
     this.flexCol().scrollY();
@@ -425,7 +426,7 @@ export class Repeater extends Widget {
 
   /** The key of the row at a place: its own on request, else its index. */
   #keyAt(index: number): RepeaterKey {
-    return this.#keys ? this.#keys[index]! : index;
+    return this.#keys ? requiredValue(this.#keys[index], "required this.#keys[index]") : index;
   }
 
   /** Where the row with that key is now, or -1 when no row has it. */
@@ -569,7 +570,14 @@ export class Repeater extends Widget {
       this.#replacing = false;
     }
     this.#rows.set([...this.#visibleRows]);
-    for (const row of fresh) this.#markRow(row, this.#frames.find((f) => f.row === row)!.key);
+    for (const row of fresh)
+      this.#markRow(
+        row,
+        requiredValue(
+          this.#frames.find((f) => f.row === row),
+          "required this.#frames.find((f) => f.row === row)",
+        ).key,
+      );
   }
 
   /** A new row on request, from data (`data`), or a held row. */
@@ -577,8 +585,12 @@ export class Repeater extends Widget {
     return this.#onRequest
       ? this.#requestRow(index, key)
       : this.#lazyItems
-        ? this.#makeRow!(this.#lazyItems[index], index)
-        : this.#allRows[index]!;
+        ? requiredValue(this.#makeRow, "Repeater lazy row factory is unavailable").call(
+            this,
+            this.#lazyItems[index],
+            index,
+          )
+        : requiredValue(this.#allRows[index], "required this.#allRows[index]");
   }
 
   /** A new row's pick look, while the list is picking. */
@@ -1281,7 +1293,9 @@ export class Repeater extends Widget {
   protected refreshRows(keys: ReadonlySet<RepeaterKey>): void {
     if (!keys.size || !this.#onRequest) return;
     if (!this.#frames.some((entry) => keys.has(entry.key))) return;
-    untrack(() => this.#renderWindow(keys));
+    untrack(() => {
+      this.#renderWindow(keys);
+    });
   }
 
   /** The key of the row at a place (its index, for a list with only a count). */

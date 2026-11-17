@@ -53,7 +53,7 @@ const sample = (file: string) =>
 // Form2 answers its Input's text from its OK button.
 function askProject() {
   let p = addForm(blankProject(), "f_2").project;
-  let one = addControl(p.forms[0]!.doc, "Button", {
+  let one = addControl(p.forms[0].doc, "Button", {
     rect: { x: 10, y: 10 },
     id: "c_ask",
     name: "ask",
@@ -72,7 +72,7 @@ class Form1 is Form {
 `,
   );
   p = replaceForm(p, "f_1", one);
-  let two = addControl(p.forms[1]!.doc, "Input", {
+  let two = addControl(p.forms[1].doc, "Input", {
     rect: { x: 10, y: 10 },
     id: "c_name",
     name: "nameInput",

@@ -564,7 +564,10 @@ export function trayDefaultsFor(doc: FormDoc, item: TrayItemSpec): GridValues {
     // A type, expression or formula row (a Signal's Type and Value, a
     // Computed's Formula) starts empty.
     else if (EMPTY_ROLES.has(roles.get(spec.key) ?? "")) out[spec.key] = "";
-    else if (spec.key in defaults) out[spec.key] = toGridValue(defaults[spec.key]!);
+    else if (spec.key in defaults) {
+      const value = defaults[spec.key];
+      if (value !== undefined) out[spec.key] = toGridValue(value);
+    }
   }
   return out;
 }

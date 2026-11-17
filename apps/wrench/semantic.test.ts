@@ -89,7 +89,10 @@ describe("every sample", () => {
 describe("Address Book", () => {
   test("a control is an object; Forms and a form's class; an imported binding", async () => {
     const { p, svc } = await open("address-book.wrench", true);
-    const book = p.forms.find((f) => f.id === "f_book")!.doc.code;
+    const book = requiredFixtureValue(
+      p.forms.find((f) => f.id === "f_book"),
+      'semantic.test.ts:92: expected p.forms.find((f) => f.id === "f_book")',
+    ).doc.code;
     expect(tokensOn(svc, "f_book", book, "names.items(Contacts.all")).toEqual([
       "names object",
       "items property library binding",

@@ -1635,8 +1635,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // The dialog names what it offers: the kind's label when every choice
     // is of one kind (a Store), else "Component".
     const labels = new Set(choices.map(({ item }) => trayKind(item.kind)?.label ?? item.kind));
-    const noun = labels.size === 1 ? [...labels][0]! : "Component";
-    let chosen = choices[0]!.item.id;
+    const noun = labels.size === 1 ? ([...labels][0] ?? "Component") : "Component";
+    const firstChoice = choices[0];
+    if (firstChoice === undefined) return;
+    let chosen = firstChoice.item.id;
     const picker = new Select()
       .entries(
         choices.map(({ item, record }) => ({
@@ -1719,7 +1721,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         new Button(untrack(specEditors).find((e) => e.spec.key === key)?.editor.label ?? key)
           .marginX(6)
           .flexNone()
-          .onClick(() => editSpec(key)),
+          .onClick(() => {
+            editSpec(key);
+          }),
       ).flexCol(),
       new Button("Connect Store…")
         .marginX(6)
@@ -2196,7 +2200,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             ghosts = [];
             instance.designRows?.({
               kind: "default",
-              labels: Array.from({ length: count }, (_, i) => `Item ${i + 1}`),
+              labels: Array.from({ length: count }, (_, i) => `Item ${String(i + 1)}`),
             });
             return;
           }
@@ -2293,7 +2297,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           // Its structured design properties (a table's columns), and the
           // rows its formulas sketch while Items is bound.
           instance.designSpecs?.(control.specs, control.binds?.[REPEATER_ITEMS_KEY] !== undefined);
-          if (placed) untrack(() => registerSlots(control));
+          if (placed)
+            untrack(() => {
+              registerSlots(control);
+            });
         });
         showPreviewState(item.id, instance);
         // A UserControl's design picture paints into the control it names
@@ -3541,7 +3548,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       return new Menu().replaceItems([
         ...(editor
           ? [
-              new Menu(editor.label).onClick(() => project.openTrayEditor(formId, id)),
+              new Menu(editor.label).onClick(() => {
+                project.openTrayEditor(formId, id);
+              }),
               new Menu().separator(),
             ]
           : []),
@@ -4605,6 +4614,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const info = parseTabId(id);
         if (!info) throw new Error(`Cannot build invalid Wrench tab ${id}`);
         const form = project.storeOf(info.unit);
+        const trayEditor = info.kind === "data" ? trayTabEditor(info) : null;
         const pane: Widget =
           info.kind === "preferences"
             ? projectPropertiesBody(
@@ -4626,8 +4636,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 .scrollY()
                 .bindInert(locked)
             : info.kind === "data"
-              ? form && trayTabEditor(info)
-                ? trayTabEditor(info)!.view(project, form, info.item!)
+              ? form && trayEditor && info.item !== undefined
+                ? trayEditor.view(project, form, info.item)
                 : new Text("This component has no editor.").p(12)
               : info.kind === "record"
                 ? recordView(project, info.unit)

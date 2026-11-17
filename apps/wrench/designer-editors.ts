@@ -22,7 +22,11 @@ export interface SpecEditor {
   edit(name: string, value: DesignJson, parent: Window): Promise<DesignJson | null>;
   /** The spec value that shows a Record's fields (Connect Store…), from the
    *  previous one (`preserve`: keep what the user set for fields that stay). */
-  fromRecord?(fields: readonly RecordField[], previous: DesignJson, preserve: boolean): DesignJson;
+  readonly fromRecord?: (
+    fields: readonly RecordField[],
+    previous: DesignJson,
+    preserve: boolean,
+  ) => DesignJson;
 }
 
 /** Edits one tray item in a document tab. */

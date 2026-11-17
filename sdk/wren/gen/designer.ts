@@ -142,7 +142,7 @@ function schemaOf(type: TypeIR, where: string, problems: string[]): DesignSchema
     }
     case "oneOf": {
       const of = type.of.map((t) => schemaOf(t, where, problems));
-      return of.every((t) => t !== null) ? { k: "oneOf", of: of as DesignSchema[] } : null;
+      return of.every((t) => t !== null) ? { k: "oneOf", of } : null;
     }
     case "record": {
       const fields: { name: string; schema: DesignSchema; optional?: true }[] = [];
@@ -211,7 +211,10 @@ function specsOf(
       if (out.some((s) => s.key === spec.key)) continue;
       const where = `${k.file}: ${k.name}.${spec.member} @wren-spec ${spec.key}`;
       const method = k.methods.find((m) => m.name === spec.member);
-      const param = method?.params.length === 1 ? method.params[0]!.type : undefined;
+      const param =
+        method?.params.length === 1
+          ? defined(method.params[0], "required method.params[0]").type
+          : undefined;
       if (!method?.fluent || param?.k !== "record") {
         problems.push(`${where}: a spec is taken whole by a fluent method of one record.`);
         continue;
@@ -238,7 +241,9 @@ function specsOf(
           if (!rowRecord)
             problems.push(`${at}: a target needs @wren-rows on the class (the rows it fills).`);
           else if (target?.type.k !== "list")
-            problems.push(`${at}: ${f.target} is no list field of the row ${rows!.setter} takes.`);
+            problems.push(
+              `${at}: ${f.target} is no list field of the row ${defined(rows, "required rows").setter} takes.`,
+            );
         }
         if (
           f.or !== undefined &&
@@ -256,13 +261,14 @@ function specsOf(
       else if (
         from &&
         !(
-          (from.type.k === "enum" && from.type.options.includes(from.rowsFrom!)) ||
+          (from.type.k === "enum" &&
+            from.type.options.includes(defined(from.rowsFrom, "required from.rowsFrom"))) ||
           ((from.type.k === "string" || from.type.k === "text") &&
-            from.type.literals?.includes(from.rowsFrom!))
+            from.type.literals?.includes(defined(from.rowsFrom, "required from.rowsFrom")))
         )
       )
         problems.push(
-          `${where}: @wren-rows-from ${from.rowsFrom} on ${from.name}: the field never holds that value.`,
+          `${where}: @wren-rows-from ${String(from.rowsFrom)} on ${from.name}: the field never holds that value.`,
         );
       out.push({
         key: spec.key,
@@ -273,7 +279,12 @@ function specsOf(
         default: dflt,
         formulas,
         ...(from && rows && marked.length === 1
-          ? { rowsFrom: { field: from.name, value: from.rowsFrom! } }
+          ? {
+              rowsFrom: {
+                field: from.name,
+                value: defined(from.rowsFrom, "required from.rowsFrom"),
+              },
+            }
           : {}),
       });
     }
@@ -348,7 +359,7 @@ export function checkDesigners(controls: readonly DesignerControl[]): string[] {
   for (const [order, widgets] of byOrder)
     if (widgets.length > 1)
       problems.push(
-        `@wren-control order=${order} is given to ${widgets.join(", ")}: one place each.`,
+        `@wren-control order=${String(order)} is given to ${widgets.join(", ")}: one place each.`,
       );
   for (const c of containers)
     if (c.container !== "place" || c.slots.length)

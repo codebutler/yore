@@ -310,8 +310,12 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
     super();
     this.p(0).border(foregroundColor(0.35)).size(this.#faceSize).relative().rowsSelectable(true);
     this.#claimKeys();
-    super.onRowNeeded((request) => this.#fill(request));
-    this.onSelectionChange(() => this.#picked());
+    super.onRowNeeded((request) => {
+      this.#fill(request);
+    });
+    this.onSelectionChange(() => {
+      this.#picked();
+    });
     this.#setItems(items);
   }
 
@@ -432,7 +436,9 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   #setItems(items: readonly ListViewItem<K>[]): void {
     if (items === this.#items) return;
     this.#items = items;
-    untrack(() => this.#applyItems());
+    untrack(() => {
+      this.#applyItems();
+    });
   }
 
   /** Gives the engine the items' keys (rows move with their keys, and
@@ -471,7 +477,9 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
       const row = makeListViewRow();
       // A program that fills its rows with the default row (`defaultRow`,
       // Wren's items with no block) gets the default rows' face back.
-      whenDefaultRow(row, () => this.#defaultFace());
+      whenDefaultRow(row, () => {
+        this.#defaultFace();
+      });
       return row;
     }
     return new ItemRow<K>(asItem<K>(this.#itemAt(index, key), key));
@@ -507,12 +515,12 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
     if (handler && row instanceof ListViewRow) {
       // The program fills it in a reactive scope of its own, untracked: the
       // list's render must not come to depend on what the program reads.
-      untrack(() =>
+      untrack(() => {
         ownerRoot((dispose) => {
           end = dispose;
           handler({ key: key as K, index, row });
-        }),
-      );
+        });
+      });
     }
     widgetKernel(row).semantics({ role: "option" });
     this.#built.set(key, { row, signature: itemSignature(item), end });
@@ -624,7 +632,9 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
       this.#activating = true;
       this.#claimKeys();
     }
-    return this.onItemActivate((index) => handler(this.rowKeyAt(index) as K));
+    return this.onItemActivate((index) => {
+      handler(this.rowKeyAt(index) as K);
+    });
   }
 
   // ── Windowing ────────────────────────────────────────────────────────────

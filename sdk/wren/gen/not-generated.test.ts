@@ -156,5 +156,8 @@ test("every @wren-ts-only and @wren-after-release tag is one the generator read"
   walk("sdk");
   const read = new Map<string, number>();
   for (const x of ir.leftOut) read.set(x.file, (read.get(x.file) ?? 0) + 1);
-  expect(Object.fromEntries([...written].sort())).toEqual(Object.fromEntries([...read].sort()));
+  const byFile = ([a]: [string, number], [b]: [string, number]) => a.localeCompare(b);
+  expect(Object.fromEntries([...written].sort(byFile))).toEqual(
+    Object.fromEntries([...read].sort(byFile)),
+  );
 });

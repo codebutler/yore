@@ -90,7 +90,7 @@ describe("a library class's #tray attributes", () => {
     expect(problems(cls('#tray(label = "C", icon = "x", description = "d")'))).toEqual([
       "fixture/cell.wren: class Cell: #tray needs make.",
     ]);
-    expect(problems(cls(`${head.replace(")", ', colour = "red")')}`))).toEqual([
+    expect(problems(cls(head.replace(")", ', colour = "red")')))).toEqual([
       'fixture/cell.wren: class Cell: #tray has no key "colour" (it takes label, icon, description, make).',
     ]);
     expect(

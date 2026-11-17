@@ -827,12 +827,15 @@ test("a designer sketches rows in a list control through its instance, by declar
     const design = BUILTIN_CONTROLS.type(d.widget).build("design", {});
     const run = BUILTIN_CONTROLS.type(d.widget).build("run", {});
     expect(typeof design.designRows === "function").toBe(d.template !== undefined);
-    expect(run.designRows).toBeUndefined();
+    expect(run.designRows === undefined).toBe(true);
     design.dispose();
     run.dispose();
   }
   const list = BUILTIN_CONTROLS.type("ListView").build("design", {});
-  list.designRows!({ kind: "default", labels: ["Item 1", "Item 2"] });
+  requiredFixtureProperty(list, "designRows", "Missing test capability: designRows").designRows({
+    kind: "default",
+    labels: ["Item 1", "Item 2"],
+  });
   const texts: string[] = [];
   const visit = (w: Widget) => {
     if (typeof w.state.content.text === "string" && w.state.content.text)
@@ -850,7 +853,11 @@ describe("designer capabilities come from the declaration, not the widget's name
     GENERATED_MODULES.flatMap((m) => m.descriptors).find(
       (d) => d.kind !== "topic" && d.name === name,
     ) as ClassDesc;
-  const designOf = (name: string) => DESIGNER_CONTROLS.find((d) => d.widget === name)!;
+  const designOf = (name: string) =>
+    requireFixture(
+      DESIGNER_CONTROLS.find((d) => d.widget === name),
+      "widget-control.test.ts:853: expected DESIGNER_CONTROLS.find((d) => d.widget === name)",
+    );
 
   test("a control that declares an exclusive group joins its form's set, and one of its own in the designer", () => {
     /** A check control under another name, with a set of its own. */
@@ -915,20 +922,34 @@ describe("designer capabilities come from the declaration, not the widget's name
       expect(layout.overflowX).toBe("hidden");
       c.dispose();
     }
-    expect(type.sourceCalls!({}, { color: "C", font: "F" })).toEqual([
-      ".minW(0)",
-      '.overflow("hidden")',
-      ".nowrap()",
-    ]);
+    expect(
+      requiredFixtureProperty(
+        type,
+        "sourceCalls",
+        "Missing test capability: sourceCalls",
+      ).sourceCalls({}, { color: "C", font: "F" }),
+    ).toEqual([".minW(0)", '.overflow("hidden")', ".nowrap()"]);
     // Without the declaration it gets none.
     const plain = widgetControlType(
       { ...designOf("Spacer"), widget: "Lamp" },
       Lamp,
       descOf("Spacer"),
     );
-    expect(plain.sourceCalls!({}, { color: "C", font: "F" })).toEqual([]);
+    expect(
+      requiredFixtureProperty(
+        plain,
+        "sourceCalls",
+        "Missing test capability: sourceCalls",
+      ).sourceCalls({}, { color: "C", font: "F" }),
+    ).toEqual([]);
     // The toolkit's own are their declarations: a Button's dialog min-width is undone.
-    expect(BUILTIN_CONTROLS.type("Button").sourceCalls!({}, { color: "C", font: "F" })).toEqual(
+    expect(
+      requiredFixtureProperty(
+        BUILTIN_CONTROLS.type("Button"),
+        "sourceCalls",
+        "Missing test capability: sourceCalls",
+      ).sourceCalls({}, { color: "C", font: "F" }),
+    ).toEqual<unknown>(
       expect.arrayContaining([".minW(0)", ".minH(0)", '.overflow("hidden")', ".nowrap()"]),
     );
   });
@@ -996,7 +1017,14 @@ describe("designer capabilities come from the declaration, not the widget's name
     const missing = BUILTIN_CONTROLS.type("NoSuchControl").build("design", {});
     expect(designTypeOf(missing.widget)).toBe(CONTAINER_DESIGN.widget);
     const split = BUILTIN_CONTROLS.type("SplitView").build("design", {});
-    expect(designTypeOf(split.slot!("a")!)).toBe(CONTAINER_DESIGN.widget);
+    expect(
+      designTypeOf(
+        requireFixture(
+          requiredFixtureProperty(split, "slot", "Missing test capability: slot").slot("a"),
+          'widget-control.test.ts:999: expected split.slot!("a")',
+        ),
+      ),
+    ).toBe(CONTAINER_DESIGN.widget);
     for (const c of [missing, split]) c.dispose();
   });
 
@@ -1066,23 +1094,31 @@ describe("designer capabilities come from the declaration, not the widget's name
       rows: [{ id: "ada", cells: { who: "Ada" } }],
     };
     // Its specs reach the widget: a static table's own rows show.
-    design.designSpecs!({ columns: value }, false);
+    requiredFixtureProperty(
+      design,
+      "designSpecs",
+      "Missing test capability: designSpecs",
+    ).designSpecs({ columns: value }, false);
     expect((design.widget as Ledger).visibleRowIds()).toEqual(["ada"]);
     // Items bound: rows sketched from its formulas, the copies dimmed
     // through the declared field.
     const items = {
       ...value,
       source: "items",
-      columns: [{ ...value.columns[0]!, cell: "item.name" }],
+      columns: [{ ...value.columns[0], cell: "item.name" }],
     };
-    design.designSpecs!({ columns: items }, true);
+    requiredFixtureProperty(
+      design,
+      "designSpecs",
+      "Missing test capability: designSpecs",
+    ).designSpecs({ columns: items }, true);
     expect((design.widget as Ledger).visibleRowIds()).toEqual(["sketch1", "sketch2", "sketch3"]);
-    const rows = design.widget.childNodes[0]!.childNodes[1]!.childNodes;
+    const rows = design.widget.childNodes[0].childNodes[1].childNodes;
     expect(rows.map((r) => (r as Widget).state.paint.opacity ?? 1)).toEqual([1, 0.55, 0.55]);
     // Without the declarations it has none.
     const { specs: _s, rowValues: _r, ...plain } = declared;
     const bare = widgetControlType(plain, Ledger, descOf("DataTable")).build("design", {});
-    expect(bare.designSpecs).toBeUndefined();
+    expect(bare.designSpecs === undefined).toBe(true);
     for (const c of [design, bare]) c.dispose();
   });
 });

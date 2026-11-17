@@ -60,8 +60,8 @@ interface Placed extends Nested {
  *  form counts as the form (the form model lifts those; this is the leaf's
  *  reading of the same list). `isTemplate` says which types hold a template
  *  (by default, the generated metadata's `template`). */
-export function templateMap<T extends Nested>(
-  controls: readonly T[],
+export function templateMap(
+  controls: readonly Nested[],
   isTemplate: (type: string) => boolean = holdsTemplate,
 ): Map<string, string> {
   const byId = new Map(controls.map((c) => [c.id, c]));

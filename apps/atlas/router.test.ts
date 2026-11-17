@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
@@ -47,7 +48,7 @@ function road(pts: [number, number][], over: Partial<NetRoad> = {}): NetRoad {
 function roadsOf(net: Network, edges: number[]): number[] {
   const out: number[] = [];
   for (const i of edges) {
-    const e = net.edges[i]!;
+    const e = requiredFixtureValue(net.edges[i], "expected net.edges[i]");
     if (e.connector) continue;
     if (out[out.length - 1] !== e.road) out.push(e.road);
   }
@@ -132,7 +133,7 @@ describe("route", () => {
     const net = buildNetwork(twoWays({ type: "Road" }, { type: "Major Highway", lvl: "I" }), OPTS);
     const a = mustSnap(net, -100.1, LAT);
     const b = mustSnap(net, -98.9, LAT);
-    const r = route(net, a, b, SHORT)!;
+    const r = requiredFixtureValue(route(net, a, b, SHORT), "expected route(net, a, b, SHORT)");
     expect(roadsOf(net, r.edges)).toEqual([4, 0, 1, 5]);
   });
 
@@ -140,9 +141,9 @@ describe("route", () => {
     const net = buildNetwork(twoWays({ type: "Road" }, { type: "Major Highway", lvl: "I" }), OPTS);
     const a = mustSnap(net, -100.1, LAT);
     const b = mustSnap(net, -98.9, LAT);
-    const r = route(net, a, b, QUICK)!;
+    const r = requiredFixtureValue(route(net, a, b, QUICK), "expected route(net, a, b, QUICK)");
     expect(roadsOf(net, r.edges)).toEqual([4, 2, 3, 5]);
-    const s = route(net, a, b, SHORT)!;
+    const s = requiredFixtureValue(route(net, a, b, SHORT), "expected route(net, a, b, SHORT)");
     expect(r.seconds).toBeLessThan(s.seconds);
     expect(r.meters).toBeGreaterThan(s.meters);
   });
@@ -151,8 +152,16 @@ describe("route", () => {
     const net = buildNetwork(twoWays({ toll: true }, {}), OPTS);
     const a = mustSnap(net, -100.1, LAT);
     const b = mustSnap(net, -98.9, LAT);
-    expect(roadsOf(net, route(net, a, b, QUICK)!.edges)).toEqual([4, 0, 1, 5]);
-    const avoid = route(net, a, b, { ...QUICK, avoidTolls: true })!;
+    expect(
+      roadsOf(
+        net,
+        requiredFixtureValue(route(net, a, b, QUICK), "expected route(net, a, b, QUICK)").edges,
+      ),
+    ).toEqual([4, 0, 1, 5]);
+    const avoid = requiredFixtureValue(
+      route(net, a, b, { ...QUICK, avoidTolls: true }),
+      "expected route(net, a, b, { ...QUICK, avoidTolls: true })",
+    );
     expect(roadsOf(net, avoid.edges)).toEqual([4, 2, 3, 5]);
     // With the detour tolled too, there is no way: the route fails.
     const both = buildNetwork(twoWays({ toll: true }, { toll: true }), OPTS);
@@ -169,8 +178,16 @@ describe("route", () => {
     );
     const a = mustSnap(net, -100.1, LAT);
     const b = mustSnap(net, -98.9, LAT);
-    expect(roadsOf(net, route(net, a, b, SHORT)!.edges)).toEqual([4, 0, 1, 5]);
-    const avoid = route(net, a, b, { ...SHORT, avoidFerries: true })!;
+    expect(
+      roadsOf(
+        net,
+        requiredFixtureValue(route(net, a, b, SHORT), "expected route(net, a, b, SHORT)").edges,
+      ),
+    ).toEqual([4, 0, 1, 5]);
+    const avoid = requiredFixtureValue(
+      route(net, a, b, { ...SHORT, avoidFerries: true }),
+      "expected route(net, a, b, { ...SHORT, avoidFerries: true })",
+    );
     expect(roadsOf(net, avoid.edges)).toEqual([4, 2, 3, 5]);
   });
 
@@ -217,7 +234,7 @@ describe("route", () => {
     );
     const a = mustSnap(flat, -100.1, LAT);
     const b = mustSnap(flat, -98.9, LAT);
-    const r = route(flat, a, b, QUICK)!;
+    const r = requiredFixtureValue(route(flat, a, b, QUICK), "expected route(flat, a, b, QUICK)");
     expect(roadsOf(flat, r.edges)).toEqual([0, 2, 3]);
     // Staying on one road: no penalty in the estimate.
     const travel = r.meters / ((45 * 1609.344) / 3600);
@@ -245,7 +262,10 @@ describe("route", () => {
       ],
       OPTS,
     );
-    const r = route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.85, LAT), QUICK)!;
+    const r = requiredFixtureValue(
+      route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.85, LAT), QUICK),
+      "expected route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.85, LAT), QUI",
+    );
     const travel = r.meters / ((45 * 1609.344) / 3600);
     expect(r.seconds).toBeCloseTo(travel + CHANGE_PENALTY_S, 6);
   });
@@ -272,10 +292,15 @@ describe("route", () => {
         { joinMeters: 50, bridgeMeters: 1000 },
       );
     const go = (net: Network) =>
-      route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.85, LAT), QUICK)!;
+      requiredFixtureValue(
+        route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.85, LAT), QUICK),
+        "expected route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.85, LAT), QUI",
+      );
     const same = build("A");
     const r = go(same);
-    expect(r.edges.some((i) => same.edges[i]!.connector)).toBe(true);
+    expect(
+      r.edges.some((i) => requiredFixtureValue(same.edges[i], "expected same.edges[i]").connector),
+    ).toBe(true);
     // The same trip onto a differently named road costs exactly one penalty more.
     expect(go(build("B")).seconds - r.seconds).toBeCloseTo(CHANGE_PENALTY_S, 6);
   });
@@ -288,7 +313,12 @@ describe("route", () => {
       OPTS,
     );
     const a = mustSnap(net, -100.1, LAT);
-    expect(net.roads[net.edges[a.edge]!.road]!.toll).toBe(true);
+    expect(
+      requiredFixtureValue(
+        net.roads[requiredFixtureValue(net.edges[a.edge], "expected net.edges[a.edge]").road],
+        'expected net.roads[requiredFixtureValue(net.edges[a.edge], "expected net.edges[',
+      ).toll,
+    ).toBe(true);
     const b = mustSnap(net, -98.9, LAT);
     expect(route(net, a, b, { ...SHORT, avoidTolls: true })).not.toBeNull();
   });
@@ -309,8 +339,13 @@ describe("route", () => {
     expect(s.meters).toBeGreaterThan(290);
     expect(s.meters).toBeLessThan(310);
     // t runs from the edge's `from` node: a quarter of the way from the west end.
-    const e = net.edges[s.edge]!;
-    expect(net.nodes[e.from * 2]! < net.nodes[e.to * 2]! ? s.t : 1 - s.t).toBeCloseTo(0.25, 3);
+    const e = requiredFixtureValue(net.edges[s.edge], "expected net.edges[s.edge]");
+    expect(
+      requiredFixtureValue(net.nodes[e.from * 2], "expected net.nodes[e.from * 2]") <
+        requiredFixtureValue(net.nodes[e.to * 2], "expected net.nodes[e.to * 2]")
+        ? s.t
+        : 1 - s.t,
+    ).toBeCloseTo(0.25, 3);
   });
 
   test("snap skips ferries", () => {
@@ -331,7 +366,7 @@ describe("route", () => {
       OPTS,
     );
     const s = mustSnap(net, -99.5, LAT);
-    expect(net.edges[s.edge]!.road).toBe(1);
+    expect(requiredFixtureValue(net.edges[s.edge], "expected net.edges[s.edge]").road).toBe(1);
   });
 
   test("disconnected stops return null", () => {
@@ -365,7 +400,7 @@ describe("route", () => {
       OPTS,
     );
     const a = mustSnap(net, -99.5, LAT);
-    const r = route(net, a, a, QUICK)!;
+    const r = requiredFixtureValue(route(net, a, a, QUICK), "expected route(net, a, a, QUICK)");
     expect(r).toEqual({ edges: [], meters: 0, seconds: 0 });
   });
 
@@ -381,31 +416,48 @@ describe("route", () => {
     );
     const a = mustSnap(net, -99.8, LAT);
     const b = mustSnap(net, -99.3, LAT);
-    const fwd = route(net, a, b, SHORT)!;
-    const back = route(net, b, a, SHORT)!;
+    const fwd = requiredFixtureValue(route(net, a, b, SHORT), "expected route(net, a, b, SHORT)");
+    const back = requiredFixtureValue(route(net, b, a, SHORT), "expected route(net, b, a, SHORT)");
     // Snaps interpolate in lon/lat, so along a long segment on a parallel the
     // split is a hair off the great-circle one: compare relatively.
     const want = haversineMeters(-99.8, LAT, -99.3, LAT);
     expect(Math.abs(fwd.meters - want) / want).toBeLessThan(1e-5);
     expect(Math.abs(back.meters - want) / want).toBeLessThan(1e-5);
-    expect(net.edges[fwd.edges[0]!]!.from).not.toBe(net.edges[back.edges[0]!]!.from);
+    expect(
+      requiredFixtureValue(
+        net.edges[requiredFixtureValue(fwd.edges[0], "expected fwd.edges[0]")],
+        'expected net.edges[requiredFixtureValue(fwd.edges[0], "expected fwd.edges[0]")]',
+      ).from,
+    ).not.toBe(
+      requiredFixtureValue(
+        net.edges[requiredFixtureValue(back.edges[0], "expected back.edges[0]")],
+        'expected net.edges[requiredFixtureValue(back.edges[0], "expected back.edges[0]"',
+      ).from,
+    );
     expect(fwd.edges.length).toBe(1);
     const line = pathCoords(net, a, b, fwd);
-    expect(line[0]![0]).toBeCloseTo(-99.8, 6);
-    expect(line[line.length - 1]![0]).toBeCloseTo(-99.3, 6);
+    expect(requiredFixtureValue(line[0], "expected line[0]")[0]).toBeCloseTo(-99.8, 6);
+    expect(
+      requiredFixtureValue(line[line.length - 1], "expected line[line.length - 1]")[0],
+    ).toBeCloseTo(-99.3, 6);
   });
 
   test("path coordinates start and end at the snapped points", () => {
     const net = buildNetwork(twoWays({}, {}), OPTS);
     const a = mustSnap(net, -100.1, LAT + dLat(200));
     const b = mustSnap(net, -98.9, LAT);
-    const r = route(net, a, b, SHORT)!;
+    const r = requiredFixtureValue(route(net, a, b, SHORT), "expected route(net, a, b, SHORT)");
     const line = pathCoords(net, a, b, r);
     expect(line[0]).toEqual([a.lon, a.lat]);
     expect(line[line.length - 1]).toEqual([b.lon, b.lat]);
     let m = 0;
     for (let k = 1; k < line.length; k++)
-      m += haversineMeters(line[k - 1]![0], line[k - 1]![1], line[k]![0], line[k]![1]);
+      m += haversineMeters(
+        requiredFixtureValue(line[k - 1], "expected line[k - 1]")[0],
+        requiredFixtureValue(line[k - 1], "expected line[k - 1]")[1],
+        requiredFixtureValue(line[k], "expected line[k]")[0],
+        requiredFixtureValue(line[k], "expected line[k]")[1],
+      );
     expect(m).toBeCloseTo(r.meters, 3);
   });
 });
@@ -425,24 +477,33 @@ function dijkstra(net: Network, a: Snap, b: Snap, o: RouteOptions, len: Float64A
   const quick = o.objective === "quickest";
   /** Closed when avoided; the snapped edges are where the stops are and stay open. */
   const closed = (i: number): boolean => {
-    const e = net.edges[i]!;
+    const e = requiredFixtureValue(net.edges[i], "expected net.edges[i]");
     if (e.connector) return false;
-    const r = net.roads[e.road]!;
+    const r = requiredFixtureValue(net.roads[e.road], "expected net.roads[e.road]");
     return (
       (o.avoidTolls && r.toll) || (o.avoidFerries && (r.lvl === "F" || r.type === "Ferry Route"))
     );
   };
   const cost = (i: number): number => {
-    const e = net.edges[i]!;
-    if (!quick) return len[i]!;
-    return len[i]! / ((e.connector ? 25 : speedMph(net.roads[e.road]!)) * MPH);
+    const e = requiredFixtureValue(net.edges[i], "expected net.edges[i]");
+    if (!quick) return requiredFixtureValue(len[i], "expected len[i]");
+    return (
+      requiredFixtureValue(len[i], "expected len[i]") /
+      ((e.connector
+        ? 25
+        : speedMph(requiredFixtureValue(net.roads[e.road], "expected net.roads[e.road]"))) *
+        MPH)
+    );
   };
   const keyOf = (i: number): string => {
-    const r = net.roads[net.edges[i]!.road]!;
+    const r = requiredFixtureValue(
+      net.roads[requiredFixtureValue(net.edges[i], "expected net.edges[i]").road],
+      'expected net.roads[requiredFixtureValue(net.edges[i], "expected net.edges[i]").',
+    );
     return `${r.lvl}:${r.name}`;
   };
-  const ea = net.edges[a.edge]!;
-  const eb = net.edges[b.edge]!;
+  const ea = requiredFixtureValue(net.edges[a.edge], "expected net.edges[a.edge]");
+  const eb = requiredFixtureValue(net.edges[b.edge], "expected net.edges[b.edge]");
   const aKey = quick ? keyOf(a.edge) : "";
   const bKey = quick ? keyOf(b.edge) : "";
   let best = Infinity;
@@ -467,14 +528,21 @@ function dijkstra(net: Network, a: Snap, b: Snap, o: RouteOptions, len: Float64A
     let i = heap.length - 1;
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (heap[p]![0] <= heap[i]![0]) break;
-      [heap[p], heap[i]] = [heap[i]!, heap[p]!];
+      if (
+        requiredFixtureValue(heap[p], "expected heap[p]")[0] <=
+        requiredFixtureValue(heap[i], "expected heap[i]")[0]
+      )
+        break;
+      [heap[p], heap[i]] = [
+        requiredFixtureValue(heap[i], "expected heap[i]"),
+        requiredFixtureValue(heap[p], "expected heap[p]"),
+      ];
       i = p;
     }
   };
   const pop = (): [number, number, string] => {
-    const top = heap[0]!;
-    const last = heap.pop()!;
+    const top = requiredFixtureValue(heap[0], "expected heap[0]");
+    const last = requiredFixtureValue(heap.pop(), "expected heap.pop()");
     if (heap.length) {
       heap[0] = last;
       let i = 0;
@@ -482,10 +550,23 @@ function dijkstra(net: Network, a: Snap, b: Snap, o: RouteOptions, len: Float64A
         const l = 2 * i + 1;
         const r = l + 1;
         let m = i;
-        if (l < heap.length && heap[l]![0] < heap[m]![0]) m = l;
-        if (r < heap.length && heap[r]![0] < heap[m]![0]) m = r;
+        if (
+          l < heap.length &&
+          requiredFixtureValue(heap[l], "expected heap[l]")[0] <
+            requiredFixtureValue(heap[m], "expected heap[m]")[0]
+        )
+          m = l;
+        if (
+          r < heap.length &&
+          requiredFixtureValue(heap[r], "expected heap[r]")[0] <
+            requiredFixtureValue(heap[m], "expected heap[m]")[0]
+        )
+          m = r;
         if (m === i) break;
-        [heap[m], heap[i]] = [heap[i]!, heap[m]!];
+        [heap[m], heap[i]] = [
+          requiredFixtureValue(heap[i], "expected heap[i]"),
+          requiredFixtureValue(heap[m], "expected heap[m]"),
+        ];
         i = m;
       }
     }
@@ -500,9 +581,13 @@ function dijkstra(net: Network, a: Snap, b: Snap, o: RouteOptions, len: Float64A
     const pen = quick && k !== bKey ? CHANGE_PENALTY_S : 0;
     if (v === eb.from) best = Math.min(best, d + b.t * cost(b.edge) + pen);
     if (v === eb.to) best = Math.min(best, d + (1 - b.t) * cost(b.edge) + pen);
-    for (let i = net.out[v]!; i < net.out[v + 1]!; i++) {
+    for (
+      let i = requiredFixtureValue(net.out[v], "expected net.out[v]");
+      i < requiredFixtureValue(net.out[v + 1], "expected net.out[v + 1]");
+      i++
+    ) {
       if (closed(i)) continue;
-      const e = net.edges[i]!;
+      const e = requiredFixtureValue(net.edges[i], "expected net.edges[i]");
       let nk = k;
       let p = 0;
       if (quick && !e.connector) {
@@ -550,17 +635,26 @@ describe("A* equals Dijkstra on us-routing.json", () => {
     });
     len = new Float64Array(net.edges.length);
     for (let i = 0; i < net.edges.length; i++) {
-      const g = edgeGeometry(net, net.edges[i]!);
+      const g = edgeGeometry(net, requiredFixtureValue(net.edges[i], "expected net.edges[i]"));
       let m = 0;
       for (let k = 1; k < g.length; k++)
-        m += haversineMeters(g[k - 1]![0], g[k - 1]![1], g[k]![0], g[k]![1]);
+        m += haversineMeters(
+          requiredFixtureValue(g[k - 1], "expected g[k - 1]")[0],
+          requiredFixtureValue(g[k - 1], "expected g[k - 1]")[1],
+          requiredFixtureValue(g[k], "expected g[k]")[0],
+          requiredFixtureValue(g[k], "expected g[k]")[1],
+        );
       len[i] = m;
     }
     // Components, to skip pairs whose snaps cannot reach each other.
     const n = net.nodes.length / 2;
     const parent = Int32Array.from({ length: n }, (_, i) => i);
     const find = (x: number): number => {
-      while (parent[x] !== x) x = parent[x] = parent[parent[x]!]!;
+      while (parent[x] !== x)
+        x = parent[x] = requiredFixtureValue(
+          parent[requiredFixtureValue(parent[x], "expected parent[x]")],
+          'expected parent[requiredFixtureValue(parent[x], "expected parent[x]")]',
+        );
       return x;
     };
     for (const e of net.edges) parent[find(e.from)] = find(e.to);
@@ -574,19 +668,28 @@ describe("A* equals Dijkstra on us-routing.json", () => {
     for (let v = 0; v < n; v++) {
       const r = find(v);
       sizes.set(r, (sizes.get(r) ?? 0) + 1);
-      if (sizes.get(r)! > (sizes.get(main) ?? 0)) main = r;
+      if (requiredFixtureValue(sizes.get(r), "expected sizes.get(r)") > (sizes.get(main) ?? 0))
+        main = r;
     }
     cityList = cities;
     for (const c of cities) {
       const s = mustSnap(net, c.lon, c.lat);
-      if (find(net.edges[s.edge]!.from) !== find(main)) islanded.push(c.name);
+      if (
+        find(requiredFixtureValue(net.edges[s.edge], "expected net.edges[s.edge]").from) !==
+        find(main)
+      )
+        islanded.push(c.name);
     }
     const next = rng(20261112);
     const snaps = new Map<number, Snap>();
     const snapCity = (i: number): Snap => {
       let s = snaps.get(i);
       if (!s) {
-        s = mustSnap(net, cities[i]!.lon, cities[i]!.lat);
+        s = mustSnap(
+          net,
+          requiredFixtureValue(cities[i], "expected cities[i]").lon,
+          requiredFixtureValue(cities[i], "expected cities[i]").lat,
+        );
         snaps.set(i, s);
       }
       return s;
@@ -597,7 +700,11 @@ describe("A* equals Dijkstra on us-routing.json", () => {
       if (j >= i) j++;
       const a = snapCity(i);
       const b = snapCity(j);
-      if (find(net.edges[a.edge]!.from) !== find(net.edges[b.edge]!.from)) skipped++;
+      if (
+        find(requiredFixtureValue(net.edges[a.edge], "expected net.edges[a.edge]").from) !==
+        find(requiredFixtureValue(net.edges[b.edge], "expected net.edges[b.edge]").from)
+      )
+        skipped++;
       else pairs.push([a, b]);
     }
   });
@@ -612,7 +719,10 @@ describe("A* equals Dijkstra on us-routing.json", () => {
 
   test("Tucson → Phoenix and El Paso → Albuquerque route", () => {
     const at = (n: string) => {
-      const c = cityList.find((x) => x.name === n)!;
+      const c = requiredFixtureValue(
+        cityList.find((x) => x.name === n),
+        "expected cityList.find((x) => x.name === n)",
+      );
       return mustSnap(net, c.lon, c.lat);
     };
     for (const [from, to, miles] of [
@@ -622,8 +732,8 @@ describe("A* equals Dijkstra on us-routing.json", () => {
       const r = route(net, at(from), at(to), QUICK);
       expect(r).not.toBeNull();
       // Road miles near the real drive, not a detour across the island gap.
-      expect(r!.meters / 1609.344).toBeGreaterThan(miles * 0.8);
-      expect(r!.meters / 1609.344).toBeLessThan(miles * 1.25);
+      expect(requiredFixtureValue(r, "expected r").meters / 1609.344).toBeGreaterThan(miles * 0.8);
+      expect(requiredFixtureValue(r, "expected r").meters / 1609.344).toBeLessThan(miles * 1.25);
     }
   });
 
@@ -631,22 +741,31 @@ describe("A* equals Dijkstra on us-routing.json", () => {
     /** The route a trip spends most miles on ("I 15"). */
     const main = (from: string, to: string, objective: Objective): string => {
       const at = (n: string) => {
-        const c = cityList.find((x) => x.name === n)!;
+        const c = requiredFixtureValue(
+          cityList.find((x) => x.name === n),
+          "expected cityList.find((x) => x.name === n)",
+        );
         return mustSnap(net, c.lon, c.lat);
       };
-      const r = route(net, at(from), at(to), {
-        objective,
-        avoidTolls: false,
-        avoidFerries: false,
-      })!;
+      const r = requiredFixtureValue(
+        route(net, at(from), at(to), {
+          objective,
+          avoidTolls: false,
+          avoidFerries: false,
+        }),
+        "expected route(net, at(from), at(to), { objective, avoidTolls: false, avoidFerr",
+      );
       const by = new Map<string, number>();
       for (const i of r.edges) {
-        const e = net.edges[i]!;
+        const e = requiredFixtureValue(net.edges[i], "expected net.edges[i]");
         if (e.connector) continue;
-        const k = `${net.roads[e.road]!.lvl} ${net.roads[e.road]!.name}`;
+        const k = `${requiredFixtureValue(net.roads[e.road], "expected net.roads[e.road]").lvl} ${requiredFixtureValue(net.roads[e.road], "expected net.roads[e.road]").name}`;
         by.set(k, (by.get(k) ?? 0) + e.meters);
       }
-      return [...by].sort((x, y) => y[1] - x[1])[0]![0];
+      return requiredFixtureValue(
+        [...by].sort((x, y) => y[1] - x[1])[0],
+        "expected [...by].sort((x, y) => y[1] - x[1])[0]",
+      )[0];
     };
     expect(main("Los Angeles", "Las Vegas", "quickest")).toBe("I 15");
     expect(main("Chicago", "Milwaukee", "quickest")).toBe("I 94");
@@ -666,7 +785,17 @@ describe("A* equals Dijkstra on us-routing.json", () => {
     }
     if (r === null) throw new Error(`${label}: A* found no route; Dijkstra ${want}`);
     for (let k = 1; k < r.edges.length; k++)
-      expect(net.edges[r.edges[k]!]!.from).toBe(net.edges[r.edges[k - 1]!]!.to);
+      expect(
+        requiredFixtureValue(
+          net.edges[requiredFixtureValue(r.edges[k], "expected r.edges[k]")],
+          'expected net.edges[requiredFixtureValue(r.edges[k], "expected r.edges[k]")]',
+        ).from,
+      ).toBe(
+        requiredFixtureValue(
+          net.edges[requiredFixtureValue(r.edges[k - 1], "expected r.edges[k - 1]")],
+          'expected net.edges[requiredFixtureValue(r.edges[k - 1], "expected r.edges[k - 1',
+        ).to,
+      );
     const got = o.objective === "quickest" ? r.seconds : r.meters;
     if (Math.abs(got - want) > 1e-6 * Math.max(1, want))
       throw new Error(`${label}: A* ${got} vs Dijkstra ${want}`);

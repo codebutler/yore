@@ -7,6 +7,7 @@
 // ⋯ menu (Trip Settings…, Clear Route) is declared before the panel is built,
 // and the map and Read Aloud reach it too.
 
+import { atIndex, must } from "./must.ts";
 import type { Color } from "../../sdk/std/color.ts";
 import {
   computed,
@@ -126,14 +127,14 @@ export function buildPlanRequest(input: RequestInput): RequestPlan {
     const state = rowState(row);
     if (state === "choose" || state === "notFound") blocked.push(row.id);
     else if (state === "resolved") {
-      const r = row.resolved!;
+      const r = must(row.resolved, "row.resolved");
       stops.push({ lon: r.lon, lat: r.lat, label: r.label });
       letters.push(stopLetter(i));
     }
   });
   if (blocked.length) return { kind: "blocked", rows: blocked };
   if (stops.length < 2) return { kind: "waiting" };
-  if (input.roundTrip) letters.push(letters[0]!);
+  if (input.roundTrip) letters.push(atIndex(letters, 0));
   return {
     kind: "ready",
     letters,
@@ -194,7 +195,7 @@ export function departureDate(nowMs: number): number {
 export function optimizedIds(rows: readonly Stop[], order: readonly number[]): string[] {
   const resolved = rows.filter((r) => r.resolved);
   let k = 0;
-  return rows.map((r) => (r.resolved ? resolved[order[k++]!]!.id : r.id));
+  return rows.map((r) => (r.resolved ? atIndex(resolved, atIndex(order, k++)).id : r.id));
 }
 
 /** "08:00" (or "8:0") → hour and minute; null when it is no time of day. */
@@ -441,7 +442,9 @@ export function createDirections(deps: DirectionsDeps): Directions {
     async optimize() {
       const rows = untrack(() => stops.stops.get());
       if (!untrack(() => canOptimize.get())) return;
-      const points = rows.filter((r) => r.resolved).map((r) => ({ ...r.resolved! }));
+      const points = rows
+        .filter((r) => r.resolved)
+        .map((r) => ({ ...must(r.resolved, "r.resolved") }));
       let order: number[];
       try {
         order = await deps.routeClient.optimize(

@@ -384,7 +384,9 @@ export class Run {
   /** The run's text; icons read as their names in brackets, badges as
    *  their labels. */
   toString(): string {
-    return this.#flatten((segment) => (segment.badge ? segment.badge.label : `[${segment.icon}]`));
+    return this.#flatten((segment) =>
+      segment.badge ? segment.badge.label : `[${segment.icon ?? ""}]`,
+    );
   }
 
   /** The run's text with each icon replaced by `glyph(segment)`. */

@@ -1,3 +1,4 @@
+import { atIndex, must } from "./must.ts";
 // Atlas's routable road network: Natural Earth roads made into a graph by the
 // junction rule (spec § "Connectivity on the Natural Earth editions", ruling
 // 2026-11-12). Natural Earth does not node its crossings, interstates cross
@@ -129,17 +130,20 @@ function isFerry(r: NetRoad): boolean {
 /** The vertices from index `a` to `b` (either direction). */
 function slice(pts: [number, number][], a: number, b: number): [number, number][] {
   const out: [number, number][] = [];
-  if (a <= b) for (let k = a; k <= b; k++) out.push(pts[k]!);
-  else for (let k = a; k >= b; k--) out.push(pts[k]!);
+  if (a <= b) for (let k = a; k <= b; k++) out.push(atIndex(pts, k));
+  else for (let k = a; k >= b; k--) out.push(atIndex(pts, k));
   return out;
 }
 
 /** An edge's line, from its `from` node to its `to` node. */
 export function edgeGeometry(net: Network, e: Edge): [number, number][] {
-  const from: [number, number] = [net.nodes[e.from * 2]!, net.nodes[e.from * 2 + 1]!];
-  const to: [number, number] = [net.nodes[e.to * 2]!, net.nodes[e.to * 2 + 1]!];
+  const from: [number, number] = [
+    atIndex(net.nodes, e.from * 2),
+    atIndex(net.nodes, e.from * 2 + 1),
+  ];
+  const to: [number, number] = [atIndex(net.nodes, e.to * 2), atIndex(net.nodes, e.to * 2 + 1)];
   if (e.connector) return [from, to];
-  const line = slice(net.roads[e.road]!.pts, e.seg[0], e.seg[1]);
+  const line = slice(atIndex(net.roads, e.road).pts, e.seg[0], e.seg[1]);
   line[0] = from;
   line[line.length - 1] = to;
   return line;
@@ -148,8 +152,8 @@ export function edgeGeometry(net: Network, e: Edge): [number, number][] {
 function lineMeters(line: [number, number][]): number {
   let m = 0;
   for (let k = 1; k < line.length; k++) {
-    const p = line[k - 1]!;
-    const q = line[k]!;
+    const p = atIndex(line, k - 1);
+    const q = atIndex(line, k);
     m += haversineMeters(p[0], p[1], q[0], q[1]);
   }
   return m;
@@ -227,29 +231,36 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
   const ferry = roads.map(isFerry);
   let maxAbsLat = 0;
   for (let r = 0; r < n; r++)
-    if (usable[r]) for (const p of roads[r]!.pts) maxAbsLat = Math.max(maxAbsLat, Math.abs(p[1]));
+    if (usable[r])
+      for (const p of atIndex(roads, r).pts) maxAbsLat = Math.max(maxAbsLat, Math.abs(p[1]));
 
   const endLon = new Float64Array(2 * n);
   const endLat = new Float64Array(2 * n);
   for (let r = 0; r < n; r++) {
     if (!usable[r]) continue;
-    const pts = roads[r]!.pts;
-    endLon[2 * r] = pts[0]![0];
-    endLat[2 * r] = pts[0]![1];
-    endLon[2 * r + 1] = pts[pts.length - 1]![0];
-    endLat[2 * r + 1] = pts[pts.length - 1]![1];
+    const pts = atIndex(roads, r).pts;
+    endLon[2 * r] = atIndex(pts, 0)[0];
+    endLat[2 * r] = atIndex(pts, 0)[1];
+    endLon[2 * r + 1] = atIndex(pts, pts.length - 1)[0];
+    endLat[2 * r + 1] = atIndex(pts, pts.length - 1)[1];
   }
 
   // ── 1. Endpoint nodes: merge nearest pairs first, never wider than 2 × join.
   const endGrid = new Grid<number>(join, maxAbsLat);
   for (let e = 0; e < 2 * n; e++)
-    if (usable[e >> 1]) endGrid.add(endGrid.cx(endLon[e]!), endGrid.cy(endLat[e]!), e);
+    if (usable[e >> 1])
+      endGrid.add(endGrid.cx(atIndex(endLon, e)), endGrid.cy(atIndex(endLat, e)), e);
   const pairs: { a: number; b: number; d: number }[] = [];
   for (let a = 0; a < 2 * n; a++) {
     if (!usable[a >> 1]) continue;
-    endGrid.near(endLon[a]!, endLat[a]!, (b) => {
+    endGrid.near(atIndex(endLon, a), atIndex(endLat, a), (b) => {
       if (b <= a) return;
-      const d = haversineMeters(endLon[a]!, endLat[a]!, endLon[b]!, endLat[b]!);
+      const d = haversineMeters(
+        atIndex(endLon, a),
+        atIndex(endLat, a),
+        atIndex(endLon, b),
+        atIndex(endLat, b),
+      );
       if (d <= join) pairs.push({ a, b, d });
     });
   }
@@ -266,15 +277,22 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
   let endpointPairs = 0;
   for (const { a, b } of pairs) {
     if (a >> 1 !== b >> 1) endpointPairs++;
-    const ca = clusterOf[a]!;
-    const cb = clusterOf[b]!;
+    const ca = atIndex(clusterOf, a);
+    const cb = atIndex(clusterOf, b);
     if (ca === cb) continue;
-    const ma = members[ca]!;
-    const mb = members[cb]!;
+    const ma = atIndex(members, ca);
+    const mb = atIndex(members, cb);
     let wide = false;
     for (const x of ma) {
       for (const y of mb)
-        if (haversineMeters(endLon[x]!, endLat[x]!, endLon[y]!, endLat[y]!) > cap) {
+        if (
+          haversineMeters(
+            atIndex(endLon, x),
+            atIndex(endLat, x),
+            atIndex(endLon, y),
+            atIndex(endLat, y),
+          ) > cap
+        ) {
           wide = true;
           break;
         }
@@ -285,8 +303,8 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
       continue;
     }
     const [keep, drop] = ma.length >= mb.length ? [ca, cb] : [cb, ca];
-    for (const x of members[drop]!) {
-      members[keep]!.push(x);
+    for (const x of atIndex(members, drop)) {
+      atIndex(members, keep).push(x);
       clusterOf[x] = keep;
     }
     members[drop] = [];
@@ -298,7 +316,12 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
       for (let j = i + 1; j < m.length; j++)
         maxClusterMeters = Math.max(
           maxClusterMeters,
-          haversineMeters(endLon[m[i]!]!, endLat[m[i]!]!, endLon[m[j]!]!, endLat[m[j]!]!),
+          haversineMeters(
+            atIndex(endLon, atIndex(m, i)),
+            atIndex(endLat, atIndex(m, i)),
+            atIndex(endLon, atIndex(m, j)),
+            atIndex(endLat, atIndex(m, j)),
+          ),
         );
 
   // Union-find over items: endpoint clusters first, then one item per cut.
@@ -306,8 +329,8 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
   for (let c = 0; c < members.length; c++) parent.push(c);
   const find = (x: number): number => {
     while (parent[x] !== x) {
-      parent[x] = parent[parent[x]!]!;
-      x = parent[x]!;
+      parent[x] = atIndex(parent, atIndex(parent, x));
+      x = atIndex(parent, x);
     }
     return x;
   };
@@ -323,11 +346,13 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
   const cuts: Cut[][] = roads.map(() => []);
   /** Join `item` to road r at `pos`: its end node when within join of an end, else a cut. */
   const attach = (r: number, pos: number, lon: number, lat: number, item: number): void => {
-    if (haversineMeters(lon, lat, endLon[2 * r]!, endLat[2 * r]!) <= join)
-      union(item, clusterOf[2 * r]!);
-    else if (haversineMeters(lon, lat, endLon[2 * r + 1]!, endLat[2 * r + 1]!) <= join)
-      union(item, clusterOf[2 * r + 1]!);
-    else cuts[r]!.push({ pos, lon, lat, item, idx: -1 });
+    if (haversineMeters(lon, lat, atIndex(endLon, 2 * r), atIndex(endLat, 2 * r)) <= join)
+      union(item, atIndex(clusterOf, 2 * r));
+    else if (
+      haversineMeters(lon, lat, atIndex(endLon, 2 * r + 1), atIndex(endLat, 2 * r + 1)) <= join
+    )
+      union(item, atIndex(clusterOf, 2 * r + 1));
+    else atIndex(cuts, r).push({ pos, lon, lat, item, idx: -1 });
   };
 
   // Segment grid over every usable non-ferry road.
@@ -337,13 +362,13 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
   const segIdx: number[] = [];
   for (let r = 0; r < n; r++) {
     if (!usable[r] || ferry[r]) continue;
-    const pts = roads[r]!.pts;
+    const pts = atIndex(roads, r).pts;
     for (let i = 0; i + 1 < pts.length; i++) {
       const id = segRoad.length;
       segRoad.push(r);
       segIdx.push(i);
-      const a = pts[i]!;
-      const b = pts[i + 1]!;
+      const a = atIndex(pts, i);
+      const b = atIndex(pts, i + 1);
       const x1 = segGrid.cx(Math.max(a[0], b[0]));
       const y1 = segGrid.cy(Math.max(a[1], b[1]));
       for (let x = segGrid.cx(Math.min(a[0], b[0])); x <= x1; x++)
@@ -357,18 +382,18 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
     const cx = Math.floor(key / GRID_SPAN) - GRID_OFFSET;
     const cy = (key % GRID_SPAN) - GRID_OFFSET;
     for (let x = 0; x < ids.length; x++) {
-      const s = ids[x]!;
-      const ra = segRoad[s]!;
-      const A = roads[ra]!.pts;
-      const p = A[segIdx[s]!]!;
-      const q = A[segIdx[s]! + 1]!;
+      const s = atIndex(ids, x);
+      const ra = atIndex(segRoad, s);
+      const A = atIndex(roads, ra).pts;
+      const p = atIndex(A, atIndex(segIdx, s));
+      const q = atIndex(A, atIndex(segIdx, s) + 1);
       for (let y = x + 1; y < ids.length; y++) {
-        const t = ids[y]!;
-        const rb = segRoad[t]!;
+        const t = atIndex(ids, y);
+        const rb = atIndex(segRoad, t);
         if (rb === ra) continue;
-        const B = roads[rb]!.pts;
-        const u = B[segIdx[t]!]!;
-        const v = B[segIdx[t]! + 1]!;
+        const B = atIndex(roads, rb).pts;
+        const u = atIndex(B, atIndex(segIdx, t));
+        const v = atIndex(B, atIndex(segIdx, t) + 1);
         const d = (q[0] - p[0]) * (v[1] - u[1]) - (q[1] - p[1]) * (v[0] - u[0]);
         if (d === 0) continue; // parallel or collinear
         const ta = ((u[0] - p[0]) * (v[1] - u[1]) - (u[1] - p[1]) * (v[0] - u[0])) / d;
@@ -381,8 +406,8 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
         if (segGrid.cx(lon) !== cx || segGrid.cy(lat) !== cy) continue;
         crossings++;
         const item = newItem();
-        attach(ra, segIdx[s]! + ta, lon, lat, item);
-        attach(rb, segIdx[t]! + tb, lon, lat, item);
+        attach(ra, atIndex(segIdx, s) + ta, lon, lat, item);
+        attach(rb, atIndex(segIdx, t) + tb, lon, lat, item);
       }
     }
   }
@@ -406,12 +431,12 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
       (s) => {
         if (seen.has(s)) return;
         seen.add(s);
-        const r = segRoad[s]!;
+        const r = atIndex(segRoad, s);
         if (r === self || skip(r)) return;
-        const pts = roads[r]!.pts;
-        const i = segIdx[s]!;
-        const a = pts[i]!;
-        const b = pts[i + 1]!;
+        const pts = atIndex(roads, r).pts;
+        const i = atIndex(segIdx, s);
+        const a = atIndex(pts, i);
+        const b = atIndex(pts, i + 1);
         // Local metres around the point.
         const ax = (a[0] - lon) * kx;
         const ay = (a[1] - lat) * M_PER_DEG;
@@ -426,8 +451,13 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
         const plon = lon + px / kx;
         const plat = lat + py / M_PER_DEG;
         if (interiorOnly) {
-          if (haversineMeters(plon, plat, endLon[2 * r]!, endLat[2 * r]!) <= join) return;
-          if (haversineMeters(plon, plat, endLon[2 * r + 1]!, endLat[2 * r + 1]!) <= join) return;
+          if (haversineMeters(plon, plat, atIndex(endLon, 2 * r), atIndex(endLat, 2 * r)) <= join)
+            return;
+          if (
+            haversineMeters(plon, plat, atIndex(endLon, 2 * r + 1), atIndex(endLat, 2 * r + 1)) <=
+            join
+          )
+            return;
         }
         best = { road: r, pos: i + t, lon: plon, lat: plat, d };
       },
@@ -440,11 +470,11 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
   let tJunctions = 0;
   for (let e = 0; e < 2 * n; e++) {
     if (!usable[e >> 1]) continue;
-    const ce = clusterOf[e]!;
+    const ce = atIndex(clusterOf, e);
     // A road that already meets this end at one of its own ends is skipped.
     const hit = nearestOn(
-      endLon[e]!,
-      endLat[e]!,
+      atIndex(endLon, e),
+      atIndex(endLat, e),
       e >> 1,
       join,
       true,
@@ -454,7 +484,7 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
     tJunctions++;
     const item = newItem();
     union(item, ce);
-    cuts[hit.road]!.push({ pos: hit.pos, lon: hit.lon, lat: hit.lat, item, idx: -1 });
+    atIndex(cuts, hit.road).push({ pos: hit.pos, lon: hit.lon, lat: hit.lat, item, idx: -1 });
   }
 
   // ── 4. Bridges: a non-ferry end whose node has one piece reaches the
@@ -478,27 +508,29 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
     for (let r = 0; r < n; r++) {
       if (!usable[r]) continue;
       const stops = [
-        clusterOf[2 * r]!,
-        ...cuts[r]!.sort((a, b) => a.pos - b.pos).map((c) => c.item),
-        clusterOf[2 * r + 1]!,
+        atIndex(clusterOf, 2 * r),
+        ...atIndex(cuts, r)
+          .sort((a, b) => a.pos - b.pos)
+          .map((c) => c.item),
+        atIndex(clusterOf, 2 * r + 1),
       ];
       for (let k = 1; k < stops.length; k++)
-        if (find(stops[k - 1]!) !== find(stops[k]!)) {
-          bump(stops[k - 1]!);
-          bump(stops[k]!);
+        if (find(atIndex(stops, k - 1)) !== find(atIndex(stops, k))) {
+          bump(atIndex(stops, k - 1));
+          bump(atIndex(stops, k));
         }
     }
     for (let e = 0; e < 2 * n; e++) {
       const r = e >> 1;
       if (!usable[r] || ferry[r]) continue;
-      const root = find(clusterOf[e]!);
+      const root = find(atIndex(clusterOf, e));
       if ((degree.get(root) ?? 0) !== 1) continue;
-      const hit = nearestOn(endLon[e]!, endLat[e]!, r, bridge, false, () => false);
+      const hit = nearestOn(atIndex(endLon, e), atIndex(endLat, e), r, bridge, false, () => false);
       if (!hit) continue;
       const item = newItem();
       attach(hit.road, hit.pos, hit.lon, hit.lat, item);
       if (find(item) === root) continue;
-      bridges.push({ a: clusterOf[e]!, b: item, road: r, end: e & 1 });
+      bridges.push({ a: atIndex(clusterOf, e), b: item, road: r, end: e & 1 });
       degree.set(root, 2);
       const target = find(item);
       degree.set(target, (degree.get(target) ?? 0) + 1);
@@ -511,8 +543,8 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
     for (const list of cuts) {
       list.sort((a, b) => a.pos - b.pos);
       for (let k = 1; k < list.length; k++) {
-        const a = list[k - 1]!;
-        const b = list[k]!;
+        const a = atIndex(list, k - 1);
+        const b = atIndex(list, k);
         if (haversineMeters(a.lon, a.lat, b.lon, b.lat) <= SAME_POINT_M) union(a.item, b.item);
       }
     }
@@ -531,8 +563,8 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
     const comp = Int32Array.from(parent);
     const cfind = (x: number): number => {
       while (comp[x] !== x) {
-        comp[x] = comp[comp[x]!]!;
-        x = comp[x]!;
+        comp[x] = atIndex(comp, atIndex(comp, x));
+        x = atIndex(comp, x);
       }
       return x;
     };
@@ -543,24 +575,24 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
     };
     for (let r = 0; r < n; r++) {
       if (!usable[r]) continue;
-      let prev = clusterOf[2 * r]!;
-      for (const c of cuts[r]!) {
+      let prev = atIndex(clusterOf, 2 * r);
+      for (const c of atIndex(cuts, r)) {
         cunion(prev, c.item);
         prev = c.item;
       }
-      cunion(prev, clusterOf[2 * r + 1]!);
+      cunion(prev, atIndex(clusterOf, 2 * r + 1));
     }
     for (const br of bridges) cunion(br.a, br.b);
     const compOf = new Int32Array(n).fill(-1);
     const km = new Map<number, number>();
     for (let r = 0; r < n; r++) {
       if (!usable[r]) continue;
-      const c = (compOf[r] = cfind(clusterOf[2 * r]!));
-      km.set(c, (km.get(c) ?? 0) + lineMeters(roads[r]!.pts));
+      const c = (compOf[r] = cfind(atIndex(clusterOf, 2 * r)));
+      km.set(c, (km.get(c) ?? 0) + lineMeters(atIndex(roads, r).pts));
     }
     let main = -1;
-    for (const [c, m] of km) if (main < 0 || m > km.get(main)!) main = c;
-    const roadComp = (r: number): number => compOf[r]!;
+    for (const [c, m] of km) if (main < 0 || m > must(km.get(main), "km.get(main)")) main = c;
+    const roadComp = (r: number): number => atIndex(compOf, r);
     // Each other piece's candidate points: its non-ferry roads' ends and cuts.
     const best = new Map<
       number,
@@ -591,9 +623,15 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
     if (main >= 0)
       for (let r = 0; r < n; r++) {
         if (!usable[r] || ferry[r]) continue;
-        consider(r, endLon[2 * r]!, endLat[2 * r]!, clusterOf[2 * r]!, 0);
-        consider(r, endLon[2 * r + 1]!, endLat[2 * r + 1]!, clusterOf[2 * r + 1]!, 1);
-        for (const c of cuts[r]!) consider(r, c.lon, c.lat, c.item, 0, c);
+        consider(r, atIndex(endLon, 2 * r), atIndex(endLat, 2 * r), atIndex(clusterOf, 2 * r), 0);
+        consider(
+          r,
+          atIndex(endLon, 2 * r + 1),
+          atIndex(endLat, 2 * r + 1),
+          atIndex(clusterOf, 2 * r + 1),
+          1,
+        );
+        for (const c of atIndex(cuts, r)) consider(r, c.lon, c.lat, c.item, 0, c);
       }
     for (const { hit, road, end, src, item } of best.values()) {
       const target = newItem();
@@ -608,13 +646,13 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
   // cuts runs there), else the mean of its endpoints.
   const pos = new Map<number, { lon: number; lat: number; n: number; fixed: boolean }>();
   for (let c = 0; c < members.length; c++) {
-    if (members[c]!.length === 0) continue;
+    if (atIndex(members, c).length === 0) continue;
     const root = find(c);
     const acc = pos.get(root) ?? { lon: 0, lat: 0, n: 0, fixed: false };
     if (!acc.fixed)
-      for (const e of members[c]!) {
-        acc.lon += endLon[e]!;
-        acc.lat += endLat[e]!;
+      for (const e of atIndex(members, c)) {
+        acc.lon += atIndex(endLon, e);
+        acc.lat += atIndex(endLat, e);
         acc.n++;
       }
     pos.set(root, acc);
@@ -633,19 +671,20 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
     lons.push(acc.lon / acc.n);
     lats.push(acc.lat / acc.n);
   }
-  const nodeOf = (item: number): number => nodeOfRoot.get(find(item))!;
+  const nodeOf = (item: number): number =>
+    must(nodeOfRoot.get(find(item)), "nodeOfRoot.get(find(item))");
 
   // ── 7. Edges: each road copied with its cuts as vertices, cut into pieces.
   const edges: Edge[] = [];
   const outRoads: NetRoad[] = roads.map((road, r) => {
-    const list = cuts[r]!;
+    const list = atIndex(cuts, r);
     if (!usable[r] || list.length === 0) return road;
     const pts: [number, number][] = [];
     let c = 0;
     for (let i = 0; i < road.pts.length; i++) {
-      pts.push(road.pts[i]!);
-      while (c < list.length && list[c]!.pos < i + 1) {
-        const cut = list[c++]!;
+      pts.push(atIndex(road.pts, i));
+      while (c < list.length && atIndex(list, c).pos < i + 1) {
+        const cut = atIndex(list, c++);
         if (cut.pos === i) cut.idx = pts.length - 1;
         else {
           pts.push([cut.lon, cut.lat]);
@@ -657,15 +696,15 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
   });
   for (let r = 0; r < n; r++) {
     if (!usable[r]) continue;
-    const pts = outRoads[r]!.pts;
+    const pts = atIndex(outRoads, r).pts;
     const stops = [
-      { idx: 0, node: nodeOf(clusterOf[2 * r]!) },
-      ...cuts[r]!.map((c) => ({ idx: c.idx, node: nodeOf(c.item) })),
-      { idx: pts.length - 1, node: nodeOf(clusterOf[2 * r + 1]!) },
+      { idx: 0, node: nodeOf(atIndex(clusterOf, 2 * r)) },
+      ...atIndex(cuts, r).map((c) => ({ idx: c.idx, node: nodeOf(c.item) })),
+      { idx: pts.length - 1, node: nodeOf(atIndex(clusterOf, 2 * r + 1)) },
     ];
     for (let k = 1; k < stops.length; k++) {
-      const a = stops[k - 1]!;
-      const b = stops[k]!;
+      const a = atIndex(stops, k - 1);
+      const b = atIndex(stops, k);
       if (a.node === b.node) continue;
       const meters = lineMeters(slice(pts, a.idx, b.idx));
       edges.push({ from: a.node, to: b.node, meters, road: r, seg: [a.idx, b.idx] });
@@ -677,8 +716,13 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
     const a = nodeOf(br.a);
     const b = nodeOf(br.b);
     if (a === b) continue;
-    const at = br.src ? br.src.idx : br.end === 0 ? 0 : outRoads[br.road]!.pts.length - 1;
-    const meters = haversineMeters(lons[a]!, lats[a]!, lons[b]!, lats[b]!);
+    const at = br.src ? br.src.idx : br.end === 0 ? 0 : atIndex(outRoads, br.road).pts.length - 1;
+    const meters = haversineMeters(
+      atIndex(lons, a),
+      atIndex(lats, a),
+      atIndex(lons, b),
+      atIndex(lats, b),
+    );
     edges.push({ from: a, to: b, meters, road: br.road, seg: [at, at], connector: true });
     edges.push({ from: b, to: a, meters, road: br.road, seg: [at, at], connector: true });
     if (!br.link) connectors++;
@@ -687,22 +731,26 @@ export function buildNetwork(roads: NetRoad[], opts: NetworkOptions): Network {
   // ── 8. CSR by from-node.
   const nodeCount = lons.length;
   const out = new Uint32Array(nodeCount + 1);
-  for (const e of edges) out[e.from + 1]!++;
-  for (let v = 0; v < nodeCount; v++) out[v + 1]! += out[v]!;
+  for (const e of edges) out[e.from + 1] = atIndex(out, e.from + 1) + 1;
+  for (let v = 0; v < nodeCount; v++) out[v + 1] = atIndex(out, v + 1) + atIndex(out, v);
   const sorted = edges.slice(); // overwritten in from-node order below
   const fill = out.slice(0, nodeCount);
-  for (const e of edges) sorted[fill[e.from]!++] = e;
+  for (const e of edges) {
+    const slot = atIndex(fill, e.from);
+    fill[e.from] = slot + 1;
+    sorted[slot] = e;
+  }
   let danglingEnds = 0;
   for (let e = 0; e < 2 * n; e++) {
     if (!usable[e >> 1] || ferry[e >> 1]) continue;
-    const v = nodeOf(clusterOf[e]!);
-    if (out[v + 1]! - out[v]! === 1) danglingEnds++;
+    const v = nodeOf(atIndex(clusterOf, e));
+    if (atIndex(out, v + 1) - atIndex(out, v) === 1) danglingEnds++;
   }
 
   const nodes = new Float64Array(nodeCount * 2);
   for (let v = 0; v < nodeCount; v++) {
-    nodes[2 * v] = lons[v]!;
-    nodes[2 * v + 1] = lats[v]!;
+    nodes[2 * v] = atIndex(lons, v);
+    nodes[2 * v + 1] = atIndex(lats, v);
   }
   return {
     nodes,

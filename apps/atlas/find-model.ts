@@ -2,6 +2,7 @@
 // row per group, then its hits), and moves the selection over them, skipping
 // headers. Headless (bun-tested); panels/find.ts is the view.
 
+import { atIndex } from "./must.ts";
 import type { Hit, HitKind, SearchResult } from "./search-index.ts";
 
 export interface FindRow {
@@ -60,8 +61,8 @@ export function moveSelection(
   const hits = rows.filter((r) => !r.header);
   if (hits.length === 0) return null;
   const at = hits.findIndex((r) => r.id === current);
-  if (at < 0) return hits[0]!.id;
-  return hits[Math.max(0, Math.min(hits.length - 1, at + dir))]!.id;
+  if (at < 0) return atIndex(hits, 0).id;
+  return atIndex(hits, Math.max(0, Math.min(hits.length - 1, at + dir))).id;
 }
 
 /** What "Go To" acts on: the selection, else the first hit. */

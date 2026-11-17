@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
@@ -74,8 +75,8 @@ const labelled = (items: RibbonItem[]) => items.filter((i) => i.kind !== "shield
 
 function expectMonotonic(items: RibbonItem[]): void {
   for (let k = 1; k < items.length; k++) {
-    const a = items[k - 1]!;
-    const b = items[k]!;
+    const a = requiredFixtureValue(items[k - 1], "expected items[k - 1]");
+    const b = requiredFixtureValue(items[k], "expected items[k]");
     expect(b.miles).toBeGreaterThanOrEqual(a.miles);
     expect(b.y).toBeGreaterThanOrEqual(a.y);
     if (b.miles > a.miles) expect(b.y).toBeGreaterThan(a.y);
@@ -84,7 +85,11 @@ function expectMonotonic(items: RibbonItem[]): void {
 
 function expectNoOverlap(items: RibbonItem[]): void {
   const ys = labelled(items).map((i) => i.y);
-  for (let k = 1; k < ys.length; k++) expect(ys[k]! - ys[k - 1]!).toBeGreaterThanOrEqual(MIN_GAP);
+  for (let k = 1; k < ys.length; k++)
+    expect(
+      requiredFixtureValue(ys[k], "expected ys[k]") -
+        requiredFixtureValue(ys[k - 1], "expected ys[k - 1]"),
+    ).toBeGreaterThanOrEqual(MIN_GAP);
 }
 
 describe("layoutRibbon", () => {
@@ -107,22 +112,34 @@ describe("layoutRibbon", () => {
 
   test("state rule at the crossing's mileage", () => {
     const items = layoutRibbon(fixture(), 400);
-    const state = items.find((i) => i.kind === "state")!;
+    const state = requiredFixtureValue(
+      items.find((i) => i.kind === "state"),
+      'expected items.find((i) => i.kind === "state")',
+    );
     expect(state).toMatchObject({ label: "Nevada", miles: 400, step: 1 });
     expect(milesToY(items, 400)).toBe(state.y);
   });
 
   test("long empty stretch compressed to 60 px", () => {
     const items = layoutRibbon(fixture(), 400);
-    const far = items.find((i) => i.label === "Far")!;
-    const state = items.find((i) => i.kind === "state")!;
+    const far = requiredFixtureValue(
+      items.find((i) => i.label === "Far"),
+      'expected items.find((i) => i.label === "Far")',
+    );
+    const state = requiredFixtureValue(
+      items.find((i) => i.kind === "state"),
+      'expected items.find((i) => i.kind === "state")',
+    );
     // 200 mi of nothing between the state line and Far: 100 px at 0.5 px/mi, drawn 60.
     expect(far.y - state.y).toBe(MAX_GAP);
     // A stretch shorter than 60 px keeps its scale: the base scale here is the
     // panel's, (400 − 36) / 1000 px a mile — under the 0.5 px floor, so 0.5.
-    const near1 = items.find((i) => i.label === "Near1")!;
+    const near1 = requiredFixtureValue(
+      items.find((i) => i.label === "Near1"),
+      'expected items.find((i) => i.label === "Near1")',
+    );
     // (From the start shield, which sits a label's height under stop A.)
-    const shield = items[1]!;
+    const shield = requiredFixtureValue(items[1], "expected items[1]");
     expect(shield).toMatchObject({ kind: "shield", miles: 0 });
     expect(near1.y - shield.y).toBe(50);
   });
@@ -143,13 +160,23 @@ describe("layoutRibbon", () => {
     expect(items[0]).toMatchObject({ letter: "A", tone: "start", step: 0 });
     expect(items.at(-1)).toMatchObject({ letter: "B", tone: "end", step: 4 });
     // The new road's shield rides the band beside the junction label.
-    expect(items[7]!.y).toBe(items[6]!.y);
+    expect(requiredFixtureValue(items[7], "expected items[7]").y).toBe(
+      requiredFixtureValue(items[6], "expected items[6]").y,
+    );
     expect(items[7]).toMatchObject({ road: "I", step: 3 });
-    expect(items[3]!.y - items[2]!.y).toBe(MIN_GAP);
+    expect(
+      requiredFixtureValue(items[3], "expected items[3]").y -
+        requiredFixtureValue(items[2], "expected items[2]").y,
+    ).toBe(MIN_GAP);
     // The continue onto the same road after the state line adds no shield.
     expect(items.filter((i) => i.label === "80")).toHaveLength(1);
     // A town belongs to the stretch it is on.
-    expect(items.find((i) => i.label === "Far")!.step).toBe(2);
+    expect(
+      requiredFixtureValue(
+        items.find((i) => i.label === "Far"),
+        'expected items.find((i) => i.label === "Far")',
+      ).step,
+    ).toBe(2);
   });
 
   test("a short trip fills the panel; the drawn height is at least the panel", () => {
@@ -162,14 +189,25 @@ describe("layoutRibbon", () => {
   test("clicks select the item's step, else the stretch's", () => {
     const it = fixture();
     const items = layoutRibbon(it, 400);
-    const state = items.find((i) => i.kind === "state")!;
+    const state = requiredFixtureValue(
+      items.find((i) => i.kind === "state"),
+      'expected items.find((i) => i.kind === "state")',
+    );
     expect(stepAtY(it, items, state.y + 3)).toBe(1);
-    const far = items.find((i) => i.label === "Far")!;
+    const far = requiredFixtureValue(
+      items.find((i) => i.label === "Far"),
+      'expected items.find((i) => i.label === "Far")',
+    );
     // Halfway between the state line and Far: on the continue stretch.
     expect(stepAtY(it, items, (state.y + far.y) / 2)).toBe(2);
-    const span = stepSpan(it, items, 2)!;
+    const span = requiredFixtureValue(stepSpan(it, items, 2), "expected stepSpan(it, items, 2)");
     expect(span[0]).toBe(state.y);
-    expect(span[1]).toBe(items.find((i) => i.kind === "junction")!.y);
+    expect(span[1]).toBe(
+      requiredFixtureValue(
+        items.find((i) => i.kind === "junction"),
+        'expected items.find((i) => i.kind === "junction")',
+      ).y,
+    );
   });
 });
 
@@ -181,9 +219,16 @@ describe("shield art", () => {
         new URL(`../../img/icons/yore/shield-${name}.svg`, import.meta.url),
         "utf8",
       );
-      const d = /<path d="([^"]+)"/.exec(svg)![1];
-      expect(SHIELD_ART[kind as keyof typeof SHIELD_ART]).toBe(d!);
-      expect(pixelRows(d!).length).toBe(d!.split("z").length - 1);
+      const d = requiredFixtureValue(
+        /<path d="([^"]+)"/.exec(svg),
+        'expected /<path d="([^"]+)"/.exec(svg)',
+      )[1];
+      expect(SHIELD_ART[kind as keyof typeof SHIELD_ART]).toBe(
+        requiredFixtureValue(d, "expected d"),
+      );
+      expect(pixelRows(requiredFixtureValue(d, "expected d")).length).toBe(
+        requiredFixtureValue(d, "expected d").split("z").length - 1,
+      );
     }
   });
 
@@ -210,19 +255,38 @@ describe("SF→Denver→Chicago", () => {
       towns: City[];
     };
     const at = (n: string): ResolvedStop => {
-      const c = us.cities.find((x) => x.name === n)!;
+      const c = requiredFixtureValue(
+        us.cities.find((x) => x.name === n),
+        "expected us.cities.find((x) => x.name === n)",
+      );
       return { lon: c.lon, lat: c.lat, label: n };
     };
     const stops = [at("San Francisco"), at("Denver"), at("Chicago")];
     const quick: RouteOptions = { objective: "quickest", avoidTolls: false, avoidFerries: false };
-    const legs = [0, 1].map(
-      (i) =>
+    const legs = [0, 1].map((i) =>
+      requiredFixtureValue(
         route(
           net,
-          snap(net, stops[i]!.lon, stops[i]!.lat)!,
-          snap(net, stops[i + 1]!.lon, stops[i + 1]!.lat)!,
+          requiredFixtureValue(
+            snap(
+              net,
+              requiredFixtureValue(stops[i], "expected stops[i]").lon,
+              requiredFixtureValue(stops[i], "expected stops[i]").lat,
+            ),
+            'expected snap(net, requiredFixtureValue(stops[i], "expected stops[i]").lon, req',
+          ),
+          requiredFixtureValue(
+            snap(
+              net,
+              requiredFixtureValue(stops[i + 1], "expected stops[i + 1]").lon,
+              requiredFixtureValue(stops[i + 1], "expected stops[i + 1]").lat,
+            ),
+            'expected snap(net, requiredFixtureValue(stops[i + 1], "expected stops[i + 1]").',
+          ),
           quick,
-        )!,
+        ),
+        "expected route( net, requiredFixtureValue(snap(net, requiredFixtureValue(stops[",
+      ),
     );
     it = buildItinerary(net, legs, stops, {
       states: us.states,

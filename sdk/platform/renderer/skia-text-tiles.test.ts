@@ -498,7 +498,7 @@ test("icons replay under the tile image, so a badge's label in the image stays o
       color: [0, 0, 1, 1],
       badge: true,
     } as never);
-    f.pending.shift()!(ready);
+    requireFixture(f.pending.shift(), "expected f.pending.shift()")(ready);
     await Bun.sleep(0);
     draw();
     const at = (x: number, y: number) => {
@@ -559,7 +559,7 @@ test("a plain icon still draws over the tile image (a highlight or chip under it
       rect: { left: 0, top: 0, width: 16, height: 16 },
       color: [0, 0, 1, 1],
     } as never);
-    f.pending.shift()!(ready);
+    requireFixture(f.pending.shift(), "expected f.pending.shift()")(ready);
     await Bun.sleep(0);
     draw();
     const at = (x: number, y: number) => {

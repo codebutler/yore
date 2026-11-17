@@ -25,6 +25,7 @@
 // - Heuristic: great-circle distance to the destination point (Shortest), or
 //   that ÷ the fastest speed in the table (Quickest).
 
+import { atIndex, must } from "./must.ts";
 import {
   edgeGeometry,
   haversineMeters,
@@ -170,13 +171,18 @@ function prep(net: Network): Prep {
   const ferry = new Uint8Array(m);
   const ids = new Map<string, number>();
   for (let i = 0; i < m; i++) {
-    const e = net.edges[i]!;
+    const e = atIndex(net.edges, i);
     const line = edgeGeometry(net, e);
     let l = 0;
     for (let k = 1; k < line.length; k++)
-      l += haversineMeters(line[k - 1]![0], line[k - 1]![1], line[k]![0], line[k]![1]);
+      l += haversineMeters(
+        atIndex(line, k - 1)[0],
+        atIndex(line, k - 1)[1],
+        atIndex(line, k)[0],
+        atIndex(line, k)[1],
+      );
     len[i] = l;
-    const r = net.roads[e.road]!;
+    const r = atIndex(net.roads, e.road);
     if (e.connector) {
       time[i] = l / (CONNECTOR_MPH * MPS_PER_MPH);
       name[i] = -1;
@@ -194,8 +200,8 @@ function prep(net: Network): Prep {
   const comp = Int32Array.from({ length: nodes }, (_, v) => v);
   const find = (x: number): number => {
     while (comp[x] !== x) {
-      comp[x] = comp[comp[x]!]!;
-      x = comp[x]!;
+      comp[x] = atIndex(comp, atIndex(comp, x));
+      x = atIndex(comp, x);
     }
     return x;
   };
@@ -212,9 +218,9 @@ function prep(net: Network): Prep {
 
 /** The reverse of a directed edge (same road piece, other direction). */
 function reverseOf(net: Network, i: number): number {
-  const e = net.edges[i]!;
-  for (let j = net.out[e.to]!; j < net.out[e.to + 1]!; j++) {
-    const f = net.edges[j]!;
+  const e = atIndex(net.edges, i);
+  for (let j = atIndex(net.out, e.to); j < atIndex(net.out, e.to + 1); j++) {
+    const f = atIndex(net.edges, j);
     if (
       f.to === e.from &&
       f.road === e.road &&
@@ -255,17 +261,17 @@ export function snap(net: Network, lon: number, lat: number): Snap | null {
         if (!list) continue;
         for (const s of list) {
           const o = s * 4;
-          const ax = (g.xy[o]! - lon) * kx;
-          const ay = g.xy[o + 1]! - lat;
-          const vx = (g.xy[o + 2]! - g.xy[o]!) * kx;
-          const vy = g.xy[o + 3]! - g.xy[o + 1]!;
+          const ax = (atIndex(g.xy, o) - lon) * kx;
+          const ay = atIndex(g.xy, o + 1) - lat;
+          const vx = (atIndex(g.xy, o + 2) - atIndex(g.xy, o)) * kx;
+          const vy = atIndex(g.xy, o + 3) - atIndex(g.xy, o + 1);
           const l2 = vx * vx + vy * vy;
           const u = l2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * vx + ay * vy) / l2));
           const dx = ax + vx * u;
           const dy = ay + vy * u;
           const d = dx * dx + dy * dy;
-          const i = g.edge[s]!;
-          const k = g.seg[s]!;
+          const i = atIndex(g.edge, s);
+          const k = atIndex(g.seg, s);
           if (d < bestD || (d === bestD && (i < best || (i === best && k < bestSeg)))) {
             bestD = d;
             best = i;
@@ -283,8 +289,8 @@ function buildGrid(net: Network, p: Prep): SegGrid {
   let minLon = Infinity;
   let minLat = Infinity;
   for (let v = 0; v < net.nodes.length / 2; v++) {
-    minLon = Math.min(minLon, net.nodes[2 * v]!);
-    minLat = Math.min(minLat, net.nodes[2 * v + 1]!);
+    minLon = Math.min(minLon, atIndex(net.nodes, 2 * v));
+    minLat = Math.min(minLat, atIndex(net.nodes, 2 * v + 1));
   }
   if (!Number.isFinite(minLon)) {
     minLon = 0;
@@ -298,12 +304,12 @@ function buildGrid(net: Network, p: Prep): SegGrid {
   let cols = 1;
   let rows = 1;
   for (let i = 0; i < net.edges.length; i++) {
-    const e = net.edges[i]!;
+    const e = atIndex(net.edges, i);
     if (e.connector || p.ferry[i] || e.from > e.to) continue;
     const line = edgeGeometry(net, e);
     for (let k = 1; k < line.length; k++) {
-      const a = line[k - 1]!;
-      const b = line[k]!;
+      const a = atIndex(line, k - 1);
+      const b = atIndex(line, k);
       const s = edge.length;
       edge.push(i);
       seg.push(k - 1);
@@ -348,12 +354,12 @@ export function snapLinear(net: Network, lon: number, lat: number): Snap | null 
   // Nearest by local equirectangular distance (degrees scaled at the stop's
   // latitude), over one direction of each edge.
   for (let i = 0; i < net.edges.length; i++) {
-    const e = net.edges[i]!;
+    const e = atIndex(net.edges, i);
     if (e.connector || p.ferry[i] || e.from > e.to) continue;
     const line = edgeGeometry(net, e);
     for (let k = 1; k < line.length; k++) {
-      const a = line[k - 1]!;
-      const b = line[k]!;
+      const a = atIndex(line, k - 1);
+      const b = atIndex(line, k);
       const ax = (a[0] - lon) * kx;
       const ay = a[1] - lat;
       const vx = (b[0] - a[0]) * kx;
@@ -384,16 +390,21 @@ function snapResult(
   bestU: number,
 ): Snap | null {
   if (best < 0) return null;
-  const line = edgeGeometry(net, net.edges[best]!);
-  const a = line[bestSeg]!;
-  const b = line[bestSeg + 1]!;
+  const line = edgeGeometry(net, atIndex(net.edges, best));
+  const a = atIndex(line, bestSeg);
+  const b = atIndex(line, bestSeg + 1);
   const plon = a[0] + (b[0] - a[0]) * bestU;
   const plat = a[1] + (b[1] - a[1]) * bestU;
   let before = 0;
   for (let k = 1; k <= bestSeg; k++)
-    before += haversineMeters(line[k - 1]![0], line[k - 1]![1], line[k]![0], line[k]![1]);
+    before += haversineMeters(
+      atIndex(line, k - 1)[0],
+      atIndex(line, k - 1)[1],
+      atIndex(line, k)[0],
+      atIndex(line, k)[1],
+    );
   before += haversineMeters(a[0], a[1], plon, plat);
-  const total = p.len[best]!;
+  const total = atIndex(p.len, best);
   return {
     edge: best,
     t: total === 0 ? 0 : Math.min(1, before / total),
@@ -418,9 +429,9 @@ class Heap {
     vs.push(val);
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (ks[p]! <= key) break;
-      ks[i] = ks[p]!;
-      vs[i] = vs[p]!;
+      if (atIndex(ks, p) <= key) break;
+      ks[i] = atIndex(ks, p);
+      vs[i] = atIndex(vs, p);
       i = p;
     }
     ks[i] = key;
@@ -430,9 +441,9 @@ class Heap {
   pop(): number {
     const ks = this.keys;
     const vs = this.vals;
-    const top = vs[0]!;
-    const key = ks.pop()!;
-    const val = vs.pop()!;
+    const top = atIndex(vs, 0);
+    const key = must(ks.pop(), "ks.pop()");
+    const val = must(vs.pop(), "vs.pop()");
     const n = ks.length;
     if (n > 0) {
       let i = 0;
@@ -440,10 +451,10 @@ class Heap {
         const l = 2 * i + 1;
         if (l >= n) break;
         const r = l + 1;
-        const c = r < n && ks[r]! < ks[l]! ? r : l;
-        if (ks[c]! >= key) break;
-        ks[i] = ks[c]!;
-        vs[i] = vs[c]!;
+        const c = r < n && atIndex(ks, r) < atIndex(ks, l) ? r : l;
+        if (atIndex(ks, c) >= key) break;
+        ks[i] = atIndex(ks, c);
+        vs[i] = atIndex(vs, c);
         i = c;
       }
       ks[i] = key;
@@ -452,15 +463,15 @@ class Heap {
     return top;
   }
   topKey(): number {
-    return this.keys[0]!;
+    return atIndex(this.keys, 0);
   }
 }
 
 /** Same undirected edge? Returns `b.t` in `a.edge`'s direction, else null. */
 function sameEdgeT(net: Network, a: Snap, b: Snap): number | null {
   if (a.edge === b.edge) return b.t;
-  const ea = net.edges[a.edge]!;
-  const eb = net.edges[b.edge]!;
+  const ea = atIndex(net.edges, a.edge);
+  const eb = atIndex(net.edges, b.edge);
   if (
     ea.from === eb.to &&
     ea.to === eb.from &&
@@ -486,16 +497,17 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   const penalty = quick ? CHANGE_PENALTY_S : 0;
   // Shortest has no penalty, so one state per node.
   const K = quick ? p.names : 1;
-  const nameOf = (i: number): number => (quick ? p.name[i]! : 0);
+  const nameOf = (i: number): number => (quick ? atIndex(p.name, i) : 0);
   const hScale = quick ? 1 / (MAX_MPH * MPS_PER_MPH) : 1;
   const h = (v: number): number =>
-    haversineMeters(net.nodes[2 * v]!, net.nodes[2 * v + 1]!, b.lon, b.lat) * hScale;
+    haversineMeters(atIndex(net.nodes, 2 * v), atIndex(net.nodes, 2 * v + 1), b.lon, b.lat) *
+    hScale;
 
-  const ea = net.edges[a.edge]!;
-  const eb = net.edges[b.edge]!;
+  const ea = atIndex(net.edges, a.edge);
+  const eb = atIndex(net.edges, b.edge);
   const aName = nameOf(a.edge);
   const bName = nameOf(b.edge);
-  const bCost = cost[b.edge]!;
+  const bCost = atIndex(cost, b.edge);
 
   // g per state (node * K + name), predecessor state and the edge taken.
   const g = new Map<number, number>();
@@ -509,7 +521,7 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   // Different pieces of the network: nothing to search.
   if (tb === null && p.comp[ea.from] !== p.comp[eb.from]) return null;
   if (tb !== null) {
-    goalG = Math.abs(tb - a.t) * cost[a.edge]!;
+    goalG = Math.abs(tb - a.t) * atIndex(cost, a.edge);
     heap.push(goalG, GOAL);
   }
   const relax = (state: number, v: number, d: number, from: number, edge: number): void => {
@@ -519,7 +531,7 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
     prevEdge.set(state, edge);
     heap.push(d + h(v), state);
   };
-  const aCost = cost[a.edge]!;
+  const aCost = atIndex(cost, a.edge);
   relax(ea.to * K + aName, ea.to, (1 - a.t) * aCost, -1, a.edge);
   relax(ea.from * K + aName, ea.from, a.t * aCost, -1, a.edge);
 
@@ -532,7 +544,7 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
     }
     const v = Math.floor(s / K);
     const nm = s - v * K;
-    const d = g.get(s)!;
+    const d = must(g.get(s), "g.get(s)");
     if (f > d + h(v) + 1e-9 * (1 + f)) continue; // stale entry
     if (d >= goalG) continue;
     const pen = nm !== bName ? penalty : 0;
@@ -545,12 +557,12 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
         heap.push(total, GOAL);
       }
     }
-    for (let i = net.out[v]!; i < net.out[v + 1]!; i++) {
+    for (let i = atIndex(net.out, v); i < atIndex(net.out, v + 1); i++) {
       if ((o.avoidTolls && p.toll[i]) || (o.avoidFerries && p.ferry[i])) continue;
-      const e = net.edges[i]!;
-      const en = p.name[i]!;
+      const e = atIndex(net.edges, i);
+      const en = atIndex(p.name, i);
       let next = nm;
-      let c = cost[i]!;
+      let c = atIndex(cost, i);
       if (quick && en >= 0) {
         if (en !== nm) c += penalty;
         next = en;
@@ -563,16 +575,24 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   // Reconstruct: the directed edges driven, with how much of the first and last.
   if (goalPrev === -2) {
     if (tb === a.t) return { edges: [], meters: 0, seconds: 0 };
-    const forward = tb! > a.t;
+    const forward = must(tb, "tb") > a.t;
     const edge = forward ? a.edge : reverseOf(net, a.edge);
-    const frac = Math.abs(tb! - a.t);
-    return { edges: [edge], meters: frac * p.len[a.edge]!, seconds: frac * p.time[a.edge]! };
+    const frac = Math.abs(must(tb, "tb") - a.t);
+    return {
+      edges: [edge],
+      meters: frac * atIndex(p.len, a.edge),
+      seconds: frac * atIndex(p.time, a.edge),
+    };
   }
   // Walk back to the start state; the edges between are driven whole.
   const mid: number[] = [];
   let s = goalPrev;
-  for (let from = prevState.get(s)!; from !== -1; from = prevState.get(s)!) {
-    mid.push(prevEdge.get(s)!);
+  for (
+    let from = must(prevState.get(s), "prevState.get(s)");
+    from !== -1;
+    from = must(prevState.get(s), "prevState.get(s)")
+  ) {
+    mid.push(must(prevEdge.get(s), "prevEdge.get(s)"));
     s = from;
   }
   mid.reverse();
@@ -586,19 +606,19 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   const endFrac = endNode === eb.from ? b.t : 1 - b.t;
 
   const edges = [startEdge, ...mid, endEdge];
-  let meters = startFrac * p.len[a.edge]! + endFrac * p.len[b.edge]!;
-  let seconds = startFrac * p.time[a.edge]! + endFrac * p.time[b.edge]!;
-  let last = p.name[a.edge]!;
+  let meters = startFrac * atIndex(p.len, a.edge) + endFrac * atIndex(p.len, b.edge);
+  let seconds = startFrac * atIndex(p.time, a.edge) + endFrac * atIndex(p.time, b.edge);
+  let last = atIndex(p.name, a.edge);
   for (const i of mid) {
-    meters += p.len[i]!;
-    seconds += p.time[i]!;
-    const n = p.name[i]!;
+    meters += atIndex(p.len, i);
+    seconds += atIndex(p.time, i);
+    const n = atIndex(p.name, i);
     if (n >= 0) {
       if (n !== last) seconds += CHANGE_PENALTY_S;
       last = n;
     }
   }
-  if (p.name[b.edge]! !== last) seconds += CHANGE_PENALTY_S;
+  if (atIndex(p.name, b.edge) !== last) seconds += CHANGE_PENALTY_S;
   return { edges, meters, seconds };
 }
 
@@ -607,22 +627,27 @@ function cut(line: [number, number][], t: number): { pt: [number, number]; k: nu
   let total = 0;
   const segs: number[] = [];
   for (let k = 1; k < line.length; k++) {
-    const m = haversineMeters(line[k - 1]![0], line[k - 1]![1], line[k]![0], line[k]![1]);
+    const m = haversineMeters(
+      atIndex(line, k - 1)[0],
+      atIndex(line, k - 1)[1],
+      atIndex(line, k)[0],
+      atIndex(line, k)[1],
+    );
     segs.push(m);
     total += m;
   }
   let want = t * total;
   for (let k = 1; k < line.length; k++) {
-    const m = segs[k - 1]!;
+    const m = atIndex(segs, k - 1);
     if (want <= m || k === line.length - 1) {
       const u = m === 0 ? 0 : Math.min(1, want / m);
-      const a = line[k - 1]!;
-      const b = line[k]!;
+      const a = atIndex(line, k - 1);
+      const b = atIndex(line, k);
       return { pt: [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], k };
     }
     want -= m;
   }
-  return { pt: line[0]!, k: 1 };
+  return { pt: atIndex(line, 0), k: 1 };
 }
 
 /** Part of a line between fractions t0 < t1 of its length. */
@@ -630,7 +655,7 @@ function part(line: [number, number][], t0: number, t1: number): [number, number
   const a = cut(line, t0);
   const b = cut(line, t1);
   const out: [number, number][] = [a.pt];
-  for (let k = a.k; k < b.k; k++) out.push(line[k]!);
+  for (let k = a.k; k < b.k; k++) out.push(atIndex(line, k));
   out.push(b.pt);
   return out;
 }
@@ -658,26 +683,32 @@ export function pathPieces(net: Network, a: Snap, b: Snap, r: PathResult): PathP
   const n = r.edges.length;
   if (n === 0) return [];
   const same = (s: Snap, i: number): boolean => i === s.edge || i === reverseOf(net, s.edge);
-  if (!same(a, r.edges[0]!) || !same(b, r.edges[n - 1]!))
+  if (!same(a, atIndex(r.edges, 0)) || !same(b, atIndex(r.edges, n - 1)))
     throw new Error("atlas router: path does not start and end on its snaps");
   // Fraction of the edge's line (from its `from` node) where a snap sits.
   const at = (s: Snap, i: number): number => (i === s.edge ? s.t : 1 - s.t);
   const out: PathPiece[] = [];
   let last = -1;
   for (let k = 0; k < n; k++) {
-    const i = r.edges[k]!;
-    const full = edgeGeometry(net, net.edges[i]!);
+    const i = atIndex(r.edges, k);
+    const full = edgeGeometry(net, atIndex(net.edges, i));
     const t0 = k === 0 ? at(a, i) : 0;
     const t1 = k === n - 1 ? at(b, i) : 1;
     const line = t0 === 0 && t1 === 1 ? full : part(full, t0, t1);
     const frac = t1 - t0;
-    const name = p.name[i]!;
+    const name = atIndex(p.name, i);
     let penalty = 0;
     if (name >= 0) {
       if (last >= 0 && name !== last) penalty = CHANGE_PENALTY_S;
       last = name;
     }
-    out.push({ edge: i, line, meters: frac * p.len[i]!, seconds: frac * p.time[i]!, penalty });
+    out.push({
+      edge: i,
+      line,
+      meters: frac * atIndex(p.len, i),
+      seconds: frac * atIndex(p.time, i),
+      penalty,
+    });
   }
   return out;
 }

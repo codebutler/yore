@@ -1,3 +1,4 @@
+import { atIndex } from "./must.ts";
 // Atlas's draw-performance recorder (Foundations task 1: measure before
 // fixing). Every `draw()` of the map engine opens a span, marks the end of
 // each phase, and closes it with the frame's size; the painter worker reports
@@ -58,7 +59,7 @@ const CAPACITY = 500;
 
 function percentile(sorted: readonly number[], q: number): number {
   if (!sorted.length) return 0;
-  return sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)]!;
+  return atIndex(sorted, Math.max(0, Math.ceil(q * sorted.length) - 1));
 }
 
 /** Make a recorder over `now` (ms). Keeps the newest 500 draws and paints. */
@@ -99,8 +100,8 @@ export function createPerfRecorder(now: () => number): PerfRecorder {
         draws: recs.length,
         p50: percentile(main, 0.5),
         p95: percentile(main, 0.95),
-        max: main.length ? main[main.length - 1]! : 0,
-        longestMain: main.length ? main[main.length - 1]! : 0,
+        max: main.length ? atIndex(main, main.length - 1) : 0,
+        longestMain: main.length ? atIndex(main, main.length - 1) : 0,
         paintP95: percentile(
           [...paints].sort((a, b) => a - b),
           0.95,

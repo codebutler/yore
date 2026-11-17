@@ -59,9 +59,9 @@ function paintBadgeBox(node: HTMLElement): void {
   const style = node.style;
   style.setProperty("display", "inline-block");
   style.setProperty("position", "relative");
-  style.setProperty("width", `${BADGE_EM}em`);
-  style.setProperty("height", `${BADGE_EM}em`);
-  style.setProperty("vertical-align", `-${BADGE_DROP_EM}em`);
+  style.setProperty("width", `${String(BADGE_EM)}em`);
+  style.setProperty("height", `${String(BADGE_EM)}em`);
+  style.setProperty("vertical-align", `-${String(BADGE_DROP_EM)}em`);
   style.setProperty("overflow", "hidden");
   style.setProperty("flex", "none");
   style.setProperty("text-decoration-line", "none");
@@ -114,7 +114,7 @@ function fitBadge(badge: HTMLElement): void {
   // Width is linear in size: measure at 100 px, in the label's own face.
   measuring.font = `${font.fontStyle} ${font.fontWeight} 100px ${font.fontFamily}`;
   const widthPerPx = measuring.measureText(label.textContent).width / 100;
-  label.style.setProperty("font-size", `${badgeLabelPx(fontPx * BADGE_EM, widthPerPx)}px`);
+  label.style.setProperty("font-size", `${String(badgeLabelPx(fontPx * BADGE_EM, widthPerPx))}px`);
 }
 
 function watchBadge(badge: HTMLElement): void {
@@ -134,7 +134,7 @@ function watchBadge(badge: HTMLElement): void {
       }
     });
     // A web font arriving changes every label's width.
-    badge.ownerDocument.fonts?.addEventListener("loadingdone", () => {
+    badge.ownerDocument.fonts.addEventListener("loadingdone", () => {
       for (const target of laidOutBadges)
         if (target.isConnected) fitBadge(target);
         else laidOutBadges.delete(target);
@@ -169,7 +169,7 @@ function badgeNode(document: Document, icon: string, badge: TextBadgeState): HTM
   style.setProperty("white-space", "nowrap");
   style.setProperty("line-height", "1");
   style.setProperty("letter-spacing", "0");
-  style.setProperty("font-size", `${BADGE_EM * (1 - 2 * BADGE_INSET_Y)}em`);
+  style.setProperty("font-size", `${String(BADGE_EM * (1 - 2 * BADGE_INSET_Y))}em`);
   if (badge.labelColor) style.setProperty("color", cssColor(badge.labelColor));
   node.append(glyph, label);
   watchBadge(node);

@@ -1,6 +1,7 @@
 // Stop-list logic for Atlas. Pure and headless (bun-tested); it runs in the
 // routing worker where it needs the network.
 
+import { atIndex, must } from "./must.ts";
 import { type ReadSignal, type Signal, computed, signal } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { DEFAULT_TRIP, type ResolvedStop, type TripSettings } from "./trip.ts";
@@ -17,7 +18,7 @@ export function optimizeOrder(dist: ArrayLike<number>, n: number): number[] {
   if (n <= 3) return order;
   // An unreachable pair is very far, not infinite, so sums still compare.
   const d = (a: number, b: number): number => {
-    const x = dist[a * n + b]!;
+    const x = atIndex(dist, a * n + b);
     return Number.isFinite(x) ? x : 1e12;
   };
 
@@ -25,7 +26,7 @@ export function optimizeOrder(dist: ArrayLike<number>, n: number): number[] {
   const rest = new Set(order.slice(1, n - 1));
   const seq = [0];
   while (rest.size) {
-    const from = seq[seq.length - 1]!;
+    const from = atIndex(seq, seq.length - 1);
     let best = -1;
     let bestD = Infinity;
     for (const c of rest) {
@@ -42,7 +43,7 @@ export function optimizeOrder(dist: ArrayLike<number>, n: number): number[] {
 
   const cost = (s: number[]): number => {
     let t = 0;
-    for (let i = 1; i < s.length; i++) t += d(s[i - 1]!, s[i]!);
+    for (let i = 1; i < s.length; i++) t += d(atIndex(s, i - 1), atIndex(s, i));
     return t;
   };
   // 2-opt: reverse an interior run while that shortens the (directed) tour.
@@ -157,7 +158,7 @@ export function createStops(opts: { lookup(query: string): Candidate[] }): Stops
       const from = list.findIndex((s) => s.id === id);
       if (from < 0) return;
       const [s] = list.splice(from, 1);
-      list.splice(Math.max(0, Math.min(index, list.length)), 0, s!);
+      list.splice(Math.max(0, Math.min(index, list.length)), 0, must(s, "s"));
       stops.set(list);
     },
     reverse() {

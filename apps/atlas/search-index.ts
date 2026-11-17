@@ -14,6 +14,7 @@
 //   scattered letters); inside a class the bigger place comes first, so
 //   "spring" offers Colorado Springs before Hot Springs.
 
+import { atIndex } from "./must.ts";
 import { fuzzyMatch } from "../../sdk/std/fuzzy.ts";
 import type { NetRoad } from "./network.ts";
 import type { Candidate } from "./stops.ts";
@@ -191,8 +192,8 @@ function boxStates(states: NonNullable<SearchSource["states"]>): Boxed[] {
 function inRing(ring: [number, number][], x: number, y: number): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i]!;
-    const [xj, yj] = ring[j]!;
+    const [xi, yi] = atIndex(ring, i);
+    const [xj, yj] = atIndex(ring, j);
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
@@ -259,7 +260,7 @@ function buildHighways(roads: NetRoad[], stateAt: (lon: number, lat: number) => 
     let curAbbr: string | undefined;
     let p!: Part;
     for (let i = 0; i < pts.length; i++) {
-      const [lon, lat] = pts[i]!;
+      const [lon, lat] = atIndex(pts, i);
       const abbr = stateAt(lon, lat);
       // One map lookup per change of state, not per vertex.
       if (abbr !== curAbbr) {
@@ -282,7 +283,7 @@ function buildHighways(roads: NetRoad[], stateAt: (lon: number, lat: number) => 
       if (lon > p.box[2]) p.box[2] = lon;
       if (lat > p.box[3]) p.box[3] = lat;
       if (i > 0) {
-        const [plon, plat] = pts[i - 1]!;
+        const [plon, plat] = atIndex(pts, i - 1);
         const dx = (lon - plon) * Math.cos(((lat + plat) / 2) * (Math.PI / 180));
         p.miles += (Math.hypot(dx, lat - plat) * 111_195) / MI;
       }
@@ -357,10 +358,10 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
 function matchClass(query: string, label: string, marks: readonly number[]): number {
   const q = query.replace(/\s+/g, "");
   if (label.toLowerCase() === q.toLowerCase()) return 5;
-  const run = marks.every((m, i) => i === 0 || m === marks[i - 1]! + 1);
+  const run = marks.every((m, i) => i === 0 || m === atIndex(marks, i - 1) + 1);
   const first = marks[0] ?? 0;
   if (run && first === 0) return 4;
-  const atWord = first === 0 || /[\s\-/]/.test(label[first - 1]!);
+  const atWord = first === 0 || /[\s\-/]/.test(atIndex(label, first - 1));
   if (run && atWord) return 3;
   if (run) return 2;
   return atWord ? 1 : 0;

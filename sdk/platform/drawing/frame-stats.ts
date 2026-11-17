@@ -63,7 +63,7 @@ export function recordCanvasFrame(record: CanvasFrameRecord): void {
 const pct = (values: number[], q: number): number | null => {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)]!;
+  return sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)] ?? null;
 };
 const round = (v: number | null) => (v === null ? null : Math.round(v * 100) / 100);
 
@@ -75,16 +75,19 @@ function summarize(since: number) {
     list.push(f);
     byCanvas.set(f.canvas, list);
   }
-  return [...byCanvas.entries()].map(([canvas, list]) => {
+  return [...byCanvas.entries()].flatMap(([canvas, list]) => {
+    const head = list[0];
+    const tail = list.at(-1);
+    if (!head || !tail) return [];
     const flushed = list.filter((f) => f.flushed);
-    const first = list[0]!.sentAt;
-    const last = list[list.length - 1]!.doneAt;
+    const first = head.sentAt;
+    const last = tail.doneAt;
     const seconds = Math.max(0.001, (last - first) / 1000);
     const num = (pick: (f: CanvasFrameRecord) => number | null) =>
       list.map(pick).filter((v): v is number => v !== null);
     return {
       canvas,
-      displayPaced: list[0]!.displayPaced,
+      displayPaced: head.displayPaced,
       frames: list.length,
       flushed: flushed.length,
       skipped: list.reduce((n, f) => n + f.skipped, 0),

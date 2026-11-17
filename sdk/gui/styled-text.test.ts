@@ -145,9 +145,17 @@ describe("Run", () => {
       },
     ]);
     // Spoken defaults to the label; a badge survives the round trip.
-    const plain = lowerStyledText(badge("shield-us", "30")).styled!;
-    expect(plain.ranges[0]!.badge).toEqual({ label: "30", spoken: "30" });
-    expect(lowerStyledText(raiseStyledText(styled!)).styled).toEqual(styled);
+    const plain = requiredFixtureValue(
+      lowerStyledText(badge("shield-us", "30")).styled,
+      'expected lowerStyledText(badge("shield-us", "30")).styled',
+    );
+    expect(requiredFixtureValue(plain.ranges[0], "expected plain.ranges[0]").badge).toEqual({
+      label: "30",
+      spoken: "30",
+    });
+    expect(
+      lowerStyledText(raiseStyledText(requiredFixtureValue(styled, "expected styled"))).styled,
+    ).toEqual(styled);
   });
 
   test("a badge's and an icon's range format survive the round trip", () => {
@@ -156,9 +164,21 @@ describe("Run", () => {
       " and ",
       run(icon("warning-diamond")).color(Color.hex("#aa0000")),
     ]);
-    expect(styled!.ranges[0]!.format).not.toEqual({});
-    expect(styled!.ranges.at(-1)!.format).not.toEqual({});
-    expect(lowerStyledText(raiseStyledText(styled!)).styled).toEqual(styled);
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(styled, "expected styled").ranges[0],
+        'expected requiredFixtureValue(styled, "expected styled").ranges[0]',
+      ).format,
+    ).not.toEqual({});
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(styled, "expected styled").ranges.at(-1),
+        'expected requiredFixtureValue(styled, "expected styled").ranges.at(-1)',
+      ).format,
+    ).not.toEqual({});
+    expect(
+      lowerStyledText(raiseStyledText(requiredFixtureValue(styled, "expected styled"))).styled,
+    ).toEqual(styled);
   });
 
   test("links index into a shared table; hover styles ride the link", () => {

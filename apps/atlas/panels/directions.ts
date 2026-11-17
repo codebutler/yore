@@ -5,6 +5,7 @@
 // Everything it shows and does is ctx.directions (directions-model.ts) and
 // ctx.stops; this module only builds the widgets.
 
+import { must } from "../must.ts";
 import {
   Box,
   Button,
@@ -441,7 +442,7 @@ function summaryBox(ctx: AtlasContext): Widget {
   });
   const status = computed(() => {
     if (d.error.get()) return "Directions failed: " + d.error.get();
-    if (d.failure.get()) return d.failure.get()!;
+    if (d.failure.get()) return must(d.failure.get(), "d.failure.get()");
     const r = d.request.get();
     if (d.started.get() && r.kind === "blocked") return "Choose a place for every stop.";
     if (d.busy.get() && !lines.get()) return "Finding the route…";

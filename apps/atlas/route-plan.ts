@@ -2,6 +2,7 @@
 // network: snap the stops, route each leg, build the itinerary (and, for
 // Optimize, the pairwise-time matrix). Headless and bun-tested; the worker
 // (route-worker.ts) only loads the data and answers messages.
+import { atIndex } from "./must.ts";
 import {
   buildItinerary,
   type City,
@@ -79,12 +80,12 @@ export function planRoute(
     lat: s.lat,
     label: s.label ?? `Stop ${i + 1}`,
   }));
-  if (req.roundTrip && stops.length >= 2) stops.push(stops[0]!);
+  if (req.roundTrip && stops.length >= 2) stops.push(atIndex(stops, 0));
   const legs: PathResult[] = [];
   let failedLeg: number | undefined;
   for (let i = 0; i + 1 < stops.length; i++) {
-    const a = snap(net, stops[i]!.lon, stops[i]!.lat);
-    const b = snap(net, stops[i + 1]!.lon, stops[i + 1]!.lat);
+    const a = snap(net, atIndex(stops, i).lon, atIndex(stops, i).lat);
+    const b = snap(net, atIndex(stops, i + 1).lon, atIndex(stops, i + 1).lat);
     const res = a && b ? route(net, a, b, req.options) : null;
     if (!res) {
       failedLeg = i;

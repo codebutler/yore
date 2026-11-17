@@ -8,6 +8,7 @@
 // map selects the row here, and the table scrolls it into view; Enter or a
 // double-click zooms the map to the row's stretch (route-hit.ts stepTarget).
 
+import { atIndex } from "../must.ts";
 import {
   Box,
   DataTable,
@@ -61,7 +62,7 @@ export function buildItineraryPanel(ctx: AtlasContext): Widget {
   const show = (selected: number | null) => {
     const data: DataTableRow[] = rows.map((row, i) => ({
       id: idOf(i),
-      cells: cells[i]!,
+      cells: atIndex(cells, i),
       selected: i === selected,
       muted: row.muted,
     }));
@@ -84,7 +85,9 @@ export function buildItineraryPanel(ctx: AtlasContext): Widget {
         ]);
         // "San Francisco → Denver → Chicago · 31 steps" (driving rows).
         const places = it
-          ? [...stopLetters(it).keys()].map((i) => (it.steps[i]!.near ?? "").replace(/,.*$/, ""))
+          ? [...stopLetters(it).keys()].map((i) =>
+              (atIndex(it.steps, i).near ?? "").replace(/,.*$/, ""),
+            )
           : [];
         const steps = rows.filter((r) => r.head !== "").length;
         header.text(places.length ? `${places.join(" → ")} · ${steps} steps` : "");

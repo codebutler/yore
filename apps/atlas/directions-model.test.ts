@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { Color } from "../../sdk/std/color.ts";
 import { signal } from "../../sdk/std/signal.ts";
@@ -124,8 +125,18 @@ describe("plan request", () => {
   test("the round-trip duplicate in stops.points is not what is sent", () => {
     const stops = createStops({ lookup: () => [] });
     const [a, b] = stops.stops.get();
-    stops.setSource(a!.id, { kind: "point", lon: 1, lat: 1, label: "P" });
-    stops.setSource(b!.id, { kind: "point", lon: 2, lat: 2, label: "Q" });
+    stops.setSource(requiredFixtureValue(a, "expected a").id, {
+      kind: "point",
+      lon: 1,
+      lat: 1,
+      label: "P",
+    });
+    stops.setSource(requiredFixtureValue(b, "expected b").id, {
+      kind: "point",
+      lon: 2,
+      lat: 2,
+      label: "Q",
+    });
     stops.roundTrip.set(true);
     expect(stops.points.get()).toHaveLength(3);
     const r = buildPlanRequest({ ...base, roundTrip: true, rows: stops.stops.get() });
@@ -177,7 +188,12 @@ describe("summary", () => {
       days: 1,
       states: ["Ohio"],
       fuelCost: 1234.5,
-      steps: [{ ...it.steps[0]!, clock: new Date(2026, 10, 12, 12, 5).getTime() }],
+      steps: [
+        {
+          ...requiredFixtureValue(it.steps[0], "expected it.steps[0]"),
+          clock: new Date(2026, 10, 12, 12, 5).getTime(),
+        },
+      ],
     };
     expect(summaryLines(one)).toEqual({
       totals: "12 mi · 1 h 05 m est.",
@@ -239,11 +255,13 @@ describe("choosing a suggestion", () => {
       cand("Springfield, MA", -72),
     ];
     const stops = createStops({ lookup: () => springfields });
-    const id = stops.stops.get()[0]!.id;
+    const id = requiredFixtureValue(stops.stops.get()[0], "expected stops.stops.get()[0]").id;
     stops.setSource(id, { kind: "place", query: "Springfield" });
-    expect(rowState(stops.stops.get()[0]!)).toBe("choose");
-    stops.choose(id, springfields[2]!);
-    const row = stops.stops.get()[0]!;
+    expect(
+      rowState(requiredFixtureValue(stops.stops.get()[0], "expected stops.stops.get()[0]")),
+    ).toBe("choose");
+    stops.choose(id, requiredFixtureValue(springfields[2], "expected springfields[2]"));
+    const row = requiredFixtureValue(stops.stops.get()[0], "expected stops.stops.get()[0]");
     expect(rowState(row)).toBe("resolved");
     expect(row.resolved).toEqual({ lon: -72, lat: 40, label: "Springfield, MA" });
     expect(row.source).toEqual({ kind: "place", query: "Springfield, MA" });
@@ -321,36 +339,40 @@ describe("createDirections", () => {
   test("nothing plans before Get Directions; then at once, and later after 250 ms", async () => {
     const h = harness();
     const [a, b] = h.stops.stops.get();
-    h.point(a!.id, 1);
-    h.point(b!.id, 2);
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
     expect(h.sent).toHaveLength(0);
     expect(h.timers).toHaveLength(0);
     h.d.getDirections();
     expect(h.sent).toHaveLength(1);
-    expect(h.sent[0]!.req.departDate).toBe(new Date(2026, 10, 13).getTime());
-    h.sent[0]!.resolve(result(100));
+    expect(requiredFixtureValue(h.sent[0], "expected h.sent[0]").req.departDate).toBe(
+      new Date(2026, 10, 13).getTime(),
+    );
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(100));
     await flush();
     expect(h.plan.get()?.itinerary.meters).toBe(100);
     expect(h.d.started.get()).toBe(true);
 
     h.d.avoidTolls.set(true);
     expect(h.sent).toHaveLength(1);
-    expect(h.timers.at(-1)!.ms).toBe(REPLAN_DEBOUNCE_MS);
+    expect(requiredFixtureValue(h.timers.at(-1), "expected h.timers.at(-1)").ms).toBe(
+      REPLAN_DEBOUNCE_MS,
+    );
     h.fire();
     expect(h.sent).toHaveLength(2);
-    expect(h.sent[1]!.req.options.avoidTolls).toBe(true);
+    expect(requiredFixtureValue(h.sent[1], "expected h.sent[1]").req.options.avoidTolls).toBe(true);
   });
 
   test("only the latest plan shows", async () => {
     const h = harness();
     const [a, b] = h.stops.stops.get();
-    h.point(a!.id, 1);
-    h.point(b!.id, 2);
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
     h.d.getDirections();
     h.d.objective.set("shortest");
     h.fire();
-    h.sent[1]!.resolve(result(2));
-    h.sent[0]!.resolve(result(1)); // late: dropped
+    requiredFixtureValue(h.sent[1], "expected h.sent[1]").resolve(result(2));
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(1)); // late: dropped
     await flush();
     expect(h.plan.get()?.itinerary.meters).toBe(2);
   });
@@ -358,12 +380,12 @@ describe("createDirections", () => {
   test("a failed leg names its letters; a blocked row clears the plan", async () => {
     const h = harness();
     const [a, b] = h.stops.stops.get();
-    h.point(a!.id, 1);
-    h.point(b!.id, 2);
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
     const c = h.stops.add();
     h.point(c, 3);
     h.d.getDirections();
-    h.sent[0]!.resolve(result(5, 1));
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(5, 1));
     await flush();
     expect(h.d.failure.get()).toBe("No route between B and C");
     h.stops.setSource(c, { kind: "place", query: "Nowhere" });
@@ -376,12 +398,12 @@ describe("createDirections", () => {
   test("Clear Route: two empty stops, no plan, not started; a late plan is dropped", async () => {
     const h = harness();
     const [a, b] = h.stops.stops.get();
-    h.point(a!.id, 1);
-    h.point(b!.id, 2);
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
     h.point(h.stops.add(), 3);
     h.d.getDirections();
     h.d.clearRoute();
-    h.sent[0]!.resolve(result(9));
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(9));
     await flush();
     expect(h.plan.get()).toBeNull();
     expect(h.d.started.get()).toBe(false);
@@ -391,23 +413,32 @@ describe("createDirections", () => {
   test("Add Stop's row goes before the destination, which keeps the last letter", () => {
     const h = harness();
     const [a, b] = h.stops.stops.get();
-    h.point(a!.id, 1);
-    h.point(b!.id, 2);
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
     const added = h.stops.add();
     const rows = h.stops.stops.get();
-    expect(rows.map((r) => r.id)).toEqual([a!.id, added, b!.id]);
+    expect(rows.map((r) => r.id)).toEqual([
+      requiredFixtureValue(a, "expected a").id,
+      added,
+      requiredFixtureValue(b, "expected b").id,
+    ]);
     expect(stopColor(rows.length - 1, rows.length).toString()).toBe(Color.danger.toString());
-    expect(rows.at(-1)!.resolved!.label).toBe("P2");
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(rows.at(-1), "expected rows.at(-1)").resolved,
+        'expected requiredFixtureValue(rows.at(-1), "expected rows.at(-1)").resolved',
+      ).label,
+    ).toBe("P2");
   });
 
   test("a plan superseded by someone else's leaves the controller idle", async () => {
     const h = harness();
     const [a, b] = h.stops.stops.get();
-    h.point(a!.id, 1);
-    h.point(b!.id, 2);
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
     h.d.getDirections();
     expect(h.d.busy.get()).toBe(true);
-    h.sent[0]!.resolve({ superseded: true });
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve({ superseded: true });
     await flush();
     expect(h.d.busy.get()).toBe(false);
   });
@@ -415,10 +446,10 @@ describe("createDirections", () => {
   test("a change undone inside the debounce plans nothing", async () => {
     const h = harness();
     const [a, b] = h.stops.stops.get();
-    h.point(a!.id, 1);
-    h.point(b!.id, 2);
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
     h.d.getDirections();
-    h.sent[0]!.resolve(result(1));
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(1));
     await flush();
     h.d.avoidTolls.set(true);
     h.d.avoidTolls.set(false);
@@ -429,8 +460,8 @@ describe("createDirections", () => {
   test("Optimize needs four stops and applies the worker's order", async () => {
     const h = harness();
     const [a, b] = h.stops.stops.get();
-    h.point(a!.id, 0);
-    h.point(b!.id, 30);
+    h.point(requiredFixtureValue(a, "expected a").id, 0);
+    h.point(requiredFixtureValue(b, "expected b").id, 30);
     const c = h.stops.add();
     h.point(c, 20);
     expect(h.d.canOptimize.get()).toBe(false);
@@ -440,7 +471,9 @@ describe("createDirections", () => {
     h.optimizeOrder.push([0, 2, 1, 3]);
     h.edition.set("atlas-data");
     await h.d.optimize();
-    expect(h.stops.stops.get().map((s) => s.resolved!.label)).toEqual(["P0", "P10", "P20", "P30"]);
+    expect(
+      h.stops.stops.get().map((s) => requiredFixtureValue(s.resolved, "expected s.resolved").label),
+    ).toEqual(["P0", "P10", "P20", "P30"]);
     // Timed on the roads plans use: the edition on the map.
     expect(h.optimizeEditions).toEqual(["atlas-data"]);
   });
@@ -448,14 +481,14 @@ describe("createDirections", () => {
   test("setTrip saves and re-plans", () => {
     const h = harness();
     const [a, b] = h.stops.stops.get();
-    h.point(a!.id, 1);
-    h.point(b!.id, 2);
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
     h.d.getDirections();
     const trip = { ...DEFAULT_TRIP, mpg: 30 };
     h.d.setTrip(trip);
     expect(h.saved()).toEqual(trip);
     h.fire();
-    expect(h.sent.at(-1)!.req.trip.mpg).toBe(30);
+    expect(requiredFixtureValue(h.sent.at(-1), "expected h.sent.at(-1)").req.trip.mpg).toBe(30);
   });
 });
 
@@ -499,8 +532,18 @@ describe("createDirections edge cases", () => {
       now: () => 0,
     });
     const [a, b] = stops.stops.get();
-    stops.setSource(a!.id, { kind: "point", lon: 0, lat: 0, label: "P0" });
-    stops.setSource(b!.id, { kind: "point", lon: 3, lat: 0, label: "P3" });
+    stops.setSource(requiredFixtureValue(a, "expected a").id, {
+      kind: "point",
+      lon: 0,
+      lat: 0,
+      label: "P0",
+    });
+    stops.setSource(requiredFixtureValue(b, "expected b").id, {
+      kind: "point",
+      lon: 3,
+      lat: 0,
+      label: "P3",
+    });
     for (const lon of [1, 2]) {
       const id = stops.add();
       stops.setSource(id, { kind: "point", lon, lat: 0, label: `P${lon}` });

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import type { Step } from "./itinerary.ts";
 import { readFileSync } from "node:fs";
@@ -51,15 +52,25 @@ test("the nearer of two lines wins", () => {
 });
 
 test("the zoom target: a padded extent for a line, the point for a point row", () => {
-  expect(stepTarget(steps[0]!)).toEqual({ lon: 5, lat: 0, extent: [0, -0.05, 10, 0.05] });
-  expect(stepTarget(steps[1]!)).toEqual({ lon: 5, lat: 0 });
+  expect(stepTarget(requiredFixtureValue(steps[0], "expected steps[0]"))).toEqual({
+    lon: 5,
+    lat: 0,
+    extent: [0, -0.05, 10, 0.05],
+  });
+  expect(stepTarget(requiredFixtureValue(steps[1], "expected steps[1]"))).toEqual({
+    lon: 5,
+    lat: 0,
+  });
   // A tiny stretch is padded out to at least 0.1° a side.
   const tiny = step("continue", [
     [1, 1],
     [1.01, 1],
   ]);
-  const t = stepTarget(tiny)!;
-  expect(t.extent![2] - t.extent![0]).toBeCloseTo(0.1, 6);
+  const t = requiredFixtureValue(stepTarget(tiny), "expected stepTarget(tiny)");
+  expect(
+    requiredFixtureValue(t.extent, "expected t.extent")[2] -
+      requiredFixtureValue(t.extent, "expected t.extent")[0],
+  ).toBeCloseTo(0.1, 6);
   expect(stepTarget(step("continue", []))).toBeNull();
 });
 
@@ -129,7 +140,10 @@ test("real cross-country routes draw no stroke longer than the longest road segm
     const line = routeLine(r.itinerary.steps);
     let worst = 0;
     for (let k = 1; k < line.length; k++) {
-      const [a, b] = [line[k - 1]!, line[k]!];
+      const [a, b] = [
+        requiredFixtureValue(line[k - 1], "expected line[k - 1]"),
+        requiredFixtureValue(line[k], "expected line[k]"),
+      ];
       worst = Math.max(worst, haversineMeters(a[0], a[1], b[0], b[1]));
     }
     // Natural Earth's longest straight stretch on these routes is ~54 km.

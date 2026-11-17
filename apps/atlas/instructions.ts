@@ -24,6 +24,7 @@
 // heading or leg; state, stop and overnight rows are muted. Time is the row's
 // clock, with the weekday on each day's first row.
 
+import { must } from "./must.ts";
 import { run, type Run } from "../../sdk/gui/styled-text.ts";
 import { clockText } from "./directions-model.ts";
 import type { Compass8, Itinerary, RoadRef, Step } from "./itinerary.ts";
@@ -111,7 +112,7 @@ function parts(
     case "bear":
     case "turn":
     case "sharp": {
-      const verb = SIDE_VERBS[step.kind]!;
+      const verb = must(SIDE_VERBS[step.kind], "SIDE_VERBS[step.kind]");
       return onto(step.side ? `${verb} ${step.side}` : verb, "onto");
     }
     case "exit":

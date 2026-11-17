@@ -6,6 +6,7 @@
 // Land, water, roads and ink are theme colours, so a dark-mode or accent
 // change repaints with no code here.
 
+import { atIndex } from "./must.ts";
 import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
 import { Dash, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
@@ -240,8 +241,8 @@ canvas
             const cells = new Map<number, Path>();
             for (const line of step.lines) {
               if (line.length < 2) continue;
-              const cx = Math.floor(line[0]! / CELL);
-              const cy = Math.floor(line[1]! / CELL);
+              const cx = Math.floor(atIndex(line, 0) / CELL);
+              const cy = Math.floor(atIndex(line, 1) / CELL);
               const key = cx * 4096 + cy;
               let path = cells.get(key);
               if (!path) cells.set(key, (path = new Path()));

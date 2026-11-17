@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { type Candidate, createStops, loadTrip, optimizeOrder, saveTrip } from "./stops.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
@@ -6,7 +7,12 @@ import { DEFAULT_TRIP } from "./trip.ts";
 function lineDist(xs: number[]): Float64Array {
   const n = xs.length;
   const d = new Float64Array(n * n);
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) d[i * n + j] = Math.abs(xs[i]! - xs[j]!);
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++)
+      d[i * n + j] = Math.abs(
+        requiredFixtureValue(xs[i], "expected xs[i]") -
+          requiredFixtureValue(xs[j], "expected xs[j]"),
+      );
   return d;
 }
 
@@ -18,7 +24,20 @@ describe("optimizeOrder", () => {
     expect(order[order.length - 1]).toBe(xs.length - 1);
     expect([...order].sort((a, b) => a - b)).toEqual(xs.map((_, i) => i));
     const len = (o: number[]) =>
-      o.reduce((t, v, i) => (i ? t + Math.abs(xs[v]! - xs[o[i - 1]!]!) : 0), 0);
+      o.reduce(
+        (t, v, i) =>
+          i
+            ? t +
+              Math.abs(
+                requiredFixtureValue(xs[v], "expected xs[v]") -
+                  requiredFixtureValue(
+                    xs[requiredFixtureValue(o[i - 1], "expected o[i - 1]")],
+                    'expected xs[requiredFixtureValue(o[i - 1], "expected o[i - 1]")]',
+                  ),
+              )
+            : 0,
+        0,
+      );
     expect(len(order)).toBeLessThan(len(xs.map((_, i) => i)));
     expect(len(order)).toBe(60);
   });
@@ -46,7 +65,9 @@ describe("stop list", () => {
     const s = m.stops.get();
     expect(s.length).toBe(2);
     expect(s.every((x) => x.resolved === null && x.candidates.length === 0)).toBe(true);
-    expect(s[0]!.id).not.toBe(s[1]!.id);
+    expect(requiredFixtureValue(s[0], "expected s[0]").id).not.toBe(
+      requiredFixtureValue(s[1], "expected s[1]").id,
+    );
   });
 
   test("add inserts before the last stop; remove keeps two", () => {
@@ -54,13 +75,24 @@ describe("stop list", () => {
     const [a, b] = ids(m);
     m.add();
     const [, c] = ids(m);
-    expect(ids(m)).toEqual([a!, c!, b!]);
-    m.remove(c!);
-    m.setSource(a!, { kind: "point", lon: 1, lat: 2, label: "x" });
-    m.remove(b!);
+    expect(ids(m)).toEqual([
+      requiredFixtureValue(a, "expected a"),
+      requiredFixtureValue(c, "expected c"),
+      requiredFixtureValue(b, "expected b"),
+    ]);
+    m.remove(requiredFixtureValue(c, "expected c"));
+    m.setSource(requiredFixtureValue(a, "expected a"), {
+      kind: "point",
+      lon: 1,
+      lat: 2,
+      label: "x",
+    });
+    m.remove(requiredFixtureValue(b, "expected b"));
     expect(m.stops.get().length).toBe(2);
-    expect(m.stops.get()[1]!.id).toBe(b!);
-    m.setSource(a!, { kind: "place", query: "" });
+    expect(requiredFixtureValue(m.stops.get()[1], "expected m.stops.get()[1]").id).toBe(
+      requiredFixtureValue(b, "expected b"),
+    );
+    m.setSource(requiredFixtureValue(a, "expected a"), { kind: "place", query: "" });
     m.add();
     expect(new Set([a, b, c, ...ids(m)]).size).toBe(4);
   });
@@ -78,17 +110,35 @@ describe("stop list", () => {
     m.add();
     m.add();
     const [a, b, c, d] = ids(m);
-    m.move(a!, 2);
-    expect(ids(m)).toEqual([b!, c!, a!, d!]);
+    m.move(requiredFixtureValue(a, "expected a"), 2);
+    expect(ids(m)).toEqual([
+      requiredFixtureValue(b, "expected b"),
+      requiredFixtureValue(c, "expected c"),
+      requiredFixtureValue(a, "expected a"),
+      requiredFixtureValue(d, "expected d"),
+    ]);
   });
 
   test("single candidate resolves; point resolves directly", () => {
     const m = createStops({ lookup: () => [cand("Denver, CO")] });
     const [a, b] = ids(m);
-    m.setSource(a!, { kind: "place", query: "denv" });
-    expect(m.stops.get()[0]!.resolved).toEqual({ lon: -90, lat: 38, label: "Denver, CO" });
-    m.setSource(b!, { kind: "point", lon: 3, lat: 4, label: "Pin" });
-    expect(m.stops.get()[1]!.resolved).toEqual({ lon: 3, lat: 4, label: "Pin" });
+    m.setSource(requiredFixtureValue(a, "expected a"), { kind: "place", query: "denv" });
+    expect(requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved).toEqual({
+      lon: -90,
+      lat: 38,
+      label: "Denver, CO",
+    });
+    m.setSource(requiredFixtureValue(b, "expected b"), {
+      kind: "point",
+      lon: 3,
+      lat: 4,
+      label: "Pin",
+    });
+    expect(requiredFixtureValue(m.stops.get()[1], "expected m.stops.get()[1]").resolved).toEqual({
+      lon: 3,
+      lat: 4,
+      label: "Pin",
+    });
   });
 
   test("ambiguous place keeps candidates and stays unresolved", () => {
@@ -99,30 +149,46 @@ describe("stop list", () => {
     ];
     const m = createStops({ lookup: () => list });
     const [a] = ids(m);
-    m.setSource(a!, { kind: "place", query: "Springfield" });
-    const s = m.stops.get()[0]!;
+    m.setSource(requiredFixtureValue(a, "expected a"), { kind: "place", query: "Springfield" });
+    const s = requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]");
     expect(s.candidates.length).toBe(3);
     expect(s.resolved).toBeNull();
-    m.resolve(a!, 1);
-    expect(m.stops.get()[0]!.resolved?.label).toBe("Springfield, MO");
+    m.resolve(requiredFixtureValue(a, "expected a"), 1);
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("Springfield, MO");
   });
 
   test("exact label match wins over other candidates; none leaves unresolved", () => {
     const list = [cand("Denver, CO", 0), cand("Denver, NC", 1)];
     const m = createStops({ lookup: (q) => (q === "zzz" ? [] : list) });
     const [a, b] = ids(m);
-    m.setSource(a!, { kind: "place", query: "denver, co" });
-    expect(m.stops.get()[0]!.resolved?.label).toBe("Denver, CO");
-    m.setSource(b!, { kind: "place", query: "zzz" });
-    expect(m.stops.get()[1]!.resolved).toBeNull();
-    expect(m.stops.get()[1]!.candidates).toEqual([]);
+    m.setSource(requiredFixtureValue(a, "expected a"), { kind: "place", query: "denver, co" });
+    expect(
+      requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
+    ).toBe("Denver, CO");
+    m.setSource(requiredFixtureValue(b, "expected b"), { kind: "place", query: "zzz" });
+    expect(requiredFixtureValue(m.stops.get()[1], "expected m.stops.get()[1]").resolved).toBeNull();
+    expect(requiredFixtureValue(m.stops.get()[1], "expected m.stops.get()[1]").candidates).toEqual(
+      [],
+    );
   });
 
   test("round trip flag appends the first stop to the request points", () => {
     const m = createStops({ lookup: () => [] });
     const [a, b] = ids(m);
-    m.setSource(a!, { kind: "point", lon: 1, lat: 1, label: "A" });
-    m.setSource(b!, { kind: "point", lon: 2, lat: 2, label: "B" });
+    m.setSource(requiredFixtureValue(a, "expected a"), {
+      kind: "point",
+      lon: 1,
+      lat: 1,
+      label: "A",
+    });
+    m.setSource(requiredFixtureValue(b, "expected b"), {
+      kind: "point",
+      lon: 2,
+      lat: 2,
+      label: "B",
+    });
     expect(m.points.get().length).toBe(2);
     m.roundTrip.set(true);
     expect(m.points.get().map((p) => p.label)).toEqual(["A", "B", "A"]);

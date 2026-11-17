@@ -1,3 +1,4 @@
+import { atIndex, must } from "./must.ts";
 import { nextFrame, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 // map-canvas.ts — Atlas's map engine: the canvas, pan/zoom pointer handling
 // (panning is the only pointer behaviour), the road/tile/overlay renderer,
@@ -687,7 +688,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       steps.push({
         op: "flags",
         // The start last, on top: a round trip's return A stands on it.
-        flags: [...markers.slice(1), markers[0]!].map((m) => {
+        flags: [...markers.slice(1), atIndex(markers, 0)].map((m) => {
           const [x, y] = project(m.lon, m.lat);
           return [x, y, m.letter, m.tone];
         }),
@@ -707,7 +708,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     const extra = frameSize(steps);
     span.end(extra);
     if (perfDebug) {
-      const r = perf.records().at(-1)!;
+      const r = must(perf.records().at(-1), "perf.records().at(-1)");
       console.debug(
         `[atlas-perf] ${r.trigger} main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${r.vertices} vtx ${r.bytes} B`,
       );
@@ -797,7 +798,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       markers = [];
     } else {
       routePath = { coords: routeLine(steps) };
-      markers = stopMarkers(plan!.itinerary);
+      markers = stopMarkers(must(plan, "plan").itinerary);
     }
     draw("route");
   }
@@ -809,8 +810,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
   function fitRoute(): void {
     const coords = routePath?.coords;
     if (!coords?.length) return;
-    let [minLon, minLat] = coords[0]!;
-    let [maxLon, maxLat] = coords[0]!;
+    let [minLon, minLat] = atIndex(coords, 0);
+    let [maxLon, maxLat] = atIndex(coords, 0);
     for (const [lon, lat] of coords) {
       if (lon < minLon) minLon = lon;
       if (lat < minLat) minLat = lat;
@@ -897,19 +898,22 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       for (const [lon, lat] of path) dots.push(project(lon, lat));
       const text = readoutText(path);
       if (text) {
-        const [x, y] = project(path.at(-1)![0], path.at(-1)![1]);
+        const [x, y] = project(
+          must(path.at(-1), "path.at(-1)")[0],
+          must(path.at(-1), "path.at(-1)")[1],
+        );
         tags.push([x + 10, y - 14, text]);
       }
     }
     for (const { centre, miles } of measureCircles) {
       const ring = circlePoints(centre, miles);
       const pts = flat(ring);
-      pts.push(pts[0]!, pts[1]!);
+      pts.push(atIndex(pts, 0), atIndex(pts, 1));
       out.push({ op: "line", lines: [pts], ink: "casing", width: 4 });
       out.push({ op: "line", lines: [pts], ink: "measure", width: 2.4 });
       // The label sits at the circle's top (its first point is due north).
       const label = miles < 100 ? `${+miles.toFixed(1)} mi` : formatMiles(miles);
-      tags.push([pts[0]! - label.length * 3, pts[1]! - 12, label]);
+      tags.push([atIndex(pts, 0) - label.length * 3, atIndex(pts, 1) - 12, label]);
     }
     if (dots.length) out.push({ op: "dots", dots, ink: "measure", radius: 3.5 });
     if (tags.length) out.push({ op: "tags", tags });
@@ -1152,7 +1156,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
           }
           if (gesture.kind === "flag") {
             const i = gesture.marker;
-            const m = markers[i]!;
+            const m = atIndex(markers, i);
             const before = i - 1;
             const after = i + 1;
             preview([
@@ -1458,7 +1462,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       overviewProject(o, e, s),
       overviewProject(o, w, s),
     ];
-    const ring = [...corners.flat(), ...corners[0]!];
+    const ring = [...corners.flat(), ...atIndex(corners, 0)];
     o.thread.post({
       overlay: [
         { op: "line", lines: [ring], ink: "casing", width: 4 },

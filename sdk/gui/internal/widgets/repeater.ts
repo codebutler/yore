@@ -519,6 +519,10 @@ export class Repeater extends Widget {
         frame.onResize((event) => {
           const size = horizontal ? event.width : event.height;
           if (event.id !== frame.id || size <= 0) return;
+          // A row on request the program has not filled yet (a Wren
+          // program fills it a turn later) is only its padding: it keeps
+          // the estimate until its content arrives and resizes it.
+          if (this.#onRequest && row.childNodes.length === 0) return;
           this.#measureRow(key, size);
         });
       else this.#fixSize(frame, horizontal);
@@ -756,6 +760,18 @@ export class Repeater extends Widget {
   }
 
   #measureRow(key: RepeaterKey, height: number): void {
+    // localStorage["yore.repeater.measureDebug"]="1" traces each windowed
+    // row's measured size against the estimate.
+    flagLog(
+      "yore.repeater.measureDebug",
+      "repeater-measure",
+      "key",
+      key,
+      "size",
+      height,
+      "estimate",
+      this.#rowEstimate,
+    );
     if (this.#measured.get(key) === height) return;
     if (height === this.#rowEstimate && !this.#measured.has(key)) return;
     const index = this.#indexOfKey(key);

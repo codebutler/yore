@@ -576,6 +576,29 @@ test("a moved row keeps its measured size", () => {
   mounted.dispose();
 });
 
+test("a row the program has not filled yet is not measured", () => {
+  // A Wren program fills its rows a turn later: an empty row is only its
+  // padding (a ListView row's 12px), and measuring it would place every
+  // row after it too high until it is shown again (a fast scroll through
+  // Tasks' 5,000 rows ran twice as far as the wheel moved).
+  const rows: RepeaterRow[] = [];
+  const list = new Repeater().h(200).scrollY().rowsSelectable(true);
+  list.onRowNeeded((request) => {
+    rows.push(request.row);
+  });
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "unfilled-measure");
+  list.rowKeys(["a", "b", "c"]);
+  const frameOf = (index: number) =>
+    requiredFixtureValue(list.getRowWidgets()[index].parent, "expected a row's frame");
+  renderer.emit({ type: "resize", id: frameOf(0).id, width: 200, height: 12 });
+  expect(frameOf(1).state.layout.top).toEqual({ unit: "px", value: 24 });
+  requiredFixtureValue(rows[0], "expected row a").child(new Box().h(40));
+  renderer.emit({ type: "resize", id: frameOf(0).id, width: 200, height: 40 });
+  expect(frameOf(1).state.layout.top).toEqual({ unit: "px", value: 40 });
+  mounted.dispose();
+});
+
 test("rowKeys refuses a key given twice", () => {
   const { list } = keyedList();
   expect(() => list.rowKeys(["a", "b", "a"])).toThrow(/"a"/);

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
   TRIP_FORMAT,
+  MAX_PINS,
+  MAX_STRING,
   TripFormatError,
   decodeTrip,
   emptyTrip,
@@ -121,7 +123,7 @@ describe("trip file", () => {
   });
 
   test("wrong-shaped values fall back to defaults", () => {
-    const t = decodeTrip({ settings: 5, options: "x", stops: 3, view: [] }, d);
+    const t = decodeTrip({ format: TRIP_FORMAT, settings: 5, options: "x", stops: 3, view: [] }, d);
     expect(t.settings).toEqual(DEFAULT_TRIP);
     expect(t.stops.length).toBe(2);
     expect(t.view).toBeNull();
@@ -135,5 +137,52 @@ describe("trip file", () => {
       seen.add(id);
     }
     expect(seen.size).toBe(1000);
+  });
+
+  test("only an empty value is a new draft", () => {
+    expect(() => decodeTrip({ name: "x" }, d)).toThrow("This file is not an Atlas trip.");
+    const empty = emptyTrip(d.settings, d.edition);
+    expect(decodeTrip({}, d)).toEqual(empty);
+    expect(decodeTrip(null, d)).toEqual(empty);
+    expect(decodeTrip("", d)).toEqual(empty);
+  });
+
+  test("caps drop the excess and truncate strings", () => {
+    const e = encodeTrip(emptyTrip(DEFAULT_TRIP, "x"));
+    for (let i = 0; i < MAX_PINS + 10; i++) {
+      e[`pin:${String(i).padStart(6, "0")}`] = { lon: 1, lat: 1, label: "L".repeat(5000), n: i };
+    }
+    const t = decodeTrip(e, d);
+    expect(t.pins.length).toBe(MAX_PINS);
+    expect(t.pins[0]!.id).toBe("000000");
+    expect(t.pins[0]!.label.length).toBe(MAX_STRING);
+  });
+
+  test("out-of-range settings fall back to the default", () => {
+    const e = { ...encodeTrip(full()), settings: { mpg: -5, fuelPrice: 3, hoursPerDay: 99 } };
+    const t = decodeTrip(e, d);
+    expect(t.settings.mpg).toBe(DEFAULT_TRIP.mpg);
+    expect(t.settings.fuelPrice).toBe(3);
+    expect(t.settings.hoursPerDay).toBe(DEFAULT_TRIP.hoursPerDay);
+  });
+
+  test("a __proto__ key does not pollute or crash", () => {
+    const e = JSON.parse(
+      `{"format":"${TRIP_FORMAT}","version":1,"__proto__":{"x":1},"pin:__proto__":{"lon":1,"lat":2,"label":"","n":1}}`,
+    );
+    const t = decodeTrip(e, d);
+    expect(({} as { x?: number }).x).toBeUndefined();
+    expect(t.pins.length).toBe(1);
+  });
+
+  test("a duplicate stop id drops the second", () => {
+    const e = encodeTrip(full());
+    e.stops = [
+      { id: "a", source: { kind: "place", query: "One" }, resolved: null, resolvedOn: null },
+      { id: "a", source: { kind: "place", query: "Two" }, resolved: null, resolvedOn: null },
+    ];
+    const t = decodeTrip(e, d);
+    expect(t.stops.length).toBe(1);
+    expect(t.stops[0]!.source).toEqual({ kind: "place", query: "One" });
   });
 });

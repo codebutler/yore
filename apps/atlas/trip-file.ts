@@ -10,7 +10,7 @@
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import type { RouteOptions } from "./router.ts";
 import type { StopSource } from "./stops.ts";
-import type { ResolvedStop, TripSettings } from "./trip.ts";
+import { TRIP_RANGES, type ResolvedStop, type TripSettings } from "./trip.ts";
 import type { SavedView, ViewPlace } from "./views.ts";
 
 export const TRIP_FORMAT = "yore.atlas.trip";
@@ -56,6 +56,16 @@ export interface Trip {
   measures: Measure[];
 }
 
+export const MAX_STOPS = 200;
+export const MAX_VIEWS = 200;
+export const MAX_PINS = 5000;
+export const MAX_ANNOTATIONS = 5000;
+export const MAX_MEASURES = 1000;
+export const MAX_POINTS = 10000;
+export const MAX_STRING = 1000;
+
+const str = (s: string): string => (s.length > MAX_STRING ? s.slice(0, MAX_STRING) : s);
+
 export class TripFormatError extends Error {}
 
 type Obj = { readonly [key: string]: JsonValue };
@@ -95,7 +105,7 @@ function lonLat(v: unknown): LonLat | null {
 function lonLats(v: unknown): LonLat[] | null {
   if (!Array.isArray(v) || v.length === 0) return null;
   const out: LonLat[] = [];
-  for (const p of v) {
+  for (const p of v.slice(0, MAX_POINTS)) {
     const ll = lonLat(p);
     if (!ll) return null;
     out.push(ll);
@@ -107,15 +117,17 @@ function decodeResolved(v: unknown): ResolvedStop | null {
   if (!isObj(v)) return null;
   const { lon, lat, label } = v;
   if (!finite(lon) || !finite(lat) || typeof label !== "string") return null;
-  return { lon, lat, label };
+  return { lon, lat, label: str(label) };
 }
 
 function decodeSource(v: unknown): StopSource {
   if (isObj(v)) {
     if (v.kind === "point" && finite(v.lon) && finite(v.lat) && typeof v.label === "string") {
-      return { kind: "point", lon: v.lon, lat: v.lat, label: v.label };
+      return { kind: "point", lon: v.lon, lat: v.lat, label: str(v.label) };
     }
-    if (v.kind === "place" && typeof v.query === "string") return { kind: "place", query: v.query };
+    if (v.kind === "place" && typeof v.query === "string") {
+      return { kind: "place", query: str(v.query) };
+    }
   }
   return { kind: "place", query: "" };
 }
@@ -125,6 +137,7 @@ function decodeStops(v: unknown, fallback: TripStop[]): TripStop[] {
   const out: TripStop[] = [];
   const seen = new Set<string>();
   for (const item of v) {
+    if (out.length >= MAX_STOPS) break;
     if (!isObj(item) || typeof item.id !== "string" || seen.has(item.id)) continue;
     seen.add(item.id);
     const resolved = decodeResolved(item.resolved);
@@ -152,7 +165,8 @@ function decodeSettings(v: unknown, defaults: TripSettings): TripSettings {
   if (!isObj(v)) return out;
   for (const key of Object.keys(defaults) as (keyof TripSettings)[]) {
     const value = v[key];
-    if (finite(value)) out[key] = value;
+    const range = TRIP_RANGES[key];
+    if (finite(value) && value >= range.min && value <= range.max) out[key] = value;
   }
   return out;
 }
@@ -169,12 +183,13 @@ function decodeViews(v: unknown): SavedView[] {
   const out: SavedView[] = [];
   const seen = new Set<string>();
   for (const item of v) {
+    if (out.length >= MAX_VIEWS) break;
     const place = decodeViewPlace(item);
     if (!place || !isObj(item)) continue;
     const { id, name } = item;
     if (typeof id !== "string" || typeof name !== "string" || seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, name, ...place });
+    out.push({ id, name: str(name), ...place });
   }
   return out;
 }
@@ -183,7 +198,7 @@ function decodePin(id: string, v: JsonValue | undefined): TripPin | null {
   if (!isObj(v)) return null;
   const { lon, lat, label, n } = v;
   if (!finite(lon) || !finite(lat) || !finite(n)) return null;
-  return { id, lon, lat, label: typeof label === "string" ? label : "", n };
+  return { id, lon, lat, label: typeof label === "string" ? str(label) : "", n };
 }
 
 function decodeAnnotation(id: string, v: JsonValue | undefined): Annotation | null {
@@ -195,7 +210,7 @@ function decodeAnnotation(id: string, v: JsonValue | undefined): Annotation | nu
   }
   if (v.kind === "text") {
     const at = lonLat(v.at);
-    return at && typeof v.text === "string" ? { id, kind: "text", at, text: v.text, n } : null;
+    return at && typeof v.text === "string" ? { id, kind: "text", at, text: str(v.text), n } : null;
   }
   return null;
 }
@@ -228,10 +243,12 @@ export function decodeTrip(
   value: JsonValue,
   defaults: { settings: TripSettings; edition: string },
 ): Trip {
+  // A zero-byte new file reads as null or "": an empty trip.
+  if (value === null || value === "") return emptyTrip(defaults.settings, defaults.edition);
   if (!isObj(value)) throw new TripFormatError("This file is not an Atlas trip.");
-  if (value.format !== undefined && value.format !== TRIP_FORMAT) {
-    throw new TripFormatError("This file is not an Atlas trip.");
-  }
+  const keys = Object.keys(value);
+  if (keys.length === 0) return emptyTrip(defaults.settings, defaults.edition);
+  if (value.format !== TRIP_FORMAT) throw new TripFormatError("This file is not an Atlas trip.");
   if (finite(value.version) && value.version > TRIP_VERSION) {
     throw new TripFormatError(`This trip was saved by a newer Atlas (version ${value.version}).`);
   }
@@ -239,7 +256,7 @@ export function decodeTrip(
   const pins: TripPin[] = [];
   const annotations: Annotation[] = [];
   const measures: Measure[] = [];
-  for (const key of Object.keys(value)) {
+  for (const key of keys) {
     const colon = key.indexOf(":");
     if (colon < 0) continue;
     const prefix = key.slice(0, colon);
@@ -264,9 +281,9 @@ export function decodeTrip(
     settings: decodeSettings(value.settings, defaults.settings),
     view: decodeViewPlace(value.view),
     views: decodeViews(value.views),
-    pins: pins.sort(byOrder),
-    annotations: annotations.sort(byOrder),
-    measures: measures.sort(byOrder),
+    pins: pins.sort(byOrder).slice(0, MAX_PINS),
+    annotations: annotations.sort(byOrder).slice(0, MAX_ANNOTATIONS),
+    measures: measures.sort(byOrder).slice(0, MAX_MEASURES),
   };
 }
 
@@ -281,7 +298,7 @@ export function encodeTrip(trip: Trip): { [key: string]: JsonValue } {
     format: TRIP_FORMAT,
     version: TRIP_VERSION,
     edition: trip.edition,
-    stops: trip.stops as unknown as JsonValue,
+    stops: trip.stops.map((s) => ({ ...s })) as unknown as JsonValue,
     roundTrip: trip.roundTrip,
     options: { ...trip.options },
     settings: { ...trip.settings },

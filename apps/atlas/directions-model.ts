@@ -24,7 +24,7 @@ import type { PlanRequest, PlanResult } from "./route-plan.ts";
 import type { Objective, RouteOptions } from "./router.ts";
 import { looksLikeAddress } from "./tiger/address.ts";
 import { loadTrip, saveTrip, type Stop, type StopsModel, type TripStore } from "./stops.ts";
-import type { TripSettings } from "./trip.ts";
+import { TRIP_RANGES, type TripSettings } from "./trip.ts";
 
 /** The line every Directions panel on the Natural Earth map shows. */
 export const DATA_LIMITS_NE = "Natural Earth map: no one-way or turn data; times are estimates.";
@@ -288,11 +288,14 @@ export function validateTrip(f: TripFields): { trip?: TripSettings; error?: stri
   if (!clock) return { error: "Departure time must be a time of day, like 08:00." };
   const num = (s: string): number => (s.trim() === "" ? NaN : Number(s));
   const mpg = num(f.mpg);
-  if (!(mpg >= 1 && mpg <= 150)) return { error: "Fuel economy must be 1 to 150 mpg." };
+  if (!(mpg >= TRIP_RANGES.mpg.min && mpg <= TRIP_RANGES.mpg.max))
+    return { error: "Fuel economy must be 1 to 150 mpg." };
   const price = num(f.price);
-  if (!(price >= 0 && price <= 20)) return { error: "Fuel price must be $0 to $20." };
+  if (!(price >= TRIP_RANGES.fuelPrice.min && price <= TRIP_RANGES.fuelPrice.max))
+    return { error: "Fuel price must be $0 to $20." };
   const hours = num(f.hours);
-  if (!(hours >= 1 && hours <= 24)) return { error: "Driving hours must be 1 to 24 a day." };
+  if (!(hours >= TRIP_RANGES.hoursPerDay.min && hours <= TRIP_RANGES.hoursPerDay.max))
+    return { error: "Driving hours must be 1 to 24 a day." };
   return {
     trip: {
       departHour: clock.hour,

@@ -29,3 +29,12 @@ export const DEFAULT_TRIP: TripSettings = {
   fuelPrice: 1.98,
   hoursPerDay: 8,
 };
+
+/** The ranges Trip Settings accepts (the dialog's validation and the .trip codec). */
+export const TRIP_RANGES = {
+  mpg: { min: 1, max: 150 },
+  fuelPrice: { min: 0, max: 20 },
+  hoursPerDay: { min: 1, max: 24 },
+  departHour: { min: 0, max: 23 },
+  departMinute: { min: 0, max: 59 },
+} as const;

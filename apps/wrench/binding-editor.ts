@@ -97,7 +97,6 @@ export function buildBindingEditor(opts: {
     }
     return out;
   };
-  /** What a pick of `s` binds: `s` when it fits, else the fit under it. */
   /** What a pick of `s` binds: the selector's walk (an object's pick
    *  takes the same one), or `s` itself when nothing under it fits. */
   const settle = (s: BindingSource): BindingSource => (ctx && settleSource(s, ctx, children)) || s;

@@ -254,7 +254,7 @@ export const Select = defineClass("Select", {
     ),
     items: method(
       {
-        source: t.follows(t.list(t.typeParam("T", t.any))),
+        source: t.follows(t.list(t.typeParam("T", t.any)), { orValue: true }),
         render: t.optional(t.fn({ item: t.typeParam("T", t.any), index: t.num })),
       },
       t.void,

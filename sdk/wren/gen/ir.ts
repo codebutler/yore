@@ -28,6 +28,9 @@ export type TypeIR = {
       /** `any` on the wire that follows changes to this (a VM rule's
        *  `bind`/`each` argument): `t.follows`, for the editor's types. */
       readonly follows?: TypeIR;
+      /** With `follows`: the value itself is taken too (a list's
+       *  `items(source)` reads a bare List as well as a cell holding one). */
+      readonly orValue?: true;
       /** `any` on the wire that must be a std/signal Signal holding this (a
        *  `link` argument: a cell that can be written back): `t.cell`. */
       readonly cell?: TypeIR;

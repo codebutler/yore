@@ -189,7 +189,7 @@ export const DataTable = defineClass("DataTable", {
     visibleRowIds: method({}, t.list(t.string), "The rows' ids in the order shown (sorted)."),
     items: method(
       {
-        source: t.follows(t.list(t.typeParam("T", t.any))),
+        source: t.follows(t.list(t.typeParam("T", t.any)), { orValue: true }),
         render: t.fn({ item: t.typeParam("T", t.any), index: t.num }),
       },
       t.void,

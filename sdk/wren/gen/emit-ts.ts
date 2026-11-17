@@ -220,7 +220,9 @@ function typeCode(t: TypeIR, refs: Refs): string {
         return `t.oneOf(${t.of.map((x) => typeCode(x, refs)).join(", ")})`;
       case "any":
         if (t.cell) return `t.cell(${typeCode(t.cell, refs)})`;
-        return t.follows ? `t.follows(${typeCode(t.follows, refs)})` : "t.any";
+        return t.follows
+          ? `t.follows(${typeCode(t.follows, refs)}${t.orValue ? ", { orValue: true }" : ""})`
+          : "t.any";
       default:
         return `t.${t.k}`;
     }

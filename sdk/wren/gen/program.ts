@@ -2731,7 +2731,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
           {
             name: "source",
             tsName: "source",
-            type: { k: "any", follows: { k: "list", of: { k: "any" } } },
+            type: { k: "any", follows: { k: "list", of: { k: "any" } }, orValue: true },
           },
         ],
         returns: { k: "void" },
@@ -3172,7 +3172,7 @@ function pushRowsMembers(ir: ClassBuilder, values?: string): void {
         {
           name: "source",
           tsName: "source",
-          type: { k: "any", follows: { k: "list", of: item } },
+          type: { k: "any", follows: { k: "list", of: item }, orValue: true },
         },
         {
           name: "render",

@@ -357,7 +357,7 @@ class DataTable is Widget {
   // one): render gives an item's row as a value (a Map of the row's fields),
   // and every row goes to data with the item's key as its id, kept as long as
   // the item is (by identity) wherever it moves.
-  items(of T)(source as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num)) as DataTable
+  items(of T)(source as List(of T) or Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num)) as DataTable
 
   // Links selectedItem both ways to a cell (a Signal): the cell picks the row
   // holding its item, a pick (the user's, or one made in code with
@@ -734,7 +734,7 @@ class ListView is Repeater {
   // Keeps one row per item of a List (or a Signal, Computed or Fn holding
   // one), each the row defaultRow makes from the item's text: items with a
   // block gives the rows of your own.
-  items(source as Signal(of List(of Any)) or Computed(of List(of Any)) or (Fn() as List(of Any))) as ListView
+  items(source as List(of Any) or Signal(of List(of Any)) or Computed(of List(of Any)) or (Fn() as List(of Any))) as ListView
 
   // The user picked a row: its key.
   onChange(fn as Fn(ListViewChangeEvent))
@@ -957,13 +957,13 @@ class Select is Widget {
   // one): render makes an item's row, built only while the list shows it, and
   // an item kept by identity keeps its row wherever it moves. With no block
   // each row is the one defaultRow makes from the item's text.
-  items(of T)(source as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T))) as Select
+  items(of T)(source as List(of T) or Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T))) as Select
 
   // Keeps one row per item of a List (or a Signal, Computed or Fn holding
   // one): render makes an item's row, built only while the list shows it, and
   // an item kept by identity keeps its row wherever it moves. With no block
   // each row is the one defaultRow makes from the item's text.
-  items(of T)(source as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num)) as Select
+  items(of T)(source as List(of T) or Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num)) as Select
 
   // Links selectedItem both ways to a cell (a Signal): the cell picks the row
   // holding its item, a pick (the user's, or one made in code with
@@ -1393,7 +1393,7 @@ class Repeater is Widget {
   // Keeps one row per item of a List (or a Signal, Computed or Fn holding
   // one): render makes an item's row, built only while the list shows it, and
   // an item kept by identity keeps its row wherever it moves.
-  items(of T)(source as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num)) as Repeater
+  items(of T)(source as List(of T) or Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num)) as Repeater
 
   // Links selectedItem both ways to a cell (a Signal): the cell picks the row
   // holding its item, a pick (the user's, or one made in code with

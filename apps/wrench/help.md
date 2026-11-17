@@ -446,8 +446,9 @@ called anything.
   (`"left"`, `"right"`, `"middle"`), `e.buttons` (the ones held down),
   `e.x`/`e.y` in pixels from the control's corner, and the same four
   modifiers. A value change carries the new value: an Input's **Input**
-  has `e.value`, a ListView's **Change** `e.value` (the picked row's key), a Checkbox's
-  `e.checked`. The form's own events are the same values its window
+  has `e.value`; on a ListView's **Change** read the list's
+  `selectedItem` for the picked item (its `e.value` is the row's internal
+  key); a Checkbox's `e.checked`. The form's own events are the same values its window
   reports — a KeySample, a MouseSample, a PressSample for a Click, a
   **WidgetResizeEvent** for Resize; its **Load** is a **FormLoadEvent**,
   whose `e.arg` is what showDialog(arg) was given. Every event's

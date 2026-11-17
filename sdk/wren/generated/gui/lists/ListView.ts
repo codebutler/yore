@@ -196,7 +196,7 @@ export const ListView = defineClass("ListView", {
       },
     ),
     items: method(
-      { source: t.follows(t.list(t.any)) },
+      { source: t.follows(t.list(t.any), { orValue: true }) },
       t.void,
       "Keeps one row per item of a List (or a Signal, Computed or Fn holding one), each the row defaultRow makes from the item's text: items with a block gives the rows of your own.",
       {

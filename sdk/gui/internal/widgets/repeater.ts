@@ -1,8 +1,8 @@
 // Retained Repeater widget (F16.5): a flow container of rows with the
 // single-select list contract (one Tab stop, roving selection, Enter
 // activates) over ARBITRARY row widgets. It knows only rows: what a row is
-// made of, and which item it stands for, is its caller's (a program's `each`
-// block, or Wrench's row template over `WrenchRepeat_`).
+// made of, and which item it stands for, is its caller's (a program's
+// `items(source) {|item| … }` block, or a Wrench row template).
 
 import { Style } from "../style.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";

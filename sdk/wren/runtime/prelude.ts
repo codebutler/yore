@@ -676,6 +676,18 @@ const HOST_SOURCE = `class WrenchHost_ {
     if (arity == 2) subscribe.call(Fn.new {|a0, a1| rowWired_(form, at, item, method, a0) })
     if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| rowWired_(form, at, item, method, a0) })
   }
+  // A tray item's event (a Timer's Tick): raised like a control's, except
+  // once its form has begun unloading (WrenchTray_.unloading_) — a Tick due
+  // while another item's unload work waits (a Store's save) reaches nothing.
+  static wireTray_(form, object, event, method, subscribe, arity) {
+    if (arity == 0) subscribe.call(Fn.new { trayRaise_(form, method, null) })
+    if (arity == 1) subscribe.call(Fn.new {|a0| trayRaise_(form, method, a0) })
+    if (arity == 2) subscribe.call(Fn.new {|a0, a1| trayRaise_(form, method, a0) })
+    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| trayRaise_(form, method, a0) })
+  }
+  static trayRaise_(form, method, e) {
+    if (WrenchTray_.live_(form)) form.raise_(method, [e])
+  }
   static rowWired_(form, at, item, method, e) {
     form.raise_(method, [e, item, at.value])
   }
@@ -1117,16 +1129,25 @@ class WrenchTray_ {
     if (items == null || !items.containsKey(id)) Fiber.abort("The form's components exist once it has loaded.")
     return items[id]
   }
+  // A form (or UserControl) has begun unloading: its tray items' events
+  // are no longer raised to it (WrenchHost_.wireTray_) until drop_ has let
+  // them go.
+  static unloading_(form) {
+    if (__unloading == null) __unloading = {}
+    __unloading[form.fid_] = true
+  }
+  static live_(form) { __unloading == null || !__unloading.containsKey(form.fid_) }
   // Unload: each item whose kind declares what lets it go (a tray kind's
   // dispose member, tray-model.ts) has it called, newest first — the
   // unit's trayDrop_() hands [id, Fn] pairs; the rest are let go with the
   // form.
   static drop_(form, drops) {
-    if (__items == null) return
-    var items = __items[form.fid_]
-    if (items == null) return
-    for (drop in drops) if (items.containsKey(drop[0])) drop[1].call(items[drop[0]])
-    __items.remove(form.fid_)
+    var items = __items == null ? null : __items[form.fid_]
+    if (items != null) {
+      for (drop in drops) if (items.containsKey(drop[0])) drop[1].call(items[drop[0]])
+      __items.remove(form.fid_)
+    }
+    if (__unloading != null) __unloading.remove(form.fid_)
   }
   // A tray Share's session name: its Session row, else its owner's
   // (trayName_: a form's title, a UserControl's class name).
@@ -1331,6 +1352,7 @@ class WrenchParts_ {
   static stop_(fid, parts) {
     for (part in parts) {
       var work = Fn.new {
+      WrenchTray_.unloading_(part)
       if (__ran != null && __ran.remove(part.fid_) == true) {
         WrenchForms_.wired_(part, "Unload", Refs_.value("FormUnloadEvent", {}))
       }
@@ -1792,6 +1814,8 @@ function wireLine(
   method: string,
   arity: number,
   row?: { rid: string; key: string },
+  /** "tray": a tray item's event, which an unloading form no longer raises. */
+  source: "control" | "tray" = "control",
 ): string {
   const label = [
     form,
@@ -1801,7 +1825,8 @@ function wireLine(
     wrenString(method),
   ];
   const subscription = `Fn.new {|fn| ${target}.on${event}(fn) }`;
-  return `WrenchHost_.${row ? "wireRow_" : "wire_"}(${[...label, subscription, arity].join(", ")})`;
+  const wire = row ? "wireRow_" : source === "tray" ? "wireTray_" : "wire_";
+  return `WrenchHost_.${wire}(${[...label, subscription, arity].join(", ")})`;
 }
 
 function controlWires(
@@ -1903,6 +1928,8 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     // through Unload; unloading_ makes the next access create a fresh one.
     `    super.onUnload {|e|`,
     `      closed_ = true`,
+    // From here its tray items' events reach nothing (WrenchTray_).
+    `      WrenchTray_.unloading_(this)`,
     `      WrenchForms_.wired_(this, "Unload", e)`,
     `    }`,
     `    super.onUnload {|e| WrenchForms_.unloading_(this) }`,
@@ -1969,7 +1996,7 @@ function trayWires(unit: Pick<BootForm, "tray">): string[] {
   return (unit.tray ?? []).flatMap((t) =>
     Object.entries(t.handlers ?? {}).map(
       ([event, method]) =>
-        `    ${wireLine("this", t.name, `this.${t.name}`, event, method, trayKind(t.kind)?.events.find((e) => e.name === event)?.params.length ?? 1)}`,
+        `    ${wireLine("this", t.name, `this.${t.name}`, event, method, trayKind(t.kind)?.events.find((e) => e.name === event)?.params.length ?? 1, undefined, "tray")}`,
     ),
   );
 }

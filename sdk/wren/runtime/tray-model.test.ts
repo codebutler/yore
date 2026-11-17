@@ -244,48 +244,84 @@ class Form1 is Form {
 });
 
 describe("unloading lets the items go", () => {
-  // A Timer and a persisted Store, in both tray orders: closing the form
-  // cancels the Timer (its @wren-tray-dispose) and the Store writes its
-  // pending save (its dispose), whichever was made first.
+  /** A form with a Timer (Tick prints "tick") and a persisted Store holding
+   *  one unsaved record, in either tray order. */
+  async function notesRun(timerFirst: boolean) {
+    const store: TrayItemSpec = {
+      id: "t_notes",
+      kind: "Store",
+      name: "notes",
+      of: "Note",
+      props: { persist: "/Home/Documents/notes.json" },
+    };
+    const timer: TrayItemSpec = { ...tick, props: { interval: 50, enabled: true } };
+    const doc = {
+      ...setCode(
+        blankForm(),
+        'import "gui/form" for Form\nclass Form1 is Form {\n  ticked(e) { System.print("tick") }\n}\n',
+      ),
+      tray: timerFirst ? [timer, store] : [store, timer],
+    };
+    const p = {
+      ...replaceForm(blankProject(), "f_1", doc),
+      records: [
+        { id: "r_note", name: "Note", fields: [{ name: "text", type: "String" }], rules: [] },
+      ],
+    };
+    const fakes = createFakes();
+    const run = await startRun(p, { fakes });
+    await run.vm.interpret('Forms.Form1.notes.add(Note.new("milk"))', { library: true });
+    await run.settled();
+    expect(
+      run
+        .timers()
+        .map((t) => t.kind)
+        .sort(),
+    ).toEqual(["after", "timer"]);
+    return { run, fakes };
+  }
+
+  // Closing the form cancels the Timer (its @wren-tray-dispose) and the
+  // Store writes its pending save (its dispose), whichever was made first.
   for (const timerFirst of [true, false])
     test(`a Timer ${timerFirst ? "before" : "after"} a Store: cancelled, and the save written`, async () => {
-      const store: TrayItemSpec = {
-        id: "t_notes",
-        kind: "Store",
-        name: "notes",
-        of: "Note",
-        props: { persist: "/Home/Documents/notes.json" },
-      };
-      const timer: TrayItemSpec = { ...tick, props: { interval: 50, enabled: true } };
-      const doc = {
-        ...setCode(
-          blankForm(),
-          'import "gui/form" for Form\nclass Form1 is Form {\n  ticked(e) { System.print("tick") }\n}\n',
-        ),
-        tray: timerFirst ? [timer, store] : [store, timer],
-      };
-      const p = {
-        ...replaceForm(blankProject(), "f_1", doc),
-        records: [
-          { id: "r_note", name: "Note", fields: [{ name: "text", type: "String" }], rules: [] },
-        ],
-      };
-      const fakes = createFakes();
-      const run = await startRun(p, { fakes });
+      const { run, fakes } = await notesRun(timerFirst);
       try {
-        await run.vm.interpret('Forms.Form1.notes.add(Note.new("milk"))', { library: true });
-        await run.settled();
-        expect(
-          run
-            .timers()
-            .map((t) => t.kind)
-            .sort(),
-        ).toEqual(["after", "timer"]);
         await run.close();
         expect(run.vm.errors()).toEqual([]);
         expect(run.timers()).toEqual([]);
         expect(fakes.files.read("/Home/Documents/notes.json")).toContain("milk");
         expect(run.vm.output()).toBe("");
+      } finally {
+        run.vm.dispose();
+      }
+    });
+
+  // The Store's unload save is a file write the program waits on; a Tick
+  // that comes due meanwhile does not reach the unloading form, whichever
+  // item was made first (made first, the Timer is still armed then: its
+  // block runs, and raises nothing; made last, it is already cancelled).
+  for (const timerFirst of [true, false])
+    test(`a Tick due during the unload save (Timer ${timerFirst ? "before" : "after"} the Store) is not raised`, async () => {
+      const { run, fakes } = await notesRun(timerFirst);
+      const timer = run.timers().find((t) => t.kind === "timer")!;
+      let firing: Promise<string> | null = null;
+      fakes.files.onNext("write", () => {
+        firing = run.tick(timer.id).then(
+          (result) => `ticked:${result}`,
+          (error: Error) => `refused:${error.message}`,
+        );
+      });
+      try {
+        await run.close();
+        expect(firing).not.toBeNull();
+        expect(await firing!).toBe(
+          timerFirst ? "ticked:0" : `refused:timer ${timer.id} is not armed`,
+        );
+        expect(run.vm.errors()).toEqual([]);
+        expect(run.vm.output()).toBe("");
+        expect(run.timers()).toEqual([]);
+        expect(fakes.files.read("/Home/Documents/notes.json")).toContain("milk");
       } finally {
         run.vm.dispose();
       }

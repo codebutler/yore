@@ -21,11 +21,20 @@ export const CARD_RIBBON = { width: 160, height: 240 } as const;
 /** Step ticks closer than this to a mark already placed are left out. */
 const TICK_GAP = 14;
 
+/** The trip's miles from the summary's first line ("1,103 mi · …"), or 0. */
+function summaryMiles(m: DirectionsMail): number {
+  const hit = /^([\d,]+(?:\.\d+)?) mi\b/.exec(m.summary[0] ?? "");
+  const miles = hit ? Number(hit[1]!.replace(/,/g, "")) : 0;
+  return Number.isFinite(miles) ? miles : 0;
+}
+
 /** The thumbnail's items: A at mile 0, each later stop at the miles where its
- *  leg's first numbered step starts (the last at the end of the last step),
- *  a tick per step where there is room. */
+ *  leg's first numbered step starts (the last at the end of the last step,
+ *  or at the summary's miles when that is further: a one-highway trip has no
+ *  numbered step at all), a tick per step where there is room. */
 export function cardRibbonItems(m: DirectionsMail, height = CARD_RIBBON.height): RibbonItem[] {
   const end = (k: number): number => m.steps[k]!.total + m.steps[k]!.miles;
+  const total = summaryMiles(m);
   const at: number[] = [];
   let k = 0;
   let last = 0;
@@ -36,9 +45,7 @@ export function cardRibbonItems(m: DirectionsMail, height = CARD_RIBBON.height):
       i === 0
         ? 0
         : i === m.stops.length - 1
-          ? k
-            ? end(k - 1)
-            : last
+          ? Math.max(k ? end(k - 1) : last, total)
           : m.legs[i]
             ? m.steps[k]!.total
             : last;

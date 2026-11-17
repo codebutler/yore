@@ -30,3 +30,25 @@ test("the thumbnail puts each stop where its leg starts, the last at the end", (
   expect(ticks.map((t) => t.miles)).toEqual([40]);
   for (const i of items) expect(Number.isFinite(i.y)).toBe(true);
 });
+
+test("a trip with no numbered steps puts the last stop at the summary's miles", () => {
+  // Denver → Cheyenne on one highway: the depart row is the "A" line, so the
+  // letter carries no numbered step at all.
+  const items = cardRibbonItems(
+    {
+      title: "Directions: Denver, CO → Cheyenne, WY",
+      summary: ["1,103 mi · 1 h 35 m est.", "Arrive Tue 9:34 AM · 1 day", "4.3 gal"],
+      stops: ["Denver, CO", "Cheyenne, WY"],
+      steps: [],
+      legs: [0],
+      link: "atlas:route?from=Denver&to=Cheyenne",
+    },
+    240,
+  );
+  const stops = items.filter((i) => i.kind === "stop");
+  expect(stops.map((s) => [s.letter, s.miles])).toEqual([
+    ["A", 0],
+    ["B", 1103],
+  ]);
+  expect(stops[0]!.y).toBeLessThan(stops[1]!.y);
+});

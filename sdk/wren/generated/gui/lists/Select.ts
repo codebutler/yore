@@ -97,7 +97,7 @@ export const Select = defineClass("Select", {
     ),
     selectedIndex: prop(
       t.optional(t.num),
-      "Picks the row at that index (null: none). A pick made in code is not reported.",
+      "Picks the row at that index (null: none). A pick made in code is not reported. A place the list does not have (past its rows, or any place before it has rows) is refused with an error; a pick made before its row arrives is `selectedKey`'s.",
       {
         wren: {
           get: 'Signal.live_(this, "selectedIndex") {|fn| this.onSelectionChange(fn) }\nreturn this.getSelectedIndex()',
@@ -228,7 +228,7 @@ export const Select = defineClass("Select", {
     selectedIndex: method(
       { index: t.optional(t.num) },
       t.void,
-      "Picks the row at that index (null: none). A pick made in code is not reported.",
+      "Picks the row at that index (null: none). A pick made in code is not reported. A place the list does not have (past its rows, or any place before it has rows) is refused with an error; a pick made before its row arrives is `selectedKey`'s.",
       { fluent: true, nowait: true },
     ),
     getSelectedIndex: method({}, t.optional(t.num), "The index of the picked row, or null."),

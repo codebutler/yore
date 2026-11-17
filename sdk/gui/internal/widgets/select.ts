@@ -15,7 +15,7 @@ import { Icon } from "./icon.ts";
 import { ListView } from "./list-view.ts";
 import { defaultRowLabel } from "./list-view-row.ts";
 import { openPopover, type Popover } from "./popover.ts";
-import { keyPlaces, type RepeaterKey, type RepeaterRowRequest } from "./repeater.ts";
+import { checkRowPlace, keyPlaces, type RepeaterKey, type RepeaterRowRequest } from "./repeater.ts";
 import { makeRepeaterRow, type RepeaterRow } from "./repeater-row.ts";
 import { Text } from "./text.ts";
 import { isSelectOption, type SelectEntry } from "./select-types.ts";
@@ -273,14 +273,16 @@ export class Select extends Widget {
     return this.#picked.get();
   }
 
-  /** Picks the row at that index (null: none). A pick made in code is not reported. */
+  /**
+   * Picks the row at that index (null: none). A pick made in code is not
+   * reported. A place the list does not have (past its rows, or any place
+   * before it has rows) is refused with an error; a pick made before its
+   * row arrives is `selectedKey`'s.
+   */
   selectedIndex(index: number | null): this {
     const keys = this.#keys ?? [];
-    return this.selectedKey(
-      index !== null && Number.isInteger(index) && index >= 0 && index < keys.length
-        ? keys[index]!
-        : null,
-    );
+    checkRowPlace(index, keys.length, "Select");
+    return this.selectedKey(index === null ? null : keys[index]!);
   }
 
   /** The index of the picked row, or null. */

@@ -751,11 +751,15 @@ class Select is Widget {
   selectedKey=(value as String or Num or Null)
 
   // Picks the row at that index (null: none). A pick made in code is not
-  // reported.
+  // reported. A place the list does not have (past its rows, or any place
+  // before it has rows) is refused with an error; a pick made before its row
+  // arrives is `selectedKey`'s.
   selectedIndex as Num or Null
 
   // Picks the row at that index (null: none). A pick made in code is not
-  // reported.
+  // reported. A place the list does not have (past its rows, or any place
+  // before it has rows) is refused with an error; a pick made before its row
+  // arrives is `selectedKey`'s.
   selectedIndex=(value as Num or Null)
 
   // The height of a row of the open list not yet shown, in pixels: a long
@@ -831,11 +835,15 @@ class Select is Widget {
   getSelectedKey() as String or Num or Null
 
   // Picks the row at that index (null: none). A pick made in code is not
-  // reported.
+  // reported. A place the list does not have (past its rows, or any place
+  // before it has rows) is refused with an error; a pick made before its row
+  // arrives is `selectedKey`'s.
   selectedIndex() as Select
 
   // Picks the row at that index (null: none). A pick made in code is not
-  // reported.
+  // reported. A place the list does not have (past its rows, or any place
+  // before it has rows) is refused with an error; a pick made before its row
+  // arrives is `selectedKey`'s.
   selectedIndex(index as Num) as Select
 
   // The index of the picked row, or null.

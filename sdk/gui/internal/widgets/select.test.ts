@@ -168,6 +168,30 @@ test("rows by key: a key given twice throws, a pending pick waits, a code pick i
   expect(changes).toEqual([]);
 });
 
+test("selectedIndex refuses a place the list does not have, as a Repeater's does", () => {
+  // A place names a row that is there; a pick made before its row arrives
+  // is selectedKey's. Wrench warns about a stored index this refuses.
+  const { select, changes } = keyedSelect({ a: "Ada", b: "Bo" });
+  // No rows yet (or rows by entries): no place at all.
+  expect(() => select.selectedIndex(0)).toThrow(RangeError);
+  expect(() => select.selectedIndex(7)).toThrow(
+    "Select.selectedIndex: no row at 7 (the list has 0 rows).",
+  );
+  select.rowKeys(["a", "b"]);
+  select.selectedIndex(1);
+  for (const bad of [2, -1, 0.5, Number.NaN])
+    expect(() => select.selectedIndex(bad)).toThrow(RangeError);
+  expect(select.getSelectedKey()).toBe("b");
+  // null clears; a key no row has still waits, as selectedKey's.
+  select.selectedIndex(null);
+  expect(select.getSelectedIndex()).toBe(null);
+  select.selectedKey("c");
+  expect(select.getSelectedKey()).toBe("c");
+  select.rowKeys(["a", "b", "c"]);
+  expect(select.getSelectedIndex()).toBe(2);
+  expect(changes).toEqual([]);
+});
+
 test("rows by key: a picked key that leaves gives null and is reported; a pending one is not", () => {
   const { select, changes } = keyedSelect({ a: "Ada", b: "Bo" });
   select.selectedKey("z").rowKeys(["a", "b"]);

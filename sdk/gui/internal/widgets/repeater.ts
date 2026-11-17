@@ -89,6 +89,16 @@ export function keyPlaces(
   return places;
 }
 
+/** Refuses a place `count` rows do not have (past them, negative, not a
+ *  whole number, or any place while there are none); null always passes. */
+export function checkRowPlace(index: number | null, count: number, owner = "Repeater"): void {
+  if (index === null) return;
+  if (!Number.isInteger(index) || index < 0 || index >= count)
+    throw new RangeError(
+      `${owner}.selectedIndex: no row at ${index} (the list has ${count} rows).`,
+    );
+}
+
 /** The text a row shows: its accessible name, else its first text, depth first. */
 function rowText(node: WidgetNode): string | null {
   const { semantics, content } = widgetKernel(node).state;
@@ -1490,13 +1500,7 @@ export class Repeater extends Widget {
     // A change, not a read: a caller building rows inside its own effect
     // must not come to depend on them.
     untrack(() => {
-      if (index !== null) {
-        const count = this.#rowCount();
-        if (!Number.isInteger(index) || index < 0 || index >= count)
-          throw new RangeError(
-            `Repeater.selectedIndex: no row at ${index} (the list has ${count} rows).`,
-          );
-      }
+      checkRowPlace(index, this.#rowCount());
       this.#selectIndex(index);
     });
     return this;

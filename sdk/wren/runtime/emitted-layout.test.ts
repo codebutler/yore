@@ -377,6 +377,7 @@ describe("a stored value the control refuses", () => {
     ["Slider", "c_sld", "value", "abc"],
     ["Slider", "c_max", "max", "x"],
     ["ListView", "c_lst", "selectedIndex", 7],
+    ["Select", "c_sel", "selectedIndex", 9],
     ["Box", "c_box", "gridRowSizes", "2fr", { flow: "grid" }],
   ];
 

@@ -279,6 +279,19 @@ local disk and local builds read the mirror:
   buckets.ts`/`disc.ts`) and writes `<iso>.json` beside the ISO (size, sha256,
   each part's bytes, stats totals, peak RSS). The committed CT fixture
   (`test-fixtures/atlas-1992-ct.iso`) is a statewide build at `--max-zoom 12`.
+- **TIGER build memory (the lima runner's 4,500 MiB cap).** A national 2006
+  build fits: measured 2026-11-17 in `docker run --platform linux/arm64
+  --memory=4500m --memory-swap=4500m` (Ubuntu noble + Bun 1.4.2 + the pinned
+  tippecanoe, `ATLAS_POOL` default 6, from the source mirror; M1 Pro host)
+  — exit 0 in 3,164 s, the cgroup's `anon` peak **3,639 MiB** (sampled every
+  2 s; Bun's own peak RSS 3,637 MB, at the graph build), no OOM kill. The
+  cgroup did hit `memory.max` (page cache: tippecanoe's mmapped temp files,
+  which `childPeakRssMb` 3,838 MB counts as RSS), and that is reclaimable.
+  Before the address shards streamed their entries
+  (`AddressShardBuilder`, `forEachLine` in `disc.ts`) the same build was
+  OOM-killed on California's 508 MB address NDJSON. 1992 (3× the graph
+  edges) was not re-measured in the container; measure the cgroup's `anon`
+  (`/sys/fs/cgroup/memory.stat`), not Bun's RSS, when a stage grows.
 - **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
   `registry.js`, upload the new versioned object, ship the registry change.
 

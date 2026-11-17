@@ -23,6 +23,12 @@
 # level-of-detail lever (interstates nationwide, local streets only once you
 # zoom into a city).
 #
+# Memory: the lima runner caps a job at 4,500 MiB. A national 2006 build fits
+# in a linux/arm64 container with that cap (2026-11-17: cgroup anon peak
+# 3,639 MiB, Bun 3,637 MB at the graph build, 3,164 s, no OOM); see
+# .claude/rules/disc-packages.md, "TIGER build memory". 1992 is unmeasured
+# there since the address shards began streaming.
+#
 # Secrets are needed only with publish=true: R2_ACCESS_KEY_ID and
 # R2_SECRET_ACCESS_KEY (the R2 S3 keys rclone uses) and CLOUDFLARE_ACCOUNT_ID.
 

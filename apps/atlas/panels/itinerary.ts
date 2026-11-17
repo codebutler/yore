@@ -27,7 +27,7 @@ import { buildRibbon } from "./ribbon.ts";
 
 /** Every row is this tall, the height of a row with a highway shield in it,
  *  so rows with and without one line up and the table never jitters. */
-export const ROW_TEXT_HEIGHT = 20;
+const ROW_TEXT_HEIGHT = 20;
 
 /** The Itinerary table's columns (the printed booklet's too). */
 export const ITINERARY_COLUMNS = [

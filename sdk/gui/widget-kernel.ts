@@ -2169,10 +2169,15 @@ export class WidgetNode {
     return this._root.whenReady(this.id);
   }
 
-  /** Gives the widget the keyboard focus (it must be on screen). */
+  /** Gives the widget the keyboard focus. A widget not mounted yet (a
+   *  dialog's field asked for before its sheet is on screen) takes it once
+   *  it mounts; one disposed first never does. */
   focus(preventScroll = false): this {
     if (!live(this)) return this;
-    if (!this._root) throw new Error("widget is not mounted");
+    if (!this._root) {
+      this.afterMount(() => this.focus(preventScroll));
+      return this;
+    }
     this._root.command({ type: "focus", id: this.id, preventScroll });
     return this;
   }

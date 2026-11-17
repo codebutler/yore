@@ -5885,8 +5885,8 @@ The root of every widget: a node of the retained tree the renderer draws. Its ow
 - `contains(_)` → `gui/widget-kernel.WidgetNode.contains` — `contains(candidate as WidgetNode) as Bool`. Whether a widget is this one or inside it.
 - `own(_)` → `gui/widget-kernel.WidgetNode.own` — `own(dispose as Fn())`. Runs `dispose` when the widget is disposed: a cleanup that lives as long as the widget.
 - `flush()` → `gui/widget-kernel.WidgetNode.flush` — `flush()`. Applies pending changes to the screen now instead of at the next frame.
-- `focus()` → `gui/widget-kernel.WidgetNode.focus` — `focus()`. Gives the widget the keyboard focus (it must be on screen).
-- `focus(_)` → `gui/widget-kernel.WidgetNode.focus` — `focus(preventScroll as Bool)`. Gives the widget the keyboard focus (it must be on screen).
+- `focus()` → `gui/widget-kernel.WidgetNode.focus` — `focus()`. Gives the widget the keyboard focus. A widget not mounted yet (a dialog's field asked for before its sheet is on screen) takes it once it mounts; one disposed first never does.
+- `focus(_)` → `gui/widget-kernel.WidgetNode.focus` — `focus(preventScroll as Bool)`. Gives the widget the keyboard focus. A widget not mounted yet (a dialog's field asked for before its sheet is on screen) takes it once it mounts; one disposed first never does.
 - `blur()` → `gui/widget-kernel.WidgetNode.blur` — `blur()`. Takes the keyboard focus away from the widget.
 - `activate()` → `gui/widget-kernel.WidgetNode.activate` — `activate()`. Makes the widget the active one in its window (a window: brings it to the front).
 - `pressAccessKey(_)` → `gui/widget-kernel.WidgetNode.pressAccessKey` — `pressAccessKey(key as String) as Bool`. Presses an access key (the letter or digit of an `&x` caption) in the widget's window, as Alt+that key does when nothing handles it — for a host that held the key while its own handler decided. True when a control answered it.

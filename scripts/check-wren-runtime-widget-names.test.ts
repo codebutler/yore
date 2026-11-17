@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { findWidgetNames, runtimeNames } from "./check-wren-runtime-widget-names.mjs";
+import { findWidgetNames, isScanned, runtimeNames } from "./check-wren-runtime-widget-names.mjs";
 
 const names = await runtimeNames();
 const lines = (source: string) => findWidgetNames(source, names).map((hit) => hit.line);
@@ -67,4 +67,12 @@ test("a marker needs a reason and must cover a hit", () => {
   expect(findWidgetNames(stale, names).map((h) => h.message)).toEqual([
     "a wren-name-ok marker that covers no widget name",
   ]);
+});
+
+test("tests and non-source files are not scanned", () => {
+  expect(isScanned("prelude.ts")).toBe(true);
+  expect(isScanned("check.mjs")).toBe(true);
+  expect(isScanned("prelude.test.ts")).toBe(false);
+  expect(isScanned("gate.test.mjs")).toBe(false);
+  expect(isScanned("todo.wrench")).toBe(false);
 });

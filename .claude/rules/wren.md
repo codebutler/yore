@@ -752,9 +752,9 @@ is not per-widget handling carries `// wren-name-ok: <why>` on its line or
 the line above (a Wren comment inside emitted Wren works too): std/signal's
 `Signal`/`Computed` read as the reactive core a binding follows, a reserved
 global, an event that shares a widget's name. A marker needs its reason and
-must cover a hit. Apps/wrench reads cell types through
-`apps/wrench/cell-type.ts` (`heldType`, `isCell`) rather than spelling the
-class names.
+must cover a hit. Wrench asks whether a type is a cell through
+`apps/wrench/cell-type.ts` (`heldType`, `isCell`), the one marked place
+there, rather than comparing class names at each site.
 
 ## Bindings — generated from the TypeScript
 

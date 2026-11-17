@@ -210,14 +210,18 @@ export function findWidgetNames(source, names, fileName = "x.ts") {
   return hits.sort((a, b) => a.line - b.line);
 }
 
+/** Whether the gate reads a file of this name: source, never a test. */
+export function isScanned(name) {
+  return /\.(ts|tsx|js|mjs)$/.test(name) && !/\.test\.[cm]?[jt]sx?$/.test(name);
+}
+
 /** @param {string} dir @returns {string[]} */
 function sources(dir) {
   const out = [];
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) out.push(...sources(path));
-    else if (/\.test\.[cm]?[jt]sx?$/.test(name)) continue;
-    else if (/\.(ts|tsx|js|mjs)$/.test(name)) out.push(path);
+    else if (isScanned(name)) out.push(path);
   }
   return out;
 }

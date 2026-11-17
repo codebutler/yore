@@ -9,19 +9,16 @@
 
 import type { Type } from "../../sdk/wren/language/types.ts";
 
-/** std/signal's writable cell class. */
-const SIGNAL_CLASS = "Signal";
-/** std/signal's formula class: read like a cell, never written. */
-const COMPUTED_CLASS = "Computed";
-
 /** What a cell (a Signal or Computed) holds; null for anything else. */
 export function heldType(type: Type | null): Type | null {
-  if (type?.kind === "class" && (type.name === SIGNAL_CLASS || type.name === COMPUTED_CLASS))
+  // wren-name-ok: std/signal's cells: the reactive core a binding reads (F16), not a tray kind
+  if (type?.kind === "class" && (type.name === "Signal" || type.name === "Computed"))
     return type.args?.[0] ?? { kind: "any" };
   return null;
 }
 
 /** A cell a row can write back to: a Signal. */
 export function isCell(type: Type | null): boolean {
-  return type?.kind === "class" && type.name === SIGNAL_CLASS;
+  // wren-name-ok: std/signal's writable cell, the reactive core (F16), not a tray kind
+  return type?.kind === "class" && type.name === "Signal";
 }

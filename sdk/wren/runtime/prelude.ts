@@ -89,7 +89,7 @@ import {
   controlImports,
   rowBuilderName,
 } from "./control-source.ts";
-import { CONTAINER_DESIGN } from "./controls/catalog.ts";
+import { CONTAINER_DESIGN, containerNames } from "./controls/catalog.ts";
 import { codeProperties } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import { builtinControlType } from "./controls/registry.ts";
@@ -1004,7 +1004,7 @@ class WrenchPlace_ {
       if (Object.same(container, control)) Fiber.abort("%(control.type) cannot hold itself.")
       var known = false
       for (c in made["containers"]) if (Object.same(c, container)) known = true
-      if (!known) Fiber.abort("A control goes inside a container on the form (a Frame, Box, SplitView, TabbedPane…).")
+      if (!known) Fiber.abort(${wrenString(`A control goes inside a container on the form (a ${containerNames(DESIGNER_CONTROLS).slice(0, 4).join(", ")}…).`)})
       var box = slot_(made, container, slot)
       frame = box == null ? container : box
     }

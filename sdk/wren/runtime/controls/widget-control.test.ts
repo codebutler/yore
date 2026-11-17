@@ -6,7 +6,13 @@
 
 import { describe, expect, spyOn, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./registry.ts";
-import { BUILTIN_DESIGNS, CONTAINER_DESIGN, containerDesign, toolboxDesigns } from "./catalog.ts";
+import {
+  BUILTIN_DESIGNS,
+  CONTAINER_DESIGN,
+  containerDesign,
+  containerNames,
+  toolboxDesigns,
+} from "./catalog.ts";
 import { designTypeOf, widgetControlType } from "./widget-control.ts";
 import type { ClassDesc } from "../../bindings/define.ts";
 import { CONTROL_TYPES } from "./registry.ts";
@@ -938,5 +944,25 @@ describe("designer capabilities come from the declaration, not the widget's name
       "Shape",
       "Box",
     ]);
+  });
+
+  test("the containers an error names are the controls marked @wren-container", () => {
+    const { order: _a, ...frame } = designOf("Frame");
+    const crate = { ...frame, widget: "Crate", order: 1 };
+    const pane = { ...designOf("SplitView"), widget: "Pane" };
+    const feed = { ...designOf("Repeater"), widget: "Feed" };
+    const lamp = { ...designOf("Spacer"), widget: "Lamp" };
+    const hidden = { ...frame, widget: "Shelf", toolbox: "hidden" as const };
+    const designs = [lamp, feed, pane, hidden, crate];
+    // Any container a control can be placed in (a row template is none).
+    expect(containerNames(designs)).toEqual(["Crate", "Pane"]);
+    // Only one that takes placed controls itself: no slots, no flow.
+    expect(containerNames(designs, { placedItself: true })).toEqual(["Crate"]);
+    // The toolkit's: Frame and Box first, by their Toolbox order.
+    expect(containerNames(DESIGNER_CONTROLS, { placedItself: true }).slice(0, 2)).toEqual([
+      "Frame",
+      "Box",
+    ]);
+    expect(containerNames(DESIGNER_CONTROLS)).not.toContain("ListView");
   });
 });

@@ -28,6 +28,26 @@ export function toolboxDesigns(designs: readonly DesignerControl[]): DesignerCon
   );
 }
 
+/** The Toolbox controls marked `@wren-container` that a control can be
+ *  placed in, in Toolbox order, for a message that names some: never a row
+ *  template (its controls are its rows' pattern). With `placedItself`, only
+ *  those that take placed controls themselves (no slots, no flow). */
+export function containerNames(
+  designs: readonly DesignerControl[],
+  { placedItself = false }: { readonly placedItself?: boolean } = {},
+): string[] {
+  return toolboxDesigns(designs)
+    .filter(
+      (d) =>
+        d.container !== null &&
+        !d.tray &&
+        d.toolbox !== "hidden" &&
+        d.template === undefined &&
+        (!placedItself || (d.container === "place" && !d.slots.length && !d.flow)),
+    )
+    .map((d) => d.widget);
+}
+
 /** All built-in controls, including ones hidden from the Toolbox, in
  *  Toolbox order. Existing forms and Wren code can still resolve hidden
  *  types. */

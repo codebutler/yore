@@ -4,6 +4,8 @@ import { addUserControl, blankProject } from "../project-model.ts";
 import { projectControls } from "./project-controls.ts";
 import { codeProperties } from "./code-properties.ts";
 import { userControlEventClass } from "./user-control.ts";
+import { containerNames } from "./catalog.ts";
+import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 
 /** A project with one UserControl, Rating: a score Label forwarded as
  *  `caption`, a code property `value`, and a raised `Changed(value)`. */
@@ -141,6 +143,9 @@ describe("a UserControl with slots (F15.6)", () => {
     const lbl = doc.controls.find((c) => c.id === "c_lbl")!.name;
     expect(parseSlots(doc, `body = ${box}`)).toEqual([{ name: "body", control: "c_box" }]);
     expect(parseSlots(doc, `body = ${lbl}`)).toMatch(/cannot be a slot/);
+    // The containers it suggests are the controls that take placed controls themselves.
+    const [first, second] = containerNames(DESIGNER_CONTROLS, { placedItself: true });
+    expect(parseSlots(doc, `body = ${lbl}`)).toContain(`like a ${first} or a ${second}.`);
     expect(parseSlots(doc, "body = nothing")).toMatch(/has no control named nothing/);
     doc = setFormProp(doc, "slots", [{ name: "body", control: "c_box" }]);
     expect(formatSlots(doc)).toBe(`body = ${box}`);

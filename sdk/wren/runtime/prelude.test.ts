@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
+import { containerNames } from "./controls/catalog.ts";
+import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import {
   bootClassSource,
@@ -66,6 +68,12 @@ describe("prelude source", () => {
     });
     expect(source).toContain('WrenchHost_.wire_(this, "button1", "Click", "button1Click"');
     expect(preludeSource([], [], [])).not.toContain("wrench.wiring");
+  });
+  test("a control code adds to something that holds none names the containers marked @wren-container", () => {
+    const names = containerNames(DESIGNER_CONTROLS).slice(0, 4).join(", ");
+    expect(preludeSource([], [], [])).toContain(
+      `"A control goes inside a container on the form (a ${names}…)."`,
+    );
   });
   test("controls are toolkit widgets: each form's base class has a getter per control", () => {
     // The base classes compile with the project's text (formBasesSource,

@@ -35,7 +35,7 @@ import { mountAtlasEngine } from "./map-canvas.ts";
 import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { candidates, type SearchIndex } from "./search-index.ts";
-import { createStops, loadTrip, type StopSource, type TripStore } from "./stops.ts";
+import { createStops, loadTrip, type Stop, type StopSource, type TripStore } from "./stops.ts";
 import { tripId } from "./trip-file.ts";
 import { bindTrip, type TripBinding, type TripDoc } from "./trip-doc.ts";
 import { printTrip } from "./print.ts";
@@ -543,11 +543,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   };
   const hasSteps = computed(() => (plan.get()?.itinerary.steps.length ?? 0) > 0);
   /** The link that plans this trip again: the stops as typed (places stay
-   *  queries), else as map points; a round trip ends back at the start. */
-  const tripLink = (it: Itinerary): string => {
-    const rows = untrack(() => stops.stops.get()).filter((r) => r.resolved);
+   *  queries), else as map points; a round trip ends back at the start.
+   *  Null with fewer than two resolved stops (or over the link's caps). */
+  const tripLinkFor = (it: Itinerary, rows: readonly Stop[]): string | null => {
+    const resolved = rows.filter((r) => r.resolved);
     const back = <T>(xs: T[]): T[] => (it.roundTrip && xs.length ? [...xs, xs[0]!] : xs);
-    const points = rows.map(
+    const points = resolved.map(
       (r): StopSource => ({
         kind: "point",
         lon: r.resolved!.lon,
@@ -555,38 +556,56 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         label: r.resolved!.label,
       }),
     );
-    return routeLink(back(rows.map((r) => r.source))) ?? routeLink(back(points)) ?? "";
+    return routeLink(back(resolved.map((r) => r.source))) ?? routeLink(back(points));
   };
-  const currentItinerary = (): Itinerary | null => {
-    const it = untrack(() => plan.get()?.itinerary);
-    return it?.steps.length ? it : null;
-  };
+  /** The planned trip and its link, when both exist: what the Trip commands share. */
+  const shareable = computed(() => {
+    const it = plan.get()?.itinerary;
+    if (!it?.steps.length) return null;
+    const link = tripLinkFor(it, stops.stops.get());
+    return link ? { it, link } : null;
+  });
+  const canShare = computed(() => shareable.get() !== null);
   /** Add to Calendar…: one Travel event per driving day, once confirmed. */
   async function addToCalendar(): Promise<void> {
-    const it = currentItinerary();
-    if (!it) return;
-    const days = calendarDays(it, stopNames(it), it.steps[0]!.clock, tripLink(it));
+    const trip = untrack(() => shareable.get());
+    if (!trip) return;
+    const { it, link } = trip;
+    const days = calendarDays(it, stopNames(it), it.steps[0]!.clock, link);
     const n = days.length;
     const ok = await confirmDialog(`Add ${n} driving ${n === 1 ? "day" : "days"} to Calendar?`, {
       parent: window,
       okLabel: "Add",
     });
     if (!ok) return;
+    let added = 0;
     try {
       const calendar = await loadAppModule("calendar");
-      for (const day of days) await calendar.addEvent?.({ ...day, category: "travel" });
+      if (!calendar.addEvent) {
+        await alertDialog("Calendar isn’t available, so the trip was not added.", {
+          parent: window,
+        });
+        return;
+      }
+      for (const day of days) {
+        await calendar.addEvent({ ...day, category: "travel" });
+        added++;
+      }
     } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
       await alertDialog(
-        `The trip could not be added to Calendar: ${e instanceof Error ? e.message : String(e)}`,
+        added
+          ? `Added ${added} of ${n} driving days to Calendar; the rest could not be added: ${why}`
+          : `The trip could not be added to Calendar: ${why}`,
         { parent: window },
       );
     }
   }
   /** Mail Directions…: a new letter holding the directions and a route link. */
   async function mailDirections(): Promise<void> {
-    const it = currentItinerary();
-    if (!it) return;
-    const m = directionsMail(it, stopNames(it), tripLink(it));
+    const trip = untrack(() => shareable.get());
+    if (!trip) return;
+    const m = directionsMail(trip.it, stopNames(trip.it), trip.link);
     const mail = await loadAppModule("mail");
     await mail.openCompose?.({
       subject: m.title,
@@ -604,12 +623,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     new Command("atlas.add-to-calendar", "Add to Calendar…")
       .icon("calendar")
       .group("Trip")
-      .bindEnabled(hasSteps)
+      .bindEnabled(canShare)
       .onRun(() => void addToCalendar()),
     new Command("atlas.mail-directions", "Mail Directions…")
       .icon("mail")
       .group("Trip")
-      .bindEnabled(hasSteps)
+      .bindEnabled(canShare)
       .onRun(() => void mailDirections()),
     // Plain + and - (= is + without Shift), as in Viewer; the browser's own
     // ⌘+/⌘- page zoom is left alone.

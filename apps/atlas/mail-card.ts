@@ -13,16 +13,17 @@ import { Box, Button, Canvas, Text, type Widget } from "../../sdk/gui/toolkit.ts
 import { dispatchUrl } from "../../sdk/system/urls.ts";
 import { PAD, type RibbonItem } from "./ribbon.ts";
 import type { RibbonFrame } from "./ribbon-worker.ts";
-import { parseDirectionsMail, type DirectionsMail } from "./share-out.ts";
-import { stopLetter } from "./stops.ts";
+import { mailStopLetter, parseDirectionsMail, type DirectionsMail } from "./share-out.ts";
+import { parseAtlasLink, routeLink } from "./links.ts";
 
 /** The thumbnail ribbon, px. */
 export const CARD_RIBBON = { width: 160, height: 240 } as const;
 /** Step ticks closer than this to a mark already placed are left out. */
 const TICK_GAP = 14;
 
-/** The thumbnail's items: each stop at the miles where its leg starts (the
- *  last at the end of the last step), a tick per step where there is room. */
+/** The thumbnail's items: A at mile 0, each later stop at the miles where its
+ *  leg's first numbered step starts (the last at the end of the last step),
+ *  a tick per step where there is room. */
 export function cardRibbonItems(m: DirectionsMail, height = CARD_RIBBON.height): RibbonItem[] {
   const end = (k: number): number => m.steps[k]!.total + m.steps[k]!.miles;
   const at: number[] = [];
@@ -31,7 +32,16 @@ export function cardRibbonItems(m: DirectionsMail, height = CARD_RIBBON.height):
   m.stops.forEach((_, i) => {
     // A leg's start is its first step's total; one with no steps, where the
     // previous one ended. Never behind the stop before it.
-    const here = i === m.stops.length - 1 ? (k ? end(k - 1) : 0) : (m.steps[k]?.total ?? last);
+    const here =
+      i === 0
+        ? 0
+        : i === m.stops.length - 1
+          ? k
+            ? end(k - 1)
+            : last
+          : m.legs[i]
+            ? m.steps[k]!.total
+            : last;
     last = Math.max(last, here);
     at.push(last);
     k += m.legs[i] ?? 0;
@@ -44,7 +54,7 @@ export function cardRibbonItems(m: DirectionsMail, height = CARD_RIBBON.height):
     label,
     miles: at[i]!,
     step: 0,
-    letter: stopLetter(i),
+    letter: mailStopLetter(m, i),
     tone: i === 0 ? "start" : i === m.stops.length - 1 ? "end" : "mid",
   }));
   const placed = stops.map((s) => s.y);
@@ -79,7 +89,16 @@ export function renderDirectionsCard(envelope: unknown): Widget {
   painter.post(frame);
   ribbon.refresh();
 
-  const open = new Button().icon("earth", "Open in Atlas").onClick(() => void dispatchUrl(m.link));
+  // Never the received text itself: the link rebuilt from its parsed stops
+  // (the parser already accepted only that canonical form).
+  const parsed = parseAtlasLink(m.link);
+  const target = parsed?.kind === "route" ? routeLink(parsed.stops) : null;
+  const open = new Button()
+    .icon("earth", "Open in Atlas")
+    .enabled(target !== null)
+    .onClick(() => {
+      if (target) void dispatchUrl(target);
+    });
   const facts = new Box()
     .flexCol()
     .gap(4)
@@ -87,7 +106,6 @@ export function renderDirectionsCard(envelope: unknown): Widget {
     .minW(0)
     .child(new Text(m.title.replace(/^Directions: /, "")).weight("bold"))
     .children(m.summary.map((line) => new Text(line)))
-    .child(new Text(`${m.steps.length} steps · ${m.stops.length} stops`).opacity(0.7))
     .child(new Box().flexRow().padY(6).child(open));
   return new Box()
     .flexCol()

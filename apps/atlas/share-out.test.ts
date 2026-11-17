@@ -4,11 +4,14 @@ import { buildItinerary, type City, type Itinerary, type StateRing } from "./iti
 import { buildNetwork, NE_BRIDGE_METERS, NE_JOIN_METERS, NE_LINK_METERS } from "./network.ts";
 import { route, routingRoads, snap, type RouteOptions, type RoutingFile } from "./router.ts";
 import { DEFAULT_TRIP, type ResolvedStop } from "./trip.ts";
+import { instructionText, itineraryRows } from "./instructions.ts";
 import {
   calendarDays,
   directionsMail,
   directionsMailBody,
   parseDirectionsMail,
+  isCanonicalRouteLink,
+  MAX_BODY,
   stopNames,
   type DirectionsMail,
 } from "./share-out.ts";
@@ -123,9 +126,56 @@ describe("directions letter", () => {
     expect(parseDirectionsMail(body)).toEqual(m);
   });
 
-  test("a step line is `<n>. <text> — <leg> mi (<total>)`", () => {
-    const line = directionsMailBody(m).split("\n")[6]!;
-    expect(line).toMatch(/^1\. Depart San Francisco .+ — [\d.,]+ mi \([\d.,]+\)$/);
+  test("step lines carry the Itinerary table's numbers; the start's depart row is the A line", () => {
+    const it = crossCountry();
+    const numbered = itineraryRows(it).filter((r) => r.mark && "number" in r.mark);
+    expect(m.steps.length).toBe(numbered.length);
+    const body = directionsMailBody(m).split("\n");
+    expect(body[5]).toBe("A  San Francisco");
+    expect(body[6]).toMatch(/^1\. .+ — [\d.,]+ mi \([\d.,]+\)$/);
+    expect(body[6]).not.toContain("Depart San Francisco");
+    numbered.forEach((row, k) => {
+      const mark = row.mark as { number: number };
+      const line = body.find((l) => l.startsWith(`${mark.number}. `))!;
+      expect(line.startsWith(`${mark.number}. ${instructionText(row.step, row.facts)} — `)).toBe(
+        true,
+      );
+      expect(m.steps[k]!.text).toBe(instructionText(row.step, row.facts));
+    });
+  });
+
+  test("only the canonical route link is accepted", () => {
+    const body = directionsMailBody(m);
+    const withLink = (link: string) =>
+      parseDirectionsMail(body.replace(/Open in Atlas: .*$/, `Open in Atlas: ${link}`));
+    expect(withLink(LINK)).toEqual(m);
+    // A fragment, extra or reordered parameters, or other spellings of the
+    // same stops are not what Atlas writes.
+    expect(withLink(LINK + "#x")).toBeNull();
+    expect(withLink(LINK + "&x=1")).toBeNull();
+    expect(withLink("atlas:route?to=Chicago&via=Denver&from=San%20Francisco")).toBeNull();
+    expect(withLink("atlas:route?from=San+Francisco&via=Denver&to=Chicago")).toBeNull();
+    expect(withLink("atlas:find?q=Denver")).toBeNull();
+    expect(isCanonicalRouteLink(LINK)).toBe(true);
+  });
+
+  test("a huge foreign body is turned away quickly", () => {
+    // A trailing-whitespace pattern over the whole body once took V8 ~100 s here.
+    const spaces = " ".repeat(MAX_BODY - 1) + "x";
+    const blanks = "Directions: x" + "\n ".repeat((MAX_BODY - 20) / 2) + "x";
+    const longLine = "Directions: " + "a — 1 mi ".repeat(20_000);
+    const t0 = performance.now();
+    expect(parseDirectionsMail(spaces)).toBeNull();
+    expect(parseDirectionsMail(blanks)).toBeNull();
+    expect(parseDirectionsMail(longLine)).toBeNull();
+    expect(parseDirectionsMail(" ".repeat(MAX_BODY + 1))).toBeNull();
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
+
+  test("the parser runs no pattern over the whole body", () => {
+    const source = readFileSync(new URL("share-out.ts", import.meta.url), "utf8");
+    const parser = source.slice(source.indexOf("export function parseDirectionsMail"));
+    expect(parser).not.toMatch(/body\.(replace|match|search)\(|\.exec\(body\)|\.test\(body\)/);
   });
 
   test("foreign text is null", () => {
@@ -147,14 +197,22 @@ describe("directions letter", () => {
     expect(parseDirectionsMail(directionsMailBody(m) + "\n\n")).toEqual(m);
   });
 
-  test("a round trip's return is a stop of its own", () => {
+  test("a round trip's return is lettered A again", () => {
     const loop = crossCountry(["San Francisco", "Sacramento", "San Francisco"]);
     loop.roundTrip = true;
     const names = stopNames(loop);
     expect(names).toEqual(["San Francisco", "Sacramento", "San Francisco"]);
     const letter = directionsMail(loop, names, LINK);
     expect(letter.legs.length).toBe(2);
-    expect(parseDirectionsMail(directionsMailBody(letter))).toEqual(letter);
+    expect(letter.roundTrip).toBe(true);
+    const body = directionsMailBody(letter);
+    expect(body).toContain("\nA  San Francisco\n\nOpen in Atlas: ");
+    expect(body).not.toContain("\nC  ");
+    expect(parseDirectionsMail(body)).toEqual(letter);
+    // Nothing may follow the return.
+    expect(
+      parseDirectionsMail(body.replace("\nA  San Francisco\n\n", "\nA  San Francisco\nD  X\n\n")),
+    ).toBeNull();
     const days = calendarDays(loop, names, loop.steps[0]!.clock, LINK);
     expect(days.at(-1)!.title).toMatch(/ → San Francisco \(Day \d+ of \d+\)$/);
   });

@@ -121,6 +121,16 @@ test("Fit Route and the Trip commands are disabled until there is a route", () =
   view.context.plan.set({ itinerary: { ...itinerary, steps: [step] }, editionUsed: "base" });
   expect(fit.isEnabled()).toBe(true);
   expect(print.isEnabled()).toBe(true);
+  // Add to Calendar… and Mail Directions… also need the trip's link: two
+  // resolved stops (a letter never carries an empty link).
+  expect([calendar.isEnabled(), mail.isEnabled()]).toEqual([false, false]);
+  const at = (id: string, lon: number, label: string) => ({
+    id,
+    source: { kind: "point" as const, lon, lat: 41, label },
+    resolved: { lon, lat: 41, label },
+    resolvedOn: "base",
+  });
+  view.context.stops.load([at("a", -105, "Here"), at("b", -104, "There")], false);
   expect([calendar.isEnabled(), mail.isEnabled()]).toEqual([true, true]);
   view.context.plan.set(null);
   expect(fit.isEnabled()).toBe(false);

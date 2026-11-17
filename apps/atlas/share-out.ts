@@ -13,7 +13,7 @@
 //   88.7 gal · $175.60 fuel · 6 states
 //
 //   A  San Francisco
-//   1. Depart San Francisco E on Interstate 80 toward Oakland — 3.4 mi (0.0)
+//   1. Continue on Interstate 80 toward Sacramento — 72 mi (11)
 //   …
 //   B  Denver
 //   …
@@ -21,14 +21,21 @@
 //
 //   Open in Atlas: atlas:route?from=…&via=…&to=…
 //
-// The numbered lines are the Itinerary's driving rows (the start's depart row
-// included, which the table letters A); its state, stop, overnight and arrive
-// rows are not written. Each stop's letter line
-// stands before the first step of its leg (the last stop after the last step).
+// The numbered lines are the Itinerary's numbered rows, with the table's
+// numbers: the start's depart row is the "A" line (the table letters it A),
+// and its state, stop, overnight and arrive rows are not written. Each stop's
+// letter line stands before its leg's first numbered step; the last stop's
+// follows the last step, and a round trip's return is "A" again, as in the
+// table and Print Trip….
+//
+// A received letter is untrusted: the parser reads only this format, caps its
+// size before any work, and accepts only the canonical route link (the one
+// `routeLink` writes for the link's own stops), so Open in Atlas follows a
+// link Atlas itself would have written.
 
 import { formatMiles, instructionText, itineraryRows } from "./instructions.ts";
 import type { Itinerary } from "./itinerary.ts";
-import { parseAtlasLink } from "./links.ts";
+import { parseAtlasLink, routeLink } from "./links.ts";
 import { MI } from "./ribbon.ts";
 import { stopLetter } from "./stops.ts";
 import { stopLetters } from "./ribbon.ts";
@@ -56,15 +63,14 @@ export interface DirectionsMail {
   steps: { text: string; miles: number; total: number }[];
   /** How many steps each leg has (stops.length − 1 legs; their sum is steps.length). */
   legs: number[];
+  /** The trip returns to A: the last stop's line is lettered "A" again. */
+  roundTrip: boolean;
   /** The `atlas:route?…` link that plans the trip again. */
   link: string;
 }
 
 /** The Mail envelope kind of a directions letter (Atlas's `mailKinds`). */
 export const DIRECTIONS_KIND = "atlas-directions";
-
-/** The Itinerary's rows that drive no road: not steps in the letter. */
-const POINT_KINDS = new Set(["state", "stop", "overnight", "arrive"]);
 
 const pad = (n: number): string => String(n).padStart(2, "0");
 
@@ -146,7 +152,7 @@ export function directionsMail(it: Itinerary, stops: string[], link: string): Di
       legs.push(leg);
       leg = 0;
     }
-    if (POINT_KINDS.has(row.step.kind)) continue;
+    if (!row.mark || !("number" in row.mark)) continue;
     steps.push({
       text: instructionText(row.step, row.facts),
       miles: writtenMiles(row.step.legMeters),
@@ -161,8 +167,14 @@ export function directionsMail(it: Itinerary, stops: string[], link: string): Di
     stops,
     steps,
     legs,
+    roundTrip: it.roundTrip === true && stops.length > 2,
     link,
   };
+}
+
+/** A stop's letter in the letter: a round trip's last stop is A again. */
+export function mailStopLetter(m: Pick<DirectionsMail, "stops" | "roundTrip">, i: number): string {
+  return m.roundTrip && i === m.stops.length - 1 ? "A" : stopLetter(i);
 }
 
 const miles = (m: number): string => formatMiles(m * MI);
@@ -172,7 +184,7 @@ export function directionsMailBody(m: DirectionsMail): string {
   const out = [m.title, ...m.summary, ""];
   let k = 0;
   m.stops.forEach((stop, i) => {
-    out.push(`${stopLetter(i)}  ${stop}`);
+    out.push(`${mailStopLetter(m, i)}  ${stop}`);
     const count = m.legs[i] ?? 0;
     for (let j = 0; j < count; j++, k++) {
       const s = m.steps[k]!;
@@ -186,6 +198,8 @@ export function directionsMailBody(m: DirectionsMail): string {
 /** A received letter is untrusted: longer bodies, or more steps, are not read. */
 export const MAX_BODY = 256 * 1024;
 export const MAX_STEPS = 5000;
+/** A longer line is not one this format writes. */
+export const MAX_LINE = 4096;
 
 const STOP_LINE = /^([A-Z]{1,2}) {2}(.+)$/;
 const STEP_LINE = /^(\d+)\. (.+) — ([\d,.]+) mi \(([\d,.]+)\)$/;
@@ -200,28 +214,36 @@ const valid = (n: number): boolean => Number.isFinite(n) && n >= 0;
  * letter is untrusted: parseAtlasLink applies its caps).
  */
 export function parseDirectionsMail(body: string): DirectionsMail | null {
+  // Size and the first words first: nothing below runs on a foreign body,
+  // and no pattern ever runs over the whole body (only over capped lines).
   if (typeof body !== "string" || body.length > MAX_BODY) return null;
+  if (!body.startsWith("Directions: ")) return null;
+  const lines = body.split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
   // A text field may add or keep trailing blank lines.
-  const lines = body.replace(/\r\n/g, "\n").replace(/\s+$/, "").split("\n");
-  const title = lines[0] ?? "";
-  if (!title.startsWith("Directions: ") || lines.length < 8) return null;
+  while (lines.length && lines.at(-1)!.trim() === "") lines.pop();
+  if (lines.length < 8 || lines.some((l) => l.length > MAX_LINE)) return null;
+  const title = lines[0]!;
   const summary = lines.slice(1, 4);
   if (lines[4] !== "") return null;
   const stops: string[] = [];
   const steps: DirectionsMail["steps"] = [];
   const legs: number[] = [];
+  let roundTrip = false;
   let i = 5;
   for (; i < lines.length && lines[i] !== ""; i++) {
     const line = lines[i]!;
     const stop = STOP_LINE.exec(line);
     if (stop) {
-      if (stops.length >= MAX_STOPS || stop[1] !== stopLetter(stops.length)) return null;
+      // A round trip's return (A again) is the last stop: nothing follows it.
+      if (roundTrip || stops.length >= MAX_STOPS) return null;
+      if (stop[1] === "A" && stops.length >= 2) roundTrip = true;
+      else if (stop[1] !== stopLetter(stops.length)) return null;
       stops.push(stop[2]!);
       legs.push(0);
       continue;
     }
     const step = STEP_LINE.exec(line);
-    if (!step || !stops.length || Number(step[1]) !== steps.length + 1) return null;
+    if (!step || !stops.length || roundTrip || Number(step[1]) !== steps.length + 1) return null;
     const miles = NUMBER(step[3]!);
     const total = NUMBER(step[4]!);
     if (steps.length >= MAX_STEPS || !valid(miles) || !valid(total)) return null;
@@ -231,8 +253,16 @@ export function parseDirectionsMail(body: string): DirectionsMail | null {
   // The last stop's line follows the last step: it starts no leg.
   if (stops.length < 2 || legs.pop() !== 0) return null;
   if (i + 2 !== lines.length) return null;
-  const m = /^Open in Atlas: (.+)$/.exec(lines[i + 1]!);
+  const m = /^Open in Atlas: (\S+)$/.exec(lines[i + 1]!);
   const link = m?.[1] ?? "";
-  if (parseAtlasLink(link)?.kind !== "route") return null;
-  return { title, summary, stops, steps, legs, link };
+  if (!isCanonicalRouteLink(link)) return null;
+  return { title, summary, stops, steps, legs, roundTrip, link };
+}
+
+/** A route link exactly as `routeLink` writes it for its own stops: no
+ *  fragment, no extra or reordered parameters, nothing re-encoded. */
+export function isCanonicalRouteLink(link: string): boolean {
+  if (link.includes("#")) return false;
+  const parsed = parseAtlasLink(link);
+  return parsed?.kind === "route" && routeLink(parsed.stops) === link;
 }

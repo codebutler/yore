@@ -22,6 +22,11 @@ type Mask =
 type ParsedPath = { d: string; opacity: number; evenOdd: boolean };
 type ParsedSvg = { width: number; height: number; paths: ParsedPath[] };
 
+interface MaskOwner {
+  restored(source: string): void;
+  atlasReady(variants: ReadonlySet<string>): void;
+}
+
 // Pixelarticons' plain filled paths can be recorded once at their viewBox
 // size. More elaborate SVGs retain the browser/host decoder's full semantics.
 function parsePlainSvg(bytes: Uint8Array): ParsedSvg | null {
@@ -237,10 +242,7 @@ class SharedMasks {
   readonly tokens = new Map<string, object>();
   readonly ready = new Map<string, Entry>();
   readonly rebuilding = new Map<string, Promise<void>>();
-  readonly owners = new Set<{
-    restored(source: string): void;
-    atlasReady(variants: ReadonlySet<string>): void;
-  }>();
+  readonly owners = new Set<MaskOwner>();
   readonly references = new Map<string, number>();
   readonly idleIcons = new Map<string, number>();
   idleBytes = 0;
@@ -775,6 +777,14 @@ class SharedMasks {
 }
 
 export class SkiaMasks<TKey = WidgetId> {
+  readonly #owner: MaskOwner = {
+    restored: (source) => {
+      this.restored(source);
+    },
+    atlasReady: (variants) => {
+      this.atlasReady(variants);
+    },
+  };
   readonly #sources = new Map<TKey, string>();
   /** Variants drawn as fallback pixels that still need a convergence repaint.
    * One source can be drawn at several sizes (including mirrors) by an owner.
@@ -801,7 +811,7 @@ export class SkiaMasks<TKey = WidgetId> {
     private readonly rasterScale: () => number = () => 1,
     private readonly invalidateAtlas?: () => void,
   ) {
-    this.cache.owners.add(this);
+    this.cache.owners.add(this.#owner);
   }
   get revision(): number {
     return this.#revision;
@@ -865,7 +875,7 @@ export class SkiaMasks<TKey = WidgetId> {
     for (const source of this.#sources.values()) cache.release(source);
     this.#sources.clear();
     this.#pendingAtlas.clear();
-    cache.owners.delete(this);
+    cache.owners.delete(this.#owner);
     if (!cache.owners.size) cache.dispose();
   }
   atlasReady(variants: ReadonlySet<string>): void {

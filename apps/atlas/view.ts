@@ -35,7 +35,7 @@ import { mountAtlasEngine } from "./map-canvas.ts";
 import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { candidates, type SearchIndex } from "./search-index.ts";
-import { createStops, loadTrip, type TripStore } from "./stops.ts";
+import { createStops, loadTrip, type StopSource, type TripStore } from "./stops.ts";
 import { tripId } from "./trip-file.ts";
 import { bindTrip, type TripBinding, type TripDoc } from "./trip-doc.ts";
 import { printTrip } from "./print.ts";
@@ -135,6 +135,9 @@ export interface AtlasViewHandle {
   context: AtlasContext;
   /** Reports an edit still waiting on a lookup (before the window closes). */
   flush(): void;
+  /** An `atlas:route` link: its stops as one "Route from Link" edit, then
+   *  Get Directions once the places are found. */
+  seedRoute(sources: readonly StopSource[]): boolean;
   onQuit(): void;
 }
 
@@ -486,6 +489,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     views,
     dock,
     findRequested: signal(0),
+    findQuery: signal(""),
     reader,
     trip,
   };
@@ -628,6 +632,11 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     root: window,
     context,
     flush: () => trip.flush(),
+    seedRoute: (sources) => {
+      if (!trip.seedRoute(sources)) return false;
+      showStopsRoute();
+      return true;
+    },
     onQuit: () => {
       quitting = true;
       trip.dispose();
@@ -647,6 +656,7 @@ export function buildAtlasView(window: Window, deps: AtlasViewDeps = {}): AtlasV
     root: view.root,
     context: view.context,
     flush: () => view.flush(),
+    seedRoute: (sources) => view.seedRoute(sources),
     // Once: the window's teardown and the app's quit may both ask.
     onQuit: () => {
       if (quit) return;

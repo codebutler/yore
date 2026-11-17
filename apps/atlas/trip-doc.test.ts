@@ -280,6 +280,35 @@ describe("bindTrip", () => {
     expect((sets[0]!.value as { options: RouteOptions }).options.objective).toBe("shortest");
   });
 
+  test("a link's route is one Route from Link edit that touches only stops", async () => {
+    const { doc, sets } = fakeDoc(tripValue({ edition: "base" }));
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env());
+    await settle();
+    f.models.options.set({ objective: "shortest", avoidTolls: true, avoidFerries: false });
+    const ok = binding.seedRoute([
+      { kind: "place", query: "Hartford" },
+      { kind: "point", lon: -105, lat: 39.7, label: "39.7, -105" },
+    ]);
+    await settle();
+    expect(ok).toBe(true);
+    expect(sets.map((s) => s.label)).toEqual(["Route from Link"]);
+    const written = sets[0]!.value as { stops: { id: string }[]; options?: unknown };
+    expect(written.stops.map((s) => s.id)).toEqual(["stop-1", "stop-2"]);
+    // Options were not this edit's: the value still has the file's own.
+    expect(written.options).toEqual((tripValue() as { options?: unknown }).options);
+    expect(f.models.stops.stops.get()[0]!.resolved?.label).toBe("Hartford, CT");
+    expect(sets.length).toBe(1);
+  });
+
+  test("a read-only trip refuses a link's route", async () => {
+    const { doc, sets } = fakeDoc(tripValue(), false);
+    const binding = bindTrip(doc, fakeModels().models, env());
+    await settle();
+    expect(binding.seedRoute([{ kind: "place", query: "A" }])).toBe(false);
+    expect(sets.length).toBe(0);
+  });
+
   test("remote or undo values apply without writing back", async () => {
     const { doc, sets } = fakeDoc(tripValue());
     const f = fakeModels();

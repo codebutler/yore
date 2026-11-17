@@ -13,7 +13,7 @@ import { signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/sig
 import { copyAnnotation } from "./annotations.ts";
 import type { AtlasEngine } from "./map-canvas.ts";
 import type { RouteOptions } from "./router.ts";
-import { editionMapName, type StopsModel } from "./stops.ts";
+import { editionMapName, type StopSource, type StopsModel } from "./stops.ts";
 import {
   decodeTrip,
   emptyTrip,
@@ -81,6 +81,10 @@ export interface TripBinding {
   /** A user edit the models do not report themselves (route options, Trip
    *  Settings, the edition): writes its part of the trip as one step. */
   edited(label: string, part: "options" | "settings" | "edition"): void;
+  /** Replaces the stops with a link's (round trip off) as ONE "Route from
+   *  Link" edit, then looks the places up; false when the trip is read only.
+   *  The window plans the route (a plan never writes). */
+  seedRoute(sources: readonly StopSource[]): boolean;
   /** Reports an edit still waiting on a lookup now (before a close or a
    *  save; never before an incoming value). */
   flush(): void;
@@ -360,6 +364,30 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         payStops();
       }
       write(label, part);
+    },
+    seedRoute(sources) {
+      if (disposed || !doc.editable) return false;
+      stops.flushPending();
+      applying = true;
+      try {
+        stops.load(
+          sources.map((source, i) => ({
+            id: `stop-${i + 1}`,
+            source,
+            resolved:
+              source.kind === "point"
+                ? { lon: source.lon, lat: source.lat, label: source.label }
+                : null,
+            resolvedOn: null,
+          })),
+          false,
+        );
+      } finally {
+        applying = false;
+      }
+      write("Route from Link", "stops");
+      reresolveStale(untrack(() => models.edition.get()));
+      return true;
     },
     flush() {
       if (!disposed) stops.flushPending();

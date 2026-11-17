@@ -21,7 +21,9 @@ import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { parseSchemeUrl } from "../../sdk/system/urls.ts";
 import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
 import { currentEditions, getActiveEditionId } from "./data-source.ts";
-import { loadTrip } from "./stops.ts";
+import { loadTrip, type StopSource } from "./stops.ts";
+import { parseAtlasLink } from "./links.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { decodeTrip, tripId } from "./trip-file.ts";
 import { legacyItems, withLegacyItems } from "./trip-doc.ts";
 
@@ -88,6 +90,9 @@ export function create(context: AppFactoryContext) {
   const views = new Map<Window, AtlasViewHandle>();
   let started = false;
   let importChecked = false;
+  /** An atlas:route link's stops, taken by the window its draft opens. */
+  let pendingRoute: StopSource[] | null = null;
+  const tripDebug = storage.getBool("yore.atlas.tripDebug");
 
   /** Pins and saved views from before trips, into the first new draft (once). */
   async function importLegacy(view: AtlasViewHandle, document: WindowDocument): Promise<void> {
@@ -130,7 +135,12 @@ export function create(context: AppFactoryContext) {
       });
       return view;
     },
-    opened: (_win, view, document) => importLegacy(view, document),
+    opened: async (_win, view, document) => {
+      await importLegacy(view, document);
+      const stops = pendingRoute;
+      pendingRoute = null;
+      if (stops && !view.seedRoute(stops)) console.warn("atlas: a link's route could not be shown");
+    },
   });
   // A trip this Atlas cannot read throws before any window; the desktop's
   // file opener tells the user why.
@@ -161,7 +171,30 @@ export function create(context: AppFactoryContext) {
       const raw = String(url);
       const parsed = parseSchemeUrl(raw);
       if (parsed?.rest.startsWith("join?")) return trips.join(raw);
-      return false;
+      const link = parseAtlasLink(raw);
+      if (!link) {
+        if (tripDebug) console.debug("[atlas-trip]", "ignored link", raw);
+        return false;
+      }
+      if (link.kind === "route") {
+        // A new trip's window takes the stops once it is open.
+        pendingRoute = link.stops;
+        return trips.create();
+      }
+      // Find: the frontmost trip, or a new one.
+      return (async () => {
+        const front = context.windows.frontmost();
+        let target = front ? views.get(front) : undefined;
+        if (target) context.windows.show(front!);
+        else {
+          if (!(await trips.create())) return false;
+          target = [...views.values()].at(-1);
+        }
+        if (!target) return false;
+        target.context.findQuery.set(link.query);
+        target.root.command("atlas.find")?.run();
+        return true;
+      })();
     },
     onQuit() {
       const all = [...views.values()];

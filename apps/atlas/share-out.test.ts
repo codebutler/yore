@@ -193,6 +193,19 @@ describe("directions letter", () => {
     expect(parseDirectionsMail(body.replace(/ — [\d.,]+ mi /, " — ... mi "))).toBeNull();
   });
 
+  test("a long title (many stops) still reads; a long step line does not", () => {
+    const title =
+      "Directions: " +
+      Array.from({ length: 200 }, (_, i) => `Townsville Junction ${i}, ST`).join(" → ");
+    expect(title.length).toBeGreaterThan(4096);
+    const lines = directionsMailBody(m).split("\n");
+    expect(parseDirectionsMail([title, ...lines.slice(1)].join("\n"))?.title).toBe(title);
+    const longStep = lines.map((l) =>
+      l.startsWith("1. ") ? "1. " + "x".repeat(5000) + " — 1.0 mi (1.0)" : l,
+    );
+    expect(parseDirectionsMail(longStep.join("\n"))).toBeNull();
+  });
+
   test("a trailing newline is still the letter", () => {
     expect(parseDirectionsMail(directionsMailBody(m) + "\n\n")).toEqual(m);
   });

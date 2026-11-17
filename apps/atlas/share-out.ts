@@ -198,8 +198,12 @@ export function directionsMailBody(m: DirectionsMail): string {
 /** A received letter is untrusted: longer bodies, or more steps, are not read. */
 export const MAX_BODY = 256 * 1024;
 export const MAX_STEPS = 5000;
-/** A longer line is not one this format writes. */
+/** A longer step or stop line is not one this format writes. The title
+ *  (every stop's name) and the link line are longer by design; no pattern
+ *  that could backtrack runs over either. */
 export const MAX_LINE = 4096;
+const MAX_TITLE = 64 * 1024;
+const MAX_LINK_LINE = 8192 + "Open in Atlas: ".length;
 
 const STOP_LINE = /^([A-Z]{1,2}) {2}(.+)$/;
 const STEP_LINE = /^(\d+)\. (.+) — ([\d,.]+) mi \(([\d,.]+)\)$/;
@@ -221,7 +225,11 @@ export function parseDirectionsMail(body: string): DirectionsMail | null {
   const lines = body.split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
   // A text field may add or keep trailing blank lines.
   while (lines.length && lines.at(-1)!.trim() === "") lines.pop();
-  if (lines.length < 8 || lines.some((l) => l.length > MAX_LINE)) return null;
+  if (lines.length < 8) return null;
+  const last = lines.length - 1;
+  const tooLong = (l: string, n: number): boolean =>
+    l.length > (n === 0 ? MAX_TITLE : n === last ? MAX_LINK_LINE : MAX_LINE);
+  if (lines.some(tooLong)) return null;
   const title = lines[0]!;
   const summary = lines.slice(1, 4);
   if (lines[4] !== "") return null;

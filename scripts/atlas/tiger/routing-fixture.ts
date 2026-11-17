@@ -1,8 +1,8 @@
 // scripts/atlas/tiger/routing-fixture.ts
 // Layered chains as a disc's routing data: graph.bin / graph-geom.bin /
-// local.bin, encoded and decoded again, so tests and the measurements
-// (measure.mjs) route on exactly what the worker would read. `routingFixture`
-// is the committed Middlesex County, CT records.
+// local.bin, encoded and decoded again, so tests route on exactly what the
+// worker would read. `routingFixture` is the committed Middlesex County, CT
+// records.
 
 import { gzipSync } from "node:zlib";
 import {
@@ -66,10 +66,7 @@ export function routingFixture(v: Vintage): Promise<RoutingFixture> {
 }
 
 /** Routing data for chains layered over every routable chain (`layerChains`). */
-export async function routingData(
-  chains: TopoChain[],
-  deg: number = TILE_DEG,
-): Promise<RoutingFixture> {
+async function routingData(chains: TopoChain[], deg: number = TILE_DEG): Promise<RoutingFixture> {
   const built = buildGraph(chains);
   const fx = await decodeRouting(
     encodeGraph(built.graph),

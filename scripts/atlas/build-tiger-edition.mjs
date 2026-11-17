@@ -39,7 +39,6 @@
 //                    dir:~/Library/Caches/pc/tiger-sources), every file
 //                    checked against its manifest
 //   --cache <dir>    keep downloaded zips at <dir>/<year>/<ss>/ and reuse them
-//                    (the layout measure.mjs uses)
 //   --keep-work      leave the intermediate files (NDJSON, buckets, spools)
 //   --any-tippecanoe build with a tippecanoe other than the pinned one
 //                    (scripts/atlas/tippecanoe.ref); its digest will differ

@@ -2,8 +2,7 @@
 // The oracle for the composite TIGER router (apps/atlas/tiger/graph-router.ts):
 // exhaustive `route` over every routable chain of a routing fixture against
 // `routeLeg` over the graph and the stops' windows, both on the same decoded
-// disc data (routing-fixture.ts). Used by oracle.test.ts (Middlesex) and
-// measure.mjs (whole states). The bar (Global Constraints of the TIGER plan)
+// disc data (routing-fixture.ts). Used by oracle.test.ts (Middlesex). The bar (Global Constraints of the TIGER plan)
 // is never loosened. Both objectives are exact by ellipse pruning (controller
 // ruling on Task 9), so every leg whose ellipse fits the byte budget routes
 // identically to exact (same TLIDs, same cost; an equal-cost different route
@@ -81,7 +80,7 @@ export interface Tally {
 }
 
 /** Deterministic PRNG (mulberry32). */
-export function rng(seed: number): () => number {
+function rng(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
     s = (s + 0x6d2b79f5) >>> 0;
@@ -93,7 +92,7 @@ export function rng(seed: number): () => number {
 }
 
 /** The point halfway along a chain, degrees. */
-export function midpoint(c: TileChain): [number, number] {
+function midpoint(c: TileChain): [number, number] {
   const pts = c.pts.map((p): [number, number] => [p[0] / 1e6, p[1] / 1e6]);
   let total = 0;
   for (let k = 1; k < pts.length; k++)
@@ -251,7 +250,7 @@ const stat = (xs: number[]): string =>
   xs.length ? `max ${Math.max(...xs)} mean ${mean(xs).toFixed(1)}` : "none";
 
 /** The app's byte budget over a fixture's tiles (their local.bin block lengths). */
-export function fixtureByteBudget(fx: RoutingFixture, limit = ROUTE_BYTE_BUDGET): RouteBudget {
+function fixtureByteBudget(fx: RoutingFixture, limit = ROUTE_BYTE_BUDGET): RouteBudget {
   return byteBudget((tx, ty) => fx.blockBytes.get(tileKey(tx, ty)) ?? 0, limit);
 }
 

@@ -451,7 +451,9 @@ One table in code, cited in Help.
 
 #### Measured (project 2)
 
-`bun scripts/atlas/tiger/measure.mjs` on 2026-11-12. Environment: Apple M1
+A one-off measuring tool for the Task 9 layout decision (since deleted: a
+built disc's real part sizes, counts and timings are its `<iso>.json`,
+written by `scripts/atlas/build-tiger-edition.mjs`) on 2026-11-12. Environment: Apple M1
 Pro (10 cores), macOS arm64, Bun 1.4.2, on a shared, loaded host. Window
 radius 2 (5×5 tiles, grown to 8), Shortest tile budget 600, both counted in
 tiles. Every county of each state is merged by TLID. Address, places and

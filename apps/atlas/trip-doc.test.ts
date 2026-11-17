@@ -823,6 +823,32 @@ test("a host's trip from a newer Atlas leaves the trip as it was and says so", a
   expect(sets.length).toBe(0);
 });
 
+test("a peer that cannot read its host's newer trip edits nothing until it can", async () => {
+  const { doc, sets } = fakeDoc(tripValue());
+  const f = fakeModels();
+  const binding = bindTrip(doc, f.models, env());
+  await settle();
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    doc.remote({ ...(tripValue() as object), version: 2 });
+  } finally {
+    console.warn = warn;
+  }
+  await settle();
+  expect(binding.editable.get()).toBe(false);
+  expect(f.calls.editable.at(-1)).toBe(false);
+  f.dropPin([pin("p1", 1)]);
+  binding.edited("Route Options", "options");
+  expect(sets.length).toBe(0);
+  doc.remote(tripValue());
+  await settle();
+  expect(binding.editable.get()).toBe(true);
+  expect(f.calls.editable.at(-1)).toBe(true);
+  f.dropPin([pin("p1", 1)]);
+  expect(sets.length).toBe(1);
+});
+
 test("a bad value right after a good one: the good one still lands, the note says why", async () => {
   const { doc } = fakeDoc(tripValue());
   const f = fakeModels();

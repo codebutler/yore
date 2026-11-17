@@ -162,6 +162,15 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
   /** Why the last incoming value was not applied (a host on a newer Atlas):
    *  shown over the edition note until a value applies again. */
   const refusal = signal<string | null>(null);
+  /** A trip edits only while the document does and its last incoming value
+   *  was readable: a peer that could not read its host's newer trip would
+   *  otherwise write an older one over it. */
+  const canEdit = (): boolean => doc.editable && untrack(() => refusal.get()) === null;
+  const syncEditable = (): void => {
+    const on = canEdit();
+    editable.set(on);
+    engine.setEditable(on);
+  };
 
   let applying = false;
   let disposed = false;
@@ -188,7 +197,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
 
   const write = (label: string, part: TripPart): void => {
     if (applying || disposed) return;
-    if (!doc.editable) {
+    if (!canEdit()) {
       dbg("skipped write (read only)", label);
       return;
     }
@@ -237,9 +246,12 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       // switch, its stops) still finishes.
       console.warn("atlas: a trip value could not be applied", err);
       refusal.set(incomingRefusal(err));
+      syncEditable();
       return;
     }
+    const wasRefused = untrack(() => refusal.get()) !== null;
     refusal.set(null);
+    if (wasRefused) syncEditable();
     const incoming = asObject(value);
     const changed = first ? null : new Set(changedKeys(base, incoming));
     const has = (k: string): boolean => changed === null || changed.has(k);
@@ -355,11 +367,10 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
   doc.onShareChange(() => {
     if (disposed) return;
     const was = untrack(() => editable.get());
-    editable.set(doc.editable);
-    engine.setEditable(doc.editable);
+    syncEditable();
     // Turned read only (the host left) with a stop edit still waiting on its
     // lookup: it can no longer be written, so the stops go back to the trip.
-    if (was && !doc.editable && stops.pendingEdits()) {
+    if (was && !canEdit() && stops.pendingEdits()) {
       dbg("skipped write (read only)", "a stop edit waiting on its lookup: the stops go back");
       const trip = decodeTrip(base, env.defaults());
       applying = true;
@@ -374,7 +385,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     }
   });
 
-  engine.setEditable(doc.editable);
+  engine.setEditable(canEdit());
   apply(doc.value);
 
   return {
@@ -384,7 +395,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       if (applying || disposed) return;
       // Read only (a peer before its host): nothing is written, and the
       // trip's own edition and note stay what the document says.
-      if (!doc.editable) {
+      if (!canEdit()) {
         dbg("skipped write (read only)", label);
         return;
       }
@@ -399,7 +410,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       write(label, part);
     },
     seedRoute(sources) {
-      if (disposed || !doc.editable) return false;
+      if (disposed || !canEdit()) return false;
       stops.flushPending();
       applying = true;
       try {

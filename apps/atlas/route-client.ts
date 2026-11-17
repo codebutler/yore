@@ -63,6 +63,10 @@ export interface RouteClient {
    *  worker. Resolves Superseded when a newer query in the same `lane`
    *  (default "find") was sent first. */
   address(edition: string, query: string, lane?: string): Promise<AddressAnswer | Superseded>;
+  /** Drops `lane`'s plan and address query (a script's, whose program
+   *  ended): each answers Superseded now, and the worker skips the plan if
+   *  it has not run it yet. */
+  cancel(lane: string): void;
   /** Reads an edition's roads again before its next plan (its disc changed). */
   forgetEdition(edition: string): void;
   /** Ends the worker; a later call spawns a new one. */
@@ -240,6 +244,11 @@ export function createRouteClient(
         // Only a TIGER edition has addresses: Detailed's roads are not read for one.
         isTigerEdition(edition) ? roadsFor(edition) : null,
       );
+    },
+    cancel(lane) {
+      supersede(lane);
+      supersede(`address:${lane}`);
+      worker?.postMessage({ type: "cancel", lane });
     },
     forgetEdition(edition) {
       posted.delete(edition);

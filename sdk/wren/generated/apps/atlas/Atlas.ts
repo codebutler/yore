@@ -51,7 +51,7 @@ export const Atlas = defineService("Atlas", {
       t.value(AtlasRoute),
       'Plans a route through `stops`, each written as you would type it in a Directions stop row ("Denver, CO", an address, a pushpin\'s label, "39.74, -104.99"). The trip in the window is left as it is.',
       {
-        docs: 'A stop that names no one place aborts with `NOT_FOUND: <stop>`, and a leg\nwith no road between its ends with `NO_ROUTE: No route between B and C`.\n\n```wren\nimport "atlas" for Atlas\nvar trip = Atlas.route(["Denver, CO", "Cheyenne, WY"], {"objective": "shortest"})\nSystem.print(trip.steps[0].text) //> Depart Denver\nSystem.print(trip.minutes) //> 95\n```',
+        docs: 'A stop that names no one place aborts with `NOT_FOUND: <stop>`, and a leg\nwith no road between its ends with `NO_ROUTE: No route between B and C`.\nA route takes at most 200 stops of at most 1000 characters each\n(`INVALID_ARGUMENT`). When the program ends, its plan is dropped.\n\n```wren\nimport "atlas" for Atlas\nvar trip = Atlas.route(["Denver, CO", "Cheyenne, WY"], {"objective": "shortest"})\nSystem.print(trip.steps[0].text) //> Depart Denver\nSystem.print(trip.minutes) //> 95\n```',
       },
     ),
     pins: method(
@@ -63,7 +63,7 @@ export const Atlas = defineService("Atlas", {
     addPin: method(
       { lon: t.num, lat: t.num, label: t.string },
       t.value(AtlasPin),
-      "Drops a pushpin on the trip's map, as Drop Pushpin… does (one edit, undoable in the window). A trip shared with you read-only refuses it with `READ_ONLY: this trip is shared read-only`.",
+      "Drops a pushpin on the trip's map, as Drop Pushpin… does (one edit, undoable in the window). A trip shared with you read-only refuses it with `READ_ONLY: this trip is shared read-only`. The label is at most 1000 characters, the place a longitude and latitude on the globe, and a trip holds at most 5000 pushpins (`INVALID_ARGUMENT` otherwise).",
       {
         docs: '```wren\nimport "atlas" for Atlas\nvar pin = Atlas.addPin(-104.99, 39.74, "Union Station")\nSystem.print(pin.label) //> Union Station\n```',
       },

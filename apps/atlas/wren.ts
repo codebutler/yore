@@ -91,17 +91,20 @@ export interface AtlasPin {
   lat: number;
 }
 
-/** The functions the Atlas instance publishes (its `wrenService`). */
+/** The functions the Atlas instance publishes (its `wrenService`): these
+ *  very exports' types, which script-service.ts's `satisfies` holds it to. */
 interface AtlasService {
-  find(query: string): Promise<AtlasPlace[]>;
-  route(stops: readonly string[], options?: AtlasRouteOptions): Promise<AtlasRoute>;
-  pins(): Promise<AtlasPin[]>;
-  addPin(lon: number, lat: number, label: string): Promise<AtlasPin>;
-  removePin(id: string): Promise<void>;
-  edition(): Promise<string>;
+  find: typeof find;
+  route: typeof route;
+  pins: typeof pins;
+  addPin: typeof addPin;
+  removePin: typeof removePin;
+  edition: typeof edition;
 }
 
-/** The running Atlas's service: these exports forward to it. */
+/** The running Atlas's service: these exports forward to it. (The registry
+ *  types an instance's `wrenService` as an object; the generator checked it
+ *  against these exports.) */
 async function atlas(): Promise<AtlasService> {
   const service = (await loadAppModule("atlas")).wrenService as AtlasService | undefined;
   if (!service) throw new YoreError("Atlas publishes no Wren service", "UNKNOWN_APP");
@@ -119,8 +122,8 @@ async function atlas(): Promise<AtlasService> {
  * System.print("%(denver.name) (%(denver.kind))") //> Denver (city)
  * ```
  */
-export async function find(query: string): Promise<AtlasPlace[]> {
-  return (await atlas()).find(query);
+export async function find(query: string, signal?: AbortSignal): Promise<AtlasPlace[]> {
+  return (await atlas()).find(query, signal);
 }
 
 /**
@@ -130,6 +133,8 @@ export async function find(query: string): Promise<AtlasPlace[]> {
  *
  * A stop that names no one place aborts with `NOT_FOUND: <stop>`, and a leg
  * with no road between its ends with `NO_ROUTE: No route between B and C`.
+ * A route takes at most 200 stops of at most 1000 characters each
+ * (`INVALID_ARGUMENT`). When the program ends, its plan is dropped.
  *
  * @example
  * ```wren
@@ -142,8 +147,9 @@ export async function find(query: string): Promise<AtlasPlace[]> {
 export async function route(
   stops: readonly string[],
   options?: AtlasRouteOptions,
+  signal?: AbortSignal,
 ): Promise<AtlasRoute> {
-  return (await atlas()).route(stops, options);
+  return (await atlas()).route(stops, options, signal);
 }
 
 /**
@@ -162,7 +168,9 @@ export async function pins(): Promise<AtlasPin[]> {
 /**
  * Drops a pushpin on the trip's map, as Drop Pushpin… does (one edit,
  * undoable in the window). A trip shared with you read-only refuses it
- * with `READ_ONLY: this trip is shared read-only`.
+ * with `READ_ONLY: this trip is shared read-only`. The label is at most 1000
+ * characters, the place a longitude and latitude on the globe, and a trip
+ * holds at most 5000 pushpins (`INVALID_ARGUMENT` otherwise).
  *
  * @example
  * ```wren

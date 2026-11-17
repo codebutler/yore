@@ -14,9 +14,10 @@ import {
   type WindowTargetDeps,
 } from "./script-service.ts";
 import type { PlanRequest, PlanResult } from "./route-plan.ts";
+import { SUPERSEDED } from "./route-client.ts";
 import type { Itinerary, Step } from "./itinerary.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
-import type { TripPin } from "./trip-file.ts";
+import { MAX_PINS, MAX_STOPS, MAX_STRING, type TripPin } from "./trip-file.ts";
 
 const MI = 1609.344;
 const DENVER: [number, number] = [-104.99, 39.74];
@@ -67,24 +68,48 @@ const ITINERARY: Itinerary = {
 };
 const PLAN: PlanResult = { itinerary: ITINERARY, editionUsed: "base" };
 
-function fakeWindow(opts: { editable?: boolean; plan?: PlanResult; address?: AddressAnswer } = {}) {
+function fakeWindow(
+  opts: {
+    editable?: boolean;
+    plan?: PlanResult;
+    address?: AddressAnswer;
+    /** Plans and addresses wait until their lane is cancelled. */
+    hold?: boolean;
+    /** Addresses come back superseded (a newer query in the lane). */
+    dropAddresses?: boolean;
+    pins?: TripPin[];
+  } = {},
+) {
   const sent: { req: PlanRequest; lane: string | undefined }[] = [];
-  let pins: TripPin[] = [];
+  const cancelled: string[] = [];
+  const held = new Map<string, () => void>();
+  let pins: TripPin[] = opts.pins ?? [];
   const edits: string[] = [];
   const editable = opts.editable ?? true;
+  /** Resolves `value` now, or Superseded once its lane is cancelled when holding. */
+  const answer = <T>(lane: string, value: T): Promise<T | typeof SUPERSEDED> =>
+    opts.hold
+      ? new Promise((resolve) => held.set(lane, () => resolve(SUPERSEDED)))
+      : Promise.resolve(value);
   const deps: WindowTargetDeps = {
     edition: () => "base",
     editable: () => editable,
     index: async () => ({ ...index, pins: pins.slice() }),
     routeClient: {
-      plan: async (req, lane) => {
+      plan: (req, lane = "plan") => {
         sent.push({ req, lane });
-        return opts.plan ?? PLAN;
+        return answer(lane, opts.plan ?? PLAN);
       },
       // An address answers on a later turn, as the routing worker does.
-      address: async () => {
+      address: async (_edition, _query, lane = "find") => {
         await new Promise((r) => setTimeout(r, 1));
-        return opts.address ?? { kind: "needTiger" };
+        if (opts.dropAddresses) return SUPERSEDED;
+        return answer(lane, opts.address ?? { kind: "needTiger" });
+      },
+      cancel: (lane) => {
+        cancelled.push(lane);
+        held.get(lane)?.();
+        held.delete(lane);
       },
     },
     trip: () => DEFAULT_TRIP,
@@ -103,8 +128,13 @@ function fakeWindow(opts: { editable?: boolean; plan?: PlanResult; address?: Add
     },
   };
   const service = createAtlasService(async () => windowScriptTarget(deps));
-  return { service, sent, edits, pins: () => pins };
+  return { service, sent, edits, cancelled, held, pins: () => pins };
 }
+
+/** Lets the pending turns (lookups, the fake worker's delay) run. */
+const turns = async (n = 5): Promise<void> => {
+  for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 2));
+};
 
 describe("the Atlas Wren service", () => {
   test("route answers values", async () => {
@@ -180,6 +210,90 @@ describe("the Atlas Wren service", () => {
     expect(err).toMatchObject({ code: "NOT_FOUND", message: "1701 Wynkoop St, Denver CO" });
   });
 
+  test("an address with no answer is no place, and never hangs", async () => {
+    const w = fakeWindow({ dropAddresses: true });
+    const err = await w.service
+      .route(["1701 Wynkoop St, Denver CO", "Cheyenne"])
+      .catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "NOT_FOUND", message: "1701 Wynkoop St, Denver CO" });
+  });
+
+  test("script inputs are capped as a trip file caps them", async () => {
+    const w = fakeWindow();
+    const invalid = async (p: Promise<unknown>, says: string) => {
+      const err = await p.catch((e: unknown) => e);
+      expect(err).toMatchObject({ code: "INVALID_ARGUMENT" });
+      expect((err as Error).message).toContain(says);
+    };
+    const long = "x".repeat(MAX_STRING + 1);
+    await invalid(
+      w.service.route(Array.from({ length: MAX_STOPS + 1 }, () => "Denver")),
+      `at most ${MAX_STOPS} stops`,
+    );
+    await invalid(w.service.route(["Denver", long]), "a stop is longer than");
+    await invalid(w.service.find(long), "a query is longer than");
+    await invalid(w.service.addPin(-104.99, 39.74, long), "a label is longer than");
+    await invalid(w.service.removePin("p".repeat(65)), "a pushpin id is longer than 64");
+    await invalid(w.service.addPin(181, 39.74, "Off the globe"), "no place at 181");
+    await invalid(w.service.addPin(-104.99, -91, "Off the globe"), "no place at");
+    // Nothing was looked up, planned or written.
+    expect(w.sent).toEqual([]);
+    expect(w.edits).toEqual([]);
+    // Exactly at the caps is fine.
+    await w.service.addPin(-180, 90, "x".repeat(MAX_STRING));
+    expect(w.edits).toEqual(["Drop Pushpin"]);
+  });
+
+  test("a trip with MAX_PINS pushpins takes no more", async () => {
+    const full = Array.from({ length: MAX_PINS }, (_v, i) => ({
+      id: `p${i}`,
+      lon: 0,
+      lat: 0,
+      label: "pin",
+      n: i + 1,
+    }));
+    const w = fakeWindow({ pins: full });
+    const err = await w.service.addPin(1, 1, "one more").catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "INVALID_ARGUMENT" });
+    expect(w.edits).toEqual([]);
+  });
+
+  test("a program that ends drops its plan, in the worker too", async () => {
+    const w = fakeWindow({ hold: true });
+    const program = new AbortController();
+    const asked = w.service.route(["Denver", "Cheyenne"], undefined, program.signal);
+    await turns();
+    expect(w.sent).toHaveLength(1);
+    const lane = w.sent[0]!.lane!;
+    program.abort();
+    expect(await asked.catch((e: unknown) => e)).toMatchObject({ code: "CANCELLED" });
+    // The plan's own lane was cancelled (the client drops it and tells the worker).
+    expect(w.cancelled).toEqual([lane]);
+    // A program that has ended plans nothing.
+    const again = await w.service
+      .route(["Denver", "Cheyenne"], undefined, program.signal)
+      .catch((e: unknown) => e);
+    expect(again).toMatchObject({ code: "CANCELLED" });
+    expect(w.sent).toHaveLength(1);
+  });
+
+  test("a program that ends while an address stop is looked up drops the lookup", async () => {
+    const w = fakeWindow({ hold: true });
+    const program = new AbortController();
+    const asked = w.service.route(
+      ["1701 Wynkoop St, Denver CO", "Cheyenne"],
+      undefined,
+      program.signal,
+    );
+    await turns();
+    expect(w.held.size).toBe(1);
+    program.abort();
+    expect(await asked.catch((e: unknown) => e)).toMatchObject({ code: "CANCELLED" });
+    expect(w.cancelled).toHaveLength(1);
+    expect(w.held.size).toBe(0);
+    expect(w.sent).toEqual([]);
+  });
+
   test("a leg with no road is NO_ROUTE", async () => {
     const w = fakeWindow({ plan: { ...PLAN, failedLeg: 0 } });
     const err = await w.service.route(["Denver", "Cheyenne"]).catch((e: unknown) => e);
@@ -232,6 +346,8 @@ describe("the Atlas Wren service", () => {
   });
 });
 
+type Shows = ReturnType<typeof signal<AtlasRoute | null>>;
+
 describe("Atlas.shownRoute follows the trip window worked in last", () => {
   const route = (miles: number): AtlasRoute => ({
     stops: ["A", "B"],
@@ -244,7 +360,10 @@ describe("Atlas.shownRoute follows the trip window worked in last", () => {
 
   test("the lead's changes are published, another window's are not", () => {
     const published: (number | null)[] = [];
-    const lead = createShownRouteLead((r) => published.push(r?.miles ?? null));
+    const lead = createShownRouteLead<Shows>(
+      (r) => published.push(r?.miles ?? null),
+      (v) => v,
+    );
     const first = signal<AtlasRoute | null>(null);
     const second = signal<AtlasRoute | null>(null);
     lead.built(first);
@@ -253,8 +372,11 @@ describe("Atlas.shownRoute follows the trip window worked in last", () => {
     // The second window's plan, while the first leads: nothing.
     second.set(route(20));
     expect(published).toEqual([10]);
+    // Scripts act on the lead too.
+    expect(lead.lead()).toBe(first);
     // Activating the second hands it the lead and its route.
     lead.activated(second);
+    expect(lead.lead()).toBe(second);
     first.set(route(11));
     expect(published).toEqual([10, 20]);
     // Back to the first, which has no route now.
@@ -268,7 +390,10 @@ describe("Atlas.shownRoute follows the trip window worked in last", () => {
 
   test("a closing lead hands over to the next trip window, the last to null; quit is null", () => {
     const published: (number | null)[] = [];
-    const lead = createShownRouteLead((r) => published.push(r?.miles ?? null));
+    const lead = createShownRouteLead<Shows>(
+      (r) => published.push(r?.miles ?? null),
+      (v) => v,
+    );
     const first = signal<AtlasRoute | null>(route(10));
     const second = signal<AtlasRoute | null>(route(20));
     const stopFirst = lead.built(first);
@@ -288,5 +413,6 @@ describe("Atlas.shownRoute follows the trip window worked in last", () => {
     expect(published).toEqual([10, 20, 10, null, 10]);
     lead.quit();
     expect(published).toEqual([10, 20, 10, null, 10, null]);
+    expect(lead.lead()).toBeNull();
   });
 });

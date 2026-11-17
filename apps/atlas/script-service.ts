@@ -17,9 +17,26 @@ import { stopNames } from "./share-out.ts";
 import { isSuperseded, type RouteClient } from "./route-client.ts";
 import type { PlanRequest, PlanResult } from "./route-plan.ts";
 import type { ResolvedStop, TripSettings } from "./trip.ts";
-import type { TripPin } from "./trip-file.ts";
+import { MAX_PINS, MAX_STOPS, MAX_STRING, type TripPin } from "./trip-file.ts";
 import type { AddressAnswer } from "./address-answer.ts";
+import type * as AtlasWren from "./wren.ts";
 import type { AtlasPin, AtlasPlace, AtlasRoute, AtlasRouteOptions, AtlasStep } from "./wren.ts";
+
+/** The longest pushpin id a script may name (trip ids are far shorter). */
+export const MAX_PIN_ID = 64;
+
+/** A string a script passes, refused past `max` characters (named by `what`,
+ *  never echoed: it may be huge). */
+function capped(text: string, what: string, max = MAX_STRING): string {
+  if (text.length > max)
+    throw new YoreError(`${what} is longer than ${max} characters`, "INVALID_ARGUMENT");
+  return text;
+}
+
+/** The calling program ended: its work is dropped. */
+function ended(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new YoreError("the program ended", "CANCELLED");
+}
 
 const METERS_PER_MILE = 1609.344;
 const tenths = (meters: number): number => Math.round((meters / METERS_PER_MILE) * 10) / 10;
@@ -32,13 +49,15 @@ export interface AtlasScriptTarget {
   editable(): boolean;
   /** Find's hits for a query on the map shown (places, highways, pins,
    *  coordinates, and addresses on a TIGER map). */
-  find(query: string): Promise<AtlasPlace[]>;
+  find(query: string, signal?: AbortSignal): Promise<AtlasPlace[]>;
   /** A stop written as in a stop row, resolved as that row would be (one
    *  place), or null when it names none or several. */
-  resolveStop(query: string): Promise<ResolvedStop | null>;
+  resolveStop(query: string, signal?: AbortSignal): Promise<ResolvedStop | null>;
   /** Plans on the window's routing worker, in the scripts' own lane: the
-   *  window's own plans are not cancelled by it, nor it by them. */
-  plan(req: PlanRequest): Promise<PlanResult>;
+   *  window's own plans are not cancelled by it, nor it by them. When
+   *  `signal` aborts (the calling program ended) the plan is dropped, in the
+   *  worker too, and this rejects CANCELLED. */
+  plan(req: PlanRequest, signal?: AbortSignal): Promise<PlanResult>;
   /** The trip's settings (departure time, fuel) a plan uses. */
   trip(): TripSettings;
   /** The wall clock (epoch ms). */
@@ -102,7 +121,15 @@ export function shownRouteValue(res: PlanResult | null): AtlasRoute | null {
 
 const pinValue = (p: TripPin): AtlasPin => ({ id: p.id, label: p.label, lon: p.lon, lat: p.lat });
 
-/** The functions the instance publishes as `wrenService`. */
+/** The functions `wren.ts` declares, which the instance publishes. */
+type AtlasFunctions = Pick<
+  typeof AtlasWren,
+  "find" | "route" | "pins" | "addPin" | "removePin" | "edition"
+>;
+
+/** The functions the instance publishes as `wrenService`. Every input a
+ *  script passes is capped as a trip file caps it (trip-file.ts), so a
+ *  script can neither stall the page nor write what the file would drop. */
 export function createAtlasService(target: () => Promise<AtlasScriptTarget>) {
   const editableTarget = async (): Promise<AtlasScriptTarget> => {
     const t = await target();
@@ -110,14 +137,23 @@ export function createAtlasService(target: () => Promise<AtlasScriptTarget>) {
     return t;
   };
   return {
-    async find(query: string): Promise<AtlasPlace[]> {
-      return (await target()).find(query);
+    async find(query: string, signal?: AbortSignal): Promise<AtlasPlace[]> {
+      capped(query, "a query");
+      return (await target()).find(query, signal);
     },
-    async route(stops: readonly string[], options?: AtlasRouteOptions): Promise<AtlasRoute> {
+    async route(
+      stops: readonly string[],
+      options?: AtlasRouteOptions,
+      signal?: AbortSignal,
+    ): Promise<AtlasRoute> {
+      if (stops.length > MAX_STOPS)
+        throw new YoreError(`a route has at most ${MAX_STOPS} stops`, "INVALID_ARGUMENT");
+      for (const stop of stops) capped(stop, "a stop");
       const t = await target();
       const places: ResolvedStop[] = [];
       for (const stop of stops) {
-        const place = await t.resolveStop(stop);
+        ended(signal);
+        const place = await t.resolveStop(stop, signal);
         if (!place) throw new YoreError(stop, "NOT_FOUND");
         places.push(place);
       }
@@ -136,7 +172,8 @@ export function createAtlasService(target: () => Promise<AtlasScriptTarget>) {
         roundTrip,
         departDate: departureDate(t.now()),
       };
-      const res = await t.plan(req);
+      ended(signal);
+      const res = await t.plan(req, signal);
       const letters = stops.map((_s, i) => stopLetter(i));
       if (roundTrip) letters.push(letters[0]!);
       const failed = failureText(res, letters);
@@ -147,26 +184,37 @@ export function createAtlasService(target: () => Promise<AtlasScriptTarget>) {
       return (await target()).pins().map(pinValue);
     },
     async addPin(lon: number, lat: number, label: string): Promise<AtlasPin> {
-      if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lat) > 90)
+      if (
+        !Number.isFinite(lon) ||
+        !Number.isFinite(lat) ||
+        Math.abs(lon) > 180 ||
+        Math.abs(lat) > 90
+      )
         throw new YoreError(`no place at ${lon}, ${lat}`, "INVALID_ARGUMENT");
-      return pinValue((await editableTarget()).addPin(lon, lat, label));
+      capped(label, "a label");
+      const t = await editableTarget();
+      if (t.pins().length >= MAX_PINS)
+        throw new YoreError(`a trip has at most ${MAX_PINS} pushpins`, "INVALID_ARGUMENT");
+      return pinValue(t.addPin(lon, lat, label));
     },
     async removePin(id: string): Promise<void> {
+      capped(id, "a pushpin id", MAX_PIN_ID);
       if (!(await editableTarget()).removePin(id)) throw new YoreError(id, "NOT_FOUND");
     },
     async edition(): Promise<string> {
       return (await target()).edition();
     },
-  };
+  } satisfies AtlasFunctions;
 }
 
 /** What a window gives `windowScriptTarget`. */
 export interface WindowTargetDeps {
   edition(): string;
   editable(): boolean;
-  /** The map shown's Find index (pins included), once it is here. */
-  index(): Promise<SearchIndex>;
-  routeClient: Pick<RouteClient, "plan" | "address">;
+  /** The map shown's Find index (pins included), once it is here; rejects
+   *  when `signal` aborts first. */
+  index(signal?: AbortSignal): Promise<SearchIndex>;
+  routeClient: Pick<RouteClient, "plan" | "address" | "cancel">;
   trip(): TripSettings;
   now(): number;
   pins(): readonly TripPin[];
@@ -183,50 +231,88 @@ const STOP_LOOKUP_LIMIT = 1000;
 export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
   let lanes = 0;
   const lane = (): string => `script-${++lanes}`;
-  const address = async (edition: string, query: string): Promise<AddressAnswer | null> => {
-    const a = await deps.routeClient.address(edition, query, lane());
-    return isSuperseded(a) ? null : a;
+  /** An address in a lane of its own, dropped when `signal` aborts. */
+  const address = async (
+    edition: string,
+    query: string,
+    signal?: AbortSignal,
+  ): Promise<AddressAnswer | null> => {
+    const own = lane();
+    const drop = (): void => deps.routeClient.cancel(own);
+    signal?.addEventListener("abort", drop, { once: true });
+    try {
+      const a = await deps.routeClient.address(edition, query, own);
+      return isSuperseded(a) ? null : a;
+    } finally {
+      signal?.removeEventListener("abort", drop);
+    }
   };
   return {
     edition: deps.edition,
     editable: deps.editable,
-    async find(query) {
-      const index = await deps.index();
+    async find(query, signal) {
+      const index = await deps.index(signal);
       const q = query.trim();
-      const found = looksLikeAddress(q) ? await address(deps.edition(), q) : null;
+      const found = looksLikeAddress(q) ? await address(deps.edition(), q, signal) : null;
+      ended(signal);
       return placesFor(index, q, found);
     },
-    async resolveStop(query) {
-      const index = await deps.index();
+    async resolveStop(query, signal) {
+      const index = await deps.index(signal);
       const edition = deps.edition();
       // A stop row of its own, never one of the window's: the same rules
       // (one match, an exact name, "Denver, CO", an address) and no edit.
-      let lookup: Promise<unknown> = Promise.resolve();
+      // A lookup with no answer (dropped) settles the row as no place.
+      let unanswered = (): void => {};
       const row = createStops({
         edition: () => edition,
         lookup: (q) => candidates(index, q, STOP_LOOKUP_LIMIT),
-        lookupAddress: (q) => {
-          const p = address(edition, q);
-          lookup = p.catch(() => {});
-          return p;
-        },
+        lookupAddress: (q) =>
+          address(edition, q, signal).then((a) => {
+            if (a === null) queueMicrotask(() => unanswered());
+            return a;
+          }),
       });
       const id = row.stops.get()[0]!.id;
       row.setSource(id, { kind: "place", query });
       const current = () => row.stops.get().find((s) => s.id === id)!;
-      // An address settles when its answer lands (the row's own handler
-      // runs first); one that never does is not a place.
-      if (rowState(current()) === "pending") {
-        await lookup;
-        await Promise.resolve();
-      }
+      // An address waits for its lookup: until the row leaves "pending"
+      // (its own handler settles it), the lookup goes unanswered, or the
+      // program ends.
+      await new Promise<void>((resolve, reject) => {
+        let done = false;
+        const finish = (fail?: Error): void => {
+          if (done) return;
+          done = true;
+          queueMicrotask(() => stop());
+          signal?.removeEventListener("abort", onAbort);
+          if (fail) reject(fail);
+          else resolve();
+        };
+        const onAbort = (): void => finish(new YoreError("the program ended", "CANCELLED"));
+        unanswered = () => finish();
+        signal?.addEventListener("abort", onAbort, { once: true });
+        const stop = effect(() => {
+          if (rowState(current()) !== "pending") finish();
+        });
+        if (signal?.aborted) onAbort();
+      });
       const stop = current();
       return rowState(stop) === "resolved" ? stop.resolved : null;
     },
-    async plan(req) {
-      const res = await deps.routeClient.plan(req, lane());
-      if (isSuperseded(res)) throw new YoreError("the route was not planned", "CANCELLED");
-      return res;
+    async plan(req, signal) {
+      ended(signal);
+      const own = lane();
+      const drop = (): void => deps.routeClient.cancel(own);
+      signal?.addEventListener("abort", drop, { once: true });
+      try {
+        const res = await deps.routeClient.plan(req, own);
+        ended(signal);
+        if (isSuperseded(res)) throw new YoreError("the route was not planned", "CANCELLED");
+        return res;
+      } finally {
+        signal?.removeEventListener("abort", drop);
+      }
     },
     trip: deps.trip,
     now: deps.now,
@@ -247,14 +333,17 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
 }
 
 /**
- * `Atlas.shownRoute`'s publisher: the route of the trip window the user
- * worked in last (the lead), whichever app is active now. The first window
- * leads until another is activated; only the lead's changes are published;
- * a closing lead hands over to `next` (the frontmost trip left), or null.
+ * The trip window the user worked in last (the lead), whichever app is
+ * active now: scripts act on it (`lead()`), and `Atlas.shownRoute` is its
+ * route. The first window leads until another is activated; only the lead's
+ * changes are published; a closing lead hands over to `next` (the frontmost
+ * trip left), or null. `shows` reads a window's route.
  */
-export function createShownRouteLead(publish: (route: AtlasRoute | null) => void) {
-  type Shows = ReadSignal<AtlasRoute | null>;
-  let lead: Shows | null = null;
+export function createShownRouteLead<V>(
+  publish: (route: AtlasRoute | null) => void,
+  shows: (view: V) => ReadSignal<AtlasRoute | null>,
+) {
+  let lead: V | null = null;
   let published = "null";
   const send = (route: AtlasRoute | null): void => {
     const text = JSON.stringify(route);
@@ -262,27 +351,31 @@ export function createShownRouteLead(publish: (route: AtlasRoute | null) => void
     published = text;
     publish(route);
   };
-  const take = (view: Shows | null): void => {
+  const take = (view: V | null): void => {
     lead = view;
-    send(view ? untrack(() => view.get()) : null);
+    send(view ? untrack(() => shows(view).get()) : null);
   };
   return {
+    /** The window scripts act on, or null with none. */
+    lead(): V | null {
+      return lead;
+    },
     /** A window was built: its route is published while it leads. Returns
      *  the stop for its teardown. */
-    built(view: Shows): () => void {
+    built(view: V): () => void {
       const stop = effect(() => {
-        const route = view.get();
+        const route = shows(view).get();
         if (lead === view) send(route);
       });
-      if (!lead) take(view);
+      if (lead === null) take(view);
       return stop;
     },
     /** A trip window became the active one. */
-    activated(view: Shows): void {
+    activated(view: V): void {
       take(view);
     },
     /** A window closed; `next` is the trip window that leads now, if any. */
-    closed(view: Shows, next: Shows | null): void {
+    closed(view: V, next: V | null): void {
       if (lead === view) take(next === view ? null : next);
     },
     /** Atlas quit: no route is shown. */

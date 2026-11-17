@@ -322,12 +322,31 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       for (const w of waiting) w.resolve(ready);
     }
   });
-  /** The shown edition's index once it is here (pins included). */
-  const whenIndex = (): Promise<SearchIndex> => {
+  /** The shown edition's index once it is here (pins included). A waiter
+   *  whose caller ended (`signal`) leaves the list and rejects. */
+  const whenIndex = (signal?: AbortSignal): Promise<SearchIndex> => {
     const ready = shownIndex();
     if (ready) return Promise.resolve(ready);
+    if (signal?.aborted) return Promise.reject(new Error("the program ended"));
     ensureIndex();
-    return new Promise((resolve, reject) => indexWaiters.push({ resolve, reject }));
+    return new Promise((resolve, reject) => {
+      const waiter = {
+        resolve: (idx: SearchIndex) => {
+          signal?.removeEventListener("abort", ended);
+          resolve(idx);
+        },
+        reject: (err: Error) => {
+          signal?.removeEventListener("abort", ended);
+          reject(err);
+        },
+      };
+      function ended(): void {
+        indexWaiters = indexWaiters.filter((w) => w !== waiter);
+        reject(new Error("the program ended"));
+      }
+      signal?.addEventListener("abort", ended, { once: true });
+      indexWaiters.push(waiter);
+    });
   };
   /** The index could not be built (its retry failed too): scripts waiting hear why. */
   const indexGaveUp = (): void => {

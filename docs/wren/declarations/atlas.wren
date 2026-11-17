@@ -36,7 +36,9 @@ class Atlas {
 
   // Drops a pushpin on the trip's map, as Drop Pushpin… does (one edit,
   // undoable in the window). A trip shared with you read-only refuses it with
-  // `READ_ONLY: this trip is shared read-only`.
+  // `READ_ONLY: this trip is shared read-only`. The label is at most 1000
+  // characters, the place a longitude and latitude on the globe, and a trip
+  // holds at most 5000 pushpins (`INVALID_ARGUMENT` otherwise).
   static addPin(lon as Num, lat as Num, label as String) as AtlasPin
 
   // Removes the pushpin with `id` from the trip (one edit, undoable in the

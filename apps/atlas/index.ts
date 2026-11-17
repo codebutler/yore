@@ -142,7 +142,10 @@ export function create(context: AppFactoryContext) {
   }
 
   // `Atlas.shownRoute`: the route of the trip window worked in last.
-  const routeLead = createShownRouteLead((route) => shownRoute.set(route));
+  const routeLead = createShownRouteLead<AtlasViewHandle>(
+    (route) => shownRoute.set(route),
+    (view) => view.shownRoute,
+  );
 
   const open = tripOpener({
     mount: (m) => context.windows.mount(m),
@@ -154,9 +157,9 @@ export function create(context: AppFactoryContext) {
       viewsByDocument.set(document, view);
       // A stop still waiting on its lookup is written before the close saves.
       const release = context.windows.onBeforeClose(win, () => view.flush());
-      const stopPublishing = routeLead.built(view.shownRoute);
+      const stopPublishing = routeLead.built(view);
       win.onActiveChange((active) => {
-        if (active) routeLead.activated(view.shownRoute);
+        if (active) routeLead.activated(view);
       });
       win.own(() => {
         release();
@@ -166,7 +169,7 @@ export function create(context: AppFactoryContext) {
         // the newest.
         const front = context.windows.frontmost();
         const next = (front && views.get(front)) || [...views.values()].at(-1);
-        routeLead.closed(view.shownRoute, next?.shownRoute ?? null);
+        routeLead.closed(view, next ?? null);
         view.onQuit();
       });
       return view;
@@ -177,20 +180,17 @@ export function create(context: AppFactoryContext) {
   // file opener tells the user why.
   trips.onOpen(open);
 
-  /** The trip window a script acts on: the frontmost, or a new one. */
+  /** The trip window a script acts on: the one worked in last (the same
+   *  lead `Atlas.shownRoute` follows), or a new one. */
   async function scriptTarget(): Promise<AtlasScriptTarget> {
-    const front = (): AtlasViewHandle | undefined => {
-      const win = context.windows.frontmost();
-      return (win && views.get(win)) || [...views.values()].at(-1);
-    };
-    if (!front()) await instance.show();
-    const view = front();
+    if (!routeLead.lead()) await instance.show();
+    const view = routeLead.lead();
     if (!view) throw new YoreError("Could not open an Atlas window", "APP_NOT_RUNNING");
     return view.scriptTarget;
   }
 
   const instance = {
-    // `import "atlas" for Atlas` (wren.ts): every call on the frontmost trip.
+    // `import "atlas" for Atlas` (wren.ts): every call on the lead trip window.
     wrenService: createAtlasService(scriptTarget),
     scriptTarget,
     async show() {

@@ -47,13 +47,19 @@ const cell_shownRoute = () =>
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Atlas, {
     find: async (a, c) => {
-      const r = await (await appWrenService<Service>("atlas", "find", c.signal)).find(a.query);
+      const r = await (
+        await appWrenService<Service>("atlas", "find", c.signal)
+      ).find(a.query, c.signal);
       return [...r];
     },
     route: async (a, c) =>
       await (
         await appWrenService<Service>("atlas", "route", c.signal)
-      ).route([...a.stops], ((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
+      ).route(
+        [...a.stops],
+        ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
+        c.signal,
+      ),
     pins: async (_a, c) => {
       const r = await (await appWrenService<Service>("atlas", "pins", c.signal)).pins();
       return [...r];

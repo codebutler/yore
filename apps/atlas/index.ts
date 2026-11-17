@@ -95,10 +95,17 @@ export function create(context: AppFactoryContext) {
     if (storage.getBool("yore.atlas.tripDebug")) console.debug("[atlas-trip]", ...a);
   };
   let starting: Promise<void> | null = null;
+  /** A start that failed is not kept: the next link or show() tries again. */
+  const retryable = (p: Promise<void>): Promise<void> => {
+    p.catch(() => {
+      starting = null;
+    });
+    return p;
+  };
   /** Starts the kind once (a link may arrive before show()): a window
    *  already open or a link means no stray draft. */
   function ensureStarted(): Promise<void> {
-    return (starting ||= trips.start({ drafts: false }));
+    return (starting ||= retryable(trips.start({ drafts: false })));
   }
 
   /** Pins and saved views from before trips, into the first new draft (once). */
@@ -153,7 +160,9 @@ export function create(context: AppFactoryContext) {
     async show() {
       if (!starting) {
         // A trip opened already (a double-clicked file): no draft as well.
-        starting = trips.start(context.windows.windows().length ? { drafts: false } : {});
+        starting = retryable(
+          trips.start(context.windows.windows().length ? { drafts: false } : {}),
+        );
         await starting;
         return;
       }

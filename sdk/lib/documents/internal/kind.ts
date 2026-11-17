@@ -616,9 +616,17 @@ export class DocumentKind {
       if (!handler)
         throw new YoreError("Nothing answers the document kind's onOpen.", "NO_HANDLER");
       await handler({ document: shown.open.document });
-      if (after && shown.win && !shown.win.isClosed()) after({ document: shown.open.document });
     } catch (error) {
       failure = { error };
+    }
+    // The window is already shown: a callback that throws is logged, and
+    // does not turn a shown document into a failed create().
+    if (!failure && after && shown.win && !shown.win.isClosed()) {
+      try {
+        after({ document: shown.open.document });
+      } catch (error) {
+        logFailure("create callback", error);
+      }
     }
     const win = shown.win;
     if (win && !win.isClosed()) return failure ? { shown: true, failure } : { shown: true };

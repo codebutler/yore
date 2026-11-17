@@ -367,6 +367,25 @@ describe("a new document", () => {
     expect(called).toBe(0);
   });
 
+  test("a throwing opened callback is logged and create still succeeds", async () => {
+    const f = fake();
+    const { kind, windows } = kindWith(f);
+    const err = console.warn;
+    const logged: unknown[][] = [];
+    console.warn = (...a: unknown[]) => void logged.push(a);
+    try {
+      expect(
+        await kind.create(() => {
+          throw new Error("boom");
+        }),
+      ).toBe(true);
+    } finally {
+      console.warn = err;
+    }
+    expect(windows).toHaveLength(1);
+    expect(logged.length).toBeGreaterThan(0);
+  });
+
   test("create after the signal aborts opens nothing", async () => {
     const f = fake();
     const life = new AbortController();

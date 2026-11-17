@@ -427,6 +427,17 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     },
   );
   onCleanup(() => trip.dispose());
+  // A trip that opens with a route (two places or more) shows it again: its
+  // directions start once the places are ready (a plan never writes).
+  if (untrack(() => stops.stops.get()).filter((r) => r.resolved).length >= 2) {
+    const resume = effect(() => {
+      if (directions.request.get().kind !== "ready") return;
+      untrack(() => {
+        if (!directions.started.get()) directions.getDirections();
+      });
+      queueMicrotask(() => resume());
+    });
+  }
   const context: AtlasContext = {
     window,
     engine,

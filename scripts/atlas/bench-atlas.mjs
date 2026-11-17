@@ -189,7 +189,9 @@ async function connect() {
 // record the recorder holds (the last 50, polled faster than 50 draws land)
 // into a Map keyed by start time.
 /** @typedef {(cdp: Cdp) => Promise<void>} Step */
-/** @typedef {{name: string, run: Step, edition?: string, overlays?: string[], needs?: string[], optional?: string, warm?: Step, check?: Step, wholeOpen?: boolean, endShot?: boolean, noDraws?: boolean, skip?: string}} Scenario */
+/** A scenario's run; it may add its own numbers to the result.
+ * @typedef {(cdp: Cdp) => Promise<void | Record<string, unknown>>} Run */
+/** @typedef {{name: string, run: Run, storage?: Record<string, string>, edition?: string, overlays?: string[], needs?: string[], optional?: string, warm?: Step, check?: Step, wholeOpen?: boolean, endShot?: boolean, noDraws?: boolean, skip?: string}} Scenario */
 /** @param {Scenario} scenario */
 function bootScript(scenario) {
   return `(() => {
@@ -379,10 +381,12 @@ async function routeOpen(cdp) {
  *  and the Itinerary panel it opens, fits the route (city zoom), then runs
  *  the pan sweep with route and itinerary on screen. Returns the page round
  *  trip and the worker's own search time, parsed from its `[atlas-route]`
- *  line (`yore.atlas.routeDebug`, set by the scenario). */
+ *  line (`yore.atlas.routeDebug`, set by the scenario).
+ * @param {Cdp} cdp */
 async function tigerRoute(cdp) {
   routeLines.length = 0;
-  const res = await cdp.eval(`(async () => {
+  const res = /** @type {{ms: number, miles: number, steps: number}} */ (
+    await cdp.eval(`(async () => {
     const apps = await import("/sdk/system/apps.ts");
     const c = (await apps.loadAppModule("atlas")).active().context;
     const { candidates } = await import("/apps/atlas/search-index.ts");
@@ -410,27 +414,31 @@ async function tigerRoute(cdp) {
     c.engine.fitRoute();
     const it = c.plan.get().itinerary;
     return { ms, miles: it.meters / 1609.344, steps: it.steps.length };
-  })()`);
+  })()`)
+  );
   await sleep(1500);
   const line = routeLines.find((l) => /TIGER \d{4}:/.test(l)) ?? "";
   const search = /search (\d+) ms/.exec(line);
   const workerMs = search ? Number(search[1]) : null;
   console.log(
-    `tiger-route: plan ${String(res.ms.toFixed(0))} ms page round trip, worker search ${String(workerMs ?? "?")} ms, ` +
-      `${String(res.miles.toFixed(1))} mi, ${String(res.steps)} steps (Middletown → Old Saybrook, 1992)` +
+    `tiger-route: plan ${res.ms.toFixed(0)} ms page round trip, worker search ${String(workerMs ?? "?")} ms, ` +
+      `${res.miles.toFixed(1)} mi, ${String(res.steps)} steps (Middletown → Old Saybrook, 1992)` +
       (line ? `\n  ${line}` : "\n  (no [atlas-route] TIGER line seen)"),
   );
   if (!(res.steps > 0)) throw new Error("tiger-route: the itinerary has no steps");
-  const panAt = await cdp.eval("performance.now()");
+  const panAt = Number(await cdp.eval("performance.now()"));
   await panSweep(cdp);
   return { routeMs: round(res.ms), workerMs, ...(await sincePan(cdp, panAt)) };
 }
 
 /** The pan sweep's own numbers (the window also holds the plan's arrival):
- *  long tasks, the longest, and the slowest main-thread draw since `panAt`. */
+ *  long tasks, the longest, and the slowest main-thread draw since `panAt`.
+ * @param {Cdp} cdp
+ * @param {number} panAt */
 async function sincePan(cdp, panAt) {
   await sleep(800);
-  return cdp.eval(`(() => {
+  return /** @type {{panLongTasks: number, panLongest: number, panMaxDraw: number | null}} */ (
+    await cdp.eval(`(() => {
     const b = window.__bench, t = ${String(panAt)};
     const long = b.long.filter((l) => l.at >= t).map((l) => l.ms);
     const draws = [...b.recs.values()].filter((r) => r.at >= t).map((r) => r.mainMs);
@@ -439,11 +447,13 @@ async function sincePan(cdp, panAt) {
       panLongest: long.length ? Math.round(Math.max(...long)) : 0,
       panMaxDraw: draws.length ? Math.round(Math.max(...draws) * 100) / 100 : null,
     };
-  })()`);
+  })()`)
+  );
 }
 
 /** tiger-route's control: the same view (the route's box) on the 1992
- *  edition with no route and no itinerary, then the same pan sweep. */
+ *  edition with no route and no itinerary, then the same pan sweep.
+ * @param {Cdp} cdp */
 async function tigerCity(cdp) {
   await cdp.eval(`(async () => {
     const apps = await import("/sdk/system/apps.ts");
@@ -544,7 +554,7 @@ const round = (v) => (v == null ? null : Math.round(v * 100) / 100);
  * @typedef {number[] & {ops: Record<string, number>[], latency: number[]}} Paints */
 /** @typedef {{at: number, mainMs: number, trigger: string, vertices: number, bytes: number}} DrawRecord */
 /** @typedef {{canvas: string, frames: number, flushedPerSecond: number, skipped: number, latencyP50: number, latencyP95: number, messageP95: number, runP95: number, flushP95: number, displayPaced: boolean}} CanvasSummary */
-/** @typedef {{recs: DrawRecord[], long: number[], frames: number[], stalls: unknown[], canvas: CanvasSummary | null, frameRecs: unknown[] | null, now: number}} Window */
+/** @typedef {{recs: DrawRecord[], long: number[], longAt: {at: number, ms: number}[], frames: number[], stalls: unknown[], canvas: CanvasSummary | null, frameRecs: unknown[] | null, now: number}} Window */
 /** Collect one window's numbers from the page (since `t0` on the page clock).
  * @param {Cdp} cdp
  * @param {number} t0

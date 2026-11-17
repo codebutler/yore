@@ -52,8 +52,9 @@
 // synchronously, to the file named by ATLAS_PROGRESS (with resident memory
 // every 150 counties). Never uploads anything.
 
-// @ts-nocheck — build-time CLI (curl / unzip / tippecanoe / xorriso shell-outs); the
+// A build-time CLI (curl / unzip / tippecanoe / xorriso shell-outs); the
 // typed stages it drives are in scripts/atlas/tiger/ (tsconfig.atlas-tiger.json).
+/** @import {RecordType} from "./tiger/reader.ts" */
 import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
 import { buildIsoFromDir } from "../lib/iso-builder.ts";
 import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
@@ -90,10 +91,18 @@ const POOL = Number(process.env.ATLAS_POOL || 6);
 const NET = Number(process.env.ATLAS_NET || 3);
 const LOG_EVERY = 150;
 
+/** Runs `worker` over `items`, at most `limit` at a time.
+ * @template T
+ * @param {readonly T[]} items
+ * @param {number} limit
+ * @param {(item: T) => Promise<void>} worker */
 async function pool(items, limit, worker) {
   let next = 0;
   async function run() {
-    while (next < items.length) await worker(items[next++]);
+    while (next < items.length) {
+      const item = items[next++];
+      if (item !== undefined) await worker(item);
+    }
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
 }
@@ -108,22 +117,26 @@ function logp(msg) {
   console.log(msg);
   if (progressFile) appendFileSync(progressFile, msg + "\n");
 }
+/** @param {number} n */
 const mb = (n) => `${String(Math.round(n / 1048576))} MB`;
 
+/** @type {Record<1992 | 2000 | 2006, RecordType[]>} */
 const TYPES = {
   1992: ["1", "2", "4", "5", "6", "7"],
   2000: ["1", "2", "4", "5", "6", "7", "C"],
   2006: ["1", "2", "4", "5", "6", "7", "C"],
 };
 
-/** A value with every object's keys sorted, so `<iso>.json` does not depend on county order. */
+/** A value with every object's keys sorted, so `<iso>.json` does not depend on county order.
+ * @param {unknown} v
+ * @returns {unknown} */
 function sortKeys(v) {
-  if (Array.isArray(v)) return v.map(sortKeys);
+  if (Array.isArray(v)) return v.map((/** @type {unknown} */ x) => sortKeys(x));
   if (v && typeof v === "object")
     return Object.fromEntries(
-      Object.keys(v)
-        .sort()
-        .map((k) => [k, sortKeys(v[k])]),
+      Object.entries(v)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, x]) => [k, sortKeys(x)]),
     );
   return v;
 }
@@ -166,9 +179,11 @@ const TIPPECANOE_PIN = (() => {
 
 /** The installed tippecanoe's and xorriso's versions ("2.79.0", "1.5.8.pl02"), for `<iso>.json`. */
 function toolVersions() {
+  /** @param {string} cmd
+   * @param {string[]} args */
   const out = (cmd, args) => {
     const r = spawnSync(cmd, args, { encoding: "utf8" });
-    return `${r.stdout ?? ""}${r.stderr ?? ""}`;
+    return `${r.stdout}${r.stderr}`;
   };
   return {
     tippecanoe: /v?(\d+\.\d+\.\d+)/.exec(out("tippecanoe", ["--version"]))?.[1] ?? "missing",
@@ -176,9 +191,11 @@ function toolVersions() {
   };
 }
 
+/** @param {{work: string, roads: string, places: string, out: string, maxZoom: number, name: string}} opts */
 async function tippecanoe({ work, roads, places, out, maxZoom, name }) {
+  /** @param {string} p */
   const rel = (p) => {
-    if (!p.startsWith(work + "/")) throw new Error(`${String(p)} is not under ${String(work)}`);
+    if (!p.startsWith(work + "/")) throw new Error(`${p} is not under ${work}`);
     return p.slice(work.length + 1);
   };
   mkdirSync(join(work, "tippecanoe"), { recursive: true });
@@ -204,10 +221,10 @@ async function tippecanoe({ work, roads, places, out, maxZoom, name }) {
     "--hilbert",
     "--quiet",
     "-L",
-    `roads:${String(rel(roads))}`,
+    `roads:${rel(roads)}`,
   ];
   // tippecanoe refuses an empty layer file.
-  if (statSync(places).size > 0) args.push("-L", `places:${String(rel(places))}`);
+  if (statSync(places).size > 0) args.push("-L", `places:${rel(places)}`);
   await run("tippecanoe", "tippecanoe", args, { cwd: work });
 }
 
@@ -241,7 +258,7 @@ async function main() {
   const tools = toolVersions();
   if (tools.tippecanoe !== TIPPECANOE_PIN.version && !argv.includes("--any-tippecanoe")) {
     console.error(
-      `tippecanoe ${tools.tippecanoe} is not the pinned ${String(TIPPECANOE_PIN.version)} (scripts/atlas/tippecanoe.ref); install it, or pass --any-tippecanoe (the disc's digest will differ)`,
+      `tippecanoe ${tools.tippecanoe} is not the pinned ${TIPPECANOE_PIN.version ?? "?"} (scripts/atlas/tippecanoe.ref); install it, or pass --any-tippecanoe (the disc's digest will differ)`,
     );
     process.exit(2);
   }
@@ -255,6 +272,7 @@ async function main() {
     fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${String(year)}.iso`, import.meta.url)),
   );
   const work = resolve(arg("--work", "") || mkdtempSync(join(tmpdir(), `tiger-${String(year)}-`)));
+  /** @param {string} st */
   const zipDir = (st) => (cache ? join(cache, String(year), st) : join(work, "zips", st));
   const source = parseSource(arg("--source", "census"), homedir());
   const archive = openArchive({ source, year, net, log: logp });
@@ -273,32 +291,37 @@ async function main() {
   // Per-stage wall/CPU/peak RSS (<iso>.json's `stages`); children report theirs too.
   const clock = build.clock;
   setStageClock(clock);
+  /** @template T
+   * @param {string} name
+   * @param {() => T | Promise<T>} fn
+   * @returns {Promise<T>} */
   const elapsed = async (name, fn) => {
     const w = performance.now();
     const c = cpuMs();
     const r = await fn();
-    clock.add(`${String(name)} (elapsed)`, performance.now() - w, cpuMs() - c);
+    clock.add(`${name} (elapsed)`, performance.now() - w, cpuMs() - c);
     return r;
   };
 
   // List every county, and for 1992 read every state's NAM, before any county.
+  /** @type {{st: string, c: string}[]} */
   const tasks = [];
+  /** @type {Partial<Record<string, string>>} */
   const nam = {};
   await elapsed("listing", () =>
     pool(states, POOL, async (st) => {
       if (year === 1992)
         await archive
           .get(namArchive(st), join(zipDir(st), "OtherFiles.zip"), async (z) => {
-            nam[st] = await member(z, `TGR92S${String(st)}.NAM`);
-            if (nam[st] === undefined)
-              throw new Error(`OtherFiles.zip has no TGR92S${String(st)}.NAM`);
+            nam[st] = await member(z, `TGR92S${st}.NAM`);
+            if (nam[st] === undefined) throw new Error(`OtherFiles.zip has no TGR92S${st}.NAM`);
           })
-          .catch((e) => {
-            throw new Error(`1992 ${String(st)}: ${String(e.message)}`);
+          .catch((/** @type {unknown} */ e) => {
+            throw new Error(`1992 ${st}: ${e instanceof Error ? e.message : String(e)}`);
           });
       const counties = await archive.counties(st);
       for (const c of counties) tasks.push({ st, c });
-      logp(`[${String(year)}] state ${String(st)}: ${String(counties.length)} counties`);
+      logp(`[${String(year)}] state ${st}: ${String(counties.length)} counties`);
     }),
   );
   tasks.sort((a, b) => (a.c < b.c ? -1 : 1));
@@ -312,21 +335,22 @@ async function main() {
       const rt1 = recordFileName("1", year, st, c.slice(2));
       const zip = await archive.get(
         ARCHIVES[year].county(st, c),
-        join(zipDir(st), `${String(c)}.zip`),
+        join(zipDir(st), `${c}.zip`),
         async (z) => {
           if ((await member(z, rt1)) === undefined) throw new Error(`zip has no ${rt1}`);
         },
       );
+      /** @type {Partial<Record<RecordType, string>>} */
       const files = {};
       for (const t of TYPES[year]) {
         const text = await member(zip, recordFileName(t, year, st, c.slice(2)));
         if (text !== undefined) files[t] = text;
         else if (t !== "1" && t !== "C")
           logp(
-            `[${String(year)}]   ${String(c)}: no ${recordFileName(t, year, st, c.slice(2))} (0 records)`,
+            `[${String(year)}]   ${c}: no ${recordFileName(t, year, st, c.slice(2))} (0 records)`,
           );
       }
-      if (year === 1992) files.NAM = nam[st];
+      if (year === 1992) files.NAM = nam[st] ?? "";
       build.addCounty(st, c.slice(2), files);
       if (!cache && !archive.inPlace) rmSync(zip, { force: true });
       if (++done % LOG_EVERY === 0 || done === tasks.length)

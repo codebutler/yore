@@ -255,6 +255,31 @@ describe("sharing (G7.3)", () => {
     await settle();
     expect(peerOpen.document.value).toEqual([1, 2]);
   });
+
+  test("host and peer adding different keys at once both keep both", async () => {
+    const hub = createTestSessionHub();
+    const spec = { ...SPEC, content: "json" as const };
+    const base = { format: "trip", stops: ["a", "b"], view: 1 };
+    const files = fakeFiles(JSON.stringify(base));
+    const hostOpen = await openDocumentFile(files.deps, spec, "x", "7", () => null);
+    const session = hub.sessions(ADA).host({ name: "Trip" });
+    hostOpen.attachSession(session);
+    const peerOpen = openSharedDocument(spec, hub.sessions(BOB).join(session.invite));
+    await settle();
+    expect(peerOpen.document.editable).toBe(true);
+    // Each writes the trip it has plus one item (and where its map is),
+    // in the same tick: neither has seen the other's.
+    hostOpen.document.set({ ...base, "pin:a": { n: 1 }, view: 2 });
+    peerOpen.document.set({ ...base, "pin:b": { n: 1 }, view: 3 });
+    await settle();
+    const host = hostOpen.document.value as Record<string, unknown>;
+    const peer = peerOpen.document.value as Record<string, unknown>;
+    expect(Object.keys(host).sort()).toEqual(["format", "pin:a", "pin:b", "stops", "view"]);
+    expect(peer).toEqual(host);
+    // The untouched keys were never rewritten; one view won on both sides.
+    expect(host.stops).toEqual(["a", "b"]);
+    expect([2, 3]).toContain(host.view as number);
+  });
 });
 
 describe("export", () => {

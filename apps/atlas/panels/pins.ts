@@ -14,9 +14,12 @@ import { formatCoords } from "../store.ts";
 /** The panel's ⋯ menu. */
 export function pinsMenu(ctx: AtlasContext): Menu {
   return new Menu().replaceItems([
-    new Menu("Save Current View…").onClick(() => void saveCurrentView(ctx)),
+    // A read-only trip (a peer before its host) keeps its pins and views.
+    new Menu("Save Current View…")
+      .bindEnabled(ctx.trip.editable)
+      .onClick(() => void saveCurrentView(ctx)),
     new Menu("Clear Pushpins")
-      .bindEnabled(computed(() => ctx.pins.get().length > 0))
+      .bindEnabled(computed(() => ctx.trip.editable.get() && ctx.pins.get().length > 0))
       .onClick(() => void clearPushpins(ctx)),
   ]);
 }
@@ -28,7 +31,7 @@ async function saveCurrentView(ctx: AtlasContext): Promise<void> {
     okLabel: "Save",
     parent: ctx.window,
   });
-  if (name === null) return;
+  if (name === null || !untrack(() => ctx.trip.editable.get())) return;
   ctx.views.save(name, ctx.engine.currentView());
 }
 
@@ -40,11 +43,12 @@ async function clearPushpins(ctx: AtlasContext): Promise<void> {
     okLabel: "Clear",
     parent: ctx.window,
   });
-  if (ok) ctx.engine.clearPins();
+  if (ok && untrack(() => ctx.trip.editable.get())) ctx.engine.clearPins();
 }
 
 export function buildPinsPanel(ctx: AtlasContext): Widget {
   const pinPick = signal<string | null>(null);
+  const can = (): boolean => untrack(() => ctx.trip.editable.get());
   const viewPick = signal<string | null>(null);
 
   const pinRows = computed(() =>
@@ -94,7 +98,7 @@ export function buildPinsPanel(ctx: AtlasContext): Widget {
       okLabel: "Rename",
       parent: ctx.window,
     });
-    if (name !== null) ctx.views.rename(id, name);
+    if (name !== null && can()) ctx.views.rename(id, name);
   };
   const goToView = (id: string): void => {
     const v = ctx.views.get(id);
@@ -107,7 +111,8 @@ export function buildPinsPanel(ctx: AtlasContext): Widget {
     (k: { kind: string; key: string }) => {
       if (k.kind !== "down") return undefined;
       const id = pick();
-      if (!id) return undefined;
+      // Read only: F2 and Delete do nothing.
+      if (!id || !can()) return undefined;
       if (k.key === "F2") {
         rename(id);
         return { type: "consume" as const };

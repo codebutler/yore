@@ -25,6 +25,8 @@ import {
   type Widget,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
+import { ShareStatus } from "../../sdk/gui/status.ts";
+import type { WindowDocument } from "../../sdk/gui/document.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -58,7 +60,7 @@ import { createVoice } from "../../sdk/system/speech.ts";
 import { createReader } from "./speak.ts";
 import { itineraryRows } from "./instructions.ts";
 import { buildDirectionsPanel, directionsMenu } from "./panels/directions.ts";
-import { createDirections, routingChanged } from "./directions-model.ts";
+import { createDirections, routingChanged, rowState } from "./directions-model.ts";
 import { now } from "../../sdk/std/time.ts";
 import { buildPinsPanel, pinsMenu } from "./panels/pins.ts";
 import { createViews } from "./views.ts";
@@ -122,7 +124,7 @@ export interface AtlasViewDeps {
   spawnRouteWorker?: () => WorkerLike;
   /** The trip the window shows (a document kind's); none: an empty trip
    *  kept in memory. */
-  document?: TripDoc;
+  document?: WindowDocument;
   /** The editions installed at their current version when the trip opened
    *  ("base" always is). */
   installed?: ReadonlySet<string>;
@@ -437,9 +439,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   let disarmResume = (): void => {};
   function showStopsRoute(): void {
     disarmResume();
-    if (untrack(() => stops.stops.get()).filter((r) => r.resolved).length < 2) {
+    const rows = untrack(() => stops.stops.get());
+    if (rows.filter((r) => r.resolved).length < 2) {
       directions.stopRoute();
-      return;
+      // Places still being looked up (a peer's or Undo's stops, re-resolved
+      // on this map): the route is planned once they settle with two.
+      if (!rows.some((r) => rowState(r) === "pending")) return;
     }
     let unsubscribe = (): void => {};
     const resume = effect(() => {
@@ -554,7 +559,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       }),
   ])
     window.addCommand(command);
-  window.titleCommands(["atlas.print"]);
+  // YoreLink… is the trip kind's own command (document.share): a window
+  // with no file (a peer's) has none, and the palette skips the id.
+  window.titleCommands(["atlas.print", "separator", "document.share"]);
   window.toolbar(["atlas.zoom-in", "atlas.zoom-out", "atlas.fit-route"], { id: "main" });
 
   // ── Status bar ───────────────────────────────────────────────────
@@ -606,8 +613,11 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         .bindVisible(computed(() => state.message.get() !== "")),
     )
     .child(new Text().nowrap().bindText(computed(() => formatScale(state.scale.get()))))
-    .child(new Text().nowrap().bindText(editionText))
-    .child(dock.panelsButton());
+    .child(new Text().nowrap().bindText(editionText));
+  // The trip's YoreLink chip (shown while it is shared; a click opens the
+  // share sheet), before Panels▾.
+  if (deps.document) status.child(new ShareStatus().document(deps.document));
+  status.child(dock.panelsButton());
 
   window.fill().minH(0).children([dock, status]);
 

@@ -112,17 +112,18 @@ export function wireMapMenu(ctx: AtlasContext): void {
           if (hit) engine.removeAnnotation(hit);
         }).visible(hit !== null),
         item("Clear Annotations", "paint-eraser", () => engine.clearAnnotations()).visible(
-          notes.any,
+          editable && notes.any,
         ),
       ])
       .visible(editable);
     const menu = new Menu().replaceItems([
       new Menu(header).header(),
-      item("Route From Here", "flag", () => routeFrom(lon, lat)),
-      item("Route To Here", "target", () => routeTo(lon, lat)),
-      item("Add as Stop", "plus", () => addStop(lon, lat)),
+      // What's Here? and Center Map Here are the only rows a read-only trip keeps.
+      item("Route From Here", "flag", () => routeFrom(lon, lat)).visible(editable),
+      item("Route To Here", "target", () => routeTo(lon, lat)).visible(editable),
+      item("Add as Stop", "plus", () => addStop(lon, lat)).visible(editable),
       new Menu().separator(),
-      item("Drop Pushpin…", "map-pin", () => void dropPin(lon, lat)),
+      item("Drop Pushpin…", "map-pin", () => void dropPin(lon, lat)).visible(editable),
       item("What's Here?", "info-box", () => engine.showCallout({ lon, lat })),
       item("Measure From Here", "pencil-ruler", () => engine.measureStart(lon, lat)).visible(
         editable,
@@ -131,7 +132,7 @@ export function wireMapMenu(ctx: AtlasContext): void {
       annotate,
       item("Finish Measuring", "check", () => engine.measureFinish()).visible(measuring),
       item("Finish Line", "check", () => engine.annotateFinish()).visible(notes.drawing),
-      item("Clear Measurements", "close", () => engine.measureClear()).visible(any),
+      item("Clear Measurements", "close", () => engine.measureClear()).visible(editable && any),
       new Menu().separator(),
       item("Center Map Here", "gps", () => engine.centerOn(lon, lat, 0)),
     ]);

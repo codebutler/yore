@@ -81,7 +81,8 @@ export function create(context: AppFactoryContext) {
   const life = new AbortController();
   const trips = kind(
     context.program,
-    { type: "trip", label: "Trips", icon: "earth", content: "json" },
+    // YoreLink… shares a trip live; invites open as atlas:join?….
+    { type: "trip", label: "Trips", icon: "earth", content: "json", share: true, scheme: "atlas" },
     life.signal,
   );
   const views = new Map<Window, AtlasViewHandle>();

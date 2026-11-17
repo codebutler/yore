@@ -1094,6 +1094,8 @@ export function mountAtlasEngine(
     }
   }
   function measureStart(lon: number, lat: number): void {
+    // A read-only trip's measurements are not the user's to add (setEditable).
+    if (!editable) return;
     // An open path ends first (a lone point is dropped), so there is never a
     // stray point or an empty path left behind; so does a line being drawn
     // (both take a point per click).
@@ -1126,6 +1128,7 @@ export function mountAtlasEngine(
     return true;
   }
   function measureClear(): void {
+    if (!editable) return;
     const had = measures.length > 0;
     measures = [];
     openPath = null;
@@ -1136,6 +1139,7 @@ export function mountAtlasEngine(
     if (had) measuresEdited("Clear Measurements");
   }
   function measureRadius(lon: number, lat: number, miles: number): void {
+    if (!editable) return;
     measures = [
       ...measures,
       { id: newId(), kind: "radius", centre: [lon, lat], miles, n: nextN(measures) },
@@ -1316,6 +1320,8 @@ export function mountAtlasEngine(
     for (const fn of pinListeners) fn(copy, label);
   }
   function addPin(lon: number, lat: number, label: string): void {
+    // Pins are the trip's: a read-only trip refuses them (setEditable).
+    if (!editable) return;
     pins = [...pins, { id: newId(), lon, lat, label, n: nextN(pins) }];
     pinsChanged("Drop Pushpin");
   }
@@ -1325,18 +1331,18 @@ export function mountAtlasEngine(
   }
   function renamePin(id: string, label: string): void {
     const pin = pins.find((p) => p.id === id);
-    if (!pin || pin.label === label) return;
+    if (!editable || !pin || pin.label === label) return;
     pins = pins.map((p) => (p.id === id ? { ...p, label } : p));
     pinsChanged("Rename Pushpin");
   }
   function removePin(id: string): void {
-    if (!pins.some((p) => p.id === id)) return;
+    if (!editable || !pins.some((p) => p.id === id)) return;
     pins = pins.filter((p) => p.id !== id);
     closeCallout();
     pinsChanged("Remove Pushpin");
   }
   function clearPins(): void {
-    if (!pins.length) return;
+    if (!editable || !pins.length) return;
     pins = [];
     closeCallout();
     pinsChanged("Clear Pushpins");
@@ -1925,6 +1931,13 @@ export function mountAtlasEngine(
       if (!on) {
         cancelEditDrag();
         annotateCancel();
+        // An open measuring path is dropped, not finished: nothing is written.
+        if (measuring) {
+          measuring = false;
+          openPath = null;
+          toolPreview();
+          draw("other");
+        }
       }
       syncMeasureKeys();
     },

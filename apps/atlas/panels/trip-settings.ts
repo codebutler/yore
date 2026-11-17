@@ -68,7 +68,8 @@ export async function openTripSettings(ctx: AtlasContext): Promise<void> {
     error.text(message ?? "");
     dialog.setPrimaryEnabled(!message);
   }
-  if ((await dialog.result()) !== true) return;
+  // The trip may have turned read only while the dialog was up.
+  if ((await dialog.result()) !== true || !ctx.trip.editable.get()) return;
   const { trip } = validateTrip(fields.get());
   if (!trip) return;
   const before = ctx.directions.trip.get();

@@ -801,3 +801,24 @@ test("two quick Drop Pushpin edits are two Undo steps (the trip kind's own spec)
   expect(open.history.undo()).toBe(true);
   expect(f.calls.pins).toEqual([]);
 });
+
+test("a host's trip from a newer Atlas leaves the trip as it was and says so", async () => {
+  const { doc, sets } = fakeDoc(tripValue());
+  const f = fakeModels();
+  const binding = bindTrip(doc, f.models, env());
+  await settle();
+  expect(binding.editionNote.get()).toBeNull();
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    doc.remote({ ...(tripValue() as object), version: 2 });
+  } finally {
+    console.warn = warn;
+  }
+  await settle();
+  expect(binding.editionNote.get()).toBe(
+    "This trip was saved by a newer Atlas (version 2). This window shows the trip as it was before.",
+  );
+  expect(f.models.stops.stops.get().length).toBe(2);
+  expect(sets.length).toBe(0);
+});

@@ -19,6 +19,7 @@ import {
   decodePin,
   decodeTrip,
   decodeViews,
+  TripFormatError,
   emptyTrip,
   MAX_PINS,
   encodeTrip,
@@ -106,6 +107,13 @@ export interface TripBinding {
    *  save; never before an incoming value). */
   flush(): void;
   dispose(): void;
+}
+
+/** The note when an incoming trip value (a host's) cannot be applied. */
+export function incomingRefusal(err: unknown): string {
+  const why =
+    err instanceof TripFormatError ? err.message : "This trip’s latest change could not be read.";
+  return `${why} This window shows the trip as it was before.`;
 }
 
 /** The note when the trip's edition is not the one shown. */
@@ -220,8 +228,13 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     try {
       trip = decodeTrip(value, env.defaults());
     } catch (err) {
-      // Open refused this before any window; a later bad value is ignored.
+      // Open refused this before any window; a later bad value (a host on a
+      // newer Atlas) is not applied, and the note line says why the trip
+      // stopped following it. An edition switch under way must not
+      // overwrite that note.
       console.warn("atlas: a trip value could not be applied", err);
+      ticket++;
+      editionNote.set(incomingRefusal(err));
       return;
     }
     const incoming = asObject(value);

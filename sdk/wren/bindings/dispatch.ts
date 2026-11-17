@@ -299,6 +299,14 @@ export function textBytes(text: string): Uint8Array {
   return out;
 }
 
+/** Throws for a trusted Program: scripts never run with an app's own trust. */
+function refuseTrusted(program: Program | undefined): void {
+  if (program && programSpec(program).trusted)
+    throw new Error(
+      "A script cannot run as a trusted program: give it its own Program (ProgramSession does).",
+    );
+}
+
 export function bindHost(services: readonly ServiceBinding[], ctx: BindContext = {}): HostBindings {
   const methods: Record<string, JsonMethod> = {};
   const slotArgs: Record<string, (slots: readonly WireSlot[]) => Record<string, unknown>> = {};
@@ -336,6 +344,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // The default caller's lifetime: the VM's.
   const lifetime = new AbortController();
   // What the embedder does not say defaults to: no window, the VM's lifetime.
+  // A script never acts with the desktop's own trust: a trusted Program (an
+  // app factory's) skips every "may this program act as you?" question, so
+  // an embedder that handed one to its scripts would let them act unasked.
+  refuseTrusted(ctx.program);
   const program = ctx.program ?? makeProgram({ title: "", path: "", end: () => lifetime.abort() });
   // ── Whose blocks run ───────────────────────────────────────────────────
   //
@@ -407,6 +419,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   const caller = (): Caller => {
     const supplied = suppliedCaller();
+    refuseTrusted(supplied?.program);
     return {
       window: null,
       signal: lifetime.signal,

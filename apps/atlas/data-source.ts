@@ -105,19 +105,6 @@ export async function discMeta(id: string): Promise<unknown> {
 const ROUTING_SHARD = "/roads/routing.json";
 
 /**
- * An installed edition's routing roads, the gzipped shard as a Blob (the
- * route worker inflates and parses it), or null when its disc has none (a
- * disc built before directions: meta.json has no `routing`). Same rule as
- * discMeta: only for a disc that is installed and current.
- */
-export async function editionRoutingRoads(id: string): Promise<Blob | null> {
-  const base = await ensureDisc(id);
-  const meta = (await readShard(base, "/meta.json")) as JsonValue;
-  if (!hasDirectionsData(meta)) return null;
-  return readBlob(`${base}${ROUTING_SHARD}`);
-}
-
-/**
  * A TIGER edition's routing, place and address files, each a Blob off the
  * mounted disc (read lazily: the route worker slices them). `address` is
  * keyed by state FIPS code ("09").
@@ -185,21 +172,6 @@ async function tigerFilesAt(base: string, t: TigerMeta): Promise<TigerFiles> {
     highways: await at(t.highways),
     address,
   };
-}
-
-/**
- * An installed TIGER edition's files for the route worker, or null when its
- * disc carries no routing data (built before directions: meta.json has no
- * `routing`, or no `tiger` member), which then routes on the built-in
- * highways. Same rule as discMeta: only for a disc that is installed and
- * current.
- */
-export async function editionTigerFiles(id: string): Promise<TigerFiles | null> {
-  const base = await ensureDisc(id);
-  const meta = (await readShard(base, "/meta.json")) as JsonValue;
-  if (!hasDirectionsData(meta)) return null;
-  const t = tigerMeta(meta);
-  return t ? tigerFilesAt(base, t) : null;
 }
 
 /**

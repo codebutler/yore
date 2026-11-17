@@ -31,6 +31,7 @@ describe("saved views", () => {
     const id = m.save("Coast", { ...place, cx: 9 });
     expect(id).toBe("v2");
     m.rename(id, "West Coast");
+    expect(m.rename(id, " West Coast ")).toBe(true); // unchanged: no edit
     m.remove("v1");
     m.remove("nope");
     expect(labels).toEqual(["Save View", "Rename View", "Delete View"]);

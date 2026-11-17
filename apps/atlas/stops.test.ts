@@ -197,6 +197,10 @@ describe("trips", () => {
     m.setRoundTrip(true);
     m.move(ids(m)[0]!, 0);
     m.remove("nope");
+    // The same source again, and emptying an empty row when two are left.
+    const [first, second] = ids(m);
+    m.setSource(first!, { kind: "place", query: "" });
+    m.remove(second!);
     expect(labels.length).toBe(6);
     m.choose(ids(m)[0]!, cand("Denver, CO"));
     m.applyOrder([...ids(m)].reverse());

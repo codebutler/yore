@@ -1052,7 +1052,8 @@ export function mountAtlasEngine(
     pinsChanged(null);
   }
   function renamePin(id: string, label: string): void {
-    if (!pins.some((p) => p.id === id)) return;
+    const pin = pins.find((p) => p.id === id);
+    if (!pin || pin.label === label) return;
     pins = pins.map((p) => (p.id === id ? { ...p, label } : p));
     pinsChanged("Rename Pushpin");
   }

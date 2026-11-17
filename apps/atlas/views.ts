@@ -83,7 +83,9 @@ export function createViews(opts: ViewsOptions = {}): ViewsModel {
     },
     rename(id, name) {
       const label = name.trim();
-      if (!label || !current.some((v) => v.id === id)) return false;
+      const view = current.find((v) => v.id === id);
+      if (!label || !view) return false;
+      if (view.name === label) return true;
       write(
         current.map((v) => (v.id === id ? { ...v, name: label } : v)),
         "Rename View",

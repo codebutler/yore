@@ -425,7 +425,12 @@ export function createStops(opts: StopsOptions): StopsModel {
     },
     remove(id) {
       const list = stops.get();
-      if (!list.some((s) => s.id === id)) return;
+      const row = list.find((s) => s.id === id);
+      if (!row) return;
+      // Emptying a row that is already empty changes nothing.
+      const empty =
+        row.source.kind === "place" && row.source.query === "" && !row.resolved && !row.pending;
+      if (list.length <= 2 && empty) return;
       nextTicket(id);
       waiting.delete(id);
       had.delete(id);
@@ -465,7 +470,10 @@ export function createStops(opts: StopsOptions): StopsModel {
       edited("Optimize Stops");
     },
     setSource(id, source) {
-      if (!stops.get().some((s) => s.id === id)) return;
+      const row = stops.get().find((s) => s.id === id);
+      if (!row) return;
+      // The same source again looks the row up again, but edits nothing.
+      const same = JSON.stringify(row.source) === JSON.stringify(source);
       had.delete(id);
       if (source.kind === "point") {
         nextTicket(id);
@@ -478,7 +486,7 @@ export function createStops(opts: StopsOptions): StopsModel {
         patch(id, (s) => bare(s, source));
         run(id, source.query.trim(), null);
       }
-      edited(changeLabel(id));
+      if (!same) edited(changeLabel(id));
     },
     choose(id, c) {
       if (!stops.get().some((s) => s.id === id)) return;

@@ -349,6 +349,7 @@ export class EditorChromeWidgets {
           .scrollY()
           .thinScrollbar()
           .onChange((index) => {
+            if (typeof index !== "number") return;
             this.#send({ type: "completion", action: "accept", index });
             this.owner.focus();
           });

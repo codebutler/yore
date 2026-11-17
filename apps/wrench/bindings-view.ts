@@ -66,7 +66,8 @@ export function buildBindingsPanel(opts: {
         })),
       ),
     );
-  const reveal = (id: string) => {
+  const reveal = (id: string | number) => {
+    if (typeof id !== "string") return;
     const row = rows.get().find((r) => r.id === id);
     if (row) opts.reveal(row);
   };

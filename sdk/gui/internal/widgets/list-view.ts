@@ -290,7 +290,7 @@ const LIST_VIEW_KEYS: readonly string[] = [
  *   { id: "grace", label: "Grace", detail: "1906" },
  * ])
  *   .bindValue(picked)
- *   .onChange((id) => picked.set(id));
+ *   .onChange((id) => { if (typeof id === "string") picked.set(id); });
  * const lines = signal<ListViewItem<string>[]>([{ id: "1", label: "ready" }]);
  * const log = new ListView<string>().virtual({ estimateSize: 20 }).bindRows(lines);
  * log.onRowNeeded(({ key, row }) =>
@@ -313,15 +313,15 @@ const LIST_VIEW_KEYS: readonly string[] = [
 export class ListView<K extends ListKey = ListKey> extends Widget {
   // The items behind the rows: ListViewItems, or strings (the options face).
   readonly #items = signal<readonly unknown[]>([]);
-  readonly #value = signal<K | null>(null);
+  readonly #value = signal<ListKey | null>(null);
   readonly #emptyText = signal("");
-  #rowNeeded: ((request: ListViewRowRequest<K>) => void) | null = null;
+  #rowNeeded: ((request: ListViewRowRequest) => void) | null = null;
   #selectOnPress = false;
   #picking = true;
-  readonly #change: ((id: K) => void)[] = [];
-  readonly #doubleClick: ((id: K) => void)[] = [];
-  readonly #nodes = new Map<K, WidgetNode>();
-  #keyed = new KeyedChildren<ListRowEntry, K | string | typeof EMPTY_ROW>();
+  readonly #change: ((id: ListKey) => void)[] = [];
+  readonly #doubleClick: ((id: ListKey) => void)[] = [];
+  readonly #nodes = new Map<ListKey, WidgetNode>();
+  #keyed = new KeyedChildren<ListRowEntry, ListKey | typeof EMPTY_ROW>();
   // The classic string-options face, when used.
   readonly #options = signal<StringListState>(EMPTY_STRING_LIST);
   #optionsWired = false;
@@ -335,7 +335,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
   #contentHeight = 0;
   readonly #heightHandlers: ((height: number) => void)[] = [];
   #range: IndexRange = { start: 0, end: 0 };
-  readonly #heights = new Map<K, number>();
+  readonly #heights = new Map<ListKey, number>();
   #offsets: number[] = [0];
   #resizeTimer: ReturnType<typeof setTimeout> | undefined;
   #pinnedIndex: number | null = null;
@@ -446,7 +446,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
   keys(values: readonly string[], versions?: readonly string[]): this {
     if (versions && versions.length !== values.length)
       throw new Error("ListView.keys: versions must match keys");
-    this.#items.set(values.map((id, i) => ({ id: id as K, label: versions?.[i] ?? id })));
+    this.#items.set(values.map((id, i) => ({ id, label: versions?.[i] ?? id })));
     return this;
   }
 
@@ -476,7 +476,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
    * list.onRowNeeded {|e| e.row.child(Text.new("Row %(e.key)")) }
    * ```
    */
-  onRowNeeded(handler: (request: ListViewRowRequest<K>) => void): this {
+  onRowNeeded(handler: (request: ListViewRowRequest) => void): this {
     this.#rowNeeded = handler;
     // The 16px list-box face is the default row's; a program's rows read
     // the size their window gives them, as the standalone rows they replaced did.
@@ -491,7 +491,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
    *  built that way re-ran forever once the items landed). */
   #rebuild(): void {
     this.#keyed.dispose();
-    this.#keyed = new KeyedChildren<ListRowEntry, K | string | typeof EMPTY_ROW>();
+    this.#keyed = new KeyedChildren<ListRowEntry, ListKey | typeof EMPTY_ROW>();
     this.#nodes.clear();
     untrack(() => {
       this.#render();
@@ -499,31 +499,31 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
   }
 
   /** The key of the item at `index`. */
-  keyAt(index: number): K | null {
+  keyAt(index: number): ListKey | null {
     const item = this.#items.get()[index];
     return item === undefined ? null : this.#keyOf(item, index);
   }
 
   /** The index of the item with key `id`, or -1. */
-  indexOfKey(id: K): number {
+  indexOfKey(id: ListKey): number {
     return this.#items.get().findIndex((item, i) => this.#keyOf(item, i) === id);
   }
 
   // ── Selection ────────────────────────────────────────────────────────────
 
   /** Selects the row with key `id` (null for none). */
-  value(id: K | null): this {
+  value(id: ListKey | null): this {
     this.#value.set(id);
     return this;
   }
 
   /** The selected row's key, or null. */
-  getValue(): K | null {
+  getValue(): ListKey | null {
     return this.#value.get();
   }
 
   /** `value()` that follows a signal. */
-  bindValue(value: ReadSignal<K | null>): this {
+  bindValue(value: ReadSignal<ListKey | null>): this {
     return this.own(effect(() => this.value(value.get())));
   }
 
@@ -562,7 +562,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
    *
    * @wren-design
    */
-  onChange(handler: (id: K) => void): this {
+  onChange(handler: (id: ListKey) => void): this {
     this.#change.push(handler);
     return this;
   }
@@ -572,7 +572,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
    *
    * @wren-design
    */
-  onItemDoubleClick(handler: (id: K) => void): this {
+  onItemDoubleClick(handler: (id: ListKey) => void): this {
     this.#doubleClick.push(handler);
     return this;
   }
@@ -598,7 +598,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     return this.own(effect(() => this.empty(text.get())));
   }
 
-  #pick(id: K): void {
+  #pick(id: ListKey): void {
     if (this.#optionsWired) {
       const index = typeof id === "number" ? id : Number(id);
       this.#options.set(
@@ -638,7 +638,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
       effect(() => {
         const state = this.#options.get();
         this.#items.set(state.items);
-        this.#value.set((state.selectedIndex ?? null) as K | null);
+        this.#value.set(state.selectedIndex);
       }),
     );
   }
@@ -763,9 +763,9 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     return this.#virtual !== null;
   }
 
-  /** The owning list supplies K for structured rows; its options face uses indices. */
-  #keyOf(item: unknown, index: number): K {
-    return (isListItem(item) ? item.id : index) as K;
+  /** Structured rows carry explicit keys; classic string rows use numeric indices. */
+  #keyOf(item: unknown, index: number): ListKey {
+    return isListItem(item) ? item.id : index;
   }
 
   #pageRowHeight(): number {
@@ -901,7 +901,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
 
   /** A row for `item`: a ListViewRow the program fills, or the default
    *  label row. Wired for picking and double-clicks. */
-  #buildRow(item: unknown, index: number, key: K): BuiltRow {
+  #buildRow(item: unknown, index: number, key: ListKey): BuiltRow {
     const pick = () => {
       this.#pick(key);
     };
@@ -924,12 +924,10 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
       });
       node = row;
     } else {
-      const row = new ItemRow<K>(
-        isListItem(item) ? (item as ListViewItem<K>) : { id: key, label: String(item) },
-      );
+      const row = new ItemRow<ListKey>(isListItem(item) ? item : { id: key, label: String(item) });
       node = row;
       update = (next) => {
-        row.update(isListItem(next) ? (next as ListViewItem<K>) : { id: key, label: String(next) });
+        row.update(isListItem(next) ? next : { id: key, label: String(next) });
       };
     }
     const widget = node as Widget;
@@ -964,7 +962,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
 
   /** What the keyed rows are told apart by: the key, and for a program's
    *  row what its item says (a changed item is a new row). */
-  #rowKey(item: unknown, index: number): K | string {
+  #rowKey(item: unknown, index: number): ListKey {
     const key = this.#keyOf(item, index);
     return this.#rowNeeded ? `${String(key)}\u0000${itemSignature(item)}` : key;
   }

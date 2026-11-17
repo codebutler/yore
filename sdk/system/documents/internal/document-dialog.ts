@@ -269,6 +269,7 @@ export async function showDocumentDialog(
       }),
     )
     .onChange((path) => {
+      if (typeof path !== "string") return;
       recentChoice.set({ kind: "file", path });
     })
     .onItemDoubleClick(() => accept())

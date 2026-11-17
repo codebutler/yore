@@ -124,7 +124,7 @@ test("a program fills its rows: a ListViewRow with slots and a rule", () => {
       row
         .leading(new Text("•").style("inline"))
         .rule()
-        .child(new Text(`${key}@${String(index)}`));
+        .child(new Text(`${String(key)}@${String(index)}`));
     })
     .rows([{ id: "ada", label: "Ada" }]);
   const row = list.childNodes[0];
@@ -192,7 +192,7 @@ test("keys publish a large on-request list and refresh visible content for uncha
   let asks = 0;
   const list = new ListView<string>().virtual({ estimateSize: 24 }).onRowNeeded(({ key, row }) => {
     asks++;
-    row.child(new Text(`${key}: ${label}`));
+    row.child(new Text(`${String(key)}: ${label}`));
   });
   const keys = Array.from({ length: 5000 }, (_, i) => `task-${String(i)}`);
   list.keys(keys, keys);
@@ -233,4 +233,84 @@ test("building a list of a program's rows inside an effect leaves that effect al
   });
   items.set([{ id: "a" }, { id: "b" }]);
   expect(runs).toBe(1);
+});
+
+function pressListRow(renderer: RecordingRenderer, id: string, clickCount = 1): void {
+  renderer.emit({
+    type: "press",
+    id,
+    button: 0,
+    clientX: 10,
+    clientY: 10,
+    clickCount,
+    bounds: { left: 0, top: 0, right: 100, bottom: 24, width: 100, height: 24 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+}
+
+test("a string-typed list's classic options expose numeric keys and selection events", () => {
+  const renderer = new RecordingRenderer();
+  const requested: (string | number)[] = [],
+    changes: (string | number)[] = [],
+    doubles: (string | number)[] = [];
+  const list = new ListView<string>()
+    .onRowNeeded(({ key, row }) => {
+      requested.push(key);
+      row.child(new Text(String(key)));
+    })
+    .onChange((key) => changes.push(key))
+    .onItemDoubleClick((key) => doubles.push(key))
+    .options(["One", "Two"]);
+  widgetKernel(list).mount(renderer, "numeric-options-root");
+  expect(requested).toEqual([0, 1]);
+  expect(list.keyAt(1)).toBe(1);
+  pressListRow(renderer, list.childNodes[1].id, 2);
+  expect(list.getValue()).toBe(1);
+  expect(list.getSelectedIndex()).toBe(1);
+  expect(changes).toEqual([1]);
+  expect(doubles).toEqual([1]);
+  list.selectedIndex(0);
+  expect(list.getValue()).toBe(0);
+  expect(changes).toEqual([1]);
+  list.selectedIndex(null);
+  expect(list.getValue()).toBeNull();
+  list.dispose();
+});
+
+test("item key input types do not restrict explicit string keys or change their identity", () => {
+  const renderer = new RecordingRenderer();
+  const changes: (string | number)[] = [];
+  const list = new ListView<number>().keys(["one", "two"]).onChange((key) => changes.push(key));
+  widgetKernel(list).mount(renderer, "string-keys-root");
+  expect(list.keyAt(0)).toBe("one");
+  pressListRow(renderer, list.childNodes[1].id);
+  expect(list.getValue()).toBe("two");
+  expect(changes).toEqual(["two"]);
+  expect(list.indexOfKey("two")).toBe(1);
+  list.dispose();
+});
+
+test("keyed string rows retain string selection and typed input bindings", () => {
+  const renderer = new RecordingRenderer(),
+    selected = signal<string | null>("b");
+  const changes: string[] = [];
+  const list = new ListView<string>([
+    { id: "a", label: "Apple" },
+    { id: "b", label: "Banana" },
+  ])
+    .bindValue(selected)
+    .onChange((key) => {
+      if (typeof key === "string") {
+        changes.push(key);
+        selected.set(key);
+      }
+    });
+  widgetKernel(list).mount(renderer, "keyed-rows-root");
+  expect(list.getValue()).toBe("b");
+  pressListRow(renderer, list.childNodes[0].id);
+  expect(changes).toEqual(["a"]);
+  expect(selected.get()).toBe("a");
+  expect(list.getValue()).toBe("a");
+  expect(list.keyAt(0)).toBe("a");
+  list.dispose();
 });

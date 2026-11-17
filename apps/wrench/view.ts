@@ -4744,6 +4744,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
 
     .picking(false)
     .onRowNeeded(({ key, row: host }) => {
+      if (typeof key !== "number") return;
       const row = itemAt(watchRows.get(), key);
       if (!row) return;
       host

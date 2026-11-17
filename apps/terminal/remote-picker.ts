@@ -106,6 +106,7 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     .bindValue(selected)
     .empty("No computers are announcing a shell.")
     .onChange((id) => {
+      if (typeof id !== "string") return;
       clicked.set(id);
       typed.set("");
     })

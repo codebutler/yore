@@ -56,10 +56,12 @@ export class FileList extends Widget {
     this.#list
       .bindRows(this.#rows)
       .onChange((index) => {
+        if (typeof index !== "number") return;
         this.#show(this.#files[index] ?? null);
         for (const fn of this.#change) fn(this.#value);
       })
       .onItemDoubleClick((index) => {
+        if (typeof index !== "number") return;
         const name = itemAt(this.#files, index);
         if (name !== undefined) for (const fn of this.#doubleClick) fn(name);
       });

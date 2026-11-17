@@ -348,6 +348,7 @@ export class DocumentKind {
    * `onOpen` handler finished and a window showed it (never for another
    * document, so a program can finish setting up the draft it made). Not
    * called when no window showed it.
+   * @wren-callback opened once
    */
   async create(opened?: (e: DocumentOpen) => void): Promise<boolean> {
     if (!this.#onOpen)

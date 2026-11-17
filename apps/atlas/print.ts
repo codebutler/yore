@@ -10,8 +10,8 @@
 //            by layoutRibbonRange) beside the Itinerary's rows for it.
 //
 // The canvases' painter workers end with them: the window's print host
-// disposes the last print's content when the next print starts, and with
-// the window.
+// releases (disposes) the content once the print has ended, or when the
+// next print or the window replaces it.
 
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import { Box, Canvas, Table, Text, type Widget } from "../../sdk/gui/toolkit.ts";

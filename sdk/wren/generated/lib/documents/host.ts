@@ -24,6 +24,7 @@ export const membersDocumentKind = (o: M.DocumentKind): ClassImpl<typeof D.Docum
               ? undefined
               : (p0) => {
                   f({ e: (p0 == null ? p0 : out_DocumentOpen(p0)) as never });
+                  f.release();
                 })(a.opened),
         ),
       join: async (a, _c) => await o.join(a.invite),

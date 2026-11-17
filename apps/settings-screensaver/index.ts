@@ -21,10 +21,19 @@ export function create(context: AppFactoryContext) {
       noResize: true,
       noMaximize: true,
     },
-    (window) => buildScreensaverView(window, { requestHide: () => app.hide() }),
+    (window) =>
+      buildScreensaverView(window, {
+        requestHide: () => {
+          app.hide();
+        },
+      }),
     {
-      onShow: (view) => view.refresh(),
-      onQuit: (view) => view.dispose(),
+      onShow: (view) => {
+        view.refresh();
+      },
+      onQuit: (view) => {
+        view.dispose();
+      },
     },
   );
   return app;

@@ -4,6 +4,7 @@ import type { DesktopBackgroundServices } from "./background-service-lifetime.ts
 
 export const DESKTOP_BACKGROUND_SERVICES: DesktopBackgroundServices = [
   ["net-fs", () => import("../sdk/system/neighbors/internal/bootstrap.ts")],
+  ["neighbors-ui", () => import("./neighbors/ui.ts")],
   ["net-web", () => import("../sdk/system/web/internal/bootstrap.ts")],
   ["shell-server", () => import("../sdk/system/shell-server/internal/bootstrap.ts")],
   ["remote-desktop", () => import("../sdk/net/remote-desktop-host.ts")],
@@ -13,6 +14,9 @@ export const DESKTOP_BACKGROUND_SERVICES: DesktopBackgroundServices = [
   // with the desktop without loading or starting the transport at boot.
   {
     name: "mail transport",
-    stop: () => import("../sdk/system/mail/internal/net.ts").then((module) => module.stop()),
+    stop: async () => {
+      const module = await import("../sdk/system/mail/internal/net.ts");
+      module.stop();
+    },
   },
 ];

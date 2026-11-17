@@ -1,7 +1,16 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 import { PcmProducer } from "./producer.ts";
 import type { AudioMediaFactory } from "../../media-contract.ts";
 import type { createAudioOutput } from "./output.ts";
 import { createAudioDecoder } from "./decoder-client.ts";
+
+function isAbortFailure(error: unknown): boolean {
+  return (
+    ((typeof error === "object" && error !== null) || typeof error === "function") &&
+    "name" in error &&
+    error.name === "AbortError"
+  );
+}
 
 export function nativeAudioMedia(
   host: ReturnType<typeof createAudioOutput>,
@@ -31,6 +40,8 @@ export function nativeAudioMedia(
     let outputRate = 0;
     let seekTask: Promise<void> = Promise.resolve();
     let disposal: Promise<void> | null = null;
+    const isDisposed = () => disposed;
+    const currentPlayer = () => (playing ? player : null);
     const ready = (async () => {
       let bytes: ArrayBuffer;
       const protocol = /^[a-z][a-z0-9+.-]*:/i.test(source) ? new URL(source).protocol : null;
@@ -41,19 +52,19 @@ export function nativeAudioMedia(
         if (protocol !== "blob:" && protocol !== "data:")
           throw new Error("Unsupported audio source protocol");
         const response = await fetch(source, { signal: abort.signal });
-        if (!response.ok) throw new Error(`Read audio source: HTTP ${response.status}`);
+        if (!response.ok) throw new Error(`Read audio source: HTTP ${String(response.status)}`);
         bytes = await response.arrayBuffer();
       }
-      if (disposed) return;
+      if (isDisposed()) return;
       decoder = createAudioDecoder(bytes);
       const format = await decoder.ready;
-      if (disposed) return;
+      if (isDisposed()) return;
       duration = format.duration;
       sampleRate = format.sampleRate;
       position = Math.min(position, duration);
       emit("metadata");
     })();
-    void ready.catch((error) => {
+    void ready.catch((error: unknown) => {
       if (!disposed) fail(error);
     });
     function updatePosition() {
@@ -93,8 +104,9 @@ export function nativeAudioMedia(
       try {
         updatePosition();
         emit("time");
-        if (!playing || !player) return;
-        const queued = player.queuedFrames();
+        const livePlayer = currentPlayer();
+        if (!livePlayer) return;
+        const queued = livePlayer.queuedFrames();
         if (eof) {
           if (producer?.pump()) {
             pause();
@@ -108,7 +120,7 @@ export function nativeAudioMedia(
         if (reading || queued >= sampleRate / 5) return;
         reading = true;
         const generation = revision,
-          target = player;
+          target = livePlayer;
         void decoder
           .read(4096)
           .then((channels) => {
@@ -116,16 +128,19 @@ export function nativeAudioMedia(
             const count = channels[0]?.length ?? 0;
             if (!count) {
               eof = true;
-              producer!.finish();
+              const currentProducer = producer;
+              if (!currentProducer) throw new Error("Playing audio has no PCM producer");
+              currentProducer.finish();
               return;
             }
             if (volume !== 1)
               for (const channel of channels)
-                for (let i = 0; i < channel.length; i++) channel[i]! *= volume;
+                for (let i = 0; i < channel.length; i++)
+                  channel[i] = checkedInvariant(channel[i], "required channel[i]") * volume;
             target.play(outputRate, channels);
             submitted += count;
           })
-          .catch((error) => {
+          .catch((error: unknown) => {
             if (!disposed && generation === revision) failed(error);
           })
           .finally(() => {
@@ -141,12 +156,12 @@ export function nativeAudioMedia(
       const generation = ++revision;
       await ready;
       await seekTask;
-      if (disposed || generation !== revision)
+      if (isDisposed() || generation !== revision)
         throw new DOMException("Playback cancelled", "AbortError");
       if (!decoder) throw new Error("Audio decoder unavailable");
       if (position >= duration) position = 0;
       await decoder.seek(position);
-      if (disposed || generation !== revision)
+      if (isDisposed() || generation !== revision)
         throw new DOMException("Playback cancelled", "AbortError");
       player = host.createPlayer();
       outputRate = Math.max(4000, Math.min(192000, Math.round(sampleRate * speed)));
@@ -182,8 +197,8 @@ export function nativeAudioMedia(
         speed = value;
         if (!playing) return;
         pause();
-        void play().catch((error) => {
-          if (!disposed && error?.name !== "AbortError") failed(error);
+        void play().catch((error: unknown) => {
+          if (!disposed && !isAbortFailure(error)) failed(error);
         });
       },
       seek(seconds) {
@@ -197,13 +212,13 @@ export function nativeAudioMedia(
           position = Math.min(position, duration);
           await decoder?.seek(position);
         });
-        void seekTask.catch((error) => {
+        void seekTask.catch((error: unknown) => {
           if (!disposed && generation === seekRevision) failed(error);
         });
         emit("time");
         if (resume)
-          void play().catch((error) => {
-            if (!disposed && error?.name !== "AbortError") failed(error);
+          void play().catch((error: unknown) => {
+            if (!disposed && !isAbortFailure(error)) failed(error);
           });
       },
       dispose() {

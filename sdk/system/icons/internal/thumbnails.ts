@@ -47,7 +47,9 @@ const TEXT_LINES = 48;
 const MAX_RUNNING = 2;
 const CACHE_LIMIT = 400;
 
-const log = (...values: unknown[]) => flagLog("yore.files.thumbnailDebug", "thumbnails", ...values);
+const log = (...values: unknown[]) => {
+  flagLog("yore.files.thumbnailDebug", "thumbnails", ...values);
+};
 
 /** Whether a path is somewhere a thumbnail may read from. */
 export function thumbnailablePath(path: string | null | undefined): path is string {
@@ -100,7 +102,7 @@ async function pdfPage(path: string, px: number): Promise<ThumbnailSource | null
   if (blob.size > MAX_PDF_BYTES) return null;
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const engine = pdfEngine();
-  const doc = await engine.open(bytes, { password: async () => null });
+  const doc = await engine.open(bytes, { password: () => Promise.resolve(null) });
   try {
     const first = doc.pageSizes[0];
     if (!first) return null;
@@ -160,7 +162,11 @@ const queue: Array<() => void> = [];
 let running = 0;
 
 function pump(): void {
-  while (running < MAX_RUNNING && queue.length) queue.shift()!();
+  while (running < MAX_RUNNING && queue.length) {
+    const next = queue.shift();
+    if (!next) throw new Error("Thumbnail queue entry is missing");
+    next();
+  }
 }
 
 function request(
@@ -179,7 +185,11 @@ function request(
   let resolve!: (spec: GlyphSpec | null) => void;
   const job: Job = { promise: new Promise((r) => (resolve = r)), askers };
   cache.set(key, job);
-  while (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+  while (cache.size > CACHE_LIMIT) {
+    const first = cache.keys().next();
+    if (first.done) throw new Error("Thumbnail cache has no eviction candidate");
+    cache.delete(first.value);
+  }
   queue.push(() => {
     if (![...askers].some((asker) => !asker?.aborted)) {
       log("dropped", key);
@@ -203,6 +213,13 @@ function request(
       .finally(() => {
         running--;
         pump();
+      })
+      .catch((error: unknown) => {
+        // A diagnostic or synchronous queued callback can fail outside make's
+        // catch; surface that exact callback failure on the host error path.
+        queueMicrotask(() => {
+          throw error;
+        });
       });
   });
   pump();
@@ -234,7 +251,7 @@ export async function thumbnailGlyph(
   }
   if (!target || !thumbnailablePath(target.path) || signal?.aborted) return null;
   const px = Math.max(1, Math.round(size * deviceScale()));
-  const key = `${target.id ?? target.path}|${target.modifiedAt ?? ""}|${target.size ?? ""}|${px}`;
+  const key = `${target.id ?? target.path}|${String(target.modifiedAt ?? "")}|${String(target.size ?? "")}|${String(px)}`;
   return request(
     key,
     async () => {

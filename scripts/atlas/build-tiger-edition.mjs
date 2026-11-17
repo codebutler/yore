@@ -40,9 +40,8 @@
 // connecting, A4=local street, A0/other. EVERY class is kept — tippecanoe's
 // per-feature minzoom is the level-of-detail lever, not a class filter.
 
-// @ts-nocheck — build-time Node script (GDAL + tippecanoe + xorriso shell-outs; not browser SDK).
 import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
-import { buildIso } from "../../sdk/system/files/internal/iso-builder.ts";
+import { buildIso } from "../lib/iso-builder.ts";
 import { sha256Hex } from "../../sdk/system/packages/internal/verify.ts";
 import { execFile } from "node:child_process";
 import {
@@ -59,6 +58,28 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { z } from "zod";
+const position = z.tuple([z.number(), z.number()]).rest(z.number());
+const line = z.array(position);
+export const lineGeometry = z.discriminatedUnion("type", [
+  z.looseObject({ type: z.literal("LineString"), coordinates: line }),
+  z.looseObject({ type: z.literal("MultiLineString"), coordinates: z.array(line) }),
+]);
+const ogrCollection = z.object({
+  features: z.array(
+    z.object({
+      properties: z.object({
+        CFCC: z.union([z.string(), z.number()]).nullish(),
+        LANAME: z.string().nullish(),
+        FENAME: z.string().nullish(),
+      }),
+      geometry: z.looseObject({ type: z.string(), coordinates: z.unknown() }).nullable(),
+    }),
+  ),
+});
+/** @typedef {[number, number, ...number[]]} Position */
+/** @typedef {[number,number,number,number]} Bbox */
+/** @typedef {{base:string,stateDir:(state:string)=>string,countyUrl:(base:string,state:string,county:string)=>string}} Archive */
 
 const execFileP = promisify(execFile);
 
@@ -72,6 +93,10 @@ const POOL = Number(process.env.ATLAS_POOL || 6);
 const NET = Number(process.env.ATLAS_NET || 3);
 
 // Run `worker` over `items` with at most `limit` in flight at a time.
+/** @template T
+ * @param {T[]} items
+ * @param {number} limit
+ * @param {(item:T)=>Promise<unknown>} worker */
 async function pool(items, limit, worker) {
   let next = 0;
   async function run() {
@@ -81,11 +106,20 @@ async function pool(items, limit, worker) {
 }
 
 // Counting semaphore — caps concurrent census connections regardless of POOL.
+/** @param {number} n */
 function semaphore(n) {
   let active = 0;
+  /** @type {Array<()=>void>} */
   const waiters = [];
+  /** @template T
+   * @param {()=>Promise<T>} fn */
   return async function withSlot(fn) {
-    if (active >= n) await new Promise((r) => waiters.push(r));
+    if (active >= n)
+      await new Promise((r) => {
+        waiters.push(() => {
+          r(undefined);
+        });
+      });
     active++;
     try {
       return await fn();
@@ -100,6 +134,7 @@ const net = semaphore(NET);
 // Progress written SYNCHRONOUSLY to ATLAS_PROGRESS — bun block-buffers stdout to
 // a pipe, so a file append is the only reliable live signal during a long build.
 const progressFile = process.env.ATLAS_PROGRESS;
+/** @param {string} msg */
 function logp(msg) {
   console.log(msg);
   if (progressFile) {
@@ -112,6 +147,7 @@ function logp(msg) {
 }
 
 // FIPS state code → USPS abbreviation (the 2000/2006 archives are keyed by it).
+/** @type {Readonly<Record<string,string | undefined>>} */
 const FIPS_ABBR = {
   "01": "al",
   "02": "ak",
@@ -170,6 +206,13 @@ const FIPS_ABBR = {
 //   1992 → TIGER1992/<statefp>/<countyfips>.zip
 //   2000 → tiger2k/<abbr-lower>/tgr<countyfips>.zip
 //   2006 → tiger2006se/<ABBR-UPPER>/TGR<countyfips>.ZIP
+/** @param {string} state */
+function stateAbbr(state) {
+  const abbr = FIPS_ABBR[state];
+  if (!abbr) throw new Error(`Unknown state FIPS: ${state}`);
+  return abbr;
+}
+/** @type {Readonly<Record<number,Archive | undefined>>} */
 const ARCHIVES = {
   1992: {
     base: "https://www2.census.gov/geo/tiger/TIGER1992",
@@ -178,13 +221,13 @@ const ARCHIVES = {
   },
   2000: {
     base: "https://www2.census.gov/geo/tiger/tiger2k",
-    stateDir: (st) => FIPS_ABBR[st],
-    countyUrl: (base, st, c) => `${base}/${FIPS_ABBR[st]}/tgr${c}.zip`,
+    stateDir: (st) => stateAbbr(st),
+    countyUrl: (base, st, c) => `${base}/${stateAbbr(st)}/tgr${c}.zip`,
   },
   2006: {
     base: "https://www2.census.gov/geo/tiger/tiger2006se",
-    stateDir: (st) => FIPS_ABBR[st].toUpperCase(),
-    countyUrl: (base, st, c) => `${base}/${FIPS_ABBR[st].toUpperCase()}/TGR${c}.ZIP`,
+    stateDir: (st) => stateAbbr(st).toUpperCase(),
+    countyUrl: (base, st, c) => `${base}/${stateAbbr(st).toUpperCase()}/TGR${c}.ZIP`,
   },
 };
 
@@ -199,22 +242,34 @@ const CURL_RETRY = ["--retry", "12", "--retry-delay", "4", "--retry-connrefused"
 // FIPS state code → list of its county FIPS, scraped from the year's archive.
 // Throws (fails the build loudly) if the listing can't be fetched after retries
 // — never silently drop a whole state.
+/** @param {number} year
+ * @param {string} st */
 async function countiesOf(year, st) {
   const a = ARCHIVES[year];
+  if (!a) throw new Error(`Unsupported TIGER year: ${String(year)}`);
   const url = `${a.base}/${a.stateDir(st)}/`;
   const { stdout } = await net(() =>
     execFileP("curl", ["-sS", "--max-time", "25", ...CURL_RETRY, url], { maxBuffer: 1 << 24 }),
   );
   // county zips are 5-digit FIPS, optionally tgr-prefixed, any case (.zip/.ZIP)
+  /** @type {Set<string>} */
   const codes = new Set();
-  for (const m of stdout.matchAll(/(?:tgr)?(\d{5})\.zip/gi)) codes.add(m[1]);
+  for (const m of stdout.matchAll(/(?:tgr)?(\d{5})\.zip/gi)) {
+    const code = m.at(1);
+    if (code) codes.add(code);
+  }
   return [...codes].sort();
 }
 
 // Download + unzip one county into a temp dir; return that dir, or null if the
 // county archive genuinely doesn't exist for this vintage (404 after retries).
+/** @param {number} year
+ * @param {string} st
+ * @param {string} cty
+ * @param {string} workRoot */
 async function fetchCounty(year, st, cty, workRoot) {
   const a = ARCHIVES[year];
+  if (!a) throw new Error(`Unsupported TIGER year: ${String(year)}`);
   const url = a.countyUrl(a.base, st, cty);
   const dir = join(workRoot, cty);
   mkdirSync(dir, { recursive: true });
@@ -229,15 +284,20 @@ async function fetchCounty(year, st, cty, workRoot) {
 }
 
 // Convert one county dir's layer to GeoJSON via the OGR TIGER driver.
+/** @param {string} dir
+ * @param {string} layer */
 async function ogrLayer(dir, layer) {
   const out = join(dir, `${layer}.json`);
+  /** @type {unknown} */
+  let value;
   try {
     await execFileP("ogr2ogr", ["-f", "GeoJSON", "-skipfailures", out, dir, layer]);
     if (!existsSync(out)) return null;
-    return JSON.parse(readFileSync(out, "utf8"));
+    value = JSON.parse(readFileSync(out, "utf8"));
   } catch {
     return null;
   }
+  return value === null ? null : ogrCollection.parse(value);
 }
 
 // ── Full-resolution NDJSON extraction (for the PMTiles pipeline) ──────────────
@@ -246,15 +306,22 @@ async function ogrLayer(dir, layer) {
 // can show real street detail at high zoom. Streamed per-county, never
 // accumulated in RAM.
 
+/** @param {number} n */
 const r6 = (n) => Math.round(n * 1e6) / 1e6; // 6dp ≈ 0.1m — lossless for TIGER
-function roundGeom(g) {
+/** @param {unknown} value */
+function roundGeom(value) {
+  const g = lineGeometry.parse(value);
+  /** @param {Position[]} line
+   * @returns {Position[]} */
   const rl = (line) => line.map(([x, y]) => [r6(x), r6(y)]);
   if (g.type === "LineString") g.coordinates = rl(g.coordinates);
-  else if (g.type === "MultiLineString") g.coordinates = g.coordinates.map(rl);
+  else g.coordinates = g.coordinates.map(rl);
   return g;
 }
 
 // Extend a [minLon,minLat,maxLon,maxLat] box in place by every coord of a geom.
+/** @param {Bbox} box
+ * @param {z.infer<typeof lineGeometry>} g */
 function extendBbox(box, g) {
   const lines = g.type === "MultiLineString" ? g.coordinates : [g.coordinates];
   for (const line of lines)
@@ -269,6 +336,7 @@ function extendBbox(box, g) {
 // CFCC road class → tile class letter. EVERY road (CFCC "A*") is kept — the
 // whole street network; the per-class level-of-detail (which classes appear at
 // which zoom) is applied at tiling time by ROAD_PLACE_FILTER below, NOT here.
+/** @param {string} cfcc */
 function roadClass(cfcc) {
   if (cfcc[0] !== "A") return null;
   switch (cfcc[1]) {
@@ -314,6 +382,8 @@ function roadPlaceFilter() {
 // One county → NDJSON strings (one GeoJSON Feature per line) for roads + places,
 // plus the feature counts and a bbox covering its road geometry. Full geometry,
 // all road classes.
+/** @param {string} dir
+ * @param {Bbox} box */
 async function ingestCountyRaw(dir, box) {
   let roads = "";
   let places = "";
@@ -339,7 +409,7 @@ async function ingestCountyRaw(dir, box) {
       if (!f.geometry || f.geometry.type !== "Point") continue;
       const name = f.properties.LANAME || f.properties.FENAME;
       if (!name) continue;
-      const [lon, lat] = f.geometry.coordinates;
+      const [lon, lat] = position.parse(f.geometry.coordinates);
       places +=
         JSON.stringify({
           type: "Feature",
@@ -368,6 +438,7 @@ async function ingestCountyRaw(dir, box) {
 // -Z0 lets the archive's real minimum zoom fall out of where features first
 // appear (primary roads at z4). Per-zoom line simplification (vertex thinning)
 // stays on — that shrinks geometry without dropping whole roads.
+/** @param {{roadsNdjson:string, placesNdjson?:string, out:string, maxZoom?:number}} options */
 export async function tippecanoeToPmtiles({ roadsNdjson, placesNdjson, out, maxZoom = 14 }) {
   const args = [
     "-o",
@@ -396,6 +467,7 @@ export async function tippecanoeToPmtiles({ roadsNdjson, placesNdjson, out, maxZ
 // carries ONLY the tile archive and meta — the renderer borrows land context
 // (states/lakes) from the vendored base map at runtime, and reads the archive's
 // min/max zoom straight from the PMTiles header (so meta.bbox is informational).
+/** @param {{pmtilesBytes:Uint8Array, bbox:readonly number[], builtFrom:string, volumeLabel?:string}} options */
 export function packPmtilesIso({ pmtilesBytes, bbox, builtFrom, volumeLabel = VOLUME_LABEL }) {
   const meta = {
     version: 1,
@@ -414,10 +486,19 @@ export function packPmtilesIso({ pmtilesBytes, bbox, builtFrom, volumeLabel = VO
 
 async function main() {
   const argv = process.argv.slice(2);
-  const arg = (k, d) => {
+  /** @overload
+   * @param {string} k
+   * @param {string} d
+   * @returns {string} */
+  /** @overload
+   * @param {string} k
+   * @returns {string | undefined} */
+  /** @param {string} k
+   * @param {string} [d] */
+  function arg(k, d) {
     const i = argv.indexOf(k);
     return i !== -1 && argv[i + 1] ? argv[i + 1] : d;
-  };
+  }
   const year = Number(arg("--year"));
   const statesArg = arg("--states", "");
   if (!ARCHIVES[year] || !statesArg) {
@@ -431,14 +512,15 @@ async function main() {
   // NDJSON intermediate: kept in --ndjson <dir> for inspection, else a temp dir
   // removed after tippecanoe consumes it.
   const keepNdjson = arg("--ndjson", "");
-  const ndjsonDir = keepNdjson || mkdtempSync(join(tmpdir(), `tiger-ndjson-${year}-`));
+  const ndjsonDir = keepNdjson || mkdtempSync(join(tmpdir(), `tiger-ndjson-${String(year)}-`));
   mkdirSync(ndjsonDir, { recursive: true });
-  const roadsPath = join(ndjsonDir, `roads-${year}.ndjson`);
-  const placesPath = join(ndjsonDir, `places-${year}.ndjson`);
+  const roadsPath = join(ndjsonDir, `roads-${String(year)}.ndjson`);
+  const placesPath = join(ndjsonDir, `places-${String(year)}.ndjson`);
   writeFileSync(roadsPath, "");
   writeFileSync(placesPath, "");
 
-  const work = mkdtempSync(join(tmpdir(), `tiger-${year}-`));
+  const work = mkdtempSync(join(tmpdir(), `tiger-${String(year)}-`));
+  /** @type {Bbox} */
   const bbox = [Infinity, Infinity, -Infinity, -Infinity];
   let skipped = 0;
   let done = 0;
@@ -447,18 +529,21 @@ async function main() {
 
   // Enumerate every (state, county) up front — state listings via the NET
   // semaphore (census-gentle) — then fetch+convert each county through the pool.
-  logp(`[${year}] listing ${states.length} states (net=${NET})…`);
+  logp(`[${String(year)}] listing ${String(states.length)} states (net=${String(NET)})…`);
+  /** @type {Array<{st:string,cty:string}>} */
   const tasks = [];
   let listed = 0;
   await pool(states, POOL, async (st) => {
     const counties = await countiesOf(year, st);
     for (const cty of counties) tasks.push({ st, cty });
     logp(
-      `[${year}] state ${st}: ${counties.length} counties (${++listed}/${states.length} states)`,
+      `[${String(year)}] state ${st}: ${String(counties.length)} counties (${String(++listed)}/${String(states.length)} states)`,
     );
   });
   const attempted = tasks.length;
-  logp(`[${year}] fetching ${attempted} counties (pool=${POOL}, net=${NET})…`);
+  logp(
+    `[${String(year)}] fetching ${String(attempted)} counties (pool=${String(POOL)}, net=${String(NET)})…`,
+  );
 
   try {
     await pool(tasks, POOL, async ({ st, cty }) => {
@@ -479,7 +564,7 @@ async function main() {
       done++;
       if (done % 150 === 0 || done === attempted)
         logp(
-          `[${year}]   …${done}/${attempted} counties (${totalRoads} roads, ${skipped} skipped)`,
+          `[${String(year)}]   …${String(done)}/${String(attempted)} counties (${String(totalRoads)} roads, ${String(skipped)} skipped)`,
         );
     });
   } finally {
@@ -492,33 +577,33 @@ async function main() {
   // whole regions missing. (Threshold is generous; real absences are rare.)
   if (statesArg === "all" && (attempted === 0 || skipped / attempted > 0.02)) {
     throw new Error(
-      `Too many county archives failed to download (${skipped}/${attempted}) — likely Census throttling. ` +
-        `Aborting rather than publish an incomplete ${year} disc.`,
+      `Too many county archives failed to download (${String(skipped)}/${String(attempted)}) — likely Census throttling. ` +
+        `Aborting rather than publish an incomplete ${String(year)} disc.`,
     );
   }
   if (totalRoads === 0)
     throw new Error(
-      `No roads ingested for ${year} — check the OGR TIGER driver (needs GDAL ≤3.10).`,
+      `No roads ingested for ${String(year)} — check the OGR TIGER driver (needs GDAL ≤3.10).`,
     );
 
   logp(
-    `[${year}] counties: ${attempted - skipped}/${attempted} ingested (${skipped} skipped); tiling ${totalRoads} roads with tippecanoe…`,
+    `[${String(year)}] counties: ${String(attempted - skipped)}/${String(attempted)} ingested (${String(skipped)} skipped); tiling ${String(totalRoads)} roads with tippecanoe…`,
   );
 
-  const pmtilesOut = join(ndjsonDir, `roads-${year}.pmtiles`);
+  const pmtilesOut = join(ndjsonDir, `roads-${String(year)}.pmtiles`);
   await tippecanoeToPmtiles({ roadsNdjson: roadsPath, placesNdjson: placesPath, out: pmtilesOut });
   const pmtilesBytes = readFileSync(pmtilesOut);
 
   const image = packPmtilesIso({
     pmtilesBytes,
     bbox,
-    builtFrom: `TIGER/Line ${year} (CFCC A1–A4 + other; states ${statesArg})`,
-    volumeLabel: `${VOLUME_LABEL} ${year}`,
+    builtFrom: `TIGER/Line ${String(year)} (CFCC A1–A4 + other; states ${statesArg})`,
+    volumeLabel: `${VOLUME_LABEL} ${String(year)}`,
   });
 
   const out = arg(
     "--out",
-    fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${year}.iso`, import.meta.url)),
+    fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${String(year)}.iso`, import.meta.url)),
   );
   mkdirSync(join(out, ".."), { recursive: true });
   writeFileSync(out, image);
@@ -539,7 +624,7 @@ async function main() {
     ) + "\n",
   );
   logp(
-    `[${year}] WROTE ${out} ${(image.length / 1048576).toFixed(1)}MB — roads:${totalRoads} places:${totalPlaces} sha:${sha256.slice(0, 12)}`,
+    `[${String(year)}] WROTE ${out} ${(image.length / 1048576).toFixed(1)}MB — roads:${String(totalRoads)} places:${String(totalPlaces)} sha:${sha256.slice(0, 12)}`,
   );
 
   if (!keepNdjson) rmSync(ndjsonDir, { recursive: true, force: true });

@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 // Files dragged from Filer onto Page on the native Skia desktop, from SDL
 // mouse events: an image becomes a picture (its bytes in the document, drawn
 // natively), any other file a link, and clicking the link opens the file with
@@ -19,7 +20,10 @@ const shots = process.env.YORE_NATIVE_PAGE_SCREENSHOTS;
 gpu(
   "a file dragged from Filer onto Page becomes a picture or a link on Skia",
   async () => {
-    const j = await startPageJourney(library!, "page-file-drop-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-file-drop-gpu.test.ts:22"),
+      "page-file-drop-gpu",
+    );
     const { mouse, read, settle, capture, until, find, files } = j;
     const centre = (rect: { left: number; top: number; width: number; height: number }) => ({
       x: rect.left + rect.width / 2,
@@ -51,7 +55,8 @@ gpu(
       const { appWindows, loadAppModule } = await import("../../sdk/system/apps.ts");
       appWindows("page")[0].move(560, 40, 640, 600);
       const filer = await loadAppModule("filer");
-      filer.openFile!({ path: "/Home/Documents/Drop" });
+      if (!filer.openFile) throw new Error("Filer openFile handler is absent");
+      filer.openFile({ path: "/Home/Documents/Drop" });
       await until("Filer's tiles", () => !!find((content) => content.text === "dot.png"));
       appWindows("filer")[0].move(20, 40, 500, 400);
       await settle();
@@ -106,7 +111,7 @@ gpu(
       // clear it as the window opened, in both renderers).
       await Bun.sleep(800);
       const name = find((content) => content.text === long);
-      expect(name?.rect?.height ?? 0).toBeGreaterThan(20);
+      expect(name?.rect.height ?? 0).toBeGreaterThan(20);
       await capture(shots, "page-dropped-reveal");
       expect(appWindows("text").length + appWindows("stickies").length).toBe(0);
     } finally {

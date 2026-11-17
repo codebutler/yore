@@ -1,10 +1,18 @@
-// The service's state machine over doubles: a fake station worker, LAN and
-// sharing settings. No wasm, no worker.
-
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { requiredProperty as requiredFixtureCapability } from "../../../std/testing/required.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import type { StationClient, StationHandlers } from "./client.ts";
 import { memoryVfs } from "./memory-vfs.fixture.ts";
-import { decodeRecord, encodeRecord, OP, RecordReader, RecordWriter } from "./records.ts";
+import {
+  decodeRecord,
+  encodeRecord,
+  OP,
+  readServerSession,
+  RecordReader,
+  RecordWriter,
+  type ServerSession,
+} from "./records.ts";
 import {
   AppleTalkService,
   engineLogShown,
@@ -14,6 +22,34 @@ import {
   type SharingState,
 } from "./service.ts";
 
+/** A session entry as the engine encodes it (Embed/README.md). */
+function encodeSessions(list: readonly ServerSession[]): Uint8Array {
+  const w = new RecordWriter().u16(list.length);
+  for (const s of list) {
+    w.u32(s.id).u16(s.net).u8(s.node).u8(s.socket);
+    w.u8((s.loggedIn ? 1 : 0) | (s.guest ? 2 : 0))
+      .str(s.user)
+      .u16(s.openForks);
+    w.u8(s.volumes.length);
+    for (const v of s.volumes) w.str(v);
+    w.u64(s.since);
+  }
+  return w.done();
+}
+
+const mac = (id: number, node: number, since: number): ServerSession => ({
+  id,
+  net: 65280,
+  node,
+  socket: 252,
+  loggedIn: true,
+  guest: true,
+  user: "",
+  openForks: 0,
+  volumes: ["Shared"],
+  since,
+});
+
 function harness() {
   let lan: LanState = { enabled: true, guests: 0 };
   let sharing: SharingState = { on: true, folders: ["/Shared"], name: "Loft" };
@@ -21,6 +57,8 @@ function harness() {
   const sharingFns = new Set<() => void>();
   const statuses: AppleTalkStatus[] = [];
   const attached: { mac: string; detached: boolean }[] = [];
+  /** Frames the station put on the port, and what had happened by then. */
+  const wire: { bytes: number[]; detached: boolean }[] = [];
   const clients: {
     requests: { op: number; name?: string }[];
     closed: boolean;
@@ -32,14 +70,28 @@ function harness() {
   /** Volume calls the fake engine makes while it stops (as the real one
    *  closes its sessions' forks). */
   let callsAtStop: Uint8Array[] = [];
+  /** Frames the fake engine sends as it stops (the real one: CloseSess). */
+  let framesAtStop: Uint8Array[] = [];
   let spawnFails = false;
+  /** What serverSessions answers. */
+  let sessions: ServerSession[] = [];
+  const notices: string[] = [];
+  /** Each serverStop's payload: [grace seconds, message] or "at once". */
+  const stops: ([number, string] | "at once")[] = [];
   const service = new AppleTalkService({
+    notify: (text) => notices.push(text),
+    stopGraceS: 1,
     lan: {
       state: () => lan,
       onChange: (fn) => (lanFns.add(fn), () => lanFns.delete(fn)),
-      attach: (_stream, mac) => {
+      attach: (stream, mac) => {
         const port = { mac, detached: false };
         attached.push(port);
+        void stream.readable.pipeTo(
+          new WritableStream({
+            write: (frame) => void wire.push({ bytes: [...frame], detached: port.detached }),
+          }),
+        );
         return { detach: () => void (port.detached = true) };
       },
     },
@@ -54,25 +106,41 @@ function harness() {
       clients.push(record);
       const client: StationClient = {
         alive: true,
-        open: async () => {},
+        open: () => {
+          return fixturePromise(() => {});
+        },
         sendFrame: () => {},
         volumeReply: (reply) => {
           const r = decodeRecord(reply);
-          events.push(`reply ${r.op} ${r.status}`);
+          events.push(`reply ${String(r.op)} ${String(r.status)}`);
         },
         setTrace: () => {},
-        async request(op, payload = new Uint8Array(0)) {
-          const name = op === OP.serverStart ? new RecordReader(payload).str() : undefined;
-          record.requests.push({ op, name });
-          if (op === OP.serverStop) for (const call of callsAtStop) handlers.volumeCall(call);
-          const reply =
-            op === OP.serverStart ? new RecordWriter().u16(65280).u8(42).done() : new Uint8Array(0);
-          return { status: 0, payload: reply };
+        request(op, payload = new Uint8Array(0)) {
+          return fixturePromise(() => {
+            const name = op === OP.serverStart ? new RecordReader(payload).str() : undefined;
+            record.requests.push({ op, name });
+            if (op === OP.serverStop) {
+              if (payload.length) {
+                const r = new RecordReader(payload);
+                stops.push([r.u32(), r.str()]);
+              } else stops.push("at once");
+              for (const frame of framesAtStop) handlers.frame(frame);
+              for (const call of callsAtStop) handlers.volumeCall(call);
+            }
+            if (op === OP.serverSessions) return { status: 0, payload: encodeSessions(sessions) };
+            const reply =
+              op === OP.serverStart
+                ? new RecordWriter().u16(65280).u8(42).done()
+                : new Uint8Array(0);
+            return { status: 0, payload: reply };
+          });
         },
-        async close() {
-          events.push("close");
-          record.closed = true;
-          (client as { alive: boolean }).alive = false;
+        close() {
+          return fixturePromise(() => {
+            events.push("close");
+            record.closed = true;
+            (client as { alive: boolean }).alive = false;
+          });
         },
       };
       return client;
@@ -90,6 +158,16 @@ function harness() {
     clients,
     timers,
     events,
+    wire,
+    notices,
+    stops,
+    /** Sets what serverSessions answers. */
+    sessions(next: ServerSession[]) {
+      sessions = next;
+    },
+    frameAtStop(frame: Uint8Array) {
+      framesAtStop = [...framesAtStop, frame];
+    },
     callAtStop(call: Uint8Array) {
       callsAtStop = [...callsAtStop, call];
     },
@@ -127,7 +205,9 @@ test("off until a guest joins; then serves under the computer's name", async () 
     volumes: ["Shared"],
   });
   expect(h.attached).toEqual([{ mac: STATION_MAC, detached: false }]);
-  expect(h.clients[0]!.requests).toEqual([{ op: OP.serverStart, name: "Loft" }]);
+  expect(
+    requiredFixtureValue(h.clients[0], "Expected fixture value in service.test.ts").requests,
+  ).toEqual([{ op: OP.serverStart, name: "Loft" }]);
   expect(h.statuses.map((s) => s.state)).toEqual(["off", "starting", "serving"]);
 });
 
@@ -136,15 +216,28 @@ test("a new name or folder list restarts the server; sharing off stops it", asyn
   h.service.start();
   await h.setLan({ enabled: true, guests: 1 });
   await h.setSharing({ name: "Studio" });
-  expect(h.clients[0]!.closed).toBe(true);
-  expect(h.clients[0]!.requests.map((r) => r.op)).toEqual([OP.serverStart, OP.serverStop]);
-  expect(h.attached[0]!.detached).toBe(true);
+  expect(
+    requiredFixtureValue(h.clients[0], "Expected fixture value in service.test.ts").closed,
+  ).toBe(true);
+  expect(
+    requiredFixtureValue(h.clients[0], "Expected fixture value in service.test.ts").requests.map(
+      (r) => r.op,
+    ),
+  ).toEqual([OP.serverStart, OP.serverSessions, OP.serverStop]);
+  // Nobody connected: stopped at once, and no notice.
+  expect(h.stops).toEqual(["at once"]);
+  expect(h.notices).toEqual([]);
+  expect(
+    requiredFixtureValue(h.attached[0], "Expected fixture value in service.test.ts").detached,
+  ).toBe(true);
   expect(h.state).toMatchObject({ state: "serving", serverName: "Studio" });
   await h.setSharing({ folders: ["/Shared", "/Photos"] });
   expect(h.state.volumes).toEqual(["Shared", "Photos"]);
   await h.setSharing({ on: false });
   expect(h.state).toMatchObject({ state: "off", reason: "File Sharing is off." });
-  expect(h.clients.at(-1)!.closed).toBe(true);
+  expect(
+    requiredFixtureValue(h.clients.at(-1), "Expected fixture value in service.test.ts").closed,
+  ).toBe(true);
   expect(h.attached.every((p) => p.detached)).toBe(true);
   // Unchanged settings do not restart.
   await h.setSharing({ on: true });
@@ -173,9 +266,25 @@ test("a stop answers the engine's last volume calls before the station closes", 
   );
   await h.setSharing({ on: false });
   expect(h.events.at(-1)).toBe("close");
-  expect(h.events.slice(0, -1).toSorted()).toEqual([
-    `reply ${OP.volumeInfo} -5014`,
-    `reply ${OP.forkClose} -5019`,
+  expect(h.events.slice(0, -1).slice().sort()).toEqual([
+    `reply ${String(OP.volumeInfo)} -5014`,
+    `reply ${String(OP.forkClose)} -5019`,
+  ]);
+});
+
+test("a stop's last frames (the engine's CloseSess to each Mac) reach the LAN before the port goes", async () => {
+  const h = harness();
+  h.service.start();
+  await h.setLan({ enabled: true, guests: 1 });
+  h.frameAtStop(Uint8Array.of(1, 2, 3));
+  h.frameAtStop(Uint8Array.of(4, 5, 6));
+  await h.setSharing({ on: false });
+  expect(
+    requiredFixtureValue(h.attached[0], "Expected fixture value in service.test.ts").detached,
+  ).toBe(true);
+  expect(h.wire).toEqual([
+    { bytes: [1, 2, 3], detached: false },
+    { bytes: [4, 5, 6], detached: false },
   ]);
 });
 
@@ -201,12 +310,16 @@ test("a dead worker is an error, then a retry serves again", async () => {
   const h = harness();
   h.service.start();
   await h.setLan({ enabled: true, guests: 1 });
-  h.clients[0]!.handlers.died(new Error("wasm trap"));
+  requiredFixtureValue(h.clients[0], "Expected fixture value in service.test.ts").handlers.died(
+    new Error("wasm trap"),
+  );
   await h.service.reconcile();
   expect(h.state.state).toBe("error");
   expect(h.state.reason).toContain("wasm trap");
-  expect(h.attached[0]!.detached).toBe(true);
-  h.timers.at(-1)!(); // the retry
+  expect(
+    requiredFixtureValue(h.attached[0], "Expected fixture value in service.test.ts").detached,
+  ).toBe(true);
+  requiredFixtureValue(h.timers.at(-1), "Expected fixture value in service.test.ts")(); // the retry
   await h.service.reconcile();
   expect(h.state.state).toBe("serving");
   expect(h.clients).toHaveLength(2);
@@ -234,4 +347,79 @@ test("no LAN on this host: unavailable", () => {
   });
   service.start();
   expect(statuses.at(-1)?.state).toBe("unavailable");
+});
+
+test("a session entry decodes as the engine encodes it", () => {
+  const entry = { ...mac(7, 123, 1_700_000_000_000), openForks: 2 };
+  const r = new RecordReader(encodeSessions([entry]));
+  expect(r.u16()).toBe(1);
+  expect(readServerSession(r)).toEqual(entry);
+  expect(r.remaining).toBe(0);
+});
+
+test("the engine's session events are the status's Macs, oldest first", async () => {
+  const h = harness();
+  h.service.start();
+  await h.setLan({ enabled: true, guests: 2 });
+  const handlers = requiredFixtureValue(
+    h.clients[0],
+    "Expected fixture value in service.test.ts",
+  ).handlers;
+  requiredFixtureCapability(handlers, "sessionOpened", "Missing fixture capability")[
+    "sessionOpened"
+  ](mac(2, 43, 2000));
+  requiredFixtureCapability(handlers, "sessionOpened", "Missing fixture capability")[
+    "sessionOpened"
+  ](mac(1, 123, 1000));
+  expect(h.state.macs).toEqual([
+    { session: 1, address: "65280.123", since: 1000 },
+    { session: 2, address: "65280.43", since: 2000 },
+  ]);
+  requiredFixtureCapability(handlers, "sessionClosed", "Missing fixture capability")[
+    "sessionClosed"
+  ](1, 1);
+  expect(h.state.macs.map((m) => m.session)).toEqual([2]);
+});
+
+test("Macs connected: warned with the reason, given a grace period, and the user is told", async () => {
+  const h = harness();
+  h.service.start();
+  await h.setLan({ enabled: true, guests: 2 });
+  requiredFixtureCapability(
+    requiredFixtureValue(h.clients[0], "Expected fixture value in service.test.ts").handlers,
+    "sessionOpened",
+    "Missing fixture capability",
+  )["sessionOpened"](mac(1, 123, 1000));
+  h.sessions([mac(1, 123, 1000), mac(2, 43, 2000)]); // the server's own list wins
+  await h.setSharing({ on: false });
+  expect(h.stops).toEqual([[1, "File Sharing is off."]]);
+  expect(h.notices).toEqual([
+    "2 Macs are connected to “Loft” and being disconnected. File Sharing is off.",
+  ]);
+  expect(h.state).toMatchObject({ state: "off", macs: [] });
+}, 15_000);
+
+test("a rename tells the Macs the new name", async () => {
+  const h = harness();
+  h.service.start();
+  await h.setLan({ enabled: true, guests: 1 });
+  h.sessions([mac(1, 123, 1000)]);
+  await h.setSharing({ name: "Studio" });
+  expect(h.stops).toEqual([[1, "This computer is now named “Studio”."]]);
+  expect(h.notices).toEqual([
+    "1 Mac is connected to “Loft” and being disconnected. This computer is now named “Studio”.",
+  ]);
+  expect(h.state).toMatchObject({ state: "serving", serverName: "Studio" });
+}, 15_000);
+
+test("the network off with Macs connected: stopped at once (nothing would reach them), the user told", async () => {
+  const h = harness();
+  h.service.start();
+  await h.setLan({ enabled: true, guests: 1 });
+  h.sessions([mac(1, 123, 1000)]);
+  await h.setLan({ enabled: false, guests: 1 });
+  expect(h.stops).toEqual(["at once"]);
+  expect(h.notices).toEqual([
+    "1 Mac is connected to “Loft” and was disconnected. The virtual network is off.",
+  ]);
 });

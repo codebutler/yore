@@ -75,10 +75,12 @@ export const AFTERTALK_IMPORTS: readonly string[] = [
   "wasi_snapshot_preview1.random_get",
 ];
 
-/** Every export the loader binds. */
+/** Every export the module has. The loader binds all but `at_close` (a
+ *  station closes by its worker ending, after serverStop has run). */
 export const AFTERTALK_EXPORTS: readonly string[] = [
   "_initialize",
   "at_alloc",
+  "at_close",
   "at_free",
   "at_open",
   "at_poll",
@@ -95,7 +97,9 @@ export interface AfterTalkCallbacks {
   sendFrame(frame: Uint8Array): void;
   /** One log line: 0 trace, 1 debug, 2 info, 3 warning, 4 error. */
   log(level: number, text: string): void;
-  /** One event record (`responseReady`). */
+  /** One event record (`responseReady` 0x80, `sessionLost` 0x81,
+   *  `serverSessionOpened` 0x82, `serverSessionClosed` 0x83,
+   *  `clientAttention` 0x84); the reader switches on its op. */
   event(record: Uint8Array): void;
   /** One volume call record; answer it later with `volumeReply`. */
   volumeCall(record: Uint8Array): void;
@@ -126,17 +130,17 @@ type Exports = Readonly<Record<string, unknown>>;
 function fn0(exports: Exports, name: string): () => unknown {
   const f = exports[name];
   if (!isWasmFunction(f)) throw new Error(`aftertalk.wasm exports no function ${name}`);
-  return (): unknown => f();
+  return (): unknown => Reflect.apply(f, undefined, []);
 }
 function fn1(exports: Exports, name: string): (a: number) => unknown {
   const f = exports[name];
   if (!isWasmFunction(f)) throw new Error(`aftertalk.wasm exports no function ${name}`);
-  return (a: number): unknown => f(a);
+  return (a: number): unknown => Reflect.apply(f, undefined, [a]);
 }
 function fn2(exports: Exports, name: string): (a: number, b: number) => unknown {
   const f = exports[name];
   if (!isWasmFunction(f)) throw new Error(`aftertalk.wasm exports no function ${name}`);
-  return (a: number, b: number): unknown => f(a, b);
+  return (a: number, b: number): unknown => Reflect.apply(f, undefined, [a, b]);
 }
 function num(value: unknown, name: string): number {
   if (typeof value !== "number")
@@ -226,7 +230,7 @@ function wasiImports(heap: Heap, callbacks: AfterTalkCallbacks): WasmImportModul
       return ESUCCESS;
     },
     proc_exit: (code: number): never => {
-      throw new Error(`aftertalk.wasm exited with code ${code}`);
+      throw new Error(`aftertalk.wasm exited with code ${String(code)}`);
     },
   };
 }
@@ -241,13 +245,18 @@ export async function loadAfterTalk(
   const heap: Heap = { memory: null };
   const instance = await host.instantiate(url, {
     aftertalk: {
-      host_send_frame: (ptr: number, len: number): void =>
-        callbacks.sendFrame(copyOut(heap, ptr, len)),
-      host_log: (level: number, ptr: number, len: number): void =>
-        callbacks.log(level, decoder.decode(copyOut(heap, ptr, len))),
-      host_event: (ptr: number, len: number): void => callbacks.event(copyOut(heap, ptr, len)),
-      host_volume_call: (ptr: number, len: number): void =>
-        callbacks.volumeCall(copyOut(heap, ptr, len)),
+      host_send_frame: (ptr: number, len: number): void => {
+        callbacks.sendFrame(copyOut(heap, ptr, len));
+      },
+      host_log: (level: number, ptr: number, len: number): void => {
+        callbacks.log(level, decoder.decode(copyOut(heap, ptr, len)));
+      },
+      host_event: (ptr: number, len: number): void => {
+        callbacks.event(copyOut(heap, ptr, len));
+      },
+      host_volume_call: (ptr: number, len: number): void => {
+        callbacks.volumeCall(copyOut(heap, ptr, len));
+      },
     },
     wasi_snapshot_preview1: wasiImports(heap, callbacks),
   });
@@ -269,7 +278,7 @@ export async function loadAfterTalk(
   /** Copies `bytes` into a fresh module allocation, calls `f`, frees it. */
   function pass<T>(bytes: Uint8Array, f: (ptr: number, len: number) => T): T {
     const ptr = num(alloc(Math.max(1, bytes.length)), "at_alloc");
-    if (ptr === 0) throw new Error(`aftertalk.wasm: at_alloc(${bytes.length}) failed`);
+    if (ptr === 0) throw new Error(`aftertalk.wasm: at_alloc(${String(bytes.length)}) failed`);
     try {
       bytesOf(heap).set(bytes, ptr);
       return f(ptr, bytes.length);

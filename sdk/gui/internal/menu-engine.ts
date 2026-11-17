@@ -30,6 +30,9 @@ import { accentColor, em, foregroundColor, px, type Widget } from "./widgets/wid
 import type { WidgetId } from "../../platform/renderer/types.ts";
 import { MenuIndicator } from "./widgets/menu-indicator.ts";
 import { captionContent, captionText, parseMnemonic } from "./mnemonic.ts";
+import { requiredItem } from "../../std/array.ts";
+import { requiredValue } from "./invariant.ts";
+import { observeActionFailure } from "./action-completion.ts";
 
 /** A row label shown as written: its `&`s are not access keys (a file's
  *  name in a Recents menu). */
@@ -62,8 +65,8 @@ export interface MenuItem {
    *  `icon` (Stickies' paper picker). */
   swatch?: Color;
   /** Activated on click/Enter. `run` is accepted as an alias. */
-  action?: () => void;
-  run?: () => void;
+  action?: () => void | Promise<void>;
+  run?: () => void | Promise<void>;
   /** An array, an async/sync function returning one (lazy submenus), or a
    *  `Menu` tree (read live: an open level follows its changes). A row with
    *  `items` becomes a submenu parent. */
@@ -370,7 +373,8 @@ export class MenuStack<T = unknown> {
    *  see a still-registered, mid-close entry. */
   closeFrom(depth: number): void {
     while (this.entries.length > depth) {
-      const ctrl = this.entries.pop()!;
+      const ctrl = requiredItem(this.entries, this.entries.length - 1);
+      this.entries.pop();
       ctrl.teardown();
       ctrl.onClose?.();
     }
@@ -444,7 +448,7 @@ interface KbRow {
   setHighlighted: (highlighted: boolean) => void;
   /** Runs on Enter/Space/click. Return `false` to opt out of auto-close
    *  (submenu-parent rows, keepOpen rows). */
-  activate: () => boolean | void;
+  activate: (() => boolean) | (() => void);
   /** Runs on ArrowRight (folders/submenus that expand without closing). */
   expand?: () => void;
 }
@@ -572,7 +576,9 @@ function wireMenuKeyboard(
   });
 
   return {
-    replace: (next) => adopt(next, active),
+    replace: (next) => {
+      adopt(next, active);
+    },
     dispose: unregisterBroker,
   };
 }
@@ -622,21 +628,20 @@ function teardownLevel(ctrl: LevelCtrl): void {
   ctrl.keyboard?.dispose();
   ctrl.parentRow?.setOpen(false);
   const from = ctrl.from ?? { x: 0, y: 0 };
-  void ctrl.surface
-    .exit({ opacity: 0, translateX: px(from.x), translateY: px(from.y) }, SLIDE_MS)
-    .then(() => ctrl.surface.close());
+  observeActionFailure(
+    ctrl.surface
+      .exit({ opacity: 0, translateX: px(from.x), translateY: px(from.y) }, SLIDE_MS)
+      .then(() => {
+        ctrl.surface.close();
+      }),
+    "[menu] close rejected:",
+  );
   menuContext(ctrl.environment).safeZone.end();
 }
 
-interface RootAnchor {
-  mode: "point" | "rect";
-  x?: number;
-  y?: number;
-  bounds?: Bounds;
-  placement?: Placement;
-  matchWidth?: boolean;
-  cursorGap?: number;
-}
+type RootAnchor =
+  | { mode: "point"; x: number; y: number; cursorGap?: number }
+  | { mode: "rect"; bounds: Bounds; placement?: Placement; matchWidth?: boolean };
 
 interface MountOpts {
   environment: UiEnvironment;
@@ -673,7 +678,9 @@ function mountLevel(opts: MountOpts): void {
   };
   stack.push({
     depth: opts.depth,
-    teardown: () => teardownLevel(ctrl),
+    teardown: () => {
+      teardownLevel(ctrl);
+    },
     onClose: opts.onClose,
     data: surface,
   });
@@ -690,10 +697,24 @@ function mountLevel(opts: MountOpts): void {
 
   // Keyboard ownership starts with semantic mounting, before fonts/styles
   // finish. A fast Enter after ArrowRight must reach the new submenu.
-  ctrl.keyboard = wireMenuKeyboard(ctrl.environment, kbItems, () => stack.closeFrom(ctrl.depth), {
-    onLeft: ctrl.depth > 0 ? () => stack.closeFrom(ctrl.depth) : undefined,
-    onActivateClose: () => closeAllMenus(ctrl.environment),
-  });
+  ctrl.keyboard = wireMenuKeyboard(
+    ctrl.environment,
+    kbItems,
+    () => {
+      stack.closeFrom(ctrl.depth);
+    },
+    {
+      onLeft:
+        ctrl.depth > 0
+          ? () => {
+              stack.closeFrom(ctrl.depth);
+            }
+          : undefined,
+      onActivateClose: () => {
+        closeAllMenus(ctrl.environment);
+      },
+    },
+  );
 
   // A Menu tree is live: a change while the level is open redraws it (once
   // per turn, however many changes the turn made).
@@ -771,9 +792,10 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   let anchor: Bounds | null = null;
 
   if (opts.attachTo) {
-    const parentRect = opts.attachTo.parentCtrl.surface.measureLayout();
+    const attachment = opts.attachTo;
+    const parentRect = attachment.parentCtrl.surface.measureLayout();
     anchor = parentRect;
-    const rowRect = opts.attachTo.parentRow.measureLayout();
+    const rowRect = attachment.parentRow.measureLayout();
     const { left, top, side } = placeFlyoutMenu(parentRect, rowRect, menuW, menuH, vp);
     ctrl.surface.position(left, top);
     opts.attachTo.parentRow.setOpen(true);
@@ -784,7 +806,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
         cursorY: opts.cursor.y,
         side,
         onActive: (active) => {
-          for (const { row } of opts.attachTo!.parentCtrl.rows) {
+          for (const { row } of attachment.parentCtrl.rows) {
             row.setHoverSuppressed(active);
           }
         },
@@ -792,15 +814,15 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
     }
   } else if (opts.root?.mode === "point") {
     const gap = opts.root.cursorGap ?? 0;
-    const y = opts.root.y! - gap;
-    anchor = { left: opts.root.x!, right: opts.root.x!, top: y, bottom: y };
-    const { left, top, maxHeight } = placeRootMenu(opts.root.x!, y, menuW, menuH, vp);
+    const y = opts.root.y - gap;
+    anchor = { left: opts.root.x, right: opts.root.x, top: y, bottom: y };
+    const { left, top, maxHeight } = placeRootMenu(opts.root.x, y, menuW, menuH, vp);
     ctrl.surface.position(left, top);
     if (maxHeight != null) {
       ctrl.surface.maxH(maxHeight).scrollY();
     }
   } else if (opts.root?.mode === "rect") {
-    const bounds = opts.root.bounds!;
+    const bounds = opts.root.bounds;
     anchor = bounds;
     const { left, top } = computePlacement(
       bounds,
@@ -851,7 +873,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
 }
 
 function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point | null): void {
-  const itemsRaw = it.items!;
+  const itemsRaw = requiredValue(it.items, "menu-engine.ts: expected submenu items");
   void resolveItems(itemsRaw).then((items) => {
     // Re-check: this level might have been torn down while items resolved.
     if (ctrl.closed || ctrl.surface.lifecycle !== "mounted") return;
@@ -969,9 +991,9 @@ function buildRow(
         return;
       }
       if (ctrl.environment.services.scheduler.now() - openedAt < HOVER_OPEN_DELAY_MS) return;
-      safeZone.open(pointer.x, pointer.y, () =>
-        openChildren(it, row, ctrl, { x: pointer.x, y: pointer.y }),
-      );
+      safeZone.open(pointer.x, pointer.y, () => {
+        openChildren(it, row, ctrl, { x: pointer.x, y: pointer.y });
+      });
     });
     row.onPointerPress((event) => {
       if (event.button !== 0) return;
@@ -986,12 +1008,15 @@ function buildRow(
         safeZone.cancelPending();
         return;
       }
-      safeZone.open(pointer.x, pointer.y, () => stack.closeFrom(ctrl.depth + 1));
+      safeZone.open(pointer.x, pointer.y, () => {
+        stack.closeFrom(ctrl.depth + 1);
+      });
     });
     activate = () => {
       try {
-        if (it.action) it.action();
-        else it.run?.();
+        if (it.action)
+          observeActionFailure(Promise.resolve(it.action()), "[menu] action rejected:");
+        else if (it.run) observeActionFailure(Promise.resolve(it.run()), "[menu] action rejected:");
       } catch (err) {
         console.error("[menu] action threw:", err);
       }
@@ -1022,7 +1047,9 @@ function buildRow(
     label: it.label === undefined ? undefined : captionText(it.label),
     accessKey: it.label === undefined ? null : parseMnemonic(it.label).key,
     current: !!it.current,
-    setHighlighted: (highlighted) => row.setHighlighted(highlighted),
+    setHighlighted: (highlighted) => {
+      row.setHighlighted(highlighted);
+    },
     activate: hasSub
       ? () => {
           openChildren(it, row, ctrl, null);
@@ -1035,8 +1062,13 @@ function buildRow(
           }
         : () => {
             activate?.();
+            return undefined;
           },
-    expand: hasSub ? () => openChildren(it, row, ctrl, null) : undefined,
+    expand: hasSub
+      ? () => {
+          openChildren(it, row, ctrl, null);
+        }
+      : undefined,
   };
   return { el: row, kb };
 }

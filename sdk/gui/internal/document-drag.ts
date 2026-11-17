@@ -30,8 +30,9 @@ import type { Window } from "./widgets/window.ts";
 // Handoffs trace under the drag's flag: `[doc-layout-drag]` park / claim /
 // release / timeout lines, so a "the moved tab came up blank" report shows
 // where its pane went.
-const dbg = (...values: unknown[]) =>
+const dbg = (...values: unknown[]) => {
   flagLog("yore.docLayout.dragDebug", "doc-layout-drag", ...values);
+};
 
 /** A tab's live pane in transit: its permanent host, the built content (if
  *  any) and the reactive scope that content was built in. */

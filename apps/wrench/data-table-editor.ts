@@ -1,3 +1,4 @@
+import { propertyAt } from "../../sdk/std/record.ts";
 // The "table-columns" designer editor: a table's layout spec (its columns,
 // where its rows come from and its static rows), opened for any control whose
 // widget declares `@wren-editor table-columns` on a `@wren-spec`. The draft
@@ -69,8 +70,8 @@ interface RowDraft {
 const nextId = (prefix: string, used: readonly string[]): string => {
   const all = new Set(used);
   let i = 1;
-  while (all.has(`${prefix}${i}`)) i++;
-  return `${prefix}${i}`;
+  while (all.has(`${prefix}${String(i)}`)) i++;
+  return `${prefix}${String(i)}`;
 };
 
 export async function editDataTable(
@@ -98,7 +99,7 @@ export async function editDataTable(
     })),
   );
   const problem = signal("");
-  let dialog: ReturnType<typeof customDialog>;
+  let dialog: ReturnType<typeof customDialog> | undefined;
   const validate = () => {
     const list = columns.get();
     let error = "";
@@ -113,14 +114,10 @@ export async function editDataTable(
       list.some(
         (c) =>
           c.valueType === "number" &&
-          rows
-            .get()
-            .some(
-              (r) =>
-                r.cells[c.id] !== undefined &&
-                r.cells[c.id] !== "" &&
-                !Number.isFinite(Number(r.cells[c.id])),
-            ),
+          rows.get().some((r) => {
+            const value = propertyAt(r.cells, c.id);
+            return value !== undefined && value !== "" && !Number.isFinite(Number(value));
+          }),
       )
     )
       error = "Numeric columns need numbers in every filled cell.";

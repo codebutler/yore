@@ -1,3 +1,5 @@
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { dlopen, ptr } from "bun:ffi";
 import { createNativeStorage, startNativeDesktop } from "./desktop.ts";
@@ -13,7 +15,7 @@ if (import.meta.main && Bun.argv[2] === "child") {
     storage.local.set(key, value);
   storage.dispose();
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/midi.test.ts:16"),
     profile,
     bootUser: "MIDI Test",
     width: 1280,
@@ -24,13 +26,14 @@ if (import.meta.main && Bun.argv[2] === "child") {
     while (!check() && performance.now() < end) await Bun.sleep(10);
     if (!check()) throw new Error(label);
   }
-  let sdl: ReturnType<typeof dlopen> | null = null;
+  const sdlSymbols = { SDL_PushEvent: { args: ["ptr"], returns: "bool" } } as const;
+  let sdl: ReturnType<typeof dlopen<typeof sdlSymbols>> | null = null;
   try {
     await desktop.ready;
-    const manifest = await Bun.file(
-      new URL("./manifest.json", new URL("file://" + library)),
-    ).json();
-    sdl = dlopen(manifest.sdl.path, { SDL_PushEvent: { args: ["ptr"], returns: "bool" } });
+    const manifest = parseSdlBuildManifest(
+      await Bun.file(new URL("./manifest.json", new URL("file://" + String(library)))).text(),
+    );
+    sdl = dlopen(manifest.sdl.path, sdlSymbols);
     async function click(label: string, fraction = 0.5) {
       let rect: { left: number; top: number; width: number; height: number } | undefined;
       for (const root of desktop.renderer.host.inputRoots.snapshot().roots) {
@@ -51,13 +54,16 @@ if (import.meta.main && Bun.argv[2] === "child") {
         view.setUint8(25, +down);
         view.setFloat32(28, rect.left + rect.width * fraction, true);
         view.setFloat32(32, rect.top + rect.height / 2, true);
-        expect(sdl!.symbols.SDL_PushEvent(ptr(bytes))).toBe(true);
+        expect(
+          required(sdl, "scripts/native/midi.test.ts:54").symbols.SDL_PushEvent(ptr(bytes)),
+        ).toBe(true);
       }
       await Bun.sleep(100);
     }
     const { loadAppModule, killApp } = await import("../../sdk/system/apps.ts");
     const app = await loadAppModule("amp");
-    await app.openFile!({
+    if (!app.openFile) throw new Error("Amp has no openFile handler");
+    await app.openFile({
       file: "music/hanging-by-a-moment.mid",
       title: "LIFEHOUSE · HANGING BY A MOMENT",
     });
@@ -79,12 +85,19 @@ if (import.meta.main && Bun.argv[2] === "child") {
     await until(() => desktop.audio.queuedBytes > 0, "Hybrid must resume");
     if (Bun.env.YORE_NATIVE_MIDI_SCREENSHOT)
       await Bun.write(Bun.env.YORE_NATIVE_MIDI_SCREENSHOT, desktop.renderer.screenshot());
-    await killApp("amp");
+    {
+      killApp("amp");
+      await Promise.resolve();
+    }
     expect(desktop.audio.resources).toBe(0);
     const reopened = await loadAppModule("amp");
-    await reopened.openFile!({ file: "music/numb.mid", title: "LINKIN PARK · NUMB" });
+    if (!reopened.openFile) throw new Error("Reopened Amp has no openFile handler");
+    await reopened.openFile({ file: "music/numb.mid", title: "LINKIN PARK · NUMB" });
     await until(() => desktop.audio.queuedBytes > 0, "Reopened Amp must own fresh worker");
-    await killApp("amp");
+    {
+      killApp("amp");
+      await Promise.resolve();
+    }
     expect(desktop.audio.resources).toBe(0);
   } finally {
     sdl?.close();

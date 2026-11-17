@@ -25,6 +25,8 @@ const stop = () => {
 process.on("exit", stop);
 await new Promise((r) => setTimeout(r, 800));
 
+/** @import {LaunchOptions} from "playwright" */
+/** @type {LaunchOptions} */
 const launch = { headless: true, args: ["--no-sandbox"] };
 if (process.env.CHROME_BIN) launch.executablePath = process.env.CHROME_BIN;
 const browser = await chromium.launch(launch);
@@ -40,7 +42,7 @@ await page.addInitScript(() => {
     localStorage.setItem("yore.terminal.backend", "xterm");
   } catch {}
 });
-await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
+await page.goto(`http://localhost:${String(port)}/?user=tux`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 
 const winCount = () =>
@@ -49,7 +51,12 @@ const trayShown = () => page.evaluate(() => !!document.querySelector("#yore-tray
 const termText = () =>
   page.evaluate(() =>
     [...document.querySelectorAll('.yore-window[app="terminal"]')]
-      .map((w) => w.$root?.textContent || w.textContent || "")
+      .map((w) => {
+        /** @type {unknown} */ const root = Reflect.get(w, "$root");
+        if (root != null && !(root instanceof Element) && !(root instanceof DocumentFragment))
+          throw new TypeError("Linux lifecycle probe requires a DOM window root");
+        return root?.textContent || w.textContent || "";
+      })
       .join("\n"),
   );
 const panicked = async () => /panic/i.test(await termText());
@@ -70,6 +77,7 @@ if (await panicked()) {
 }
 
 let pass = true;
+/** @param {boolean} cond @param {string} label */
 const check = (cond, label) => {
   console.log(`  ${cond ? "ok " : "FAIL"} ${label}`);
   pass = cond && pass;
@@ -80,7 +88,10 @@ check(await trayShown(), "tray icon present");
 // Close the window — kernel must survive (tray icon stays).
 await page.evaluate(async () => {
   const r = await import("/sdk/system/windows.ts");
-  r.closeWindow(document.querySelector('.yore-window[app="terminal"]'));
+  const apps = await import("/sdk/system/apps.ts");
+  const win = apps.appWindows("terminal").at(-1);
+  if (!win) throw new Error("Linux Terminal window is absent");
+  await r.closeWindow(win);
 });
 await new Promise((r) => setTimeout(r, 1500));
 check((await winCount()) === 0, "after close → no Terminal windows");
@@ -104,9 +115,11 @@ check(!(await trayShown()), "Shut Down → tray icon gone");
 
 await browser.close();
 stop();
+/** @returns {boolean} */
+const passed = () => pass;
 console.log(
   "\n[survives-close] " +
-    (pass ? "PASS" : "FAIL") +
+    (passed() ? "PASS" : "FAIL") +
     " — service survives close, relaunch, Shut Down",
 );
-process.exit(pass ? 0 : 1);
+process.exit(passed() ? 0 : 1);

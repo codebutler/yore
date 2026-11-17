@@ -2,6 +2,7 @@
 // P2P lobby when the network is online, and binds vnet telnet (:23) + P2P
 // host accept whenever serving is enabled.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import { registerService, notifyServicesChanged } from "../../apps.ts";
 import { getState, networkState } from "../../yorenet.ts";
 import { getServingEnabledSync, setServingEnabled, servingEnabledProp } from "../config.ts";
@@ -36,7 +37,10 @@ function applyServing(on: boolean) {
     stopListeners();
     kickAll();
   }
-  if (lobby.isStarted()) lobby.broadcastHello();
+  if (lobby.isStarted())
+    lobby.broadcastHello().catch((error: unknown) => {
+      console.warn("[shell-server] re-announce failed:", error);
+    });
   notifyServicesChanged();
 }
 
@@ -62,44 +66,50 @@ function stopLobby() {
   notifyServicesChanged();
 }
 
-export async function start() {
-  if (booted) return;
-  booted = true;
+export function start() {
+  return promiseFrom(() => {
+    if (booted) return;
+    booted = true;
 
-  registerService("shell-server", {
-    label: "Shell Server",
-    isActive,
-    quit: () => setServingEnabled(false),
+    registerService("shell-server", {
+      label: "Shell Server",
+      isActive,
+      quit: () => setServingEnabled(false),
+    });
+
+    unsubscribe = [
+      networkState.on((next: string, prev: string | undefined) => {
+        if (prev === undefined) return;
+        if (next === "online" && prev !== "online") {
+          startLobbyIfOnline().catch((e: unknown) => {
+            console.warn("[shell-server] start failed:", e);
+          });
+        }
+        if (prev === "online" && next !== "online") stopLobby();
+      }),
+      servingEnabledProp.on((_v: boolean, prev: boolean | undefined) => {
+        if (prev === undefined) return;
+        applyServing(getServingEnabledSync());
+      }),
+    ];
+
+    // vnet telnet/ssh do NOT need Trystero. Start them before (and independently
+    // of) the P2P lobby — otherwise a hung lobby.start() (mocknet / no relays)
+    // leaves Settings saying "Remote shell on" while :23 never binds, and sync
+    // guests (Flynn MacTCP ActiveOpen / Wine winsock) black-hole on a dead
+    // listener.
+    if (getServingEnabledSync()) {
+      startTelnetTcp();
+      startSshTcp();
+    }
+
+    // Lobby is best-effort for peer discovery; never gate local listeners on it.
+    if (getState() === "online") {
+      startLobbyIfOnline().catch((e: unknown) => {
+        console.warn("[shell-server] lobby start failed:", e);
+      });
+    }
   });
-
-  unsubscribe = [
-    networkState.on((next: string, prev: string) => {
-      if (prev === undefined) return;
-      if (next === "online" && prev !== "online") {
-        startLobbyIfOnline().catch((e) => console.warn("[shell-server] start failed:", e));
-      }
-      if (prev === "online" && next !== "online") stopLobby();
-    }),
-    servingEnabledProp.on((_v: boolean, prev: boolean | undefined) => {
-      if (prev === undefined) return;
-      applyServing(getServingEnabledSync());
-    }),
-  ];
-
-  // vnet telnet/ssh do NOT need Trystero. Start them before (and independently
-  // of) the P2P lobby — otherwise a hung lobby.start() (mocknet / no relays)
-  // leaves Settings saying "Remote shell on" while :23 never binds, and sync
-  // guests (Flynn MacTCP ActiveOpen / Wine winsock) black-hole on a dead
-  // listener.
-  if (getServingEnabledSync()) {
-    startTelnetTcp();
-    startSshTcp();
-  }
-
-  // Lobby is best-effort for peer discovery; never gate local listeners on it.
-  if (getState() === "online") {
-    startLobbyIfOnline().catch((e) => console.warn("[shell-server] lobby start failed:", e));
-  }
 }
 
 /** Undoes start() when the desktop session ends: listeners closed, lobby

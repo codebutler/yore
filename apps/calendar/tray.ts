@@ -27,6 +27,12 @@ import { traceCalendar } from "./debug.ts";
 import { currentMeeting, nextMeetingBoundary } from "./busy.ts";
 import type { CalendarEventRecord } from "./store.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};
+
 export interface CalendarTray {
   /** Put the icon in the tray and start counting (once per instance). */
   ensure(): void;
@@ -76,7 +82,7 @@ export function createCalendarTray({
     const boundary = nextMeetingBoundary(instances, at, me.pubkey);
     const delay = Math.max(1000, Math.min(60 * 60_000, (boundary ?? at + 60 * 60_000) - now()));
     busyTimer = setTimeout(
-      () => void armBusy().catch((e) => console.error("[calendar] busy refresh:", e)),
+      () => void armBusy().catch((e: unknown) => console.error("[calendar] busy refresh:", e)),
       delay,
     );
   }
@@ -131,12 +137,14 @@ export function createCalendarTray({
         updateTray("calendar", {
           attention: count > 0,
           label:
-            count > 0 ? `Calendar — ${count} event${count === 1 ? "" : "s"} today` : "Calendar",
+            count > 0
+              ? `Calendar — ${String(count)} event${count === 1 ? "" : "s"} today`
+              : "Calendar",
         });
         armMeetingReminder();
-        void armBusy().catch((e) => console.error("[calendar] busy refresh:", e));
+        void armBusy().catch((e: unknown) => console.error("[calendar] busy refresh:", e));
       })
-      .catch((e) => console.error("[calendar] tray refresh:", e));
+      .catch((e: unknown) => console.error("[calendar] tray refresh:", e));
   }
 
   // Set a one-shot timer for the next local-midnight so the badge flips
@@ -160,7 +168,9 @@ export function createCalendarTray({
       addTray({ id: "calendar", label: "Calendar", icon: "px-calendar-2" });
       onTrayClick("calendar", onClick);
       refresh();
-      offChange = onChange(() => refresh());
+      offChange = onChange(() => {
+        refresh();
+      });
       scheduleDailyTick();
     },
     dispose() {
@@ -205,8 +215,9 @@ function summarizeUpcoming() {
     if (t < from) continue;
     if (t >= bestStart) continue;
     bestStart = t;
+    const sourceTitle: unknown = inst.title || "(untitled)";
     nextEvent = {
-      title: String(inst.title || "(untitled)"),
+      title: String(sourceTitle),
       dtStart: t,
     };
   }

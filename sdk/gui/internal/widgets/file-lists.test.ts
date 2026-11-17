@@ -1,9 +1,12 @@
+import { propertyAt } from "../../../std/record.ts";
 // FileList and FolderList over a fake file host (plan
 // 2026-09-25-wrench-g1.md § G1.3b): what they list, what a selection asked
 // for before the folder is read does, and what opening a folder reports. The
 // folders come from the host services of the environment a list is mounted
 // in, never from a page-global.
 
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { afterEach, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { recordingEnvironment, testFileHost } from "../../test-environment.ts";
@@ -30,7 +33,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 function mountIn<W extends Widget>(widget: W, files: FileHost | null = testFileHost(tree)): W {
   const host = recordingEnvironment(320, true, { host: files ? { files } : {} });
   hosts.push(host);
-  widget.mount(host.renderer, "root", host.environment);
+  widgetKernel(widget).mount(host.renderer, "root", host.environment);
   return widget;
 }
 
@@ -69,11 +72,13 @@ test("a FolderList lists the path down from the root, then the open folder's fol
 test("a list reads nothing until it is mounted, then reads its host's folder", async () => {
   const asked: string[] = [];
   const files: FileHost = {
-    listFolder: async (path) => {
-      asked.push(path);
-      return tree[path as keyof typeof tree] ?? [];
+    listFolder: (path) => {
+      return fixturePromise(() => {
+        asked.push(path);
+        return propertyAt(tree, path) ?? [];
+      });
     },
-    fileUrl: async () => null,
+    fileUrl: () => fixturePromise(() => null),
   };
   const list = new FileList("/Home/Documents").folder("/Home");
   const folders = new FolderList("/Home/Documents");
@@ -98,7 +103,7 @@ test("with no file host a folder lists nothing", async () => {
   expect(list.getFiles()).toEqual([]);
   // A list mounted with no environment at all never reads.
   const bare = new FileList("/Home");
-  bare.mount(new RecordingRenderer(), "bare");
+  widgetKernel(bare).mount(new RecordingRenderer(), "bare");
   bare.reload();
   await settle();
   expect(bare.getFiles()).toEqual([]);
@@ -107,7 +112,7 @@ test("with no file host a folder lists nothing", async () => {
 test("a folder the host fails to read lists nothing", async () => {
   const list = mountIn(new FileList("/Home/Documents"), {
     listFolder: () => Promise.reject(new Error("gone")),
-    fileUrl: async () => null,
+    fileUrl: () => fixturePromise(() => null),
   });
   await settle();
   expect(list.getFiles()).toEqual([]);

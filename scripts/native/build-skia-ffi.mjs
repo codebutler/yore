@@ -4,9 +4,18 @@ import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { patchSetSha256, verifyArtifacts, verifyNativeSource } from "./build-skia-dependencies.mjs";
+import { z } from "zod";
+import {
+  skiaPinSchema,
+  skiaBuildRecordSchema,
+  patchSetSha256,
+  verifyArtifacts,
+  verifyNativeSource,
+} from "./build-skia-dependencies.mjs";
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+/** @param {string} path */
 const hash = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
+/** @param {{cache:string,sdl:string,output?:string,angleCache?:string}} options */
 export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCache }) {
   // ANGLE headers come from the verified ANGLE cache's pinned checkout; the
   // libraries are verified again by the desktop before it loads them.
@@ -18,9 +27,13 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
   output = resolve(output);
   const source = join(cache, "skia");
   verifyNativeSource(source);
-  const manifest = JSON.parse(readFileSync(join(cache, "verified-manifest.json"), "utf8"));
+  const manifest = skiaBuildRecordSchema.parse(
+    JSON.parse(readFileSync(join(cache, "verified-manifest.json"), "utf8")),
+  );
   verifyArtifacts(cache, manifest);
-  const pin = JSON.parse(readFileSync(join(repository, "vendor/skia/manifest.json"), "utf8"));
+  const pin = skiaPinSchema.parse(
+    JSON.parse(readFileSync(join(repository, "vendor/skia/manifest.json"), "utf8")),
+  );
   if (manifest.sourceCommit !== pin.commit || manifest.patchSha256 !== patchSetSha256(pin))
     throw new Error("Native Skia build provenance differs from the repository pin");
   const archives = manifest.artifacts.filter(
@@ -61,8 +74,9 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     );
   let angle = null;
   if (angleSource) {
+    if (!angleCache) throw new Error("ANGLE source is missing its cache selection");
     const pinPath = join(repository, "vendor/angle/manifest.json");
-    const pin = JSON.parse(readFileSync(pinPath, "utf8"));
+    const pin = z.object({ commit: z.string() }).parse(JSON.parse(readFileSync(pinPath, "utf8")));
     const revision = spawnSync("git", ["-C", resolve(angleSource), "rev-parse", "HEAD"], {
       encoding: "utf8",
     });
@@ -79,10 +93,12 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     inputs.push(pinPath);
     angle = { cache: resolve(angleCache), source: resolve(angleSource), commit: pin.commit };
   }
-  const inputHashes = Object.fromEntries(inputs.map((path) => [path, hash(path)]));
+  const inputHashes = Object.fromEntries(
+    inputs.map(/** @returns {[string,string]} */ (path) => [path, hash(path)]),
+  );
   mkdirSync(output, { recursive: true });
   const library = join(output, "libyore-skia.dylib");
-  const temporaryLibrary = join(output, `libyore-skia.${process.pid}.tmp.dylib`);
+  const temporaryLibrary = join(output, `libyore-skia.${String(process.pid)}.tmp.dylib`);
   const args = [
     "clang++",
     "-std=c++20",
@@ -170,6 +186,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
 }
 if (import.meta.main) {
   const args = process.argv.slice(2);
+  /** @param {string} name */
   const option = (name) => {
     const index = args.indexOf(name);
     return index < 0 ? undefined : args[index + 1];

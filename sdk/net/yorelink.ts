@@ -188,7 +188,9 @@ export class SharedMap {
   /** Deletes every key for everyone. */
   clear(): void {
     checkWrite(this.#session);
-    this.#map.doc?.transact(() => this.#map.clear());
+    this.#map.doc?.transact(() => {
+      this.#map.clear();
+    });
   }
 
   /** The keys that have values. */
@@ -209,11 +211,15 @@ export class SharedMap {
   /** A key changed (anyone's change, this program's included): one call per key. */
   onChange(handler: (change: SharedMapChange) => void): void {
     const fn = (event: Y.YMapEvent<JsonValue>) => {
-      for (const key of event.keysChanged)
+      for (const key of event.keysChanged) {
+        if (typeof key !== "string") continue;
         handler({ key, value: this.get(key), local: event.transaction.local });
+      }
     };
     this.#map.observe(fn);
-    track(this.#session, () => this.#map.unobserve(fn));
+    track(this.#session, () => {
+      this.#map.unobserve(fn);
+    });
   }
 }
 
@@ -281,7 +287,7 @@ export class SharedList {
   set(index: number, value: JsonValue): void {
     checkWrite(this.#session);
     if (index < 0 || index >= this.#list.length)
-      throw new RangeError(`SharedList.set: index ${index} is out of range.`);
+      throw new RangeError(`SharedList.set: index ${String(index)} is out of range.`);
     this.#list.doc?.transact(() => {
       this.#list.delete(index, 1);
       this.#list.insert(index, [value]);
@@ -311,9 +317,13 @@ export class SharedList {
 
   /** The list changed (anyone's change, this program's included). */
   onChange(handler: (change: SharedChange) => void): void {
-    const fn = (event: Y.YArrayEvent<JsonValue>) => handler({ local: event.transaction.local });
+    const fn = (event: Y.YArrayEvent<JsonValue>) => {
+      handler({ local: event.transaction.local });
+    };
     this.#list.observe(fn);
-    track(this.#session, () => this.#list.unobserve(fn));
+    track(this.#session, () => {
+      this.#list.unobserve(fn);
+    });
   }
 }
 
@@ -382,9 +392,13 @@ export class SharedText {
 
   /** The text changed (anyone's change, this program's included). */
   onChange(handler: (change: SharedChange) => void): void {
-    const fn = (event: Y.YTextEvent) => handler({ local: event.transaction.local });
+    const fn = (event: Y.YTextEvent) => {
+      handler({ local: event.transaction.local });
+    };
     this.#text.observe(fn);
-    track(this.#session, () => this.#text.unobserve(fn));
+    track(this.#session, () => {
+      this.#text.unobserve(fn);
+    });
   }
 }
 
@@ -445,7 +459,7 @@ export class Session {
 
   #memberKey(): string {
     return this.members()
-      .map((m) => `${m.pubkey}|${m.name}|${m.role}`)
+      .map((m) => `${String(m.pubkey)}|${m.name}|${m.role}`)
       .join(",");
   }
 
@@ -511,7 +525,9 @@ export class Session {
         resolve(status.state === "connected");
       };
       this.#statusFns.push(fn);
-      this.#offs.push(() => resolve(false));
+      this.#offs.push(() => {
+        resolve(false);
+      });
     });
   }
 
@@ -548,7 +564,7 @@ export class Session {
   async showInvite(owner: Window | null = null): Promise<void> {
     if (this.#left) return;
     const sheet = await (this.#invite ??= this.#makeInvite(owner));
-    if (!this.#left) await sheet.open();
+    if (!this.#hasLeft()) await sheet.open();
   }
 
   /** Hides the invite window (it comes back with showInvite). */
@@ -562,6 +578,10 @@ export class Session {
   }
 
   #inviteShown = false;
+
+  #hasLeft(): boolean {
+    return this.#left;
+  }
 
   async #makeInvite(owner: Window | null): Promise<ShareInfo> {
     const { makeShareInfo } = await import("./yorelink/share.ts");
@@ -590,12 +610,13 @@ export class Session {
         return made.isOpen;
       },
     };
-    const update = () =>
+    const update = () => {
       made.update({
         participants: this.members().map((m) => ({ name: m.name, role: m.role, isSelf: m.isSelf })),
         state: this.state,
         hostName: this.hostName,
       });
+    };
     this.#statusFns.push(update);
     this.#memberFns.push(update);
     update();
@@ -606,7 +627,9 @@ export class Session {
   async leave(): Promise<void> {
     if (this.#left) return;
     this.#left = true;
-    void this.#invite?.then((sheet) => sheet.close());
+    void this.#invite?.then((sheet) => {
+      sheet.close();
+    });
     this.#inviteShown = false;
     for (const off of this.#offs.splice(0)) off();
     const status = this.#status();
@@ -673,7 +696,8 @@ async function connect(
     onStatus: (fn) => void fns.push(fn),
     leave: () => transport.leave(),
   };
-  return sessionMaker.make!(doc, link, name, signal);
+  if (!sessionMaker.make) throw new Error("YoreLink session constructor is not registered");
+  return sessionMaker.make(doc, link, name, signal);
 }
 
 /**

@@ -1,6 +1,8 @@
 // Find…, Find Next and Find Previous as window commands, acting on the
 // editor that last had the focus.
 
+import { required as requiredFixtureValue } from "../std/testing/required.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "./widget-kernel.ts";
 import { CodeEditor, Window } from "./toolkit.ts";
@@ -21,9 +23,18 @@ test("find commands act on their editor", () => {
   const editor = recordedEditor("a", calls);
   win.child(editor);
   registerFindCommands(win, editor);
-  const find = win.command("find.find")!;
-  const next = win.command("find.next")!;
-  const previous = win.command("find.previous")!;
+  const find = requiredFixtureValue(
+    win.command("find.find"),
+    'find commands act on their editor requires win.command("find.find")',
+  );
+  const next = requiredFixtureValue(
+    win.command("find.next"),
+    'find commands act on their editor requires win.command("find.next")',
+  );
+  const previous = requiredFixtureValue(
+    win.command("find.previous"),
+    'find commands act on their editor requires win.command("find.previous")',
+  );
   expect([find.getLabel(), next.getLabel(), previous.getLabel()]).toEqual([
     "Find…",
     "Find Next",
@@ -45,7 +56,7 @@ test("find commands act on their editor", () => {
     "Find Next",
     "Find Previous",
   ]);
-  findMenuItems(win)[1]!.click();
+  findMenuItems(win)[1].click();
   expect(calls.at(-1)).toBe("a:next");
   win.dispose();
 });
@@ -57,12 +68,15 @@ test("with several editors, find acts on the one that last had the focus", () =>
   const b = recordedEditor("b", calls);
   win.child(a).child(b);
   const renderer = new RecordingRenderer();
-  const mounted = win.mount(renderer, "find");
+  const mounted = widgetKernel(win).mount(renderer, "find");
   registerFindCommands(win, a);
   registerFindCommands(win, b);
   // One set of commands for the window.
   expect(win.commands().filter((c) => c.id === "find.next")).toHaveLength(1);
-  const next = win.command("find.next")!;
+  const next = requiredFixtureValue(
+    win.command("find.next"),
+    'with several editors, find acts on the one that last had the focus requires win.command("find.next")',
+  );
   next.run();
   renderer.emit({ type: "focus", id: b.id, focused: true });
   next.run();

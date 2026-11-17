@@ -67,8 +67,8 @@ export function canonicalJson(value: CanonicalValue): string {
         const parts: string[] = [];
         for (let i = 0; i < item.length; i++) {
           if (!Object.prototype.hasOwnProperty.call(item, i))
-            throw new CanonicalJsonError("Sparse array", `${path}[${i}]`);
-          parts.push(encode(item[i], `${path}[${i}]`, depth + 1));
+            throw new CanonicalJsonError("Sparse array", `${path}[${String(i)}]`);
+          parts.push(encode(item[i], `${path}[${String(i)}]`, depth + 1));
         }
         return `[${parts.join(",")}]`;
       }

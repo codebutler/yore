@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 import { ghosttyKey } from "../vendors/ghostty-key.ts";
 import type { TerminalKey } from "../renderer/terminal-surface-contract.ts";
 export interface TerminalKeyModes {
@@ -43,7 +44,7 @@ export async function loadTerminalKeyEncoder() {
     const response = await fetch(
       new URL("../../../vendor/ghostty/ghostty-vt.wasm", import.meta.url),
     );
-    if (!response.ok) throw new Error(`Terminal keyboard load failed: ${response.status}`);
+    if (!response.ok) throw new Error(`Terminal keyboard load failed: ${String(response.status)}`);
     return (await WebAssembly.instantiate(await response.arrayBuffer(), {})).instance;
   })();
   return new TerminalKeyEncoder(await engine);
@@ -72,7 +73,7 @@ export class TerminalKeyEncoder {
     this.#options.set(option, value);
   }
   encode(k: TerminalKey, modes: TerminalKeyModes): Uint8Array {
-    const code = ghosttyKey[k.code] ?? ghosttyKey[k.key];
+    const code = propertyAt(ghosttyKey, k.code) ?? propertyAt(ghosttyKey, k.key);
     if (this.#disposed || k.composing || code === undefined) return new Uint8Array();
     this.#option(KeyEncoderOption.CursorKeyApplication, Number(modes.applicationCursor));
     this.#option(KeyEncoderOption.KeypadKeyApplication, Number(modes.applicationKeypad));
@@ -91,10 +92,11 @@ export class TerminalKeyEncoder {
         event,
         (k.shift ? 1 : 0) | (k.ctrl ? 2 : 0) | (k.alt ? 4 : 0) | (k.meta ? 8 : 0),
       );
+      // oxlint-disable-next-line typescript/no-misused-spread -- Ghostty key encoding counts Unicode scalars, not grapheme clusters.
       if ([...k.key].length === 1) {
         const codeCharacter = k.code[3];
         const value =
-          k.alt && k.key.codePointAt(0)! > 127 && k.code.startsWith("Key") && codeCharacter
+          k.alt && (k.key.codePointAt(0) ?? 0) > 127 && k.code.startsWith("Key") && codeCharacter
             ? codeCharacter.toLowerCase()
             : k.key;
         const bytes = new TextEncoder().encode(value);

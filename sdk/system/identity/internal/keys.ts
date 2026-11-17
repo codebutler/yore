@@ -23,6 +23,7 @@ import {
   getSharedSecret,
   utils as secpUtils,
 } from "../../../../vendor/noble-secp/noble-secp.mjs";
+import { promiseFrom } from "../../../std/promise.ts";
 
 // The rehydrated in-memory identity. `signing*` / `ecdh*` names are kept
 // so Trystero apps that already pass those fields keep compiling; both
@@ -193,7 +194,8 @@ export async function verifyBytes(
   sig: Uint8Array,
 ): Promise<boolean> {
   try {
-    return await schnorr.verifyAsync(sig, message, hexToBytes(pubkeyHex));
+    const verified: unknown = await schnorr.verifyAsync(sig, message, hexToBytes(pubkeyHex));
+    return verified === true;
   } catch {
     return false;
   }
@@ -204,17 +206,19 @@ export async function verifyBytes(
  * and a peer's x-only pubkey. Used by Buzz invite sealing; Chirp DMs
  * use NIP-44 (Buzz invites) or NDK messages (Chirp DMs) instead.
  */
-export async function ecdhSharedSecret(
+export function ecdhSharedSecret(
   ourPrivKey: Uint8Array,
   theirPubHex: string,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const xOnly = hexToBytes(theirPubHex);
-  if (xOnly.byteLength !== 32) throw new Error("ecdh: peer pubkey must be 32 bytes");
-  // BIP-340 even-Y lift → compressed SEC1 point for noble getSharedSecret.
-  const compressed = new Uint8Array(33);
-  compressed[0] = 0x02;
-  compressed.set(xOnly, 1);
-  const shared = getSharedSecret(ourPrivKey, compressed);
-  // noble returns 33-byte compressed point; drop the prefix byte.
-  return shared.slice(1) as Uint8Array<ArrayBuffer>;
+  return promiseFrom(() => {
+    const xOnly = hexToBytes(theirPubHex);
+    if (xOnly.byteLength !== 32) throw new Error("ecdh: peer pubkey must be 32 bytes");
+    // BIP-340 even-Y lift → compressed SEC1 point for noble getSharedSecret.
+    const compressed = new Uint8Array(33);
+    compressed[0] = 0x02;
+    compressed.set(xOnly, 1);
+    const shared = getSharedSecret(ourPrivKey, compressed);
+    // noble returns 33-byte compressed point; drop the prefix byte.
+    return shared.slice(1);
+  });
 }

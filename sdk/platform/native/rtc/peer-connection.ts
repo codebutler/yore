@@ -19,6 +19,7 @@ import { flagLog } from "../../perf-debug.ts";
 import { readPersistentValue } from "../../renderer/persistent-storage.ts";
 // @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
 import { dlopen as runtimeDlopen, ptr as runtimePtr } from "bun:ffi";
+import { promiseFrom } from "../../../std/promise.ts";
 
 const definitions = {
   yrtc_peer_connection: { args: ["buffer", "i32"], returns: "i32" },
@@ -48,45 +49,49 @@ const definitions = {
 /** An optional C string: a pointer, or null. */
 type Bytes = number | null;
 const pointer: (bytes: Uint8Array) => number = runtimePtr;
+// Bun FFI symbol functions have no JavaScript receiver.
 interface Rtc {
-  yrtc_peer_connection(servers: Uint8Array, maxMessageSize: number): number;
-  yrtc_data_channel(pc: number, label: Uint8Array): number;
-  yrtc_next_size(): number;
-  yrtc_take(out: Uint8Array, capacity: number): number;
-  yrtc_log(level: number): void;
-  rtcSetLocalDescription(pc: number, type: Bytes): number;
-  rtcSetRemoteDescription(pc: number, sdp: Bytes, type: Uint8Array): number;
-  rtcAddRemoteCandidate(pc: number, candidate: Uint8Array, mid: Bytes): number;
-  rtcGetLocalDescription(pc: number, out: Uint8Array, size: number): number;
-  rtcGetRemoteDescription(pc: number, out: Uint8Array, size: number): number;
-  rtcGetLocalDescriptionType(pc: number, out: Uint8Array, size: number): number;
-  rtcGetRemoteDescriptionType(pc: number, out: Uint8Array, size: number): number;
-  rtcCreateOffer(pc: number, out: Uint8Array, size: number): number;
-  rtcClosePeerConnection(pc: number): number;
-  rtcDeletePeerConnection(pc: number): number;
-  rtcSendMessage(dc: number, data: Uint8Array, size: number): number;
-  rtcClose(dc: number): number;
-  rtcDelete(dc: number): number;
-  rtcIsOpen(dc: number): boolean;
-  rtcGetBufferedAmount(dc: number): number;
-  rtcSetBufferedAmountLowThreshold(dc: number, amount: number): number;
+  yrtc_peer_connection(this: void, servers: Uint8Array, maxMessageSize: number): number;
+  yrtc_data_channel(this: void, pc: number, label: Uint8Array): number;
+  yrtc_next_size(this: void): number;
+  yrtc_take(this: void, out: Uint8Array, capacity: number): number;
+  yrtc_log(this: void, level: number): void;
+  rtcSetLocalDescription(this: void, pc: number, type: Bytes): number;
+  rtcSetRemoteDescription(this: void, pc: number, sdp: Bytes, type: Uint8Array): number;
+  rtcAddRemoteCandidate(this: void, pc: number, candidate: Uint8Array, mid: Bytes): number;
+  rtcGetLocalDescription(this: void, pc: number, out: Uint8Array, size: number): number;
+  rtcGetRemoteDescription(this: void, pc: number, out: Uint8Array, size: number): number;
+  rtcGetLocalDescriptionType(this: void, pc: number, out: Uint8Array, size: number): number;
+  rtcGetRemoteDescriptionType(this: void, pc: number, out: Uint8Array, size: number): number;
+  rtcCreateOffer(this: void, pc: number, out: Uint8Array, size: number): number;
+  rtcClosePeerConnection(this: void, pc: number): number;
+  rtcDeletePeerConnection(this: void, pc: number): number;
+  rtcSendMessage(this: void, dc: number, data: Uint8Array, size: number): number;
+  rtcClose(this: void, dc: number): number;
+  rtcDelete(this: void, dc: number): number;
+  rtcIsOpen(this: void, dc: number): boolean;
+  rtcGetBufferedAmount(this: void, dc: number): number;
+  rtcSetBufferedAmountLowThreshold(this: void, dc: number, amount: number): number;
 }
 const open: (path: string, definitions: object) => { symbols: Rtc } = runtimeDlopen;
 
-enum Kind {
-  LocalDescription = 1,
-  LocalCandidate = 2,
-  State = 3,
-  IceState = 4,
-  GatheringState = 5,
-  SignalingState = 6,
-  DataChannel = 7,
-  Open = 8,
-  Closed = 9,
-  Error = 10,
-  Message = 11,
-  BufferedLow = 12,
-}
+const Kind = {
+  LocalDescription: 1,
+  LocalCandidate: 2,
+  State: 3,
+  IceState: 4,
+  GatheringState: 5,
+  SignalingState: 6,
+  DataChannel: 7,
+  Open: 8,
+  Closed: 9,
+  Error: 10,
+  Message: 11,
+  BufferedLow: 12,
+} as const;
+const KIND_NAMES: Readonly<Record<number, string | undefined>> = Object.fromEntries(
+  Object.entries(Kind).map(([name, value]): [number, string] => [value, name]),
+);
 
 const CONNECTION_STATES = [
   "new",
@@ -118,7 +123,9 @@ const cString = (text: string) => encoder.encode(`${text}\0`);
  *  browser) traces every call and event as `[native-rtc]` lines. */
 const RTC_DEBUG = "yore.rtc.debug";
 const debug = () => readPersistentValue(RTC_DEBUG) === "1";
-const dbg = (...values: unknown[]) => flagLog(RTC_DEBUG, "native-rtc", ...values);
+const dbg = (...values: unknown[]) => {
+  flagLog(RTC_DEBUG, "native-rtc", ...values);
+};
 
 /** An event carrying the fields a browser's RTC event has. */
 function rtcEvent<T extends object>(type: string, fields: T): Event & T {
@@ -137,9 +144,9 @@ export function iceServerUrls(servers: readonly RTCIceServer[] = []): string[] {
       const scheme = schemeCapture.toLowerCase();
       const credentials =
         scheme.startsWith("turn") && server.username !== undefined
-          ? `${encodeURIComponent(server.username)}:${encodeURIComponent(String(server.credential ?? ""))}@`
+          ? `${encodeURIComponent(server.username)}:${encodeURIComponent(server.credential ?? "")}@`
           : "";
-      result.push(`${scheme}:${credentials}${match[2]}`);
+      result.push(`${scheme}:${credentials}${String(match[2])}`);
     }
   return result;
 }
@@ -170,7 +177,9 @@ class RtcLibrary {
   }
 
   watch(): void {
-    this.#timer ??= setInterval(() => this.drain(), 5);
+    this.#timer ??= setInterval(() => {
+      this.drain();
+    }, 5);
   }
 
   /** Delivers every queued event, in order, on this thread. */
@@ -207,7 +216,7 @@ class RtcLibrary {
   #deliver(kind: number, id: number, arg: number, a: Uint8Array, b: Uint8Array): void {
     if (kind >= Kind.Open) {
       const channel = this.channels.get(id);
-      dbg("channel", id, Kind[kind], arg);
+      dbg("channel", id, KIND_NAMES[kind], arg);
       if (!channel) return;
       if (kind === Kind.Open) channel.opened();
       else if (kind === Kind.Closed) channel.closed();
@@ -217,7 +226,7 @@ class RtcLibrary {
       return;
     }
     const peer = this.peers.get(id);
-    dbg("peer", id, Kind[kind], arg, kind <= Kind.LocalCandidate ? decoder.decode(a) : "");
+    dbg("peer", id, KIND_NAMES[kind], arg, kind <= Kind.LocalCandidate ? decoder.decode(a) : "");
     if (!peer) return;
     if (kind === Kind.LocalCandidate) peer.candidate(decoder.decode(a), decoder.decode(b));
     else if (kind === Kind.State) peer.state(arg);
@@ -296,7 +305,7 @@ class NativeDataChannel extends EventTarget {
         this.readyState = "closing";
         return;
       }
-      throw new DOMException(`The message was not sent (${result})`, "OperationError");
+      throw new DOMException(`The message was not sent (${String(result)})`, "OperationError");
     }
   }
 
@@ -412,68 +421,76 @@ class NativePeerConnection extends EventTarget {
    *  that report could arrive after a newer call and is not used. */
   #settle(result: number, what: string, next: RTCSignalingState): void {
     this.#library.drain();
-    if (result < 0) throw new DOMException(`${what} failed (${result})`, "OperationError");
+    if (result < 0) throw new DOMException(`${what} failed (${String(result)})`, "OperationError");
     if (this.signalingState === next || this.signalingState === "closed") return;
     this.signalingState = next;
     this.#fire("signalingstatechange", new Event("signalingstatechange"));
   }
 
-  async createOffer(): Promise<RTCSessionDescriptionInit> {
-    const sdp = this.#library.read((out, size) =>
-      this.#library.rtc.rtcCreateOffer(this.id, out, size),
-    );
-    if (sdp === null) throw new DOMException("createOffer failed", "OperationError");
-    return { type: "offer", sdp };
+  createOffer(): Promise<RTCSessionDescriptionInit> {
+    return promiseFrom(() => {
+      const sdp = this.#library.read((out, size) =>
+        this.#library.rtc.rtcCreateOffer(this.id, out, size),
+      );
+      if (sdp === null) throw new DOMException("createOffer failed", "OperationError");
+      return { type: "offer", sdp };
+    });
   }
 
-  async setLocalDescription(description?: RTCLocalSessionDescriptionInit): Promise<void> {
-    if (this.signalingState === "closed")
-      throw new DOMException("The peer connection is closed", "InvalidStateError");
-    dbg("setLocalDescription", this.id, description?.type ?? "(implicit)");
-    const kind = description?.type;
-    const type = kind ? cString(kind) : null;
-    const next: RTCSignalingState =
-      kind === "rollback" || kind === "answer" || this.signalingState === "have-remote-offer"
-        ? "stable"
-        : "have-local-offer";
-    this.#settle(
-      this.#library.rtc.rtcSetLocalDescription(this.id, type ? pointer(type) : null),
-      "setLocalDescription",
-      next,
-    );
+  setLocalDescription(description?: RTCLocalSessionDescriptionInit): Promise<void> {
+    return promiseFrom(() => {
+      if (this.signalingState === "closed")
+        throw new DOMException("The peer connection is closed", "InvalidStateError");
+      dbg("setLocalDescription", this.id, description?.type ?? "(implicit)");
+      const kind = description?.type;
+      const type = kind ? cString(kind) : null;
+      const next: RTCSignalingState =
+        kind === "rollback" || kind === "answer" || this.signalingState === "have-remote-offer"
+          ? "stable"
+          : "have-local-offer";
+      this.#settle(
+        this.#library.rtc.rtcSetLocalDescription(this.id, type ? pointer(type) : null),
+        "setLocalDescription",
+        next,
+      );
+    });
   }
 
-  async setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
-    if (this.signalingState === "closed")
-      throw new DOMException("The peer connection is closed", "InvalidStateError");
-    dbg("setRemoteDescription", this.id, description.type);
-    const sdp =
-      description.type === "rollback" || !description.sdp ? null : cString(description.sdp);
-    this.#settle(
-      this.#library.rtc.rtcSetRemoteDescription(
+  setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
+    return promiseFrom(() => {
+      if (this.signalingState === "closed")
+        throw new DOMException("The peer connection is closed", "InvalidStateError");
+      dbg("setRemoteDescription", this.id, description.type);
+      const sdp =
+        description.type === "rollback" || !description.sdp ? null : cString(description.sdp);
+      this.#settle(
+        this.#library.rtc.rtcSetRemoteDescription(
+          this.id,
+          sdp ? pointer(sdp) : null,
+          cString(description.type),
+        ),
+        "setRemoteDescription",
+        description.type === "offer" ? "have-remote-offer" : "stable",
+      );
+    });
+  }
+
+  addIceCandidate(candidate?: RTCIceCandidateInit | null): Promise<void> {
+    return promiseFrom(() => {
+      if (!candidate?.candidate) return; // end of candidates
+      if (this.signalingState === "closed")
+        throw new DOMException("The peer connection is closed", "InvalidStateError");
+      const mid = candidate.sdpMid ? cString(candidate.sdpMid) : null;
+      const result = this.#library.rtc.rtcAddRemoteCandidate(
         this.id,
-        sdp ? pointer(sdp) : null,
-        cString(description.type),
-      ),
-      "setRemoteDescription",
-      description.type === "offer" ? "have-remote-offer" : "stable",
-    );
-  }
-
-  async addIceCandidate(candidate?: RTCIceCandidateInit | null): Promise<void> {
-    if (!candidate?.candidate) return; // end of candidates
-    if (this.signalingState === "closed")
-      throw new DOMException("The peer connection is closed", "InvalidStateError");
-    const mid = candidate.sdpMid ? cString(candidate.sdpMid) : null;
-    const result = this.#library.rtc.rtcAddRemoteCandidate(
-      this.id,
-      cString(candidate.candidate),
-      mid ? pointer(mid) : null,
-    );
-    // An invalid candidate is the caller's error, as in a browser; one the
-    // host cannot use (an address family or name it cannot reach) is not.
-    if (result === -1) throw new DOMException("The ICE candidate is invalid", "OperationError");
-    if (result < 0) dbg("candidate not used", this.id, candidate.candidate, result);
+        cString(candidate.candidate),
+        mid ? pointer(mid) : null,
+      );
+      // An invalid candidate is the caller's error, as in a browser; one the
+      // host cannot use (an address family or name it cannot reach) is not.
+      if (result === -1) throw new DOMException("The ICE candidate is invalid", "OperationError");
+      if (result < 0) dbg("candidate not used", this.id, candidate.candidate, result);
+    });
   }
 
   createDataChannel(label: string): NativeDataChannel {

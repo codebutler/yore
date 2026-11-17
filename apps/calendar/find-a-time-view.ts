@@ -25,6 +25,7 @@ import type { CalendarEventRecord } from "./store.ts";
 import type { EditorDriver } from "./calendar-editor-window.ts";
 import { addDays, startOfDay } from "./util/date.ts";
 import { now } from "../../sdk/std/time.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 export interface FindTimeOpts {
   editor: EditorDriver;
@@ -71,7 +72,7 @@ export function buildFindTimeView(window: Window, opts: FindTimeOpts): FindTimeH
     ruler.replaceChildren(
       Array.from({ length: 15 }, (_, h) => {
         const label = new Text(
-          h === 14 ? "9 PM" : `${((h + 7 - 1) % 12) + 1}${h + 7 < 12 ? " AM" : " PM"}`,
+          h === 14 ? "9 PM" : `${String(((h + 7 - 1) % 12) + 1)}${h + 7 < 12 ? " AM" : " PM"}`,
         )
           .absolute()
           .top(0)
@@ -86,7 +87,7 @@ export function buildFindTimeView(window: Window, opts: FindTimeOpts): FindTimeH
     const people = [{ pubkey: opts.me.pubkey, name: opts.me.name || "Me" }, ...allAttendees()];
     const items = people.map((person, index) => {
       const self = index === 0;
-      const latest = responses[person.pubkey];
+      const latest = propertyAt(responses, person.pubkey);
       const answer = self
         ? null
         : latest?.status === "no-answer"
@@ -153,7 +154,7 @@ export function buildFindTimeView(window: Window, opts: FindTimeOpts): FindTimeH
         const selected = Math.round((start + x * (end - start)) / HALF) * HALF;
         opts.editor.setTime(selected, selected + duration);
         const busy = people.filter((p, i) => {
-          const answer = responses[p.pubkey] ?? cachedAnswer(p.pubkey, start, end);
+          const answer = propertyAt(responses, p.pubkey) ?? cachedAnswer(p.pubkey, start, end);
           const blocks = i === 0 ? busyBlocks(opts.getEvents(), start, end) : (answer?.busy ?? []);
           return blocks.some(([a, b]) => a < selected + duration && b > selected);
         });
@@ -216,12 +217,16 @@ export function buildFindTimeView(window: Window, opts: FindTimeOpts): FindTimeH
         .look("tool")
         .child(new Icon("chevron-left"))
         .tooltip("Previous day")
-        .onClick(() => changeDay(-1)),
+        .onClick(() => {
+          changeDay(-1);
+        }),
       new Button()
         .look("tool")
         .child(new Icon("chevron-right"))
         .tooltip("Next day")
-        .onClick(() => changeDay(1)),
+        .onClick(() => {
+          changeDay(1);
+        }),
       dateText,
       new Button("Today").onClick(() => {
         day = startOfDay(new Date(now())).getTime();
@@ -271,7 +276,9 @@ export function buildFindTimeView(window: Window, opts: FindTimeOpts): FindTimeH
     .children([header, ruler, lanes, status]);
   const view = mountView(window, () => ({ root: window }));
   const offAttendees = opts.editor.onAttendeesChange(() => void refresh());
-  const offBuddies = buddies.on(() => render());
+  const offBuddies = buddies.on(() => {
+    render();
+  });
   void refresh();
   return {
     dispose() {

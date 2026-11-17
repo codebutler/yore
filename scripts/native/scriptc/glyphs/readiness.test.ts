@@ -1,3 +1,5 @@
+import { rejects } from "node:assert/strict";
+import { promiseFrom } from "../../../../sdk/std/promise.ts";
 import { expect, test } from "bun:test";
 import { intersects, maskReady, waitForAssets } from "./readiness.ts";
 
@@ -20,9 +22,11 @@ test("asset wait requires a successful presentation after readiness and rechecks
   const receipt = await waitForAssets(
     4,
     () => [{ id: 1, kind: "mask", source: "actual.svg", ready }],
-    async () => {
-      ticks++;
-      ready = ticks >= 2;
+    () => {
+      return promiseFrom(() => {
+        ticks++;
+        ready = ticks >= 2;
+      });
     },
     () => {
       draws++;
@@ -48,19 +52,22 @@ test("failed reads and an empty visible asset set fail within the bounded deadli
   ]) {
     let ticks = 0;
     let draws = 0;
-    await expect(
+    await rejects(
       waitForAssets(
         3,
         () => assets,
-        async () => {
-          ticks++;
+        () => {
+          return promiseFrom(() => {
+            ticks++;
+          });
         },
         () => {
           draws++;
         },
         () => 999,
       ),
-    ).rejects.toThrow("within 3 frames");
+      /within 3 frames/,
+    );
     expect(ticks).toBe(3);
     expect(draws).toBe(0);
   }

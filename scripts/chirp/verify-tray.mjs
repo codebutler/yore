@@ -6,6 +6,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox"],
 });
 const page = await browser.newPage();
+/** @type {string[]} */
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`http://localhost:${port}/?user=Traytest&mocknet=1`, { waitUntil: "load" });
@@ -22,6 +23,7 @@ await page.waitForSelector("#yore-tray > #chirp", { timeout: 5000 });
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   const chirp = await reg.loadAppModule("chirp");
+  if (!chirp.hide) throw new Error("Chirp has no hide handler");
   chirp.hide();
   const tray = await import("/sdk/system/tray.ts");
   tray.update("chirp", { attention: true });
@@ -39,7 +41,12 @@ await page.waitForSelector('.yore-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(300);
 const onNotifTab = await page.evaluate(() => {
   const w = document.querySelector('.yore-window[app="chirp"]');
-  const v = w?.$root?.querySelector('.chirp-view[data-view="notifications"]');
+  /** @type {unknown} */ const root = w ? Reflect.get(w, "$root") : undefined;
+  if (root != null && !(root instanceof Element) && !(root instanceof DocumentFragment))
+    throw new TypeError("Chirp probe requires a DOM window root");
+  const v = root?.querySelector('.chirp-view[data-view="notifications"]');
+  if (v && !(v instanceof HTMLElement))
+    throw new TypeError("Chirp notification view is not an HTMLElement");
   return v && !v.hidden;
 });
 if (!onNotifTab) throw new Error("tray click did not open Notifications tab");
@@ -49,7 +56,7 @@ if (await page.$('#yore-tray > #chirp[aria-pressed="true"]'))
 // Quit removes the icon.
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
-  reg.quitApp("chirp");
+  await reg.quitApp("chirp");
 });
 await page.waitForTimeout(800);
 if (await page.$("#yore-tray > #chirp")) throw new Error("tray icon survived quit");

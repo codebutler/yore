@@ -82,7 +82,7 @@ export async function acceptConnection(opts: {
     cwd: opts.cwd,
   });
 
-  const id = `sh-${nextId++}`;
+  const id = `sh-${String(nextId++)}`;
   const info: SessionInfo = {
     id,
     transport: opts.transport,

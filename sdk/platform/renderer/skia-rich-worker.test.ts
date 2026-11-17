@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -27,7 +29,10 @@ const kit = await init({
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 const fonts = await loadCoreFontAssets(
-  async (path) => new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer,
+  (path) =>
+    fixturePromise(
+      () => new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer,
+    ),
   { documentFamilies: true },
 );
 
@@ -91,6 +96,7 @@ function harness() {
       postMessage(data: TextRasterRequest | { type: "init" }) {
         if (data.type === "init") return;
         setTimeout(() => {
+          const requestId = "id" in data ? data.id : undefined;
           try {
             if (data.type === "drop") {
               raster.drop(data.input);
@@ -112,16 +118,23 @@ function harness() {
                 ? raster.measure(data.request, data.input)
                 : data.type === "editing-query"
                   ? data.calls.map((call) =>
-                      raster.query(inputs.get(data.layoutId)!, call.method, call.args),
+                      raster.query(
+                        requireFixture(
+                          inputs.get(data.layoutId),
+                          "skia-rich-worker.test.ts:115: expected inputs.get(data.layoutId)",
+                        ),
+                        call.method,
+                        call.args,
+                      ),
                     )
                   : raster.raster(data.input, data.tile, data.selection);
             worker.onmessage?.({
-              data: structuredClone({ id: data.id, result }),
+              data: structuredClone({ id: requestId, result }),
             });
           } catch (error) {
             worker.onmessage?.({
               data: {
-                id: data.id,
+                id: requestId,
                 error: String(error),
                 capacity: error instanceof EditingCapacity,
                 selection: error instanceof EditingSelectionOverflow,
@@ -234,7 +247,10 @@ test("rich paragraphs shape in the shared worker, batch metadata and retain exac
       reference.treeRanges(selection),
     );
     expect(layout.unbreakable()).toEqual(reference.unbreakable());
-    const surface = kit.MakeSurface(320, 200)!;
+    const surface = requireFixture(
+      kit.MakeSurface(320, 200),
+      "skia-rich-worker.test.ts:237: expected kit.MakeSurface(320, 200)",
+    );
     try {
       for (let i = 0; i < 80 && !layout.paintReady({ top: 0, bottom: 200 }); i++) {
         h.text.beginFrame();
@@ -298,20 +314,26 @@ test("rich tile replacement keeps painted text and disposal releases both leases
       ),
     () => {},
   );
-  const raster = kit.MakeSurface(320, 200)!;
+  const raster = requireFixture(
+    kit.MakeSurface(320, 200),
+    "skia-rich-worker.test.ts:301: expected kit.MakeSurface(320, 200)",
+  );
   const canvas = raster.getCanvas();
   const draw = () => {
     h.text.beginFrame();
     canvas.clear(kit.WHITE);
     surface.draw(canvas, kit.BLACK, kit.BLUE, false);
     return Array.from(
-      canvas.readPixels(0, 0, {
-        width: 320,
-        height: 200,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!,
+      requireFixture(
+        canvas.readPixels(0, 0, {
+          width: 320,
+          height: 200,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-rich-worker.test.ts:308: expected canvas.readPixels(0, 0, { width: 320, height: 200, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.S",
+      ),
     );
   };
   const value = (revision: number, letter: string) => ({
@@ -376,22 +398,27 @@ test("rich geometry responses are bounded and unexpected host failures are not c
     await h.dispose();
   }
   const failure = new Error("unexpected host failure");
-  await expect(
-    SkiaRichParagraph.prepare(
-      {
-        editingLayoutAsync: async () => {
-          throw failure;
+  {
+    expect(
+      SkiaRichParagraph.prepare(
+        {
+          editingLayoutAsync: () => {
+            return fixturePromise(() => {
+              throw failure;
+            });
+          },
         },
-      },
-      "x".repeat(100000),
-      { family: "ui", size: 14 },
-      300,
-      kit.BLACK,
-      [],
-      null,
-      new AbortController().signal,
-    ),
-  ).rejects.toBe(failure);
+        "x".repeat(100000),
+        { family: "ui", size: 14 },
+        300,
+        kit.BLACK,
+        [],
+        null,
+        new AbortController().signal,
+      ),
+    ).rejects.toBe(failure);
+    await Promise.resolve();
+  }
 });
 
 test("failed rich shaping retries three times then shows an excerpt; cancellation releases pending presentation", async () => {
@@ -433,17 +460,20 @@ test("failed rich shaping retries three times then shows an excerpt; cancellatio
   await Bun.sleep(1);
   const reason = new Error("closed");
   controller.abort(reason);
-  await expect(pending).rejects.toBe(reason);
+  {
+    expect(pending).rejects.toBe(reason);
+    await Promise.resolve();
+  }
   await host.dispose();
   await h.text.layoutsSettled();
   await Bun.sleep(30);
-  h.dispose();
+  await h.dispose();
 });
 
 test("capacity selection settles with an excerpt, navigation escapes, and export refuses missing content", async () => {
   const h = harness();
   const layout = await h.prepare(`<p>${"abc אבג ".repeat(5000)}</p><p>Other</p>`);
-  const presentation = new SkiaRichPresentation(async () => layout);
+  const presentation = new SkiaRichPresentation(() => fixturePromise(() => layout));
   try {
     const started = performance.now();
     const install = await presentation.prepare(
@@ -465,7 +495,9 @@ test("capacity selection settles with an excerpt, navigation escapes, and export
     expect(h.counts.queries).toBe(queries);
     expect(layout.height).toBeLessThan(500);
     expect(layout.treeCaret({ path: [1, 0], offset: 4 }).top).toBeLessThan(500);
-    expect(() => layout.assertExportable()).toThrow("paragraph 1");
+    expect(() => {
+      layout.assertExportable();
+    }).toThrow("paragraph 1");
     let point = { path: [0, 0], offset: 0 },
       affinity: -1 | 1 = 1;
     for (let i = 0; i < 20 && point.path[0] === 0; i++) {
@@ -491,7 +523,9 @@ test("permanent line/run capacity failures do not retry and use capacity wording
       const measures = h.counts.measures;
       const layout = await h.prepare(html);
       expect(h.counts.measures - measures).toBe(1);
-      expect(() => layout.assertExportable()).toThrow("excerpt");
+      expect(() => {
+        layout.assertExportable();
+      }).toThrow("excerpt");
       layout.dispose();
     }
     expect(h.shaped.filter((value) => value.includes("exceeds display capacity")).length).toBe(2);
@@ -506,7 +540,11 @@ test("persistent selection failure settles and the next presentation still insta
   const layout = await h.prepare(`<p>${"abcd ".repeat(20000)}</p><p>Other</p>`);
   h.failRanges = true;
   const layouts = [layout, await h.prepare("<p>Next input</p>")];
-  const presentation = new SkiaRichPresentation(async () => layouts.shift()!);
+  const presentation = new SkiaRichPresentation(() =>
+    fixturePromise(() =>
+      requireFixture(layouts.shift(), "skia-rich-worker.test.ts:509: expected layouts.shift()"),
+    ),
+  );
   try {
     const install = await presentation.prepare(
       {
@@ -560,15 +598,18 @@ test("background geometry is ready on the first paint and unchanged paragraphs s
   const count = h.counts.measures;
   const second = await prepare(html.replace("Other", "Changed"));
   first.dispose();
-  const surface = kit.MakeSurface(320, 200)!;
+  const surface = requireFixture(
+    kit.MakeSurface(320, 200),
+    "skia-rich-worker.test.ts:563: expected kit.MakeSurface(320, 200)",
+  );
   try {
     expect(h.counts.measures).toBe(count);
-    expect(() =>
+    expect(() => {
       second.drawBackground(kit, surface.getCanvas(), 0, 0, {
         top: 0,
         bottom: 200,
-      }),
-    ).not.toThrow();
+      });
+    }).not.toThrow();
     expect(
       await awaitEditingGeometry(() => second.treeCaret({ path: [0, 0, 0], offset: 99999 })),
     ).toBeDefined();
@@ -583,21 +624,26 @@ test("background geometry is ready on the first paint and unchanged paragraphs s
 });
 
 for (const spans of [520, 1000, 1500])
-  test(`rich background batch retains all ${spans} answers through first paint`, async () => {
+  test(`rich background batch retains all ${String(spans)} answers through first paint`, async () => {
     const h = harness();
     const html = `<p>${"abcd ".repeat(3500)}${'<span style="background-color:#ff0">ab</span> cd '.repeat(spans)}</p><p>Other</p>`;
     const layout = await h.prepare(html);
-    const surface = kit.MakeSurface(320, 200)!;
+    const surface = requireFixture(
+      kit.MakeSurface(320, 200),
+      "skia-rich-worker.test.ts:590: expected kit.MakeSurface(320, 200)",
+    );
     try {
       expect(h.counts.measures).toBe(1);
       expect(h.counts.maxBatch).toBe(spans);
-      expect(() => layout.assertExportable()).not.toThrow();
-      expect(() =>
+      expect(() => {
+        layout.assertExportable();
+      }).not.toThrow();
+      expect(() => {
         layout.drawBackground(kit, surface.getCanvas(), 0, 0, {
           top: 0,
           bottom: 200,
-        }),
-      ).not.toThrow();
+        });
+      }).not.toThrow();
       expect(h.shaped.some((value) => value.includes("unavailable"))).toBe(false);
     } finally {
       surface.dispose();
@@ -622,7 +668,9 @@ test("1500 find matches prefetch in bounded batches and a failed prefetch never 
         if (!fail) {
           expect(rects.every((boxes) => boxes.length > 0)).toBe(true);
           expect(h.counts.maxBatch).toBe(256);
-          expect(() => layout.assertExportable()).not.toThrow();
+          expect(() => {
+            layout.assertExportable();
+          }).not.toThrow();
         }
         expect(
           await awaitEditingGeometry(() => layout.treeCaret({ path: [1, 0], offset: 3 })),

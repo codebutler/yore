@@ -38,8 +38,9 @@ export function create(context: AppFactoryContext) {
     },
     (window) => {
       const view = buildScummvmView(window);
-      driver = createScummvmDriver(view.host, window);
-      return { driver: () => driver! };
+      const createdDriver = createScummvmDriver(view.host, window);
+      driver = createdDriver;
+      return { driver: () => createdDriver };
     },
     {
       onShow: (inst) => void inst.driver().boot(),

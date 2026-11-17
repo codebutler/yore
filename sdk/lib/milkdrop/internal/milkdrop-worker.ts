@@ -18,13 +18,16 @@ import { readBody, type BodyProgress } from "./read-body.ts";
 /** The boot message as it arrives: the canvas bridge attached the surface. */
 type BootWithSurface = MilkdropBootMessage & { readonly canvas: WorkerSurfaceValue };
 
-const post = (message: MilkdropOutMessage) => self.postMessage(message);
+const post = (message: MilkdropOutMessage) => {
+  self.postMessage(message);
+};
 
 let host: ProjectMWorkerHost | undefined;
 let pack: PresetPack | undefined;
 let displayPaced = true;
 let size = { width: 1, height: 1 };
 let stopped = false;
+const isStopped = (): boolean => stopped;
 // Nobody can see the canvas: a self-paced clock stops (the session sends no
 // audio either). Display-paced, it changes nothing: the page's frame
 // messages stop by themselves, and one that comes is drawn.
@@ -53,7 +56,7 @@ function postProgress(progress: BodyProgress): void {
 async function loadPack(url: string, log: (text: string) => void): Promise<PresetPack> {
   const started = performance.now();
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`MilkDrop's presets did not load (${response.status})`);
+  if (!response.ok) throw new Error(`MilkDrop's presets did not load (${String(response.status)})`);
   // Streamed, so the page sees it move (and can tell a stall from a slow link).
   let posted = -Infinity;
   const gz = await readBody(response, (progress) => {
@@ -68,16 +71,19 @@ async function loadPack(url: string, log: (text: string) => void): Promise<Prese
   const unpacked = performance.now();
   const decoded = decodePresetPack(raw);
   log(
-    `pack: fetch ${Math.round(fetched - started)} ms (${gz.byteLength} bytes), ` +
-      `gunzip ${Math.round(unpacked - fetched)} ms (${raw.length} bytes), ` +
-      `index ${Math.round(performance.now() - unpacked)} ms, ` +
-      `${decoded.presets.length} presets, ${decoded.textures.length} textures`,
+    `pack: fetch ${String(Math.round(fetched - started))} ms (${String(gz.byteLength)} bytes), ` +
+      `gunzip ${String(Math.round(unpacked - fetched))} ms (${String(raw.length)} bytes), ` +
+      `index ${String(Math.round(performance.now() - unpacked))} ms, ` +
+      `${String(decoded.presets.length)} presets, ${String(decoded.textures.length)} textures`,
   );
   return decoded;
 }
 
 async function boot(message: BootWithSurface): Promise<void> {
-  if (message.debug) log = (text: string) => post({ type: "log", text });
+  if (message.debug)
+    log = (text: string) => {
+      post({ type: "log", text });
+    };
   displayPaced = message.displayPaced;
   size = { width: message.width, height: message.height };
   // A Skia page shows the canvas through a frame port; DOM and native draw it
@@ -96,21 +102,28 @@ async function boot(message: BootWithSurface): Promise<void> {
       publish?.();
       if (displayPaced) post({ type: "frame" });
     },
-    onPresetLoaded: (index) => post({ type: "preset-loaded", index }),
-    onPresetFailed: (index, reason) => post({ type: "preset-failed", index, reason }),
+    onPresetLoaded: (index) => {
+      post({ type: "preset-loaded", index });
+    },
+    onPresetFailed: (index, reason) => {
+      post({ type: "preset-failed", index, reason });
+    },
     onFatal: fatal,
   });
-  if (stopped) return installed.dispose();
+  if (isStopped()) {
+    installed.dispose();
+    return;
+  }
   host = installed;
-  log(`engine ready in ${Math.round(performance.now() - started)} ms`);
+  log(`engine ready in ${String(Math.round(performance.now() - started))} ms`);
   // The engine is a step of its own: it keeps the page's stall timer alive.
   postProgress(lastProgress);
   if (size.width !== message.width || size.height !== message.height)
     host.resize(size.width, size.height);
   pack = await packing;
-  if (stopped) return;
+  if (isStopped()) return;
   host.setTextures(pack.textures);
-  log(`ready in ${Math.round(performance.now() - started)} ms`);
+  log(`ready in ${String(Math.round(performance.now() - started))} ms`);
   post({ type: "ready", presets: pack.presets });
   // The first frame: its commit starts the display's frame callbacks, so it
   // is drawn even while suspended (display-paced, no commit means no
@@ -192,7 +205,7 @@ self.onmessage = ({ data }: MessageEvent<MilkdropInMessage>) => {
       if (displayPaced) host?.render();
     } else if (data.type === "suspend") suspend(data.on);
     else if (data.type === "load") load(data.index, data.smooth);
-    else if (data.type === "resize") {
+    else {
       size = { width: data.width, height: data.height };
       host?.resize(data.width, data.height);
     }

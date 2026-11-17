@@ -27,8 +27,8 @@ test("matches under the computer root are placed from the root", () => {
     "/",
     "o",
   );
-  expect(top!.location).toBe("Yore Computer");
-  expect(deep!.location).toBe("Apps/Games");
+  expect(top?.location).toBe("Yore Computer");
+  expect(deep?.location).toBe("Apps/Games");
 });
 
 test("the status line counts the matches and names the searched folder", () => {

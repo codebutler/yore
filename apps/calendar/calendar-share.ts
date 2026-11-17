@@ -17,9 +17,12 @@ export function buildShareLink(syncUrl: string, name: string, color: string): st
     !sync.searchParams.get("k")
   )
     throw new Error("Invalid sync invite");
+  const secret = sync.searchParams.get("s");
+  const key = sync.searchParams.get("k");
+  if (secret === null || key === null) throw new Error("Invalid sync invite");
   const link = new URL("calendar:join");
-  link.searchParams.set("s", sync.searchParams.get("s")!);
-  link.searchParams.set("k", sync.searchParams.get("k")!);
+  link.searchParams.set("s", secret);
+  link.searchParams.set("k", key);
   link.searchParams.set("name", name);
   link.searchParams.set("color", color);
   return link.toString();

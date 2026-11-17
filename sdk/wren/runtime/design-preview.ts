@@ -1,3 +1,5 @@
+import { defined as checkedInvariant } from "../invariants.ts";
+import { itemAt } from "../../std/array.ts";
 // A design-time look at a form's bound rows: the project's modules and the
 // form are booted once, headless, exactly as a Run boots them up to the
 // form's Load (every module's top-level code, the form's tray_() and
@@ -113,12 +115,19 @@ function errorLine(e: unknown): string {
   const records = /(\[\{.*\}\])\s*$/s.exec(text);
   if (records) {
     try {
-      const first = (
-        JSON.parse(records[1]!) as { module?: string; line?: number; message?: string }[]
-      )[0];
+      const first = itemAt(
+        JSON.parse(checkedInvariant(records[1], "required records[1]")) as {
+          module?: string;
+          line?: number;
+          message?: string;
+        }[],
+        0,
+      );
       if (first?.message) {
         const at =
-          first.module && first.line && first.line > 0 ? ` (${first.module}:${first.line})` : "";
+          first.module && first.line && first.line > 0
+            ? ` (${first.module}:${String(first.line)})`
+            : "";
         return programErrorText(first.message) + at;
       }
     } catch {
@@ -146,25 +155,31 @@ export async function previewBoundValues(
   // The boot ends on the caller's signal or on the deadline, whichever is first.
   const boot = new AbortController();
   let timedOut = false;
-  const onCallerAbort = () => boot.abort();
+  const hasTimedOut = (): boolean => timedOut;
+  const onCallerAbort = () => {
+    boot.abort();
+  };
   signal?.addEventListener("abort", onCallerAbort, { once: true });
   // The clock starts once the VM is up: a worker's cold start and the stdlib
   // load are the machine's, not the project's, and a slow first boot must not
   // read as a timeout. Everything after (compiling, top-level code, parked
   // host calls) is inside it.
   let timer: ReturnType<typeof setTimeout> | null = null;
+  const currentTimer = (): ReturnType<typeof setTimeout> | null => timer;
   const startDeadline = () => {
-    if (timer !== null) return;
+    if (currentTimer() !== null) return;
     timer = setTimeout(() => {
       timedOut = true;
       boot.abort();
     }, deadlineMs);
   };
   const started = performance.now();
-  dbg("request", formName, `budget ${budgetMs}ms`);
+  dbg("request", formName, `budget ${String(budgetMs)}ms`);
   let ended = false;
+  const hasEnded = (): boolean => ended;
   /** The first bound row whose formula failed (its label, `status.Text`). */
   let failedBinding: string | null = null;
+  const bindingFailure = (): string | null => failedBinding;
   /** The isolated bound rows whose formula failed, by label, with the error. */
   const failedRows = new Map<string, string>();
   let host: ProgramHost | null = null;
@@ -220,22 +235,28 @@ export async function previewBoundValues(
         values.set(control.id, row);
       }
     }
-    dbg("values", `${Math.round(performance.now() - started)}ms`, Object.fromEntries(values));
+    dbg(
+      "values",
+      `${String(Math.round(performance.now() - started))}ms`,
+      Object.fromEntries(values),
+    );
     if (failed.size) dbg("failed rows", Object.fromEntries(failed));
     return { values, ...(failed.size ? { failed } : {}) };
   } catch (e) {
     if (signal?.aborted) throw abort();
-    const error = timedOut
-      ? `the preview took longer than ${deadlineMs / 1000} s and was stopped`
-      : ended
-        ? `the preview timed out: the project computed for over ${budgetMs} ms (watchdog)`
-        : failedBinding
-          ? `${failedBinding}: ${errorLine(e)}`
+    const binding = bindingFailure();
+    const error = hasTimedOut()
+      ? `the preview took longer than ${String(deadlineMs / 1000)} s and was stopped`
+      : hasEnded()
+        ? `the preview timed out: the project computed for over ${String(budgetMs)} ms (watchdog)`
+        : binding
+          ? `${binding}: ${errorLine(e)}`
           : errorLine(e);
-    dbg("error", `${Math.round(performance.now() - started)}ms`, error);
+    dbg("error", `${String(Math.round(performance.now() - started))}ms`, error);
     return { values: new Map(), error };
   } finally {
-    if (timer !== null) clearTimeout(timer);
+    const pendingTimer = currentTimer();
+    if (pendingTimer !== null) clearTimeout(pendingTimer);
     signal?.removeEventListener("abort", onCallerAbort);
     if (host) await host.dispose();
   }

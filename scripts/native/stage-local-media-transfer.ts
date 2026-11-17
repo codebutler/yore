@@ -27,7 +27,7 @@ export async function stageLocalMediaTransfer(
     const entries: LocalMediaReceiptEntry[] = [];
     const seen = new Set<string>();
     let receipt: { count: number; sha256: string; origin: string };
-    while (true) {
+    for (;;) {
       const next = await parser.next();
       if (next.done) {
         receipt = next.value;

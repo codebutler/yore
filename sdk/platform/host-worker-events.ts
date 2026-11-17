@@ -11,7 +11,9 @@ export function hostWorkerEvents<Out, In>(
   if (owned.signal.aborted) throw owned.signal.reason;
   const removeMessage = owned.worker.onMessage(message);
   const removeError = owned.worker.onError(failed);
-  const aborted = () => failed(owned.signal.reason);
+  const aborted = () => {
+    failed(owned.signal.reason);
+  };
   owned.signal.addEventListener("abort", aborted, { once: true });
   return () => {
     removeMessage();

@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type { WASI, Fd } from "../../../../../vendor/wasi/wasi.mjs";
+import { workerFaultText, type WasiWorkerStart } from "./worker-protocol.ts";
 // sdk/system/kernel/internal/wasi/wasi-worker.js — the worker half of route B (§13.2/§15). A
 // wasm32-wasi program (uutils coreutils) runs HERE, where its syscalls block
 // on Atomics.wait via the futex SyncVfsClient — so a stock binary sees a
@@ -20,7 +21,7 @@ import { wasi } from "../../../../../vendor/wasi/wasi.mjs";
 // worker.onerror — but these catch runtime errors that would otherwise vanish).
 self.addEventListener("error", (e) => {
   try {
-    const where = e.filename ? ` (${String(e.filename).split("/").pop()}:${e.lineno})` : "";
+    const where = e.filename ? ` (${String(e.filename.split("/").pop())}:${String(e.lineno)})` : "";
     postMessage({
       t: "err",
       b: new TextEncoder().encode(`wasi-worker error: ${e.message || "(no message)"}${where}\n`),
@@ -28,9 +29,19 @@ self.addEventListener("error", (e) => {
   } catch {}
 });
 
-function runProcess(spec, inheritedFds, depth = 0) {
+function environmentPath(
+  environment: Readonly<Partial<Record<string, string>>>,
+): string | undefined {
+  return environment.PATH;
+}
+
+function runProcess(spec: WasiWorkerStart, inheritedFds?: Fd[], depth = 0): number {
   const { module, sab, argv, env, cwd, tty, stdinIsTty, hasTerminal, caBundle, commands } = spec;
-  const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
+  const client = new SyncVfsClient(sab, {
+    onGo: () => {
+      postMessage({ t: "go" });
+    },
+  });
   const stdinFd = new BlockingStdin((size) => client.readStdin(size), stdinIsTty !== false);
   const enc = new TextEncoder();
   // curl's CA bundle: a read-only in-memory /etc so curl opens /etc/ssl/cert.pem
@@ -40,8 +51,8 @@ function runProcess(spec, inheritedFds, depth = 0) {
     : undefined;
   // Captured after instantiation so the yore.sock_* net imports can read/write
   // wasm linear memory (host/send/recv buffers pointed at by the C shim).
-  let wasmMemory = null;
-  let wasiRuntime = null;
+  let wasmMemory: WebAssembly.Memory | null = null;
+  let wasiRuntime: WASI | null = null;
   let code;
   try {
     code = runWasi({
@@ -53,7 +64,9 @@ function runProcess(spec, inheritedFds, depth = 0) {
         if (!name) return -wasi.ERRNO_NOENT;
         const candidates = name.includes("/")
           ? [name.startsWith("/") ? name : directory + "/" + name]
-          : (environment.PATH ?? "/bin").split(":").map((p) => (p || directory) + "/" + name);
+          : (environmentPath(environment) ?? "/bin")
+              .split(":")
+              .map((p) => (p || directory) + "/" + name);
         // Package commands are the executable /bin mount; arbitrary VFS files
         // are not assumed executable and PATH is respected.
         const match = candidates
@@ -73,9 +86,13 @@ function runProcess(spec, inheritedFds, depth = 0) {
                 JSON.stringify({
                   args,
                   directory,
-                  fds: fds.map((fd) =>
+                  fds: fds.map((fd: Fd | null | undefined) =>
                     fd
-                      ? { type: fd.constructor.name, path: fd.path, prestat: fd.prestatName }
+                      ? {
+                          type: fd.constructor.name,
+                          path: "path" in fd ? fd.path : undefined,
+                          prestat: "prestatName" in fd ? fd.prestatName : undefined,
+                        }
                       : null,
                   ),
                 }) +
@@ -102,9 +119,9 @@ function runProcess(spec, inheritedFds, depth = 0) {
       stdinFd,
       terminal: hasTerminal
         ? {
-            read: (size) => client.readTty(size),
-            write: (bytes) => client.writeTty(bytes),
-            poll: (ms) => client.pollTty(ms),
+            read: (size: number) => client.readTty(size),
+            write: (bytes: Uint8Array) => client.writeTty(bytes),
+            poll: (ms: number) => client.pollTty(ms),
           }
         : undefined,
       onWasi: (w) => {
@@ -112,10 +129,17 @@ function runProcess(spec, inheritedFds, depth = 0) {
       },
       extraPreopens,
       stdoutIsTty: tty !== false,
-      onStdout: (b) => postMessage({ t: "out", b }),
-      onStderr: (b) => postMessage({ t: "err", b }),
+      onStdout: (b) => {
+        postMessage({ t: "out", b });
+      },
+      onStderr: (b) => {
+        postMessage({ t: "err", b });
+      },
       onInstance: (inst) => {
-        wasmMemory = inst.exports.memory;
+        const memory = inst.exports.memory;
+        if (!(memory instanceof WebAssembly.Memory))
+          throw new TypeError("WASI process requires an exported memory");
+        wasmMemory = memory;
       },
       // busybox.wasm's vi shims import yore.poll_stdin for the ESC-lookahead
       // (real buffered-readability, not a timeout guess — #112) and
@@ -126,7 +150,7 @@ function runProcess(spec, inheritedFds, depth = 0) {
       extraImports: {
         yore: {
           poll_stdin: () => client.pollStdin(),
-          poll_fd: (fd, timeout) => {
+          poll_fd: (fd: number, timeout: number) => {
             if (timeout < 0 || timeout > 100) return 1;
             return wasiRuntime?.fds[fd] instanceof TerminalFd
               ? client.pollTty(timeout)
@@ -134,19 +158,19 @@ function runProcess(spec, inheritedFds, depth = 0) {
           },
           get_winsize: () => client.getWinsize(),
           // ── net bridge ────────────────────────────────────────────────────
-          sock_connect: (fd, hostPtr, hostLen, port) => {
+          sock_connect: (fd: number, hostPtr: number, hostLen: number, port: number) => {
             if (!wasmMemory) return -5; // NET_ERR.ENOSYS
             const host = new TextDecoder().decode(
               new Uint8Array(wasmMemory.buffer, hostPtr, hostLen).slice(),
             );
             return client.sockConnect(fd, host, port);
           },
-          sock_send: (fd, bufPtr, len) => {
+          sock_send: (fd: number, bufPtr: number, len: number) => {
             if (!wasmMemory) return -5;
             const bytes = new Uint8Array(wasmMemory.buffer, bufPtr, len).slice();
             return client.sockSend(fd, bytes);
           },
-          sock_recv: (fd, bufPtr, maxlen, nonblock) => {
+          sock_recv: (fd: number, bufPtr: number, maxlen: number, nonblock: number) => {
             if (!wasmMemory) return -5;
             const { status, bytes } = client.sockRecv(fd, maxlen, nonblock !== 0);
             if (status > 0) {
@@ -154,12 +178,12 @@ function runProcess(spec, inheritedFds, depth = 0) {
             }
             return status;
           },
-          sock_close: (fd) => {
+          sock_close: (fd: number) => {
             client.sockClose(fd);
             return 0;
           },
-          sock_poll: (fd, timeoutMs) => client.sockPoll(fd, timeoutMs),
-          sock_resolve: (hostPtr, hostLen, outPtr, outSize) => {
+          sock_poll: (fd: number, timeoutMs: number) => client.sockPoll(fd, timeoutMs),
+          sock_resolve: (hostPtr: number, hostLen: number, outPtr: number, outSize: number) => {
             if (!wasmMemory) return -5;
             const host = new TextDecoder().decode(
               new Uint8Array(wasmMemory.buffer, hostPtr, hostLen).slice(),
@@ -178,13 +202,13 @@ function runProcess(spec, inheritedFds, depth = 0) {
     console.error("[wasi-worker] runWasi threw:", err);
     postMessage({
       t: "err",
-      b: new TextEncoder().encode(`wasi: ${err?.stack ?? err?.message ?? err}\n`),
+      b: new TextEncoder().encode(`wasi: ${workerFaultText(err)}\n`),
     });
     code = 1;
   }
   return code;
 }
-self.onmessage = (e) => {
+self.onmessage = (e: MessageEvent<WasiWorkerStart>) => {
   const code = runProcess(e.data);
   postMessage({ t: "exit", code });
 };

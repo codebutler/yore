@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { blankSong } from "./midi-file.ts";
 import { createEditor } from "./model.ts";
@@ -17,9 +18,11 @@ function fake() {
     closed: 0,
     starts: 0,
     stops: 0,
-    async playSong() {
-      this.starts++;
-      this.playing = true;
+    playSong() {
+      return fixturePromise(() => {
+        this.starts++;
+        this.playing = true;
+      });
     },
     stopSong() {
       this.stops++;
@@ -60,24 +63,24 @@ test("canceling instrument load allows a later play without another player", asy
   transport.dispose();
 });
 test("a canceled song load cannot stop the replacement playback", async () => {
-  const gate = deferred<void>();
-  const entered = deferred<void>();
+  const gate = deferred<undefined>();
+  const entered = deferred<undefined>();
   const player = fake();
   player.playSong = async () => {
     player.starts++;
     if (player.starts === 1) {
-      entered.resolve();
+      entered.resolve(undefined);
       await gate.promise;
     }
     player.playing = true;
   };
   const editor = createEditor(blankSong(), () => {});
-  const transport = createTransport(editor, async () => player);
+  const transport = createTransport(editor, () => fixturePromise(() => player));
   const first = transport.toggle();
   await entered.promise;
   transport.stop();
   const second = transport.toggle();
-  gate.resolve();
+  gate.resolve(undefined);
   await Promise.all([first, second]);
   expect(player.starts).toBe(2);
   expect(player.playing).toBe(true);
@@ -88,9 +91,11 @@ test("load failures are visible and can be retried", async () => {
   let attempts = 0;
   const player = fake();
   const editor = createEditor(blankSong(), () => {});
-  const transport = createTransport(editor, async () => {
-    if (!attempts++) throw new Error("soundfont unavailable");
-    return player;
+  const transport = createTransport(editor, () => {
+    return fixturePromise(() => {
+      if (!attempts++) throw new Error("soundfont unavailable");
+      return player;
+    });
   });
   await transport.toggle();
   expect(transport.message.get()).toBe("soundfont unavailable");

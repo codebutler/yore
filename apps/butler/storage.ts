@@ -24,7 +24,11 @@ export type Chat = {
 
 /** Fresh chat with no messages. */
 export function makeFreshChat({ model = DEFAULT_MODEL_ID } = {}) {
-  const id = crypto.randomUUID?.() ?? `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  // The fallback intentionally supports hosts without randomUUID. Retain the
+  // native crypto receiver when the capability is available.
+  const idSource: { randomUUID?(): string } = crypto;
+  const id =
+    idSource.randomUUID?.() ?? `c-${String(Date.now())}-${Math.random().toString(36).slice(2, 8)}`;
   const now = Date.now();
   return {
     schema: 2 as const,

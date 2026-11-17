@@ -32,9 +32,12 @@ const vendorRoots = [
   // clipboard share. A pure string parser/serializer; no DOM or browser API.
   "vendor/html-parser/",
 ];
-const trusted = (name, dependency = {}) =>
+const trusted = /** @param {string} name @param {{typeOnly?:boolean}} dependency */ (
+  name,
+  dependency = {},
+) =>
   vendorRoots.some((prefix) => name.startsWith(prefix)) ||
-  (dependency.typeOnly &&
+  (dependency.typeOnly === true &&
     (name.startsWith("node_modules/@tanstack/table-core/") ||
       name.startsWith("node_modules/marked/") ||
       name.startsWith("node_modules/@codemirror/state/")) &&
@@ -46,7 +49,7 @@ const result = inspectImportGraph({
     "sdk/platform/renderer/skia-renderer.ts",
     "scripts/renderer/single-window-policy.ts",
   ],
-  forbidden: (name, dependency) =>
+  forbidden: /** @param {string} name */ (name, dependency) =>
     name.startsWith("sdk/platform/renderer/dom-") ||
     name.startsWith("sdk/platform/renderer/dom/") ||
     browserModules.has(name) ||
@@ -62,5 +65,5 @@ if (result.failures.length) {
   process.exitCode = 1;
 } else
   console.log(
-    `✓ calculator import graph: ${result.files.length} files, ${result.edges.length} edges; no browser realization imports.`,
+    `✓ calculator import graph: ${String(result.files.length)} files, ${String(result.edges.length)} edges; no browser realization imports.`,
   );

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
@@ -8,7 +9,9 @@ import { buildSheetView, type SheetViewOpts } from "./view.ts";
 function recordingWindow(): Window {
   const root = new Window({ frame: { name: "sheet-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(new RecordingRenderer(), "sheet-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -109,7 +112,10 @@ test("a style or format command is checked from the active cell", () => {
 
 test("the YoreLink command follows whether the document is shared", () => {
   const view = buildSheetView(recordingWindow(), opts());
-  const share = view.root.command("sheet.share")!;
+  const share = requiredFixtureValue(
+    view.root.command("sheet.share"),
+    'the YoreLink command follows whether the document is shared requires view.root.command("sheet.share")',
+  );
   expect(share.getLabel()).toBe("YoreLink…");
   view.setSharing(true);
   expect(share.getLabel()).toBe("Stop YoreLink");

@@ -1,10 +1,11 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { ShareRecord } from "./store.ts";
 import type { ShareRoomHooks } from "./lobby.ts";
 import { PROTOCOL_VERSION } from "./protocol.ts";
 
-type Receiver = (payload: unknown, peerId: string, meta?: unknown) => void;
+type Receiver = (payload: unknown, peerId: string, meta?: unknown) => unknown;
 
 class TestRoom {
   receivers = new Map<string, Receiver>();
@@ -16,10 +17,10 @@ class TestRoom {
   ) {}
   makeAction(name: string) {
     return [
-      (payload: unknown, target?: string, meta?: unknown) => {
+      async (payload: unknown, target?: string, meta?: unknown) => {
         for (const other of this.bus) {
           if (other === this || (target && other.peerId !== target)) continue;
-          other.receivers.get(name)?.(payload, this.peerId, meta);
+          await other.receivers.get(name)?.(payload, this.peerId, meta);
         }
       },
       (recv: Receiver) => this.receivers.set(name, recv),
@@ -31,12 +32,17 @@ class TestRoom {
   onPeerLeave(fn: (peerId: string) => void) {
     this.onLeave = fn;
   }
-  leave() {}
+  leaving: Promise<void> = Promise.resolve();
+  leaveCalls = 0;
+  leave() {
+    this.leaveCalls++;
+    return this.leaving;
+  }
 }
 
 const rooms: TestRoom[] = [];
 let activeIdentity = "alice";
-mock.module("../../yorenet/internal/fabric.ts", () => ({
+await mock.module("../../yorenet/internal/fabric.ts", () => ({
   SELF: "self",
   getTrystero: () => ({
     joinRoom: () => {
@@ -46,15 +52,16 @@ mock.module("../../yorenet/internal/fabric.ts", () => ({
     },
   }),
 }));
-mock.module("../../identity/internal/keys.ts", () => ({
-  loadOrCreate: async () => ({
-    signingPubkey: activeIdentity,
-    signingPrivateKey: new Uint8Array(),
-  }),
+await mock.module("../../identity/internal/keys.ts", () => ({
+  loadOrCreate: () =>
+    fixturePromise(() => ({
+      signingPubkey: activeIdentity,
+      signingPrivateKey: new Uint8Array(),
+    })),
 }));
-mock.module("./sign.ts", () => ({
-  signPayload: async () => "signature",
-  verifyPayload: async () => true,
+await mock.module("./sign.ts", () => ({
+  signPayload: () => fixturePromise(() => "signature"),
+  verifyPayload: () => fixturePromise(() => true),
 }));
 
 const { joinShareRoom } = await import("./lobby.ts");
@@ -107,15 +114,15 @@ describe("folder-sync room identity", () => {
       expect(bReceived).toContain("hello");
 
       const base = { v: PROTOCOL_VERSION, shareId: "same-room-id", reqId: "request" };
-      a.actions.sendManGet({ ...base }, "bob");
-      b.actions.sendManPut({ ...base, entries: [] }, "alice");
-      a.actions.sendNeed({ ...base, path: "note.txt", hash: "hash" }, "bob");
-      b.actions.sendChunk(
+      await a.actions.sendManGet({ ...base }, "bob");
+      await b.actions.sendManPut({ ...base, entries: [] }, "alice");
+      await a.actions.sendNeed({ ...base, path: "note.txt", hash: "hash" }, "bob");
+      await b.actions.sendChunk(
         new Uint8Array([1]),
         { ...base, path: "note.txt", hash: "hash", seq: 0, total: 1, done: true, size: 1 },
         "alice",
       );
-      a.actions.sendChg(
+      await a.actions.sendChg(
         {
           v: PROTOCOL_VERSION,
           shareId: "same-room-id",
@@ -126,18 +133,18 @@ describe("folder-sync room identity", () => {
         },
         "bob",
       );
-      b.actions.sendAck(
+      await b.actions.sendAck(
         { v: PROTOCOL_VERSION, shareId: "same-room-id", pubkey: "bob", vectorClock: {} },
         "alice",
       );
       await Bun.sleep(0);
-      expect(aReceived).toEqual(expect.arrayContaining(["manPut", "chunk", "ack"]));
-      expect(bReceived).toEqual(expect.arrayContaining(["manGet", "need", "chg"]));
+      for (const kind of ["manPut", "chunk", "ack"]) expect(aReceived).toContain(kind);
+      for (const kind of ["manGet", "need", "chg"]) expect(bReceived).toContain(kind);
       expect(a.shareId).toBe("local-a");
       expect(b.shareId).toBe("local-b");
     } finally {
-      a.leave();
-      b.leave();
+      await a.leave();
+      await b.leave();
     }
   });
 
@@ -147,18 +154,18 @@ describe("folder-sync room identity", () => {
     activeIdentity = "alice";
     const room = await joinShareRoom(share("local-a"), hooks(received));
     try {
-      rooms[0].receivers.get("hello")?.(
+      await rooms[0].receivers.get("hello")?.(
         { v: 1, shareId: "same-room-id", pubkey: "bob", sig: "signature" },
         "bob",
       );
-      rooms[0].receivers.get("chg")?.(
+      await rooms[0].receivers.get("chg")?.(
         { v: 1, shareId: "same-room-id", pubkey: "bob", sig: "signature" },
         "bob",
       );
       await Bun.sleep(0);
       expect(received).toEqual([]);
     } finally {
-      room.leave();
+      await room.leave();
     }
   });
 
@@ -183,4 +190,27 @@ describe("folder-sync room identity", () => {
       expect(firstShareId).toBe(expected);
     }
   });
+});
+
+test("room leave retains one transport completion and its failure", async () => {
+  rooms.length = 0;
+  const room = await joinShareRoom(share("leaving"), hooks([]));
+  const transport = rooms[0];
+  const pending = Promise.withResolvers<undefined>();
+  transport.leaving = pending.promise;
+  const first = room.leave();
+  expect(room.leave()).toBe(first);
+  expect(transport.leaveCalls).toBe(1);
+  let finished = false;
+  const result = first.then(
+    () => {
+      finished = true;
+    },
+    (error: unknown) => error,
+  );
+  await Promise.resolve();
+  expect(finished).toBe(false);
+  const failure = new Error("leave failed");
+  pending.reject(failure);
+  expect(await result).toBe(failure);
 });

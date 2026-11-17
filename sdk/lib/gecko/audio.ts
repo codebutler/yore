@@ -30,7 +30,9 @@ export class GeckoAudioOutput {
   #nonzero = 0;
 
   constructor() {
-    this.#timer = setInterval(() => this.#pump(), 10);
+    this.#timer = setInterval(() => {
+      this.#pump();
+    }, 10);
   }
 
   message(data: Record<string, unknown>): void {
@@ -56,9 +58,12 @@ export class GeckoAudioOutput {
         credit: 0,
       };
       if (name === "host-audio-sink") {
-        const options = data.options as {
-          processorOptions?: { ctrl?: SharedArrayBuffer; pcm?: SharedArrayBuffer };
-        };
+        const options = data.options as
+          | null
+          | undefined
+          | {
+              processorOptions?: { ctrl?: SharedArrayBuffer; pcm?: SharedArrayBuffer };
+            };
         const ctrl = options?.processorOptions?.ctrl;
         const pcm = options?.processorOptions?.pcm;
         if (ctrl instanceof SharedArrayBuffer && pcm instanceof SharedArrayBuffer)
@@ -86,21 +91,25 @@ export class GeckoAudioOutput {
         output.credit = 0;
         return;
       }
+      const { ring, cap, channels } = message;
       if (
         message.sab instanceof SharedArrayBuffer &&
+        typeof ring === "number" &&
+        typeof cap === "number" &&
+        typeof channels === "number" &&
         Number.isInteger(message.ring) &&
         Number.isInteger(message.cap) &&
         Number.isInteger(message.channels) &&
-        message.cap! > 0 &&
-        message.channels! > 0
+        cap > 0 &&
+        channels > 0
       )
         output.ring = {
           kind: "cubeb",
           i32: new Int32Array(message.sab),
           f32: new Float32Array(message.sab),
-          ring: message.ring!,
-          cap: message.cap!,
-          channels: message.channels!,
+          ring,
+          cap,
+          channels,
         };
       output.lastPump = performance.now();
       output.credit = 0;

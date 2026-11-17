@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // Row templates (F16 § 6): a control whose widget declares `@wren-template`
 // (the toolkit's Repeater, and any subclass) is a container whose controls
 // are a ROW TEMPLATE. Pure and a leaf (the prelude imports it, so it must
@@ -93,8 +94,8 @@ export function templateControls<T extends Placed>(
 /** How big one row is: the box the template's top-level controls cover
  *  from the Repeater's top-left (at least one pixel each way), or — with no
  *  template yet — the Repeater's width and a default row height. */
-export function templateExtent<T extends Placed>(
-  controls: readonly T[],
+export function templateExtent(
+  controls: readonly Placed[],
   repeater: Placed,
 ): { readonly width: number; readonly height: number } {
   const direct = controls.filter((c) => c.parent === repeater.id);
@@ -152,5 +153,5 @@ export function repeaterItemType(
   const type = item.type?.replace(/\s+/g, " ").trim();
   if (!type) return null;
   const m = /^(?:Signal\(of |Computed\(of )?List\(of (.+?)\)\)?$/.exec(type);
-  return m ? m[1]! : null;
+  return m ? checkedInvariant(m[1], "required m[1]") : null;
 }

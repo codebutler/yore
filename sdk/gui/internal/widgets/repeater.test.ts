@@ -11,9 +11,10 @@ import { Box, Text } from "../../toolkit.ts";
 import { Repeater, type RepeaterRow } from "./repeater.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { effect, root } from "../../../std/signal.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 
 function batchOrder(batch: readonly { type: string; id: number }[]): string[] {
-  return batch.map((p) => `${p.type}:${p.id}`);
+  return batch.map((p) => `${p.type}:${String(p.id)}`);
 }
 
 test("a selectable list's row marks come after the child-list patch that mounts the rows", () => {
@@ -21,7 +22,7 @@ test("a selectable list's row marks come after the child-list patch that mounts 
   const list = new Repeater().rowsSelectable(true);
   const first = new Box();
   list.replaceChildren([first]);
-  const mounted = list.mount(renderer, "list");
+  const mounted = widgetKernel(list).mount(renderer, "list");
   mounted.flush();
   renderer.batches.length = 0;
   const second = new Box();
@@ -29,24 +30,24 @@ test("a selectable list's row marks come after the child-list patch that mounts 
   mounted.flush();
   const batch = renderer.batches.flat();
   const order = batchOrder(batch);
-  const children = order.indexOf(`children:${list.id}`);
-  const mark = order.indexOf(`semantics:${second.id}`);
+  const children = order.indexOf(`children:${String(list.id)}`);
+  const mark = order.indexOf(`semantics:${String(second.id)}`);
   expect(children).toBeGreaterThanOrEqual(0);
   expect(mark).toBeGreaterThanOrEqual(0);
   expect(children).toBeLessThan(mark);
   // One list patch for the whole replacement, and every row marked.
-  expect(order.filter((p) => p === `children:${list.id}`)).toHaveLength(1);
+  expect(order.filter((p) => p === `children:${String(list.id)}`)).toHaveLength(1);
   list.selectedIndex(1);
   mounted.flush();
-  expect(second.state.semantics.selected).toBe(true);
-  expect(first.state.semantics.selected).toBe(false);
+  expect(widgetKernel(second).state.semantics.selected).toBe(true);
+  expect(widgetKernel(first).state.semantics.selected).toBe(false);
 });
 
 test("small eager repeaters still navigate their child rows", () => {
   const list = new Repeater().rowsSelectable(true);
   list.replaceChildren([new Box(), new Box()]);
   const renderer = new RecordingRenderer();
-  const mounted = list.mount(renderer, "small-repeater");
+  const mounted = widgetKernel(list).mount(renderer, "small-repeater");
   renderer.emit({
     type: "key",
     id: list.id,
@@ -66,16 +67,16 @@ test("large repeaters keep row identity while realizing a small scroll window", 
   const list = new Repeater().h(200).scrollY().rowsSelectable(true);
   list.replaceChildren(rows);
   const renderer = new RecordingRenderer();
-  const mounted = list.mount(renderer, "virtual-repeater");
-  const spacer = list.childNodes[0]!;
+  const mounted = widgetKernel(list).mount(renderer, "virtual-repeater");
+  const spacer = list.childNodes[0];
   expect(spacer.childNodes.length).toBeLessThan(30);
   list.selectedIndex(800);
   expect(list.getSelectedIndex()).toBe(800);
   renderer.emit({ type: "scroll", id: list.id, left: 0, top: 800 * 24, width: 320, height: 200 });
   expect(spacer.childNodes.length).toBeLessThan(30);
-  expect(rows[800]!.lifecycle).toBe("mounted");
-  expect(rows[800]!.state.semantics.selected).toBe(true);
-  list.remove(rows[5]!);
+  expect(rows[800].lifecycle).toBe("mounted");
+  expect(widgetKernel(rows[800]).state.semantics.selected).toBe(true);
+  list.remove(rows[5]);
   expect(list.getSelectedIndex()).toBe(799);
   mounted.dispose();
 });
@@ -85,10 +86,10 @@ test("a horizontal repeater windows along its scrolling axis", () => {
   const list = new Repeater().direction("row").w(200).h(40);
   list.replaceChildren(rows);
   const renderer = new RecordingRenderer();
-  const mounted = list.mount(renderer, "horizontal-repeater");
+  const mounted = widgetKernel(list).mount(renderer, "horizontal-repeater");
   renderer.emit({ type: "scroll", id: list.id, left: 800 * 24, top: 0, width: 200, height: 40 });
-  expect(rows[800]!.lifecycle).toBe("mounted");
-  expect(list.childNodes[0]!.childNodes.length).toBeLessThan(30);
+  expect(rows[800].lifecycle).toBe("mounted");
+  expect(list.childNodes[0].childNodes.length).toBeLessThan(30);
   mounted.dispose();
 });
 
@@ -97,14 +98,14 @@ test("virtual repeaters retain gap, padding, and measured row offsets", () => {
   const list = new Repeater().h(200).scrollY().gap(4).padY(10);
   list.replaceChildren(rows);
   const renderer = new RecordingRenderer();
-  const mounted = list.mount(renderer, "spaced-repeater");
-  const spacer = list.childNodes[0]!;
-  expect(list.state.layout.paddingTop).toBe(10);
-  expect(list.state.layout.paddingBottom).toBe(10);
-  expect(spacer.state.layout.height).toEqual({ unit: "px", value: 27_996 });
-  expect(spacer.childNodes[1]!.state.layout.top).toEqual({ unit: "px", value: 28 });
-  renderer.emit({ type: "resize", id: spacer.childNodes[0]!.id, width: 200, height: 40 });
-  expect(spacer.state.layout.height).toEqual({ unit: "px", value: 28_012 });
+  const mounted = widgetKernel(list).mount(renderer, "spaced-repeater");
+  const spacer = list.childNodes[0];
+  expect(widgetKernel(list).state.layout.paddingTop).toBe(10);
+  expect(widgetKernel(list).state.layout.paddingBottom).toBe(10);
+  expect(widgetKernel(spacer).state.layout.height).toEqual({ unit: "px", value: 27_996 });
+  expect(widgetKernel(spacer.childNodes[1]).state.layout.top).toEqual({ unit: "px", value: 28 });
+  renderer.emit({ type: "resize", id: spacer.childNodes[0].id, width: 200, height: 40 });
+  expect(widgetKernel(spacer).state.layout.height).toEqual({ unit: "px", value: 28_012 });
   renderer.emit({
     type: "scroll",
     id: list.id,
@@ -113,7 +114,7 @@ test("virtual repeaters retain gap, padding, and measured row offsets", () => {
     width: 200,
     height: 200,
   });
-  expect(rows[900]!.lifecycle).toBe("mounted");
+  expect(rows[900].lifecycle).toBe("mounted");
   mounted.dispose();
 });
 
@@ -129,8 +130,8 @@ test("data-backed repeaters build a bounded window and release rows on long scro
     },
   );
   const renderer = new RecordingRenderer();
-  const mounted = list.mount(renderer, "on-request-repeater");
-  const first = made[0]!;
+  const mounted = widgetKernel(list).mount(renderer, "on-request-repeater");
+  const first = made[0];
   expect(made.length).toBeLessThan(30);
   list.selectedIndex(90_000);
   renderer.emit({
@@ -144,7 +145,7 @@ test("data-backed repeaters build a bounded window and release rows on long scro
   expect(list.getSelectedIndex()).toBe(90_000);
   expect(first.lifecycle).toBe("disposed");
   expect(made.length).toBeLessThan(60);
-  expect(list.childNodes[0]!.childNodes.length).toBeLessThan(30);
+  expect(list.childNodes[0].childNodes.length).toBeLessThan(30);
   mounted.dispose();
 });
 
@@ -160,10 +161,10 @@ test("data-backed repeaters keep overlapping rows through 200 one-row scrolls", 
     },
   );
   const renderer = new RecordingRenderer();
-  const mounted = list.mount(renderer, "sustained-repeater");
+  const mounted = widgetKernel(list).mount(renderer, "sustained-repeater");
   renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
   const firstWindow = made.length;
-  const retained = list.childNodes[0]!.childNodes[5];
+  const retained = list.childNodes[0].childNodes[5];
   let maxPerStep = 0;
   for (let step = 1; step <= 200; step++) {
     const before = made.length;
@@ -176,7 +177,7 @@ test("data-backed repeaters keep overlapping rows through 200 one-row scrolls", 
       height: 2_800_000,
     });
     maxPerStep = Math.max(maxPerStep, made.length - before);
-    if (step === 1) expect(list.childNodes[0]!.childNodes).toContain(retained!);
+    if (step === 1) expect(list.childNodes[0].childNodes).toContain(retained);
   }
   expect(maxPerStep).toBeLessThanOrEqual(2);
   expect(made.length).toBeLessThan(firstWindow + 400);
@@ -204,7 +205,13 @@ test("rows on request: the program fills the rows in view and gets each back as 
   // Only the rows near the view are asked for.
   expect(needed.length).toBeLessThan(30);
   expect(Math.max(...needed)).toBeLessThan(30);
-  const first = list.childNodes[0]!.childNodes[0]!.childNodes[0] as RepeaterRow;
+  const first = requiredFixtureValue(
+    requiredFixtureValue(
+      requiredFixtureValue(list.childNodes[0], "repeater fixture list child").childNodes[0],
+      "repeater fixture row host",
+    ).childNodes[0],
+    "first requested repeater row",
+  );
   renderer.emit({ type: "scroll", id: list.id, left: 0, top: 4000 * 20, width: 320, height: 200 });
   // The first row went back to the program, which disposed it.
   expect(released).toContain(first);
@@ -281,7 +288,7 @@ test("changing the rows inside an effect does not make the effect depend on them
     return dispose;
   });
   // Later changes to the rows, outside the effect (each its own flush).
-  const list = lists[0]!;
+  const list = lists[0];
   list.append(new Box());
   list.replaceChildren([new Box(), new Box()]);
   list.selectedIndex(1);
@@ -309,7 +316,7 @@ test("a double-click activates the row the pointer went down on, though the pres
     for (const phase of ["down", "up"] as const)
       renderer.emit({
         type: "pointer",
-        id: rows[1]!.id,
+        id: requiredFixtureValue(rows[1], "second requested repeater row").id,
         phase,
         pointerId: 1,
         pointerType: "mouse",

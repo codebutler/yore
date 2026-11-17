@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
@@ -8,7 +9,9 @@ import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -90,12 +93,24 @@ test("Machines manager retains toolbar, VM selection, details, network controls,
   const row = name?.parent?.parent;
   expect(row?.state.interactions.press).toBe(true);
   expect(row?.state.semantics.selected).toBe(false);
-  renderer.emit(press(row!.id));
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        row,
+        "Machines manager retains toolbar, VM selection, details, network controls, and disposal requires row",
+      ).id,
+    ),
+  );
   expect(selected).toEqual(["proof-vm"]);
 
   view.selectedId.set(vm.id);
   expect(row?.state.semantics.selected).toBe(true);
-  const poweredOff = descendants(row!).find((node) => node.state.content.text === "Powered Off");
+  const poweredOff = descendants(
+    requiredFixtureValue(
+      row,
+      "Machines manager retains toolbar, VM selection, details, network controls, and disposal requires row",
+    ),
+  ).find((node) => node.state.content.text === "Powered Off");
   expect(poweredOff?.parent?.state.paint.foreground).toEqual({ token: "window" });
   expect(descendants(view.root).some((node) => node.state.content.text === "FreeDOS")).toBe(true);
   expect(descendants(view.root).some((node) => node.state.content.text === "128 MB")).toBe(true);
@@ -104,7 +119,14 @@ test("Machines manager retains toolbar, VM selection, details, network controls,
   );
 
   view.runningIds.set(new Set([vm.id]));
-  expect(descendants(row!).some((node) => node.state.content.text === "Running")).toBe(true);
+  expect(
+    descendants(
+      requiredFixtureValue(
+        row,
+        "Machines manager retains toolbar, VM selection, details, network controls, and disposal requires row",
+      ),
+    ).some((node) => node.state.content.text === "Running"),
+  ).toBe(true);
   expect(row?.state.semantics.selected).toBe(true);
 
   view.netInfo.set({
@@ -122,11 +144,29 @@ test("Machines manager retains toolbar, VM selection, details, network controls,
   const input = nodes.find((node) => node.kind === "text-field");
   expect(checkbox?.state.control.checked).toBe(true);
   expect(input?.state.control).toMatchObject({ value: "22, 80", enabled: true });
-  renderer.emit({ type: "change", id: checkbox!.id, value: "", checked: false });
-  renderer.emit({ type: "input", id: input!.id, value: "443" });
+  renderer.emit({
+    type: "change",
+    id: requiredFixtureValue(
+      checkbox,
+      "Machines manager retains toolbar, VM selection, details, network controls, and disposal requires checkbox",
+    ).id,
+    value: "",
+    checked: false,
+  });
+  renderer.emit({
+    type: "input",
+    id: requiredFixtureValue(
+      input,
+      "Machines manager retains toolbar, VM selection, details, network controls, and disposal requires input",
+    ).id,
+    value: "443",
+  });
   renderer.emit({
     type: "key",
-    id: input!.id,
+    id: requiredFixtureValue(
+      input,
+      "Machines manager retains toolbar, VM selection, details, network controls, and disposal requires input",
+    ).id,
     kind: "down",
     key: "Enter",
     code: "Enter",

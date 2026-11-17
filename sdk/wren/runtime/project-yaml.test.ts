@@ -239,7 +239,7 @@ describe("structure", () => {
     expect(text).toContain("\n        name: no\n");
     expect(text).toContain("\n          text: yes\n");
     expect(text.slice(text.indexOf("controls:"), text.indexOf("code:"))).not.toContain('"');
-    const control = parseProject(text).forms[0]!.doc.controls[0]!;
+    const control = parseProject(text).forms[0].doc.controls[0];
     expect(control).toMatchObject({ name: "no", x: 70, y: 30, props: { text: "yes" } });
     expect(serializeProject(parseProject(text))).toBe(text);
   });
@@ -260,7 +260,7 @@ describe("structure", () => {
     expect(after.length).toBe(before.length);
     const changed = before.flatMap((line, i) => (line === after[i] ? [] : [i]));
     expect(changed).toHaveLength(1);
-    expect(after[changed[0]!]).toBe(`          System.print("two")`);
-    expect(parseProject(after.join("\n")).forms[0]!.doc.code).toBe(code(edited));
+    expect(after[changed[0]]).toBe(`          System.print("two")`);
+    expect(parseProject(after.join("\n")).forms[0].doc.code).toBe(code(edited));
   });
 });

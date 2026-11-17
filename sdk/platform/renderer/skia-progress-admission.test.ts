@@ -1,3 +1,5 @@
+import { requiredProperty as requiredFixtureProperty } from "../../std/testing/required.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -18,7 +20,10 @@ function host(
     readonly reducedMotion?: () => boolean;
   } = {},
 ) {
-  const surface = kit.MakeSurface(80, 24)!;
+  const surface = requireFixture(
+    kit.MakeSurface(80, 24),
+    "skia-progress-admission.test.ts:21: expected kit.MakeSurface(80, 24)",
+  );
   const text = new SkiaText(kit, {});
   const target: SkiaTarget = {
     kit,
@@ -30,7 +35,11 @@ function host(
     ...(options.reducedMotion
       ? {
           get reducedMotion() {
-            return options.reducedMotion!();
+            return requiredFixtureProperty(
+              options,
+              "reducedMotion",
+              "Missing test capability: reducedMotion",
+            ).reducedMotion();
           },
         }
       : {}),
@@ -82,7 +91,9 @@ test("Progress capability failures happen before renderer registration", () => {
     const current = host(options);
     try {
       expect(() => progress.mount(renderer, current.target)).toThrow(message);
-      expect(() => renderer.tree(progress.id)).toThrow(`No Skia tree mounted for ${progress.id}`);
+      expect(() => renderer.tree(progress.id)).toThrow(
+        `No Skia tree mounted for ${String(progress.id)}`,
+      );
       expect(progress.lifecycle).toBe("detached");
     } finally {
       progress.dispose();
@@ -106,7 +117,9 @@ test("inserting Progress rejects before mutating an admitted static scene", () =
   try {
     retained.w(33);
     root.append(progress);
-    expect(() => root.flush()).toThrow("Skia Progress requires a host clock");
+    expect(() => {
+      root.flush();
+    }).toThrow("Skia Progress requires a host clock");
     expect(tree.scene.revision).toBe(revision);
     expect(tree.scene.size).toBe(size);
     expect(tree.scene.has(retained.id)).toBeTrue();
@@ -150,11 +163,17 @@ test("motion observation ignores unrelated, foreign, and unmounted trees", () =>
   const staticMount = staticRoot.mount(staticRenderer, staticHost.target);
   const staticTree = staticRenderer.tree(staticRoot.id);
   try {
-    expect(() => staticRenderer.observeProgressMotion(staticTree)).not.toThrow();
+    expect(() => {
+      staticRenderer.observeProgressMotion(staticTree);
+    }).not.toThrow();
     reducedMotion = true;
-    expect(() => staticRenderer.observeProgressMotion(staticTree)).not.toThrow();
+    expect(() => {
+      staticRenderer.observeProgressMotion(staticTree);
+    }).not.toThrow();
     reducedMotion = false;
-    expect(() => staticRenderer.observeProgressMotion(staticTree)).not.toThrow();
+    expect(() => {
+      staticRenderer.observeProgressMotion(staticTree);
+    }).not.toThrow();
   } finally {
     staticMount.dispose();
     staticHost.dispose();
@@ -175,9 +194,13 @@ test("motion observation ignores unrelated, foreign, and unmounted trees", () =>
   const tree = renderer.tree(progress.id);
   throwPreference = true;
   try {
-    expect(() => foreign.observeProgressMotion(tree)).not.toThrow();
+    expect(() => {
+      foreign.observeProgressMotion(tree);
+    }).not.toThrow();
     mounted.dispose();
-    expect(() => renderer.observeProgressMotion(tree)).not.toThrow();
+    expect(() => {
+      renderer.observeProgressMotion(tree);
+    }).not.toThrow();
   } finally {
     mounted.dispose();
     current.dispose();

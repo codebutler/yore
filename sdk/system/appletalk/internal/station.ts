@@ -16,7 +16,16 @@
 //      after `at_poll()`'s milliseconds for a timer, never for -1 (idle: the
 //      next input schedules it). It never busy-loops.
 
-import { decodeRecord, encodeRecord, OP, type AtRecord } from "./records.ts";
+import {
+  decodeRecord,
+  encodeRecord,
+  OP,
+  opName,
+  readServerSession,
+  RecordReader,
+  type AtRecord,
+  type ServerSession,
+} from "./records.ts";
 import type { AfterTalkWasm } from "./wasm.ts";
 
 /** How a pump schedules its turns (injected so tests can drive time). */
@@ -28,7 +37,9 @@ export interface PumpTimers {
 
 export const realTimers: PumpTimers = {
   setTimeout: (fn, ms) => setTimeout(fn, ms),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  clearTimeout: (handle) => {
+    clearTimeout(handle as ReturnType<typeof setTimeout>);
+  },
   now: () => performance.now(),
 };
 
@@ -40,6 +51,17 @@ export interface PumpOutput {
   turn?(stats: TurnStats): void;
   /** Something the module refused that is not a request's answer. */
   problem?(text: string): void;
+  /** A client session was lost (the `sessionLost` event): its handle, and
+   *  why — 1 its server sent CloseSess, 2 nothing heard for 2 minutes. */
+  sessionLost?(handle: number, reason: number): void;
+  /** A Mac opened a session with this station's server (at ASP OpenSess). */
+  serverSessionOpened?(session: ServerSession): void;
+  /** A server session ended: 1 the Mac closed it, 2 it timed out, 3 the
+   *  server stopped (records.ts SESSION_CLOSED). */
+  serverSessionClosed?(id: number, reason: number): void;
+  /** An ASP Attention from a server one of this station's client sessions
+   *  is in: its handle and the raw AFP attention code. */
+  clientAttention?(handle: number, code: number): void;
 }
 
 export interface TurnStats {
@@ -88,7 +110,7 @@ export class StationPump {
   /** Opens the station (synchronously: nothing else is running yet). */
   open(mac: Uint8Array, logLevel: number): void {
     const status = this.#wasm.open(mac, logLevel);
-    if (status !== 0) throw new Error(`at_open failed: ${status}`);
+    if (status !== 0) throw new Error(`at_open failed: ${String(status)}`);
     this.#schedule(0);
   }
 
@@ -149,7 +171,7 @@ export class StationPump {
     for (const frame of this.#framesIn.splice(0)) this.#wasm.receiveFrame(frame);
     for (const reply of this.#replies.splice(0)) {
       const status = this.#wasm.volumeReply(reply);
-      if (status !== 0) this.#out.problem?.(`at_volume_reply refused a reply: ${status}`);
+      if (status !== 0) this.#out.problem?.(`at_volume_reply refused a reply: ${String(status)}`);
     }
     for (const r of this.#requests.splice(0)) {
       const id = this.#wasm.request(r.record);
@@ -175,14 +197,51 @@ export class StationPump {
     else if (wait > 0) this.#schedule(wait);
   }
 
+  /** Events, by op: `responseReady` settles its request; the others go to
+   *  the embedder (requests still pending on a lost session complete on
+   *  their own, with -7). An op this pump does not know is a problem. */
   #drainEvents(): void {
     for (const bytes of this.#inbox.events.splice(0)) {
-      const event = decodeRecord(bytes);
-      if (event.op !== OP.responseReady) continue;
-      const response = this.#wasm.takeResponse(event.id);
-      const settle = this.#waiting.get(event.id);
-      this.#waiting.delete(event.id);
-      if (response && settle) settle(decodeRecord(response));
+      try {
+        this.#event(decodeRecord(bytes));
+      } catch (error) {
+        // A short or lying event record: report it, keep the turn going.
+        // Retain native template coercion of arbitrary host failures, including Symbol throwing.
+        // oxlint-disable-next-line typescript/restrict-template-expressions
+        this.#out.problem?.(`malformed event: ${error instanceof Error ? error.message : error}`);
+      }
+    }
+  }
+
+  #event(event: AtRecord): void {
+    switch (event.op) {
+      case OP.responseReady: {
+        const response = this.#wasm.takeResponse(event.id);
+        const settle = this.#waiting.get(event.id);
+        this.#waiting.delete(event.id);
+        if (response && settle) settle(decodeRecord(response));
+        return;
+      }
+      case OP.sessionLost: {
+        const r = new RecordReader(event.payload);
+        this.#out.sessionLost?.(r.u32(), r.u8());
+        return;
+      }
+      case OP.serverSessionOpened:
+        this.#out.serverSessionOpened?.(readServerSession(new RecordReader(event.payload)));
+        return;
+      case OP.serverSessionClosed: {
+        const r = new RecordReader(event.payload);
+        this.#out.serverSessionClosed?.(r.u32(), r.u8());
+        return;
+      }
+      case OP.clientAttention: {
+        const r = new RecordReader(event.payload);
+        this.#out.clientAttention?.(r.u32(), r.u16());
+        return;
+      }
+      default:
+        this.#out.problem?.(`unknown event op ${opName(event.op)}`);
     }
   }
 }

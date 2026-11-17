@@ -76,7 +76,8 @@ export function payloadSize(record: ContentRecord | null | undefined) {
   // they snapshot with the record like any other payload.
   if (record.forks && typeof record.forks === "object") {
     for (const f of Object.values(record.forks)) {
-      if (f && typeof (/** @type {any} */ (f).size) === "number") n += /** @type {any} */ (f).size;
+      const size = (f as { size?: unknown } | null)?.size;
+      if (typeof size === "number") n += size;
     }
   }
   return n;
@@ -332,7 +333,7 @@ export interface PruneRow {
 // `versions` is [{ vid, ts, size, label? }] in any order; returns the vids
 // to delete. Pure — `nowTs` is injected so tests control the clock.
 export function pruneVersions(
-  versions: PruneRow[],
+  versions: PruneRow[] | null | undefined,
   nowTs: number,
   {
     byteBudget = DEFAULT_BYTE_BUDGET,
@@ -355,7 +356,8 @@ export function pruneVersions(
       keep.add(v.vid);
       continue;
     }
-    const bucket = age < DAY ? "h" + Math.floor(v.ts / HOUR) : "d" + Math.floor(v.ts / DAY);
+    const bucket =
+      age < DAY ? "h" + String(Math.floor(v.ts / HOUR)) : "d" + String(Math.floor(v.ts / DAY));
     if (!seenBuckets.has(bucket)) {
       seenBuckets.add(bucket);
       keep.add(v.vid);

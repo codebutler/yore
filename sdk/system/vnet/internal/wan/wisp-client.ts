@@ -272,7 +272,9 @@ export type WispPhase = "idle" | "dialing" | "ready" | "waiting";
 
 const defaultTimers: WispTimers = {
   set: (fn, ms) => setTimeout(fn, ms),
-  clear: (h) => clearTimeout(h),
+  clear: (h) => {
+    clearTimeout(h);
+  },
 };
 
 function browserWebSocket(url: string, subprotocols?: string[]): WispSocket {
@@ -288,8 +290,12 @@ function browserWebSocket(url: string, subprotocols?: string[]): WispSocket {
     },
     // Our frames are exact, fresh Uint8Arrays — send the bytes as-is. The cast
     // bridges the ArrayBufferLike↔ArrayBuffer generic gap in lib.dom's send().
-    send: (data) => ws.send(data as unknown as ArrayBufferView<ArrayBuffer>),
-    close: () => ws.close(),
+    send: (data) => {
+      ws.send(data as unknown as ArrayBufferView<ArrayBuffer>);
+    },
+    close: () => {
+      ws.close();
+    },
     onopen: null,
     onmessage: null,
     onclose: null,
@@ -411,7 +417,7 @@ export class WispClient {
     this.streams.set(id, stream);
     if (this.lazy && this.idle && !this.destroyed) this.registerSocket();
     // CONNECT is not flow-controlled — only DATA is.
-    dbg("wisp CONNECT", streamType, `${host}:${port}`, "stream", id, "ready?", this.ready);
+    dbg("wisp CONNECT", streamType, `${host}:${String(port)}`, "stream", id, "ready?", this.ready);
     this.rawSend(encodeConnect(id, typeByte, host, port));
     return stream;
   }
@@ -449,8 +455,10 @@ export class WispClient {
 
   private flushStream(stream: Stream): void {
     while (stream.queue.length && stream.congestion > 0) {
+      const chunk = stream.queue.shift();
+      if (!chunk) break;
       stream.congestion--;
-      this.rawSend(encodeData(stream.streamId, stream.queue.shift()!));
+      this.rawSend(encodeData(stream.streamId, chunk));
     }
   }
 
@@ -477,8 +485,12 @@ export class WispClient {
       this.negotiated = 1;
       this.markReady();
     };
-    socket.onmessage = (ev) => this.onFrame(new Uint8Array(ev.data));
-    socket.onclose = () => this.onSocketClosed();
+    socket.onmessage = (ev) => {
+      this.onFrame(new Uint8Array(ev.data));
+    };
+    socket.onclose = () => {
+      this.onSocketClosed();
+    };
     socket.onerror = () => {
       // A socket error is followed by a close event; handle teardown there.
     };
@@ -495,7 +507,7 @@ export class WispClient {
     dbg(
       "wisp ready",
       this.url,
-      `v${this.negotiated ?? "?"}`,
+      `v${String(this.negotiated ?? "?")}`,
       "flushing",
       pending.length,
       "queued frame(s)",
@@ -518,7 +530,7 @@ export class WispClient {
     }
     dbg(
       "wisp v2 server INFO",
-      `v${info.major}.${info.minor}`,
+      `v${String(info.major)}.${String(info.minor)}`,
       "exts",
       info.extensions.map((e) => e.id).join(","),
       "authRequired?",

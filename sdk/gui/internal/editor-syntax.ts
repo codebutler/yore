@@ -177,7 +177,7 @@ export class EditorSyntax {
 
   #nodeAt(index: number): EditorSyntaxNode {
     const node = this.#nodes[index];
-    if (!node) throw new RangeError(`Editor syntax node ${index} is missing`);
+    if (!node) throw new RangeError(`Editor syntax node ${String(index)} is missing`);
     return node;
   }
 
@@ -450,7 +450,8 @@ export class EditorSyntax {
         });
         if (parent >= 0) {
           const parentNode = nodes[parent];
-          if (!parentNode) throw new RangeError(`Editor syntax parent ${parent} is missing`);
+          if (!parentNode)
+            throw new RangeError(`Editor syntax parent ${String(parent)} is missing`);
           parentNode.children.push(index);
         }
         parents.push(index);
@@ -494,7 +495,10 @@ export class EditorSyntax {
         ranges.push({
           start,
           end,
-          format: Object.assign({}, ...kinds.split(" ").map((kind) => formats[kind] ?? {})),
+          format: kinds.split(" ").reduce<TextRangeFormat>((combined, kind) => {
+            const format = formats[kind];
+            return format === undefined ? combined : { ...combined, ...format };
+          }, {}),
         });
       });
     if (language === "html" || language === "markdown") {

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import type { WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
 import { recordingEnvironment } from "../test-environment.ts";
@@ -40,7 +41,10 @@ function side() {
   source.onDragEnd((e) => ends.push(e.dropped));
   const root = new Box().child(source);
   host.environment.mount(root);
-  const tree = host.renderer.mounts.at(-1)!;
+  const tree = requiredFixtureValue(
+    host.renderer.mounts.at(-1),
+    "sdk/gui/internal/drag-drop.test.ts requires host.renderer.mounts.at(-1)",
+  );
   const emit = (event: WidgetEvent) => host.renderer.emit(event, tree);
   return { host, source, ends, emit };
 }
@@ -99,7 +103,7 @@ function oneWindow(wrap: Box) {
   target.onDragOver((e) => overs.push(e.state));
   source.onDragEnd((e) => ends.push(e.dropped));
   host.environment.mount(new Box().child(source).child(wrap.child(target)));
-  const tree = host.renderer.mounts.at(-1)!;
+  const tree = requiredFixtureValue(host.renderer.mounts.at(-1), "mounted drag tree");
   const full = { left: 0, top: 0, right: 500, bottom: 500, width: 500, height: 500 };
   const command = host.renderer.command.bind(host.renderer);
   host.renderer.command = (t, request) =>

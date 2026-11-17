@@ -7,7 +7,7 @@ import { test, expect } from "bun:test";
 /** Mirror of Ne2k.prototype.receive's accept decision (post-patch). */
 function ne2kAccepts(rxcr: number, dest: number[], mac: number[]): boolean {
   const isBcast = dest.every((b) => b === 0xff);
-  const isMcast = (dest[0]! & 1) === 1;
+  const isMcast = (dest[0] & 1) === 1;
   const uniMatch = dest.every((b, i) => b === mac[i]);
   if (rxcr & 0x10) return true; // promiscuous
   if (rxcr & 4 && isBcast) return true; // broadcast

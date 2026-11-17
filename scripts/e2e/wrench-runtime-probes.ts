@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 import {
   codeOnlyProject,
   documentProject,
@@ -56,7 +57,7 @@ export async function doubleCloseProbe() {
     project,
     "f_1",
     setCode(
-      project.forms[0]!.doc,
+      project.forms[0].doc,
       `import "gui/form" for Form
 import "std/time" for Time
 class Form1 is Form {
@@ -92,14 +93,17 @@ class Form1 is Form {
   (globalThis as unknown as { __step56: unknown }).__step56 = { run, log };
   while (run.windows().length === 0 && run.state() !== "ended")
     await new Promise((r) => setTimeout(r, 10));
-  const win = run.windows()[0]!;
+  const win = run.windows()[0];
   const first = closeWindow(win);
   await new Promise((r) => setTimeout(r, 50));
   const second = closeWindow(win);
   await Promise.allSettled([first, second]);
-  for (let n = 0; n < 20 && !log.includes("unload left"); n++)
+  const afterClosePolicy = run.state();
+  // Policy resolves before the host's dismissal effect finishes. Run lifetime
+  // ends at teardown; keep the same bounded wait and retain both receipts.
+  for (let n = 0; n < 20 && run.state() !== "ended"; n++)
     await new Promise((r) => setTimeout(r, 200));
-  return { log, state: run.state() };
+  return { log, afterClosePolicy, state: run.state() };
 }
 
 export async function computingApplySetup() {
@@ -108,7 +112,7 @@ export async function computingApplySetup() {
     project,
     "f_1",
     setCode(
-      project.forms[0]!.doc,
+      project.forms[0].doc,
       `import "gui/form" for Form
 import "std/time" for Time
 class Form1 is Form {
@@ -122,7 +126,7 @@ class Form1 is Form {
     ),
   );
   project = replaceForm(project, "f_1", {
-    ...project.forms[0]!.doc,
+    ...project.forms[0].doc,
     controls: [
       {
         id: "c_1",
@@ -139,7 +143,7 @@ class Form1 is Form {
   });
   project = wireByName(project);
   const log: string[] = [];
-  let edited = project.forms[0]!.doc.code;
+  let edited = project.forms[0].doc.code;
   const run = startRun(
     project,
     {
@@ -180,8 +184,8 @@ class Form1 is Form {
 export async function parkedApplySetup(breakpoint = false) {
   let project = blankProject();
   project = addForm(project, "f_2").project;
-  const one = addControl(project.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
-  const two = addControl(project.forms[1]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" });
+  const one = addControl(project.forms[0].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
+  const two = addControl(project.forms[1].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" });
   project = replaceForm(
     project,
     "f_1",
@@ -212,14 +216,14 @@ class Form2 is Form {
   );
   project = wireByName(project);
   const log: string[] = [];
-  let edited = project.forms[1]!.doc.code;
+  let edited = project.forms[1].doc.code;
   const run = startRun(
     project,
     {
       output: (entry) => log.push(`output: ${entry.text}`),
       print: (entry) => log.push(entry.text),
       state: (s) => log.push(`state: ${s}`),
-      paused: (p) => log.push(`paused: ${p?.unit ?? "no"}:${p?.line ?? ""}`),
+      paused: (p) => log.push(`paused: ${p?.unit ?? "no"}:${String(p?.line ?? "")}`),
       diagnostics: () => {},
       showCode: () => {},
       code: (unit) =>
@@ -259,7 +263,7 @@ export async function closeErrorProbe(mode: "app" | "ide" = "app") {
     project,
     "f_1",
     setCode(
-      project.forms[0]!.doc,
+      project.forms[0].doc,
       `import "gui/form" for Form
 class Form1 is Form {
   formUnload() { null.unloadBoom() }
@@ -267,8 +271,8 @@ class Form1 is Form {
     ),
   );
   project = replaceForm(project, "f_1", {
-    ...project.forms[0]!.doc,
-    form: { ...project.forms[0]!.doc.form, handlers: { Unload: "formUnload" } },
+    ...project.forms[0].doc,
+    form: { ...project.forms[0].doc.form, handlers: { Unload: "formUnload" } },
   });
   const log: string[] = [];
   const run = startRun(
@@ -277,7 +281,7 @@ class Form1 is Form {
       output: (entry) => log.push(`output: ${entry.text}`),
       print: (entry) => log.push(entry.text),
       state: (s) => log.push(`state: ${s}`),
-      paused: (p) => log.push(`paused: ${p?.unit ?? "no"}:${p?.line ?? ""}`),
+      paused: (p) => log.push(`paused: ${p?.unit ?? "no"}:${String(p?.line ?? "")}`),
       diagnostics: () => {},
       showCode: () => {},
       code: (unit) => project.forms.find((f) => f.id === unit)?.doc.code ?? "",
@@ -294,11 +298,11 @@ class Form1 is Form {
   (globalThis as unknown as { __step56: unknown }).__step56 = {
     run,
     log,
-    requestClose: () => closeWindow(run.windows()[0]!),
+    requestClose: () => closeWindow(run.windows()[0]),
   };
   while (run.windows().length === 0 && run.state() !== "ended")
     await new Promise((r) => setTimeout(r, 10));
-  void closeWindow(run.windows()[0]!);
+  void closeWindow(run.windows()[0]);
   for (let n = 0; n < 15 && !log.some((line) => line.includes("Runtime error in")); n++)
     await new Promise((r) => setTimeout(r, 200));
   return { log, state: run.state() };
@@ -310,7 +314,7 @@ export async function slowUnloadProbe() {
     project,
     "f_1",
     setCode(
-      project.forms[0]!.doc,
+      project.forms[0].doc,
       `import "gui/form" for Form
 import "std/time" for Time
 class Form1 is Form {
@@ -342,7 +346,7 @@ class Form1 is Form {
   while (run.windows().length === 0 && run.state() !== "ended")
     await new Promise((r) => setTimeout(r, 10));
   if (run.windows().length === 0) return { during: run.state(), after: run.state(), log };
-  void closeWindow(run.windows()[0]!);
+  void closeWindow(run.windows()[0]);
   await new Promise((r) => setTimeout(r, 2200));
   const during = run.state();
   for (let n = 0; n < 15 && run.state() !== "ended"; n++)
@@ -356,7 +360,7 @@ export async function oneErrorSheetProbe() {
     project,
     "f_1",
     setCode(
-      project.forms[0]!.doc,
+      project.forms[0].doc,
       `import "gui/form" for Form
 import "std/timers" for Timers
 class Form1 is Form {
@@ -397,7 +401,7 @@ class Form1 is Form {
 export async function closingSleepSetup() {
   let project = blankProject();
   project = addForm(project, "f_2").project;
-  const one = addControl(project.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
+  const one = addControl(project.forms[0].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
   project = replaceForm(
     project,
     "f_1",
@@ -419,7 +423,7 @@ class Form1 is Form {
     project,
     "f_2",
     setCode(
-      project.forms[1]!.doc,
+      project.forms[1].doc,
       `import "gui/form" for Form
 class Form2 is Form {}`,
     ),
@@ -452,7 +456,13 @@ class Form2 is Form {}`,
     log,
     project,
     settled: () => settled,
-    closeFirst: () => closeWindow(run.windows().find((win) => win.getTitle() === "Form1")!),
+    closeFirst: () =>
+      closeWindow(
+        requirePresent(
+          run.windows().find((win) => win.getTitle() === "Form1"),
+          'run.windows().find((win) => win.getTitle() === "Form1")',
+        ),
+      ),
   };
   while (run.windows().length === 0 && run.state() !== "ended")
     await new Promise((r) => setTimeout(r, 10));
@@ -461,7 +471,7 @@ class Form2 is Form {}`,
 
 export async function runawayCloseSetup() {
   let project = blankProject();
-  const one = addControl(project.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
+  const one = addControl(project.forms[0].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
   project = replaceForm(
     project,
     "f_1",
@@ -501,7 +511,7 @@ class Form1 is Form {
     run,
     log,
     project,
-    closeFirst: () => closeWindow(run.windows()[0]!),
+    closeFirst: () => closeWindow(run.windows()[0]),
   };
   while (run.windows().length === 0 && run.state() !== "ended")
     await new Promise((r) => setTimeout(r, 10));
@@ -510,7 +520,7 @@ class Form1 is Form {
 
 export async function idleClickSetup() {
   let project = blankProject();
-  const one = addControl(project.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
+  const one = addControl(project.forms[0].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
   project = replaceForm(
     project,
     "f_1",
@@ -559,8 +569,8 @@ class Form1 is Form {
 export async function failingDialogSetup() {
   let project = blankProject();
   project = addForm(project, "f_2").project;
-  const one = addControl(project.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
-  const two = addControl(project.forms[1]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" });
+  const one = addControl(project.forms[0].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
+  const two = addControl(project.forms[1].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" });
   project = replaceForm(
     project,
     "f_1",

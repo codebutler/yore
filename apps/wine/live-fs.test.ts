@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Write-through adapter tests (#660). A faithful mini-VirtualFS (the vendored
 // vendor/wine-assembly/lib/filesystem.js method semantics, trimmed to what the
 // wrapper drives) + a recording client that keeps an in-memory rel→bytes store,
@@ -105,7 +106,10 @@ function makeVfs(): LiveGuestFs {
           break;
         case 5:
           if (!exists) return 0;
-          files.get(n)!.data = new Uint8Array(0);
+          requiredFixtureValue(
+            files.get(n),
+            "apps/wine/live-fs.test.ts requires files.get(n)",
+          ).data = new Uint8Array(0);
           break;
         default:
           return 0;
@@ -231,7 +235,14 @@ test("create + write + close writes through to the client", () => {
   vfs.writeFile(h, new Uint8Array([1, 2, 3, 4]), 4);
   vfs.closeHandle(h);
 
-  expect(Array.from(client.store.get("save.dat")!)).toEqual([1, 2, 3, 4]);
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        client.store.get("save.dat"),
+        'create + write + close writes through to the client requires client.store.get("save.dat")',
+      ),
+    ),
+  ).toEqual([1, 2, 3, 4]);
   expect(client.writeCount).toBe(1); // one write, no spurious truncate
   expect(client.truncateCount).toBe(0);
 });
@@ -248,7 +259,14 @@ test("large writes are chunked under capacity", () => {
   vfs.writeFile(h, big, 10);
   vfs.closeHandle(h);
 
-  expect(Array.from(client.store.get("big.bin")!)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        client.store.get("big.bin"),
+        'large writes are chunked under capacity requires client.store.get("big.bin")',
+      ),
+    ),
+  ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   expect(client.writeCount).toBe(3); // ceil(10/4)
 });
 
@@ -266,7 +284,14 @@ test("shrinking overwrite truncates the tail", () => {
   vfs.writeFile(h, new Uint8Array([1, 2]), 2);
   vfs.closeHandle(h);
 
-  expect(Array.from(client.store.get("f.txt")!)).toEqual([1, 2]);
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        client.store.get("f.txt"),
+        'shrinking overwrite truncates the tail requires client.store.get("f.txt")',
+      ),
+    ),
+  ).toEqual([1, 2]);
   expect(client.truncateCount).toBe(1);
 });
 
@@ -299,7 +324,14 @@ test("delete, move, mkdir, rmdir write through", () => {
 
   vfs.moveFile("c:\\a.txt", "c:\\b.txt");
   expect(client.store.has("a.txt")).toBe(false);
-  expect(Array.from(client.store.get("b.txt")!)).toEqual([1]);
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        client.store.get("b.txt"),
+        'delete, move, mkdir, rmdir write through requires client.store.get("b.txt")',
+      ),
+    ),
+  ).toEqual([1]);
 
   vfs.deleteFile("c:\\b.txt");
   expect(client.store.has("b.txt")).toBe(false);
@@ -339,7 +371,14 @@ test("flush() persists still-open dirty files", () => {
   expect(client.store.has("open.log")).toBe(false);
 
   live.flush();
-  expect(Array.from(client.store.get("open.log")!)).toEqual([5, 5, 5]);
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        client.store.get("open.log"),
+        'flush() persists still-open dirty files requires client.store.get("open.log")',
+      ),
+    ),
+  ).toEqual([5, 5, 5]);
 });
 
 // copyFile persists the destination.
@@ -350,7 +389,14 @@ test("copyFile persists the destination", () => {
 
   vfs.files.set("c:\\src.dat", { data: new Uint8Array([1, 2, 3]), attrs: 0x20 });
   vfs.copyFile("c:\\src.dat", "c:\\dst.dat");
-  expect(Array.from(client.store.get("dst.dat")!)).toEqual([1, 2, 3]);
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        client.store.get("dst.dat"),
+        'copyFile persists the destination requires client.store.get("dst.dat")',
+      ),
+    ),
+  ).toEqual([1, 2, 3]);
 });
 
 // A persist failure is swallowed — the guest op still returns normally.
@@ -480,7 +526,14 @@ test("Z: OPEN_EXISTING hydrates real bytes with case resolution", () => {
   // Guest opens the lowercase path — resolves to /Home/Documents/Report.txt.
   const h = vfs.createFile("z:\\documents\\report.txt", 0, 3 /* OPEN_EXISTING */);
   expect(h).not.toBe(0);
-  expect(Array.from(vfs.files.get("z:\\documents\\report.txt")!.data)).toEqual([10, 20, 30]);
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        vfs.files.get("z:\\documents\\report.txt"),
+        'Z: OPEN_EXISTING hydrates real bytes with case resolution requires vfs.files.get("z:\\\\documents\\\\report.txt")',
+      ).data,
+    ),
+  ).toEqual([10, 20, 30]);
 });
 
 // A file larger than one SAB round hydrates via a read loop.
@@ -493,7 +546,14 @@ test("Z: large file hydrates via chunked reads", () => {
   wrapLiveFs(vfs, { host });
 
   vfs.createFile("z:\\big.bin", 0, 3);
-  expect(Array.from(vfs.files.get("z:\\big.bin")!.data)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        vfs.files.get("z:\\big.bin"),
+        'Z: large file hydrates via chunked reads requires vfs.files.get("z:\\\\big.bin")',
+      ).data,
+    ),
+  ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   expect(host.reads).toBeGreaterThan(1); // looped under capacity
 });
 
@@ -522,7 +582,14 @@ test("Z: write-through persists to /Home (real dir case, no exclusions)", () => 
   let h = vfs.createFile("z:\\documents\\out.txt", 0, 2 /* CREATE_ALWAYS */);
   vfs.writeFile(h, new Uint8Array([7, 8, 9]), 3);
   vfs.closeHandle(h);
-  expect(Array.from(host.store.get("Documents/out.txt")!)).toEqual([7, 8, 9]);
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        host.store.get("Documents/out.txt"),
+        'Z: write-through persists to /Home (real dir case, no exclusions) requires host.store.get("Documents/out.txt")',
+      ),
+    ),
+  ).toEqual([7, 8, 9]);
 
   // A "windows"-named path is NOT excluded on Z: (that MIRROR_EXCLUDE filter is
   // C:-only — on the host drive it's an ordinary /Home/windows folder).

@@ -1,3 +1,4 @@
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // view.ts — Chirp's main window: a narrow pager. Top to bottom: the
 // "What's happening?" line (an action — it opens the New Chirp window), the
@@ -51,7 +52,7 @@ import { loadAppModule } from "../../sdk/system/apps.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import { now } from "../../sdk/std/time.ts";
 import { setLastReadTs } from "./service/store.ts";
-import { getMedia, hasMedia, type MediaRec } from "./service/store.ts";
+import { getMedia, hasMedia } from "./service/store.ts";
 import {
   react as netReact,
   repost as netRepost,
@@ -123,7 +124,7 @@ type FeedTab = (typeof FEED_TABS)[number];
 export interface ChirpViewOpts {
   store: ChirpStore;
   /** Opens a New Chirp / Re: / Quote: window (index.ts mounts it). */
-  compose(request: ComposeRequest): void;
+  compose(request: ComposeRequest): unknown;
 }
 
 export interface ChirpViewHandle {
@@ -153,6 +154,21 @@ export function buildChirpView(window: Window, opts: ChirpViewOpts): ChirpViewHa
 
 function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
   const store = opts.store;
+  let live = true;
+  const isLive = (): boolean => live;
+  function ownAction(start: () => Promise<unknown>): void {
+    const environment = mountedEnvironmentOf(cx.window);
+    const completion = start();
+    if (environment) environment.retirement.own(completion);
+    else
+      void completion.catch((error: unknown) => {
+        try {
+          console.error("[Chirp] action failed", error);
+        } catch {
+          /* Headless reporting must not create another rejected action. */
+        }
+      });
+  }
   const mediaUrls = new Set<string>(); // post <video>/<audio> URLs, revoked on dispose
   const nav = createChirpNav("home");
 
@@ -176,20 +192,28 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
   effect(() => {
     dmVersion.get();
     const pk = decodeNpubOrHex(dmPeer.get() || "");
-    directMessages(pk || undefined).then(
-      (list) => dmList.set(list),
-      () => dmList.set([]),
+    ownAction(() =>
+      directMessages(pk || undefined).then(
+        (list) => {
+          if (isLive()) dmList.set(list);
+        },
+        () => {
+          if (isLive()) dmList.set([]);
+        },
+      ),
     );
   });
   const bookmarksVersion = signal(0);
   const bookmarkIds = signal<string[]>([]);
 
   async function refreshBookmarks(): Promise<void> {
-    bookmarkIds.set(await getBookmarks());
+    const ids = await getBookmarks();
+    if (!isLive()) return;
+    bookmarkIds.set(ids);
     bookmarksVersion.set(bookmarksVersion.get() + 1);
   }
-  void refreshBookmarks();
-  void Promise.resolve().then(() => refreshLists());
+  ownAction(refreshBookmarks);
+  ownAction(() => Promise.resolve().then(() => refreshLists()));
 
   // The newest note each feed showed when you last left it: rows newer than
   // that wash in as new. Clock-free (a note's own time against a note's own
@@ -229,7 +253,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
             span
               .cursor("pointer")
               .hover(new Style().underline())
-              .onClick(() => openProfile(pk, word));
+              .onClick(() => {
+                openProfile(pk, word);
+              });
           }
           box.child(span);
         } else {
@@ -240,7 +266,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
               .foreground(accent(1))
               .cursor("pointer")
               .hover(new Style().underline())
-              .onClick(() => openHashtag(tag)),
+              .onClick(() => {
+                openHashtag(tag);
+              }),
           );
         }
         last = m.index + m[0].length;
@@ -256,11 +284,22 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
     const media = ev.media;
     if (!media || !media.hash) return slot;
     const kind = mediaKind(media.mime) || "image";
-    (async () => {
+    let slotLive = true;
+    const isSlotLive = (): boolean => slotLive;
+    slot.own(() => {
+      slotLive = false;
+    });
+    ownAction(async () => {
       let rec = (await hasMedia(media.hash)) ? await getMedia(media.hash) : null;
-      if (!rec) rec = (await netRequestMedia(ev.author, media.hash)) as MediaRec | null;
-      if (!rec || !rec.blob) return;
+      if (!rec) rec = await netRequestMedia(ev.author, media.hash);
+      if (!rec || !isSlotLive()) return;
       const url = URL.createObjectURL(rec.blob);
+      if (kind === "video" || kind === "audio") {
+        mediaUrls.add(url);
+        slot.own(() => {
+          if (mediaUrls.delete(url)) URL.revokeObjectURL(url);
+        });
+      }
       if (kind === "video") {
         slot.child(
           mediaSlot(
@@ -269,10 +308,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
             media.mime,
           ),
         );
-        mediaUrls.add(url);
       } else if (kind === "audio") {
         slot.child(mediaSlot(new AudioPlayer().source(url), media.hash, media.mime));
-        mediaUrls.add(url);
       } else {
         const img = new Image()
           .lazy()
@@ -293,10 +330,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
           reclaimed = true;
           URL.revokeObjectURL(url);
         };
+        slot.own(reclaim);
         img.onLoad(reclaim).onError(reclaim);
         slot.child(img);
       }
-    })();
+    });
     return slot;
   }
 
@@ -332,7 +370,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       )
       .child(linkify(target.text || "").mT(2))
       .cursor("pointer")
-      .onClick(() => openThread(target));
+      .onClick(() => {
+        openThread(target);
+      });
   }
 
   // One of a row's actions: a small glyph with a count beside it.
@@ -357,10 +397,12 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
   function postMenu(target: ChirpEvent): Menu {
     const name = store.nameForAuthor(target.author) || shortPubkey(target.author);
     const items: Menu[] = [
-      new Menu("Open Thread").icon("message").onClick(() => openThread(target)),
-      new Menu("View " + name + "'s Profile")
-        .icon("user")
-        .onClick(() => openProfile(target.author, name)),
+      new Menu("Open Thread").icon("message").onClick(() => {
+        openThread(target);
+      }),
+      new Menu("View " + name + "'s Profile").icon("user").onClick(() => {
+        openProfile(target.author, name);
+      }),
     ];
     const m = me();
     if (m && target.author === m.pubkey) {
@@ -448,15 +490,21 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       if (ev.comment) {
         // A quote: the comment is the reposter's note, the original quoted.
         card.child(
-          row.child(avatar(ev.author, 32, () => openProfile(ev.author, displayName))).child(
-            new Box()
-              .grow()
-              .minW(0)
-              .child(header(ev.author, displayName, ev))
-              .child(linkify(ev.comment).mT(1))
-              .child(quoteCard(target))
-              .child(actions(target)),
-          ),
+          row
+            .child(
+              avatar(ev.author, 32, () => {
+                openProfile(ev.author, displayName);
+              }),
+            )
+            .child(
+              new Box()
+                .grow()
+                .minW(0)
+                .child(header(ev.author, displayName, ev))
+                .child(linkify(ev.comment).mT(1))
+                .child(quoteCard(target))
+                .child(actions(target)),
+            ),
         );
         return card;
       }
@@ -471,7 +519,15 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       .child(linkify(target.text || "").mT(1));
     if (target.media) body.child(mediaWidget(target));
     body.child(actions(target));
-    card.child(row.child(avatar(author, 32, () => openProfile(author, name))).child(body));
+    card.child(
+      row
+        .child(
+          avatar(author, 32, () => {
+            openProfile(author, name);
+          }),
+        )
+        .child(body),
+    );
     return card;
   }
 
@@ -489,7 +545,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
           .cursor("pointer")
           .hover(new Style().underline())
           .bindText(computed(() => store.nameForAuthor(author) || name))
-          .onClick(() => openProfile(author, name)),
+          .onClick(() => {
+            openProfile(author, name);
+          }),
       )
       .child(new Text("@" + shortPubkey(author)).style("inline").opacity(0.5).ellipsis().minW(0))
       .child(
@@ -502,14 +560,20 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
           .cursor("pointer")
           .hover(new Style().underline())
           .tooltip("Open thread")
-          .onClick(() => openThread(ev)),
+          .onClick(() => {
+            openThread(ev);
+          }),
       );
   }
 
   function actions(target: ChirpEvent): Box {
     const id = target.id;
     const bookmarked = signal(false);
-    void getBookmarks().then((ids) => bookmarked.set(ids.includes(id)));
+    ownAction(() =>
+      getBookmarks().then((ids) => {
+        if (isLive()) bookmarked.set(ids.includes(id));
+      }),
+    );
     const like = actionButton(
       "heart",
       "Like",
@@ -540,7 +604,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
           menu: new Menu().replaceItems([
             new Menu("Repost")
               .icon("repeat")
-              .onClick(() => void netRepost(target.id, target.author, "")),
+              .onClick(() => netRepost(target.id, target.author, "")),
             new Menu("Quote…").icon("edit").onClick(() => opts.compose({ kind: "quote", target })),
           ]),
         },
@@ -653,7 +717,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
     readBeforeVisit.set(store.lastReadTs.get());
     const t = now();
     store.lastReadTs.set(t);
-    setLastReadTs(t);
+    ownAction(() => setLastReadTs(t));
   }
 
   // ---- Home / Network ---------------------------------------------------------
@@ -665,7 +729,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         SUGGESTED_FOLLOWS.length
           ? "Nobody on your list yet. Follow a few people and their chirps land here."
           : "Nobody on your list yet. Find people on Network, open their profile, and Follow.",
-        new Button("Browse Network…").onClick(() => nav.selectTab("network")),
+        new Button("Browse Network…").onClick(() => {
+          nav.selectTab("network");
+        }),
       ),
       "home",
     ),
@@ -719,9 +785,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       .cursor("pointer")
       .hover(new Style().background(accent(0.05)))
       .bindBackground(computed(() => (unread.get() ? accent(0.1) : transparent())))
-      .onClick(() =>
-        openThread((n.targetId ? store.knownEvents.get(n.targetId) : null) || n.event),
-      );
+      .onClick(() => {
+        openThread((n.targetId ? store.knownEvents.get(n.targetId) : null) || n.event);
+      });
     row.child(avatar(n.event.author, 24));
     const body = new Box().grow().minW(0);
     const line = new Box()
@@ -830,10 +896,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
                 const nip05 = prof?.nip05;
                 if (!nip05) return new Box();
                 const badge = signal<string>(nip05);
-                void verifyNip05(pk, nip05).then((st: Nip05Status) => {
-                  if (st === "verified") badge.set("✓ " + nip05);
-                  else if (st === "failed") badge.set("✗ " + nip05);
-                });
+                ownAction(() =>
+                  verifyNip05(pk, nip05).then((st: Nip05Status) => {
+                    if (!isLive()) return;
+                    if (st === "verified") badge.set("✓ " + nip05);
+                    else if (st === "failed") badge.set("✗ " + nip05);
+                  }),
+                );
                 return new Text().style("inline").opacity(0.75).size(12).bindText(badge).mT(2);
               })(),
             ),
@@ -870,12 +939,14 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
           new Button("Edit Profile…")
             .dialog({ primary: true })
             .defaultButton(false)
-            .onClick(() => editProfile()),
+            .onClick(() => {
+              editProfile();
+            }),
         )
         .child(
-          new Button("Relays & Media…").onClick(
-            () => void openChirpSettings({ parentWin: cx.window }),
-          ),
+          new Button("Relays & Media…")
+            .dialog()
+            .onClick(() => openChirpSettings({ parentWin: cx.window })),
         );
     } else {
       const following = store.followSetHas(pk);
@@ -890,7 +961,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
             else await doFollow(pk, name);
           }),
       );
-      actionsRow.child(new Button("Message").onClick(() => openMessages(pk)));
+      actionsRow.child(
+        new Button("Message").dialog().onClick(() => {
+          openMessages(pk);
+        }),
+      );
       actionsRow.child(
         new Button()
           .look("tool")
@@ -921,11 +996,15 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
   function editProfile(): void {
     const m = me();
     if (!m) return;
-    void openEditProfile({
-      profile: store.profileFor(m.pubkey),
-      parentWin: cx.window,
-      onSaved: () => store.touchProfiles(),
-    });
+    ownAction(() =>
+      openEditProfile({
+        profile: store.profileFor(m.pubkey),
+        parentWin: cx.window,
+        onSaved: () => {
+          store.touchProfiles();
+        },
+      }),
+    );
   }
 
   async function openExternal(url: string): Promise<void> {
@@ -990,7 +1069,10 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       .child(threadParentSlot)
       .child(
         each(
-          computed(() => (threadRoot.get() ? store.threadReplies(threadRoot.get()!.id) : [])),
+          computed(() => {
+            const root = threadRoot.get();
+            return root ? store.threadReplies(root.id) : [];
+          }),
           (ev) => postCard(ev).padL(12),
           new Box().flexCol(),
         ),
@@ -1009,7 +1091,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
               .gap(6)
               .onClick(() => {
                 const r = threadRoot.get();
-                if (r) opts.compose({ kind: "reply", target: r });
+                if (r) return opts.compose({ kind: "reply", target: r });
+                return;
               }),
           ),
       ),
@@ -1033,11 +1116,15 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
     .placeholder("Find posts or #tags")
     .maxLen(80)
     .grow()
-    .onEnter((v) => runSearch(v))
-    .onInput((v) => searchQuery.set(v));
+    .onEnter((v) => {
+      ownAction(() => runSearch(v));
+    })
+    .onInput((v) => {
+      searchQuery.set(v);
+    });
 
   async function runSearch(query: string): Promise<void> {
-    const q = String(query || "").trim();
+    const q = (query || "").trim();
     const token = ++searchToken;
     const shown = new Set<string>();
     if (!q) {
@@ -1049,7 +1136,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
     for (const ev of local) shown.add(ev.id);
     searchResults.set(local);
     searchStatusShown.set(true);
-    searchStatus.set(`${local.length} here · asking relays…`);
+    searchStatus.set(`${String(local.length)} here · asking relays…`);
     const localCount = local.length;
     await netSearch(q, {
       onResult: (ev: ChirpEvent) => {
@@ -1064,9 +1151,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
     if (!shown.size) {
       searchStatus.set("Nothing found (relays may not support search).");
     } else if (netOnly > 0) {
-      searchStatus.set(`${shown.size} found · ${localCount} here, ${netOnly} from relays`);
+      searchStatus.set(
+        `${String(shown.size)} found · ${String(localCount)} here, ${String(netOnly)} from relays`,
+      );
     } else {
-      searchStatus.set(`${shown.size} found here (relays had none, or don't support search)`);
+      searchStatus.set(
+        `${String(shown.size)} found here (relays had none, or don't support search)`,
+      );
     }
   }
 
@@ -1105,10 +1196,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
 
   // ---- Lists ------------------------------------------------------------------
   async function refreshLists(): Promise<void> {
-    listsSig.set(await getLists());
+    const lists = await getLists();
+    if (!isLive()) return;
+    listsSig.set(lists);
     const id = openListId.get();
     if (id) {
       const l = (await getLists()).find((x) => x.id === id);
+      if (!isLive()) return;
       listMeta.set(l || null);
       if (!l) {
         openListId.set(null);
@@ -1160,7 +1254,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         .padX(8)
         .padY(6)
         .borderBottom(accent(0.2))
-        .child(new Button().icon("plus", "New List…").onClick(() => void newList())),
+        .child(new Button().icon("plus", "New List…").onClick(() => newList())),
     )
     .child(listsBody);
 
@@ -1178,7 +1272,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       .child(new Icon("bulletlist").w(16).h(16).opacity(0.7))
       .child(new Text(list.name).style("bold"))
       .child(
-        new Text(`${n} ${n === 1 ? "member" : "members"}`)
+        new Text(`${String(n)} ${n === 1 ? "member" : "members"}`)
           .style("inline")
           .opacity(0.55)
           .mL(autoLength())
@@ -1236,7 +1330,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
                 store.nameForAuthor(mm.pubkey) || mm.screenName || shortPubkey(mm.pubkey),
               ).style("inline"),
             )
-            .onClick(() => openProfile(mm.pubkey, mm.screenName || "")),
+            .onClick(() => {
+              openProfile(mm.pubkey, mm.screenName || "");
+            }),
         )
         .child(
           new Box()
@@ -1319,7 +1415,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
           .flexNone()
           .placeholder("To: npub or hex pubkey…")
           .bindValue(dmPeer)
-          .onInput((v: string) => dmPeer.set(v.trim())),
+          .onInput((v: string) => {
+            dmPeer.set(v.trim());
+          }),
       )
       .child(
         new TextArea()
@@ -1327,7 +1425,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
           .rows(3)
           .placeholder("Write a message…")
           .bindValue(dmDraft)
-          .onInput((v: string) => dmDraft.set(v)),
+          .onInput((v: string) => {
+            dmDraft.set(v);
+          }),
       )
       .child(
         new Box().flexRow().child(
@@ -1433,8 +1533,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         .bindValue(meSection)
         .onChange((value) => {
           meSection.set(value);
-          if (value === "bookmarks") void refreshBookmarks();
-          else if (value === "lists") void refreshLists();
+          if (value === "bookmarks") ownAction(refreshBookmarks);
+          else if (value === "lists") ownAction(refreshLists);
         }),
     )
     .child(
@@ -1461,7 +1561,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
     statusVersion.get();
     const state = (networkState.get() as string) || "connecting";
     const n = store.unread();
-    return n > 0 ? `${state} · ${n} new in Mentions` : state;
+    return n > 0 ? `${state} · ${String(n)} new in Mentions` : state;
   });
   function bumpStatus(): void {
     statusVersion.set(statusVersion.get() + 1);
@@ -1495,15 +1595,21 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       if (view === "mentions") markNotificationsRead();
       else if (view === "me") {
         openListId.set(null);
-        void refreshLists();
-        void refreshBookmarks();
+        ownAction(refreshLists);
+        ownAction(refreshBookmarks);
       } else if (view === "find") queueMicrotask(() => searchInput.focus());
     });
   });
 
   // ---- Assemble -------------------------------------------------------------
   cx.action("new-chirp", () => opts.compose({ kind: "new" }), { label: "New Chirp" });
-  cx.action("find", () => nav.selectTab("find"), { label: "Find" });
+  cx.action(
+    "find",
+    () => {
+      nav.selectTab("find");
+    },
+    { label: "Find" },
+  );
   cx.bindKeys({ n: "new-chirp", "mod+f": "find" });
 
   // The action: looks like a field, but is a button that opens the New Chirp
@@ -1553,7 +1659,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
   ];
   const tabs = new Segmented<TabKey>(tabOptions, { variant: "strip", compact: true })
     .bindValue(nav.tab)
-    .onChange((value) => nav.selectTab(value));
+    .onChange((value) => {
+      nav.selectTab(value);
+    });
 
   // Where you are when drilled in: back, then the place.
   const crumb = new Box()
@@ -1581,7 +1689,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         .child(
           new Text().style("inline").bindText(computed(() => nav.crumb.get()?.backLabel ?? "")),
         )
-        .onClick(() => nav.back()),
+        .onClick(() => {
+          nav.back();
+        }),
     )
     .child(new Text("/").style("inline").opacity(0.4))
     .child(
@@ -1644,6 +1754,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
   });
 
   onCleanup(() => {
+    live = false;
+    searchToken++;
     for (const u of mediaUrls) URL.revokeObjectURL(u);
     mediaUrls.clear();
   });
@@ -1651,10 +1763,14 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
   return {
     root,
     openNotifications,
-    openProfileByPk: (pk: string) => openProfile(pk, ""),
+    openProfileByPk: (pk: string) => {
+      openProfile(pk, "");
+    },
     openMessages,
     openThread: openThreadById,
     bumpStatus,
-    refreshLists,
+    refreshLists: () => {
+      ownAction(refreshLists);
+    },
   };
 }

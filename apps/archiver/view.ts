@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // Archiver's window — the window's toolbar slot (Back/Forward/Up, the shared path field over the
 // archive's folders, Filer's view switch, Extract and View), the entries in
 // Filer's icon, list or column view, status bar,
@@ -35,6 +36,7 @@ import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { saveMediaSource } from "../../sdk/system/media-save.ts";
 import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { PathField, type PathFieldFolders } from "../../sdk/system/files/path-field.ts";
 import {
   rowKey,
@@ -45,6 +47,12 @@ import {
   type ArcRow,
 } from "./store.ts";
 import { formatSize, entryVisual, formatDate } from "./tree.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};
 
 export interface ArchiverViewHandle {
   root: Window;
@@ -69,13 +77,14 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
   // in-archive breadcrumb), the view switch, and the archive's own tools.
   // Opening another archive is the document command Open… (doc.open).
   const folders: PathFieldFolders = {
-    isFolder: async (path) => store.isFolder(archiveCrumbs(path)),
-    list: async (path) => {
-      const at = archiveCrumbs(path);
-      return store
-        .folderNames(at)
-        .map((name) => ({ path: archivePath([...at, name]), label: name }));
-    },
+    isFolder: (path) => promiseFrom(() => store.isFolder(archiveCrumbs(path))),
+    list: (path) =>
+      promiseFrom(() => {
+        const at = archiveCrumbs(path);
+        return store
+          .folderNames(at)
+          .map((name) => ({ path: archivePath([...at, name]), label: name }));
+      }),
   };
   // Rebuilt when the folder or the archive changes (Filer does the same).
   const pathField = bindWidget(
@@ -84,7 +93,9 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
         path: archivePath(store.crumbs.get()),
         folders,
         rootLabel: store.archiveName.get() || "/",
-        onNavigate: (path) => store.navigate(archiveCrumbs(path)),
+        onNavigate: (path) => {
+          store.navigate(archiveCrumbs(path));
+        },
       }),
   )
     .grow()
@@ -95,30 +106,37 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
       .icon("download")
       .group("Archive")
       .bindEnabled(store.canExtract)
-      .onRun(() => void store.doExtract()),
+      .onRun(() => ownOperation(() => store.doExtract())),
     new Command("archiver.view", "View")
       .icon("eye")
       .group("Archive")
       .bindEnabled(store.canView)
       .onRun(() => {
         const sel = store.selected.get();
-        if (sel && sel.kind === "file") void store.openView(sel.entry);
+        if (sel && sel.kind === "file") return ownOperation(() => store.openView(sel.entry));
+        return;
       }),
     new Command("archiver.back", "Back")
       .icon("arrow-left")
       .group("Navigate")
       .bindEnabled(store.canGoBack)
-      .onRun(() => store.goBack()),
+      .onRun(() => {
+        store.goBack();
+      }),
     new Command("archiver.forward", "Forward")
       .icon("arrow-right")
       .group("Navigate")
       .bindEnabled(store.canGoForward)
-      .onRun(() => store.goForward()),
+      .onRun(() => {
+        store.goForward();
+      }),
     new Command("archiver.up", "Up")
       .icon("arrow-up")
       .group("Navigate")
       .bindEnabled(store.canGoUp)
-      .onRun(() => store.goUp()),
+      .onRun(() => {
+        store.goUp();
+      }),
   ];
   for (const command of commands) window.addCommand(command);
   // No title list: Archiver has no commands beyond its toolbar's and the
@@ -154,9 +172,25 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     return sel ? rowKey(sel) : null;
   });
   // Double-click or Enter: into a folder, or a quick look at a file.
+  function ownOperation<T>(run: () => Promise<T>): Promise<T> {
+    // Capture the window before store callbacks can replace or dispose the
+    // view; several notification ports discard their returned completion.
+    const owner = mountedEnvironmentOf(window);
+    const completion = run();
+    if (owner) owner.retirement.own(completion);
+    else
+      void completion.then(undefined, (error: unknown) => {
+        try {
+          console.error("[archiver] operation failed:", error);
+        } catch {
+          /* diagnostic sink */
+        }
+      });
+    return completion;
+  }
   function activate(r: ArcRow): void {
     if (r.kind === "folder") store.navigate(r.path);
-    else void store.openView(r.entry);
+    else void ownOperation(() => store.openView(r.entry));
   }
 
   const viewToggle = new Segmented<ArchiverViewMode>(
@@ -168,7 +202,9 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     { variant: "icons" },
   )
     .bindValue(store.viewMode)
-    .onChange((value) => store.setViewMode(value));
+    .onChange((value) => {
+      store.setViewMode(value);
+    });
 
   // The path field and the view switch are toolbar items; the path field fills
   // the row, as the old toolbar's did.
@@ -260,7 +296,9 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
             const r = known.get(id);
             if (r) activate(r);
           })
-          .onSelectionChange((ids) => store.selectRow(known.get(ids[0] ?? "") ?? null));
+          .onSelectionChange((ids) => {
+            store.selectRow(known.get(ids[0] ?? "") ?? null);
+          });
         grid.own(
           effect(() => {
             const key = selectedKey.get();
@@ -312,15 +350,15 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
           const chain = [cwd];
           const path = sel ? rowPath(sel) : [];
           const below = path.length > cwd.length && cwd.every((segment, i) => path[i] === segment);
-          if (below) {
-            const end = sel!.kind === "folder" ? path.length : path.length - 1;
+          if (below && sel) {
+            const end = sel.kind === "folder" ? path.length : path.length - 1;
             for (let n = cwd.length + 1; n <= end; n++) chain.push(path.slice(0, n));
           }
           browser
             .columns(
               chain.map((at) => ({
                 id: folderKey(at),
-                label: at.length ? at[at.length - 1]! : store.archiveName.get(),
+                label: at.at(-1) ?? store.archiveName.get(),
                 items: items(store.rowsAt(at)),
               })),
             )
@@ -348,7 +386,9 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
         const r = known.get(id);
         store.selectRow(r && id !== folderKey(store.crumbs.get()) ? r : null);
       })
-      .onFocusRequest((id) => store.selectRow(known.get(id) ?? null));
+      .onFocusRequest((id) => {
+        store.selectRow(known.get(id) ?? null);
+      });
     return browser;
   }
 
@@ -431,7 +471,9 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .hover(new Style().background(fg(0.08)))
     .child(new Icon("external-link").w(14).h(14))
     .child(new Text("Close").style("inline"))
-    .onClick(() => store.closePreview());
+    .onClick(() => {
+      store.closePreview();
+    });
   const previewBar = new Box()
     .flexRow()
     .items("center")
@@ -485,12 +527,14 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
       const pages = new PdfPages().fill().fit("width");
       const url = store.preview.get().url;
       if (url)
-        void fetch(url)
-          .then((response) => response.arrayBuffer())
-          .then((bytes) => {
-            if (pages.lifecycle !== "disposed") pages.open(new Uint8Array(bytes));
-          })
-          .catch((error: unknown) => console.error("[archiver] PDF preview failed:", error));
+        void ownOperation(() =>
+          fetch(url)
+            .then((response) => response.arrayBuffer())
+            .then((bytes) => {
+              if (pages.lifecycle !== "disposed") pages.open(new Uint8Array(bytes));
+            })
+            .catch((error: unknown) => console.error("[archiver] PDF preview failed:", error)),
+        );
       return pages;
     }
     if (kind === "text")

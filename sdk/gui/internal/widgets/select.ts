@@ -95,7 +95,9 @@ export class Select extends Widget {
     this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
       .bindSelected(this.#open)
       .paintState("selected", new Style().outline(accentColor(0.6), 1, -1))
-      .onClick((event) => this.#toggle(event.bounds))
+      .onClick((event) => {
+        this.#toggle(event.bounds);
+      })
       .onKeyEvent((event) => {
         if (
           event.kind !== "down" ||
@@ -107,7 +109,9 @@ export class Select extends Widget {
         this.#toggle(this.measure());
         return { type: "consume" };
       })
-      .onChangeEvent((event) => this.#pick(event.value));
+      .onChangeEvent((event) => {
+        this.#pick(event.value);
+      });
     this.children([this.#label, this.#caret]);
     // A Select is a `box`, so the kernel's pointer-owning kinds
     // (`pointer-ownership.ts`) do not cover it: its press opens the list and
@@ -531,7 +535,9 @@ export class Select extends Widget {
               muted: entry.muted,
               current:
                 this.#popupStyle === "select" ? entry.value === this.#value.get() : undefined,
-              action: () => this.#pick(entry.value),
+              action: () => {
+                this.#pick(entry.value);
+              },
             }
           : { header: entry.header },
       );

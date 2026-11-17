@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+/** @import { TreeMap } from "./tree-map.mjs" */
 // The TypeScript tree reorganization codemod (plan:
 // docs/superpowers/plans/2026-09-24-ts-tree-reorg.md § 4.2), driven by the
 // committed map docs/superpowers/plans/2026-09-24-ts-tree-map.json.
@@ -88,13 +89,13 @@ const CODE = /\.(ts|tsx|js|mjs|cjs|mts)$/;
 const CODE_ROOTS = ["js/", "sdk/", "shell/", "apps/", "scripts/"];
 const ROOT_CODE = new Set(["boot.js", "sw.js", "vite.config.mts"]);
 /** Path-bearing files outside the module graph (mentions only). */
-const CONFIG_TEXT = (/** @type {string} */ f) =>
+const CONFIG_TEXT = /** @param {string} f */ (/** @type {string} */ f) =>
   /^(tsconfig[^/]*\.json|jsconfig\.json|package\.json|dev-server\.py|index\.html)$/.test(f) ||
   // HTML test fixtures import modules from inline scripts.
   (f.endsWith(".html") && CODE_ROOTS.some((r) => f.startsWith(r))) ||
   /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f);
 /** Prose rewritten only with --docs (plan § 4.5, area 8). */
-const DOC_TEXT = (/** @type {string} */ f) =>
+const DOC_TEXT = /** @param {string} f */ (/** @type {string} */ f) =>
   /^(CLAUDE|AGENTS|README)\.md$/.test(f) ||
   /^\.claude\/rules\/.*\.md$/.test(f) ||
   (/^docs\/.*\.md$/.test(f) && !f.startsWith("docs/superpowers/plans/")) ||
@@ -106,7 +107,7 @@ const WREN_TEXT = /\.(wren|wrench|md|ts|tsx|js|mjs|ya?ml|json|html)$/;
 /** Never rewritten except for module specifiers: the history (blog, plans),
  *  third-party code, generated output (regenerated instead), this codemod and
  *  its map, and the files that state the path→module rule by example. */
-const FROZEN = (/** @type {string} */ f) =>
+const FROZEN = /** @param {string} f */ (/** @type {string} */ f) =>
   f.startsWith("blog/") ||
   f.startsWith("docs/superpowers/plans/") ||
   f.startsWith("vendor/") ||
@@ -117,9 +118,22 @@ const FROZEN = (/** @type {string} */ f) =>
   f.startsWith("scripts/fixtures/migrate-tree/") ||
   /(^|\/)wren\/gen\/(module-path\.ts|gen\.test\.ts)$/.test(f);
 
+/**
+ * @typedef {{ moves: Map<string, string>, errors: string[], warnings: string[], applied: string[], review?: string[] }} MovePlan
+ * @typedef {{ ok: boolean, errors: string[], plan: MovePlan, rewrites?: ReturnType<typeof planRewrites> }} MigrationResult
+ * @typedef {ReturnType<typeof makeTree>} SourceTree
+ * @typedef {{ root?: string, map?: TreeMap, mapPath?: string, areas?: string[],
+ * newFiles?: boolean, force?: boolean, check?: boolean, dryRun?: boolean,
+ * allowBehindMain?: boolean, docs?: boolean, docFiles?: string[], verbose?: boolean,
+ * commit?: boolean, trailer?: string, log?: (message: string) => void }} MigrationOptions
+ * @typedef {{ wren?: Map<string, string>, wrenNotes?: string[], check?: boolean,
+ * entries?: [string, string][], docs?: boolean, docFiles?: string[], countDocs?: boolean }} RewriteOptions
+ */
+
 // ─── the tree ────────────────────────────────────────────────────────────────
 
 /** Tracked files (git) or, outside a repo, every file under root. */
+/** @param {string} root @returns {string[]} */
 export function listFiles(root) {
   try {
     const out = execFileSync("git", ["ls-files", "-z"], {
@@ -132,6 +146,7 @@ export function listFiles(root) {
       .filter(Boolean)
       .filter((f) => existsSync(join(root, f)));
   } catch {
+    /** @type {string[]} */
     const out = [];
     const walk = (/** @type {string} */ rel) => {
       for (const e of readdirSync(join(root, rel), { withFileTypes: true })) {
@@ -146,8 +161,10 @@ export function listFiles(root) {
   }
 }
 
+/** @param {string} root @param {string[]} files */
 export function makeTree(root, files) {
   const set = new Set(files);
+  /** @type {Set<string>} */
   const dirs = new Set();
   for (const f of files)
     for (let d = posix.dirname(f); d !== "."; d = posix.dirname(d)) dirs.add(d);
@@ -170,25 +187,32 @@ export function makeTree(root, files) {
 
 /**
  * Expand the chosen areas' entries to file moves against `files`.
- * @param {{ areas: { id: string, title: string, moves: Record<string, string> }[] }} map
+ * @param {TreeMap} map
  * @param {string[]} files
  * @param {{ areas?: string[], newFiles?: boolean, isFile: (p: string) => boolean, isDir: (p: string) => boolean, force?: boolean }} opts
+ * @returns {MovePlan}
  */
 export function planMoves(map, files, opts) {
   /** @type {Map<string, string>} */
   const moves = new Map();
+  /** @type {string[]} */
   const errors = [];
+  /** @type {string[]} */
   const warnings = [];
+  /** @type {string[]} */
   const applied = [];
   const mapper = createPathMapper(map);
   const fileSet = new Set(files);
+  /** @type {Map<string, string[]>} */
   const siblings = new Map();
   for (const f of files) {
     const d = posix.dirname(f);
-    if (!siblings.has(d)) siblings.set(d, []);
-    siblings.get(d).push(posix.basename(f));
+    const names = siblings.get(d) ?? [];
+    names.push(posix.basename(f));
+    siblings.set(d, names);
   }
-  const under = (/** @type {string} */ dir) => files.filter((f) => f.startsWith(dir));
+  const under = (/** @type {string} */ dir) =>
+    files.filter(/** @param {string} f */ (f) => f.startsWith(dir));
 
   /** Areas the codemod has run (marked `"applied": true` in the map). */
   const done = new Set(map.areas.filter((a) => a.applied).map((a) => a.id));
@@ -226,6 +250,7 @@ export function planMoves(map, files, opts) {
         errors.push(
           `area ${area.id} is already applied; use --new-files for files that arrived since`,
         );
+      /** @type {Map<string, string>} */
       const explicit = new Map();
       for (const [from, to] of fileEntries) {
         if (fileSet.has(from)) {
@@ -243,9 +268,11 @@ export function planMoves(map, files, opts) {
         const d = posix.dirname(f);
         const owner = testOwner(posix.basename(f), siblings.get(d) ?? []);
         const ownerPath = owner && (d === "." ? owner : `${d}/${owner}`);
-        if (!ownerPath || !explicit.has(ownerPath)) continue;
+        if (!owner || !ownerPath) continue;
+        const destination = explicit.get(ownerPath);
+        if (destination === undefined) continue;
         const deeper = dirEntries.find(([k]) => f.startsWith(k) && k.length > d.length + 1);
-        if (!deeper) moves.set(f, followTest(posix.basename(f), owner, explicit.get(ownerPath)));
+        if (!deeper) moves.set(f, followTest(posix.basename(f), owner, destination));
       }
       for (const [from, to] of dirEntries) {
         const hits = under(from).filter((f) => !moves.has(f));
@@ -262,9 +289,10 @@ export function planMoves(map, files, opts) {
   }
 
   // Validate: one source per target, no target already occupied.
+  /** @type {Map<string, string>} */
   const targets = new Map();
   for (const [from, to] of moves) {
-    if (targets.has(to)) errors.push(`${from} and ${targets.get(to)} both move to ${to}`);
+    if (targets.has(to)) errors.push(`${from} and ${String(targets.get(to))} both move to ${to}`);
     targets.set(to, from);
     if ((fileSet.has(to) || opts.isFile(to)) && !moves.has(to))
       errors.push(`${from} → ${to}: the target exists`);
@@ -279,6 +307,7 @@ export function planMoves(map, files, opts) {
 // ─── 2. rewrites ─────────────────────────────────────────────────────────────
 
 /** Every module-specifier site in one file: offsets of the literal's text. */
+/** @param {string} fileName @param {string} text */
 export function specifierSites(fileName, text) {
   const kind = fileName.endsWith(".tsx")
     ? ts.ScriptKind.TSX
@@ -286,11 +315,11 @@ export function specifierSites(fileName, text) {
       ? ts.ScriptKind.JS
       : ts.ScriptKind.TS;
   const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, kind);
-  /** @type {{start: number, end: number, spec: string, kind: string}[]} */
+  /** @type {{start: number, end: number, spec: string, kind: string, line: number, typeOnly: boolean}[]} */
   const sites = [];
   /** @type {{line: number, text: string}[]} */
   const dynamic = [];
-  /** @type {{start: number, end: number, segs: string[], quote: string}[]} */
+  /** @type {{start: number, end: number, segs: string[], quote: string, fromHere: boolean}[]} */
   const joins = [];
   const lit = (
     /** @type {ts.Node | undefined} */ n,
@@ -343,7 +372,9 @@ export function specifierSites(fileName, text) {
       lit(
         n.moduleSpecifier,
         "import",
-        ts.isImportDeclaration(n) ? !!n.importClause?.isTypeOnly : n.isTypeOnly,
+        ts.isImportDeclaration(n)
+          ? n.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword
+          : n.isTypeOnly,
       );
     else if (ts.isImportEqualsDeclaration(n) && ts.isExternalModuleReference(n.moduleReference))
       lit(n.moduleReference.expression, "import");
@@ -363,13 +394,15 @@ export function specifierSites(fileName, text) {
       // path.join(root, "js", "apps", dir): a run of literal segments is a path.
       // join(import.meta.dir, "../..") — a run right after the file's own
       // directory is a path relative to the file.
+      /** @type {ts.StringLiteral[]} */
       let run = [];
       let fromHere = false;
       const flush = () => {
-        if (run.length)
+        const last = run.at(-1);
+        if (last)
           joins.push({
             start: run[0].getStart(sf),
-            end: run.at(-1).getEnd(),
+            end: last.getEnd(),
             segs: run.map((a) => a.text),
             quote: run[0].getText(sf)[0],
             fromHere,
@@ -435,8 +468,12 @@ const EXT = /\.(ts|tsx|js|jsx|mjs|cjs|mts)$/;
  * form it was written in, or `stale` (the target is gone, but the map sends it
  * to a file that exists: an area already moved it).
  */
+/** @param {ReturnType<typeof makeTree>} tree @param {ReturnType<typeof createPathMapper>} mapper @param {string} from @param {string} spec
+ * @returns {null | {unresolved: true, candidates: string[]} | ({unresolved?: false, target: string, form: string, suffix: string, absolute: boolean} & ({stale: false} | {stale: true, now: string}))} */
 export function resolveSpecifier(tree, mapper, from, spec) {
-  const [path, suffix = ""] = /^([^?#]*)(.*)$/.exec(spec).slice(1);
+  const parts = /^([^?#]*)(.*)$/.exec(spec);
+  if (!parts) throw new Error(`Invalid module specifier: ${spec}`);
+  const [path, suffix = ""] = parts.slice(1);
   let base;
   if (path.startsWith("./") || path.startsWith("../") || path === "." || path === "..")
     base = posix.normalize(posix.join(posix.dirname(from), path));
@@ -472,9 +509,12 @@ export function resolveSpecifier(tree, mapper, from, spec) {
  * module (listed by <x>/wren/generated/index.ts) gets the module named after
  * its new path. With `check`, every map key that is gone counts as moved.
  */
+/** @param {string} root @param {SourceTree} tree @param {TreeMap} map @param {Map<string, string>} moves @param {boolean} check */
 export function wrenRenames(root, tree, map, moves, check = false) {
   const mapper = createPathMapper(map);
+  /** @type {Set<string>} */
   const modules = new Set();
+  /** @type {string[]} */
   const notes = [];
   const genIndexes = tree.files.filter((f) => /(^|\/)wren\/generated\/index\.ts$/.test(f));
   for (const f of genIndexes)
@@ -489,7 +529,7 @@ export function wrenRenames(root, tree, map, moves, check = false) {
     : [...moves.keys()].filter((k) => /\.tsx?$/.test(k));
   for (const from of sources) {
     const to = check ? mapper.final(from) : moves.get(from);
-    if (!/\.tsx?$/.test(to)) continue;
+    if (to === undefined || !/\.tsx?$/.test(to)) continue;
     const a = wrenModulePath(from);
     const b = wrenModulePath(to);
     if (a === b || !(modules.has(a) || (check && modules.has(b)))) continue;
@@ -509,7 +549,9 @@ export function wrenRenames(root, tree, map, moves, check = false) {
 
 /** The committed generated files of renamed modules move with them, so code
  *  that imports a generated descriptor keeps resolving until regeneration. */
+/** @param {SourceTree} tree @param {ReturnType<typeof wrenRenames>} options */
 export function generatedMoves(tree, { renames, modules, genRoots }) {
+  /** @type {Map<string, string>} */
   const out = new Map();
   if (!renames.size) return out;
   const byLength = [...modules].sort((a, b) => b.length - a.length);
@@ -518,12 +560,14 @@ export function generatedMoves(tree, { renames, modules, genRoots }) {
       if (!f.startsWith(`${g}/`)) continue;
       const rel = f.slice(g.length + 1);
       const mod = byLength.find((m) => rel.startsWith(`${m}/`));
-      if (mod && renames.has(mod)) out.set(f, `${g}/${renames.get(mod)}${rel.slice(mod.length)}`);
+      const renamed = mod ? renames.get(mod) : undefined;
+      if (mod && renamed !== undefined) out.set(f, `${g}/${renamed}${rel.slice(mod.length)}`);
     }
   return out;
 }
 
 /** Is `path` claimed by an entry of an area that has already run? */
+/** @param {TreeMap} map @param {ReturnType<typeof createPathMapper>} mapper @param {string} path */
 export function movedAway(map, mapper, path) {
   const hit = mapper.stepEntry(path);
   return !!hit && map.areas.some((a) => a.id === hit.area && a.applied);
@@ -533,6 +577,7 @@ export function movedAway(map, mapper, path) {
  * Directories that move whole: every file under `d` goes to `D` + its
  * sub-path. Only those may have their bare name or a glob rewritten.
  */
+/** @param {Map<string, string>} moves @param {string[]} files */
 function wholeDirs(moves, files) {
   /** @type {Map<string, string | null>} */
   const cand = new Map();
@@ -543,15 +588,17 @@ function wholeDirs(moves, files) {
       if (!cand.has(d)) cand.set(d, D);
       else if (cand.get(d) !== D) cand.set(d, null);
     }
+  /** @type {Map<string, string>} */
   const out = new Map();
   for (const [d, D] of cand) {
     if (!D || D === d) continue;
-    const inside = files.filter((f) => f.startsWith(`${d}/`));
+    const inside = files.filter(/** @param {string} f */ (f) => f.startsWith(`${d}/`));
     if (inside.every((f) => moves.get(f) === D + f.slice(d.length))) out.set(d, D);
   }
   return out;
 }
 
+/** @param {string} fromNew @param {string} targetNew @param {string} form @param {string} orig @param {boolean} absolute */
 function render(fromNew, targetNew, form, orig, absolute) {
   let rel = absolute ? `/${targetNew}` : posix.relative(posix.dirname(fromNew), targetNew) || ".";
   if (!absolute && !rel.startsWith(".")) rel = `./${rel}`;
@@ -581,8 +628,10 @@ function render(fromNew, targetNew, form, orig, absolute) {
  * Plan every text edit. `moves` is this run's old→new; the tree is pre-move.
  * @returns {{ edits: Map<string, {to: string, text: string}>, counts: Record<string, number>, notes: string[] }}
  */
+/** @param {string} root @param {SourceTree} tree @param {TreeMap} map @param {Map<string, string>} moves @param {RewriteOptions} opts */
 export function planRewrites(root, tree, map, moves, opts = {}) {
   const mapper = createPathMapper(map);
+  /** @type {Record<string, number>} */
   const counts = {
     template: 0,
     string: 0,
@@ -596,8 +645,10 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
     wren: 0,
     docMention: 0,
   };
+  /** @type {string[]} */
   const notes = [];
   /** --check: specifiers into moved-away paths nothing can fix. */
+  /** @type {string[]} */
   const leftovers = [];
   /** @type {Map<string, {to: string, text: string, kinds: Set<string>}>} */
   const edits = new Map();
@@ -609,7 +660,7 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
   const wren = opts.wren ?? wrenRenames(root, tree, map, moves, opts.check).renames;
   if (opts.wrenNotes) notes.push(...opts.wrenNotes);
 
-  const mentionTarget = (/** @type {string} */ p) => {
+  const mentionTarget = /** @param {string} p */ (/** @type {string} */ p) => {
     const direct = moves.get(p);
     if (direct) return direct;
     const js = p.endsWith(".js") ? moves.get(p.replace(/\.js$/, ".ts")) : undefined;
@@ -630,15 +681,23 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
     // A directory that split (js/kernel/wasi/: futex.ts goes one way, the
     // rest another) follows its directory entry, as --check reads it later.
     const d = p.replace(/\/$/, "");
-    if (tree.isDir(d) && tree.files.some((f) => f.startsWith(`${d}/`) && moves.has(f))) {
+    if (
+      tree.isDir(d) &&
+      tree.files.some(/** @param {string} f */ (f) => f.startsWith(`${d}/`) && moves.has(f))
+    ) {
       const hit = mapper.stepEntry(`${d}/`);
       const dest = hit?.kind === "dir" ? hit.to.replace(/\/$/, "") : null;
-      if (dest && [...moves.values()].some((f) => f.startsWith(`${dest}/`)))
+      if (
+        dest &&
+        [...moves.values()].some(/** @param {string} f */ (f) => f.startsWith(`${dest}/`))
+      )
         return dest + p.slice(d.length);
     }
     return null;
   };
-  const rootAlt = [...oldRoots].map((r) => r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const rootAlt = [...oldRoots]
+    .map(/** @param {string} r */ (r) => r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
   const MENTION = new RegExp(
     `(?<![\\w.\\/@-])(\\.\\/|\\/)?((?:${rootAlt})\\/[\\w.\\/*-]*[\\w*])`,
     "g",
@@ -669,7 +728,7 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
       try {
         parsed = specifierSites(file, text);
       } catch (e) {
-        notes.push(`${file}: could not parse (${e.message})`);
+        notes.push(`${file}: could not parse (${e instanceof Error ? e.message : String(e)})`);
         parsed = { sites: [], dynamic: [], joins: [] };
       }
       for (const s of parsed.sites) {
@@ -682,7 +741,9 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         // A template's directory prefix counts only when it names a directory.
         if (s.kind === "template" && (r.unresolved || r.form !== "dir")) {
           if (moves.has(file))
-            notes.push(`${file}:${s.line}: computed specifier \`${s.spec}…\` — check by hand`);
+            notes.push(
+              `${file}:${String(s.line)}: computed specifier \`${s.spec}…\` — check by hand`,
+            );
           continue;
         }
         if (r.unresolved) {
@@ -692,7 +753,7 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
           // (a branch that had not merged the file when the area ran).
           if (opts.check && r.candidates.some((c) => movedAway(map, mapper, c)))
             leftovers.push(
-              `${file}:${s.line}: ${s.spec} names a path an applied area moved (the file is missing at both ends)`,
+              `${file}:${String(s.line)}: ${s.spec} names a path an applied area moved (the file is missing at both ends)`,
             );
           continue;
         }
@@ -701,7 +762,12 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         else if (r.form === "dir") {
           const to = dirs.get(r.target);
           targetNew = to ?? r.target;
-          if (!to && tree.files.some((f) => f.startsWith(`${r.target}/`) && moves.has(f)))
+          if (
+            !to &&
+            tree.files.some(
+              /** @param {string} f */ (f) => f.startsWith(`${r.target}/`) && moves.has(f),
+            )
+          )
             notes.push(`${file}: ${s.spec} names a directory that did not move whole`);
         } else targetNew = moves.get(r.target) ?? r.target;
         if (!r.stale && fileNew === file && targetNew === r.target) continue;
@@ -753,7 +819,7 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
       }
       if (moves.has(file))
         for (const d of parsed.dynamic)
-          notes.push(`${file}:${d.line}: computed specifier ${d.text} — check by hand`);
+          notes.push(`${file}:${String(d.line)}: computed specifier ${d.text} — check by hand`);
     }
 
     if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(file) && opts.entries?.length) {
@@ -762,17 +828,29 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
       // anything stays), so the filter still covers every moved file.
       for (const m of text.matchAll(/^([ \t]*-[ \t]+)(['"]?)([\w./-]+)\/\*\*\2[ \t]*$/gm)) {
         const dir = m[3];
-        if (dirs.has(dir) || !tree.files.some((f) => f.startsWith(`${dir}/`) && moves.has(f)))
+        if (
+          dirs.has(dir) ||
+          !tree.files.some(
+            /** @param {string} f */ (f) => f.startsWith(`${String(dir)}/`) && moves.has(f),
+          )
+        )
           continue;
+        /** @type {Set<string>} */
         const targets = new Set();
         for (const [from, to] of opts.entries)
-          if (from.startsWith(`${dir}/`)) targets.add(from.endsWith("/") ? `${to}**` : to);
-        if (tree.files.some((f) => f.startsWith(`${dir}/`) && !moves.has(f)))
-          targets.add(`${dir}/**`);
+          if (from.startsWith(`${String(dir)}/`)) targets.add(from.endsWith("/") ? `${to}**` : to);
+        if (
+          tree.files.some(
+            /** @param {string} f */ (f) => f.startsWith(`${String(dir)}/`) && !moves.has(f),
+          )
+        )
+          targets.add(`${String(dir)}/**`);
         const start = m.index;
         const end = start + m[0].length;
         if (taken.some(([a, b]) => start < b && end > a)) continue;
-        const value = [...targets].map((t) => `${m[1]}${m[2]}${t}${m[2]}`).join("\n");
+        const value = [...targets]
+          .map((t) => `${String(m[1])}${String(m[2])}${t}${String(m[2])}`)
+          .join("\n");
         out.push({ start, end, value, kind: "mention" });
         taken.push([start, end]);
       }
@@ -780,7 +858,7 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
 
     if ((isCode || isConfig || (isDoc && (opts.docs || opts.countDocs))) && !frozen) {
       for (const m of text.matchAll(MENTION)) {
-        const start = m.index + (m[1]?.length ?? 0);
+        const start = m.index + (m.at(1)?.length ?? 0);
         const end = start + m[2].length;
         if (taken.some(([a, b]) => start < b && end > a)) continue;
         const to = mentionTarget(m[2]);
@@ -801,11 +879,12 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
       const WREN_MODULE =
         /((?:\b|(?<=\\[nt]))(?:import\s+|hasModule\(\s*|module\s+))(\\?["'])([A-Za-z0-9_/-]+)(\\?["'])/g;
       for (const m of text.matchAll(WREN_MODULE)) {
-        if (m[2] !== m[4] || !wren.has(m[3])) continue;
+        const replacement = wren.get(m[3]);
+        if (m[2] !== m[4] || replacement === undefined) continue;
         const start = m.index + m[1].length + m[2].length;
         const end = start + m[3].length;
         if (taken.some(([a, b]) => start < b && end > a)) continue;
-        out.push({ start, end, value: wren.get(m[3]), kind: "wren" });
+        out.push({ start, end, value: replacement, kind: "wren" });
         taken.push([start, end]);
       }
       // Anything else that quotes a renamed module is for a human: a frame
@@ -827,7 +906,7 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
             if (taken.some(([x, y]) => start < y && start + a.length > x)) continue;
             const line = text.slice(0, m.index).split("\n").length;
             notes.push(
-              `${file}:${line}: quotes Wren module "${a}" outside an import — check by hand`,
+              `${file}:${String(line)}: quotes Wren module "${a}" outside an import — check by hand`,
             );
           }
     }
@@ -835,6 +914,7 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
     if (!out.length) continue;
     out.sort((a, b) => b.start - a.start);
     let next = text;
+    /** @type {Set<string>} */
     const kinds = new Set();
     for (const e of out) {
       next = next.slice(0, e.start) + e.value + next.slice(e.end);
@@ -848,18 +928,22 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
 
 // ─── 3–4. execute ────────────────────────────────────────────────────────────
 
+/** @param {string} root @param {string[]} args @param {string} [input] */
 const git = (root, args, input) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8", input, maxBuffer: 1 << 28 });
 
+/** @param {string} root @param {Map<string, string>} moves */
 function gitMove(root, moves) {
   // Batch by destination directory where the basename is kept.
+  /** @type {Map<string, string[]>} */
   const groups = new Map();
   for (const [from, to] of moves) {
     mkdirSync(join(root, posix.dirname(to)), { recursive: true });
     if (posix.basename(from) === posix.basename(to)) {
       const d = posix.dirname(to);
-      if (!groups.has(d)) groups.set(d, []);
-      groups.get(d).push(from);
+      const sources = groups.get(d) ?? [];
+      sources.push(from);
+      groups.set(d, sources);
     } else git(root, ["mv", "--", from, to]);
   }
   for (const [dir, sources] of groups)
@@ -878,17 +962,20 @@ function gitMove(root, moves) {
     }
 }
 
+/** @param {string} root @param {string} message @param {string} [trailer] */
 function commit(root, message, trailer) {
   git(root, ["commit", "-q", "-F", "-"], trailer ? `${message}\n\n${trailer}\n` : `${message}\n`);
 }
 
 /** Run the codemod. Returns the plan (and does it unless dryRun/check). */
+/** @param {MigrationOptions} opts @returns {MigrationResult} */
 export function migrate(opts) {
   const root = resolve(opts.root ?? ".");
   const map = opts.map ?? loadTreeMap(root, opts.mapPath ?? DEFAULT_MAP);
   const files = listFiles(root);
   const tree = makeTree(root, files);
   const log = opts.log ?? console.log;
+  /** @type {MovePlan} */
   const plan = opts.check
     ? { moves: new Map(), errors: [], warnings: [], applied: [] }
     : planMoves(map, files, {
@@ -902,7 +989,7 @@ export function migrate(opts) {
     // would otherwise stay there, and break when main merges (#1098).
     const behind = commitsBehindMain(root);
     if (behind) {
-      const msg = `HEAD is ${behind} commit(s) behind origin/main: merge origin/main first (gates green), then run the area (--allow-behind-main to override)`;
+      const msg = `HEAD is ${String(behind)} commit(s) behind origin/main: merge origin/main first (gates green), then run the area (--allow-behind-main to override)`;
       if (opts.dryRun) plan.warnings.push(msg);
       else plan.errors.push(msg);
     }
@@ -925,6 +1012,7 @@ export function migrate(opts) {
     countDocs: opts.dryRun,
     check: opts.check,
   });
+  /** @type {MigrationResult} */
   const result = { ok: true, errors: [], plan, rewrites: rw };
   if (opts.check) {
     // Anything at, or pointing at, an old path of an area that has run.
@@ -932,9 +1020,9 @@ export function migrate(opts) {
     result.errors = [
       ...[...behind.moves].map(([a, b]) => `${a}: still at an old path (→ ${b}); run --new-files`),
       ...behind.errors,
-      ...[...rw.edits.keys()].map(
-        (f) =>
-          `${f}: ${[...rw.edits.get(f).kinds].join(", ")} still name moved paths; run --new-files`,
+      ...[...rw.edits].map(
+        ([f, edit]) =>
+          `${f}: ${[...edit.kinds].join(", ")} still name moved paths; run --new-files`,
       ),
       ...rw.leftovers,
     ];
@@ -963,27 +1051,30 @@ export function migrate(opts) {
         plan,
       };
   }
-  const label = opts.newFiles ? "files added under old paths" : `area ${opts.areas.join(", ")}`;
+  const areas = opts.areas ?? [];
+  const label = opts.newFiles ? "files added under old paths" : `area ${areas.join(", ")}`;
   const title = opts.newFiles
     ? ""
     : ` (${map.areas
-        .filter((a) => opts.areas.includes(a.id))
+        .filter((a) => areas.includes(a.id))
         .map((a) => a.title)
         .join("; ")})`;
   if (plan.moves.size) {
     gitMove(root, plan.moves);
     if (opts.commit !== false) commit(root, `chore(tree): move ${label}${title}`, opts.trailer);
   }
+  /** @type {string[]} */
   const written = [];
   for (const [, e] of rw.edits) {
     writeFileSync(join(root, e.to), e.text);
     written.push(e.to);
   }
+  /** @type {string[]} */
   const extra = [];
   if (!opts.newFiles) {
     // The map records what has run: --check and --new-files trust only this.
     map.areas = map.areas.map((a) =>
-      opts.areas.includes(a.id)
+      areas.includes(a.id)
         ? {
             id: a.id,
             title: a.title,
@@ -1039,6 +1130,7 @@ export function migrate(opts) {
 }
 
 /** How many commits origin/main has that HEAD lacks (0 without an origin/main). */
+/** @param {string} root */
 function commitsBehindMain(root) {
   const has = spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"], { cwd: root });
   if (has.status !== 0) return 0;
@@ -1049,6 +1141,7 @@ function commitsBehindMain(root) {
   return Number(n.stdout.trim()) || 0;
 }
 
+/** @param {string} root @param {string | undefined} path */
 function isTaggedModule(root, path) {
   if (!path || !/\.tsx?$/.test(path)) return false;
   try {
@@ -1060,24 +1153,25 @@ function isTaggedModule(root, path) {
 
 // ─── CLI ─────────────────────────────────────────────────────────────────────
 
+/** @param {MigrationResult} result @param {MigrationOptions} opts */
 function report(result, opts) {
   const { plan, rewrites: rw } = result;
   const log = console.log;
-  for (const w of plan.warnings ?? []) log(`warning: ${w}`);
-  if (plan.applied?.length) log(`already applied (skipped): ${plan.applied.join(", ")}`);
+  for (const w of plan.warnings) log(`warning: ${w}`);
+  if (plan.applied.length) log(`already applied (skipped): ${plan.applied.join(", ")}`);
   for (const r of plan.review ?? []) log(`review: ${r}`);
   if (!opts.check) {
-    log(`moves: ${plan.moves.size} files`);
+    log(`moves: ${String(plan.moves.size)} files`);
     if (opts.verbose) for (const [a, b] of plan.moves) log(`  ${a} → ${b}`);
   }
   if (!rw) return;
   const c = rw.counts;
   log(
-    `rewrites: ${rw.edits.size} files — specifiers ${c.import} static, ${c.string} path strings, ${c.template} template prefixes, ${c.dynamic} dynamic, ${c.type} type, ${c.jsdoc} jsdoc, ${c.url} new URL, ${c.stale} stale; ${c.mention} path mentions; ${c.wren} Wren imports` +
+    `rewrites: ${String(rw.edits.size)} files — specifiers ${String(c.import)} static, ${String(c.string)} path strings, ${String(c.template)} template prefixes, ${String(c.dynamic)} dynamic, ${String(c.type)} type, ${String(c.jsdoc)} jsdoc, ${String(c.url)} new URL, ${String(c.stale)} stale; ${String(c.mention)} path mentions; ${String(c.wren)} Wren imports` +
       (opts.docs
-        ? `; ${c.docMention} doc mentions`
+        ? `; ${String(c.docMention)} doc mentions`
         : c.docMention
-          ? ` (${c.docMention} doc mentions left for --docs)`
+          ? ` (${String(c.docMention)} doc mentions left for --docs)`
           : ""),
   );
   if (rw.wren.size)
@@ -1090,12 +1184,14 @@ function report(result, opts) {
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
+  /** @param {string} n */
   const flag = (n) => args.includes(n);
+  /** @param {string} n */
   const values = (n) => args.flatMap((a, i) => (a === n ? [args[i + 1]] : []));
   const areas = values("--area").flatMap((v) => v.split(","));
   const opts = {
-    root: values("--root")[0],
-    mapPath: values("--map")[0],
+    root: values("--root").at(0),
+    mapPath: values("--map").at(0),
     areas,
     dryRun: flag("--dry-run"),
     check: flag("--check"),
@@ -1104,7 +1200,7 @@ if (import.meta.main) {
     force: flag("--force"),
     verbose: flag("--verbose"),
     commit: !flag("--no-commit"),
-    trailer: values("--trailer")[0],
+    trailer: values("--trailer").at(0),
     docFiles: values("--doc-file"),
     allowBehindMain: flag("--allow-behind-main"),
   };
@@ -1126,6 +1222,6 @@ if (import.meta.main) {
     const mapper = createPathMapper(loadTreeMap(root, opts.mapPath ?? DEFAULT_MAP));
     const left = listFiles(root).filter((f) => mapper.final(f).startsWith("js/"));
     for (const f of left) console.log(`unmapped: ${f}`);
-    console.log(`${left.length} files have no destination in the map.`);
+    console.log(`${String(left.length)} files have no destination in the map.`);
   }
 }

@@ -15,15 +15,15 @@ test("four brackets of three points", () => {
   const b = bracketPaths(800, 600);
   expect(b.length).toBe(4);
   for (const p of b) expect(p.length).toBe(3);
-  expect(b[0]![1]).toEqual([16, 16]);
+  expect(b[0][1]).toEqual([16, 16]);
 });
 
 test("drift rises and wraps", () => {
   const g = makeDrift(3, 100, 100, () => 0.5);
   const up = stepDrift(g, 1, 100, () => 0.5);
-  expect(up[0]!.y).toBe(g[0]!.y - 6);
+  expect(up[0].y).toBe(g[0].y - 6);
   const wrapped = stepDrift([{ x: 0, y: -1, text: "0A" }], 1, 100, () => 0.5);
-  expect(wrapped[0]!.y).toBe(100 + 12);
+  expect(wrapped[0].y).toBe(100 + 12);
 });
 
 test("the readout hides over an obstacle, edges half-open", () => {

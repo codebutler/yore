@@ -26,20 +26,21 @@ await page.waitForSelector('.yore-window[app="chirp"]', { timeout: 15000 });
 
 function chirpBodyText() {
   return page.evaluate(() => {
-    const reg = window;
-    void reg;
     const w = document.querySelector('.yore-window[app="chirp"]');
-    return (w && w.$root && w.$root.textContent) || "";
+    /** @type {unknown} */ const root = w ? Reflect.get(w, "$root") : undefined;
+    if (root != null && !(root instanceof Element) && !(root instanceof DocumentFragment))
+      throw new TypeError("Chirp probe requires a DOM window root");
+    return root?.textContent || "";
   });
 }
 
 // Compose + publish a note under mocknostr
 const composed = await page.evaluate(async () => {
   const net = await import("/apps/chirp/service/net.ts");
-  const ev = await net.post("smoke note from chirp-smoke #" + Date.now());
+  const ev = await net.post("smoke note from chirp-smoke #" + String(Date.now()));
   return { id: ev.id, kind: ev.kind, text: ev.text };
 });
-if (!composed?.id || composed.kind !== "post") {
+if (!composed.id || composed.kind !== "post") {
   throw new Error("FAIL: compose/publish did not return a post: " + JSON.stringify(composed));
 }
 console.log("PASS: compose/publish via mocknostr");
@@ -48,6 +49,7 @@ console.log("PASS: compose/publish via mocknostr");
 const liked = await page.evaluate(async (id) => {
   const net = await import("/apps/chirp/service/net.ts");
   const me = (await import("/sdk/system/identity/internal/keys.ts")).current();
+  if (!me) throw new Error("Chirp smoke identity missing");
   const like = await net.like(id, me.signingPubkey);
   const react = await net.react(id, me.signingPubkey, "🔥");
   return { likeKind: like.kind, reactKind: react.kind, reactContent: react.content };
@@ -89,6 +91,7 @@ await page.evaluate(async () => {
   const id = await import("/sdk/system/identity/internal/keys.ts");
   const me = id.current() || (await id.loadOrCreate());
   const { encodeNpub } = await import("/sdk/system/nostr/internal/ensure.ts");
+  if (!chirp.openUrl) throw new Error("Chirp has no openUrl handler");
   await chirp.openUrl("nostr:" + encodeNpub(me.signingPubkey));
 });
 console.log("PASS: nostr: npub openUrl");

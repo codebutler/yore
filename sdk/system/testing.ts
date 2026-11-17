@@ -36,6 +36,7 @@
  * @wren-service
  */
 
+import { promiseFrom } from "../std/promise.ts";
 import type { Widget } from "../gui/toolkit.ts";
 import type { Command } from "../gui/commands.ts";
 import type { JsonValue } from "../std/json-value.ts";
@@ -793,10 +794,12 @@ export class Snapshot {
     // later, outside it.
     const cx = currentTest();
     if (target instanceof TestFrame) {
-      const frame = frameOfTestFrame.get(target)!;
-      return makeSnapshotMatch(cx, async () => frame);
+      const frame = frameOfTestFrame.get(target);
+      if (!frame) throw new Error("TestFrame snapshot is not registered");
+      return makeSnapshotMatch(cx, () => promiseFrom(() => frame));
     }
-    const driver = driverOfForm.get(target)!;
+    const driver = driverOfForm.get(target);
+    if (!driver) throw new Error("TestForm driver is not registered");
     return makeSnapshotMatch(cx, () => driver.snapshot());
   }
 }
@@ -849,8 +852,8 @@ function snapshotDifference(name: string, found: SnapshotComparison): string {
   const quoted = JSON.stringify(name);
   const { expected } = found;
   if (expected && (expected.width !== found.width || expected.height !== found.height))
-    return `Snapshot ${quoted} is ${found.width}×${found.height}, expected ${expected.width}×${expected.height} — review it in the Tests panel.`;
-  const pixels = `${found.differing} ${found.differing === 1 ? "pixel" : "pixels"}`;
+    return `Snapshot ${quoted} is ${String(found.width)}×${String(found.height)}, expected ${String(expected.width)}×${String(expected.height)} — review it in the Tests panel.`;
+  const pixels = `${String(found.differing)} ${found.differing === 1 ? "pixel" : "pixels"}`;
   return `Snapshot ${quoted} differs (${pixels}) — review it in the Tests panel.`;
 }
 
@@ -2243,7 +2246,7 @@ export class FakeRandom {
   seed(seed: number): void {
     if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
       throw new YoreError(
-        `Fake.random.seed takes a whole number from 0 to 4294967295, not ${seed}.`,
+        `Fake.random.seed takes a whole number from 0 to 4294967295, not ${String(seed)}.`,
         "EINVAL",
       );
     this.random.set(seed);

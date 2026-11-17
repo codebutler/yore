@@ -7,6 +7,7 @@
 // arrow keys. What each column lists, and what a press means, stay the
 // program's: it sets `columns` and answers `onItemPress`/`onFocusRequest`.
 
+import { requiredValue } from "../invariant.ts";
 import { computed, signal } from "../../../std/signal.ts";
 import { ListTypeAhead } from "../list-typeahead.ts";
 import { Box } from "./box.ts";
@@ -17,6 +18,7 @@ import type { ListViewRow } from "./list-view-row.ts";
 import { Text } from "./text.ts";
 import { Widget, accentColor, dangerColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { itemAt, requiredItem } from "../../../std/array.ts";
 
 /** One entry in a column. */
 export interface ColumnBrowserItem {
@@ -104,7 +106,7 @@ export function columnArrowIndex(
   if (!items.length) return null;
   const start = from < 0 ? (step > 0 ? -1 : items.length) : from;
   for (let index = start + step; index >= 0 && index < items.length; index += step) {
-    if (items[index]!.landable !== false) return index;
+    if (requiredItem(items, index).landable !== false) return index;
   }
   return null;
 }
@@ -183,7 +185,7 @@ export class ColumnBrowser extends Widget {
   columns(value: readonly ColumnBrowserColumn[]): this {
     const previous = this.#built;
     const next = value.map((spec, i) => {
-      const existing = previous[i];
+      const existing = itemAt(previous, i);
       if (existing && existing.spec.id === spec.id) {
         const refill =
           existing.spec.items !== spec.items ||
@@ -201,7 +203,7 @@ export class ColumnBrowser extends Widget {
     this.#specs.set(value);
     this.replaceChildren(next.map((column) => column.box));
     for (const column of previous) if (!next.includes(column)) column.box.dispose();
-    if (added) this.#reveal(next[next.length - 1]!.box);
+    if (added) this.#reveal(requiredItem(next, next.length - 1).box);
     return this;
   }
 
@@ -288,7 +290,7 @@ export class ColumnBrowser extends Widget {
     const built = this.#built;
     const f = this.#focused;
     const index = f ? built.findIndex((column) => column.spec.items.some((i) => i.id === f)) : -1;
-    const column = index >= 0 ? built[index] : built[0];
+    const column = index >= 0 ? itemAt(built, index) : itemAt(built, 0);
     if (!column) return false;
     const move = (target: BuiltColumn, id: string | undefined) => {
       if (!id) return;
@@ -341,12 +343,12 @@ export class ColumnBrowser extends Widget {
         move(column, firstLandable(column));
         return true;
       }
-      const opened = built[index + 1];
+      const opened = itemAt(built, index + 1);
       if (opened && opened.spec.id === f) move(opened, firstLandable(opened));
       return true;
     }
     if (input.key === "ArrowLeft") {
-      if (index > 0) move(built[index - 1]!, column.spec.id);
+      if (index > 0) move(requiredItem(built, index - 1), column.spec.id);
       return true;
     }
     return false;
@@ -432,9 +434,9 @@ export class ColumnBrowser extends Widget {
           .selectable()
           .normalWhitespace()
           .text(spec.error)
-      : list!
+      : requiredValue(list, "column-browser.ts: expected list")
           .onRowNeeded(({ index, row }) => {
-            const item = spec.items[index];
+            const item = itemAt(spec.items, index);
             if (item) this.#buildRow(column, item, index, row);
           })
           .rows(spec.items.map((item) => ({ id: item.id, label: item.label })))

@@ -132,10 +132,15 @@ export function startPerfMonitor(opts: {
 export async function storageEstimate(): Promise<
   { usage: number; quota: number } | { error: string } | null
 > {
-  if (!navigator.storage?.estimate) return null;
+  if (typeof navigator === "undefined") return null;
+  const storage: StorageManager | null = "storage" in navigator ? navigator.storage : null;
+  if (storage == null || typeof Reflect.get(storage, "estimate") !== "function") return null;
   try {
-    const est = await navigator.storage.estimate();
-    return { usage: est.usage || 0, quota: est.quota || 0 };
+    const est = await storage.estimate();
+    return {
+      usage: est.usage || 0,
+      quota: est.quota || 0,
+    };
   } catch (e) {
     return { error: String(e && (e as Error).message ? (e as Error).message : e) };
   }

@@ -26,7 +26,8 @@ export interface BindingRow {
  *  table expressions are included even when they have no source cord. */
 export function formBindingRows(formId: string, doc: FormDoc): BindingRow[] {
   return formFormulaUnits(formId, doc).flatMap((unit) => {
-    const ref = parseFormulaUnit(unit.id)!;
+    const ref = parseFormulaUnit(unit.id);
+    if (!ref) throw new TypeError(`Invalid form formula unit: ${unit.id}`);
     const control = doc.controls.find((c) => c.id === ref.objectId);
     const component = doc.tray?.find((t) => t.id === ref.objectId);
     const row = component ? trayKind(component.kind)?.rows.find((r) => r.key === ref.key) : null;
@@ -36,7 +37,7 @@ export function formBindingRows(formId: string, doc: FormDoc): BindingRow[] {
         id: unit.id,
         objectId: ref.objectId,
         key: ref.key,
-        target: unit.label!.slice(`${doc.form.name} ▸ `.length),
+        target: unit.label.slice(`${doc.form.name} ▸ `.length),
         formula: unit.source,
         twoWay: control?.binds?.[ref.key]?.twoWay === true,
       },
@@ -89,7 +90,7 @@ export function buildBindingsPanel(opts: {
             if (!opts.hasForms.get()) return "No forms.";
             const count = rows.get().length;
             return count
-              ? `${opts.doc.get().form.name} · ${count} ${count === 1 ? "binding" : "bindings"}`
+              ? `${opts.doc.get().form.name} · ${String(count)} ${count === 1 ? "binding" : "bindings"}`
               : `${opts.doc.get().form.name} · No bindings.`;
           }),
         ),

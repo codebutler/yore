@@ -37,7 +37,7 @@ describe("nicks", () => {
     ]);
     expect(map.size).toBe(2);
     const nicks = [...map.values()].map((e) => e.nick).sort();
-    expect(nicks[0]!.includes("#")).toBe(true);
+    expect(nicks[0].includes("#")).toBe(true);
   });
 
   test("resolveNick case-insensitive", () => {

@@ -18,18 +18,31 @@ export function servePainterWorker(handlers: PainterWorkerHandlers): PainterWork
     postMessage(message: PainterWorkerResponse): void;
     onmessage: ((event: MessageEvent<PainterWorkerWireRequest>) => void) | null;
   };
-  const send = (message: PainterWorkerResponse) => scope.postMessage(message);
-  const report = (error: unknown) =>
+  const send = (message: PainterWorkerResponse) => {
+    scope.postMessage(message);
+  };
+  const report = (error: unknown) => {
     send({
       type: "error",
       message: error instanceof Error ? (error.stack ?? error.message) : String(error),
     });
+  };
   const surfaces = createSurfaceHost({
-    picture: (surface, value) => send({ type: "drawing-picture", surface, value }),
-    trace: (text) => send({ type: "trace", text }),
-    pictureDrawn: (surface) => send({ type: "committed", surface }),
-    pixels: (surface, request, pixels) => send({ type: "pixels", surface, request, pixels }),
-    failed: (message) => send({ type: "error", message }),
+    picture: (surface, value) => {
+      send({ type: "drawing-picture", surface, value });
+    },
+    trace: (text) => {
+      send({ type: "trace", text });
+    },
+    pictureDrawn: (surface) => {
+      send({ type: "committed", surface });
+    },
+    pixels: (surface, request, pixels) => {
+      send({ type: "pixels", surface, request, pixels });
+    },
+    failed: (message) => {
+      send({ type: "error", message });
+    },
   });
 
   scope.onmessage = ({ data }) => {
@@ -58,5 +71,9 @@ export function servePainterWorker(handlers: PainterWorkerHandlers): PainterWork
     });
   };
 
-  return { post: (data) => send({ type: "message", data }) };
+  return {
+    post: (data) => {
+      send({ type: "message", data });
+    },
+  };
 }

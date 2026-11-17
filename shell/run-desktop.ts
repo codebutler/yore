@@ -10,6 +10,12 @@ import { armUiSounds } from "./ui-sounds/index.ts";
 import { dispatchUrl } from "../sdk/system/urls.ts";
 import type { DesktopHostPlatform } from "./desktop-runtime-composition.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
 export interface DesktopSessionOwner extends DesktopBootOptions {
   readonly platform: DesktopHostPlatform;
   /** Release `stop` with the desktop (at once when it is already going). */
@@ -68,7 +74,14 @@ function untilStopped(work: Promise<void>, signal: AbortSignal | undefined): Pro
     work,
     new Promise<void>((resolve) => {
       if (signal.aborted) resolve();
-      else signal.addEventListener("abort", () => resolve(), { once: true });
+      else
+        signal.addEventListener(
+          "abort",
+          () => {
+            resolve();
+          },
+          { once: true },
+        );
     }),
   ]);
 }

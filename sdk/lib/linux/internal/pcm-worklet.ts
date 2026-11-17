@@ -31,8 +31,6 @@ interface PcmChunk {
   channels: number;
 }
 
-type PcmMessage = { type: "pcm"; buf: ArrayBuffer; channels: number } | { type: "flush" };
-
 const GUEST_RATE = 48000;
 const MAX_BUFFERED_FRAMES = GUEST_RATE * 4;
 
@@ -43,11 +41,15 @@ class GuestPcmProcessor extends AudioWorkletProcessor {
 
   constructor() {
     super();
-    this.port.onmessage = (e: MessageEvent<PcmMessage | null>) => {
+    this.port.onmessage = (e: MessageEvent<unknown>) => {
       const m = e.data;
-      if (!m) return;
-      if (m.type === "pcm" && m.buf) {
-        const channels = m.channels === 1 ? 1 : 2;
+      if (typeof m !== "object" || m === null || !("type" in m)) return;
+      if (
+        m.type === "pcm" &&
+        "buf" in m &&
+        (m.buf instanceof ArrayBuffer || m.buf instanceof SharedArrayBuffer)
+      ) {
+        const channels = "channels" in m && m.channels === 1 ? 1 : 2;
         const data = new Int16Array(m.buf);
         const frames = Math.floor(data.length / channels);
         if (this.queuedFrames + frames > MAX_BUFFERED_FRAMES) {
@@ -69,11 +71,12 @@ class GuestPcmProcessor extends AudioWorkletProcessor {
     const channels = chunk.channels;
     const frames = Math.floor(chunk.data.length / channels);
     const c = channels === 1 ? 0 : ch;
-    const a = chunk.data[frame * channels + c]! / 32768;
+    // A short/empty chunk historically contributes NaN for a missing sample.
+    const a = (chunk.data[frame * channels + c] ?? NaN) / 32768;
     // Interpolate within the chunk; hold flat at the boundary (event-sound
     // tolerance — a one-sample flat spot at a chunk seam is inaudible).
     const nf = frame + 1 < frames ? frame + 1 : frame;
-    const b = chunk.data[nf * channels + c]! / 32768;
+    const b = (chunk.data[nf * channels + c] ?? NaN) / 32768;
     return a + (b - a) * frac;
   }
 
@@ -81,7 +84,7 @@ class GuestPcmProcessor extends AudioWorkletProcessor {
     const out = outputs[0];
     const left = out?.[0];
     if (!left) return true;
-    const right = out?.[1] ?? left;
+    const right = out[1] ?? left;
     const step = GUEST_RATE / sampleRate;
     for (let i = 0; i < left.length; i++) {
       const head = this.queue[0];

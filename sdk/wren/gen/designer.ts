@@ -1,3 +1,5 @@
+import { valueText } from "../value-text.ts";
+import { defined } from "../invariants.ts";
 // A designer's metadata for each `@wren-control` widget (plan
 // 2026-09-25-wrench-g1.md § G1.3c, bindings plan § 5.5): its Toolbox facts
 // from the class tags, one Properties row per `@wren-design` property (its
@@ -28,7 +30,7 @@ type Row = Omit<DesignRow, "default" | "derived"> & { readonly defaultTag?: stri
 /** The `@wren-default` word that marks a derived row (see `DesignRow.derived`). */
 export const DERIVED_DEFAULT = "auto";
 
-const title = (name: string) => name[0]!.toUpperCase() + name.slice(1);
+const title = (name: string) => defined(name[0], "required name[0]").toUpperCase() + name.slice(1);
 const words = (value: string) =>
   title(value.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[-_]/g, " "));
 
@@ -84,7 +86,7 @@ function kindOf(type: TypeIR): DesignRowKind | null {
 /** A list option of a control's tag (`omit=font,KeyDown`, `rows=text,gap`). */
 function listOption(c: ClassIR, name: string): Set<string> {
   const m = new RegExp(`(?:^|\\s)${name}=(\\S+)`).exec(c.control?.spec ?? "");
-  return new Set(m ? m[1]!.split(",") : []);
+  return new Set(m ? defined(m[1], "required m[1]").split(",") : []);
 }
 
 /** The inherited rows and events a control leaves out (`omit=font,KeyDown`). */
@@ -390,11 +392,11 @@ export function designRows(
   const kinds = new Map<string, DesignRowKind>();
   for (const entry of listOption(c, "rows")) {
     const [key, label, kind] = entry.split(":");
-    if (label) labels.set(key!, label);
-    if (kind) kinds.set(key!, kind as DesignRowKind);
-    if (!design.has(key!)) {
+    if (label) labels.set(defined(key, "required key"), label);
+    if (kind) kinds.set(defined(key, "required key"), kind as DesignRowKind);
+    if (!design.has(defined(key, "required key"))) {
       const p = [...lineage(c, classes)].flatMap((k) => k.props).find((x) => x.name === key);
-      design.set(key!, {
+      design.set(defined(key, "required key"), {
         row: true,
         tag: p?.design?.tag ?? "",
         ...(p?.design?.default !== undefined ? { default: p.design.default } : {}),
@@ -423,8 +425,10 @@ export function designRows(
       kind === "enum"
         ? labelled
           ? labelled.split(",").map((pair) => {
-              const [value, label] = pair.split(":");
-              return { value: value!, label: (label ?? words(value!)).replace(/_/g, " ") };
+              const pieces = pair.split(":");
+              const value = pieces.at(0) ?? "",
+                label = pieces.at(1);
+              return { value: value, label: (label ?? words(value)).replace(/_/g, " ") };
             })
           : p.type.k === "enum"
             ? p.type.options.map((value) => ({ value, label: words(value) }))
@@ -437,12 +441,14 @@ export function designRows(
       description: described.get(key) ?? p.description,
       kind,
       ...(options ? { options } : {}),
-      ...(num("min") !== undefined ? { min: num("min")! } : {}),
-      ...(num("max") !== undefined ? { max: num("max")! } : {}),
-      ...(num("step") !== undefined ? { step: num("step")! } : {}),
+      ...(num("min") !== undefined ? { min: defined(num("min"), 'num("min") must exist') } : {}),
+      ...(num("max") !== undefined ? { max: defined(num("max"), 'num("max") must exist') } : {}),
+      ...(num("step") !== undefined
+        ? { step: defined(num("step"), 'num("step") must exist') }
+        : {}),
       ...(kind === "color" && p.type.optional ? { theme: true } : {}),
       ...(exclusive === "form" || exclusive === "container" ? { exclusive } : {}),
-      setter: p.sugar.set!,
+      setter: defined(p.sugar.set, "p.sugar.set must exist"),
       reader: p.sugar.get,
       ...(tag.default !== undefined ? { defaultTag: tag.default } : {}),
     });
@@ -456,7 +462,7 @@ export function storedValue(value: unknown): DesignValue {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
     return value;
   if (Array.isArray(value)) return value.map(String).join("\n");
-  return String(value);
+  return valueText(value);
 }
 
 /** A `@wren-default` literal: NAME, a number, true/false/null, or text. */

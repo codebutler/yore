@@ -158,13 +158,15 @@ function segments(markdown: string): Segment[] {
   const prose: string[] = [];
   const lines = markdown.split("\n");
   for (let i = 0; i < lines.length; i++) {
-    const lang = fenceLanguage(lines[i]!);
+    const line = lines[i];
+    if (line === undefined) continue;
+    const lang = fenceLanguage(line);
     if (!lang) {
-      prose.push(lines[i]!);
+      prose.push(line);
       continue;
     }
     let j = i + 1;
-    while (j < lines.length && !/^```\s*$/.test(lines[j]!)) j++;
+    while (j < lines.length && !/^```\s*$/.test(lines[j] ?? "")) j++;
     out.push({ text: prose.splice(0).join("\n"), lang: null });
     out.push({ text: lines.slice(i, j + 1).join("\n"), lang });
     i = j;

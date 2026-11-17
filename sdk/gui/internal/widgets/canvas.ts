@@ -3,6 +3,7 @@
 // a worker transfer, a window mirror — are private here
 // and reached through sdk/gui/canvas-surface.ts, TypeScript only.
 
+import { explicitTrue } from "../coercion.ts";
 import type { DrawingTarget, DrawingPicture } from "../../../platform/drawing/thread.ts";
 import type {
   CanvasSurfaceAction,
@@ -182,17 +183,23 @@ export class Canvas extends Widget {
       },
       transferToWorker: (width, height, context) =>
         canvas.#transferToWorker(width, height, context),
-      workerFrameCommitted: () => canvas.#workerFrameCommitted(),
+      workerFrameCommitted: () => {
+        canvas.#workerFrameCommitted();
+      },
       onWorkerFrameDue: (handler) => canvas.#onWorkerFrameDue(handler),
       blitTarget: () => canvas.#blitTarget(),
-      blitPixels: (data, x, y, dirty) => canvas.#blitPixels(data, x, y, dirty),
+      blitPixels: (data, x, y, dirty) => {
+        canvas.#blitPixels(data, x, y, dirty);
+      },
       claimDrawing: () => canvas.#claim("drawing"),
       drawingAction: (action) => canvas.#write(action),
       size: () => ({ width: canvas.#width, height: canvas.#height }),
       whenReady: () => canvas.whenReady(),
       mirrorWindow: (frameId, maxWidth, maxHeight) =>
         canvas.#mirrorWindow(frameId, maxWidth, maxHeight),
-      stopMirror: () => canvas.#stopMirror(),
+      stopMirror: () => {
+        canvas.#stopMirror();
+      },
     });
   }
 
@@ -209,7 +216,9 @@ export class Canvas extends Widget {
   /** Text committed by an input method, or its provisional composition, while
    * this canvas owns keyboard focus. Physical keys arrive through onKeyStroke. */
   onTextInput(handler: (input: CanvasTextInput) => void): this {
-    return this.onTextInputEvent((event) => handler(event.input));
+    return this.onTextInputEvent((event) => {
+      handler(event.input);
+    });
   }
 
   /**
@@ -218,7 +227,7 @@ export class Canvas extends Widget {
    * @wren-design
    */
   animate(on = true): this {
-    this.#paintingOf().animate(on === true);
+    this.#paintingOf().animate(explicitTrue(on));
     return this;
   }
 
@@ -251,7 +260,9 @@ export class Canvas extends Widget {
 
   #painterWorker(url: URL | string): PainterWorker {
     const host = spawnPainterWorker(url);
-    this.#paintingOf().remote(host.thread, () => host.terminate());
+    this.#paintingOf().remote(host.thread, () => {
+      host.terminate();
+    });
     return painterWorkerOf(host);
   }
 
@@ -268,8 +279,12 @@ export class Canvas extends Widget {
     this.onResize(({ id, width, height }) => {
       if (id === this.id) painting.resized(width, height);
     });
-    this.#onWorkerFrameDue(() => painting.frameDue());
-    this.own(() => painting.dispose());
+    this.#onWorkerFrameDue(() => {
+      painting.frameDue();
+    });
+    this.own(() => {
+      painting.dispose();
+    });
     return painting;
   }
 
@@ -502,12 +517,16 @@ export class Canvas extends Widget {
    *  others (measured on a busy desktop: 60 commits/s, 43 shown). No callback
    *  arrives while the page is not producing frames, so drawing stops too. */
   #onWorkerFrameDue(handler: () => void): this {
-    return this.onCanvasWorkerFrameEvent(() => handler());
+    return this.onCanvasWorkerFrameEvent(() => {
+      handler();
+    });
   }
 
   /** The canvas captured the pointer, or gave it back. */
   onPointerLockChange(handler: (locked: boolean) => void): this {
-    return this.onCanvasPointerLockEvent((event) => handler(event.locked));
+    return this.onCanvasPointerLockEvent((event) => {
+      handler(event.locked);
+    });
   }
 
   /** Claims the canvas's rendering for `mode`: once, from unset (the same

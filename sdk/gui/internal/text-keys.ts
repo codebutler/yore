@@ -25,7 +25,7 @@ export function textKeyDefault(key: TextKey, multiline: boolean): "replay" | "na
   if (key.alt) return "none";
   if (key.key === "Enter") return multiline ? "replay" : "none";
   if (key.key === "Backspace" || key.key === "Delete") return "replay";
-  return [...key.key].length === 1 ? "replay" : "none";
+  return Array.from(key.key).length === 1 ? "replay" : "none";
 }
 
 /** The field after a key: the text with the selection replaced (or a
@@ -53,7 +53,7 @@ export function applyTextKey(
     if (from === value.length) return null;
     return put("", from, from + codeUnitsAfter(value, from));
   }
-  if ([...key].length !== 1) return null;
+  if (Array.from(key).length !== 1) return null;
   return put(key, from, to);
 }
 

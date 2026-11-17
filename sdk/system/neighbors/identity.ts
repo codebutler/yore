@@ -119,7 +119,7 @@ export async function getIdentity() {
   // .on() handlers reflect what's actually stored. set() is a no-op when
   // the value already matches the (Object.is-equal) default.
   sharedPathsProp.set([...rec.sharedPaths]);
-  sharingEnabledProp.set(rec.sharingEnabled !== false);
+  sharingEnabledProp.set(rec.sharingEnabled);
   hostnameProp.set(rec.hostname);
   return cached;
 }
@@ -160,7 +160,7 @@ export function getSharedPathsSync() {
   return [...sharedPathsProp.get()];
 }
 
-export async function setSharedPaths(paths: string[]) {
+export async function setSharedPaths(paths: string[] | null) {
   syncIdentityLifetime();
   const rec = cached ?? (await getIdentity());
   const cleaned = [
@@ -190,7 +190,7 @@ export function getSharingEnabledSync() {
 export async function setSharingEnabled(enabled: boolean) {
   syncIdentityLifetime();
   const rec = cached ?? (await getIdentity());
-  rec.sharingEnabled = !!enabled;
+  rec.sharingEnabled = enabled;
   await writeRecord(rec);
   sharingEnabledProp.set(rec.sharingEnabled);
   return rec.sharingEnabled;

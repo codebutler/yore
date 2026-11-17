@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // The descriptor lint (plan §7): the mechanical half of the naming policy in
 // .claude/rules/wren.md § Bindings, plus the shapes the emitter and the
 // dispatcher cannot handle. bindings.test.ts runs it over every registered
@@ -56,7 +57,7 @@ export function lintDescriptor(desc: AnyDesc): string[] {
       out.push(`${where}: an enum needs at least two options.`);
     if (ty.type === "void" && !topLevel) out.push(`${where}: t.void is only a return type.`);
     if (ty.type === "fn" && Object.keys(ty.params ?? {}).length > MAX_FN_PARAMS)
-      out.push(`${where}: a block takes at most ${MAX_FN_PARAMS} parameters.`);
+      out.push(`${where}: a block takes at most ${String(MAX_FN_PARAMS)} parameters.`);
     if (ty.type === "oneOf") {
       const kinds = (ty.anyOf ?? []).map((a) => a.type);
       if (kinds.some((k) => k === "fn"))
@@ -71,7 +72,7 @@ export function lintDescriptor(desc: AnyDesc): string[] {
               : a.type === "bool"
                 ? "Bool"
                 : a.type === "handle" || a.type === "value"
-                  ? a.cls!.name
+                  ? defined(a.cls, "a.cls must exist").name
                   : "String",
       );
       if (new Set(wren).size !== wren.length)
@@ -91,13 +92,13 @@ export function lintDescriptor(desc: AnyDesc): string[] {
     for (const n of names) {
       if (!CAMEL.test(n) || RESERVED.has(n))
         out.push(`${where}: parameter "${n}" must be a lowerCamel, non-reserved name.`);
-      const ty = params[n]!;
+      const ty = defined(params[n], "required params[n]");
       if (ty.optional) seenOptional = true;
       else if (seenOptional)
         out.push(`${where}: required "${n}" follows an optional parameter; optionals trail.`);
       checkType(`${where}(${n})`, ty, true);
     }
-    if (names.filter((n) => params[n]!.type === "bytes").length > 1)
+    if (names.filter((n) => defined(params[n], "required params[n]").type === "bytes").length > 1)
       out.push(`${where}: at most one t.bytes parameter.`);
   };
 
@@ -177,7 +178,7 @@ export function lintDescriptor(desc: AnyDesc): string[] {
   if (desc.kind === "class") {
     const names = new Map<string, string>();
     const claim = (n: string, what: string) => {
-      if (names.has(n)) out.push(`${at(n)}: declared as both ${names.get(n)} and ${what}.`);
+      if (names.has(n)) out.push(`${at(n)}: declared as both ${String(names.get(n))} and ${what}.`);
       names.set(n, what);
     };
     checkCtors(desc.constructors);
@@ -192,7 +193,7 @@ export function lintDescriptor(desc: AnyDesc): string[] {
       memberName(member, m.internal === true, m.where === "vm" || subscript);
       if (subscript) {
         const params = Object.values(m.params);
-        if (params.length !== 1 || params[0]!.optional)
+        if (params.length !== 1 || defined(params[0], "required params[0]").optional)
           out.push(`${at(member)}: a subscript takes exactly one required index.`);
       }
       // A fluent setter shares its name with the property it backs
@@ -208,7 +209,7 @@ export function lintDescriptor(desc: AnyDesc): string[] {
       if (!e.description.trim()) out.push(`${at(event)}: needs a description.`);
       checkParams(at(event), e.args);
       if (Object.keys(e.args).length > MAX_FN_PARAMS)
-        out.push(`${at(event)}: an event carries at most ${MAX_FN_PARAMS} fields.`);
+        out.push(`${at(event)}: an event carries at most ${String(MAX_FN_PARAMS)} fields.`);
     }
   }
   if (desc.kind === "value") {

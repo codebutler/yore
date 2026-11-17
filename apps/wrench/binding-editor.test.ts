@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -47,7 +48,10 @@ function setup(
         node.state.semantics.label === label
           ? node
           : node.childNodes.map((child) => visit(child as Widget)).find(Boolean);
-      return visit(editor.root)!;
+      return requiredFixtureValue(
+        visit(editor.root),
+        "apps/wrench/binding-editor.test.ts requires visit(editor.root)",
+      );
     };
     return {
       editor,

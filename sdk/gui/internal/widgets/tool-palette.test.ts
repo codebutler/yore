@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { afterEach, expect, test } from "bun:test";
 import { recordingEnvironment } from "../../test-environment.ts";
 import { memoryWidgetState } from "../host-services.ts";
@@ -65,7 +67,7 @@ function setup() {
     });
   palette.own(effect(() => palette.toggled("snap", snap.get())));
   const renderer = new RecordingRenderer();
-  palette.mount(renderer, "root");
+  widgetKernel(palette).mount(renderer, "root");
   // Cells in document order: the first group's grid, then the second group's
   // rule → grid (both in the groups host, before the options slot).
   const firstGrid = palette.childNodes[0].childNodes[0];
@@ -73,31 +75,31 @@ function setup() {
   const cells = [...firstGrid.childNodes, ...secondGrid.childNodes];
   const focused = () =>
     renderer.commands.filter((command) => command.type === "focus").map((command) => command.id);
-  const stops = () => cells.map((cell) => cell.state.semantics.tabIndex);
+  const stops = () => cells.map((cell) => widgetKernel(cell).state.semantics.tabIndex);
   return { value, snap, log, palette, renderer, cells, focused, stops };
 }
 
 test("the palette is a labelled vertical toolbar sized from its columns", () => {
   const { palette, cells } = setup();
-  expect(palette.state.semantics.role).toBe("toolbar");
-  expect(palette.state.semantics.orientation).toBe("vertical");
-  expect(palette.state.semantics.label).toBe("Tools");
+  expect(widgetKernel(palette).state.semantics.role).toBe("toolbar");
+  expect(widgetKernel(palette).state.semantics.orientation).toBe("vertical");
+  expect(widgetKernel(palette).state.semantics.label).toBe("Tools");
   // 2 × 32px cells + a 2px gap + 2 × 4px padding + 2 × 1px border = Brush's 76.
-  expect(palette.state.layout.width).toEqual({ unit: "px", value: 76 });
+  expect(widgetKernel(palette).state.layout.width).toEqual({ unit: "px", value: 76 });
   expect(cells).toHaveLength(7);
-  expect(cells.every((cell) => cell.state.semantics.role === "button")).toBe(true);
+  expect(cells.every((cell) => widgetKernel(cell).state.semantics.role === "button")).toBe(true);
 });
 
 test("tooltips carry the shortcut hint; the accessible name is the bare label", () => {
   const { cells } = setup();
-  expect(cells[0].state.content.tooltip).toBe("Pencil (P)");
-  expect(cells[0].state.semantics.label).toBe("Pencil");
-  expect(cells[1].state.content.tooltip).toBe("Brush");
+  expect(widgetKernel(cells[0]).state.content.tooltip).toBe("Pencil (P)");
+  expect(widgetKernel(cells[0]).state.semantics.label).toBe("Pencil");
+  expect(widgetKernel(cells[1]).state.content.tooltip).toBe("Brush");
 });
 
 test("the value drives the pressed face; the widget never self-selects", () => {
   const { value, cells } = setup();
-  expect(cells.map((cell) => cell.state.semantics.pressed)).toEqual([
+  expect(cells.map((cell) => widgetKernel(cell).state.semantics.pressed)).toEqual([
     true,
     false,
     false,
@@ -107,15 +109,15 @@ test("the value drives the pressed face; the widget never self-selects", () => {
     false,
   ]);
   value.set("fill");
-  expect(cells[0].state.semantics.pressed).toBe(false);
-  expect(cells[3].state.semantics.pressed).toBe(true);
+  expect(widgetKernel(cells[0]).state.semantics.pressed).toBe(false);
+  expect(widgetKernel(cells[3]).state.semantics.pressed).toBe(true);
 
   const palette = new ToolPalette<Tool>()
     .groups([{ items: [{ id: "brush", icon: "paint-brush", label: "Brush" }] }])
     .value("pencil")
     .onPick(() => {});
   const renderer = new RecordingRenderer();
-  palette.mount(renderer, "root");
+  widgetKernel(palette).mount(renderer, "root");
   renderer.emit(press(palette.childNodes[0].childNodes[0].childNodes[0].id));
   expect(palette.getValue()).toBe("pencil");
 });
@@ -127,7 +129,7 @@ test("a click picks a tool, runs an action, flips a toggle", () => {
   renderer.emit(press(cells[6].id));
   expect(log).toEqual(["pick:eraser", "place", "snap"]);
   expect(snap.get()).toBe(true);
-  expect(cells[6].state.semantics.pressed).toBe(true);
+  expect(widgetKernel(cells[6]).state.semantics.pressed).toBe(true);
 });
 
 test("one tab stop: the active tool, following changes made elsewhere", () => {
@@ -195,16 +197,16 @@ test("the options slot sits under a rule and can be hidden with it", () => {
     { items: [{ id: "pencil", icon: "pencil", label: "Pencil" }] },
   ]);
   const renderer = new RecordingRenderer();
-  palette.mount(renderer, "root");
+  widgetKernel(palette).mount(renderer, "root");
   const slot = palette.childNodes[1];
   // No content: no slot, whatever optionsVisible says.
-  expect(slot.state.layout.hidden).toBe(true);
+  expect(widgetKernel(slot).state.layout.hidden).toBe(true);
   palette.options(extra).bindOptionsVisible(shown);
   expect(slot.childNodes[0]).toBe(extra);
-  expect(slot.state.paint.borderTop).toBeDefined();
-  expect(slot.state.layout.hidden).toBe(true);
+  expect(widgetKernel(slot).state.paint.borderTop).toBeDefined();
+  expect(widgetKernel(slot).state.layout.hidden).toBe(true);
   shown.set(true);
-  expect(slot.state.layout.hidden).toBe(false);
+  expect(widgetKernel(slot).state.layout.hidden).toBe(false);
   expect(palette.isOptionsVisible()).toBe(true);
   // New content replaces the old, which is disposed.
   const other = new Box();
@@ -218,15 +220,15 @@ test("a labelled group shows its caption over its buttons, under the rule", () =
     { label: "Stars", items: [{ id: "Rating", icon: "package", label: "Rating" }] },
   ]);
   const renderer = new RecordingRenderer();
-  palette.mount(renderer, "root");
+  widgetKernel(palette).mount(renderer, "root");
   const rule = palette.childNodes[0].childNodes[1];
-  expect(rule.state.paint.borderTop).toBeDefined();
+  expect(widgetKernel(rule).state.paint.borderTop).toBeDefined();
   const [caption, grid] = rule.childNodes[0].childNodes;
-  expect(caption.state.content.text).toBe("Stars");
-  expect(grid.childNodes[0].state.semantics.label).toBe("Rating");
+  expect(widgetKernel(caption).state.content.text).toBe("Stars");
+  expect(widgetKernel(grid.childNodes[0]).state.semantics.label).toBe("Rating");
   // The caption is no stop: the labelled group's tool still is.
   palette.value("Rating");
-  expect(grid.childNodes[0].state.semantics.tabIndex).toBe(0);
+  expect(widgetKernel(grid.childNodes[0]).state.semantics.tabIndex).toBe(0);
 });
 
 test("a group can carry its own selection set and hide out of the keyboard order", () => {
@@ -259,7 +261,7 @@ test("a group can carry its own selection set and hide out of the keyboard order
     })
     .onGroupPick(({ group, tool }) => log.push(`${group}:${tool}`));
   const renderer = new RecordingRenderer();
-  palette.mount(renderer, "root");
+  widgetKernel(palette).mount(renderer, "root");
   const host = palette.childNodes[0];
   const group = host.childNodes[1];
   const [pointer, paint] = host.childNodes[0].childNodes;
@@ -268,12 +270,12 @@ test("a group can carry its own selection set and hide out of the keyboard order
     renderer.commands.filter((command) => command.type === "focus").map((command) => command.id);
 
   // The sub-set is pressed against its own value, independently.
-  expect(pointer.state.semantics.pressed).toBe(true);
-  expect(pencil.state.semantics.pressed).toBe(true);
-  expect(brush.state.semantics.pressed).toBe(false);
+  expect(widgetKernel(pointer).state.semantics.pressed).toBe(true);
+  expect(widgetKernel(pencil).state.semantics.pressed).toBe(true);
+  expect(widgetKernel(brush).state.semantics.pressed).toBe(false);
 
   // Hidden: the group (rule included) is gone and the keyboard skips it.
-  expect(group.state.layout.hidden).toBe(true);
+  expect(widgetKernel(group).state.layout.hidden).toBe(true);
   renderer.emit(key(paint.id, "ArrowDown"));
   renderer.emit(key(paint.id, "End"));
   expect(focused()).toEqual([]);
@@ -282,7 +284,7 @@ test("a group can carry its own selection set and hide out of the keyboard order
   renderer.emit(press(paint.id));
   palette.groupVisible("paint", true);
   expect(palette.isGroupVisible("paint")).toBe(true);
-  expect(group.state.layout.hidden).toBe(false);
+  expect(widgetKernel(group).state.layout.hidden).toBe(false);
   renderer.emit(key(paint.id, "ArrowDown"));
   expect(focused()).toEqual([brush.id]);
   renderer.emit(key(brush.id, "Enter"));
@@ -291,13 +293,13 @@ test("a group can carry its own selection set and hide out of the keyboard order
 
   // The app writes the sub-tool back.
   palette.groupValue("paint", "brush");
-  expect(brush.state.semantics.pressed).toBe(true);
+  expect(widgetKernel(brush).state.semantics.pressed).toBe(true);
   expect(palette.getGroupValue("paint")).toBe("brush");
 
   // Hiding the group again moves the tab stop back to the active main tool.
   palette.groupVisible("paint", false);
-  expect(paint.state.semantics.tabIndex).toBe(0);
-  expect(brush.state.semantics.tabIndex).toBe(-1);
+  expect(widgetKernel(paint).state.semantics.tabIndex).toBe(0);
+  expect(widgetKernel(brush).state.semantics.tabIndex).toBe(-1);
 });
 
 test("a double-click on a main tool reports onLock after its pick; locked paints a border", () => {
@@ -318,15 +320,15 @@ test("a double-click on a main tool reports onLock after its pick; locked paints
       palette.locked(tool);
     });
   const renderer = new RecordingRenderer();
-  palette.mount(renderer, "root");
+  widgetKernel(palette).mount(renderer, "root");
   const grid = palette.childNodes[0].childNodes[0];
   const brush = grid.childNodes[1];
   renderer.emit(press(brush.id));
   renderer.emit({ ...press(brush.id), clickCount: 2 });
   expect(log).toEqual(["pick:brush", "pick:brush", "lock:brush"]);
   expect(palette.getLocked()).toBe("brush");
-  expect(brush.state.semantics.selected).toBe(true);
-  expect(grid.childNodes[0].state.semantics.selected).toBeFalsy();
+  expect(widgetKernel(brush).state.semantics.selected).toBe(true);
+  expect(widgetKernel(grid.childNodes[0]).state.semantics.selected).toBeFalsy();
 });
 
 test("without onLock a double-click is just two picks", () => {
@@ -367,7 +369,7 @@ function setupViews() {
   });
   hosts.push(host);
   const renderer = host.renderer;
-  palette.mount(renderer, "root", host.environment);
+  widgetKernel(palette).mount(renderer, "root", host.environment);
   // [first grid, rule → second grid] — no toggle row: the view is chosen from
   // the dock panel's ⋯ menu.
   const body = palette.childNodes[0];
@@ -389,28 +391,28 @@ function setupViews() {
 test("a fixed palette keeps its framed N-up grid and offers no view rows", () => {
   const { palette } = setup();
   const grid = palette.childNodes[0].childNodes[0];
-  expect(grid.state.layout.columns).toBe(2);
-  expect(grid.state.layout.autoFillColumnWidth).toBeUndefined();
-  expect(palette.state.paint.border).toBeDefined();
+  expect(widgetKernel(grid).state.layout.columns).toBe(2);
+  expect(widgetKernel(grid).state.layout.autoFillColumnWidth).toBeUndefined();
+  expect(widgetKernel(palette).state.paint.border).toBeDefined();
   expect(palette.viewMenu().items()).toEqual([]);
 });
 
 test("with views the palette fills its slot, frameless, and icon view auto-fills 32px columns", () => {
   memoryStore();
   const { palette, grids, cells } = setupViews();
-  expect(palette.state.layout.width).toBeUndefined();
-  expect(palette.state.layout.minWidth).toEqual({ unit: "px", value: 0 });
+  expect(widgetKernel(palette).state.layout.width).toBeUndefined();
+  expect(widgetKernel(palette).state.layout.minWidth).toEqual({ unit: "px", value: 0 });
   // The dock panel is its frame: no border or fill of its own.
-  expect(palette.state.paint.border).toBeUndefined();
-  expect(palette.state.paint.background).toBeUndefined();
+  expect(widgetKernel(palette).state.paint.border).toBeUndefined();
+  expect(widgetKernel(palette).state.paint.background).toBeUndefined();
   for (const grid of grids) {
-    expect(grid.state.layout.autoFillColumnWidth).toBe(32);
-    expect(grid.state.layout.columns).toBeUndefined();
+    expect(widgetKernel(grid).state.layout.autoFillColumnWidth).toBe(32);
+    expect(widgetKernel(grid).state.layout.columns).toBeUndefined();
   }
   // Tiles keep their size; the name is only shown in list view.
-  expect(cells[0].state.layout.width).toEqual({ unit: "px", value: 32 });
-  expect(cells[0].childNodes[1].state.layout.hidden).toBe(true);
-  expect(cells[0].state.content.tooltip).toBe("Tool t0");
+  expect(widgetKernel(cells[0]).state.layout.width).toEqual({ unit: "px", value: 32 });
+  expect(widgetKernel(cells[0].childNodes[1]).state.layout.hidden).toBe(true);
+  expect(widgetKernel(cells[0]).state.content.tooltip).toBe("Tool t0");
 });
 
 test("icon view arrows follow the live column count its grid reports", () => {
@@ -457,11 +459,11 @@ test("list view shows full-width rows with names; Up/Down step one row", () => {
   renderer.emit({ type: "resize", id: grids[0].id, width: 168, height: 100 });
   pick("List");
   expect(values.get("yore-tool-palette.test.tools.view")).toBe("list");
-  for (const grid of grids) expect(grid.state.layout.columns).toBe(1);
-  expect(cells[0].state.layout.width).toEqual({ unit: "auto" });
-  expect(cells[0].state.layout.height).toEqual({ unit: "px", value: 24 });
-  expect(cells[0].childNodes[1].state.layout.hidden).toBe(false);
-  expect(cells[0].state.paint.shadows).toEqual([]);
+  for (const grid of grids) expect(widgetKernel(grid).state.layout.columns).toBe(1);
+  expect(widgetKernel(cells[0]).state.layout.width).toEqual({ unit: "auto" });
+  expect(widgetKernel(cells[0]).state.layout.height).toEqual({ unit: "px", value: 24 });
+  expect(widgetKernel(cells[0].childNodes[1]).state.layout.hidden).toBe(false);
+  expect(widgetKernel(cells[0]).state.paint.shadows).toEqual([]);
   // The width still says five columns; list view walks one at a time.
   renderer.emit(key(cells[0].id, "ArrowDown"));
   expect(focused().at(-1)).toBe(cells[1].id);
@@ -469,10 +471,10 @@ test("list view shows full-width rows with names; Up/Down step one row", () => {
   expect(focused().at(-1)).toBe(cells[0].id);
   // Selection and pressed state are the same widget's in both views.
   renderer.emit(press(cells[2].id));
-  expect(cells[2].state.semantics.pressed).toBe(true);
+  expect(widgetKernel(cells[2]).state.semantics.pressed).toBe(true);
   pick("Icons");
-  expect(cells[2].state.semantics.pressed).toBe(true);
-  expect(cells[0].state.layout.width).toEqual({ unit: "px", value: 32 });
+  expect(widgetKernel(cells[2]).state.semantics.pressed).toBe(true);
+  expect(widgetKernel(cells[0]).state.layout.width).toEqual({ unit: "px", value: 32 });
   expect(values.get("yore-tool-palette.test.tools.view")).toBe("icons");
 });
 
@@ -482,20 +484,23 @@ test("a palette with no store shows the initial view and keeps no choice", () =>
   const palette = new ToolPalette({ views: { persistKey: "test.tools", initial: "list" } }).groups([
     { items: [{ id: "a", icon: "pencil", label: "A" }] },
   ]);
-  palette.mount(bare.renderer, "root", bare.environment);
-  const item = palette
-    .viewMenu()
-    .items()
-    .find((i) => i.getText() === "Icons")!;
+  widgetKernel(palette).mount(bare.renderer, "root", bare.environment);
+  const item = requiredFixtureValue(
+    palette
+      .viewMenu()
+      .items()
+      .find((i) => i.getText() === "Icons"),
+    'a palette with no store shows the initial view and keeps no choice requires palette .viewMenu() .items() .find((i) => i.getText() === "Icons")',
+  );
   expect(() => item.click()).not.toThrow();
   expect(values.size).toBe(0);
 });
 
 test("the stored view wins over the initial one; junk falls back", () => {
   memoryStore({ "yore-tool-palette.test.tools.view": "list" });
-  expect(setupViews().grids[0].state.layout.columns).toBe(1);
+  expect(widgetKernel(setupViews().grids[0]).state.layout.columns).toBe(1);
   memoryStore({ "yore-tool-palette.test.tools.view": "tiles" });
-  expect(setupViews().grids[0].state.layout.autoFillColumnWidth).toBe(32);
+  expect(widgetKernel(setupViews().grids[0]).state.layout.autoFillColumnWidth).toBe(32);
 });
 
 test("replacing the groups rebuilds the buttons and keeps the value and toggles", () => {
@@ -510,9 +515,9 @@ test("replacing the groups rebuilds the buttons and keeps the value and toggles"
   const fill = host.childNodes[0].childNodes[0];
   const snap = host.childNodes[1].childNodes[0].childNodes[0];
   expect(host.childNodes).toHaveLength(2);
-  expect(fill.state.semantics.pressed).toBe(true);
-  expect(fill.state.semantics.tabIndex).toBe(0);
-  expect(snap.state.semantics.pressed).toBe(true);
+  expect(widgetKernel(fill).state.semantics.pressed).toBe(true);
+  expect(widgetKernel(fill).state.semantics.tabIndex).toBe(0);
+  expect(widgetKernel(snap).state.semantics.pressed).toBe(true);
   expect(palette.isToggled("snap")).toBe(true);
   renderer.emit(key(fill.id, "ArrowRight"));
   expect(renderer.commands.filter((c) => c.type === "focus").at(-1)?.id).toBe(snap.id);
@@ -520,7 +525,7 @@ test("replacing the groups rebuilds the buttons and keeps the value and toggles"
 
 test("a palette that never locks has no lock border; bindLocked keeps following", () => {
   const { cells } = setup();
-  expect(cells.every((cell) => !cell.state.semantics.selected)).toBe(true);
+  expect(cells.every((cell) => !widgetKernel(cell).state.semantics.selected)).toBe(true);
 
   const locked = signal<Tool | null>(null);
   const palette = new ToolPalette<Tool>()
@@ -533,20 +538,20 @@ test("a palette that never locks has no lock border; bindLocked keeps following"
       },
     ])
     .bindLocked(locked);
-  palette.mount(new RecordingRenderer(), "root");
+  widgetKernel(palette).mount(new RecordingRenderer(), "root");
   const [pencil, brush] = palette.childNodes[0].childNodes[0].childNodes;
   locked.set("brush");
-  expect(brush.state.semantics.selected).toBe(true);
+  expect(widgetKernel(brush).state.semantics.selected).toBe(true);
   locked.set("pencil");
-  expect(pencil.state.semantics.selected).toBe(true);
-  expect(brush.state.semantics.selected).toBe(false);
+  expect(widgetKernel(pencil).state.semantics.selected).toBe(true);
+  expect(widgetKernel(brush).state.semantics.selected).toBe(false);
 });
 
 test("a cell claims only the keys it handles, so a tool's letter and Delete reach commands", () => {
   const { cells } = setup();
   for (const cell of cells) {
-    expect(cell.state.interactions.keyboard).toBe(true);
-    const keys = cell.state.interactions.localKeys ?? [];
+    expect(widgetKernel(cell).state.interactions.keyboard).toBe(true);
+    const keys = widgetKernel(cell).state.interactions.localKeys ?? [];
     for (const handled of ["ArrowLeft", "ArrowDown", "Home", "End", "Enter", " "])
       expect(keys).toContain(handled);
     for (const other of ["o", "p", "Delete", "Backspace", "]", "g"])

@@ -11,7 +11,9 @@ test("a painter program receives messages queued while its platform entrypoint l
   try {
     const received: JsonValue[] = [];
     await new Promise<void>((resolve, reject) => {
-      worker.onError((message) => reject(new Error(message)));
+      worker.onError((message) => {
+        reject(new Error(message));
+      });
       worker.onMessage((value) => {
         received.push(value);
         if (received.length === 3) resolve();
@@ -32,7 +34,10 @@ test("a painter program import failure retires pending surface reads", async () 
     const failure = new Promise<string>((resolve) => worker.onError(resolve));
     const read = worker.thread.read(1).then(
       () => "unexpected pixels",
-      (error: Error) => error.message,
+      (error: unknown) => {
+        if (!(error instanceof Error)) throw new Error("Expected painter failure");
+        return error.message;
+      },
     );
     expect(await failure).toContain("missing-painter-program");
     expect(await read).toBe("Canvas: the drawing thread stopped");
@@ -61,8 +66,8 @@ test("a painter factory attaches, resizes and recolors a real command-stream sur
       { colorScheme: "light", palette: themePalette("light") },
       { committed() {}, picture: (value) => pictures.push(value), idle: () => idle?.() },
     );
-    const frame = worker.thread.frame;
-    const read = worker.thread.read;
+    const frame = worker.thread.frame?.bind(undefined);
+    const read = worker.thread.read?.bind(undefined);
     if (!frame || !read) throw new Error("Painter worker requires frame and read operations");
     const paint = (number: number, dimensions: DrawingSurfaceSize) =>
       new Promise<void>((resolve, reject) => {
@@ -87,7 +92,10 @@ test("a painter factory attaches, resizes and recolors a real command-stream sur
     // Settle the real cross-thread reply before passing its error to a matcher.
     const detached = await read(surface).then(
       () => "unexpected pixels",
-      (error: Error) => error.message,
+      (error: unknown) => {
+        if (!(error instanceof Error)) throw new Error("Expected painter failure");
+        return error.message;
+      },
     );
     expect(detached).toContain("does not hold this surface");
   } finally {

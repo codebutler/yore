@@ -1,3 +1,6 @@
+import { propertyAt } from "../../std/record.ts";
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   libraryImports,
@@ -36,11 +39,13 @@ function program(code: string): ProjectDoc {
 
 function reader(files: Record<string, ProjectDoc | string>): LibraryReader & { reads: string[] } {
   const reads: string[] = [];
-  const read = async (path: string) => {
-    reads.push(path);
-    const f = files[path];
-    if (f === undefined) return null;
-    return typeof f === "string" ? f : serializeProject(f);
+  const read = (path: string) => {
+    return fixturePromise(() => {
+      reads.push(path);
+      const f = propertyAt(files, path);
+      if (f === undefined) return null;
+      return typeof f === "string" ? f : serializeProject(f);
+    });
   };
   return Object.assign(read, { reads });
 }
@@ -58,7 +63,7 @@ describe("libraryImports", () => {
       ["Contacts.wrench", ["Contacts", "AddressCard"], 2],
       ["/Home/Lib/Util.WRENCH", [], 4],
     ]);
-    const first = imports[0]!;
+    const first = imports[0];
     expect(code.slice(first.start, first.end)).toBe('"Contacts.wrench"');
   });
 });
@@ -84,7 +89,12 @@ describe("resolveLibraries", () => {
     ]);
     expect(read.reads.filter((p) => p.endsWith("names.wrench"))).toHaveLength(1);
     expect(resolved.modules["/Home/Lib/contacts.wrench"]).toContain("class Contacts");
-    expect(resolved.libraries.get("/Home/Lib/contacts.wrench")!.classes).toEqual(["Contacts"]);
+    expect(
+      requireFixture(
+        resolved.libraries.get("/Home/Lib/contacts.wrench"),
+        'libraries.test.ts:87: expected resolved.libraries.get("/Home/Lib/contacts.wrench")',
+      ).classes,
+    ).toEqual(["Contacts"]);
   });
 
   test("a library's forms are not exported", async () => {
@@ -151,10 +161,13 @@ test("locateLibraryLine: a line of the library source is its module's line", asy
     "/P/p.wrench",
     reader({ "/L/two.wrench": two }),
   );
-  const library = resolved.libraries.get("/L/two.wrench")!;
+  const library = requireFixture(
+    resolved.libraries.get("/L/two.wrench"),
+    'libraries.test.ts:154: expected resolved.libraries.get("/L/two.wrench")',
+  );
   const lines = library.source.split("\n");
   const at = lines.findIndex((l) => l.includes("static x")) + 1;
-  const module = two.modules[1]!;
+  const module = two.modules[1];
   expect(locateLibraryLine(library, at)).toEqual({
     module: module.name,
     moduleId: module.id,

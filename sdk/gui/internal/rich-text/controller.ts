@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../std/promise.ts";
 import type {
   PrepareRichCheckpoint,
   PrepareRichSelection,
@@ -34,6 +35,9 @@ export class RichEditingController {
   readonly #worker: RichEditingWorker;
   readonly #prepare: PrepareRichPresentation;
   readonly #lifetime = new AbortController();
+  #isAborted(): boolean {
+    return this.#lifetime.signal.aborted;
+  }
   readonly #disposedError = new DOMException("Rich editing controller disposed", "AbortError");
   #tail: Promise<RichWorkerSnapshot> | null = null;
   #preparing: AbortController | null = null;
@@ -160,7 +164,7 @@ export class RichEditingController {
       const current = this.#current;
       if (!current) throw new Error("Rich selection requires a presented document");
       const selection = await prepare(current, this.#lifetime.signal);
-      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      if (this.#isAborted()) throw this.#disposedError;
       return this.#worker.apply(
         {
           session: this.session,
@@ -177,9 +181,11 @@ export class RichEditingController {
    * No document command or synthetic selection change is sent to the worker. */
   refreshPresentation(): Promise<RichWorkerSnapshot> {
     if (!this.#tail) return Promise.reject(new Error("Rich controller has not been opened"));
-    return this.#enqueue(async () => {
-      if (!this.#current) throw new Error("Rich refresh requires a presented document");
-      return this.#current;
+    return this.#enqueue(() => {
+      return promiseFrom(() => {
+        if (!this.#current) throw new Error("Rich refresh requires a presented document");
+        return this.#current;
+      });
     }, true);
   }
 
@@ -240,7 +246,7 @@ export class RichEditingController {
     write: (fragment: RichSelectionFragment, signal: AbortSignal) => Promise<void>,
     canEdit?: () => boolean,
   ): Promise<void> {
-    if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
+    if (this.#isAborted()) return Promise.reject(this.#disposedError);
     const captured = this.#afterOpen(() => {
       if (!this.#current) throw new Error("Rich copy requires a presented document");
       return this.#worker.apply(
@@ -261,11 +267,11 @@ export class RichEditingController {
         const snapshot = await captured;
         const fragment = snapshot.selectionFragment;
         if (!fragment) throw new Error("Rich worker returned no selection fragment");
-        if (this.#lifetime.signal.aborted) throw this.#disposedError;
+        if (this.#isAborted()) throw this.#disposedError;
         if (canEdit && !canEdit()) throw new Error("Rich editing document is read only");
         if (canEdit && !fragment.root.childNodes.length) return snapshot;
         await write(fragment, this.#lifetime.signal);
-        if (this.#lifetime.signal.aborted) throw this.#disposedError;
+        if (this.#isAborted()) throw this.#disposedError;
         if (canEdit) {
           if (!canEdit()) throw new Error("Rich editing document is read only");
           return this.apply({
@@ -295,17 +301,17 @@ export class RichEditingController {
     ) => Promise<Extract<RichEditingCommand, { type: "paste" }>["content"]>,
     canEdit: () => boolean,
   ): Promise<void> {
-    if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
+    if (this.#isAborted()) return Promise.reject(this.#disposedError);
     const work = (async () => {
       if (!canEdit()) throw new Error("Rich editing document is read only");
       const captured = await this.apply(
         { session: this.session, baseRevision, command: { type: "read" } },
         true,
       );
-      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      if (this.#isAborted()) throw this.#disposedError;
       if (!canEdit()) throw new Error("Rich editing document is read only");
       const content = await read(this.#lifetime.signal);
-      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      if (this.#isAborted()) throw this.#disposedError;
       if (!canEdit()) throw new Error("Rich editing document is read only");
       if (content.type === "html" ? !content.html : !content.text) return captured;
       return this.apply({
@@ -338,9 +344,9 @@ export class RichEditingController {
   checkpoint<T>(prepare: PrepareRichCheckpoint<T>) {
     const captured = this.flush();
     const work = captured.then(async (snapshot) => {
-      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      if (this.#isAborted()) throw this.#disposedError;
       const nodes = await prepare(snapshot, this.#lifetime.signal);
-      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      if (this.#isAborted()) throw this.#disposedError;
       return nodes;
     });
     const transfer = work.then(() => {});
@@ -353,7 +359,9 @@ export class RichEditingController {
   }
 
   flush(): Promise<RichWorkerSnapshot> {
-    if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
+    if (this.#isAborted()) return Promise.reject(this.#disposedError);
+    // Preserve the original worker, host callback, or retirement failure identity for its owner.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     if (this.#failed) return Promise.reject(this.#failure);
     if (!this.#tail) return Promise.reject(new Error("Rich controller has not been opened"));
     if (!this.#mutations.size) return this.#tail;
@@ -382,16 +390,18 @@ export class RichEditingController {
       presented: this.#current?.state.revision,
       committed: this.#committed?.state.revision,
     });
-    if (this.#lifetime.signal.aborted) return Promise.reject(this.#disposedError);
+    if (this.#isAborted()) return Promise.reject(this.#disposedError);
+    // Preserve the original worker, host callback, or retirement failure identity for its owner.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     if (this.#failed) return Promise.reject(this.#failure);
     const run = async () => {
       this.trace?.("controller:start", { seq, presented: this.#current?.state.revision });
-      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      if (this.#isAborted()) throw this.#disposedError;
       if (this.#failed) throw this.#failure;
       const snapshot = await operation();
       this.trace?.("controller:worker-result", { seq, revision: snapshot.state.revision });
       this.#committed = snapshot;
-      if (this.#lifetime.signal.aborted) throw this.#disposedError;
+      if (this.#isAborted()) throw this.#disposedError;
       // Read-only queries return new transport objects for the same revision.
       // Reinstalling their identical tree would disturb host selection and
       // retire valid geometry solely because a clipboard read was requested.
@@ -412,16 +422,16 @@ export class RichEditingController {
           projection.signal,
         );
         this.trace?.("controller:prepared", { seq, revision: snapshot.state.revision });
-        if (this.#lifetime.signal.aborted) throw this.#disposedError;
+        if (this.#isAborted()) throw this.#disposedError;
         commit();
         this.trace?.("controller:committed", { seq, revision: snapshot.state.revision });
-        if (this.#lifetime.signal.aborted) throw this.#disposedError;
+        if (this.#isAborted()) throw this.#disposedError;
         this.#installed?.abort(new DOMException("Rich presentation superseded", "AbortError"));
         this.#installed = projection;
         this.#current = snapshot;
         return snapshot;
       } catch (error) {
-        if (!this.#lifetime.signal.aborted) {
+        if (!this.#isAborted()) {
           this.#failed = true;
           this.#failure = error;
         }
@@ -442,7 +452,7 @@ export class RichEditingController {
     // explicit input. Preparation failures instead latch above. Every caller
     // receives its own rejection; this catch only orders the following work.
     const result = this.#tail ? this.#tail.then(run, run) : run();
-    void result.catch((error) =>
+    void result.catch((error: unknown) =>
       this.trace?.("controller:rejected", { seq, error: String(error) }),
     );
     this.#tail = result;

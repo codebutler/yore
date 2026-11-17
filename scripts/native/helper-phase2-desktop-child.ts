@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { z } from "zod";
+import { openPhase2PatternTransport } from "./helper-phase2-transport.mjs";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -25,7 +27,6 @@ import {
   NativeDesktopCatalogChild,
   type NativeDesktopCatalogAcceptanceContext,
   type NativeDesktopCatalogEvent,
-  type NativeDesktopCatalogTransport,
   type NativeDesktopSurfaceOffer,
 } from "./native-desktop-catalog-child.ts";
 import {
@@ -43,27 +44,7 @@ import {
   disposeNativeDesktopServices,
 } from "./native-desktop-entry-ownership.ts";
 
-interface NativeDesktopSessionTransport extends NativeDesktopCatalogTransport {
-  poll(): readonly unknown[];
-  sendHelloAck(): void;
-  sendHeartbeat(counter: bigint, monotonicNanoseconds: bigint): void;
-  enableNativeInputObservations(): void;
-  commitCatalogFixtureCheckpoint(
-    stage: 1 | 2 | 4,
-    semanticState: 1 | 2 | 3,
-    generation: bigint,
-    geometryRevision: bigint,
-    sequence: bigint,
-  ): Readonly<{ accepted: boolean; reason?: "backpressured" }>;
-  sendShutdownAck(heartbeat: bigint): void;
-  status(): Readonly<{
-    mappedBytes: bigint;
-    mappedGenerations: number;
-    pendingCommits: number;
-    queuedFrames: number;
-  }>;
-  dispose(): void;
-}
+type NativeDesktopSessionTransport = ReturnType<typeof openPhase2PatternTransport>;
 
 interface ChildOptions {
   addon: string;
@@ -106,7 +87,7 @@ for (let index = 0; index < args.length; index++) {
     options.evidence = resolve(args[++index]);
   else if (args[index] === "--terminal-hold-ms" && args[index + 1])
     options.terminalHoldMilliseconds = Number(args[++index]);
-  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
 }
 assert.ok(options.addon, "--addon is required");
 assert.ok(options.evidence.startsWith("/private/tmp/"), "Evidence must stay beneath /private/tmp");
@@ -126,7 +107,7 @@ const assetDirectory = resolve(resources, "assets");
 const maximumCanvasKitBytes = 96 * 1024 * 1024;
 const maximumSnapshotBytes = 48 * 1024 * 1024;
 const desktopInputAcceptance = process.env.YORE_NATIVE_HELPER_PHASE2_DESKTOP_INPUT === "1";
-const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+const sha256 = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 const catalogEventTypes = new Set([
   "surface-offer",
   "frame-release",
@@ -147,24 +128,15 @@ function bundleAssetPath(path: string): string {
   return candidate;
 }
 
-function eventType(value: unknown): string {
-  if (typeof value !== "object" || value === null || !("type" in value))
-    throw new TypeError("Native desktop transport emitted a non-record value");
-  const type = (value as { type?: unknown }).type;
-  if (typeof type !== "string") throw new TypeError("Native desktop event type is not a string");
-  return type;
-}
-
 async function writeEvidence(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  const temporary = `${path}.tmp-${process.pid}`;
+  const temporary = `${path}.tmp-${String(process.pid)}`;
   await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`);
   await rename(temporary, path);
 }
 
 function failureDetail(value: unknown): string {
-  if (typeof value === "object" && value && "stack" in value)
-    return String((value as { stack?: unknown }).stack);
+  if (typeof value === "object" && value && "stack" in value) return String(value.stack);
   return String(value);
 }
 
@@ -174,10 +146,11 @@ async function readAcceptanceFixture(evidencePath: string): Promise<AcceptanceFi
   try {
     source = await readFile(path, "utf8");
   } catch (error) {
-    if ((error as { code?: unknown }).code === "ENOENT") return Object.freeze({ kind: "calc" });
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT")
+      return Object.freeze({ kind: "calc" });
     throw error;
   }
-  const value = JSON.parse(source) as Record<string, unknown>;
+  const value = z.record(z.string(), z.unknown()).parse(JSON.parse(source));
   if (value.schema === 1 && value.kind === "manual") {
     const profileRoot = resolve(homedir(), "Library/Application Support/Yore Native Test");
     if (
@@ -196,7 +169,7 @@ async function readAcceptanceFixture(evidencePath: string): Promise<AcceptanceFi
       throw new TypeError("Native desktop manual profile escaped Yore Native Test");
     return Object.freeze({
       kind: "manual",
-      appId: value.appId as keyof typeof APPS,
+      appId: value.appId,
       vfsRoot: resolve(value.vfsRoot),
     });
   }
@@ -220,7 +193,8 @@ function snapshotBrushCanvas(context: NativeDesktopCatalogAcceptanceContext): Re
   const canvases = context.snapshotSkiaCanvases(0);
   if (canvases.length < 2)
     throw new Error("Native Brush acceptance expected base and preview Skia canvases");
-  const base = canvases[0]!;
+  const base = canvases.at(0);
+  if (!base) throw new Error("Native Brush base canvas is absent");
   return Object.freeze({
     canvasCount: canvases.length,
     pngSha256: sha256(base.png),
@@ -241,7 +215,7 @@ async function collectBrushPersistence(
     id?: string;
     path?: string;
   }>[];
-  if (drafts.length !== 1 || !drafts[0]?.id || !drafts[0]?.path)
+  if (drafts.length !== 1 || !drafts[0]?.id || !drafts[0].path)
     throw new Error("Native Brush acceptance expected exactly one durable draft inode");
   const record = (await vfs.readById(drafts[0].id)) as Readonly<{
     id?: string;
@@ -297,9 +271,9 @@ let brushAcceptance: BrushAcceptanceEvidence | null = null;
 
 try {
   acceptanceFixture = await readAcceptanceFixture(options.evidence);
-  const manifest = JSON.parse(
-    await readFile(resolve(canvasKitDirectory, "manifest.json"), "utf8"),
-  ) as { version: string; sha256: Record<string, string> };
+  const manifest = z
+    .object({ version: z.string(), sha256: z.record(z.string(), z.string()) })
+    .parse(JSON.parse(await readFile(resolve(canvasKitDirectory, "manifest.json"), "utf8")));
   assert.equal(manifest.version, "0.42.0");
   assert.equal(
     sha256(await readFile(resolve(canvasKitDirectory, "canvaskit.wasm"))),
@@ -311,10 +285,12 @@ try {
   });
   const fontFaces = Object.fromEntries(
     await Promise.all(
-      Object.values(CORE_FONT_FACES).map(async (asset) => [
-        asset.id,
-        new Uint8Array(await readFile(bundleAssetPath(asset.path))).buffer,
-      ]),
+      Object.values(CORE_FONT_FACES).map(
+        async (asset): Promise<[string, ArrayBuffer]> => [
+          asset.id,
+          new Uint8Array(await readFile(bundleAssetPath(asset.path))).buffer,
+        ],
+      ),
     ),
   );
   const fonts = {
@@ -342,7 +318,17 @@ try {
       read: async (path, signal) =>
         new Uint8Array(await readFile(bundleAssetPath(path), { signal })),
     },
-    fonts: { ready: async (roles) => requireNativeFontRoles(fonts, roles) },
+    fonts: {
+      // oxlint-disable-next-line typescript/require-await -- Already-loaded font validation preserves the required Promise rejection contract.
+      ready: async (roles) => {
+        requireNativeFontRoles(fonts, roles);
+      },
+    },
+    links: {
+      open() {
+        throw new Error("Native helper link opening is unavailable");
+      },
+    },
   };
 
   // The acceptance helper owns an explicit persistent root beside its
@@ -357,10 +343,7 @@ try {
   await nativeVfs.init();
 
   const require = createRequire(import.meta.url);
-  const addon = require(options.addon) as {
-    openPhase2PatternTransport(): NativeDesktopSessionTransport;
-  };
-  transport = addon.openPhase2PatternTransport();
+  transport = openPhase2PatternTransport(require(options.addon));
   transport.enableNativeInputObservations();
   child = new NativeDesktopCatalogChild({
     // The detailed input fixture uses the retired toolkit Calc reference.
@@ -380,11 +363,12 @@ try {
     services: {
       ownership: "owned",
       value: services,
-      dispose: () =>
+      dispose: () => {
         disposeNativeDesktopServices(
           () => scheduler?.dispose(),
           () => keyboard?.dispose(),
-        ),
+        );
+      },
     },
     allocateSurface: (offer: NativeDesktopSurfaceOffer) => {
       const byteLength = offer.rowBytes * offer.height;
@@ -404,8 +388,15 @@ try {
             pixels,
             offer.rowBytes,
           ),
-        readPixels: (pixels) => pixels.toTypedArray() as Uint8Array,
-        freePixels: (pixels) => kit.Free(pixels),
+        readPixels: (pixels) => {
+          const view = pixels.toTypedArray();
+          if (!(view instanceof Uint8Array))
+            throw new Error("Native desktop pixel allocation lost its Uint8Array view");
+          return view;
+        },
+        freePixels: (pixels) => {
+          kit.Free(pixels);
+        },
       });
     },
     fixture:
@@ -427,10 +418,13 @@ try {
               appId: "brush",
               instances: 1,
               arrange: (windows) => windows[0]?.setGeometry({ left: 20, top: 20 }),
+              // oxlint-disable-next-line typescript/require-await -- Preserve asynchronous failure delivery to the composition lifetime admission point.
               afterOpen: async (context: NativeDesktopCatalogAcceptanceContext) => {
+                if (acceptanceFixture.kind !== "brush")
+                  throw new Error("Brush acceptance fixture changed before opening");
                 const before = snapshotBrushCanvas(context);
                 let routeResults: readonly boolean[] = Object.freeze([]);
-                if (acceptanceFixture.kind === "brush" && acceptanceFixture.mode === "draw") {
+                if (acceptanceFixture.mode === "draw") {
                   const startX = before.rect.left + Math.min(30, before.rect.width / 4);
                   const startY = before.rect.top + Math.min(30, before.rect.height / 4);
                   const endX = before.rect.left + Math.min(100, before.rect.width / 2);
@@ -469,11 +463,7 @@ try {
                   ]);
                 }
                 const after = snapshotBrushCanvas(context);
-                if (
-                  acceptanceFixture.kind === "brush" &&
-                  acceptanceFixture.mode === "draw" &&
-                  before.pngSha256 === after.pngSha256
-                )
+                if (acceptanceFixture.mode === "draw" && before.pngSha256 === after.pngSha256)
                   throw new Error(
                     "Native Brush synthetic router stroke changed no CanvasKit pixels",
                   );
@@ -507,7 +497,7 @@ try {
     let shutdownRequested = false;
     let eof = false;
     for (const rawEvent of rawEvents) {
-      const type = eventType(rawEvent);
+      const type = rawEvent.type;
       if (type === "hello") {
         if (helloReceived || rawEvents.length !== 1)
           throw new Error("Native desktop hello ordering is invalid");
@@ -522,11 +512,11 @@ try {
         throw new Error("Probe-only idle controls are unavailable to the catalog entry");
       if (!catalogEventTypes.has(type))
         throw new Error(`Unexpected native desktop transport value ${type}`);
-      catalogEvents.push(rawEvent as NativeDesktopCatalogEvent);
+      catalogEvents.push(rawEvent);
       admittedEvents++;
       if (type === "shutdown-request") {
         shutdownRequested = true;
-        shutdownReason = (rawEvent as { reason?: unknown }).reason ?? null;
+        shutdownReason = rawEvent.reason;
       } else if (type === "eof") eof = true;
     }
     if (catalogEvents.length) {
@@ -557,13 +547,13 @@ try {
       appendNativeDesktopDisplayState(inputDisplayHistory, latestInputAcceptance.displays);
     }
 
-    if (!done && helloAckSent && now >= nextHeartbeatAt) {
+    if (helloAckSent && now >= nextHeartbeatAt) {
       heartbeat++;
       transport.sendHeartbeat(heartbeat, BigInt(Math.round(now * 1_000_000)));
       nextHeartbeatAt += 20;
     }
     if (shutdownRequested) {
-      const status = transport.status();
+      const status: ReturnType<NativeDesktopSessionTransport["status"]> = transport.status();
       assert.equal(status.mappedGenerations, 0, "Shutdown arrived with mapped generations");
       assert.equal(status.mappedBytes, 0n, "Shutdown arrived with mapped bytes");
       liveCompositionEvidence = child.evidence;
@@ -583,6 +573,7 @@ try {
       if (acceptanceFixture.kind === "brush") {
         if (!brushAcceptance)
           throw new Error("Native Brush acceptance produced no canvas evidence");
+        if (!nativeVfs) throw new Error("Native Brush VFS is unavailable during persistence");
         brushAcceptance = await collectBrushPersistence(nativeVfs, brushAcceptance);
       }
       // Manual desktop shutdown acknowledges only after the process runtime
@@ -590,6 +581,7 @@ try {
       // both drained. Automated fixtures retain their established evidence
       // ordering and perform VFS cleanup in the common finally block.
       if (acceptanceFixture.kind === "manual") {
+        if (!nativeVfs) throw new Error("Native desktop VFS is unavailable during shutdown");
         await nativeVfs.dispose();
         nativeVfs = null;
         vfsDisposedBeforeShutdownAck = true;
@@ -616,7 +608,8 @@ try {
       cleanupErrors.push(new Error(`${name} cleanup failed`, { cause: error }));
     }
   };
-  if (child) await attempt("catalog composition", () => child!.dispose());
+  const initializedChild = child;
+  if (initializedChild) await attempt("catalog composition", () => initializedChild.dispose());
   else if (!resourcesTransferred) {
     await attempt("Skia text", () => text?.dispose());
     await attempt("UI scheduler", () => scheduler?.dispose());
@@ -681,7 +674,7 @@ try {
     cleanupComplete:
       cleanupErrors.length === 0 &&
       finalCompositionEvidence?.currentCanvasKitBytes === 0 &&
-      finalCompositionEvidence?.pendingSnapshotBytes === 0,
+      finalCompositionEvidence.pendingSnapshotBytes === 0,
     cleanupErrors: cleanupErrors.map(String),
     ...(hasRunError
       ? {

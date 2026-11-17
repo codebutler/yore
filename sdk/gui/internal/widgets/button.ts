@@ -373,7 +373,10 @@ export class Button extends Widget {
     this.#iconWidget = new Icon(name);
     // A glyph given after the look: its face is the tool look's, recorded
     // with it so a later look change takes it back too.
-    if (this.#look === "tool") this.#record(() => this.#toolIconFace());
+    if (this.#look === "tool")
+      this.#record(() => {
+        this.#toolIconFace();
+      });
     this.#syncChildren();
     return this;
   }
@@ -494,7 +497,9 @@ export class Button extends Widget {
       void this.#toggle(this.measure());
       return { type: "consume" };
     });
-    this.own(() => this.#close());
+    this.own(() => {
+      this.#close();
+    });
   }
 
   /** The menu the button opens, or null. */
@@ -538,6 +543,10 @@ export class Button extends Widget {
     handle?.close();
   }
 
+  #menuIsOpen(): boolean {
+    return this.#open;
+  }
+
   async #toggle(anchor: Bounds): Promise<void> {
     if (this.#open) {
       this.#close();
@@ -549,7 +558,7 @@ export class Button extends Widget {
     const request = ++this.#request;
     this.#setOpen(true);
     const { openMenu } = await import("../menu-engine.ts");
-    if (request !== this.#request || !this.#open) return;
+    if (request !== this.#request || !this.#menuIsOpen()) return;
     this.#handle = openMenu(
       {
         anchor,

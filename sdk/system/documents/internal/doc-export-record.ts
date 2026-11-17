@@ -28,10 +28,11 @@ export function recordFor(meta: ExportFormatMeta, content: unknown, name: string
         size: content.size,
       };
     } else throw new Error("Image export must contain bytes");
-    const blob = new Blob([bytes.slice().buffer as ArrayBuffer], { type: meta.mime });
+    const blob = new Blob([bytes.slice().buffer], { type: meta.mime });
     return { type: "image", creator: "export", blob, mime: meta.mime, size: blob.size };
   }
   if (meta.record === "txt") {
+    // oxlint-disable-next-line typescript/no-base-to-string -- text exports preserve native String coercion for renderer-owned values.
     return { type: "txt", creator: "export", body: String(content ?? "") };
   }
   // Renderer-owned capabilities return binary bytes so application code does
@@ -40,8 +41,9 @@ export function recordFor(meta: ExportFormatMeta, content: unknown, name: string
     content instanceof Blob
       ? content
       : content instanceof Uint8Array
-        ? new Blob([content.slice().buffer as ArrayBuffer], { type: meta.mime })
-        : new Blob([String(content ?? "")], { type: `${meta.mime};charset=utf-8` });
+        ? new Blob([content.slice().buffer], { type: meta.mime })
+        : // oxlint-disable-next-line typescript/no-base-to-string -- renderer text export intentionally uses native String coercion.
+          new Blob([String(content ?? "")], { type: `${meta.mime};charset=utf-8` });
   return {
     type: "file",
     blob,

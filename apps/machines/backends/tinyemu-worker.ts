@@ -16,12 +16,12 @@
 //
 // Teardown: the host terminates this worker — the whole module dies with it.
 //
-// @ts-nocheck — the emscripten module surface (Module.ccall/FS/HEAPU8) has no
-// types; same posture as v86-worker.ts / qemu-worker.ts.
+// The platform adapter describes the pinned Emscripten worker ABI.
 
 "use strict";
 
-import createTinyEmu from "../../../vendor/tinyemu/tinyemu-riscv64.mjs";
+import { createTinyEmu } from "./tinyemu-worker-host.ts";
+import type { TinyEmuModule, TinyEmuOptions } from "./tinyemu-worker-host.ts";
 import { prepareEmscriptenWorker } from "../../../sdk/lib/emulator/worker-env.ts";
 import {
   packFromTinyEmuDirties,
@@ -29,20 +29,55 @@ import {
   unpackDiskOverlay,
 } from "../../../sdk/lib/emulator/disk-overlay.ts";
 
+interface MachineConfig {
+  ramMB: number;
+  cmdline: string;
+  net: boolean;
+  fs9p: boolean;
+}
+interface BootMessage extends MachineConfig {
+  type: "boot";
+  bios: string;
+  kernel: string;
+  root: string;
+  cols: number;
+  rows: number;
+  diskOverlay?: ArrayBuffer | null;
+}
+type WorkerMessage =
+  | BootMessage
+  | ({ type: "reset" } & MachineConfig)
+  | { type: "input"; bytes: Uint8Array }
+  | { type: "net-recv"; frame: Uint8Array }
+  | { type: "9p-reply"; id: number; bytes: Uint8Array }
+  | { type: "resize"; cols: number; rows: number }
+  | { type: "pause" | "resume" }
+  | { type: "save-disk"; id: number };
+
 const scope = self;
 
+function errorText(reason: unknown): string {
+  const message =
+    reason !== null &&
+    (typeof reason === "object" || typeof reason === "function") &&
+    "message" in reason
+      ? reason.message
+      : undefined;
+  return String(message || reason);
+}
+
 scope.addEventListener("error", (ev) => {
-  scope.postMessage({ type: "log", message: "error: " + (ev.message || ev) });
+  scope.postMessage({ type: "log", message: "error: " + errorText(ev.message || ev) });
 });
 scope.addEventListener("unhandledrejection", (ev) => {
   scope.postMessage({
     type: "log",
-    message: "unhandledrejection: " + (ev.reason?.message || ev.reason),
+    message: "unhandledrejection: " + errorText(ev.reason),
   });
 });
 
-let mod = null;
-let Module = null;
+let mod: TinyEmuModule | null = null;
+let Module: TinyEmuOptions | null = null;
 
 // ── Native virtio-9p proxy (#658): in-flight T-messages awaiting the host's
 // R-message. The engine hands us (queue_idx, desc_idx, bytes); we key them by
@@ -51,29 +86,31 @@ let Module = null;
 // they can touch the rebuilt one's virtio queues.
 let ninepGen = 0;
 let ninepNextId = 1;
-const ninepPending = new Map(); // id → { q, d, gen }
+const ninepPending = new Map<number, { q: number; d: number; gen: number }>(); // id → { q, d, gen }
 let lastDiskAct = 0;
 
 /** Last known durable overlay (boot seed + refreshed after each export).
  *  Re-applied after guest Reset so COW cells survive machine rebuild. */
-let seededOverlay = null;
+let seededOverlay: Uint8Array | null = null;
 
-async function fetchBytes(url) {
+async function fetchBytes(url: string) {
   const r = await fetch(url);
-  if (!r.ok) throw new Error(`fetch ${url}: ${r.status}`);
+  if (!r.ok) throw new Error(`fetch ${url}: ${String(r.status)}`);
   return new Uint8Array(await r.arrayBuffer());
 }
 
-function applyOverlayBytes(bytes) {
+function applyOverlayBytes(bytes: Uint8Array) {
+  const active = mod;
+  if (!active) throw new Error("TinyEMU disk overlay requires a running module");
   const { blockSize, blocks } = unpackDiskOverlay(bytes);
   if (blockSize !== TINYEMU_BLOCK_SIZE) {
-    throw new Error(`expected ${TINYEMU_BLOCK_SIZE}-byte blocks, got ${blockSize}`);
+    throw new Error(`expected ${String(TINYEMU_BLOCK_SIZE)}-byte blocks, got ${String(blockSize)}`);
   }
-  const ptr = mod.ccall("malloc", "number", ["number"], [TINYEMU_BLOCK_SIZE]);
+  const ptr = active.ccall("malloc", "number", ["number"], [TINYEMU_BLOCK_SIZE]);
   try {
     for (const b of blocks) {
-      mod.HEAPU8.set(b.data, ptr);
-      mod.ccall(
+      active.HEAPU8.set(b.data, ptr);
+      active.ccall(
         "pc_disk_apply_dirty",
         "number",
         ["number", "number", "number"],
@@ -81,35 +118,37 @@ function applyOverlayBytes(bytes) {
       );
     }
   } finally {
-    mod.ccall("free", null, ["number"], [ptr]);
+    active.ccall("free", null, ["number"], [ptr]);
   }
 }
 
 /** Pack current COW dirties into a fresh CBHD Uint8Array (or null if none). */
 function exportOverlayBytes() {
-  const count = mod.ccall("pc_disk_dirty_count", "number", [], []);
+  const active = mod;
+  if (!active) throw new Error("TinyEMU disk export requires a running module");
+  const count = active.ccall("pc_disk_dirty_count", "number", [], []);
   if (count <= 0) return null;
-  const idxPtr = mod.ccall("malloc", "number", ["number"], [count * 4]);
-  const dataPtr = mod.ccall("malloc", "number", ["number"], [count * TINYEMU_BLOCK_SIZE]);
+  const idxPtr = active.ccall("malloc", "number", ["number"], [count * 4]);
+  const dataPtr = active.ccall("malloc", "number", ["number"], [count * TINYEMU_BLOCK_SIZE]);
   try {
-    const n = mod.ccall(
+    const n = active.ccall(
       "pc_disk_export_dirties",
       "number",
       ["number", "number", "number"],
       [idxPtr, dataPtr, count],
     );
     if (n <= 0) return null;
-    const indices = Array.from(new Uint32Array(mod.HEAPU8.buffer, idxPtr, n));
+    const indices = Array.from(new Uint32Array(active.HEAPU8.buffer, idxPtr, n));
     const data = new Uint8Array(n * TINYEMU_BLOCK_SIZE);
-    data.set(new Uint8Array(mod.HEAPU8.buffer, dataPtr, n * TINYEMU_BLOCK_SIZE));
+    data.set(new Uint8Array(active.HEAPU8.buffer, dataPtr, n * TINYEMU_BLOCK_SIZE));
     return packFromTinyEmuDirties(indices, data, n);
   } finally {
-    mod.ccall("free", null, ["number"], [idxPtr]);
-    mod.ccall("free", null, ["number"], [dataPtr]);
+    active.ccall("free", null, ["number"], [idxPtr]);
+    active.ccall("free", null, ["number"], [dataPtr]);
   }
 }
 
-async function boot(msg) {
+async function boot(msg: BootMessage) {
   const engineUrl = new URL("../../../vendor/tinyemu/tinyemu-riscv64.mjs", import.meta.url).href;
   const wasmBinary = await prepareEmscriptenWorker(engineUrl, "tinyemu-riscv64.wasm");
   const [bios, kernel, root] = await Promise.all([
@@ -124,17 +163,21 @@ async function boot(msg) {
     pcRows: msg.rows || 25,
     // guest → host: virtio-console output. `bytes` is a fresh Uint8Array copy
     // (pclib.js HEAPU8.slice), so transfer its buffer.
-    pcOnConsole: (bytes) => scope.postMessage({ type: "console", bytes }, [bytes.buffer]),
+    pcOnConsole: (bytes) => {
+      scope.postMessage({ type: "console", bytes }, { transfer: [bytes.buffer] });
+    },
     // guest → host: a frame the emulated NIC transmitted. Bridged to pc's
     // vnet LAN on the host side (transfer the buffer).
-    pcOnNetTx: (frame) => scope.postMessage({ type: "net-send", frame }, [frame.buffer]),
+    pcOnNetTx: (frame) => {
+      scope.postMessage({ type: "net-send", frame }, { transfer: [frame.buffer] });
+    },
     // guest → host: a raw 9P T-message from the virtio-9p proxy device
     // (#658). `bytes` is already a fresh copy (pclib.js HEAPU8.slice) —
     // transfer it to the main thread's shared 9P server.
     pcOn9pRequest: (q, d, bytes) => {
       const id = ninepNextId++;
       ninepPending.set(id, { q, d, gen: ninepGen });
-      scope.postMessage({ type: "9p-request", id, bytes }, [bytes.buffer]);
+      scope.postMessage({ type: "9p-request", id, bytes }, { transfer: [bytes.buffer] });
     },
     // guest → host: virtio-block rootfs activity (status-bar HDD LED).
     pcOnDiskActivity: () => {
@@ -145,8 +188,12 @@ async function boot(msg) {
     },
     // Route the engine's stdout (kernel printf via emscripten) to the host log
     // rather than the worker's own console, so it's visible in one place.
-    print: (s) => scope.postMessage({ type: "log", message: s }),
-    printErr: (s) => scope.postMessage({ type: "log", message: s }),
+    print: (s) => {
+      scope.postMessage({ type: "log", message: s });
+    },
+    printErr: (s) => {
+      scope.postMessage({ type: "log", message: s });
+    },
   };
 
   mod = await createTinyEmu(Module);
@@ -161,7 +208,7 @@ async function boot(msg) {
     ["number", "string", "number", "number"],
     [msg.ramMB, msg.cmdline, msg.net ? 1 : 0, msg.fs9p ? 1 : 0],
   );
-  if (rc !== 0) throw new Error("pc_vm_start failed (rc=" + rc + ")");
+  if (rc !== 0) throw new Error("pc_vm_start failed (rc=" + String(rc) + ")");
   // Seed the COW table from the durable CBHD overlay so prior guest writes
   // reappear AND re-export on the next saveDisk (baking into root.bin would
   // hide them from sector_table).
@@ -173,19 +220,19 @@ async function boot(msg) {
       seededOverlay = null;
       scope.postMessage({
         type: "log",
-        message: "disk overlay apply failed: " + (err?.message || err),
+        message: "disk overlay apply failed: " + errorText(err),
       });
     }
   }
   scope.postMessage({ type: "ready" });
 }
 
-scope.onmessage = (e) => {
+scope.onmessage = (e: MessageEvent<WorkerMessage>) => {
   const m = e.data;
   if (m.type === "boot") {
-    boot(m).catch((err) =>
-      scope.postMessage({ type: "error", message: String(err?.message || err) }),
-    );
+    boot(m).catch((err: unknown) => {
+      scope.postMessage({ type: "error", message: errorText(err) });
+    });
     return;
   }
   if (!mod) return;
@@ -227,6 +274,7 @@ scope.onmessage = (e) => {
       break;
     }
     case "resize":
+      if (!Module) throw new Error("TinyEMU resize requires its module options");
       Module.pcCols = m.cols;
       Module.pcRows = m.rows;
       mod.ccall("pc_console_resize", null, [], []);
@@ -261,7 +309,7 @@ scope.onmessage = (e) => {
         } catch (err) {
           scope.postMessage({
             type: "log",
-            message: "disk overlay re-apply after reset failed: " + (err?.message || err),
+            message: "disk overlay re-apply after reset failed: " + errorText(err),
           });
         }
       }
@@ -277,12 +325,15 @@ scope.onmessage = (e) => {
         seededOverlay = packed;
         const copy = new Uint8Array(packed.byteLength);
         copy.set(packed);
-        scope.postMessage({ type: "save-disk-result", id: m.id, buf: copy.buffer }, [copy.buffer]);
+        scope.postMessage(
+          { type: "save-disk-result", id: m.id, buf: copy.buffer },
+          { transfer: [copy.buffer] },
+        );
       } catch (err) {
         scope.postMessage({
           type: "save-disk-result",
           id: m.id,
-          error: String(err?.message || err),
+          error: errorText(err),
         });
       }
       break;

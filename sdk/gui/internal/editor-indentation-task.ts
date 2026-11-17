@@ -5,6 +5,7 @@ import type { EditorIndentationInput, EditorIndentationReply } from "./editor-wo
 import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
 import type { EditingSelection } from "./editing-session-contract.ts";
 import type { EditorIndentation } from "./editor-indentation-contract.ts";
+import { rejected } from "../../std/promise.ts";
 
 interface Request {
   readonly id: number;
@@ -110,12 +111,12 @@ export class EditorIndentationTask {
     try {
       retirement = Promise.resolve(worker.dispose()).then(() => {});
     } catch (error) {
-      retirement = Promise.reject(error);
+      retirement = rejected(error);
     }
     this.#retiring.add(retirement);
     void retirement.then(
       () => this.#retiring.delete(retirement),
-      (error) => {
+      (error: unknown) => {
         this.#failures.push(error);
         this.#retiring.delete(retirement);
       },

@@ -42,11 +42,11 @@ export class HostScopeRegistry<Interface> {
 
   resolve(index: number): Interface {
     if (!Number.isInteger(index) || index < 1 || index > 0xffffffff) {
-      throw new HostScopeError(`vnet: invalid scope index ${index}`, "EINVAL");
+      throw new HostScopeError(`vnet: invalid scope index ${String(index)}`, "EINVAL");
     }
     const netInterface = this.#interfaces.get(index);
     if (!netInterface) {
-      throw new HostScopeError(`vnet: unknown or stale scope index ${index}`, "ENODEV");
+      throw new HostScopeError(`vnet: unknown or stale scope index ${String(index)}`, "ENODEV");
     }
     return netInterface;
   }

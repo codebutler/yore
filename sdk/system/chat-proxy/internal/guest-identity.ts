@@ -22,7 +22,7 @@ export function mintGuestIdentity(screenName: string): GuestIdentity {
     signingPubkey: kp.nostrPubkey,
     ecdhPubkey: kp.nostrPubkey,
     signingPrivateKey: kp.nostrPrivKey,
-    screenName: String(screenName || "guest").trim() || "guest",
+    screenName: (screenName || "guest").trim() || "guest",
     status: "available",
     awayMsg: "",
     rooms: [],
@@ -42,12 +42,18 @@ export function serializeGuestIdentity(id: GuestIdentity): {
   };
 }
 
-export function restoreGuestIdentity(rec: {
-  privHex: string;
-  pubkey: string;
-  screenName: string;
-}): GuestIdentity | null {
-  if (!rec?.privHex || !rec?.pubkey) return null;
+export function restoreGuestIdentity(rec: unknown): GuestIdentity | null {
+  if (
+    !rec ||
+    typeof rec !== "object" ||
+    !("privHex" in rec) ||
+    typeof rec.privHex !== "string" ||
+    !rec.privHex ||
+    !("pubkey" in rec) ||
+    typeof rec.pubkey !== "string" ||
+    !rec.pubkey
+  )
+    return null;
   try {
     const priv = hexToBytes(rec.privHex);
     if (priv.byteLength !== 32) return null;
@@ -55,7 +61,10 @@ export function restoreGuestIdentity(rec: {
       signingPubkey: rec.pubkey,
       ecdhPubkey: rec.pubkey,
       signingPrivateKey: priv,
-      screenName: rec.screenName || "guest",
+      screenName:
+        "screenName" in rec && typeof rec.screenName === "string" && rec.screenName
+          ? rec.screenName
+          : "guest",
       status: "available",
       awayMsg: "",
       rooms: [],

@@ -26,7 +26,7 @@ export function createMailTray({ onClick }: { onClick: () => void }): MailTray {
   function paint(): void {
     updateTray("mail", {
       attention: lastCount > 0,
-      label: lastCount > 0 ? `Mail — ${lastCount} unread` : "Mail",
+      label: lastCount > 0 ? `Mail — ${String(lastCount)} unread` : "Mail",
     });
   }
 

@@ -101,7 +101,7 @@ export async function packages(): Promise<PackageInfo[]> {
     unavailableReason: reason ?? null,
     installedVersion:
       state !== "missing" && rec?.pkgVersion != null ? String(rec.pkgVersion) : null,
-    owner: (ownerOfPackage(pkg.pkgId) as string | null) ?? null,
+    owner: ownerOfPackage(pkg.pkgId) ?? null,
     ownerTitle: ownerLabel(pkg.pkgId),
     running: runningOwner(pkg.pkgId) !== null,
   }));

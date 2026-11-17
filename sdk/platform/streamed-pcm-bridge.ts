@@ -1,12 +1,13 @@
+import { requiredValue as checkedInvariant } from "./required-value.ts";
 // Platform realization of the classic worker-to-host PCM protocol. The
 // shared PCM player picks Web Audio in a browser or the bound native output.
 import { createPcmPlayer } from "./audio.ts";
 
 interface OpenMessage {
   readonly type: "open";
-  readonly freq?: number;
-  readonly format?: 8 | 16;
-  readonly channels?: number;
+  readonly freq?: unknown;
+  readonly format?: unknown;
+  readonly channels?: unknown;
 }
 
 interface PcmMessage {
@@ -42,12 +43,18 @@ export function decodeStreamedPcm(
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     for (let frame = 0; frame < frames; frame++)
       for (let channel = 0; channel < channelCount; channel++)
-        channels[channel]![frame] =
+        checkedInvariant(channels[channel], "required channels[channel]")[frame] =
           view.getInt16((frame * channelCount + channel) * 2, true) / 32768;
   } else {
     for (let frame = 0; frame < frames; frame++)
       for (let channel = 0; channel < channelCount; channel++)
-        channels[channel]![frame] = (bytes[frame * channelCount + channel]! - 128) / 128;
+        checkedInvariant(channels[channel], "required channels[channel]")[frame] =
+          (checkedInvariant(
+            bytes[frame * channelCount + channel],
+            "required bytes[frame * channelCount + channel]",
+          ) -
+            128) /
+          128;
   }
   return channels;
 }
@@ -64,10 +71,20 @@ export function createStreamedPcmBridge(): StreamedPcmBridge {
     if (closed || !isMessage(event.data)) return;
     const message = event.data;
     if (message.type === "open") {
-      if (message.freq && Number.isSafeInteger(message.freq) && message.freq > 0)
+      if (
+        typeof message.freq === "number" &&
+        message.freq &&
+        Number.isSafeInteger(message.freq) &&
+        message.freq > 0
+      )
         sampleRate = message.freq;
       if (message.format === 16 || message.format === 8) sampleBits = message.format;
-      if (message.channels && Number.isSafeInteger(message.channels) && message.channels <= 8)
+      if (
+        typeof message.channels === "number" &&
+        message.channels &&
+        Number.isSafeInteger(message.channels) &&
+        message.channels <= 8
+      )
         channels = message.channels;
       return;
     }

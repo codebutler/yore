@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { Chat } from "../generated/net/chat/Chat.ts";
@@ -32,7 +33,10 @@ async function entered(count: () => number, want: number) {
 test("Chat Room ignores a second Connect while Chat.join waits", async () => {
   const fakes = createFakes();
   const binding = fakes.bindings.find((b) => b.desc === Chat) as ServiceBinding<typeof Chat>;
-  const join = binding.impl.join!;
+  const join = requireFixture(
+    binding.impl.join,
+    "fixture-double-submit.test.ts:34: expected binding.impl.join",
+  );
   const waiting = gate();
   let calls = 0;
   let hold = false;
@@ -67,14 +71,17 @@ test("Chat Room ignores a second Connect while Chat.join waits", async () => {
     expect(calls).toBe(3);
   } finally {
     waiting.release();
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });
 
 /** Rooms.join counted, and held at the gate once `hold` is set. */
 function heldRoomsJoin(fakes: ReturnType<typeof createFakes>) {
   const binding = fakes.bindings.find((b) => b.desc === Rooms) as ServiceBinding<typeof Rooms>;
-  const join = binding.impl.join!;
+  const join = requireFixture(
+    binding.impl.join,
+    "fixture-double-submit.test.ts:76: expected binding.impl.join",
+  );
   const waiting = gate();
   const state = { calls: 0, hold: false, waiting };
   Object.assign(binding.impl, {
@@ -159,7 +166,10 @@ test("Chat Room connects on the YoreNet channel its own code picks", async () =>
 test("Hashtag Wall ignores a second Post while Nostr.publish waits", async () => {
   const fakes = createFakes();
   const binding = fakes.bindings.find((b) => b.desc === Nostr) as ServiceBinding<typeof Nostr>;
-  const publish = binding.impl.publish!;
+  const publish = requireFixture(
+    binding.impl.publish,
+    "fixture-double-submit.test.ts:108: expected binding.impl.publish",
+  );
   const waiting = gate();
   let calls = 0;
   let fail = false;
@@ -198,14 +208,17 @@ test("Hashtag Wall ignores a second Post while Nostr.publish waits", async () =>
     expect(calls).toBe(3);
   } finally {
     waiting.release();
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });
 
 test("Note to Self ignores a second Send while Mail.send waits", async () => {
   const fakes = createFakes();
   const binding = fakes.bindings.find((b) => b.desc === Mail) as ServiceBinding<typeof Mail>;
-  const send = binding.impl.send!;
+  const send = requireFixture(
+    binding.impl.send,
+    "fixture-double-submit.test.ts:151: expected binding.impl.send",
+  );
   const waiting = gate();
   let calls = 0;
   let fail = false;
@@ -241,6 +254,6 @@ test("Note to Self ignores a second Send while Mail.send waits", async () => {
     expect(calls).toBe(3);
   } finally {
     waiting.release();
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });

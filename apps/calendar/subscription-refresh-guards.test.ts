@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { canCommitSubscription, settleSubscriptionRefresh } from "./subscription-refresh-guards.ts";
 
@@ -19,7 +20,7 @@ test("unsubscribe during a delayed remote read prevents the metadata write", asy
       await canCommitSubscription(
         "/Home/Library/Calendar/Remote",
         () => current.get("sub"),
-        async () => true,
+        () => fixturePromise(() => true),
       )
     )
       wrote = true;
@@ -36,7 +37,7 @@ test("unsubscribe during a delayed remote read prevents the metadata write", asy
     await canCommitSubscription(
       "/Home/Library/Calendar/Remote",
       () => current.get("sub"),
-      async () => false,
+      () => fixturePromise(() => false),
     ),
   ).toBe(false);
 });
@@ -45,10 +46,12 @@ test("a refresh failure is traced without rejecting its polling or watch caller"
   const failures: string[] = [];
   await settleSubscriptionRefresh(
     "sub",
-    async () => {
-      throw new Error("ENOENT");
+    () => {
+      return fixturePromise(() => {
+        throw new Error("ENOENT");
+      });
     },
-    (id, error) => failures.push(`${id}:${error}`),
+    (id, error) => failures.push(`${id}:${String(error)}`),
   );
   expect(failures).toEqual(["sub:Error: ENOENT"]);
 });

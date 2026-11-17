@@ -89,7 +89,7 @@ export async function resolvePackageEntry(
   const fetchImpl = deps.fetchImpl || fetch;
   try {
     const resp = await fetchImpl(`${CHANNEL_BASE}/${pkgId}/latest.json`, { cache: "no-store" });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    if (!resp.ok) throw new Error(`HTTP ${String(resp.status)}`);
     const m: unknown = await resp.json();
     // version is a number for the in-repo disc channels (omnia/atlas) and a
     // content-hash string for the cross-repo `linux` channel — accept both.
@@ -110,7 +110,7 @@ export async function resolvePackageEntry(
   } catch {
     // Offline (or no pointer yet): reuse the installed disc if present so it
     // still mounts without a network round-trip.
-    const installed = deps.stat ? await deps.stat(`${DISCS_DIR}/${row.isoName}`) : null;
+    const installed = deps.stat ? await deps.stat(`${DISCS_DIR}/${String(row.isoName)}`) : null;
     if (installed && installed.pkgVersion) {
       return {
         ...row,

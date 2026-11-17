@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
@@ -49,7 +51,9 @@ class RuntimeScheduler {
       this.#timers.set(id, cancel);
       return id as RuntimeTimer;
     },
-    clearTimeout: (timer) => this.#cancel(timer),
+    clearTimeout: (timer) => {
+      this.#cancel(timer);
+    },
     setInterval: (callback, milliseconds) => {
       const id = ++this.#next;
       const tick = () => {
@@ -60,7 +64,9 @@ class RuntimeScheduler {
       this.#timers.set(id, this.scheduler.delay(milliseconds, tick));
       return id as RuntimeTimer;
     },
-    clearInterval: (timer) => this.#cancel(timer),
+    clearInterval: (timer) => {
+      this.#cancel(timer);
+    },
     scheduleFrame: (callback) => {
       let active = true;
       let cancelNative = () => {};
@@ -107,21 +113,20 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
   const width = 700;
   const height = 500;
   const assetRoot = resolve(import.meta.dir, "../../../..");
-  const fontFaces = Object.fromEntries(
-    await Promise.all(
-      Object.values(CORE_FONT_FACES).map(async (asset) => [
-        asset.id,
-        new Uint8Array(await readFile(resolve(assetRoot, asset.path))).buffer,
-      ]),
-    ),
-  );
+  const fontFaces: Record<string, ArrayBuffer> = {};
+  for (const asset of Object.values(CORE_FONT_FACES)) {
+    fontFaces[asset.id] = new Uint8Array(await readFile(resolve(assetRoot, asset.path))).buffer;
+  }
   const fonts = {
     faces: fontFaces,
     stacks: Object.fromEntries(
       Object.entries(CORE_FONT_ASSETS).map(([role, stack]) => [role, stack.map(({ id }) => id)]),
     ),
   };
-  const surface = kit.MakeSurface(width, height)!;
+  const surface = requireFixture(
+    kit.MakeSurface(width, height),
+    "desktop-runtime-skia.test.ts:124: expected kit.MakeSurface(width, height)",
+  );
   const text = new SkiaText(kit, fonts);
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
@@ -129,11 +134,23 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
   const host = await createSkiaDesktopEnvironment({
     kit,
     frame: {
-      surface: { ownership: "owned", value: surface, dispose: () => surface.dispose() },
+      surface: {
+        ownership: "owned",
+        value: surface,
+        dispose: () => {
+          surface.dispose();
+        },
+      },
       surfacePixels: { width, height },
       geometry: { width, height, scale: 1 },
     },
-    text: { ownership: "owned", value: text, dispose: () => text.dispose() },
+    text: {
+      ownership: "owned",
+      value: text,
+      dispose: () => {
+        text.dispose();
+      },
+    },
     services: {
       ownership: "owned",
       value: {
@@ -143,7 +160,13 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
         },
         scheduler,
         keyboard,
-        fonts: { ready: async (roles) => requireNativeFontRoles(fonts, roles) },
+        fonts: {
+          ready: (roles) => {
+            return fixturePromise(() => {
+              requireNativeFontRoles(fonts, roles);
+            });
+          },
+        },
         assets: {
           read: async (path, signal) => {
             const absolute = resolve(assetRoot, path);
@@ -199,30 +222,36 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
     windows: { showHideMilliseconds: 500, close },
     appContext: {
       assets: host.environment.services.assets,
-      openHttp: async () =>
-        Object.freeze({
-          disposition: "unavailable" as const,
-          reason: "web-content-unavailable" as const,
-        }),
+      openHttp: () =>
+        fixturePromise(() =>
+          Object.freeze({
+            disposition: "unavailable" as const,
+            reason: "web-content-unavailable" as const,
+          }),
+        ),
     },
     appWindows: {
       mounts,
       windowSystem,
       show: (window) => windowSystem.show(window),
-      hide: (window) => windowSystem.hide(window),
+      hide: (window) => {
+        windowSystem.hide(window);
+      },
       close,
       onBeforeClose: (window, callback) => {
         let callbacks = beforeClose.get(window);
         if (!callbacks) beforeClose.set(window, (callbacks = new Set()));
         callbacks.add(callback);
         return () => {
-          callbacks?.delete(callback);
-          if (callbacks?.size === 0) beforeClose.delete(window);
+          callbacks.delete(callback);
+          if (callbacks.size === 0) beforeClose.delete(window);
         };
       },
     },
-    loadDevelopmentHost: async () => {
-      throw new Error("The production Calculator lifecycle does not load the HMR host");
+    loadDevelopmentHost: () => {
+      return fixturePromise(() => {
+        throw new Error("The production Calculator lifecycle does not load the HMR host");
+      });
     },
   });
   const output = process.env.YORE_SKIA_DESKTOP_CALC_CAPTURE;
@@ -232,15 +261,25 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
     const image = surface.makeImageSnapshot();
     try {
       const pixels = new Uint8Array(
-        image.readPixels(0, 0, {
-          width,
-          height,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          image.readPixels(0, 0, {
+            width,
+            height,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "desktop-runtime-skia.test.ts:235: expected image.readPixels(0, 0, { width, height, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, })",
+        ),
       );
-      if (output) await writeFile(join(output, `${name}.png`), image.encodeToBytes()!);
+      if (output)
+        await writeFile(
+          join(output, `${name}.png`),
+          requireFixture(
+            image.encodeToBytes(),
+            "desktop-runtime-skia.test.ts:243: expected image.encodeToBytes()",
+          ),
+        );
       return Buffer.from(pixels);
     } finally {
       image.delete();
@@ -269,9 +308,8 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
       expect(countCurrentKind(window, "button")).toBe(19);
       expect(buttonCount(window)).toBe(19);
     }
-    expect(runtime.listRunningProcesses()).toContainEqual(
-      expect.objectContaining({ id: "calc", windowCount: 2 }),
-    );
+    const calcProcess = runtime.listRunningProcesses().find(({ id }) => id === "calc");
+    expect(calcProcess).toMatchObject({ id: "calc", windowCount: 2 });
 
     windows[0].setGeometry({ left: 30, top: 30 });
     windows[1].setGeometry({ left: 350, top: 30 });
@@ -286,15 +324,24 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
 
     windows[1].setGeometry({ left: 130, top: 70 });
     const secondFront = await capture("two-calc-overlap-second-front");
-    const secondZ = windows[1].authoredGeometry().zIndex!;
+    const secondZ = requireFixture(
+      windows[1].authoredGeometry().zIndex,
+      "desktop-runtime-skia.test.ts:289: expected windows[1].authoredGeometry().zIndex",
+    );
     windowSystem.bringToFront(windows[0]);
-    const firstZ = windows[0].authoredGeometry().zIndex!;
+    const firstZ = requireFixture(
+      windows[0].authoredGeometry().zIndex,
+      "desktop-runtime-skia.test.ts:291: expected windows[0].authoredGeometry().zIndex",
+    );
     expect(firstZ).toBeGreaterThan(secondZ);
     const firstFront = await capture("two-calc-overlap-first-front");
     expect(firstFront.equals(secondFront)).toBe(false);
     expect(sideBySide.equals(secondFront)).toBe(false);
 
-    await expect(close(windows[1])).resolves.toBe(true);
+    {
+      expect(close(windows[1])).resolves.toBe(true);
+      await Promise.resolve();
+    }
     expect(windows[1].lifecycle).toBe("disposed");
     expect(host.environment.mountedRoots).toBe(1);
     expect(host.rootCount).toBe(1);

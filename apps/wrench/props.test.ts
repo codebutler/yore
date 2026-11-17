@@ -1,3 +1,5 @@
+import { itemAt } from "../../sdk/std/array.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
@@ -47,7 +49,10 @@ test("a mobile property sits below its base row, persists, and affects only mobi
   const withText = setMobileOverride(initial, "c_a", "text", "Phone");
   const withWidth = setMobileOverride(withText, null, "width", 390);
   const keys = mobileKeysFor(withWidth, ["c_a"]);
-  const rows = sectionsFor(specsFor(BUILTIN_CONTROLS, withWidth, ["c_a"]), keys)[0]!.specs!;
+  const rows = requiredFixtureValue(
+    sectionsFor(specsFor(BUILTIN_CONTROLS, withWidth, ["c_a"]), keys)[0].specs,
+    'a mobile property sits below its base row, persists, and affects only mobile requires sectionsFor(specsFor(BUILTIN_CONTROLS, withWidth, ["c_a"]), keys)[0].specs',
+  );
   const textAt = rows.findIndex((row) => row.key === "text");
   expect(rows[textAt + 1]).toMatchObject({
     key: "mobile:text",
@@ -56,13 +61,18 @@ test("a mobile property sits below its base row, persists, and affects only mobi
     indent: true,
   });
   expect(valuesFor(BUILTIN_CONTROLS, withWidth, ["c_a"]).values["mobile:text"]).toBe("Phone");
-  expect(controlById(withWidth, "c_a")!.props.text).not.toBe("Phone");
-  expect(withMobileOverrides(withWidth).controls[0]!.props.text).toBe("Phone");
+  expect(
+    requiredFixtureValue(
+      controlById(withWidth, "c_a"),
+      'a mobile property sits below its base row, persists, and affects only mobile requires controlById(withWidth, "c_a")',
+    ).props.text,
+  ).not.toBe("Phone");
+  expect(withMobileOverrides(withWidth).controls[0].props.text).toBe("Phone");
   expect(withMobileOverrides(withWidth).form.width).toBe(390);
 
   const reopened = parseFormRecord(readYaml(serializeForm(withWidth)) as Record<string, unknown>);
   expect(reopened).toEqual(withWidth);
-  expect(removeMobileOverride(reopened, "c_a", "text").controls[0]!.mobile).toBeUndefined();
+  expect(removeMobileOverride(reopened, "c_a", "text").controls[0].mobile).toBeUndefined();
   expect(() => parseFormRecord({ form: { mobile: { name: "PhoneForm" } } })).toThrow(
     /cannot be overridden/,
   );
@@ -71,9 +81,24 @@ test("a mobile property sits below its base row, persists, and affects only mobi
 test("mobile edits use the base row's validation and keep desktop values", () => {
   const initial = setMobileOverride(doc(), "c_a", "width", 100);
   const edited = applyPropertyEdit(BUILTIN_CONTROLS, initial, ["c_a"], "mobile:width", 160);
-  expect(controlById(edited, "c_a")!.width).toBe(controlById(initial, "c_a")!.width);
-  expect(controlById(edited, "c_a")!.mobile?.width).toBe(160);
-  expect(withMobileOverrides(edited).controls[0]!.width).toBe(160);
+  expect(
+    requiredFixtureValue(
+      controlById(edited, "c_a"),
+      'mobile edits use the base row\'s validation and keep desktop values requires controlById(edited, "c_a")',
+    ).width,
+  ).toBe(
+    requiredFixtureValue(
+      controlById(initial, "c_a"),
+      'mobile edits use the base row\'s validation and keep desktop values requires controlById(initial, "c_a")',
+    ).width,
+  );
+  expect(
+    requiredFixtureValue(
+      controlById(edited, "c_a"),
+      'mobile edits use the base row\'s validation and keep desktop values requires controlById(edited, "c_a")',
+    ).mobile?.width,
+  ).toBe(160);
+  expect(withMobileOverrides(edited).controls[0].width).toBe(160);
   expect(() =>
     applyPropertyEdit(BUILTIN_CONTROLS, initial, ["c_a"], "mobile:width", "oops"),
   ).toThrow(PropertyEditError);
@@ -81,7 +106,10 @@ test("mobile edits use the base row's validation and keep desktop values", () =>
 
 test("mobile font rows show editor values but store a runnable Font", () => {
   const initial = doc();
-  const baseFont = controlById(initial, "c_a")!.props.font;
+  const baseFont = requiredFixtureValue(
+    controlById(initial, "c_a"),
+    'mobile font rows show editor values but store a runnable Font requires controlById(initial, "c_a")',
+  ).props.font;
   const withFont = setMobileOverride(initial, "c_a", "font", baseFont ?? null);
   const editorValue = valuesFor(BUILTIN_CONTROLS, withFont, ["c_a"]).values["mobile:font"];
   const changed = applyPropertyEdit(
@@ -91,17 +119,35 @@ test("mobile font rows show editor values but store a runnable Font", () => {
     "mobile:font",
     String(editorValue).replace('"size":14', '"size":20'),
   );
-  expect(controlById(changed, "c_a")!.props.font).toBe(baseFont);
-  expect(controlById(changed, "c_a")!.mobile?.font).toEqual(expect.stringContaining("20px"));
-  expect(withMobileOverrides(changed).controls[0]!.props.font).toBe(
-    controlById(changed, "c_a")!.mobile?.font,
+  expect(
+    requiredFixtureValue(
+      controlById(changed, "c_a"),
+      'mobile font rows show editor values but store a runnable Font requires controlById(changed, "c_a")',
+    ).props.font,
+  ).toBe(baseFont);
+  expect(
+    requiredFixtureValue(
+      controlById(changed, "c_a"),
+      'mobile font rows show editor values but store a runnable Font requires controlById(changed, "c_a")',
+    ).mobile?.font,
+  ).toEqual<unknown>(expect.stringContaining("20px"));
+  expect(withMobileOverrides(changed).controls[0].props.font).toBe(
+    requiredFixtureValue(
+      controlById(changed, "c_a"),
+      'mobile font rows show editor values but store a runnable Font requires controlById(changed, "c_a")',
+    ).mobile?.font,
   );
 });
 
 test("binding a property removes its inactive mobile override", () => {
   const initial = setMobileOverride(doc(), "c_a", "text", "Phone");
   const bound = setBind(initial, "c_a", "text", { formula: '"Live"' });
-  expect(controlById(bound, "c_a")!.mobile).toBeUndefined();
+  expect(
+    requiredFixtureValue(
+      controlById(bound, "c_a"),
+      'binding a property removes its inactive mobile override requires controlById(bound, "c_a")',
+    ).mobile,
+  ).toBeUndefined();
 });
 
 test("a flowing Box can switch direction and gap on mobile", () => {
@@ -113,8 +159,18 @@ test("a flowing Box can switch direction and gap on mobile", () => {
     "gap",
     16,
   );
-  expect(controlById(desktop, "c_box")!.props).toMatchObject({ flow: "row", gap: 8 });
-  expect(controlById(withMobileOverrides(mobile), "c_box")!.props).toMatchObject({
+  expect(
+    requiredFixtureValue(
+      controlById(desktop, "c_box"),
+      'a flowing Box can switch direction and gap on mobile requires controlById(desktop, "c_box")',
+    ).props,
+  ).toMatchObject({ flow: "row", gap: 8 });
+  expect(
+    requiredFixtureValue(
+      controlById(withMobileOverrides(mobile), "c_box"),
+      'a flowing Box can switch direction and gap on mobile requires controlById(withMobileOverrides(mobile), "c_box")',
+    ).props,
+  ).toMatchObject({
     flow: "column",
     gap: 16,
   });
@@ -126,10 +182,30 @@ test("mobile radio selection clears its peer only in mobile mode", () => {
   form = applyPropertyEdit(BUILTIN_CONTROLS, form, ["r1"], "checked", true);
   form = setMobileOverride(form, "r2", "checked", false);
   const edited = applyPropertyEdit(BUILTIN_CONTROLS, form, ["r2"], "mobile:checked", true);
-  expect(controlById(edited, "r1")!.props.checked).toBe(true);
-  expect(controlById(edited, "r2")!.props.checked).toBe(false);
-  expect(controlById(withMobileOverrides(edited), "r1")!.props.checked).toBe(false);
-  expect(controlById(withMobileOverrides(edited), "r2")!.props.checked).toBe(true);
+  expect(
+    requiredFixtureValue(
+      controlById(edited, "r1"),
+      'mobile radio selection clears its peer only in mobile mode requires controlById(edited, "r1")',
+    ).props.checked,
+  ).toBe(true);
+  expect(
+    requiredFixtureValue(
+      controlById(edited, "r2"),
+      'mobile radio selection clears its peer only in mobile mode requires controlById(edited, "r2")',
+    ).props.checked,
+  ).toBe(false);
+  expect(
+    requiredFixtureValue(
+      controlById(withMobileOverrides(edited), "r1"),
+      'mobile radio selection clears its peer only in mobile mode requires controlById(withMobileOverrides(edited), "r1")',
+    ).props.checked,
+  ).toBe(false);
+  expect(
+    requiredFixtureValue(
+      controlById(withMobileOverrides(edited), "r2"),
+      'mobile radio selection clears its peer only in mobile mode requires controlById(withMobileOverrides(edited), "r2")',
+    ).props.checked,
+  ).toBe(true);
 });
 
 test("Store Of offers the project's Records and accepts a selected Record", () => {
@@ -189,10 +265,17 @@ describe("specsFor / sections", () => {
     // A placed control never has it, and a whole number is all it takes.
     expect(specsFor(BUILTIN_CONTROLS, doc(), ["c_a"]).map((p) => p.key)).not.toContain("colSpan");
     const edited = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_kid"], "colSpan", 2.4);
-    expect(controlById(edited, "c_kid")!.props.colSpan).toBe(2);
     expect(
-      controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_kid"], "colSpan", 0), "c_kid")!.props
-        .colSpan,
+      requiredFixtureValue(
+        controlById(edited, "c_kid"),
+        'a child of a grid Box has a Column Span row; a column Box\'s child does not requires controlById(edited, "c_kid")',
+      ).props.colSpan,
+    ).toBe(2);
+    expect(
+      requiredFixtureValue(
+        controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_kid"], "colSpan", 0), "c_kid"),
+        'a child of a grid Box has a Column Span row; a column Box\'s child does not requires controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_kid"], "colSpan", 0), "c_kid")',
+      ).props.colSpan,
     ).toBe(1);
   });
 
@@ -219,15 +302,20 @@ describe("specsFor / sections", () => {
     const sections = sectionsFor(specs);
     // The properties, then an Events category (F11).
     expect(sections.map((s) => s.label)).toEqual([undefined, "Events"]);
-    const [flat] = sections;
+    const flat = itemAt(sections, 0);
     expect(flat?.label).toBeUndefined();
-    expect(flat?.specs?.[0]?.label).toBe("(Name)");
-    const labels = flat!.specs!.slice(1).map((s) => s.label);
+    expect(itemAt(flat?.specs ?? [], 0)?.label).toBe("(Name)");
+    const labels = requiredFixtureValue(
+      flat?.specs,
+      "one flush alphabetical list with (Name) pinned first, then the Events requires flat.specs",
+    )
+      .slice(1)
+      .map((s) => s.label);
     expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
     const color = flat?.specs?.find((s) => s.key === "background");
     expect(color).toMatchObject({ kind: "color", unset: "Theme" });
     expect(color?.description).toMatch(/theme/i);
-    expect(sectionsFor(FORM_PROPS)[0]?.specs?.[0]?.label).toBe("(Name)");
+    expect(itemAt(itemAt(sectionsFor(FORM_PROPS), 0)?.specs ?? [], 0)?.label).toBe("(Name)");
   });
 
   test("icon-name rows use the shared icon picker choices", () => {
@@ -395,7 +483,12 @@ describe("F3 property kinds", () => {
     const font = '{"family":"code","size":20,"bold":true,"italic":true,"underline":false}';
     const next = applyPropertyEdit(BUILTIN_CONTROLS, d, ["l", "t"], "font", font);
     for (const id of ["l", "t"])
-      expect(controlById(next, id)!.props.font).toBe("code 20px bold italic");
+      expect(
+        requiredFixtureValue(
+          controlById(next, id),
+          "the Font row edits one stored Font as ONE document change requires controlById(next, id)",
+        ).props.font,
+      ).toBe("code 20px bold italic");
     expect(valuesFor(BUILTIN_CONTROLS, next, ["l"]).values.font).toBe(font);
     // Two controls with different fonts show the row blank (MIXED).
     const mixed = applyPropertyEdit(
@@ -415,14 +508,20 @@ describe("F3 property kinds", () => {
         .props.segmentLabels,
     ).toBe("b\na");
     expect(
-      controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["i"], "file", " /Home/cat.png "), "i")!
-        .props.file,
+      requiredFixtureValue(
+        controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["i"], "file", " /Home/cat.png "), "i"),
+        'list and path rows store their scalar text; the path is trimmed requires controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["i"], "file", " /Home/cat.png "), "i")',
+      ).props.file,
     ).toBe("/Home/cat.png");
-    const specs = sectionsFor(specsFor(BUILTIN_CONTROLS, d, ["i"]))[0]!.specs!;
-    expect(specs.find((s) => s.key === "file")?.kind).toBe("path");
-    const fontRow = sectionsFor(specsFor(BUILTIN_CONTROLS, d, ["l"]))[0]!.specs!.find(
-      (s) => s.key === "font",
+    const specs = requiredFixtureValue(
+      sectionsFor(specsFor(BUILTIN_CONTROLS, d, ["i"]))[0].specs,
+      'list and path rows store their scalar text; the path is trimmed requires sectionsFor(specsFor(BUILTIN_CONTROLS, d, ["i"]))[0].specs',
     );
+    expect(specs.find((s) => s.key === "file")?.kind).toBe("path");
+    const fontRow = requiredFixtureValue(
+      sectionsFor(specsFor(BUILTIN_CONTROLS, d, ["l"]))[0].specs,
+      'list and path rows store their scalar text; the path is trimmed requires sectionsFor(specsFor(BUILTIN_CONTROLS, d, ["l"]))[0].specs',
+    ).find((s) => s.key === "font");
     expect(fontRow?.kind === "font" && fontRow.families.length).toBeGreaterThan(3);
   });
 
@@ -430,10 +529,25 @@ describe("F3 property kinds", () => {
     let d = withKinds();
     d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["r1"], "checked", true);
     d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["r2"], "checked", true);
-    expect(controlById(d, "r1")!.props.checked).toBe(false);
-    expect(controlById(d, "r2")!.props.checked).toBe(true);
+    expect(
+      requiredFixtureValue(
+        controlById(d, "r1"),
+        'choosing one RadioButton clears the others; clearing leaves them requires controlById(d, "r1")',
+      ).props.checked,
+    ).toBe(false);
+    expect(
+      requiredFixtureValue(
+        controlById(d, "r2"),
+        'choosing one RadioButton clears the others; clearing leaves them requires controlById(d, "r2")',
+      ).props.checked,
+    ).toBe(true);
     d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["r2"], "checked", false);
-    expect(controlById(d, "r1")!.props.checked).toBe(false);
+    expect(
+      requiredFixtureValue(
+        controlById(d, "r1"),
+        'choosing one RadioButton clears the others; clearing leaves them requires controlById(d, "r1")',
+      ).props.checked,
+    ).toBe(false);
   });
 
   test("type-to-edit lands on an Input's Value, never its Name", () => {
@@ -510,24 +624,70 @@ describe("a derived row's default follows the control's other rows", () => {
       ariaLabel: "Divide",
     });
     const cleared = applyPropertyEdit(BUILTIN_CONTROLS, named, ["t1"], "ariaLabel", "");
-    expect("ariaLabel" in controlById(cleared, "t1")!.props).toBe(false);
+    expect(
+      "ariaLabel" in
+        requiredFixtureValue(
+          controlById(cleared, "t1"),
+          'clearing a derived row, or typing its default, stores nothing and is not bold requires controlById(cleared, "t1")',
+        ).props,
+    ).toBe(false);
     expect(valuesFor(BUILTIN_CONTROLS, cleared, ["t1"]).values.ariaLabel).toBe("Save");
     expect(defaultsFor(BUILTIN_CONTROLS, cleared, ["t1"]).ariaLabel).toBe("Save");
     const typed = applyPropertyEdit(BUILTIN_CONTROLS, named, ["t1"], "ariaLabel", "Save");
-    expect("ariaLabel" in controlById(typed, "t1")!.props).toBe(false);
+    expect(
+      "ariaLabel" in
+        requiredFixtureValue(
+          controlById(typed, "t1"),
+          'clearing a derived row, or typing its default, stores nothing and is not bold requires controlById(typed, "t1")',
+        ).props,
+    ).toBe(false);
     // A value that differs from the default is still stored, an explicit 12 included.
     const wide = applyPropertyEdit(BUILTIN_CONTROLS, toolButton(), ["t1"], "padX", 12);
-    expect(controlById(wide, "t1")!.props.padX).toBe(12);
+    expect(
+      requiredFixtureValue(
+        controlById(wide, "t1"),
+        'clearing a derived row, or typing its default, stores nothing and is not bold requires controlById(wide, "t1")',
+      ).props.padX,
+    ).toBe(12);
     const back = applyPropertyEdit(BUILTIN_CONTROLS, wide, ["t1"], "padX", 0);
-    expect("padX" in controlById(back, "t1")!.props).toBe(false);
+    expect(
+      "padX" in
+        requiredFixtureValue(
+          controlById(back, "t1"),
+          'clearing a derived row, or typing its default, stores nothing and is not bold requires controlById(back, "t1")',
+        ).props,
+    ).toBe(false);
     // The live widget is told: an unset text row is empty, a number reads the default.
     expect(
-      unsetDerivedValues(BUILTIN_CONTROLS, controlById(cleared, "t1")!, new Set(["ariaLabel"])),
+      unsetDerivedValues(
+        BUILTIN_CONTROLS,
+        requiredFixtureValue(
+          controlById(cleared, "t1"),
+          'clearing a derived row, or typing its default, stores nothing and is not bold requires controlById(cleared, "t1")',
+        ),
+        new Set(["ariaLabel"]),
+      ),
     ).toEqual({ ariaLabel: "" });
     expect(
-      unsetDerivedValues(BUILTIN_CONTROLS, controlById(back, "t1")!, new Set(["padX", "look"])),
+      unsetDerivedValues(
+        BUILTIN_CONTROLS,
+        requiredFixtureValue(
+          controlById(back, "t1"),
+          'clearing a derived row, or typing its default, stores nothing and is not bold requires controlById(back, "t1")',
+        ),
+        new Set(["padX", "look"]),
+      ),
     ).toEqual({ padX: 0 });
-    expect(unsetDerivedValues(BUILTIN_CONTROLS, controlById(back, "t1")!, new Set())).toEqual({});
+    expect(
+      unsetDerivedValues(
+        BUILTIN_CONTROLS,
+        requiredFixtureValue(
+          controlById(back, "t1"),
+          'clearing a derived row, or typing its default, stores nothing and is not bold requires controlById(back, "t1")',
+        ),
+        new Set(),
+      ),
+    ).toEqual({});
   });
 
   test("editing the look moves the default the grid compares with", () => {
@@ -640,11 +800,21 @@ describe("Events rows (F11)", () => {
   }
 
   test("one row per shared event, offering the form's methods and New handler…", () => {
-    const events = sectionsFor(specsFor(BUILTIN_CONTROLS, form(), ["b1", "l1"]))[1]!;
+    const events = sectionsFor(specsFor(BUILTIN_CONTROLS, form(), ["b1", "l1"]))[1];
     expect(events.label).toBe("Events");
     // A Button and a Label share Click, DblClick …; a Button's first event leads.
-    expect(events.specs![0]).toMatchObject({ key: "on:Click", label: "Click", kind: "enum" });
-    const options = (events.specs![0] as { options: { value: string; label: string }[] }).options;
+    expect(
+      requiredFixtureValue(
+        events.specs,
+        "one row per shared event, offering the form's methods and New handler… requires events.specs",
+      )[0],
+    ).toMatchObject({ key: "on:Click", label: "Click", kind: "enum" });
+    const options = (
+      requiredFixtureValue(
+        events.specs,
+        "one row per shared event, offering the form's methods and New handler… requires events.specs",
+      )[0] as { options: { value: string; label: string }[] }
+    ).options;
     expect(options.map((o) => o.label)).toEqual([
       "(none)",
       "button1_Click",
@@ -674,7 +844,7 @@ describe("Events rows (F11)", () => {
     ]);
     expect(valuesFor(BUILTIN_CONTROLS, next, ["b1", "l1"]).values["on:Click"]).toBe("digitClick");
     const back = applyPropertyEdit(BUILTIN_CONTROLS, next, ["l1"], "on:Click", "");
-    expect(back.controls[1]!.handlers).toBeUndefined();
+    expect(back.controls[1].handlers).toBeUndefined();
     expect(valuesFor(BUILTIN_CONTROLS, back, ["b1", "l1"]).mixed.includes("on:Click")).toBe(true);
     expect(() => applyPropertyEdit(BUILTIN_CONTROLS, d, ["b1"], "on:Click", NEW_HANDLER)).toThrow(
       "Name the new",
@@ -692,16 +862,34 @@ describe("Events rows (F11)", () => {
 describe("sizing and alignment rows", () => {
   test("Width and Height carry their mode; the mode rows fold into them", () => {
     const [flat] = sectionsFor(specsFor(BUILTIN_CONTROLS, doc(), ["c_b"]));
-    const keys = flat!.specs!.map((s) => s.key);
+    const keys = requiredFixtureValue(
+      flat.specs,
+      "Width and Height carry their mode; the mode rows fold into them requires flat.specs",
+    ).map((s) => s.key);
     expect(keys).not.toContain("widthSizing");
     expect(keys).not.toContain("heightSizing");
-    expect(flat!.specs!.find((s) => s.key === "width")).toMatchObject({
+    expect(
+      requiredFixtureValue(
+        flat.specs,
+        "Width and Height carry their mode; the mode rows fold into them requires flat.specs",
+      ).find((s) => s.key === "width"),
+    ).toMatchObject({
       kind: "size",
       modeKey: "widthSizing",
       fixedMode: "fixed",
     });
-    expect(flat!.specs!.find((s) => s.key === "textAlign")).toMatchObject({ kind: "segmented" });
-    expect(flat!.specs!.find((s) => s.key === "verticalAlignment")).toMatchObject({
+    expect(
+      requiredFixtureValue(
+        flat.specs,
+        "Width and Height carry their mode; the mode rows fold into them requires flat.specs",
+      ).find((s) => s.key === "textAlign"),
+    ).toMatchObject({ kind: "segmented" });
+    expect(
+      requiredFixtureValue(
+        flat.specs,
+        "Width and Height carry their mode; the mode rows fold into them requires flat.specs",
+      ).find((s) => s.key === "verticalAlignment"),
+    ).toMatchObject({
       kind: "segmented",
       options: [
         { value: "top", icon: "text-align-top" },
@@ -713,7 +901,12 @@ describe("sizing and alignment rows", () => {
 
   test("a Hug or Fill axis shows its laid-out size; back to Fixed keeps it", () => {
     let d = applyPropertyEdit(BUILTIN_CONTROLS, doc(), ["c_b"], "widthSizing", "hug");
-    expect(controlById(d, "c_b")!.props.widthSizing).toBe("hug");
+    expect(
+      requiredFixtureValue(
+        controlById(d, "c_b"),
+        'a Hug or Fill axis shows its laid-out size; back to Fixed keeps it requires controlById(d, "c_b")',
+      ).props.widthSizing,
+    ).toBe("hug");
     const laidOut = (id: string) => (id === "c_b" ? { width: 57, height: 20 } : null);
     expect(valuesFor(BUILTIN_CONTROLS, d, ["c_b"], laidOut).values).toMatchObject({
       width: 57,
@@ -744,7 +937,7 @@ describe("sizing and alignment rows", () => {
 describe("a placed UserControl's defaults are its own", () => {
   test("forwarded rows read as unchanged until set, and a forwarded derived row starts as its control reads", () => {
     const { project, id } = addUserControl(blankProject());
-    let inner: FormDoc = project.userControls[0]!.doc;
+    let inner: FormDoc = project.userControls[0].doc;
     inner = setFormProp(inner, "name", "Pad");
     inner = addControl(inner, "Button", { rect: { x: 0, y: 0 }, id: "c_btn" }).doc;
     inner = setProp(inner, "c_btn", "look", "tool");
@@ -788,7 +981,10 @@ describe("state look sections", () => {
     expect(ids.indexOf("state:selected")).toBeGreaterThan(ids.indexOf("all"));
     if (ids.includes("events"))
       expect(ids.indexOf("state:selected")).toBeLessThan(ids.indexOf("events"));
-    const section = sections.find((s) => s.id === "state:selected")!;
+    const section = requiredFixtureValue(
+      sections.find((s) => s.id === "state:selected"),
+      'a look adds a labelled section with the eight rows, before Events requires sections.find((s) => s.id === "state:selected")',
+    );
     expect(section.label).toBe("Selected");
     expect(section.specs?.map((s) => s.key)).toEqual(
       [
@@ -838,21 +1034,42 @@ describe("state look sections", () => {
   test("editing stores the value; clearing removes the field", () => {
     let d = withLook(doc(), ["c_a"]);
     d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:background", "accent@0.28");
-    expect(stateLooksOf(controlById(d, "c_a")!).selected).toEqual({ background: "accent@0.28" });
+    expect(
+      stateLooksOf(
+        requiredFixtureValue(
+          controlById(d, "c_a"),
+          'editing stores the value; clearing removes the field requires controlById(d, "c_a")',
+        ),
+      ).selected,
+    ).toEqual({ background: "accent@0.28" });
     expect(valuesFor(BUILTIN_CONTROLS, d, ["c_a"]).values["state:selected:background"]).toBe(
       "accent@0.28",
     );
     d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:opacity", 0.5);
     d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:underline", true);
     d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:weight", "bold");
-    expect(stateLooksOf(controlById(d, "c_a")!).selected).toEqual({
+    expect(
+      stateLooksOf(
+        requiredFixtureValue(
+          controlById(d, "c_a"),
+          'editing stores the value; clearing removes the field requires controlById(d, "c_a")',
+        ),
+      ).selected,
+    ).toEqual({
       background: "accent@0.28",
       opacity: 0.5,
       underline: true,
       weight: "bold",
     });
     d = applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:background", "");
-    expect(stateLooksOf(controlById(d, "c_a")!).selected).not.toHaveProperty("background");
+    expect(
+      stateLooksOf(
+        requiredFixtureValue(
+          controlById(d, "c_a"),
+          'editing stores the value; clearing removes the field requires controlById(d, "c_a")',
+        ),
+      ).selected,
+    ).not.toHaveProperty("background");
   });
 
   test("bad values are refused as property errors", () => {
@@ -863,10 +1080,13 @@ describe("state look sections", () => {
     // A commit lands inside the range; a half-typed preview outside it throws.
     expect(
       stateLooksOf(
-        controlById(
-          applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:opacity", 3),
-          "c_a",
-        )!,
+        requiredFixtureValue(
+          controlById(
+            applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:opacity", 3),
+            "c_a",
+          ),
+          'bad values are refused as property errors requires controlById( applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "state:selected:opacity", 3), "c_a", )',
+        ),
       ).selected?.opacity,
     ).toBe(1);
     expect(() =>
@@ -886,7 +1106,14 @@ describe("state look sections", () => {
     expect(mixed).toContain("state:selected:opacity");
     d = applyPropertyEdit(BUILTIN_CONTROLS, d, four, "state:selected:background", "danger");
     for (const id of four)
-      expect(stateLooksOf(controlById(d, id)!).selected?.background).toBe("danger");
+      expect(
+        stateLooksOf(
+          requiredFixtureValue(
+            controlById(d, id),
+            "a multi-selection shows only looks every control has, edits all, and mixes requires controlById(d, id)",
+          ),
+        ).selected?.background,
+      ).toBe("danger");
     const lacking = withLook(doc(), ["c_a"]);
     expect(sectionsOf(lacking, four).some((s) => s.id.startsWith("state:"))).toBe(false);
     expect(sharedStates(lacking, four)).toEqual([]);

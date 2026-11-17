@@ -25,6 +25,7 @@
 // listed only under its parent — once in search ("File ▸ Open"), never as a
 // row of a group's page.
 
+import { requiredValue } from "./invariant.ts";
 import { fuzzyFilter } from "../../std/fuzzy.ts";
 import type { Command } from "../commands.ts";
 import type { MenuItem } from "./menu-engine.ts";
@@ -156,7 +157,11 @@ export function rowOpens(row: PaletteRow): boolean {
 function tidy(rows: readonly PaletteRow[]): PaletteRow[] {
   const out: PaletteRow[] = [];
   for (const row of rows) {
-    if (row.kind === "separator" && (out.length === 0 || out.at(-1)!.kind === "separator"))
+    if (
+      row.kind === "separator" &&
+      (out.length === 0 ||
+        requiredValue(out.at(-1), "palette-model.ts: expected out.at(-1)").kind === "separator")
+    )
       continue;
     out.push(row);
   }

@@ -1,3 +1,4 @@
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Box } from "./widgets/box.ts";
 import { Button } from "./widgets/button.ts";
@@ -12,7 +13,7 @@ import { Text } from "./widgets/text.ts";
 import { TextArea } from "./widgets/text-area.ts";
 import type { Widget } from "./widgets/widget.ts";
 
-const blocks = (widget: Widget) => widget.state.interactions.dragBlock === true;
+const blocks = (widget: Widget) => widgetKernel(widget).state.interactions.dragBlock === true;
 
 test("the kernel marks every pointer-owning control drag-blocking", () => {
   for (const control of [

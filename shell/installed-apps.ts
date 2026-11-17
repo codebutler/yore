@@ -1,3 +1,4 @@
+import { promiseFrom } from "../sdk/std/promise.ts";
 // Discover app files once, decode their formats, and reconcile one registry.
 // Providers own file production and decoding; this service owns app IDs.
 import {
@@ -11,6 +12,13 @@ import {
 import { list, patch, stat, watch, type FileEntry } from "../sdk/system/files.ts";
 import { decodeWrapFile } from "./wrap-app-provider.ts";
 import { INSTALLED_APPS_ROOT, installedStorePath } from "../sdk/system/apps/installed-paths.ts";
+import { propertyAt } from "../sdk/std/record.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};
 
 type Decoded = {
   revision: unknown;
@@ -28,12 +36,14 @@ const decoders: readonly Decoder[] = [
   {
     id: "native",
     accepts: (entry) => entry.type !== "alias" && !!entry.appManifest,
-    async decode(entry) {
-      const id = entry.appId;
-      const manifest = entry.appManifest;
-      if (typeof id !== "string" || !manifest || typeof manifest !== "object")
-        throw new Error(`Invalid native app file: ${entry.path}`);
-      return { revision: manifest, rows: [[id, manifest as AppManifest]] };
+    decode(entry) {
+      return promiseFrom(() => {
+        const id = entry.appId;
+        const manifest = entry.appManifest;
+        if (typeof id !== "string" || !manifest || typeof manifest !== "object")
+          throw new Error(`Invalid native app file: ${String(entry.path)}`);
+        return { revision: manifest, rows: [[id, manifest as AppManifest]] };
+      });
     },
   },
   {
@@ -43,10 +53,15 @@ const decoders: readonly Decoder[] = [
   },
 ];
 
-async function filesUnder(path: string): Promise<FileEntry[]> {
-  const files: FileEntry[] = [];
+type LocatedFileEntry = FileEntry & { path: string };
+function hasEntryPath(entry: FileEntry): entry is LocatedFileEntry {
+  return !!entry.path;
+}
+
+async function filesUnder(path: string): Promise<LocatedFileEntry[]> {
+  const files: LocatedFileEntry[] = [];
   for (const entry of await list(path)) {
-    if (!entry.path) continue;
+    if (!hasEntryPath(entry)) continue;
     if (entry.type === "folder") files.push(...(await filesUnder(entry.path)));
     else files.push(entry);
   }
@@ -72,6 +87,7 @@ export async function startInstalledApps(): Promise<() => Promise<void>> {
   const installed = new Map<string, Installation>();
   const failures = new Map<string, string>();
   let pending = false;
+  const hasPendingScan = () => pending;
   let running: Promise<void> | null = null;
   let disposed = false;
 
@@ -87,18 +103,18 @@ export async function startInstalledApps(): Promise<() => Promise<void>> {
     const files = [...(await filesUnder("/Apps")), ...(await filesUnder("/System"))];
     const candidates = files
       .map((entry) => ({ entry, decoder: decoders.find((decoder) => decoder.accepts(entry)) }))
-      .filter((item): item is { entry: FileEntry; decoder: Decoder } => !!item.decoder)
+      .filter((item): item is { entry: LocatedFileEntry; decoder: Decoder } => !!item.decoder)
       .sort(
         (a, b) =>
           decoders.indexOf(a.decoder) - decoders.indexOf(b.decoder) ||
-          a.entry.path!.localeCompare(b.entry.path!),
+          a.entry.path.localeCompare(b.entry.path),
       );
-    const seen = new Set(candidates.map(({ entry }) => entry.path!));
+    const seen = new Set(candidates.map(({ entry }) => entry.path));
     for (const [path, old] of installed) if (!seen.has(path)) remove(path, old.ids);
 
     const claimed = new Map<string, string>();
     for (const { entry, decoder } of candidates) {
-      const path = entry.path!;
+      const path = entry.path;
       const applied: string[] = [];
       const previous = installed.get(path);
       try {
@@ -108,7 +124,7 @@ export async function startInstalledApps(): Promise<() => Promise<void>> {
         for (const [id] of result.rows) {
           if (ids.has(id) || (claimed.has(id) && claimed.get(id) !== path))
             throw new Error(`Duplicate app id ${id}.`);
-          if (APPS[id] && !installed.get(path)?.ids.includes(id))
+          if (propertyAt(APPS, id) && !installed.get(path)?.ids.includes(id))
             throw new Error(`App id ${id} belongs to another app.`);
           ids.add(id);
         }
@@ -160,17 +176,20 @@ export async function startInstalledApps(): Promise<() => Promise<void>> {
       do {
         pending = false;
         if (!disposed) await scanOnce();
-      } while (pending && !disposed);
+      } while (hasPendingScan() && !disposed);
     })().finally(() => {
       running = null;
     });
     return running;
   }
 
-  const appsWatch = watch("/Apps", () => void scan().catch((error) => console.error(error)));
+  const appsWatch = watch(
+    "/Apps",
+    () => void scan().catch((error: unknown) => console.error(error)),
+  );
   const installedWatch = watch(
     INSTALLED_APPS_ROOT,
-    () => void scan().catch((error) => console.error(error)),
+    () => void scan().catch((error: unknown) => console.error(error)),
   );
   const stop = async () => {
     if (disposed) return;

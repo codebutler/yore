@@ -15,7 +15,11 @@ const worker = new Worker(new URL("./child.ts", import.meta.url), {
   workerData: { pixels, control },
 });
 
-await new Promise<void>((resolve) => worker.once("online", () => resolve()));
+await new Promise<void>((resolve) =>
+  worker.once("online", () => {
+    resolve();
+  }),
+);
 
 let ok = 0;
 let started = performance.now();
@@ -27,7 +31,7 @@ for (let frame = 1; frame <= FRAMES; frame++) {
   if (bytes[0] === value && bytes[FRAME >> 1] === value && bytes[FRAME - 1] === value) ok++;
 }
 const sharedMs = (performance.now() - started) / FRAMES;
-console.log(`shared: ${ok}/${FRAMES} frames`);
+console.log(`shared: ${String(ok)}/${String(FRAMES)} frames`);
 console.log(`time shared-frame-ms ${sharedMs.toFixed(3)}`);
 
 Atomics.store(turn, 0, -1);
@@ -39,12 +43,14 @@ started = performance.now();
 for (let frame = 1; frame <= FRAMES; frame++) {
   copy[0] = frame & 255;
   const answer = await new Promise<number>((resolve) => {
-    worker.once("message", (length: number) => resolve(length));
+    worker.once("message", (length: number) => {
+      resolve(length);
+    });
     worker.postMessage(copy);
   });
   if (answer === FRAME) copied++;
 }
 const copyMs = (performance.now() - started) / FRAMES;
-console.log(`copy: ${copied}/${FRAMES} frames`);
+console.log(`copy: ${String(copied)}/${String(FRAMES)} frames`);
 console.log(`time copy-frame-ms ${copyMs.toFixed(3)}`);
 await worker.terminate();

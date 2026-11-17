@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // The AppleTalk file server's run state: when to run the station, and how to
 // start, restart and stop it. Everything it touches is injected (the LAN,
 // sharing, the VFS, the worker), so its state machine is tested headless with
@@ -14,7 +15,14 @@
 import type { StationClient, StationHandlers } from "./client.ts";
 import { dbg, debugOn } from "./debug.ts";
 import { toMacName } from "./names.ts";
-import { decodeRecord, OP, RecordReader, RecordWriter } from "./records.ts";
+import {
+  decodeRecord,
+  OP,
+  readServerSession,
+  RecordReader,
+  RecordWriter,
+  type ServerSession,
+} from "./records.ts";
 import { VolumeHost, volumeSpecs, type VolumeSpec, type VolumeVfs } from "./volumes.ts";
 
 /** What the service is doing. */
@@ -31,6 +39,18 @@ export interface AppleTalkStatus {
   readonly volumes: readonly string[];
   /** Why it is off, failed or unavailable. */
   readonly reason: string | null;
+  /** The Macs connected now (AFP sessions), oldest first, while serving. */
+  readonly macs: readonly AppleTalkMac[];
+}
+
+/** One Mac connected to the file server: an AFP session. */
+export interface AppleTalkMac {
+  /** The server's session id (never reused while it runs). */
+  readonly session: number;
+  /** The Mac's AppleTalk address, "network.node". A Mac sends no name. */
+  readonly address: string;
+  /** When it connected, Unix ms. */
+  readonly since: number;
 }
 
 export const OFF: AppleTalkStatus = {
@@ -39,6 +59,7 @@ export const OFF: AppleTalkStatus = {
   address: null,
   volumes: [],
   reason: null,
+  macs: [],
 };
 
 /** The station's MAC: locally administered, unicast, "yore" in the middle.
@@ -77,6 +98,10 @@ export interface ServiceDeps {
   /** A station worker client; throws when this host binds no workers. */
   spawn(handlers: StationHandlers): StationClient;
   setStatus(status: AppleTalkStatus): void;
+  /** A notice for the user that needs no answer (Macs being disconnected). */
+  notify?(text: string): void;
+  /** Tests only: a shorter STOP_GRACE_S. */
+  stopGraceS?: number;
   timers?: {
     setTimeout(fn: () => void, ms: number): unknown;
     clearTimeout(handle: unknown): void;
@@ -107,6 +132,19 @@ export function engineLogShown(level: number, text: string): boolean {
  *  forks; it gives up after this long with no volume call, or STOP_MAX_MS. */
 const STOP_IDLE_MS = 2000;
 const STOP_MAX_MS = 60_000;
+/** After serverStop: the port stays up until the station has been quiet this
+ *  long (its CloseSess frames on their way to the LAN), at most FLUSH_MAX_MS. */
+const FLUSH_QUIET_MS = 150;
+const FLUSH_MAX_MS = 1000;
+/** A stop with Macs connected warns them first: the AFP shutdown attention
+ *  (with a server message), then this many seconds before the sessions
+ *  close. Its point is the message: a System 7.5 Mac shows "The file server
+ *  is closing down in 1 minute(s)" (AFP counts whole minutes) and the
+ *  reason at once, then "The file server's connection has unexpectedly
+ *  closed down" when the session ends. Kept short: when the change unshared
+ *  the folder, the Mac's calls in the grace are refused (the share is gone
+ *  at once), and each refusal is an access-privileges alert on the Mac. */
+export const STOP_GRACE_S = 2;
 /** After the worker dies: retry after this long, at most this many times. */
 const RETRY_MS = 5000;
 const RETRIES = 3;
@@ -115,9 +153,18 @@ interface Running {
   readonly key: string;
   readonly client: StationClient;
   readonly host: VolumeHost;
-  readonly port: { detach(): void } | null;
+  port: { detach(): void } | null;
   readonly frames: ReadableStreamDefaultController<Uint8Array>;
+  /** Stopping or stopped: a worker death is no longer news. */
   dead: boolean;
+  /** The port is gone: frames are dropped. Set only after a stop's last
+   *  frames (CloseSess to each Mac) have left. */
+  detached: boolean;
+  /** When the station last sent a frame (for the stop's flush). */
+  lastFrameAt: number;
+  /** The server's sessions, by id (the session events, and serverSessions). */
+  readonly sessions: Map<number, ServerSession>;
+  readonly serverName: string;
 }
 
 export class AppleTalkService {
@@ -146,9 +193,18 @@ export class AppleTalkService {
       console.warn("[appletalk] unavailable: no virtual network is bound on this host");
       return;
     }
-    this.#unsubscribe.push(lan.onChange(() => this.reconcile()));
-    this.#unsubscribe.push(this.#deps.sharing.onChange(() => this.reconcile()));
-    this.reconcile();
+    const reconcile = () => {
+      this.reconcile().catch((error: unknown) => {
+        // The queue reports ordinary step failures; a failed report is still
+        // an uncaught host callback error, with its original identity.
+        queueMicrotask(() => {
+          throw error;
+        });
+      });
+    };
+    this.#unsubscribe.push(lan.onChange(reconcile));
+    this.#unsubscribe.push(this.#deps.sharing.onChange(reconcile));
+    reconcile();
   }
 
   /** Stops the server and stops following changes. */
@@ -199,8 +255,18 @@ export class AppleTalkService {
       : volumeSpecs(sharing.folders, (p) => this.#deps.vfs.isWritablePath(p));
     const name = toMacName(sharing.name.trim());
     const key = JSON.stringify({ name, volumes });
-    if (this.#running && !this.#running.dead && !blocker && this.#running.key === key) return;
-    if (this.#running) await this.#stop(blocker ? "off" : "starting", blocker);
+    const running = this.#running;
+    if (running && !running.dead && !blocker && running.key === key) return;
+    if (running) {
+      // Why the Macs connected now are about to lose the server: told to
+      // them (the AFP server message) and to the user (a notice).
+      const why =
+        blocker ??
+        (running.serverName !== name
+          ? `This computer is now named “${name}”.`
+          : "The shared folders changed.");
+      await this.#stop(blocker ? "off" : "starting", blocker, why);
+    }
     if (blocker) {
       this.#set({ ...OFF, reason: blocker });
       return;
@@ -214,8 +280,12 @@ export class AppleTalkService {
     const host = new VolumeHost({
       vfs: this.#deps.vfs,
       volumes,
-      log: (line) => dbg("volume", line),
-      warn: (line) => console.warn("[appletalk] volume:", line),
+      log: (line) => {
+        dbg("volume", line);
+      },
+      warn: (line) => {
+        console.warn("[appletalk] volume:", line);
+      },
       // Asked at every call: a folder unshared mid-session stops serving at
       // once, before the restart the change also causes.
       isShared: (path) => {
@@ -236,17 +306,42 @@ export class AppleTalkService {
     try {
       client = this.#deps.spawn({
         frame: (bytes) => {
-          if (running && !running.dead) running.frames.enqueue(bytes);
+          if (!running || running.detached) return;
+          running.lastFrameAt = Date.now();
+          running.frames.enqueue(bytes);
         },
         volumeCall: (record) => {
-          void host.handle(decodeRecord(record)).then((reply) => client.volumeReply(reply));
+          host
+            .handle(decodeRecord(record))
+            .then((reply) => {
+              client.volumeReply(reply);
+            })
+            .catch((error: unknown) => {
+              console.warn("[appletalk] volume reply failed:", error);
+            });
         },
         log: (level, text) => {
-          dbg(`engine${level}`, text);
+          dbg(`engine${String(level)}`, text);
           if (engineLogShown(level, text)) console.warn("[appletalk] engine:", text);
         },
-        turn: (stats) => dbg("turn", stats),
-        died: (error) => this.#died(running, error),
+        turn: (stats) => {
+          dbg("turn", stats);
+        },
+        sessionOpened: (session) => {
+          if (!running || running.dead) return;
+          dbg("session", "opened", session.id, `${String(session.net)}.${String(session.node)}`);
+          running.sessions.set(session.id, session);
+          this.#publishMacs(running);
+        },
+        sessionClosed: (id, reason) => {
+          if (!running) return;
+          dbg("session", "closed", id, `reason ${String(reason)}`);
+          running.sessions.delete(id);
+          if (!running.dead) this.#publishMacs(running);
+        },
+        died: (error) => {
+          this.#died(running, error);
+        },
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -258,34 +353,46 @@ export class AppleTalkService {
       console.warn("[appletalk] unavailable:", reason);
       return;
     }
-    running = { key, client, host, port: null, frames, dead: false };
+    running = {
+      key,
+      client,
+      host,
+      port: null,
+      frames,
+      dead: false,
+      detached: false,
+      lastFrameAt: 0,
+      sessions: new Map(),
+      serverName: name,
+    };
     this.#running = running;
     try {
       dbg("worker", "open", STATION_MAC);
       client.setTrace(debugOn());
       await client.open(STATION_MAC_BYTES, debugOn() ? 1 : 3);
-      const port = this.#deps.lan!.attach(
+      const port = checkedInvariant(this.#deps.lan, "required this.#deps.lan").attach(
         {
           readable,
           writable: new WritableStream<Uint8Array>({
-            write: (frame) => client.sendFrame(frame),
+            write: (frame) => {
+              client.sendFrame(frame);
+            },
           }),
         },
         STATION_MAC,
       );
-      running = { ...running, port };
-      this.#running = running;
-      const payload = VolumeHost.encodeVolumes(new RecordWriter().str(name), volumes).done();
+      running.port = port;
+      const payload = VolumeHost.encodeServerStart(name, volumes);
       dbg(
         "request",
         "serverStart",
         name,
-        volumes.map((v) => `${v.volumeID}:${v.name}${v.readOnly ? " (ro)" : ""}`),
+        volumes.map((v) => `${String(v.volumeID)}:${v.name}${v.readOnly ? " (ro)" : ""}`),
       );
       const response = await client.request(OP.serverStart, payload);
       if (response.status !== 0)
         throw new Error(
-          `the server did not start (${response.status}: ${new TextDecoder().decode(response.payload)})`,
+          `the server did not start (${String(response.status)}: ${new TextDecoder().decode(response.payload)})`,
         );
       const r = new RecordReader(response.payload);
       const network = r.u16();
@@ -294,9 +401,10 @@ export class AppleTalkService {
       this.#set({
         state: "serving",
         serverName: name,
-        address: `${network}.${node}`,
+        address: `${String(network)}.${String(node)}`,
         volumes: volumes.map((v) => v.name),
         reason: null,
+        macs: macsOf(running.sessions),
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -306,28 +414,98 @@ export class AppleTalkService {
     }
   }
 
-  async #stop(state: AppleTalkState, reason: string | null): Promise<void> {
+  /** Files a Mac is writing now (a copy in progress): what a stop would
+   *  leave unfinished, and so remove. */
+  get filesBeingWritten(): number {
+    const running = this.#running;
+    return running && !running.dead ? running.host.filesBeingWritten : 0;
+  }
+
+  /** The status's `macs` from the running server's sessions. */
+  #publishMacs(running: Running): void {
+    if (this.#running !== running || this.#status.state !== "serving") return;
+    this.#set({ ...this.#status, macs: macsOf(running.sessions) });
+  }
+
+  /** Asks the engine for its sessions (serverSessions): the events only add
+   *  and remove; this is the server's own list. Kept as it was when the
+   *  engine does not answer. */
+  async #refreshSessions(running: Running): Promise<void> {
+    try {
+      const response = await running.client.request(OP.serverSessions);
+      if (response.status !== 0) return;
+      const r = new RecordReader(response.payload);
+      const sessions = Array.from({ length: r.u16() }, () => readServerSession(r));
+      running.sessions.clear();
+      for (const session of sessions) running.sessions.set(session.id, session);
+    } catch (error) {
+      dbg("request", "serverSessions failed", String(error));
+    }
+  }
+
+  /**
+   * Stops the running server, ordered (rules: .claude/rules/appletalk.md).
+   * With Macs connected and the LAN still carrying their frames, they are
+   * warned first: serverStop with a STOP_GRACE_S grace period and `why` as
+   * the server message, so each Mac shows the server's shutdown alert
+   * before its session closes; and the user is told, in a notice, that
+   * those Macs are being disconnected. With the LAN gone (network off, the
+   * last guest shut down) nothing would reach them: it stops at once.
+   */
+  async #stop(
+    state: AppleTalkState,
+    reason: string | null,
+    why: string | null = null,
+  ): Promise<void> {
     const running = this.#running;
     this.#running = null;
     if (running) {
       running.dead = true;
       if (running.client.alive) {
-        // The engine ends its sessions, closing their open forks one at a
-        // time; each close is a commit. Wait while it is still doing that.
+        await this.#refreshSessions(running);
+        const lan = this.#deps.lan?.state();
+        const macs = running.sessions.size;
+        const graceful = macs > 0 && !!lan?.enabled && lan.guests > 0 && why !== null;
+        const grace = this.#deps.stopGraceS ?? STOP_GRACE_S;
+        if (macs > 0 && why !== null) {
+          const who = macs === 1 ? "1 Mac is" : `${String(macs)} Macs are`;
+          this.#deps.notify?.(
+            `${who} connected to “${running.serverName}” and ${graceful ? "being" : "was"} disconnected. ${why}`,
+          );
+        }
+        const payload = graceful
+          ? new RecordWriter().u32(grace).str(why).done()
+          : new Uint8Array(0);
+        dbg(
+          "request",
+          "serverStop",
+          graceful ? `grace ${String(grace)} s: ${why}` : "at once",
+          `${String(macs)} Macs`,
+        );
+        // serverStop completes once the engine has closed every session's
+        // forks (one at a time) and the host has answered every volume
+        // call; wait while it is still doing that.
         const answer = await running.host.stopping(
-          () => running.client.request(OP.serverStop),
+          () => running.client.request(OP.serverStop, payload),
           STOP_IDLE_MS,
           STOP_MAX_MS,
+          graceful ? grace * 1000 : 0,
         );
         dbg("request", "serverStop", answer ? answer.status : "no answer");
       }
-      // In order: the engine has ended its sessions (closing their forks
-      // through validated commits) or ran out of time; now the volumes
-      // finish every call already handed in — answering the still-running
-      // station — and release the rest; only then does the station go.
-      // So a Mac's last write is stored before the stop completes, or the
-      // failure is a console warning. (Not an error on the Mac: `dead` is set
-      // and the port detached, so nothing more reaches the wire.)
+      // In order: the engine has ended its sessions — sending each Mac a
+      // CloseSess, so it disconnects at once instead of waiting out its
+      // session timer — and closed their forks (a write the Mac had not
+      // finished is not committed: VolumeHost.stopping), or ran out of
+      // time. The port stays attached until those frames have left (a
+      // bounded flush); then the volumes finish every call already handed
+      // in — answering the still-running station — remove the files a Mac
+      // was still writing, and release the rest; only then does the
+      // station go. So a Mac's finished write is stored before the stop
+      // completes, a half-copied file does not stay in the share, and
+      // nothing after the detach reaches the wire.
+      if (running.port) await this.#flushFrames(running);
+      running.detached = true;
       running.port?.detach();
       try {
         running.frames.close();
@@ -339,6 +517,26 @@ export class AppleTalkService {
       dbg("worker", "closed");
     }
     this.#set({ ...OFF, state, reason });
+  }
+
+  /** Waits until the station's frames have been read from the port's
+   *  stream and it has sent nothing for FLUSH_QUIET_MS, at most FLUSH_MAX_MS. */
+  async #flushFrames(running: Running): Promise<void> {
+    const end = Date.now() + FLUSH_MAX_MS;
+    for (;;) {
+      const now = Date.now();
+      const drained = (running.frames.desiredSize ?? 1) >= 1;
+      const quietFor = now - running.lastFrameAt;
+      if ((drained && quietFor >= FLUSH_QUIET_MS) || now >= end) break;
+      const wait = Math.max(10, Math.min(FLUSH_QUIET_MS - quietFor, end - now));
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+    dbg(
+      "worker",
+      "flushed",
+      running.frames.desiredSize,
+      `${String(Date.now() - running.lastFrameAt)} ms quiet`,
+    );
   }
 
   #died(running: Running | null, error: Error): void {
@@ -355,7 +553,9 @@ export class AppleTalkService {
     return (
       this.#deps.timers ?? {
         setTimeout: (fn: () => void, ms: number): unknown => setTimeout(fn, ms),
-        clearTimeout: (h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>),
+        clearTimeout: (h: unknown) => {
+          clearTimeout(h as ReturnType<typeof setTimeout>);
+        },
       }
     );
   }
@@ -373,4 +573,11 @@ export class AppleTalkService {
     if (this.#retry !== null) this.#timers.clearTimeout(this.#retry);
     this.#retry = null;
   }
+}
+
+/** The status's view of the server's sessions: oldest first. */
+function macsOf(sessions: ReadonlyMap<number, ServerSession>): AppleTalkMac[] {
+  return [...sessions.values()]
+    .sort((a, b) => a.since - b.since || a.id - b.id)
+    .map((s) => ({ session: s.id, address: `${String(s.net)}.${String(s.node)}`, since: s.since }));
 }

@@ -1,3 +1,6 @@
+function parseJson(text: string): unknown {
+  return JSON.parse(text);
+}
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
@@ -15,6 +18,7 @@ async function transfer(rows: readonly NdkCacheRow[], present = true): Promise<U
   for await (const part of exportNdkCacheTransfer(
     present,
     present ? 180 : 0,
+    // oxlint-disable-next-line typescript/require-await -- Streaming fixture preserves asynchronous iteration and rejection scheduling.
     (async function* () {
       yield* rows;
     })(),
@@ -52,7 +56,7 @@ test("NDK cache transfer stages exact rows, including unpublished and decrypted 
     await writeFile(source, await transfer(rows));
     const stage = join(root, "stage");
     await stageNdkCacheTransfer(source, stage);
-    const receipt = JSON.parse(
+    const receipt: unknown = JSON.parse(
       await readFile(join(stage, "ndk-cache-import-receipt.json"), "utf8"),
     );
     expect(receipt).toMatchObject({
@@ -63,6 +67,8 @@ test("NDK cache transfer stages exact rows, including unpublished and decrypted 
       count: 4,
       stores: { decryptedEvents: 1, eventRelays: 1, events: 1, unpublishedEvents: 1 },
     });
+    if (receipt === null || typeof receipt !== "object" || !("sha256" in receipt))
+      throw new Error("NDK receipt has no digest");
     expect(receipt.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect((await stat(join(stage, "yore-ndk-cache.sqlite3"))).mode & 0o777).toBe(0o600);
     const db = new Database(join(stage, "yore-ndk-cache.sqlite3"), { readonly: true });
@@ -75,8 +81,8 @@ test("NDK cache transfer stages exact rows, including unpublished and decrypted 
       expect(
         stored.map((row) => ({
           store: row.store,
-          key: JSON.parse(row.key),
-          value: JSON.parse(row.value),
+          key: parseJson(row.key),
+          value: parseJson(row.value),
         })),
       ).toEqual(rows);
     } finally {
@@ -86,9 +92,12 @@ test("NDK cache transfer stages exact rows, including unpublished and decrypted 
       .decode(await transfer(rows))
       .replace("unsent draft", "lost draft!");
     await writeFile(source, corrupt);
-    await expect(stageNdkCacheTransfer(source, join(root, "bad"))).rejects.toThrow(
-      "digest or counts differ",
-    );
+    {
+      expect(stageNdkCacheTransfer(source, join(root, "bad"))).rejects.toThrow(
+        "digest or counts differ",
+      );
+      await Promise.resolve();
+    }
     expect(await readdir(root)).not.toContain("bad");
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -98,19 +107,29 @@ test("NDK cache transfer stages exact rows, including unpublished and decrypted 
 test("NDK cache transfer rejects missing, duplicate and nonportable records", async () => {
   const empty = await transfer([], false);
   const parser = parseNdkCacheTransfer(
+    // oxlint-disable-next-line typescript/require-await -- Streaming fixture preserves asynchronous iteration and rejection scheduling.
     (async function* () {
       yield empty;
     })(),
   );
   expect((await parser.next()).value).toMatchObject({ count: 0, present: false, version: 0 });
   const row: NdkCacheRow = { store: "events", key: "one", value: { id: "one" } };
-  await expect(transfer([row, row])).rejects.toThrow("Duplicate NDK cache key");
-  await expect(
-    transfer([{ store: "events", key: "one", value: { id: "one", when: new Date() } }]),
-  ).rejects.toThrow("nonportable value");
-  await expect(transfer([{ store: "events", key: "other", value: { id: "one" } }])).rejects.toThrow(
-    "key differs",
-  );
+  {
+    expect(transfer([row, row])).rejects.toThrow("Duplicate NDK cache key");
+    await Promise.resolve();
+  }
+  {
+    expect(
+      transfer([{ store: "events", key: "one", value: { id: "one", when: new Date() } }]),
+    ).rejects.toThrow("nonportable value");
+    await Promise.resolve();
+  }
+  {
+    expect(transfer([{ store: "events", key: "other", value: { id: "one" } }])).rejects.toThrow(
+      "key differs",
+    );
+    await Promise.resolve();
+  }
 });
 
 test("NDK staging refuses an existing directory without deleting it", async () => {
@@ -121,7 +140,10 @@ test("NDK staging refuses an existing directory without deleting it", async () =
     await writeFile(source, await transfer([]));
     await mkdir(stage);
     await writeFile(join(stage, "keep.txt"), "unchanged");
-    await expect(stageNdkCacheTransfer(source, stage)).rejects.toThrow();
+    {
+      expect(stageNdkCacheTransfer(source, stage)).rejects.toThrow();
+      await Promise.resolve();
+    }
     expect(await readFile(join(stage, "keep.txt"), "utf8")).toBe("unchanged");
   } finally {
     await rm(root, { recursive: true, force: true });

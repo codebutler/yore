@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // yore6-addr.test.ts — golden vectors for the frozen pubkey ↔ IPv6 layout.
 import { describe, expect, test } from "bun:test";
 import {
@@ -46,8 +47,10 @@ describe("yore6-addr", () => {
     const addr = toIpv6(IDENTITY_YORE, KEY_A);
     const dec = fromIpv6(addr);
     expect(dec).not.toBeNull();
-    expect(dec!.identity).toBe(IDENTITY_YORE);
-    expect(dec!.pubkeyHint).toBe("a1b2c3d4e5f67890");
+    expect(requireFixture(dec, "yore6-addr.test.ts:49: expected dec").identity).toBe(IDENTITY_YORE);
+    expect(requireFixture(dec, "yore6-addr.test.ts:50: expected dec").pubkeyHint).toBe(
+      "a1b2c3d4e5f67890",
+    );
   });
 
   test("matches is true for generating key, false for another", () => {
@@ -166,13 +169,25 @@ describe("yore6-addr keyed LAN block (fdcb:a000::/20)", () => {
   test("fromLanAddress round-trips identity + keyHint40 + iid", () => {
     const dec = fromLanAddress("fdcb:a2a1:b2c3:d4e5::dead:beef");
     expect(dec).not.toBeNull();
-    expect(dec!.identity).toBe(IDENTITY_YORE);
-    expect(dec!.keyHint40).toBe("a1b2c3d4e5");
-    expect([...dec!.iid]).toEqual([0, 0, 0, 0, 0xde, 0xad, 0xbe, 0xef]);
+    expect(requireFixture(dec, "yore6-addr.test.ts:169: expected dec").identity).toBe(
+      IDENTITY_YORE,
+    );
+    expect(requireFixture(dec, "yore6-addr.test.ts:170: expected dec").keyHint40).toBe(
+      "a1b2c3d4e5",
+    );
+    expect([...requireFixture(dec, "yore6-addr.test.ts:171: expected dec").iid]).toEqual([
+      0, 0, 0, 0, 0xde, 0xad, 0xbe, 0xef,
+    ]);
     const host = fromLanAddress(hostLanAddress(IDENTITY_YORE, KEY_A));
-    expect(host!.identity).toBe(IDENTITY_YORE);
-    expect(host!.keyHint40).toBe("a1b2c3d4e5");
-    expect([...host!.iid]).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
+    expect(requireFixture(host, "yore6-addr.test.ts:173: expected host").identity).toBe(
+      IDENTITY_YORE,
+    );
+    expect(requireFixture(host, "yore6-addr.test.ts:174: expected host").keyHint40).toBe(
+      "a1b2c3d4e5",
+    );
+    expect([...requireFixture(host, "yore6-addr.test.ts:175: expected host").iid]).toEqual([
+      0, 0, 0, 0, 0, 0, 0, 1,
+    ]);
   });
 
   test("fromLanAddress rejects outside the block and unknown nibble", () => {

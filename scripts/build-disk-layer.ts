@@ -47,7 +47,7 @@ if (import.meta.main) {
   writeFileSync(outPath, layer);
   const sha = (u: Uint8Array) => createHash("sha256").update(u).digest("hex");
   const rebuilt = sha(applyDiskOverlay(base, layer));
-  console.log(`layer ${outPath}: ${layer.length} B, sha256 ${sha(layer)}`);
+  console.log(`layer ${outPath}: ${String(layer.length)} B, sha256 ${sha(layer)}`);
   console.log(
     `base + layer sha256 ${rebuilt} (${rebuilt === sha(prepared) ? "= prepared" : "MISMATCH"})`,
   );

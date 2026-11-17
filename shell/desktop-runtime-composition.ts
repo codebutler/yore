@@ -139,7 +139,9 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     // The crash screen draws through the environment just installed.
     cleanup.unshift(installCrashScreen(options.platform.faults));
     setShortcutPlatform(options.platform.isApple ? "mac" : "other", options.platform.browserTab);
-    cleanup.unshift(() => setShortcutPlatform("other"));
+    cleanup.unshift(() => {
+      setShortcutPlatform("other");
+    });
     // A clicked link in styled text opens through the URL registry.
     cleanup.unshift(bindPortableLinkBase(options.platform.portableLinkBase));
     cleanup.unshift(installLinkOpener());
@@ -150,7 +152,9 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     });
     cleanup.unshift(releaseViewport);
     const desktopWindows = createDesktopWindowSystem(options.environment.services.scheduler);
-    cleanup.unshift(() => desktopWindows.dispose());
+    cleanup.unshift(() => {
+      desktopWindows.dispose();
+    });
     const unbindWindows = bindDesktopWindowSystem(desktopWindows);
     cleanup.splice(1, 0, unbindWindows);
     // Cross-window drags (DocumentLayout's tabs) ask which window is under
@@ -170,8 +174,12 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       catalog: {},
       vfs: options.vfs,
       events: {
-        processesChanged: () => busEmit(TOPIC_PROCESSES_CHANGED),
-        servicesChanged: () => busEmit(TOPIC_SERVICES_CHANGED),
+        processesChanged: () => {
+          busEmit(TOPIC_PROCESSES_CHANGED);
+        },
+        servicesChanged: () => {
+          busEmit(TOPIC_SERVICES_CHANGED);
+        },
         onWindowClosed: (handler) => busOn<WindowClosedSettlement>(TOPIC_WINDOW_CLOSED, handler),
         appDied: ({ label }, error) =>
           void alertDialog(`${label} quit unexpectedly.\n\n${error.message}`, {
@@ -180,9 +188,13 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       },
       scheduling: {
         setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),
-        clearTimeout: (timer) => globalThis.clearTimeout(timer),
+        clearTimeout: (timer) => {
+          globalThis.clearTimeout(timer);
+        },
         setInterval: (callback, milliseconds) => globalThis.setInterval(callback, milliseconds),
-        clearInterval: (timer) => globalThis.clearInterval(timer),
+        clearInterval: (timer) => {
+          globalThis.clearInterval(timer);
+        },
         scheduleFrame: (callback) => options.environment.services.scheduler.frame(callback),
       },
       windows: {
@@ -276,7 +288,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       runtime,
       windows: desktopWindows,
       windowMounts,
-      dispose() {
+      dispose(this: void) {
         terminal = true;
         return disposeOwners();
       },

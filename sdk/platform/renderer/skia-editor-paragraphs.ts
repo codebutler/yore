@@ -284,8 +284,10 @@ export class SkiaEditorParagraphs {
     if (!this.#uniform && !this.#wrapped) return;
     const retired: Shape[] = [];
     while (this.#cache.size > 16) {
-      const key = this.#cache.keys().next().value!;
-      retired.push(this.#cache.get(key)!);
+      const oldest = this.#cache.entries().next().value;
+      if (!oldest) throw new Error("Editor paragraph cache has no eviction candidate");
+      const [key, shape] = oldest;
+      retired.push(shape);
       this.#cache.delete(key);
     }
     retireShapes(retired);
@@ -295,8 +297,11 @@ export class SkiaEditorParagraphs {
     let shape = this.#cache.get(block.key);
     if (!shape) {
       if (this.deferMissing && this.#createAsync && block.text.length >= 16384)
+        // The matching geometry/input catch recognizes this non-Error pending token and retries.
+        // oxlint-disable-next-line typescript/only-throw-error
         throw new EditorParagraphPending(this, block.from);
-      shape = this.#create!(block.text, block.ranges);
+      if (!this.#create) throw new Error("Editor paragraph factory is not initialized");
+      shape = this.#create(block.text, block.ranges);
       this.#adopt(block, shape);
     } else {
       // Map insertion order is the access order, including geometry queries.
@@ -396,6 +401,7 @@ export class SkiaEditorParagraphs {
   ): Promise<number | null> {
     if (this.#disposed || !this.#blocks.length) throw new Error("Editing layout is disposed");
     const generation = this.#generation;
+    const isCurrent = () => generation === this.#generation && !generation.signal.aborted;
     this.#retainCarets(offsets);
     let low = 0,
       high = this.#blocks.length;
@@ -410,24 +416,24 @@ export class SkiaEditorParagraphs {
       height = bottom - top;
     for (const offset of shapeOffsets) {
       if (!(await this.#shapeAsync(this.#at(offset)))) return null;
-      if (generation !== this.#generation || generation.signal.aborted) return null;
+      if (!isCurrent()) return null;
     }
     for (const offset of offsets) {
       if (this.#caretMetrics.has(offset)) continue;
       if (!(await this.#shapeAsync(this.#at(offset)))) return null;
-      if (generation !== this.#generation || generation.signal.aborted) return null;
+      if (!isCurrent()) return null;
       this.prefetch(offsets, intervals);
       await awaitEditingGeometry(() => {
-        if (generation !== this.#generation || generation.signal.aborted) return;
+        if (!isCurrent()) return;
         this.caret(offset);
       });
-      if (generation !== this.#generation || generation.signal.aborted) return null;
+      if (!isCurrent()) return null;
     }
     for (let i = first; i < this.#blocks.length; i++) {
       const block = skiaAt(this.#blocks, i, "Editor paragraph block");
       if (block.top >= anchor.top + localY + height) break;
       if (!(await this.#shapeAsync(block))) return null;
-      if (generation !== this.#generation || generation.signal.aborted) return null;
+      if (!isCurrent()) return null;
     }
     return anchor.top + localY;
   }
@@ -581,7 +587,8 @@ export class SkiaEditorParagraphs {
       const add = (rect: RangeFrame | null) => {
         if (rect) rects.push({ ...rect, top: rect.top + block.top });
       };
-      const metrics = this.#rangeMetrics.get(block.key)!;
+      const metrics = this.#rangeMetrics.get(block.key);
+      if (!metrics) throw new Error("Editor paragraph range metrics are missing");
       if (start <= block.from && end >= block.to) add(metrics.full);
       else if (start < block.to) {
         add(
@@ -683,12 +690,13 @@ export class SkiaEditorParagraphs {
     for (const block of this.#blocks) {
       const rows = this.#rowMetrics.get(block.key);
       if (selected.has(block)) {
-        rows!.forEach((row, index) => {
+        if (!rows) throw new Error("Editor paragraph row metrics are missing");
+        rows.forEach((row, index) => {
           const from = block.from + row.startIndex;
           const to =
             block.from +
             row.endIncludingNewline +
-            (index === rows!.length - 1 && block.to < this.#length ? 1 : 0);
+            (index === rows.length - 1 && block.to < this.#length ? 1 : 0);
           if (
             start === end
               ? start < from ||

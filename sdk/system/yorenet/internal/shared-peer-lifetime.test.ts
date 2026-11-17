@@ -25,7 +25,9 @@ test("shared peers survive another room leaving but close with their final room"
     console.log("PEERS_CLOSED");
   `;
   const child = Bun.spawn([process.execPath, "--eval", script], { stdout: "pipe", stderr: "pipe" });
-  const watchdog = setTimeout(() => child.kill(), 3000);
+  const watchdog = setTimeout(() => {
+    child.kill();
+  }, 3000);
   try {
     const [exit, out, err] = await Promise.all([
       child.exited,

@@ -68,7 +68,12 @@ export function probeIceGathering(
     void connection
       .createOffer()
       .then((offer) => connection.setLocalDescription(offer))
-      .catch((error: Error) => finish(false, `createOffer-failed: ${error.message}`));
-    timer = setTimeout(() => finish(false, "timeout"), timeoutMs);
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : "unknown failure";
+        finish(false, `createOffer-failed: ${message}`);
+      });
+    timer = setTimeout(() => {
+      finish(false, "timeout");
+    }, timeoutMs);
   });
 }

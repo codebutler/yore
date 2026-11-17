@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../required-value.ts";
 import type { DesktopKeySample, DesktopPointerSample } from "../../desktop-input-routing.ts";
 
 type NativeTextControl = HTMLInputElement | HTMLTextAreaElement;
@@ -162,8 +163,9 @@ function textOffsetAt(node: NativeTextControl, x: number, y: number): number {
     const line = Math.max(0, Math.floor(top / lineHeight));
     const lines = value.split("\n");
     const row = Math.min(line, lines.length - 1);
-    for (let index = 0; index < row; index++) start += lines[index]!.length + 1;
-    end = start + lines[row]!.length;
+    for (let index = 0; index < row; index++)
+      start += checkedInvariant(lines[index], "required lines[index]").length + 1;
+    end = start + checkedInvariant(lines[row], "required lines[row]").length;
   }
   const text = value.slice(start, end);
   const width = context.measureText(text).width;
@@ -175,11 +177,19 @@ function textOffsetAt(node: NativeTextControl, x: number, y: number): number {
   let high = offsets.length - 1;
   while (low < high) {
     const middle = (low + high) >>> 1;
-    if (context.measureText(text.slice(0, offsets[middle]!)).width < point) low = middle + 1;
+    if (
+      context.measureText(
+        text.slice(0, checkedInvariant(offsets[middle], "required offsets[middle]")),
+      ).width < point
+    )
+      low = middle + 1;
     else high = middle;
   }
-  const right = offsets[low]!;
-  const leftOffset = offsets[Math.max(0, low - 1)]!;
+  const right = checkedInvariant(offsets[low], "required offsets[low]");
+  const leftOffset = checkedInvariant(
+    offsets[Math.max(0, low - 1)],
+    "required offsets[Math.max(0, low - 1)]",
+  );
   const leftDistance = Math.abs(context.measureText(text.slice(0, leftOffset)).width - point);
   const rightDistance = Math.abs(context.measureText(text.slice(0, right)).width - point);
   return start + (leftDistance < rightDistance ? leftOffset : right);

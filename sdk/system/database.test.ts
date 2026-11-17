@@ -7,7 +7,9 @@ let release = () => {};
 beforeEach(() => {
   release = bindServiceStorageHost(createTestServiceStorage());
 });
-afterEach(() => release());
+afterEach(() => {
+  release();
+});
 
 test("a program database keeps rows per store and reads them back in key order", async () => {
   const db = programDatabase("beacon");
@@ -24,13 +26,16 @@ test("a program database keeps rows per store and reads them back in key order",
 
 test("a transaction commits together, or not at all", async () => {
   const db = programDatabase("chirp");
-  await expect(
-    db.transaction(["mine", "seen"], "readwrite", async (tx) => {
-      await tx.put("mine", "x", 1);
-      await tx.put("seen", "x", 1);
-      throw new Error("abandon");
-    }),
-  ).rejects.toThrow("abandon");
+  {
+    expect(
+      db.transaction(["mine", "seen"], "readwrite", async (tx) => {
+        await tx.put("mine", "x", 1);
+        await tx.put("seen", "x", 1);
+        throw new Error("abandon");
+      }),
+    ).rejects.toThrow("abandon");
+    await Promise.resolve();
+  }
   expect(await db.get("mine", "x")).toBeNull();
   expect(await db.get("seen", "x")).toBeNull();
 });
@@ -38,7 +43,10 @@ test("a transaction commits together, or not at all", async () => {
 test("a store the database does not declare is refused by name", async () => {
   const db = programDatabase("wire");
   // @ts-expect-error -- "seen" is not one of wire's stores
-  await expect(db.get("seen", "k")).rejects.toThrow("wire has no store seen");
+  {
+    expect(db.get("seen", "k")).rejects.toThrow("wire has no store seen");
+    await Promise.resolve();
+  }
 });
 
 test("ordered keys sort as their parts do, and a prefix scan selects one leading part", async () => {

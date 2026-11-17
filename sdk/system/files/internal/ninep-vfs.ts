@@ -85,7 +85,7 @@ export function ninePVfs(files: NinePFiles): NinePVfs {
     remove: (path) => files.remove(path),
     move: (src, dst) => files.move(src, dst),
   };
-  const openWrite = files.openWrite;
+  const openWrite = files.openWrite?.bind(files);
   if (openWrite) vfs.openWrite = async (path, opts) => writer(await openWrite(path, opts));
   return vfs;
 }

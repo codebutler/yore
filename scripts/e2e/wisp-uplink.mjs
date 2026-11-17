@@ -26,6 +26,7 @@ const args = process.argv.slice(2);
 const wantV2 = args.includes("--v2");
 const requireIpv6 = args.includes("--require-ipv6");
 const URL = args.find((a) => !a.startsWith("--")) || "wss://wisp.mercurywork.shop/";
+/** @param {Uint8Array[]} arr */
 const concat = (arr) => {
   const total = arr.reduce((s, a) => s + a.length, 0);
   const out = new Uint8Array(total);
@@ -36,8 +37,10 @@ const concat = (arr) => {
   }
   return out;
 };
+/** @param {number} ms */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
+/** @param {string} name @param {boolean} ok @param {string} [detail] */
 const check = (name, ok, detail) => {
   console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` — ${detail}` : ""}`);
   if (!ok) failures++;
@@ -52,15 +55,18 @@ if (wantV2) {
   check(
     "negotiated Wisp v2",
     client.protocolVersion === 2,
-    `server spoke v${client.protocolVersion ?? "?"}`,
+    `server spoke v${String(client.protocolVersion ?? "?")}`,
   );
   if (client.serverMotd) console.log(`  MOTD: ${client.serverMotd}`);
 }
 
 // --- TCP: HTTP/1.0 GET to example.com:80 over a Wisp TCP stream ---
+/** @type {Uint8Array[]} */
 const tcpChunks = [];
 const tcp = client.open("tcp", "example.com", 80);
-tcp.onData = (d) => tcpChunks.push(new Uint8Array(d));
+tcp.onData = (d) => {
+  tcpChunks.push(new Uint8Array(d));
+};
 tcp.send(new TextEncoder().encode("GET / HTTP/1.0\r\nHost: example.com\r\n\r\n"));
 await sleep(5000);
 const httpText = new TextDecoder().decode(concat(tcpChunks));
@@ -71,9 +77,12 @@ check(
 );
 
 // --- UDP: DNS A query for example.com to 1.1.1.1:53 over a Wisp UDP stream ---
+/** @type {Uint8Array[]} */
 const dnsChunks = [];
 const udp = client.open("udp", "1.1.1.1", 53);
-udp.onData = (d) => dnsChunks.push(new Uint8Array(d));
+udp.onData = (d) => {
+  dnsChunks.push(new Uint8Array(d));
+};
 udp.send(encodeQuery("example.com"));
 await sleep(3000);
 const answer = dnsChunks.length ? parseFirstA(concat(dnsChunks)) : null;
@@ -89,19 +98,20 @@ check(
 // Pass --require-ipv6 to make a refused dial fail this script.
 {
   const dest6 = "2606:4700:4700::1111";
-  let closed = null;
+  /** @type {{closed:number|null}} */
+  const result = { closed: null };
   const s6 = client.open("tcp", dest6, 443);
   s6.onClose = (r) => {
-    closed = r;
+    result.closed = r;
   };
   await sleep(2500);
-  const ok = closed === null;
+  const ok = result.closed === null;
   try {
     s6.close();
   } catch {
     /* ignore */
   }
-  const detail = ok ? "stream stayed open" : `CLOSE reason ${closed}`;
+  const detail = ok ? "stream stayed open" : `CLOSE reason ${String(result.closed)}`;
   if (requireIpv6) {
     check(`TCP IPv6 CONNECT to ${dest6}`, ok, detail);
   } else {
@@ -112,5 +122,5 @@ check(
 }
 
 client.destroy();
-console.log(failures ? `\n${failures} check(s) failed.` : "\nAll checks passed.");
+console.log(failures ? `\n${String(failures)} check(s) failed.` : "\nAll checks passed.");
 process.exit(failures ? 1 : 0);

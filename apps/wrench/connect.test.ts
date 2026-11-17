@@ -66,8 +66,8 @@ describe("connectCandidates", () => {
       { name: "visible", type: BOOL },
     ];
     const rows = connectCandidates("nameBox", control, labelRows);
-    expect(rows[0]!.label).toBe("Text ← nameBox.text");
-    expect(rows[1]!.label).toBe("Visible ← nameBox.visible");
+    expect(rows[0].label).toBe("Text ← nameBox.text");
+    expect(rows[1].label).toBe("Visible ← nameBox.visible");
   });
 
   test("a list-shaped chip on a Repeater ranks Items first; Selected takes a cell", () => {
@@ -91,7 +91,7 @@ describe("connectCandidates", () => {
       { key: "visible", label: "Visible", kind: "boolean", linkable: false, type: BOOL },
     ];
     const list = connectCandidates("todos", [{ name: "", type: cls("Signal", "List") }], repeater);
-    expect(list[0]!.label).toBe("Items ← todos");
+    expect(list[0].label).toBe("Items ← todos");
     const store = connectCandidates(
       "contacts",
       [
@@ -110,8 +110,8 @@ describe("connectCandidates", () => {
   test("nothing fits: no rows; the cap holds", () => {
     expect(connectCandidates("x", [{ name: "", type: cls("Timer") }], labelRows)).toEqual([]);
     const many: ConnectRow[] = Array.from({ length: 12 }, (_, i) => ({
-      key: `t${i}`,
-      label: `T${i}`,
+      key: `t${String(i)}`,
+      label: `T${String(i)}`,
       kind: "text",
       linkable: false,
       type: STRING,

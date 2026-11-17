@@ -27,6 +27,12 @@ import {
   type SniffResult,
 } from "./magic-contract.ts";
 
+// Keep native String coercion for host failures, including arbitrary thrown values.
+function magicFailureText(error: unknown): string {
+  // oxlint-disable-next-line typescript/no-base-to-string
+  return String(error || "magic worker error");
+}
+
 type MagicOwner = OwnedHostWorker<MagicRequest, MagicReply>;
 interface RunningWorker {
   readonly owned: MagicOwner;
@@ -65,6 +71,8 @@ export function createMagicSniffer(spawn: () => MagicOwner = () => magicWorkers.
     try {
       retirement = previous.owned.dispose();
     } catch (error) {
+      // Preserve an opaque disposal failure for the owning session barrier.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
       retirement = Promise.reject(error);
     }
     retiring.add(retirement);
@@ -72,7 +80,7 @@ export function createMagicSniffer(spawn: () => MagicOwner = () => magicWorkers.
       () => {
         retiring.delete(retirement);
       },
-      (error) => {
+      (error: unknown) => {
         retirementFailures.push(error);
         retiring.delete(retirement);
       },
@@ -108,8 +116,7 @@ export function createMagicSniffer(spawn: () => MagicOwner = () => magicWorkers.
           },
           (error) => {
             if (worker !== running) return;
-            const failure =
-              error instanceof Error ? error : new Error(String(error || "magic worker error"));
+            const failure = error instanceof Error ? error : new Error(magicFailureText(error));
             registrationFailure = failure;
             for (const request of pending.values()) request.reject(failure);
             pending.clear();
@@ -143,14 +150,24 @@ export function createMagicSniffer(spawn: () => MagicOwner = () => magicWorkers.
       new Promise<readonly (SniffResult | null)[]>((resolve, reject) => {
         pending.set(id, { resolve, reject });
         try {
-          getWorker().worker.postMessage({ id, buffers }, buffers);
+          getWorker().worker.postMessage({ id, buffers } satisfies MagicRequest, buffers);
         } catch (error) {
           pending.delete(id);
+          // Preserve the original postMessage transport failure.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
           reject(error);
         }
       }).then(
-        (results) => batch.forEach((request, index) => request.resolve(results[index] ?? null)),
-        (error) => batch.forEach((request) => request.reject(error)),
+        (results) => {
+          batch.forEach((r, i) => {
+            r.resolve(results[i] ?? null);
+          });
+        },
+        (err: unknown) => {
+          batch.forEach((r) => {
+            r.reject(err);
+          });
+        },
       );
     }
   }

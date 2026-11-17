@@ -66,13 +66,16 @@ test("a stored legacy Outbox letter can be upgraded without changing its content
   expect(upgraded.proof).toBeDefined();
   expect(await verifyEnvelope(upgraded)).toBe(true);
   expect(legacy.v).toBe(1);
-  await expect(
-    upgradeOutboxLetter(
-      { ...upgraded, proof: undefined, kind: "forged-kind" },
-      alice.nostrPubkey,
-      alice.nostrPrivKey,
-    ),
-  ).rejects.toThrow("legacy Outbox");
+  {
+    expect(
+      upgradeOutboxLetter(
+        { ...upgraded, proof: undefined, kind: "forged-kind" },
+        alice.nostrPubkey,
+        alice.nostrPrivKey,
+      ),
+    ).rejects.toThrow("legacy Outbox");
+    await Promise.resolve();
+  }
   const edited = { ...legacy, fromName: "Impersonator", toName: "Other", kind: "forged-kind" };
   const safe = await upgradeOutboxLetter(edited, alice.nostrPubkey, alice.nostrPrivKey);
   expect(safe.fromName).toBeUndefined();

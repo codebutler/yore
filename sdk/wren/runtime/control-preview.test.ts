@@ -1,3 +1,4 @@
+import { required as strictFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { parseProject } from "./project-model.ts";
@@ -48,7 +49,7 @@ class PreviewCanvas extends Canvas {
   override onPaint(fn: (e: CanvasPaintEvent) => void, thread?: DrawingThread): this {
     if (this.rejectSubscription) throw new Error("subscription failed");
     this.handler = fn;
-    this.surface = thread!.attach(
+    this.surface = strictFixture(thread, "expected thread").attach(
       { type: "drawing-command-stream", displayPaced: true },
       { width: 240, height: 160, density: 1 },
       { colorScheme: "light", palette: themePalette("light") },
@@ -64,7 +65,7 @@ class PreviewCanvas extends Canvas {
 
 function preview(body: string, top = "") {
   const project = clock();
-  const original = project.userControls[0]!;
+  const original = strictFixture(project.userControls[0], "expected project.userControls[0]");
   const unit = {
     ...original,
     doc: {
@@ -84,12 +85,22 @@ class ${original.doc.form.name} is UserControl {
   const canvas = new PreviewCanvas();
   const image = new Box().child(canvas);
   const errors: string[] = [];
-  const id = unit.doc.controls.find((c) => c.name === "face")!.id;
+  const id = strictFixture(
+    unit.doc.controls.find((c) => c.name === "face"),
+    'expected unit.doc.controls.find((c) => c.name === "face")',
+  ).id;
   const handle = paintControlPreview(
     project,
     unit,
     { hour: 10 },
-    new Map([[id, builtinControlType("Canvas")!.adopt(canvas)]]),
+    new Map([
+      [
+        id,
+        strictFixture(builtinControlType("Canvas"), 'expected builtinControlType("Canvas")').adopt(
+          canvas,
+        ),
+      ],
+    ]),
     image,
     (e) => errors.push(e),
     BUILTIN_CONTROLS,
@@ -237,7 +248,7 @@ test("a generated subscription post failure reaches the preview overlay", async 
 });
 
 test("a UserControl must opt in with both a Paint method and an existing Canvas", () => {
-  const unit = clock().userControls[0]!;
+  const unit = strictFixture(clock().userControls[0], "expected clock().userControls[0]");
   expect(
     controlPreview(
       {

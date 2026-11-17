@@ -67,7 +67,7 @@ interface Entry {
 }
 
 const report: Entry[] = [];
-console.log(`isolated sweep: ${entries.length} entries (${kinds.join(", ")})`);
+console.log(`isolated sweep: ${String(entries.length)} entries (${kinds.join(", ")})`);
 for (const entry of entries) {
   const dir = join(out, "entries", entry.id);
   await rm(dir, { recursive: true, force: true });
@@ -86,6 +86,7 @@ for (const entry of entries) {
     { stdout: "pipe", stderr: "pipe" },
   );
   let timedOut = false;
+  const isTimedOut = (): boolean => timedOut;
   const timeout = setTimeout(() => {
     timedOut = true;
     child.kill();
@@ -111,7 +112,9 @@ for (const entry of entries) {
     titles: [],
     refused: [],
     errors: [],
-    openError: timedOut ? "isolated sweep timed out" : `isolated sweep exited ${exitCode}`,
+    openError: isTimedOut()
+      ? "isolated sweep timed out"
+      : `isolated sweep exited ${String(exitCode)}`,
     openMs: 0,
     captureError: "No screenshot was captured",
   };
@@ -123,7 +126,7 @@ for (const entry of entries) {
   report.push(row);
   await writeFile(join(out, "report.json"), JSON.stringify(report, null, 2));
   console.log(
-    `[isolated] ${entry.id.padEnd(22)} windows=${row.windows} errors=${row.errors.length}` +
+    `[isolated] ${entry.id.padEnd(22)} windows=${String(row.windows)} errors=${String(row.errors.length)}` +
       (row.openError ? ` open=${row.openError}` : "") +
       (row.captureError ? ` capture=${row.captureError}` : ""),
   );

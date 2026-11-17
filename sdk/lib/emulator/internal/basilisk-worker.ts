@@ -4,6 +4,7 @@
 // Host→guest paths that the blocked emul thread must read (ether RX, clipboard,
 // CD media, ExtFS seed) arrive via SharedArrayBuffer; guest→host uses postMessage.
 import {
+  type BasiliskWorkerEvent,
   INPUT,
   DISK_BLOCK_SIZE,
   tryAcquireEmulLock,
@@ -20,7 +21,7 @@ import { XPRAM_PATH, applyPramReport, isXpramImage, sameBytes } from "./basilisk
 const CDROM_NAME = "/cdrom0";
 
 /** Worker postMessage with transfer list (DOM typings bind bare postMessage to Window). */
-function postToHost(msg: unknown, transfer?: Transferable[]): void {
+function postToHost(msg: BasiliskWorkerEvent, transfer?: Transferable[]): void {
   const w = self as unknown as {
     postMessage: (m: unknown, t?: Transferable[]) => void;
   };
@@ -40,6 +41,21 @@ let frame: Uint8Array;
 let dirtyBits: Uint8Array;
 let disks: DiskSlot[] = [];
 let lastDiskAct = 0;
+let diskDebug = false;
+const diskWriteCounts = new Map<string, { ok: number; refused: number }>();
+function traceDiskWrite(id: number, start: number, count: number, n: number): void {
+  if (!diskDebug) return;
+  const name = disks[id]?.name ?? `#${String(id)}`;
+  const c = diskWriteCounts.get(name) ?? { ok: 0, refused: 0 };
+  if (n === count) c.ok++;
+  else c.refused++;
+  diskWriteCounts.set(name, c);
+  if (n !== count || id !== 0)
+    postToHost({
+      type: "engine-log",
+      line: `[basilisk-disk] write ${name} @${String(start)} +${String(count)} -> ${String(n)} (ok ${String(c.ok)}, refused ${String(c.refused)})`,
+    });
+}
 let audioPort: MessagePort | null = null;
 let etherRead: ((dest: Uint8Array) => number) | null = null;
 /** Max frames drained per EtherInterrupt burst — prevents a vnet flood from
@@ -165,16 +181,22 @@ function checkXpram(): void {
   if (!isXpramImage(bytes) || sameBytes(bytes, xpramPosted)) return;
   xpramPosted = bytes.slice();
   const copy = bytes.slice();
-  postToHost({ type: "xpram", bytes: copy }, [copy.buffer as ArrayBuffer]);
+  postToHost({ type: "xpram", bytes: copy }, [copy.buffer]);
 }
 
+/** Hands the host everything ExtFS left in /Shared: every regular file,
+ *  empty ones and the engine's .finf/.rsrc helpers included (a resource-only
+ *  file is an empty data file plus its .rsrc helper), and every directory,
+ *  so the host can tell a folder's Finder info from a file's
+ *  (basilisk-extfs-seed.ts foldExtfsFiles). */
 function flushExtfs(): void {
   const fs = moduleFS;
   if (!fs) {
-    postToHost({ type: "extfs-flush", files: [] });
+    postToHost({ type: "extfs-flush", files: [], dirs: [] });
     return;
   }
   const files: Array<{ relPath: string; bytes: ArrayBuffer }> = [];
+  const dirs: string[] = [];
   const walk = (dir: string, prefix: string) => {
     let names: string[];
     try {
@@ -193,8 +215,9 @@ function flushExtfs(): void {
       }
       const rel = prefix ? `${prefix}/${name}` : name;
       if (fs.isDir(st.mode)) {
+        dirs.push(rel);
         walk(path, rel);
-      } else if (fs.isFile(st.mode) && st.size > 0 && st.size <= 2 * 1024 * 1024) {
+      } else if (fs.isFile(st.mode) && st.size <= 2 * 1024 * 1024) {
         try {
           const data = fs.readFile(path);
           const copy = data.buffer.slice(
@@ -210,12 +233,18 @@ function flushExtfs(): void {
   };
   walk("/Shared", "");
   const transfer = files.map((f) => f.bytes);
-  postToHost({ type: "extfs-flush", files }, transfer);
+  postToHost({ type: "extfs-flush", files, dirs }, transfer);
 }
 
-self.onmessage = (e) => {
+function reportBootFailure(error: unknown): void {
+  queueMicrotask(() => {
+    throw error;
+  });
+}
+
+self.onmessage = (e: MessageEvent<Parameters<typeof boot>[0] & { type: string }>) => {
   const m = e.data;
-  if (m.type === "init") void boot(m);
+  if (m.type === "init") boot(m).catch(reportBootFailure);
 };
 
 async function boot({
@@ -236,7 +265,9 @@ async function boot({
   extraDisks,
   extfsSeed,
   xpram,
+  etherAddress,
   engineLog,
+  diskDebug: diskDbg,
 }: {
   engineUrl: string;
   romBytes: ArrayBuffer;
@@ -258,15 +289,23 @@ async function boot({
   extfsSeed?: Array<{ relPath: string; bytes: ArrayBuffer }>;
   /** The VM's saved parameter RAM, written where the engine loads it. */
   xpram?: ArrayBuffer;
+  /** The machine's Ethernet address, 6 bytes; null draws a random one. */
+  etherAddress?: number[] | null;
   /** Forward the engine's stdout/stderr to the page (`yore.machines.basiliskLog`). */
   engineLog?: boolean;
+  /** Log non-boot-disk and refused writes (`yore.machines.basiliskDiskDebug`). */
+  diskDebug?: boolean;
 }) {
+  diskDebug = diskDbg === true;
   control = new Int32Array(controlSAB);
   frame = new Uint8Array(framebufferSAB);
   dirtyBits = new Uint8Array(dirtyBitmapSAB);
   audioPort = ap ?? null;
   clipboardSAB = clipSAB ?? null;
-  if (etherSAB) etherRead = createEtherRingReader(etherSAB).pop;
+  if (etherSAB) {
+    const reader = createEtherRingReader(etherSAB);
+    etherRead = reader.pop.bind(reader);
+  }
   if (cdCtrlSAB) cdCtrl = new Int32Array(cdCtrlSAB);
   if (cdImageSAB) cdImage = new Uint8Array(cdImageSAB);
 
@@ -278,6 +317,12 @@ async function boot({
   }
   // Empty removable CD slot — Basilisk opens it at boot via prefs `cdrom`.
   disks.push({ name: CDROM_NAME, bytes: new Uint8Array(0), removable: true });
+  if (diskDebug)
+    for (const [id, d] of disks.entries())
+      postToHost({
+        type: "engine-log",
+        line: `[basilisk-disk] disk ${String(id)} ${d.name} ${String(d.bytes.length)} B ${id === 0 ? "writable" : "writes refused"}`,
+      });
 
   Atomics.store(control, INPUT.running, 1);
   Atomics.store(control, INPUT.mouseButtonState, -1);
@@ -301,7 +346,7 @@ async function boot({
     print: (line: string) => void;
     printErr?: (line: string) => void;
     FS: EmuFS;
-    HEAPU8: Uint8Array;
+    HEAPU8: Uint8Array<ArrayBuffer>;
   }
 
   const module = {
@@ -318,7 +363,8 @@ async function boot({
         for (const f of extfsSeed ?? []) {
           const parts = f.relPath.split("/").filter(Boolean);
           if (!parts.length) continue;
-          const fileName = parts[parts.length - 1]!;
+          const fileName = parts.at(-1);
+          if (fileName === undefined) throw new Error("ExtFS seed has no filename");
           const parent = parts.length === 1 ? "/Shared" : "/Shared/" + parts.slice(0, -1).join("/");
           ensureDir(module.FS, parent);
           try {
@@ -348,13 +394,19 @@ async function boot({
         module.FS.createDataFile("/", "prefs", new TextEncoder().encode(prefs), true, false);
       },
     ],
-    onExit: () => engineStopped("onExit"),
+    onExit: () => {
+      engineStopped("onExit");
+    },
     print: (line: string) => {
       if (xpramLive) applyPramReport(xpramLive, line);
       if (engineLog) postToHost({ type: "engine-log", line });
     },
     ...(engineLog
-      ? { printErr: (line: string) => postToHost({ type: "engine-log", line, err: true }) }
+      ? {
+          printErr: (line: string) => {
+            postToHost({ type: "engine-log", line, err: true });
+          },
+        }
       : {}),
   } as EmuModule;
 
@@ -395,7 +447,9 @@ async function boot({
       return 1;
     },
 
-    releaseInputLock: () => releaseEmulLock(control),
+    releaseInputLock: () => {
+      releaseEmulLock(control);
+    },
 
     idleWait: () => {
       try {
@@ -477,8 +531,12 @@ async function boot({
       write: (id: number, ptr: number, start: number, count: number) => {
         if (!disks[id]) return 0;
         // Only the boot disk (id 0) is writable / dirty-tracked.
-        if (id !== 0) return 0;
+        if (id !== 0) {
+          traceDiskWrite(id, start, count, 0);
+          return 0;
+        }
         const n = Math.min(count, disks[id].bytes.length - start);
+        traceDiskWrite(id, start, count, Math.max(0, n));
         if (n <= 0) return 0;
         disks[id].bytes.set(module.HEAPU8.subarray(ptr, ptr + n), start);
         markDirty(start, n);
@@ -503,15 +561,24 @@ async function boot({
       // postMessage here during Welcome-to-Macintosh starves extension load.
       if (!Atomics.load(control, INPUT.audioContextRunningFlag) || !audioPort) return len;
       const bytes = module.HEAPU8.slice(ptr, ptr + len);
-      audioPort.postMessage({ type: "pcm", bytes }, [bytes.buffer as ArrayBuffer]);
+      audioPort.postMessage({ type: "pcm", bytes }, [bytes.buffer]);
       return len;
     },
     audioBufferSize: () => audioPacer.buffered(performance.now()),
 
+    // Patch 0003: the engine asks for the machine's own address first and
+    // falls back to etherSeed's random one when this answers 0.
+    etherAddress: (ptr: number) => {
+      if (!etherAddress || etherAddress.length !== 6) return 0;
+      module.HEAPU8.set(etherAddress, ptr);
+      return 1;
+    },
     etherSeed: () => {
       const buf = new Uint32Array(1);
       crypto.getRandomValues(buf);
-      return buf[0]!;
+      const seed = buf[0];
+      if (seed === undefined) throw new Error("Ethernet seed buffer is empty");
+      return seed;
     },
     etherInit: (mac: string) => {
       postToHost({ type: "ether-init", mac });
@@ -519,7 +586,7 @@ async function boot({
     etherWrite: (_dest: string, ptr: number, len: number) => {
       if (len <= 0) return;
       const frameBytes = module.HEAPU8.slice(ptr, ptr + len);
-      postToHost({ type: "net-send", frame: frameBytes }, [frameBytes.buffer as ArrayBuffer]);
+      postToHost({ type: "net-send", frame: frameBytes }, [frameBytes.buffer]);
     },
     etherRead: (ptr: number, max: number) => {
       if (!etherRead || etherReadBudget <= 0) return 0;
@@ -529,12 +596,20 @@ async function boot({
     },
 
     getClipboardText: () => (clipboardSAB ? readClipboardText(clipboardSAB) : ""),
-    setClipboardText: (t: string) => {
+    setClipboardText: (t: string | null | undefined) => {
       postToHost({ type: "clip-out", text: t ?? "" });
     },
   };
 
-  const { default: emulator } = await import(engineUrl);
+  const namespace: unknown = await import(engineUrl);
+  if (
+    typeof namespace !== "object" ||
+    namespace === null ||
+    !("default" in namespace) ||
+    typeof namespace.default !== "function"
+  )
+    throw new TypeError("Basilisk bundle did not publish its factory");
+  const emulator = namespace.default;
   module.wasmBinary = await prepareEmscriptenWorker(engineUrl, "BasiliskII.wasm");
   // The factory runs main() inside its own promise: `run()` calls main and the
   // promise settles only after main returns. While the guest runs, its loop
@@ -543,10 +618,16 @@ async function boot({
   // patched to QuitEmulator) or an engine fatal error. QuitEmulator's
   // XPRAMExit writes the file a last time, and the glue never calls onExit
   // (it keeps the runtime alive), so this is the one place that sees it.
-  void Promise.resolve(emulator(module)).then(
-    () => engineStopped("main returned"),
-    (err: unknown) => engineStopped(`the engine failed: ${String(err)}`, true),
-  );
+  Promise.resolve(Reflect.apply(emulator, undefined, [module]))
+    .then(
+      () => {
+        engineStopped("main returned");
+      },
+      (err: unknown) => {
+        engineStopped(`the engine failed: ${String(err)}`, true);
+      },
+    )
+    .catch(reportBootFailure);
 }
 
 let engineHasStopped = false;

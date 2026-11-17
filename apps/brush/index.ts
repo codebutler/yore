@@ -11,6 +11,8 @@
 // strokes.ts. Mirrors the document-editor spine (see .claude/rules/gui-apps.md
 // § "Porting a file-backed document editor").
 
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import {
   getWindowInstance,
@@ -37,6 +39,12 @@ import {
   restoreDrafts,
   type DocumentCfg,
 } from "../../sdk/system/documents/model.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};
 
 // Connection descriptor for a joining peer: yorelink/invite.ts's
 // parseJoinParams() result plus the room id derived from its secret.
@@ -65,14 +73,20 @@ function isWinVisible(win: BrushWin): boolean {
   return !win.isMinimized() && !win.isClosed();
 }
 
-function newEntry(path: string | null, win: BrushWin, view: BrushViewHandle): BrushEntry {
+function newEntry(
+  path: string | null | undefined,
+  win: BrushWin,
+  view: BrushViewHandle,
+): BrushEntry {
   return {
     win,
     view,
     driver: null,
     id: null,
     path,
-    markEdited: () => markDocumentEdited(win),
+    markEdited: () => {
+      markDocumentEdited(win);
+    },
     baseSurface: null,
     tool: "pencil",
     size: 1,
@@ -105,6 +119,36 @@ function attachDriver(entry: BrushEntry, vfs: AppFactoryContext["vfs"]): Promise
 
 export function create(context: AppFactoryContext) {
   const { vfs } = context;
+  const retirement = new AsyncRetirement();
+  let retiring = false;
+  const isRetiring = () => retiring;
+  const admittedStarts = new WeakSet<Promise<unknown>>();
+  const stopReceipts = new WeakMap<BrushEntry, Promise<void>>();
+  const closingPeers = new WeakSet<BrushEntry>();
+  const peerIsRetiring = (entry: BrushEntry) =>
+    isRetiring() || closingPeers.has(entry) || entry.win.isClosed();
+
+  function ownStartup(completion: Promise<unknown>): void {
+    if (admittedStarts.has(completion)) return;
+    admittedStarts.add(completion);
+    retirement.own(completion);
+  }
+
+  function shareStop(
+    entry: BrushEntry,
+    mod: Pick<typeof ShareModule, "stopSharing">,
+  ): Promise<void> {
+    const existing = stopReceipts.get(entry);
+    if (existing) return existing;
+    const stopping = mod.stopSharing(entry);
+    stopReceipts.set(entry, stopping);
+    return stopping;
+  }
+
+  function stopEntrySharing(entry: BrushEntry): void {
+    const mod = entry.shareMod;
+    if (mod) retirement.own(shareStop(entry, mod));
+  }
   const liveBrushWindows = (): readonly BrushWin[] => context.windows.windows();
   const brushDocumentCfg: DocumentCfg = {
     vfs,
@@ -118,7 +162,7 @@ export function create(context: AppFactoryContext) {
       const entry = getWindowInstance(win, brushWindowInstanceKey);
       if (!entry) return;
       await entry.driver?.flushSave();
-      if (entry.share && entry.shareMod) await entry.shareMod.stopSharing(entry);
+      if (entry.share && entry.shareMod) await shareStop(entry, entry.shareMod);
     },
     exporter: {
       formats: ["pdf", "png"],
@@ -159,7 +203,8 @@ export function create(context: AppFactoryContext) {
       onClear: () => getEntry()?.driver?.clearAll(),
       onShare: () => {
         const entry = getEntry();
-        if (entry) void onShareClick(entry);
+        if (entry) return onShareClick(entry);
+        return;
       },
       canShare,
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
@@ -169,10 +214,13 @@ export function create(context: AppFactoryContext) {
   async function onShareClick(entry: BrushEntry): Promise<void> {
     if (entry.share) {
       const mod = await shareModule();
-      await mod.stopSharing(entry);
+      await shareStop(entry, mod);
       return;
     }
-    const link = await beginSharingHost(entry);
+    const starting = beginSharingHost(entry);
+    ownStartup(starting);
+    const link = await starting;
+    if (isRetiring()) return;
     if (link) {
       const { makeShareInfo } = await import("../../sdk/net/yorelink/share.ts");
       entry.shareInfo = makeShareInfo({
@@ -180,37 +228,77 @@ export function create(context: AppFactoryContext) {
         role: "host",
         link,
         parentWin: entry.win,
-        onStop: () => entry.shareMod?.stopSharing(entry),
+        onStop: () => {
+          stopEntrySharing(entry);
+        },
       });
-      entry.shareInfo.open();
+      await entry.shareInfo.open();
     }
   }
 
+  async function stopRetiringShare(
+    entry: BrushEntry,
+    mod: Pick<typeof ShareModule, "stopSharing">,
+  ): Promise<void> {
+    await shareStop(entry, mod);
+  }
+
   async function beginSharingHost(entry: BrushEntry): Promise<string | null> {
+    if (isRetiring()) return null;
     await entry.driver?.prepCanvas();
+    if (isRetiring()) return null;
     const mod = await shareModule();
+    if (isRetiring()) return null;
+    stopReceipts.delete(entry);
     entry.shareMod = mod;
-    const link = await mod.startHost(entry, {
-      onStart: () => entry.driver?.onShareStart(mod),
-      onStatus: (s) => entry.driver?.onShareStatus(s),
-      onStop: () => entry.driver?.onShareStop(mod),
-    });
+    let link: string | null;
+    try {
+      link = await mod.startHost(entry, {
+        onStart: () => entry.driver?.onShareStart(mod),
+        onStatus: (s) => entry.driver?.onShareStatus(s),
+        onStop: () => entry.driver?.onShareStop(mod),
+      });
+    } catch (primary) {
+      if (isRetiring()) {
+        try {
+          await stopRetiringShare(entry, mod);
+        } catch (cleanup) {
+          if (cleanup !== primary)
+            throw new AggregateError([primary, cleanup], "Brush host startup and shutdown failed");
+          throw cleanup;
+        }
+      }
+      throw primary;
+    }
+    if (isRetiring()) {
+      await stopRetiringShare(entry, mod);
+      return null;
+    }
     // Seed the shared board with the host's current artwork as the baseline
     // image stroke so late joiners replay it first (snapshot() resolves the
     // PNG data URL async now — the bitmap itself is captured at call time).
-    mod.broadcastStroke(entry, {
+    const baseline = {
       strokeId: (await import("./strokes.ts")).newStrokeId(),
       tool: "image",
       color: "#ffffff",
       size: 1,
       dataURL: entry.driver ? await entry.driver.snapshot() : undefined,
-    });
+    };
+    if (isRetiring()) {
+      await stopRetiringShare(entry, mod);
+      return null;
+    }
+    retirement.own(mod.broadcastStroke(entry, baseline));
     return link;
   }
 
   async function beginSharingPeer(entry: BrushEntry, descriptor: PeerDescriptor): Promise<void> {
+    if (peerIsRetiring(entry)) return;
     await entry.driver?.prepCanvas();
+    if (peerIsRetiring(entry)) return;
     const mod = await shareModule();
+    if (peerIsRetiring(entry)) return;
+    stopReceipts.delete(entry);
     entry.shareMod = mod;
     await mod.startPeer(entry, descriptor, {
       onStatus: (s) => entry.driver?.onShareStatus(s),
@@ -230,9 +318,10 @@ export function create(context: AppFactoryContext) {
     bindLifecycleListeners();
     let entryRef: BrushEntry | undefined;
     let view: BrushViewHandle | null = null;
+    const readView = () => view;
     const win = await context.windows.mount({
       app: "brush",
-      title: "brush-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+      title: "brush-peer:" + (descriptor.hostPubkey.slice(0, 8) || "session"),
       label: "Connecting…",
       minimized: true,
       minWidth: 360,
@@ -247,8 +336,9 @@ export function create(context: AppFactoryContext) {
         );
       },
     });
-    if (!view) throw new Error("Brush peer view was not constructed");
-    const entry = newEntry(null, win, view);
+    const peerView = readView();
+    if (!peerView) throw new Error("Brush peer view was not constructed");
+    const entry = newEntry(null, win, peerView);
     entry.isPeer = true;
     entry.readOnly = true;
     entry.view.setReadOnly(true);
@@ -264,11 +354,37 @@ export function create(context: AppFactoryContext) {
         secret: descriptor.secret,
         hostPubkey: descriptor.hostPubkey,
       }),
-      onStop: () => entry.shareMod?.stopSharing(entry),
+      onStop: () => {
+        stopEntrySharing(entry);
+      },
     });
     entry.ready = attachDriver(entry, vfs)
-      .then(() => beginSharingPeer(entry, descriptor))
-      .catch((e) => console.error("[brush] peer join failed:", e));
+      .then(async () => {
+        let failed = false;
+        let primary: unknown;
+        try {
+          await beginSharingPeer(entry, descriptor);
+        } catch (error) {
+          failed = true;
+          primary = error;
+        }
+        if (peerIsRetiring(entry) && entry.share && entry.shareMod) {
+          const stopping = shareStop(entry, entry.shareMod);
+          try {
+            await stopping;
+          } catch (cleanup) {
+            if (failed && cleanup !== primary)
+              throw new AggregateError(
+                [primary, cleanup],
+                "Brush peer startup and shutdown failed",
+              );
+            throw cleanup;
+          }
+        }
+        if (failed) throw primary;
+      })
+      .catch((e: unknown) => console.error("[brush] peer join failed:", e));
+    ownStartup(entry.ready);
     bindWindowLifecycle(entry);
     context.windows.show(win);
   }
@@ -289,13 +405,24 @@ export function create(context: AppFactoryContext) {
     unbindSuspend = context.lifecycle.onSuspend(() => {
       for (const win of liveBrushWindows()) {
         const save = getWindowInstance(win, brushWindowInstanceKey)?.driver?.flushSave();
-        if (save) void save.catch((error) => console.error("[brush] suspend save failed:", error));
+        if (save)
+          void save.catch((error: unknown) => console.error("[brush] suspend save failed:", error));
       }
     });
   }
 
   function bindWindowLifecycle(entry: BrushEntry): void {
     context.windows.onBeforeClose(entry.win, () => {
+      const owner = mountedEnvironmentOf(entry.win);
+      if (entry.isPeer) {
+        closingPeers.add(entry);
+        const mod = entry.shareMod;
+        if (mod) {
+          const stopping = shareStop(entry, mod);
+          retirement.own(stopping);
+          if (owner) owner.retirement.own(stopping);
+        }
+      }
       entry.unfollow?.();
       entry.unfollow = null;
       if (entry.saveTimer) {
@@ -324,14 +451,15 @@ export function create(context: AppFactoryContext) {
       await ensureParentFolders(vfs, target).catch(() => null);
       entryStat = await vfs.write(target, { type: "image", creator: "brush", body: "" });
     }
-    const id = entryStat.id!;
-    const startPath = entryStat.path!;
+    const id = entryStat.id;
+    const startPath = entryStat.path;
     let entryRef: BrushEntry | undefined;
     let createdView: BrushViewHandle | null = null;
+    const readCreatedView = () => createdView;
     const mountedWin = await context.windows.mount({
       app: "brush",
       instanceKey: id,
-      title: "brush:" + id,
+      title: "brush:" + String(id),
       label: pathLabel(startPath),
       document: brushDocumentCfg,
       minimized: true,
@@ -348,8 +476,9 @@ export function create(context: AppFactoryContext) {
       },
     });
     if (!getWindowInstance(mountedWin, brushWindowInstanceKey)) {
-      if (!createdView) throw new Error("Brush document view was not constructed");
-      const entry = newEntry(startPath, mountedWin, createdView);
+      const readyView = readCreatedView();
+      if (!readyView) throw new Error("Brush document view was not constructed");
+      const entry = newEntry(startPath, mountedWin, readyView);
       entry.id = id;
       setWindowInstance(mountedWin, brushWindowInstanceKey, entry);
       entryRef = entry;
@@ -365,7 +494,7 @@ export function create(context: AppFactoryContext) {
   function wireOwnerWindow(entry: BrushEntry): void {
     setWindowHistory(entry.win, entry.history);
     setWindowRevert(entry.win, {
-      enabled: () => !entry.share && vfs.isWritablePath(entry.path!),
+      enabled: () => !entry.share && entry.path != null && vfs.isWritablePath(entry.path),
       flush: async () => {
         await entry.driver?.flushSave();
       },
@@ -375,7 +504,7 @@ export function create(context: AppFactoryContext) {
         await entry.driver?.loadInto();
       },
     });
-    entry.unfollow = followById(vfs, entry.id as string, {
+    entry.unfollow = followById(vfs, entry.id, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
@@ -393,7 +522,8 @@ export function create(context: AppFactoryContext) {
     for (const win of liveBrushWindows()) {
       if (isWinVisible(win)) {
         const save = getWindowInstance(win, brushWindowInstanceKey)?.driver?.flushSave();
-        if (save) void save.catch((error) => console.error("[brush] hide save failed:", error));
+        if (save)
+          void save.catch((error: unknown) => console.error("[brush] hide save failed:", error));
         context.windows.hide(win);
       }
     }
@@ -406,13 +536,20 @@ export function create(context: AppFactoryContext) {
   // Returns show()'s promise so the dev loop's hot rebuild (app-registry's
   // replaceAppModuleForDevelopment) can wait for the window to be fully
   // re-opened — file read, editor filled, records wired — before it acts.
-  function openFile(entry: { path?: string }): Promise<void> {
+  function openFile(entry: { path?: string } | null | undefined): Promise<void> {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
   async function onQuit(): Promise<void> {
+    retiring = true;
+    const windows = liveBrushWindows();
+    // Capture every admitted startup before the first save can suspend quit.
+    for (const win of windows) {
+      const startup = getWindowInstance(win, brushWindowInstanceKey)?.ready;
+      if (startup) ownStartup(startup);
+    }
     const failures: unknown[] = [];
-    for (const win of liveBrushWindows()) {
+    for (const win of windows) {
       const entry = getWindowInstance(win, brushWindowInstanceKey);
       if (!entry) continue;
       try {
@@ -421,7 +558,7 @@ export function create(context: AppFactoryContext) {
         failures.push(error);
       }
       try {
-        if (entry.share && entry.shareMod) await entry.shareMod.stopSharing(entry);
+        if (entry.share && entry.shareMod) await shareStop(entry, entry.shareMod);
       } catch (error) {
         failures.push(error);
       }
@@ -437,6 +574,11 @@ export function create(context: AppFactoryContext) {
       failures.push(error);
     }
     unbindSuspend = null;
+    try {
+      await retirement.settled();
+    } catch (error) {
+      if (!failures.includes(error)) failures.push(error);
+    }
     if (failures.length) throw new AggregateError(failures, "Brush lifecycle cleanup failed");
   }
 

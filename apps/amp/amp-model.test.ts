@@ -1,3 +1,5 @@
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+import { createAmpStore } from "./store.ts";
 import { expect, test } from "bun:test";
 import {
   BACKEND_OPTIONS,
@@ -106,4 +108,21 @@ test("saved and exported MIDI files use the VFS MIDI player, not the audio eleme
     { kind: "midi", file: "/Home/Music/Song.mid", title: "Artist · Song" },
     { kind: "midi", file: "/Home/Music/export.mid", title: "export.mid" },
   ]);
+});
+
+test("stored repeat mode admits known modes and defaults malformed values to Off", () => {
+  for (const [stored, expected] of [
+    ["one", "one"],
+    ["all", "all"],
+    ["off", "off"],
+    ["", "off"],
+    ["corrupt", "off"],
+  ]) {
+    const release = bindTestStorage(new Map([["yore-repeat", stored]]));
+    try {
+      expect(createAmpStore().repeatMode.get()).toBe(expected);
+    } finally {
+      release();
+    }
+  }
 });

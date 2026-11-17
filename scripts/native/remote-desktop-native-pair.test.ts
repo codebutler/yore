@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -49,7 +50,7 @@ nativeVisibility(
       throw new Error(`Native visibility step timed out: ${suffix}`);
     };
     const setMinimized = async (pid: number, minimized: boolean) => {
-      const script = `tell application "System Events" to tell (first process whose unix id is ${pid}) to set value of attribute "AXMinimized" of first window to ${minimized}`;
+      const script = `tell application "System Events" to tell (first process whose unix id is ${String(pid)}) to set value of attribute "AXMinimized" of first window to ${String(minimized)}`;
       const action = Bun.spawn(["osascript", "-e", script], { stdout: "pipe", stderr: "pipe" });
       const [status, stderr] = await Promise.all([
         action.exited,
@@ -127,13 +128,26 @@ gpu(
         }>;
         expect(hostSamples.length).toBeGreaterThanOrEqual(2);
         expect(clientSamples.length).toBeGreaterThanOrEqual(2);
-        expect(hostSamples.at(-1)!.elapsedMs).toBeGreaterThanOrEqual(soakMs);
-        expect(clientSamples.at(-1)!.elapsedMs).toBeGreaterThanOrEqual(soakMs);
-        expect(hostSamples.at(-1)!.edits).toBeGreaterThan(Math.floor(soakMs / 1000));
-        expect(clientSamples.at(-1)!.receivedFrames).toBeGreaterThan(
-          Math.max(2, Math.floor(soakMs / 10_000)),
-        );
-        expect(clientSamples.at(-1)!.sidePongs).toBeGreaterThan(Math.floor(soakMs / 2000));
+        expect(
+          required(hostSamples.at(-1), "scripts/native/remote-desktop-native-pair.test.ts:130")
+            .elapsedMs,
+        ).toBeGreaterThanOrEqual(soakMs);
+        expect(
+          required(clientSamples.at(-1), "scripts/native/remote-desktop-native-pair.test.ts:131")
+            .elapsedMs,
+        ).toBeGreaterThanOrEqual(soakMs);
+        expect(
+          required(hostSamples.at(-1), "scripts/native/remote-desktop-native-pair.test.ts:132")
+            .edits,
+        ).toBeGreaterThan(Math.floor(soakMs / 1000));
+        expect(
+          required(clientSamples.at(-1), "scripts/native/remote-desktop-native-pair.test.ts:133")
+            .receivedFrames,
+        ).toBeGreaterThan(Math.max(2, Math.floor(soakMs / 10_000)));
+        expect(
+          required(clientSamples.at(-1), "scripts/native/remote-desktop-native-pair.test.ts:136")
+            .sidePongs,
+        ).toBeGreaterThan(Math.floor(soakMs / 2000));
         console.log("NATIVE SOAK host", JSON.stringify(hostSamples));
         console.log("NATIVE SOAK client", JSON.stringify(clientSamples));
       }
@@ -153,7 +167,7 @@ gpuWithRtc(
     const relayScript = new URL("../e2e/local-nostr-relay.ts", import.meta.url).pathname;
     const reserved = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
     const port = new URL(reserved.url).port;
-    reserved.stop(true);
+    await reserved.stop(true);
     const relayUrl = `http://127.0.0.1:${port}`;
     const relay = Bun.spawn(["bun", relayScript, port], {
       cwd: root,

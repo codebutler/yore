@@ -126,15 +126,27 @@ export type ThemeSurfaces = {
   readonly start: Rgb;
 };
 
+// Runtime persisted settings can name a mode or accent not present in this table.
+function sourceTheme(mode: ThemeMode): (typeof THEME_PALETTES)[ThemeMode] | undefined {
+  return THEME_PALETTES[mode];
+}
+function sourceAccent(
+  theme: (typeof THEME_PALETTES)[ThemeMode],
+  accent: AccentId,
+): (typeof theme.accents)[AccentId] | undefined {
+  return theme.accents[accent];
+}
+
 const START_WASH = { light: 0.16, dark: 0.22 } as const;
 
 /** Designed blue surfaces, hue-shifted (and chroma-scaled) to the selected accent. */
 export function themeSurfaces(mode: ThemeMode, accent: AccentId = "blue"): ThemeSurfaces {
-  const theme = THEME_PALETTES[mode];
-  if (!theme || !theme.accents[accent]) throw new Error("Unknown theme or accent");
+  const theme = sourceTheme(mode);
+  const selected = theme && sourceAccent(theme, accent);
+  if (!theme || !selected) throw new Error("Unknown theme or accent");
   const { colors, scrollTrack } = theme;
   const from = theme.accents.blue.accent;
-  const to = theme.accents[accent].accent;
+  const to = selected.accent;
   const surface = (value: Rgb): Rgb => (accent === "blue" ? value : retint(value, from, to));
   const window = surface(colors.window);
   const button = surface(colors.button);
@@ -152,9 +164,10 @@ export function themeSurfaces(mode: ThemeMode, accent: AccentId = "blue"): Theme
 const CLEAR: RgbColor = Object.freeze({ rgb: [0, 0, 0] as const, opacity: 0 });
 
 export function themePalette(mode: ThemeMode, accent: AccentId = "blue"): ThemePalette {
-  const theme = THEME_PALETTES[mode];
-  if (!theme || !theme.accents[accent]) throw new Error("Unknown theme or accent");
-  const colors = { ...theme.accents[accent], ...themeSurfaces(mode, accent) };
+  const theme = sourceTheme(mode);
+  const selected = theme && sourceAccent(theme, accent);
+  if (!theme || !selected) throw new Error("Unknown theme or accent");
+  const colors = { ...selected, ...themeSurfaces(mode, accent) };
   const rgb = (channels: Rgb): RgbColor => ({
     rgb: [...channels],
     opacity: 1,
@@ -257,7 +270,7 @@ function oklchToRgb({ L, C, H }: Oklch): Rgb {
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
   return [
-    linearToSrgb(+4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    linearToSrgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
     linearToSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
     linearToSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
   ];

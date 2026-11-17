@@ -1,5 +1,5 @@
 export function safeSubscriptionFolderName(name: string): string {
-  const clean = [...name.replace(/[/\\:*?"<>|]+/g, " ")]
+  const clean = Array.from(name.replace(/[/\\:*?"<>|]+/g, " "))
     .map((character) => {
       const code = character.charCodeAt(0);
       return code < 32 || code === 127 ? " " : character;
@@ -11,7 +11,7 @@ export function safeSubscriptionFolderName(name: string): string {
 
 export async function forgetPublication<T>(
   id: string,
-  settings: Record<string, T & { path: string }>,
+  settings: Partial<Record<string, T & { path: string }>>,
   remove: (path: string) => Promise<unknown>,
   save: () => void,
 ): Promise<void> {
@@ -19,16 +19,23 @@ export async function forgetPublication<T>(
   try {
     await remove(settings[id].path);
   } catch (error) {
-    if ((error as { code?: string } | null)?.code !== "ENOENT" && !/\bENOENT\b/.test(String(error)))
-      throw error;
+    const code =
+      error !== null &&
+      (typeof error === "object" || typeof error === "function") &&
+      "code" in error
+        ? error.code
+        : undefined;
+    if (code !== "ENOENT" && !/\bENOENT\b/.test(String(error))) throw error;
   }
-  delete settings[id];
+  if (!Reflect.deleteProperty(settings, id)) {
+    throw new TypeError("Cannot remove calendar publication settings");
+  }
   save();
 }
 
 export async function reportCalendarAction(
   action: () => Promise<unknown>,
-  report: (message: string) => Promise<unknown> | void,
+  report: (message: string) => unknown,
 ): Promise<void> {
   try {
     await action();

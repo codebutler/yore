@@ -3,6 +3,7 @@
 // text alignment and gap, Slider/Progress ranges, Select, and a
 // Window's frame placement before it is shown.
 
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Color } from "../../../std/color.ts";
 import { Font } from "../../../std/font.ts";
@@ -27,14 +28,14 @@ test("visible is the inverse of hidden", () => {
 
 test("background and foreground take Colors, and null restores the widget's own", () => {
   const input = new Input();
-  const own = input.state.paint.background;
+  const own = widgetKernel(input).state.paint.background;
   input.background(Color.accent);
   expect(input.getBackground()?.toString()).toBe("accent");
-  expect(input.state.paint.background).not.toEqual(own);
+  expect(widgetKernel(input).state.paint.background).not.toEqual(own);
   input.background(null);
   expect(input.getBackground()).toBeNull();
-  expect(input.state.paint.background).toEqual(own);
-  const label = new Text("x").foreground(Color.parse("#336699")!);
+  expect(widgetKernel(input).state.paint.background).toEqual(own);
+  const label = new Text("x").foreground(Color.parse("#336699"));
   expect(label.getForeground()?.toString()).toBe("#336699");
 });
 
@@ -42,13 +43,13 @@ test("a widget's own look is the default background(null) returns to", () => {
   // Badge paints its own accent fill as it builds (paintBackground): a
   // user's colour overrides it, and null brings the badge's fill back.
   const badge = new Badge("3");
-  const own = badge.state.paint.background;
+  const own = widgetKernel(badge).state.paint.background;
   expect(own).toBeDefined();
   expect(badge.getBackground()).toBeNull();
   badge.background(Color.danger);
-  expect(badge.state.paint.background).not.toEqual(own);
+  expect(widgetKernel(badge).state.paint.background).not.toEqual(own);
   badge.background(null);
-  expect(badge.state.paint.background).toEqual(own);
+  expect(widgetKernel(badge).state.paint.background).toEqual(own);
   expect(badge.getBackground()).toBeNull();
 });
 
@@ -57,7 +58,9 @@ test("font takes a Font value and reads one back", () => {
   expect(label.getFont().toString()).toBe("serif 24px bold italic");
   expect(new Text("y").getFont().toString()).toBe("default 14px");
   // A chrome family name still works.
-  expect(new Text("z").font("monospace").state.paint.typography?.family).toBeDefined();
+  expect(
+    widgetKernel(new Text("z").font("monospace")).state.paint.typography?.family,
+  ).toBeDefined();
 });
 
 test("readers for tooltip, text alignment, gap, read-only and max length", () => {
@@ -73,7 +76,7 @@ test("Slider and Progress ranges", () => {
   expect([s.getMin(), s.getMax(), s.getStep(), s.getPageStep()]).toEqual([2, 8, 2, 0.6]);
   const p = new Progress(0, 100).min(10).max(20).value(15);
   expect([p.getMin(), p.getMax(), p.getValue()]).toEqual([10, 20, 15]);
-  expect(p.state.control).toMatchObject({ progress: 5, max: 10 });
+  expect(widgetKernel(p).state.control).toMatchObject({ progress: 5, max: 10 });
 });
 
 test("Select keeps its pick by key", () => {
@@ -123,13 +126,13 @@ test("onKeyDown/onKeyUp report the key; preventDefault and consume are the respo
   const box = new Box();
   const seen: string[] = [];
   box.onKeyDown((e) => {
-    seen.push(`down ${e.key} ctrl=${e.ctrl}`);
+    seen.push(`down ${e.key} ctrl=${String(e.ctrl)}`);
     if (e.key === "s") e.preventDefault();
     if (e.key === "q") e.consume();
   });
   box.onKeyUp((e) => void seen.push(`up ${e.key}`));
   const renderer = new RecordingRenderer();
-  const mounted = box.mount(renderer, "root");
+  const mounted = widgetKernel(box).mount(renderer, "root");
   expect(renderer.emit(key(box.id as number, "down", "s") as never)).toEqual({
     type: "prevent-default",
   });
@@ -142,10 +145,13 @@ test("onKeyDown/onKeyUp report the key; preventDefault and consume are the respo
 test("onMouseDown names the button and places the point in the widget", () => {
   const box = new Box();
   const seen: string[] = [];
-  box.onMouseDown((e) => void seen.push(`${e.button} [${e.buttons.join(",")}] ${e.x},${e.y}`));
-  box.onMouseMove((e) => void seen.push(`move ${e.button}`));
+  box.onMouseDown(
+    (e) =>
+      void seen.push(`${String(e.button)} [${e.buttons.join(",")}] ${String(e.x)},${String(e.y)}`),
+  );
+  box.onMouseMove((e) => void seen.push(`move ${String(e.button)}`));
   const renderer = new RecordingRenderer();
-  const mounted = box.mount(renderer, "root");
+  const mounted = widgetKernel(box).mount(renderer, "root");
   const pointer = (phase: "down" | "move", button: number, buttons: number) =>
     renderer.emit({
       type: "pointer",

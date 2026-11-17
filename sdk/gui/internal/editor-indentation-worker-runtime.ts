@@ -5,7 +5,12 @@ import type { WorkerScope } from "../../platform/worker-scope.ts";
 export function serveEditorIndentation(
   scope: WorkerScope<EditorIndentationInput, EditorIndentationReply>,
 ): () => void {
-  return scope.onMessage(async (data) => {
+  return scope.onMessage((data) => {
+    // The worker scope dispatches messages synchronously and does not join handlers.
+    void handle(data);
+  });
+
+  async function handle(data: EditorIndentationInput): Promise<void> {
     try {
       scope.postMessage({
         id: data.id,
@@ -14,5 +19,5 @@ export function serveEditorIndentation(
     } catch (error) {
       scope.postMessage({ id: data.id, error });
     }
-  });
+  }
 }

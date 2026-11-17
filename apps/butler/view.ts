@@ -39,7 +39,10 @@ export interface ButlerViewHandle {
   clearInput(): void;
 }
 
-export function buildButlerView(window: Window, opts: ButlerViewOpts): ButlerViewHandle {
+export function buildButlerView(
+  window: Window,
+  opts: ButlerViewOpts,
+): ButlerViewHandle & { dispose(): void } {
   return mountView(window, (cx) => butlerView(cx, opts));
 }
 

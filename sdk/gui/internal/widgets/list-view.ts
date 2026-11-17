@@ -79,9 +79,9 @@ function labelRuns(label: string, marks: readonly number[]): { text: string; mar
   const runs: { text: string; marked: boolean }[] = [];
   for (let i = 0; i < label.length; i++) {
     const marked = set.has(i);
-    const last = runs[runs.length - 1];
-    if (last && last.marked === marked) last.text += label[i];
-    else runs.push({ text: label[i]!, marked });
+    const last = runs.at(-1);
+    if (last && last.marked === marked) last.text += label.charAt(i);
+    else runs.push({ text: label.charAt(i), marked });
   }
   return runs;
 }

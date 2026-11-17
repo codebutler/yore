@@ -25,14 +25,16 @@ const DIRECTORY_URL = /\bnew\s+URL\s*\(\s*(["'`])([^"'`$]*\/)\1(\s*,\s*import\.m
  * literal in [code]. Returns null when there is none. Lines and columns before
  * each literal are unchanged.
  */
+/** @param {string} code */
 export function markDirectoryUrls(code) {
   if (!code.includes("import.meta.url")) return null;
-  let changed = false;
-  const out = code.replace(DIRECTORY_URL, (_, quote, path, tail) => {
-    changed = true;
-    return `new URL(/* @vite-ignore */ ${quote}${path}${quote}${tail}`;
-  });
-  return changed ? out : null;
+  const out = code.replace(
+    DIRECTORY_URL,
+    (_, /** @type {string} */ quote, /** @type {string} */ path, /** @type {string} */ tail) => {
+      return `new URL(/* @vite-ignore */ ${quote}${path}${quote}${tail}`;
+    },
+  );
+  return out !== code ? out : null;
 }
 
 const TEMPLATE_URL = /\bnew\s+URL\s*\(\s*(`[^`]*\$\{[^`]*`)(\s*,\s*import\.meta\.url\s*\))/g;
@@ -41,12 +43,14 @@ const TEMPLATE_URL = /\bnew\s+URL\s*\(\s*(`[^`]*\$\{[^`]*`)(\s*,\s*import\.meta\
  * Inserts `/* @vite-ignore *\/` before every `new URL(\`…${…}…\`, import.meta.url)`
  * template (one with a substitution) in [code]. Returns null when there is none.
  */
+/** @param {string} code */
 export function markTemplateUrls(code) {
   if (!code.includes("import.meta.url")) return null;
-  let changed = false;
-  const out = code.replace(TEMPLATE_URL, (_, template, tail) => {
-    changed = true;
-    return `new URL(/* @vite-ignore */ ${template}${tail}`;
-  });
-  return changed ? out : null;
+  const out = code.replace(
+    TEMPLATE_URL,
+    (_, /** @type {string} */ template, /** @type {string} */ tail) => {
+      return `new URL(/* @vite-ignore */ ${template}${tail}`;
+    },
+  );
+  return out !== code ? out : null;
 }

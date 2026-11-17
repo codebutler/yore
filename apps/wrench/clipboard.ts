@@ -45,7 +45,9 @@ function coincides(a: ControlSpec, b: ControlSpec): boolean {
 }
 
 function rectKey(controls: readonly ControlSpec[]): string {
-  return controls.map((c) => `${c.x},${c.y},${c.width},${c.height}`).join(";");
+  return controls
+    .map((c) => `${String(c.x)},${String(c.y)},${String(c.width)},${String(c.height)}`)
+    .join(";");
 }
 
 /** Where these drafts land after the form clamps them. Draft ids must not
@@ -53,7 +55,11 @@ function rectKey(controls: readonly ControlSpec[]): string {
 function clampDrafts(doc: FormDoc, drafts: readonly ControlSpec[]): ControlSpec[] {
   const next = applyRects({ ...doc, controls: [...doc.controls, ...drafts] }, drafts);
   const byId = new Map(next.controls.map((c) => [c.id, c]));
-  return drafts.map((d) => byId.get(d.id)!);
+  return drafts.map((d) => {
+    const placed = byId.get(d.id);
+    if (!placed) throw new Error(`Clamping omitted pasted control ${d.id}`);
+    return placed;
+  });
 }
 
 function overlaps(doc: FormDoc, placed: readonly ControlSpec[]): boolean {
@@ -70,7 +76,7 @@ function overlaps(doc: FormDoc, placed: readonly ControlSpec[]): boolean {
 function cascade(doc: FormDoc, sources: readonly ControlSpec[], step: number): ControlSpec[] {
   const origin = clampDrafts(
     doc,
-    sources.map((source, index) => ({ ...source, id: `~paste${index}` })),
+    sources.map((source, index) => ({ ...source, id: `~paste${String(index)}` })),
   );
   const walk = (sign: 1 | -1): ControlSpec[] | null => {
     let current = origin;
@@ -117,20 +123,23 @@ export function pasteControls(
     return into ? { ...rest, parent: into } : rest;
   };
   const roots = cascade(doc, sources.filter(isRoot).map(home), step);
-  const placed = new Map(sources.filter(isRoot).map((c, i) => [c.id, roots[i]!]));
+  const placed = new Map(sources.filter(isRoot).map((c, i) => [c.id, roots[i]]));
   const ids = new Map(sources.map((c) => [c.id, newControlId()]));
+  const parentIds: ReadonlyMap<string | undefined, string> = ids;
   const pasted: ControlSpec[] = [];
   // A copy lands visible and movable: the Outline's lock and eye belong to
   // the control they were set on.
   for (const original of sources) {
     const { locked: _locked, hidden: _hidden, ...source } = placed.get(original.id) ?? original;
     const name = pasteName(source, { ...doc, controls: [...doc.controls, ...pasted] });
-    const parent = isRoot(original) ? source.parent : ids.get(original.parent!);
+    const parent = isRoot(original) ? source.parent : parentIds.get(original.parent);
     const { parent: _old, ...rest } = source;
+    const id = ids.get(original.id);
+    if (id === undefined) throw new Error(`No pasted id for control ${original.id}`);
     pasted.push({
       ...rest,
       ...(parent ? { parent } : {}),
-      id: ids.get(original.id)!,
+      id,
       name,
       tabIndex: doc.controls.length + pasted.length,
       props: { ...source.props },
@@ -144,7 +153,11 @@ export function pasteControls(
   // Select the outermost copies (their children come along with them).
   return {
     doc: next,
-    ids: sources.filter(isRoot).map((c) => ids.get(c.id)!),
+    ids: sources.filter(isRoot).map((c) => {
+      const id = ids.get(c.id);
+      if (id === undefined) throw new Error(`No pasted id for selected control ${c.id}`);
+      return id;
+    }),
   };
 }
 

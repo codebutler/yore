@@ -9,6 +9,7 @@ import type { FileHost } from "../host-services.ts";
 import { Icon } from "./icon.ts";
 import { type ListViewItem, ListView } from "./list-view.ts";
 import { Widget, foregroundColor } from "./widget.ts";
+import { itemAt } from "../../../std/array.ts";
 
 /**
  * The folders from the root down to the open folder, then the folders inside
@@ -52,7 +53,7 @@ export class FolderList extends Widget {
       .bindRows(this.#rows)
       .onChange((index) => this.#list.value(index))
       .onItemDoubleClick((index) => {
-        const row = this.#listed[index];
+        const row = itemAt(this.#listed, index);
         if (!row || row.path === this.#folder) return;
         this.folder(row.path);
         for (const fn of this.#change) fn(this.#folder);

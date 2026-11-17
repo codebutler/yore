@@ -24,6 +24,7 @@ process.on("exit", () => {
     server.kill();
   } catch {}
 });
+/** @param {number} ms @returns {Promise<void>} */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 await sleep(900);
 const CHROME =
@@ -34,18 +35,21 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--disable-dev-shm-usage"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 640 } });
-page.on("pageerror", (e) => console.log("[pageerror]", e.message.split("\n")[0]));
+page.on("pageerror", (e) => {
+  console.log("[pageerror]", e.message.split("\n")[0]);
+});
 await page.addInitScript(() => {
   try {
     localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   } catch {}
 });
-await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
+await page.goto(`http://localhost:${String(port)}/?user=tux`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 console.log("[csd] desktop up");
 
 const out = await page.evaluate(async () => {
   const { mountWindow } = await import("/sdk/system/windows/mount.ts");
+  /** @param {string} title @param {number} left @param {number} top @param {boolean} csd */
   async function mk(title, left, top, csd) {
     const win = await mountWindow({
       app: "linux",
@@ -53,7 +57,15 @@ const out = await page.evaluate(async () => {
       width: 300,
       height: 200,
       noTitlebar: true,
+      /** @param {unknown} win @param {unknown} [root] */
       setup(win, root) {
+        if (
+          !(win instanceof HTMLElement) ||
+          (!(root instanceof Element) && !(root instanceof DocumentFragment))
+        )
+          throw new Error(
+            "Historical Wayland DOM probe requires DOM setup arguments; mountWindow now supplies a semantic Window",
+          );
         if (csd) win.classList.add("wl-csd");
         const c = document.createElement("canvas");
         c.width = 300;
@@ -64,6 +76,7 @@ const out = await page.evaluate(async () => {
         c.setAttribute("data-no-drag", "");
         root.appendChild(c);
         const ctx = c.getContext("2d");
+        if (!ctx) throw new Error("Probe canvas has no 2D context");
         // Transparent 24px margin + opaque blue inner (the "guest window" body).
         ctx.clearRect(0, 0, 300, 200);
         ctx.fillStyle = "#1565ff";
@@ -72,8 +85,12 @@ const out = await page.evaluate(async () => {
         ctx.fillRect(24, 24, 300 - 48, 28); // a fake headerbar strip
       },
     });
-    win.style.left = left + "px";
-    win.style.top = top + "px";
+    if (!(win instanceof HTMLElement))
+      throw new Error(
+        "Historical Wayland DOM probe requires a DOM window; mountWindow now returns a semantic Window",
+      );
+    win.style.left = String(left) + "px";
+    win.style.top = String(top) + "px";
     win.dataset.probe = title;
     // Force past the fonts-load fade-in gate so the screenshot shows the windows,
     // and sit above the backdrop (z 5) so the transparent margin reveals it.
@@ -86,13 +103,25 @@ const out = await page.evaluate(async () => {
   const ctrl = await mk("ctrl", 100, 140, false);
   const csd = await mk("csd", 560, 140, true);
 
+  /** @param {HTMLElement} w */
   const read = (w) => {
     const cs = getComputedStyle(w);
     const r = w.getBoundingClientRect();
-    const c = w.$root?.querySelector(".probe-canvas");
+    /** @type {unknown} */
+    const legacyRoot = Reflect.get(w, "$root");
+    if (
+      legacyRoot != null &&
+      !(legacyRoot instanceof Element) &&
+      !(legacyRoot instanceof DocumentFragment)
+    )
+      throw new TypeError("Probe DOM root is unavailable");
+    const c = legacyRoot?.querySelector(".probe-canvas");
+    if (c && !(c instanceof HTMLCanvasElement))
+      throw new TypeError("Probe canvas is not an HTML canvas");
     let centerPx = null;
     if (c) {
       const cx = c.getContext("2d");
+      if (!cx) throw new Error("Probe canvas has no 2D context");
       const d = cx.getImageData(150, 100, 1, 1).data;
       centerPx = [d[0], d[1], d[2], d[3]];
     }
@@ -117,6 +146,7 @@ const out = await page.evaluate(async () => {
   return { ctrl: read(ctrl), csd: read(csd) };
 });
 
+/** @param {string} c */
 const isTransparent = (c) => c === "rgba(0, 0, 0, 0)" || c === "transparent";
 const csdOk =
   isTransparent(out.csd.background) &&

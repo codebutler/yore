@@ -117,11 +117,15 @@ export class Image extends Widget {
 
   /** The picture finished loading. */
   onLoad(handler: () => void): this {
-    return this.onImageLoadEvent(() => handler());
+    return this.onImageLoadEvent(() => {
+      handler();
+    });
   }
 
   /** The picture could not be loaded. */
   onError(handler: () => void): this {
-    return this.onImageErrorEvent(() => handler());
+    return this.onImageErrorEvent(() => {
+      handler();
+    });
   }
 }

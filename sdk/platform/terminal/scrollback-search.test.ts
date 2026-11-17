@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 import { expect, test } from "bun:test";
 import {
   findMatches,
@@ -17,7 +18,7 @@ function buffer(
   return {
     length: rows.length,
     getLine: (row) => {
-      const value = rows[row];
+      const value = itemAt(rows, row);
       if (!value) return;
       const cells = value.cells ?? Array.from(value.text ?? "", (c) => cell(c));
       return { length: cols, isWrapped: !!value.wrapped, getCell: (col) => cells[col] ?? cell("") };

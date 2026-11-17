@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // Tab reaches the same widgets on Skia as on the DOM (#1504). The kernel
 // derives every stop from widget kinds and semantics, so a renderer with no
 // native focus model of its own still walks a settings-panel-shaped window.
@@ -48,7 +49,10 @@ test("Tab walks inputs, selects, links and tabs on Skia", async () => {
     .w(300)
     .h(400)
     .children([tabs, first, new Text("Name"), name, enabled, voice, link, notes, disabled, last]);
-  const surface = kit.MakeSurface(300, 400)!;
+  const surface = requireFixture(
+    kit.MakeSurface(300, 400),
+    "skia-tab-stops.test.ts:51: expected kit.MakeSurface(300, 400)",
+  );
   const font = await Bun.file(
     fileURLToPath(new URL("../../../fonts/gf-22.woff2", import.meta.url)),
   ).arrayBuffer();
@@ -80,7 +84,7 @@ test("Tab walks inputs, selects, links and tabs on Skia", async () => {
     );
     expect(selectedTab).toBeDefined();
     const expected: WidgetId[] = [
-      selectedTab!.id,
+      requireFixture(selectedTab, "skia-tab-stops.test.ts:83: expected selectedTab").id,
       first.id,
       name.id,
       enabled.id,
@@ -89,7 +93,7 @@ test("Tab walks inputs, selects, links and tabs on Skia", async () => {
       notes.id,
       last.id,
     ];
-    selectedTab!.focus();
+    requireFixture(selectedTab, "skia-tab-stops.test.ts:92: expected selectedTab").focus();
     const reached: (WidgetId | null)[] = [tree.focus];
     for (let step = 1; step < expected.length; step++) {
       renderer.key(tree, "Tab");

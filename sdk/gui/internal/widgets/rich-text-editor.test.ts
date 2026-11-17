@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { bindClipboardHost } from "../../../platform/clipboard.ts";
@@ -7,7 +9,7 @@ import { runEditOperation } from "./widget.ts";
 test("RichTextEditor retains only its closed capability profile", () => {
   const editor = new RichTextEditor("word-processor");
 
-  expect(editor.snapshot()).toMatchObject({
+  expect(widgetKernel(editor).snapshot()).toMatchObject({
     kind: "rich-text-editor",
     state: {
       layout: { mode: "column", minHeight: { unit: "px", value: 0 } },
@@ -19,7 +21,7 @@ test("RichTextEditor retains only its closed capability profile", () => {
 test("RichTextEditor routes document commands through its mounted renderer", () => {
   const renderer = new RecordingRenderer();
   const editor = new RichTextEditor("word-processor");
-  editor.mount(renderer, "page");
+  widgetKernel(editor).mount(renderer, "page");
 
   editor.setHtml("<p>Hello</p>").format("bold").setEditable(false);
   expect(renderer.commands).toEqual([
@@ -50,7 +52,7 @@ test("RichTextEditor routes document commands through its mounted renderer", () 
 test("the recording renderer presents seeded rich text before the editor reads it", async () => {
   const renderer = new RecordingRenderer();
   const editor = new RichTextEditor("text-box").setHtml("<p>First frame</p>");
-  editor.mount(renderer, "slide");
+  widgetKernel(editor).mount(renderer, "slide");
 
   await editor.whenPresented();
   expect(editor.getHtml()).toBe("<p>First frame</p>");
@@ -72,7 +74,7 @@ test("RichTextEditor converts renderer events into typed domain callbacks", () =
     .onInput((sample) => void (inputType = sample.inputType))
     .onPaste((sample) => ({ insertText: sample.text.toUpperCase() }))
     .onCustomLinkPolicy((href) => href.startsWith("yore://"));
-  editor.mount(renderer, "page");
+  widgetKernel(editor).mount(renderer, "page");
 
   const originalFailure = { reason: "input rejected" };
   renderer.emit({ type: "rich-text-error", id: editor.id, error: originalFailure });
@@ -106,7 +108,7 @@ test("RichTextEditor converts renderer events into typed domain callbacks", () =
 test("RichTextEditor reports a context-menu request with position and selection", () => {
   const renderer = new RecordingRenderer();
   const editor = new RichTextEditor("word-processor");
-  editor.mount(renderer, "page");
+  widgetKernel(editor).mount(renderer, "page");
   const sample = {
     clientX: 40,
     clientY: 60,
@@ -147,7 +149,7 @@ test("RichTextEditor reports a context-menu request with position and selection"
 test("RichTextEditor awaits renderer checkpoints and preserves original failures", async () => {
   const renderer = new RecordingRenderer();
   const editor = new RichTextEditor("word-processor");
-  editor.mount(renderer, "page");
+  widgetKernel(editor).mount(renderer, "page");
   let resolve!: (html: string) => void;
   const value = new Promise<string>((done) => {
     resolve = done;
@@ -170,15 +172,17 @@ test("RichTextEditor awaits renderer checkpoints and preserves original failures
   const failure = { kind: "editor failed" };
   renderer.commandResults.push({
     type: "rich-text",
+    // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     result: { type: "string-task", value: Promise.reject(failure) },
   });
-  expect(await editor.checkpointHtml().catch((error) => error)).toBe(failure);
+  expect(await editor.checkpointHtml().catch((error: unknown) => error)).toBe(failure);
 });
 
 test("export checkpoints await captured values and preserve renderer failures", async () => {
   const renderer = new RecordingRenderer();
   const editor = new RichTextEditor("word-processor");
-  editor.mount(renderer, "page");
+  widgetKernel(editor).mount(renderer, "page");
   let resolve!: (value: string) => void;
   renderer.commandResults.push({
     type: "rich-text",
@@ -210,9 +214,11 @@ test("export checkpoints await captured values and preserve renderer failures", 
   const failure = { code: "EXPORT_CHECKPOINT_FAILURE" };
   renderer.commandResults.push({
     type: "rich-text",
+    // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     result: { type: "tree-task", value: Promise.reject(failure) },
   });
-  expect(await editor.checkpointTree().catch((error) => error)).toBe(failure);
+  expect(await editor.checkpointTree().catch((error: unknown) => error)).toBe(failure);
 
   const document = { html: "<p>accepted</p>", tree };
   renderer.commandResults.push({
@@ -226,7 +232,7 @@ test("export checkpoints await captured values and preserve renderer failures", 
 test("document loading waits for admission and preserves failure identity", async () => {
   const renderer = new RecordingRenderer();
   const editor = new RichTextEditor("word-processor");
-  editor.mount(renderer, "page");
+  widgetKernel(editor).mount(renderer, "page");
   let resolve!: (html: string) => void;
   renderer.commandResults.push({
     type: "rich-text",
@@ -254,15 +260,17 @@ test("document loading waits for admission and preserves failure identity", asyn
   const failure = { kind: "document admission failed" };
   renderer.commandResults.push({
     type: "rich-text",
+    // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     result: { type: "string-task", value: Promise.reject(failure) },
   });
-  expect(await editor.loadHtml("bad").catch((error) => error)).toBe(failure);
+  expect(await editor.loadHtml("bad").catch((error: unknown) => error)).toBe(failure);
 });
 
 test("tree loading routes the structural document and awaits its HTML baseline", async () => {
   const renderer = new RecordingRenderer();
   const editor = new RichTextEditor("word-processor");
-  editor.mount(renderer, "page");
+  widgetKernel(editor).mount(renderer, "page");
   const root = Object.freeze({
     nodeType: 11,
     namespace: null,
@@ -304,9 +312,9 @@ test("tree loading routes the structural document and awaits its HTML baseline",
 test("editability can be configured before the editor is mounted", () => {
   const editor = new RichTextEditor("word-processor");
   editor.setEditable(false);
-  expect(editor.state.control.readOnly).toBe(true);
+  expect(widgetKernel(editor).state.control.readOnly).toBe(true);
   editor.setEditable(true);
-  expect(editor.state.control.readOnly).toBe(false);
+  expect(widgetKernel(editor).state.control.readOnly).toBe(false);
 });
 
 // The Paste command (a menu row, the palette) asks the program's paste policy
@@ -317,22 +325,24 @@ async function pasteCommand(
   clipboardHtml?: string,
 ) {
   const unbind = bindClipboardHost({
-    readText: async () => clipboardText,
+    readText: () => fixturePromise(() => clipboardText),
     ...(clipboardHtml === undefined
       ? {}
       : {
-          readRich: async () =>
-            clipboardText === null ? null : { text: clipboardText, html: clipboardHtml },
+          readRich: () =>
+            fixturePromise(() =>
+              clipboardText === null ? null : { text: clipboardText, html: clipboardHtml },
+            ),
         }),
-    writeText: async () => true,
-    readImage: async () => null,
-    writeImage: async () => false,
+    writeText: () => fixturePromise(() => true),
+    readImage: () => fixturePromise(() => null),
+    writeImage: () => fixturePromise(() => false),
   });
   try {
     const renderer = new RecordingRenderer();
     const editor = new RichTextEditor("word-processor");
     if (policy) editor.onPaste(policy);
-    editor.mount(renderer, "page");
+    widgetKernel(editor).mount(renderer, "page");
     // The edit selection the renderer last reported, then the live one.
     renderer.emit({
       type: "rich-text-selection",
@@ -378,17 +388,17 @@ async function richPasteActions(
   policy: Parameters<RichTextEditor["onPaste"]>[0] | null = null,
 ) {
   const unbind = bindClipboardHost({
-    readText: async () => text,
-    readRich: async () => ({ text, html }),
-    writeText: async () => true,
-    readImage: async () => null,
-    writeImage: async () => false,
+    readText: () => fixturePromise(() => text),
+    readRich: () => fixturePromise(() => ({ text, html })),
+    writeText: () => fixturePromise(() => true),
+    readImage: () => fixturePromise(() => null),
+    writeImage: () => fixturePromise(() => false),
   });
   try {
     const renderer = new RecordingRenderer();
     const editor = new RichTextEditor("word-processor");
     if (policy) editor.onPaste(policy);
-    editor.mount(renderer, "page");
+    widgetKernel(editor).mount(renderer, "page");
     renderer.emit({
       type: "rich-text-selection",
       id: editor.id,
@@ -466,20 +476,22 @@ test("Paste as a command asks the paste policy, which can replace or refuse the 
 async function editCommand(operation: "copy" | "cut" | "paste") {
   const written: string[] = [];
   const unbind = bindClipboardHost({
-    readText: async () => "pasted",
-    writeText: async (text) => {
-      written.push(text);
-      return true;
+    readText: () => fixturePromise(() => "pasted"),
+    writeText: (text) => {
+      return fixturePromise(() => {
+        written.push(text);
+        return true;
+      });
     },
-    readImage: async () => null,
-    writeImage: async () => false,
+    readImage: () => fixturePromise(() => null),
+    writeImage: () => fixturePromise(() => false),
   });
   try {
     const renderer = new RecordingRenderer();
     const editor = new RichTextEditor("word-processor");
     const inputs: unknown[] = [];
     editor.onInput((sample) => inputs.push(sample));
-    editor.mount(renderer, "page");
+    widgetKernel(editor).mount(renderer, "page");
     renderer.emit({
       type: "rich-text-selection",
       id: editor.id,

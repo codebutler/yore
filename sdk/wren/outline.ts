@@ -1,3 +1,5 @@
+import { defined } from "./invariants.ts";
+import { itemAt } from "../std/array.ts";
 // The Wren outline — pure, bun-tested, no DOM/VFS at load. Every editor that
 // shows Wren (Wrench's Code tabs, Scribe, Slide's scripts) reads a text's
 // structure from here: a small Wren TOKENIZER (not a regex — strings with
@@ -104,7 +106,7 @@ export function tokenize(source: string, opts: { trivia?: boolean } = {}): Token
   };
 
   while (i < n) {
-    const ch = source[i]!;
+    const ch = defined(source[i], "required source[i]");
     if (ch === "\n" || ch === " " || ch === "\t" || ch === "\r") {
       if (trivia && ch === "\n")
         out.push({ kind: "newline", text: "\n", start: i, end: i + 1, line });
@@ -152,7 +154,7 @@ export function tokenize(source: string, opts: { trivia?: boolean } = {}): Token
     }
     if (IDENT_START.test(ch)) {
       let k = i + 1;
-      while (k < n && IDENT_PART.test(source[k]!)) k++;
+      while (k < n && IDENT_PART.test(defined(source[k], "required source[k]"))) k++;
       out.push({ kind: "ident", text: source.slice(i, k), start: i, end: k, line: startLine });
       advance(k);
       continue;
@@ -160,7 +162,7 @@ export function tokenize(source: string, opts: { trivia?: boolean } = {}): Token
     if (DIGIT.test(ch)) {
       let k = i + 1;
       const hex = ch === "0" && (source[i + 1] === "x" || source[i + 1] === "X");
-      while (k < n && /[0-9A-Za-z_.]/.test(source[k]!)) {
+      while (k < n && /[0-9A-Za-z_.]/.test(defined(source[k], "required source[k]"))) {
         // `1..2` is a range, not a malformed number.
         if (source[k] === "." && !DIGIT.test(source[k + 1] ?? "")) break;
         // An exponent's sign is the number's: `314.159e-02`.
@@ -216,8 +218,9 @@ export interface TypeSpan {
 export function typeEnd(tokens: readonly Token[], k: number): number {
   const line = tokens[k]?.line;
   const at = (j: number): Token | undefined =>
-    tokens[j] && tokens[j]!.line === line ? tokens[j] : undefined;
-  const isPunct = (j: number, text: string) => at(j)?.kind === "punct" && at(j)!.text === text;
+    tokens[j] && tokens[j].line === line ? tokens[j] : undefined;
+  const isPunct = (j: number, text: string) =>
+    at(j)?.kind === "punct" && defined(at(j), "at(j) must exist").text === text;
   // A comma-separated list of types up to and past its `)`.
   const list = (j: number): number => {
     if (isPunct(j, ")")) return j + 1;
@@ -249,7 +252,7 @@ export function typeEnd(tokens: readonly Token[], k: number): number {
   };
   const union = (j: number): number => {
     let e = primary(j);
-    while (e > j && at(e)?.kind === "ident" && at(e)!.text === "or") {
+    while (e > j && at(e)?.kind === "ident" && defined(at(e), "at(e) must exist").text === "or") {
       const next = primary(e + 1);
       if (next === e + 1) break;
       e = next;
@@ -267,8 +270,8 @@ function readType(
 ): { type: TypeSpan | null; next: number } {
   const end = typeEnd(tokens, k);
   if (end === k) return { type: null, next: k };
-  const start = tokens[k]!.start;
-  const stop = tokens[end - 1]!.end;
+  const start = defined(tokens[k], "required tokens[k]").start;
+  const stop = defined(tokens[end - 1], "required tokens[end - 1]").end;
   return { type: { text: source.slice(start, stop), start, end: stop }, next: end };
 }
 
@@ -320,7 +323,7 @@ function paramsBetween(
   const out: OutlineParam[] = [];
   let k = from;
   while (k < to) {
-    const name = tokens[k]!;
+    const name = defined(tokens[k], "required tokens[k]");
     if (name.kind !== "ident") {
       k++;
       continue;
@@ -334,7 +337,7 @@ function paramsBetween(
     }
     out.push({ name: name.text, start: name.start, type });
     // On to the token after the next comma.
-    while (next < to && tokens[next]!.text !== ",") next++;
+    while (next < to && defined(tokens[next], "required tokens[next]").text !== ",") next++;
     k = next + 1;
   }
   return out;
@@ -361,7 +364,7 @@ function opensOf(tokens: readonly Token[], k: number): boolean {
   return (
     tokens[k]?.text === "(" &&
     tokens[k + 1]?.text === "of" &&
-    tokens[k + 1]!.kind === "ident" &&
+    defined(tokens[k + 1], "required tokens[k + 1]").kind === "ident" &&
     tokens[k + 2]?.kind === "ident"
   );
 }
@@ -516,14 +519,23 @@ const OPERATOR_NAMES = new Set([
  *  skipped; an `if`/`while`/`for`/`else` body is the member's own. */
 function bodyReturnsNothing(tokens: readonly Token[], open: number, close: number): boolean {
   const code = (k: number) => {
-    while (k < close && (tokens[k]!.kind === "comment" || tokens[k]!.kind === "newline")) k++;
+    while (
+      k < close &&
+      (defined(tokens[k], "required tokens[k]").kind === "comment" ||
+        defined(tokens[k], "required tokens[k]").kind === "newline")
+    )
+      k++;
     return k;
   };
   const first = code(open + 1);
   if (first === close) return true;
-  if (tokens[first]!.line === tokens[open]!.line) return false;
+  if (
+    defined(tokens[first], "required tokens[first]").line ===
+    defined(tokens[open], "required tokens[open]").line
+  )
+    return false;
   for (let k = first; k < close; k = code(k + 1)) {
-    const t = tokens[k]!;
+    const t = defined(tokens[k], "required tokens[k]");
     if (t.kind === "punct" && t.text === "{" && !controlBody(tokens, k)) {
       k = matching(tokens, k, "{", "}");
       continue;
@@ -562,8 +574,9 @@ function bodyExpression(
   const first = body[0];
   const last = body[body.length - 1];
   if (!first || !last || STATEMENT_WORDS.has(first.text)) return null;
-  const line = tokens[open]!.line;
-  if (first.line !== line || tokens[close]!.line !== line) return null;
+  const line = defined(tokens[open], "required tokens[open]").line;
+  if (first.line !== line || defined(tokens[close], "required tokens[close]").line !== line)
+    return null;
   return [first.start, last.end];
 }
 
@@ -576,7 +589,7 @@ function controlBody(tokens: readonly Token[], at: number): boolean {
   if (before.text !== ")") return false;
   let depth = 0;
   for (let k = at - 1; k >= 0; k--) {
-    const x = tokens[k]!.text;
+    const x = defined(tokens[k], "required tokens[k]").text;
     if (x === ")") depth++;
     else if (x === "(" && --depth === 0) {
       const head = tokens[k - 1]?.text;
@@ -591,7 +604,7 @@ function controlBody(tokens: readonly Token[], at: number): boolean {
 function matching(tokens: readonly Token[], at: number, open: string, close: string): number {
   let depth = 0;
   for (let k = at; k < tokens.length; k++) {
-    const t = tokens[k]!;
+    const t = defined(tokens[k], "required tokens[k]");
     if (t.kind !== "punct") continue;
     if (t.text === open) depth++;
     else if (t.text === close) {
@@ -621,11 +634,11 @@ function parseAttribute(
   tokens: readonly Token[],
   k: number,
 ): { attribute: OutlineAttribute; next: number } | null {
-  if (tokens[k]?.kind !== "punct" || tokens[k]!.text !== "#") return null;
+  if (tokens[k]?.kind !== "punct" || tokens[k].text !== "#") return null;
   let j = k + 1;
   const runtime = tokens[j]?.text === "!";
   if (runtime) j++;
-  const name = tokens[j];
+  const name = itemAt(tokens, j);
   if (name?.kind !== "ident") return null;
   j++;
   let value: string | null = null;
@@ -669,19 +682,19 @@ function parseMember(
   eofOffset: number,
   attributes: readonly OutlineAttribute[] = [],
 ): { member: OutlineMember | null; next: number } {
-  const first = tokens[k]!;
+  const first = defined(tokens[k], "required tokens[k]");
   let foreign = false;
   let isStatic = false;
   let isConstruct = false;
   let at = k;
-  while (at < bodyClose && MEMBER_MODIFIERS.has(tokens[at]!.text)) {
-    const word = tokens[at]!.text;
+  while (at < bodyClose && MEMBER_MODIFIERS.has(defined(tokens[at], "required tokens[at]").text)) {
+    const word = defined(tokens[at], "required tokens[at]").text;
     if (word === "foreign") foreign = true;
     else if (word === "static") isStatic = true;
     else isConstruct = true;
     at++;
   }
-  const nameTok = tokens[at];
+  const nameTok = itemAt(tokens, at);
   if (!nameTok || at >= bodyClose) return { member: null, next: at + 1 };
   let name: string;
   let kind: MemberKind;
@@ -708,7 +721,7 @@ function parseMember(
     typeParams = read.params;
     after = read.next;
   }
-  const t = tokens[after];
+  const t = itemAt(tokens, after);
   if (t?.text === "=" && tokens[after + 1]?.text === "(") {
     const close = matching(tokens, after + 1, "(", ")");
     params = [...params, ...paramsBetween(source, tokens, after + 2, close)];
@@ -754,7 +767,7 @@ function parseMember(
     startLine: first.line,
     start: first.start,
   };
-  const open = tokens[after];
+  const open = itemAt(tokens, after);
   if (foreign || open?.text !== "{" || after >= bodyClose) {
     // A foreign member has no body; a half-typed one ends where it stops.
     const lastTok = tokens[Math.min(after, bodyClose) - 1] ?? nameTok;
@@ -774,25 +787,25 @@ function parseMember(
   }
   const close = matching(tokens, after, "{", "}");
   const closed = close < bodyClose;
-  const closeTok = closed ? tokens[close]! : null;
+  const closeTok = closed ? defined(tokens[close], "required tokens[close]") : null;
   return {
     member: {
       ...base,
       endLine: closeTok
         ? closeTok.line
         : bodyClose < tokens.length
-          ? tokens[bodyClose]!.line
+          ? defined(tokens[bodyClose], "required tokens[bodyClose]").line
           : eofLine,
       end: closeTok
         ? closeTok.end
         : bodyClose < tokens.length
-          ? tokens[bodyClose]!.start
+          ? defined(tokens[bodyClose], "required tokens[bodyClose]").start
           : eofOffset,
       bodyStart: open.end,
       bodyEnd: closeTok
         ? closeTok.start
         : bodyClose < tokens.length
-          ? tokens[bodyClose]!.start
+          ? defined(tokens[bodyClose], "required tokens[bodyClose]").start
           : eofOffset,
       closed,
       returnsNothing: closed && bodyReturnsNothing(tokens, after, close),
@@ -812,7 +825,7 @@ export function outline(source: string, tokens: readonly Token[] = tokenize(sour
   // Attributes since the last statement: the next class's.
   let pending: OutlineAttribute[] = [];
   while (k < tokens.length) {
-    const t = tokens[k]!;
+    const t = defined(tokens[k], "required tokens[k]");
     const attr = parseAttribute(tokens, k);
     if (attr) {
       pending.push(attr.attribute);
@@ -830,7 +843,7 @@ export function outline(source: string, tokens: readonly Token[] = tokenize(sour
     if (
       t.text === "record" &&
       tokens[k + 1]?.kind === "ident" &&
-      (k === 0 || tokens[k - 1]!.line !== t.line)
+      (k === 0 || defined(tokens[k - 1], "required tokens[k - 1]").line !== t.line)
     ) {
       pending = [];
       const read = parseRecord(source, tokens, k, eofLine);
@@ -846,8 +859,8 @@ export function outline(source: string, tokens: readonly Token[] = tokenize(sour
     }
     const classAttributes = pending;
     pending = [];
-    const classTok = isForeign ? tokens[k + 1]! : t;
-    const nameTok = tokens[isForeign ? k + 2 : k + 1];
+    const classTok = isForeign ? defined(tokens[k + 1], "required tokens[k + 1]") : t;
+    const nameTok = itemAt(tokens, isForeign ? k + 2 : k + 1);
     if (!nameTok || nameTok.kind !== "ident") {
       k++;
       continue;
@@ -862,7 +875,7 @@ export function outline(source: string, tokens: readonly Token[] = tokenize(sour
     let superclass: string | null = null;
     let superclassType: TypeSpan | null = null;
     if (tokens[at]?.text === "is" && tokens[at + 1]?.kind === "ident") {
-      superclass = tokens[at + 1]!.text;
+      superclass = defined(tokens[at + 1], "required tokens[at + 1]").text;
       const read = readType(source, tokens, at + 1);
       superclassType = read.type;
       at = Math.max(read.next, at + 2);
@@ -887,15 +900,18 @@ export function outline(source: string, tokens: readonly Token[] = tokenize(sour
         continue;
       }
       // A field declaration: `_items as List(of Item)`, `__all as Num`.
-      const fieldTok = tokens[m]!;
+      const fieldTok = defined(tokens[m], "required tokens[m]");
       if (
         fieldTok.kind === "ident" &&
         fieldTok.text.startsWith("_") &&
         tokens[m + 1]?.text === "as" &&
-        tokens[m + 1]!.line === fieldTok.line
+        defined(tokens[m + 1], "required tokens[m + 1]").line === fieldTok.line
       ) {
         const read = readType(source, tokens, m + 2);
-        const last = tokens[Math.max(read.next, m + 2) - 1]!;
+        const last = defined(
+          tokens[Math.max(read.next, m + 2) - 1],
+          "required tokens[Math.max(read.next, m + 2) - 1]",
+        );
         fields.push({
           name: fieldTok.text,
           isStatic: fieldTok.text.startsWith("__"),
@@ -913,7 +929,7 @@ export function outline(source: string, tokens: readonly Token[] = tokenize(sour
       if (parsed.member) members.push(parsed.member);
       m = Math.max(parsed.next, m + 1);
     }
-    const closeTok = closed ? tokens[closeIdx]! : null;
+    const closeTok = closed ? defined(tokens[closeIdx], "required tokens[closeIdx]") : null;
     classes.push({
       name: nameTok.text,
       attributes: classAttributes,
@@ -925,7 +941,7 @@ export function outline(source: string, tokens: readonly Token[] = tokenize(sour
       endLine: closeTok ? closeTok.line : eofLine,
       start: t.start,
       end: closeTok ? closeTok.end : source.length,
-      open: tokens[openIdx]!.start,
+      open: defined(tokens[openIdx], "required tokens[openIdx]").start,
       close: closeTok ? closeTok.start : null,
       nameStart: nameTok.start,
       members,
@@ -943,7 +959,7 @@ function parseRecord(
   k: number,
   eofLine: number,
 ): { record: OutlineRecord; next: number } {
-  const nameTok = tokens[k + 1]!;
+  const nameTok = defined(tokens[k + 1], "required tokens[k + 1]");
   let at = k + 2;
   let typeParams: OutlineTypeParam[] = [];
   if (opensOf(tokens, at)) {
@@ -957,7 +973,7 @@ function parseRecord(
     close = matching(tokens, at, "{", "}");
     let f = at + 1;
     while (f < close) {
-      const name = tokens[f]!;
+      const name = defined(tokens[f], "required tokens[f]");
       if (name.kind !== "ident") {
         f++;
         continue;
@@ -971,21 +987,27 @@ function parseRecord(
       }
       fields.push({ name: name.text, start: name.start, type });
       // The next field follows a comma or begins a new line.
-      while (next < close && tokens[next]!.text !== "," && tokens[next]!.line === name.line) next++;
+      while (
+        next < close &&
+        defined(tokens[next], "required tokens[next]").text !== "," &&
+        defined(tokens[next], "required tokens[next]").line === name.line
+      )
+        next++;
       f = tokens[next]?.text === "," ? next + 1 : next;
     }
   }
   const last = tokens[Math.min(close, tokens.length - 1)] ?? nameTok;
-  const closed = close < tokens.length && tokens[close]!.text === "}";
+  const closed =
+    close < tokens.length && defined(tokens[close], "required tokens[close]").text === "}";
   return {
     record: {
       name: nameTok.text,
       nameStart: nameTok.start,
       typeParams,
       fields,
-      startLine: tokens[k]!.line,
+      startLine: defined(tokens[k], "required tokens[k]").line,
       endLine: closed ? last.line : eofLine,
-      start: tokens[k]!.start,
+      start: defined(tokens[k], "required tokens[k]").start,
       end: closed ? last.end : source.length,
     },
     next: closed ? close + 1 : Math.max(close, at),
@@ -1069,7 +1091,7 @@ export function codeOutline(source: string): CodeOutline {
   const unique = (key: string): string => {
     const n = seen.get(key) ?? 0;
     seen.set(key, n + 1);
-    return n ? `${key}#${n}` : key;
+    return n ? `${key}#${String(n)}` : key;
   };
   const tree = outline(source);
   const classRows = tree.classes.map((cls): TreeNode => {
@@ -1109,7 +1131,11 @@ export function codeOutline(source: string): CodeOutline {
     };
   });
   // Rows in document order; a row's spans were pushed with it.
-  const nodes = [...classRows, ...recordRows].sort((a, b) => lines.get(a.id)! - lines.get(b.id)!);
+  const nodes = [...classRows, ...recordRows].sort(
+    (a, b) =>
+      defined(lines.get(a.id), "lines.get(a.id) must exist") -
+      defined(lines.get(b.id), "lines.get(b.id) must exist"),
+  );
   spans.sort((a, b) => a.from - b.from);
   return {
     nodes,

@@ -39,6 +39,14 @@ import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 export type { DesktopIconModel } from "../../sdk/platform/renderer/desktop-icon-contract.ts";
 
 export function desktopIconSurface(environment: UiEnvironment, options: DesktopIconSurfaceOptions) {
+  // These callbacks retain their synchronous input replies, while the desktop
+  // environment owns any native asynchronous work they launch.
+  function ownIconCompletion(completion: unknown) {
+    if (completion instanceof Promise) {
+      const operation: Promise<unknown> = completion;
+      environment.retirement.own(operation);
+    }
+  }
   const root = new Surface({ shadow: false, marker: "desktop", layer: "desktop" })
     .controlId("yore-desktop")
     .fixed()
@@ -77,6 +85,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
   let selected = new Set<string>();
   let hasFocus = false;
   let disposed = false;
+  const isDisposed = () => disposed;
   let installed = false;
   let stopResize = () => {};
   let marquee: SelectionMarquee | null = null;
@@ -161,7 +170,10 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     const picture = desktopPictureProp.get();
     const scheme = environment.services.preferences.read().colorScheme;
     const path = picture ? pictureFor(picture, scheme) : null;
-    if (path === requestedPicturePath) return paintContrast();
+    if (path === requestedPicturePath) {
+      paintContrast();
+      return;
+    }
     requestedPicturePath = path;
     sampledPicture = null;
     failedPicturePath = null;
@@ -218,9 +230,9 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     const dy = next.y - active.model.position.y;
     for (const item of active.starts) {
       const position = placeOnGrid({ x: item.position.x + dx, y: item.position.y + dy }, area);
-      if (disposed || models.get(item.model.id) !== item.model) break;
-      item.model.onReposition?.(position);
-      if (!disposed && models.get(item.model.id) === item.model) {
+      if (isDisposed() || models.get(item.model.id) !== item.model) break;
+      ownIconCompletion(item.model.onReposition?.(position));
+      if (!isDisposed() && models.get(item.model.id) === item.model) {
         const view = views.get(item.model.id);
         if (view) {
           view.position = position;
@@ -283,7 +295,9 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
       ),
     onExternalDrop: options.onExternalDrop,
   });
-  root.outsidePress(true).onOutsidePress(() => selectMany(new Set()));
+  root.outsidePress(true).onOutsidePress(() => {
+    selectMany(new Set());
+  });
   root.onPointer((event) => {
     if (event.phase === "down") marqueeAllowed = event.button === 0;
   });
@@ -372,16 +386,16 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
       tile.own(publishDesktopObstacle("icon", tile));
       tile.onClick((event) => {
         select(model.id);
-        if (event.pointerType === "touch") model.onOpen();
+        if (event.pointerType === "touch") ownIconCompletion(model.onOpen());
         return { type: "stop-propagation" };
       });
       tile.onDoubleClick(() => {
-        model.onOpen();
+        ownIconCompletion(model.onOpen());
         return { type: "prevent-default" };
       });
       tile.onRightClick((event) => {
         select(model.id);
-        model.onContextMenu({ x: event.x, y: event.y });
+        ownIconCompletion(model.onContextMenu({ x: event.x, y: event.y }));
         return { type: "consume" };
       });
       let grab = { x: 0, y: 0 };
@@ -400,8 +414,11 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
             model.srcPath
               ? selected.has(model.id) && selected.size > 1
                 ? [...models.values()]
-                    .filter((item) => selected.has(item.id) && item.srcPath)
-                    .map((item) => item.srcPath!)
+                    .filter(
+                      (item): item is DesktopIconModel & { srcPath: string } =>
+                        selected.has(item.id) && !!item.srcPath,
+                    )
+                    .map((item) => item.srcPath)
                 : [model.srcPath]
               : [],
           ...(model.isBuiltin ? { itemId: model.id } : {}),
@@ -445,7 +462,9 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
           onExternalDrop: model.onExternalDrop
             ? (files) => {
                 paintSelection();
-                return model.onExternalDrop!(files);
+                if (!model.onExternalDrop)
+                  throw new Error(`Desktop icon ${model.id} lost its external drop handler`);
+                return model.onExternalDrop(files);
               }
             : undefined,
         });
@@ -469,7 +488,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
   function openSelected() {
     const model = models.get(selectedId() || "");
     if (!model) return false;
-    model.onOpen();
+    ownIconCompletion(model.onOpen());
     return true;
   }
   function handleKey(
@@ -496,7 +515,9 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
       next = undefined;
       for (const item of items) {
         if (item.id === current.id) continue;
-        const bounds = views.get(item.id)!.root.rect();
+        const view = views.get(item.id);
+        if (!view) throw new Error(`Desktop icon ${item.id} has no rendered view`);
+        const bounds = view.root.rect();
         const dx = bounds.left + bounds.width / 2 - cx,
           dy = bounds.top + bounds.height / 2 - cy;
         const candidate =

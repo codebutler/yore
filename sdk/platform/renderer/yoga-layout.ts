@@ -84,7 +84,8 @@ function dimension(value: Length | undefined, metrics: LayoutMetrics, axis: "x" 
     case "max-content":
       return "max-content";
     case "percent":
-      return `${value.value}%`;
+      // The numeric source establishes Yoga's percentage-string contract.
+      return `${String(value.value)}%` as `${number}%`;
     default:
       return resolveLayoutLength(value, metrics, axis);
   }
@@ -292,7 +293,7 @@ export class YogaLayoutBox {
       layout.mode !== "grid";
     node.setJustifyContent(
       blockContent
-        ? justification[VERTICAL_ALIGNMENT[layout.verticalAlignment!]]
+        ? justification[VERTICAL_ALIGNMENT[layout.verticalAlignment]]
         : layout.mode === "grid" && layout.justify === undefined
           ? Justify.Stretch
           : justification[layout.justify ?? "start"],

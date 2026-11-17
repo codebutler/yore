@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // An opt-in, one-shot design picture for a placed UserControl. Each instance
 // owns a worker VM and paints into the paint surface on its own design
 // surface: a control whose class a program paints (`@wren-paint-surface
@@ -54,7 +55,7 @@ export function controlPreview(
       continue;
     const key = attr.name.slice(7);
     if (!key) continue;
-    const name = key[0]!.toLowerCase() + key.slice(1);
+    const name = defined(key[0], "required key[0]").toLowerCase() + key.slice(1);
     try {
       const value: unknown = JSON.parse(attr.value);
       data[name] =
@@ -102,6 +103,7 @@ export function paintControlPreview(
   const { access } = surface;
 
   let disposed = false;
+  const isDisposed = (): boolean => disposed;
   let vm: WrenVM | null = null;
   let booting = true;
   let canvasRef = "";
@@ -112,15 +114,15 @@ export function paintControlPreview(
   const sourcePlace = (line: number) => {
     for (const module of project.modules) {
       const count = module.code.split("\n").length;
-      if (line <= count) return `${module.name} line ${line}`;
+      if (line <= count) return `${module.name} line ${String(line)}`;
       line -= count;
     }
-    return `line ${line}`;
+    return `line ${String(line)}`;
   };
   let postError = "";
   let errorLayer: Box | null = null;
   const showError = (message: string) => {
-    if (disposed || errorText) return;
+    if (isDisposed() || errorText) return;
     errorText = message;
     onError(`${unit.doc.form.name} preview: ${message}`);
     errorLayer = new Box()
@@ -152,7 +154,7 @@ export function paintControlPreview(
   void (async () => {
     try {
       const { createVM } = await import("../index.ts");
-      if (disposed) return;
+      if (isDisposed()) return;
       const errors: string[] = [];
       const made = await createVM({
         thread: "worker",
@@ -169,7 +171,9 @@ export function paintControlPreview(
             const ref = bindings.ref(wrapWidget.wrap(canvas));
             canvasRef = `{"__ref": [${ref.__ref.map(wrenLiteral).join(", ")}]}`;
           },
-          onEventError: (_id, error) => fail(String(error)),
+          onEventError: (_id, error) => {
+            fail(String(error));
+          },
           onBlockSettled: ({ failed, idle }) => {
             if (failed !== null || (idle && postError)) fail();
           },
@@ -186,10 +190,12 @@ export function paintControlPreview(
         },
         watchdog: {
           budgetMs: 350,
-          onNotResponding: (control) => control.end(),
+          onNotResponding: (control) => {
+            control.end();
+          },
         },
       });
-      if (disposed) {
+      if (isDisposed()) {
         void made.dispose();
         return;
       }
@@ -206,8 +212,11 @@ Refs_.get(${canvasRef}).${eventMethodName(event)} {|e|
         { library: true },
       );
       booting = false;
-      if (disposed) return;
-      if (boot !== 0 || postError) return fail();
+      if (isDisposed()) return;
+      if (boot !== 0 || postError) {
+        fail();
+        return;
+      }
       // Modules may hold the same drawing helper the live UserControl uses.
       // No form, window, control event, or Load method is executed here.
       const source = [...project.modules.map((m) => m.code), unit.doc.code].join("\n");
@@ -215,7 +224,7 @@ Refs_.get(${canvasRef}).${eventMethodName(event)} {|e|
         fail(lastError ? errorMessage() : (errors[0] ?? "Wren could not compile"));
         return;
       }
-      if (disposed) return;
+      if (isDisposed()) return;
       // Each Paint gets a fresh literal map, as the old one-shot call did.
       let installed: string;
       do {
@@ -225,8 +234,11 @@ Refs_.get(${canvasRef}).${eventMethodName(event)} {|e|
 designPaint_ = Fn.new {|p, data| ${unit.doc.form.name}.designPaint(p, data) }`,
           { library: true },
         );
-        if (disposed) return;
-        if (setup !== 0 || postError) return fail();
+        if (isDisposed()) return;
+        if (setup !== 0 || postError) {
+          fail();
+          return;
+        }
         // A property can change while the worker is compiling this glue.
       } while (installed !== dataLiteral);
       ready = true;
@@ -251,15 +263,17 @@ designPaint_ = Fn.new {|p, data| ${unit.doc.form.name}.designPaint(p, data) }`,
       const value = literal(next);
       if (value === dataLiteral) return;
       dataLiteral = value;
-      if (vm && ready && !disposed)
+      if (vm && ready && !isDisposed())
         void vm
           .interpret(`designData_ = Fn.new { ${value} }`, { library: true })
           .then((rc) => {
-            if (disposed) return;
+            if (isDisposed()) return;
             if (rc !== 0 || postError) fail();
             else access.refresh();
           })
-          .catch((error) => fail(String(error)));
+          .catch((error: unknown) => {
+            fail(String(error));
+          });
     },
   };
 }

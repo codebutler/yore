@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Wrench's rename engine over a real project store: the designer's renames
 // (the (Name) row, a command, a module) and a Code tab's F2 go through one
 // engine, every reference follows, and ONE undo restores all of it — solo and
@@ -51,7 +52,11 @@ function workspace(initial: ProjectDoc, open: readonly string[] = []) {
   const linked = createLinkedSteps();
   const editors = new Map<string, RefactorEditor & { h: LinkableHistory }>();
   const codeOf = (unit: string) =>
-    project.storeOf(unit)?.doc.get().code ?? project.modules.get().find((m) => m.id === unit)!.code;
+    project.storeOf(unit)?.doc.get().code ??
+    requiredFixtureValue(
+      project.modules.get().find((m) => m.id === unit),
+      "apps/wrench/refactor.test.ts requires project.modules.get().find((m) => m.id === unit)",
+    ).code;
   const setCode = (unit: string, code: string) => {
     const store = project.storeOf(unit);
     if (store) store.setCode(code);
@@ -60,7 +65,9 @@ function workspace(initial: ProjectDoc, open: readonly string[] = []) {
   for (const unit of open) {
     const h = createHistory<string>({
       snapshot: () => codeOf(unit),
-      restore: (s) => setCode(unit, s),
+      restore: (s) => {
+        setCode(unit, s);
+      },
     });
     editors.set(unit, {
       h,
@@ -84,7 +91,10 @@ function workspace(initial: ProjectDoc, open: readonly string[] = []) {
 describe("the designer's renames go through the engine", () => {
   test("(Name) on a control: every use follows, its handlers keep their names; one undo restores all", () => {
     const { project, linked, codeOf } = workspace(addressBook);
-    const book = project.storeOf("f_book")!;
+    const book = requiredFixtureValue(
+      project.storeOf("f_book"),
+      '(Name) on a control: every use follows, its handlers keep their names; one undo restores all requires project.storeOf("f_book")',
+    );
     const before = codeOf("f_book");
     expect(book.renameObject("c_names", "people")).toBeNull();
     expect(book.doc.get().controls.find((c) => c.id === "c_names")!.name).toBe("people");
@@ -95,7 +105,12 @@ describe("the designer's renames go through the engine", () => {
 
     const undo = linked.wrap(book.history);
     undo.undo();
-    expect(book.doc.get().controls.find((c) => c.id === "c_names")!.name).toBe("names");
+    expect(
+      requiredFixtureValue(
+        book.doc.get().controls.find((c) => c.id === "c_names"),
+        '(Name) on a control: every use follows, its handlers keep their names; one undo restores all requires book.doc.get().controls.find((c) => c.id === "c_names")',
+      ).name,
+    ).toBe("names");
     expect(codeOf("f_book")).toBe(before);
     undo.redo();
     expect(codeOf("f_book")).toContain("people.items(Contacts.all");
@@ -107,7 +122,10 @@ describe("the designer's renames go through the engine", () => {
 
   test("the Properties (Name) row and a command's Name take the same path", () => {
     const { project, codeOf } = workspace(addressBook);
-    const card = project.storeOf("f_card")!;
+    const card = requiredFixtureValue(
+      project.storeOf("f_card"),
+      'the Properties (Name) row and a command\'s Name take the same path requires project.storeOf("f_card")',
+    );
     card.selection.set(["c_name"]);
     expect(card.editProperty({ key: "name", value: "fullName", phase: "commit" })).toBeNull();
     expect(codeOf("f_card")).toContain('fullName.value = arg["contact"]["name"]');
@@ -115,8 +133,14 @@ describe("the designer's renames go through the engine", () => {
 
     // A command used by code: its uses follow its Name; its handler is a
     // method whose name stays.
-    const id = card.addCommand(null, 0)!;
-    const item = card.doc.get().commands.find((m) => m.id === id)!.name;
+    const id = requiredFixtureValue(
+      card.addCommand(null, 0),
+      "the Properties (Name) row and a command's Name take the same path requires card.addCommand(null, 0)",
+    );
+    const item = requiredFixtureValue(
+      card.doc.get().commands.find((m) => m.id === id),
+      "the Properties (Name) row and a command's Name take the same path requires card.doc.get().commands.find((m) => m.id === id)",
+    ).name;
     card.setCode(
       codeOf("f_card").replace(
         "cancelButtonClick(e as PressSample(of Button)) { close() }",
@@ -126,16 +150,36 @@ describe("the designer's renames go through the engine", () => {
     expect(card.setCommandProp(id, "handler", "picked")).toBeNull();
     expect(card.setCommandProp(id, "name", "fileOpen")).toBeNull();
     expect(codeOf("f_card")).toContain("picked(e) { fileOpen.checked = true }");
-    expect(card.doc.get().commands.find((m) => m.id === id)!.handler).toBe("picked");
+    expect(
+      requiredFixtureValue(
+        card.doc.get().commands.find((m) => m.id === id),
+        "the Properties (Name) row and a command's Name take the same path requires card.doc.get().commands.find((m) => m.id === id)",
+      ).handler,
+    ).toBe("picked");
   });
 
   test("a command or popup named in code is refused a reserved toolbar word; nothing changes", () => {
     const { project, codeOf, service } = workspace(addressBook);
-    const card = project.storeOf("f_card")!;
-    const id = card.addCommand(null, 0)!;
-    const item = card.doc.get().commands.find((m) => m.id === id)!.name;
-    const popup = card.addPopup()!;
-    const menu = card.doc.get().popups.find((p) => p.id === popup)!.name;
+    const card = requiredFixtureValue(
+      project.storeOf("f_card"),
+      'a command or popup named in code is refused a reserved toolbar word; nothing changes requires project.storeOf("f_card")',
+    );
+    const id = requiredFixtureValue(
+      card.addCommand(null, 0),
+      "a command or popup named in code is refused a reserved toolbar word; nothing changes requires card.addCommand(null, 0)",
+    );
+    const item = requiredFixtureValue(
+      card.doc.get().commands.find((m) => m.id === id),
+      "a command or popup named in code is refused a reserved toolbar word; nothing changes requires card.doc.get().commands.find((m) => m.id === id)",
+    ).name;
+    const popup = requiredFixtureValue(
+      card.addPopup(),
+      "a command or popup named in code is refused a reserved toolbar word; nothing changes requires card.addPopup()",
+    );
+    const menu = requiredFixtureValue(
+      card.doc.get().popups.find((p) => p.id === popup),
+      "a command or popup named in code is refused a reserved toolbar word; nothing changes requires card.doc.get().popups.find((p) => p.id === popup)",
+    ).name;
     card.setCode(
       codeOf("f_card").replace(
         "cancelButtonClick(e as PressSample(of Button)) { close() }",
@@ -156,8 +200,18 @@ describe("the designer's renames go through the engine", () => {
       const plan = service.rename("f_card", { line, col }, word);
       expect(plan.ok ? null : plan.error).toBe(reason(word));
       expect(codeOf("f_card")).toBe(code);
-      expect(card.doc.get().commands.find((m) => m.id === id)!.name).toBe(item);
-      expect(card.doc.get().popups.find((p) => p.id === popup)!.name).toBe(menu);
+      expect(
+        requiredFixtureValue(
+          card.doc.get().commands.find((m) => m.id === id),
+          "a command or popup named in code is refused a reserved toolbar word; nothing changes requires card.doc.get().commands.find((m) => m.id === id)",
+        ).name,
+      ).toBe(item);
+      expect(
+        requiredFixtureValue(
+          card.doc.get().popups.find((p) => p.id === popup),
+          "a command or popup named in code is refused a reserved toolbar word; nothing changes requires card.doc.get().popups.find((p) => p.id === popup)",
+        ).name,
+      ).toBe(menu);
     }
     // A control may still be called `space`: toolbars name commands only.
     expect(card.renameObject("c_name", "space")).toBeNull();
@@ -165,9 +219,18 @@ describe("the designer's renames go through the engine", () => {
 
   test("a popup's name goes through the engine: code follows, the popup's items stay", () => {
     const { project, codeOf } = workspace(addressBook);
-    const card = project.storeOf("f_card")!;
-    const popup = card.addPopup()!;
-    const name = card.doc.get().popups.find((p) => p.id === popup)!.name;
+    const card = requiredFixtureValue(
+      project.storeOf("f_card"),
+      "a popup's name goes through the engine: code follows, the popup's items stay requires project.storeOf(\"f_card\")",
+    );
+    const popup = requiredFixtureValue(
+      card.addPopup(),
+      "a popup's name goes through the engine: code follows, the popup's items stay requires card.addPopup()",
+    );
+    const name = requiredFixtureValue(
+      card.doc.get().popups.find((p) => p.id === popup),
+      "a popup's name goes through the engine: code follows, the popup's items stay requires card.doc.get().popups.find((p) => p.id === popup)",
+    ).name;
     card.setCode(
       codeOf("f_card").replace(
         "cancelButtonClick(e as PressSample(of Button)) { close() }",
@@ -176,7 +239,12 @@ describe("the designer's renames go through the engine", () => {
     );
     expect(card.renamePopup(popup, "contextMenu")).toBeNull();
     expect(codeOf("f_card")).toContain("menuOpen(e) { contextMenu.items() }");
-    expect(card.doc.get().popups.find((p) => p.id === popup)!.name).toBe("contextMenu");
+    expect(
+      requiredFixtureValue(
+        card.doc.get().popups.find((p) => p.id === popup),
+        "a popup's name goes through the engine: code follows, the popup's items stay requires card.doc.get().popups.find((p) => p.id === popup)",
+      ).name,
+    ).toBe("contextMenu");
     // The same rules as any object: a taken name is refused.
     expect(card.renamePopup(popup, "okButton")).toBe(
       "There is already a control named okButton on Card.",
@@ -185,20 +253,23 @@ describe("the designer's renames go through the engine", () => {
 
   test("renaming a form renames Forms.X everywhere; a module, its uses in the forms", () => {
     const { project, linked, codeOf } = workspace(addressBook);
-    const card = project.storeOf("f_card")!;
+    const card = requiredFixtureValue(
+      project.storeOf("f_card"),
+      'renaming a form renames Forms.X everywhere; a module, its uses in the forms requires project.storeOf("f_card")',
+    );
     expect(card.renameObject("", "Editor")).toBeNull();
     expect(card.doc.get().form.name).toBe("Editor");
     expect(codeOf("f_card")).toMatch(/^class Editor is Form/m);
     expect(codeOf("f_book")).toContain("Forms.Editor.showDialog");
 
     expect(project.renameModule("m_contacts", "People")).toBeNull();
-    expect(project.modules.get()[0]!.name).toBe("People");
+    expect(project.modules.get()[0].name).toBe("People");
     expect(codeOf("m_contacts")).toContain("class People {");
     expect(codeOf("f_book")).toContain("People.load()");
     // Nothing had a history of its own, so the step is anchored in the
     // active form's: one undo there puts the module back.
     linked.wrap(project.active.get().history).undo();
-    expect(project.modules.get()[0]!.name).toBe("Contacts");
+    expect(project.modules.get()[0].name).toBe("Contacts");
     expect(codeOf("f_book")).toContain("Contacts.load()");
     expect(codeOf("m_contacts")).toContain("class Contacts {");
   });
@@ -215,7 +286,7 @@ Testie.test("Contacts") {|it, skip|
 `,
     );
     const { project, linked } = workspace(initial);
-    const testCode = () => project.tests.get()[0]!.code;
+    const testCode = () => project.tests.get()[0].code;
     expect(project.renameModule("m_contacts", "People")).toBeNull();
     expect(testCode()).toContain("People.load()");
     linked.wrap(project.active.get().history).undo();
@@ -229,14 +300,17 @@ describe("F2 in a Code tab", () => {
     const book = codeOf("f_book");
     const contacts = codeOf("m_contacts");
     const line = book.split("\n").findIndex((l) => l.includes("Contacts.all.map")) + 1;
-    const col = book.split("\n")[line - 1]!.indexOf("all.map") + 1;
+    const col = book.split("\n")[line - 1].indexOf("all.map") + 1;
     const plan = refactor.plan("f_book", { line, col }, "everyone");
     expect(plan.ok).toBe(true);
     expect(refactor.apply(plan)).toBeNull();
     expect(codeOf("f_book")).toContain("Contacts.everyone.map");
     expect(codeOf("m_contacts")).toContain("static everyone as List(of Map) {");
     // The open editor holds the step; the closed module follows it.
-    const h = editors.get("f_book")!.h;
+    const h = requiredFixtureValue(
+      editors.get("f_book"),
+      'a static used by a form and its module: one step, undone from either file requires editors.get("f_book")',
+    ).h;
     expect(h.timeline().steps.at(-1)?.label).toBe("Rename all → everyone");
     linked.wrap(h).undo();
     expect(codeOf("f_book")).toBe(book);
@@ -249,13 +323,18 @@ describe("F2 in a Code tab", () => {
     const mines = parseProject(
       await Bun.file(join(import.meta.dir, "samples", "mines.wrench")).text(),
     );
-    const unit = mines.forms.find((form) => form.id === "f_window")!.id;
+    const unit = requiredFixtureValue(
+      mines.forms.find((form) => form.id === "f_window"),
+      'a renamed handler repoints its Events row requires mines.forms.find((form) => form.id === "f_window")',
+    ).id;
     const { refactor, project, codeOf } = workspace(mines, [unit]);
     const code = codeOf(unit);
     const line = code.split("\n").findIndex((l) => l.includes("newClick(e as Any) {")) + 1;
     expect(refactor.apply(refactor.plan(unit, { line, col: 3 }, "restartClick"))).toBeNull();
-    const handlers = project
-      .storeOf(unit)!
+    const handlers = requiredFixtureValue(
+      project.storeOf(unit),
+      "a renamed handler repoints its Events row requires project .storeOf(unit)",
+    )
       .doc.get()
       .controls.flatMap((c) => Object.values(c.handlers ?? {}));
     expect(handlers).toContain("restartClick");
@@ -278,25 +357,42 @@ describe("two peers (YoreLink)", () => {
     bindProjectSync({ ydoc: hostDoc, project: host.project, role: "host" });
     bindProjectSync({ ydoc: peerDoc, project: peer, role: "peer" });
     const peerCode = (unit: string) =>
-      peer.storeOf(unit)?.doc.get().code ?? peer.modules.get().find((m) => m.id === unit)!.code;
+      peer.storeOf(unit)?.doc.get().code ??
+      requiredFixtureValue(
+        peer.modules.get().find((m) => m.id === unit),
+        "a rename reaches the other peer whole, and so does its undo requires peer.modules.get().find((m) => m.id === unit)",
+      ).code;
     expect(peerCode("f_book")).toBe(host.codeOf("f_book"));
 
-    const book = host.project.storeOf("f_book")!;
+    const book = requiredFixtureValue(
+      host.project.storeOf("f_book"),
+      'a rename reaches the other peer whole, and so does its undo requires host.project.storeOf("f_book")',
+    );
     expect(book.renameObject("c_names", "people")).toBeNull();
     expect(
-      peer
-        .storeOf("f_book")!
-        .doc.get()
-        .controls.find((c) => c.id === "c_names")!.name,
+      requiredFixtureValue(
+        requiredFixtureValue(
+          peer.storeOf("f_book"),
+          'a rename reaches the other peer whole, and so does its undo requires peer .storeOf("f_book")',
+        )
+          .doc.get()
+          .controls.find((c) => c.id === "c_names"),
+        'a rename reaches the other peer whole, and so does its undo requires peer .storeOf("f_book")! .doc.get() .controls.find((c) => c.id === "c_names")',
+      ).name,
     ).toBe("people");
     expect(peerCode("f_book")).toContain("people.items(");
 
     host.linked.wrap(book.history).undo();
     expect(
-      peer
-        .storeOf("f_book")!
-        .doc.get()
-        .controls.find((c) => c.id === "c_names")!.name,
+      requiredFixtureValue(
+        requiredFixtureValue(
+          peer.storeOf("f_book"),
+          'a rename reaches the other peer whole, and so does its undo requires peer .storeOf("f_book")',
+        )
+          .doc.get()
+          .controls.find((c) => c.id === "c_names"),
+        'a rename reaches the other peer whole, and so does its undo requires peer .storeOf("f_book")! .doc.get() .controls.find((c) => c.id === "c_names")',
+      ).name,
     ).toBe("names");
     expect(peerCode("f_book")).toBe(host.codeOf("f_book"));
     expect(peerCode("f_book")).toContain("names.items(");
@@ -312,8 +408,14 @@ describe("UserControls (F15.2)", () => {
       ).text(),
     );
     const { project, linked, codeOf } = workspace(starRating);
-    const rating = project.storeOf("u_rating")!;
-    const form = project.storeOf("f_1")!;
+    const rating = requiredFixtureValue(
+      project.storeOf("u_rating"),
+      'renaming one retypes every placed instance; one undo restores all requires project.storeOf("u_rating")',
+    );
+    const form = requiredFixtureValue(
+      project.storeOf("f_1"),
+      'renaming one retypes every placed instance; one undo restores all requires project.storeOf("f_1")',
+    );
     expect(rating.renameObject("", "Stars")).toBeNull();
     expect(rating.doc.get().form.name).toBe("Stars");
     expect(codeOf("u_rating")).toMatch(/^class Stars is UserControl/m);
@@ -321,7 +423,7 @@ describe("UserControls (F15.2)", () => {
     expect(types()).toEqual(["Text", "Stars", "Text", "Stars", "Text"]);
     // Its event classes are named after it: the form's handler follows.
     expect(codeOf("f_1")).toContain("ratingChanged(e as StarsChangedEvent)");
-    expect(project.project.get().userControls[0]!.doc.form.name).toBe("Stars");
+    expect(project.project.get().userControls[0].doc.form.name).toBe("Stars");
 
     linked.wrap(rating.history).undo();
     expect(rating.doc.get().form.name).toBe("Rating");
@@ -341,15 +443,22 @@ describe("UserControls (F15.2)", () => {
     expect(project.userControls.get().map((u) => u.id)).toEqual(["u_rating", id]);
     expect(project.activeTab.get()).toBe(`design:${id}`);
     expect(project.activeForm.get()).toBe(id);
-    expect(project.storeOf(id)!.doc.get().form).toMatchObject({
+    expect(
+      requiredFixtureValue(
+        project.storeOf(id),
+        "add and remove: a design tab, a store, and the instances left as placeholders requires project.storeOf(id)",
+      ).doc.get().form,
+    ).toMatchObject({
       name: "UserControl1",
       width: 160,
       height: 40,
       userControl: true,
     });
     // Its own rows: a name and a size, and its lifecycle.
-    const keys = project
-      .storeOf(id)!
+    const keys = requiredFixtureValue(
+      project.storeOf(id),
+      "add and remove: a design tab, a store, and the instances left as placeholders requires project .storeOf(id)",
+    )
       .sections.get()
       .flatMap((s) => s.specs?.map((p) => p.key) ?? []);
     expect(keys).toEqual([
@@ -364,8 +473,11 @@ describe("UserControls (F15.2)", () => {
       "on:Unload",
     ]);
     // A surface may be smaller than a form.
-    project.storeOf(id)!.resizeForm(40, 20);
-    expect(project.project.get().userControls[1]!.doc.form).toMatchObject({
+    requiredFixtureValue(
+      project.storeOf(id),
+      "add and remove: a design tab, a store, and the instances left as placeholders requires project.storeOf(id)",
+    ).resizeForm(40, 20);
+    expect(project.project.get().userControls[1].doc.form).toMatchObject({
       width: 40,
       height: 20,
     });
@@ -374,7 +486,7 @@ describe("UserControls (F15.2)", () => {
     expect(project.project.get().userControls.map((u) => u.id)).toEqual([id]);
     expect(project.tabs.get().some((t) => t.unit === "u_rating")).toBe(false);
     expect(
-      project.project.get().forms[0]!.doc.controls.filter((c) => c.type === "Rating").length,
+      project.project.get().forms[0].doc.controls.filter((c) => c.type === "Rating").length,
     ).toBe(2);
   });
 
@@ -385,7 +497,10 @@ describe("UserControls (F15.2)", () => {
       ).text(),
     );
     const { project } = workspace(starRating);
-    const form = project.storeOf("f_1")!;
+    const form = requiredFixtureValue(
+      project.storeOf("f_1"),
+      'the Toolbox places one at its surface\'s size, named after it requires project.storeOf("f_1")',
+    );
     form.armCreate("Rating");
     form.applyChange({
       type: "create",
@@ -417,11 +532,17 @@ describe("UserControls (F15.2)", () => {
     );
     const { project } = workspace(starRating);
     const before = projectControls(project.project.get());
-    project.storeOf("f_1")!.resizeForm(320, 160);
-    expect(project.project.get().forms[0]!.doc.form.width).toBe(320);
+    requiredFixtureValue(
+      project.storeOf("f_1"),
+      'an edit to a form keeps the project\'s control registry requires project.storeOf("f_1")',
+    ).resizeForm(320, 160);
+    expect(project.project.get().forms[0].doc.form.width).toBe(320);
     expect(projectControls(project.project.get())).toBe(before);
     // An edit to the UserControl makes a new one (its image changed).
-    project.storeOf("u_rating")!.resizeForm(220, 40);
+    requiredFixtureValue(
+      project.storeOf("u_rating"),
+      'an edit to a form keeps the project\'s control registry requires project.storeOf("u_rating")',
+    ).resizeForm(220, 40);
     expect(projectControls(project.project.get())).not.toBe(before);
   });
 
@@ -432,7 +553,10 @@ describe("UserControls (F15.2)", () => {
       ).text(),
     );
     const { project } = workspace(starRating);
-    const rating = project.storeOf("u_rating")!;
+    const rating = requiredFixtureValue(
+      project.storeOf("u_rating"),
+      'the surface\'s Exposed and Raises rows edit its public face, refusing what cannot be requires project.storeOf("u_rating")',
+    );
     rating.selection.set([]);
     expect(rating.values.get().exposed).toBe("color = score.foreground");
     expect(rating.values.get().raises).toBe("Changed(value: num)");
@@ -449,7 +573,10 @@ describe("UserControls (F15.2)", () => {
       prop: "text",
     });
     // A placed one gets the row at once.
-    const form = project.storeOf("f_1")!;
+    const form = requiredFixtureValue(
+      project.storeOf("f_1"),
+      'the surface\'s Exposed and Raises rows edit its public face, refusing what cannot be requires project.storeOf("f_1")',
+    );
     form.selection.set(["c_rating1"]);
     expect(form.sections.get().flatMap((s) => s.specs?.map((p) => p.key) ?? [])).toContain("label");
     for (const [text, why] of [

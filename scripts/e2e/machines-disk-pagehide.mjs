@@ -4,7 +4,7 @@
 import { chromium } from "playwright";
 
 const PORT = Number(process.env.PORT || 8765);
-const BASE = `http://127.0.0.1:${PORT}/?user=diskpersist&mocknet=1`;
+const BASE = `http://127.0.0.1:${String(PORT)}/?user=diskpersist&mocknet=1`;
 
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
@@ -16,7 +16,7 @@ page.on("console", (msg) => {
 });
 
 async function waitForSw() {
-  await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, {
     timeout: 30_000,
   });
   await page.evaluate(() => {

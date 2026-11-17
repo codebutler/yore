@@ -23,7 +23,9 @@ export class Throbber extends Widget {
     this.child(glyph);
     // The glyph turns while busy, and quicker while pointed at.
     const hovered = signal(false);
-    this.onHoverChange((on) => hovered.set(on));
+    this.onHoverChange((on) => {
+      hovered.set(on);
+    });
     this.own(
       effect(() => {
         const busy = this.#busy.get();

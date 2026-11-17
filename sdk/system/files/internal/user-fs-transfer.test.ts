@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdirSync, mkdtempSync } from "node:fs";
@@ -83,7 +84,7 @@ test("streams a complete VFS section with parent order, history, and bounded Blo
     }
     const source = async function* () {
       for (let offset = 0; offset < content.length; offset += 31_337)
-        yield content.subarray(offset, offset + 31_337);
+        yield await Promise.resolve(content.subarray(offset, offset + 31_337));
     };
     const items = [];
     for await (const item of parseUserFsTransfer(source())) items.push(item);
@@ -101,10 +102,17 @@ test("streams a complete VFS section with parent order, history, and bounded Blo
       .filter((item) => item.kind === "record")
       .map((item) => item.value as UserRecord);
     expect(records.map((item) => item.id)).toEqual([USER_FS_ROOT_ID, folder.id, record.id]);
-    expect([...new Uint8Array(await (records[2]!.blob as Blob).arrayBuffer())]).toEqual([...bytes]);
-    expect([...new Uint8Array(await (records[2]!.forks!.rsrc as Blob).arrayBuffer())]).toEqual([
-      9, 8,
-    ]);
+    expect([...new Uint8Array(await (records[2].blob as Blob).arrayBuffer())]).toEqual([...bytes]);
+    expect([
+      ...new Uint8Array(
+        await (
+          requireFixture(
+            records[2].forks,
+            "user-fs-transfer.test.ts:105: expected records[2].forks",
+          ).rsrc as Blob
+        ).arrayBuffer(),
+      ),
+    ]).toEqual([9, 8]);
     const version = items.find((item) => item.kind === "version")?.value as {
       vid: number;
       label: string;
@@ -123,36 +131,55 @@ test("streams a complete VFS section with parent order, history, and bounded Blo
     const altered = new TextEncoder().encode(
       new TextDecoder().decode(content).replace("draft.txt", "craft.txt"),
     );
-    await expect(
-      (async () => {
-        for await (const _item of parseUserFsTransfer(
-          (async function* () {
-            yield altered;
-          })(),
-        )) {
-          // Reading every item is necessary to validate the final digest.
-        }
-      })(),
-    ).rejects.toThrow("hash mismatch");
+    {
+      expect(
+        (async () => {
+          for await (const _item of parseUserFsTransfer(
+            (async function* () {
+              yield await Promise.resolve(altered);
+            })(),
+          )) {
+            // Reading every item is necessary to validate the final digest.
+          }
+        })(),
+      ).rejects.toThrow("hash mismatch");
+      await Promise.resolve();
+    }
 
     // A malformed chunk must be bounded before base64 decoding allocates bytes.
     const oversized = new TextDecoder().decode(content).trimEnd().split("\n");
-    const chunkIndex = oversized.findIndex((line) => JSON.parse(line)[0] === "chunk");
+    const chunkIndex = oversized.findIndex((line) => {
+      const parsed: unknown = JSON.parse(line);
+      return Array.isArray(parsed) && parsed[0] === "chunk";
+    });
     expect(chunkIndex).toBeGreaterThan(0);
-    const chunk = JSON.parse(oversized[chunkIndex]!) as [string, number, number, string];
+    const chunk: unknown = JSON.parse(oversized[chunkIndex]);
+    if (
+      !Array.isArray(chunk) ||
+      chunk.length < 4 ||
+      chunk[0] !== "chunk" ||
+      typeof chunk[1] !== "number" ||
+      typeof chunk[2] !== "number" ||
+      typeof chunk[3] !== "string"
+    ) {
+      throw new Error("Transfer fixture is missing a valid Blob chunk");
+    }
     chunk[3] = "A".repeat(400_000);
     oversized[chunkIndex] = JSON.stringify(chunk);
-    await expect(
-      (async () => {
-        for await (const _item of parseUserFsTransfer(
-          (async function* () {
-            yield new TextEncoder().encode(oversized.join("\n") + "\n");
-          })(),
-        )) {
-          // Consume until the first malformed chunk.
-        }
-      })(),
-    ).rejects.toThrow("Blob chunk is too large");
+    {
+      expect(
+        (async () => {
+          for await (const _item of parseUserFsTransfer(
+            (async function* () {
+              yield await Promise.resolve(new TextEncoder().encode(oversized.join("\n") + "\n"));
+            })(),
+          )) {
+            // Consume until the first malformed chunk.
+          }
+        })(),
+      ).rejects.toThrow("Blob chunk is too large");
+      await Promise.resolve();
+    }
   } finally {
     await storage.dispose();
   }

@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
@@ -26,12 +28,18 @@ function mounted(document?: SheetDocument) {
       seen.push(["history", request.action]);
       request.preventDefault();
     });
-  sheet.mount(renderer, "sheet");
+  widgetKernel(sheet).mount(renderer, "sheet");
   const nodes = () => descendants(sheet);
   // The grid body: the scroller's one child.
-  const scroller = nodes().find((node) => node.kind === "scroll-view")!;
+  const scroller = requiredFixtureValue(
+    nodes().find((node) => node.kind === "scroll-view"),
+    'sdk/gui/internal/widgets/sheet.test.ts requires nodes().find((node) => node.kind === "scroll-view")',
+  );
   const content = scroller.childNodes[0];
-  const editor = nodes().find((node) => node.kind === "text-field")!;
+  const editor = requiredFixtureValue(
+    nodes().find((node) => node.kind === "text-field"),
+    'sdk/gui/internal/widgets/sheet.test.ts requires nodes().find((node) => node.kind === "text-field")',
+  );
   const key = (name: string, modifiers: Partial<typeof NO_MODIFIERS> = {}, id = sheet.id) =>
     renderer.emit({
       type: "key",
@@ -70,8 +78,8 @@ function mounted(document?: SheetDocument) {
     } satisfies WidgetEvent);
   const shownCells = () =>
     descendants(content)
-      .filter((node) => node.kind === "text" && !node.state.layout.hidden)
-      .map((node) => node.state.content.text);
+      .filter((node) => node.kind === "text" && !widgetKernel(node).state.layout.hidden)
+      .map((node) => widgetKernel(node).state.content.text);
   return { renderer, sheet, seen, nodes, scroller, content, editor, key, pointer, shownCells };
 }
 
@@ -84,7 +92,7 @@ test("Sheet keeps copies of its document and view state, and renders no capabili
     images: [],
   };
   const sheet = new Sheet(document).activeCell(position).selection(selection).editable(true);
-  expect(sheet.snapshot().kind).toBe("box");
+  expect(widgetKernel(sheet).snapshot().kind).toBe("box");
   document.cells.A1.v = "changed outside";
   position.col = 9;
   expect(sheet.getDocument().cells.A1.v).toBe("hello");
@@ -96,7 +104,7 @@ test("Sheet keeps copies of its document and view state, and renders no capabili
 
 test("only the cells in view are widgets, and they show the document", () => {
   const cells: Record<string, { v: string | number; fmt?: "currency" }> = {};
-  for (let row = 1; row <= 100; row++) cells[`A${row}`] = { v: `r${row}` };
+  for (let row = 1; row <= 100; row++) cells[`A${String(row)}`] = { v: `r${String(row)}` };
   cells.B1 = { v: 3.5, fmt: "currency" };
   const { shownCells, scroller, renderer } = mounted({
     version: 1,
@@ -146,14 +154,14 @@ test("keys move and extend the selection, edit, clear and ask for undo", () => {
   ]);
   // F2 edits what the active cell holds (its formula); Escape leaves it unchanged.
   key("F2");
-  expect(editor.state.layout.hidden).toBeFalsy();
-  expect(editor.state.control.value).toBe("=1+1");
+  expect(widgetKernel(editor).state.layout.hidden).toBeFalsy();
+  expect(widgetKernel(editor).state.control.value).toBe("=1+1");
   key("Escape", {}, editor.id);
-  expect(editor.state.layout.hidden).toBe(true);
+  expect(widgetKernel(editor).state.layout.hidden).toBe(true);
   expect(seen.some(([type]) => type === "commit")).toBe(false);
   // Typing starts an edit with the key; Enter commits and moves down.
   key("7");
-  expect(editor.state.control.value).toBe("7");
+  expect(widgetKernel(editor).state.control.value).toBe("7");
   key("Enter", {}, editor.id);
   expect(seen.find(([type]) => type === "commit")).toEqual([
     "commit",
@@ -180,9 +188,12 @@ test("pointer presses select, drags select a block, and the fill handle fills al
 
   pointer(content.id, "down", 100, 50);
   pointer(content.id, "up", 100, 50);
-  const fillHandle = nodes().find(
-    (node) => node.kind === "box" && node.state.paint.cursor === "crosshair",
-  )!;
+  const fillHandle = requiredFixtureValue(
+    nodes().find(
+      (node) => node.kind === "box" && widgetKernel(node).state.paint.cursor === "crosshair",
+    ),
+    'pointer presses select, drags select a block, and the fill handle fills along one axis requires nodes().find( (node) => node.kind === "box" && widgetKernel(node).state.paint.cursor === "crosshair"',
+  );
   pointer(fillHandle.id, "down", 160, 66);
   pointer(content.id, "move", 110, 200);
   pointer(content.id, "up", 110, 200);
@@ -212,16 +223,22 @@ test("a header grip drag resizes its column; an image drag moves it", () => {
       },
     ],
   });
-  const grip = nodes().find(
-    (node) => node.kind === "box" && node.state.paint.cursor === "col-resize",
-  )!;
+  const grip = requiredFixtureValue(
+    nodes().find(
+      (node) => node.kind === "box" && widgetKernel(node).state.paint.cursor === "col-resize",
+    ),
+    'a header grip drag resizes its column; an image drag moves it requires nodes().find( (node) => node.kind === "box" && widgetKernel(node).state.paint.cursor === "col-resize',
+  );
   pointer(grip.id, "down", 78, 10);
   pointer(grip.id, "move", 98, 10);
   pointer(grip.id, "up", 98, 10);
   expect(seen.at(-1)).toEqual(["resize", { axis: "column", index: 1, size: 100 }]);
 
-  const image = nodes().find((node) => node.kind === "image")!;
-  expect(image.state.content.imageSource).toStartWith("data:image/svg+xml,");
+  const image = requiredFixtureValue(
+    nodes().find((node) => node.kind === "image"),
+    'a header grip drag resizes its column; an image drag moves it requires nodes().find((node) => node.kind === "image")',
+  );
+  expect(widgetKernel(image).state.content.imageSource).toStartWith("data:image/svg+xml,");
   pointer(image.id, "down", 90, 30);
   expect(seen.at(-1)).toEqual(["image", { type: "select", imageId: "logo" }]);
   pointer(image.id, "move", 130, 52);
@@ -250,10 +267,14 @@ test("a retained image follows its record's description", () => {
     images: [image(alt)],
   });
   const { sheet, nodes } = mounted(document("Logo"));
-  const picture = () => nodes().find((node) => node.kind === "image")!;
+  const picture = () =>
+    requiredFixtureValue(
+      nodes().find((node) => node.kind === "image"),
+      'a retained image follows its record\'s description requires nodes().find((node) => node.kind === "image")',
+    );
   const first = picture();
-  expect(first.state.content.imageAlt).toBe("Logo");
+  expect(widgetKernel(first).state.content.imageAlt).toBe("Logo");
   sheet.document(document("Company logo"));
   expect(picture()).toBe(first);
-  expect(picture().state.content.imageAlt).toBe("Company logo");
+  expect(widgetKernel(picture()).state.content.imageAlt).toBe("Company logo");
 });

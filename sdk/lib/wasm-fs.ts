@@ -77,9 +77,7 @@ const vfsMkdir = mkdir as unknown as (path: string) => Promise<unknown>;
 // missing). Mutations only succeed under /Home — the VFS throws EROFS
 // elsewhere, which we let propagate.
 export async function ensureVfsDir(path: string) {
-  const parts = String(path || "")
-    .split("/")
-    .filter(Boolean);
+  const parts = (path || "").split("/").filter(Boolean);
   let cur = "";
   for (const seg of parts) {
     cur += "/" + seg;
@@ -137,7 +135,7 @@ export async function readVfsTree(
 // mkdir -p inside a live emscripten FS for an absolute dir path.
 function fsMkdirp(FS: EmscriptenFS, abs: string) {
   let cur = "";
-  for (const seg of String(abs).split("/")) {
+  for (const seg of abs.split("/")) {
     if (!seg) continue;
     cur += "/" + seg;
     try {
@@ -253,7 +251,7 @@ export function createFsBridge(
     },
 
     /** Write bytes, creating parent dirs. Tracking-suppressed. */
-    writeFile(rel: string, bytes: Uint8Array<ArrayBufferLike>) {
+    writeFile(rel: string, bytes: Uint8Array) {
       if (!rel) return;
       suppressed = true;
       try {
@@ -350,7 +348,9 @@ export async function persistMirrorOps(
       mime: "application/octet-stream",
       size: blob.size,
       origName: rel.split("/").pop(),
-    }).catch((e) => console.warn("[wasm-fs] persist write:", rel, e));
+    }).catch((e: unknown) => {
+      console.warn("[wasm-fs] persist write:", rel, e);
+    });
     selfEcho?.delete(vp);
   }
   for (const rel of deletes) {
@@ -421,7 +421,12 @@ export function createVfsMirror({
   /** @param {FsChange} c */
   function onChange(c: FsChange) {
     pending.apply(c);
-    if (!flushTimer) flushTimer = setTimeout(flush, flushMs);
+    if (!flushTimer)
+      flushTimer = setTimeout(() => {
+        flush().catch((error: unknown) => {
+          console.error("[vfs-mirror] outbound flush failed", error);
+        });
+      }, flushMs);
   }
 
   async function flush() {
@@ -451,10 +456,15 @@ export function createVfsMirror({
   function install() {
     uninstall();
     unsubInbound = vfsWatch(vfsDir, (evt) => {
-      const p = evt?.path;
+      const p = evt.path;
       if (!p || p === vfsDir || selfEcho.has(p)) return;
       inboundPending.add(p);
-      if (!inboundTimer) inboundTimer = setTimeout(applyInbound, flushMs);
+      if (!inboundTimer)
+        inboundTimer = setTimeout(() => {
+          applyInbound().catch((error: unknown) => {
+            console.error("[vfs-mirror] inbound update failed", error);
+          });
+        }, flushMs);
     });
   }
 
@@ -521,7 +531,7 @@ export function createVfsMirror({
     }
     for (const e of entries) {
       if (e.path == null) continue;
-      const childRel = rel + "/" + e.name;
+      const childRel = rel + "/" + String(e.name);
       if (e.type === "folder") changed = (await seedSubtree(e.path, childRel)) || changed;
       else changed = (await seedFile(e.path, childRel)) || changed;
     }

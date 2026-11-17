@@ -1,6 +1,7 @@
 // Builds the real single-app entry with static Skia/SDL and actual SQLite storage.
 // node scripts/native/scriptc/glyphs/build.mjs <scratch> [--run]
 // SCRIPTC selects an explicit compiler; the repository pin is the default.
+import { jsonRecord, jsonArray, jsonStrings } from "../json-values.mjs";
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -47,8 +48,11 @@ const env = {
   SCRIPTC: compiler,
   NODE_OPTIONS: process.env.NODE_OPTIONS || "--max-old-space-size=8192",
 };
+/** @param {string} executable @param {string[]} argv @param {string} label
+ * @param {{cwd?:string,env?:NodeJS.ProcessEnv,timeout?:number}} [options] */
 function run(executable, argv, label, options = {}) {
   console.error(`[glyphs-build] ${label}`);
+  /** @type {{stdout:string|null,stderr:string|null,error?:Error,status:number|null}} */
   const result = spawnSync(executable, argv, {
     cwd: root,
     env,
@@ -60,8 +64,10 @@ function run(executable, argv, label, options = {}) {
   writeFileSync(join(scratch, `${label}.log`), `${result.stdout ?? ""}${result.stderr ?? ""}`);
   if (result.error) throw result.error;
   if (result.status !== 0)
-    throw new Error(`${label} failed (${result.status}); inspect ${join(scratch, `${label}.log`)}`);
-  return result.stdout.trim();
+    throw new Error(
+      `${label} failed (${String(result.status)}); inspect ${join(scratch, `${label}.log`)}`,
+    );
+  return (result.stdout ?? "").trim();
 }
 const assets = inventoryAssets(assetsRoot);
 const frame = join(scratch, "frame");
@@ -105,17 +111,39 @@ run(
 );
 objects.push(preferences);
 const sdk = run("xcrun", ["--show-sdk-path"], "sdk");
-const ffi = JSON.parse(readFileSync(join(frame, "link/ffi.json"), "utf8"));
+const ffi = jsonRecord(
+  JSON.parse(readFileSync(join(frame, "link/ffi.json"), "utf8")),
+  "Frame FFI manifest",
+);
 ffi.functions = [
-  ...JSON.parse(readFileSync(join(here, "../skia/symbols.ffi.json"), "utf8")).functions,
-  ...JSON.parse(readFileSync(join(here, "../skia/callbacks.ffi.json"), "utf8")).functions,
-  ...JSON.parse(readFileSync(join(here, "../sqlite/ffi.json"), "utf8")).functions,
+  ...jsonArray(
+    jsonRecord(
+      JSON.parse(readFileSync(join(here, "../skia/symbols.ffi.json"), "utf8")),
+      "Skia FFI manifest",
+    ).functions,
+    "Skia FFI functions",
+  ),
+  ...jsonArray(
+    jsonRecord(
+      JSON.parse(readFileSync(join(here, "../skia/callbacks.ffi.json"), "utf8")),
+      "Callback FFI manifest",
+    ).functions,
+    "Callback FFI functions",
+  ),
+  ...jsonArray(
+    jsonRecord(
+      JSON.parse(readFileSync(join(here, "../sqlite/ffi.json"), "utf8")),
+      "SQLite FFI manifest",
+    ).functions,
+    "SQLite FFI functions",
+  ),
 ];
-ffi.libraries = [
+const libraries = [
   ...objects,
-  ...ffi.libraries.map((file) => resolve(frame, "link", file)),
+  ...jsonStrings(ffi.libraries, "Frame FFI libraries").map((file) => resolve(frame, "link", file)),
   join(sdk, "usr/lib/libsqlite3.tbd"),
 ];
+ffi.libraries = libraries;
 const ffiPath = join(scratch, "ffi.json");
 writeFileSync(ffiPath, JSON.stringify(ffi, null, 2) + "\n");
 const selectedApp = process.argv.includes("--app=toolkit") ? "toolkit" : "glyphs";
@@ -167,7 +195,7 @@ writeFileSync(
 if (forbidden.length)
   throw new Error(`Single-app graph contains unrelated runtime: ${forbidden.join(", ")}`);
 console.error(
-  `[glyphs-build] ${selectedApp} graph ${runtimeGraph.files.length} runtime / ${graph.files.length} with types`,
+  `[glyphs-build] ${selectedApp} graph ${String(runtimeGraph.files.length)} runtime / ${String(graph.files.length)} with types`,
 );
 const paths = new Set([
   ...source.files.map((file) => file.path),
@@ -187,6 +215,7 @@ run(compiler, argv, "scriptc");
 for (const file of source.files)
   if (fileRecord(resolve(root, file.path)).sha256 !== file.sha256)
     throw new Error(`Source changed during compilation: ${file.path}`);
+/** @param {string} directory @returns {string[]} */
 function filesBelow(directory) {
   if (!existsSync(directory)) return [];
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
@@ -227,7 +256,7 @@ const manifest = {
       implicit: true,
     })),
     ffi: [fileRecord(ffiPath)],
-    nativeArchives: ffi.libraries
+    nativeArchives: libraries
       .filter((file) => /\.(a|o)$/.test(file))
       .map((file) => fileRecord(realpathSync(file))),
     workerEntries: [join(here, "bidi-worker.ts")],
@@ -235,7 +264,7 @@ const manifest = {
 };
 writeFileSync(join(scratch, "build-manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 console.error(
-  `[glyphs-build] native graph ${graph.files.length} modules; executable ${statSync(binary).size} bytes`,
+  `[glyphs-build] native graph ${String(graph.files.length)} modules; executable ${String(statSync(binary).size)} bytes`,
 );
 if (process.argv.includes("--run"))
   run(

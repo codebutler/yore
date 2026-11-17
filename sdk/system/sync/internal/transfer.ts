@@ -3,7 +3,7 @@
 import { CHUNK_SIZE, MAX_FILE_BYTES, PROTOCOL_VERSION, type ChunkMeta } from "./protocol.ts";
 import { sha256Hex } from "./hash.ts";
 
-export type SendChunkFn = (bytes: Uint8Array, meta: ChunkMeta, peerId: string) => void;
+export type SendChunkFn = (bytes: Uint8Array, meta: ChunkMeta, peerId: string) => unknown;
 
 export async function sendFileChunks(opts: {
   shareId: string;
@@ -18,11 +18,11 @@ export async function sendFileChunks(opts: {
 }): Promise<void> {
   const { shareId, reqId, path, hash, bytes, peerId, send, onProgress, shouldCancel } = opts;
   if (bytes.byteLength > MAX_FILE_BYTES) {
-    throw new Error(`file too large (${bytes.byteLength} > ${MAX_FILE_BYTES})`);
+    throw new Error(`file too large (${String(bytes.byteLength)} > ${String(MAX_FILE_BYTES)})`);
   }
   const total = Math.max(1, Math.ceil(bytes.byteLength / CHUNK_SIZE) || 1);
   if (bytes.byteLength === 0) {
-    send(
+    await send(
       new Uint8Array(0),
       {
         v: PROTOCOL_VERSION,
@@ -44,7 +44,7 @@ export async function sendFileChunks(opts: {
     if (shouldCancel?.()) throw new Error("cancelled");
     const start = seq * CHUNK_SIZE;
     const slice = bytes.subarray(start, Math.min(start + CHUNK_SIZE, bytes.byteLength));
-    send(
+    await send(
       slice,
       {
         v: PROTOCOL_VERSION,
@@ -70,7 +70,10 @@ export class ChunkAssembler {
   private hash = "";
   private path = "";
 
-  accept(bytes: Uint8Array | null, meta: ChunkMeta): { done: boolean; complete?: Uint8Array } {
+  accept(
+    bytes: Uint8Array | null,
+    meta: ChunkMeta | null | undefined,
+  ): { done: boolean; complete?: Uint8Array } {
     if (!meta || meta.v !== PROTOCOL_VERSION) return { done: false };
     if (!this.total) {
       this.total = meta.total;

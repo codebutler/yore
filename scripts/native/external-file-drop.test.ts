@@ -1,3 +1,5 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, writeFile, rm, mkdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -27,7 +29,10 @@ test("host files preserve names and exact empty/binary bytes; directory trees pr
       children: [],
     });
     await symlink(directory, join(directory, "cycle"));
-    await expect(readDroppedFile(directory)).rejects.toThrow("Symbolic links");
+    {
+      expect(readDroppedFile(directory)).rejects.toThrow("Symbolic links");
+      await Promise.resolve();
+    }
   } finally {
     await rm(directory, { recursive: true });
   }
@@ -80,9 +85,12 @@ test("a failed batch reports its original failure and never delivers a partial b
       return true;
     },
     cancel() {},
-    async read(path) {
-      if (path === "bad") throw undefined;
-      return { name: path, mime: "text/plain", bytes: new Uint8Array() };
+    read(path) {
+      return promiseFrom(() => {
+        // oxlint-disable-next-line typescript/only-throw-error -- the failure-identity oracle deliberately throws undefined
+        if (path === "bad") throw undefined;
+        return { name: path, mime: "text/plain", bytes: new Uint8Array() };
+      });
     },
     onError(error) {
       observed = error;
@@ -124,7 +132,7 @@ test("a throwing leave callback cannot abandon an in-flight read during retireme
   drop.event(15, 0, 0, "file");
   drop.event(16, 0, 0, "");
   retiring = true;
-  const stopped = drop.dispose().catch((error) => {
+  const stopped = drop.dispose().catch((error: unknown) => {
     settled = true;
     return error;
   });
@@ -144,7 +152,7 @@ function promiseDrop(
   const drop = createExternalFileDrop({
     over: () => true,
     accept: (x, y) => {
-      log.push(`accept ${x},${y}`);
+      log.push(`accept ${String(x)},${String(y)}`);
       return accepting
         ? (files) => {
             delivered.push(files.map((file) => file.name));
@@ -153,9 +161,13 @@ function promiseDrop(
         : null;
     },
     cancel: () => log.push("cancel"),
-    read: read ?? (async (path) => ({ name: path, mime: "text/plain", bytes: new Uint8Array() })),
-    remove: async (root) => {
-      log.push(`remove ${root}`);
+    read:
+      read ??
+      ((path) => promiseFrom(() => ({ name: path, mime: "text/plain", bytes: new Uint8Array() }))),
+    remove: (root) => {
+      return promiseFrom(() => {
+        log.push(`remove ${root}`);
+      });
     },
     onError: (error) => errors.push(error),
   });
@@ -207,9 +219,11 @@ test("a later drag invalidates a promise still materializing; its files are stil
 
 test("a promise dropped where nothing accepts files is read by nobody and removed", async () => {
   let reads = 0;
-  const t = promiseDrop(async (path) => {
-    reads++;
-    return { name: path, mime: "text/plain", bytes: new Uint8Array() };
+  const t = promiseDrop((path) => {
+    return promiseFrom(() => {
+      reads++;
+      return { name: path, mime: "text/plain", bytes: new Uint8Array() };
+    });
   });
   t.refuse();
   t.drop.event(26, 1, 2, "", 4);
@@ -222,8 +236,10 @@ test("a promise dropped where nothing accepts files is read by nobody and remove
 });
 
 test("an unreadable materialized promise fails the drop like a path read failure, and is removed", async () => {
-  const t = promiseDrop(async (path) => {
-    throw new Error(`gone ${path}`);
+  const t = promiseDrop((path) => {
+    return promiseFrom(() => {
+      throw new Error(`gone ${path}`);
+    });
   });
   t.drop.event(26, 1, 2, "", 5);
   t.drop.event(27, 0, 0, JSON.stringify({ root: "/t/u", paths: ["/t/u/0/a"] }), 5);
@@ -259,7 +275,10 @@ test("dropped names read as typed: a decomposed (NFD) name from a macOS file URL
     expect(file.name).toBe("\u00e9t\u00e9.txt");
     const tree = await readDroppedFile(join(directory, "cafe\u0301"));
     expect(tree.name).toBe("caf\u00e9");
-    expect("children" in tree && tree.children[0]!.name).toBe("\u00e9t\u00e9.txt");
+    expect(
+      "children" in tree &&
+        required(tree.children[0], "scripts/native/external-file-drop.test.ts:262").name,
+    ).toBe("\u00e9t\u00e9.txt");
   } finally {
     await rm(directory, { recursive: true });
   }

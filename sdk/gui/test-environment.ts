@@ -1,3 +1,4 @@
+import { promiseFrom } from "../std/promise.ts";
 import type {
   WindowFrameAuthoredGeometry,
   WindowFrameLength,
@@ -50,8 +51,8 @@ export function testFileHost(
   urls: Readonly<Record<string, string>> = {},
 ): FileHost {
   return {
-    listFolder: async (path) => folders[path] ?? [],
-    fileUrl: async (path) => urls[path] ?? null,
+    listFolder: (path) => promiseFrom(() => folders[path] ?? []),
+    fileUrl: (path) => promiseFrom(() => urls[path] ?? null),
   };
 }
 
@@ -94,7 +95,7 @@ export function recordingWindowEnvironment(
     const result = original(tree, command);
     if (command.type !== "window-frame" || result.type !== "none") return result;
     let windows = geometry.get(tree);
-    if (!windows) geometry.set(tree, (windows = new Map()));
+    if (!windows) geometry.set(tree, (windows = new Map<number, WindowFrameAuthoredGeometry>()));
     const current = windows.get(command.id) ?? {
       left: null,
       top: null,

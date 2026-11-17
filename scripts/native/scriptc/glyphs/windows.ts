@@ -96,7 +96,8 @@ export function createSingleAppWindows(appId: string, environment: UiEnvironment
         );
         manifest.setup?.(win);
         await environment.services.fonts.ready(["ui", "mono", "display"]);
-        if (disposed) throw new Error("Native window host closed during mount");
+        const isDisposed = () => disposed;
+        if (isDisposed()) throw new Error("Native window host closed during mount");
         return win;
       } catch (error) {
         const errors: unknown[] = [error];

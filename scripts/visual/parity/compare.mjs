@@ -8,6 +8,9 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { parityManifestSchema } from "./manifest.mjs";
+import { required } from "../../../sdk/std/testing/required.ts";
+/** @import * as ZodTypes from "zod" */
 import { compareImages, readPng, writePng } from "./images.mjs";
 
 const RENDERERS = [
@@ -18,7 +21,9 @@ const RENDERERS = [
 // A frame this many logical px off is a layout difference, not rounding.
 const SIZE_TOLERANCE = 2;
 
+/** @param {string[]} argv */
 function parseArgs(argv) {
+  /** @type {Record<string, string | undefined>} */
   const args = {};
   for (let i = 0; i < argv.length; i += 2) args[argv[i]?.replace(/^--/, "")] = argv[i + 1];
   if (!args.dir) throw new Error("Usage: compare.mjs --dir DIR [--threshold 0.1]");
@@ -30,7 +35,11 @@ function firstLine(error = "") {
   const wrapped = /^agent-browser \S+ failed: (\{.*)$/s.exec(error);
   if (wrapped)
     try {
-      const page = JSON.parse(wrapped[1]).error;
+      const parsed = /** @type {unknown} */ (JSON.parse(wrapped[1]));
+      const page =
+        parsed !== null && typeof parsed === "object" && "error" in parsed
+          ? parsed.error
+          : undefined;
       if (typeof page === "string") error = page.replace(/^Evaluation error: /, "");
     } catch {}
   return error.split("\n")[0];
@@ -39,7 +48,9 @@ function firstLine(error = "") {
 const { dir, threshold } = parseArgs(process.argv.slice(2));
 const present = RENDERERS.filter((r) => existsSync(join(dir, r.id, "manifest.json"))).map((r) => ({
   ...r,
-  manifest: JSON.parse(readFileSync(join(dir, r.id, "manifest.json"), "utf8")),
+  manifest: parityManifestSchema.parse(
+    JSON.parse(readFileSync(join(dir, r.id, "manifest.json"), "utf8")),
+  ),
 }));
 if (present.length < 2)
   throw new Error(
@@ -48,16 +59,22 @@ if (present.length < 2)
 const scales = new Set(present.map((r) => r.manifest.scale));
 if (scales.size > 1)
   throw new Error(
-    `captures were taken at different scales (${present.map((r) => `${r.id}=${r.manifest.scale}`).join(", ")}); re-capture at one scale rather than diffing resampled pixels`,
+    `captures were taken at different scales (${present.map((r) => `${r.id}=${String(r.manifest.scale)}`).join(", ")}); re-capture at one scale rather than diffing resampled pixels`,
   );
 const scale = [...scales][0] ?? 1;
 
+/** @typedef {(typeof present)[number]} Renderer */
+/** @typedef {{percent:number,diffPixels:number,dw:number,dh:number,sizeOff:boolean,diff:string}} PairMetrics */
+/** @typedef {{scene:string,key:string,mode:string|undefined,volatile:boolean,images:Record<string,string|undefined>,frames:Record<string,{width:number,height:number}|undefined>,flags:string[],pairs:Record<string,PairMetrics|undefined>,worst:number}} ComparisonRow */
+/** @type {[Renderer,Renderer][]} */
 const pairs = [];
 for (let i = 0; i < present.length; i++)
   for (let j = i + 1; j < present.length; j++) pairs.push([present[i], present[j]]);
 
 const sceneNames = [...new Set(present.flatMap((r) => Object.keys(r.manifest.scenes)))].sort();
+/** @type {ComparisonRow[]} */
 const rows = [];
+/** @type {{scene:string,renderer:string,status:string,detail:string}[]} */
 const problems = [];
 for (const name of sceneNames) {
   const byRenderer = Object.fromEntries(present.map((r) => [r.id, r.manifest.scenes[name]]));
@@ -89,41 +106,52 @@ for (const name of sceneNames) {
   }
   const okScenes = present.filter((r) => byRenderer[r.id]?.status === "ok");
   if (okScenes.length < 2) continue;
-  const mode = byRenderer[okScenes[0].id].mode;
+  /** @param {Renderer} renderer */
+  const sceneFor = (renderer) =>
+    required(byRenderer[renderer.id], `Missing selected scene ${name} in ${renderer.id}`);
+  const mode = sceneFor(okScenes[0]).mode;
   // Desktop scenes compare the whole desktop; window scenes each window.
   const keys =
     mode === "desktop"
-      ? [{ key: `${name}__desktop`, file: (r) => byRenderer[r.id].desktop, info: () => null }]
-      : [...new Set(okScenes.flatMap((r) => byRenderer[r.id].windows.map((w) => w.key)))].map(
-          (key) => ({
-            key,
-            file: (r) => byRenderer[r.id].windows.find((w) => w.key === key)?.file,
-            info: (r) => byRenderer[r.id].windows.find((w) => w.key === key) ?? null,
-          }),
-        );
+      ? [
+          {
+            key: `${name}__desktop`,
+            file: (/** @type {Renderer} */ r) => sceneFor(r).desktop,
+            info: () => null,
+          },
+        ]
+      : [...new Set(okScenes.flatMap((r) => sceneFor(r).windows.map((w) => w.key)))].map((key) => ({
+          key,
+          file: (/** @type {Renderer} */ r) => sceneFor(r).windows.find((w) => w.key === key)?.file,
+          info: (/** @type {Renderer} */ r) =>
+            sceneFor(r).windows.find((w) => w.key === key) ?? null,
+        }));
   for (const target of keys) {
+    const flags = new Set();
+    /** @type {ComparisonRow} */
     const row = {
       scene: name,
       key: target.key,
       mode,
-      volatile: Boolean(byRenderer[okScenes[0].id].volatile),
+      volatile: Boolean(sceneFor(okScenes[0]).volatile),
       images: {},
       frames: {},
-      flags: new Set(),
+      flags: [],
+      worst: 0,
       pairs: {},
     };
     for (const r of okScenes) {
       const file = target.file(r);
       if (!file) {
-        row.flags.add(`missing in ${r.label}`);
+        flags.add(`missing in ${r.label}`);
         continue;
       }
       row.images[r.id] = `${r.id}/${file}`;
       const info = target.info(r);
       if (info) {
         row.frames[r.id] = info.frame;
-        if (info.occluded) row.flags.add("overlapped");
-        if (info.suspect) row.flags.add(`blank in ${r.label}`);
+        if (info.occluded) flags.add("overlapped");
+        if (info.suspect) flags.add(`blank in ${r.label}`);
       }
     }
     for (const [a, b] of pairs) {
@@ -138,7 +166,7 @@ for (const name of sceneNames) {
       const diffFile = `diff/${pairId}/${target.key}.png`;
       writeFileSync(join(dir, diffFile), writePng(result.diff));
       const sizeOff = Math.max(Math.abs(result.dw), Math.abs(result.dh)) / scale > SIZE_TOLERANCE;
-      if (sizeOff) row.flags.add(`size ${a.label}≠${b.label}`);
+      if (sizeOff) flags.add(`size ${a.label}≠${b.label}`);
       row.pairs[pairId] = {
         percent: result.percent,
         diffPixels: result.diffPixels,
@@ -149,7 +177,7 @@ for (const name of sceneNames) {
       };
     }
     row.worst = Math.max(0, ...Object.values(row.pairs).map((p) => p.percent));
-    row.flags = [...row.flags];
+    row.flags = [...flags];
     rows.push(row);
   }
 }
@@ -181,24 +209,26 @@ writeFileSync(
   ) + "\n",
 );
 
+/** @param {string} s */
 const esc = (s) =>
-  String(s).replace(
-    /[&<>"]/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
-  );
+  s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+/** @param {PairMetrics|undefined} p */
 const pct = (p) =>
   p
-    ? `${p.percent.toFixed(2)}%${p.sizeOff ? ` <b>Δ${p.dw},${p.dh}</b>` : p.dw || p.dh ? ` <small>Δ${p.dw},${p.dh}</small>` : ""}`
+    ? `${p.percent.toFixed(2)}%${p.sizeOff ? ` <b>Δ${String(p.dw)},${String(p.dh)}</b>` : p.dw || p.dh ? ` <small>Δ${String(p.dw)},${String(p.dh)}</small>` : ""}`
     : "—";
+/** @param {PairMetrics|undefined} p */
 const heat = (p) =>
   !p ? "" : p.sizeOff || p.percent >= 5 ? "bad" : p.percent >= 1 ? "warn" : "ok";
+/** @param {[Renderer,Renderer]} pair */
 const pairLabel = ([a, b]) => `${a.label} ↔ ${b.label}`;
+/** @param {[Renderer,Renderer]} pair */
 const pairKey = ([a, b]) => `${a.id}__${b.id}`;
 
 const summary = rows
   .map(
     (row, i) =>
-      `<tr class="${row.volatile ? "volatile" : ""}"><td><a href="#r${i}">${esc(row.key)}</a></td>${pairs
+      `<tr class="${row.volatile ? "volatile" : ""}"><td><a href="#r${String(i)}">${esc(row.key)}</a></td>${pairs
         .map(
           (pair) =>
             `<td class="${heat(row.pairs[pairKey(pair)])}">${pct(row.pairs[pairKey(pair)])}</td>`,
@@ -214,11 +244,11 @@ const details = rows
     (
       row,
       i,
-    ) => `<section id="r${i}"><h3>${esc(row.key)} ${row.volatile ? "<small>(volatile)</small>" : ""} ${row.flags.length ? `<small>${esc(row.flags.join(", "))}</small>` : ""}</h3>
+    ) => `<section id="r${String(i)}"><h3>${esc(row.key)} ${row.volatile ? "<small>(volatile)</small>" : ""} ${row.flags.length ? `<small>${esc(row.flags.join(", "))}</small>` : ""}</h3>
 <div class="strip">${present
       .map(
         (r) =>
-          `<figure><figcaption>${esc(r.label)}${row.frames[r.id] ? ` <small>${row.frames[r.id].width}×${row.frames[r.id].height}</small>` : ""}</figcaption>${row.images[r.id] ? `<img loading="lazy" src="${esc(row.images[r.id])}">` : "<i>missing</i>"}</figure>`,
+          `<figure><figcaption>${esc(r.label)}${row.frames[r.id] ? ` <small>${String(row.frames[r.id].width)}×${String(row.frames[r.id].height)}</small>` : ""}</figcaption>${row.images[r.id] ? `<img loading="lazy" src="${esc(row.images[r.id])}">` : "<i>missing</i>"}</figure>`,
       )
       .join("")}${pairs
       .filter((pair) => row.pairs[pairKey(pair)])
@@ -250,11 +280,11 @@ img{max-width:640px;border:1px solid #ccc;background:repeating-conic-gradient(#e
 section{border-top:1px solid #ccc;padding:8px 0}
 </style>
 <h1>Renderer parity</h1>
-<p>${present.map((r) => `${esc(r.label)}: ${esc(r.manifest.backend)}`).join(" · ")} · scale ${scale} · pixelmatch threshold ${threshold}, antialiasing ignored · Δ is the frame size difference in logical px.</p>
-<h2>Windows (${rows.length})</h2>
+<p>${present.map((r) => `${esc(r.label)}: ${esc(r.manifest.backend)}`).join(" · ")} · scale ${String(scale)} · pixelmatch threshold ${String(threshold)}, antialiasing ignored · Δ is the frame size difference in logical px.</p>
+<h2>Windows (${String(rows.length)})</h2>
 <table><tr><th>window</th>${pairs.map((pair) => `<th>${esc(pairLabel(pair))}</th>`).join("")}<th>notes</th></tr>
 ${summary}</table>
-<h2>Not compared (${problems.length})</h2>
+<h2>Not compared (${String(problems.length)})</h2>
 <table><tr><th>scene</th><th>renderer</th><th>status</th><th>detail</th></tr>${problemRows}</table>
 <h2>Details</h2>
 ${details}
@@ -262,7 +292,7 @@ ${details}
 );
 
 console.log(
-  `${rows.length} windows compared across ${present.map((r) => r.id).join(", ")}; ${problems.length} not compared`,
+  `${String(rows.length)} windows compared across ${present.map((r) => r.id).join(", ")}; ${String(problems.length)} not compared`,
 );
 for (const row of rows.slice(0, 15))
   console.log(

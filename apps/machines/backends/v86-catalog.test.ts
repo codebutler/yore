@@ -1,5 +1,6 @@
-// @ts-nocheck
 import { test, expect } from "bun:test";
+import assert from "node:assert/strict";
+import { required } from "../../../sdk/std/testing/required.ts";
 import { V86_PROFILES } from "./v86-catalog.ts";
 
 test("the catalog is large (full v86 gallery)", () => {
@@ -28,13 +29,21 @@ test("every profile is bootable (has an image/kernel/filesystem source)", () => 
 });
 
 test("all remote image URLs point at the CORS-safe i.copy.sh CDN", () => {
-  const urls = [];
+  const urls: string[] = [];
+  function urlOf(value: unknown, key: "url" | "baseurl"): string | undefined {
+    if (value === null || typeof value !== "object" || !(key in value)) return undefined;
+    const url: unknown = Reflect.get(value, key);
+    if (!url) return undefined;
+    assert(typeof url === "string", "Catalog asset URL must be a string");
+    return url;
+  }
   for (const p of V86_PROFILES) {
     for (const slot of ["fda", "cdrom", "hda", "bzimage", "initrd", "state"]) {
-      const u = p.config[slot]?.url;
+      const u = urlOf(p.config[slot], "url");
       if (u) urls.push(u);
     }
-    if (p.config.filesystem?.baseurl) urls.push(p.config.filesystem.baseurl);
+    const base = urlOf(p.config.filesystem, "baseurl");
+    if (base) urls.push(base);
   }
   expect(urls.length).toBeGreaterThan(50);
   // Every URL is absolute (https or protocol-relative); the vast majority are
@@ -49,7 +58,11 @@ test("profile ids are unique", () => {
   expect(new Set(ids).size).toBe(ids.length);
 });
 
-const byId = (id) => V86_PROFILES.find((p) => p.id === id);
+const byId = (id: string) =>
+  required(
+    V86_PROFILES.find((p) => p.id === id),
+    `${id} profile`,
+  );
 
 test("buildroot guests expose the named virtio-serial guest-agent port (#642)", () => {
   // These are pc's own paravirtual-device demo guests; the named

@@ -1,3 +1,4 @@
+import { requiredValue } from "../invariant.ts";
 import { root, untrack } from "../../../std/signal.ts";
 import { TileWindow } from "../tile-window.ts";
 import { Box } from "./box.ts";
@@ -39,7 +40,9 @@ export class TileGrid extends Widget {
     () => this.#items,
     (record) => {
       const content = root((dispose) => {
-        const tile = new Box().w(this.#window.width).h(this.#window.height!);
+        const tile = new Box()
+          .w(this.#window.width)
+          .h(requiredValue(this.#window.height, "tile-grid.ts: expected this.#window.height"));
         try {
           this.#needed?.(record.id, tile);
           return tile.own(dispose);
@@ -77,7 +80,9 @@ export class TileGrid extends Widget {
       this.#window.viewportHeight = event.height;
       this.#refresh();
     });
-    this.own(() => this.#window.stop());
+    this.own(() => {
+      this.#window.stop();
+    });
   }
 
   /** Sets the uniform tile width and height, in pixels (32 × 32 by default). */
@@ -131,7 +136,10 @@ export class TileGrid extends Widget {
       this.#items = ids.map((id) => ({ id, content: null }));
       this.#window.start();
       // The spacer fills the scroll client box, excluding any scrollbar gutter.
-      const spacer = this.#window.spacer!;
+      const spacer = requiredValue(
+        this.#window.spacer,
+        "tile-grid.ts: expected this.#window.spacer",
+      );
       spacer.onResize((event) => {
         if (event.id !== spacer.id || event.width === this.#window.viewportWidth) return;
         this.#window.viewportWidth = event.width;

@@ -1,3 +1,6 @@
+import { valueText } from "../../value-text.ts";
+import { defined } from "../../invariants.ts";
+import { propertyAt } from "../../../std/record.ts";
 import { CONTAINER_DESIGN } from "./catalog.ts";
 import { controlMetadata, wrenchRows } from "./metadata.ts";
 // The one generic control (plan 2026-09-25-wrench-g1.md § G1.3c-2b): a
@@ -63,7 +66,8 @@ export function designTypeOf(widget: Widget): string | null {
   for (const [name, cls] of Object.entries(WIDGETS)) {
     if (!(widget instanceof cls)) continue;
     // A subclass (TextArea of a text control) is the more specific match.
-    if (best === null || cls.prototype instanceof WIDGETS[best]!) best = name;
+    if (best === null || cls.prototype instanceof defined(WIDGETS[best], "required WIDGETS[best]"))
+      best = name;
   }
   return best;
 }
@@ -83,7 +87,7 @@ function stored(value: unknown): PropValue {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
     return value;
   if (Array.isArray(value)) return value.map(String).join("\n");
-  return String(value);
+  return valueText(value);
 }
 
 /** The input events the run view routes itself (keys, the pointer, the
@@ -216,8 +220,10 @@ export function widgetControlType(
     const out = defaultProps(name);
     if (!derivedRows.length) return out;
     const others: Record<string, PropValue> = {};
-    for (const key of Object.keys(props).sort())
-      if (!derivedRows.some((row) => row.key === key)) others[key] = props[key]!;
+    for (const [key, value] of Object.entries(props).sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    ))
+      if (!derivedRows.some((row) => row.key === key)) others[key] = value;
     const cacheKey = JSON.stringify(others);
     let found = derivedCache.get(cacheKey);
     if (!found) {
@@ -250,19 +256,20 @@ export function widgetControlType(
       );
     const values: Record<string, PropValue> = {};
     const methods = widget as unknown as Record<string, ((...a: unknown[]) => unknown) | undefined>;
-    const read = (row: DesignRow): PropValue => stored(methods[row.reader]!.call(widget));
+    const read = (row: DesignRow): PropValue =>
+      stored(defined(methods[row.reader], "methods[row.reader] must exist").call(widget));
     /** A widget member that is not a Properties row (a list's selectedIndex):
      *  its fluent setter and `get`/`is` reader, when it has them. */
     const accessor = (key: string) => {
       if (ownKeys.has(key)) return null;
-      const stem = key[0]!.toUpperCase() + key.slice(1);
+      const stem = defined(key[0], "required key[0]").toUpperCase() + key.slice(1);
       const set = methods[key];
       const get = methods[`get${stem}`] ?? methods[`is${stem}`];
       return typeof set === "function" && typeof get === "function" ? { set, get } : null;
     };
     const call = (row: DesignRow, value: PropValue) => {
       const setter = (widget as unknown as Record<string, (v: unknown) => unknown>)[row.setter];
-      setter!.call(widget, live(kindOf.get(row.key) ?? "text", value));
+      defined(setter, "required setter").call(widget, live(kindOf.get(row.key) ?? "text", value));
     };
     const put = (key: string, value: PropValue) => {
       const row = rows.get(key);
@@ -430,7 +437,10 @@ export function widgetControlType(
     const methods = probe.widget as unknown as Record<string, () => unknown>;
     fresh = {
       values: new Map(
-        design.rows.map((row) => [row.key, stored(methods[row.reader]!.call(probe.widget))]),
+        design.rows.map((row) => [
+          row.key,
+          stored(defined(methods[row.reader], "required methods[row.reader]").call(probe.widget)),
+        ]),
       ),
       calls: placedCalls,
     };
@@ -441,7 +451,7 @@ export function widgetControlType(
    *  own method, else an ancestor's), or null when it has none. */
   const bindingParam = (member: string): [string, WrenType] | null => {
     for (let c: ClassDesc | null = desc; c; c = c.extends) {
-      const m = c.methods[member];
+      const m = propertyAt(c.methods, member);
       if (!m) continue;
       const entries = Object.entries(m.params);
       return entries.length === 1 ? (entries[0] as [string, WrenType]) : null;
@@ -499,7 +509,7 @@ export function widgetControlType(
       const checker = (tried.checker ??= build("run", {}));
       const setter = (checker.widget as unknown as Record<string, (v: unknown) => unknown>)[member];
       try {
-        setter!.call(checker.widget, live(kind, v));
+        defined(setter, "required setter").call(checker.widget, live(kind, v));
         return true;
       } catch (error) {
         warnRefused(design.widget, key, v, error);
@@ -525,7 +535,7 @@ export function widgetControlType(
       }
       // A widget member that is not a Properties row (a list's
       // selectedIndex): its fluent setter, when it has a reader too.
-      const stem = key[0]!.toUpperCase() + key.slice(1);
+      const stem = defined(key[0], "required key[0]").toUpperCase() + key.slice(1);
       if (
         /^[a-z][A-Za-z0-9]*$/.test(key) &&
         typeof proto[key] === "function" &&
@@ -553,10 +563,13 @@ export function widgetControlType(
       set(key, value) {
         const row = rows.get(key);
         if (row)
-          return void methods[row.setter]!.call(widget, live(kindOf.get(key) ?? "text", value));
+          return void defined(methods[row.setter], "methods[row.setter] must exist").call(
+            widget,
+            live(kindOf.get(key) ?? "text", value),
+          );
         // A widget member that is not a Properties row (a list's
         // selectedIndex), as put() sets one.
-        const stem = key[0]!.toUpperCase() + key.slice(1);
+        const stem = defined(key[0], "required key[0]").toUpperCase() + key.slice(1);
         const setter = methods[key];
         if (
           !ownKeys.has(key) &&
@@ -571,9 +584,12 @@ export function widgetControlType(
       previewState: () => {},
       get(key) {
         const row = rows.get(key);
-        if (row && !(key in values)) return stored(methods[row.reader]!.call(widget));
+        if (row && !(key in values))
+          return stored(
+            defined(methods[row.reader], "methods[row.reader] must exist").call(widget),
+          );
         if (!row && !(key in values)) {
-          const stem = key[0]!.toUpperCase() + key.slice(1);
+          const stem = defined(key[0], "required key[0]").toUpperCase() + key.slice(1);
           const get = methods[`get${stem}`] ?? methods[`is${stem}`];
           if (typeof get === "function") return stored(get.call(widget));
         }
@@ -589,7 +605,9 @@ export function widgetControlType(
       press: () => {
         if (widget.isEnabled()) widget.activate();
       },
-      dispose: () => widget.dispose(),
+      dispose: () => {
+        widget.dispose();
+      },
     };
   };
   const adopt = (widget: Widget, context?: BuildContext): AnyControlInstance => {

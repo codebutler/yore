@@ -18,6 +18,7 @@ export function createPcmWorkletSink(options: PcmWorkletSinkOptions): PcmWorklet
   let node: AudioWorkletNode | null = null;
   let initStarted = false;
   let closed = false;
+  const isClosed = () => closed;
   let pending: { buffer: ArrayBuffer; channels: number }[] = [];
 
   const report = (error: unknown): void => {
@@ -34,11 +35,13 @@ export function createPcmWorkletSink(options: PcmWorkletSinkOptions): PcmWorklet
 
   const initialize = async (): Promise<void> => {
     try {
-      await ensureAudio();
+      ensureAudio();
+      // Keep initialization deferred by the same microtask as the former await.
+      await Promise.resolve();
       const context = getAudioCtx();
       if (!context || closed) return;
       await loadWorkletModule(context, options.workletUrl);
-      if (closed) return;
+      if (isClosed()) return;
       node = new AudioWorkletNode(context, options.processorName, {
         numberOfInputs: 0,
         numberOfOutputs: 1,

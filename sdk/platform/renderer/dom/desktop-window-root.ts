@@ -55,7 +55,9 @@ export function createDomWindowRoot(
   presentation: BrowserWindowPresentation & DomWindowComposition,
 ) {
   const { policy } = presentation;
-  registerWindowFrameDetachBridge((frame) => policy.detach(frame));
+  registerWindowFrameDetachBridge((frame) => {
+    policy.detach(frame);
+  });
   const modals = new WeakMap<Window, ModalHost>();
   // A sheet belongs to its parent's presentation layer. Keep the destination
   // through nested sheets so a child of a screen modal cannot fall behind the
@@ -100,15 +102,17 @@ export function createDomWindowRoot(
       frames.set(win, frame);
       win.own(() => frames.delete(win));
       presentation.register(win, frame);
-      frame.onDisconnect(() => mounted.dispose());
+      frame.onDisconnect(() => {
+        mounted.dispose();
+      });
       // Disposing the semantic Window takes its frame off the desktop, as it
       // does on every renderer. After the dispose returns: the removal's
       // disconnect observers must not re-enter a tree that is still disposing.
-      win.own(() =>
+      win.own(() => {
         queueMicrotask(() => {
           if (frame.isConnected()) frame.remove();
-        }),
-      );
+        });
+      });
       if (!destination && hostsEnabled()) wrapWindow(frame);
       return mounted;
     },
@@ -120,9 +124,9 @@ export function createDomWindowRoot(
       if (request.modal) {
         const modal = modals.get(win);
         if (!modal) throw new Error("Modal destination is not mounted");
-        const backdrop = hostModal(frame, modal, { onDismiss: request.dismiss });
+        const backdrop = hostModal(frame, modal, { onDismiss: request.dismiss.bind(request) });
         return {
-          backdrop: backdrop.place,
+          backdrop: backdrop.place.bind(backdrop),
           appear() {},
           async dismiss(hide) {
             const receipt = hide();
@@ -131,17 +135,22 @@ export function createDomWindowRoot(
             await backdrop.closed;
             return true;
           },
-          dispose: backdrop.dispose,
+          dispose: backdrop.dispose.bind(backdrop),
         };
       }
       const parent = request.sheet && frames.get(request.sheet);
-      if (!parent || !request.sheet) throw new Error("Sheet parent DOM peer is not mounted");
+      if (!parent) throw new Error("Sheet parent DOM peer is not mounted");
       const sheet = attachSheet(frame, parent, {
-        onDismiss: request.dismiss,
+        onDismiss: request.dismiss.bind(request),
         genie: () => request.genie(),
         visibleCurrent: () => win.lifecycle === "mounted" && win.isVisible(),
       });
-      return { ...sheet, setInputBlocked: (blocked) => frame.setTransientInputBlocked(blocked) };
+      return {
+        ...sheet,
+        setInputBlocked: (blocked) => {
+          frame.setTransientInputBlocked(blocked);
+        },
+      };
     },
   };
 }

@@ -1,5 +1,30 @@
 // Browser-shaped WebSocket API used only inside a vendor worker. The desktop
 // owns the actual sockets, including virtual sockets backed by a peer room.
+interface SocketMessage {
+  id: number;
+  type: string;
+  data?: unknown;
+  protocol?: string;
+  extensions?: string;
+  code?: number;
+  reason?: string;
+  wasClean?: boolean;
+}
+
+function isSocketMessage(value: unknown): value is SocketMessage {
+  if (!value || typeof value !== "object") return false;
+  const message: Partial<Record<keyof SocketMessage, unknown>> = value;
+  return (
+    typeof message.id === "number" &&
+    typeof message.type === "string" &&
+    (message.protocol === undefined || typeof message.protocol === "string") &&
+    (message.extensions === undefined || typeof message.extensions === "string") &&
+    (message.code === undefined || typeof message.code === "number") &&
+    (message.reason === undefined || typeof message.reason === "string") &&
+    (message.wasClean === undefined || typeof message.wasClean === "boolean")
+  );
+}
+
 export function installWorkerWebSockets(port: MessagePort): void {
   let nextId = 0;
   const sockets = new Map<number, WorkerSocket>();
@@ -47,15 +72,7 @@ export function installWorkerWebSockets(port: MessagePort): void {
       this.readyState = 2;
       port.postMessage({ type: "close", id: this.id, code, reason });
     }
-    receive(message: {
-      type: string;
-      data?: unknown;
-      protocol?: string;
-      extensions?: string;
-      code?: number;
-      reason?: string;
-      wasClean?: boolean;
-    }): void {
+    receive(message: SocketMessage): void {
       let event: Event;
       if (message.type === "open") {
         if (this.readyState !== 0) return;
@@ -83,7 +100,9 @@ export function installWorkerWebSockets(port: MessagePort): void {
       handler?.call(this, event);
     }
   }
-  port.onmessage = ({ data }) => sockets.get(data.id)?.receive(data);
+  port.onmessage = ({ data }: MessageEvent<unknown>) => {
+    if (isSocketMessage(data)) sockets.get(data.id)?.receive(data);
+  };
   port.start();
   globalThis.WebSocket = WorkerSocket as unknown as typeof WebSocket;
 }

@@ -2,14 +2,26 @@ import { test, expect } from "bun:test";
 import { createVM } from "./index.ts";
 import { createTestVM, deferred } from "./test-vm.ts";
 
+function vmErrorMessage(error: unknown): string {
+  if (!(error instanceof Error)) throw new Error("Expected a VM Error", { cause: error });
+  return error.message;
+}
+
 test("dispose terminates an infinite wasm loop and the next worker runs", async () => {
-  const entered = deferred<void>();
-  const vm = await createVM({ thread: "worker", write: () => entered.resolve() });
+  const entered = deferred<undefined>();
+  const vm = await createVM({
+    thread: "worker",
+    write: () => {
+      entered.resolve(undefined);
+    },
+  });
   try {
-    const active = vm.interpret('System.print("looping")\nwhile (true) {}').catch((e) => e.message);
-    const queued = vm.interpret('System.print("never")').catch((e) => e.message);
+    const active = vm.interpret('System.print("looping")\nwhile (true) {}').catch(vmErrorMessage);
+    const queued = vm.interpret('System.print("never")').catch(vmErrorMessage);
     await entered.promise;
-    vm.dispose();
+    // This cancellation test checks immediate queue rejection; it does not wait for Bun
+    // to report a worker-close event while the guest is in an infinite Wasm loop.
+    void vm.dispose();
     expect(await active).toBe("wren: VM disposed");
     expect(await queued).toBe("wren: VM disposed");
     const next = await createTestVM({ thread: "worker" });
@@ -17,10 +29,12 @@ test("dispose terminates an infinite wasm loop and the next worker runs", async 
       expect(await next.interpret('System.print("alive")')).toBe(0);
       expect(next.output()).toBe("alive\n");
     } finally {
-      next.dispose();
+      await next.dispose();
     }
   } finally {
-    vm.dispose();
+    // This cancellation test checks immediate queue rejection; it does not wait for Bun
+    // to report a worker-close event while the guest is in an infinite Wasm loop.
+    void vm.dispose();
   }
 });
 
@@ -39,12 +53,12 @@ test("worker.onerror terminates its handle and rejects every pending interpret",
     }
   };
   const gate = deferred<string>();
-  const entered = deferred<void>();
+  const entered = deferred<undefined>();
   const vm = await createTestVM({
     thread: "worker",
     methods: {
       slow: () => {
-        entered.resolve();
+        entered.resolve(undefined);
         return gate.promise;
       },
     },
@@ -52,22 +66,22 @@ test("worker.onerror terminates its handle and rejects every pending interpret",
     globalThis.Worker = NativeWorker;
   });
   try {
-    const active = vm.interpret('Host.call("slow", "")').catch((e) => e.message);
-    const queued = vm.interpret('System.print("never")').catch((e) => e.message);
+    const active = vm.interpret('Host.call("slow", "")').catch(vmErrorMessage);
+    const queued = vm.interpret('System.print("never")').catch(vmErrorMessage);
     await entered.promise;
-    workers[0]!.dispatchEvent(
+    workers[0].dispatchEvent(
       new ErrorEvent("error", { message: "worker crashed", cancelable: true }),
     );
     expect(await active).toBe("worker crashed");
     expect(await queued).toBe("worker crashed");
     expect(terminated).toBe(true);
-    expect(await vm.interpret("").catch((e) => e.message)).toBe("worker crashed");
+    expect(await vm.interpret("").catch(vmErrorMessage)).toBe("worker crashed");
     const fresh = await createTestVM({ thread: "worker" });
     expect(await fresh.interpret("System.print(42)")).toBe(0);
-    fresh.dispose();
+    await fresh.dispose();
   } finally {
     gate.resolve("late");
-    vm.dispose();
+    await vm.dispose();
   }
 });
 
@@ -120,7 +134,7 @@ System.print(Host.call("probe.get", ""))
           .map((e) => e.line),
       ).toEqual([10, 11]);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   }
 });

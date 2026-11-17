@@ -1,5 +1,6 @@
 // Semantic IconGrid widget (#950).
 
+import { requiredValue } from "../invariant.ts";
 import { TileWindow } from "../tile-window.ts";
 import { Style } from "../style.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
@@ -21,6 +22,7 @@ import {
   Widget,
   accentColor,
 } from "./widget.ts";
+import { itemAt, requiredItem } from "../../../std/array.ts";
 
 /** How one tile of an IconGrid behaves. */
 export interface IconGridTileOptions {
@@ -199,7 +201,9 @@ export class IconGrid extends Widget {
     this,
     () => this.#ordered,
     (record) => this.#ensureTile(record),
-    (record) => this.#dropTile(record),
+    (record) => {
+      this.#dropTile(record);
+    },
   );
   readonly #pendingTiles = new Set<string>();
   readonly #tileNeeded: Array<(id: string, tile: Widget) => void> = [];
@@ -277,7 +281,9 @@ export class IconGrid extends Widget {
       })
       .onDrag((event) => this.#dragMarquee(event));
     this.own(() => void (this.#marquee = null));
-    this.own(() => this.#window.stop());
+    this.own(() => {
+      this.#window.stop();
+    });
     this.own(() => {
       for (const record of this.#ordered) record.content?.dispose();
     });
@@ -380,7 +386,9 @@ export class IconGrid extends Widget {
       (this.#itemNeeded
         ? root((dispose) => {
             try {
-              return this.#itemNeeded!(opts.id, opts).own(dispose);
+              return requiredValue(this.#itemNeeded, "IconGrid item factory is unavailable")
+                .call(this, opts.id, opts)
+                .own(dispose);
             } catch (error) {
               dispose();
               throw error;
@@ -429,7 +437,7 @@ export class IconGrid extends Widget {
 
   #startVirtual(): void {
     this.#virtual = true;
-    const note = this.#emptyNote.children[0];
+    const note = itemAt(this.#emptyNote.children, 0);
     for (const record of this.#ordered) {
       record.tile?.preserveContent();
       if (record.tile?.parent === this) this.remove(record.tile);
@@ -647,7 +655,7 @@ export class IconGrid extends Widget {
       while (
         next >= 0 &&
         next < this.#ordered.length &&
-        this.#ordered[next]!.opts.selectable === false
+        requiredItem(this.#ordered, next).opts.selectable === false
       )
         next += skip;
       if (direction === "left" || direction === "right") {
@@ -655,7 +663,7 @@ export class IconGrid extends Widget {
         // search in the small grid does.
         if (at >= 0 && Math.floor(next / columns) !== Math.floor(at / columns)) return true;
       }
-      const record = this.#ordered[next];
+      const record = itemAt(this.#ordered, next);
       if (record) {
         this.#applySelection(new Set([record.opts.id]), true);
         this.#revealVirtual(next);

@@ -1,3 +1,4 @@
+import { nativeObject, callNativeMethod } from "./native/native-addon-call.mjs";
 /** Compare 500 deterministic 44.1 kHz stereo ticks with the pinned worklet.
  * Usage: bun scripts/wasm4-apu-parity.ts
  */
@@ -18,17 +19,46 @@ const source = readFileSync(new URL("../vendor/wasm4/wasm4.js", import.meta.url)
 const start = source.indexOf("const Gt=") + 9;
 const end = source.indexOf("';class Kt", start) + 1;
 if (start < 9 || end === 0) throw new Error("Pinned WASM-4 worklet source changed");
-const worklet = new Function(`return ${source.slice(start, end)}`)() as string;
-let Reference: (new () => ReferenceApu) | null = null;
-new Function("AudioWorkletProcessor", "registerProcessor", worklet)(
+// Decode and execute the repository-pinned AudioWorklet source as its browser host does.
+// oxlint-disable-next-line typescript/no-implied-eval
+const decodeWorklet = new Function(`return ${source.slice(start, end)}`);
+const decoded: unknown = Reflect.apply(decodeWorklet, undefined, []);
+if (typeof decoded !== "string") throw new TypeError("Pinned WASM-4 worklet is not source text");
+let referenceFactory: (() => ReferenceApu) | null = null;
+function admitReference(value: unknown): ReferenceApu {
+  const owner = nativeObject(value, "Pinned WASM-4 APU");
+  return {
+    tone(frequency, duration, volume, flags) {
+      callNativeMethod(owner, "tone", [frequency, duration, volume, flags]);
+    },
+    tick() {
+      callNativeMethod(owner, "tick", []);
+    },
+    process(inputs, outputs, parameters) {
+      const result = callNativeMethod(owner, "process", [inputs, outputs, parameters]);
+      if (typeof result !== "boolean")
+        throw new TypeError("Pinned WASM-4 processor returned no continuation flag");
+      return result;
+    },
+  };
+}
+// This is the intentional AudioWorklet registration boundary, not evaluated application input.
+// oxlint-disable-next-line typescript/no-implied-eval
+const registerWorklet = new Function("AudioWorkletProcessor", "registerProcessor", decoded);
+Reflect.apply(registerWorklet, undefined, [
   class {
     port = null;
   },
-  (name: string, type: new () => ReferenceApu) => {
-    if (name === "wasm4-apu") Reference = type;
+  (name: unknown, type: unknown) => {
+    if (name !== "wasm4-apu") return;
+    if (typeof type !== "function")
+      throw new TypeError("Pinned WASM-4 processor is not constructable");
+    referenceFactory = () => admitReference(Reflect.construct(type, []));
   },
-);
-if (!Reference) throw new Error("Pinned WASM-4 worklet did not register");
+]);
+const readFactory = () => referenceFactory;
+const createReference = readFactory();
+if (!createReference) throw new Error("Pinned WASM-4 worklet did not register");
 
 let seed = 1299721;
 function random(limit: number): number {
@@ -36,9 +66,10 @@ function random(limit: number): number {
   return seed % limit;
 }
 
-const expected = new Reference();
+const expected = createReference();
 const actual = new Wasm4Apu();
 const frames = WASM4_AUDIO_RATE / 60;
+const channels: readonly (0 | 1)[] = [0, 1];
 for (let tick = 0; tick < 500; tick++) {
   if (tick % 3 === 0) {
     const frequency = random(1200) + 40;
@@ -56,12 +87,12 @@ for (let tick = 0; tick < 500; tick++) {
   ];
   expected.process([], [baseline], {});
   const output = actual.render();
-  for (let channel = 0; channel < 2; channel++) {
+  for (const channel of channels) {
     for (let frame = 0; frame < frames; frame++) {
-      if (output[channel]![frame] === baseline[channel]![frame]) continue;
+      if (output[channel][frame] === baseline[channel][frame]) continue;
       throw new Error(
-        `WASM-4 APU differs at tick ${tick}, channel ${channel}, sample ${frame}: ` +
-          `${output[channel]![frame]} vs ${baseline[channel]![frame]}`,
+        `WASM-4 APU differs at tick ${String(tick)}, channel ${String(channel)}, sample ${String(frame)}: ` +
+          `${String(output[channel][frame])} vs ${String(baseline[channel][frame])}`,
       );
     }
   }

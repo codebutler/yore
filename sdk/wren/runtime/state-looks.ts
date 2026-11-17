@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 // Wrench state looks — the vocabulary (pure, bun-tested, no DOM/VFS at load).
 //
 // A control may carry a look for each of four interaction states (Hover,
@@ -174,20 +175,29 @@ export function lowerStateLook(fields: Readonly<Record<string, PropValue>>): Pai
     }
     switch (key) {
       case "background":
-        out.background = colorThemeValue(color!);
+        out.background = colorThemeValue(defined(color, "color must exist"));
         break;
       case "foreground":
-        out.foreground = colorThemeValue(color!);
+        out.foreground = colorThemeValue(defined(color, "color must exist"));
         break;
       case "border":
-        out.border = { width: 1, pattern: "solid", color: colorThemeValue(color!) };
+        out.border = {
+          width: 1,
+          pattern: "solid",
+          color: colorThemeValue(defined(color, "color must exist")),
+        };
         break;
       case "outline": {
         // One pixel round the box, not taking space, drawn as Outline
         // Style says (solid when it says nothing that fits).
         const style = fields["outlineStyle"];
         const pattern = LINE_PATTERNS.find((p) => p === style) ?? "solid";
-        out.outline = { width: 1, offset: 0, pattern, color: colorThemeValue(color!) };
+        out.outline = {
+          width: 1,
+          offset: 0,
+          pattern,
+          color: colorThemeValue(defined(color, "required color")),
+        };
         break;
       }
       case "shadow":
@@ -196,7 +206,7 @@ export function lowerStateLook(fields: Readonly<Record<string, PropValue>>): Pai
           offsetY: 2,
           blur: 8,
           spread: 0,
-          color: colorThemeValue(color!),
+          color: colorThemeValue(defined(color, "color must exist")),
         };
         break;
       case "opacity":

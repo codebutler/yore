@@ -156,8 +156,13 @@ export function notify(
   const { toast, body, dismiss } = buildToast(opts);
   body.text(text);
   if (opts.actions?.length) toast.child(actionRow(opts.actions, onAction, dismiss));
-  if (timeout > 0) setTimeout(() => dismiss(1), timeout);
-  return notification(() => dismiss(3));
+  if (timeout > 0)
+    setTimeout(() => {
+      dismiss(1);
+    }, timeout);
+  return notification(() => {
+    dismiss(3);
+  });
 }
 
 /**
@@ -204,8 +209,12 @@ export function notifyProgress(
       if (finalText != null) body.text(finalText);
       bar.dispose();
       actions?.dispose();
-      setTimeout(() => dismiss(1), 2000);
+      setTimeout(() => {
+        dismiss(1);
+      }, 2000);
     },
-    () => dismiss(3),
+    () => {
+      dismiss(3);
+    },
   );
 }

@@ -39,3 +39,34 @@ test("formatZoom renders a percentage", () => {
   expect(formatZoom(1.5)).toBe("150%");
   expect(formatZoom(0.752)).toBe("75%");
 });
+
+test("page-input normalization preserves foreign scalar and string-conversion behavior", () => {
+  expect(parsePageInput(4, 10)).toBe(4);
+  expect(parsePageInput(null, 10)).toBeNull();
+  expect(parsePageInput(undefined, 10)).toBeNull();
+  const seen: unknown[] = [];
+  const value = {
+    [Symbol.toPrimitive](hint: string) {
+      seen.push(this, hint);
+      return " 7 ";
+    },
+  };
+  expect(parsePageInput(value, 10)).toBe(7);
+  expect(seen[0]).toBe(value);
+  expect(seen[1]).toBe("string");
+  const failure = new Error("page conversion failed");
+  try {
+    parsePageInput(
+      {
+        toString() {
+          throw failure;
+        },
+      },
+      10,
+    );
+  } catch (error) {
+    expect(error).toBe(failure);
+    return;
+  }
+  throw new Error("the original input conversion error must escape");
+});

@@ -32,6 +32,7 @@
 // one, so no interpret can install the line hook (runtime.ts, runDebugs).
 // System.print has nowhere to go and is dropped.
 
+import { promiseFrom } from "../../std/promise.ts";
 import type { Window } from "../../gui/toolkit.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./runtime.ts";
 import { parseProject, type ProjectDoc } from "./project-model.ts";
@@ -80,7 +81,7 @@ export interface MadeAppInstance {
   /** `Apps.tell(app, verb, args)`: starts the app if it is not running,
    *  then runs its `Verbs.<verb>(args)` and answers what it returned. */
   callVerb(verb: string, args: unknown): Promise<unknown>;
-  onQuit(): void;
+  onQuit(): Promise<void>;
 }
 
 function codeOf(project: ProjectDoc, unit: string): string {
@@ -128,6 +129,7 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
   const errors: string[] = [];
   let started = false;
   let over = false;
+  const isOver = (): boolean => over;
   const run = deps.startRun(
     program.project,
     {
@@ -137,7 +139,7 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
       print: () => {},
       state: (state) => {
         if (state === "running") started = true;
-        if (state !== "ended" || over) return;
+        if (state !== "ended" || isOver()) return;
         over = true;
         if (!hooks.wanted()) {
           hooks.ended();
@@ -162,13 +164,13 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
       placeKey: id,
       ...(program.file ? { file: program.file } : {}),
       // Only the libraries it was made with: a made app is a build.
-      readLibrary: async (path) => program.libraries?.[path] ?? null,
+      readLibrary: (path) => promiseFrom(() => program.libraries?.[path] ?? null),
       // A made visual: Escape leaves through the registry, which stops it.
       ...(hooks.desktop ? { desktop: hooks.desktop } : {}),
     },
   );
   // A run that ended before startRun returned is already over.
-  if (!over) hooks.running(run);
+  if (!isOver()) hooks.running(run);
 }
 
 export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance {
@@ -241,6 +243,7 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
       const run = handle;
       handle = null;
       run?.end();
+      return run?.ended ?? Promise.resolve();
     },
   };
 }
@@ -260,7 +263,7 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
  */
 export interface MadeVisualInstance {
   start(): void;
-  stop(): void;
+  stop(): Promise<void> | undefined;
   isActive(): boolean;
 }
 
@@ -297,6 +300,7 @@ export function madeVisualInstance(
       const run = handle;
       handle = null;
       run?.end();
+      return run?.ended ?? Promise.resolve();
     },
     isActive: () => active,
   };
@@ -313,7 +317,9 @@ function systemDeps(
     load,
     quit: () => void quitApp(id),
     isSelf,
-    hideWindow: (win) => hideWindowGroup(win, { skipDirtyCheck: true }),
+    hideWindow: (win) => {
+      hideWindowGroup(win, { skipDirtyCheck: true });
+    },
     isShowing: (win) => win.isShowing() && !win.isMinimized() && !win.isClosed(),
     alert: async (message, title) => {
       await alertDialog(message, { title });
@@ -383,8 +389,10 @@ export function madeTerminalFileModule(id: string, inode: string) {
         hide() {},
         isVisible: () => false,
         onQuit() {
-          for (const run of runs) run.end();
+          const retiring = [...runs];
+          for (const run of retiring) run.end();
           runs.clear();
+          return Promise.all(retiring.map((run) => run.ended)).then(() => {});
         },
         async openFile() {
           await this.show();
@@ -403,8 +411,9 @@ export function madeTerminalFileModule(id: string, inode: string) {
             throw new Error("This is not a terminal app.");
           const io = terminalIO(args, context.stdin, context.stdout);
           let status = 0;
-          const write = (sink: typeof context.stdout, line: string) =>
+          const write = (sink: typeof context.stdout, line: string) => {
             sink.write(encoder.encode(line));
+          };
           const run = startRun(
             program.project,
             {
@@ -431,11 +440,13 @@ export function madeTerminalFileModule(id: string, inode: string) {
               placeKey: id,
               terminal: io,
               ...(program.file ? { file: program.file } : {}),
-              readLibrary: async (path) => program.libraries?.[path] ?? null,
+              readLibrary: (path) => promiseFrom(() => program.libraries?.[path] ?? null),
             },
           );
           runs.add(run);
-          const stop = () => run.end();
+          const stop = () => {
+            run.end();
+          };
           context.signal?.addEventListener("abort", stop, { once: true });
           if (context.signal?.aborted) stop();
           try {
@@ -443,7 +454,10 @@ export function madeTerminalFileModule(id: string, inode: string) {
           } finally {
             context.signal?.removeEventListener("abort", stop);
             runs.delete(run);
-            if (!runs.size) queueMicrotask(() => maybeQuit(id));
+            if (!runs.size)
+              queueMicrotask(() => {
+                maybeQuit(id);
+              });
           }
           return context.signal?.aborted ? 130 : status;
         },
@@ -475,7 +489,7 @@ export function installedAppProgram(
     const entries = project.project.app.entries;
     if (entries.length) {
       const own = entries.find((item) => item.id === entry);
-      if (!own) throw new Error(`it has no entry "${entry}".`);
+      if (!own) throw new Error(`it has no entry "${String(entry)}".`);
       project = { ...project, project: { ...project.project, startup: own.startup } };
     }
     const sourcePath = typeof record?.sourcePath === "string" ? record.sourcePath : null;
@@ -516,7 +530,7 @@ export function installedAppModule(
 /** Reads a made app's project from its file, fresh at each launch. */
 function fileProgram(inode: string): () => Promise<MadeAppProgram> {
   return async () => {
-    const path = ((await pathFor(inode)) as string | null) ?? "";
+    const path = (await pathFor(inode)) ?? "";
     const rec = (await readById(inode)) as {
       body?: unknown;
       sourcePath?: unknown;

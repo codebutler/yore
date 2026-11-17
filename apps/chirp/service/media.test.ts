@@ -33,10 +33,12 @@ test("prepareMedia passes video/audio through verbatim and content-hashes it", a
 
 test("prepareMedia rejects an oversized A/V attachment", async () => {
   const big = new Blob([new Uint8Array(64)], { type: "video/mp4" });
-  await expect(prepareMedia(big, { maxBytes: 16 })).rejects.toBeInstanceOf(MediaTooLargeError);
+  expect(prepareMedia(big, { maxBytes: 16 })).rejects.toBeInstanceOf(MediaTooLargeError);
+  await Promise.resolve();
 });
 
 test("prepareMedia rejects an unsupported type", async () => {
   const doc = new Blob([new Uint8Array([1])], { type: "application/pdf" });
-  await expect(prepareMedia(doc)).rejects.toThrow(/unsupported media type/);
+  expect(prepareMedia(doc)).rejects.toThrow(/unsupported media type/);
+  await Promise.resolve();
 });

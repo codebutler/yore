@@ -57,9 +57,12 @@ export function createCommandSession(run: CommandRunner): ShellSession {
 
   void run({ stdin, stdout: sink, stderr: sink, signal: abort.signal })
     .then(
-      (code) => emit(`\r\n[Process exited with status ${code}]\r\n`),
-      (error) =>
-        emit(`\r\n[Process failed: ${error instanceof Error ? error.message : String(error)}]\r\n`),
+      (code) => {
+        emit(`\r\n[Process exited with status ${String(code)}]\r\n`);
+      },
+      (error: unknown) => {
+        emit(`\r\n[Process failed: ${error instanceof Error ? error.message : String(error)}]\r\n`);
+      },
     )
     .finally(eof);
 

@@ -75,7 +75,9 @@ function calcView(cx: ViewCx, engine: Engine, mobile: boolean): { root: Window }
   // the keymap binds keyboard keys (and passes modifier chords through).
   const keymap: Record<string, string> = {};
   for (const k of LAYOUT) {
-    cx.action(k.label, () => k.run(eng));
+    cx.action(k.label, () => {
+      k.run(eng);
+    });
     for (const key of k.keys ?? []) keymap[key] = k.label;
   }
   cx.bindKeys(keymap);

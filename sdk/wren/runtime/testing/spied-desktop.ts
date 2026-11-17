@@ -4,6 +4,7 @@
 // float opens a tool window) and log every call. A test run or design
 // preview that is properly sandboxed never touches any of them.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
 import { attachHostServices } from "../../../gui/internal/host-services.ts";
 import { Window } from "../../../gui/internal/widgets/window.ts";
@@ -32,16 +33,19 @@ export function installSpiedDesktop() {
       write: (key) => void calls.widgetState.push(`write ${key}`),
     },
     files: {
-      fileUrl: async (path) => (calls.files.push(`fileUrl ${path}`), "blob:desktop"),
-      listFolder: async (path) => (calls.files.push(`listFolder ${path}`), [{ name: "real.txt" }]),
+      fileUrl: (path) => promiseFrom(() => (calls.files.push(`fileUrl ${path}`), "blob:desktop")),
+      listFolder: (path) =>
+        promiseFrom(() => (calls.files.push(`listFolder ${path}`), [{ name: "real.txt" }])),
     },
     dockFloat: {
       available: () => true,
-      open: async (request) => {
-        calls.dockFloat.push(`open ${request.panel}`);
-        const window = new Window();
-        environment.mount(window);
-        return window;
+      open: (request) => {
+        return promiseFrom(() => {
+          calls.dockFloat.push(`open ${request.panel}`);
+          const window = new Window();
+          environment.mount(window);
+          return window;
+        });
       },
       close: () => void calls.dockFloat.push("close"),
     },

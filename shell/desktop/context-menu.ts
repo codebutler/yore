@@ -21,9 +21,7 @@ function wallpaperItems(): Menu[] {
   const currentVisual = currentVisualId();
   const currentSaved = getWallpaper();
   const out = [
-    new Menu("None")
-      .checked(!currentSaved && !currentVisual)
-      .onClick(() => void setWallpaper(null)),
+    new Menu("None").checked(!currentSaved && !currentVisual).onClick(() => setWallpaper(null)),
   ];
   const wallpapers = appsByCategory("wallpaper")
     .slice()
@@ -32,7 +30,7 @@ function wallpaperItems(): Menu[] {
     out.push(
       new Menu(w.label)
         .checked(currentSaved === w.id || currentVisual === w.id)
-        .onClick(() => void setWallpaper(w.id)),
+        .onClick(() => setWallpaper(w.id)),
     );
   return out;
 }
@@ -61,7 +59,7 @@ function newItems(): Menu[] {
   return creatableFiles().map((spec) =>
     new Menu(spec.label).icon(spec.icon ?? null).onClick(() => {
       const at = cursorToAnchor(cursorPosition());
-      void createFile(spec, "/Home/Desktop", { x: at.x, y: at.y });
+      return createFile(spec, "/Home/Desktop", { x: at.x, y: at.y });
     }),
   );
 }
@@ -69,21 +67,24 @@ function newItems(): Menu[] {
 export function initDesktopContextMenu() {
   let active = true;
   const stop = onDesktopContextRequest(({ x, y }) => {
-    import("../../sdk/gui/menu.ts").then(({ liveMenu, openMenu }) => {
-      if (!active) return;
-      openMenu(
-        {
-          menu: new Menu().replaceItems([
-            liveMenu("Toys", wallpaperItems),
-            liveMenu("New", newItems),
-            new Menu("Appearance").onClick(() => void openApp("settings-display")),
-          ]),
-          x,
-          y,
-        },
-        desktopEnvironment(),
-      );
-    });
+    const environment = desktopEnvironment();
+    environment.retirement.own(
+      import("../../sdk/gui/menu.ts").then(({ liveMenu, openMenu }) => {
+        if (!active) return;
+        openMenu(
+          {
+            menu: new Menu().replaceItems([
+              liveMenu("Toys", wallpaperItems),
+              liveMenu("New", newItems),
+              new Menu("Appearance").onClick(() => openApp("settings-display")),
+            ]),
+            x,
+            y,
+          },
+          environment,
+        );
+      }),
+    );
   });
   return () => {
     active = false;

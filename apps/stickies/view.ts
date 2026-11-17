@@ -44,7 +44,7 @@ export interface StickyBodyOpts {
     label: ReadSignal<string>;
     onPrevious: () => void;
     onNext: () => void;
-    onClose: () => void;
+    onClose: () => unknown;
   };
 }
 
@@ -68,13 +68,15 @@ function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): Omit<StickyBodyHandle
     .spellcheck(false)
     .bindReadOnly(opts.readOnly)
     .onInput(opts.onInput)
-    .onBlur(() => opts.onBlur());
+    .onBlur(() => {
+      opts.onBlur();
+    });
 
   const root = cx.window;
   root.flexCol().fill().paperSkin();
   if (opts.mobileCard) {
     const card = opts.mobileCard;
-    const cardButton = (icon: string, label: string, onClick: () => void) =>
+    const cardButton = (icon: string, label: string, onClick: () => unknown) =>
       new Button()
         .look("icon")
         .icon(icon)

@@ -1,3 +1,4 @@
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { commitFileTileRename, fileTileWidth, makeFileTile } from "../../sdk/gui/desktop.ts";
 import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
@@ -72,6 +73,14 @@ import {
   type ListViewRow,
 } from "../../sdk/gui/toolkit.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { itemAt } from "../../sdk/std/array.ts";
+import {
+  connect as connectNeighbor,
+  hostAt,
+  mountVolume as mountNeighborVolume,
+  volumeAt,
+} from "../../sdk/system/neighbors/internal/service.ts";
+import { neighborPanelSpec, neighborStatePanel, volumePanelSpec } from "./neighbor-state-panel.ts";
 
 interface FolderViewHost {
   child: (widget: Widget) => unknown;
@@ -94,6 +103,10 @@ export interface FolderViewHandle {
    *  column's listing returns. Otherwise the navigated folder. */
   browsedFolder: () => string;
   handleArrowKey: (e: IconGridKeyInput) => boolean;
+  /** Opens an entry as a double-click does (a neighbor host connects, an
+   *  unmounted volume mounts, then the caller's onOpen runs): for a
+   *  consumer's own Enter key. */
+  open: (entry: FolderEntry) => void;
   /** Whether the list view's table holds the keyboard focus. */
   listHasFocus: () => boolean;
   destroy: () => void;
@@ -222,6 +235,18 @@ function menuEntry(entry: FolderEntry) {
   };
 }
 
+/** A neighbor's volume that is not mounted: drawn dimmed, and opening it
+ *  mounts it. Read from the record (`volume`, `mounted`), never from depth. */
+function unmountedVolume(entry: FolderEntry): boolean {
+  return entry.volume === true && entry.mounted === false;
+}
+
+/** A read-only volume wears a lock in its corner. */
+function volumeGlyph(entry: FolderEntry, glyph: GlyphSpec | null): GlyphSpec | null {
+  if (entry.volume !== true || entry.readOnly !== true || glyph === null) return glyph;
+  return typeof glyph === "string" ? { base: glyph, overlay: "px-lock" } : glyph;
+}
+
 function sortEntries(entries: FolderEntry[]) {
   return entries.slice().sort((a: FolderEntry, b: FolderEntry) => {
     const af = a.type === "folder";
@@ -245,7 +270,7 @@ function kindLabel(entry: { type: string }) {
 
 function formatBytes(n: number) {
   if (!n) return "0 B";
-  if (n < 1024) return n + " B";
+  if (n < 1024) return String(n) + " B";
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
   if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
   return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB";
@@ -275,7 +300,7 @@ export function createFolderView(opts: {
   acceptFolders?: boolean;
   fileAccept?: string;
   readOnly?: boolean;
-  onOpen?: (entry: FolderEntry) => void;
+  onOpen?: (entry: FolderEntry) => unknown;
   onSelectionChange?: (paths: Set<string>) => void;
   onListChange?: (entries: FolderEntry[]) => void;
   entries?: unknown[] | null;
@@ -289,6 +314,10 @@ export function createFolderView(opts: {
    *  dialogs (delete confirm, version history) open as sheets on that window
    *  instead of desktop-wide modals. The desktop passes nothing. */
   parent?: DialogParent;
+  /** The window a sheet the view opens itself hangs from when it is not
+   *  `parent`, read when needed (the file picker's own dialog window, which
+   *  exists only once the picker is open). */
+  dialogParent?: () => DialogParent;
 }): FolderViewHandle {
   let currentPath = opts.path;
   let mode: FolderViewMode =
@@ -304,7 +333,69 @@ export function createFolderView(opts: {
   const acceptFolders = opts.acceptFolders !== false;
   const readOnly = !!opts.readOnly;
   let iconSize = opts.iconSize ?? DEFAULT_ICON_SIZE;
-  const onOpen = opts.onOpen || (() => {});
+  const openEntry = opts.onOpen || (() => {});
+  const sheetParent = (): DialogParent => opts.dialogParent?.() ?? opts.parent ?? null;
+  // Opening a neighbor host (double-click, Enter, the menu's Open) is the
+  // explicit action that connects to it; listing, column drills and
+  // refreshes never do. The view re-renders when the connect settles, so the
+  // "Connecting…" panel gives way to the host's folder (the picker has no
+  // folder watch of its own to do it).
+  const onOpen = (entry: FolderEntry): unknown => {
+    const host = hostAt(entry.path);
+    if (host && host.path === entry.path && host.state !== "connected") {
+      if (host.state !== "connecting") connectAndRender(entry.path);
+    } else if (host && entry.volume === true) {
+      // Opening a volume mounts it (asking for its password if it has one),
+      // then goes in. One already mounted (a program's, say) costs no
+      // request, but the open adds the user's hold, so the program letting
+      // go later does not unmount it under this window.
+      void mountNeighborVolume(entry.path, { parent: sheetParent() }).then((result) => {
+        if (destroyed) return;
+        if ("ok" in result) openEntry(entry);
+        else if ("error" in result) void showMountError(entry, result.error);
+        else render();
+      });
+      return;
+    }
+    return openEntry(entry);
+  };
+
+  // A single click in column view drills, and drilling into a host or a
+  // share is opening it (Finder connects a server the same way): connect or
+  // mount, then re-list the columns once it answers.
+  function openForDrill(entry: FolderEntry) {
+    const host = hostAt(entry.path);
+    if (!host) return;
+    const opening =
+      host.path === entry.path
+        ? host.state !== "connected" && host.state !== "connecting"
+        : entry.volume === true;
+    if (!opening) return;
+    const run =
+      host.path === entry.path
+        ? connectNeighbor(entry.path, { parent: sheetParent() })
+        : mountNeighborVolume(entry.path, { parent: sheetParent() });
+    dispatchFolderAction(() =>
+      run.then(() => {
+        if (!destroyed && showingColumns()) render();
+      }),
+    );
+  }
+
+  function connectAndRender(path: string) {
+    dispatchFolderAction(() =>
+      connectNeighbor(path, { parent: sheetParent() }).then(() => {
+        if (!destroyed && (currentPath === path || isUnder(currentPath, path))) render();
+      }),
+    );
+  }
+
+  async function showMountError(entry: FolderEntry, error: string) {
+    const { alertDialog } = await import("../../sdk/system/dialog.ts");
+    await alertDialog(`“${entry.name ?? entry.path}” could not be mounted. ${error}`, {
+      parent: sheetParent(),
+    });
+  }
   const onSelectionChange = opts.onSelectionChange || (() => {});
   // Called after each listing fetch+sort with the entries — lets a
   // consumer drive its own status bar without re-fetching the directory.
@@ -316,6 +407,23 @@ export function createFolderView(opts: {
     : null;
 
   const root = new Box().flexCol().grow().minH(0);
+  function dispatchFolderAction(run: () => unknown): unknown {
+    const owner = mountedEnvironmentOf(root);
+    const completion = run();
+    if (completion instanceof Promise) {
+      const pending: Promise<unknown> = completion;
+      if (owner) owner.retirement.own(pending);
+      else
+        void pending.then(undefined, (error: unknown) => {
+          try {
+            console.error("[folder-view] action failed:", error);
+          } catch {
+            /* diagnostic sink */
+          }
+        });
+    }
+    return completion;
+  }
 
   // Icon mode's toolkit IconGrid instance — each render builds a fresh one
   // (mirrors the pre-widget "fresh grid div every render" shape); we hold
@@ -335,6 +443,7 @@ export function createFolderView(opts: {
   let body: Widget | null = null;
   let renderGeneration = 0;
   let destroyed = false;
+  const readDestroyed = () => destroyed;
   // The latest current-folder listing (every mode) — getEntry()'s fallback.
   let lastEntries: FolderEntry[] = [];
 
@@ -371,7 +480,7 @@ export function createFolderView(opts: {
   function render() {
     if (destroyed) return;
     const generation = ++renderGeneration;
-    doRender(generation).catch((err) => {
+    doRender(generation).catch((err: unknown) => {
       if (destroyed || generation !== renderGeneration) return;
       console.error("[folder-view] render:", err);
       iconGrid = null;
@@ -383,7 +492,16 @@ export function createFolderView(opts: {
         .foreground(dangerColor())
         .uiFont()
         .selectable()
-        .text("Render failed: " + (err?.message || err));
+        .text(
+          "Render failed: " +
+            String(
+              err !== null &&
+                (typeof err === "object" || typeof err === "function") &&
+                "message" in err
+                ? err.message || err
+                : err,
+            ),
+        );
       root.replaceChildren([body]);
     });
   }
@@ -434,7 +552,19 @@ export function createFolderView(opts: {
     entries = sortEntries(entries);
     lastEntries = entries;
     onListChange(entries);
-    if (destroyed || generation !== renderGeneration) return;
+    if (readDestroyed() || generation !== renderGeneration) return;
+    // A neighbor host with nothing to list says why instead of showing an
+    // empty folder: read after the listing, which is what sets an always-
+    // usable host's "could not be reached".
+    const panel = entriesOverride ? null : neighborPanel(entries.length === 0 && !listErr);
+    if (panel) {
+      iconGrid = null;
+      resetColumns();
+      body?.dispose();
+      body = panel;
+      root.replaceChildren([body]);
+      return;
+    }
     if (showingColumns()) {
       if (!columnStrip) {
         columnStrip = buildColumnStrip();
@@ -454,6 +584,40 @@ export function createFolderView(opts: {
     focusRebuiltList();
   }
 
+  // The state panel for the current folder when it is a neighbor host's own
+  // folder that is not connected, or connected with nothing in it; null to
+  // show the listing.
+  function neighborPanel(empty: boolean): Widget | null {
+    const host = hostAt(currentPath);
+    if (!host) return null;
+    // A host that is not connected explains itself wherever you are in it
+    // (a path opened from recents or a link lands here, not on an empty
+    // folder); a connected one only at its own folder, when it is empty.
+    if (host.path === currentPath || host.state !== "connected") {
+      const spec = neighborPanelSpec(host, {
+        empty: empty && host.path === currentPath,
+        connect: () => {
+          connectAndRender(host.path);
+          // Show "Connecting…" at once, then the outcome.
+          render();
+        },
+      });
+      return spec ? neighborStatePanel(host, spec) : null;
+    }
+    const volume = volumeAt(currentPath);
+    if (!volume || volume.mounted) return null;
+    const volumePath = host.path + "/" + volume.name;
+    const spec = volumePanelSpec(host, volume, {
+      mount: () => {
+        void mountNeighborVolume(volumePath, { parent: sheetParent() }).then(() => {
+          if (!destroyed && (currentPath === volumePath || isUnder(currentPath, volumePath)))
+            render();
+        });
+      },
+    });
+    return neighborStatePanel({ ...host, icon: "px-hdd" }, spec);
+  }
+
   function focusRebuiltList() {
     if (refocusList) listGrid?.focus(true);
     refocusList = false;
@@ -469,7 +633,9 @@ export function createFolderView(opts: {
     iconGrid = grid;
     // Thumbnails asked for by this grid's tiles stop mattering with it.
     const thumbnails = new AbortController();
-    grid.own(() => thumbnails.abort());
+    grid.own(() => {
+      thumbnails.abort();
+    });
     const tileIconSize = iconSize;
 
     // Drop-into-folder targets the *current* folder — for search results
@@ -511,8 +677,9 @@ export function createFolderView(opts: {
         glyphRequested: false,
       })),
       (id, item) => {
-        const entry = entriesByPath.get(id)!;
-        if (item.glyph === undefined) item.glyph = glyphForEntry(entry);
+        const entry = entriesByPath.get(id);
+        if (!entry) throw new Error(`Missing folder tile entry: ${id}`);
+        if (item.glyph === undefined) item.glyph = volumeGlyph(entry, glyphForEntry(entry));
         const tile = makeFileTile(item.title, item.glyph, {
           ...item,
           syncing: tileSync(getSyncStatus(id)),
@@ -558,27 +725,41 @@ export function createFolderView(opts: {
 
     grid.onOpen((path) => {
       const entry = entriesByPath.get(path);
-      if (entry) onOpen(entry);
+      if (entry)
+        dispatchFolderAction(() => {
+          return onOpen(entry);
+        });
     });
     grid.onTileContextMenu(({ id, x, y }) => {
       const entry = entriesByPath.get(id);
       if (!entry) return;
-      openIconMenu(x, y, menuEntry(entry), {
-        onOpen: (en) => onOpen(en as FolderEntry),
-        onRename: (onCommit) => {
-          if (grid.revealTile(id)) {
-            const tile = tiles.get(id);
-            if (tile) void commitFileTileRename(tile, onCommit);
-          }
-        },
-        parent: opts.parent ?? null,
+      const menuRecord = menuEntry(entry);
+      dispatchFolderAction(() => {
+        return openIconMenu(x, y, menuRecord, {
+          onOpen: () =>
+            dispatchFolderAction(() => {
+              return onOpen(menuRecord);
+            }),
+          onRename: (onCommit) => {
+            if (grid.revealTile(id)) {
+              const tile = tiles.get(id);
+              if (tile)
+                dispatchFolderAction(() => {
+                  return commitFileTileRename(tile, onCommit);
+                });
+            }
+          },
+          parent: opts.parent ?? null,
+        });
       });
     });
     grid.onSelectionChange(syncSelectionFromGrid);
 
     grid.onEmptyContextMenu((event) => {
       openFolderMenu(event.x, event.y, currentPath, {
-        onRefresh: () => refresh(),
+        onRefresh: () => {
+          refresh();
+        },
         parent: opts.parent ?? null,
       });
     });
@@ -606,6 +787,9 @@ export function createFolderView(opts: {
   }
 
   function configureGridTile(entry: FolderEntry, tile: Widget, grid: IconGrid): void {
+    // Dimmed, not disabled: opening it is how it mounts.
+    if (unmountedVolume(entry)) tile.opacity(0.5).tooltip("Not mounted. Double-click to mount it.");
+    else if (entry.volume === true && entry.readOnly === true) tile.tooltip("Read only");
     let draggingPaths: readonly string[] = [];
     let releaseHold: (() => void) | null = null;
     const priorOpacity = new Map<string, number | undefined>();
@@ -745,23 +929,27 @@ export function createFolderView(opts: {
       );
     }
     const rowsNow = () =>
-      entries.map((r) => ({
-        id: r.path,
-        cells: [
-          nameCells.get(r.path)!,
-          kindLabel(r),
-          r.type === "folder" ? "—" : formatBytes(r.size || 0),
-          r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—",
-        ],
-        sortKeys: [
-          (r.label || r.name || "").toLowerCase(),
-          kindLabel(r),
-          r.type === "folder" ? -1 : r.size || 0,
-          r.modifiedAt || 0,
-        ],
-        selected: sel.has(r.path),
-        muted: r.type !== "folder" && !isGridEntrySelectable(r),
-      }));
+      entries.map((r) => {
+        const nameCell = nameCells.get(r.path);
+        if (!nameCell) throw new Error(`Missing folder name cell: ${r.path}`);
+        return {
+          id: r.path,
+          cells: [
+            nameCell,
+            kindLabel(r),
+            r.type === "folder" ? "—" : formatBytes(r.size || 0),
+            r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—",
+          ],
+          sortKeys: [
+            (r.label || r.name || "").toLowerCase(),
+            kindLabel(r),
+            r.type === "folder" ? -1 : r.size || 0,
+            r.modifiedAt || 0,
+          ],
+          selected: sel.has(r.path),
+          muted: unmountedVolume(r) || (r.type !== "folder" && !isGridEntrySelectable(r)),
+        };
+      });
 
     function commitSelection() {
       selectionSet = new Set(sel);
@@ -788,7 +976,7 @@ export function createFolderView(opts: {
             for (let i = lo; i <= hi; i++) {
               const path = orderedRows[i];
               if (path === undefined)
-                throw new RangeError(`Visible row index ${i} is out of range`);
+                throw new RangeError(`Visible row index ${String(i)} is out of range`);
               const ranged = byPath.get(path);
               if (ranged && isGridEntrySelectable(ranged)) sel.add(path);
             }
@@ -810,23 +998,38 @@ export function createFolderView(opts: {
       })
       .onRowDblClick((id) => {
         const row = byPath.get(id);
-        if (row) onOpen(row);
+        if (row) {
+          dispatchFolderAction(() => {
+            return onOpen(row);
+          });
+        }
       })
       .onRowContextMenu((event) => {
         const entry = byPath.get(event.id);
         if (!entry) return;
-        openIconMenu(event.x, event.y, menuEntry(entry), {
-          onOpen: (value) => onOpen(value as FolderEntry),
-          onRename: (onCommit) => {
-            const label = rowLabels.get(entry.path);
-            if (label) void commitIconGridLabelRename(label, onCommit);
-          },
-          parent: opts.parent ?? null,
+        const menuRecord = menuEntry(entry);
+        dispatchFolderAction(() => {
+          return openIconMenu(event.x, event.y, menuRecord, {
+            onOpen: () =>
+              dispatchFolderAction(() => {
+                return onOpen(menuRecord);
+              }),
+            onRename: (onCommit) => {
+              const label = rowLabels.get(entry.path);
+              if (label)
+                dispatchFolderAction(() => {
+                  return commitIconGridLabelRename(label, onCommit);
+                });
+            },
+            parent: opts.parent ?? null,
+          });
         });
       })
       .onEmptyContextMenu((event) => {
         openFolderMenu(event.x, event.y, currentPath, {
-          onRefresh: () => refresh(),
+          onRefresh: () => {
+            refresh();
+          },
           parent: opts.parent ?? null,
         });
       })
@@ -888,7 +1091,9 @@ export function createFolderView(opts: {
       }),
     );
     const thumbnails = new AbortController();
-    glyph.own(() => thumbnails.abort());
+    glyph.own(() => {
+      thumbnails.abort();
+    });
     upgradeGlyph(entry, (spec) => glyph.spec(spec), {
       thumbnail: 18,
       signal: thumbnails.signal,
@@ -976,29 +1181,51 @@ export function createFolderView(opts: {
         const column = columns.find((c) => c.path === press.column);
         const entry = column?.entries.find((e) => e.path === press.id);
         if (!column || !entry) return;
-        if (press.clickCount > 1) onOpen(entry);
-        else clickColumnEntry(entry, column, press);
+        if (press.clickCount > 1) {
+          dispatchFolderAction(() => {
+            return onOpen(entry);
+          });
+        } else {
+          clickColumnEntry(entry, column, press);
+          openForDrill(entry);
+        }
       })
       // Clicking a column's empty space backs the focus out to that column's
       // folder (Finder's behavior).
-      .onColumnPress((path) => focusEntry(path === currentPath ? null : path))
-      .onFocusRequest((path) => focusEntry(path))
+      .onColumnPress((path) => {
+        focusEntry(path === currentPath ? null : path);
+      })
+      .onFocusRequest((path) => {
+        focusEntry(path);
+      })
       .onContextMenu(({ column, id, x, y }) => {
         const entry = id ? getEntry(id) : undefined;
         if (entry) {
-          openIconMenu(x, y, menuEntry(entry), {
-            onOpen: (value) => onOpen(value as FolderEntry),
-            onRename: (onCommit) => {
-              const label = columns.find((c) => c.labels.has(entry.path))?.labels.get(entry.path);
-              if (label) void commitIconGridLabelRename(label, onCommit);
-            },
-            parent: opts.parent ?? null,
+          const menuRecord = menuEntry(entry);
+          dispatchFolderAction(() => {
+            return openIconMenu(x, y, menuRecord, {
+              onOpen: () => {
+                dispatchFolderAction(() => {
+                  return onOpen(menuRecord);
+                });
+              },
+              onRename: (onCommit) => {
+                const label = columns.find((c) => c.labels.has(entry.path))?.labels.get(entry.path);
+                if (label)
+                  dispatchFolderAction(() => {
+                    return commitIconGridLabelRename(label, onCommit);
+                  });
+              },
+              parent: opts.parent ?? null,
+            });
           });
           return;
         }
         // Right-click past the last column acts on the deepest open folder.
         openFolderMenu(x, y, column ?? browsedFolder(), {
-          onRefresh: () => refresh(),
+          onRefresh: () => {
+            refresh();
+          },
           parent: opts.parent ?? null,
         });
       });
@@ -1037,7 +1264,7 @@ export function createFolderView(opts: {
     seed: ColumnListing | undefined,
   ): Promise<ColumnListing> {
     if (seed && index === 0 && seed.path === path) return seed;
-    const cached = columns[index];
+    const cached = itemAt(columns, index);
     if (!seed && cached?.path === path) {
       return { path, entries: cached.entries, err: null, fresh: false };
     }
@@ -1061,7 +1288,8 @@ export function createFolderView(opts: {
     const listings: ColumnListing[] = [];
     for (let i = 0; i < chain.length; i++) {
       const path = chain[i];
-      if (path === undefined) throw new RangeError(`Folder column index ${i} is out of range`);
+      if (path === undefined)
+        throw new RangeError(`Folder column index ${String(i)} is out of range`);
       listings.push(await listColumn(path, i, seed));
     }
     // Drill: a lone focused folder previews its contents one column right.
@@ -1081,7 +1309,7 @@ export function createFolderView(opts: {
 
     const previous = columns;
     const next: FolderColumn[] = listings.map((listing, i) => {
-      const existing = previous[i];
+      const existing = itemAt(previous, i);
       if (existing && existing.path === listing.path && !listing.fresh) return existing;
       return {
         path: listing.path,
@@ -1093,10 +1321,10 @@ export function createFolderView(opts: {
               const selectable = isGridEntrySelectable(entry);
               return {
                 id: entry.path,
-                label: (entry.label || entry.name || "") as string,
+                label: entry.label || entry.name || "",
                 branch: entry.type === "folder",
                 landable: selectable || entry.type === "folder",
-                muted: !selectable && entry.type !== "folder",
+                muted: unmountedVolume(entry) || (!selectable && entry.type !== "folder"),
               };
             }),
       };
@@ -1104,17 +1332,19 @@ export function createFolderView(opts: {
     columns = next;
     syncColumnMarks();
     strip.columns(
-      next.map((column, i) => ({
-        id: column.path,
-        label:
-          column.path === "/"
-            ? "Yore Computer"
-            : column.path.slice(column.path.lastIndexOf("/") + 1),
-        items: column.items,
-        error: listings[i]!.err
-          ? "Cannot list " + column.path + ": " + listings[i]!.err!.message
-          : null,
-      })),
+      next.map((column, i) => {
+        const listing = itemAt(listings, i);
+        if (listing === undefined) throw new Error("Missing folder listing for column");
+        return {
+          id: column.path,
+          label:
+            column.path === "/"
+              ? "Yore Computer"
+              : column.path.slice(column.path.lastIndexOf("/") + 1),
+          items: column.items,
+          error: listing.err ? `Cannot list ${column.path}: ${listing.err.message}` : null,
+        };
+      }),
     );
     for (const column of next) {
       const box = strip.columnWidget(column.path);
@@ -1126,7 +1356,7 @@ export function createFolderView(opts: {
   }
 
   function buildColumnRow(entry: FolderEntry, column: FolderColumn, row: ListViewRow): void {
-    const label = new IconGridLabel((entry.label || entry.name || "") as string)
+    const label = new IconGridLabel(entry.label || entry.name || "")
       .grow()
       .minW(0)
       .nowrap()
@@ -1316,6 +1546,9 @@ export function createFolderView(opts: {
     browsedFolder,
     handleArrowKey,
     listHasFocus: () => listFocused,
+    open: (entry: FolderEntry) => {
+      return onOpen(entry);
+    },
     destroy,
   };
 }

@@ -10,6 +10,7 @@
 // transport stays in share.js.
 
 import { Menu } from "../../sdk/gui/toolkit.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 import {
   stat as vfsStat,
   readById,
@@ -87,15 +88,13 @@ import {
 // stamps the shared document-window fields on it.
 type WinHandle = DocWin;
 
-interface TextEntry {
+interface TextEntryBase {
   win: WinHandle;
   view: TextViewHandle;
   // Alias for share.ts, which reads the document and attaches the platform's
   // branded collaboration registration to this retained editor.
   editor: TextViewHandle["editor"];
-  id: string | null;
   path: string | null;
-  isPeer?: boolean;
   previewOn: boolean;
   previewNotice: string | null;
   previewFrozen: boolean;
@@ -108,6 +107,17 @@ interface TextEntry {
   /** CodeMirror's own undo stack, named, for the document menu + History. */
   history?: ReturnType<typeof editorHistory>;
 }
+
+interface DocumentTextEntry extends TextEntryBase {
+  readonly isPeer?: false;
+  id: string;
+  path: string;
+}
+interface PeerTextEntry extends TextEntryBase {
+  readonly isPeer: true;
+  id: null;
+}
+type TextEntry = DocumentTextEntry | PeerTextEntry;
 
 const textWindowInstanceKey = createWindowInstanceKey<TextEntry>("text");
 
@@ -208,7 +218,9 @@ export function create() {
               .indicator("radio")
               .trailingIcon(e.id === DEFAULT_VOICE ? "star-solid" : null)
               .checked(e.id === preferredVoice())
-              .onClick(() => void setPreferredVoice(e.id)),
+              .onClick(() => {
+                setPreferredVoice(e.id);
+              }),
           ),
         ]),
       ),
@@ -251,11 +263,15 @@ export function create() {
     speakToken++;
     speakingSignal.set(null);
     voiceRetirement = textRetirement([
-      () => owned.stop(),
+      () => {
+        owned.stop();
+      },
       async () => {
         await previous;
       },
-      () => owned.dispose(),
+      () => {
+        owned.dispose();
+      },
     ])();
     return voiceRetirement;
   }
@@ -271,7 +287,7 @@ export function create() {
     if (beforeCloseUnsub) return;
     beforeCloseUnsub = onAppWindowClose("text", (win) => {
       const entry = entryOf(win);
-      if (!entry || win?.app() !== "text") return;
+      if (!entry || win.app() !== "text") return;
       lifecycleTrace("window-closed", { id: entry.id, path: entry.path });
       if (entry === speakingSignal.get()) stopSpeaking();
       entry.unfollow?.();
@@ -285,7 +301,9 @@ export function create() {
       // If this was the published doc, drop it (focus sync will republish another).
       clearDocumentContext("text");
     });
-    windowsUnsub = busOn(TOPIC_WINDOWS_CHANGED, () => syncAwarenessFocus());
+    windowsUnsub = busOn(TOPIC_WINDOWS_CHANGED, () => {
+      syncAwarenessFocus();
+    });
     unbindPageHide = onPageHide(() => {
       for (const win of liveTexts())
         void Promise.resolve(flushSave(entryOf(win))).catch(reportSaveFailure);
@@ -324,8 +342,10 @@ export function create() {
       await ensureParentFolders(target);
       entryStat = await vfsWrite(target, { type: "txt", creator: "text", body: "" });
     }
-    const id = entryStat.id!;
-    const startPath = entryStat.path!;
+    const id = entryStat.id;
+    const startPath = entryStat.path;
+    if (id == null || startPath == null)
+      throw new Error("Text document has no VFS identity or path");
     const existing = getInstanceWindow("text", id);
     if (existing && getWindowInstance(existing, textWindowInstanceKey)) {
       showWindowGroup(existing);
@@ -408,7 +428,9 @@ export function create() {
       wordWrap,
       voiceMenu: voiceMenu(),
       speaking: () => isReadingAloud(speakingSignal, getEntry),
-      onWordWrapToggle: () => setWordWrap(!wordWrap.get()),
+      onWordWrapToggle: () => {
+        setWordWrap(!wordWrap.get());
+      },
       onSpeakToggle: () => {
         const e = getEntry();
         if (!e) return;
@@ -417,7 +439,8 @@ export function create() {
       },
       onShare: () => {
         const e = getEntry();
-        if (e) void onShareClick(e);
+        if (e) return onShareClick(e);
+        return;
       },
       onChange: (document) => {
         const e = getEntry();
@@ -459,13 +482,11 @@ export function create() {
         previewTrace("toggle", { path: e.path, enabled: e.previewOn });
         syncPreview(e);
       },
-      onShareStatusClick: () => {
-        getEntry()?.shareInfo?.toggle();
-      },
+      onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
     };
   }
 
-  function wireOwnerWindow(entry: TextEntry): void {
+  function wireOwnerWindow(entry: DocumentTextEntry): void {
     // Seed the editor's language/read-only for the loaded file.
     entry.view.editor.language(entry.previewNotice ? null : languageForPath(entry.path));
 
@@ -480,7 +501,7 @@ export function create() {
     // is live. setValue suppresses onChange, so applying the restored body
     // doesn't schedule a save of its own (the record already holds it).
     setWindowRevert(entry.win, {
-      enabled: () => !isSharing(entry) && isWritablePath(entry.path!),
+      enabled: () => !isSharing(entry) && isWritablePath(entry.path),
       flush: () => flushSave(entry),
       apply: async () => {
         const body = await readFileBody(entry.id, entry.path);
@@ -498,7 +519,7 @@ export function create() {
     updateStatus(entry);
     syncPreview(entry);
 
-    entry.unfollow = followById(browserVfs, entry.id as string, {
+    entry.unfollow = followById(browserVfs, entry.id, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
@@ -577,7 +598,7 @@ export function create() {
 
   // ── Writability / banner / status ───────────────────────────────────────
   function applyWritability(entry: TextEntry): void {
-    const writable = isWritablePath(entry.path!);
+    const writable = entry.path !== null && isWritablePath(entry.path);
     entry.view.editor.readOnly(!writable);
     entry.view.setBanner(writable ? null : "Read only — this file lives on another machine.");
   }
@@ -615,7 +636,7 @@ export function create() {
 
   // ── Save ─────────────────────────────────────────────────────────────────
   function scheduleSave(entry: TextEntry): void {
-    if (!isWritablePath(entry.path!)) return;
+    if (entry.path === null || !isWritablePath(entry.path)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
     entry.saveTimer = setTimeout(() => {
       void Promise.resolve(flushSave(entry)).catch(reportSaveFailure);
@@ -639,7 +660,7 @@ export function create() {
       return entry.savePending;
     }
     if (entry.isPeer) return; // peer windows don't own the file
-    if (!isWritablePath(entry.path!)) return;
+    if (!isWritablePath(entry.path)) return;
     lifecycleTrace("save-queued", { id: entry.id, path: entry.path, closed: entry.win.isClosed() });
     const body = share.currentText(entry) ?? entry.view.editor.getValue();
     // Serialize autosave and close-time writes. A failed autosave may be retried
@@ -650,7 +671,7 @@ export function create() {
       .then(async () => {
         lifecycleTrace("save-start", { id: entry.id, path: entry.path });
         try {
-          await patchById(entry.id!, { body }, { window: entry.win });
+          await patchById(entry.id, { body }, { window: entry.win });
           lifecycleTrace("save-complete", { id: entry.id });
         } catch (error) {
           lifecycleTrace("save-failed", { id: entry.id, error });
@@ -664,11 +685,11 @@ export function create() {
   // Read the file body off VFS so the editor's initial doc is the file's
   // content (native docs store `body` inline; files that arrived another way —
   // terminal redirect, drag-in — are generic records whose bytes live in a blob).
-  async function readFileBody(id: string | null, path: string | null): Promise<string> {
-    const rec = await readById(id!);
-    if (rec && typeof rec.body === "string") return rec.body;
+  async function readFileBody(id: string, path: string): Promise<string> {
+    const rec = await readById(id);
+    if (typeof rec.body === "string") return rec.body;
     const blob = path ? await vfsReadBlob(path) : null;
-    if (!blob) throw new YoreError(`File content unavailable: ${path ?? id}`, "ENOENT");
+    if (!blob) throw new YoreError(`File content unavailable: ${path}`, "ENOENT");
     return blob.text();
   }
 
@@ -732,14 +753,31 @@ export function create() {
     applyWritability(entry); // restore editable state + correct banner
   }
 
+  function stopSharingFromInfo(entry: TextEntry): void {
+    // The sharing owner retains its retirement until completion; onQuit's
+    // stopActiveSession joins it even after this synchronous UI notification.
+    void share.stopSharing(entry).catch(async (error: unknown) => {
+      try {
+        const logger: { error(...args: unknown[]): unknown } = console;
+        await Promise.resolve(logger.error("[text] sharing stop failed:", error));
+      } catch {
+        // Diagnostics cannot create a second detached rejection.
+      }
+    });
+  }
+
   async function onShareClick(entry: TextEntry): Promise<void> {
     if (share.isSharing(entry)) {
       await share.stopSharing(entry);
       return;
     }
     const link = await share.startSharing(entry, {
-      onStatus: (s: unknown) => onShareStatus(entry, s as ShareStatusPayload),
-      onStop: () => onShareStopped(entry),
+      onStatus: (s: unknown) => {
+        onShareStatus(entry, s as ShareStatusPayload);
+      },
+      onStop: () => {
+        onShareStopped(entry);
+      },
     });
     entry.view.setSharing(share.isSharing(entry));
     if (link) {
@@ -748,10 +786,12 @@ export function create() {
         role: "host",
         link,
         parentWin: entry.win,
-        onStop: () => share.stopSharing(entry),
+        onStop: () => {
+          stopSharingFromInfo(entry);
+        },
       });
       entry.shareInfo = info;
-      info.open();
+      await info.open();
     }
   }
 
@@ -767,7 +807,7 @@ export function create() {
     const { win, value: view } = await mountToolkitWindow(
       {
         app: "text",
-        title: "text-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+        title: "text-peer:" + (descriptor.hostPubkey.slice(0, 8) || "session"),
         onClose: async (closing) => {
           if (entryRef) await share.stopSharing(entryRef);
           if (!closing.isClosed()) destroyWindowGroup(closing);
@@ -807,7 +847,9 @@ export function create() {
     entryRef = entry;
     updateStatus(entry);
     showWindowGroup(mountedWin);
-    wirePeerWindow(entry, descriptor).catch((e) => console.error("[text] peer join failed:", e));
+    wirePeerWindow(entry, descriptor).catch((e: unknown) =>
+      console.error("[text] peer join failed:", e),
+    );
   }
 
   async function wirePeerWindow(
@@ -823,10 +865,14 @@ export function create() {
         secret: descriptor.secret,
         hostPubkey: descriptor.hostPubkey,
       }),
-      onStop: () => share.stopSharing(entry),
+      onStop: () => {
+        stopSharingFromInfo(entry);
+      },
     });
     await share.startPeerSession(entry, descriptor, {
-      onStatus: (s: unknown) => onShareStatus(entry, s as ShareStatusPayload),
+      onStatus: (s: unknown) => {
+        onShareStatus(entry, s as ShareStatusPayload);
+      },
       onStop: () => {
         entry.shareInfo?.close();
         entry.shareInfo = null;
@@ -868,13 +914,17 @@ export function create() {
   }
 
   const retire = textRetirement([
-    () => stopSpeaking(),
+    () => {
+      stopSpeaking();
+    },
     () => retireVoice(),
     () => {
       if (awarenessTimer) clearTimeout(awarenessTimer);
       awarenessTimer = null;
     },
-    () => clearDocumentContext("text"),
+    () => {
+      clearDocumentContext("text");
+    },
     () => share.stopActiveSession(),
     () => {
       const unsubscribe = beforeCloseUnsub;
@@ -897,7 +947,7 @@ export function create() {
     lifecycleTrace("quit", {
       windows: liveTexts().map((win) => ({ id: entryOf(win)?.id, closed: win.isClosed() })),
     });
-    await Promise.all(liveTexts().map((win) => flushSave(entryOf(win))));
+    await Promise.all(liveTexts().map((win) => Promise.resolve(flushSave(entryOf(win)))));
     await retire();
     lifecycleTrace("quit-complete");
   }
@@ -914,7 +964,7 @@ export function create() {
     const win =
       (front && wins.includes(front) ? front : null) ||
       wins.find((w) => w.isActive()) ||
-      wins[wins.length - 1];
+      itemAt(wins, wins.length - 1);
     if (!win) {
       throw new YoreError("No Text window is open", "APP_NOT_RUNNING");
     }
@@ -938,7 +988,7 @@ export function create() {
         markDocumentEdited(entry.win);
         updateStatus(entry);
         renderPreview(entry);
-        flushSave(entry);
+        await flushSave(entry);
       }
     }
     return target;
@@ -947,7 +997,7 @@ export function create() {
   // The frontmost window, verified writable — the target for every editing verb.
   function writableFront(): TextEntry | null {
     const entry = frontEntry();
-    if (!entry.isPeer && !isWritablePath(entry.path!)) {
+    if (!entry.isPeer && !isWritablePath(entry.path)) {
       throw new YoreError("The frontmost Text window is read only", "EROFS");
     }
     return entry;
@@ -999,3 +1049,9 @@ export function create() {
 }
 
 import * as browserVfs from "../../sdk/system/files.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};

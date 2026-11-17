@@ -1,6 +1,10 @@
 import { spawn } from "node:child_process";
 
-/** Run a command, stopping its whole process group if it stops producing output. */
+/** Run a command, stopping its whole process group if it stops producing output.
+ * @param {string} command @param {string[]} args
+ * @param {{idleTimeoutMs:number,env?:NodeJS.ProcessEnv,onStdout?:(chunk:Buffer)=>void,onStderr?:(chunk:Buffer)=>void}} options
+ * @returns {Promise<{code:number,signal:NodeJS.Signals | null,output:string,idle:boolean}>}
+ */
 export function runWithIdleWatchdog(
   command,
   args,
@@ -21,17 +25,24 @@ export function runWithIdleWatchdog(
   let output = "";
   let idle = false;
   let closed = false;
+  /** @type {Error | undefined} */
   let spawnError;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
   let idleTimer;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
   let killTimer;
 
+  /** @param {NodeJS.Signals} signal */
   function killGroup(signal) {
     if (closed || !child.pid) return;
     try {
       if (detached) process.kill(-child.pid, signal);
       else child.kill(signal);
     } catch (error) {
-      if (error.code !== "ESRCH") throw error;
+      if (
+        !(typeof error === "object" && error !== null && "code" in error && error.code === "ESRCH")
+      )
+        throw error;
     }
   }
 
@@ -40,21 +51,29 @@ export function runWithIdleWatchdog(
     idleTimer = setTimeout(() => {
       idle = true;
       killGroup("SIGTERM");
-      killTimer = setTimeout(() => killGroup("SIGKILL"), 2000);
+      killTimer = setTimeout(() => {
+        killGroup("SIGKILL");
+      }, 2000);
       killTimer.unref();
     }, idleTimeoutMs);
   }
 
-  child.stdout.on("data", (chunk) => {
-    onStdout(chunk);
-    output += stdoutDecoder.decode(chunk, { stream: true });
-    resetIdleTimer();
-  });
-  child.stderr.on("data", (chunk) => {
-    onStderr(chunk);
-    output += stderrDecoder.decode(chunk, { stream: true });
-    resetIdleTimer();
-  });
+  child.stdout.on(
+    "data",
+    /** @param {Buffer} chunk */ (chunk) => {
+      onStdout(chunk);
+      output += stdoutDecoder.decode(chunk, { stream: true });
+      resetIdleTimer();
+    },
+  );
+  child.stderr.on(
+    "data",
+    /** @param {Buffer} chunk */ (chunk) => {
+      onStderr(chunk);
+      output += stderrDecoder.decode(chunk, { stream: true });
+      resetIdleTimer();
+    },
+  );
   child.on("error", (error) => {
     spawnError = error;
     const message = `${command}: ${error.message}\n`;

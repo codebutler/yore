@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Box, Window } from "../../sdk/gui/toolkit.ts";
@@ -9,7 +10,9 @@ function recordingWindow(): Window {
     frame: { name: "calendar-commands", noTitlebar: true, noResize: true },
   });
   const mounted = root.mount(new RecordingRenderer(), "calendar-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -40,7 +43,10 @@ test("Calendar declares its commands, availability and shared-calendar title men
     ["calendar.view-agenda", "Agenda View", null, "4"],
   ];
   for (const [id, label, icon, chord] of spec) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "Calendar declares its commands, availability and shared-calendar title menu requires win.command(id)",
+    );
     expect([command.getLabel(), command.getIcon(), command.getShortcuts()]).toEqual([
       label,
       icon,
@@ -71,15 +77,36 @@ test("the commands drive the app and the view toggles follow the active view", (
   const calls: string[] = [];
   const view = build(calls);
   const win = view.root;
-  win.command("calendar.today")!.run();
-  win.command("calendar.new-event")!.run();
-  win.command("calendar.new-calendar")!.run();
-  win.command("calendar.view-week")!.run();
+  requiredFixtureValue(
+    win.command("calendar.today"),
+    'the commands drive the app and the view toggles follow the active view requires win.command("calendar.today")',
+  ).run();
+  requiredFixtureValue(
+    win.command("calendar.new-event"),
+    'the commands drive the app and the view toggles follow the active view requires win.command("calendar.new-event")',
+  ).run();
+  requiredFixtureValue(
+    win.command("calendar.new-calendar"),
+    'the commands drive the app and the view toggles follow the active view requires win.command("calendar.new-calendar")',
+  ).run();
+  requiredFixtureValue(
+    win.command("calendar.view-week"),
+    'the commands drive the app and the view toggles follow the active view requires win.command("calendar.view-week")',
+  ).run();
   expect(calls).toEqual(["today", "new", "new-calendar", "view:week"]);
-  expect(win.command("calendar.view-day")!.getIndicator()).toBe("radio");
+  expect(
+    requiredFixtureValue(
+      win.command("calendar.view-day"),
+      'the commands drive the app and the view toggles follow the active view requires win.command("calendar.view-day")',
+    ).getIndicator(),
+  ).toBe("radio");
   const checked = () =>
     ["month", "week", "day", "agenda"].map(
-      (n) => win.command(`calendar.view-${n}`)!.isChecked() === true,
+      (n) =>
+        requiredFixtureValue(
+          win.command(`calendar.view-${n}`),
+          "the commands drive the app and the view toggles follow the active view requires win.command(`calendar.view-${n}`)",
+        ).isChecked() === true,
     );
   expect(checked()).toEqual([false, true, false, false]);
   view.setActiveView("agenda");

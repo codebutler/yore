@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A `flow` container under the Skia renderer's layout (scene-layout.ts):
 // floats placed against a side, text beside them wrapped (float-wrap.ts),
 // full width below them, other boxes narrowed, the container reaching below
@@ -160,7 +161,14 @@ describe("flow layout", () => {
         top += item.rect.height + 4;
         if (index === 0) expect(item.textWrap).toBeDefined();
       }
-      expect(layout.get(paragraphs.at(-1)!.id).textWrap).toBeUndefined();
+      expect(
+        layout.get(
+          requireFixture(
+            paragraphs.at(-1),
+            "scene-layout-flow.test.ts:163: expected paragraphs.at(-1)",
+          ).id,
+        ).textWrap,
+      ).toBeUndefined();
     } finally {
       layout.dispose();
     }

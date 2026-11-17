@@ -9,6 +9,9 @@ const migrationFixtures = new Set([
   "scripts/migrate-box-widgets.test.js",
 ]);
 
+/** @param {string[]} paths
+ * @param {Record<string, string | undefined>} env
+ * @returns {string[]} */
 export function selectTestPaths(paths, env) {
   if (
     env.GITHUB_ACTIONS !== "true" ||

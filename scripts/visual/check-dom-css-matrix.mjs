@@ -1,3 +1,5 @@
+import { z } from "zod";
+/** @import * as ZodTypes from "zod" */
 // Browser acceptance for #1264; the pinned agent-browser CLI is the only driver.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
@@ -5,14 +7,30 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const args = Object.fromEntries(
-  process.argv
-    .slice(2)
-    .reduce(
-      (pairs, arg, index, all) =>
-        index % 2 ? pairs : [...pairs, [arg.replace(/^--/, ""), all[index + 1]]],
-      [],
-    ),
+/** @type {Record<string,string|undefined>} */
+const args = {};
+const argv = process.argv.slice(2);
+for (let index = 0; index < argv.length; index += 2)
+  args[argv[index].replace(/^--/, "")] = argv.at(index + 1);
+const geometrySchema = z.record(
+  z.string(),
+  z.array(
+    z.looseObject({
+      app: z.string().nullable(),
+      display: z.string(),
+      text: z.string().optional(),
+      rect: z.looseObject({
+        x: z.number(),
+        y: z.number(),
+        left: z.number(),
+        top: z.number(),
+        right: z.number(),
+        bottom: z.number(),
+        width: z.number(),
+        height: z.number(),
+      }),
+    }),
+  ),
 );
 if (!args.before || !args.after || !args.out)
   throw new Error(
@@ -47,7 +65,8 @@ const scenarios = [
   },
 ].filter((scenario) => !args.only || scenario.name === args.only);
 for (const side of ["before", "after"]) {
-  const session = "pc-css-matrix-" + side + "-" + process.pid;
+  const session = `pc-css-matrix-${side}-${String(process.pid)}`;
+  /** @param {...string} args */
   const run = (...args) => {
     const result = spawnSync(cli, ["--session", session, ...args], {
       cwd: root,
@@ -57,7 +76,12 @@ for (const side of ["before", "after"]) {
     if (result.status !== 0) throw new Error(args.join(" ") + "\n" + result.stdout + result.stderr);
     return result.stdout;
   };
-  const evaluate = (source) => JSON.parse(run("--json", "eval", source)).data.result;
+  /** @param {string} source @returns {unknown} */
+  const evaluate = (source) => {
+    const value = /** @type {unknown} */ (JSON.parse(run("--json", "eval", source)));
+    const envelope = z.looseObject({ data: z.looseObject({ result: z.unknown() }) }).parse(value);
+    return envelope.data.result;
+  };
   try {
     for (const scenario of scenarios) {
       run("set", "media", scenario.theme);
@@ -70,7 +94,7 @@ for (const side of ["before", "after"]) {
       );
       run(
         "open",
-        `${args[side].replace(/\/$/, "")}/?user=CssMatrix-${process.pid}&saver=0&welcome=0&mobile=${scenario.mobile ? 1 : 0}`,
+        `${args[side].replace(/\/$/, "")}/?user=CssMatrix-${String(process.pid)}&saver=0&welcome=0&mobile=${String(scenario.mobile ? 1 : 0)}`,
       );
       evaluate('localStorage.setItem("yore.boot.mobileWarningDismissed","1")');
       evaluate(
@@ -93,8 +117,10 @@ for (const side of ["before", "after"]) {
           "9",
           "Calculator keyboard arithmetic",
         );
-      const geometry = evaluate(
-        `(()=>{const selectors=['#yore-taskbar','#yore-quick-launch','#yore-clock','.yore-window'];return Object.fromEntries(selectors.map(s=>[s,[...document.querySelectorAll(s)].map(e=>({app:e.getAttribute('app'),rect:e.getBoundingClientRect().toJSON(),display:getComputedStyle(e).display,text:e.innerText}))]));})()`,
+      const geometry = geometrySchema.parse(
+        evaluate(
+          `(()=>{const selectors=['#yore-taskbar','#yore-quick-launch','#yore-clock','.yore-window'];return Object.fromEntries(selectors.map(s=>[s,[...document.querySelectorAll(s)].map(e=>({app:e.getAttribute('app'),rect:e.getBoundingClientRect().toJSON(),display:getComputedStyle(e).display,text:e.innerText}))]));})()`,
+        ),
       );
       writeFileSync(
         `${directory}/${side}-${scenario.name}.json`,
@@ -122,7 +148,10 @@ for (const side of ["before", "after"]) {
 }
 
 const results = scenarios.map(({ name }) => {
-  const read = (side) => JSON.parse(readFileSync(`${directory}/${side}-${name}.json`));
+  /** @param {string} side */
+  const read = (side) =>
+    geometrySchema.parse(JSON.parse(readFileSync(`${directory}/${side}-${name}.json`, "utf8")));
+  /** @param {ZodTypes.infer<typeof geometrySchema>} value */
   const geometry = (value) =>
     Object.fromEntries(
       Object.entries(value).map(([key, values]) => [

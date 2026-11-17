@@ -106,20 +106,28 @@ function forward(up: boolean, bytes: Buffer, send: () => void): void {
 
 front.on("message", (bytes, client) => {
   if (client.address !== "127.0.0.1") return;
-  const key = `${client.address}:${client.port}`;
+  const key = `${client.address}:${String(client.port)}`;
   let upstream = peers.get(key);
   if (!upstream) {
     upstream = dgram.createSocket("udp4");
     peers.set(key, upstream);
     upstream.on("message", (reply) => {
-      forward(false, reply, () => front.send(reply, client.port, client.address));
+      forward(false, reply, () => {
+        front.send(reply, client.port, client.address);
+      });
     });
-    upstream.on("error", (error) => console.warn(`UDP upstream ${key}:`, error));
+    upstream.on("error", (error) => {
+      console.warn(`UDP upstream ${key}:`, error);
+    });
   }
   const socket = upstream;
-  forward(true, bytes, () => socket.send(bytes, targetPort, "127.0.0.1"));
+  forward(true, bytes, () => {
+    socket.send(bytes, targetPort, "127.0.0.1");
+  });
 });
-front.on("error", (error) => console.error("UDP listener:", error));
+front.on("error", (error) => {
+  console.error("UDP listener:", error);
+});
 
 await new Promise<void>((resolve) => front.bind(listenPort, "127.0.0.1", resolve));
 const control = Bun.serve({
@@ -162,12 +170,12 @@ const control = Bun.serve({
 });
 
 const close = () => {
-  control.stop();
+  void control.stop();
   front.close();
   for (const socket of peers.values()) socket.close();
   peers.clear();
 };
 process.once("SIGINT", close);
 process.once("SIGTERM", close);
-console.log(`UDP fault proxy 127.0.0.1:${listenPort} → 127.0.0.1:${targetPort}`);
-console.log(`Control: http://127.0.0.1:${controlPort}/_test/stats`);
+console.log(`UDP fault proxy 127.0.0.1:${String(listenPort)} → 127.0.0.1:${String(targetPort)}`);
+console.log(`Control: http://127.0.0.1:${String(controlPort)}/_test/stats`);

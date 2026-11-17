@@ -38,7 +38,9 @@ export class IconGridLabel extends Widget {
   #renamePending = false;
   static {
     renameAt = (label, width, commit) =>
-      new Promise((resolve) => label.#rename(resolve, width, commit));
+      new Promise((resolve) => {
+        label.#rename(resolve, width, commit);
+      });
   }
 
   /** A label showing `text`. */
@@ -54,7 +56,9 @@ export class IconGridLabel extends Widget {
    * either way; refusing it is the caller's, by setting the text back).
    */
   beginRename(): Promise<string | null> {
-    return new Promise((resolve) => this.#rename(resolve));
+    return new Promise((resolve) => {
+      this.#rename(resolve);
+    });
   }
 
   #rename(
@@ -63,9 +67,15 @@ export class IconGridLabel extends Widget {
     commitName?: RenameCommit,
   ): void {
     const parent = this.parent;
-    if (!parent || this.lifecycle === "disposed" || this.#renamePending) return done(null);
+    if (!parent || this.lifecycle === "disposed" || this.#renamePending) {
+      done(null);
+      return;
+    }
     const index = parent.childNodes.indexOf(this);
-    if (index < 0) return done(null);
+    if (index < 0) {
+      done(null);
+      return;
+    }
     const original = this.state.content.text ?? "";
     const input = widgetKernel(new Input({ bare: true }).value(original).font("inherit"))
       .paint({ foreground: INHERIT_PAINT })
@@ -81,7 +91,11 @@ export class IconGridLabel extends Widget {
       const rect = this.measure();
       const maxWidth = this.state.layout.maxWidth;
       const width = editWidth ?? (maxWidth?.unit === "px" ? maxWidth.value : rect.width);
-      input.w(width).maxW(width).h(rect.height).lineHeight(`${rect.height}px`);
+      input
+        .w(width)
+        .maxW(width)
+        .h(rect.height)
+        .lineHeight(`${String(rect.height)}px`);
     } catch {
       // Detached / recording renderers may not provide measurements.
     }
@@ -105,8 +119,14 @@ export class IconGridLabel extends Widget {
       input.dispose();
       this.text(commit && next ? next : original);
       parent.insert(this, index);
-      if (!commit || !next || next === original) return done(null);
-      if (!commitName) return done(next);
+      if (!commit || !next || next === original) {
+        done(null);
+        return;
+      }
+      if (!commitName) {
+        done(next);
+        return;
+      }
       this.#renamePending = true;
       const failed = (error: unknown) => {
         this.#renamePending = false;
@@ -124,9 +144,15 @@ export class IconGridLabel extends Widget {
       }
     };
     input
-      .onEnter(() => finish(true))
-      .onEscape(() => finish(false))
-      .onBlurValue(() => finish(true));
+      .onEnter(() => {
+        finish(true);
+      })
+      .onEscape(() => {
+        finish(false);
+      })
+      .onBlurValue(() => {
+        finish(true);
+      });
     input.focus().setTextSelection({ start: 0, end: original.length });
   }
 }

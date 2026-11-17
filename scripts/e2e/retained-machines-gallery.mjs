@@ -1,3 +1,4 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // Real-input, responsive-layout, lifecycle, and visual proof for Machines' #950 gallery migration.
 
 import assert from "node:assert/strict";
@@ -5,12 +6,14 @@ import { chromium } from "playwright";
 
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Machines Gallery ${Date.now().toString(36)}`;
@@ -35,7 +38,7 @@ try {
   const tileSelector = '[data-yore-recipe="ghost-button"][aria-selected]';
   let tiles = gallery.locator(tileSelector);
   const initialCount = await tiles.count();
-  assert.ok(initialCount > 20, `expected a substantial OS catalog, got ${initialCount}`);
+  assert.ok(initialCount > 20, `expected a substantial OS catalog, got ${String(initialCount)}`);
   const grid = tiles.first().locator("..");
   const initialGrid = await grid.evaluate((element) => {
     const style = getComputedStyle(element);
@@ -65,7 +68,10 @@ try {
   const resizedColumns = await grid.evaluate(
     (element) => getComputedStyle(element).gridTemplateColumns.split(" ").length,
   );
-  assert.ok(resizedColumns > initialGrid.columns, `${initialGrid.columns} -> ${resizedColumns}`);
+  assert.ok(
+    resizedColumns > initialGrid.columns,
+    `${String(initialGrid.columns)} -> ${String(resizedColumns)}`,
+  );
   assert.equal(await identityTile.evaluate((tile) => tile === window.__retainedMachinesTile), true);
 
   // Return to the launch geometry so the visual artifact catches default-size regressions too.
@@ -89,29 +95,36 @@ try {
   assert.equal(restoredColumns, initialGrid.columns);
 
   // Search patches the keyed grid while the text control preserves identity and caret.
-  await search.evaluate((input) => (window.__retainedMachinesSearch = input));
+  await search.evaluate((input) => {
+    if (!(input instanceof HTMLInputElement)) throw new Error("Gallery search is not an input");
+    window.__retainedMachinesSearch = input;
+  });
   await search.fill("FreeDOS");
   await identityTile.waitFor();
   const filteredCount = await tiles.count();
   assert.ok(filteredCount > 0 && filteredCount < initialCount);
   assert.equal(await identityTile.evaluate((tile) => tile === window.__retainedMachinesTile), true);
   assert.deepEqual(
-    await search.evaluate((input) => ({
-      same: input === window.__retainedMachinesSearch,
-      focused: input.getRootNode().activeElement === input,
-      value: input.value,
-      start: input.selectionStart,
-      end: input.selectionEnd,
-    })),
+    await search.evaluate((input) => {
+      if (!(input instanceof HTMLInputElement)) throw new Error("Gallery search is not an input");
+      const root = input.getRootNode();
+      return {
+        same: input === window.__retainedMachinesSearch,
+        focused:
+          (root instanceof Document || root instanceof ShadowRoot) && root.activeElement === input,
+        value: input.value,
+        start: input.selectionStart,
+        end: input.selectionEnd,
+      };
+    }),
     { same: true, focused: true, value: "FreeDOS", start: 7, end: 7 },
   );
   await gallery.getByRole("button", { name: "Clear", exact: true }).click();
   await page.waitForFunction(
     ({ selector, count }) =>
-      document
-        .querySelector(selector)
-        ?.$root.querySelectorAll('[data-yore-recipe="ghost-button"][aria-selected]').length ===
-      count,
+      window.__pcE2E
+        ?.root(document.querySelector(selector))
+        ?.querySelectorAll('[data-yore-recipe="ghost-button"][aria-selected]').length === count,
     { selector: '.yore-window[app="machines"][name="New Virtual Machine"]', count: initialCount },
   );
 
@@ -120,7 +133,7 @@ try {
   await engine.selectOption("qemu");
   await page.waitForFunction(
     ({ selector, count }) => {
-      const root = document.querySelector(selector)?.$root;
+      const root = window.__pcE2E?.root(document.querySelector(selector));
       const next =
         root?.querySelectorAll('[data-yore-recipe="ghost-button"][aria-selected]').length ?? count;
       return next > 0 && next < count;
@@ -142,9 +155,7 @@ try {
   await gallery.screenshot({ path: `${out}/pc-950-retained-machines-gallery.png` });
 
   await gallery.evaluate((windowElement) => {
-    window.__retainedMachinesRoot = windowElement.$root.querySelector(
-      '[data-yore-recipe="window"]',
-    );
+    window.__retainedMachinesRoot = window.__pcE2E?.root(windowElement);
   });
   await gallery.getByRole("button", { name: "Cancel", exact: true }).click();
   await gallery.waitFor({ state: "hidden" });
@@ -162,9 +173,7 @@ try {
   assert.equal(await gallery.getByRole("combobox").inputValue(), "");
   assert.equal(
     await gallery.evaluate(
-      (windowElement) =>
-        windowElement.$root.querySelector('[data-yore-recipe="window"]') ===
-        window.__retainedMachinesRoot,
+      (windowElement) => window.__pcE2E?.root(windowElement) === window.__retainedMachinesRoot,
     ),
     false,
   );

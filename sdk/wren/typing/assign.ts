@@ -1,3 +1,6 @@
+import { defined as checkedInvariant } from "../invariants.ts";
+import { propertyAt } from "../../std/record.ts";
+import { itemAt } from "../../std/array.ts";
 // Assignability (docs/superpowers/plans/2026-09-29-wren-type-hints.md § 3):
 // may a value of type `from` go where `to` is declared?
 //
@@ -48,7 +51,12 @@ export function assignable(from: Type, to: Type, env: TypeEnv): boolean {
     // A block may take fewer parameters than it is called with (Wren passes
     // what it declares); each one must accept what the caller passes.
     if (f.params.length > t.params.length) return false;
-    if (!f.params.every((p, i) => assignable(t.params[i]!, p, env))) return false;
+    if (
+      !f.params.every((p, i) =>
+        assignable(checkedInvariant(t.params[i], "required t.params[i]"), p, env),
+      )
+    )
+      return false;
     return !f.returns || !t.returns || assignable(f.returns, t.returns, env);
   }
   if (f.kind === "fn") return t.kind === "class" && !t.static && t.name === "Fn";
@@ -60,7 +68,7 @@ export function assignable(from: Type, to: Type, env: TypeEnv): boolean {
     if (f.kind !== "record") return false;
     if (f.name !== undefined && f.name === t.name) return true;
     return Object.entries(t.fields).every(([key, field]) => {
-      const have = f.fields[key];
+      const have = propertyAt(f.fields, key);
       if (!have) return !!field.optional;
       return assignable(have.type, field.type, env);
     });
@@ -118,7 +126,7 @@ function ancestorsOf(
   const chain = ancestors(from, env);
   const found = chain.find((t) => t.kind === "class" && t.name === name);
   if (found) return check(found as ClassType);
-  const last = chain[chain.length - 1];
+  const last = itemAt(chain, chain.length - 1);
   return !(last?.kind === "class" && env.classDecl(last.name));
 }
 
@@ -127,8 +135,18 @@ function argsFit(from: ClassType, to: ClassType, env: TypeEnv): boolean {
   if (!from.args?.length || !to.args?.length) return true;
   const f = instantiate(from, env) as ClassType;
   const t = instantiate(to, env) as ClassType;
-  const n = Math.min(f.args?.length ?? 0, t.args?.length ?? 0);
-  for (let i = 0; i < n; i++) if (!assignable(f.args![i]!, t.args![i]!, env)) return false;
+  const fromArgs = f.args ?? [];
+  const toArgs = t.args ?? [];
+  const n = Math.min(fromArgs.length, toArgs.length);
+  for (let i = 0; i < n; i++)
+    if (
+      !assignable(
+        checkedInvariant(fromArgs[i], "source type argument"),
+        checkedInvariant(toArgs[i], "target type argument"),
+        env,
+      )
+    )
+      return false;
   return true;
 }
 
@@ -136,6 +154,6 @@ function argsFit(from: ClassType, to: ClassType, env: TypeEnv): boolean {
 function refine(t: Type): Type {
   if (t.kind !== "class" || t.static || t.args?.length) return t;
   if (!(t.name in REFINEMENTS)) return t;
-  const as = REFINEMENTS[t.name];
+  const as = propertyAt(REFINEMENTS, t.name);
   return as === null || as === undefined ? { kind: "any" } : { kind: "class", name: as };
 }

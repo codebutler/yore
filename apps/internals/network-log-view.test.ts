@@ -67,7 +67,9 @@ test("production network log rows share all six columns in headless layout", () 
     // and 87.36001587, measured once no restyle forced a second one).
     const aligned = (a: readonly number[], b: readonly number[]) => {
       expect(a).toHaveLength(b.length);
-      a.forEach((value, index) => expect(value).toBeCloseTo(b[index]!, 4));
+      a.forEach((value, index) => {
+        expect(value).toBeCloseTo(b[index], 4);
+      });
     };
     aligned(
       cells[0].map((cell) => cell.left),

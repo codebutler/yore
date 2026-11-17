@@ -156,24 +156,40 @@ export class RecordingSurface implements DrawingSurface {
       this.#commands.push(c);
     };
     this.#backend = {
-      clear: (color) => push({ op: "clear", color }),
-      drawPaint: (paint) => push({ op: "drawPaint", paint }),
-      drawRect: (x, y, width, height, paint) =>
-        push({ op: "drawRect", x, y, width, height, paint }),
-      drawRRect: (x, y, width, height, radii, paint) =>
-        push({ op: "drawRoundRect", x, y, width, height, radii, paint }),
-      drawOval: (x, y, width, height, paint) =>
-        push({ op: "drawOval", x, y, width, height, paint }),
-      drawArc: (x, y, width, height, start, sweep, center, paint) =>
-        push({ op: "drawArc", x, y, width, height, start, sweep, center, paint }),
-      drawCircle: (x, y, radius, paint) => push({ op: "drawCircle", x, y, radius, paint }),
-      drawLine: (x0, y0, x1, y1, paint) => push({ op: "drawLine", x0, y0, x1, y1, paint }),
-      drawPoints: (mode, points, paint) =>
-        push({ op: "drawPoints", mode, points: [...points], paint }),
-      drawPath: (path, paint) => push({ op: "drawPath", path, paint }),
-      drawQuad: (x, y, width, height, radii, fill, border) =>
-        push({ op: "drawQuad", x, y, width, height, radii, fill, border }),
-      drawImage: (image, x, y, width, height, paint) =>
+      clear: (color) => {
+        push({ op: "clear", color });
+      },
+      drawPaint: (paint) => {
+        push({ op: "drawPaint", paint });
+      },
+      drawRect: (x, y, width, height, paint) => {
+        push({ op: "drawRect", x, y, width, height, paint });
+      },
+      drawRRect: (x, y, width, height, radii, paint) => {
+        push({ op: "drawRoundRect", x, y, width, height, radii, paint });
+      },
+      drawOval: (x, y, width, height, paint) => {
+        push({ op: "drawOval", x, y, width, height, paint });
+      },
+      drawArc: (x, y, width, height, start, sweep, center, paint) => {
+        push({ op: "drawArc", x, y, width, height, start, sweep, center, paint });
+      },
+      drawCircle: (x, y, radius, paint) => {
+        push({ op: "drawCircle", x, y, radius, paint });
+      },
+      drawLine: (x0, y0, x1, y1, paint) => {
+        push({ op: "drawLine", x0, y0, x1, y1, paint });
+      },
+      drawPoints: (mode, points, paint) => {
+        push({ op: "drawPoints", mode, points: [...points], paint });
+      },
+      drawPath: (path, paint) => {
+        push({ op: "drawPath", path, paint });
+      },
+      drawQuad: (x, y, width, height, radii, fill, border) => {
+        push({ op: "drawQuad", x, y, width, height, radii, fill, border });
+      },
+      drawImage: (image, x, y, width, height, paint) => {
         push({
           op: "drawImage",
           bytes: image.byteLength,
@@ -183,8 +199,9 @@ export class RecordingSurface implements DrawingSurface {
           width,
           height,
           paint,
-        }),
-      drawPixels: (pixels, x, y, width, height, paint) =>
+        });
+      },
+      drawPixels: (pixels, x, y, width, height, paint) => {
         push({
           op: "drawPixels",
           pixels: { width: pixels.width, height: pixels.height, data: pixels.data.slice() },
@@ -193,8 +210,11 @@ export class RecordingSurface implements DrawingSurface {
           width,
           height,
           paint,
-        }),
-      drawText: (text, x, y, paint, font) => push({ op: "drawText", text, x, y, paint, font }),
+        });
+      },
+      drawText: (text, x, y, paint, font) => {
+        push({ op: "drawText", text, x, y, paint, font });
+      },
       measureText: (text, font) => {
         if (options.metrics === "reject")
           throw new Error("Persistent Painter does not support text measurement");
@@ -205,19 +225,39 @@ export class RecordingSurface implements DrawingSurface {
           throw new Error("Persistent Painter does not support text measurement");
         return (font?.size ?? DEFAULT_TEXT_SIZE) * 0.8;
       },
-      save: () => push({ op: "save" }),
-      saveLayer: (paint) => push({ op: "saveLayer", paint }),
-      restore: () => push({ op: "restore" }),
-      translate: (x, y) => push({ op: "translate", x, y }),
-      rotate: (degrees) => push({ op: "rotate", degrees }),
-      scale: (x, y) => push({ op: "scale", x, y }),
-      skew: (x, y) => push({ op: "skew", x, y }),
-      concat: (a, b, c, d, e, f) => push({ op: "concat", matrix: [a, b, c, d, e, f] }),
-      clipRect: (x, y, width, height, outside) =>
-        push({ op: "clipRect", x, y, width, height, outside }),
-      clipRRect: (x, y, width, height, radii) =>
-        push({ op: "clipRoundRect", x, y, width, height, radii }),
-      clipPath: (path, outside) => push({ op: "clipPath", path, outside }),
+      save: () => {
+        push({ op: "save" });
+      },
+      saveLayer: (paint) => {
+        push({ op: "saveLayer", paint });
+      },
+      restore: () => {
+        push({ op: "restore" });
+      },
+      translate: (x, y) => {
+        push({ op: "translate", x, y });
+      },
+      rotate: (degrees) => {
+        push({ op: "rotate", degrees });
+      },
+      scale: (x, y) => {
+        push({ op: "scale", x, y });
+      },
+      skew: (x, y) => {
+        push({ op: "skew", x, y });
+      },
+      concat: (a, b, c, d, e, f) => {
+        push({ op: "concat", matrix: [a, b, c, d, e, f] });
+      },
+      clipRect: (x, y, width, height, outside) => {
+        push({ op: "clipRect", x, y, width, height, outside });
+      },
+      clipRRect: (x, y, width, height, radii) => {
+        push({ op: "clipRoundRect", x, y, width, height, radii });
+      },
+      clipPath: (path, outside) => {
+        push({ op: "clipPath", path, outside });
+      },
     };
   }
 

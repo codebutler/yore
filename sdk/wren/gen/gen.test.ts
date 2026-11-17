@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // The binding generator's own gates: the path → module and basename →
 // class rules, the tag vocabulary, generation refusing what it cannot
 // place (never guessing), and `--check` failing on a stale or left-over
@@ -18,6 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { completionMembersAt } from "../../platform/renderer/code-editor-completion.ts";
+import type { ClassDesc, ServiceBinding } from "../bindings/define.ts";
 import { bindHost } from "../bindings/dispatch.ts";
 import { emitWren } from "../bindings/emit-wren.ts";
 import { lintDescriptor } from "../bindings/lint.ts";
@@ -269,10 +271,13 @@ export function current(): Size {
 }`),
     });
     const ir = readProgram(root, findTaggedModules(root));
-    const [read, current] = ir.modules[0]!.service!.functions;
+    const [read, current] = requireFixture(
+      ir.modules[0].service,
+      "gen.test.ts:271: expected ir.modules[0].service",
+    ).functions;
     // Taken: a Map literal of the variants' fields, each optional unless
     // every variant has it; the variants' literals merge into an enum.
-    expect(read!.params.map((p) => p.type)).toEqual([
+    expect(read.params.map((p) => p.type)).toEqual([
       { k: "oneOf", of: [{ k: "string" }, { k: "num" }] },
       {
         k: "oneOf",
@@ -299,8 +304,11 @@ export function current(): Size {
     const emitted = [...emitProgram(ir).values()].join("\n");
     expect(emitted).toContain(`"level": t.literals(t.int, [1,2,3])`);
     // Returned: one value class.
-    expect(current!.returns).toEqual({ k: "value", cls: "Size" });
-    const size = ir.modules[0]!.classes.find((c) => c.name === "Size")!;
+    expect(current.returns).toEqual({ k: "value", cls: "Size" });
+    const size = requireFixture(
+      ir.modules[0].classes.find((c) => c.name === "Size"),
+      'gen.test.ts:302: expected ir.modules[0].classes.find((c) => c.name === "Size")',
+    );
     expect(size.union).toBe(true);
     expect(size.fields.map((f) => [f.name, f.type.optional ?? false])).toEqual([
       ["unit", false],
@@ -330,7 +338,10 @@ export function read(side: unknown, counts: unknown, keys: unknown): string {
   return String(keys) + String(side) + String(counts);
 }`),
     });
-    const fn = readProgram(root, findTaggedModules(root)).modules[0]!.service!.functions[0]!;
+    const fn = requireFixture(
+      readProgram(root, findTaggedModules(root)).modules[0].service,
+      "gen.test.ts:332: expected readProgram(root, findTaggedModules(root)).modules[0].service",
+    ).functions[0];
     expect(fn.params.map((p) => p.type)).toEqual([
       { k: "enum", options: ["left", "right"] },
       { k: "map", of: { k: "int" } },
@@ -363,8 +374,14 @@ export function show(variant?: Variant): string {
 }`),
     });
     const ir = readProgram(root, findTaggedModules(root));
-    const fn = ir.modules.find((m) => m.module === "greeter")!.service!.functions[0]!;
-    expect(fn.params[0]!.type).toMatchObject({
+    const fn = requireFixture(
+      requireFixture(
+        ir.modules.find((m) => m.module === "greeter"),
+        'gen.test.ts:365: expected ir.modules.find((m) => m.module === "greeter")',
+      ).service,
+      'gen.test.ts:365: expected ir.modules.find((m) => m.module === "greeter")!.service',
+    ).functions[0];
+    expect(fn.params[0].type).toMatchObject({
       k: "enum",
       options: ["inline", "overlay", "padded"],
     });
@@ -380,7 +397,10 @@ export function send(headers: Readonly<Record<string, string>>, counts: { [k: st
   void lists;
 }`),
     });
-    const fn = readProgram(root, findTaggedModules(root)).modules[0]!.service!.functions[0]!;
+    const fn = requireFixture(
+      readProgram(root, findTaggedModules(root)).modules[0].service,
+      "gen.test.ts:382: expected readProgram(root, findTaggedModules(root)).modules[0].service",
+    ).functions[0];
     expect(fn.params.map((p) => p.type)).toEqual([
       { k: "map", of: { k: "string" } },
       { k: "map", of: { k: "num" } },
@@ -412,7 +432,10 @@ export function where(): Record<string, Place> {
 }`),
     });
     const ir = readProgram(root, findTaggedModules(root));
-    const fn = ir.modules[0]!.service!.functions[0]!;
+    const fn = requireFixture(
+      ir.modules[0].service,
+      "gen.test.ts:414: expected ir.modules[0].service",
+    ).functions[0];
     expect(fn.returns).toEqual({ k: "map", of: { k: "value", cls: "Place" } });
     const emitted = [...emitProgram(ir).values()].join("\n");
     expect(emitted).toContain("t.map(t.value(Place))");
@@ -423,7 +446,7 @@ export function where(): Record<string, Place> {
       "sdk/system/bus.ts": `export interface BusProperty<T> {
   get(): T;
   set(next: T): void;
-  on(fn: (next: T, prev: T) => void): () => boolean;
+  on(fn: (next: T, prev: T | undefined) => void): () => boolean;
 }
 export function property<T>(topic: string, initial: T): BusProperty<T> {
   let v = initial;
@@ -432,18 +455,39 @@ export function property<T>(topic: string, initial: T): BusProperty<T> {
 }`,
       "sdk/greeter.ts": service(`import { property } from "./system/bus.ts";
 /** The greeter's mood. */
-export const mood = property<"calm" | "busy">("t.mood", "calm");`),
+export const mood = property<"calm" | "busy">("t.mood", "calm");
+/** The people listening. */
+export const listeners = property<string[]>("t.listeners", []);`),
     });
-    const m = readProgram(root, findTaggedModules(root)).modules.find(
-      (x) => x.file === "sdk/greeter.ts",
-    )!;
-    expect(m.service!.props.map((p) => [p.name, p.type])).toEqual([
+    const m = requireFixture(
+      readProgram(root, findTaggedModules(root)).modules.find((x) => x.file === "sdk/greeter.ts"),
+      'gen.test.ts:436: expected readProgram(root, findTaggedModules(root)).modules.find( (x) => x.file === "sdk/greeter.ts", )',
+    );
+    expect(
+      requireFixture(m.service, "gen.test.ts:439: expected m.service").props.map((p) => [
+        p.name,
+        p.type,
+      ]),
+    ).toEqual([
       ["mood", { k: "enum", options: ["calm", "busy"] }],
+      ["listeners", { k: "list", of: { k: "string" } }],
     ]);
-    const change = m.service!.functions.find((f) => f.name === "onMoodChange")!;
+    const change = requireFixture(
+      requireFixture(m.service, "gen.test.ts:442: expected m.service").functions.find(
+        (f) => f.name === "onMoodChange",
+      ),
+      'gen.test.ts:442: expected m.service!.functions.find((f) => f.name === "onMoodChange")',
+    );
+    const emitted = [...emitProgram(readProgram(root, findTaggedModules(root))).values()].join(
+      "\n",
+    );
+    expect(emitted).toContain("previous: ((value) => value == null ? null : [...value])(prev)");
     expect(change.busChange).toBe("mood");
     expect(change.params.map((p) => p.context ?? p.type.k)).toEqual(["fn", "signal"]);
-    const sample = m.classes.find((c) => c.name === "MoodChangeEvent")!;
+    const sample = requireFixture(
+      m.classes.find((c) => c.name === "MoodChangeEvent"),
+      'gen.test.ts:445: expected m.classes.find((c) => c.name === "MoodChangeEvent")',
+    );
     expect(sample.fields.map((f) => [f.name, !!f.type.optional])).toEqual([
       ["value", false],
       ["previous", true],
@@ -503,14 +547,20 @@ export { Entry } from "./files/internal/entry.ts";
 export { hi } from "./other.ts";`),
     });
     const ir = readProgram(root, findTaggedModules(root));
-    const files = ir.modules.find((m) => m.module === "files")!;
+    const files = requireFixture(
+      ir.modules.find((m) => m.module === "files"),
+      'gen.test.ts:505: expected ir.modules.find((m) => m.module === "files")',
+    );
     expect(files.service?.functions.map((f) => f.name)).toEqual(["open"]);
     expect(files.classes.map((c) => [c.name, c.module, c.file])).toEqual([
       ["Entry", "files", "sdk/files/internal/entry.ts"],
     ]);
     // A re-export of another PUBLIC module stays that module's.
     expect(
-      ir.modules.find((m) => m.module === "other")!.service?.functions.map((f) => f.name),
+      requireFixture(
+        ir.modules.find((m) => m.module === "other"),
+        'gen.test.ts:512: expected ir.modules.find((m) => m.module === "other")',
+      ).service?.functions.map((f) => f.name),
     ).toEqual(["hi"]);
     expect(ir.modules.map((m) => m.module)).not.toContain("files/internal/entry");
   });
@@ -578,9 +628,18 @@ export class Label extends Base {
 
   test("a public constructor, fluent members, a reader-backed property, events", () => {
     const ir = readProgram(fixture(files), ["sdk/ui.ts"]);
-    const ui = ir.modules.find((m) => m.module === "ui")!;
-    const base = ui.classes.find((c) => c.name === "Base")!;
-    const label = ui.classes.find((c) => c.name === "Label")!;
+    const ui = requireFixture(
+      ir.modules.find((m) => m.module === "ui"),
+      'gen.test.ts:580: expected ir.modules.find((m) => m.module === "ui")',
+    );
+    const base = requireFixture(
+      ui.classes.find((c) => c.name === "Base"),
+      'gen.test.ts:581: expected ui.classes.find((c) => c.name === "Base")',
+    );
+    const label = requireFixture(
+      ui.classes.find((c) => c.name === "Label"),
+      'gen.test.ts:582: expected ui.classes.find((c) => c.name === "Label")',
+    );
     expect(base.constructor).toBeNull();
     expect(label.constructor?.params.map((p) => p.name)).toEqual(["text"]);
     expect(label.extends).toBe("Base");
@@ -602,10 +661,13 @@ export class Label extends Base {
     // Every event sample carries `source`: the object whose event it is,
     // named (not imported) as the classes that fire it share — the sample's
     // type parameter, bounded by that class (`BaseInputEvent(of T as Base)`).
-    const input = ui.classes.find((c) => c.name === "BaseInputEvent")!;
+    const input = requireFixture(
+      ui.classes.find((c) => c.name === "BaseInputEvent"),
+      'gen.test.ts:604: expected ui.classes.find((c) => c.name === "BaseInputEvent")',
+    );
     expect(input.fields.map((f) => f.name)).toEqual(["value", "source"]);
     expect(input.typeParams).toEqual([{ name: "T", bound: "Base" }]);
-    expect(input.fields[1]!.type).toEqual({
+    expect(input.fields[1].type).toEqual({
       k: "handle",
       cls: "Base",
       byName: true,
@@ -617,25 +679,28 @@ export class Label extends Base {
   test("@wren-coalesce reaches the event; on anything but an event hook it fails", () => {
     const tagged = {
       ...files,
-      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"]!.replace(
+      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"].replace(
         "  /** The value changed. */",
         "  /**\n   * The value changed.\n   *\n   * @wren-coalesce\n   */",
       ),
     };
     const ir = readProgram(fixture(tagged), ["sdk/ui.ts"]);
-    const base = ir.modules[0]!.classes.find((c) => c.name === "Base")!;
+    const base = requireFixture(
+      ir.modules[0].classes.find((c) => c.name === "Base"),
+      'gen.test.ts:625: expected ir.modules[0].classes.find((c) => c.name === "Base")',
+    );
     expect(base.events.map((e) => [e.name, e.coalesce])).toEqual([
       ["Click", undefined],
       ["Input", {}],
     ]);
     const misplaced = {
       ...files,
-      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"]!.replace(
+      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"].replace(
         "  /** Sets the text. */",
         "  /**\n   * Sets the text.\n   *\n   * @wren-coalesce\n   */",
       ),
     };
-    expect(problems(misplaced)).toEqual([
+    expect<unknown[]>(problems(misplaced)).toEqual([
       expect.stringContaining("@wren-coalesce is for an on<Stem>(handler) event hook"),
     ]);
   });
@@ -643,22 +708,25 @@ export class Label extends Base {
   test("@wren-borrowed marks a frame-scoped event and rejects an ordinary method", () => {
     const tagged = {
       ...files,
-      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"]!.replace(
+      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"].replace(
         "  /** The value changed. */",
         "  /**\n   * The value changed.\n   * @wren-borrowed\n   */",
       ),
     };
     const ir = readProgram(fixture(tagged), ["sdk/ui.ts"]);
-    const base = ir.modules[0]!.classes.find((c) => c.name === "Base")!;
+    const base = requireFixture(
+      ir.modules[0].classes.find((c) => c.name === "Base"),
+      'gen.test.ts:651: expected ir.modules[0].classes.find((c) => c.name === "Base")',
+    );
     expect(base.events.find((e) => e.name === "Input")?.borrowed).toBe(true);
     const misplaced = {
       ...files,
-      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"]!.replace(
+      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"].replace(
         "  /** Sets the text. */",
         "  /**\n   * Sets the text.\n   * @wren-borrowed\n   */",
       ),
     };
-    expect(problems(misplaced)).toEqual([
+    expect<unknown[]>(problems(misplaced)).toEqual([
       expect.stringContaining("@wren-borrowed is for an on<Stem>(handler) event hook"),
     ]);
   });
@@ -671,7 +739,7 @@ export class Label extends Base {
 export function every(fn: () => void): void { fn(); }`),
     };
     const ir = readProgram(fixture(named), ["sdk/ticks.ts"]);
-    expect(ir.modules[0]!.service.functions[0]!.params[0]!.type).toMatchObject({
+    expect(ir.modules[0].service.functions[0].params[0].type).toMatchObject({
       k: "fn",
       coalesce: {},
     });
@@ -681,7 +749,7 @@ export function every(fn: () => void): void { fn(); }`),
  */
 export function every(ms: number): void {}`),
     };
-    expect(problems(scalar)).toEqual([
+    expect<unknown[]>(problems(scalar)).toEqual([
       expect.stringContaining("@wren-coalesce ms is for a block parameter"),
     ]);
   });
@@ -689,12 +757,12 @@ export function every(ms: number): void {}`),
   test("@wren-hold key requires a local preventDefault flag on its sample", () => {
     const tagged = {
       ...files,
-      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"]!.replace(
+      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"].replace(
         "  /** The value changed. */",
         "  /**\n   * The value changed.\n   * @wren-hold key\n   */",
       ),
     };
-    expect(problems(tagged)).toEqual([
+    expect<unknown[]>(problems(tagged)).toEqual([
       expect.stringContaining(
         "Base.onInput: @wren-hold key needs a sample with an @wren-local preventDefault flag",
       ),
@@ -703,11 +771,11 @@ export function every(ms: number): void {}`),
 
   describe("@wren-local <field>.<member>", () => {
     const dragging = (tag: string) => ({
-      "sdk/ui.ts": files["sdk/ui.ts"]!.replace(
+      "sdk/ui.ts": files["sdk/ui.ts"].replace(
         'export { Label, Base } from "./ui/internal/widgets.ts";',
         'export { Label, Base, type DragSample } from "./ui/internal/widgets.ts";',
       ),
-      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"]!.replace(
+      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"].replace(
         "/** The root. */\nexport class Base {",
         `/** A drag began. */
 export interface DragSample {
@@ -736,7 +804,10 @@ export class Base {
 
     test("the VM body records the call, then calls the field's member", () => {
       const ir = readProgram(fixture(dragging("@wren-local source.cancel")), ["sdk/ui.ts"]);
-      const sample = ir.modules[0]!.classes.find((c) => c.name === "DragSample")!;
+      const sample = requireFixture(
+        ir.modules[0].classes.find((c) => c.name === "DragSample"),
+        'gen.test.ts:738: expected ir.modules[0].classes.find((c) => c.name === "DragSample")',
+      );
       expect(sample.flags).toEqual([
         { name: "preventDefault", description: "Stops the drag.", alsoCalls: "source.cancel" },
       ]);
@@ -747,20 +818,20 @@ export class Base {
     });
 
     test("a field the value lacks, a member its class lacks, or a bad argument is an error", () => {
-      expect(problems(dragging("@wren-local origin.cancel"))).toEqual([
+      expect<unknown[]>(problems(dragging("@wren-local origin.cancel"))).toEqual([
         expect.stringContaining(
           "DragSample.preventDefault: @wren-local origin.cancel: DragSample has no field origin.",
         ),
       ]);
-      expect(problems(dragging("@wren-local source.vanish"))).toEqual([
+      expect<unknown[]>(problems(dragging("@wren-local source.vanish"))).toEqual([
         expect.stringContaining(
           "DragSample.preventDefault: @wren-local source.vanish: source is a Base, which has no vanish() to call.",
         ),
       ]);
-      expect(problems(dragging("@wren-local x.cancel"))).toEqual([
+      expect<unknown[]>(problems(dragging("@wren-local x.cancel"))).toEqual([
         expect.stringContaining("@wren-local x.cancel: x is not a handle."),
       ]);
-      expect(problems(dragging("@wren-local cancel"))).toEqual([
+      expect<unknown[]>(problems(dragging("@wren-local cancel"))).toEqual([
         expect.stringContaining("takes nothing, or the field and member the VM body also calls"),
       ]);
     });
@@ -1601,7 +1672,10 @@ export class Picture {
     });
     const ir = readProgram(root, ["sdk/shapes.ts"]);
     const hostOf = (program: typeof ir) =>
-      emitProgram(program).get("sdk/wren/generated/shapes/host.ts")!.replace(/\s+/g, " ");
+      requireFixture(
+        emitProgram(program).get("sdk/wren/generated/shapes/host.ts"),
+        'gen.test.ts:819: expected emitProgram(program).get("sdk/wren/generated/shapes/host.ts")',
+      ).replace(/\s+/g, " ");
     const flat = hostOf(ir);
     // Whatever order TypeScript lists the union in, the subclass is tested
     // first: the same adapter with the alternatives reversed.
@@ -1646,7 +1720,10 @@ describe("subscript operators: @wren-operator []", () => {
     expect(parsed.tags.operator).toBe("[]");
     const root = fixture({ "sdk/catalog.ts": indexedSource });
     const ir = readProgram(root, ["sdk/catalog.ts"]);
-    const cls = ir.modules[0]!.classes.find((c) => c.name === "Catalog")!;
+    const cls = requireFixture(
+      ir.modules[0].classes.find((c) => c.name === "Catalog"),
+      'gen.test.ts:864: expected ir.modules[0].classes.find((c) => c.name === "Catalog")',
+    );
     expect(cls.methods.map((m) => [m.name, m.tsName])).toEqual([
       ["[]", "lookup"],
       ["label", "label"],
@@ -1668,7 +1745,10 @@ describe("subscript operators: @wren-operator []", () => {
   lookup(key: string): string { return "item:" + key; }`),
     });
     const ir = readProgram(root, ["sdk/catalog.ts"]);
-    const op = ir.modules[0]!.classes.find((c) => c.name === "Catalog")!.methods[0]!;
+    const op = requireFixture(
+      ir.modules[0].classes.find((c) => c.name === "Catalog"),
+      'gen.test.ts:886: expected ir.modules[0].classes.find((c) => c.name === "Catalog")',
+    ).methods[0];
     expect([op.name, op.tsName, op.params.map((p) => [p.name, p.tsName])]).toEqual([
       "[]",
       "lookup",
@@ -1771,7 +1851,10 @@ export function open(): Reader { return { lookup: (n) => n }; }`),
     [
       "a module function",
       service(
-        `${tagged("@wren-operator []", `export function lookup(name: string): string { return name; }`)}`,
+        tagged(
+          "@wren-operator []",
+          `export function lookup(name: string): string { return name; }`,
+        ),
       ),
       "sdk/catalog.ts: lookup",
       "not a module function",
@@ -1919,12 +2002,12 @@ ${tagged("@wren-operator []", "find(name: string): string { return name; }")}`),
     }
     // Generated imports resolve to the real binding machinery, not a test wrapper.
     symlinkSync(join(REPO, "sdk/wren/bindings"), join(root, "sdk/wren/bindings"));
-    const { Catalog } = await import(
+    const { Catalog } = (await import(
       pathToFileURL(join(root, "sdk/wren/generated/catalog/Catalog.ts")).href
-    );
-    const { bindings } = await import(
+    )) as { Catalog: ClassDesc };
+    const { bindings } = (await import(
       pathToFileURL(join(root, "sdk/wren/generated/catalog/host.ts")).href
-    );
+    )) as { bindings: ServiceBinding[] };
     expect(lintDescriptor(Catalog)).toEqual([]);
     expect(bindingSignatures(Catalog).find((s) => s.signature === "[_]")).toMatchObject({
       display: "[name]",
@@ -1953,7 +2036,7 @@ ${tagged("@wren-operator []", "find(name: string): string { return name; }")}`),
       expect(await vm.interpret("catalog[42]")).toBe(2);
       expect(vm.errors().some((e) => e.message.includes("Expected 'String' argument"))).toBe(true);
     } finally {
-      vm.dispose();
+      await vm.dispose();
       host.dispose();
     }
 
@@ -1976,8 +2059,11 @@ ${tagged("@wren-operator []", "find(name: string): string { return name; }")}`),
     ).toContain("trim");
     const indexedHelp = editor.signatureHelp("main", { line: 2, col: 9 });
     expect(indexedHelp).not.toBeNull();
-    expect(indexedHelp!.activeParameter).toBe(0);
-    const signature = indexedHelp!.signatures[indexedHelp!.active]!;
+    expect(
+      requireFixture(indexedHelp, "gen.test.ts:1194: expected indexedHelp").activeParameter,
+    ).toBe(0);
+    const signature = requireFixture(indexedHelp, "gen.test.ts:1195: expected indexedHelp")
+      .signatures[requireFixture(indexedHelp, "gen.test.ts:1195: expected indexedHelp").active];
     expect(signature.label).toBe("Catalog.[name as String] as String");
     expect(signature.parameters.map((p) => signature.label.slice(p.start, p.end))).toEqual([
       "name as String",
@@ -2013,9 +2099,9 @@ export class Run {
   /** Its text. */
   text(): string { return ""; }
 }`);
-    expect(problems({ "sdk/a.ts": handle("A run."), "sdk/b.ts": handle("Another run.") })).toEqual([
-      expect.stringContaining("Run"),
-    ]);
+    expect<unknown[]>(
+      problems({ "sdk/a.ts": handle("A run."), "sdk/b.ts": handle("Another run.") }),
+    ).toEqual([expect.stringContaining("Run")]);
     expect(
       problems({ "sdk/a.ts": handle("A run."), "sdk/b.ts": handle("Another run.") })[0],
     ).toMatch(/sdk\/b\.ts.*Run.*already.*sdk\/a\.ts|sdk\/a\.ts.*Run.*already.*sdk\/b\.ts/);
@@ -2126,8 +2212,14 @@ export class Book {
   test("one edge of the cycle is named, not imported", () => {
     const { files } = generated();
     // Book sorts first: Shelf names it by classRef, Book imports Shelf.
-    const shelf = files.get("sdk/wren/generated/shelf/Shelf.ts")!;
-    const book = files.get("sdk/wren/generated/shelf/Book.ts")!;
+    const shelf = requireFixture(
+      files.get("sdk/wren/generated/shelf/Shelf.ts"),
+      'gen.test.ts:1344: expected files.get("sdk/wren/generated/shelf/Shelf.ts")',
+    );
+    const book = requireFixture(
+      files.get("sdk/wren/generated/shelf/Book.ts"),
+      'gen.test.ts:1345: expected files.get("sdk/wren/generated/shelf/Book.ts")',
+    );
     expect(shelf).toContain('t.handle(classRef("Book"))');
     expect(shelf).not.toContain('from "./Book.ts"');
     expect(book).toContain('from "./Shelf.ts"');
@@ -2140,13 +2232,13 @@ export class Book {
     "the descriptors load importing %s first, and a VM calls through each",
     async (first) => {
       const { root } = generated();
-      const loaded = await import(url(root, first));
+      const loaded = (await import(url(root, first))) as Record<string, ClassDesc>;
       expect(loaded[first].name).toBe(first);
-      const { Shelf } = await import(url(root, "Shelf"));
-      const { Book } = await import(url(root, "Book"));
-      const { bindings } = await import(
+      const { Shelf } = (await import(url(root, "Shelf"))) as { Shelf: ClassDesc };
+      const { Book } = (await import(url(root, "Book"))) as { Book: ClassDesc };
+      const { bindings } = (await import(
         pathToFileURL(join(root, "sdk/wren/generated/shelf/host.ts")).href
-      );
+      )) as { bindings: ServiceBinding[] };
       expect(lintDescriptor(Shelf)).toEqual([]);
       expect(lintDescriptor(Book)).toEqual([]);
       const host = bindHost(bindings);
@@ -2166,7 +2258,7 @@ System.print(shelf.book("Emma") is Book)`);
         expect(rc).toBe(0);
         expect(vm.output()).toBe("Dune\nHome\ntrue\ntrue\n");
       } finally {
-        vm.dispose();
+        await vm.dispose();
         host.dispose();
       }
     },

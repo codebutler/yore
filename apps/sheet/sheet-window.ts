@@ -50,29 +50,26 @@ import {
   editFancyTextById,
 } from "./sheet-images.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
-import { environmentOf } from "../../sdk/gui/environment.ts";
+import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
+import type { ShareInfo } from "../../sdk/net/yorelink/share.ts";
 
-export interface SheetWin extends DocWin {}
+export type SheetWin = DocWin;
 
 export interface SheetShareModule {
   isSharing(entry: SheetEntry): boolean;
-  pushLocal(entry: SheetEntry): void;
-  stopSharing(entry: SheetEntry): unknown;
+  pushLocal(entry: SheetEntry): Promise<void>;
+  stopSharing(entry: SheetEntry): Promise<void>;
 }
 
-export interface SheetShareInfo {
-  open(): void;
-  toggle(): void;
-  update(s: unknown): void;
-  close(): void;
-}
+export type SheetShareInfo = Pick<ShareInfo, "open" | "toggle" | "update" | "close">;
 
 export interface SheetEntry {
   win: SheetWin;
   view: SheetViewHandle;
   driver: SheetDriver | null;
-  id: string | null;
-  path: string | null;
+  id: string | null | undefined;
+  path: string | null | undefined;
   history: ReturnType<typeof createHistory> | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
   writable: boolean;
@@ -99,7 +96,7 @@ export interface SheetDriver {
   editStructure(axis: SheetAxis, kind: SheetStructureKind): void;
   insertClipart(): void;
   insertFancyText(): void;
-  flushSave(): Promise<unknown> | void;
+  flushSave(): Promise<unknown> | undefined;
   scheduleSave(): void;
   applyWritability(): void;
   setPeerEditable(editable: boolean): void;
@@ -146,9 +143,27 @@ function documentFor(state: SheetState, images: Awaited<ReturnType<typeof mapShe
   };
 }
 
+function observeSheetFailure(completion: Promise<unknown>, label: string): void {
+  void completion.then(undefined, async (error: unknown) => {
+    const logger: { error(...args: unknown[]): unknown } = console;
+    try {
+      await logger.error(label, error);
+    } catch {
+      // Diagnostic failure cannot create another detached rejection.
+    }
+  });
+}
+
 export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntry): SheetDriver {
   let syncSerial = 0;
   let disposed = false;
+
+  function ownDocumentWork(launch: () => Promise<unknown>): void {
+    const owner = mountedEnvironmentOf(entry.win);
+    const completion = launch();
+    if (owner) owner.retirement.own(completion);
+    else observeSheetFailure(completion, "[sheet] document operation failed:");
+  }
 
   async function syncSurface(): Promise<void> {
     const serial = ++syncSerial;
@@ -162,7 +177,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   }
 
   function syncToolbar(): void {
-    const cell = entry.state.cells[cellRef(entry.active.col, entry.active.row)] || {};
+    const cell = propertyAt(entry.state.cells, cellRef(entry.active.col, entry.active.row)) || {};
     const ids = new Set<string>();
     if (cell.bold) ids.add("bold");
     if (cell.italic) ids.add("italic");
@@ -212,17 +227,18 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     return rangeRef(r.c0, r.r0, r.c1, r.r1);
   }
 
-  function setCellValue(col: number, row: number, rawText: string): void {
+  function setCellValue(col: number, row: number, rawText: unknown): void {
     if (!entry.writable) return;
     const ref = cellRef(col, row);
-    const trimmed = String(rawText ?? "").trim();
-    const existing = entry.state.cells[ref];
+    const stringifyText = (value: unknown): string => String(value);
+    const trimmed = stringifyText(rawText ?? "").trim();
+    const existing = propertyAt(entry.state.cells, ref);
     const same =
       (trimmed === "" && !existing) ||
       (!!existing &&
         (existing.f === trimmed || (existing.f == null && String(existing.v ?? "") === trimmed)));
     if (!same) entry.history?.record(`${trimmed ? "Edit" : "Clear"} ${ref}`);
-    if (!trimmed) delete entry.state.cells[ref];
+    if (!trimmed) Reflect.deleteProperty(entry.state.cells, ref);
     else if (trimmed.startsWith("=")) entry.state.cells[ref] = { ...existing, f: trimmed, v: 0 };
     else {
       const numeric = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(trimmed);
@@ -235,31 +251,29 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     } catch (err) {
       console.error("[sheet] recalc failed:", err);
     }
-    void syncSurface();
+    ownDocumentWork(syncSurface);
     scheduleSave();
     updateStatus();
   }
 
   function clearCells(): void {
     if (!entry.writable) return;
-    let changed = false;
     const refs: string[] = [];
     eachSelected((col, row) => {
       const ref = cellRef(col, row);
-      if (entry.state.cells[ref]) {
+      if (propertyAt(entry.state.cells, ref)) {
         refs.push(ref);
-        changed = true;
       }
     });
-    if (!changed) return;
+    if (!refs.length) return;
     entry.history?.record(`Clear ${selectedRef()}`);
-    for (const ref of refs) delete entry.state.cells[ref];
+    for (const ref of refs) Reflect.deleteProperty(entry.state.cells, ref);
     try {
       recalc(entry.state);
     } catch {
       // Preserve malformed formula display.
     }
-    void syncSurface();
+    ownDocumentWork(syncSurface);
     scheduleSave();
     updateStatus();
   }
@@ -270,13 +284,13 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     const c1 = Math.max(selection.start.col, selection.end.col);
     const r0 = Math.min(selection.start.row, selection.end.row);
     const r1 = Math.max(selection.start.row, selection.end.row);
-    const sourceCell = entry.state.cells[cellRef(source.col, source.row)];
+    const sourceCell = propertyAt(entry.state.cells, cellRef(source.col, source.row));
     entry.history?.record(`Fill ${rangeRef(c0, r0, c1, r1)}`);
     for (let row = r0; row <= r1; row++) {
       for (let col = c0; col <= c1; col++) {
         if (col === source.col && row === source.row) continue;
         const ref = cellRef(col, row);
-        if (sourceCell == null) delete entry.state.cells[ref];
+        if (sourceCell == null) Reflect.deleteProperty(entry.state.cells, ref);
         else entry.state.cells[ref] = { ...sourceCell };
       }
     }
@@ -285,7 +299,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     } catch {
       // Preserve malformed formula display.
     }
-    void syncSurface();
+    ownDocumentWork(syncSurface);
     scheduleSave();
     updateStatus();
   }
@@ -298,11 +312,12 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
       const cell = { ...entry.state.cells[ref] };
       fn(cell);
       const record = cell as Record<string, unknown>;
-      for (const key of Object.keys(record)) if (record[key] === undefined) delete record[key];
+      for (const key of Object.keys(record))
+        if (record[key] === undefined) Reflect.deleteProperty(record, key);
       if (Object.keys(cell).length) entry.state.cells[ref] = cell;
-      else delete entry.state.cells[ref];
+      else Reflect.deleteProperty(entry.state.cells, ref);
     });
-    void syncSurface();
+    ownDocumentWork(syncSurface);
     scheduleSave();
     syncToolbar();
   }
@@ -327,7 +342,8 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
         cell.align = cell.align === "right" ? undefined : "right";
       },
     };
-    if (mutators[cmd]) applyCellMutation(STYLE_LABELS[cmd] ?? cmd, mutators[cmd]);
+    const mutate = propertyAt(mutators, cmd);
+    if (mutate) applyCellMutation(STYLE_LABELS[cmd] ?? cmd, mutate);
   }
 
   function applyFmt(fmt: string): void {
@@ -367,7 +383,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     } catch {
       // Preserve malformed formula display.
     }
-    void syncSurface();
+    ownDocumentWork(syncSurface);
     scheduleSave();
     updateStatus();
   }
@@ -378,7 +394,9 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
       rows: range.r1 - range.r0 + 1,
       cols: range.c1 - range.c0 + 1,
       locked: !entry.writable,
-      clear: () => void clearCells(),
+      clear: () => {
+        clearCells();
+      },
     });
   }
 
@@ -389,30 +407,35 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     }
     if (!entry.writable) return;
     if (action.type === "edit-request") {
-      void editFancyTextById(entry.state.images, action.imageId, entry.win).then((images) => {
-        if (!images || disposed) return;
-        entry.history?.record("Edit Fancy Text");
-        entry.state.images = images;
-        void syncSurface();
-        scheduleSave();
-      });
+      ownDocumentWork(() =>
+        editFancyTextById(entry.state.images, action.imageId, entry.win).then((images) => {
+          if (!images || disposed) return;
+          entry.history?.record("Edit Fancy Text");
+          entry.state.images = images;
+          ownDocumentWork(syncSurface);
+          scheduleSave();
+        }),
+      );
       return;
     }
     const index = entry.state.images.findIndex((image) => image.id === action.imageId);
     if (index < 0) return;
     entry.history?.record(IMAGE_ACTION_LABELS[action.type]);
     const image = entry.state.images[index];
-    if (!image) throw new RangeError(`Sheet image index ${index} is out of range`);
+    if (!image) throw new RangeError(`Sheet image index ${String(index)} is out of range`);
     if (action.type === "delete") {
       entry.state.images.splice(index, 1);
       entry.selectedImageId = null;
     } else if (action.type === "move") image.anchor = { ...image.anchor, ...action.anchor };
-    else if (action.type === "resize") {
-      image.anchor = { ...image.anchor, ...action.anchor };
-      image.w = action.w;
-      image.h = action.h;
+    else {
+      const remainingType: unknown = action.type;
+      if (remainingType === "resize") {
+        image.anchor = { ...image.anchor, ...action.anchor };
+        image.w = action.w;
+        image.h = action.h;
+      }
     }
-    void syncSurface();
+    ownDocumentWork(syncSurface);
     scheduleSave();
   }
 
@@ -429,15 +452,18 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
       return;
     }
     entry.selectedImageId = null;
-    void syncSurface();
+    ownDocumentWork(syncSurface);
     updateStatus();
     scheduleSave();
   }
 
   async function loadInto(): Promise<void> {
     try {
-      const rec = await readById(entry.id!);
-      entry.state = normalizeState(JSON.parse(rec?.body || emptyBodyJson()));
+      const id = entry.id;
+      const reading =
+        id == null ? Promise.reject(new TypeError("Sheet document has no file id")) : readById(id);
+      const rec = await reading;
+      entry.state = normalizeState(JSON.parse(rec.body || emptyBodyJson()));
     } catch (err) {
       console.error("[sheet] body parse failed:", err);
       entry.state = emptyBody();
@@ -449,7 +475,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     }
   }
 
-  function flushSave(): Promise<unknown> | void {
+  function flushSave(): Promise<unknown> | undefined {
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
@@ -459,10 +485,13 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
       entry.id,
       { type: "sheet", creator: "sheet", body: serializeBody() },
       { window: entry.win },
-    ).catch((err: { code?: string } | null) => {
+    ).catch((err: unknown) => {
       const label = entry.path ? entry.path.slice(entry.path.lastIndexOf("/") + 1) : "Sheet";
       notify(
-        err?.code === "EROFS"
+        err !== null &&
+          (typeof err === "object" || typeof err === "function") &&
+          "code" in err &&
+          err.code === "EROFS"
           ? `"${label}" is read-only — changes not saved.`
           : `Could not save "${label}".`,
         { title: "Sheet", timeout: 5000 },
@@ -471,10 +500,22 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   }
 
   function scheduleSave(): void {
-    if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
+    if (entry.shareMod?.isSharing(entry))
+      ownDocumentWork(() => {
+        const sharing = entry.shareMod;
+        if (!sharing) throw new TypeError("Sheet sharing ended before publishing its local edit");
+        return sharing.pushLocal(entry);
+      });
     if (!entry.isPeer) markDocumentEdited(entry.win);
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
-    entry.saveTimer = setTimeout(() => flushSave(), SAVE_DEBOUNCE_MS);
+    entry.saveTimer = setTimeout(() => {
+      const owner = mountedEnvironmentOf(entry.win);
+      const saving = flushSave();
+      if (saving) {
+        if (owner) owner.retirement.own(saving);
+        else observeSheetFailure(saving, "[sheet] detached save failed:");
+      }
+    }, SAVE_DEBOUNCE_MS);
   }
 
   function applyWritability(): void {
@@ -513,26 +554,26 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     else entry.history.redo();
     request.preventDefault();
   });
-  sheet.onCellCommit((commit) =>
-    setCellValue(commit.position.col, commit.position.row, commit.text),
-  );
+  sheet.onCellCommit((commit) => {
+    setCellValue(commit.position.col, commit.position.row, commit.text);
+  });
   sheet.onCellResize((resize) => {
     if (!entry.writable) return;
     entry.history?.record(
       resize.axis === "column"
         ? `Resize column ${colLetter(resize.index)}`
-        : `Resize row ${resize.index}`,
+        : `Resize row ${String(resize.index)}`,
     );
     if (resize.axis === "column") {
       const letter = colLetter(resize.index);
-      if (resize.size === DEFAULT_COL_WIDTH) delete entry.state.cols[letter];
+      if (resize.size === DEFAULT_COL_WIDTH) Reflect.deleteProperty(entry.state.cols, letter);
       else entry.state.cols[letter] = Math.max(MIN_COL_WIDTH, resize.size);
     } else {
       const key = String(resize.index);
-      if (resize.size === DEFAULT_ROW_HEIGHT) delete entry.state.rows[key];
+      if (resize.size === DEFAULT_ROW_HEIGHT) Reflect.deleteProperty(entry.state.rows, key);
       else entry.state.rows[key] = Math.max(MIN_ROW_HEIGHT, resize.size);
     }
-    void syncSurface();
+    ownDocumentWork(syncSurface);
     scheduleSave();
   });
   sheet.onRightClick((sample) => {
@@ -561,7 +602,9 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   formula.onKeyStroke(structureStroke);
   sheet.onImageAction(applyImageAction);
   sheet.onClear(clearCells);
-  sheet.onFill((fill) => fillCells(fill.origin, fill.selection));
+  sheet.onFill((fill) => {
+    fillCells(fill.origin, fill.selection);
+  });
   formula.onKeys((key) => {
     if (key.kind !== "down") return;
     if (key.key === "Enter") {
@@ -583,7 +626,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     } catch {
       /* preserve malformed formula display */
     }
-    void syncSurface();
+    ownDocumentWork(syncSurface);
     updateStatus();
   };
   entry.history = createHistory({
@@ -599,34 +642,35 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     await syncSurface();
     updateStatus();
     if (entry.isPeer) setPeerEditable(false);
-    entry.history!.sync();
+    const history = entry.history;
+    if (!history) throw new TypeError("Sheet history disappeared before synchronization");
+    history.sync();
   })();
 
-  const addImage = (label: string, promise: Promise<SheetState["images"][number] | null>) =>
-    void promise.then((image) => {
-      if (!image || !entry.writable || disposed) return;
-      entry.history?.record(label);
-      entry.state.images.push(image);
-      entry.selectedImageId = image.id;
-      void syncSurface();
-      scheduleSave();
-    });
+  const addImage = (label: string, launch: () => Promise<SheetState["images"][number] | null>) => {
+    ownDocumentWork(() =>
+      launch().then((image) => {
+        if (!image || !entry.writable || disposed) return;
+        entry.history?.record(label);
+        entry.state.images.push(image);
+        entry.selectedImageId = image.id;
+        ownDocumentWork(syncSurface);
+        scheduleSave();
+      }),
+    );
+  };
 
   const driver: SheetDriver = {
     ready,
     applyStyle,
     applyFmt,
     editStructure,
-    insertClipart: () =>
-      addImage(
-        "Insert Clipart",
-        insertClipart(() => positionOf(entry), entry.win),
-      ),
-    insertFancyText: () =>
-      addImage(
-        "Insert Fancy Text",
-        insertFancyText(() => positionOf(entry), entry.win),
-      ),
+    insertClipart: () => {
+      addImage("Insert Clipart", () => insertClipart(() => positionOf(entry), entry.win));
+    },
+    insertFancyText: () => {
+      addImage("Insert Fancy Text", () => insertFancyText(() => positionOf(entry), entry.win));
+    },
     flushSave,
     scheduleSave,
     applyWritability,
@@ -636,7 +680,9 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
       entry.selectedImageId = null;
       await syncSurface();
       updateStatus();
-      entry.history!.sync();
+      const history = entry.history;
+      if (!history) throw new TypeError("Sheet history disappeared before synchronization");
+      history.sync();
     },
     loadInto,
     focus: () => sheet.focus(),

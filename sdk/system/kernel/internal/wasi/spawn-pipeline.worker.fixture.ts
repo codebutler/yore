@@ -1,21 +1,30 @@
-// @ts-nocheck
 // Test fixture for the OP.SPAWN_PIPELINE end-to-end test: the worker half that
 // calls SyncVfsClient.spawnPipeline() and sends the result back to the test.
 import { SyncVfsClient } from "../../futex.ts";
 
-let client = null;
+let client: SyncVfsClient | null = null;
 
-self.onmessage = (e) => {
+self.onmessage = (e: MessageEvent<unknown>) => {
   const msg = e.data;
-  if (msg && msg.sab) {
-    client = new SyncVfsClient(msg.sab, { onGo: () => postMessage("go") });
+  if (
+    typeof msg === "object" &&
+    msg !== null &&
+    "sab" in msg &&
+    msg.sab instanceof SharedArrayBuffer
+  ) {
+    client = new SyncVfsClient(msg.sab, {
+      onGo: () => {
+        postMessage("go");
+      },
+    });
     return;
   }
   if (msg === "run") {
     try {
-      postMessage({ result: runScenario() });
+      if (!client) throw new Error("Fixture filesystem has not been initialized");
+      postMessage({ result: runScenario(client) });
     } catch (err) {
-      postMessage({ error: String(err?.stack || err) });
+      postMessage({ error: err instanceof Error ? err.stack || String(err) : String(err) });
     }
   }
 };
@@ -23,10 +32,10 @@ self.onmessage = (e) => {
 // Build the pipeline buffer format that yore_spawn_pipeline.c would produce:
 //   [NUL-terminated cwd] (#143) [int32 LE nstages]
 //   for each stage: [int32 LE argc] [NUL-terminated arg0] [NUL-terminated arg1] ...
-function makePipelineBuf(stages, cwd = "/Home") {
+function makePipelineBuf(stages: string[][], cwd = "/Home") {
   const parts = [];
 
-  function le32(n) {
+  function le32(n: number) {
     const b = new Uint8Array(4);
     b[0] = n & 0xff;
     b[1] = (n >> 8) & 0xff;
@@ -35,7 +44,7 @@ function makePipelineBuf(stages, cwd = "/Home") {
     return b;
   }
 
-  function nulStr(s) {
+  function nulStr(s: string) {
     const enc = new TextEncoder();
     const b = new Uint8Array(s.length + 1);
     b.set(enc.encode(s));
@@ -60,7 +69,9 @@ function makePipelineBuf(stages, cwd = "/Home") {
   return buf;
 }
 
-function runScenario() {
+export type ScenarioResult = ReturnType<typeof runScenario>;
+
+function runScenario(client: SyncVfsClient) {
   const stages = [
     ["ls", "/Home"],
     ["grep", "foo"],

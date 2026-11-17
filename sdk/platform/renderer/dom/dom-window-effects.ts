@@ -117,7 +117,7 @@ export function dockScaleTransform(from: WindowEffectRect, target: WindowEffectR
   const dy = target.top + target.height / 2 - (from.top + from.height / 2);
   const sx = from.width ? target.width / from.width : 0.1;
   const sy = from.height ? target.height / from.height : 0.1;
-  return `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+  return `translate(${String(dx)}px, ${String(dy)}px) scale(${String(sx)}, ${String(sy)})`;
 }
 
 /** Lead first, then every other cluster member, each once. */
@@ -192,7 +192,7 @@ async function scaleOverlay(
     );
     const canvases = animated.map((window) => {
       const snapshot = minimizeSnapshots.get(window);
-      if (!snapshot) return null;
+      if (!snapshot) return Promise.resolve(null);
       const destination = restoreOverlayBox(revealRect(window), snapshot.rect);
       return scaleSnapshot(snapshot, target, "restore", duration, destination);
     });
@@ -215,7 +215,7 @@ async function scaleOverlay(
   setHidden(windows, true);
   await Promise.all(
     shots.map((shot) =>
-      shot ? scaleSnapshot(shot, target, "minimize", duration, shot.rect) : null,
+      shot ? scaleSnapshot(shot, target, "minimize", duration, shot.rect) : Promise.resolve(null),
     ),
   );
   setHidden(windows, false);
@@ -235,14 +235,14 @@ function scaleSnapshot(
   const shrunk = dockScaleTransform(from, target);
   const canvas = snapshot.canvas;
   canvas.style.cssText =
-    `position:fixed;left:${from.left}px;top:${from.top}px;` +
-    `width:${from.width}px;height:${from.height}px;` +
+    `position:fixed;left:${String(from.left)}px;top:${String(from.top)}px;` +
+    `width:${String(from.width)}px;height:${String(from.height)}px;` +
     "transform-origin:center;pointer-events:none;z-index:90000;margin:0;" +
     `transform:${direction === "minimize" ? "none" : shrunk}`;
   document.body.append(canvas);
   return new Promise((resolve) => {
     requestAnimationFrame(() => {
-      canvas.style.transition = `transform ${duration}ms ease`;
+      canvas.style.transition = `transform ${String(duration)}ms ease`;
       canvas.style.transform = direction === "minimize" ? shrunk : "none";
       setTimeout(() => {
         // Restore keeps the canvas up; the caller removes it after the live
@@ -361,7 +361,11 @@ function dissolve(
 }
 
 function nextFrame(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  return new Promise((resolve) =>
+    requestAnimationFrame(() => {
+      resolve();
+    }),
+  );
 }
 
 /**
@@ -529,7 +533,7 @@ function wobble(
 const effectFrames = new Map<WidgetId, WindowHandle>();
 function frame(id: WidgetId): WindowHandle {
   const value = effectFrames.get(id);
-  if (!value) throw new Error(`Window effect frame is unavailable: ${id}`);
+  if (!value) throw new Error(`Window effect frame is unavailable: ${String(id)}`);
   return value;
 }
 const domWindowEffects: WindowEffectsHost = {
@@ -538,10 +542,14 @@ const domWindowEffects: WindowEffectsHost = {
     return runGenie(target, direction, { neck: "top", onFrame }).then(Boolean);
   },
   hostsEnabled: windowEffectsCompositor.hostsEnabled,
-  flip: (ids, target, direction, done) => flip(ids.map(frame), target, direction, done),
+  flip: (ids, target, direction, done) => {
+    flip(ids.map(frame), target, direction, done);
+  },
   genieMinimize: (id, target, ids, done) => genieMinimize(frame(id), target, ids.map(frame), done),
   genieRestore: (id, target, ids, done) => genieRestore(frame(id), target, ids.map(frame), done),
-  dissolve: (style, ids, origin) => dissolve(style, ids.map(frame), origin),
+  dissolve: (style, ids, origin) => {
+    dissolve(style, ids.map(frame), origin);
+  },
   reveal: (ids, style) => reveal(ids.map(frame), style),
   morphResize: (id, apply) => morphResize(frame(id), apply),
   wobble: (ids, grab) => wobble(ids.map(frame), grab),
@@ -550,6 +558,7 @@ const domWindowEffects: WindowEffectsHost = {
 /** Install the browser realization when the DOM renderer is loaded. */
 export function installDomWindowEffects(): Dispose {
   let active = true;
+  const isActive = () => active;
   let warmed = false;
   let cancelCube: (() => void) | undefined;
   const stopWindows = registerWindowEffects(domWindowEffects);
@@ -564,21 +573,21 @@ export function installDomWindowEffects(): Dispose {
     },
     cube: async (steps, advance) => {
       const module = await import("./window-effects-cube.ts");
-      if (!active) return false;
+      if (!isActive()) return false;
       const { primeCube, runCube } = module;
       cancelCube = module.cancelCube;
       const from = await captureDesktopHost();
-      if (!active || !from || !primeCube(from)) return false;
+      if (!isActive() || !from || !primeCube(from)) return false;
       try {
         const faces = [{ canvas: from, phi: 0 }];
         const sign = Math.sign(steps);
         for (let j = 1; j <= Math.abs(steps); j++) {
-          if (!active) return false;
+          if (!isActive()) return false;
           advance();
           const face = await captureDesktopHost({ settleBar: true });
           faces.push({ canvas: face ?? from, phi: (j * sign * Math.PI) / 2 });
         }
-        if (!active) return false;
+        if (!isActive()) return false;
         await runCube(faces, steps);
         return active;
       } finally {

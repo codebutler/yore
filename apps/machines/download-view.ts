@@ -38,8 +38,8 @@ export interface DownloadViewOpts {
   size: number;
   /** Bytes already stored from an earlier cancelled download (0 = none). */
   resumeBytes: number;
-  onCancel: () => void;
-  onDownload: () => void;
+  onCancel: () => unknown;
+  onDownload: () => unknown;
 }
 
 function downloadView(window: Window, opts: DownloadViewOpts): Omit<DownloadViewHandle, "dispose"> {
@@ -78,11 +78,12 @@ function downloadView(window: Window, opts: DownloadViewOpts): Omit<DownloadView
   const bar = new Progress().chunky().wFull();
   const pctText = computed(() => {
     const p = progress.get();
-    return p.total > 0 ? `${Math.floor((p.loaded / p.total) * 100)}%` : "";
+    return p.total > 0 ? `${String(Math.floor((p.loaded / p.total) * 100))}%` : "";
   });
   const statusText = computed(() => {
     const p = progress.get();
-    const parts = p.partsTotal > 0 ? ` · part ${p.partsDone} of ${p.partsTotal}` : "";
+    const parts =
+      p.partsTotal > 0 ? ` · part ${String(p.partsDone)} of ${String(p.partsTotal)}` : "";
     return `${fmtMem(p.loaded)} of ${fmtMem(p.total)}${parts}`;
   });
   const progressBox = new Box()
@@ -125,7 +126,9 @@ function downloadView(window: Window, opts: DownloadViewOpts): Omit<DownloadView
 
   return {
     root,
-    setPhase: (p) => phase.set(p),
+    setPhase: (p) => {
+      phase.set(p);
+    },
     setProgress: (p) => {
       progress.set(p);
       bar.value(p.total > 0 ? (p.loaded / p.total) * 100 : null);

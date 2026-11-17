@@ -114,7 +114,7 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
   function applySpeaker() {
     const audible = speakerOn && speakerMode === 3 && speakerFreq >= 20 && speakerFreq < 20000;
     dbg(
-      `pcspeaker ${audible ? "ON" : "off"} gate=${speakerOn} mode=${speakerMode} freq=${Math.round(speakerFreq)}`,
+      `pcspeaker ${audible ? "ON" : "off"} gate=${String(speakerOn)} mode=${String(speakerMode)} freq=${String(Math.round(speakerFreq))}`,
     );
     bus.setTone(speakerFreq, audible ? SPEAKER_GAIN : 0);
   }
@@ -146,7 +146,7 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
       dbg("dac request timed out (no dac-send-data)");
     }, PENDING_MS);
     dbg(
-      `dac request #${stats.dacRequests}` +
+      `dac request #${String(stats.dacRequests)}` +
         (now != null ? ` lead=${leadS(now).toFixed(3)}s` : " (no AudioContext yet)"),
     );
     post.postMessage({ type: "audio-send", ev: "dac-request-data", data: undefined });
@@ -202,7 +202,7 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
     cursor = at + dur;
     stats.dacBlocks++;
     dbg(
-      `dac block #${stats.dacBlocks} ${left.length} frames @${sampleRate}Hz` +
+      `dac block #${String(stats.dacBlocks)} ${String(left.length)} frames @${String(sampleRate)}Hz` +
         ` chunk=${dur.toFixed(3)}s lead=${leadS(now).toFixed(3)}s`,
     );
     return dur;
@@ -219,7 +219,7 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
       switch (ev) {
         case "dac-tell-sampling-rate":
           sampleRate = Math.max(8000, Number(data) || 22050);
-          dbg(`dac sampling rate ${sampleRate}`);
+          dbg(`dac sampling rate ${String(sampleRate)}`);
           break;
         case "dac-enable":
           dbg("dac ENABLE (pump on)");
@@ -236,7 +236,7 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
           // certainly autoinit re-copies of the just-finished sound.
           const { dropped, total, keepEndSeconds } = bus.dropFuture();
           cursor = keepEndSeconds;
-          dbg(`dac disable (pump off) — drop ${dropped}/${total} future source(s)`);
+          dbg(`dac disable (pump off) — drop ${String(dropped)}/${String(total)} future source(s)`);
           break;
         }
         case "dac-send-data": {

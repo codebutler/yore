@@ -19,6 +19,33 @@
 import { V86_PROFILES } from "./v86-catalog.ts";
 import type { Profile } from "./backend-types.ts";
 
+interface QemuCatalogConfig extends Record<string, unknown> {
+  engineFiles: string[];
+  pack: string[];
+  engineJs: string;
+  args: string[];
+  memoryBytes: number;
+  media?: {
+    kind: V86MediaKind;
+    url: string;
+    size: number;
+    lazy?: boolean;
+    chunkSize?: number;
+  };
+  net?: boolean;
+  nicModel?: string;
+  guestAgent?: boolean;
+  clipboard?: boolean;
+  ctlVsock?: boolean;
+  audio?: boolean;
+  absPointer?: boolean;
+  opticalDrive?: boolean;
+}
+type QemuCatalogProfile = Omit<Profile, "config"> & { config: QemuCatalogConfig };
+type DerivedQemuProfile = QemuCatalogProfile & {
+  config: QemuCatalogConfig & { media: NonNullable<QemuCatalogConfig["media"]> };
+};
+
 const MB = 1024 * 1024;
 
 // The subset of a v86 catalog entry's config this derivation reads. Mirrors
@@ -201,9 +228,9 @@ const LEGACY_WINDOWS_NIC: Record<string, string> = {
  * @param {Profile[]} v86Profiles
  * @returns {Profile[]}
  */
-export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
+export function deriveQemuX86Profiles(v86Profiles: Profile[]): DerivedQemuProfile[] {
   /** @type {Profile[]} */
-  const out: Profile[] = [];
+  const out: DerivedQemuProfile[] = [];
   for (const p of v86Profiles) {
     const c = p.config as V86SourceConfig;
     if (c.state || c.initial_state || c.filesystem || c.bzimage || c.multiboot) continue;
@@ -342,7 +369,7 @@ const VIRT_TAIL = [
 ];
 
 /** @type {Profile[]} */
-const ARCH_PROFILES: Profile[] = [
+const ARCH_PROFILES: QemuCatalogProfile[] = [
   {
     id: "qemu-linux-aarch64",
     name: "Linux (aarch64)",
@@ -400,7 +427,7 @@ const ARCH_PROFILES: Profile[] = [
 ];
 
 /** @type {Profile[]} */
-const NATIVE_PROFILES: Profile[] = [
+const NATIVE_PROFILES: QemuCatalogProfile[] = [
   {
     id: "qemu-linux-x86_64",
     name: "Linux (x86_64)",
@@ -466,7 +493,7 @@ const NATIVE_PROFILES: Profile[] = [
 /** The full qemu gallery: the native 64-bit profile + every derived classic
  *  x86 profile (same ids as their v86 twins — the gallery groups them).
  *  @type {Profile[]} */
-export const QEMU_PROFILES: Profile[] = [
+export const QEMU_PROFILES: QemuCatalogProfile[] = [
   ...NATIVE_PROFILES,
   ...ARCH_PROFILES,
   ...deriveQemuX86Profiles(V86_PROFILES),

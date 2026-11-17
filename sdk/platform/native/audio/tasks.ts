@@ -1,3 +1,9 @@
+import type { ModuleWorker } from "../../make-worker.ts";
+import type {
+  AudioGraphOperation,
+  AudioGraphRequest,
+  AudioGraphResponse,
+} from "./graph-protocol.ts";
 import type { AudioTask, AudioTaskFactory } from "../../audio-task.ts";
 import type { createAudioOutput } from "./output.ts";
 export function nativeAudioTasks(host: ReturnType<typeof createAudioOutput>, repository: string) {
@@ -5,9 +11,11 @@ export function nativeAudioTasks(host: ReturnType<typeof createAudioOutput>, rep
   let closed = false;
   const create: AudioTaskFactory = (module, options) => {
     if (closed) throw new Error("Audio task host closed");
-    const unsubscribe = host.subscribe(() => pump());
+    const unsubscribe = host.subscribe(() => {
+      pump();
+    });
     let pump = () => {};
-    let worker: Worker;
+    let worker: ModuleWorker;
     try {
       worker = new Worker(new URL("./graph-worker.ts", import.meta.url), { type: "module" });
     } catch (error) {
@@ -27,20 +35,31 @@ export function nativeAudioTasks(host: ReturnType<typeof createAudioOutput>, rep
     let failure: { error: unknown } | null = null;
     let disposal: Promise<void> | null = null;
     let crashed = false;
-    function request<T>(operation: string, payload: object = {}): Promise<T> {
+    const isDisposed = () => disposed;
+    function request<T>(message: AudioGraphOperation): Promise<T> {
+      const { operation } = message;
+      // Forward the exact task failure to all pending callers, including foreign thrown values.
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors
       if (failure && (operation !== "close" || crashed)) return Promise.reject(failure.error);
       return new Promise((resolve, reject) => {
         const id = ++sequence;
-        pending.set(id, { resolve: (value) => resolve(value as T), reject });
+        pending.set(id, {
+          resolve: (value) => {
+            resolve(value as T);
+          },
+          reject,
+        });
         try {
-          worker.postMessage({ id, operation, ...payload });
+          worker.postMessage({ id, ...message } satisfies AudioGraphRequest);
         } catch (error) {
           pending.delete(id);
+          // postMessage failures retain their original identity.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
           reject(error);
         }
       });
     }
-    worker.onmessage = ({ data }) => {
+    worker.onmessage = ({ data }: MessageEvent<AudioGraphResponse>) => {
       const request = pending.get(data.id);
       if (!request) return;
       pending.delete(data.id);
@@ -75,7 +94,7 @@ export function nativeAudioTasks(host: ReturnType<typeof createAudioOutput>, rep
       crashed = true;
       fail(new Error("Invalid audio graph worker message"));
     };
-    const ready = request<void>("open", { module, options, repository });
+    const ready = request<undefined>({ operation: "open", module, options, repository });
     void ready.catch(fail);
     pump = () => {
       if (disposed || !running || rendering || !player) return;
@@ -84,7 +103,9 @@ export function nativeAudioTasks(host: ReturnType<typeof createAudioOutput>, rep
         rendering = true;
         const generation = revision,
           target = player;
-        void request<{ channels: Float32Array<ArrayBuffer>[]; snapshot: unknown }>("render")
+        void request<{ channels: Float32Array<ArrayBuffer>[]; snapshot: unknown }>({
+          operation: "render",
+        })
           .then((result) => {
             if (disposed || generation !== revision || player !== target) return;
             target.play(48000, result.channels);
@@ -105,16 +126,16 @@ export function nativeAudioTasks(host: ReturnType<typeof createAudioOutput>, rep
         return (player?.queuedFrames() ?? 0) / 48000;
       },
       async call<T>(method: string, args: unknown[] = []): Promise<T> {
-        if (disposed) throw new Error("Audio task disposed");
+        if (isDisposed()) throw new Error("Audio task disposed");
         await ready;
-        if (disposed) throw new Error("Audio task disposed");
-        return request<T>("call", { method, args });
+        if (isDisposed()) throw new Error("Audio task disposed");
+        return request<T>({ operation: "call", method, args });
       },
       cancelPending() {
-        if (!disposed) worker.postMessage({ operation: "cancel" });
+        if (!disposed) worker.postMessage({ operation: "cancel" } satisfies AudioGraphRequest);
       },
       setRunning(value) {
-        if (disposed) throw new Error("Audio task disposed");
+        if (isDisposed()) throw new Error("Audio task disposed");
         if (value === running) return;
         if (!value) {
           stop();
@@ -136,7 +157,7 @@ export function nativeAudioTasks(host: ReturnType<typeof createAudioOutput>, rep
         unsubscribe();
         disposal = (async () => {
           try {
-            await request("close");
+            await request({ operation: "close" });
           } catch (error) {
             errors.push(error);
           }
@@ -165,7 +186,7 @@ export function nativeAudioTasks(host: ReturnType<typeof createAudioOutput>, rep
       const results = await Promise.allSettled([...owners].map((owner) => owner.dispose()));
       const errors = results
         .filter((result) => result.status === "rejected")
-        .map((result) => result.reason);
+        .map((result): unknown => result.reason);
       if (errors.length) throw new AggregateError(errors, "Audio task host shutdown failed");
     },
   };

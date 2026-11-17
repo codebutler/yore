@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { required } from "../../../../std/testing/required.ts";
+import { loadTcpipTestModule, type TcpipTestModule, type NetworkStack } from "../tcpip-test.ts";
 // udp-egress.test.ts — the pc#714 guest-UDP-forwarding fix, proven against the
 // REAL downstream-fork tcpip.wasm. Before the fix, lwIP
 // swallowed every off-LAN guest UDP datagram locally (LWIP_IP_ACCEPT_UDP_PORT was
@@ -19,25 +20,26 @@ import {
 import { enableWan } from "./wan.ts";
 import { macBytes, ipBytes, WAN_ROUTER_MAC, WAN_ROUTER_IP } from "../../wan/config.ts";
 
-let tcpip;
+let tcpip: TcpipTestModule;
 beforeAll(async () => {
-  tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
+  tcpip = await loadTcpipTestModule();
 });
 
 const enc = createEthEncoderBuf();
-const hexMac = (m) => Uint8Array.from(m.split(":").map((b) => parseInt(b, 16)));
-const ip = (s) => Uint8Array.from(s.split(".").map((b) => parseInt(b, 10)));
-const d4 = (a) => `${a[0]}.${a[1]}.${a[2]}.${a[3]}`;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const hexMac = (m: string) => Uint8Array.from(m.split(":").map((b) => parseInt(b, 16)));
+const ip = (s: string) => Uint8Array.from(s.split(".").map((b) => parseInt(b, 10)));
+const d4 = (a: Uint8Array) => `${String(a[0])}.${String(a[1])}.${String(a[2])}.${String(a[3])}`;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const GW_MAC = "52:54:00:cb:00:01";
 const GUEST_MAC = "52:54:00:cb:02:01";
 const GUEST_IP = "10.0.2.100";
 
 class FakeStream {
-  onData = null;
-  onClose = null;
-  sent = [];
-  send(d) {
+  readonly streamId = 1;
+  onData: ((data: Uint8Array) => void) | null = null;
+  onClose: ((reason: number) => void) | null = null;
+  sent: Uint8Array[] = [];
+  send(d: Uint8Array) {
     this.sent.push(new Uint8Array(d));
   }
   close() {}
@@ -46,8 +48,8 @@ class FakeClient {
   connected = true;
   phase = "ready" as const;
   dialFailed = false;
-  opened = [];
-  open(type, host, port) {
+  opened: { type: "tcp" | "udp"; host: string; port: number; stream: FakeStream }[] = [];
+  open(type: "tcp" | "udp", host: string, port: number) {
     const s = new FakeStream();
     this.opened.push({ type, host, port, stream: s });
     return s;
@@ -57,10 +59,11 @@ class FakeClient {
 const noTimers = { setInterval: () => 0, clearInterval: () => {} };
 
 /** A guest NIC that answers ARP for its own IP and collects the frames it gets. */
-function guestNic(tap) {
+function guestNic(tap: Awaited<ReturnType<NetworkStack["interfaces"]["createTap"]>>) {
   const w = tap.writable.getWriter();
-  const got = [];
-  (async () => {
+  const got: ReturnType<typeof parseEthernet>[] = [];
+  // The fixture pump runs independently; unhandled failures still fail the test.
+  void (async () => {
     const r = tap.readable.getReader();
     for (;;) {
       const { value, done } = await r.read();
@@ -69,7 +72,11 @@ function guestNic(tap) {
       if (p.arp && p.arp.oper === 1 && d4(p.arp.tpa) === GUEST_IP) {
         await w.write(
           makePacket(enc, {
-            eth: { ethertype: ETHERTYPE_ARP, src: hexMac(GUEST_MAC), dest: p.eth.src },
+            eth: {
+              ethertype: ETHERTYPE_ARP,
+              src: hexMac(GUEST_MAC),
+              dest: required(p.eth, "ARP frame has an Ethernet header").src,
+            },
             arp: {
               htype: 1,
               ptype: ETHERTYPE_IPV4,
@@ -133,11 +140,16 @@ test("a guest UDP datagram forwards out wan0 and the Wisp reply routes back (pc#
 
   // Internet → guest: a reply on the Wisp stream is routed back to the guest.
   const reply = new Uint8Array([0x12, 0x34, 0x81, 0x80, 0xde, 0xad]);
-  fc.opened[0].stream.onData(reply);
+  required(fc.opened[0].stream.onData, "Forwarder installs a reply handler")(reply);
   await sleep(200);
-  const back = guest.got.filter((p) => p.udp && d4(p.ipv4.dest) === GUEST_IP && p.udp.sport === 53);
+  const back = guest.got.filter(
+    (p) =>
+      p.udp && d4(required(p.ipv4, "UDP reply is IPv4").dest) === GUEST_IP && p.udp.sport === 53,
+  );
   expect(back.length).toBeGreaterThan(0);
-  expect([...(back.at(-1).udp.data ?? [])]).toEqual([...reply]);
+  expect([
+    ...required(required(back.at(-1), "Guest received the reply").udp, "Reply contains UDP").data,
+  ]).toEqual([...reply]);
 
   wan.disable();
 }, 15000);

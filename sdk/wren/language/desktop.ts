@@ -15,7 +15,7 @@ let loading = false;
 /** A file of the site, by its root-relative path (the library's sources). */
 async function fetchSiteText(path: string): Promise<string> {
   const response = await fetch(new URL(`../../../${path}`, import.meta.url));
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`${path}: HTTP ${String(response.status)}`);
   return response.text();
 }
 
@@ -30,7 +30,9 @@ export function wrenLibrary(): ReadSignal<WrenLibrary | null> {
   if (!loading && !library.get()) {
     loading = true;
     void loadWrenLibrary(fetchSiteText, APPS as AppsRegistry)
-      .then((next) => library.set(next))
+      .then((next) => {
+        library.set(next);
+      })
       .catch((error: unknown) => {
         console.error("[wren-lang] Wren library unavailable:", error);
         loading = false;

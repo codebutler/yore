@@ -12,6 +12,11 @@ import { ensureVfsDir, readVfsTree } from "./wasm-fs.ts";
 import * as vfs from "../system/files.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 import { readIdbfsLegacyStore } from "../platform/vendors/idbfs-legacy-store.ts";
+import type {
+  ClassicubeCommand,
+  ClassicubeEvent,
+  StoredRecord,
+} from "./classicube/internal/protocol.ts";
 
 const SAVE_DIR = "/Home/Library/ClassiCube";
 /** ClassiCube's own root for everything it saves. */
@@ -33,12 +38,6 @@ export interface ClassicubeLaunch {
   readonly onTitle?: (title: string) => void;
   /** The client stopped by itself or failed after starting. */
   readonly onFailure: (message: string) => void;
-}
-
-interface StoredRecord {
-  readonly timestamp: number;
-  readonly mode: number;
-  readonly contents: Uint8Array | null;
 }
 
 /** Where a file the client saves under `/classicube/...` lives on the desktop. */
@@ -101,6 +100,9 @@ export async function startClassicube(
   const height = Math.max(240, Math.round(box.height));
   const transfer = transferCanvasToWorker(canvas, width, height, { context: "webgl" });
   const worker = new Worker(new URL("./classicube/internal/classicube-worker.ts", import.meta.url));
+  const post = (message: ClassicubeCommand) => {
+    worker.postMessage(message);
+  };
   const base = new URL("../../", import.meta.url).href;
 
   // Saves are written in the order the client made them.
@@ -127,14 +129,14 @@ export async function startClassicube(
   });
   canvas.onResize((sample) => {
     if (!disposed && sample.id === canvas.id)
-      worker.postMessage({
+      post({
         type: "resize",
         width: Math.round(sample.width),
         height: Math.round(sample.height),
       });
   });
   canvas.onPointerLockChange((locked) => {
-    if (!disposed) worker.postMessage({ type: "pointer-lock", locked });
+    if (!disposed) post({ type: "pointer-lock", locked });
   });
 
   let readyResolve!: () => void;
@@ -159,7 +161,7 @@ export async function startClassicube(
           clearTimeout(deadline);
           resolve();
         };
-        worker.postMessage({ type: "quit" });
+        post({ type: "quit" });
       });
       worker.terminate();
       await writes;
@@ -172,9 +174,12 @@ export async function startClassicube(
     void dispose();
   };
 
-  worker.onmessage = ({ data }) => {
+  worker.onmessage = ({ data }: MessageEvent<ClassicubeEvent>) => {
     if (data.type === "quit-done") return quitResolve?.();
-    if (data.type === "store") return store(data.key, data.record);
+    if (data.type === "store") {
+      store(data.key, data.record);
+      return;
+    }
     if (disposed) return;
     switch (data.type) {
       case "frame":
@@ -219,10 +224,9 @@ export async function startClassicube(
     event.preventDefault();
     fail(event.message);
   };
-  const timer = setTimeout(
-    () => readyReject(new Error("ClassiCube did not finish loading within 60 seconds")),
-    60_000,
-  );
+  const timer = setTimeout(() => {
+    readyReject(new Error("ClassiCube did not finish loading within 60 seconds"));
+  }, 60_000);
   try {
     postCanvasToWorker(worker, transfer, {
       type: "boot",

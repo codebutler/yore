@@ -192,6 +192,7 @@ export interface ControlType {
    *  the other rows (a tool Button with a glyph has no padding). Absent: no
    *  derived rows, so `defaultProps` is it. */
   propDefaults?(
+    this: void,
     props: Readonly<Record<string, PropValue>>,
     name: string,
   ): Record<string, PropValue>;
@@ -207,7 +208,11 @@ export interface ControlType {
    *  (`sourceCalls`), read and set as the running control it is, changing
    *  nothing on it: Wrench's own rows read `props`. Absent: not a widget
    *  type (a UserControl). */
-  observe?(widget: Widget, props: Readonly<Record<string, PropValue>>): AnyControlInstance;
+  observe?(
+    this: void,
+    widget: Widget,
+    props: Readonly<Record<string, PropValue>>,
+  ): AnyControlInstance;
   /** The Wren a form's build emits after `<Class>.new(…)` for a control
    *  holding `props`: one fluent call per stored row the widget does not
    *  already have, with its value as Wren, then how a widget sits in a

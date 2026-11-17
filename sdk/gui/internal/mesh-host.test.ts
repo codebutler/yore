@@ -3,7 +3,7 @@ import { bindMeshHost, createMeshHost, type MeshHostFactory } from "./mesh-host.
 
 // Binding lifetime is separate from any mesh already created by that host.
 // A late release from an old desktop must not clear a newer desktop binding.
-test("mesh binding rejects replacement and releases only its own lifetime", () => {
+test("mesh binding rejects replacement and releases only its own lifetime", async () => {
   let created = 0;
   let disposed = 0;
   const factory: MeshHostFactory = () => {
@@ -40,12 +40,14 @@ test("mesh binding rejects replacement and releases only its own lifetime", () =
   }
   expect(create).toThrow("MeshView needs a desktop renderer");
   expect(disposed).toBe(0);
-  mesh?.dispose();
+  const firstDisposal = mesh.dispose();
+  if (firstDisposal) await firstDisposal;
   expect(disposed).toBe(1);
   const releaseNext = bindMeshHost(factory);
   try {
     release();
-    create().dispose();
+    const secondDisposal = create().dispose();
+    if (secondDisposal) await secondDisposal;
     expect(created).toBe(2);
     expect(disposed).toBe(2);
   } finally {

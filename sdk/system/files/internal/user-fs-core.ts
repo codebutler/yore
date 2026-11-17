@@ -66,7 +66,7 @@ async function pathOf(
   if (record.id === USER_FS_ROOT_ID) return "/";
   const segments = [record.name];
   let current: Pick<UserRecord, "id" | "parentId" | "name"> | null = record;
-  while (current?.parentId && current.parentId !== USER_FS_ROOT_ID) {
+  while (current.parentId && current.parentId !== USER_FS_ROOT_ID) {
     current = await tx.getRecord(current.parentId);
     if (!current) return null;
     segments.unshift(current.name);
@@ -129,11 +129,12 @@ export function createUserFs({
       captured: result.captured,
     });
   }
+  const snapshotType = (snapshot: UserRecord | null | undefined) => snapshot?.type;
   const listRow = (v: VersionRow): VersionListRow => ({
     vid: v.vid,
     ts: v.ts,
     size: v.size,
-    type: v.snapshot?.type,
+    type: snapshotType(v.snapshot),
     session: v.session ?? null,
     reason: v.reason ?? "legacy",
     label: v.label ?? null,
@@ -177,7 +178,7 @@ export function createUserFs({
           .filter((child) => child.name !== "")
           .map((child) => ({
             ...child,
-            path: parentPath === "/" ? "/" + child.name : parentPath + "/" + child.name,
+            path: parentPath === "/" ? "/" + child.name : String(parentPath) + "/" + child.name,
           }));
       });
     },
@@ -223,7 +224,9 @@ export function createUserFs({
         };
         const out: ((UserRecord & { path: string | null }) | null)[] = [];
         for (const [at, subPath] of subPaths.entries()) {
-          const { name, parent: parentSub } = split[at]!;
+          const item = split[at];
+          if (!item) throw new Error("Filesystem list path has no split entry");
+          const { name, parent: parentSub } = item;
           if (name === undefined) {
             out.push(await withPath(tx, await resolveSubPath(tx, subPath)));
             continue;
@@ -410,7 +413,7 @@ export function createUserFs({
         if (nextParentId !== record.parentId) {
           const destinationParent = await tx.getRecord(nextParentId as string);
           if (!destinationParent || destinationParent.type !== "folder") {
-            throw new Error("ENOENT: dst parent id " + nextParentId);
+            throw new Error("ENOENT: dst parent id " + String(nextParentId));
           }
         }
         const clash = await tx.getChild(nextParentId, nextName);
@@ -456,13 +459,13 @@ export function createUserFs({
 
     async restoreVersionById(id, vid, ctx) {
       const version = await backend.readVersionById(id, vid);
-      if (!version) throw new Error("ENOENT: version " + vid + " of id " + id);
+      if (!version) throw new Error("ENOENT: version " + String(vid) + " of id " + id);
       const current = await backend.readById(id);
       const next: Record<string, unknown> = { ...version.snapshot };
-      for (const key of ["id", "parentId", "name", "path"]) delete next[key];
+      for (const key of ["id", "parentId", "name", "path"]) Reflect.deleteProperty(next, key);
       for (const key of ["x", "y", "originalPath"]) {
         if (current[key] !== undefined) next[key] = current[key];
-        else delete next[key];
+        else Reflect.deleteProperty(next, key);
       }
       return backend.writeById(id, next, { ...ctx, force: true, reason: "restore" });
     },
@@ -473,13 +476,16 @@ export function createUserFs({
         if (rec.type === "folder") return null;
         const vid = await captureLive(tx.ledger, rec, "checkpoint", now(), label);
         dbg("checkpoint", id, vid, label ?? "");
-        return vid === null ? null : listRow((await tx.getVersion(vid))!);
+        if (vid === null) return null;
+        const version = await tx.getVersion(vid);
+        if (!version) throw new Error("Missing newly captured version " + String(vid));
+        return listRow(version);
       });
     },
     labelVersionById(id, vid, label) {
       return storage.write(async (tx) => {
         const row = await labelVersion(tx.ledger, id, vid, label, now());
-        if (!row) throw new Error("ENOENT: version " + vid + " of id " + id);
+        if (!row) throw new Error("ENOENT: version " + String(vid) + " of id " + id);
         return listRow(row as VersionRow);
       });
     },

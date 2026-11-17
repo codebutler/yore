@@ -1,3 +1,5 @@
+import { captureMethod } from "./capture-method.ts";
+import { required as strictFixture } from "../../../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import {
   addForm,
@@ -44,7 +46,7 @@ function twoForms(unload = "") {
     p,
     "f_1",
     setCode(
-      p.forms[0]!.doc,
+      strictFixture(p.forms[0], "expected p.forms[0]").doc,
       `import "gui/form" for Form
 import "system/scripting/apps" for Apps
 class Form1 is Form {
@@ -63,13 +65,17 @@ for (const thread of ["main", "worker"] as const) {
       const release = Promise.withResolvers<string>();
       let program!: Program;
       let queued = false;
-      const open = ProgramSession.prototype.open;
+      // Capture once; the spy below applies it to the actual session receiver.
+      const open = captureMethod(ProgramSession.prototype, "open");
       const watching = spyOn(ProgramSession.prototype, "open").mockImplementation(function (
         this: ProgramSession,
         ...args: Parameters<typeof open>
       ) {
         program = this.program;
-        const terminal = programSpec(this.program).terminal!;
+        const terminal = strictFixture(
+          programSpec(this.program).terminal,
+          "expected programSpec(this.program).terminal",
+        );
         const read = terminal.readLine.bind(terminal);
         terminal.readLine = () => {
           // Arm the host's first-read notification, then let external I/O
@@ -104,8 +110,12 @@ class Main {
             }
           },
         },
-      ).finally(() => watching.mockRestore());
-      const disposed = new Promise<void>((resolve) => host.environment.own(resolve));
+      ).finally(() => {
+        watching.mockRestore();
+      });
+      const disposed = new Promise<void>((resolve) => {
+        host.environment.own(resolve);
+      });
       try {
         expect(host.fakes.terminal.waiting()).toBe(true);
         expect(host.environment.disposed).toBe(false);
@@ -158,7 +168,9 @@ class Main {
       expect(await host.vm.interpret("Main.allow = true")).toBe(0);
       expect(await host.closeWindow(0)).toBe(0);
       expect(host.vm.output()).toBe("cancelled\nunloaded\n");
-      expect(host.windows[0]!.window.lifecycle).toBe("disposed");
+      expect(strictFixture(host.windows[0], "expected host.windows[0]").window.lifecycle).toBe(
+        "disposed",
+      );
       expect(host.environment.disposed).toBe(true);
     } finally {
       await host.dispose();
@@ -182,7 +194,7 @@ class Main {
   });
 
   test(`${thread}: a code Form stays mounted through its asynchronous Unload`, async () => {
-    const entered = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<undefined>();
     const release = Promise.withResolvers<null>();
     const host = await startProgramHost(
       codeProgram(`__form.onUnload {
@@ -193,7 +205,7 @@ class Main {
         thread,
         endWhenClosed: true,
         apps: () => {
-          entered.resolve();
+          entered.resolve(undefined);
           return release.promise;
         },
       },
@@ -207,7 +219,9 @@ class Main {
         }),
       ]);
       expect(host.environment.disposed).toBe(false);
-      expect(host.windows[0]!.window.lifecycle).toBe("mounted");
+      expect(strictFixture(host.windows[0], "expected host.windows[0]").window.lifecycle).toBe(
+        "mounted",
+      );
       release.resolve(null);
       expect(await closing).toBe(0);
       expect(host.vm.output()).toBe("unload finished\n");
@@ -220,14 +234,14 @@ class Main {
   });
 
   test(`${thread}: pending startup can show its first window before any End check`, async () => {
-    const entered = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<undefined>();
     const release = Promise.withResolvers<null>();
     let ready = false;
     const starting = startProgramHost(codeProgram('Apps.tell("end-probe", "hold", null)'), {
       thread,
       endWhenClosed: true,
       apps: () => {
-        entered.resolve();
+        entered.resolve(undefined);
         return release.promise;
       },
     }).then((host) => {
@@ -269,7 +283,7 @@ class Main {
   });
 
   test(`${thread}: async Unload may show the next Form before automatic End`, async () => {
-    const entered = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<undefined>();
     const release = Promise.withResolvers<null>();
     const host = await startProgramHost(
       twoForms('Apps.tell("end-probe", "hold", null)\n    Forms.Form2.show()'),
@@ -277,7 +291,7 @@ class Main {
         thread,
         endWhenClosed: true,
         apps: () => {
-          entered.resolve();
+          entered.resolve(undefined);
           return release.promise;
         },
       },
@@ -300,13 +314,13 @@ class Main {
   });
 
   test(`${thread}: a held raw execution and queued work survive last-window close`, async () => {
-    const entered = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<undefined>();
     const release = Promise.withResolvers<null>();
     const host = await startProgramHost(twoForms(), {
       thread,
       endWhenClosed: true,
       apps: () => {
-        entered.resolve();
+        entered.resolve(undefined);
         return release.promise;
       },
     });
@@ -341,7 +355,9 @@ test("an automatic End cleanup failure remains observable through explicit dispo
     throw new Error("automatic cleanup failed");
   });
   try {
-    await host.windows[0]!.window.close();
+    await host.fakes.documents.close(
+      strictFixture(host.windows[0], "expected host.windows[0]").window,
+    );
     await until(() => host.environment.disposed, "automatic cleanup");
     const error = await host.dispose().then(
       () => null,

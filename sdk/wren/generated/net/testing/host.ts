@@ -10,6 +10,8 @@ import {
 import { compact, handleClass, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../net/testing.ts";
 import * as D from "./index.ts";
+import type { ChatLine as U_ChatLine } from "../../../../net/chat.ts";
+import type { ChatMember as U_ChatMember } from "../../../../net/chat.ts";
 import { wrapChatRoom } from "../chat/host.ts";
 import { wrapSession } from "../yorelink/host.ts";
 
@@ -97,11 +99,11 @@ export const membersFakeChat = (o: M.FakeChat): ClassImpl<typeof D.FakeChat> => 
       },
       lines: (a, _c) => {
         const r = o.lines(a.room);
-        return r.map((x) => (x == null ? x : out_ChatLine(x)) as never);
+        return r.map((x) => out_ChatLine(x) as never);
       },
       members: (a, _c) => {
         const r = o.members(a.room);
-        return r.map((x) => (x == null ? x : out_ChatMember(x)) as never);
+        return r.map((x) => out_ChatMember(x) as never);
       },
       topic: (a, _c) => o.topic(a.room),
     },
@@ -168,11 +170,11 @@ export const membersFakeSessions = (o: M.FakeSessions): ClassImpl<typeof D.FakeS
 };
 export const wrapFakeSessions = handleClass(D.FakeSessions, M.FakeSessions, membersFakeSessions);
 function out_ChatLine(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_ChatLine & { source?: Parameters<typeof wrapChatRoom.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapChatRoom.wrap(r.source) };
 }
 function out_ChatMember(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_ChatMember & { source?: Parameters<typeof wrapChatRoom.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapChatRoom.wrap(r.source) };
 }
 

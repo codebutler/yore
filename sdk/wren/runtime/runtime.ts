@@ -1,3 +1,5 @@
+import { defined } from "../invariants.ts";
+import { itemAt } from "../../std/array.ts";
 // Wrench runtime — one Run of a project. DOM-free orchestration (the no-DOM
 // gate covers it): one VM, a window per shown form, and the
 // host bridge the generated prelude calls.
@@ -324,7 +326,7 @@ export function reportEventSampleError(
     wiring && (wiring.object === "" || wiring.object === "Form")
       ? (formName ?? "Form")
       : wiring?.object;
-  const where = wiring ? `${object}.${wiring.event}` : `callback ${id}`;
+  const where = wiring ? `${String(object)}.${wiring.event}` : `callback ${String(id)}`;
   const message = error instanceof Error ? error.message : String(error);
   output({ kind: "error", text: `Event sample error in ${where}: ${message}` });
 }
@@ -438,7 +440,9 @@ function programTerminal(terminal: NonNullable<RunInfo["terminal"]>): ProgramTer
   return {
     args: () => terminal.args,
     readLine: () => terminal.readLine(),
-    write: (text) => terminal.write(text),
+    write: (text) => {
+      terminal.write(text);
+    },
   };
 }
 
@@ -544,7 +548,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   let busy = 0;
   /** Step Into from design, until the first stop (see interpret). */
   let stepPending = false;
-  let resolveEnded: () => void = () => {};
+  let resolveEnded: (completion: void | PromiseLike<void>) => void = () => {};
   const ended = new Promise<void>((resolve) => {
     resolveEnded = resolve;
   });
@@ -586,13 +590,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const page: PageSetup = info.page ?? DEFAULT_PAGE_SETUP;
   let applying: Promise<ApplyResult> | null = null;
   let pendingIdleApply: {
-    resolve(result: ApplyResult): void;
-    reject(error: unknown): void;
+    resolve(this: void, result: ApplyResult): void;
+    reject(this: void, error: unknown): void;
   } | null = null;
   let errorSheetOpen = false;
   /** Lines each applied edit's class compiled at (see applyNow). */
   const swapWindows: { unit: string; start: number; end: number }[] = [];
-  const unregister = proc.registerTeardown(() => end());
+  const unregister = proc.registerTeardown(() => {
+    end();
+    return ended;
+  });
   // The run is an explicit process service while its VM is alive. A form can
   // close during a waiting handler, which may still show another form. The
   // registry releases a windowless process only after this run ends.
@@ -600,6 +607,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** Read through a call: an await may have ended the run meanwhile. */
   const over = () => state === "ended";
+  const currentState = (): RunState => state;
 
   function setState(next: RunState) {
     state = next;
@@ -621,10 +629,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // Every window the program shows is kept by its lifetime (a form's by
     // its own, Window.show): they leave as their lifetimes end, without an
     // Unload — the program is over. A form never shown goes with its Form.
-    void session.dispose().catch((error: unknown) => dbg("end failed", errorText(error)));
+    const disposal = session.dispose().catch((error: unknown) => {
+      dbg("end failed", errorText(error));
+    });
     startupDone();
     vm = null;
-    resolveEnded();
+    resolveEnded(disposal);
   }
 
   /** The project's own files' lines, swaps included (debug-lines.ts). */
@@ -646,7 +656,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** Observe a form adopted by the session; keep the IDE's design metadata. */
   function adoptForm(owned: SessionForm): void {
-    const design = designs.get(docFormId(owned.id))!;
+    const design = defined(designs.get(docFormId(owned.id)), "adopted form design");
     const f: RunForm = { ...owned, doc: design.doc, handlers: design.handlers };
     forms.set(f.id, f);
     dbg("adopt", design.doc.form.name, f.id);
@@ -704,7 +714,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (over()) return;
     const startup = project.project.startup;
     const design = startup === STARTUP_MAIN ? undefined : designs.get(startup);
-    if (!design) return raise();
+    if (!design) {
+      raise();
+      return;
+    }
     const name = design.doc.form.name;
     guard(async () => {
       if (state !== "running") return;
@@ -735,7 +748,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (win.lifecycle !== "mounted") return;
     // It answers once the window is up; a show that fails (the window was
     // closed meanwhile) is no error of the program's.
-    win.show().catch((error: unknown) => dbg("reshow failed", errorText(error)));
+    win.show().catch((error: unknown) => {
+      dbg("reshow failed", errorText(error));
+    });
   }
 
   /** The windows the program's code showed (`Window.new()…show()`, a form's
@@ -782,7 +797,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   function titleFor(formId?: unknown): string {
     const f = (typeof formId === "string" ? forms.get(formId) : null) ?? currentForm();
-    return (f ? f.host.getTitle() : null) ?? info.title ?? "Wrench";
+    return (f ? f.host.getTitle() : null) ?? info.title;
   }
 
   // ── Who calls the generated services (Dialog, Timer, Bus…) ───────────
@@ -816,8 +831,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     ending: end,
     adopted: adoptForm,
     released: teardownForm,
-    bindingPushed: cb.bindingPushed,
-    bindingFailed: cb.bindingFailed,
+    bindingPushed: cb.bindingPushed?.bind(cb),
+    bindingFailed: cb.bindingFailed?.bind(cb),
     blockAdopted: (id, owned, objectId, event) => {
       const f = owned ? forms.get(owned.id) : null;
       const object =
@@ -831,8 +846,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       dbg("block adopted", id, f?.doc.form.name ?? "program");
     },
     program: {
-      title: info.title ?? project.forms[0]?.doc.form.name ?? "",
-      path: info.path ?? "",
+      title: info.title,
+      path: info.path,
       app: info.app,
       ...(readResource ? { resource: readResource } : {}),
       // A terminal app's process streams are its Terminal (system/terminal).
@@ -936,14 +951,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const at = lib && r.line !== null ? locateLibraryLine(lib, r.line) : null;
       const label = r.kind === "compile" ? "Compile error" : "Runtime error";
       const loc = at
-        ? ` (${lib!.title} › ${at.module}, line ${at.line})`
+        ? ` (${defined(lib, "lib must exist").title} › ${at.module}, line ${String(at.line)})`
         : ` (${lib?.title ?? r.module})`;
       cb.output({ kind: "error", text: `${label}${where}${loc}: ${r.message}` });
       return null;
     }
     const at = place(r.line);
     const label = r.kind === "compile" ? "Compile error" : "Runtime error";
-    const loc = at ? ` (${unitName(at.unit)}, line ${at.line})` : "";
+    const loc = at ? ` (${unitName(at.unit)}, line ${String(at.line)})` : "";
     cb.output({
       kind: "error",
       text: `${label}${where}${loc}: ${r.message}`,
@@ -965,10 +980,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (seen === "print") report(r, "");
       else if (typeof seen === "number") {
         const at = r.module ? null : place(r.line);
-        const where = at ? `${unitName(at.unit)}, line ${at.line}` : (r.module ?? "the program");
+        const where = at
+          ? `${unitName(at.unit)}, line ${String(at.line)}`
+          : (r.module ?? "the program");
         cb.output({
           kind: "error",
-          text: `(the same error at ${where}, ${seen} times: ${r.message})`,
+          text: `(the same error at ${where}, ${String(seen)} times: ${r.message})`,
           ...(at ? { unit: at.unit, line: at.line } : {}),
         });
       }
@@ -1006,7 +1023,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       (!session.hasBlock(r.context) || (ownerId && (!owner || owner.signal.aborted)))
     )
       return;
-    const loc = at ? ` at line ${at.line} of ${unitName(at.unit)}` : "";
+    const loc = at ? ` at line ${String(at.line)} of ${unitName(at.unit)}` : "";
     errorSheetOpen = true;
     const choice = await messageDialog(
       `${r.message}\n\nIn ${where.replace(/^ in /, "") || "the program"}${loc}.`,
@@ -1114,7 +1131,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const values: WatchValue[] = [];
       for (const expr of expressions) {
         const running = vm;
-        if (state !== "running" || !running) break;
+        if (currentState() !== "running" || !running) break;
         // Counted as running code, so the run cannot end under it.
         busy++;
         try {
@@ -1131,7 +1148,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
       // An edit applied while the watches ran waits for the VM to go
       // quiet, which it now is.
-      if (state === "running" && !vmBusy()) {
+      if (currentState() === "running" && !vmBusy()) {
         maybeEnd();
         void applyWhenIdle();
       }
@@ -1397,7 +1414,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         vm?.debugger?.resume("continue");
         return;
       }
-      const loc = next.unit ? ` at line ${next.line} of ${unitName(next.unit)}` : "";
+      const loc = next.unit ? ` at line ${String(next.line)} of ${unitName(next.unit)}` : "";
       // Raised inside a library: say where there, then the call that got it.
       const lib = libraryFrame(raw.frames);
       const where = lib
@@ -1466,7 +1483,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // The file's newest lines first: after an edit, the stopped call moves
       // onto the new body there ("edit the line and run it again").
       const lines = combinedLines(unit, line);
-      const newest = lines[lines.length - 1];
+      const newest = itemAt(lines, lines.length - 1);
       let result: WrenSetLineResult = "no-statement";
       if (newest !== undefined) result = await debuggerApi.setNextStatement(newest);
       if (result !== "no-statement" || unit !== stopped.unit) return moved(result);
@@ -1502,14 +1519,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   async function start(): Promise<void> {
     setState("starting");
     cb.diagnostics([]);
-    cb.output({ kind: "info", text: `// Run ${info.title ?? "the project"}` });
+    cb.output({ kind: "info", text: `// Run ${info.title}` });
     const preparation = await prepareProgram(project, {
       file: info.file,
       readLibrary: info.readLibrary ?? readVfsText,
       presentation: {
         mobile: isMobile(),
         rowsDebug: storage.get("yore.wrench.rowsDebug") === "1",
-        run: `wrench-run:${serial}`,
+        run: `wrench-run:${String(serial)}`,
         placeKey: info.placeKey,
         desktop: info.desktop?.kind,
       },
@@ -1519,7 +1536,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const problem = preparation.problem;
       if (problem.kind === "project") refuse(problem.message, problem.unit, problem.line);
       else {
-        const bad = problem.problems[0]!;
+        const bad = defined(problem.problems[0], "library problem");
         if (bad.from === null) refuse(`Compile error: ${bad.message}`, bad.unit, bad.line);
         else refuse(`Compile error in the library ${problem.title ?? bad.from}: ${bad.message}`);
       }
@@ -1542,7 +1559,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           onEventError: (id, error) => {
             const owner = session.blockOwner(id);
             const form = owner ? forms.get(owner) : null;
-            reportEventSampleError(cb.output, id, blockEvents.get(id), form?.doc.form.name, error);
+            reportEventSampleError(
+              (entry) => {
+                cb.output(entry);
+              },
+              id,
+              blockEvents.get(id),
+              form?.doc.form.name,
+              error,
+            );
           },
           onBlockSettled: ({ kind, id, failed, idle, reports }) => {
             // A failed block's own error is the last; the earlier ones are
@@ -1586,7 +1611,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
                 stopOnErrors: true,
                 onPause: (p) => void onPause(p),
                 blocks: { stepInto: () => stepPending },
-                ...(debugTraceOn() ? { trace: (line: string) => dtrace("engine:", line) } : {}),
+                ...(debugTraceOn()
+                  ? {
+                      trace: (line: string) => {
+                        dtrace("engine:", line);
+                      },
+                    }
+                  : {}),
               },
             }
           : {}),
@@ -1659,7 +1690,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       } else {
         // The boot source is generated; a compile error in it is Wrench's
         // bug, and must never leave a run that looks alive but hears nothing.
-        const first = booted.reports[0];
+        const first = itemAt(booted.reports, 0);
         cb.output({
           kind: "error",
           text: `The run could not start: ${first ? first.message : "the forms could not be created."}`,
@@ -1712,7 +1743,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         busy--;
         startedUp = true;
         startupDone();
-        if (state === "running" && !vmBusy()) {
+        if (currentState() === "running" && !vmBusy()) {
           cb.settled?.();
           maybeEnd();
           void applyWhenIdle();

@@ -58,10 +58,13 @@ function startCapture(label: string, capacity: number) {
       const info = canvasPresentationInfo(canvas);
       return info ? [info] : [];
     });
-    stream = collectFrames(skiaFrameProfiler, capacity);
+    const capturedStream = collectFrames(skiaFrameProfiler, capacity);
+    stream = capturedStream;
     const longTasksSupported = PerformanceObserver.supportedEntryTypes.includes("longtask");
     if (longTasksSupported) {
-      observer = new PerformanceObserver((list) => recordTasks(list.getEntries()));
+      observer = new PerformanceObserver((list) => {
+        recordTasks(list.getEntries());
+      });
       observer.observe({ type: "longtask" });
     }
     for (const type of inputTypes)
@@ -93,7 +96,7 @@ function startCapture(label: string, capacity: number) {
           const ended = performance.mark("yore-skia-capture-end").startTime;
           recordTasks(observer?.takeRecords() ?? []);
           if (overflow) throw new Error("Interaction capture exceeded its observation capacity");
-          const rendererFrames = stream!.finish();
+          const rendererFrames = capturedStream.finish();
           const intervals = [{ label: "capture", at: started }, ...phases];
           const perPhase = intervals.map((phase, index) => {
             const until = intervals[index + 1]?.at ?? ended;

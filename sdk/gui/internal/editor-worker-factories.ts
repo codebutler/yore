@@ -58,6 +58,7 @@ export function bindEditorWorkerFactories(factories: EditorWorkerFactories): () 
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length)
       throw new AggregateError(
+        // oxlint-disable-next-line typescript/no-unsafe-return -- PromiseSettledResult.reason is any in the platform lib; retain each original failure unchanged.
         failures.map((result) => result.reason),
         "Editor worker teardown failed",
       );

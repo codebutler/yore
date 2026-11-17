@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 // Opt-in diagnostic only. Do not compare timings from an instrumented run with
 // uninstrumented runs: wrappers and stack capture add main-thread work.
 const queries = new Set([
@@ -71,9 +72,12 @@ export async function captureWebGLCalls<T>(
     for (const prototype of new Set(prototypes)) {
       for (const name of Object.getOwnPropertyNames(prototype)) {
         if (name === "constructor") continue;
-        const descriptor = Object.getOwnPropertyDescriptor(prototype, name)!;
-        if (typeof descriptor.value !== "function" || !descriptor.configurable) continue;
-        const original = descriptor.value;
+        const descriptor = requirePresent(
+          Object.getOwnPropertyDescriptor(prototype, name),
+          "Object.getOwnPropertyDescriptor(prototype, name)",
+        );
+        const original: unknown = descriptor.value;
+        if (typeof original !== "function" || !descriptor.configurable) continue;
         const wrapped = function (
           this: { canvas?: { width: number; height: number; isConnected?: boolean } },
           ...args: unknown[]
@@ -98,12 +102,12 @@ export async function captureWebGLCalls<T>(
             queryIssueMs: 0,
           });
           method.calls++;
-          const current = state.get(this)!;
+          const current = requirePresent(state.get(this), "state.get(this)");
           if (name === "viewport") {
-            const dimensions = `${args[2]}x${args[3]}`;
+            const dimensions = `${String(args[2])}x${String(args[3])}`;
             context.viewports[dimensions] = (context.viewports[dimensions] ?? 0) + 1;
             current.viewport = dimensions;
-          } else if (name === "scissor") current.scissor = `${args[2]}x${args[3]}`;
+          } else if (name === "scissor") current.scissor = `${String(args[2])}x${String(args[3])}`;
           else if ((name === "enable" || name === "disable") && args[0] === 0x0c11)
             current.scissorEnabled = name === "enable";
           else if (name === "clear") {
@@ -113,7 +117,7 @@ export async function captureWebGLCalls<T>(
                 : current.scissorEnabled
                   ? current.scissor
                   : "off";
-            const footprint = `${current.viewport} scissor=${scissor} mask=${args[0]}`;
+            const footprint = `${current.viewport} scissor=${scissor} mask=${String(args[0])}`;
             // clear ignores the viewport. This labels command order; it does
             // not establish framebuffer attachment size or pixels cleared.
             context.clearsByLastViewport[footprint] =
@@ -137,7 +141,8 @@ export async function captureWebGLCalls<T>(
           const started = query ? now() : 0;
           if (query && method.firstStack === undefined) method.firstStack = new Error().stack;
           try {
-            return Reflect.apply(original, this, args);
+            const result: unknown = Reflect.apply(original, this, args);
+            return result;
           } finally {
             if (query) method.queryIssueMs += now() - started;
           }

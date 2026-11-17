@@ -21,7 +21,7 @@ const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ..
 /** Form1 with listView1 (c_1) and listView2 (c_2), and the code given. */
 function twoLists(code: string): ProjectDoc {
   const p = blankProject();
-  let doc: FormDoc = p.forms[0]!.doc;
+  let doc: FormDoc = p.forms[0].doc;
   doc = addControl(doc, "ListView", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
   doc = addControl(doc, "ListView", { rect: { x: 200, y: 10 }, id: "c_2" }).doc;
   doc = setProp(doc, "c_1", "draggable", true);
@@ -94,7 +94,7 @@ class Form1 is Form {
     });
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("from listView1: true (a ListBox: true), data null, paths []\n");
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("preventDefault() in DragStart is handled by the ordinary event block", async () => {
@@ -108,7 +108,7 @@ class Form1 is Form {
     await allowed.fire("listView1", "DragStart", { x: 1, y: 1 });
     expect(dragging(allowed.widget("listView1"))).toBe(true);
     allowed.widget("listView1").cancelDrag();
-    allowed.vm.dispose();
+    await allowed.vm.dispose();
 
     const run = await startTestRun(
       twoLists(`import "gui/form" for Form
@@ -122,7 +122,7 @@ class Form1 is Form {
     await run.fire("listView1", "DragStart", { x: 1, y: 1, serial: 7 });
     expect(dragging(run.widget("listView1"))).toBe(false);
     expect(run.vm.errors()).toEqual([]);
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("files from Filer: Drop with e.paths and no drag source", async () => {
@@ -164,7 +164,7 @@ class Form1 is Form {
 `);
     p = addForm(p, "f_2").project;
     // Form2's list is its own listView1 (names belong to their form, M2).
-    const two = addControl(p.forms[1]!.doc, "ListView", { rect: { x: 10, y: 10 }, id: "c_3" });
+    const two = addControl(p.forms[1].doc, "ListView", { rect: { x: 10, y: 10 }, id: "c_3" });
     p = replaceForm(
       p,
       "f_2",
@@ -183,19 +183,19 @@ class Form2 is Form {
     const run = await startTestRun(p);
     // Form2's controls exist once its dialog has loaded it (its Wren builds
     // them then): the drop is made inside the dialog's loop.
-    run.modalDo(() =>
+    run.modalDo(() => {
       run.modal("Form2.listView1", "Drop", {
         x: 1,
         y: 1,
         dragSource: run.ref("c_3"),
         data: null,
         paths: [],
-      }),
-    );
+      });
+    });
     await run.fire("listView1", "Click");
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("dropped mine: true, on mine: true\n");
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 });
 
@@ -216,7 +216,7 @@ class Form1 is Form {
       "f_1",
       setHandler(
         BUILTIN_CONTROLS,
-        setHandler(BUILTIN_CONTROLS, p.forms[0]!.doc, ["c_1", "c_2"], "DragOver", "anyOver"),
+        setHandler(BUILTIN_CONTROLS, p.forms[0].doc, ["c_1", "c_2"], "DragOver", "anyOver"),
         ["c_2"],
         "Drop",
         "anyDrop",
@@ -230,6 +230,6 @@ class Form1 is Form {
     expect(run.vm.output()).toBe(
       "shared: true enter on listView2: true\nshared drop true on listView2: true\n",
     );
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 });

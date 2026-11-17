@@ -48,14 +48,14 @@ test("source replacement ignores stale events and late play; session awaits ever
   media.onError(() => events.push("error"));
   try {
     media.source("first");
-    const play = media.play().catch((error) => error);
+    const play = media.play().catch((error: unknown) => error);
     media.source("second");
     peers[0].emit("ended");
     peers[0].fail(new Error("old"));
     peers[0].play.resolve();
     expect((await play).name).toBe("AbortError");
     expect(events).toEqual([]);
-    const pending = media.play().catch((error) => error);
+    const pending = media.play().catch((error: unknown) => error);
     media.pause();
     peers[1].play.resolve();
     expect((await pending).name).toBe("AbortError");
@@ -71,7 +71,9 @@ test("source replacement ignores stale events and late play; session awaits ever
     expect(ended).toBe(false);
     peers[0].close.resolve();
     await closing;
-    expect(() => media.source("late")).toThrow("disposed");
+    expect(() => {
+      media.source("late");
+    }).toThrow("disposed");
   } finally {
     for (const p of peers) p.close.resolve();
     await end();
@@ -96,7 +98,9 @@ test("reentrant event replacement does not notify remaining listeners for the ol
   const media = createAudioMedia();
   try {
     let called = 0;
-    media.onEnded(() => media.source("replacement"));
+    media.onEnded(() => {
+      media.source("replacement");
+    });
     media.onEnded(() => called++);
     media.source("first");
     emissions[0]("ended");
@@ -119,6 +123,8 @@ test("cleanup preserves throw undefined and attempts independent owners", async 
     setVolume() {},
     dispose() {
       releases++;
+      // Retain the original failure value in this propagation/cleanup regression.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw undefined;
     },
   }));
@@ -128,10 +134,15 @@ test("cleanup preserves throw undefined and attempts independent owners", async 
       b = createAudioMedia();
     a.source("a");
     b.source("b");
-    const failure = await end().catch((error) => error);
+    const failure = await end().catch((error: unknown) => error);
     expect(releases).toBe(2);
     expect(failure).toBeInstanceOf(AggregateError);
-    expect(failure.errors.map((e: AggregateError) => e.errors)).toEqual([[undefined], [undefined]]);
+    if (!(failure instanceof AggregateError)) throw new Error("Expected aggregate cleanup failure");
+    expect(
+      failure.errors.map((error: unknown) =>
+        error instanceof AggregateError ? error.errors : error,
+      ),
+    ).toEqual([[undefined], [undefined]]);
   } finally {
     unbind();
   }

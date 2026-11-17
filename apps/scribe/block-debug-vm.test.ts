@@ -178,7 +178,9 @@ Timers.after(5) {
         stdlib: true,
         hosts: { bindings: [], onBindings: hooks.onBindings, onBlockSettled: hooks.onBlockSettled },
         ...(thread === "worker" ? { debug: { blocks: {}, onPause: () => {} } } : {}),
-        onError: (type, module, line, message) => hooks.onError({ type, module, line, message }),
+        onError: (type, module, line, message) => {
+          hooks.onError({ type, module, line, message });
+        },
       });
       try {
         expect(await vm.interpret("null.missing()")).toBe(2);
@@ -191,7 +193,7 @@ Timers.after(5) {
         );
         expect(s.output).toContain(`main:3: ${label}`);
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     },
   );
@@ -204,7 +206,9 @@ Timers.after(5) {
       stdlib: true,
       hosts: { bindings: [], onBindings: hooks.onBindings, onBlockSettled: hooks.onBlockSettled },
       ...(thread === "worker" ? { debug: { blocks: {}, onPause: () => {} } } : {}),
-      onError: (type, module, line, message) => hooks.onError({ type, module, line, message }),
+      onError: (type, module, line, message) => {
+        hooks.onError({ type, module, line, message });
+      },
     });
     try {
       expect(
@@ -219,7 +223,7 @@ Time.sleep(60)
       hooks.flush();
       expect(s.output[0]).toContain("Runtime error in after(_,_) block argument");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });

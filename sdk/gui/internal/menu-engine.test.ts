@@ -1,4 +1,5 @@
 // Menu placement, surface motion, keyboard and stack behavior. No DOM.
+import { objectContaining } from "./testing/matchers.test.ts";
 import { test, expect } from "bun:test";
 import type { KeyInput } from "../../platform/keyboard.ts";
 import { ManualUiScheduler } from "../../platform/ui-scheduler.ts";
@@ -52,24 +53,24 @@ test("a flipped point menu opens toward its pointer after placement", async () =
   try {
     openMenu({ x: 100, y: 220, items: [{ label: "Open" }] }, host.environment);
     await settleMenu();
-    const id = host.renderer.mounts[0]!.root.id;
+    const id = host.renderer.mounts[0].root.id;
     expect(host.renderer.batches.flat()).toContainEqual(
-      expect.objectContaining({
+      objectContaining({
         type: "layout",
         id,
-        changes: expect.objectContaining({
+        changes: objectContaining({
           left: { unit: "px", value: 100 },
           top: { unit: "px", value: 180 },
         }),
       }),
     );
     expect(host.renderer.batches.flat()).toContainEqual(
-      expect.objectContaining({
+      objectContaining({
         type: "paint",
         id,
-        changes: expect.objectContaining({
+        changes: objectContaining({
           opacity: 0,
-          transform: expect.objectContaining({ translateX: 0, translateY: 8 }),
+          transform: objectContaining({ translateX: 0, translateY: 8 }),
         }),
       }),
     );
@@ -94,24 +95,24 @@ test("a submenu opens sideways from its parent menu", async () => {
     await settleMenu();
     host.keyboard.dispatch(arrowRight);
     await settleMenu();
-    const id = host.renderer.mounts[1]!.root.id;
+    const id = host.renderer.mounts[1].root.id;
     expect(host.renderer.batches.flat()).toContainEqual(
-      expect.objectContaining({
+      objectContaining({
         type: "layout",
         id,
-        changes: expect.objectContaining({
+        changes: objectContaining({
           left: { unit: "px", value: 220 },
           top: { unit: "px", value: 90 },
         }),
       }),
     );
     expect(host.renderer.batches.flat()).toContainEqual(
-      expect.objectContaining({
+      objectContaining({
         type: "paint",
         id,
-        changes: expect.objectContaining({
+        changes: objectContaining({
           opacity: 0,
-          transform: expect.objectContaining({ translateX: -8, translateY: 0 }),
+          transform: objectContaining({ translateX: -8, translateY: 0 }),
         }),
       }),
     );
@@ -362,11 +363,11 @@ test("an item action that throws is caught — the pattern used by buildRow's ac
       errors.push(err);
     }
   };
-  expect(() =>
+  expect(() => {
     runActivate(() => {
       throw new Error("boom");
-    }),
-  ).not.toThrow();
+    });
+  }).not.toThrow();
   expect(errors.length).toBe(1);
 });
 

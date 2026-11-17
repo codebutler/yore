@@ -30,6 +30,12 @@ import { renderPage } from "../../sdk/system/web/render.ts";
 import { kvSnapshot } from "../../sdk/system/web/storage.ts";
 import { type TreeNode } from "../../sdk/gui/toolkit.ts";
 
+// Legacy form and error values use JavaScript String coercion, including
+// user-defined conversion hooks and the ordinary object fallback.
+function spinText(value: unknown): string {
+  return String(value);
+}
+
 export function starterIndex(hostname: string): string {
   return `# Welcome to ${hostname}
 
@@ -91,9 +97,13 @@ export class EventMap extends Map<string, unknown> {
   // synchronously after each mutation; if a mutation burst could cause N
   // redundant renders, coalesce on the subscriber side (queueMicrotask).
   subscribe(fn: () => void): () => void {
-    const h = () => fn();
+    const h = () => {
+      fn();
+    };
     this._target.addEventListener("change", h);
-    return () => this._target.removeEventListener("change", h);
+    return () => {
+      this._target.removeEventListener("change", h);
+    };
   }
 }
 
@@ -103,7 +113,7 @@ export async function ensurePreviewStore(store: EventMap): Promise<void> {
   if (store.seeded) return;
   store.seeded = true;
   try {
-    const real = (await kvSnapshot()) as Record<string, unknown>;
+    const real = await kvSnapshot();
     for (const [k, v] of Object.entries(real)) store.set(k, v);
   } catch (e) {
     console.warn("[spin] preview store seed failed:", e);
@@ -118,14 +128,20 @@ async function mkdirp(path: string, leafIcon: string): Promise<void> {
   const parts = path.split("/").filter(Boolean);
   let acc = "";
   for (let i = 0; i < parts.length; i++) {
-    acc += "/" + parts[i];
+    const part = parts[i];
+    if (part === undefined) throw new RangeError(`Path component ${String(i)} is missing`);
+    acc += "/" + part;
     if (acc === "/Home") continue;
     const icon = i === parts.length - 1 ? leafIcon : "px-folder";
     try {
       await mkdir(acc, { icon: appFolderIcon(icon) });
     } catch (e) {
       // EEXIST is fine — anything else is real.
-      if (!String((e as Error)?.message || "").includes("EEXIST")) {
+      const message =
+        e !== null && (typeof e === "object" || typeof e === "function") && "message" in e
+          ? e.message
+          : undefined;
+      if (!spinText(message || "").includes("EEXIST")) {
         console.warn("[spin] mkdirp failed at", acc, e);
       }
     }
@@ -162,7 +178,7 @@ export async function ensureSite(): Promise<void> {
     if (src) {
       const payload: Record<string, unknown> = { ...src };
       for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
-        delete payload[k];
+        Reflect.deleteProperty(payload, k);
       }
       try {
         await vfsWrite(publicIndexPath, payload);
@@ -230,10 +246,7 @@ export async function savePage(path: string, body: string): Promise<boolean> {
 }
 
 export function pageNameFromPath(path: string): string {
-  return path
-    .split("/")
-    .pop()!
-    .replace(/\.\w+$/, "");
+  return path.slice(path.lastIndexOf("/") + 1).replace(/\.\w+$/, "");
 }
 
 export function newPageStarter(name: string, ext: ".md" | ".html"): string {
@@ -242,9 +255,9 @@ export function newPageStarter(name: string, ext: ".md" | ".html"): string {
     : "# " + (name || "New Page") + "\n\n";
 }
 
-export async function uniquePagePath(dir: string, title: string, ext = ".md"): Promise<string> {
+export async function uniquePagePath(dir: string, title: unknown, ext = ".md"): Promise<string> {
   const cleaned =
-    String(title || "")
+    spinText(title || "")
       .replace(/[/\\]/g, "-")
       .trim() || "Untitled";
   // Strip a known page extension the user may have typed; the format
@@ -254,7 +267,7 @@ export async function uniquePagePath(dir: string, title: string, ext = ".md"): P
   let path = dir + "/" + name;
   let n = 2;
   while (await vfsStat(path).catch(() => null)) {
-    name = stem + " " + n + ext;
+    name = stem + " " + String(n) + ext;
     path = dir + "/" + name;
     n++;
   }
@@ -289,7 +302,7 @@ export async function uniqueFolderPath(dir: string, rawName: string): Promise<st
   const clean = rawName.replace(/[/\\]/g, "-").trim() || "Folder";
   let path = dir + "/" + clean;
   let n = 2;
-  while (await vfsStat(path).catch(() => null)) path = dir + "/" + clean + " " + n++;
+  while (await vfsStat(path).catch(() => null)) path = dir + "/" + clean + " " + String(n++);
   return path;
 }
 
@@ -355,7 +368,8 @@ async function uniqueCopyPath(path: string): Promise<string> {
   const ext = dot > 0 ? base.slice(dot) : "";
   let dst = parent + "/" + stem + " copy" + ext;
   let n = 2;
-  while (await vfsStat(dst).catch(() => null)) dst = parent + "/" + stem + " copy " + n++ + ext;
+  while (await vfsStat(dst).catch(() => null))
+    dst = parent + "/" + stem + " copy " + String(n++) + ext;
   return dst;
 }
 
@@ -459,7 +473,7 @@ export async function mirrorTree(
     if (!srcRec) continue;
     const payload: Record<string, unknown> = { ...srcRec };
     for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
-      delete payload[k];
+      Reflect.deleteProperty(payload, k);
     }
     await vfsWrite(dstPath, payload);
     written++;
@@ -512,13 +526,15 @@ export function newItemDir(selectedFolder: string | null, open: string | null): 
 // The Surf address for a page: relative to the site root, else just its
 // filename (mirrors the classic viewInSurf's rel computation).
 export function surfPathFor(path: string): string {
-  return path.startsWith(SITE_ROOT) ? path.slice(SITE_ROOT.length) : "/" + path.split("/").pop();
+  return path.startsWith(SITE_ROOT)
+    ? path.slice(SITE_ROOT.length)
+    : "/" + path.slice(path.lastIndexOf("/") + 1);
 }
 
 // Parse "key=value" pairs separated by newlines or "&" into an object.
-export function parsePairs(str: string): Record<string, string> {
+export function parsePairs(str: unknown): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const part of String(str || "").split(/[\n&]+/)) {
+  for (const part of spinText(str || "").split(/[\n&]+/)) {
     const t = part.trim();
     if (!t) continue;
     const eq = t.indexOf("=");

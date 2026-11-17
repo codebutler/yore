@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
@@ -21,7 +22,7 @@ import { planMakeUserControl } from "./make-usercontrol.ts";
  *  them), a field the form keeps, and a Load that writes the Label. */
 function counterForm() {
   const p = blankProject();
-  let doc: FormDoc = p.forms[0]!.doc;
+  let doc: FormDoc = p.forms[0].doc;
   const place = (type: string, id: string, x: number, y: number) =>
     (doc = addControl(doc, type, { rect: { x, y, width: 80, height: 24 }, id }).doc);
   place("Text", "c_count", 20, 20);
@@ -46,7 +47,7 @@ class Form1 is Form {
 }
 `,
   );
-  return { ...p, forms: [{ id: p.forms[0]!.id, doc }] };
+  return { ...p, forms: [{ id: p.forms[0].id, doc }] };
 }
 
 describe("Make UserControl (F15.4)", () => {
@@ -55,7 +56,7 @@ describe("Make UserControl (F15.4)", () => {
     const result = planMakeUserControl(
       projectControls(p),
       p,
-      p.forms[0]!.id,
+      p.forms[0].id,
       ["c_count", "c_plus"],
       "Counter",
     );
@@ -66,7 +67,7 @@ describe("Make UserControl (F15.4)", () => {
     expect(plan.forwarded).toEqual([
       { key: "c_count.text", name: "text1Text", target: "text1.text" },
     ]);
-    const form = plan.project.forms[0]!.doc;
+    const form = plan.project.forms[0].doc;
     expect(form.controls.map((c) => [c.type, c.name])).toEqual([
       ["Counter", "counter1"],
       ["Text", "text2"],
@@ -75,7 +76,7 @@ describe("Make UserControl (F15.4)", () => {
     expect(form.code).toContain('counter1.text1Text = "5"');
     expect(form.code).toContain('text2.text = "kept"');
     expect(form.code).not.toContain("plusClick");
-    const unit = plan.project.userControls[0]!.doc;
+    const unit = plan.project.userControls[0].doc;
     expect(unit.controls.map((c) => [c.name, c.x, c.y])).toEqual([
       ["text1", 0, 0],
       ["button1", 90, 0],
@@ -90,22 +91,22 @@ describe("Make UserControl (F15.4)", () => {
     const run = await startTestRun(reread);
     expect(run.vm.errors()).toEqual([]);
     // The UserControl on the form, by the control that places it.
-    const part = `${reread.forms[0]!.id}/${plan.instanceId}`;
+    const part = `${reread.forms[0].id}/${plan.instanceId}`;
     expect(run.controlOf(part, "text1")).toBe("5");
     expect(await run.fire(`${plan.instanceId}/c_plus`, "Click")).toBe(0);
     expect(run.controlOf(part, "text1")).toBe("6");
     expect(run.get("text2", "text")).toBe("kept");
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("a handler that uses what the form keeps cannot be split: it says which names", () => {
     const p = counterForm();
-    const doc = p.forms[0]!.doc;
+    const doc = p.forms[0].doc;
     const mixed = {
       ...p,
       forms: [
         {
-          ...p.forms[0]!,
+          ...p.forms[0],
           doc: setCode(
             doc,
             doc.code.replace("text1.text = (Num", 'text2.text = "!"\n    text1.text = (Num'),
@@ -116,7 +117,7 @@ describe("Make UserControl (F15.4)", () => {
     const result = planMakeUserControl(
       projectControls(mixed),
       mixed,
-      mixed.forms[0]!.id,
+      mixed.forms[0].id,
       ["c_count", "c_plus"],
       "Counter",
     );
@@ -129,12 +130,12 @@ describe("Make UserControl (F15.4)", () => {
 
   test("a method call on a moved control, or two containers, is refused", () => {
     const p = counterForm();
-    const doc = p.forms[0]!.doc;
+    const doc = p.forms[0].doc;
     const calls = {
       ...p,
       forms: [
         {
-          ...p.forms[0]!,
+          ...p.forms[0],
           doc: setCode(doc, doc.code.replace('text1.text = "5"', "text1.focus()")),
         },
       ],
@@ -142,12 +143,12 @@ describe("Make UserControl (F15.4)", () => {
     const r = planMakeUserControl(
       projectControls(calls),
       calls,
-      calls.forms[0]!.id,
+      calls.forms[0].id,
       ["c_count", "c_plus"],
       "Counter",
     );
     expect(!r.ok && r.reasons[0]).toContain("calls text1.focus()");
-    expect(planMakeUserControl(projectControls(p), p, p.forms[0]!.id, ["c_plus"], "lower").ok).toBe(
+    expect(planMakeUserControl(projectControls(p), p, p.forms[0].id, ["c_plus"], "lower").ok).toBe(
       false,
     );
   });
@@ -170,7 +171,7 @@ describe("Make UserControl (F15.4)", () => {
 
   test("a helper only the moving handler uses moves with it; one the form uses too does not", async () => {
     const p = counterForm();
-    const form = p.forms[0]!;
+    const form = p.forms[0];
     const withHelper = (extra: string) => ({
       ...p,
       forms: [
@@ -202,13 +203,16 @@ describe("Make UserControl (F15.4)", () => {
     if (!moving.ok) return;
     // Both helpers go, the one the other calls included.
     expect(moving.plan.handlers).toEqual(["plusClick", "next_", "step_"]);
-    const uc = moving.plan.project.userControls.find((u) => u.id === moving.plan.unitId)!;
+    const uc = requiredFixtureValue(
+      moving.plan.project.userControls.find((u) => u.id === moving.plan.unitId),
+      "a helper only the moving handler uses moves with it; one the form uses too does not requires moving.plan.project.userControls.find((u) => u.id === moving.plan.unitId)",
+    );
     expect(uc.doc.code).toContain("step_(n) { n + 1 }");
-    const left = moving.plan.project.forms[0]!.doc.code;
+    const left = moving.plan.project.forms[0].doc.code;
     expect(left).not.toContain("step_");
     const sample = await startTestRun(moving.plan.project);
     expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
+    await sample.vm.dispose();
     // A helper the form's own code also calls stays, so the handler cannot go.
     const shared = planMakeUserControl(
       projectControls(p),
@@ -227,7 +231,7 @@ describe("Make UserControl (F15.4)", () => {
   test("the dialog's names rename a forwarded property; one the class cannot have is refused", async () => {
     const p = counterForm();
     const make = (count: string) =>
-      planMakeUserControl(projectControls(p), p, p.forms[0]!.id, ["c_count", "c_plus"], "Counter", {
+      planMakeUserControl(projectControls(p), p, p.forms[0].id, ["c_count", "c_plus"], "Counter", {
         "c_count.text": count,
       });
     const renamed = make("count");
@@ -235,18 +239,18 @@ describe("Make UserControl (F15.4)", () => {
     expect(renamed.plan.forwarded).toEqual([
       { key: "c_count.text", name: "count", target: "text1.text" },
     ]);
-    expect(renamed.plan.project.forms[0]!.doc.code).toContain('counter1.count = "5"');
-    const unit = renamed.plan.project.userControls[0]!.doc;
+    expect(renamed.plan.project.forms[0].doc.code).toContain('counter1.count = "5"');
+    const unit = renamed.plan.project.userControls[0].doc;
     expect(unit.form.exposed).toEqual([{ name: "count", control: "c_count", prop: "text" }]);
     const run = await startTestRun(renamed.plan.project);
     expect(run.vm.errors()).toEqual([]);
     expect(
-      run.controlOf(`${renamed.plan.project.forms[0]!.id}/${renamed.plan.instanceId}`, "text1"),
+      run.controlOf(`${renamed.plan.project.forms[0].id}/${renamed.plan.instanceId}`, "text1"),
     ).toBe("5");
-    run.vm.dispose();
+    await run.vm.dispose();
     // An empty field keeps the generated name.
     const blank = make("  ");
-    expect(blank.ok && blank.plan.forwarded[0]!.name).toBe("text1Text");
+    expect(blank.ok && blank.plan.forwarded[0].name).toBe("text1Text");
     const refused = (count: string) => {
       const r = make(count);
       return r.ok ? null : r.reasons;

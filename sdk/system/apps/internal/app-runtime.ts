@@ -1,3 +1,5 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
+import { AsyncRetirement } from "../../../platform/async-retirement.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { spawnAppWorker, type AppWorkerHandle } from "./worker/app-worker-client.ts";
@@ -22,7 +24,8 @@ import type { WindowClosedSettlement } from "../../windows/internal/window-close
 import { windowDeparture } from "../../windows/internal/window-departures.ts";
 import { appsInCategory } from "./app-categories.ts";
 
-type RuntimeTimer = ReturnType<typeof setTimeout>;
+// Injected schedulers may use browser numeric ids or native timer handles.
+type RuntimeTimer = ReturnType<typeof setTimeout> | number;
 
 export interface AppRuntimeEvents {
   processesChanged(): void;
@@ -47,7 +50,7 @@ export interface TransitionalWindowPolicy {
 }
 
 export interface AppRuntimeDevelopmentHost {
-  isInstanceWindow(appWindow: Window): boolean;
+  isInstanceWindow(this: void, appWindow: Window): boolean;
   currentPath(appWindow: Window): Promise<string | null> | string | null;
   stat(path: string): Promise<unknown>;
   activeWindow(): Window | null;
@@ -103,19 +106,28 @@ export function createAppRuntime({
 }: AppRuntimeOptions) {
   const APPS: Record<string, AppManifest> = { ...catalog };
   const providedOwners = new Map<string, string>();
+  // The registry is sparse even though its present entries are all manifests.
+  const manifestOf = (id: string): AppManifest | undefined => APPS[id];
+  const isMounted = (win: Window) => win.lifecycle === "mounted";
+  const currentInstance = (record: ProcessRecord): AppInstance | null => record.instance;
 
   const projectVerbs = (
     verbs: AppManifest["verbs"],
   ): Readonly<Record<string, AppCatalogVerbMetadata>> | undefined => {
     if (!verbs) return undefined;
-    const projected: Record<string, AppCatalogVerbMetadata> = Object.create(null);
+    const projected: Record<string, AppCatalogVerbMetadata> = Object.create(null) as Record<
+      string,
+      AppCatalogVerbMetadata
+    >;
     for (const [name, value] of Object.entries(verbs)) {
       if (!value || typeof value !== "object" || Array.isArray(value)) continue;
       const source = value as Record<string, unknown>;
       const argsSource = source.args;
       let args: Readonly<Record<string, Readonly<{ type?: string }>>> | undefined;
       if (argsSource && typeof argsSource === "object" && !Array.isArray(argsSource)) {
-        const projectedArgs: Record<string, Readonly<{ type?: string }>> = Object.create(null);
+        const projectedArgs: Record<string, Readonly<{ type?: string }>> = Object.create(
+          null,
+        ) as Record<string, Readonly<{ type?: string }>>;
         for (const [argName, argValue] of Object.entries(argsSource)) {
           if (!argValue || typeof argValue !== "object" || Array.isArray(argValue)) continue;
           const type = (argValue as Record<string, unknown>).type;
@@ -163,6 +175,7 @@ export function createAppRuntime({
       }),
     );
   let disposed = false;
+  const isDisposed = () => disposed;
   let generation = 1;
   let disposePromise: Promise<void> | null = null;
   const scheduledOperations = new Set<RuntimeTimer>();
@@ -177,7 +190,7 @@ export function createAppRuntime({
 
   const disposedError = () => new AppRuntimeDisposedError();
   const assertLive = () => {
-    if (disposed) throw disposedError();
+    if (isDisposed()) throw disposedError();
   };
   const beginOperation = (): RuntimeOperation => {
     assertLive();
@@ -238,10 +251,14 @@ export function createAppRuntime({
   // dynamic rows for scripts outside the installed app folders. Both feed
   // launch, Start, file handlers, and process records through APPS. Callers
   // must kill a running app before removing its registration.
-  function registerProvidedApp(id: string, manifest: AppManifest, owner: string) {
+  function registerProvidedApp(
+    id: string,
+    manifest: AppManifest | null | undefined,
+    owner: string,
+  ) {
     if (!id || !manifest || !owner)
       throw new Error("registerProvidedApp: id, manifest and owner required");
-    if (APPS[id] && providedOwners.get(id) !== owner)
+    if (manifestOf(id) && providedOwners.get(id) !== owner)
       throw new Error("registerProvidedApp: app id already registered: " + id);
     APPS[id] = { ...manifest };
     providedOwners.set(id, owner);
@@ -250,12 +267,12 @@ export function createAppRuntime({
   function unregisterProvidedApp(id: string, owner: string) {
     if (providedOwners.get(id) !== owner) return;
     providedOwners.delete(id);
-    delete APPS[id];
+    Reflect.deleteProperty(APPS, id);
     notifyProcessesChanged();
   }
-  function registerDynamicApp(id: string, manifest: AppManifest) {
+  function registerDynamicApp(id: string, manifest: AppManifest | null | undefined) {
     if (!id || !manifest) throw new Error("registerDynamicApp: id and manifest required");
-    if (APPS[id] && !APPS[id]._dynamic) {
+    if (manifestOf(id) && !manifestOf(id)?._dynamic) {
       throw new Error("registerDynamicApp: id collides with a static app: " + id);
     }
     APPS[id] = { ...manifest, _dynamic: true };
@@ -263,9 +280,9 @@ export function createAppRuntime({
   }
 
   function unregisterDynamicApp(id: string) {
-    const entry = APPS[id];
+    const entry = manifestOf(id);
     if (!entry || !entry._dynamic) return;
-    delete APPS[id];
+    Reflect.deleteProperty(APPS, id);
     notifyProcessesChanged();
   }
 
@@ -302,7 +319,8 @@ export function createAppRuntime({
     frames: Set<() => void>;
     /** Explicit background work that survives the last window closing. */
     keepAlives: Set<object>;
-    teardowns: Set<() => void>;
+    teardowns: Set<() => unknown>;
+    resourcesSettled: Promise<void> = Promise.resolve();
     quitting: Promise<void> | null;
     operationRevision: number;
     tearingDown: boolean;
@@ -395,22 +413,48 @@ export function createAppRuntime({
   // can be created while these captured records quiesce.
   const quiescingRecords = new Set<ProcessRecord>();
   const quitReceipts = new WeakMap<ProcessRecord, Promise<void>>();
-  function retireInstance(rec: ProcessRecord, instance: AppInstance | null = rec.instance) {
-    const existing = quitReceipts.get(rec);
+  // Kills invalidate admission synchronously; the runtime still owns retirement
+  // of the exact resources released by an earlier, already-detached record.
+  const resourceRetirements = new AsyncRetirement();
+  const stopReceipts = new WeakMap<ProcessRecord, Promise<void>>();
+  function retirementOnce(
+    receipts: WeakMap<ProcessRecord, Promise<void>>,
+    rec: ProcessRecord,
+    retire: () => void | Promise<void>,
+  ): Promise<void> {
+    const existing = receipts.get(rec);
     if (existing) return existing;
-    let resolve!: () => void;
-    let reject!: (error: unknown) => void;
-    const receipt = new Promise<void>((yes, no) => {
-      resolve = yes;
-      reject = no;
+    let invoke = () => {};
+    const receipt = new Promise<void>((resolve, reject) => {
+      invoke = () => {
+        try {
+          Promise.resolve(retire()).then(resolve, reject);
+        } catch (error) {
+          // Lifecycle hooks may throw arbitrary values; retain the original failure identity.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+          reject(error);
+        }
+      };
     });
-    quitReceipts.set(rec, receipt);
-    try {
-      Promise.resolve(instance?.onQuit?.()).then(resolve, reject);
-    } catch (error) {
-      reject(error);
-    }
+    // Publish before invoking user code: reentrant shutdown observes the same receipt.
+    receipts.set(rec, receipt);
+    invoke();
     return receipt;
+  }
+  function retireInstance(rec: ProcessRecord, instance: AppInstance | null = rec.instance) {
+    return retirementOnce(quitReceipts, rec, () => instance?.onQuit?.());
+  }
+  function stopInstance(rec: ProcessRecord, instance: AppInstance | null = rec.instance) {
+    return retirementOnce(stopReceipts, rec, () => instance?.stop?.());
+  }
+  function stopDetachedVisual(id: string, rec: ProcessRecord, instance = rec.instance) {
+    // A synchronous stop invalidates the visual immediately; its asynchronous
+    // worker/VM retirement remains owned even after this record is detached.
+    const completion = stopInstance(rec, instance);
+    resourceRetirements.own(completion);
+    void completion.catch((error: unknown) => {
+      console.error("[registry] stop rejected:", id, error);
+    });
   }
   // Vite-only module overrides. Production never populates this map; in
   // development an accepted app update lands here so the next factory instance
@@ -436,25 +480,25 @@ export function createAppRuntime({
       ownsWindow: (semanticWindow: Window) => {
         if (!recordScopeCurrent(rec)) return false;
         const acquisition = rec.windows.get(semanticWindow);
-        if (!acquisition || semanticWindow.lifecycle !== "mounted") return false;
+        if (!acquisition || !isMounted(semanticWindow)) return false;
         // Lifecycle/ownership reads are kept behind exact record and
         // acquisition checks so a same-id relaunch or release/reacquire cannot
         // make an old scope observe a replacement acquisition as its own.
         return (
           recordScopeCurrent(rec) &&
           rec.windows.get(semanticWindow) === acquisition &&
-          semanticWindow.lifecycle === "mounted" &&
+          isMounted(semanticWindow) &&
           recordScopeCurrent(rec) &&
           rec.windows.get(semanticWindow) === acquisition
         );
       },
       windows: () =>
         [...rec.windows.keys()].filter(
-          (semanticWindow) => semanticWindow.lifecycle === "mounted" && !semanticWindow.isClosed(),
+          (semanticWindow) => isMounted(semanticWindow) && !semanticWindow.isClosed(),
         ),
       ownWindow: (semanticWindow: Window) => {
         assertCurrent();
-        if (semanticWindow.lifecycle !== "mounted") throw new AppRuntimeStaleOperationError(rec.id);
+        if (!isMounted(semanticWindow)) throw new AppRuntimeStaleOperationError(rec.id);
         if (rec.windows.has(semanticWindow))
           throw new AppRuntimeDuplicateOwnershipError(rec.id, "window");
         const acquisition = {};
@@ -473,7 +517,7 @@ export function createAppRuntime({
         if (
           !recordScopeCurrent(rec) ||
           rec.windows.get(semanticWindow) !== acquisition ||
-          semanticWindow.lifecycle !== "mounted"
+          !isMounted(semanticWindow)
         ) {
           if (rec.windows.get(semanticWindow) === acquisition) rec.windows.delete(semanticWindow);
           throw new AppRuntimeStaleOperationError(rec.id);
@@ -505,7 +549,7 @@ export function createAppRuntime({
       return rec;
     }
 
-    rec = new ProcessRecord(id, APPS[id]);
+    rec = new ProcessRecord(id, manifestOf(id));
     rec.scope = processScope(rec);
     constructingRecords.set(id, rec);
     try {
@@ -521,7 +565,7 @@ export function createAppRuntime({
       // Quiescing records deliberately remain scope-current for an existing
       // instance's onQuit hook; that exception must never let a reentrant
       // context construction publish after runtime admission closed.
-      if (disposed) throw disposedError();
+      if (isDisposed()) throw disposedError();
       if (!recordScopeCurrent(rec)) throw new AppRuntimeStaleOperationError(id);
       rec.factoryContext = context;
       constructingRecords.delete(id);
@@ -543,7 +587,7 @@ export function createAppRuntime({
    * mount's first asynchronous boundary. */
   function captureProcessScope(id: string): AppProcessScope | null {
     assertLive();
-    if (!APPS[id]) return null;
+    if (!manifestOf(id)) return null;
     return ensureRecord(id).scope;
   }
 
@@ -615,7 +659,7 @@ export function createAppRuntime({
         return cancel;
       },
 
-      registerTeardown(fn: () => void) {
+      registerTeardown(fn: () => unknown) {
         const rec = ensureRecord(id);
         rec.teardowns.add(fn);
         return () => rec.teardowns.delete(fn);
@@ -640,7 +684,7 @@ export function createAppRuntime({
 
   // Registry-internal hooks for window + tray auto-registration. Imported
   // by app-mount.js and taskbar/tray.js, not by app code.
-  function registerWindow(id: string, win: Window) {
+  function registerWindow(id: string, win: Window | null | undefined) {
     if (!id || !win) return;
     const rec = ensureRecord(id);
     if (!rec.windows.has(win)) rec.windows.set(win, {});
@@ -679,7 +723,11 @@ export function createAppRuntime({
     return appWindows(id).some((w) => !windowSystem(w).frameState().minimized);
   }
 
-  function registerTrayIcon(trayId: string, token: object, onOwnerTeardown?: () => void) {
+  function registerTrayIcon(
+    trayId: string,
+    token: object | null | undefined,
+    onOwnerTeardown?: () => void,
+  ) {
     const ownerId = trayOwnerFor(trayId);
     if (!ownerId || !token) return;
     ensureRecord(ownerId).tray.set(token, onOwnerTeardown ?? null);
@@ -694,13 +742,13 @@ export function createAppRuntime({
   }
 
   function trayOwnerFor(trayId: string) {
-    if (APPS[trayId]) return trayId;
+    if (manifestOf(trayId)) return trayId;
     // "<appId>:<anything>" is one of that app's dynamic icons — an emulated
     // guest's notification-area icons, a program's own (sdk/system/tray.ts).
     // The longest app id wins: a made app's id has a colon of its own
     // (`droplet:Notes:main` is droplet:Notes's).
     for (let colon = trayId.lastIndexOf(":"); colon > 0; colon = trayId.lastIndexOf(":", colon - 1))
-      if (APPS[trayId.slice(0, colon)]) return trayId.slice(0, colon);
+      if (manifestOf(trayId.slice(0, colon))) return trayId.slice(0, colon);
     for (const [appId, entry] of Object.entries(APPS)) {
       if (Array.isArray(entry.trayIds) && entry.trayIds.includes(trayId)) {
         return appId;
@@ -771,7 +819,7 @@ export function createAppRuntime({
         finishOperation(waiting);
       }
     }
-    const entry = APPS[id];
+    const entry = manifestOf(id);
     if (!entry) throw new Error("Unknown app: " + id);
     const rec = ensureRecord(id);
     if (rec.instance) {
@@ -781,7 +829,7 @@ export function createAppRuntime({
     const existing = pendingLoads.get(id);
     if (existing?.record === rec && existing.generation === generation) {
       const instance = await existing.promise;
-      if (launchOwner === null && processes.get(id) === rec && rec.instance === instance)
+      if (launchOwner === null && processes.get(id) === rec && currentInstance(rec) === instance)
         rec.instanceOwner = null;
       return instance;
     }
@@ -793,9 +841,11 @@ export function createAppRuntime({
       record: rec,
       generation: operationGeneration,
       operation,
-      promise: null!,
+      get promise() {
+        return promise;
+      },
     };
-    pending.promise = (async () => {
+    const promise: Promise<AppInstance> = (async () => {
       let instance: AppInstance | null = null;
       let published = false;
       let cleaned = false;
@@ -805,9 +855,9 @@ export function createAppRuntime({
         try {
           const completion = instance.onQuit?.();
           if (completion && typeof completion.then === "function")
-            void completion.catch((error) =>
-              console.error("[registry] unpublished instance onQuit rejected:", id, error),
-            );
+            void completion.catch((error: unknown) => {
+              console.error("[registry] unpublished instance onQuit rejected:", id, error);
+            });
         } catch (error) {
           console.error("[registry] unpublished instance onQuit threw:", id, error);
         }
@@ -824,7 +874,7 @@ export function createAppRuntime({
           throw new AppRuntimeStaleOperationError(id);
         rec.module = module;
         instance = typeof module.create === "function" ? module.create(rec.factoryContext) : module;
-        if (disposed) {
+        if (isDisposed()) {
           cleanupUnpublished();
           throw disposedError();
         }
@@ -836,7 +886,7 @@ export function createAppRuntime({
         rec.instanceOwner = launchOwner;
         published = true;
         notifyProcessesChanged();
-        if (disposed) throw disposedError();
+        if (isDisposed()) throw disposedError();
         if (
           generation !== operationGeneration ||
           processes.get(id) !== rec ||
@@ -881,14 +931,15 @@ export function createAppRuntime({
     if (invokeLifecycle) {
       try {
         const completion = retireInstance(rec, instance);
-        if (completion && typeof completion.then === "function")
-          void completion.catch((error) => console.error("[registry] onQuit rejected:", id, error));
+        void completion.catch((error: unknown) => {
+          console.error("[registry] onQuit rejected:", id, error);
+        });
       } catch (e) {
         console.error("[registry] onQuit threw:", id, e);
       }
       if (VISUAL_KINDS.has(rec.entry?.kind ?? "")) {
         try {
-          instance?.stop?.();
+          stopDetachedVisual(id, rec, instance);
         } catch (e) {
           console.error("[registry] stop threw:", id, e);
         }
@@ -914,10 +965,14 @@ export function createAppRuntime({
   async function quitApp(id: string) {
     const operation = beginOperation();
     const rec = processes.get(id);
-    let settle: (() => void) | null = null;
+    const completion: { settle?: () => void } = {};
     try {
       if (!rec || rec.quitting) return;
-      rec.quitting = new Promise<void>((resolve) => (settle = resolve));
+      rec.quitting = new Promise<undefined>((resolve) => {
+        completion.settle = () => {
+          resolve(undefined);
+        };
+      });
       const revision = ++rec.operationRevision;
       const leads = systemWindows(id).filter(
         (w) => !windowSystem(w).group() || windowSystem(w).isGroupLead(),
@@ -941,19 +996,20 @@ export function createAppRuntime({
         if (processes.get(id) === rec && rec.operationRevision === revision) {
           if (VISUAL_KINDS.has(rec.entry?.kind ?? ""))
             try {
-              rec.instance?.stop?.();
+              await raceOperation(operation, stopInstance(rec));
             } catch (error) {
               failures.push(error);
             }
           discardRecord(id, rec, rec.instance, false, failures);
+          await raceOperation(operation, rec.resourcesSettled);
         }
         if (failures.length === 1) throw failures[0];
         if (failures.length > 1) throw new AggregateError(failures, "Application quit failed");
       }
     } finally {
-      if (settle && rec) {
+      if (completion.settle && rec) {
         rec.quitting = null;
-        (settle as () => void)();
+        completion.settle();
       }
       finishOperation(operation);
     }
@@ -985,6 +1041,7 @@ export function createAppRuntime({
   // intentionally walked individually so one failing teardown doesn't
   // skip the rest.
   function sweepRecord(rec: ProcessRecord, id: string, cleanupFailures?: unknown[]) {
+    const retirements: Promise<void>[] = [];
     const owned = {
       windows: [...rec.windows.keys()],
       tray: [...rec.tray.values()],
@@ -1027,7 +1084,9 @@ export function createAppRuntime({
       // program ends) finishes its departure, then goes.
       const departure = windowDeparture(win);
       if (departure) {
-        void departure.then(() => win.dispose());
+        void departure.then(() => {
+          win.dispose();
+        });
         continue;
       }
       try {
@@ -1069,11 +1128,21 @@ export function createAppRuntime({
     }
     for (const fn of owned.teardowns) {
       try {
-        fn();
+        const completion = fn();
+        retirements.push(
+          Promise.resolve(completion).then(
+            () => {},
+            (error: unknown) => {
+              cleanupFailed("teardown", error);
+            },
+          ),
+        );
       } catch (error) {
         cleanupFailed("teardown", error);
       }
     }
+    rec.resourcesSettled = Promise.all(retirements).then(() => {});
+    resourceRetirements.own(rec.resourcesSettled);
   }
 
   // Ending an app because its source is going away with the desktop (an app
@@ -1093,11 +1162,14 @@ export function createAppRuntime({
     }
     if (VISUAL_KINDS.has(rec.entry?.kind ?? ""))
       try {
-        rec.instance?.stop?.();
+        await stopInstance(rec);
       } catch (error) {
         failures.push(error);
       }
-    if (!disposed) discardRecord(id, rec, rec.instance, false, failures);
+    if (!disposed) {
+      discardRecord(id, rec, rec.instance, false, failures);
+      await rec.resourcesSettled;
+    }
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) throw new AggregateError(failures, "Application retirement failed");
   }
@@ -1105,7 +1177,7 @@ export function createAppRuntime({
   // Forceful shutdown — no prompts, no cancel. Best-effort onQuit() then
   // tear everything down regardless of what the module did. The escape
   // hatch for a wedged app (Monitor's Kill button).
-  function killApp(id: string) {
+  function killApp(id: string): undefined {
     assertLive();
     const rec = processes.get(id) ?? constructingRecords.get(id);
     if (!rec) return;
@@ -1158,7 +1230,7 @@ export function createAppRuntime({
     workerEntry?: string,
   ) {
     assertLive();
-    const entry = APPS[id];
+    const entry = manifestOf(id);
     if (!entry) return false;
     developmentModules.set(id, nextModule);
 
@@ -1178,12 +1250,15 @@ export function createAppRuntime({
         throw new AppRuntimeStaleOperationError(id);
     };
     const createNextInstance = () => {
-      const instance = nextModule.create!(rec.factoryContext);
+      if (!nextModule.create) throw new Error("Replacement app factory is unavailable");
+      const instance = nextModule.create(rec.factoryContext);
       try {
         assertCurrent();
       } catch (error) {
         try {
-          instance.onQuit?.();
+          void Promise.resolve(instance.onQuit?.()).catch((error: unknown) => {
+            console.error("[registry] unpublished HMR instance onQuit rejected:", id, error);
+          });
         } catch {}
         throw error;
       }
@@ -1199,7 +1274,9 @@ export function createAppRuntime({
           if (!owned) return;
           owned = false;
           try {
-            instance.onQuit?.();
+            void Promise.resolve(instance.onQuit?.()).catch((error: unknown) => {
+              console.error("[registry] unpublished HMR instance onQuit rejected:", id, error);
+            });
           } catch (error) {
             console.error("[registry] unpublished HMR instance onQuit threw:", id, error);
           }
@@ -1211,6 +1288,10 @@ export function createAppRuntime({
       const windows = appWindows(id);
       const previous = rec.instance;
       const workerApp = rec.worker !== null;
+      const currentWorker = (): AppWorkerHandle => {
+        if (!rec.worker) throw new Error("App worker is unavailable for handoff");
+        return rec.worker;
+      };
 
       // A singleton worker app can prepare its replacement while the old
       // shadow remains visible. The new worker mounts against the cached
@@ -1220,13 +1301,13 @@ export function createAppRuntime({
       if (
         workerApp &&
         entry.worker &&
-        rec.worker!.handoffEligible &&
+        currentWorker().handoffEligible &&
         windows.length === 1 &&
-        windowSystem(windows[0]!).instanceKey() == null &&
+        windowSystem(checkedInvariant(windows[0], "required windows[0]")).instanceKey() == null &&
         rec.tray.size === 0
       ) {
-        const frame = windows[0]!;
-        const oldWorker = rec.worker!;
+        const frame = checkedInvariant(windows[0], "required windows[0]");
+        const oldWorker = currentWorker();
         let replacement: AppWorkerHandle | null = null;
         const waitForStage = <T>(promise: Promise<T>, phase: string): Promise<T> =>
           raceOperation(
@@ -1260,7 +1341,9 @@ export function createAppRuntime({
           await waitForStage(replacement.ready, "create()");
           assertCurrent();
           if (rec.worker !== oldWorker) throw new AppRuntimeStaleOperationError(id);
-          const next = replacement.module.create!(rec.factoryContext);
+          if (!replacement.module.create)
+            throw new Error("Replacement worker factory is unavailable");
+          const next = replacement.module.create(rec.factoryContext);
           await waitForStage(Promise.resolve(next.show?.()), "show()");
           assertCurrent();
           if (rec.worker !== oldWorker) throw new AppRuntimeStaleOperationError(id);
@@ -1335,7 +1418,9 @@ export function createAppRuntime({
             assertCurrent();
           }
           try {
-            previous.onQuit?.();
+            void Promise.resolve(previous.onQuit?.()).catch((error: unknown) => {
+              console.error("[registry] onQuit rejected during hot rebuild:", id, error);
+            });
           } catch (e) {
             console.error("[registry] onQuit threw during hot rebuild:", id, e);
           }
@@ -1371,7 +1456,9 @@ export function createAppRuntime({
           );
           assertCurrent();
           if (outcome === "timeout") {
-            console.error(`[hmr] ${id}: window was not rebuilt within ${REBUILD_SETTLE_MS}ms`);
+            console.error(
+              `[hmr] ${id}: window was not rebuilt within ${String(REBUILD_SETTLE_MS)}ms`,
+            );
             return false;
           }
         }
@@ -1517,7 +1604,7 @@ export function createAppRuntime({
       pending.operation.cancel(new AppRuntimeStaleOperationError(id));
     }
     try {
-      if (rec.instance?.isActive?.()) rec.instance.stop?.();
+      if (rec.instance?.isActive?.()) stopDetachedVisual(id, rec);
     } catch (e) {
       console.error("[registry] stop threw:", id, e);
     }
@@ -1566,7 +1653,7 @@ export function createAppRuntime({
         kind: entry?.kind || "app",
         isVisual: VISUAL_KINDS.has(entry?.kind ?? ""),
         windowCount: [...rec.windows.keys()].filter(
-          (semanticWindow) => semanticWindow.lifecycle === "mounted" && !semanticWindow.isClosed(),
+          (semanticWindow) => isMounted(semanticWindow) && !semanticWindow.isClosed(),
         ).length,
         hasTray: rec.tray.size > 0,
       });
@@ -1588,7 +1675,7 @@ export function createAppRuntime({
   }
   const services = new Map<string, ServiceSpec>();
 
-  function registerService(id: string, spec: ServiceSpec) {
+  function registerService(id: string, spec: ServiceSpec | null | undefined) {
     assertLive();
     if (!id || typeof spec?.isActive !== "function") return;
     services.set(id, spec);
@@ -1641,7 +1728,7 @@ export function createAppRuntime({
     const operation = beginOperation();
     let mod: AppInstance | null = null;
     try {
-      const entry = APPS[id];
+      const entry = manifestOf(id);
       if (!entry) throw new Error("Unknown app: " + id);
       mod = await raceOperation(operation, loadApp(id, operation));
       if (entry.kind === "app") {
@@ -1683,7 +1770,7 @@ export function createAppRuntime({
     const operation = beginOperation();
     let mod: AppInstance | null = null;
     try {
-      const entry = APPS[id];
+      const entry = manifestOf(id);
       if (!entry) throw new Error("Unknown app: " + id);
       mod = await raceOperation(operation, loadApp(id, operation));
       if (entry.kind === "app") {
@@ -1722,7 +1809,7 @@ export function createAppRuntime({
   function isAppActive(id: string) {
     const inst = processes.get(id)?.instance;
     if (!inst) return false;
-    const entry = APPS[id];
+    const entry = manifestOf(id);
     if (entry?.kind === "app") return !!inst.isVisible?.();
     if (VISUAL_KINDS.has(entry?.kind ?? "")) return !!inst.isActive?.();
     return false;
@@ -1739,7 +1826,7 @@ export function createAppRuntime({
     starts.add(operation);
     let mod: AppInstance | null = null;
     try {
-      const entry = APPS[id];
+      const entry = manifestOf(id);
       if (!entry) throw new Error("Unknown app: " + id);
       if (!VISUAL_KINDS.has(entry.kind)) {
         throw new Error("startApp only valid for visual kinds (wallpaper/saver): " + id);
@@ -1775,7 +1862,7 @@ export function createAppRuntime({
     const starts = visualStarts.get(id);
     visualStarts.delete(id);
     for (const operation of starts ?? []) operation.cancel(new AppRuntimeStaleOperationError(id));
-    const entry = APPS[id];
+    const entry = manifestOf(id);
     if (!entry) return;
     if (VISUAL_KINDS.has(entry.kind)) unloadVisual(id);
   }
@@ -1843,7 +1930,7 @@ export function createAppRuntime({
    * @returns {{ id: string, optional: boolean }[]}
    */
   function appPackages(appId: string): { id: string; optional: boolean }[] {
-    const list = APPS[appId]?.packages;
+    const list = manifestOf(appId)?.packages;
     if (!Array.isArray(list)) return [];
     return list.map((p) =>
       typeof p === "string" ? { id: p, optional: false } : { id: p.id, optional: !!p.optional },
@@ -1884,7 +1971,7 @@ export function createAppRuntime({
     setting: "/System/Settings/",
   };
   function appPath(id: string) {
-    const entry = APPS[id];
+    const entry = manifestOf(id);
     if (!entry) return null;
     const cat = entry.category || entry.kind;
     const base = CATEGORY_PATHS[cat];
@@ -1992,7 +2079,7 @@ export function createAppRuntime({
           }
           if (VISUAL_KINDS.has(rec.entry?.kind ?? ""))
             try {
-              rec.instance?.stop?.();
+              await stopInstance(rec);
             } catch (error) {
               recordFailures.push(error);
             }
@@ -2009,6 +2096,12 @@ export function createAppRuntime({
       constructingRecords.clear();
       pendingLoads.clear();
       developmentModules.clear();
+
+      try {
+        await resourceRetirements.settled();
+      } catch (error) {
+        failures.push(error);
+      }
 
       const serviceQuits = [...services.values()].map(async (service) => {
         if (!service.quit) return;

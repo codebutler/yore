@@ -1,4 +1,6 @@
-import { expect, test } from "bun:test";
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { expect, spyOn, test } from "bun:test";
+import type { KeyInput } from "../../sdk/platform/keyboard.ts";
 import { Box, type Surface } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { createStartMenu, type StartMenuDependencies } from "./start-menu-instance.ts";
@@ -14,9 +16,10 @@ function fixture(overrides: Partial<StartMenuDependencies> = {}) {
   const menu = createStartMenu({
     desktopEnvironment: () => host.environment,
     appsById: {},
-    vfsList: async () => [],
-    vfsStat: async () => null,
-    mkAlias: async () => ({}) as Awaited<ReturnType<StartMenuDependencies["mkAlias"]>>,
+    vfsList: () => fixturePromise(() => []),
+    vfsStat: () => fixturePromise(() => null),
+    mkAlias: () =>
+      fixturePromise(() => ({}) as Awaited<ReturnType<StartMenuDependencies["mkAlias"]>>),
     isSharedPath: () => false,
     appContextItems: () => [],
     glyphForEntry: () => "px-folder",
@@ -27,15 +30,22 @@ function fixture(overrides: Partial<StartMenuDependencies> = {}) {
     onMetaTap: () => () => {},
     onOpened: () => {},
     isAppInputCaptured: () => false,
-    onGlobalKeys: (callback) => host.keyboard.push("toggle", callback, { tier: "global" }),
+    onGlobalKeys: (callback) =>
+      host.keyboard.push(
+        "toggle",
+        (event) => {
+          callback(event);
+        },
+        { tier: "global" },
+      ),
     isMobile: () => false,
     getEdge: () => "bottom",
     workingArea: () => ({ left: 0, top: 0, right: 1024, bottom: 212 }),
-    getIdentity: async () => ({ hostname: "TEST" }),
-    isQlPinned: async () => false,
+    getIdentity: () => fixturePromise(() => ({ hostname: "TEST" })),
+    isQlPinned: () => fixturePromise(() => false),
     pinToQuickLaunch: async () => {},
     unpinFromQuickLaunch: async () => {},
-    findPinByTarget: async () => null,
+    findPinByTarget: () => fixturePromise(() => null),
     isNarrowViewport: () => false,
     onItemHover: () => {},
     controlBounds: () => null,
@@ -91,9 +101,82 @@ test("disposing releases exiting roots and keyboard even when a trigger cleanup 
   await settle();
   owner.menu.closeStartMenu();
   expect(owner.environment.mountedRoots).toBe(1);
-  expect(() => owner.menu.dispose()).toThrow("Start menu disposal failed");
+  expect(() => {
+    owner.menu.dispose();
+  }).toThrow("Start menu disposal failed");
   await settle();
   expect(owner.environment.mountedRoots).toBe(0);
   expect(owner.scheduler.pending).toBe(0);
   owner.environment.dispose();
+});
+
+function key(value: string): KeyInput {
+  return {
+    kind: "down",
+    key: value,
+    code: value,
+    keyCode: 0,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: false,
+    composing: false,
+    preventDefault() {},
+    stopPropagation() {},
+    consume() {},
+  };
+}
+
+test("keyboard Run retains its native completion through reentrant menu disposal", async () => {
+  let rejectOperation = (_error: unknown): void => {
+    throw new Error("executor missing");
+  };
+  const operation = new Promise<void>((_resolve, reject) => {
+    rejectOperation = reject;
+  });
+  const calls: string[] = [];
+  const owner = fixture({
+    openRunDialog() {
+      calls.push("run");
+      owner.menu.dispose();
+      return operation;
+    },
+  });
+  await owner.menu.toggleStartMenu();
+  await settle();
+  const own = spyOn(owner.environment.retirement, "own");
+  try {
+    owner.keyboard.dispatch(key("r"));
+    owner.keyboard.dispatch(key("Enter"));
+    expect(calls).toEqual(["run"]);
+    expect(own).toHaveBeenCalledWith(operation);
+    let complete = false;
+    const retirement = owner.environment.retirement.settled();
+    const observed = retirement.then(
+      () => {
+        complete = true;
+      },
+      () => {
+        complete = true;
+      },
+    );
+    await Promise.resolve();
+    expect(complete).toBe(false);
+    const error = new Error("Run failed");
+    rejectOperation(error);
+    try {
+      await retirement;
+      throw new Error("retirement should reject");
+    } catch (caught) {
+      expect(caught).toBe(error);
+    }
+    await observed;
+  } finally {
+    own.mockRestore();
+    owner.menu.dispose();
+    owner.environment.dispose();
+  }
 });

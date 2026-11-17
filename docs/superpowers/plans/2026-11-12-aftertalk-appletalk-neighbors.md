@@ -2,6 +2,34 @@
 
 **Status:** plan, nothing built. Three spikes (§3) decide whether it goes ahead as written.
 
+> **Status as of the engine-server-features PR (2026-11-13; this block is
+> current, the sections below are history).**
+>
+> Done:
+> - Phase 2 (Yore in the Chooser) ships: the AFP server runs on the
+>   vendored engine at `35fc66c` (`vendor/aftertalk/SOURCE.md`).
+> - Sessions are bound to a verified hardware address. Measured against
+>   System 7.5 in Machines: the Mac answers the server's AARP Request in
+>   13–16 ms; OpenSess is answered ~305–316 ms after it arrives (the
+>   engine's 300 ms window). Stable per-VM MACs and node hints (#2419)
+>   make restart-and-reconnect and a second VM connect at once.
+> - The Finder's desktop database is kept by the engine (Yore declines
+>   the dt host calls), so no `Desktop` file is made in a share.
+> - Connected Macs are reported (session events) in Settings; a stop with
+>   Macs connected sends the AFP shutdown attention with the reason and a
+>   2 s grace, and the user gets a notice; Settings asks first only when a
+>   Mac is copying a file in. A copy the stop cuts off is removed whole.
+> - Two Basilisk II VMs run at once and both mount the share.
+>
+> Remains:
+> - Phase 1 (the Mac in Neighbors, the AFP client) — not started; the
+>   engine's client ABI (0x20–0x3F) is now complete for it.
+> - Engine reports from this PR: names with `/` refused (a Yore `:`);
+>   `HostVolume` ignores a failed `volumeInfo` reply's status; an
+>   in-progress command's reply is lost when a stop closes its session.
+> - Persistent desktop database (host dt calls keyed by VFS record id) if
+>   Mac users need icons/comments to outlive a server run.
+
 **Goal.** Boot a classic Mac in Machines and it appears in Filer ▸ Neighbors, like
 a YoreNet peer. Open it, see its shared volumes, copy files out (later: in). Second
 half: the Yore desktop appears in the Mac's Chooser as an AppleShare server.
@@ -299,13 +327,62 @@ first 30 s after a new station MAC appears, then every 30 s. It exposes
 machine, address }`. A station that misses three lookups and whose port is gone is
 dropped. The module is public but not a `@wren-service` in v1.
 
-**Neighbors source seam.** `sdk/system/neighbors/internal/sources.ts`:
-`registerNeighborSource({ id, hosts(): Host[], fs: BackendFs })`. `netFS` becomes a
-composite: `/` lists YoreNet peers then every other source's hosts, deeper paths
-route by host to the owning source. The YoreNet client becomes the first source,
-unchanged in behaviour. Ids stay namespaced (`netfs:` for YoreNet,
-`atalk:<station>:<volume>:<cnid>` for AFP) and `ownsId` routes by prefix. Name
-collisions between sources get a suffix from the later source.
+**Neighbors source seam (built: connect → volumes → mounted volume).**
+`sdk/system/neighbors/internal/sources.ts` is a composite over registered
+sources (`registerNeighborSource`); YoreNet is the first. Every source,
+YoreNet included, implements the whole contract below (registration refuses a
+source missing `connect`, `disconnect`, `volumes`, `mountVolume` or
+`unmountVolume`); there is no "always usable" source any more. YoreNet's ids
+and paths are unchanged: a peer is `available` until opened, `connect` is one
+list of its top level, its shared folders are volumes (a nested one keeps its
+path as the volume's `root`), and mounting a share lists it once and starts
+the peer's change pushes; unmounting sends the Yore File Protocol's
+`KIND_UNWATCH` (added inside version 2; an older host answers EINVAL and the
+client drops its pushes for anything not open). This desktop's own entry is a
+`permanent` host: always connected, its shares always mounted, never
+ejected. What every source implements:
+
+- **Host state.** `hosts()` reports each host's `state`
+  (`available | needs-sign-in | connected | error`, plus `message`) and
+  `signIn` (`guest`, `password`). The composite adds `connecting`. Read it with
+  `hostAt(path)`; it is never stamped on records.
+- **Explicit connect only.** `connect(host, credentials?)` →
+  `{ ok } | { needs: "sign-in", methods, message?, refused? } | { error }`, and
+  `disconnect(host)`. Only `NeighborsFs.connect` calls it: listing, stat,
+  reads, id lookups and the places tree never do. A host that is not
+  connected lists an empty folder.
+- **Volumes.** `volumes(host)` → `{ id, name, readOnly?, needsPassword?,
+  mounted }`. `/Neighbors/<host>` lists them as records marked `volume: true`
+  with `mounted`/`readOnly`; a volume's files are reachable only while it is
+  mounted. `mountVolume(host, volume, password?)` →
+  `{ ok } | { needs: "password", refused? } | { error }`, and
+  `unmountVolume`. One canonical path per file: `/Neighbors/<host>/<volume>/…`.
+- **Mounts are not VFS mounts.** Mounted volumes live in the composite (one
+  mechanism for every source); the public `mountedVolumes` signal feeds
+  Filer's sidebar rows (entry points to the canonical path, with Eject), and a
+  `neighbor` entry in the mounter catalog routes Eject, `umount` and `mount`'s
+  list. Unmounting a host's last volume disconnects it. A session the source
+  drops (`onChange`) unmounts its volumes with one notice per host.
+- **Holders.** A mount is held by whoever asked: `"user"` for one opened by
+  hand, a program's name for one it keeps while it reads (Calendar's
+  subscriptions). A volume unmounts when its last holder lets go
+  (`unmountVolume(path, { holder })`); an Eject ends every hold.
+- **Explicit actions mount; nothing else does.** `ensureMounted(path)`
+  (`sdk/system/neighbors.ts`) is the one helper an explicit action calls —
+  a `yfp://` link, an alias, shortcut, recent or startup item, a desktop icon,
+  the places tree, column view. A program's read of an unmounted path lists
+  empty, stats null, writes EROFS, and never contacts the host. Mounts are
+  session-scoped: nothing is mounted after a reload.
+- **Streamed reads.** `fs.readBlob` / `fs.openReadSource` (ranged) are
+  forwarded per path; the VFS asks the composite's `readsBytes(sub)` first, so
+  a source without them (YoreNet) keeps body-in-record reads, inside a mounted
+  volume only.
+- **Writability** comes from what the source holds (`isWritablePath(remote,
+  host)`, asked only inside a mounted volume; a volume's `readOnly`). A host
+  nobody lists is not writable; a write there fails EOFFLINE, and one into an
+  unmounted volume EROFS.
+- A demo source (`neighbors/internal/demo-source.ts`, `?neighborsDemo=1`)
+  models AFP-like hosts for driving the UI before this source exists.
 
 **AFP source (`appletalk-source.ts`).**
 - `/Neighbors/<Mac name>` lists volumes; `/<volume>/…` is the tree.
@@ -320,12 +397,18 @@ collisions between sources get a suffix from the later source.
   instead of a hard-coded path.
 - 5 s listing cache per directory, invalidated on our own writes; `vfsInvalidate`
   on station changes, as the roster does today.
-- **Sign-in.** Try guest (No User Authent) first. If the server refuses or offers
-  no guest volumes, opening the host raises the Dialog service's prompt
-  ("Connect to <Mac> as: Guest / Registered User", name, password), parented to
-  the Filer window. Credentials live in memory for the session; nothing is stored.
-  Clear-text UAM is used only when the server offers nothing better, and the
-  dialog says so.
+- **Sign-in.** The source reports what the server offers in `signIn`
+  (No User Authent → `guest`, a UAM → `password`) and answers `connect` with
+  `needs: "sign-in"` (and `refused` after a bad password). The composite does
+  the rest: guest first, silently, when offered and nothing was given (kept
+  only if it shows a volume or no password is offered); otherwise the shell's
+  sign-in sheet (`shell/neighbors/sign-in-sheet.ts`, a sheet on the window that
+  opened the host) asks. Credentials live in memory for the session only,
+  are never logged, and go on disconnect. When only Clear-text UAM is offered,
+  the source passes `message: "<Mac> sends passwords unencrypted."` and the
+  sheet shows it.
+- Names may not contain "/" (a Neighbors path segment): map them the way
+  Mac OS X does (`/` ↔ `:`).
 - One AFP session per station, opened on first use, closed after 5 min idle and
   when the station goes away. ASP tickles keep it alive while open.
 

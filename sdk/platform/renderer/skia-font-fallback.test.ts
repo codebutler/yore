@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -29,7 +30,10 @@ test("ordered native stacks resolve real horizontal arrows without substitutions
     faces: { vt, bitcount, symbols },
     stacks: { ui: ["vt", "symbols"], display: ["bitcount", "vt", "symbols"] },
   });
-  const surface = kit.MakeSurface(260, 380)!;
+  const surface = requireFixture(
+    kit.MakeSurface(260, 380),
+    "skia-font-fallback.test.ts:32: expected kit.MakeSurface(260, 380)",
+  );
   const paint = new kit.Paint();
   paint.setColor(kit.BLACK);
   try {
@@ -73,13 +77,16 @@ test("ordered native stacks resolve real horizontal arrows without substitutions
     );
     const image = surface.makeImageSnapshot();
     try {
-      const pixels = image.readPixels(0, 0, {
-        width: 260,
-        height: 380,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        image.readPixels(0, 0, {
+          width: 260,
+          height: 380,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-font-fallback.test.ts:76: expected image.readPixels(0, 0, { width: 260, height: 380, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SR",
+      );
       expect(
         [...pixels].filter((value, index) => index % 4 === 3 && value > 0).length,
       ).toBeGreaterThan(80);

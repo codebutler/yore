@@ -1,6 +1,8 @@
-import { expect, test } from "bun:test";
-import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
-import { Tree, Window } from "../../sdk/gui/toolkit.ts";
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
+import { afterAll, expect, test } from "bun:test";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { Tree, Widget, Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { windowFrameNode } from "../../sdk/gui/internal/window-frame/frame-node.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
@@ -14,10 +16,15 @@ import { newItemDir, surfTargetPage } from "./store.ts";
 import { SITE_ROOT } from "../../sdk/system/web/config.ts";
 import { buildSpinView } from "./view.ts";
 
+const environments: Array<ReturnType<typeof recordingEnvironment>> = [];
+afterAll(() => {
+  for (const host of environments) host.environment.dispose();
+});
 function recordingWindow(): Window {
   const root = new Window({ frame: { name: "spin-context", noTitlebar: true, noResize: true } });
-  const mounted = root.mount(new RecordingRenderer(), "spin-context");
-  root.own(() => mounted.unmount());
+  const host = recordingEnvironment();
+  environments.push(host);
+  host.environment.mount(root);
   windowSystem(root).reveal(false);
   return root;
 }
@@ -34,7 +41,10 @@ function setup() {
   // The commands' real handlers open dialogs and the preview; count the runs
   // instead (a row calls its command's run()).
   for (const id of ["spin.new-page", "spin.new-folder", "spin.open-in-surf"]) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "apps/spin/context-menu.test.ts requires win.command(id)",
+    );
     command.run = () => {
       calls.push(id);
       return true;
@@ -58,9 +68,12 @@ test("a folder's menu has New Page and New Folder as the commands' rows", () => 
     [0, "spin.new-page"],
     [1, "spin.new-folder"],
   ] as const) {
-    const command = win.command(id)!;
-    expect(items[index]!.getIcon()).toBe(command.getIcon());
-    expect(items[index]!.isEnabled()).toBe(command.isEnabled());
+    const command = requiredFixtureValue(
+      win.command(id),
+      "a folder's menu has New Page and New Folder as the commands' rows requires win.command(id)",
+    );
+    expect(items[index].getIcon()).toBe(command.getIcon());
+    expect(items[index].isEnabled()).toBe(command.isEnabled());
   }
   view.dispose();
 });
@@ -69,7 +82,12 @@ test("a page's menu has Open in Surf as the command's row; the rest are object r
   const { win, view, rows } = setup();
   const items = spinTreeMenu(win, "leaf", rows).items();
   expect(items.map(label)).toEqual(["Open in Surf", "Rename", "Duplicate", "-", "Delete"]);
-  expect(items[0]!.getIcon()).toBe(win.command("spin.open-in-surf")!.getIcon());
+  expect(items[0].getIcon()).toBe(
+    requiredFixtureValue(
+      win.command("spin.open-in-surf"),
+      "a page's menu has Open in Surf as the command's row; the rest are object rows requires win.command(\"spin.open-in-surf\")",
+    ).getIcon(),
+  );
   view.dispose();
 });
 
@@ -82,15 +100,15 @@ test("the empty area's menu is New Page and New Folder", () => {
 test("choosing a command row runs its command once; an object row runs its own action", () => {
   const { win, view, calls, rows } = setup();
   const folder = spinTreeMenu(win, "branch", rows).items();
-  folder[0]!.click();
-  folder[1]!.click();
-  folder[3]!.click();
-  folder[4]!.click();
+  folder[0].click();
+  folder[1].click();
+  folder[3].click();
+  folder[4].click();
   expect(calls.filter((c) => c.startsWith("spin."))).toEqual(["spin.new-page", "spin.new-folder"]);
   expect(calls.filter((c) => !c.startsWith("spin."))).toEqual(["rename", "remove"]);
   const page = spinTreeMenu(win, "leaf", rows).items();
-  page[0]!.click();
-  page[2]!.click();
+  page[0].click();
+  page[2].click();
   expect(calls.filter((c) => c === "spin.open-in-surf")).toEqual(["spin.open-in-surf"]);
   expect(calls).toContain("duplicate");
   view.dispose();
@@ -98,8 +116,11 @@ test("choosing a command row runs its command once; an object row runs its own a
 
 test("a row follows its command's enabled state", () => {
   const { win, view, rows } = setup();
-  const command = win.command("spin.new-page")!;
-  const row = spinTreeMenu(win, "root", rows).items()[0]!;
+  const command = requiredFixtureValue(
+    win.command("spin.new-page"),
+    'a row follows its command\'s enabled state requires win.command("spin.new-page")',
+  );
+  const row = spinTreeMenu(win, "root", rows).items()[0];
   expect(row.isEnabled()).toBe(true);
   command.enabled(false);
   expect(row.isEnabled()).toBe(false);
@@ -138,10 +159,12 @@ test("right-clicking a page selects its row but leaves the open page alone", asy
   // stats it, so a right-click that opened the page would show here.
   const statted: string[] = [];
   const unbindFs = bindFileSystem({
-    list: async () => [],
-    stat: async (path: string) => {
-      statted.push(path);
-      return { path, name: path.slice(path.lastIndexOf("/") + 1), type: "note", body: "# A" };
+    list: () => fixturePromise(() => []),
+    stat: (path: string) => {
+      return fixturePromise(() => {
+        statted.push(path);
+        return { path, name: path.slice(path.lastIndexOf("/") + 1), type: "note", body: "# A" };
+      });
     },
     watch: () => ({ cancel() {} }),
     invalidate() {},
@@ -153,14 +176,18 @@ test("right-clicking a page selects its row but leaves the open page alone", asy
   host.environment.mount(win);
   win.setVisibility(true).activate();
   try {
-    const tree = descendants(windowFrameNode(win)).find(
-      (node): node is Tree => node instanceof Tree,
-    )!;
+    const tree = requiredFixtureValue(
+      descendants(windowFrameNode(win)).find((node): node is Tree => node instanceof Tree),
+      "right-clicking a page selects its row but leaves the open page alone requires descendants(windowFrameNode(win)).find( (node): node is Tree => node instanceof Tree, )",
+    );
     tree.nodes([{ id: "/Home/Site/a.md", label: "a.md", icon: "px-file-text" }]);
-    const row = descendants(tree).find(
-      (node) => node.state.semantics.role === "treeitem" && node.state.semantics.label === "a.md",
-    )!;
-    expect(row.state.semantics.selected).toBe(false);
+    const row = requiredFixtureValue(
+      descendants(tree).find(
+        (node): node is Widget => node instanceof Widget && node.getAriaLabel() === "a.md",
+      ),
+      'right-clicking a page selects its row but leaves the open page alone requires descendants(tree).find( (node) => node.state.semantics.role === "treeitem" && node.state.semantics.l',
+    );
+    expect(row.isSelected()).toBe(false);
     host.renderer.emit({
       type: "context-press",
       id: row.id,
@@ -170,10 +197,11 @@ test("right-clicking a page selects its row but leaves the open page alone", asy
     });
     for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
     // The right-click selected the page's row…
-    expect(row.state.semantics.selected).toBe(true);
+    expect(row.isSelected()).toBe(true);
     // …and nothing opened it: no stat, so no editor tab and no save of the open page.
     expect(statted).not.toContain("/Home/Site/a.md");
   } finally {
+    await view.onQuit();
     view.dispose();
     host.environment.dispose();
     uninstall();

@@ -90,7 +90,9 @@ export class Popover extends Widget {
       throw new Error("only a detached root popover can open as an overlay");
     }
     const mounted = environment.mount(this);
-    this.#unmountOverlay = () => mounted.dispose();
+    this.#unmountOverlay = () => {
+      mounted.dispose();
+    };
     try {
       this.#wireEscape();
       this.#place();
@@ -206,8 +208,7 @@ export class Popover extends Widget {
 
   #wireEscape(): void {
     let unregister: (() => void) | null = null;
-    let cancelled = false;
-    if (!cancelled && !this.#closed && this.#options.dismissOnEscape !== false) {
+    if (!this.#closed && this.#options.dismissOnEscape !== false) {
       unregister = this.requireEnvironment().services.keyboard.push("popover", (event) => {
         if (this.#closed || event.kind !== "down" || event.key !== "Escape") return;
         this.close("escape");
@@ -215,7 +216,6 @@ export class Popover extends Widget {
       });
     }
     this.own(() => {
-      cancelled = true;
       unregister?.();
     });
   }

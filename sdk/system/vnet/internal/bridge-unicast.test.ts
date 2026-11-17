@@ -1,4 +1,4 @@
-// @ts-nocheck
+import { loadTcpipTestModule, type TcpipTestModule, type NetworkStack } from "./tcpip-test.ts";
 // bridge-unicast.test.ts — a unicast addressed to a bridge port's OWN hardware
 // address is delivered to the CPU (the lwIP gateway), never out that port.
 // That is lwIP's bridgeif design (bridgeif_is_local_mac), not a switching bug.
@@ -17,16 +17,16 @@ import { test, expect, beforeAll } from "bun:test";
 const MAC_A = "52:54:00:cb:02:01"; // tap A's own hwaddr, also the sender
 const MAC_B = "52:54:00:cb:00:03"; // tap B's own hwaddr (== WAN_ROUTER_MAC)
 const BCAST = "ff:ff:ff:ff:ff:ff";
-const hexMac = (m) => Uint8Array.from(m.split(":").map((b) => parseInt(b, 16)));
-const dstMacOf = (f) =>
+const hexMac = (m: string) => Uint8Array.from(m.split(":").map((b) => parseInt(b, 16)));
+const dstMacOf = (f: Uint8Array) =>
   Array.from(f.subarray(0, 6), (b) => b.toString(16).padStart(2, "0")).join(":");
 
-let createStack;
+let createStack: TcpipTestModule["createStack"];
 beforeAll(async () => {
-  ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
+  ({ createStack } = await loadTcpipTestModule());
 });
 
-async function waitFor(pred, what, ms = 2000) {
+async function waitFor(pred: () => boolean, what: string, ms = 2000) {
   const end = Date.now() + ms;
   while (!pred()) {
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
@@ -35,7 +35,7 @@ async function waitFor(pred, what, ms = 2000) {
 }
 
 /** Minimal ethernet frame: dst[6] src[6] ethertype[2] + payload. */
-function ethFrame(dstMac, srcMac, ethertype, payload = new Uint8Array(46)) {
+function ethFrame(dstMac: string, srcMac: string, ethertype: number, payload = new Uint8Array(46)) {
   const f = new Uint8Array(14 + payload.length);
   f.set(hexMac(dstMac), 0);
   f.set(hexMac(srcMac), 6);
@@ -46,18 +46,19 @@ function ethFrame(dstMac, srcMac, ethertype, payload = new Uint8Array(46)) {
 }
 
 /** Wrap a tap: inject frames via write(), collect received frames in `got`. */
-function drive(tap) {
+function drive(tap: Awaited<ReturnType<NetworkStack["interfaces"]["createTap"]>>) {
   const writer = tap.writable.getWriter();
-  const got = [];
-  (async () => {
+  const got: Uint8Array[] = [];
+  // The fixture pump runs independently; unhandled failures still fail the test.
+  void (async () => {
     const reader = tap.readable.getReader();
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      if (value) got.push(value);
+      got.push(value);
     }
   })();
-  return { inject: (f) => writer.write(f), got };
+  return { inject: (f: Uint8Array) => writer.write(f), got };
 }
 
 async function makeBridged() {

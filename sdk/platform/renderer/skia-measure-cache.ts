@@ -20,14 +20,16 @@ export class SkiaMeasureCache<T> {
 
   delete(text: string, context: string, width: string): void {
     const contexts = this.#texts.get(text);
-    const widths = contexts?.get(context);
-    const entry = widths?.get(width);
+    if (!contexts) return;
+    const widths = contexts.get(context);
+    if (!widths) return;
+    const entry = widths.get(width);
     if (!entry) return;
     this.#lru.delete(entry);
-    widths!.delete(width);
+    widths.delete(width);
     this.#units -= context.length + width.length;
-    if (!widths!.size) contexts!.delete(context);
-    if (!contexts!.size) {
+    if (!widths.size) contexts.delete(context);
+    if (!contexts.size) {
       this.#texts.delete(text);
       this.#units -= text.length;
     }
@@ -49,7 +51,10 @@ export class SkiaMeasureCache<T> {
       this.#units += text.length;
     }
     let widths = contexts.get(context);
-    if (!widths) contexts.set(context, (widths = new Map()));
+    if (!widths) {
+      widths = new Map();
+      contexts.set(context, widths);
+    }
     const old = widths.get(width);
     if (old) this.#lru.delete(old);
     else this.#units += context.length + width.length;
@@ -60,7 +65,8 @@ export class SkiaMeasureCache<T> {
       this.#lru.size > this.limit ||
       (this.#units > this.maxUnits && (!this.allowOversizedText || this.#texts.size > 1))
     ) {
-      const oldest = this.#lru.values().next().value!;
+      const oldest = this.#lru.values().next().value;
+      if (!oldest) throw new Error("Text measure cache has no eviction candidate");
       this.delete(oldest.text, oldest.context, oldest.width);
     }
   }

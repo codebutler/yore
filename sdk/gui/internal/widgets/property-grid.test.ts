@@ -1,3 +1,6 @@
+import { requiredProperty } from "../../../std/testing/required.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
 import { signal } from "../../../std/signal.ts";
@@ -24,22 +27,25 @@ import {
 
 const walk = (n: WidgetNode): WidgetNode[] => [n, ...n.childNodes.flatMap(walk)];
 const parentOf = (root: WidgetNode, child: WidgetNode) =>
-  walk(root).find((n) => n.childNodes.includes(child))!;
+  requiredFixtureValue(
+    walk(root).find((n) => n.childNodes.includes(child)),
+    "sdk/gui/internal/widgets/property-grid.test.ts requires walk(root).find((n) => n.childNodes.includes(child))",
+  );
 
 function labels(node: WidgetNode): string[] {
   return walk(node)
-    .map((n) => n.state.content.text)
+    .map((n) => widgetKernel(n).state.content.text)
     .filter((t): t is string => typeof t === "string" && t !== "");
 }
 
 test("large property grids realize nearby editors and reveal a distant row", () => {
   const specs = Array.from({ length: 1000 }, (_, index) => ({
-    key: `p${index}`,
-    label: `Property ${index}`,
+    key: `p${String(index)}`,
+    label: `Property ${String(index)}`,
     kind: "text" as const,
   }));
   const grid = new PropertyGrid().h(200).sections([{ id: "many", label: "Many", specs }]);
-  const mounted = grid.mount(new RecordingRenderer(), "large-properties");
+  const mounted = widgetKernel(grid).mount(new RecordingRenderer(), "large-properties");
   const list = walk(grid).find((node) => node instanceof ListView) as ListView<string>;
   expect(list.visibleRange().end).toBeLessThan(30);
   expect(grid.focusRow("p900")).toBe(true);
@@ -54,47 +60,51 @@ test("large property grids realize nearby editors and reveal a distant row", () 
 
 test("large property grids window section captions and retain owned content", () => {
   const sections = Array.from({ length: 1000 }, (_, index) => ({
-    id: `s${index}`,
-    label: `Section ${index}`,
+    id: `s${String(index)}`,
+    label: `Section ${String(index)}`,
   }));
   const grid = new PropertyGrid().h(200).sections(sections);
-  const mounted = grid.mount(new RecordingRenderer(), "many-sections");
+  const mounted = widgetKernel(grid).mount(new RecordingRenderer(), "many-sections");
   expect(walk(grid).find((node) => node instanceof ListView)).toBeInstanceOf(ListView);
   mounted.dispose();
   const content = Array.from({ length: 1000 }, () => new Box());
   const owned = new PropertyGrid().h(200).sections([{ id: "owned", label: "Owned", content }]);
-  const ownedMount = owned.mount(new RecordingRenderer(), "owned-content");
+  const ownedMount = widgetKernel(owned).mount(new RecordingRenderer(), "owned-content");
   const list = walk(owned).find((node) => node instanceof ListView) as ListView<string>;
   list.scrollToIndex(900);
-  expect(content[0]!.lifecycle).not.toBe("disposed");
-  expect(walk(owned)).toContain(content[899]!);
+  expect(content[0].lifecycle).not.toBe("disposed");
+  expect(walk(owned)).toContain(content[899]);
   list.scrollToIndex(1);
-  expect(walk(owned)).toContain(content[0]!);
+  expect(walk(owned)).toContain(content[0]);
   ownedMount.dispose();
   owned.dispose();
-  expect(content[0]!.lifecycle).toBe("disposed");
+  expect(content[0].lifecycle).toBe("disposed");
 
   const tools = Array.from({ length: 1000 }, () => new Box());
-  const withTools = new PropertyGrid()
-    .h(200)
-    .sections(
-      tools.map((tool, index) => ({ id: `tool-${index}`, label: `Tool ${index}`, tools: [tool] })),
-    );
-  const toolsMount = withTools.mount(new RecordingRenderer(), "owned-tools");
+  const withTools = new PropertyGrid().h(200).sections(
+    tools.map((tool, index) => ({
+      id: `tool-${String(index)}`,
+      label: `Tool ${String(index)}`,
+      tools: [tool],
+    })),
+  );
+  const toolsMount = widgetKernel(withTools).mount(new RecordingRenderer(), "owned-tools");
   const toolsList = walk(withTools).find((node) => node instanceof ListView) as ListView<string>;
   toolsList.scrollToIndex(900);
-  expect(tools[0]!.lifecycle).not.toBe("disposed");
+  expect(tools[0].lifecycle).not.toBe("disposed");
   toolsList.scrollToIndex(0);
-  expect(walk(withTools)).toContain(tools[0]!);
+  expect(walk(withTools)).toContain(tools[0]);
   toolsMount.dispose();
   withTools.dispose();
-  expect(tools[0]!.lifecycle).toBe("disposed");
+  expect(tools[0].lifecycle).toBe("disposed");
 });
 
 /** The grid row for a property label. */
 function row(grid: PropertyGrid, label: string): WidgetNode | undefined {
   return walk(grid).find(
-    (n) => n.state.semantics.role === "row" && n.state.semantics.label === label,
+    (n) =>
+      widgetKernel(n).state.semantics.role === "row" &&
+      widgetKernel(n).state.semantics.label === label,
   );
 }
 
@@ -114,7 +124,10 @@ function editor(grid: PropertyGrid, label: string): WidgetNode | undefined {
 
 /** The grid's focusable body — its one Tab stop. */
 function body(grid: PropertyGrid): WidgetNode {
-  return walk(grid).find((n) => n.state.semantics.role === "grid")!;
+  return requiredFixtureValue(
+    walk(grid).find((n) => widgetKernel(n).state.semantics.role === "grid"),
+    'sdk/gui/internal/widgets/property-grid.test.ts requires walk(grid).find((n) => widgetKernel(n).state.semantics.role === "grid")',
+  );
 }
 
 const NO_MODS = { shift: false, alt: false, ctrl: false, meta: false };
@@ -267,7 +280,11 @@ test("a labelled section is a category row over its property rows and content", 
   expect((editor(grid, "Color") as ColorPicker).getValue().toString()).toBe("#ff0000");
   const angle = editor(grid, "Angle") as Input;
   expect(angle.getValue()).toBe("90");
-  expect(angle.state.control).toMatchObject({ inputType: "number", min: 0, step: 15 });
+  expect(widgetKernel(angle).state.control).toMatchObject({
+    inputType: "number",
+    min: 0,
+    step: 15,
+  });
   expect(walk(grid)).toContain(content);
 });
 
@@ -279,21 +296,47 @@ test("category tools sit on the category row's right; collapse survives a push",
   ]);
   const grid = new PropertyGrid().bindSections(sections);
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "root");
+  const mounted = widgetKernel(grid).mount(renderer, "root");
 
-  const category = walk(grid).find((n) => n.childNodes.includes(tools))!;
+  const category = requiredFixtureValue(
+    walk(grid).find((n) => n.childNodes.includes(tools)),
+    "category tools sit on the category row's right; collapse survives a push requires walk(grid).find((n) => n.childNodes.includes(tools))",
+  );
   expect(category.childNodes.at(-1)).toBe(tools);
-  const toggle = walk(category).find((n) => n.state.semantics.label === "Fill")!;
-  expect(toggle.state.semantics.expanded).toBe(true);
+  const toggle = requiredFixtureValue(
+    walk(category).find((n) => widgetKernel(n).state.semantics.label === "Fill"),
+    'category tools sit on the category row\'s right; collapse survives a push requires walk(category).find((n) => widgetKernel(n).state.semantics.label === "Fill")',
+  );
+  expect(widgetKernel(toggle).state.semantics.expanded).toBe(true);
 
   press(renderer, toggle.id);
   expect(grid.isCollapsed("fill")).toBe(true);
-  expect(toggle.state.semantics.expanded).toBe(false);
-  expect(parentOf(grid, row(grid, "Type")!).state.layout.hidden).toBe(true);
+  expect(widgetKernel(toggle).state.semantics.expanded).toBe(false);
+  expect(
+    widgetKernel(
+      parentOf(
+        grid,
+        requiredFixtureValue(
+          row(grid, "Type"),
+          'category tools sit on the category row\'s right; collapse survives a push requires row(grid, "Type")',
+        ),
+      ),
+    ).state.layout.hidden,
+  ).toBe(true);
 
   // Same category id in the next push → still collapsed.
   sections.set([{ ...fillSection() }]);
-  expect(parentOf(grid, row(grid, "Type")!).state.layout.hidden).toBe(true);
+  expect(
+    widgetKernel(
+      parentOf(
+        grid,
+        requiredFixtureValue(
+          row(grid, "Type"),
+          'category tools sit on the category row\'s right; collapse survives a push requires row(grid, "Type")',
+        ),
+      ),
+    ).state.layout.hidden,
+  ).toBe(true);
   // The keyboard skips rows under a collapsed category.
   key(renderer, body(grid).id, "ArrowDown");
   expect(grid.getSelectedKey()).toBeNull();
@@ -315,9 +358,15 @@ test("PropertyGrid previews every keystroke and commits the gesture once", () =>
   const renderer = new RecordingRenderer();
   const edits: PropertyEdit[] = [];
   const grid = new PropertyGrid().sections([fillSection()]).onEdit((edit) => edits.push(edit));
-  const mounted = grid.mount(renderer, "root");
-  const type = editor(grid, "Type")!;
-  const angle = editor(grid, "Angle")!;
+  const mounted = widgetKernel(grid).mount(renderer, "root");
+  const type = requiredFixtureValue(
+    editor(grid, "Type"),
+    'PropertyGrid previews every keystroke and commits the gesture once requires editor(grid, "Type")',
+  );
+  const angle = requiredFixtureValue(
+    editor(grid, "Angle"),
+    'PropertyGrid previews every keystroke and commits the gesture once requires editor(grid, "Angle")',
+  );
 
   commitText(renderer, angle.id, "45");
   renderer.emit({ type: "change", id: type.id, value: "linear", checked: null });
@@ -340,7 +389,7 @@ test("a clamped number preview does not replace the digits being typed", () => {
       if (edit.phase !== "preview" || edit.key !== "size") return;
       values.set({ size: Math.max(6, Math.min(96, Math.round(Number(edit.value)))) });
     });
-  const mounted = grid.mount(renderer, "root");
+  const mounted = widgetKernel(grid).mount(renderer, "root");
   const input = editor(grid, "FontSize") as Input;
   expect(input.getValue()).toBe("14");
   renderer.emit({ type: "input", id: input.id, value: "1" });
@@ -355,7 +404,7 @@ test("a clamped number preview does not replace the digits being typed", () => {
 });
 
 test("the color row forwards the picker's preview, commit and cancel phases", async () => {
-  const { environment, renderer } = recordingEnvironment();
+  const { keyboard, environment, renderer } = recordingEnvironment();
   const edits: PropertyEdit[] = [];
   const grid = new PropertyGrid()
     .sections([fillSection()])
@@ -370,8 +419,8 @@ test("the color row forwards the picker's preview, commit and cancel phases", as
     rect: { left: 0, top: 0, right: 160, bottom: 180, width: 160, height: 180 },
   });
   await color.open({ left: 0, top: 0, right: 44, bottom: 22 });
-  environment.services.keyboard.dispatch(keyDown("ArrowRight"));
-  environment.services.keyboard.dispatch(keyDown("Escape"));
+  keyboard.dispatch(keyDown("ArrowRight"));
+  keyboard.dispatch(keyDown("Escape"));
 
   expect(edits).toEqual([
     { key: "fill.color", value: "#000000", phase: "preview" },
@@ -381,7 +430,7 @@ test("the color row forwards the picker's preview, commit and cancel phases", as
 });
 
 test("the color row carries a theme pick as its token, never a frozen hex", async () => {
-  const { environment, renderer } = recordingEnvironment();
+  const { keyboard, environment, renderer } = recordingEnvironment();
   const edits: PropertyEdit[] = [];
   const grid = new PropertyGrid()
     .sections([fillSection()])
@@ -398,9 +447,9 @@ test("the color row carries a theme pick as its token, never a frozen hex", asyn
   await color.open({ left: 0, top: 0, right: 44, bottom: 22 });
   // Seed the cursor, walk the four palette rows, step into the theme row
   // (Accent) and one right (Foreground), then commit.
-  for (let i = 0; i < 6; i++) environment.services.keyboard.dispatch(keyDown("ArrowDown"));
-  environment.services.keyboard.dispatch(keyDown("ArrowRight"));
-  environment.services.keyboard.dispatch(keyDown("Enter"));
+  for (let i = 0; i < 6; i++) keyboard.dispatch(keyDown("ArrowDown"));
+  keyboard.dispatch(keyDown("ArrowRight"));
+  keyboard.dispatch(keyDown("Enter"));
   expect(edits.at(-1)).toEqual({ key: "fill.color", value: "foreground", phase: "commit" });
 });
 
@@ -415,7 +464,14 @@ test("a values-only push updates editors in place, without rebuilding rows", () 
   expect(editor(grid, "Angle")).toBe(angle);
   expect(angle.getValue()).toBe("25");
   expect(color.getValue().toString()).toBe("#0000ff");
-  expect(labels(row(grid, "Color")!)).toContain("#0000ff");
+  expect(
+    labels(
+      requiredFixtureValue(
+        row(grid, "Color"),
+        'a values-only push updates editors in place, without rebuilding rows requires row(grid, "Color")',
+      ),
+    ),
+  ).toContain("#0000ff");
 });
 
 test("the grid disposes the widgets a replaced section handed it", () => {
@@ -447,9 +503,11 @@ test("text, multiline, boolean, readonly and unsettable color rows", () => {
       backColor: "",
     })
     .bindSelectedKey(selected)
-    .onSelect((key) => selected.set(key))
+    .onSelect((key) => {
+      selected.set(key);
+    })
     .onEdit((edit) => edits.push(edit));
-  const mounted = grid.mount(renderer, "root");
+  const mounted = widgetKernel(grid).mount(renderer, "root");
   const name = editor(grid, "(Name)") as Input;
   const caption = editor(grid, "Caption") as TextArea;
   const enabled = editor(grid, "Enabled") as Select;
@@ -457,10 +515,24 @@ test("text, multiline, boolean, readonly and unsettable color rows", () => {
   expect(name.getValue()).toBe("Command1");
   expect(caption.getValue()).toBe("Go\nNow");
   expect(enabled.getValue()).toBe("true");
-  expect(labels(row(grid, "Type")!)).toContain("CommandButton");
+  expect(
+    labels(
+      requiredFixtureValue(
+        row(grid, "Type"),
+        'text, multiline, boolean, readonly and unsettable color rows requires row(grid, "Type")',
+      ),
+    ),
+  ).toContain("CommandButton");
   // An unset colour names its unset label and dims its swatch.
-  expect(labels(row(grid, "BackColor")!)).toContain("Theme");
-  expect((editor(grid, "BackColor") as ColorPicker).state.paint.opacity).toBe(0.35);
+  expect(
+    labels(
+      requiredFixtureValue(
+        row(grid, "BackColor"),
+        'text, multiline, boolean, readonly and unsettable color rows requires row(grid, "BackColor")',
+      ),
+    ),
+  ).toContain("Theme");
+  expect(widgetKernel(editor(grid, "BackColor") as ColorPicker).state.paint.opacity).toBe(0.35);
 
   commitText(renderer, name.id, "Go");
   renderer.emit({ type: "change", id: enabled.id, value: "false", checked: null });
@@ -492,17 +564,24 @@ test("text-shaped rows commit from shared editing keys and focus without native 
       },
     ])
     .onEdit((edit) => edits.push(edit));
-  const mounted = grid.mount(renderer, "root");
-  const inputs = renderer.mounts[0]!.inputs;
+  const mounted = widgetKernel(grid).mount(renderer, "root");
+  const inputs = renderer.mounts[0].inputs;
 
   for (const [label, value, propertyKey, parsed] of [
     ["Name", "Go", "name", "Go"],
     ["Count", "12", "count", 12],
     ["File", "/Home/Go", "file", "/Home/Go"],
   ] as const) {
-    const field = editor(grid, label)!;
+    const field = requiredFixtureValue(
+      editor(grid, label),
+      "text-shaped rows commit from shared editing keys and focus without native change requires editor(grid, label)",
+    );
     renderer.emit({ type: "focus", id: field.id, focused: true });
-    inputs.editing!(field.id, { input: { type: "text", text: value } });
+    requiredProperty(
+      inputs,
+      "editing",
+      "text-shaped rows commit from shared editing keys and focus without native change requires stable method editing",
+    ).editing(field.id, { input: { type: "text", text: value } });
     key(renderer, field.id, "Enter", { inText: true });
     expect(edits.at(-1)).toEqual({ key: propertyKey, value: parsed, phase: "commit" });
     const count = edits.length;
@@ -510,9 +589,16 @@ test("text-shaped rows commit from shared editing keys and focus without native 
     expect(edits).toHaveLength(count);
   }
 
-  const notes = editor(grid, "Notes")!;
+  const notes = requiredFixtureValue(
+    editor(grid, "Notes"),
+    'text-shaped rows commit from shared editing keys and focus without native change requires editor(grid, "Notes")',
+  );
   renderer.emit({ type: "focus", id: notes.id, focused: true });
-  inputs.editing!(notes.id, { input: { type: "text", text: "First line" } });
+  requiredProperty(
+    inputs,
+    "editing",
+    "text-shaped rows commit from shared editing keys and focus without native change requires stable method editing",
+  ).editing(notes.id, { input: { type: "text", text: "First line" } });
   key(renderer, notes.id, "Enter", { inText: true });
   expect(edits.at(-1)).toEqual({ key: "notes", value: "First line", phase: "preview" });
   renderer.emit({ type: "focus", id: notes.id, focused: false });
@@ -533,13 +619,23 @@ test("a set colour offers its unset label on the selected row, which commits emp
     .sections([controlSection()])
     .values({ backColor: "#336699" })
     .bindSelectedKey(selected)
-    .onSelect((key) => selected.set(key))
+    .onSelect((key) => {
+      selected.set(key);
+    })
     .onEdit((edit) => edits.push(edit));
-  const mounted = grid.mount(renderer, "root");
-  const clear = walk(row(grid, "BackColor")!).find((n) => n.state.content.text === "Theme")!;
-  expect(clear.state.layout.hidden).toBe(true);
+  const mounted = widgetKernel(grid).mount(renderer, "root");
+  const clear = requiredFixtureValue(
+    walk(
+      requiredFixtureValue(
+        row(grid, "BackColor"),
+        'a set colour offers its unset label on the selected row, which commits empty requires row(grid, "BackColor")',
+      ),
+    ).find((n) => widgetKernel(n).state.content.text === "Theme"),
+    'a set colour offers its unset label on the selected row, which commits empty requires walk(row(grid, "BackColor")!).find((n) => widgetKernel(n).state.content.text === "Theme")',
+  );
+  expect(widgetKernel(clear).state.layout.hidden).toBe(true);
   selected.set("backColor");
-  expect(clear.state.layout.hidden).toBe(false);
+  expect(widgetKernel(clear).state.layout.hidden).toBe(false);
   press(renderer, clear.id);
   expect(edits).toEqual([{ key: "backColor", value: "", phase: "commit" }]);
   mounted.dispose();
@@ -552,7 +648,7 @@ test("Escape in a text editor restores its value, reports cancel and returns to 
     .sections([controlSection()])
     .values({ name: "Command1" })
     .onEdit((edit) => edits.push(edit));
-  const mounted = grid.mount(renderer, "root");
+  const mounted = widgetKernel(grid).mount(renderer, "root");
   const name = editor(grid, "(Name)") as Input;
   renderer.emit({ type: "focus", id: name.id, focused: true });
   renderer.emit({ type: "input", id: name.id, value: "Oops" });
@@ -579,21 +675,27 @@ test("MIXED rows render blank and the selected key survives a rebuild", () => {
     .values({ name: "Command1", enabled: true, width: 100 })
     .bindMixed(signal<readonly string[]>(["width", "enabled"]))
     .bindSelectedKey(selected)
-    .onSelect((key) => selected.set(key));
-  const mounted = grid.mount(new RecordingRenderer(), "root");
+    .onSelect((key) => {
+      selected.set(key);
+    });
+  const mounted = widgetKernel(grid).mount(new RecordingRenderer(), "root");
   expect((editor(grid, "Width") as Input).getValue()).toBe("");
   expect((editor(grid, "Enabled") as Select).getValue()).toBe("");
   expect((editor(grid, "(Name)") as Input).getValue()).toBe("Command1");
 
   expect(grid.focusRow("width")).toBe(true);
   expect(selected.get()).toBe("width");
-  const nameCell = (label: string) => row(grid, label)!.childNodes[0]!;
-  expect(nameCell("Width").state.semantics.selected).toBe(true);
-  expect(nameCell("(Name)").state.semantics.selected).toBe(false);
+  const nameCell = (label: string) =>
+    requiredFixtureValue(
+      row(grid, label),
+      "MIXED rows render blank and the selected key survives a rebuild requires row(grid, label)",
+    ).childNodes[0];
+  expect(widgetKernel(nameCell("Width")).state.semantics.selected).toBe(true);
+  expect(widgetKernel(nameCell("(Name)")).state.semantics.selected).toBe(false);
 
   sections.set([{ ...controlSection(), id: "control2" }]);
   expect(selected.get()).toBe("width");
-  expect(nameCell("Width").state.semantics.selected).toBe(true);
+  expect(widgetKernel(nameCell("Width")).state.semantics.selected).toBe(true);
 
   sections.set([{ id: "form", specs: [{ key: "caption", label: "Caption", kind: "text" }] }]);
   expect(selected.get()).toBeNull();
@@ -608,7 +710,7 @@ test("focusRow with typed text seeds the editor and previews once", () => {
     .sections([controlSection()])
     .values({ name: "Command1" })
     .onEdit((edit) => edits.push(edit));
-  const mounted = grid.mount(renderer, "root");
+  const mounted = widgetKernel(grid).mount(renderer, "root");
   expect(grid.focusRow("name", "G")).toBe(true);
   expect((editor(grid, "(Name)") as Input).getValue()).toBe("G");
   expect(edits).toEqual([{ key: "name", value: "G", phase: "preview" }]);
@@ -623,41 +725,90 @@ test("rows select on pointer-down and never take the press from their controls",
   const grid = new PropertyGrid()
     .sections([controlSection()])
     .bindSelectedKey(selected)
-    .onSelect((key) => selected.set(key));
+    .onSelect((key) => {
+      selected.set(key);
+    });
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "root");
-  const enabled = editor(grid, "Enabled")!;
+  const mounted = widgetKernel(grid).mount(renderer, "root");
+  const enabled = requiredFixtureValue(
+    editor(grid, "Enabled"),
+    'rows select on pointer-down and never take the press from their controls requires editor(grid, "Enabled")',
+  );
   const ancestors = walk(grid).filter((n) => walk(n).includes(enabled) && n !== enabled);
-  expect(ancestors.some((n) => n.state.interactions.press)).toBe(false);
-  pointerDown(renderer, row(grid, "Enabled")!.id);
+  expect(ancestors.some((n) => widgetKernel(n).state.interactions.press)).toBe(false);
+  pointerDown(
+    renderer,
+    requiredFixtureValue(
+      row(grid, "Enabled"),
+      'rows select on pointer-down and never take the press from their controls requires row(grid, "Enabled")',
+    ).id,
+  );
   expect(selected.get()).toBe("enabled");
   // Selection paints the NAME cell only.
-  expect(row(grid, "Enabled")!.childNodes[0]!.state.semantics.selected).toBe(true);
-  expect(row(grid, "Enabled")!.childNodes[1]!.state.semantics.selected).toBeUndefined();
+  expect(
+    widgetKernel(
+      requiredFixtureValue(
+        row(grid, "Enabled"),
+        'rows select on pointer-down and never take the press from their controls requires row(grid, "Enabled")',
+      ).childNodes[0],
+    ).state.semantics.selected,
+  ).toBe(true);
+  expect(
+    widgetKernel(
+      requiredFixtureValue(
+        row(grid, "Enabled"),
+        'rows select on pointer-down and never take the press from their controls requires row(grid, "Enabled")',
+      ).childNodes[1],
+    ).state.semantics.selected,
+  ).toBeUndefined();
   mounted.dispose();
 });
 
 test("the selected name cell is solid accent while the grid has focus, a wash without", () => {
   const renderer = new RecordingRenderer();
   const grid = new PropertyGrid().sections([controlSection()]);
-  const mounted = grid.mount(renderer, "root");
+  const mounted = widgetKernel(grid).mount(renderer, "root");
   grid.focusRow("width");
-  const cell = row(grid, "Width")!.childNodes[0]!;
-  expect(cell.state.paint.background).toEqual({ token: "foreground", opacity: 0.16 });
-  renderer.emit({ type: "focus", id: editor(grid, "Width")!.id, focused: true });
-  expect(cell.state.paint.background).toEqual({ token: "accent", opacity: 0.85 });
-  expect(cell.state.paint.foreground).toEqual({ token: "window" });
-  renderer.emit({ type: "focus", id: editor(grid, "Width")!.id, focused: false });
-  expect(cell.state.paint.background).toEqual({ token: "foreground", opacity: 0.16 });
+  const cell = requiredFixtureValue(
+    row(grid, "Width"),
+    'the selected name cell is solid accent while the grid has focus, a wash without requires row(grid, "Width")',
+  ).childNodes[0];
+  expect(widgetKernel(cell).state.paint.background).toEqual({ token: "foreground", opacity: 0.16 });
+  renderer.emit({
+    type: "focus",
+    id: requiredFixtureValue(
+      editor(grid, "Width"),
+      'the selected name cell is solid accent while the grid has focus, a wash without requires editor(grid, "Width")',
+    ).id,
+    focused: true,
+  });
+  expect(widgetKernel(cell).state.paint.background).toEqual({ token: "accent", opacity: 0.85 });
+  expect(widgetKernel(cell).state.paint.foreground).toEqual({ token: "window" });
+  renderer.emit({
+    type: "focus",
+    id: requiredFixtureValue(
+      editor(grid, "Width"),
+      'the selected name cell is solid accent while the grid has focus, a wash without requires editor(grid, "Width")',
+    ).id,
+    focused: false,
+  });
+  expect(widgetKernel(cell).state.paint.background).toEqual({ token: "foreground", opacity: 0.16 });
   // The value cell never takes the selection colour.
-  expect(row(grid, "Width")!.childNodes[1]!.state.paint.background).toEqual({ token: "input" });
+  expect(
+    widgetKernel(
+      requiredFixtureValue(
+        row(grid, "Width"),
+        'the selected name cell is solid accent while the grid has focus, a wash without requires row(grid, "Width")',
+      ).childNodes[1],
+    ).state.paint.background,
+  ).toEqual({ token: "input" });
   mounted.dispose();
 });
 
 test("Up/Down/Home/End move the selected row; arrows in a text field stay there", () => {
   const renderer = new RecordingRenderer();
   const grid = new PropertyGrid().sections([controlSection()]);
-  const mounted = grid.mount(renderer, "root");
+  const mounted = widgetKernel(grid).mount(renderer, "root");
   const id = body(grid).id;
   key(renderer, id, "ArrowDown");
   expect(grid.getSelectedKey()).toBe("name");
@@ -670,10 +821,25 @@ test("Up/Down/Home/End move the selected row; arrows in a text field stay there"
   key(renderer, id, "Home");
   expect(grid.getSelectedKey()).toBe("name");
   // Inside a text field the arrows belong to the caret.
-  key(renderer, editor(grid, "(Name)")!.id, "ArrowDown", { inText: true });
+  key(
+    renderer,
+    requiredFixtureValue(
+      editor(grid, "(Name)"),
+      'Up/Down/Home/End move the selected row; arrows in a text field stay there requires editor(grid, "(Name)")',
+    ).id,
+    "ArrowDown",
+    { inText: true },
+  );
   expect(grid.getSelectedKey()).toBe("name");
   // From a dropdown they move the row and bring focus back to the grid.
-  key(renderer, editor(grid, "Enabled")!.id, "ArrowDown");
+  key(
+    renderer,
+    requiredFixtureValue(
+      editor(grid, "Enabled"),
+      'Up/Down/Home/End move the selected row; arrows in a text field stay there requires editor(grid, "Enabled")',
+    ).id,
+    "ArrowDown",
+  );
   expect(grid.getSelectedKey()).toBe("caption");
   expect(renderer.focusRequests.at(-1)?.id).toBe(id);
   mounted.dispose();
@@ -686,20 +852,35 @@ test("Enter, F2 and Tab go into the selected value; typing starts a text edit", 
     .sections([controlSection()])
     .values({ name: "Command1", width: 100 })
     .onEdit((edit) => edits.push(edit));
-  const mounted = grid.mount(renderer, "root");
+  const mounted = widgetKernel(grid).mount(renderer, "root");
   const id = body(grid).id;
   // Tab with nothing selected lands on the first row's value.
   key(renderer, id, "Tab");
   expect(grid.getSelectedKey()).toBe("name");
-  expect(renderer.focusRequests.at(-1)?.id).toBe(editor(grid, "(Name)")!.id);
+  expect(renderer.focusRequests.at(-1)?.id).toBe(
+    requiredFixtureValue(
+      editor(grid, "(Name)"),
+      'Enter, F2 and Tab go into the selected value; typing starts a text edit requires editor(grid, "(Name)")',
+    ).id,
+  );
   key(renderer, id, "End");
   key(renderer, id, "ArrowUp");
   key(renderer, id, "Enter");
-  expect(renderer.focusRequests.at(-1)?.id).toBe(editor(grid, "Width")!.id);
+  expect(renderer.focusRequests.at(-1)?.id).toBe(
+    requiredFixtureValue(
+      editor(grid, "Width"),
+      'Enter, F2 and Tab go into the selected value; typing starts a text edit requires editor(grid, "Width")',
+    ).id,
+  );
   key(renderer, id, "ArrowUp");
   key(renderer, id, "ArrowUp");
   key(renderer, id, "F2");
-  expect(renderer.focusRequests.at(-1)?.id).toBe(editor(grid, "Enabled")!.id);
+  expect(renderer.focusRequests.at(-1)?.id).toBe(
+    requiredFixtureValue(
+      editor(grid, "Enabled"),
+      'Enter, F2 and Tab go into the selected value; typing starts a text edit requires editor(grid, "Enabled")',
+    ).id,
+  );
   key(renderer, id, "ArrowUp");
   key(renderer, id, "ArrowUp");
   key(renderer, id, "ArrowUp");
@@ -715,7 +896,13 @@ test("values that differ from their defaults are bold; without defaults nothing 
   const grid = new PropertyGrid()
     .sections([controlSection()])
     .values({ name: "Command1", caption: "Go", width: 100, enabled: true });
-  const weight = (label: string) => editor(grid, label)!.state.paint.typography?.weight;
+  const weight = (label: string) =>
+    widgetKernel(
+      requiredFixtureValue(
+        editor(grid, label),
+        "values that differ from their defaults are bold; without defaults nothing is requires editor(grid, label)",
+      ),
+    ).state.paint.typography?.weight;
   expect(weight("Caption")).toBe("normal");
   grid.defaults({ caption: "Command1", width: 100, enabled: true });
   expect(weight("Caption")).toBe("bold");
@@ -732,13 +919,28 @@ test("the column divider drags the name width on every row and persists it", () 
   const first = host();
   const renderer = first.renderer;
   const grid = new PropertyGrid({ persistKey: "test.grid" }).sections([fillSection()]);
-  const mounted = grid.mount(renderer, "root", first.environment);
+  const mounted = widgetKernel(grid).mount(renderer, "root", first.environment);
   expect(grid.nameWidth()).toBe(110);
-  const handle = walk(row(grid, "Angle")!).find((n) => n.state.interactions.drag)!;
+  const handle = requiredFixtureValue(
+    walk(
+      requiredFixtureValue(
+        row(grid, "Angle"),
+        'the column divider drags the name width on every row and persists it requires row(grid, "Angle")',
+      ),
+    ).find((n) => widgetKernel(n).state.interactions.drag),
+    'the column divider drags the name width on every row and persists it requires walk(row(grid, "Angle")!).find((n) => widgetKernel(n).state.interactions.drag)',
+  );
   drag(renderer, handle.id, "start", 0);
   drag(renderer, handle.id, "move", 30);
   expect(grid.nameWidth()).toBe(140);
-  expect(row(grid, "Type")!.childNodes[0]!.state.layout.width).toEqual({
+  expect(
+    widgetKernel(
+      requiredFixtureValue(
+        row(grid, "Type"),
+        'the column divider drags the name width on every row and persists it requires row(grid, "Type")',
+      ).childNodes[0],
+    ).state.layout.width,
+  ).toEqual({
     unit: "px",
     value: 140,
   });
@@ -751,7 +953,7 @@ test("the column divider drags the name width on every row and persists it", () 
   const second = new PropertyGrid({ persistKey: "test.grid" });
   expect(second.nameWidth()).toBe(110);
   const again = host();
-  second.mount(again.renderer, "root", again.environment);
+  widgetKernel(second).mount(again.renderer, "root", again.environment);
   expect(second.nameWidth()).toBe(140);
   expect(new PropertyGrid().setNameWidth(5).nameWidth()).toBe(40);
   first.environment.dispose();
@@ -761,26 +963,39 @@ test("the column divider drags the name width on every row and persists it", () 
 test("a grid with no store keeps its width to itself and does not throw", () => {
   const bare = recordingEnvironment(320, true, { host: null });
   const grid = new PropertyGrid({ persistKey: "test.bare" }).sections([fillSection()]);
-  grid.mount(bare.renderer, "root", bare.environment);
-  const handle = walk(row(grid, "Angle")!).find((n) => n.state.interactions.drag)!;
+  widgetKernel(grid).mount(bare.renderer, "root", bare.environment);
+  const handle = requiredFixtureValue(
+    walk(
+      requiredFixtureValue(
+        row(grid, "Angle"),
+        'a grid with no store keeps its width to itself and does not throw requires row(grid, "Angle")',
+      ),
+    ).find((n) => widgetKernel(n).state.interactions.drag),
+    'a grid with no store keeps its width to itself and does not throw requires walk(row(grid, "Angle")!).find((n) => widgetKernel(n).state.interactions.drag)',
+  );
   drag(bare.renderer, handle.id, "start", 0);
   drag(bare.renderer, handle.id, "move", 30);
-  expect(() => drag(bare.renderer, handle.id, "end", 30)).not.toThrow();
+  expect(() => {
+    drag(bare.renderer, handle.id, "end", 30);
+  }).not.toThrow();
   expect(grid.nameWidth()).toBe(140);
   bare.environment.dispose();
 });
 
 test("the description pane follows the selection and hides without descriptions", () => {
   const grid = new PropertyGrid().sections([controlSection()]);
-  const mounted = grid.mount(new RecordingRenderer(), "root");
-  const pane = walk(grid).find((n) => n.state.semantics.label === "Property description")!;
-  expect(pane.state.layout.hidden).toBe(false);
+  const mounted = widgetKernel(grid).mount(new RecordingRenderer(), "root");
+  const pane = requiredFixtureValue(
+    walk(grid).find((n) => widgetKernel(n).state.semantics.label === "Property description"),
+    'the description pane follows the selection and hides without descriptions requires walk(grid).find((n) => widgetKernel(n).state.semantics.label === "Property description")',
+  );
+  expect(widgetKernel(pane).state.layout.hidden).toBe(false);
   grid.focusRow("caption");
   expect(labels(pane)).toEqual(["Caption", "Shown text."]);
   grid.focusRow("name");
   expect(labels(pane)).toEqual(["(Name)", "Identifier."]);
   grid.sections([fillSection()]);
-  expect(pane.state.layout.hidden).toBe(true);
+  expect(widgetKernel(pane).state.layout.hidden).toBe(true);
   mounted.dispose();
 });
 
@@ -819,11 +1034,17 @@ test("font/list rows summarise their scalar value; path rows add a picker", () =
   expect(text).toContain("Iosevka Term Slab, 18px, Bold");
   expect(text).toContain("(2 items)");
   expect((editor(grid, "Picture") as Input).getValue()).toBe("/old.png");
-  const browse = walk(grid).find((n) => n.state.semantics.label === "Choose Picture");
+  const browse = walk(grid).find((n) => widgetKernel(n).state.semantics.label === "Choose Picture");
   expect(browse).toBeDefined();
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "root");
-  press(renderer, browse!.id);
+  const mounted = widgetKernel(grid).mount(renderer, "root");
+  press(
+    renderer,
+    requiredFixtureValue(
+      browse,
+      "font/list rows summarise their scalar value; path rows add a picker requires browse",
+    ).id,
+  );
   expect(picks).toEqual(["picture:/old.png"]);
   expect(edits.at(-1)).toEqual({
     key: "picture",
@@ -837,7 +1058,9 @@ test("path rows without a picker are a plain field", () => {
   const grid = new PropertyGrid()
     .sections([{ id: "all", specs: [{ key: "p", label: "Picture", kind: "path" }] }])
     .values({ p: "/x.png" });
-  expect(walk(grid).some((n) => n.state.semantics.label === "Choose Picture")).toBe(false);
+  expect(walk(grid).some((n) => widgetKernel(n).state.semantics.label === "Choose Picture")).toBe(
+    false,
+  );
   expect((editor(grid, "Picture") as Input).getValue()).toBe("/x.png");
 });
 
@@ -849,7 +1072,7 @@ test("dock layout rows summarise the arrangement and ask the host to edit it", (
   );
   const grid = new PropertyGrid()
     .onEditValue(({ key, current }) => {
-      asks.push(`${key}:${current === layout}`);
+      asks.push(`${key}:${String(current === layout)}`);
       grid.valueEdited(key, "");
     })
     .onEdit((edit) => edits.push(edit))
@@ -858,11 +1081,19 @@ test("dock layout rows summarise the arrangement and ask the host to edit it", (
     ])
     .values({ layout });
   expect(labels(grid)).toContain("1 docked, 1 auto-hidden");
-  const open = walk(grid).find((n) => n.state.semantics.label === "Edit Default Layout");
+  const open = walk(grid).find(
+    (n) => widgetKernel(n).state.semantics.label === "Edit Default Layout",
+  );
   expect(open).toBeDefined();
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "root");
-  press(renderer, open!.id);
+  const mounted = widgetKernel(grid).mount(renderer, "root");
+  press(
+    renderer,
+    requiredFixtureValue(
+      open,
+      "dock layout rows summarise the arrangement and ask the host to edit it requires open",
+    ).id,
+  );
   expect(asks).toEqual(["layout:true"]);
   expect(edits.at(-1)).toEqual({ key: "layout", value: "", phase: "commit" });
   mounted.dispose();
@@ -872,7 +1103,9 @@ test("dock layout rows without an editor are multi-line text", () => {
   const grid = new PropertyGrid()
     .sections([{ id: "all", specs: [{ key: "l", label: "Layout", kind: "dockLayout" }] }])
     .values({ l: "{}" });
-  expect(walk(grid).some((n) => n.state.semantics.label === "Edit Layout")).toBe(false);
+  expect(walk(grid).some((n) => widgetKernel(n).state.semantics.label === "Edit Layout")).toBe(
+    false,
+  );
   expect((editor(grid, "Layout") as TextArea).getValue()).toBe("{}");
 });
 
@@ -882,10 +1115,13 @@ test("a context press on a property row reports its key and position", () => {
     .sections([{ id: "all", specs: [{ key: "text", label: "Text", kind: "text" }] }])
     .onRowContext((key, x, y) => contexts.push({ key, x, y }));
   const renderer = new RecordingRenderer();
-  const mounted = grid.mount(renderer, "root");
+  const mounted = widgetKernel(grid).mount(renderer, "root");
   const result = renderer.emit({
     type: "context-press",
-    id: row(grid, "Text")!.id,
+    id: requiredFixtureValue(
+      row(grid, "Text"),
+      'a context press on a property row reports its key and position requires row(grid, "Text")',
+    ).id,
     clientX: 123,
     clientY: 234,
     modifiers: NO_MODS,
@@ -926,12 +1162,15 @@ test("a size row edits its number and its mode as two keys", () => {
     ])
     .bindValues(values)
     .onEdit((edit) => edits.push(edit));
-  const mounted = grid.mount(renderer, "root");
-  const r = row(grid, "W")!;
+  const mounted = widgetKernel(grid).mount(renderer, "root");
+  const r = requiredFixtureValue(
+    row(grid, "W"),
+    'a size row edits its number and its mode as two keys requires row(grid, "W")',
+  );
   const input = walk(r).find((n) => n instanceof Input) as Input;
   const mode = walk(r).find((n) => n instanceof Select) as Select;
   expect(input.getValue()).toBe("120");
-  expect(input.state.control.readOnly).not.toBe(true);
+  expect(widgetKernel(input).state.control.readOnly).not.toBe(true);
   commitText(renderer, input.id, "150");
   renderer.emit({ type: "change", id: mode.id, value: "fill", checked: null });
   expect(edits).toEqual([
@@ -941,7 +1180,7 @@ test("a size row edits its number and its mode as two keys", () => {
   ]);
   // Not Fixed: the number shows the laid-out size and cannot be typed in.
   values.set({ width: 300, widthSizing: "fill" });
-  expect(input.state.control.readOnly).toBe(true);
+  expect(widgetKernel(input).state.control.readOnly).toBe(true);
   expect(mode.getValue()).toBe("fill");
   mounted.dispose();
 });
@@ -970,15 +1209,20 @@ test("a segmented row commits the option pressed and holds the current one", () 
     ])
     .bindValues(values)
     .onEdit((edit) => edits.push(edit));
-  const mounted = grid.mount(renderer, "root");
-  const buttons = walk(row(grid, "VerticalAlignment")!).filter(
+  const mounted = widgetKernel(grid).mount(renderer, "root");
+  const buttons = walk(
+    requiredFixtureValue(
+      row(grid, "VerticalAlignment"),
+      'a segmented row commits the option pressed and holds the current one requires row(grid, "VerticalAlignment")',
+    ),
+  ).filter(
     (n) =>
-      n.state.semantics.label === "Top" ||
-      n.state.semantics.label === "Middle" ||
-      n.state.semantics.label === "Bottom",
+      widgetKernel(n).state.semantics.label === "Top" ||
+      widgetKernel(n).state.semantics.label === "Middle" ||
+      widgetKernel(n).state.semantics.label === "Bottom",
   );
-  expect(buttons.map((b) => b.state.semantics.pressed)).toEqual([false, true, false]);
-  press(renderer, buttons[2]!.id);
+  expect(buttons.map((b) => widgetKernel(b).state.semantics.pressed)).toEqual([false, true, false]);
+  press(renderer, buttons[2].id);
   expect(edits).toEqual([{ key: "va", value: "bottom", phase: "commit" }]);
   mounted.dispose();
 });
@@ -994,23 +1238,29 @@ test("a bound row whose last read failed is dimmed and names the reason in its t
       ],
     },
   ]);
-  const mounted = grid.mount(new RecordingRenderer(), "stale-binding");
+  const mounted = widgetKernel(grid).mount(new RecordingRenderer(), "stale-binding");
   grid.bound([
     { key: "text", formula: "Data.boom", stale: "status.Text: kaboom" },
     { key: "tag", formula: "Data.tag" },
   ]);
   const cellOf = (formula: string) =>
-    parentOf(grid, walk(grid).find((n) => n.state.content.text === `= ${formula}`)!);
-  expect(cellOf("Data.boom").state.content.tooltip).toBe(
+    parentOf(
+      grid,
+      requiredFixtureValue(
+        walk(grid).find((n) => widgetKernel(n).state.content.text === `= ${formula}`),
+        "a bound row whose last read failed is dimmed and names the reason in its tooltip requires walk(grid).find((n) => widgetKernel(n).state.content.text === `= ${formula}`)",
+      ),
+    );
+  expect(widgetKernel(cellOf("Data.boom")).state.content.tooltip).toBe(
     "Not read: status.Text: kaboom. The canvas shows its last value.",
   );
-  expect(cellOf("Data.tag").state.content.tooltip ?? "").toBe("");
-  expect(cellOf("Data.boom").state.paint.foreground).not.toEqual(
-    cellOf("Data.tag").state.paint.foreground,
+  expect(widgetKernel(cellOf("Data.tag")).state.content.tooltip ?? "").toBe("");
+  expect(widgetKernel(cellOf("Data.boom")).state.paint.foreground).not.toEqual(
+    widgetKernel(cellOf("Data.tag")).state.paint.foreground,
   );
   // Read again: no longer stale.
   grid.bound([{ key: "text", formula: "Data.boom" }]);
-  expect(cellOf("Data.boom").state.content.tooltip ?? "").toBe("");
+  expect(widgetKernel(cellOf("Data.boom")).state.content.tooltip ?? "").toBe("");
   mounted.dispose();
 });
 

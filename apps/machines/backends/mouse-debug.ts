@@ -23,11 +23,15 @@ export function audioDebugOn(): boolean {
 export function audioDbg(engine?: string): ((...args: unknown[]) => void) | null {
   if (!audioDebugOn()) return null;
   const prefix = engine ? `[machines-audio ${engine}]` : "[machines-audio]";
-  return (...args: unknown[]) => console.log(prefix, ...args);
+  return (...args: unknown[]) => {
+    console.log(prefix, ...args);
+  };
 }
 
 export function mouseDbg(engine: string): (...args: unknown[]) => void {
   const on = readLocalStorage("yore.machines.mouseDebug") === "1";
   if (!on) return () => {};
-  return (...args: unknown[]) => console.log(`[machines-mouse ${engine}]`, ...args);
+  return (...args: unknown[]) => {
+    console.log(`[machines-mouse ${engine}]`, ...args);
+  };
 }

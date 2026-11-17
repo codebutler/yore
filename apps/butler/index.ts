@@ -1,3 +1,6 @@
+import { butlerToolSpecs, executeButlerTool, toolEchoText } from "./tool-adapter.ts";
+import { webLlmToolEngine } from "./webllm-tool-engine.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // index.ts — Butler's DOM-free orchestrator (toolkit). Owns the app lifecycle
@@ -40,7 +43,7 @@ import {
   modelById,
   modelSupportsNativeTools,
 } from "./models.ts";
-import { streamText, z } from "../../vendor/ai/ai.mjs";
+import { streamText } from "../../vendor/ai/ai.mjs";
 import { TOOLS } from "./tools.ts";
 import { runGrammarToolTurn, runNativeToolTurn, type ToolTurnDeps } from "./tool-loop.ts";
 import * as llm from "./llm.ts";
@@ -59,6 +62,13 @@ import type { ModelMessage, JSONValue } from "ai";
 import { Menu, type Window } from "../../sdk/gui/toolkit.ts";
 import { onUnhandledRejection } from "../../sdk/platform/lifecycle.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};
 const TRAY_ID = "butler";
 
 function proactiveDebug(...args: unknown[]): void {
@@ -72,6 +82,7 @@ export function create(context: AppFactoryContext) {
   let driver: ButlerDriver | null = null;
   let viewHandle: (ButlerViewHandle & { dispose?: () => void }) | null = null;
   let abort: AbortController | null = null;
+  const currentChat = () => store.chat;
   let proactive: ProactiveHandle | null = null;
 
   let settingsWin: Window | null = null;
@@ -102,12 +113,18 @@ export function create(context: AppFactoryContext) {
       const handle = buildButlerView(window, {
         store,
         onSend: (t) => void onSendClicked(t),
-        onEscape: () => onEscClicked(),
+        onEscape: () => {
+          onEscClicked();
+        },
         makeDriver: (charEl, replyEl, driverChrome) => {
           driver = createButlerDriver(charEl, replyEl, driverChrome, {
             store,
-            onSettingsMenu: (x, y) => openSettingsMenu(x, y),
-            onCharacterClick: () => onCharacterClick(),
+            onSettingsMenu: (x, y) => {
+              openSettingsMenu(x, y);
+            },
+            onCharacterClick: () => {
+              onCharacterClick();
+            },
           });
         },
       });
@@ -117,24 +134,28 @@ export function create(context: AppFactoryContext) {
     {
       onShow: () => void onShow(),
       onHide: () => driver?.stopSpeaking(),
-      onQuit: (h) => onQuitWindow(h),
+      onQuit: (h) => {
+        onQuitWindow(h);
+      },
     },
   );
 
   // ── lifecycle ──────────────────────────────────────────────────────────
-  async function onShow(): Promise<void> {
-    ensureTrayIcon();
-    if (!store.chat) {
-      const prefs = store.loadPrefs();
-      store.newChat({ model: prefs.model, voice: prefs.voice, tools: prefs.tools });
-      if (prefs.engine) driver?.setEngine(prefs.engine);
-    }
-    ensureProactive();
-    store.loaded.set(llm.isLoaded());
-    // Auto-wake on launch (and on first show after a quit-induced unload).
-    if (store.chat && !llm.isLoaded() && !store.loading.get()) {
-      loadActiveModel().catch((e) => console.error("[butler] auto-wake failed", e));
-    }
+  function onShow(): Promise<void> {
+    return promiseFrom(() => {
+      ensureTrayIcon();
+      if (!store.chat) {
+        const prefs = store.loadPrefs();
+        store.newChat({ model: prefs.model, voice: prefs.voice, tools: prefs.tools });
+        if (prefs.engine) driver?.setEngine(prefs.engine);
+      }
+      ensureProactive();
+      store.loaded.set(llm.isLoaded());
+      // Auto-wake on launch (and on first show after a quit-induced unload).
+      if (store.chat && !llm.isLoaded() && !store.loading.get()) {
+        loadActiveModel().catch((e: unknown) => console.error("[butler] auto-wake failed", e));
+      }
+    });
   }
 
   function onQuitWindow(h: ButlerViewHandle & { dispose?: () => void }): void {
@@ -237,36 +258,35 @@ export function create(context: AppFactoryContext) {
 
   async function runChoiceAction(tip: TipPresentation, choice: TipChoice): Promise<void> {
     const action = choice.action;
-    if (action.kind === "dismiss" || action.kind === "dismiss_forever") return;
-    if (action.kind === "wake") {
-      driver?.unlockVoice();
-      if (!llm.isLoaded()) void loadActiveModel();
-      else void greet({ poked: true });
-      return;
-    }
-    if (action.kind === "open_app") {
-      try {
-        await openApp(action.app);
-      } catch (e) {
-        console.error("[butler] tip open_app failed", e);
-      }
-      return;
-    }
-    if (action.kind === "open_network_status") {
-      try {
-        // The Status window's window lives in network/tray.ts, which holds the
-        // lazy handle to network/status-window.ts. network/index.ts is the
-        // fabric only and exposes no window opener.
-        const net = await import("../../shell/tray/yorenet.ts");
-        await net.openNetworkStatus();
-      } catch (e) {
-        console.error("[butler] tip open_network_status failed", e);
-        driver?.setLoadingMessage("Couldn't open YoreNet Status.");
-      }
-      return;
-    }
-    if (action.kind === "help") {
-      await runHelpTurn(tip, action.prompt);
+    switch (action.kind) {
+      case "dismiss":
+      case "dismiss_forever":
+        return;
+      case "wake":
+        driver?.unlockVoice();
+        if (!llm.isLoaded()) void loadActiveModel();
+        else void greet({ poked: true });
+        return;
+      case "open_app":
+        try {
+          await openApp(action.app);
+        } catch (e) {
+          console.error("[butler] tip open_app failed", e);
+        }
+        return;
+      case "open_network_status":
+        try {
+          // The tray owns the Status window's lazy handle.
+          const net = await import("../../shell/tray/yorenet.ts");
+          await net.openNetworkStatus();
+        } catch (e) {
+          console.error("[butler] tip open_network_status failed", e);
+          driver?.setLoadingMessage("Couldn't open YoreNet Status.");
+        }
+        return;
+      case "help":
+        await runHelpTurn(tip, action.prompt);
+        return;
     }
   }
 
@@ -304,7 +324,10 @@ export function create(context: AppFactoryContext) {
       label: "B.U.T.L.E.R.",
       icon: "px-robot",
     });
-    tray.onClick(TRAY_ID, () => toggleAppVisibility("butler"));
+    tray.onClick(TRAY_ID, () => {
+      const environment = desktopEnvironment();
+      environment.retirement.own(toggleAppVisibility("butler"));
+    });
     tray.onContextMenu(TRAY_ID, (e) => {
       openSettingsMenu(e.x, e.y);
     });
@@ -398,7 +421,9 @@ export function create(context: AppFactoryContext) {
     driver?.clearReply();
     viewHandle?.clearInput();
     if (llm.isLoaded() && !store.generating.get()) {
-      greet({ poked: false }).catch((e) => console.error("[butler] reset greet failed", e));
+      greet({ poked: false }).catch((e: unknown) =>
+        console.error("[butler] reset greet failed", e),
+      );
     }
   }
 
@@ -440,7 +465,9 @@ export function create(context: AppFactoryContext) {
           noResize: true,
           width: 320,
           height: 420,
-          onClose: (window) => hideWindowGroup(window),
+          onClose: (window) => {
+            hideWindowGroup(window);
+          },
         },
         (window) =>
           buildButlerSettingsView(window, {
@@ -609,8 +636,13 @@ export function create(context: AppFactoryContext) {
     try {
       await llm.loadModel(
         entry.id,
-        (data) => {
-          if (typeof data?.progress === "number") {
+        (data: unknown) => {
+          if (
+            data !== null &&
+            typeof data === "object" &&
+            "progress" in data &&
+            typeof data.progress === "number"
+          ) {
             store.loadProgress.set(Math.round(data.progress * 100));
           }
         },
@@ -671,36 +703,11 @@ export function create(context: AppFactoryContext) {
     return undefined;
   }
 
-  // A TOOLS entry, as built by tools.ts's `tool()` calls — a real zod schema
-  // (so z.toJSONSchema below stays genuinely typed) plus the minimal execute
-  // shape this file actually invokes (one positional args value; the wider
-  // ai-sdk ToolExecuteFunction also threads a ToolExecutionOptions second
-  // arg that nothing here passes or needs).
-  interface ToolEntry {
-    description?: string;
-    inputSchema: z.ZodType;
-    execute: (args: unknown) => Promise<unknown>;
-  }
-  // z.toJSONSchema's real return type is zod's fully recursive JSONSchema
-  // union; this is the flat slice toolSpecs actually reads/mutates (drops
-  // $schema, enum-constrains the `app` property).
-  interface ToolParamSchema {
-    $schema?: string;
-    properties?: Record<string, { type?: string; enum?: string[] } | undefined>;
-    [key: string]: unknown;
-  }
-
   // Plain-JSON tool specs for the prompt + grammar, derived from TOOLS. Any
   // string `app` param is constrained to the real windowed-app ids (an enum).
   function toolSpecs(): { name: string; description: string; parameters: object }[] {
     const appIds = appsByKind("app").map((a) => a.id);
-    return Object.entries(TOOLS as unknown as Record<string, ToolEntry>).map(([name, t]) => {
-      const parameters = z.toJSONSchema(t.inputSchema) as ToolParamSchema;
-      delete parameters.$schema;
-      const appProp = parameters?.properties?.app;
-      if (appProp && appProp.type === "string" && appIds.length) appProp.enum = appIds;
-      return { name, description: t.description ?? "", parameters };
-    });
+    return butlerToolSpecs(TOOLS, appIds);
   }
 
   // The slice of listDictionaries()'s rows (sdk/system/scripting/dictionary.js) this
@@ -737,14 +744,11 @@ export function create(context: AppFactoryContext) {
     name: string;
     arguments: object;
   }): Promise<{ name: string; result: string }> {
-    const t = (TOOLS as unknown as Record<string, ToolEntry>)[call.name];
+    const t = propertyAt<unknown>(TOOLS, call.name);
     if (!t) return { name: call.name, result: `Error: unknown tool "${call.name}".` };
     try {
-      const args = t.inputSchema?.parse
-        ? t.inputSchema.parse(call.arguments ?? {})
-        : call.arguments;
-      const out = await t.execute(args);
-      return { name: call.name, result: String(out ?? "OK") };
+      const out = await executeButlerTool(t, call.arguments);
+      return { name: call.name, result: toolEchoText(out ?? "OK") };
     } catch (e) {
       return { name: call.name, result: `Error: ${e instanceof Error ? e.message : String(e)}` };
     }
@@ -761,17 +765,13 @@ export function create(context: AppFactoryContext) {
       ? { extra_body: { enable_thinking: false } }
       : {};
     const deps: ToolTurnDeps = {
-      // MLCEngineInterface's real chat.completions.create() is the strict
-      // OpenAI-shaped overload set (literal message `role` unions); tool-loop.ts's
-      // ToolTurnDeps.engine is a deliberately looser duck-typed contract shared
-      // with the plain scripted mock in tool-loop.test.ts. The real engine
-      // satisfies it structurally at runtime — only the static role-literal
-      // strictness needs bridging here.
-      engine: engine as unknown as ToolTurnDeps["engine"],
+      engine: webLlmToolEngine(engine),
       execToolCall,
       specs: toolSpecs(),
       extra,
-      log: (...a: unknown[]) => console.log("[butler]", ...a),
+      log: (...a: unknown[]) => {
+        console.log("[butler]", ...a);
+      },
     };
     if (modelSupportsNativeTools(store.model())) {
       return runNativeToolTurn(persona, history, deps, signal);
@@ -790,7 +790,8 @@ export function create(context: AppFactoryContext) {
   async function streamReply(): Promise<void> {
     if (!store.chat) return;
     store.setGenerating(true);
-    abort = new AbortController();
+    const turnAbort = new AbortController();
+    abort = turnAbort;
     stopSpeaking();
 
     let acc = "";
@@ -799,9 +800,9 @@ export function create(context: AppFactoryContext) {
     const engineFailed = new Promise<never>((_, reject) => {
       rejectEngine = reject;
     });
-    const stopWatchingRejections = onUnhandledRejection((reason) =>
-      rejectEngine(reason ?? new Error("inference engine error")),
-    );
+    const stopWatchingRejections = onUnhandledRejection((reason) => {
+      rejectEngine(reason ?? new Error("inference engine error"));
+    });
     try {
       const messagesForModel = store.messagesForModel();
       const systemForModel = buildSystemContent();
@@ -810,14 +811,16 @@ export function create(context: AppFactoryContext) {
       const toolsEnabled = store.toolsOn();
       const generate = async (): Promise<{ text: string; toolResult: string | null }> => {
         if (toolsEnabled) {
-          const turn = await runToolTurn(systemForModel, messagesForModel, abort!.signal);
+          const turn = await runToolTurn(systemForModel, messagesForModel, turnAbort.signal);
           return { text: turn.text, toolResult: turn.lastToolResult ?? null };
         }
+        const model = llm.getModel();
+        if (!model) throw new TypeError("Butler's model was unloaded before generation started");
         const result = streamText({
-          model: llm.getModel()!,
+          model,
           system: systemForModel,
           messages: messagesForModel as unknown as ModelMessage[],
-          abortSignal: abort!.signal,
+          abortSignal: turnAbort.signal,
           providerOptions: butlerProviderOptions(),
         });
         let out = "";
@@ -841,11 +844,11 @@ export function create(context: AppFactoryContext) {
     store.setGenerating(false);
     abort = null;
     if (lastError) {
-      const msg = lastError instanceof Error ? lastError.message : String(lastError);
+      const msg = lastError instanceof Error ? lastError.message : toolEchoText(lastError);
       driver?.setError(`[error: ${msg}]`);
       return;
     }
-    if (acc.trim() && store.chat) {
+    if (acc.trim() && currentChat()) {
       store.pushAssistant(acc);
       await driver?.revealAndSpeak(acc);
     }

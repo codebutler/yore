@@ -1,3 +1,5 @@
+import { rejects } from "node:assert/strict";
+import { fixturePromise } from "../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { synth } from "../system/audio.ts";
 import {
@@ -10,24 +12,30 @@ function backend(fail = false) {
   const calls: string[] = [];
   const host: MidiSynthBackend = {
     playing: false,
-    async init() {
-      calls.push("init");
-      if (fail) throw new Error("synth failed");
+    init() {
+      return fixturePromise(() => {
+        calls.push("init");
+        if (fail) throw new Error("synth failed");
+      });
     },
     noteOn(channel, note, velocity) {
-      calls.push(`on:${channel}:${note}:${velocity}`);
+      calls.push(`on:${String(channel)}:${String(note)}:${String(velocity)}`);
     },
     noteOff(channel, note) {
-      calls.push(`off:${channel}:${note}`);
+      calls.push(`off:${String(channel)}:${String(note)}`);
     },
     programChange(channel, program) {
-      calls.push(`program:${channel}:${program}`);
+      calls.push(`program:${String(channel)}:${String(program)}`);
     },
     allNotesOff() {
       calls.push("off:all");
     },
-    async loadMidi() {},
-    async play() {},
+    loadMidi() {
+      return fixturePromise(() => {});
+    },
+    play() {
+      return fixturePromise(() => {});
+    },
     pause() {},
     stop() {},
     getPositionSec: () => 0,
@@ -39,7 +47,7 @@ function backend(fail = false) {
 }
 
 test("unbound synthesis rejects explicitly and binding receipts own one lifetime", async () => {
-  await expect(synth()).rejects.toThrow("MIDI synth factory is not bound");
+  await rejects(synth(), /MIDI synth factory is not bound/);
   const fixture = backend();
   const factory = () => fixture.host;
   const first = bindMidiSynthFactory(factory);
@@ -89,7 +97,7 @@ test("synth initialization failure disposes the backend and preserves the reject
   const fixture = backend(true);
   const release = bindMidiSynthFactory(() => fixture.host);
   try {
-    await expect(synth()).rejects.toThrow("synth failed");
+    await rejects(synth(), /synth failed/);
     expect(fixture.calls).toEqual(["init", "dispose"]);
   } finally {
     release();

@@ -36,7 +36,7 @@ const BUILTIN_TYPES: readonly ControlType[] = BUILTIN_DESIGNS.map((design) =>
 
 /** The controls offered for new placement in Wrench. */
 export const CONTROL_TYPES: readonly ControlType[] = BUILTIN_TYPES.filter(
-  (type) => type.design?.toolbox !== "hidden",
+  (type) => type.design.toolbox !== "hidden",
 );
 
 /** A Toolbox control, or null for any other type name. */

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   skiaDesktopBackgroundAt,
@@ -102,15 +103,28 @@ test("a right click is on the bare desktop only where the desktop surface is top
     renderer: {
       pointerHit: (tree: { rootId: number }) => tree.rootId !== 4,
       tree: (rootId: number) => {
-        const r = roots.find((candidate) => candidate.rootId === rootId)!;
+        const r = requireFixture(
+          roots.find((candidate) => candidate.rootId === rootId),
+          "skia-desktop-queries.test.ts:105: expected roots.find((candidate) => candidate.rootId === rootId)",
+        );
         const byId = new Map(r.nodes.map((node) => [node.id, node]));
         return {
           rootId,
           scene: {
             get: (id: number) => ({
               state: {
-                content: { elementId: byId.get(id)!.elementId },
-                paint: { recipe: byId.get(id)!.recipe },
+                content: {
+                  elementId: requireFixture(
+                    byId.get(id),
+                    "skia-desktop-queries.test.ts:112: expected byId.get(id)",
+                  ).elementId,
+                },
+                paint: {
+                  recipe: requireFixture(
+                    byId.get(id),
+                    "skia-desktop-queries.test.ts:113: expected byId.get(id)",
+                  ).recipe,
+                },
               },
             }),
             walk: (visit: (node: { id: number; state: unknown }) => void) => {
@@ -121,7 +135,9 @@ test("a right click is on the bare desktop only where the desktop surface is top
                 });
             },
           },
-          rect: (id: number) => byId.get(id)!.rect,
+          rect: (id: number) =>
+            requireFixture(byId.get(id), "skia-desktop-queries.test.ts:124: expected byId.get(id)")
+              .rect,
         };
       },
     },

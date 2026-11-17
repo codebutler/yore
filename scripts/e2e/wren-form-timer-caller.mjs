@@ -1,27 +1,39 @@
 #!/usr/bin/env bun
+/** @import * as AgentBrowserJsonTypes from "./lib/agent-browser-json.ts" */
 // Wrench's real runtime: a block adopted in Card's Load must open its
 // timer-started Dialog on Card, including after Card gets a fresh window.
 // Start dev-server.py and open one agent-browser session with
 // ?user=<name>&saver=0&welcome=0, then run this with its session name.
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { z } from "zod";
+import { createJsonEvaluator } from "./lib/agent-browser-json.ts";
 
 const [session] = process.argv.slice(2);
 assert.ok(session, "Usage: wren-form-timer-caller.mjs <agent-browser session>");
 
+/** @param {string[]} args */
 function ab(...args) {
   const run = spawnSync("bunx", ["agent-browser", "--session", session, "--json", ...args], {
     encoding: "utf8",
   });
   if (run.error) throw run.error;
-  const envelope = JSON.parse(run.stdout || "{}");
+  const envelope = z
+    .object({ success: z.boolean(), error: z.unknown().optional() })
+    .parse(JSON.parse(run.stdout || "{}"));
   assert.equal(envelope.success, true, envelope.error ?? run.stderr);
-  return envelope.data;
+  return run.stdout;
 }
-const evaluate = (fn, ...args) =>
-  ab("eval", `(${fn.toString()})(...${JSON.stringify(args)})`).result;
+// All evaluation arguments here are finite button labels/form IDs or absent.
+const evaluate = createJsonEvaluator((args) => ab(...args));
+/** @param {number} ms */
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** @template {AgentBrowserJsonTypes.JsonValue[]} Args
+ * @template {AgentBrowserJsonTypes.JsonValue} Result
+ * @param {string} label
+ * @param {(...args:Args) => Result | Promise<Result>} probe
+ * @param {Args} args */
 async function until(label, probe, ...args) {
   for (let i = 0; i < 60; i++) {
     const value = evaluate(probe, ...args);
@@ -89,6 +101,8 @@ async function seed() {
   return true;
 }
 
+/** @param {string} label
+ * @param {string} form */
 function buttonPoint(label, form) {
   const win = [...document.querySelectorAll(".yore-window")].find((item) =>
     form === "dialog"
@@ -96,20 +110,26 @@ function buttonPoint(label, form) {
       : item.getAttribute("name")?.endsWith(`:${form}`),
   );
   if (!win) return null;
-  let found = null;
+  /** @type {{element:Element|null}} */
+  const selected = { element: null };
+  /** @param {Element | ShadowRoot} node */
   function walk(node) {
-    for (const child of node.children ?? []) {
-      if (child.tagName === "BUTTON" && child.textContent?.trim() === label) found = child;
+    for (const child of node.children) {
+      if (child.tagName === "BUTTON" && child.textContent.trim() === label)
+        selected.element = child;
       walk(child);
       if (child.shadowRoot) walk(child.shadowRoot);
     }
   }
   walk(win);
+  const found = selected.element;
   if (!found) return null;
   const box = found.getBoundingClientRect();
   return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)];
 }
 
+/** @param {string} label
+ * @param {string} form */
 async function click(label, form) {
   const point = await until(`${label} button`, buttonPoint, label, form);
   ab("mouse", "move", String(point[0]), String(point[1]));

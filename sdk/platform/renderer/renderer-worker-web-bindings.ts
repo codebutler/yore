@@ -42,7 +42,7 @@ export function bindRendererWebWorkers(create: (url: string | URL) => Worker) {
       releaseRaster(),
       releaseClipboard(),
     ]);
-    const errors = results.flatMap((result) =>
+    const errors = results.flatMap((result): unknown[] =>
       result.status === "rejected" ? [result.reason] : [],
     );
     if (errors.length) throw new AggregateError(errors, "Renderer worker teardown failed");

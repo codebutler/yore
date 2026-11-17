@@ -31,12 +31,14 @@ for (const file of [...tsFiles(APPS_DIR), ...tsFiles(join(ROOT, "sdk", "wren", "
     if (/^\s*(\/\/|\*)/.test(lines[i])) continue; // comments aren't calls
     // Raw tag construction — every element comes from a named component.
     if (/new\s+Widget\s*\(/.test(lines[i])) {
-      offenders.push(`${file.slice(ROOT.length)}:${i + 1}: ${lines[i].trim()}`);
+      offenders.push(`${file.slice(ROOT.length)}:${String(i + 1)}: ${lines[i].trim()}`);
     }
     // The public rootCss escape is retired. Apps express styling through
     // fluent methods or a named widget that owns its sheet internally.
     if (/\.rootCss\s*\(/.test(lines[i])) {
-      offenders.push(`${file.slice(ROOT.length)}:${i + 1}: ${lines[i].trim()} (app-side rootCss)`);
+      offenders.push(
+        `${file.slice(ROOT.length)}:${String(i + 1)}: ${lines[i].trim()} (app-side rootCss)`,
+      );
     }
   }
 }

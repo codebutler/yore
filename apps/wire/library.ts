@@ -14,6 +14,7 @@ import { sniffMagic } from "../../sdk/system/files/internal/magic.ts";
 import { extractMeta } from "./meta.ts";
 import { MAX_FILE_BYTES } from "./protocol.ts";
 import { scheduleIdle } from "../../sdk/platform/scheduling.ts";
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 
 const MAX_DEPTH = 4;
 const MAX_FILES = 5_000;
@@ -23,15 +24,25 @@ const HASH_CONCURRENCY = 2;
 const IGNORE_PREFIXES = ["."];
 const IGNORE_NAMES = new Set([".DS_Store", "Thumbs.db"]);
 
-// Minimal structural view of a VFS directory-listing row (sdk/system/files.js's
-// list() is an untyped .js export — see document-window.ts's VfsListEntry
-// for the same convention).
+// Listing rows retain their original metadata; only names and paths consumed
+// by traversal need admission. Missing/invalid capabilities cannot be walked.
 interface VfsListRow {
-  type: string;
+  type?: unknown;
   name: string;
   path: string;
-  size?: number;
-  mtime?: number;
+  size?: unknown;
+  mtime?: unknown;
+  body?: unknown;
+}
+function isListRow(value: unknown): value is VfsListRow {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    "path" in value &&
+    typeof value.path === "string"
+  );
 }
 
 export type Kind = "audio" | "image" | "video" | "doc" | "archive" | "other";
@@ -101,6 +112,10 @@ const KIND_BY_EXT: Map<string, Kind> = (() => {
   return map;
 })();
 
+function isKind(value: string): value is Kind {
+  return ["audio", "image", "video", "doc", "archive", "other"].includes(value);
+}
+
 export function kindForExt(ext: string): Kind {
   return KIND_BY_EXT.get(ext) || "other";
 }
@@ -115,6 +130,8 @@ let catalog: Row[] = []; // [row, ...]
 let catalogById: Map<string, Row> = new Map(); // id → row
 let lastScanAt = 0;
 let scanning = false;
+let retirement = new AsyncRetirement();
+const pendingIdle = new Set<() => void>();
 let scanToken = 0;
 let progress: { seen: number; root: string | null } = { seen: 0, root: null };
 let watcherUnsubs: (() => void)[] = [];
@@ -165,7 +182,7 @@ export function totalBytes() {
 
 // Files-per-root, for the Library tab.
 export function rootCounts() {
-  const out = new Map();
+  const out = new Map<string, number>();
   for (const r of catalog) out.set(r.root, (out.get(r.root) || 0) + 1);
   return out;
 }
@@ -199,7 +216,20 @@ export function isPathShared(path: string) {
 // supersedes an in-flight one. When called with a subset of roots, only
 // those roots are re-walked; rows belonging to other roots are kept.
 /** @param {{ roots?: string[] }} [opts] */
-export async function scan({ roots }: { roots?: string[] } = {}) {
+export function scan(opts: { roots?: string[] } = {}): Promise<void> {
+  const owner = retirement;
+  const completion = scanNow(opts);
+  owner.own(completion);
+  return completion;
+}
+
+// Timers and UI callbacks ignore return values; this entry explicitly hands
+// the same native scan completion to the library lifetime owner.
+export function requestScan(opts: { roots?: string[] } = {}): void {
+  retirement.own(scan(opts));
+}
+
+async function scanNow({ roots }: { roots?: string[] }) {
   const myToken = ++scanToken;
   const fullScan = !roots;
   const walkRoots = roots || settings.getShareRoots();
@@ -209,6 +239,7 @@ export async function scan({ roots }: { roots?: string[] } = {}) {
     if (myToken !== scanToken) return; // already superseded
     await new Promise((r) => setTimeout(r, 0));
   }
+  if (myToken !== scanToken) return;
   scanning = true;
   progress = { seen: 0, root: null };
   notify();
@@ -239,8 +270,10 @@ export async function scan({ roots }: { roots?: string[] } = {}) {
     lastScanAt = Date.now();
   } finally {
     scanning = false;
-    progress = { seen: 0, root: null };
-    notify();
+    if (myToken === scanToken) {
+      progress = { seen: 0, root: null };
+      notify();
+    }
   }
   scheduleIndexing(myToken);
 }
@@ -254,13 +287,13 @@ function mergeFromPrev(id: string, row: Row): Row {
   if (prev && prev.size === row.size && prev.mtime === row.mtime) {
     if (prev.hash) {
       row.hash = prev.hash;
-      row.indexState = prev.indexState || "done";
+      row.indexState = prev.indexState;
     }
     if (prev.meta) row.meta = prev.meta;
     if (prev.mime) row.mime = prev.mime;
     // If extension matches but indexing already corrected the kind from
     // bytes, keep the corrected kind.
-    if (prev.kind && prev.indexState === "done") row.kind = prev.kind;
+    if (prev.indexState === "done") row.kind = prev.kind;
   }
   return row;
 }
@@ -276,9 +309,9 @@ async function walk(
   if (into.size >= MAX_FILES) return;
   if (token !== scanToken) return;
 
-  let entries: VfsListRow[];
+  let entries: unknown[];
   try {
-    entries = (await vfsList(path)) as VfsListRow[];
+    entries = await vfsList(path);
   } catch (e) {
     console.warn("[wire/library] list failed for", path, e);
     return;
@@ -286,7 +319,7 @@ async function walk(
 
   for (const e of entries) {
     if (token !== scanToken) return;
-    if (!e || !e.name) continue;
+    if (!isListRow(e) || !e.name) continue;
     if (IGNORE_NAMES.has(e.name)) continue;
     if (IGNORE_PREFIXES.some((p) => e.name.startsWith(p))) continue;
 
@@ -341,27 +374,54 @@ function scheduleIndexing(scanTokenAtStart: number) {
       const row = queue.shift();
       if (!row) break;
       active++;
-      scheduleIdle(() =>
-        indexOne(row).finally(() => {
-          active--;
-          next();
-        }),
-      );
+      const owner = retirement;
+      const completion = new Promise<void>((resolve, reject) => {
+        const cancel = () => {
+          pendingIdle.delete(cancel);
+          resolve();
+        };
+        pendingIdle.add(cancel);
+        scheduleIdle(() => {
+          pendingIdle.delete(cancel);
+          if (scanTokenAtStart !== scanToken) {
+            resolve();
+            return;
+          }
+          // The idle host ignores callback results. Own the real indexing job
+          // through this scheduled receipt, retaining concurrency and ordering.
+          void indexOne(row, scanTokenAtStart).then(
+            () => {
+              active--;
+              next();
+              resolve();
+            },
+            (error: unknown) => {
+              active--;
+              next();
+              // Propagate the original indexing/diagnostic rejection identity.
+              // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+              reject(error);
+            },
+          );
+        });
+      });
+      owner.own(completion);
     }
   };
   next();
 }
 
-async function indexOne(row: Row) {
+async function indexOne(row: Row, token: number) {
+  const isCurrent = () => token === scanToken;
+  if (!isCurrent()) return;
   row.indexState = "indexing";
   notify();
   try {
+    if (!isCurrent()) return;
     const rec = await vfsRead(row.path);
-    if (!rec) {
-      row.indexState = "failed";
-      return;
-    }
+    if (!isCurrent()) return;
     const bytes = await materializeBytesForIndex(rec);
+    if (!isCurrent()) return;
     if (!bytes) {
       row.indexState = "skipped";
       return;
@@ -375,30 +435,30 @@ async function indexOne(row: Row) {
 
     // (1) Magic-byte classification (real libmagic, async worker-backed;
     // same-tick requests batch into one spawn) — overrides the extension hint.
-    const sniff = (await sniffMagic(bytes)) as {
-      kind: string | null;
-      mime: string;
-      description: string;
-    } | null;
+    const sniff = await sniffMagic(bytes);
+    if (!isCurrent()) return;
     if (sniff) {
       // Only override when magic sniffing actually classified the file —
       // a null kind means "couldn't tell", so keep the extension-based guess.
-      if (sniff.kind) row.kind = sniff.kind as Kind;
+      if (sniff.kind && isKind(sniff.kind)) row.kind = sniff.kind;
       row.mime = sniff.mime;
     }
 
     // (2) Metadata extraction (kind-aware).
-    row.meta = await extractMeta(row, bytes);
+    const meta = await extractMeta(row, bytes);
+    if (!isCurrent()) return;
+    row.meta = meta;
 
     // (3) Hash.
     const buf = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
+    if (!isCurrent()) return;
     row.hash = bytesToHex(new Uint8Array(buf));
     row.indexState = "done";
   } catch (e) {
     console.warn("[wire/library] index failed for", row.path, e);
-    row.indexState = "failed";
+    if (isCurrent()) row.indexState = "failed";
   }
-  notify();
+  if (isCurrent()) notify();
 }
 
 async function materializeBytesForIndex(rec: {
@@ -451,7 +511,7 @@ function guessSize(entry: { size?: unknown; body?: unknown }): number {
 
 // Drop all rows belonging to a removed share root, without rescanning.
 export function dropRoot(root: string) {
-  const next = new Map();
+  const next = new Map<string, Row>();
   for (const [id, row] of catalogById) {
     if (row.root !== root) next.set(id, row);
   }
@@ -461,18 +521,25 @@ export function dropRoot(root: string) {
 }
 
 // Forget everything (called on quit()).
-export function reset() {
+export function reset(): Promise<void> {
+  const retired = retirement;
+  retirement = new AsyncRetirement();
   catalog = [];
   catalogById = new Map();
   lastScanAt = 0;
   progress = { seen: 0, root: null };
   scanToken++;
+  if (watchTimer !== null) clearTimeout(watchTimer);
+  watchTimer = null;
+  dirtyRoots.clear();
+  for (const cancel of pendingIdle) cancel();
   for (const u of watcherUnsubs)
     try {
       u();
     } catch {}
   watcherUnsubs = [];
   notify();
+  return retired.settled();
 }
 
 // ── Watchers (auto-rescan on VFS mutations) ────────────────────────
@@ -488,8 +555,12 @@ export function installWatchers() {
     } catch {}
   watcherUnsubs = [];
   for (const root of settings.getShareRoots()) {
-    const rootWatch = vfsWatch(root, () => onRootChange(root));
-    watcherUnsubs.push(() => rootWatch.cancel());
+    const rootWatch = vfsWatch(root, () => {
+      onRootChange(root);
+    });
+    watcherUnsubs.push(() => {
+      rootWatch.cancel();
+    });
   }
 }
 
@@ -500,7 +571,8 @@ function onRootChange(root: string) {
     const roots = [...dirtyRoots];
     dirtyRoots.clear();
     watchTimer = null;
-    scan({ roots });
+    // scan admits its native completion to the library retirement owner.
+    requestScan({ roots });
   }, WATCH_DEBOUNCE_MS);
 }
 
@@ -575,21 +647,20 @@ export async function listTree(path: string): Promise<ListEntry[]> {
   if (!isPathShared(path)) {
     throw new YoreError(`Path is not shared: ${path}`, "EFORBIDDEN");
   }
-  let entries: VfsListRow[];
+  let entries: unknown[];
   try {
-    entries = (await vfsList(path)) as VfsListRow[];
+    entries = await vfsList(path);
   } catch {
     throw new YoreError(`Unable to list ${path}`, "ENOENT");
   }
   // path already passed isPathShared() above, so rootOf(path) is non-null.
-  const root = rootOf(path) as string;
+  const root = rootOf(path);
+  if (root === null) throw new YoreError(`Path is not shared: ${path}`, "EFORBIDDEN");
   return entries
+    .filter(isListRow)
     .filter(
       (e) =>
-        e &&
-        e.name &&
-        !IGNORE_NAMES.has(e.name) &&
-        !IGNORE_PREFIXES.some((p) => e.name.startsWith(p)),
+        e.name && !IGNORE_NAMES.has(e.name) && !IGNORE_PREFIXES.some((p) => e.name.startsWith(p)),
     )
     .map((e): ListEntry => {
       if (e.type === "folder") return { name: e.name, kind: "folder" };

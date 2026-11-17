@@ -29,6 +29,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import type { HomeAction, HomeLink } from "./store.ts";
 import { xrefTitle, type OmniaArticle, type ReaderResource } from "./article-document.ts";
 
@@ -59,10 +60,10 @@ const READER_LOOK: Partial<DocumentLook> = {
 };
 
 export interface OmniaContentHooks {
-  onSection(key: string): void;
-  onRandom(): void;
-  onXref(title: string): void;
-  onInstallFigures(): void;
+  onSection(key: string): unknown;
+  onRandom(): unknown;
+  onXref(title: string): unknown;
+  onInstallFigures(): unknown;
 }
 
 export interface OmniaContent {
@@ -94,7 +95,7 @@ function images(state: ReadonlyMap<string, ReaderResource>): DocumentResource[] 
 
 /** One Contents link: a rule at the left, a bold label over an italic
  *  descriptor; hovering anywhere on it turns the rule and label accent. */
-function homeLink(link: HomeLink, onAction: (action: HomeAction) => void): Box {
+function homeLink(link: HomeLink, onAction: (action: HomeAction) => unknown): Box {
   return (
     new Box()
       .relative()
@@ -134,7 +135,7 @@ function homeLink(link: HomeLink, onAction: (action: HomeAction) => void): Box {
  *  is a foreground-tinted glyph, so it follows light/dark and the accent. */
 function homeSplash(
   links: ReadSignal<readonly HomeLink[]>,
-  onAction: (action: HomeAction) => void,
+  onAction: (action: HomeAction) => unknown,
 ): Box {
   const markSize = isMobile() ? 44 : 64;
   const art = new Icon("omnia-engraving")
@@ -208,9 +209,9 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
 
   const homeLinks = signal<readonly HomeLink[]>([]);
   const splash = homeSplash(homeLinks, (action) => {
-    if (action.type === "section") hooks.onSection(action.key);
-    else if (action.type === "xref") hooks.onXref(action.title);
-    else hooks.onRandom();
+    if (action.type === "section") return hooks.onSection(action.key);
+    else if (action.type === "xref") return hooks.onXref(action.title);
+    else return hooks.onRandom();
   }).bindHidden(computed(() => mode.get() !== "home"));
 
   // The Images-disc notice: hidden until the reader knows the disc is
@@ -248,7 +249,7 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
       new Text().foreground(foregroundColor(0.8)).bindText(
         computed(() => {
           const count = figureCount.get();
-          return `${count} figure${count === 1 ? "" : "s"} available on the Omnia Images disc.`;
+          return `${String(count)} figure${count === 1 ? "" : "s"} available on the Omnia Images disc.`;
         }),
       ),
     )
@@ -261,7 +262,23 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
     .embed("figure-notice", noticeBox)
     .onLink((href) => {
       const title = xrefTitle(href);
-      if (title !== null) hooks.onXref(title);
+      if (title === null) return;
+      // Styled-text link callbacks discard results. Keep their native work
+      // with the article owner captured before navigation can dispose it.
+      const owner = mountedEnvironmentOf(article);
+      const completion = hooks.onXref(title);
+      if (completion instanceof Promise) {
+        const pending: Promise<unknown> = completion;
+        if (owner) owner.retirement.own(pending);
+        else
+          void pending.then(undefined, (error: unknown) => {
+            try {
+              console.error("[omnia] article navigation failed:", error);
+            } catch {
+              /* diagnostic sink */
+            }
+          });
+      }
     });
 
   // Matches the real OS empty-state inline recipe pixel-for-pixel; retained

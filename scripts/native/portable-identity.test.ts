@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -48,7 +49,7 @@ test("portable identity reopens exact key bytes and neighbors with independent r
     } finally {
       await reopened.disposeAsync();
     }
-    await expect(reopened.getIdentity()).rejects.toThrow("disposed");
+    await rejects(reopened.getIdentity(), /disposed/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -60,7 +61,7 @@ test("unsupported legacy rows are refused without replacing any identity bytes",
   const saved = serialize(fixture());
   try {
     const db = new Database(path);
-    db.exec(
+    db.run(
       "CREATE TABLE records (key TEXT PRIMARY KEY, encoding TEXT NOT NULL, value BLOB NOT NULL)",
     );
     db.query("INSERT INTO records VALUES (?,?,?)").run("identity", "bun-v8-serialize-v1", saved);
@@ -92,9 +93,7 @@ test("a codec failure rolls back rather than replacing the existing identity", a
       await owner.setIdentity(fixture());
       const cyclic: Record<string, unknown> = {};
       cyclic.self = cyclic;
-      await expect(owner.setIdentity({ ...fixture(), prefs: { nested: cyclic } })).rejects.toThrow(
-        "cyclic",
-      );
+      await rejects(owner.setIdentity({ ...fixture(), prefs: { nested: cyclic } }), /cyclic/);
       expect(await owner.getIdentity()).toEqual(fixture());
     } finally {
       owner.dispose();
@@ -110,7 +109,7 @@ test("a stored null identity is invalid data, not an absent key", async () => {
   const bytes = encodePortableValue(null);
   try {
     const db = new Database(path);
-    db.exec(
+    db.run(
       "CREATE TABLE records (key TEXT PRIMARY KEY, encoding TEXT NOT NULL, value BLOB NOT NULL)",
     );
     db.query("INSERT INTO records VALUES (?,?,?)").run("identity", "yore-native-value-v1", bytes);

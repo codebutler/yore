@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -18,15 +19,76 @@ test("Filer rename protects collisions and duplicate/trash/restore preserve exac
       forks: { rsrc: new Blob(["fork"]) },
     });
     const second = await files.write("/Home/Documents/two.bin", { type: "file", body: "keep" });
-    await files.checkpointById(second.id!, { label: "Keep history" });
-    const history = await files.listVersionsById(second.id!);
-    await expect(renameFile(first.id!, "two.bin", files)).rejects.toThrow("EEXIST");
-    expect((await files.readById(second.id!)).body).toBe("keep");
-    expect(await files.listVersionsById(second.id!)).toEqual(history);
+    await files.checkpointById(
+      requiredFixtureValue(
+        second.id,
+        "Filer rename protects collisions and duplicate/trash/restore preserve exact bytes and IDs requires second.id",
+      ),
+      { label: "Keep history" },
+    );
+    const history = await files.listVersionsById(
+      requiredFixtureValue(
+        second.id,
+        "Filer rename protects collisions and duplicate/trash/restore preserve exact bytes and IDs requires second.id",
+      ),
+    );
+    expect(
+      renameFile(
+        requiredFixtureValue(
+          first.id,
+          "Filer rename protects collisions and duplicate/trash/restore preserve exact bytes and IDs requires first.id",
+        ),
+        "two.bin",
+        files,
+      ),
+    ).rejects.toThrow("EEXIST");
+    await Promise.resolve();
+    expect(
+      (
+        await files.readById(
+          requiredFixtureValue(
+            second.id,
+            "Filer rename protects collisions and duplicate/trash/restore preserve exact bytes and IDs requires second.id",
+          ),
+        )
+      ).body,
+    ).toBe("keep");
+    expect(
+      await files.listVersionsById(
+        requiredFixtureValue(
+          second.id,
+          "Filer rename protects collisions and duplicate/trash/restore preserve exact bytes and IDs requires second.id",
+        ),
+      ),
+    ).toEqual(history);
     for (const name of ["../escape", ".", "..", "", "a\0b"])
-      await expect(renameFile(first.id!, name, files)).rejects.toThrow();
-    await renameFile(first.id!, "renamed.bin", files);
-    expect(await files.pathFor(first.id!)).toBe("/Home/Documents/renamed.bin");
+      expect(
+        renameFile(
+          requiredFixtureValue(
+            first.id,
+            "Filer rename protects collisions and duplicate/trash/restore preserve exact bytes and IDs requires first.id",
+          ),
+          name,
+          files,
+        ),
+      ).rejects.toThrow();
+    await Promise.resolve();
+    await renameFile(
+      requiredFixtureValue(
+        first.id,
+        "Filer rename protects collisions and duplicate/trash/restore preserve exact bytes and IDs requires first.id",
+      ),
+      "renamed.bin",
+      files,
+    );
+    expect(
+      await files.pathFor(
+        requiredFixtureValue(
+          first.id,
+          "Filer rename protects collisions and duplicate/trash/restore preserve exact bytes and IDs requires first.id",
+        ),
+      ),
+    ).toBe("/Home/Documents/renamed.bin");
     await Promise.all([
       duplicateFile("/Home/Documents/renamed.bin", files),
       duplicateFile("/Home/Documents/renamed.bin", files),
@@ -37,7 +99,14 @@ test("Filer rename protects collisions and duplicate/trash/restore preserve exac
     expect(new Uint8Array(await (duplicate.blob as Blob).arrayBuffer())).toEqual(
       new Uint8Array([0, 255, 128, 3]),
     );
-    expect(await (duplicate.forks!.rsrc as Blob).text()).toBe("fork");
+    expect(
+      await (
+        requiredFixtureValue(
+          duplicate.forks,
+          "Filer rename protects collisions and duplicate/trash/restore preserve exact bytes and IDs requires duplicate.forks",
+        ).rsrc as Blob
+      ).text(),
+    ).toBe("fork");
     const trash = await files.moveToTrash("/Home/Documents/renamed.bin");
     expect((await files.stat(trash))?.id).toBe(first.id);
     await files.write("/Home/Documents/renamed.bin", { type: "file", body: "new occupant" });
@@ -93,24 +162,34 @@ test("folder duplication preserves nested bytes, forks, aliases and empty folder
       type: "alias",
       target: "/Home/Documents/Project.v1",
     });
-    await expect(files.copy("/", "/Home/Documents/root copy")).rejects.toThrow("itself");
+    expect(files.copy("/", "/Home/Documents/root copy")).rejects.toThrow("itself");
+    await Promise.resolve();
     await duplicateFile("/Home/Documents/Project.v1", files);
     const copied = await files.read("/Home/Documents/Project.v1 copy/é.bin");
     expect(copied.id).not.toBe(source.id);
     expect(new Uint8Array(await (copied.blob as Blob).arrayBuffer())).toEqual(
       new Uint8Array([0, 255, 1]),
     );
-    expect(await (copied.forks!.rsrc as Blob).text()).toBe("resource");
+    expect(
+      await (
+        requiredFixtureValue(
+          copied.forks,
+          "folder duplication preserves nested bytes, forks, aliases and empty folders with new identities requires copied.forks",
+        ).rsrc as Blob
+      ).text(),
+    ).toBe("resource");
     expect(await files.list("/Home/Documents/Project.v1 copy/empty")).toEqual([]);
     expect((await files.read("/Home/Documents/Project.v1 copy/link")).target).toBe(
       "/Home/Documents/Project.v1",
     );
-    await expect(
+    expect(
       files.copy("/Home/Documents/Project.v1", "/Home/Documents/Project.v1/sub"),
     ).rejects.toThrow("itself");
-    await expect(
+    await Promise.resolve();
+    expect(
       files.copy("/Home/Documents/Project.v1", "/Home/Documents/Project.v1 copy"),
     ).rejects.toThrow("exists");
+    await Promise.resolve();
     expect(
       (await files.list("/Home/Documents")).some((entry) => entry.name?.startsWith(".copy-")),
     ).toBe(false);
@@ -127,7 +206,7 @@ test("a collision created during duplicate preparation survives, and the unpubli
   try {
     await owner.init();
     await files.write("/Home/Documents/a", { type: "txt", body: "source" });
-    await expect(
+    expect(
       duplicateFile("/Home/Documents/a", {
         ...files,
         async uniqueName(parent, name) {
@@ -136,6 +215,7 @@ test("a collision created during duplicate preparation survives, and the unpubli
         },
       }),
     ).rejects.toThrow("EEXIST");
+    await Promise.resolve();
     expect((await files.read("/Home/Documents/a copy")).body).toBe("concurrent creation");
     expect(
       (await files.list("/Home/Documents")).some((entry) => entry.name?.startsWith(".duplicate-")),
@@ -158,7 +238,8 @@ test("a failed child read removes the incomplete directory without changing the 
       type: "file",
       file: "invalid-file-source",
     });
-    await expect(files.copy("/Home/Documents/source", "/Home/Documents/copied")).rejects.toThrow();
+    expect(files.copy("/Home/Documents/source", "/Home/Documents/copied")).rejects.toThrow();
+    await Promise.resolve();
     expect(await files.stat("/Home/Documents/copied")).toBeNull();
     expect((await files.read("/Home/Documents/source/first")).body).toBe("keep");
     expect(

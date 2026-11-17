@@ -1,3 +1,4 @@
+/** @import {InstallerUI} from "../../sdk/system/packages/internal/install.ts" */
 // scripts/e2e/atlas-editions-shot.mjs — capture the edition menu + a vintage
 // edition rendering through the real menu flow.
 // node scripts/e2e/atlas-editions-shot.mjs http://localhost:8127 <outdir>
@@ -10,6 +11,7 @@ mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
+/** @type {string[]} */
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`${BASE}/?user=Tester&saver=0&welcome=0`, { waitUntil: "domcontentloaded" });
@@ -20,7 +22,7 @@ await page.evaluate(() => {
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   const o = window.fetch.bind(window);
   window.fetch = (u, x) =>
-    String(u).includes("pc-previews.eric-c6b.workers.dev")
+    String(u instanceof Request ? u.url : u).includes("pc-previews.eric-c6b.workers.dev")
       ? Promise.reject(new Error("offline"))
       : o(u, x);
 });
@@ -52,6 +54,7 @@ await page.evaluate(async (base) => {
     version: 1,
     volumeName: "Atlas Data 1992",
   };
+  /** @param {string} d */
   const mkdirp = async (d) => {
     const ps = d.split("/").filter(Boolean);
     let c = "";
@@ -60,19 +63,22 @@ await page.evaluate(async (base) => {
       if (!(await vfs.stat(c))) await vfs.mkdir(c);
     }
   };
+  /** @type {InstallerUI & {confirmUpdate:()=>Promise<string>}} */
   const ui = {
-    async chooseComponents(o) {
-      return o.components.map((c) => c.pkgId);
+    chooseComponents(o) {
+      return Promise.resolve(o.components.map((c) => c.pkgId));
     },
-    begin: () => ({ signal: new AbortController().signal }),
+    begin: () => Promise.resolve({ signal: new AbortController().signal }),
     progress() {},
-    async fail() {
-      return "cancel";
+    fail() {
+      return Promise.resolve("cancel");
     },
-    async confirmUpdate() {
-      return "update";
+    confirmUpdate() {
+      return Promise.resolve("update");
     },
-    async finish() {},
+    finish() {
+      return Promise.resolve();
+    },
   };
   const mp = await installCore(entry, {
     stat: vfs.stat,

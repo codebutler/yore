@@ -146,7 +146,7 @@ function generatedKind(design: DesignerControl): TrayKindSpec {
       name: e.name,
       params: ["e"],
       description: e.description,
-      sample: e.sample ?? null,
+      sample: e.sample,
     })),
     ...(design.trayDispose !== undefined ? { dispose: design.trayDispose } : {}),
   };
@@ -341,7 +341,15 @@ export function trayItemRecord(item: TrayItemSpec): YamlRecord {
     ...(item.formula !== undefined ? { formula: item.formula } : {}),
     ...(Object.keys(item.props).length ? { props: { ...item.props } } : {}),
     ...(item.handlers && Object.keys(item.handlers).length
-      ? { handlers: Object.fromEntries(Object.entries(item.handlers).sort()) }
+      ? {
+          handlers: Object.fromEntries(
+            Object.entries(item.handlers).sort((a, b) => {
+              const left = a.join(","),
+                right = b.join(",");
+              return left < right ? -1 : left > right ? 1 : 0;
+            }),
+          ),
+        }
       : {}),
   };
 }

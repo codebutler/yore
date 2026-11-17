@@ -12,6 +12,7 @@
  * @wren-service
  */
 
+import { promiseFrom } from "../std/promise.ts";
 import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 import { viewport } from "../platform/viewport.ts";
 import { isMobile } from "./environment.ts";
@@ -237,5 +238,5 @@ export function onRightClick(
 
 const NO_WINDOWS = {
   windowOf: () => null,
-  appWindowOf: async () => null,
+  appWindowOf: () => promiseFrom(() => null),
 };

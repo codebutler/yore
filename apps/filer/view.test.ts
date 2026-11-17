@@ -1,3 +1,5 @@
+import { itemAt } from "../../sdk/std/array.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
@@ -8,7 +10,9 @@ import { buildFilerView } from "./view.ts";
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   return root;
 }
 
@@ -52,7 +56,10 @@ test("Filer mounts one semantic window tree with replaceable content hosts", () 
   expect(view.tree.parent?.state.layout.padding).toBeUndefined();
 
   expect(view.findVisible.get()).toBe(false);
-  view.root.command("filer.find")!.run();
+  requiredFixtureValue(
+    view.root.command("filer.find"),
+    'Filer mounts one semantic window tree with replaceable content hosts requires view.root.command("filer.find")',
+  ).run();
   expect(view.findVisible.get()).toBe(true);
 
   view.dispose();
@@ -88,7 +95,8 @@ test("Filer keeps composed folder glyphs in its tree", () => {
     onFindOpen() {},
   });
 
-  const icon = view.tree.childNodes[0]?.childNodes[1];
+  const row = itemAt(view.tree.childNodes, 0);
+  const icon = row && itemAt(row.childNodes, 1);
   expect(icon?.state.content.glyph?.spec).toEqual({ base: "px-folder", inside: "px-home" });
   view.dispose();
 });

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { addControl, setFormProp, setCode, type FormDoc } from "../form-model.ts";
 import { addUserControl, blankProject } from "../project-model.ts";
@@ -11,7 +12,7 @@ import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
  *  `caption`, a code property `value`, and a raised `Changed(value)`. */
 function rating(code?: string) {
   const { project, id } = addUserControl(blankProject());
-  let doc: FormDoc = project.userControls[0]!.doc;
+  let doc: FormDoc = project.userControls[0].doc;
   doc = setFormProp(doc, "name", "Rating");
   doc = addControl(doc, "Text", {
     rect: { x: 0, y: 0, width: 60, height: 20 },
@@ -48,8 +49,16 @@ describe("a UserControl's rows (F15.3)", () => {
     expect(keys).toContain("left");
     // Forwarded: the Label's Text row under its exposed name; a dangling one
     // is left out.
-    const caption = kind.props.find((p) => p.key === "caption")!;
-    expect(caption.kind).toBe(types.type("Text").props.find((p) => p.key === "text")!.kind);
+    const caption = requireFixture(
+      kind.props.find((p) => p.key === "caption"),
+      'user-control.test.ts:49: expected kind.props.find((p) => p.key === "caption")',
+    );
+    expect(caption.kind).toBe(
+      requireFixture(
+        types.type("Text").props.find((p) => p.key === "text"),
+        'user-control.test.ts:50: expected types.type("Text").props.find((p) => p.key === "text")',
+      ).kind,
+    );
     expect(keys).not.toContain("gone");
     // Code: typed from the setter's annotation; an unannotated pair and a
     // private one get no row.
@@ -58,7 +67,7 @@ describe("a UserControl's rows (F15.3)", () => {
     expect(mood).toMatchObject({ kind: "enum", options: [{ value: "happy" }, { value: "sad" }] });
     expect(keys).not.toContain("loose");
     expect(keys).not.toContain("secret_");
-    expect(codeProperties(rating().userControls[0]!.doc).unannotated).toEqual(["loose"]);
+    expect(codeProperties(rating().userControls[0].doc).unannotated).toEqual(["loose"]);
   });
 
   test("its events are what it raises, each its own sample class", () => {
@@ -95,20 +104,20 @@ describe("a UserControl's icon", () => {
     const icons = p.userControls.map((u) => u.doc.form.icon);
     expect(icons).toEqual(USER_CONTROL_ICONS.slice(0, 3));
     // The Toolbox shows it.
-    expect(projectControls(p).type(p.userControls[1]!.doc.form.name).icon).toBe(icons[1]);
+    expect(projectControls(p).type(p.userControls[1].doc.form.name).icon).toBe(icons[1]);
   });
 
   test("it is kept in the file, and absent means package", async () => {
     const { parseProject, serializeProject } = await import("../project-model.ts");
     const { userControlIcon } = await import("../form-model.ts");
     const p = addUserControl(blankProject()).project;
-    const { icon: _, ...bare } = p.userControls[0]!.doc.form;
+    const { icon: _, ...bare } = p.userControls[0].doc.form;
     const text = serializeProject({
       ...p,
-      userControls: [{ ...p.userControls[0]!, doc: { ...p.userControls[0]!.doc, form: bare } }],
+      userControls: [{ ...p.userControls[0], doc: { ...p.userControls[0].doc, form: bare } }],
     });
     expect(text).not.toContain("icon:");
-    const back = parseProject(text).userControls[0]!.doc.form;
+    const back = parseProject(text).userControls[0].doc.form;
     expect(back.icon).toBeUndefined();
     expect(userControlIcon(back)).toBe("package");
     const starred = serializeProject({
@@ -119,7 +128,7 @@ describe("a UserControl's icon", () => {
       })),
     });
     expect(starred).toContain("icon: star");
-    expect(parseProject(starred).userControls[0]!.doc.form.icon).toBe("star");
+    expect(parseProject(starred).userControls[0].doc.form.icon).toBe("star");
   });
 });
 
@@ -129,7 +138,7 @@ describe("a UserControl with slots (F15.6)", () => {
     const { parentMap, slotOf } = await import("../form-model.ts");
     const { parseProject, serializeProject } = await import("../project-model.ts");
     const added = addUserControl(blankProject());
-    const unit = added.project.userControls[0]!;
+    const unit = added.project.userControls[0];
     let doc: FormDoc = unit.doc;
     doc = addControl(doc, "Frame", {
       rect: { x: 0, y: 0, width: 100, height: 60 },
@@ -139,8 +148,14 @@ describe("a UserControl with slots (F15.6)", () => {
       rect: { x: 0, y: 70, width: 100, height: 20 },
       id: "c_lbl",
     }).doc;
-    const box = doc.controls.find((c) => c.id === "c_box")!.name;
-    const lbl = doc.controls.find((c) => c.id === "c_lbl")!.name;
+    const box = requireFixture(
+      doc.controls.find((c) => c.id === "c_box"),
+      'user-control.test.ts:140: expected doc.controls.find((c) => c.id === "c_box")',
+    ).name;
+    const lbl = requireFixture(
+      doc.controls.find((c) => c.id === "c_lbl"),
+      'user-control.test.ts:141: expected doc.controls.find((c) => c.id === "c_lbl")',
+    ).name;
     expect(parseSlots(doc, `body = ${box}`)).toEqual([{ name: "body", control: "c_box" }]);
     expect(parseSlots(doc, `body = ${lbl}`)).toMatch(/cannot be a slot/);
     // The containers it suggests are the controls that take placed controls themselves.
@@ -151,7 +166,7 @@ describe("a UserControl with slots (F15.6)", () => {
     expect(formatSlots(doc)).toBe(`body = ${box}`);
     const p = { ...added.project, userControls: [{ ...unit, doc }] };
     // Kept in the file.
-    expect(parseProject(serializeProject(p)).userControls[0]!.doc.form.slots).toEqual([
+    expect(parseProject(serializeProject(p)).userControls[0].doc.form.slots).toEqual([
       { name: "body", control: "c_box" },
     ]);
     // The registry makes it a container with that slot.

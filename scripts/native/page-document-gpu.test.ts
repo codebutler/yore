@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 // Page's document window on the native Skia desktop: autosave, a named
 // version and Revert, the title's Command Palette, a rename the window follows,
 // and an edited draft's close prompt (cancel, then delete). The machinery is
@@ -16,7 +17,10 @@ const policy = richTextDocumentPolicy(() => false);
 gpu(
   "Page's document window — save, versions, title menu, rename, draft close — on Skia",
   async () => {
-    const j = await startPageJourney(library!, "page-document-gpu");
+    const j = await startPageJourney(
+      required(library, "scripts/native/page-document-gpu.test.ts:19"),
+      "page-document-gpu",
+    );
     const { files, command, read, settle, capture, mouse, text, until, find } = j;
     const click = async (rect: { left: number; top: number; width: number; height: number }) => {
       const x = rect.left + rect.width / 2,
@@ -56,7 +60,12 @@ gpu(
       while (!(await saved(path)).html.includes("later") && performance.now() < later)
         await Bun.sleep(50);
       const { restoreDocumentVersion } = await import("../../sdk/system/documents.ts");
-      await restoreDocumentVersion(win, version!.vid, version!.ts, "Before");
+      await restoreDocumentVersion(
+        win,
+        required(version, "scripts/native/page-document-gpu.test.ts:59").vid,
+        required(version, "scripts/native/page-document-gpu.test.ts:59").ts,
+        "Before",
+      );
       await until("the revert", () => read("read-html") === "<p>Original text typed.</p>");
       const reverted = performance.now() + 10_000;
       while ((await saved(path)).html.includes("later") && performance.now() < reverted)
@@ -106,9 +115,13 @@ gpu(
       // An edited draft asks before it goes: Cancel keeps it, Delete closes it
       // and tears its editor down.
       const page = await (await import("../../sdk/system/apps.ts")).loadAppModule("page");
-      await page.show!();
+      if (!page.show) throw new Error("Page show handler is absent");
+      await page.show();
       await until("the draft window", () => appWindows("page").length === 2);
-      const draft = appWindows("page").find((window) => window !== win)!;
+      const draft = required(
+        appWindows("page").find((window) => window !== win),
+        "scripts/native/page-document-gpu.test.ts:111",
+      );
       await until("the draft editor", () => j.trees().some((tree) => tree.richTexts.size > 0));
       await Bun.sleep(800);
       j.focusWindow();
@@ -131,7 +144,12 @@ gpu(
       const deleting = closeWindow(draft);
       await until("the draft prompt again", () => !!find((content) => content.text === "Delete"));
       const remove = find((content) => content.text === "Delete");
-      await click(remove!.rect!);
+      await click(
+        required(
+          required(remove, "scripts/native/page-document-gpu.test.ts:134").rect,
+          "scripts/native/page-document-gpu.test.ts:134",
+        ),
+      );
       expect(await deleting).toBe(true);
       await until("the draft to close", () => appWindows("page").length === 1);
       // Its editor is torn down with it (the close effect runs first).

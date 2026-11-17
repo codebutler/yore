@@ -55,7 +55,7 @@ export function buildBindingEditor(opts: {
   /** Link starts checked (a binding saved two-way). */
   readonly twoWay?: boolean;
   onFormula(formula: string): void;
-  submit(): void;
+  submit(this: void): void;
 }) {
   const ctx = opts.context;
   const cellRow = ctx?.expected?.kind === "cell";
@@ -113,7 +113,9 @@ export function buildBindingEditor(opts: {
     return selected ? transformedBinding(selected, transformOn.get() ? transform.get() : "") : "";
   });
   const custom = signal(opts.initial);
-  opts.customEditor.onChange((text) => custom.set(text));
+  opts.customEditor.onChange((text) => {
+    custom.set(text);
+  });
   const expression = computed(() => (mode.get() === "source" ? formula.get() : custom.get()));
   /** A source as a choice: dimmed when it does not fit, a chevron when a
    *  fit is a level below it (not on the level's own value, `itself`). */
@@ -200,7 +202,9 @@ export function buildBindingEditor(opts: {
     .placeholder('For example: value * 2 or "%(value) items"')
     .doc(transform.get())
     .minH(28)
-    .onChange((text) => transform.set(text))
+    .onChange((text) => {
+      transform.set(text);
+    })
     .onSubmit(opts.submit);
   const canWriteBack = computed(
     () => mode.get() === "custom" || (!transformOn.get() && source.get()?.writable === true),
@@ -257,7 +261,9 @@ export function buildBindingEditor(opts: {
             .ariaLabel("Transform value")
             .hidden(cellRow)
             .bindChecked(transformOn)
-            .onChange((on) => transformOn.set(on)),
+            .onChange((on) => {
+              transformOn.set(on);
+            }),
           new Box()
             .flexCol()
             .gap(4)
@@ -275,7 +281,11 @@ export function buildBindingEditor(opts: {
         .child(opts.customEditor),
       ...(opts.linkable ? [linkBox] : []),
     ]);
-  root.own(effect(() => opts.onFormula(expression.get())));
+  root.own(
+    effect(() => {
+      opts.onFormula(expression.get());
+    }),
+  );
   return {
     root,
     expression,

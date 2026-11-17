@@ -14,7 +14,7 @@ const root = new URL("../../../", import.meta.url).href;
 function inked(canvas: Pixels): number {
   const pixels = canvas.pixels();
   let count = 0;
-  for (let at = 3; at < pixels.length; at += 4) if (pixels[at]! > 128) count++;
+  for (let at = 3; at < pixels.length; at += 4) if (pixels[at] > 128) count++;
   return count;
 }
 
@@ -53,8 +53,12 @@ test("a CanvasKit OffscreenCanvas draws arcs, text and other canvases", async ()
   // An Image decodes from its URL and exposes RGBA pixels for a texture.
   const image = new Image() as unknown as HTMLImageElement & { data: Uint8ClampedArray };
   await new Promise<void>((resolve, reject) => {
-    image.onload = () => resolve();
-    image.onerror = () => reject(new Error("image did not load"));
+    image.onload = () => {
+      resolve();
+    };
+    image.onerror = () => {
+      reject(new Error("image did not load"));
+    };
     image.src = new URL("vendor/tuxracer/assets/hud/herring.webp", root).href;
   });
   expect(image.width).toBeGreaterThan(0);
@@ -94,7 +98,7 @@ test("text follows textAlign", async () => {
   let leftmost = 100;
   for (let y = 0; y < 30; y++)
     for (let x = 0; x < 100; x++)
-      if (pixels[(y * 100 + x) * 4 + 3]! > 128) leftmost = Math.min(leftmost, x);
+      if (pixels[(y * 100 + x) * 4 + 3] > 128) leftmost = Math.min(leftmost, x);
   // Right-aligned at the edge: the ink sits in the right half, not past it.
   expect(leftmost).toBeGreaterThan(60);
   expect(leftmost).toBeLessThan(100);
@@ -126,4 +130,21 @@ test("createImageBitmap reads ImageData, crops, and decodes an encoded Blob", as
   const pixels = new Uint8Array([0, 0, 255, 0, 255, 0, 0, 0]);
   const bmp = await createImageBitmap(new Blob([header.buffer, pixels], { type: "image/bmp" }));
   expect([...bmp.data]).toEqual([255, 0, 0, 255, 0, 0, 255, 255]);
+});
+
+test("canvas text preserves caller coercion for both measurement and paint", async () => {
+  const { OffscreenCanvas } = await loadKitCanvasRuntime(root);
+  const canvas = new OffscreenCanvas(80, 30) as unknown as Pixels;
+  const context = canvas.getContext("2d");
+  context.font = "20px sans-serif";
+  let conversions = 0;
+  const text = {
+    toString() {
+      conversions++;
+      return "Hi";
+    },
+  };
+  Reflect.apply(context.fillText.bind(context), context, [text, 1, 22]);
+  expect(conversions).toBe(2);
+  expect(inked(canvas)).toBeGreaterThan(0);
 });

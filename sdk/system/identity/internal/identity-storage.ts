@@ -21,7 +21,7 @@ export async function getIdentity(): Promise<IdentityRecord | null> {
   assertIdentityPersistenceRevision(revision);
   if (!rec) return null;
   // Reject anything that isn't a 32-byte secp secret (stale shapes).
-  const priv = rec.nostrPrivKey;
+  const priv: unknown = rec.nostrPrivKey;
   if (
     !priv ||
     !(priv instanceof Uint8Array) ||

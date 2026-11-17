@@ -1,3 +1,6 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 // Page — rich-text word processor on the sdk/gui toolkit. One window per open
 // file, keyed by VFS inode (survives renames via followById). This file is the
 // DOM-free lifecycle (the no-DOM gate): every yore-window is represented by
@@ -85,7 +88,7 @@ function isWinVisible(win: PageWin): boolean {
   return !win.isMinimized() && !win.isClosed();
 }
 
-function newEntry(path: string | null, win: PageWin, view: PageViewHandle): PageEntry {
+function newEntry(path: string | null | undefined, win: PageWin, view: PageViewHandle): PageEntry {
   return {
     win,
     view,
@@ -101,14 +104,20 @@ function newEntry(path: string | null, win: PageWin, view: PageViewHandle): Page
     shareInfo: null,
     unfollow: null,
     collabRead: () => "",
-    collabCheckpoint: async () => {
-      throw new Error("Page editor is not ready");
+    collabCheckpoint: () => {
+      return promiseFrom(() => {
+        throw new Error("Page editor is not ready");
+      });
     },
-    collabCheckpointDocument: async () => {
-      throw new Error("Page editor is not ready");
+    collabCheckpointDocument: () => {
+      return promiseFrom(() => {
+        throw new Error("Page editor is not ready");
+      });
     },
-    collabWrite: async () => {
-      throw new Error("Page editor is not ready");
+    collabWrite: () => {
+      return promiseFrom(() => {
+        throw new Error("Page editor is not ready");
+      });
     },
   };
 }
@@ -123,6 +132,35 @@ function reportSaveFailure(error: unknown): void {
 }
 
 export function create() {
+  const retirement = new AsyncRetirement();
+  let retired = false;
+  const isRetired = () => retired;
+  function trackPageWork<T>(completion: Promise<T>): Promise<T> {
+    retirement.own(completion);
+    return completion;
+  }
+  // Hooks such as share-info Stop and window-close notifications do not await
+  // returned work. Capture their window owner before the operation can dispose it.
+  function launchPageWork(win: PageWin, run: () => unknown): void {
+    const owner = mountedEnvironmentOf(win);
+    const completion = run();
+    if (!(completion instanceof Promise)) return;
+    const pending: Promise<unknown> = completion;
+    retirement.own(pending);
+    if (owner) owner.retirement.own(pending);
+    else {
+      // This observes the original failure; diagnostic failures cannot create a
+      // second detached rejection when there is no mounted owner.
+      void pending.then(undefined, async (error: unknown) => {
+        try {
+          await console.error("[page] detached action failed:", error);
+        } catch {
+          /* diagnostic sink */
+        }
+      });
+    }
+  }
+
   const pageDocumentCfg: DocumentCfg = {
     type: "page",
     appLabel: "Page",
@@ -177,7 +215,8 @@ export function create() {
       onPrint: () => getEntry()?.driver?.print(),
       onShare: () => {
         const entry = getEntry();
-        if (entry) void onShareClick(entry);
+        if (entry) return trackPageWork(onShareClick(entry));
+        return;
       },
       canShare,
       onColor: (v) => getEntry()?.driver?.setColor(v),
@@ -188,15 +227,24 @@ export function create() {
 
   async function onShareClick(entry: PageEntry): Promise<void> {
     const mod = await shareModule();
+    if (isRetired() || entry.win.isClosed()) return;
     entry.shareMod = mod;
     if (mod.isSharing(entry)) {
       await mod.stopSharing(entry);
       return;
     }
     const link = await mod.startHost(entry, {
-      onStatus: (s: CollabStatus) => onShareStatus(entry, s),
-      onStop: () => onShareStopped(entry),
+      onStatus: (s: CollabStatus) => {
+        onShareStatus(entry, s);
+      },
+      onStop: () => {
+        onShareStopped(entry);
+      },
     });
+    if (isRetired() || entry.win.isClosed()) {
+      await mod.stopSharing(entry);
+      return;
+    }
     entry.view.setSharing(mod.isSharing(entry));
     if (link) {
       entry.shareInfo = makeShareInfo({
@@ -204,13 +252,17 @@ export function create() {
         role: "host",
         link,
         parentWin: entry.win,
-        onStop: () => mod.stopSharing(entry),
+        onStop: () => {
+          launchPageWork(entry.win, () => mod.stopSharing(entry));
+        },
       });
-      entry.shareInfo.open();
+      await entry.shareInfo.open();
+      if (isRetired() || entry.win.isClosed()) entry.shareInfo.close();
     }
   }
 
   function onShareStatus(entry: PageEntry, s: CollabStatus): void {
+    if (isRetired() || entry.win.isClosed()) return;
     const { role, state, memberCount, hostName, hostDocName } = s;
     if (entry.shareMod) entry.view.setSharing(entry.shareMod.isSharing(entry));
     // role is always "host"/"peer" at runtime (yorelink-doc.ts pins it from the
@@ -220,7 +272,7 @@ export function create() {
     entry.view.setShareStatus({ role: role as "host" | "peer", state, memberCount, hostName });
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
-    if (hostDocName && entry.win) entry.win.title(hostDocName);
+    if (hostDocName) entry.win.title(hostDocName);
     const editable = state === "connected";
     entry.view.setEditable(editable);
     entry.view.setBanner(
@@ -233,7 +285,7 @@ export function create() {
   }
 
   function onShareStopped(entry: PageEntry): void {
-    entry.shareInfo?.close();
+    launchPageWork(entry.win, () => entry.shareInfo?.close());
     entry.shareInfo = null;
     entry.view.setSharing(false);
     entry.view.clearShareStatus();
@@ -247,7 +299,7 @@ export function create() {
     const { win, value } = await mountToolkitWindow(
       {
         app: "page",
-        title: "page-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+        title: "page-peer:" + (descriptor.hostPubkey.slice(0, 8) || "session"),
         label: "Connecting…",
         minimized: true,
         width: 720,
@@ -260,14 +312,17 @@ export function create() {
           pageViewOpts(() => entryRef, { canShare: false }),
         ),
     );
-    const view = value as PageViewHandle;
+    const view = value;
+    if (!view) throw new TypeError("Page peer view was not constructed");
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
     setWindowInstance(win, pageWindowInstanceKey, entry);
     entryRef = entry;
     await attachDriver(entry);
-    (async () => {
+    if (isRetired() || win.isClosed()) return;
+    const peerJoining = (async () => {
       const mod = await shareModule();
+      if (isRetired() || entry.win.isClosed()) return;
       entry.shareMod = mod;
       entry.shareInfo = makeShareInfo({
         app: "page",
@@ -278,13 +333,17 @@ export function create() {
           secret: descriptor.secret,
           hostPubkey: descriptor.hostPubkey,
         }),
-        onStop: () => mod.stopSharing(entry),
+        onStop: () => {
+          launchPageWork(entry.win, () => mod.stopSharing(entry));
+        },
       });
       await mod.startPeer(entry, descriptor, {
-        onStatus: (s: CollabStatus) => onShareStatus(entry, s),
+        onStatus: (s: CollabStatus) => {
+          onShareStatus(entry, s);
+        },
         onStop: () => {
           try {
-            entry.shareInfo?.close();
+            launchPageWork(entry.win, () => entry.shareInfo?.close());
           } catch {
             /* ignore */
           }
@@ -297,20 +356,22 @@ export function create() {
           hideWindowGroup(entry.win);
         },
       });
-    })().catch((e) => console.error("[page] peer join failed:", e));
+      if (isRetired() || entry.win.isClosed()) await mod.stopSharing(entry);
+    })().catch((e: unknown) => console.error("[page] peer join failed:", e));
+    retirement.own(peerJoining);
     showWindowGroup(win);
   }
 
   async function openUrl(url: unknown): Promise<void> {
     const u = url instanceof URL ? url : null;
     if (!u) {
-      if (typeof url === "string") show();
+      if (typeof url === "string") await show();
       return;
     }
     const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
     const params = parseJoinParams(u);
     if (!params) {
-      show();
+      await show();
       return;
     }
     const roomId = await roomIdForSecret(params.secret);
@@ -327,14 +388,17 @@ export function create() {
       if (!entry) return;
       entry.driver?.cancelPendingUi();
       entry.unfollow?.();
-      if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
+      if (entry.shareMod?.isSharing(entry))
+        launchPageWork(entry.win, () => entry.shareMod?.stopSharing(entry));
       clearDocumentContext("page");
     });
     unbindPageHide = onPageHide(() => {
       for (const win of livePages())
-        void Promise.resolve(
-          getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
-        ).catch(reportSaveFailure);
+        launchPageWork(win, () =>
+          Promise.resolve(getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave()).catch(
+            reportSaveFailure,
+          ),
+        );
     });
   }
 
@@ -361,20 +425,23 @@ export function create() {
       await ensureParentFolders(target);
       entryStat = await vfsWrite(target, { type: "page", creator: "page", body: "<p></p>" });
     }
-    const id = entryStat.id!;
-    const startPath = entryStat.path!;
+    const id = entryStat.id;
+    const startPath = entryStat.path;
     const existing = getInstanceWindow("page", id);
-    if (existing && getWindowInstance(existing, pageWindowInstanceKey)) {
-      await getWindowInstance(existing, pageWindowInstanceKey)!.driver?.ready;
+    const existingEntry = existing ? getWindowInstance(existing, pageWindowInstanceKey) : undefined;
+    if (existing && existingEntry) {
+      await existingEntry.driver?.ready;
       showWindowGroup(existing);
       getWindowInstance(existing, pageWindowInstanceKey)?.driver?.focus();
       return;
     }
     // Acquire the source before publishing a window. Read failures must not
     // leave an empty editor registered under the file's identity.
+    if (typeof id !== "string")
+      throw new YoreError(`Page identity unavailable: ${startPath ?? target}`, "ENOENT");
     const record = await readById(id);
-    if (typeof record?.body !== "string")
-      throw new YoreError(`Page content unavailable: ${startPath}`, "ENOENT");
+    if (typeof record.body !== "string")
+      throw new YoreError(`Page content unavailable: ${String(startPath)}`, "ENOENT");
     const initial = record.body;
     let entryRef: PageEntry | undefined;
     const { win, value: view } = await mountToolkitInstanceWindow(
@@ -419,13 +486,15 @@ export function create() {
       () => getWindowInstance(mountedWin, pageWindowInstanceKey)?.driver?.focus(),
       80,
     );
-    view.editor.own(() => clearTimeout(focusTimer));
+    view.editor.own(() => {
+      clearTimeout(focusTimer);
+    });
   }
 
   function wireOwnerWindow(entry: PageEntry): void {
     setWindowHistory(entry.win, entry.history);
     setWindowRevert(entry.win, {
-      enabled: () => !entry.shareMod?.isSharing(entry) && entry.writable !== false,
+      enabled: () => !entry.shareMod?.isSharing(entry) && entry.writable,
       flush: async () => {
         await entry.driver?.flushSave();
       },
@@ -450,9 +519,11 @@ export function create() {
   function hide(): void {
     for (const win of livePages()) {
       if (isWinVisible(win)) {
-        void Promise.resolve(
-          getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
-        ).catch(reportSaveFailure);
+        launchPageWork(win, () =>
+          Promise.resolve(getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave()).catch(
+            reportSaveFailure,
+          ),
+        );
         hideWindowGroup(win);
       }
     }
@@ -465,19 +536,28 @@ export function create() {
   // Returns show()'s promise so the dev loop's hot rebuild (app-registry's
   // replaceAppModuleForDevelopment) can wait for the window to be fully
   // re-opened — file read, editor filled, records wired — before it acts.
-  function openFile(entry: { path?: string }): Promise<void> {
+  function openFile(entry: { path?: string | null } | null | undefined): Promise<void> {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
   async function onQuit(): Promise<void> {
+    retired = true;
     const saves = await Promise.allSettled(
-      livePages().map((win) => getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave()),
+      livePages().map((win) =>
+        Promise.resolve(getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave()),
+      ),
     );
     const failed = saves.find((result) => result.status === "rejected");
-    if (failed?.status === "rejected") throw failed.reason;
-    clearDocumentContext("page");
+    const failures: unknown[] = [];
+    if (failed?.status === "rejected") failures.push(failed.reason);
     try {
-      _share?.stopActive();
+      clearDocumentContext("page");
+    } catch (error) {
+      failures.push(error);
+    }
+    let sharingRetired: Promise<void> | undefined;
+    try {
+      sharingRetired = _share?.stopActive();
     } catch {
       /* ignore */
     }
@@ -487,11 +567,28 @@ export function create() {
       /* ignore */
     }
     beforeCloseUnsub = null;
-    unbindPageHide?.();
+    try {
+      unbindPageHide?.();
+    } catch (error) {
+      failures.push(error);
+    }
     unbindPageHide = null;
+    const settled = await Promise.allSettled([
+      retirement.settled(),
+      Promise.resolve(sharingRetired),
+    ]);
+    for (const result of settled) if (result.status === "rejected") failures.push(result.reason);
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) throw new AggregateError(failures, "Page shutdown failed");
   }
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
 
 import * as browserVfs from "../../sdk/system/files.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};

@@ -16,5 +16,7 @@ export function provideAppWindows(make: (win: Window) => Promise<AppWindow | nul
  *  app: a dialog's, the system's). */
 export async function appWindowOf(win: Window): Promise<AppWindow | null> {
   if (!maker) await import("../apps.ts");
-  return maker!(win);
+  const create = maker;
+  if (!create) throw new Error("AppWindow factory did not initialize");
+  return create(win);
 }

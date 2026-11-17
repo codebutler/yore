@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,14 +14,15 @@ test("native audio reader retains checkout resolution, confinement and explicit 
     await Bun.write(new URL("sample%20%E9%9F%B3.bin", root), new Uint8Array([0, 128, 255]));
     expect([...(await reader("sample%20%E9%9F%B3.bin"))]).toEqual([0, 128, 255]);
     expect([...(await reader(new URL("sample%20%E9%9F%B3.bin", root)))]).toEqual([0, 128, 255]);
-    await expect(reader("../outside.bin")).rejects.toThrow("Audio asset outside checkout");
-    await expect(reader("ftp://example.invalid/file")).rejects.toThrow(
-      "Unsupported audio asset protocol",
-    );
+    await rejects(reader("../outside.bin"), /Audio asset outside checkout/);
+    await rejects(reader("ftp://example.invalid/file"), /Unsupported audio asset protocol/);
     const canceled = new AbortController();
     const reason = new Error("native read canceled");
     canceled.abort(reason);
-    await expect(reader("sample%20%E9%9F%B3.bin", canceled.signal)).rejects.toBe(reason);
+    await rejects(reader("sample%20%E9%9F%B3.bin", canceled.signal), (actualFailure: unknown) => {
+      expect(actualFailure).toBe(reason);
+      return true;
+    });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -56,6 +58,6 @@ test("native audio reader preserves HTTP Request fields and inherited signal", a
     expect(await reader(canceled).catch((error: unknown) => error)).toBe(reason);
     expect([...(await reader("data:application/octet-stream;base64,AID/"))]).toEqual([0, 128, 255]);
   } finally {
-    server.stop(true);
+    await server.stop(true);
   }
 });

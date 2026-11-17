@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
@@ -9,7 +10,9 @@ import { TOOLS } from "./brush-model.ts";
 function recordingWindow(renderer = new RecordingRenderer()): Window {
   const root = new Window({ frame: { name: "brush-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, "brush-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -70,7 +73,10 @@ test("Brush declares its commands, a title list and an empty default toolbar", (
   expect(win.command("brush.share")?.getIcon()).toBe("handshake");
   expect(win.command("brush.share")?.getGroup()).toBe("Share");
   for (const tool of TOOLS) {
-    const command = win.command(`brush.tool-${tool.id}`)!;
+    const command = requiredFixtureValue(
+      win.command(`brush.tool-${tool.id}`),
+      "Brush declares its commands, a title list and an empty default toolbar requires win.command(`brush.tool-${tool.id}`)",
+    );
     expect(command.getGroup()).toBe("Tools");
     expect(command.getIcon()).toBe(tool.icon);
     expect(command.getShortcuts()).toEqual([TOOL_CHORDS[tool.id]]);
@@ -153,7 +159,10 @@ test("a modified letter is no tool chord", () => {
 test("the YoreLink command follows whether the board is shared", () => {
   const calls: string[] = [];
   const view = buildBrushView(recordingWindow(), opts(calls));
-  const share = view.root.command("brush.share")!;
+  const share = requiredFixtureValue(
+    view.root.command("brush.share"),
+    'the YoreLink command follows whether the board is shared requires view.root.command("brush.share")',
+  );
   expect(share.getLabel()).toBe("YoreLink…");
   share.run();
   expect(calls).toEqual(["share"]);
@@ -168,7 +177,10 @@ test("Clear Canvas is off while the window is read-only", () => {
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
   const view = buildBrushView(recordingWindow(renderer), opts(calls));
-  const clear = view.root.command("brush.clear")!;
+  const clear = requiredFixtureValue(
+    view.root.command("brush.clear"),
+    'Clear Canvas is off while the window is read-only requires view.root.command("brush.clear")',
+  );
   expect(clear.isEnabled()).toBe(true);
   view.setReadOnly(true);
   expect(clear.isEnabled()).toBe(false);

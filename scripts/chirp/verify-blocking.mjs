@@ -6,6 +6,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox"],
 });
 const page = await browser.newPage();
+/** @type {string[]} */
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`http://localhost:${port}/?user=Blocker&mocknet=1`, { waitUntil: "load" });
@@ -58,7 +59,8 @@ await page.waitForTimeout(500);
 const after = await page
   .locator('.yore-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post')
   .count();
-if (after >= before) throw new Error(`block did not hide post (before=${before} after=${after})`);
+if (after >= before)
+  throw new Error(`block did not hide post (before=${String(before)} after=${String(after)})`);
 const stillBlocked = await page.evaluate(
   async (pk) => (await import("/apps/chirp/service/lists.ts")).isBlocked(pk),
   them,
@@ -78,7 +80,9 @@ const restored = await page
   .locator('.yore-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post')
   .count();
 if (restored < before)
-  throw new Error(`unblock did not restore (before=${before} restored=${restored})`);
+  throw new Error(
+    `unblock did not restore (before=${String(before)} restored=${String(restored)})`,
+  );
 console.log("BLOCKING OK", JSON.stringify({ before, after, restored }));
 if (errors.length) throw new Error("pageerrors: " + errors.join("; "));
 await browser.close();

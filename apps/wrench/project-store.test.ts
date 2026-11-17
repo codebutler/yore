@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { computed, effect, root } from "../../sdk/std/signal.ts";
 import { addControl } from "../../sdk/wren/runtime/form-model.ts";
@@ -40,7 +41,14 @@ describe("project store", () => {
     });
     expect(store.setResource("data.json", new TextEncoder().encode('{"word":"café"}'))).toBeNull();
     const saved = parseProject(store.serialize());
-    expect(new TextDecoder().decode(projectResource(saved, "data.json")!)).toBe('{"word":"café"}');
+    expect(
+      new TextDecoder().decode(
+        requiredFixtureValue(
+          projectResource(saved, "data.json"),
+          'editing an embedded resource saves its bytes and respects project locks requires projectResource(saved, "data.json")',
+        ),
+      ),
+    ).toBe('{"word":"café"}');
     expect(store.setResource("missing.json", new Uint8Array())).toContain("no resource");
     store.running.set(true);
     expect(store.setResource("data.json", new Uint8Array())).toContain("running");
@@ -120,23 +128,37 @@ describe("project store", () => {
     store.follow.applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
     // Names belong to their form (M2): each form's first button is button1.
     expect(
-      store
-        .storeOf(two)!
+      requiredFixtureValue(
+        store.storeOf(two),
+        "the follow store edits the active form, one undo history per form requires store .storeOf(two)",
+      )
         .doc.get()
         .controls.map((c) => c.name),
     ).toEqual(["button1"]);
     store.openDesign("f_1");
     store.follow.applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
     expect(
-      store
-        .storeOf("f_1")!
+      requiredFixtureValue(
+        store.storeOf("f_1"),
+        'the follow store edits the active form, one undo history per form requires store .storeOf("f_1")',
+      )
         .doc.get()
         .controls.map((c) => c.name),
     ).toEqual(["button1"]);
     expect(store.follow.history.canUndo()).toBe(true);
     store.follow.history.undo();
-    expect(store.storeOf("f_1")!.doc.get().controls).toEqual([]);
-    expect(store.storeOf(two)!.doc.get().controls).toHaveLength(1);
+    expect(
+      requiredFixtureValue(
+        store.storeOf("f_1"),
+        'the follow store edits the active form, one undo history per form requires store.storeOf("f_1")',
+      ).doc.get().controls,
+    ).toEqual([]);
+    expect(
+      requiredFixtureValue(
+        store.storeOf(two),
+        "the follow store edits the active form, one undo history per form requires store.storeOf(two)",
+      ).doc.get().controls,
+    ).toHaveLength(1);
   });
 
   test("renames are checked across the project", () => {
@@ -146,13 +168,16 @@ describe("project store", () => {
     const mod = store.addModule();
     expect(store.renameModule(mod, "Form2")).toMatch(/already the form Form2/);
     expect(store.renameModule(mod, "Store")).toBeNull();
-    expect(store.modules.get()[0]!.code).toBe("class Store {\n}\n");
+    expect(store.modules.get()[0].code).toBe("class Store {\n}\n");
     store.openDesign(two);
     expect(store.follow.renameObject("", "Store")).toMatch(/the module Store/);
     expect(store.follow.renameObject("", "Details")).toBeNull();
-    expect(store.storeOf(two)!.code.get()).toBe(
-      `import "gui/form" for Form\n\nclass Details is Form {\n}\n`,
-    );
+    expect(
+      requiredFixtureValue(
+        store.storeOf(two),
+        "renames are checked across the project requires store.storeOf(two)",
+      ).code.get(),
+    ).toBe(`import "gui/form" for Form\n\nclass Details is Form {\n}\n`);
   });
 
   test("remove: tabs close; the startup moves", () => {
@@ -232,9 +257,17 @@ describe("project store", () => {
   test("while running every form is read-only; load reconciles stores by id", () => {
     const store = createProjectStore(blankProject());
     const two = store.addForm();
-    const formTwo = store.storeOf(two)!;
+    const formTwo = requiredFixtureValue(
+      store.storeOf(two),
+      "while running every form is read-only; load reconciles stores by id requires store.storeOf(two)",
+    );
     store.running.set(true);
-    expect(store.storeOf("f_1")!.running.get()).toBe(true);
+    expect(
+      requiredFixtureValue(
+        store.storeOf("f_1"),
+        'while running every form is read-only; load reconciles stores by id requires store.storeOf("f_1")',
+      ).running.get(),
+    ).toBe(true);
     expect(formTwo.running.get()).toBe(true);
     expect(store.addModule()).toBe("");
     store.running.set(false);
@@ -585,7 +618,7 @@ describe("test files", () => {
     expect(store.activeTab.get()).toBe(codeTabId(id));
     expect(store.testCode(id).get()).toContain('Testie.test("Test1")');
     store.setTestCode(id, "// edited\n");
-    expect(store.project.get().tests[0]!.code).toBe("// edited\n");
+    expect(store.project.get().tests[0].code).toBe("// edited\n");
     store.removeTest(id);
     expect(store.tests.get()).toEqual([]);
     expect(store.tabs.get().some((t) => t.unit === id)).toBe(false);
@@ -595,7 +628,10 @@ describe("test files", () => {
     const { project, id } = addTest(blankProject());
     const store = createProjectStore(project);
     store.setInfo({ description: "edited" });
-    store.storeOf(store.forms.get()[0]!.id)!.setCode("// form edited\n");
+    requiredFixtureValue(
+      store.storeOf(store.forms.get()[0].id),
+      "a loaded project's tests survive an edit and a save requires store.storeOf(store.forms.get()[0].id)",
+    ).setCode("// form edited\n");
     expect(store.snapshot().tests.map((t) => t.id)).toEqual([id]);
     expect(parseProject(store.serialize()).tests).toEqual(project.tests);
     const other = createProjectStore(blankProject());
@@ -609,11 +645,44 @@ describe("test files", () => {
     const id = store.addTest();
     expect(store.renameTest(id, "Form1")).toMatch(/Form1/);
     expect(store.renameTest(id, "Checks")).toBeNull();
-    expect(store.tests.get()[0]!.name).toBe("Checks");
+    expect(store.tests.get()[0].name).toBe("Checks");
     store.running.set(true);
     expect(store.addTest()).toBe("");
     expect(store.renameTest(id, "Other")).toMatch(/running/);
     store.removeTest(id);
     expect(store.tests.get()).toHaveLength(1);
   });
+});
+
+test("follow signal setters preserve opaque results, receivers, and active-store lookup", () => {
+  const project = createProjectStore(blankProject());
+  const secondId = project.addForm();
+  const first = requiredFixtureValue(project.storeOf("f_1"), "initial form store");
+  const second = requiredFixtureValue(project.storeOf(secondId), "second form store");
+  const calls: string[] = [];
+  const value = { marker: "first result" };
+  const pending = Promise.resolve({ marker: "second result" });
+  const firstSetter: { set(value: ReturnType<typeof first.selection.get>): unknown } =
+    first.selection;
+  firstSetter.set = function (selection) {
+    expect(this).toBe(first.selection);
+    expect(selection).toBe(first.selection.get());
+    calls.push("first");
+    return value;
+  };
+  const secondSetter: { set(value: ReturnType<typeof second.selection.get>): unknown } =
+    second.selection;
+  secondSetter.set = function (selection) {
+    expect(this).toBe(second.selection);
+    expect(selection).toBe(second.selection.get());
+    calls.push("second");
+    return pending;
+  };
+  const following: { set(value: ReturnType<typeof first.selection.get>): unknown } =
+    project.follow.selection;
+  project.openDesign("f_1");
+  expect(following.set(first.selection.get())).toBe(value);
+  project.openDesign(secondId);
+  expect(following.set(second.selection.get())).toBe(pending);
+  expect(calls).toEqual(["first", "second"]);
 });

@@ -10,7 +10,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained YoreNet ${Date.now().toString(36)}`;
@@ -20,6 +20,7 @@ try {
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
     const vfs = await import("/sdk/system/files.ts");
+    /** @param {string} path */
     const mkdirp = async (path) => {
       let current = "";
       for (const part of path.split("/").filter(Boolean)) {

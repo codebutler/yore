@@ -5,9 +5,7 @@
 // that native compatibility layer here; the app worker below exchanges only
 // typed values and capability handles with it.
 
-/* eslint-disable */
-// @ts-nocheck — native compatibility adapter for the vendored TIC-80 build.
-
+import type { WorkerWebGL, WorkerSurfaceValue } from "../renderer/worker-surface-contract.ts";
 import createTic80 from "../../../vendor/tic80/tic80.mjs";
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { NativeWorkerWebGLCanvas } from "../native/webgl/worker-canvas.ts";
@@ -18,9 +16,27 @@ import { FetchXmlHttpRequest } from "./fetch-xml-http-request.ts";
 
 const noop = () => {};
 const AUDIO_SAMPLE_RATE = 44100;
-let audioDriver = null;
+let audioDriver: ReturnType<typeof createLegacyScriptProcessor> | null = null;
+interface GuestFileSystem extends Tic80FileSystem {
+  mount(type: unknown, options: unknown, path: string): unknown;
+}
+interface GuestScope {
+  Module?: { pauseMainLoop?: () => void };
+  FS?: GuestFileSystem;
+  specialHTMLTargets?: Record<string, unknown>;
+  importScripts?: (...urls: string[]) => void;
+  window?: unknown;
+  postMessage(message: unknown, transfer?: ArrayBuffer[]): void;
+}
+const guest = globalThis as unknown as GuestScope;
+function audioError(error: unknown): string {
+  const message = (error as { message?: unknown } | null)?.message;
+  // Retain the guest error protocol's historical concatenation of arbitrary thrown values.
+  // oxlint-disable-next-line typescript/restrict-plus-operands
+  return "audio: " + (message || error);
+}
 
-function eventSurface(extra) {
+function eventSurface<T extends object>(extra: T) {
   const events = new EventTarget();
   return Object.assign(events, {
     addEventListener: events.addEventListener.bind(events),
@@ -38,26 +54,28 @@ function fakeAudioContext() {
     currentTime: 0,
     destination: {},
     listener: {},
-    createScriptProcessor(bufferSize, _inputChannels, outputChannels) {
+    createScriptProcessor(bufferSize: number, _inputChannels: number, outputChannels: number) {
       const driver = createLegacyScriptProcessor({
         sampleRate,
         bufferSize,
         outputChannels,
-        onError: (error) =>
-          self.postMessage({
+        onError: (error) => {
+          guest.postMessage({
             type: "err",
-            text: "audio: " + (error?.message || error),
-          }),
-        onFrame: (planar) =>
-          self.postMessage(
+            text: audioError(error),
+          });
+        },
+        onFrame: (planar) => {
+          guest.postMessage(
             { type: "audio", sampleRate, bufferSize, channels: planar },
             planar.map((samples) => samples.buffer),
-          ),
+          );
+        },
       });
       audioDriver = driver;
       return driver.node;
     },
-    createBuffer: (channels, length, rate) => ({
+    createBuffer: (channels: number, length: number, rate: number) => ({
       numberOfChannels: channels,
       length,
       sampleRate: rate,
@@ -70,8 +88,8 @@ function fakeAudioContext() {
   };
 }
 
-function inputEvent(kind, data) {
-  return createLegacyWorkerInputEvent(kind, data, { view: self.window, detail: "one" });
+function inputEvent(kind: string, data: Tic80Input) {
+  return createLegacyWorkerInputEvent(kind, data, { view: guest.window, detail: "one" });
 }
 declare const tic80CanvasCapability: unique symbol;
 export interface Tic80CanvasCapability {
@@ -130,10 +148,11 @@ export interface Tic80ModuleConfig {
 }
 
 /** The VFS driver is opaque to the vendor adapter; only its identity crosses. */
-export interface Tic80MountDriver {}
+export type Tic80MountDriver = object;
 
 /** The small Emscripten FS surface needed to build TIC-80's live mount. */
 export interface Tic80FsNode {
+  [key: string]: unknown;
   readonly id?: number;
   name: string;
   mode: number;
@@ -158,17 +177,23 @@ export interface Tic80WorkerHost {
 }
 
 export function installTic80WorkerHost(): Tic80WorkerHost {
-  let surface = null;
-  let persistDir = null;
-  let webglView = null;
-  if (typeof XMLHttpRequest === "undefined") self.XMLHttpRequest = FetchXmlHttpRequest;
-  if (typeof OffscreenCanvas === "undefined") self.OffscreenCanvas = SoftwareCanvas;
+  let surface: OffscreenCanvas | SoftwareCanvas | NativeWorkerWebGLCanvas | null = null;
+  const currentSurface = () => {
+    if (!surface) throw new Error("TIC-80 canvas is not installed");
+    return surface;
+  };
+  let persistDir: string | null = null;
+  let webglView: WorkerWebGL | null = null;
+  if (typeof XMLHttpRequest === "undefined")
+    Object.assign(self, { XMLHttpRequest: FetchXmlHttpRequest });
+  if (typeof OffscreenCanvas === "undefined")
+    Object.assign(self, { OffscreenCanvas: SoftwareCanvas });
 
   const screen = { width: 1920, height: 1080, availWidth: 1920, availHeight: 1080 };
-  self.screen = screen;
-  self.document = eventSurface({
-    getElementById: (id) => (id === "canvas" || id === "tic80-canvas" ? surface : null),
-    querySelector: (selector) =>
+  Object.assign(self, { screen });
+  const document = eventSurface({
+    getElementById: (id: string) => (id === "canvas" || id === "tic80-canvas" ? surface : null),
+    querySelector: (selector: string) =>
       selector === "canvas" || selector === "#canvas" || selector === "#tic80-canvas"
         ? surface
         : null,
@@ -188,47 +213,65 @@ export function installTic80WorkerHost(): Tic80WorkerHost {
     fullscreenElement: null,
     pointerLockElement: null,
   });
-  self.window = eventSurface({
+  Object.assign(self, { document });
+  const window = eventSurface({
     innerWidth: 1920,
     innerHeight: 1080,
     devicePixelRatio: 1,
     screen,
-    document: self.document,
+    document,
     location: { href: "", hash: "", search: "" },
-    requestAnimationFrame: (callback) => setTimeout(() => callback(performance.now()), 16),
+    requestAnimationFrame: (callback: (timestamp: number) => void) =>
+      setTimeout(() => {
+        callback(performance.now());
+      }, 16),
     cancelAnimationFrame: noop,
     matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
     getComputedStyle: () => ({ getPropertyValue: () => "" }),
   });
-  self.AudioContext = fakeAudioContext;
-  self.webkitAudioContext = fakeAudioContext;
+  Object.assign(self, {
+    window,
+    AudioContext: fakeAudioContext,
+    webkitAudioContext: fakeAudioContext,
+  });
 
   self.addEventListener("error", (event) => {
-    const message = event?.message || "";
+    const message = event.message || "";
     if (
       message.includes("unwind") ||
-      event?.error === "unwind" ||
+      event.error === "unwind" ||
       message.includes("XMLHttpRequest")
     ) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
   });
-  const xhrOpen = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-    if (typeof url === "string" && url.includes("/api?fn="))
-      return xhrOpen.call(this, method, "data:text/plain,", ...rest);
-    return xhrOpen.call(this, method, url, ...rest);
-  };
+  // Capture the original prototype method; the wrapper below supplies the actual XHR receiver.
+  // oxlint-disable-next-line typescript/unbound-method
+  const xhrOpen = XMLHttpRequest.prototype.open as (
+    this: XMLHttpRequest,
+    method: string,
+    url: string | URL,
+    ...rest: unknown[]
+  ) => unknown;
+  Object.assign(XMLHttpRequest.prototype, {
+    open: function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
+      if (typeof url === "string" && url.includes("/api?fn="))
+        return xhrOpen.call(this, method, "data:text/plain,", ...rest);
+      return xhrOpen.call(this, method, url, ...rest);
+    },
+  });
 
   return {
     async canvas(value, onCommit) {
-      if (value.type === "native-webgl-surface") {
+      // The Canvas transfer bridge owns this descriptor or transferred browser canvas.
+      const transferred = value as WorkerSurfaceValue;
+      if ("type" in transferred && transferred.type === "native-webgl-surface") {
         const { openPlatformWorkerWebGL } = await import("../webgl-worker.ts");
-        webglView = await openPlatformWorkerWebGL(value, { alpha: false, antialias: false });
+        webglView = await openPlatformWorkerWebGL(transferred, { alpha: false, antialias: false });
         if (!webglView) throw new Error("TIC-80 requires a WebGL worker surface");
-        self.WebGLRenderingContext = webglView.gl.constructor;
-        self.window.WebGLRenderingContext = webglView.gl.constructor;
+        Object.assign(self, { WebGLRenderingContext: webglView.gl.constructor });
+        Object.assign(window, { WebGLRenderingContext: webglView.gl.constructor });
         surface = new NativeWorkerWebGLCanvas(webglView);
         if (onCommit)
           watchCanvasCommits(surface, () => {
@@ -238,47 +281,59 @@ export function installTic80WorkerHost(): Tic80WorkerHost {
           });
       } else {
         surface =
-          value.type === "native-pixel-surface"
-            ? new SoftwareCanvas(value.width, value.height)
-            : value;
+          "type" in transferred ? new SoftwareCanvas(value.width, value.height) : transferred;
         if (onCommit) watchCanvasCommits(surface, onCommit);
       }
-      surface.id = "canvas";
-      if (!surface.style) surface.style = {};
-      surface.getBoundingClientRect = () => ({
-        x: 0,
-        y: 0,
-        left: 0,
-        top: 0,
-        width: surface.width,
-        height: surface.height,
-        right: surface.width,
-        bottom: surface.height,
+      Object.assign(surface, { id: "canvas" });
+      const style: unknown = Reflect.get(surface, "style");
+      if (!style) Object.assign(surface, { style: {} });
+      Object.assign(surface, {
+        getBoundingClientRect: () => ({
+          x: 0,
+          y: 0,
+          left: 0,
+          top: 0,
+          width: currentSurface().width,
+          height: currentSurface().height,
+          right: currentSurface().width,
+          bottom: currentSurface().height,
+        }),
       });
       Object.defineProperty(surface, "clientWidth", {
-        get: () => surface.width,
+        get: () => currentSurface().width,
         configurable: true,
       });
       Object.defineProperty(surface, "clientHeight", {
-        get: () => surface.height,
+        get: () => currentSurface().height,
         configurable: true,
       });
-      return surface;
+      return surface as unknown as Tic80CanvasCapability;
     },
-    async loadModule(config) {
-      const module = createTic80(config);
-      self.Module = module;
-      self.FS = module.FS;
+    loadModule(config) {
+      const module: unknown = createTic80(config);
+      if (
+        typeof module !== "object" ||
+        module === null ||
+        !("FS" in module) ||
+        !("specialHTMLTargets" in module)
+      )
+        throw new TypeError("TIC-80 bundle did not return its runtime");
+      Object.assign(self, { Module: module, FS: module.FS });
+      const targets = module.specialHTMLTargets;
+      if (typeof targets !== "object" || targets === null)
+        throw new TypeError("TIC-80 runtime has no canvas targets");
       for (const key of ["#canvas", "canvas", "#tic80-canvas", "tic80-canvas"])
-        module.specialHTMLTargets[key] = surface;
+        Reflect.set(targets, key, surface);
+      return Promise.resolve();
     },
     mountLiveFileSystem(factory) {
-      const vmFS = self.FS;
+      const vmFS = guest.FS;
+      if (!vmFS) throw new Error("TIC-80 filesystem is not initialized");
       const origMount = vmFS.mount.bind(vmFS);
       const driver = factory(vmFS);
       vmFS.mount = (type, options, path) => {
         if (path && path !== "/" && !persistDir) {
-          persistDir = String(path).replace(/\/+$/, "");
+          persistDir = path.replace(/\/+$/, "");
           return origMount(driver, {}, path);
         }
         return origMount(type, options, path);
@@ -288,22 +343,21 @@ export function installTic80WorkerHost(): Tic80WorkerHost {
       if (!surface) return;
       const { x, y } = tic80InputPoint(data, surface.width, surface.height);
       const event = inputEvent(data.kind, { ...data, x, y });
-      const target =
-        data.ev === "key" ? self.window : data.kind === "mouseup" ? self.document : surface;
-      target?.dispatchEvent(event);
+      const target = data.ev === "key" ? window : data.kind === "mouseup" ? document : surface;
+      target.dispatchEvent(event);
       // SDL2 derives SDL_TEXTINPUT from `keypress`, not `keydown`. Keep the
       // second event for printable keys so console typing and cart text input
       // retain the classic worker behavior.
       if (data.ev === "key" && data.kind === "keydown" && data.key?.length === 1) {
         const charCode = data.charCode || data.key.charCodeAt(0);
         const keypress = inputEvent("keypress", { ...data, charCode });
-        self.window.dispatchEvent(keypress);
+        window.dispatchEvent(keypress);
       }
     },
     stopAudio() {
       audioDriver?.stop();
       audioDriver = null;
-      self.Module?.pauseMainLoop?.();
+      guest.Module?.pauseMainLoop?.();
       webglView?.dispose();
       webglView = null;
     },

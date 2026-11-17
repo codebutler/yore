@@ -33,13 +33,20 @@ export class RemoteDesktopDiscovery {
   readonly #handlers = new Set<(hosts: readonly RemoteDesktopHostItem[]) => void>();
 
   /** A picker that has not yet joined the shared discovery room. */
+  // oxlint-disable-next-line typescript/no-useless-constructor -- The Wren generator reads this explicit declaration to expose `new`.
   constructor() {}
 
   /** Begins watching advertisements; a viewer may outlive this picker. */
   async start(): Promise<void> {
     if (this.#closed || this.#release) return;
-    const { directory, release } = await acquireRemoteDesktopDirectory();
-    if (this.#closed) return release();
+    const isClosed = () => this.#closed;
+    const lease = await acquireRemoteDesktopDirectory();
+    const { directory } = lease;
+    const release = lease.release.bind(lease);
+    if (isClosed()) {
+      release();
+      return;
+    }
     this.#release = release;
     this.#stopHosts = directory.onHosts((hosts) => {
       this.#hosts = hosts.map((host) => ({
@@ -97,7 +104,9 @@ export class RemoteDesktopViewer {
 
   /** An empty viewer; add it to a pane before opening an address. */
   constructor() {
-    this.#root = new ViewerPane(() => this.#mountSurface());
+    this.#root = new ViewerPane(() => {
+      this.#mountSurface();
+    });
   }
 
   /** The retained widget to put in a document pane. */

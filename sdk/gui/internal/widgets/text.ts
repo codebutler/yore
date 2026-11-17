@@ -211,7 +211,8 @@ export class Text extends Widget {
     const was = this.#styled as Record<string, unknown>;
     const after: Record<string, unknown> = { ...this.state.paint.typography };
     // Take back what the old style wrote, where the caller left it alone.
-    for (const [key, value] of Object.entries(was)) if (after[key] === value) delete after[key];
+    for (const [key, value] of Object.entries(was))
+      if (after[key] === value) Reflect.deleteProperty(after, key);
     // Apply the new style where the caller has not chosen a value.
     for (const [key, value] of Object.entries(next))
       if (after[key] === undefined || after[key] === was[key]) after[key] = value;

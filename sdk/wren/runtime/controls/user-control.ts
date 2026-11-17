@@ -1,3 +1,4 @@
+import { defined } from "../../invariants.ts";
 // A UserControl as a control type (F15): what a form placing one sees of it.
 // In the designer it is its surface's image (print-view.ts surfaceImageParts:
 // its controls in design mode, no code run). At run time the runtime embeds
@@ -178,7 +179,12 @@ export function userControlType(unit: UserControlUnit, types: () => ControlRegis
     // With slots it holds the controls a form places in them (F15.6).
     container: (doc.form.slots ?? []).length > 0,
     ...((doc.form.slots ?? []).length
-      ? { slots: doc.form.slots!.map((x) => ({ name: x.name, label: x.name })) }
+      ? {
+          slots: defined(doc.form.slots, "doc.form.slots must exist").map((x) => ({
+            name: x.name,
+            label: x.name,
+          })),
+        }
       : {}),
     exactSample: true,
     defaultProps: (controlName) => {
@@ -232,7 +238,15 @@ export function userControlType(unit: UserControlUnit, types: () => ControlRegis
           return layer;
         };
         return {
-          ...surfaceInstance(image, props, () => image.dispose(), preview, slot),
+          ...surfaceInstance(
+            image,
+            props,
+            () => {
+              image.dispose();
+            },
+            preview,
+            slot,
+          ),
           preview: (project, onError) =>
             paintControlPreview(project, unit, props, instances, image, onError, types()),
         };

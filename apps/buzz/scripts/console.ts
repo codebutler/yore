@@ -105,8 +105,9 @@ function timeStr() {
 }
 
 function statsText(): string {
-  const scripts = `${scriptCount} script${scriptCount === 1 ? "" : "s"} loaded`;
-  const errors = errorCount > 0 ? ` · ${errorCount} error${errorCount === 1 ? "" : "s"}` : "";
+  const scripts = `${String(scriptCount)} script${scriptCount === 1 ? "" : "s"} loaded`;
+  const errors =
+    errorCount > 0 ? ` · ${String(errorCount)} error${errorCount === 1 ? "" : "s"}` : "";
   return scripts + errors;
 }
 
@@ -250,7 +251,9 @@ async function ensureConsole(): Promise<void> {
     updateCompletion();
     void refreshInspector();
     inspectorTimer = setInterval(() => void refreshInspector(), 1000);
-    onWindowClose(win, () => releaseConsole(value));
+    onWindowClose(win, () => {
+      releaseConsole(value);
+    });
   })().finally(() => {
     consoleMount = null;
   });

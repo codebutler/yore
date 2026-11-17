@@ -1,5 +1,6 @@
 // Progress widget infrastructure (#950).
 
+import { requiredValue } from "../invariant.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget, foregroundColor } from "./widget.ts";
 import type { ControlState } from "../../../platform/renderer/types.ts";
@@ -87,7 +88,11 @@ export class Progress extends Widget {
 
   /** Sets how much is done as a fraction, from 0 to 1. */
   fraction(value: number): this {
-    return this.value(this.#min + Math.min(1, Math.max(0, value)) * this.state.control.max!);
+    return this.value(
+      this.#min +
+        Math.min(1, Math.max(0, value)) *
+          requiredValue(this.state.control.max, "progress.ts: expected this.state.control.max"),
+    );
   }
 
   /** Whether how much is done is unknown. */

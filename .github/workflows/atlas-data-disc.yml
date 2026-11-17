@@ -36,7 +36,7 @@ on:
     paths:
       - "scripts/build-atlas-data-iso.mjs"
       - "scripts/atlas/fetch-sources.mjs"
-      - "sdk/system/files/internal/iso-builder.ts"
+      - "scripts/lib/iso-builder.ts"
   # Just "Run workflow" — the version is ALWAYS auto-derived (live latest.json
   # + 1), so there is nothing to get wrong.
   workflow_dispatch:

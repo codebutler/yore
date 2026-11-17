@@ -25,7 +25,9 @@ export function createNativeNetwork(
           listener();
         }
       }, 2000);
-      return () => clearInterval(timer);
+      return () => {
+        clearInterval(timer);
+      };
     },
     probe: (stunUrls, timeoutMs, callbacks) =>
       probeIceGathering(

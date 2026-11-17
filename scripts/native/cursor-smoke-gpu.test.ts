@@ -1,3 +1,5 @@
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,21 +11,29 @@ const gpu = process.env.YORE_SKIA_GPU_TESTS === "1";
 if (import.meta.main && process.argv[2] === "child") {
   const { dlopen, FFIType } = await import("bun:ffi");
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
-  const profile = process.argv[3]!;
+  const profile = required(process.argv[3], "scripts/native/cursor-smoke-gpu.test.ts:12");
   const dark = process.argv[4] === "dark";
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/cursor-smoke-gpu.test.ts:19"),
     profile,
     bootUser: "Cursor Test",
     osPreferences: { dark, reducedMotion: false },
   });
   try {
     await desktop.ready;
-    const manifest = JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8"));
+    const manifest = parseSdlBuildManifest(
+      await readFile(
+        join(
+          dirname(required(library, "scripts/native/cursor-smoke-gpu.test.ts:26")),
+          "manifest.json",
+        ),
+        "utf8",
+      ),
+    );
     const sdl = dlopen(manifest.sdl.path, {
       SDL_GetCursor: { args: [], returns: FFIType.ptr },
       SDL_GetDefaultCursor: { args: [], returns: FFIType.ptr },

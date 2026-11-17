@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Find All References and Rename Symbol over Wrench's shipped samples,
 // through the one Wren language service and Wrench's provider: every symbol
 // kind — a method, a static across a form and a module, a control (and
@@ -51,7 +52,13 @@ function serviceFor(project: ProjectDoc): WrenLanguageService {
 }
 
 function sourceOf(p: ProjectDoc, unit: string): string {
-  return p.forms.find((f) => f.id === unit)?.doc.code ?? p.modules.find((m) => m.id === unit)!.code;
+  return (
+    p.forms.find((f) => f.id === unit)?.doc.code ??
+    requiredFixtureValue(
+      p.modules.find((m) => m.id === unit),
+      "apps/wrench/references.test.ts requires p.modules.find((m) => m.id === unit)",
+    ).code
+  );
 }
 
 /** The position of `name` on the first line containing `lineText`. */
@@ -59,12 +66,12 @@ function at(p: ProjectDoc, unit: string, lineText: string, name: string) {
   const lines = sourceOf(p, unit).split("\n");
   const line = lines.findIndex((l) => l.includes(lineText)) + 1;
   if (line === 0) throw new Error(`no line "${lineText}" in ${unit}`);
-  const col = lines[line - 1]!.indexOf(lineText) + lineText.indexOf(name) + 1;
+  const col = lines[line - 1].indexOf(lineText) + lineText.indexOf(name) + 1;
   return { line, col };
 }
 
 const places = (refs: { unit: string; line: number; declaration: boolean }[]) =>
-  refs.map((r) => `${r.unit}:${r.line}${r.declaration ? "*" : ""}`);
+  refs.map((r) => `${r.unit}:${String(r.line)}${r.declaration ? "*" : ""}`);
 
 function after(plan: RenamePlan, unit: string): string {
   if (!plan.ok) throw new Error(plan.error);
@@ -80,7 +87,10 @@ describe("Address Book", () => {
   });
 
   test("a form's method: its declaration and every bare call", () => {
-    const refs = svc.references("f_book", at(p, "f_book", "  refresh_() {", "refresh_"))!;
+    const refs = requiredFixtureValue(
+      svc.references("f_book", at(p, "f_book", "  refresh_() {", "refresh_")),
+      'a form\'s method: its declaration and every bare call requires svc.references("f_book", at(p, "f_book", " refresh_() {", "refresh_"))',
+    );
     expect(refs.symbol).toMatchObject({ key: "member:Book:i:refresh_", owner: "Book" });
     expect(places([...refs.references])).toEqual([
       "f_book:9",
@@ -137,7 +147,10 @@ describe("Address Book", () => {
   });
 
   test("a module class and its statics, from the forms", () => {
-    const cls = svc.references("f_book", at(p, "f_book", "Contacts.load()", "Contacts"))!;
+    const cls = requiredFixtureValue(
+      svc.references("f_book", at(p, "f_book", "Contacts.load()", "Contacts")),
+      'a module class and its statics, from the forms requires svc.references("f_book", at(p, "f_book", "Contacts.load()", "Contacts"))',
+    );
     expect(cls.symbol.key).toBe("class:Contacts");
     expect(new Set(cls.references.map((r) => r.unit))).toEqual(new Set(["f_book", "m_contacts"]));
     const plan = svc.rename("f_book", at(p, "f_book", "Contacts.load()", "Contacts"), "People");
@@ -148,7 +161,10 @@ describe("Address Book", () => {
       svc.rename("f_book", at(p, "f_book", "Contacts.load()", "Contacts"), "Card"),
     ).toMatchObject({ ok: false, error: "Card is already the form Card in this project." });
 
-    const all = svc.references("m_contacts", at(p, "m_contacts", "static all as", "all"))!;
+    const all = requiredFixtureValue(
+      svc.references("m_contacts", at(p, "m_contacts", "static all as", "all")),
+      'a module class and its statics, from the forms requires svc.references("m_contacts", at(p, "m_contacts", "static all as", "all"))',
+    );
     expect(all.symbol.key).toBe("member:Contacts:s:all");
     const units = all.references.map((r) => r.unit);
     expect(units.filter((u) => u === "f_book").length).toBe(4);
@@ -164,7 +180,10 @@ describe("Address Book", () => {
   });
 
   test("a form class through Forms.X, from another form", () => {
-    const refs = svc.references("f_book", at(p, "f_book", "Forms.Card.showDialog", "Card"))!;
+    const refs = requiredFixtureValue(
+      svc.references("f_book", at(p, "f_book", "Forms.Card.showDialog", "Card")),
+      'a form class through Forms.X, from another form requires svc.references("f_book", at(p, "f_book", "Forms.Card.showDialog", "Card"))',
+    );
     expect(refs.symbol.key).toBe("class:Card");
     expect(places([...refs.references])).toEqual(["f_book:23", "f_book:40", "f_card:5*"]);
     const plan = svc.rename("f_book", at(p, "f_book", "Forms.Card.showDialog", "Card"), "Editor");
@@ -183,7 +202,10 @@ describe("Address Book", () => {
       svc.rename("m_contacts", at(p, "m_contacts", "__all = []", "__all"), "_people"),
     ).toMatchObject({ ok: false });
     // A closure parameter.
-    const param = svc.references("f_book", at(p, "f_book", "map {|contact|", "contact"))!;
+    const param = requiredFixtureValue(
+      svc.references("f_book", at(p, "f_book", "map {|contact|", "contact")),
+      'a local, its interpolated use, and a static field requires svc.references("f_book", at(p, "f_book", "map {|contact|", "contact"))',
+    );
     expect(param.symbol.kind).toBe("parameter");
     expect(param.references).toHaveLength(2);
   });
@@ -210,9 +232,12 @@ describe("Bill Splitter", () => {
   });
 
   test("a module method used across the form through a typed field", () => {
-    const form = p.forms[0]!.id;
-    const mod = p.modules[0]!.id;
-    const refs = svc.references(form, at(p, form, "_bill.addPerson(name)", "addPerson"))!;
+    const form = p.forms[0].id;
+    const mod = p.modules[0].id;
+    const refs = requiredFixtureValue(
+      svc.references(form, at(p, form, "_bill.addPerson(name)", "addPerson")),
+      'a module method used across the form through a typed field requires svc.references(form, at(p, form, "_bill.addPerson(name)", "addPerson"))',
+    );
     expect(refs.symbol.key).toBe("member:Bill:i:addPerson");
     expect(refs.references.some((r) => r.unit === mod && r.declaration)).toBe(true);
     expect(refs.references.filter((r) => r.unit === form).length).toBeGreaterThanOrEqual(2);
@@ -223,14 +248,14 @@ describe("Bill Splitter", () => {
   });
 
   test("perf: the biggest sample, cold and after one keystroke", () => {
-    const form = p.forms[0]!.id;
+    const form = p.forms[0].id;
     const fresh = serviceFor(p);
     const t0 = performance.now();
     fresh.references(form, at(p, form, "_bill.addPerson(name)", "addPerson"));
     const cold = performance.now() - t0;
     // A keystroke inside a method body of the form.
-    const edited = structuredClone(p) as ProjectDoc;
-    const doc = edited.forms[0]!.doc as { code: string };
+    const edited = structuredClone(p);
+    const doc = edited.forms[0].doc as { code: string };
     doc.code = doc.code.replace('taxValue.text = "8.875"', 'taxValue.text = "8.8751"');
     const live = { p };
     const incremental = createWrenLanguageService({
@@ -243,7 +268,7 @@ describe("Bill Splitter", () => {
     incremental.references(form, at(edited, form, "_bill.addPerson(name)", "addPerson"));
     const warm = performance.now() - t1;
     console.log(
-      `symbol index, Bill Splitter (${sourceOf(p, form).length + sourceOf(p, p.modules[0]!.id).length} chars): cold ${cold.toFixed(1)} ms, after a keystroke ${warm.toFixed(1)} ms`,
+      `symbol index, Bill Splitter (${String(sourceOf(p, form).length + sourceOf(p, p.modules[0].id).length)} chars): cold ${cold.toFixed(1)} ms, after a keystroke ${warm.toFixed(1)} ms`,
     );
     if (!process.env.CI) expect(warm).toBeLessThan(50);
   });

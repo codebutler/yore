@@ -111,13 +111,17 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
         onGone: on.onGone,
       }),
     isWritable: (path) => files.isWritablePath(path),
-    markEdited: (win) => markDocumentEdited(win),
+    markEdited: (win) => {
+      markDocumentEdited(win);
+    },
     isEdited: (win) => isDocumentEdited(win),
     setTimeout: (fn, ms) => after(ms, fn, { signal }),
-    clearTimeout: (handle) => (handle as Timer).cancel(),
+    clearTimeout: (handle) => {
+      (handle as Timer).cancel();
+    },
     inodeOf: async (path) => {
       const entry = await files.stat(path);
-      return entry?.id ? String(entry.id) : null;
+      return entry?.id ? entry.id : null;
     },
     createDraft: (cfg) => createDraft(cfg),
     restoreDrafts: (cfg) => restoreDrafts(cfg),
@@ -136,8 +140,12 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
       return key === null ? null : String(key);
     },
     onDesktop: (win) => windowSystem(win).onDesktop(),
-    onLeave: (win, fn) => windowSystem(win).onLeave(fn),
-    pressCloseBox: (win) => windowSystem(win).pressCloseBox(),
+    onLeave: (win, fn) => {
+      windowSystem(win).onLeave(fn);
+    },
+    pressCloseBox: (win) => {
+      windowSystem(win).pressCloseBox();
+    },
     reshow: (win: Window) => {
       if (win.lifecycle !== "mounted") return;
       // A show that fails (the window was closed meanwhile) is nobody's error.
@@ -145,7 +153,9 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     },
     host: (options) => hostSession(options),
     join: (invite, options) => joinSession(invite, options),
-    noteParticipants: (win, people) => noteDocumentParticipants(win, people),
+    noteParticipants: (win, people) => {
+      noteDocumentParticipants(win, people);
+    },
     showInvite: (session, win) => session.showInvite(win),
     toggleInvite: (session, win) => {
       if (session.inviteShowing) void session.hideInvite();

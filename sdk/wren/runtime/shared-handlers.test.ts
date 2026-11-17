@@ -54,7 +54,7 @@ class Form1 is Form {
       "[true, true, false]\n[true, true, true]\n[true, false, false]\n",
     );
     expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 
   test("mouse and key events are the widget's MouseSample and KeySample", async () => {
@@ -84,7 +84,7 @@ class Form1 is Form {
       "[true, true, right, [right], 7, 9, true, false, true, false]\n[true, down, a, false, false, true]\n[up, a]\n",
     );
     expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 
   test("preventDefault() stays local to held keys; MouseDown does not swallow Click", async () => {
@@ -115,7 +115,7 @@ class Form1 is Form {
     await sample.fire("button1", "Click", { press: 10 });
     expect(sample.vm.output()).toBe("s\nx\nq\nclicked\nclicked\n");
     expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 
   test("an event runs only the method it is wired to; a method's name means nothing", async () => {
@@ -133,7 +133,7 @@ class Form1 is Form {
     await sample.fire("button2", "Click");
     expect(sample.vm.output()).toBe("shared 2\n");
     // Wired, the same method runs; unwired again, it does not.
-    sample.vm.dispose();
+    await sample.vm.dispose();
     const wired = await startTestRun(
       replaceForm(
         blankProject(),
@@ -143,7 +143,7 @@ class Form1 is Form {
     );
     await wired.fire("button1", "Click");
     expect(wired.vm.output()).toBe("named for it\n");
-    wired.vm.dispose();
+    await wired.vm.dispose();
   });
 
   test("code setting a property fires no handler, default or shared (M1.2)", async () => {
@@ -173,7 +173,7 @@ class Form1 is Form {
     await sample.fire("input1", "Input", { value: "ab" });
     await sample.fire("input2", "Input", { value: "bc" });
     expect([sample.vm.output(), sample.vm.errors()]).toEqual(["input1_Input\nedited b\n", []]);
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 });
 
@@ -199,7 +199,7 @@ class Form1 is Form {
     expect(sample.vm.output()).toBe("[true, [1, 2], [], 4]\n");
     expect(sample.get("button1", "enabled")).toBe(false);
     expect(sample.get("text1", "enabled")).toBe(true);
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 });
 
@@ -227,12 +227,12 @@ class Form1 is Form {
     expect(sample.vm.output()).toBe("7\n");
     const made = sample.controls("Form1").filter((id) => id.startsWith("rt_"));
     expect(made).toHaveLength(3);
-    expect(sample.get(made[1]!, "left")).toBe(80);
+    expect(sample.get(made[1], "left")).toBe(80);
     // Visible straight away: nothing is hidden by default.
-    expect(sample.get(made[1]!, "visible")).toBe(true);
-    await sample.fire(made[1]!, "Click");
+    expect(sample.get(made[1], "visible")).toBe(true);
+    await sample.fire(made[1], "Click");
     expect(sample.get("text1", "text")).toBe("#2 was 2");
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 
   test("this.add(control, container, slot) puts it in a slot of a container made in code", async () => {
@@ -252,7 +252,7 @@ class Form1 is Form {
     );
     expect(sample.vm.errors()).toEqual([]);
     expect(sample.vm.output()).toBe("7\n");
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 
   test("a block stays until replaced; this.remove takes the control off and add puts it back", async () => {
@@ -276,11 +276,11 @@ class Form1 is Form {
 `),
     );
     const [made] = sample.controls("Form1").filter((id) => id.startsWith("rt_"));
-    await sample.fire(made!, "Click");
+    await sample.fire(made, "Click");
     await sample.fire("button2", "Click");
     expect(sample.vm.output()).toBe("pressed made\n4\n5\n");
     expect(sample.vm.errors()).toEqual([]);
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 
   test("a block runs after the control's own handler; a bad one is an error", async () => {
@@ -299,7 +299,7 @@ class Form1 is Form {
     expect(sample.vm.output()).toBe("default 1\nblock 1\n");
     expect(await sample.fire("button2", "Click")).toBe(2);
     expect(sample.vm.errors().length).toBeGreaterThan(0);
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 });
 
@@ -323,6 +323,6 @@ class Form1 is Form {
     await sample.command("leave");
     expect(sample.vm.errors()).toEqual([]);
     expect(sample.vm.output()).toBe("[command, Open, true, true]\n[shared, Leave, bye]\n");
-    sample.vm.dispose();
+    await sample.vm.dispose();
   });
 });

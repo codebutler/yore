@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -105,9 +106,15 @@ test("a saved transformed binding reacts to its signal on the real VM", async ()
   });
   doc = setCode(doc, 'import "gui/form" for Form\nclass Form1 is Form {}\n');
   doc = parseFormRecord(formRecord(doc) as never, "form");
-  expect(selectedBinding(doc.controls[0]!.binds!.text!.formula, [count])?.transform).toBe(
-    '"%(value * 2) items"',
-  );
+  expect(
+    selectedBinding(
+      requiredFixtureValue(
+        doc.controls[0].binds,
+        "a saved transformed binding reacts to its signal on the real VM requires doc.controls[0].binds",
+      ).text.formula,
+      [count],
+    )?.transform,
+  ).toBe('"%(value * 2) items"');
   const run = await startTestRun(wireByName(replaceForm(blankProject(), "f_1", doc)));
   try {
     expect(run.get("status", "text")).toBe("4 items");
@@ -115,7 +122,7 @@ test("a saved transformed binding reacts to its signal on the real VM", async ()
     expect(run.get("status", "text")).toBe("14 items");
     expect(run.vm.errors()).toEqual([]);
   } finally {
-    run.vm.dispose();
+    await run.vm.dispose();
   }
 });
 

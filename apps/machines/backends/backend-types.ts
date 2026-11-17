@@ -59,7 +59,10 @@
 //   Backends without a writable HDA omit saveDisk and ignore the blob.
 //   `nvram` is likewise an OPTIONAL Blob from THIS backend's saveNvram() (a
 //   classic Mac's parameter RAM: startup disk, AppleTalk, sound, mouse);
-//   a backend must ignore one it does not recognise.
+//   a backend must ignore one it does not recognise. `vmId` is the VM's
+//   stable id (store.ts VmRecord.id): a backend that gives its guest NIC a
+//   hardware address derives it from this (ethernet-address.ts), so the
+//   machine keeps its address across boots the way real hardware does.
 //
 // Threading: emulation MUST run off the main thread (the workers rule —
 //   .claude/rules/workers.md). v86 is the reference (v86-worker.js); a new
@@ -369,5 +372,6 @@ export interface Backend {
     onProgress?: (p: BootProgress) => void,
     diskOverlay?: Blob,
     nvram?: Blob,
+    vmId?: string,
   ): Promise<VmHandle>;
 }

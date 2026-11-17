@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { UiEnvironment } from "../../platform/ui-environment.ts";
@@ -35,8 +36,10 @@ function environment() {
       scheduler,
       keyboard,
       assets: {
-        read: async () => {
-          throw new Error("No assets");
+        read: () => {
+          return fixturePromise(() => {
+            throw new Error("No assets");
+          });
         },
       },
       fonts: { ready: async () => {} },
@@ -56,7 +59,7 @@ test("a captured focus owner is focused again through its renderer", () => {
   const first = new Input();
   const second = new Input();
   const mounted = env.mount(new Box().children([first, second]));
-  const inputs = renderer.mounts[0]!.inputs;
+  const inputs = renderer.mounts[0].inputs;
   const focused = () => inputRoutingScopeFor(env).focus.current()?.id ?? null;
 
   inputs.observeFocus({ id: first.id, focused: true });
@@ -88,11 +91,13 @@ test("nothing is captured when no widget holds focus, and a gone owner is skippe
   const field = new Input();
   const mounted = env.mount(new Box().children([field]));
   expect(captureFocus(env)).toBeNull();
-  renderer.mounts[0]!.inputs.observeFocus({ id: field.id, focused: true });
+  renderer.mounts[0].inputs.observeFocus({ id: field.id, focused: true });
   const token = captureFocus(env);
   mounted.dispose();
   const before = renderer.focusRequests.length;
-  expect(() => restoreFocus(token)).not.toThrow();
+  expect(() => {
+    restoreFocus(token);
+  }).not.toThrow();
   expect(renderer.focusRequests.length).toBe(before);
   env.dispose();
 });

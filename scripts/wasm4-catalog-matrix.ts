@@ -27,7 +27,7 @@ for (const game of catalog) {
   if (download && !(await file.exists())) {
     try {
       const response = await fetch(`https://wasm4.org/carts/${encodeURIComponent(game.slug)}.wasm`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
       await Bun.write(file, await response.arrayBuffer());
     } catch (error) {
       failures.push(`${game.slug}: download failed: ${String(error)}`);
@@ -74,7 +74,7 @@ for (const game of catalog) {
 }
 
 console.log(
-  `${catalog.length - failures.length - upstreamFaults.length} pass, ${upstreamFaults.length} known upstream fault, ${failures.length} fail / ${catalog.length} catalog cartridges`,
+  `${String(catalog.length - failures.length - upstreamFaults.length)} pass, ${String(upstreamFaults.length)} known upstream fault, ${String(failures.length)} fail / ${String(catalog.length)} catalog cartridges`,
 );
 for (const failure of failures) console.error(`FAIL ${failure}`);
 if (failures.length) process.exitCode = 1;

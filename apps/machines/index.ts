@@ -20,6 +20,8 @@ import {
   onWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
@@ -48,16 +50,11 @@ import {
 import { createQgaClient } from "./guest-agent/qga.ts";
 import { BACKEND_LABELS, GALLERY_BACKEND_IDS, getBackend } from "./backends/registry.ts";
 import { buildMachinesView, type MachinesViewHandle, type Profile } from "./view.ts";
-import { buildGalleryView, type GalleryEntry } from "./gallery-view.ts";
-import {
-  buildSettingsView,
-  type SettingsFieldSpec,
-  type SettingsResult,
-  type SettingValue,
-} from "./settings-view.ts";
+import { buildGalleryView, type GalleryEntry, type GalleryViewHandle } from "./gallery-view.ts";
+import { buildSettingsView, type SettingsFieldSpec, type SettingsResult } from "./settings-view.ts";
 import { buildVmView } from "./vm-view.ts";
-import { buildDownloadView } from "./download-view.ts";
-import { buildImagesView } from "./images-view.ts";
+import { buildDownloadView, type DownloadViewHandle } from "./download-view.ts";
+import { buildImagesView, type ImagesViewHandle } from "./images-view.ts";
 import { nextCdMediaState } from "./media-ops.ts";
 import {
   downloadImage,
@@ -83,6 +80,13 @@ import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 import { createMonitorParser } from "./monitor-text.ts";
 import type { VmHandle } from "./backends/backend-types.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn" | "error"> & {
+  warn(...args: unknown[]): unknown;
+  error(...args: unknown[]): unknown;
+};
 
 // localStorage["yore.machines.teardownDebug"]="1" traces each stage of a VM's
 // final flush + teardown (disk, snapshot, destroy, lock release) with timings,
@@ -110,6 +114,17 @@ const DISK_AUTOSAVE_MS = 30_000;
 // main-thread-cached overlay to shove into IDB during pagehide (worker
 // round-trips are raced by tab teardown).
 const DISK_AUTOSAVE_DEBOUNCE_MS = 5_000;
+
+/** Detached refresh/flush failures use Machines' existing diagnostic route. */
+function observeMachinesFailure(completion: Promise<unknown>, label: string): void {
+  void completion.then(undefined, async (error: unknown) => {
+    try {
+      await console.error(label, error);
+    } catch {
+      // A failed diagnostic sink must not create a detached rejection.
+    }
+  });
+}
 
 export function createMachines(context: AppFactoryContext) {
   let view: MachinesViewHandle | null = null;
@@ -177,9 +192,12 @@ export function createMachines(context: AppFactoryContext) {
     );
     flushing.set(id, work);
     if (opts.destroy) finalizing.set(id, work);
-    void work.finally(() => {
-      if (flushing.get(id) === work) flushing.delete(id);
-    });
+    observeMachinesFailure(
+      work.finally(() => {
+        if (flushing.get(id) === work) flushing.delete(id);
+      }),
+      "[machines] persist failed",
+    );
     return work;
   }
 
@@ -203,7 +221,7 @@ export function createMachines(context: AppFactoryContext) {
       return;
     }
     const t0 = performance.now();
-    const ms = () => `${Math.round(performance.now() - t0)}ms`;
+    const ms = () => `${String(Math.round(performance.now() - t0))}ms`;
     teardownDbg(id, "persist start", opts.mode, opts.destroy ? "destroy" : "");
     if (handle.saveDisk) {
       try {
@@ -334,7 +352,7 @@ export function createMachines(context: AppFactoryContext) {
 
   function pickZone(): string {
     const zones = listProxyDnsZones();
-    return zones.find((z) => z === "yore.internal") ?? zones[0] ?? "yore.internal";
+    return zones.find((z) => z === "yore.internal") ?? itemAt(zones, 0) ?? "yore.internal";
   }
 
   function refreshNetInfo(): void {
@@ -387,7 +405,9 @@ export function createMachines(context: AppFactoryContext) {
     refreshNetInfo();
   }
 
-  const unsubReach = busOn(TOPIC_REACH_CHANGED, () => refreshNetInfo());
+  const unsubReach = busOn(TOPIC_REACH_CHANGED, () => {
+    refreshNetInfo();
+  });
 
   /** The reach-policy key for a running VM (see refreshNetInfo). */
   function reachMacFor(vmId: string): string | null {
@@ -420,7 +440,7 @@ export function createMachines(context: AppFactoryContext) {
     view.vms.set(enriched);
     view.runningIds.set(new Set(running.keys()));
     view.statusText.set(
-      vms.length ? `${vms.length} machine${vms.length === 1 ? "" : "s"}` : "No machines",
+      vms.length ? `${String(vms.length)} machine${vms.length === 1 ? "" : "s"}` : "No machines",
     );
     refreshNetInfo();
   }
@@ -462,7 +482,7 @@ export function createMachines(context: AppFactoryContext) {
 
     // Dropdown choices: Automatic (each OS on its default engine) + every
     // engine present in the catalog, in GALLERY_BACKEND_IDS order.
-    const label = (id: string) => (BACKEND_LABELS as Record<string, string>)[id] ?? id;
+    const label = (id: string) => BACKEND_LABELS[id] ?? id;
     const engineOptions = [
       { value: "", label: "Automatic" },
       ...GALLERY_BACKEND_IDS.filter((id) => enginesSeen.has(id)).map((id) => ({
@@ -487,8 +507,9 @@ export function createMachines(context: AppFactoryContext) {
         profileId: entry.profile.id,
       });
       view?.selectedId.set(rec.id);
-      closeWindow(win);
-      refresh();
+      const closing = closeWindow(win);
+      const refreshing = refresh();
+      await Promise.all([closing, refreshing]);
     }
 
     const { win, value: galleryView } = await mountToolkitWindow(
@@ -502,7 +523,7 @@ export function createMachines(context: AppFactoryContext) {
         minWidth: 360,
         minHeight: 280,
       },
-      (window) =>
+      (window): GalleryViewHandle =>
         buildGalleryView(window, {
           entries,
           engineOptions,
@@ -511,7 +532,10 @@ export function createMachines(context: AppFactoryContext) {
           onOk: () => confirm(galleryView?.selected.get()),
         }),
     );
-    if (galleryView) onWindowClose(win, () => galleryView.dispose());
+    if (galleryView)
+      onWindowClose(win, () => {
+        galleryView.dispose();
+      });
   }
 
   // "Settings" opens a sheet on the manager window (same shape as the New
@@ -540,10 +564,10 @@ export function createMachines(context: AppFactoryContext) {
     // it — a key can be absent from config yet still have a derived default,
     // e.g. v86's boot_order). Current value = stored override, else default.
     const defaults: Record<string, unknown> = {};
-    const initial: Record<string, SettingValue> = {};
+    const initial: Record<string, unknown> = {};
     for (const f of fields) {
       defaults[f.key] = f.default;
-      initial[f.key] = (vm.overrides?.[f.key] as SettingValue) ?? f.default;
+      initial[f.key] = vm.overrides?.[f.key] ?? f.default;
     }
 
     async function save(result: SettingsResult): Promise<void> {
@@ -570,9 +594,10 @@ export function createMachines(context: AppFactoryContext) {
         await deleteSnapshot(vmId);
       }
       await updateVmSettings(vmId, { name, overrides });
-      closeWindow(win);
+      const closing = closeWindow(win);
       settingsOpenFor = null;
-      refresh();
+      const refreshing = refresh();
+      await Promise.all([closing, refreshing]);
     }
 
     async function resetDisk(): Promise<void> {
@@ -585,9 +610,10 @@ export function createMachines(context: AppFactoryContext) {
       await deleteSnapshot(vmId);
       // The pristine disk starts with the machine's factory settings too.
       await deleteNvram(vmId);
-      closeWindow(win);
+      const closing = closeWindow(win);
       settingsOpenFor = null;
-      refresh();
+      const refreshing = refresh();
+      await Promise.all([closing, refreshing]);
     }
 
     settingsOpenFor = id;
@@ -608,13 +634,18 @@ export function createMachines(context: AppFactoryContext) {
           fields,
           initial,
           onCancel: () => {
-            closeWindow(win);
+            retirement.own(closeWindow(win));
             settingsOpenFor = null;
           },
-          onOk: (result) => void save(result),
-          onResetDisk: () => void resetDisk(),
+          onOk: (result) => {
+            retirement.own(save(result));
+          },
+          onResetDisk: () => {
+            retirement.own(resetDisk());
+          },
         }),
     );
+    const retirement = environmentOf(win).retirement;
     // Cover every close path (Escape/× as well as the buttons above) through
     // the normalized opaque-window identity seam.
     onWindowClose(win, () => {
@@ -671,13 +702,15 @@ export function createMachines(context: AppFactoryContext) {
             minWidth: 360,
             minHeight: 160,
           },
-          (window) =>
+          (window): DownloadViewHandle =>
             buildDownloadView(window, {
               imageName: asset.name,
               size: asset.size,
               resumeBytes,
               onCancel: () => closeWindow(win),
-              onDownload: () => start(),
+              onDownload: () => {
+                start();
+              },
             }),
         );
         // Every close path (Cancel button, Escape, ×) lands here through the
@@ -696,7 +729,7 @@ export function createMachines(context: AppFactoryContext) {
           })
             .then(() => {
               done(true);
-              closeWindow(win);
+              return closeWindow(win);
             })
             .catch((err: unknown) => {
               if (ctl.signal.aborted) return; // the close handler resolved it
@@ -732,10 +765,10 @@ export function createMachines(context: AppFactoryContext) {
         minWidth: 380,
         minHeight: 220,
       },
-      (window) =>
+      (window): ImagesViewHandle =>
         buildImagesView(window, {
           onClose: () => closeWindow(win),
-          onRemove: (row) => void remove(row),
+          onRemove: (row) => remove(row),
         }),
     );
     const reload = async () => imagesView?.rows.set(await listInstalledImages());
@@ -748,7 +781,7 @@ export function createMachines(context: AppFactoryContext) {
       await removeImage(row.dirPath);
       await reload();
     }
-    void reload();
+    environmentOf(win).retirement.own(reload());
     onWindowClose(win, () => {
       imagesView?.dispose();
       imagesOpen = false;
@@ -786,7 +819,7 @@ export function createMachines(context: AppFactoryContext) {
     const backend = await getBackend(vm.backendId);
     const catalogProfile = backend.catalog().find((p: { id: string }) => p.id === vm.profileId);
     if (!catalogProfile) {
-      releaseLock();
+      await releaseLock();
       return;
     }
     // Apply the VM's Settings overrides (keys declared by the backend's
@@ -795,7 +828,7 @@ export function createMachines(context: AppFactoryContext) {
     const profile = vm.overrides
       ? {
           ...catalogProfile,
-          config: mergeVmConfig(catalogProfile.config as Record<string, unknown>, vm.overrides),
+          config: mergeVmConfig(catalogProfile.config, vm.overrides),
         }
       : catalogProfile;
     // One-time OS-image download (issue #605): make sure every part-streamed
@@ -803,7 +836,7 @@ export function createMachines(context: AppFactoryContext) {
     // backend's boot() then reads it from there. Cancel abandons the boot.
     const assets = backend.imageAssets?.(catalogProfile) ?? [];
     if (assets.length && !(await ensureImagesInstalled(assets))) {
-      releaseLock();
+      await releaseLock();
       return;
     }
     const savedState = await loadSnapshot(id);
@@ -838,7 +871,9 @@ export function createMachines(context: AppFactoryContext) {
           onInsertCd: () => insertCdImage(),
           onEjectCd: () => ejectCd(),
           onInsertToolsDisc: (pkgId) => insertToolsDisc(pkgId),
-          onPowerOff: () => powerOff(),
+          onPowerOff: () => {
+            powerOff();
+          },
           onMonitorCommand: (cmd) => {
             // The QEMU human monitor is line-oriented; append CR (readline's
             // line terminator). No local echo — the monitor echoes input back
@@ -952,32 +987,35 @@ export function createMachines(context: AppFactoryContext) {
     // before the hard stop (closeWindow → snapshot + destroy). No agent / no
     // serial channel (Mini vMac) → hard stop immediately, exactly as before.
     // A second click during the grace period hard-stops at once.
+    const vmRetirement = environmentOf(win).retirement;
     let poweringOff = false;
     const powerOff = (): void => {
       if (poweringOff || !handle?.serial) {
-        closeWindow(win);
+        vmRetirement.own(closeWindow(win));
         return;
       }
       const chan = handle.serial(1);
       if (!chan) {
-        closeWindow(win);
+        vmRetirement.own(closeWindow(win));
         return;
       }
       poweringOff = true;
-      void (async () => {
-        const qga = createQgaClient(chan);
-        try {
-          await qga.sync({ timeoutMs: QGA_PROBE_TIMEOUT_MS });
-          vmView.statusText.set(`${vm.name} — shutting down…`);
-          await qga.shutdown("powerdown");
-          await new Promise((r) => setTimeout(r, QGA_SHUTDOWN_GRACE_MS));
-        } catch {
-          // no agent (probe timeout) or shutdown refused — hard stop
-        } finally {
-          qga.dispose();
-        }
-        closeWindow(win);
-      })();
+      vmRetirement.own(
+        (async () => {
+          const qga = createQgaClient(chan);
+          try {
+            await qga.sync({ timeoutMs: QGA_PROBE_TIMEOUT_MS });
+            vmView.statusText.set(`${vm.name} — shutting down…`);
+            await qga.shutdown("powerdown");
+            await new Promise((r) => setTimeout(r, QGA_SHUTDOWN_GRACE_MS));
+          } catch {
+            // no agent (probe timeout) or shutdown refused — hard stop
+          } finally {
+            qga.dispose();
+          }
+          await closeWindow(win);
+        })(),
+      );
     };
 
     vmView.statusText.set(`${vm.name} — booting…`);
@@ -990,6 +1028,7 @@ export function createMachines(context: AppFactoryContext) {
     // nothing (mock, Mini vMac, a v86 save-state restore) never fire it and
     // fall through to "running" as before.
     let downloading = false;
+    const isDownloading = () => downloading;
     const onProgress = (p: BootProgress): void => {
       if (p.error) {
         // A fatal asset/disk error (e.g. a lazy-disk part fetch failed) — the
@@ -1012,23 +1051,25 @@ export function createMachines(context: AppFactoryContext) {
     // the user dismisses the window (release is idempotent).
     onWindowClose(win, () => {
       stopAutosave(id);
-      void persistVm(id, handle, {
+      const saving = persistVm(id, handle, {
         mode: "final",
         lock,
         destroy: true,
-      }).catch((err) => console.error("[machines] power-off failed", err));
+      });
+      vmRetirement.own(saving);
+      observeMachinesFailure(saving, "[machines] power-off failed");
       const runningVm = running.get(id);
       if (runningVm?.win !== win) return;
       running.delete(id);
       syncNetPoll();
-      refresh();
+      vmRetirement.own(refresh());
     });
 
     try {
       // vmView.screenHost is a retained Box. The backend composes its retained
       // Canvas or TerminalSurface into it; screen-host.ts only handles the
       // value-only guest geometry used to fit the window.
-      handle = (await bootGuestScreen(
+      handle = await bootGuestScreen(
         vmView.screenHost,
         win,
         backend,
@@ -1037,40 +1078,44 @@ export function createMachines(context: AppFactoryContext) {
         onProgress,
         diskOverlay,
         nvram,
-      )) as VmHandle;
+        vm.id,
+      );
     } catch (err) {
       console.error("[machines] boot failed", err);
       const msg = (err as { message?: string } | undefined)?.message ?? err;
-      vmView.statusText.set(`${vm.name} — failed to start: ${msg}`);
+      if (typeof msg === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
+      vmView.statusText.set(`${vm.name} — failed to start: ${String(msg)}`);
       // Nothing to flush — free the claim so another tab can start this VM
       // without waiting for the failed window to be closed.
-      releaseLock();
+      await releaseLock();
       return;
     }
-    if (!downloading) vmView.statusText.set(`${vm.name} — running`);
+    if (!isDownloading()) vmView.statusText.set(`${vm.name} — running`);
     // The guest turned the machine off itself (Special ▸ Shut Down): that is a
     // Power Off whose save and teardown the manager still owes.
-    handle?.onPowerOff?.(({ reason, error }) => {
+    handle.onPowerOff?.(({ reason, error }) => {
       teardownDbg(id, "guest powered off:", reason, error ? "(error)" : "");
       if (error) {
         vmView.statusText.set(`${vm.name} — stopped: ${reason}`);
         return;
       }
       vmView.statusText.set(`${vm.name} — shut down`);
-      closeWindow(win);
+      const closing = closeWindow(win);
+      vmRetirement.own(closing);
+      observeMachinesFailure(closing, "[machines] guest power-off close failed");
     });
     // Populate the VirtualBox-style device cluster from the backend's reported
     // hardware, and make the CD/DVD indicator interactive only when this
     // backend supports removable media (v86 and QEMU do; Mini vMac has no
     // optical drive).
-    if (handle?.devices) vmView.devices.set(handle.devices);
-    if (handle?.insertCd) vmView.canControlCd.set(true);
+    if (handle.devices) vmView.devices.set(handle.devices);
+    if (handle.insertCd) vmView.canControlCd.set(true);
     // VirtualBox-style status-bar LEDs: backends that observe per-device IO
     // (NIC frames, audio PCM, …) pulse through onActivity; the view flashes
     // the matching glyph. No-op when the backend omits the channel.
     // HDD pulses also debounce a disk autosave so a reload soon after a guest
     // write has a main-thread-cached overlay for pagehide.
-    handle?.onActivity?.((key) => {
+    handle.onActivity?.((key) => {
       vmView.noteActivity(key);
       if (key.kind === "hdd") scheduleDiskAutosave(id, () => handle);
     });
@@ -1079,7 +1124,7 @@ export function createMachines(context: AppFactoryContext) {
     // the pure parser into the console's signals. The channel keeps a single
     // onData handler; capping scrollback keeps a long session's memory bounded
     // (older lines scroll off the top, as a console).
-    if (handle?.monitor) {
+    if (handle.monitor) {
       vmView.hasMonitor.set(true);
       const parser = createMonitorParser();
       const dec = new TextDecoder();
@@ -1099,9 +1144,10 @@ export function createMachines(context: AppFactoryContext) {
     startDiskAutosave(id, () => handle);
     await markBooted(id, Date.now());
 
-    refresh();
+    const refreshing = refresh();
 
     showWindowGroup(win);
+    await refreshing;
   }
 
   function powerOffSelected(): void {
@@ -1120,7 +1166,7 @@ export function createMachines(context: AppFactoryContext) {
     if (!ok) return;
     await deleteVm(id);
     view?.selectedId.set(null);
-    refresh();
+    await refresh();
   }
 
   const app = toolkitApp(
@@ -1140,14 +1186,16 @@ export function createMachines(context: AppFactoryContext) {
         onNew: () => openGallery(),
         onSettings: () => openSettings(),
         onStart: () => bootVm(view?.selectedId.get() ?? null),
-        onPowerOff: () => powerOffSelected(),
+        onPowerOff: () => {
+          powerOffSelected();
+        },
         onRemove: () => removeSelected(),
         onImages: () => openImages(),
         onSelect: (id) => view?.selectedId.set(id),
         onReachToggle,
         onReachPorts,
       });
-      refresh();
+      observeMachinesFailure(refresh(), "[machines] refresh failed");
       return view;
     },
     {
@@ -1168,7 +1216,7 @@ export function createMachines(context: AppFactoryContext) {
         for (const [id, { handle, lock: held }] of running) {
           stopAutosave(id);
           saves.push(
-            persistVm(id, handle?.(), {
+            persistVm(id, handle(), {
               mode: "final",
               lock: held,
               destroy: true,

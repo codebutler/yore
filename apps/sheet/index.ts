@@ -14,6 +14,7 @@ import {
   mkdir as vfsMkdir,
   isWritablePath,
 } from "../../sdk/system/files.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
@@ -88,7 +89,11 @@ function isWinVisible(win: SheetWin): boolean {
   return !win.isMinimized() && !win.isClosed();
 }
 
-function newEntry(path: string | null, win: SheetWin, view: SheetViewHandle): SheetEntry {
+function newEntry(
+  path: string | null | undefined,
+  win: SheetWin,
+  view: SheetViewHandle,
+): SheetEntry {
   return {
     win,
     view,
@@ -115,6 +120,32 @@ function newEntry(path: string | null, win: SheetWin, view: SheetViewHandle): Sh
 function attachDriver(entry: SheetEntry): Promise<void> {
   entry.driver = createSheetDriver(entry.view.sheet, entry.view.formula, entry);
   return entry.driver.ready;
+}
+
+function observeSheetFailure(completion: Promise<unknown>, label: string): void {
+  void completion.then(undefined, async (error: unknown) => {
+    try {
+      await console.error(label, error);
+    } catch {
+      // Diagnostic failure cannot create another detached rejection.
+    }
+  });
+}
+
+function flushEntry(entry: SheetEntry): void {
+  const owner = mountedEnvironmentOf(entry.win);
+  const saving = entry.driver?.flushSave();
+  if (!saving) return;
+  if (owner) owner.retirement.own(saving);
+  else observeSheetFailure(saving, "[sheet] detached save failed:");
+}
+
+function stopEntrySharing(entry: SheetEntry): void {
+  const owner = mountedEnvironmentOf(entry.win);
+  const stopping = entry.shareMod?.stopSharing(entry);
+  if (!stopping) return;
+  if (owner) owner.retirement.own(stopping);
+  else observeSheetFailure(stopping, "[sheet] leaving session failed:");
 }
 
 export function create() {
@@ -161,7 +192,8 @@ export function create() {
       onFancyText: () => getEntry()?.driver?.insertFancyText(),
       onShare: () => {
         const entry = getEntry();
-        if (entry) void onShareClick(entry);
+        if (entry) return onShareClick(entry);
+        return;
       },
       canShare,
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
@@ -176,8 +208,12 @@ export function create() {
       return;
     }
     const link = await mod.startHost(entry, {
-      onStatus: (s: CollabStatus) => onShareStatus(entry, s),
-      onStop: () => onShareStopped(entry),
+      onStatus: (s: CollabStatus) => {
+        onShareStatus(entry, s);
+      },
+      onStop: () => {
+        onShareStopped(entry);
+      },
     });
     entry.view.setSharing(mod.isSharing(entry));
     if (link) {
@@ -186,9 +222,11 @@ export function create() {
         role: "host",
         link,
         parentWin: entry.win,
-        onStop: () => mod.stopSharing(entry),
+        onStop: () => {
+          stopEntrySharing(entry);
+        },
       });
-      entry.shareInfo.open();
+      await entry.shareInfo.open();
     }
   }
 
@@ -202,7 +240,7 @@ export function create() {
     entry.view.setShareStatus({ role: role as "host" | "peer", state, memberCount, hostName });
     entry.shareInfo?.update(s);
     if (role !== "peer") return;
-    if (hostDocName && entry.win) entry.win.title(String(hostDocName));
+    if (hostDocName) entry.win.title(hostDocName);
     const editable = state === "connected";
     entry.driver?.setPeerEditable(editable);
     entry.view.setBanner(
@@ -229,7 +267,7 @@ export function create() {
     const { win, value } = await mountToolkitWindow(
       {
         app: "sheet",
-        title: "sheet-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+        title: "sheet-peer:" + (descriptor.hostPubkey.slice(0, 8) || "session"),
         label: "Connecting…",
         minimized: true,
         width: 720,
@@ -248,51 +286,58 @@ export function create() {
     setWindowInstance(win, sheetWindowInstanceKey, entry);
     entryRef = entry;
     await attachDriver(entry);
-    (async () => {
-      const mod = await shareModule();
-      entry.shareMod = mod;
-      entry.shareInfo = makeShareInfo({
-        app: "sheet",
-        role: "peer",
-        parentWin: entry.win,
-        link: buildJoinUrl({
-          scheme: "sheet",
-          secret: descriptor.secret,
-          hostPubkey: descriptor.hostPubkey,
-        }),
-        onStop: () => mod.stopSharing(entry),
-      });
-      await mod.startPeer(entry, descriptor, {
-        onStatus: (s: CollabStatus) => onShareStatus(entry, s),
-        onStop: () => {
-          try {
-            entry.shareInfo?.close();
-          } catch {
-            /* ignore */
-          }
-          entry.shareInfo = null;
-          try {
-            entry.win.setVisibility(false);
-          } catch {
-            /* ignore */
-          }
-          hideWindowGroup(entry.win);
-        },
-      });
-    })().catch((e) => console.error("[sheet] peer join failed:", e));
+    observeSheetFailure(
+      (async () => {
+        const mod = await shareModule();
+        entry.shareMod = mod;
+        entry.shareInfo = makeShareInfo({
+          app: "sheet",
+          role: "peer",
+          parentWin: entry.win,
+          link: buildJoinUrl({
+            scheme: "sheet",
+            secret: descriptor.secret,
+            hostPubkey: descriptor.hostPubkey,
+          }),
+          onStop: () => {
+            stopEntrySharing(entry);
+          },
+        });
+        await mod.startPeer(entry, descriptor, {
+          onStatus: (s: CollabStatus) => {
+            onShareStatus(entry, s);
+          },
+          onStop: () => {
+            try {
+              entry.shareInfo?.close();
+            } catch {
+              /* ignore */
+            }
+            entry.shareInfo = null;
+            try {
+              entry.win.setVisibility(false);
+            } catch {
+              /* ignore */
+            }
+            hideWindowGroup(entry.win);
+          },
+        });
+      })(),
+      "[sheet] peer join failed:",
+    );
     showWindowGroup(win);
   }
 
   async function openUrl(url: unknown): Promise<void> {
     const u = url instanceof URL ? url : null;
     if (!u) {
-      if (typeof url === "string") show();
+      if (typeof url === "string") await show();
       return;
     }
     const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
     const params = parseJoinParams(u);
     if (!params) {
-      show();
+      await show();
       return;
     }
     const roomId = await roomIdForSecret(params.secret);
@@ -307,18 +352,20 @@ export function create() {
     beforeCloseUnsub = onAppWindowClose("sheet", (w) => {
       const entry = getWindowInstance(w, sheetWindowInstanceKey);
       if (!entry) return;
-      entry.driver?.flushSave();
+      flushEntry(entry);
       entry.driver?.dispose();
       entry.unfollow?.();
       if (entry.saveTimer) {
         clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
       }
-      if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
+      if (entry.shareMod?.isSharing(entry)) stopEntrySharing(entry);
     });
     unbindSheetHide = onPageHide(() => {
-      for (const win of liveSheets())
-        getWindowInstance(win, sheetWindowInstanceKey)?.driver?.flushSave();
+      for (const win of liveSheets()) {
+        const entry = getWindowInstance(win, sheetWindowInstanceKey);
+        if (entry) flushEntry(entry);
+      }
     });
   }
 
@@ -350,14 +397,14 @@ export function create() {
         body: emptyBodyJson(),
       });
     }
-    const id = entryStat.id!;
-    const startPath = entryStat.path!;
+    const id = entryStat.id;
+    const startPath = entryStat.path;
     let entryRef: SheetEntry | undefined;
-    const { win, value: view } = await mountToolkitInstanceWindow(
+    const { win, value: view } = await mountToolkitInstanceWindow<SheetViewHandle>(
       {
         app: "sheet",
         instanceKey: id,
-        title: "sheet:" + id,
+        title: "sheet:" + String(id),
         label: pathLabel(startPath),
         document: sheetDocumentCfg,
         minimized: true,
@@ -388,7 +435,7 @@ export function create() {
   function wireOwnerWindow(entry: SheetEntry): void {
     setWindowHistory(entry.win, entry.history);
     setWindowRevert(entry.win, {
-      enabled: () => !entry.shareMod?.isSharing(entry) && entry.writable !== false,
+      enabled: () => !entry.shareMod?.isSharing(entry) && entry.writable,
       flush: async () => {
         await entry.driver?.flushSave();
       },
@@ -413,7 +460,8 @@ export function create() {
   function hide(): void {
     for (const win of liveSheets()) {
       if (isWinVisible(win)) {
-        getWindowInstance(win, sheetWindowInstanceKey)?.driver?.flushSave();
+        const entry = getWindowInstance(win, sheetWindowInstanceKey);
+        if (entry) flushEntry(entry);
         hideWindowGroup(win);
       }
     }
@@ -426,13 +474,14 @@ export function create() {
   // Returns show()'s promise so the dev loop's hot rebuild (app-registry's
   // replaceAppModuleForDevelopment) can wait for the window to be fully
   // re-opened — file read, editor filled, records wired — before it acts.
-  function openFile(entry: { path?: string }): Promise<void> {
+  function openFile(entry: { path?: string } | null | undefined): Promise<void> {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
-  function onQuit(): void {
+  function onQuit(): Promise<void> | undefined {
+    let sharingRetired: Promise<void> | undefined;
     try {
-      _share?.stopActive();
+      sharingRetired = _share?.stopActive();
     } catch {
       /* ignore */
     }
@@ -444,9 +493,16 @@ export function create() {
     beforeCloseUnsub = null;
     unbindSheetHide?.();
     unbindSheetHide = null;
+    return sharingRetired;
   }
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
 
 import * as browserVfs from "../../sdk/system/files.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};

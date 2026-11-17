@@ -70,7 +70,9 @@ export function registerWindow(
   // window list through this observer.
   flagDisposers.set(
     frame,
-    frame.onFlagsChange(() => registration.changed()),
+    frame.onFlagsChange(() => {
+      registration.changed();
+    }),
   );
   return registration;
 }
@@ -99,10 +101,14 @@ export function bindWindowFrame(
   system: DesktopWindowSystem = desktopWindowSystem(),
 ): void {
   const registration = registerWindow(frame, system);
-  frame.onDisconnect(() => unregisterRegistration(frame, registration));
+  frame.onDisconnect(() => {
+    unregisterRegistration(frame, registration);
+  });
   // DOM-side listeners (dialog sheets, engine canvases, the Wayland
   // compositor) hear a settled frame through the handle.
-  semanticWindow.onGeometryChange(() => frame.emitGeomSettled());
+  semanticWindow.onGeometryChange(() => {
+    frame.emitGeomSettled();
+  });
 }
 
 /** The window system's answers to the DOM renderer's frame callbacks; the
@@ -138,7 +144,9 @@ export const browserDesktopPolicy = Object.freeze({
 export const browserWindowComposition = {
   policy: browserDesktopPolicy,
   register: registerSemanticWindow,
-  attach: (win: Window, frame: WindowFrameHandle) => bindWindowFrame(win, frame),
+  attach: (win: Window, frame: WindowFrameHandle) => {
+    bindWindowFrame(win, frame);
+  },
   mount<TTarget, TTree>(
     win: Window,
     renderer: WidgetRenderer<TTarget, TTree>,

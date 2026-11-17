@@ -12,9 +12,9 @@ import {
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
-import { Command } from "../../../gui/commands.ts";
 import type { ToolkitAppWindowContext } from "../toolkit-context.ts";
 import { makeDocumentKind, type KindDeps } from "../../../lib/documents/internal/kind.ts";
+import { setDocumentWindowConfig } from "../../documents/internal/document-window-config.ts";
 import { makeProgram } from "../../program/internal/program.ts";
 
 function deferred<T>() {
@@ -616,8 +616,8 @@ test("sheet owner retirement cancels mounting without hiding a presentation fail
 });
 
 test("a window mounted with a document gets the chrome once", async () => {
-  // The legacy DocumentCfg installer and the kind's own install both count,
-  // so a document's chrome reaching the window twice (or never) fails here.
+  // The chrome's installer and the kind's own install both count, so a
+  // document's chrome reaching the window twice (or never) fails here.
   let legacyInstalls = 0;
   const host = recordingEnvironment();
   const system = new DesktopWindowSystem(host.scheduler, {
@@ -665,10 +665,11 @@ test("a window mounted with a document gets the chrome once", async () => {
     restoreDrafts: async () => 0,
     isDraftPath: () => false,
     removeDraft: async () => {},
-    // Stands for installDocumentWindow: one doc.* command per install.
-    install: (win) => {
+    // As lib/documents' install: the chrome's configuration and the file,
+    // for the mount to install the document chrome with.
+    install: (win, doc) => {
       kindInstalls++;
-      win.addCommand(new Command("doc.new", "New"));
+      setDocumentWindowConfig(win, { cfg: doc.cfg, file: doc.inode });
     },
     instanceKey: () => null,
     onDesktop: () => true,
@@ -711,8 +712,10 @@ test("a window mounted with a document gets the chrome once", async () => {
     expect(win.document?.path).toBe("/Home/Documents/Jots/A.jot");
     expect([win.getTitle(), windowSystem(win).isDocument()]).toEqual(["A", true]);
     expect(kindInstalls).toBe(1);
-    expect(legacyInstalls).toBe(0);
-    expect(win.commands().filter((c) => c.id.startsWith("doc."))).toHaveLength(1);
+    // The mount installs the document chrome (doc.* commands, close prompt)
+    // once, keyed by the file's inode.
+    expect(legacyInstalls).toBe(1);
+    expect(windowSystem(win).instanceKey()).toBe("1");
     await expect(second!).rejects.toMatchObject({ code: "DOCUMENT_SHOWN" });
     expect(system.windows()).toEqual([win]);
   } finally {

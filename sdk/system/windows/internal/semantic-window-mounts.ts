@@ -31,6 +31,7 @@ import { WindowMountCache } from "./window-mount-cache.ts";
 import type { WindowManifest } from "./window-mount-contract.ts";
 import type { DocumentCfg } from "../../documents/model.ts";
 import { WindowDocument } from "../../../gui/internal/document.ts";
+import { documentWindowConfig } from "../../documents/internal/document-window-config.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 
 export interface DesktopRootHost {
@@ -406,6 +407,12 @@ export function createSemanticWindowMounts(
           documentIcon: documentCfg?.fileIcon,
         },
       });
+    // A document kind's document gave the window its chrome's configuration
+    // and file as it was made (lib/documents' install): it mounts with them
+    // as an editor's manifest `document:` and `instanceKey` would.
+    const shown = windowDocument ? documentWindowConfig(appWindow) : {};
+    const chromeCfg = documentCfg ?? shown.document ?? null;
+    const instanceKey = manifest.instanceKey ?? shown.instanceKey;
     let uiMount: UiMount | null = null;
     let releaseOwnership: (() => void) | null = null;
     let unregister: (() => void) | null = null;
@@ -428,7 +435,7 @@ export function createSemanticWindowMounts(
       mounted.add(appWindow);
       frameSystem(appWindow).configure({
         app: manifest.app,
-        instanceKey: manifest.instanceKey,
+        instanceKey,
         startClosed: manifest.startClosed,
         userClosed: manifest.userClosed,
       });
@@ -436,7 +443,7 @@ export function createSemanticWindowMounts(
       setWindowTrayAnchor(appWindow, manifest.trayId);
       // A document window's own close (onClose) runs after the document
       // chrome has asked about a draft (closeDocumentWindow hands it back).
-      setWindowCloseAction(appWindow, documentCfg ? null : (manifest.onClose ?? null));
+      setWindowCloseAction(appWindow, chromeCfg ? null : (manifest.onClose ?? null));
       setWindowUserClosed(appWindow, manifest.userClosed === true);
       if (manifest.width != null || manifest.height != null)
         appWindow.setGeometry({
@@ -474,11 +481,11 @@ export function createSemanticWindowMounts(
         clearWindowPolicyState(appWindow);
         registration.unregister();
       });
-      if (documentCfg) {
+      if (chromeCfg && composition.documents) {
         const ownerClose = manifest.onClose;
-        const disposeDocumentPolicy = composition.documents!.install(
+        const disposeDocumentPolicy = composition.documents.install(
           appWindow,
-          documentCfg,
+          chromeCfg,
           ownerClose ? { ownerClose: () => ownerClose(appWindow) } : {},
         );
         appWindow.own(disposeDocumentPolicy);

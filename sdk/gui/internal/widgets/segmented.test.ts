@@ -58,3 +58,13 @@ test("an icons control with no segments gets List and Icons", () => {
   expect(seg.getValue()).toBe("list");
   expect(seg.childNodes.filter((c) => !(c as Widget).isHidden())).toHaveLength(2);
 });
+
+test("a disabled control disables its segments, now and when rebuilt", () => {
+  const seg = twin("tabs").enabled(false);
+  const enabled = () => seg.childNodes.map((c) => (c as Widget).state.control.enabled);
+  expect(enabled()).toEqual([false, false]);
+  seg.segmentLabels(["A", "B", "C"]);
+  expect(enabled()).toEqual([false, false, false]);
+  seg.enabled(true);
+  expect(enabled()).toEqual([true, true, true]);
+});

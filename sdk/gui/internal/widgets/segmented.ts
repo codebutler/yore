@@ -274,6 +274,9 @@ export class Segmented<T extends string = string> extends Widget {
           ).text(option.label);
       if (this.#variant === "pill-xs") button.size(11).lineHeight(1);
       if (icons && index > 0) button.borderLeft(accentColor(0.35));
+      // A disabled control's segments are disabled too: each dims and takes
+      // no press (its recipe's disabled look).
+      if (!this.isEnabled()) button.enabled(false);
       return button.bindPressed(selected).onClick(() => this.#pick(option.value));
     });
     this.#buttons.forEach((button, index) => this.insert(button, index));
@@ -323,6 +326,14 @@ export class Segmented<T extends string = string> extends Widget {
   /** Selects the segment whose value is `value`. */
   value(value: T): this {
     this.#current.set(value);
+    return this;
+  }
+
+  /** Enables or disables the control and every segment (a disabled one
+   *  dims). */
+  override enabled(value = true): this {
+    super.enabled(value);
+    for (const button of this.#buttons) button.enabled(value);
     return this;
   }
 

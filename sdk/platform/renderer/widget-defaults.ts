@@ -1050,6 +1050,14 @@ const DEFAULT_FOCUS_RING: Readonly<Record<string, FocusRingPlacement>> = {
   link: "outside",
 };
 
+/** How a kind of control with no recipe looks disabled: a check box or
+ *  radio button dims as a whole, its label with it (a native box greys only
+ *  itself). */
+const DEFAULT_DISABLED: Readonly<Record<string, PaintState>> = {
+  checkbox: { opacity: 0.45 },
+  radio: { opacity: 0.45 },
+};
+
 export function resolveWidgetStyle(
   layout: LayoutState,
   paint: PaintState,
@@ -1111,7 +1119,10 @@ export function resolveWidgetStyle(
     if (context.hovered) apply(defaults?.paint.states?.hover);
     if (context.pressed) apply(defaults?.paint.states?.pressed);
   } else {
-    resolvedPaint = { ...resolvedPaint, ...defaults?.disabled };
+    resolvedPaint = {
+      ...resolvedPaint,
+      ...(defaults?.disabled ?? DEFAULT_DISABLED[context.kind ?? ""]),
+    };
     if (context.hovered) apply(defaults?.disabledHover);
   }
   if (context.semanticPressed) apply(defaults?.semanticPressed);

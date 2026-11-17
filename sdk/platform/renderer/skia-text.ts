@@ -109,7 +109,7 @@ export class SkiaText {
   }
   #measure(
     text: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width?: number,
     styled: StyledParagraph | null = null,
     wrap: readonly WrapBand[] | null = null,
@@ -273,7 +273,7 @@ export class SkiaText {
   /** Intrinsic text contributions for layout engines, measured with native shaping. */
   intrinsic(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     styled: StyledParagraph | null = null,
     scope?: TextMeasureScope,
   ): { minWidth: number; maxWidth: number } {
@@ -284,7 +284,7 @@ export class SkiaText {
 
   measure(
     text: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     availableWidth?: number,
     styled: StyledParagraph | null = null,
     wrap: readonly WrapBand[] | null = null,
@@ -390,7 +390,7 @@ export class SkiaText {
   drawPainted(
     canvas: Canvas,
     text: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     x: number,
     top: number,
     width: number,
@@ -414,14 +414,14 @@ export class SkiaText {
   }
 
   /** Canvas2D replaces ASCII whitespace with spaces without collapsing advances. */
-  measureCanvas(value: string, style: TypographyState): TextMetrics {
+  measureCanvas(value: string, style: ParagraphTypography): TextMetrics {
     return this.#paragraph.measure(value, style, undefined, null, null, true);
   }
 
   drawCanvas(
     canvas: Canvas,
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     x: number,
     top: number,
     width: number,
@@ -585,7 +585,7 @@ export class SkiaText {
   async #workerEditingLayout(
     changed: () => void,
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     color: InputColor = this.kit.BLACK,
     styled: StyledParagraph | null = null,
@@ -751,7 +751,7 @@ export class SkiaText {
    *  box's top-left, or null. */
   linkAt(
     text: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph,
     x: number,
@@ -767,7 +767,7 @@ export class SkiaText {
   /** The word under (x, y), relative to the text box's top-left, or "". */
   wordAt(
     text: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph | null,
     x: number,
@@ -788,7 +788,7 @@ export class SkiaText {
    *  `SkiaParagraphText.offsetAt`. */
   offsetAt(
     text: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph | null,
     x: number,

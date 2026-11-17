@@ -952,7 +952,7 @@ export class SkiaParagraphText {
    *  each run of lines laid out at the width its band leaves. */
   #segments(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph | null,
     wrap: readonly WrapBand[],
@@ -1113,7 +1113,7 @@ export class SkiaParagraphText {
    *  segments' (float-wrap.ts). Cached like any measure. */
   #measureWrapped(
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     styled: StyledParagraph | null,
     wrap: readonly WrapBand[],
@@ -1209,7 +1209,7 @@ export class SkiaParagraphText {
     paragraph: Paragraph,
     metrics: ParagraphMetrics,
     boxes: readonly Piece[],
-    style: TypographyState,
+    style: ParagraphTypography,
     width: number,
     color: InputColor,
     styled: StyledParagraph | null,
@@ -1398,7 +1398,7 @@ export class SkiaParagraphText {
   #draw(
     canvas: Canvas,
     value: string,
-    style: TypographyState,
+    style: ParagraphTypography,
     x: number,
     y: number,
     width: number,

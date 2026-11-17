@@ -9,6 +9,7 @@ import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { createStops } from "./stops.ts";
+import { rowState } from "./directions-model.ts";
 import { bindTrip, editionNoteText, type TripDoc, type TripModels } from "./trip-doc.ts";
 import { emptyTrip, encodeTrip, type Trip, type TripPin } from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
@@ -104,6 +105,8 @@ function fakeModels(start = "base", lookups = { count: 0 }) {
   const stops = createStops({
     lookup: (q) => {
       lookups.count++;
+      // "Later…": the shown edition's index is not here yet (the row waits).
+      if (q.toLowerCase().startsWith("later")) return null;
       return q.toLowerCase().startsWith("hart")
         ? [{ id: "h", label: "Hartford, CT", detail: "", lon: -72.7, lat: 41.8 }]
         : [];
@@ -293,5 +296,61 @@ describe("a shared trip", () => {
     expect(s.peerModels.calls.shown.at(-1)).toBe("base");
     expect(s.peerBinding.editionNote.get()).toBe(editionNoteText("atlas-1992", "base"));
     expect(s.peer.sets.length).toBe(0);
+  });
+
+  // The window plans the route once incoming stops still being looked up
+  // settle (view.ts showStopsRoute): it must see them pending.
+  for (const edition of ["base", "atlas-1992"])
+    test(`incoming stops still being looked up read as pending (trip on ${edition})`, async () => {
+      const r = relay();
+      const peer = r.member(true);
+      const f = fakeModels("base");
+      const seen: string[][] = [];
+      bindTrip(peer.doc, f.models, {
+        ...env(),
+        stopsApplied: () => seen.push(f.models.stops.stops.get().map((s) => rowState(s))),
+      });
+      await settle();
+      const host = r.member(true);
+      host.doc.host(
+        tripValue({
+          edition,
+          stops: [
+            {
+              id: "a",
+              source: { kind: "place", query: "Later Town" },
+              resolved: null,
+              resolvedOn: null,
+            },
+            {
+              id: "b",
+              source: { kind: "point", lon: -105, lat: 39.7, label: "Denver" },
+              resolved: { lon: -105, lat: 39.7, label: "Denver" },
+              resolvedOn: "base",
+            },
+          ],
+        }),
+      );
+      await settle();
+      expect(seen).toEqual([["pending", "resolved"]]);
+      expect(peer.sets.length).toBe(0);
+    });
+
+  test("a peer that joins with the trip already there opens it at its view", async () => {
+    // The real join reads the session before the window binds (the
+    // browser's peer logs `open [format, …, view]`): that is an open, so the
+    // saved view applies once, as for a file (ruling 4); later views never do.
+    const r = relay();
+    const host = r.member(true);
+    host.doc.host(tripValue());
+    const peer = r.member(false);
+    peer.doc.value = tripValue();
+    const f = fakeModels();
+    bindTrip(peer.doc, f.models, env());
+    await settle();
+    expect(f.calls.restored).toEqual([{ cx: 10, cy: 20, scale: 30 }]);
+    host.doc.host(tripValue({ view: { cx: 7, cy: 7, scale: 7 } }));
+    await settle();
+    expect(f.calls.restored.length).toBe(1);
   });
 });

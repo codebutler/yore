@@ -232,9 +232,14 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     } finally {
       applying = false;
     }
-    if (opening || has("edition")) showTripEdition(trip, restore);
-    else if (stopsLoaded) reresolveStale(untrack(() => models.edition.get()));
-    if (stopsLoaded && !opening) env.stopsApplied?.();
+    // stopsApplied follows the re-resolve, so rows still being looked up
+    // read as pending (the window plans once they settle).
+    const applied = stopsLoaded && !opening ? () => env.stopsApplied?.() : null;
+    if (opening || has("edition")) showTripEdition(trip, restore, applied);
+    else {
+      if (stopsLoaded) reresolveStale(untrack(() => models.edition.get()));
+      applied?.();
+    }
   };
 
   /** Looks up again every typed place found on another edition, or never
@@ -252,7 +257,11 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
 
   /** Shows the trip's edition when its disc is here, else the fallback
    *  (never installing), then re-resolves the stops planned on another. */
-  const showTripEdition = (trip: Trip, restore: Trip["view"]): void => {
+  const showTripEdition = (
+    trip: Trip,
+    restore: Trip["view"],
+    applied: (() => void) | null,
+  ): void => {
     tripEdition = trip.edition;
     const active = env.activeEdition();
     const shown = env.installed(trip.edition)
@@ -272,6 +281,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         if (onMap !== trip.edition) dbg("edition", trip.edition, "→", onMap);
         if (restore) engine.restoreView(restore);
         reresolveStale(onMap);
+        applied?.();
       });
   };
 

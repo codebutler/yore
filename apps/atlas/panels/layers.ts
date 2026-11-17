@@ -125,7 +125,10 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
       .bindChecked(computed(() => ctx.edition.get() === s.id))
       // An edition that is not installed is installed with its Install
       // button, never by picking the radio.
-      .bindEnabled(computed(() => !!s.builtin || isInstalled(status.get())))
+      // A read-only trip (a peer before its host) keeps the map it was given.
+      .bindEnabled(
+        computed(() => ctx.trip.editable.get() && (!!s.builtin || isInstalled(status.get()))),
+      )
       .onChange((on) => {
         if (!on) return;
         void pickEdition(s.id).finally(resyncRadios);
@@ -140,6 +143,8 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     });
     const button = new Button()
       .look("ghost")
+      // Install and Update put the edition on the map: not on a read-only trip.
+      .bindEnabled(ctx.trip.editable)
       .bindText(computed(() => action.get() ?? ""))
       .bindVisible(computed(() => action.get() !== null))
       .onClick(() => {

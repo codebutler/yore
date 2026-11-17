@@ -150,7 +150,8 @@ export function create(context: AppFactoryContext) {
     hide() {
       for (const w of context.windows.windows()) context.windows.hide(w);
     },
-    isVisible: () => context.windows.windows().length > 0,
+    // A trip window the user can see (not hidden, not minimized).
+    isVisible: () => context.windows.windows().some((w) => w.isShowing() && !w.isMinimized()),
     openFile(entry: { path?: string }) {
       if (entry?.path) return trips.open(entry.path);
       return false;
@@ -162,10 +163,13 @@ export function create(context: AppFactoryContext) {
       return false;
     },
     onQuit() {
-      life.abort();
       const all = [...views.values()];
       views.clear();
+      // A stop edit still waiting on its lookup is written first, as a
+      // window's close does.
+      for (const v of all) v.flush();
       for (const v of all) v.onQuit();
+      life.abort();
     },
   };
 }

@@ -423,14 +423,23 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       installed: (id) => installed.has(id) || id === untrack(() => state.edition.get()),
       activeEdition: getActiveEditionId,
       defaults: () => ({ settings: loadTrip(tripStore), edition: getActiveEditionId() }),
+      stopsApplied: () => showStopsRoute(),
       debug: tripDebug ? (...a) => console.debug("[atlas-trip]", ...a) : undefined,
     },
   );
   onCleanup(() => trip.dispose());
-  // A trip that opens with a route (two places or more) shows it again: its
-  // directions start once the places are ready (a plan never writes).
-  // Any edit of the stops first (Clear Route included) hands the button back.
-  if (untrack(() => stops.stops.get()).filter((r) => r.resolved).length >= 2) {
+  // A trip that opens with a route (two places or more) shows it again, and
+  // so does Undo, Redo, Revert or a peer's value that brings the stops back
+  // (trip-doc's stopsApplied, below): the directions start once the places
+  // are ready (a plan never writes). Any stops edit first hands the button
+  // back.
+  let disarmResume = (): void => {};
+  function showStopsRoute(): void {
+    disarmResume();
+    if (untrack(() => stops.stops.get()).filter((r) => r.resolved).length < 2) {
+      directions.stopRoute();
+      return;
+    }
     let unsubscribe = (): void => {};
     const resume = effect(() => {
       if (directions.request.get().kind !== "ready") return;
@@ -444,7 +453,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       unsubscribe();
     };
     unsubscribe = stops.onEdit(() => stopResume());
+    disarmResume = stopResume;
   }
+  if (untrack(() => stops.stops.get()).filter((r) => r.resolved).length >= 2) showStopsRoute();
+  onCleanup(() => disarmResume());
   const context: AtlasContext = {
     window,
     engine,

@@ -28,7 +28,8 @@ import type { SavedView, ViewPlace, ViewsModel } from "./views.ts";
 export interface TripDoc {
   readonly value: JsonValue;
   set(value: JsonValue, label: string): void;
-  onChange(fn: () => void): void;
+  /** `local`: this program's own `set`; false for Undo, Redo, Revert, a peer. */
+  onChange(fn: (e: { readonly local: boolean }) => void): void;
   readonly editable: boolean;
   onShareChange(fn: () => void): void;
 }
@@ -60,6 +61,9 @@ export interface TripEnv {
   activeEdition(): string;
   /** What a key the trip lacks reads as. */
   defaults(): { settings: TripSettings; edition: string };
+  /** An incoming value (Undo, Redo, Revert, a peer — not the open)
+   *  replaced the stops: the window shows their route, or none. */
+  stopsApplied?(): void;
   /** `[atlas-trip]` tracing (`yore.atlas.tripDebug`). */
   debug?: (...args: unknown[]) => void;
 }
@@ -211,6 +215,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     }
     if (opening || has("edition")) showTripEdition(trip, restore);
     else if (stopsLoaded) reresolveStale(untrack(() => models.edition.get()));
+    if (stopsLoaded && !opening) env.stopsApplied?.();
   };
 
   /** Looks up again every typed place found on another edition, or never
@@ -266,8 +271,10 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
 
   // Undo, Redo, Revert or a peer: applied as it comes. A stop edit still
   // waiting on its lookup survives a value that leaves the stops alone.
-  doc.onChange(() => {
-    if (disposed || doc.value === lastSet) return;
+  // Only the echo of this binding's own set is skipped: Redo of the newest
+  // step restores that very object, from elsewhere (`local` false).
+  doc.onChange((e) => {
+    if (disposed || (e.local && doc.value === lastSet)) return;
     apply(doc.value);
   });
   doc.onShareChange(() => {
@@ -284,6 +291,12 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     editionNote,
     edited(label, part) {
       if (applying || disposed) return;
+      // Read only (a peer before its host): nothing is written, and the
+      // trip's own edition and note stay what the document says.
+      if (!doc.editable) {
+        dbg("skipped write (read only)", label);
+        return;
+      }
       if (part === "edition") {
         // The user put another edition on the map (Layers): it is the trip's.
         ticket++;
@@ -296,6 +309,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       if (!disposed) stops.flushPending();
     },
     dispose() {
+      if (disposed) return;
       disposed = true;
       for (const u of unsubs) u();
     },

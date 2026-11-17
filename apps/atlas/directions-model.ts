@@ -347,6 +347,9 @@ export interface Directions {
   setTrip(trip: TripSettings): void;
   /** Two empty stops, no plan, the button back. */
   clearRoute(): void;
+  /** No plan and the button back, the stops left as they are (an incoming
+   *  trip value with fewer than two places). */
+  stopRoute(): void;
   /** Reorders the stops between the ends for the quickest visit. */
   optimize(): Promise<void>;
   dispose(): void;
@@ -481,6 +484,16 @@ export function createDirections(deps: DirectionsDeps): Directions {
     setTrip(next) {
       saveTrip(deps.tripStore, next);
       trip.set(next);
+    },
+    stopRoute() {
+      cancelTimer();
+      generation++;
+      lastKey = null;
+      started.set(false);
+      busy.set(false);
+      failure.set(null);
+      error.set(null);
+      deps.plan.set(null);
     },
     clearRoute() {
       cancelTimer();

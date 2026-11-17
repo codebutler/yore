@@ -19,7 +19,7 @@ import type { ViewPlace } from "./views.ts";
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 function fakeDoc(value: JsonValue, editable = true) {
-  const changes: (() => void)[] = [];
+  const changes: ((e: { local: boolean }) => void)[] = [];
   const shares: (() => void)[] = [];
   const sets: { value: JsonValue; label: string }[] = [];
   const doc = {
@@ -28,14 +28,14 @@ function fakeDoc(value: JsonValue, editable = true) {
     set(v: JsonValue, label: string) {
       sets.push({ value: v, label });
       doc.value = v;
-      for (const fn of changes) fn();
+      for (const fn of changes) fn({ local: true });
     },
-    onChange: (fn: () => void) => void changes.push(fn),
+    onChange: (fn: (e: { local: boolean }) => void) => void changes.push(fn),
     onShareChange: (fn: () => void) => void shares.push(fn),
     /** A value from elsewhere: Undo, Revert, a peer. */
     remote(v: JsonValue) {
       doc.value = v;
-      for (const fn of changes) fn();
+      for (const fn of changes) fn({ local: false });
     },
     share(on: boolean) {
       doc.editable = on;
@@ -506,4 +506,77 @@ test("the legacy import adds pins, views and view and nothing else", () => {
   expect(Object.keys(v).sort()).toEqual(
     ["format", "pin:p1", "stops", "version", "view", "views"].sort(),
   );
+});
+
+describe("fix round 1", () => {
+  test("edit, Undo, Redo of the newest step: the models follow", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    const v0 = doc.value;
+    f.models.stops.add();
+    const v1 = doc.value; // the very object the binding wrote
+    doc.remote(v0); // Undo
+    expect(f.models.stops.stops.get().length).toBe(2);
+    doc.remote(v1); // Redo restores that same object
+    expect(f.models.stops.stops.get().length).toBe(3);
+    expect(sets.length).toBe(1);
+    // The next edit builds on the redone trip.
+    f.models.stops.add();
+    expect((sets[1]!.value as { stops: unknown[] }).stops.length).toBe(4);
+  });
+
+  test("a History jump back to the newest step after two Undos", async () => {
+    const { doc } = fakeDoc(tripValue());
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    const v0 = doc.value;
+    f.models.stops.add();
+    f.models.stops.add();
+    const v2 = doc.value;
+    doc.remote(v0);
+    expect(f.models.stops.stops.get().length).toBe(2);
+    doc.remote(v2);
+    expect(f.models.stops.stops.get().length).toBe(4);
+  });
+
+  test("an incoming value that changes the stops says so; one that does not, does not", async () => {
+    let applied = 0;
+    const { doc } = fakeDoc(tripValue());
+    const f = fakeModels();
+    bindTrip(doc, f.models, { ...env(), stopsApplied: () => void applied++ });
+    await settle();
+    expect(applied).toBe(0); // not on open
+    const v0 = doc.value;
+    f.dropPin([pin("p1", 1)]);
+    doc.remote(v0); // pins only
+    expect(applied).toBe(0);
+    f.models.stops.add();
+    doc.remote(v0); // stops
+    expect(applied).toBe(1);
+  });
+
+  test("an edition pick on a read-only trip changes nothing", async () => {
+    const { doc, sets } = fakeDoc(tripValue({ edition: "atlas-1992" }), false);
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env());
+    await settle();
+    const note = binding.editionNote.get();
+    expect(note).not.toBeNull();
+    f.models.edition.set("atlas-data");
+    binding.edited("Edition → Detailed", "edition");
+    expect(binding.editionNote.get()).toBe(note);
+    doc.share(true);
+    f.dropPin([pin("p1", 1)]);
+    expect((sets[0]!.value as { edition: string }).edition).toBe("atlas-1992");
+  });
+
+  test("dispose twice is harmless", () => {
+    const { doc } = fakeDoc(tripValue());
+    const binding = bindTrip(doc, fakeModels().models, env());
+    binding.dispose();
+    binding.dispose();
+  });
 });

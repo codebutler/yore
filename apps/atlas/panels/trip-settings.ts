@@ -16,6 +16,7 @@ import { customDialog } from "../../../sdk/system/dialog.ts";
 import { signal } from "../../../sdk/std/signal.ts";
 import type { AtlasContext } from "../context.ts";
 import { tripFields, validateTrip, type TripFields } from "../directions-model.ts";
+import type { TripSettings } from "../trip.ts";
 
 export async function openTripSettings(ctx: AtlasContext): Promise<void> {
   const fields = signal<TripFields>(tripFields(ctx.directions.trip.get()));
@@ -73,5 +74,6 @@ export async function openTripSettings(ctx: AtlasContext): Promise<void> {
   const before = ctx.directions.trip.get();
   // Saved as the user's default for new trips too.
   ctx.directions.setTrip(trip);
-  if (JSON.stringify(before) !== JSON.stringify(trip)) ctx.trip.edited("Trip Settings", "settings");
+  const changed = (Object.keys(trip) as (keyof TripSettings)[]).some((k) => before[k] !== trip[k]);
+  if (changed) ctx.trip.edited("Trip Settings", "settings");
 }

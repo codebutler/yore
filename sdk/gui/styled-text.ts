@@ -44,7 +44,7 @@
 
 import { Color } from "../std/color.ts";
 import { markdownRuns } from "./internal/markdown-runs.ts";
-import { setRunResolver, setRunFormatter } from "./internal/run-access.ts";
+import { setRunResolver, setRunFormatter } from "./internal/run-resolver.ts";
 import { itemAt } from "../std/array.ts";
 
 // Runs lowered: plain text plus sorted styled ranges, the closed value a

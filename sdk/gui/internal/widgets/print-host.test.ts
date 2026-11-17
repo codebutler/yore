@@ -138,3 +138,44 @@ test("a canvas that never paints prints after a turn", async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(renderer.commands.filter((command) => command.type === "print")).toHaveLength(1);
 });
+
+test("printed content paints light, whatever the desktop's mode", () => {
+  const { environment } = recordingEnvironment();
+  const host = new PrintHost();
+  environment.mount(host);
+  const page = new Box();
+  host.printContent(page);
+  expect(page.state.paint.colorScheme).toBe("light");
+});
+
+test("the content is released once the print has ended, not before", async () => {
+  const { environment, renderer } = recordingEnvironment();
+  const host = new PrintHost();
+  environment.mount(host);
+  let end = () => {};
+  const ended = new Promise<void>((resolve) => (end = resolve));
+  renderer.commandResults.push({ type: "print-task", value: ended });
+  const page = new Box();
+  host.printContent(page);
+  await Promise.resolve();
+  // Still printing (or held by yore.print.hold until yorePrint.release()).
+  expect(page.lifecycle).toBe("mounted");
+  end();
+  await ended;
+  await Promise.resolve();
+  expect(page.lifecycle).toBe("disposed");
+  expect(page.parent).toBeNull();
+});
+
+test("a renderer that cannot say when a print ends keeps the content until the next print", async () => {
+  const { environment, renderer } = recordingEnvironment();
+  const host = new PrintHost();
+  environment.mount(host);
+  renderer.commandResults.push({ type: "none" });
+  const page = new Box();
+  host.printContent(page);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(page.lifecycle).toBe("mounted");
+  host.printContent(new Box());
+  expect(page.lifecycle).toBe("disposed");
+});

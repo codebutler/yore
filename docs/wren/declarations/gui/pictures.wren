@@ -54,9 +54,9 @@ class Canvas is Widget {
   // Asks for the picture again (a Paint, with no Update).
   refresh() as Canvas
 
-  // Resolves once the canvas has drawn the picture last asked for: the first
-  // Paint that starts after the latest `refresh` (or a painter worker's
-  // message) has finished.
+  // Resolves once the canvas is shown and has drawn the picture last asked
+  // for: every `refresh` (and resize) so far has been answered by a finished
+  // Paint, and that frame is on screen.
   whenPainted()
 
   // Draws at a fixed `width`×`height` pixels, scaled to the canvas's laid-out

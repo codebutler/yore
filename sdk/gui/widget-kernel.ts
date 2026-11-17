@@ -818,6 +818,7 @@ export class WidgetNode {
             node.noteWindowPressActivation(pointerId, activated),
           releaseInputRouteFocus: () => node.releaseInputRouteFocus(),
           whenReady: () => node.whenReady(),
+          printTask: (options) => node.#print(options ?? {}),
           mount: (renderer, target, environment, options) =>
             node.mount(renderer, target, environment, options),
         }),
@@ -2321,12 +2322,19 @@ export class WidgetNode {
    *  ```
    */
   print(options: PrintOptions = {}): this {
-    if (!live(this)) return this;
+    this.#print(options);
+    return this;
+  }
+
+  /** Prints, and says when the print has ended: null when the renderer
+   *  cannot tell. */
+  #print(options: PrintOptions): Promise<void> | null {
+    if (!live(this)) return null;
     if (!this._root) throw new Error("widget is not mounted");
     // The nearest ancestor's defaults win over farther ones; `options` over all.
     const merged: PrintOptions = { ...this.inheritedPrintDefaults(), ...options };
-    this._root.command({ type: "print", id: this.id, options: merged });
-    return this;
+    const result = this._root.command({ type: "print", id: this.id, options: merged });
+    return result.type === "print-task" ? result.value : null;
   }
 
   private inheritedPrintDefaults(): PrintOptions {

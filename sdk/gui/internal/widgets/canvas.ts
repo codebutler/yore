@@ -250,18 +250,38 @@ export class Canvas extends Widget {
   }
 
   /**
-   * Resolves once the canvas has drawn the picture last asked for: the first Paint that starts after the latest `refresh` (or a painter worker's message) has finished.
+   * Resolves once the canvas is shown and has drawn the picture last asked for: every `refresh` (and resize) so far has been answered by a finished Paint, and that frame is on screen.
    *
-   * A canvas that never paints resolves at once. One not yet shown resolves
-   * after its first Paint, once it is shown. Printing waits on it, so
+   * A painter worker's message is not an ask: post, then `refresh()`. A
+   * canvas with no Paint handler resolves at once. A painting canvas that is
+   * never shown never resolves (until it is disposed), so do not wait on
+   * one you have not put in a shown window. Printing waits on it, so
    * pictures drawn in a worker reach the paper.
    *
    * @example
    * ```wren
    * import "gui/pictures" for Canvas
-   * var canvas = Canvas.new()
-   * canvas.whenPainted()
-   * System.print("drawn") //> drawn
+   * import "std/color" for Color
+   * var level = 0
+   * var gauge = Canvas.new()
+   * gauge.onPaint {|e| e.painter.clear(level > 50 ? Color.warning : Color.success) }
+   * // In a shown window: change what it shows, wait for it, then print it.
+   * var update = Fn.new {|value|
+   *   level = value
+   *   gauge.refresh()
+   *   gauge.whenPainted()
+   *   gauge.print()
+   * }
+   * System.print(update.arity) //> 1
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Canvas } from "../../sdk/gui/toolkit.ts";
+   * declare const canvas: Canvas;
+   * canvas.refresh();
+   * await canvas.whenPainted(); // on screen now
+   * canvas.print();
    * ```
    */
   whenPainted(): Promise<void> {

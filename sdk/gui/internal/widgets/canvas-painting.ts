@@ -39,6 +39,7 @@ import { Window } from "./window.ts";
 import { windowDrawing } from "../window-drawing.ts";
 import { pictureThread } from "../picture-thread.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
 import { ACCENT_IDS, themePalette } from "../../../platform/theme-palette.ts";
 
 /** What a Canvas's Paint event carries. */
@@ -120,6 +121,10 @@ export class CanvasPainting {
   #asks = 0;
   #paintingAsk = 0;
   #paintedAsk = 0;
+  /** The last ask whose Paint is on screen (two display frames after it
+   *  finished), and whether that wait is running. */
+  #presentedAsk = 0;
+  #presenting = false;
   #painted: (() => void)[] = [];
 
   constructor(canvas: Canvas) {
@@ -169,9 +174,21 @@ export class CanvasPainting {
   whenPainted(): Promise<void> {
     // A retained picture is drawn whole by its thread, with no Paint to wait for.
     if (this.#picture) return Promise.resolve();
-    if (this.#asks > 0 && this.#paintedAsk >= this.#asks && this.#phase === "idle")
+    if (this.#asks > 0 && this.#presentedAsk >= this.#asks && this.#phase === "idle")
       return Promise.resolve();
-    return new Promise((resolve) => this.#painted.push(resolve));
+    const wait = new Promise<void>((resolve) => this.#painted.push(resolve));
+    // Painted but not on screen yet: wait for that, not for another Paint.
+    if (this.#caughtUp()) this.#present();
+    return wait;
+  }
+
+  #caughtUp(): boolean {
+    return (
+      this.#asks > 0 &&
+      this.#paintedAsk >= this.#asks &&
+      this.#phase === "idle" &&
+      this.#pending === "none"
+    );
   }
 
   previewColorScheme(mode: "light" | "dark" | null): void {
@@ -333,10 +350,20 @@ export class CanvasPainting {
     return null;
   }
 
+  /** The scheme the canvas's subtree paints in (`Widget.colorScheme` on it or
+   *  an ancestor), as the rest of that subtree does; none: the desktop's. */
+  #subtreeColorScheme(): "light" | "dark" | null {
+    for (let n: WidgetNode | null = this.#canvas; n; n = n.parent) {
+      const mode = widgetKernel(n).state.paint.colorScheme;
+      if (mode) return mode;
+    }
+    return null;
+  }
+
   #appearance(): DrawingAppearance {
     const prefs = widgetKernel(this.#canvas).environment?.services.preferences.read();
     if (!prefs) throw new Error("Canvas: painting needs a mounted canvas");
-    const mode = this.#previewColorScheme ?? prefs.colorScheme;
+    const mode = this.#previewColorScheme ?? this.#subtreeColorScheme() ?? prefs.colorScheme;
     if (mode === prefs.colorScheme) return { colorScheme: mode, palette: prefs.palette };
     const accent = ACCENT_IDS.find((id) =>
       themePalette(prefs.colorScheme, id).accent.rgb.every(
@@ -439,7 +466,7 @@ export class CanvasPainting {
     // Caught up with every ask (a resize after the call clears the surface,
     // so the Paint it asks for is waited for too).
     if (this.#painted.length && this.#paintedAsk >= this.#asks && this.#pending === "none")
-      this.#presented(this.#painted.splice(0));
+      this.#present();
     if (this.#pending !== "none") {
       const want = this.#pending;
       this.#pending = "none";
@@ -454,11 +481,19 @@ export class CanvasPainting {
   /** Resolves `waiters` once the frame just drawn is on screen: a worker's
    *  canvas shows a commit at the next display frame, not when the worker
    *  says it is done (a print in between finds the canvas empty). */
-  #presented(waiters: (() => void)[]): void {
-    const scheduler = widgetKernel(this.#canvas).environment?.services.scheduler;
+  #present(): void {
+    if (this.#presenting) return;
+    this.#presenting = true;
+    const ask = this.#paintedAsk;
     const done = () => {
-      for (const resolve of waiters) resolve();
+      this.#presenting = false;
+      this.#presentedAsk = Math.max(this.#presentedAsk, ask);
+      // An ask made meanwhile is waited for by its own Paint.
+      if (this.#presentedAsk >= this.#asks)
+        for (const resolve of this.#painted.splice(0)) resolve();
+      else if (this.#painted.length && this.#caughtUp()) this.#present();
     };
+    const scheduler = widgetKernel(this.#canvas).environment?.services.scheduler;
     if (!scheduler) return done();
     scheduler.frame(() => scheduler.frame(done));
   }

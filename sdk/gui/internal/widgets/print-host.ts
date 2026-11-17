@@ -11,13 +11,19 @@
 // auto-sized, overflow visible) — so the content flows at the page's width and
 // paginates like any other printed subtree. No app writes print CSS.
 //
-// The last printed content is kept until the next print (or disposal): the
-// browser prints synchronously, but the `yore.print.hold` debugging flag leaves
-// the print standing for inspection, and it must still have something to show.
+// The content is released (disposed) once the print has ended — its canvases'
+// drawing threads and contexts with it — when the renderer says when that is.
+// Under the `yore.print.hold` debugging flag the print stands for inspection
+// until `yorePrint.release()`, and the content with it; a renderer that cannot
+// say keeps it until the next print (or disposal).
+//
+// Paper is light: the content paints in the light scheme (`colorScheme`),
+// canvases included, whatever mode the desktop is in.
 
 import type { PrintOptions } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Widget } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { Image } from "./image.ts";
 import { Canvas } from "./canvas.ts";
 
@@ -68,10 +74,12 @@ export class PrintHost extends Widget {
    *  print would otherwise show it blank. Likewise each canvas's first
    *  picture after it mounts (`Canvas.whenPainted`): a painter worker draws
    *  it after the canvas is shown, and a print in the same task would find
-   *  every canvas empty. */
+   *  every canvas empty. The content paints in light mode, and is released
+   *  once the print has ended. */
   printContent(content: WidgetNode, options: PrintOptions = {}): this {
     this.#release();
     this.#content = content;
+    widgetKernel(content).paint({ colorScheme: "light" });
     // Listen before mounting, so a picture that loads at once is heard.
     const images = loadingImages(content);
     const settled = images.map(
@@ -83,7 +91,7 @@ export class PrintHost extends Widget {
     this.child(content);
     for (const canvas of canvasesIn(content)) settled.push(canvas.whenPainted());
     if (!settled.length) {
-      content.print(options);
+      this.#print(content, options);
       return this;
     }
     let cancelTimeout = () => {};
@@ -93,9 +101,17 @@ export class PrintHost extends Widget {
     void Promise.race([Promise.all(settled), timedOut]).then(() => {
       cancelTimeout();
       // A later print (or disposal) replaced this content: it is not printed.
-      if (this.#content === content && content.lifecycle === "mounted") content.print(options);
+      if (this.#content === content && content.lifecycle === "mounted")
+        this.#print(content, options);
     });
     return this;
+  }
+
+  #print(content: WidgetNode, options: PrintOptions): void {
+    const ended = widgetKernel(content).printTask(options);
+    void ended?.then(() => {
+      if (this.#content === content) this.#release();
+    });
   }
 
   /** Drop the last printed content now (it is otherwise kept until the next

@@ -5353,8 +5353,7 @@ export class DomWidgetRenderer
         return { type: "scrolled", moved: owner.scrollTop !== beforeTop };
       }
       case "print":
-        printSubtree(element, command.options);
-        return { type: "none" };
+        return { type: "print-task", value: printSubtree(element, command.options) };
       case "read-text-selection": {
         const text = textControl(control);
         const start = text?.selectionStart;

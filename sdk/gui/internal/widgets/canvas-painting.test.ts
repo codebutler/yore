@@ -49,7 +49,7 @@ function hiDpi(host: ReturnType<typeof recordingEnvironment>) {
   return host;
 }
 
-function setup(displayPaced: boolean) {
+function setup(displayPaced: boolean, subtreeScheme?: "light" | "dark") {
   const host = hiDpi(recordingEnvironment());
   const listeners = new Set<() => void>();
   let scheme: "light" | "dark" = "light";
@@ -65,6 +65,7 @@ function setup(displayPaced: boolean) {
   const updates: CanvasUpdateEvent[] = [];
   canvas.onUpdate((e) => updates.push(e));
   canvas.onPaint((e) => paints.push(e), t.thread);
+  if (subtreeScheme) canvas.colorScheme(subtreeScheme);
   canvas.mount(host.renderer, "painting", host.environment);
   host.renderer.commandResults.push({
     type: "canvas-drawing",
@@ -374,4 +375,24 @@ test("whenPainted resolves for a canvas that never paints, and on dispose", asyn
   const pending = s.canvas.whenPainted();
   s.canvas.dispose();
   await pending;
+});
+
+test("a canvas in a subtree painted in a fixed scheme draws in that scheme", () => {
+  const s = setup(false, "dark");
+  expect(s.t.log[0]).toBe("attach 200x100@2 dark");
+  s.canvas.dispose();
+});
+
+test("whenPainted after a Paint finished still waits for it to be on screen", async () => {
+  const s = setup(false);
+  s.t.idle();
+  let done = false;
+  void s.canvas.whenPainted().then(() => (done = true));
+  await Promise.resolve();
+  expect(done).toBe(false);
+  s.scheduler.advance(16);
+  s.scheduler.advance(16);
+  await Promise.resolve();
+  expect(done).toBe(true);
+  s.canvas.dispose();
 });

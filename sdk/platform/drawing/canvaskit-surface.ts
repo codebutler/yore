@@ -276,6 +276,6 @@ export async function attachSurface(
     publish,
   );
   trace(
-    `worker: surface ${id} attached in ${(performance.now() - attachStarted).toFixed(1)} ms (${size.width}x${size.height}@${size.density})`,
+    `worker: surface ${id} attached in ${(performance.now() - attachStarted).toFixed(1)} ms (${size.width}x${size.height}@${size.density}${assets.software ? ", software" : ""})`,
   );
 }

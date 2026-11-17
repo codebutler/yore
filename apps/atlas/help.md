@@ -23,7 +23,7 @@ and resets the layout.
 The toolbar has **Zoom In**, **Zoom Out** and **Fit Route** (which frames the
 whole route). Click the window's title for every other command: **Print
 Trip…**, **Add to Calendar…**, **Mail Directions…** and **YoreLink…** first,
-then the trip's File page (New, Open…, Recents, Save…, History…) and the rest.
+then the trip's File page (New, Open…, Recents, Save…, History) and the rest.
 
 The status bar shows the point under the pointer, the nearest road and town
 ("I-25 near Pueblo, CO"), the map scale and the edition on the map.
@@ -238,7 +238,7 @@ click the title, or **Save…** in the title's File page) and it moves to
 Documents ▸ Trips; until then it waits among the drafts and comes back the
 next time you open Atlas. **Open…** and **Recents** reopen a trip, and
 double-clicking a trip in Filer opens it. Every change is one step in **Undo**
-and in **History…**, which also keeps the trip's saved versions.
+and in **History**, which also keeps the trip's saved versions.
 
 A reopened trip shows its route again at once. Each stop is looked up again
 in the edition the trip was planned on.

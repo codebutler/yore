@@ -198,6 +198,10 @@ export interface DesignerControl {
    *  no surface, no size; its rows are the item's Properties and its
    *  constructor takes them as a map. */
   readonly tray?: true;
+  /** `@wren-tray-dispose` (a tray kind's own): the instance method, taking
+   *  nothing, that lets an item go when its form unloads. Without it an
+   *  item is let go with its form. */
+  readonly trayDispose?: string;
   /** `@wren-template` (its own or inherited): its rows come from a row template. */
   readonly template?: DesignTemplate;
   /** `@wren-exclusive-group` (its own or inherited): the control is one of

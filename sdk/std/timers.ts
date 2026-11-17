@@ -81,6 +81,7 @@ export interface TimerSpec {
  * ```
  *
  * @wren-tray icon=clock
+ * @wren-tray-dispose cancel
  */
 export class Timer {
   #ms: number;

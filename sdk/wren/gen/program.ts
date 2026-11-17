@@ -1226,6 +1226,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       ...(tags.designOutline !== undefined ? { designOutline: tags.designOutline } : {}),
       ...(tags.role !== undefined ? { role: tags.role } : {}),
       ...(tags.paintSurface !== undefined ? { paintSurface: tags.paintSurface } : {}),
+      ...(tags.trayDispose !== undefined ? { trayDispose: tags.trayDispose } : {}),
       name: tags.name ?? tsName,
       tsName,
       kind,
@@ -2748,6 +2749,34 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       if (!found)
         problems.push(
           `${c.file}: ${c.name}: @wren-design-outline ${reader} names no reader (a method of no arguments).`,
+        );
+    }
+    // `@wren-tray-dispose <member>`: a tray class's own declaration, naming
+    // an instance method of its lineage that a Wren caller calls with
+    // nothing.
+    for (const c of byName.values()) {
+      if (c.trayDispose === undefined) continue;
+      const where = `${c.file}: ${c.name}`;
+      if (!c.tray) {
+        problems.push(
+          `${where}: @wren-tray-dispose is for a @wren-tray class (what lets its item go at unload).`,
+        );
+        continue;
+      }
+      const lineage: ClassBuilder[] = [];
+      for (
+        let at: ClassBuilder | undefined = c;
+        at;
+        at = at.extends ? byName.get(at.extends) : undefined
+      )
+        lineage.push(at);
+      if (
+        !lineage.some((k) =>
+          k.methods.some((m) => m.name === c.trayDispose && wrenParamCount(m) === 0),
+        )
+      )
+        problems.push(
+          `${where}: @wren-tray-dispose ${c.trayDispose} names no instance method of the class that takes nothing.`,
         );
     }
     // `@wren-paint-surface event=… painter=… update=…`: events of the

@@ -19,9 +19,13 @@ import {
   parseTrayItem,
   trayItemRecord,
   trayKindDefaults,
+  trayDropSource,
+  trayImports,
   trayMakerSource,
   type TrayItemSpec,
+  type TrayKindSpec,
 } from "./tray-model.ts";
+import { createFakes } from "./testing/fakes.ts";
 
 const count: TrayItemSpec = {
   id: "t_count",
@@ -129,6 +133,51 @@ describe("the catalog", () => {
   });
 });
 
+describe("unload and imports come from the kinds' declarations", () => {
+  /** A generated kind under another name, letting go with its own member. */
+  const ticker: TrayKindSpec = {
+    kind: "Ticker",
+    label: "Ticker",
+    icon: "clock",
+    description: "A fixture.",
+    module: "fixture/ticker",
+    className: "Ticker",
+    rows: [],
+    events: [],
+    dispose: "halt",
+  };
+  const quiet: TrayKindSpec = { ...ticker, kind: "Quiet", className: "Quiet", dispose: undefined };
+  const kinds = [...TRAY_KINDS_ALL, ticker, quiet];
+  const item = (id: string, kind: string): TrayItemSpec => ({ id, kind, name: id, props: {} });
+
+  test("trayDrop_ lets each item go by its kind's declared member, newest first", () => {
+    expect(
+      trayDropSource(
+        [item("a", "Ticker"), item("b", "Quiet"), item("c", "Signal"), item("d", "Ticker")],
+        kinds,
+      ),
+    ).toBe('[["d", Fn.new {|item| item.halt() }], ["a", Fn.new {|item| item.halt() }]]');
+    expect(trayDropSource([item("q", "Quiet")], kinds)).toBe("[]");
+    // The shipped kinds: Timer's from @wren-tray-dispose, Store's and
+    // Share's from their catalog entries (Wren declarations after Task 10).
+    expect(TRAY_KINDS_ALL.map((k) => [k.kind, k.dispose ?? null])).toEqual([
+      ["Signal", null],
+      ["Computed", null],
+      ["Store", "dispose"],
+      ["Share", "leave"],
+      ["Timer", "cancel"],
+    ]);
+  });
+
+  test("a generated kind's import is its declared module and class, once", () => {
+    expect(
+      trayImports([item("a", "Ticker"), item("b", "Ticker"), item("c", "Quiet")], kinds),
+    ).toEqual(['import "fixture/ticker" for Ticker', 'import "fixture/ticker" for Quiet']);
+    expect(trayImports([item("t", "Timer")])).toEqual(['import "std/timers" for Timer']);
+    expect(trayImports([item("s", "Signal"), item("s2", "Store")])).toEqual([]);
+  });
+});
+
 describe("on the VM", () => {
   test("the items exist before Load; a handler reads the Signal and the Computed by name", async () => {
     let p = blankProject();
@@ -192,6 +241,55 @@ class Form1 is Form {
       run.vm.dispose();
     }
   });
+});
+
+describe("unloading lets the items go", () => {
+  // A Timer and a persisted Store, in both tray orders: closing the form
+  // cancels the Timer (its @wren-tray-dispose) and the Store writes its
+  // pending save (its dispose), whichever was made first.
+  for (const timerFirst of [true, false])
+    test(`a Timer ${timerFirst ? "before" : "after"} a Store: cancelled, and the save written`, async () => {
+      const store: TrayItemSpec = {
+        id: "t_notes",
+        kind: "Store",
+        name: "notes",
+        of: "Note",
+        props: { persist: "/Home/Documents/notes.json" },
+      };
+      const timer: TrayItemSpec = { ...tick, props: { interval: 50, enabled: true } };
+      const doc = {
+        ...setCode(
+          blankForm(),
+          'import "gui/form" for Form\nclass Form1 is Form {\n  ticked(e) { System.print("tick") }\n}\n',
+        ),
+        tray: timerFirst ? [timer, store] : [store, timer],
+      };
+      const p = {
+        ...replaceForm(blankProject(), "f_1", doc),
+        records: [
+          { id: "r_note", name: "Note", fields: [{ name: "text", type: "String" }], rules: [] },
+        ],
+      };
+      const fakes = createFakes();
+      const run = await startRun(p, { fakes });
+      try {
+        await run.vm.interpret('Forms.Form1.notes.add(Note.new("milk"))', { library: true });
+        await run.settled();
+        expect(
+          run
+            .timers()
+            .map((t) => t.kind)
+            .sort(),
+        ).toEqual(["after", "timer"]);
+        await run.close();
+        expect(run.vm.errors()).toEqual([]);
+        expect(run.timers()).toEqual([]);
+        expect(fakes.files.read("/Home/Documents/notes.json")).toContain("milk");
+        expect(run.vm.output()).toBe("");
+      } finally {
+        run.vm.dispose();
+      }
+    });
 });
 
 describe("editing the tray", () => {

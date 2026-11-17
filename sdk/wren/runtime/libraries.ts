@@ -54,6 +54,7 @@ import {
   type ProjectSource,
   type SourceUnit,
 } from "./project-model.ts";
+import { trayImports } from "./tray-model.ts";
 
 /** One `import "<file>.wrench" for …` line. */
 export interface LibraryImport {
@@ -219,10 +220,9 @@ export function libraryBaseSource(project: ProjectDoc, path: string): string | n
   const units = preludeForms(libraryControls(project, path));
   return [
     'import "main" for WrenchForms_, WrenchParts_, WrenchHost_, WrenchPlace_, WrenchBind_, WrenchTray_, WrenchRowsDebug_, Refs_',
-    // A tray Timer is std/timers' Timer (F16 § 4.4).
-    ...(units.some((u) => u.tray?.some((t) => t.kind === "Timer"))
-      ? ['import "std/timers" for Timer']
-      : []),
+    // A generated tray kind is its declared module's class (a Timer is
+    // std/timers', F16 § 4.4).
+    ...trayImports(units.flatMap((u) => u.tray ?? [])),
     ...(units.some((u) => u.tray?.some((t) => t.kind === "Store"))
       ? ['import "lib/store" for Store']
       : []),

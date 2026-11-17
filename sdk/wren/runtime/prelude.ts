@@ -122,7 +122,13 @@ import {
   templateMap,
   templateOf,
 } from "./repeater-model.ts";
-import { trayKind, trayMakerSource, type TrayItemSpec } from "./tray-model.ts";
+import {
+  trayDropSource,
+  trayImports,
+  trayKind,
+  trayMakerSource,
+  type TrayItemSpec,
+} from "./tray-model.ts";
 import { wrenLiteral, wrenString } from "./wren-literal.ts";
 
 /** A control as the prelude needs it. */
@@ -1111,15 +1117,15 @@ class WrenchTray_ {
     if (items == null || !items.containsKey(id)) Fiber.abort("The form's components exist once it has loaded.")
     return items[id]
   }
-  // Unload: a Timer is cancelled, a Store disposed (its pending save
-  // written), a Share's session left; the rest are let go with the form.
-  static drop_(form, timers, stores, shares) {
+  // Unload: each item whose kind declares what lets it go (a tray kind's
+  // dispose member, tray-model.ts) has it called, newest first — the
+  // unit's trayDrop_() hands [id, Fn] pairs; the rest are let go with the
+  // form.
+  static drop_(form, drops) {
     if (__items == null) return
     var items = __items[form.fid_]
     if (items == null) return
-    for (id in timers) if (items.containsKey(id)) items[id].cancel()
-    for (id in stores) if (items.containsKey(id)) items[id].dispose()
-    for (id in shares) if (items.containsKey(id)) items[id].leave()
+    for (drop in drops) if (items.containsKey(drop[0])) drop[1].call(items[drop[0]])
     __items.remove(form.fid_)
   }
   // A tray Share's session name: its Session row, else its owner's
@@ -1534,10 +1540,9 @@ export function preludeSource(
     // prelude's own WrenchBind_ names both classes, so the import is
     // unconditional.
     'import "std/signal" for Signal, Computed',
-    // A tray Timer is std/timers' Timer (F16 § 4.4).
-    ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Timer"))
-      ? ['import "std/timers" for Timer']
-      : []),
+    // A generated tray kind is its declared module's class (a Timer is
+    // std/timers', F16 § 4.4).
+    ...trayImports([...forms, ...userControls].flatMap((f) => f.tray ?? [])),
     // A tray Store is lib/store's (F16 § 7): imported when one exists, and
     // a Repeater's Items reads a Store or Query through WrenchStore_ — the
     // one class in the prelude that names them, so a project without a
@@ -2004,16 +2009,7 @@ function boundRowsLines(
     // command that shows the session's own invite window.
     ...(opts.window ? shareCommandLines(unit.tray ?? []) : []),
     "  }",
-    `  trayDrop_() { WrenchTray_.drop_(this, [${(unit.tray ?? [])
-      .filter((t) => t.kind === "Timer")
-      .map((t) => wrenString(t.id))
-      .join(", ")}], [${(unit.tray ?? [])
-      .filter((t) => t.kind === "Store")
-      .map((t) => wrenString(t.id))
-      .join(", ")}], [${(unit.tray ?? [])
-      .filter((t) => t.kind === "Share")
-      .map((t) => wrenString(t.id))
-      .join(", ")}]) }`,
+    `  trayDrop_() { WrenchTray_.drop_(this, ${trayDropSource(unit.tray ?? [])}) }`,
     // The bound rows (F16 § 5): bindings_() makes them after tray_() and
     // before Load, inside one reactive root the form disposes at unload. A
     // one-way row is a computed over the formula (a cell or computed the

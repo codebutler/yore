@@ -27,7 +27,7 @@ import { bindingLangClass, loadWrenLibrary } from "../language/library.ts";
 import { createWrenLanguageService } from "../language/service.ts";
 import { createTestVM } from "../test-vm.ts";
 import { wrenModulePath, wrenServiceName } from "./module-path.ts";
-import { checkDesigners, designerFacts } from "./designer.ts";
+import { checkDesigners, designerFacts, probeDesigner } from "./designer.ts";
 import { emitProgram } from "./emit-ts.ts";
 import { GenerationError, findTaggedModules, readProgram } from "./program.ts";
 import { readTags } from "./tags.ts";
@@ -1030,6 +1030,86 @@ export class Story extends Feed {}
     const generated = readFileSync(join(REPO, "sdk/wren/generated/gui/lists/ListView.ts"), "utf8");
     expect(generated).toContain("if (source is String) return super.items(source)");
     expect(generated).toContain("defaultRow(item.toString).bindText(Fn.new { item.toString })");
+  });
+});
+
+describe("a tray item's disposal is the @wren-tray-dispose declaration", () => {
+  /** A tray class under another name, whose own member lets it go. */
+  const ticker = (tags: string, members = "") => ({
+    "sdk/ticker.ts": service(`/** What a Ticker is made with. */
+export interface TickerRows {
+  /** Whether it counts. Default true. */
+  readonly on?: boolean;
+}
+
+/**
+ * Counts on a schedule.
+ *
+ * ${tags}
+ */
+export class Ticker {
+  #on = true;
+  /** Makes one from its rows. */
+  constructor(rows: TickerRows = {}) {
+    this.#on = rows.on !== false;
+  }
+  /** Whether it counts. */
+  get on(): boolean {
+    return this.#on;
+  }
+  set on(value: boolean) {
+    this.#on = value;
+  }
+  /** Stops it for good. */
+  halt(): void {
+    this.#on = false;
+  }
+${members}
+}`),
+  });
+
+  test("the declared member reaches the IR and the tray kind's designer record", async () => {
+    const ir = readProgram(fixture(ticker("@wren-tray icon=clock\n * @wren-tray-dispose halt")), [
+      "sdk/ticker.ts",
+    ]);
+    const cls = ir.modules[0]!.classes.find((c) => c.name === "Ticker")!;
+    expect(cls.trayDispose).toBe("halt");
+    const { controls, problems: found } = await probeDesigner(ir, async () => ({}));
+    expect(found).toEqual([]);
+    expect(controls.find((c) => c.widget === "Ticker")).toMatchObject({
+      tray: true,
+      trayDispose: "halt",
+    });
+    // Recorded only when declared.
+    const bare = readProgram(fixture(ticker("@wren-tray icon=clock")), ["sdk/ticker.ts"]);
+    const { controls: plain } = await probeDesigner(bare, async () => ({}));
+    expect(plain.find((c) => c.widget === "Ticker")).not.toHaveProperty("trayDispose");
+  });
+
+  test("it needs @wren-tray and an instance method of the class that takes nothing", () => {
+    expect(problems(ticker("@wren-tray-dispose halt"))).toEqual([
+      expect.stringContaining("@wren-tray-dispose is for a @wren-tray class"),
+    ]);
+    expect(problems(ticker("@wren-tray icon=clock\n * @wren-tray-dispose stop"))).toEqual([
+      expect.stringContaining(
+        "@wren-tray-dispose stop names no instance method of the class that takes nothing",
+      ),
+    ]);
+    expect(
+      problems(
+        ticker(
+          "@wren-tray icon=clock\n * @wren-tray-dispose pause",
+          "  /** Pauses it for ms. */\n  pause(ms: number): void {\n    void ms;\n  }",
+        ),
+      ),
+    ).toEqual([
+      expect.stringContaining(
+        "@wren-tray-dispose pause names no instance method of the class that takes nothing",
+      ),
+    ]);
+    expect(problems(ticker("@wren-tray icon=clock\n * @wren-tray-dispose halt now"))).toEqual([
+      expect.stringContaining("@wren-tray-dispose takes one name"),
+    ]);
   });
 });
 

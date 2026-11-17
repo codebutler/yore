@@ -46,6 +46,10 @@ export interface TrayKindSpec {
   readonly rows: readonly PropSpec[];
   /** Its events, each with the class a handler's parameter takes. */
   readonly events: readonly (EventSpec & { readonly sample: string | null })[];
+  /** The instance method, taking nothing, that lets an item go when its
+   *  form unloads (a generated kind's `@wren-tray-dispose`: a Timer's
+   *  `cancel`); absent, an item is let go with its form. */
+  readonly dispose?: string;
 }
 
 export const TRAY_KINDS: readonly TrayKindSpec[] = [
@@ -145,6 +149,10 @@ export const TRAY_KINDS: readonly TrayKindSpec[] = [
         sample: "String",
       },
     ],
+    // Its pending save written, its file watch let go. (An intrinsic
+    // kind's: a Wren `#trayDispose` declaration once Store's catalog entry
+    // comes from its own source.)
+    dispose: "dispose",
   },
   {
     kind: "Share",
@@ -171,6 +179,8 @@ export const TRAY_KINDS: readonly TrayKindSpec[] = [
       },
     ],
     events: [],
+    // Its session left. (An intrinsic kind's, as Store's.)
+    dispose: "leave",
   },
 ];
 
@@ -205,6 +215,7 @@ function generatedKind(design: DesignerControl): TrayKindSpec {
       description: e.description,
       sample: e.sample ?? null,
     })),
+    ...(design.trayDispose !== undefined ? { dispose: design.trayDispose } : {}),
   };
 }
 
@@ -225,6 +236,37 @@ export function trayKindDefaults(kind: string): Record<string, PropValue> {
 
 export function trayKind(kind: string): TrayKindSpec | undefined {
   return TRAY_KINDS_ALL.find((k) => k.kind === kind);
+}
+
+/** The Wren list a unit's `trayDrop_()` hands `WrenchTray_.drop_` when it
+ *  unloads: `[id, Fn]` for each item whose kind declares a dispose member,
+ *  newest first, so an item goes before the ones made before it (a Store
+ *  before the Share it mirrors through). One list for every kind. */
+export function trayDropSource(
+  items: readonly TrayItemSpec[],
+  kinds: readonly TrayKindSpec[] = TRAY_KINDS_ALL,
+): string {
+  const drops = [...items].reverse().flatMap((item) => {
+    const member = kinds.find((k) => k.kind === item.kind)?.dispose;
+    return member ? [`[${JSON.stringify(item.id)}, Fn.new {|item| item.${member}() }]`] : [];
+  });
+  return `[${drops.join(", ")}]`;
+}
+
+/** The imports a unit's tray needs: each generated kind's module and class
+ *  (its designer record's), once. The intrinsic kinds (TRAY_KINDS) are
+ *  imported by the prelude itself until their declarations are Wren's own. */
+export function trayImports(
+  items: readonly TrayItemSpec[],
+  kinds: readonly TrayKindSpec[] = TRAY_KINDS_ALL,
+): string[] {
+  const lines = new Set<string>();
+  for (const item of items) {
+    const kind = kinds.find((k) => k.kind === item.kind);
+    if (kind && !TRAY_KINDS.includes(kind))
+      lines.add(`import ${JSON.stringify(kind.module)} for ${kind.className}`);
+  }
+  return [...lines];
 }
 
 export function newTrayId(): string {

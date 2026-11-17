@@ -617,6 +617,7 @@ export async function probeDesigner(
         rows: rows.sort((a, b) => a.label.localeCompare(b.label)),
         events,
         tray: true,
+        ...(c.trayDispose !== undefined ? { trayDispose: c.trayDispose } : {}),
       });
     }
   problems.push(...checkDesigners(controls));

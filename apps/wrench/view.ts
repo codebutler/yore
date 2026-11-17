@@ -2188,11 +2188,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           if (placed) untrack(() => registerSlots(control));
         });
         showPreviewState(item.id, instance);
-        if (isSurface && instance.widget instanceof Canvas) {
+        // A UserControl's design picture paints into the control it names
+        // (`#previewCanvas`), which its class declares a program paints
+        // (`@wren-paint-surface event=…`).
+        if (isSurface) {
           const own = untrack(() =>
             project.project.get().userControls.find((u) => u.id === formId),
           );
-          if (own && controlPreview(own, {})?.canvas === item.control.name) {
+          if (
+            own &&
+            controlPreview(
+              own,
+              {},
+              untrack(() => types.get()),
+            )?.canvas === item.control.name
+          ) {
             const image = new Box()
               .relative()
               .clip()
@@ -2214,6 +2224,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                   output.appendEntries({ kind: "error", text: message });
                   dock.show("output").activatePanel("output");
                 },
+                untrack(() => types.get()),
               );
               const stopScheme = effect(() => handle.colorScheme(designScheme.get()));
               onCleanup(() => {

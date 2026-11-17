@@ -112,15 +112,18 @@ function templateOf(
 
 /** What a control class declares for the designer beyond its rows: the
  *  member that names its set of exclusive options, the calls it gets in a
- *  fixed box and the reader that says whether it shows itself (its own
- *  declaration, or the nearest ancestor's); whether it is the plain
+ *  fixed box, the reader that says whether it shows itself and the
+ *  picture it shows (its own declaration, or the nearest ancestor's); whether it is the plain
  *  container and its Toolbox place (its own only). Written only when
  *  declared. */
 export function designerFacts(
   c: ClassIR,
   classes: ReadonlyMap<string, ClassIR>,
   problems: string[] = [],
-): Pick<DesignerControl, "exclusiveGroup" | "placed" | "designOutline" | "role" | "order"> {
+): Pick<
+  DesignerControl,
+  "exclusiveGroup" | "placed" | "designOutline" | "role" | "order" | "paintSurface"
+> {
   const chain = lineage(c, classes);
   // `@wren-control order=<n>`: this class's own place in a Toolbox.
   const given = c.control
@@ -132,6 +135,7 @@ export function designerFacts(
   const exclusiveGroup = chain.find((k) => k.exclusiveGroup !== undefined)?.exclusiveGroup;
   const placed = chain.find((k) => k.placed !== undefined)?.placed;
   const designOutline = chain.find((k) => k.designOutline !== undefined)?.designOutline;
+  const paintSurface = chain.find((k) => k.paintSurface !== undefined)?.paintSurface;
   return {
     ...(exclusiveGroup !== undefined ? { exclusiveGroup } : {}),
     ...(placed !== undefined ? { placed } : {}),
@@ -139,6 +143,7 @@ export function designerFacts(
     // The plain container is one class, not its subclasses too.
     ...(c.role !== undefined ? { role: c.role } : {}),
     ...(order !== undefined ? { order } : {}),
+    ...(paintSurface !== undefined ? { paintSurface } : {}),
   };
 }
 

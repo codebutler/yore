@@ -1,15 +1,18 @@
 // An opt-in, one-shot design picture for a placed UserControl. Each instance
-// owns a worker VM and paints into the Canvas on its own design surface.
-// Preview code receives only a Painter and literal data; generated host
-// members are refused, so it cannot mutate the desktop while designing.
+// owns a worker VM and paints into the paint surface on its own design
+// surface: a control whose class a program paints (`@wren-paint-surface
+// event=…`, a Canvas). Preview code receives only a painter and literal data;
+// generated host members are refused, so it cannot mutate the desktop while
+// designing.
 
-import { Box, Canvas, Text, dangerColor } from "../../gui/toolkit.ts";
-import { canvasPainting } from "../../gui/internal/widgets/canvas.ts";
+import { Box, Text, dangerColor } from "../../gui/toolkit.ts";
 import type { WrenVM } from "../types.ts";
-import { wrapCanvas } from "../generated/gui/pictures/host.ts";
+import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
+import { eventMethodName } from "../bindings/emit-wren.ts";
 import { findClass, outline } from "./code-model.ts";
-import type { AnyControlInstance, PropValue } from "./controls/registry.ts";
+import type { AnyControlInstance, ControlRegistry, PropValue } from "./controls/registry.ts";
+import { paintEventWire, paintSurfaceOf } from "./paint-surface.ts";
 import type { UserControlUnit } from "./controls/user-control.ts";
 import type { ProjectDoc } from "./project-model.ts";
 
@@ -25,17 +28,25 @@ export interface ControlPreviewHandle {
 }
 
 /** Class attributes are data, parsed without executing any Wren. `#previewCanvas`
- * names a Canvas on the UserControl. Other `#previewX` attributes supply X to
- * its static `designPaint(painter, data)` method. Placement values win. */
+ * names a control on the UserControl that a program paints (its class's
+ * `@wren-paint-surface event=…` in `types`). Other `#previewX` attributes
+ * supply X to its static `designPaint(painter, data)` method. Placement
+ * values win. */
 export function controlPreview(
   unit: UserControlUnit,
   props: Readonly<Record<string, PropValue>>,
+  types: ControlRegistry,
 ): ControlPreview | null {
   const cls = findClass(outline(unit.doc.code), unit.doc.form.name);
   if (!cls?.members.some((m) => m.name === "designPaint" && m.isStatic && m.params.length === 2))
     return null;
   const canvas = cls.attributes.find((a) => a.name === "previewCanvas")?.value;
-  if (!canvas || !unit.doc.controls.some((c) => c.name === canvas && c.type === "Canvas"))
+  if (
+    !canvas ||
+    !unit.doc.controls.some(
+      (c) => c.name === canvas && types.type(c.type).design.paintSurface?.event !== undefined,
+    )
+  )
     return null;
   const data: Record<string, string | number | boolean | null> = {};
   for (const attr of cls.attributes) {
@@ -66,8 +77,9 @@ export function paintControlPreview(
   instances: ReadonlyMap<string, AnyControlInstance>,
   image: Box,
   onError: (message: string) => void,
+  types: ControlRegistry,
 ): ControlPreviewHandle {
-  const config = controlPreview(unit, {});
+  const config = controlPreview(unit, {}, types);
   if (!config) return { stop() {}, update() {}, colorScheme() {} };
   const literal = (values: Readonly<Record<string, PropValue>>) =>
     `{${Object.entries({ ...config.data, ...values })
@@ -78,8 +90,16 @@ export function paintControlPreview(
       .join(", ")}}`;
   let dataLiteral = literal(props);
   const spec = unit.doc.controls.find((c) => c.name === config.canvas)!;
+  const type = types.type(spec.type);
   const canvas = instances.get(spec.id)?.widget;
-  if (!(canvas instanceof Canvas)) return { stop() {}, update() {}, colorScheme() {} };
+  const surface = canvas ? paintSurfaceOf(type.design, canvas) : null;
+  const { event, painter } = surface?.declared ?? {};
+  // The one host member trusted bootstrap may use: the paint event's
+  // subscription, on the class that declares it.
+  const paintWire = event !== undefined ? paintEventWire(type.desc, event) : null;
+  if (!canvas || !surface || event === undefined || painter === undefined || paintWire === null)
+    return { stop() {}, update() {}, colorScheme() {} };
+  const { access } = surface;
 
   let disposed = false;
   let vm: WrenVM | null = null;
@@ -144,11 +164,9 @@ export function paintControlPreview(
           // Before any user source runs, revoke it too. VM-local values and
           // drawing remain available; no desktop member is ever granted.
           refuseMember: (wire) =>
-            booting && wire === "gui/pictures.Canvas.onPaint"
-              ? null
-              : "is not available in a design preview",
+            booting && wire === paintWire ? null : "is not available in a design preview",
           onBindings: (bindings) => {
-            const ref = bindings.ref(wrapCanvas.wrap(canvas));
+            const ref = bindings.ref(wrapWidget.wrap(canvas));
             canvasRef = `{"__ref": [${ref.__ref.map(wrenLiteral).join(", ")}]}`;
           },
           onEventError: (_id, error) => fail(String(error)),
@@ -182,8 +200,8 @@ export function paintControlPreview(
       const boot = await made.interpret(
         `var designPaint_ = null
 var designData_ = null
-Refs_.get(${canvasRef}).onPaint {|e|
-  if (designPaint_ != null) designPaint_.call(e.painter, designData_.call())
+Refs_.get(${canvasRef}).${eventMethodName(event)} {|e|
+  if (designPaint_ != null) designPaint_.call(e.${painter}, designData_.call())
 }`,
         { library: true },
       );
@@ -212,13 +230,13 @@ designPaint_ = Fn.new {|p, data| ${unit.doc.form.name}.designPaint(p, data) }`,
         // A property can change while the worker is compiling this glue.
       } while (installed !== dataLiteral);
       ready = true;
-      // The VM may finish after this Canvas mounted and received its first
-      // resize. Give CanvasPainting that measured size to claim its surface.
+      // The VM may finish after this surface mounted and received its first
+      // resize. Give it that measured size to claim its drawing surface.
       if (canvas.lifecycle === "mounted") {
         const size = canvas.measureLayout();
-        canvasPainting(canvas).resized(size.width, size.height);
+        access.resized(size.width, size.height);
       }
-      canvas.refresh();
+      access.refresh();
     } catch (error) {
       showError(String(error));
       terminate();
@@ -227,7 +245,7 @@ designPaint_ = Fn.new {|p, data| ${unit.doc.form.name}.designPaint(p, data) }`,
   return {
     stop,
     colorScheme(mode) {
-      canvasPainting(canvas).previewColorScheme(mode);
+      access.previewColorScheme(mode);
     },
     update(next) {
       const value = literal(next);
@@ -239,7 +257,7 @@ designPaint_ = Fn.new {|p, data| ${unit.doc.form.name}.designPaint(p, data) }`,
           .then((rc) => {
             if (disposed) return;
             if (rc !== 0 || postError) fail();
-            else canvas.refresh();
+            else access.refresh();
           })
           .catch((error) => fail(String(error)));
     },

@@ -1216,6 +1216,7 @@ export function readProgram(
       ...(tags.placed !== undefined ? { placed: tags.placed } : {}),
       ...(tags.designOutline !== undefined ? { designOutline: tags.designOutline } : {}),
       ...(tags.role !== undefined ? { role: tags.role } : {}),
+      ...(tags.paintSurface !== undefined ? { paintSurface: tags.paintSurface } : {}),
       name: tags.name ?? tsName,
       tsName,
       kind,
@@ -1390,6 +1391,16 @@ export function readProgram(
           }
         }
         break;
+      }
+      // A private ancestor's `@wren-paint-surface` is its subclass's (a
+      // Shape paints itself through Drawn), unless the class says its own.
+      if (ir.paintSurface === undefined) {
+        const folded = tagsOf(
+          base,
+          "class",
+          `${rel(base.getSourceFile())}: ${base.name?.getText()}`,
+        );
+        if (folded.paintSurface !== undefined) ir.paintSurface = folded.paintSurface;
       }
       take(base, false);
     }
@@ -2702,6 +2713,53 @@ export function readProgram(
       if (!found)
         problems.push(
           `${c.file}: ${c.name}: @wren-design-outline ${reader} names no reader (a method of no arguments).`,
+        );
+    }
+    // `@wren-paint-surface event=… painter=… update=…`: events of the
+    // lineage; the painter an object field of the paint event's sample, the
+    // frame event's sample its seconds since the last (`elapsed`) and clock
+    // (`now`).
+    const lineageEvents = (c: ClassBuilder): EventIR[] => {
+      const out: EventIR[] = [];
+      for (
+        let at: ClassBuilder | undefined = c;
+        at;
+        at = at.extends ? byName.get(at.extends) : undefined
+      )
+        out.push(...at.events);
+      return out;
+    };
+    for (const c of byName.values()) {
+      const surface = c.paintSurface;
+      if (surface?.event === undefined) continue;
+      const events = lineageEvents(c);
+      const sampleOf = (name: string) => {
+        const e = events.find((x) => x.name === name);
+        return e ? byName.get(e.sample) : undefined;
+      };
+      const paint = events.find((e) => e.name === surface.event);
+      if (!paint) {
+        problems.push(
+          `${c.file}: ${c.name}: @wren-paint-surface event=${surface.event} names no event of the class (an on${surface.event} hook).`,
+        );
+        continue;
+      }
+      const sample = sampleOf(surface.event);
+      if (
+        !sample?.fields.some(
+          (f) => f.name === surface.painter && (f.type.k === "handle" || f.type.k === "value"),
+        )
+      )
+        problems.push(
+          `${c.file}: ${c.name}: @wren-paint-surface painter=${surface.painter}: ${paint.sample} has no field ${surface.painter} holding an object (what the program draws with).`,
+        );
+      if (surface.update === undefined) continue;
+      const tick = sampleOf(surface.update);
+      const numeric = (name: string) =>
+        tick?.fields.some((f) => f.name === name && (f.type.k === "num" || f.type.k === "int"));
+      if (!numeric("elapsed") || !numeric("now"))
+        problems.push(
+          `${c.file}: ${c.name}: @wren-paint-surface update=${surface.update} names no event whose sample has the numbers elapsed and now.`,
         );
     }
   }

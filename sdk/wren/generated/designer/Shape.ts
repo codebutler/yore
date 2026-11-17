@@ -202,4 +202,5 @@ export const ShapeDesign: DesignerControl = {
     },
   ],
   order: 160,
+  paintSurface: {},
 };

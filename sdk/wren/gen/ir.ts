@@ -3,7 +3,7 @@
 // typed host adapters. Plain data, no compiler objects, so it can be printed
 // (`--explain`) and tested.
 
-import type { EventCoalesceTag } from "./tags.ts";
+import type { EventCoalesceTag, PaintSurfaceTag } from "./tags.ts";
 
 /** A wire type: the `t.*` vocabulary (sdk/wren/bindings/types.ts). */
 export type TypeIR = {
@@ -299,6 +299,10 @@ export interface ClassIR extends DocIR {
    *  names the set of exclusive options a control is in. A subclass
    *  inherits it. */
   readonly exclusiveGroup?: string;
+  /** `@wren-paint-surface`: the control shows a picture, painted by a
+   *  program in `event` (drawing with the sample's `painter`) or by itself.
+   *  A subclass inherits it; a private ancestor's folds into its subclass. */
+  readonly paintSurface?: PaintSurfaceTag;
   /** `@wren-placed`: the fluent calls a control gets in a fixed box on a
    *  form, in order. A subclass inherits them (its own list replaces them). */
   readonly placed?: readonly (readonly [string, ...(string | number)[]])[];

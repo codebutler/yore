@@ -75,9 +75,9 @@ import {
   type FormDoc,
   type OutlineEntry,
 } from "../form-model.ts";
-import { Canvas, Widget } from "../../../gui/toolkit.ts";
+import { Widget } from "../../../gui/toolkit.ts";
+import { type PaintSurface, paintSurfaceNames, paintSurfaceOf } from "../paint-surface.ts";
 import { eventOf } from "../../bindings/define.ts";
-import { canvasPainting } from "../../../gui/internal/widgets/canvas.ts";
 import {
   registerSurface,
   unregisterSurface,
@@ -88,9 +88,7 @@ import {
   replayCommands,
   type PainterCommand,
 } from "../../../platform/drawing/recording-surface.ts";
-import { Drawn, drawnPicture } from "../../../gui/internal/widgets/drawn.ts";
 import type { DrawingSurfaceSize } from "../../../platform/drawing/thread.ts";
-import { fixedBacking } from "../../../gui/internal/widgets/canvas-painting.ts";
 import { makePainter } from "../../../gui/internal/painters.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { HostBindings } from "../../bindings/dispatch.ts";
@@ -1640,35 +1638,49 @@ export async function startProgramHost(
       .errors()
       .map((e) => e.message)
       .join("; ");
-  /** The Canvas named (or with id) `nameOrId`, and its name. */
-  function canvasControl(nameOrId: string): [TestControl, string] {
+  /** A control's paint surface (`@wren-paint-surface`): what its class
+   *  declares, and its widget's access; null when it is none. */
+  const surfaceOf = (c: TestControl): PaintSurface | null =>
+    paintSurfaceOf(types.type(c.spec.type).design, c.instance.widget);
+  /** The controls a message names: those a program paints, and every one
+   *  that shows a picture, in Toolbox order. */
+  const surfaceNames = () => paintSurfaceNames(types.all().map((k) => k.design));
+  /** The control a program paints named (or with id) `nameOrId`, its name,
+   *  and its paint surface. */
+  function paintedControl(
+    nameOrId: string,
+  ): [TestControl, string, PaintSurface & { declared: { event: string; painter: string } }] {
     const c = all.get(idOf(nameOrId));
     const name = c?.spec.name ?? nameOrId;
-    if (!c || !(c.instance.widget instanceof Canvas)) throw new Error(`${name} is not a Canvas`);
+    const surface = c ? surfaceOf(c) : null;
+    const { event, painter } = surface?.declared ?? {};
+    if (!c || !surface || event === undefined || painter === undefined)
+      throw new Error(`${name} is not a ${surfaceNames().painted.join(" or a ")}`);
     if (c.formId === null) throw new Error(`${name} is on no form`);
-    return [c, name];
+    return [c, name, { ...surface, declared: { ...surface.declared, event, painter } }];
   }
   async function paintFrame(
     nameOrId: string,
     size: Partial<DrawingSurfaceSize> = {},
   ): Promise<PaintedFrame> {
-    const [c, name] = canvasControl(nameOrId);
-    if (!hasWiring(c.formId!, c.spec.id, "Paint")) throw new Error(`${name} has no Paint handler`);
+    const [c, name, surface] = paintedControl(nameOrId);
+    const { event, painter } = surface.declared;
+    if (!hasWiring(c.formId!, c.spec.id, event)) throw new Error(`${name} has no ${event} handler`);
     let rec = recorded.get(c.spec.id);
     if (!rec) recorded.set(c.spec.id, (rec = recorder()));
-    const canvas = c.instance.widget as Canvas;
-    const fixed = fixedBacking(canvas);
-    const width = size.width ?? fixed?.width ?? (canvas.getWidth() || c.spec.width || 0);
-    const height = size.height ?? fixed?.height ?? (canvas.getHeight() || c.spec.height || 0);
+    const widget = c.instance.widget;
+    const fixed = surface.access.backing();
+    const width = size.width ?? fixed?.width ?? (widget.getWidth() || c.spec.width || 0);
+    const height = size.height ?? fixed?.height ?? (widget.getHeight() || c.spec.height || 0);
     const density = size.density ?? 1;
     const frame = ++rec.frame;
-    bindings!.deliverEvent(widgetOf(c.spec.id), "Paint", {
-      e: { painter: makePainter(rec.id, frame, width, height, density) },
+    bindings!.deliverEvent(widgetOf(c.spec.id), event, {
+      e: { [painter]: makePainter(rec.id, frame, width, height, density) },
     });
     const rc = await settled();
     // Ended either way: a painter the handler kept draws no more.
     const commands = await rec.end(frame);
-    if (rc !== 0) throw new Error(`${name}'s Paint failed: ${errorText()}`);
+    if (rc !== 0) throw new Error(`${name}'s ${event} failed: ${errorText()}`);
     return { commands, width, height };
   }
   async function formSnapshot(formName: string): Promise<PaintedFrame> {
@@ -1707,22 +1719,33 @@ export async function startProgramHost(
       0,
       0,
     );
-    // Only Canvases and Shapes are drawn: a form with neither would be a
-    // plain rectangle that matches whatever its other controls show.
-    if (
-      !placed.some(
-        ({ c }) => c.instance.widget instanceof Canvas || c.instance.widget instanceof Drawn,
-      )
-    )
-      throw new Error(
-        `${formName} has nothing a snapshot can draw: only its Canvases and Shapes are drawn. Snapshot a Canvas instead: Snapshot.of(form.paint("canvas1")).`,
-      );
-    // Each Canvas's Paint first (each settles what it ran), then what the
-    // others show once that has settled.
-    const frames = new Map<Placed, PaintedFrame>();
+    // Only paint surfaces are drawn: a form with none would be a plain
+    // rectangle that matches whatever its other controls show.
+    const surfaces = new Map<Placed, PaintSurface>();
     for (const at of placed) {
-      const w = at.c.instance.widget;
-      if (w instanceof Canvas && hasWiring(formId, at.c.spec.id, "Paint"))
+      const surface = surfaceOf(at.c);
+      if (surface) surfaces.set(at, surface);
+    }
+    if (!surfaces.size) {
+      const { painted, drawn } = surfaceNames();
+      const example = painted[0] ? types.type(painted[0]) : null;
+      // Its first control's name, as the designer names a new one.
+      const first = example
+        ? `${example.namePrefix[0]!.toLowerCase()}${example.namePrefix.slice(1)}1`
+        : "";
+      throw new Error(
+        `${formName} has nothing a snapshot can draw: only a ${drawn.join(" or a ")} is drawn.` +
+          (example
+            ? ` Snapshot a ${example.type} instead: Snapshot.of(form.paint("${first}")).`
+            : ""),
+      );
+    }
+    // Each painted surface's paint event first (each settles what it ran),
+    // then what the others show once that has settled.
+    const frames = new Map<Placed, PaintedFrame>();
+    for (const [at, surface] of surfaces) {
+      const event = surface.declared.event;
+      if (event !== undefined && hasWiring(formId, at.c.spec.id, event))
         frames.set(at, await paintFrame(at.c.spec.id));
     }
     const rc = await settled();
@@ -1735,23 +1758,17 @@ export async function startProgramHost(
     // a token, resolved when the frame is drawn).
     b.clear(doc.form.backColor ?? "window");
     for (const at of placed) {
+      const shown = surfaces.get(at);
+      if (!shown) continue;
       const frame = frames.get(at);
-      const w = at.c.instance.widget;
-      const picture =
-        frame === undefined
-          ? w instanceof Drawn
-            ? drawnPicture(w, at.width, at.height)
-            : w instanceof Canvas
-              ? canvasPainting(w).shownPicture()
-              : null
-          : null;
+      const picture = frame === undefined ? shown.access.picture(at.width, at.height) : null;
       if (frame === undefined && !picture?.length) continue;
       b.save();
       b.translate(at.x, at.y);
       b.clipRect(0, 0, at.width, at.height, false);
-      // A Canvas with a fixed backing is drawn at the backing's size and
+      // A surface with a fixed backing is drawn at the backing's size and
       // shown scaled to its box, as the desktop shows it.
-      const backing = w instanceof Canvas ? fixedBacking(w) : null;
+      const backing = shown.access.backing();
       if (backing && backing.width > 0 && backing.height > 0)
         b.scale(at.width / backing.width, at.height / backing.height);
       if (frame !== undefined) replayCommands(b, frame.commands);
@@ -2139,13 +2156,18 @@ export async function startProgramHost(
     paintSized: (name) => paintFrame(name),
     formSnapshot,
     async frame(nameOrId, elapsed, size) {
-      const [c, name] = canvasControl(nameOrId);
+      const [c, name, surface] = paintedControl(nameOrId);
+      // The event that starts each animated frame (`@wren-paint-surface
+      // update=…`).
+      const update = surface.declared.update;
+      if (update === undefined)
+        throw new Error(`${name} has no frame event: its class declares no update=`);
       clockMs += elapsed * 1000;
-      if (!hasWiring(c.formId!, c.spec.id, "Update"))
-        throw new Error(`${name} has no Update handler`);
-      bindings!.deliverEvent(widgetOf(c.spec.id), "Update", { e: { elapsed, now: clockMs } });
+      if (!hasWiring(c.formId!, c.spec.id, update))
+        throw new Error(`${name} has no ${update} handler`);
+      bindings!.deliverEvent(widgetOf(c.spec.id), update, { e: { elapsed, now: clockMs } });
       const rc = await settled();
-      if (rc !== 0) throw new Error(`${name}'s Update failed: ${errorText()}`);
+      if (rc !== 0) throw new Error(`${name}'s ${update} failed: ${errorText()}`);
       return (await paintFrame(nameOrId, size)).commands;
     },
     windows,

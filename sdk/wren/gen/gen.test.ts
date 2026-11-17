@@ -1188,6 +1188,164 @@ export class Crate extends Widget {
       expect.stringContaining("order=20"),
     ]);
   });
+
+  describe("@wren-paint-surface", () => {
+    /** A fixture whose paint surfaces are named like none of the toolkit's:
+     *  `Easel` (tagged with `easelTags`) and `Mural` (an Easel with nothing
+     *  of its own) are painted by a program; `Splat` paints itself, through
+     *  a private ancestor `Blot` (tagged with `blotTags`) that folds into it. */
+    const easels = (easelTags: string, blotTags = "@wren-paint-surface") => ({
+      "sdk/paint.ts": `/**
+ * A fixture toolkit.
+ *
+ * @wren-service
+ */
+export { Widget, Brush, Easel, Mural, Splat } from "./paint/internal/widgets.ts";
+export type { EaselStroke, EaselTick } from "./paint/internal/widgets.ts";
+`,
+      "sdk/paint/internal/widgets.ts": `/** The root. */
+export class Widget {
+  protected constructor() {}
+  /** Clips what overflows. */
+  overflow(value: string): this {
+    void value;
+    return this;
+  }
+}
+/** What draws. */
+export class Brush {
+  private constructor() {}
+  /** Draws a dot. */
+  dot(x: number, y: number): this {
+    void x;
+    void y;
+    return this;
+  }
+}
+/** The easel needs its picture. */
+export interface EaselStroke {
+  /** What draws it. */
+  readonly brush: Brush;
+  /** How wide it is. */
+  readonly width: number;
+}
+/** A frame is starting. */
+export interface EaselTick {
+  /** Seconds since the last. */
+  readonly elapsed: number;
+  /** The clock. */
+  readonly now: number;
+}
+/**
+ * A surface a program paints.
+ *
+ * @wren-control icon=square size=10x10
+ * ${easelTags}
+ */
+export class Easel extends Widget {
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+  /** The easel needs its picture. */
+  onStroke(handler: (e: EaselStroke) => void): this {
+    void handler;
+    return this;
+  }
+  /** A frame is starting. */
+  onTick(handler: (e: EaselTick) => void): this {
+    void handler;
+    return this;
+  }
+}
+/** A mural, with nothing of its own. */
+export class Mural extends Easel {
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+}
+/**
+ * A widget that paints itself.
+ *
+ * ${blotTags}
+ */
+export abstract class Blot extends Widget {
+  protected constructor() {
+    super();
+  }
+}
+/**
+ * A splat.
+ *
+ * @wren-control icon=square size=10x10
+ */
+export class Splat extends Blot {
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+}
+`,
+    });
+    const of = (files: Record<string, string>) => {
+      const ir = readProgram(fixture(files), ["sdk/paint.ts"]);
+      const classes = new Map(
+        ir.modules.flatMap((m) => m.classes.map((c) => [c.name, c] as const)),
+      );
+      return (name: string) => designerFacts(classes.get(name)!, classes).paintSurface;
+    };
+
+    test("names the event a program paints it in, the painter field and the frame event; a subclass inherits it", () => {
+      const surface = of(easels("@wren-paint-surface event=Stroke painter=brush update=Tick"));
+      expect(surface("Easel")).toEqual({ event: "Stroke", painter: "brush", update: "Tick" });
+      expect(surface("Mural")).toEqual({ event: "Stroke", painter: "brush", update: "Tick" });
+      // Bare on a private ancestor: the control paints itself.
+      expect(surface("Splat")).toEqual({});
+      // Without the declaration, nothing.
+      const plain = of(easels("", ""));
+      expect(plain("Easel")).toBeUndefined();
+      expect(plain("Splat")).toBeUndefined();
+    });
+
+    test("an event, painter or frame event the class does not have is an error", () => {
+      expect(problems(easels("@wren-paint-surface event=Paint painter=brush"))).toEqual([
+        expect.stringContaining("@wren-paint-surface event=Paint names no event"),
+      ]);
+      expect(problems(easels("@wren-paint-surface event=Stroke painter=pen"))).toEqual([
+        expect.stringContaining(
+          "@wren-paint-surface painter=pen: EaselStroke has no field pen holding an object",
+        ),
+      ]);
+      expect(problems(easels("@wren-paint-surface event=Stroke painter=width"))).toEqual([
+        expect.stringContaining(
+          "@wren-paint-surface painter=width: EaselStroke has no field width holding an object",
+        ),
+      ]);
+      expect(
+        problems(easels("@wren-paint-surface event=Stroke painter=brush update=Stroke")),
+      ).toEqual([expect.stringContaining("@wren-paint-surface update=Stroke")]);
+      expect(
+        readTags([{ name: "wren-paint-surface", text: "painter=brush" }], "class", "x").errors,
+      ).toEqual([expect.stringContaining("@wren-paint-surface")]);
+      expect(
+        readTags([{ name: "wren-paint-surface", text: "event=Stroke" }], "class", "x").errors,
+      ).toEqual([expect.stringContaining("@wren-paint-surface")]);
+      expect(
+        readTags([{ name: "wren-paint-surface", text: "colour=red" }], "class", "x").errors,
+      ).toEqual([expect.stringContaining("@wren-paint-surface")]);
+    });
+
+    test("the toolkit's: a Canvas is painted in Paint, a Shape paints itself", async () => {
+      const { DESIGNER_CONTROLS } = await import("../generated/designer/index.ts");
+      expect(
+        DESIGNER_CONTROLS.filter((d) => d.paintSurface).map((d) => [d.widget, d.paintSurface]),
+      ).toEqual([
+        ["Canvas", { event: "Paint", painter: "painter", update: "Update" }],
+        ["Shape", {}],
+      ]);
+    });
+  });
 });
 
 describe("a union of handle classes", () => {

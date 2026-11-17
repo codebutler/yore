@@ -134,6 +134,20 @@ export interface Tags {
    *  designer makes when it needs a box (a slot's, a stand-in for a missing
    *  control, Wrap in Box). Not inherited. */
   readonly role?: "container";
+  /** `@wren-paint-surface [event=<Event> painter=<field> [update=<Event>]]`
+   *  (a control class): the control shows a picture. With `event`, a
+   *  program paints it in that event, drawing with the sample's `painter`
+   *  field, and `update` is the event that starts each animated frame;
+   *  bare, it paints itself. A subclass inherits it, through a private
+   *  ancestor too. */
+  readonly paintSurface?: PaintSurfaceTag;
+}
+
+/** What `@wren-paint-surface` declares. */
+export interface PaintSurfaceTag {
+  readonly event?: string;
+  readonly painter?: string;
+  readonly update?: string;
 }
 
 /** One `@wren-placed` call: a fluent member and its arguments. */
@@ -180,6 +194,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-placed": { sites: ["class"], arg: "text" },
   "wren-design-outline": { sites: ["class"], arg: "word" },
   "wren-role": { sites: ["class"], arg: "word" },
+  "wren-paint-surface": { sites: ["class"], arg: "text" },
 };
 
 /** Tags a subscript operator cannot carry, and why: each would make it
@@ -346,6 +361,33 @@ export function readTags(
       case "wren-design-outline": {
         const w = word();
         if (w) t[name === "wren-exclusive-group" ? "exclusiveGroup" : "designOutline"] = w;
+        break;
+      }
+      case "wren-paint-surface": {
+        const given = new Map<string, string>();
+        let bad = false;
+        for (const w of words) {
+          const m = /^(event|painter|update)=([A-Za-z_]\w*)$/.exec(w);
+          if (!m || given.has(m[1]!)) {
+            bad = true;
+            break;
+          }
+          given.set(m[1]!, m[2]!);
+        }
+        if (
+          bad ||
+          given.has("event") !== given.has("painter") ||
+          (given.has("update") && !given.has("event"))
+        )
+          fail(
+            `takes nothing (it paints itself), or event=<Event> painter=<field> [update=<Event>] (a program paints it), got "${text}".`,
+          );
+        else
+          t.paintSurface = {
+            ...(given.has("event") ? { event: given.get("event")! } : {}),
+            ...(given.has("painter") ? { painter: given.get("painter")! } : {}),
+            ...(given.has("update") ? { update: given.get("update")! } : {}),
+          };
         break;
       }
       case "wren-role":

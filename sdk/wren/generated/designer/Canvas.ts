@@ -238,4 +238,9 @@ export const CanvasDesign: DesignerControl = {
     },
   ],
   order: 10,
+  paintSurface: {
+    event: "Paint",
+    painter: "painter",
+    update: "Update",
+  },
 };

@@ -9,21 +9,28 @@
 
 import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
 import { Canvas, canvasPainting } from "./canvas.ts";
+import { definePaintSurface } from "./paint-surface.ts";
 import { Widget } from "./widget.ts";
 
-let pictureOf: (drawn: Drawn, width: number, height: number) => PictureCommand[];
-
-/** The picture `drawn` paints at width × height CSS pixels, whatever size
- *  it is laid out at now: what a headless host (a test's form snapshot,
- *  where nothing is laid out) composes it from. */
-export function drawnPicture(drawn: Drawn, width: number, height: number): PictureCommand[] {
-  return pictureOf(drawn, Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
-}
-
-/** A widget that paints one picture at whatever size it is laid out. */
+/**
+ * A widget that paints one picture at whatever size it is laid out.
+ *
+ * @wren-paint-surface
+ */
 export abstract class Drawn extends Widget {
   static {
-    pictureOf = (drawn, width, height) => drawn.picture(width, height);
+    // A paint surface (`@wren-paint-surface`) that paints itself: its
+    // picture at whatever size a host asks for, whatever size it is laid
+    // out at now (a headless host — a test's form snapshot, where nothing is
+    // laid out — composes it from that).
+    definePaintSurface(Drawn, (drawn) => ({
+      picture: (width, height) =>
+        drawn.picture(Math.max(1, Math.round(width)), Math.max(1, Math.round(height))),
+      backing: () => null,
+      resized: () => {},
+      previewColorScheme: (mode) => canvasPainting(drawn.#canvas).previewColorScheme(mode),
+      refresh: () => void drawn.repaint(),
+    }));
   }
 
   #canvas = new Canvas().fill().noPointer();

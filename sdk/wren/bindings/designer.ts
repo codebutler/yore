@@ -156,4 +156,19 @@ export interface DesignerControl {
   /** `@wren-control order=<n>` (its own, never inherited): where the
    *  control sits in a Toolbox, before every control without one. */
   readonly order?: number;
+  /** `@wren-paint-surface` (its own or inherited): the control shows a
+   *  picture — painted by its program in `event`, or by itself (a picture
+   *  of its own at whatever size it has). */
+  readonly paintSurface?: DesignPaintSurface;
+}
+
+/** What a paint surface declares (`@wren-paint-surface`). With `event`, a
+ *  program paints it: the event comes with a sample whose `painter` field
+ *  is what it draws with, and `update` (when declared) starts each frame of
+ *  an animation (its sample's `elapsed` and `now`). Without, it paints
+ *  itself. */
+export interface DesignPaintSurface {
+  readonly event?: string;
+  readonly painter?: string;
+  readonly update?: string;
 }

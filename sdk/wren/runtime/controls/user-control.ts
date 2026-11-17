@@ -234,7 +234,7 @@ export function userControlType(unit: UserControlUnit, types: () => ControlRegis
         return {
           ...surfaceInstance(image, props, () => image.dispose(), preview, slot),
           preview: (project, onError) =>
-            paintControlPreview(project, unit, props, instances, image, onError),
+            paintControlPreview(project, unit, props, instances, image, onError, types()),
         };
       } finally {
         building = false;

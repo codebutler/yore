@@ -44,8 +44,10 @@ export function isSuperseded<T extends object>(r: T | Superseded): r is Supersed
 }
 
 export interface RouteClient {
-  /** Resolves Superseded when a newer plan was sent first. */
-  plan(req: PlanRequest): Promise<PlanResult | Superseded>;
+  /** Resolves Superseded when a newer plan in the same `lane` (default
+   *  "plan", the window's own) was sent first: a script's plans go in lanes
+   *  of their own, so neither cancels the other. */
+  plan(req: PlanRequest, lane?: string): Promise<PlanResult | Superseded>;
   /** A visiting order for the stops (first and last stay), as indexes into
    *  `stops`, timed on the roads plans on `edition` use. */
   optimize(
@@ -215,10 +217,14 @@ export function createRouteClient(
   }
 
   return {
-    plan(req) {
-      // Older plans are no longer wanted: answer them now.
-      supersede("plan");
-      return send<PlanResult | Superseded>({ type: "plan", req }, "plan", roadsFor(req.edition));
+    plan(req, lane = "plan") {
+      // Older plans in the lane are no longer wanted: answer them now.
+      supersede(lane);
+      return send<PlanResult | Superseded>(
+        { type: "plan", req, lane },
+        lane,
+        roadsFor(req.edition),
+      );
     },
     optimize(stops, edition = "base", avoid = NO_AVOID) {
       return send<number[]>({ type: "optimize", stops, edition, avoid }, null, roadsFor(edition));

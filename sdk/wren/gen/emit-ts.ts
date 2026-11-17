@@ -1073,7 +1073,9 @@ function busChangeFn(fn: FunctionIR, cx: HostCx): string {
     // An app's property: the caller's permission first (a prompt, maybe),
     // never the app's instance; a caller that ended meanwhile subscribes
     // nothing. Each change is delivered, in order, only while the caller
-    // is still allowed: a later Never stops it.
+    // is still allowed: a later Never stops it (quietly: a refusal is the
+    // user's answer). A check that fails outright drops that change with a
+    // warning, never silently.
     const id = str(cx.module.app);
     return `async (a, c) => {
     try {
@@ -1090,7 +1092,10 @@ function busChangeFn(fn: FunctionIR, cx: HostCx): string {
       const e = ${sample};
       delivered = delivered
         .then(() => appStillAllowed(${id}, c.signal))
-        .then((ok) => { if (ok && !c.signal.aborted) a.fn({ e }); }, () => {});
+        .then(
+          (ok) => { if (ok && !c.signal.aborted) a.fn({ e }); },
+          (error: unknown) => console.warn(${str(`wren: a change of ${cx.module.app}.${fn.busChange} was dropped: its permission check failed`)}, error),
+        );
     });
     live = true;
     c.signal.addEventListener("abort", () => { off(); a.fn.release(); }, { once: true });

@@ -4,7 +4,7 @@
 // repeated (the fork's idempotent import), so a REPL line or a second
 // concatenated file can state it again.
 
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -356,6 +356,49 @@ describe("app services", () => {
           expect(vm.output()).toBe("busy\n");
           expect(state.loads).toBe(0);
         } finally {
+          dispose();
+          mood.set("calm");
+        }
+      },
+      { demo: "always" },
+    );
+  }, 30_000);
+
+  test("a change whose permission check fails is dropped with a warning", async () => {
+    const { manifest } = demoApp();
+    await withApps(
+      { demo: manifest },
+      async () => {
+        const { property } = await import("../system/bus.ts");
+        const keys = await import("../system/identity/internal/keys.ts");
+        const mood = property("yore.demo.mood", "calm");
+        const { vm, dispose } = await programVM();
+        const warnings: unknown[][] = [];
+        const warn = spyOn(console, "warn").mockImplementation((...a: unknown[]) => {
+          warnings.push(a);
+        });
+        let broken: ReturnType<typeof spyOn> | null = null;
+        try {
+          expect(
+            await vm.interpret(
+              'import "demo" for Demo\nDemo.onMoodChange {|e| System.print(e.value) }',
+            ),
+          ).toBe(0);
+          mood.set("busy");
+          await until(() => vm.output() === "busy\n", "the first change delivered");
+          // The saved answers cannot be read: the next change's check throws.
+          broken = spyOn(keys, "loadOrCreate").mockImplementation(() =>
+            Promise.reject(new Error("the identity store is gone")),
+          );
+          mood.set("sleepy");
+          await until(
+            () => warnings.some((w) => String(w[0]).includes("demo.mood was dropped")),
+            "the dropped change warned",
+          );
+          expect(vm.output()).toBe("busy\n");
+        } finally {
+          broken?.mockRestore();
+          warn.mockRestore();
           dispose();
           mood.set("calm");
         }

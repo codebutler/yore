@@ -1,0 +1,246 @@
+// The Atlas Wren service's work (`import "atlas" for Atlas`, declared in
+// wren.ts): the instance publishes `createAtlasService(target)` as its
+// `wrenService`. Every function acts on one trip window through an
+// `AtlasScriptTarget` (the frontmost window's, view.ts `scriptTarget`), so
+// the rules — what NOT_FOUND and READ_ONLY mean, how a plan becomes an
+// AtlasRoute — are here, headless and bun-tested (wren.test.ts), and the
+// window supplies only its map, roads and trip.
+
+import { YoreError } from "../../sdk/std/errors.ts";
+import { candidates, search, type HitKind, type SearchIndex } from "./search-index.ts";
+import { looksLikeAddress } from "./tiger/address.ts";
+import { createStops, stopLetter } from "./stops.ts";
+import { rowState, departureDate, failureText } from "./directions-model.ts";
+import { instructionText, itineraryRows } from "./instructions.ts";
+import { stopNames } from "./share-out.ts";
+import { isSuperseded, type RouteClient } from "./route-client.ts";
+import type { PlanRequest, PlanResult } from "./route-plan.ts";
+import type { ResolvedStop, TripSettings } from "./trip.ts";
+import type { TripPin } from "./trip-file.ts";
+import type { AddressAnswer } from "./address-answer.ts";
+import type { AtlasPin, AtlasPlace, AtlasRoute, AtlasRouteOptions, AtlasStep } from "./wren.ts";
+
+const METERS_PER_MILE = 1609.344;
+const tenths = (meters: number): number => Math.round((meters / METERS_PER_MILE) * 10) / 10;
+
+/** What a script's call needs of one trip window. */
+export interface AtlasScriptTarget {
+  /** The edition on the map. */
+  edition(): string;
+  /** Whether the trip may be edited (a peer waits for its host). */
+  editable(): boolean;
+  /** Find's hits for a query on the map shown (places, highways, pins,
+   *  coordinates, and addresses on a TIGER map). */
+  find(query: string): Promise<AtlasPlace[]>;
+  /** A stop written as in a stop row, resolved as that row would be (one
+   *  place), or null when it names none or several. */
+  resolveStop(query: string): Promise<ResolvedStop | null>;
+  /** Plans on the window's routing worker, in the scripts' own lane: the
+   *  window's own plans are not cancelled by it, nor it by them. */
+  plan(req: PlanRequest): Promise<PlanResult>;
+  /** The trip's settings (departure time, fuel) a plan uses. */
+  trip(): TripSettings;
+  /** The wall clock (epoch ms). */
+  now(): number;
+  pins(): readonly TripPin[];
+  /** Drops a pin as one "Drop Pushpin" edit; the pin made. */
+  addPin(lon: number, lat: number, label: string): TripPin;
+  /** Removes a pin as one "Remove Pushpin" edit; false when there is none. */
+  removePin(id: string): boolean;
+}
+
+const KINDS: Record<HitKind, AtlasPlace["kind"]> = {
+  cities: "city",
+  highways: "highway",
+  addresses: "address",
+  pins: "pin",
+  coordinates: "coordinates",
+};
+
+/** Find's groups as places, best first. */
+export function placesFor(
+  index: SearchIndex,
+  query: string,
+  address?: AddressAnswer | null,
+): AtlasPlace[] {
+  const out: AtlasPlace[] = [];
+  for (const g of search(index, query).groups)
+    for (const h of g.items)
+      out.push({ name: h.label, detail: h.detail, lon: h.lon, lat: h.lat, kind: KINDS[g.kind] });
+  if (address?.kind === "hits")
+    for (const h of address.hits)
+      out.push({ name: h.label, detail: h.detail, lon: h.lon, lat: h.lat, kind: "address" });
+  return out;
+}
+
+/** A plan as a script reads it. `stops` are the route's stops as named. */
+export function routeValue(res: PlanResult, stops: readonly string[]): AtlasRoute {
+  const it = res.itinerary;
+  const steps: AtlasStep[] = itineraryRows(it).map((row) => ({
+    text: instructionText(row.step, row.facts),
+    heading: row.head,
+    miles: tenths(row.step.legMeters),
+    totalMiles: tenths(row.step.totalMeters),
+    clock: row.time,
+  }));
+  return {
+    stops: [...stops],
+    edition: res.editionUsed,
+    miles: tenths(it.meters),
+    minutes: Math.round(it.seconds / 60),
+    approximate: (res.approximateLegs?.length ?? 0) > 0,
+    steps,
+  };
+}
+
+/** The route a window shows, as `Atlas.shownRoute` publishes it; null for none. */
+export function shownRouteValue(res: PlanResult | null): AtlasRoute | null {
+  if (!res || res.failedLeg !== undefined || !res.itinerary.steps.length) return null;
+  return routeValue(res, stopNames(res.itinerary));
+}
+
+const pinValue = (p: TripPin): AtlasPin => ({ id: p.id, label: p.label, lon: p.lon, lat: p.lat });
+
+/** The functions the instance publishes as `wrenService`. */
+export function createAtlasService(target: () => Promise<AtlasScriptTarget>) {
+  const editableTarget = async (): Promise<AtlasScriptTarget> => {
+    const t = await target();
+    if (!t.editable()) throw new YoreError("this trip is shared read-only", "READ_ONLY");
+    return t;
+  };
+  return {
+    async find(query: string): Promise<AtlasPlace[]> {
+      return (await target()).find(query);
+    },
+    async route(stops: readonly string[], options?: AtlasRouteOptions): Promise<AtlasRoute> {
+      const t = await target();
+      const places: ResolvedStop[] = [];
+      for (const stop of stops) {
+        const place = await t.resolveStop(stop);
+        if (!place) throw new YoreError(stop, "NOT_FOUND");
+        places.push(place);
+      }
+      if (places.length < 2)
+        throw new YoreError("a route needs two stops or more", "INVALID_ARGUMENT");
+      const roundTrip = options?.roundTrip ?? false;
+      const req: PlanRequest = {
+        edition: t.edition(),
+        stops: places.map((p) => ({ lon: p.lon, lat: p.lat, label: p.label })),
+        options: {
+          objective: options?.objective ?? "quickest",
+          avoidTolls: options?.avoidTolls ?? false,
+          avoidFerries: options?.avoidFerries ?? false,
+        },
+        trip: { ...t.trip() },
+        roundTrip,
+        departDate: departureDate(t.now()),
+      };
+      const res = await t.plan(req);
+      const letters = stops.map((_s, i) => stopLetter(i));
+      if (roundTrip) letters.push(letters[0]!);
+      const failed = failureText(res, letters);
+      if (failed) throw new YoreError(failed, "NO_ROUTE");
+      return routeValue(res, stops);
+    },
+    async pins(): Promise<AtlasPin[]> {
+      return (await target()).pins().map(pinValue);
+    },
+    async addPin(lon: number, lat: number, label: string): Promise<AtlasPin> {
+      if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lat) > 90)
+        throw new YoreError(`no place at ${lon}, ${lat}`, "INVALID_ARGUMENT");
+      return pinValue((await editableTarget()).addPin(lon, lat, label));
+    },
+    async removePin(id: string): Promise<void> {
+      if (!(await editableTarget()).removePin(id)) throw new YoreError(id, "NOT_FOUND");
+    },
+    async edition(): Promise<string> {
+      return (await target()).edition();
+    },
+  };
+}
+
+/** What a window gives `windowScriptTarget`. */
+export interface WindowTargetDeps {
+  edition(): string;
+  editable(): boolean;
+  /** The map shown's Find index (pins included), once it is here. */
+  index(): Promise<SearchIndex>;
+  routeClient: Pick<RouteClient, "plan" | "address">;
+  trip(): TripSettings;
+  now(): number;
+  pins(): readonly TripPin[];
+  addPin(lon: number, lat: number, label: string): void;
+  removePin(id: string): void;
+}
+
+/** Matches a stop's lookup sees, as a stop row's (view.ts STOP_LOOKUP_LIMIT). */
+const STOP_LOOKUP_LIMIT = 1000;
+
+/** A window's script target over its own map, roads and trip. Lanes are
+ *  numbered per call, so a script's lookups never supersede the window's
+ *  (or each other's). */
+export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
+  let lanes = 0;
+  const lane = (): string => `script-${++lanes}`;
+  const address = async (edition: string, query: string): Promise<AddressAnswer | null> => {
+    const a = await deps.routeClient.address(edition, query, lane());
+    return isSuperseded(a) ? null : a;
+  };
+  return {
+    edition: deps.edition,
+    editable: deps.editable,
+    async find(query) {
+      const index = await deps.index();
+      const q = query.trim();
+      const found = looksLikeAddress(q) ? await address(deps.edition(), q) : null;
+      return placesFor(index, q, found);
+    },
+    async resolveStop(query) {
+      const index = await deps.index();
+      const edition = deps.edition();
+      // A stop row of its own, never one of the window's: the same rules
+      // (one match, an exact name, "Denver, CO", an address) and no edit.
+      let lookup: Promise<unknown> = Promise.resolve();
+      const row = createStops({
+        edition: () => edition,
+        lookup: (q) => candidates(index, q, STOP_LOOKUP_LIMIT),
+        lookupAddress: (q) => {
+          const p = address(edition, q);
+          lookup = p.catch(() => {});
+          return p;
+        },
+      });
+      const id = row.stops.get()[0]!.id;
+      row.setSource(id, { kind: "place", query });
+      const current = () => row.stops.get().find((s) => s.id === id)!;
+      // An address settles when its answer lands (the row's own handler
+      // runs first); one that never does is not a place.
+      if (rowState(current()) === "pending") {
+        await lookup;
+        await Promise.resolve();
+      }
+      const stop = current();
+      return rowState(stop) === "resolved" ? stop.resolved : null;
+    },
+    async plan(req) {
+      const res = await deps.routeClient.plan(req, lane());
+      if (isSuperseded(res)) throw new YoreError("the route was not planned", "CANCELLED");
+      return res;
+    },
+    trip: deps.trip,
+    now: deps.now,
+    pins: deps.pins,
+    addPin(lon, lat, label) {
+      const before = new Set(deps.pins().map((p) => p.id));
+      deps.addPin(lon, lat, label);
+      const made = deps.pins().find((p) => !before.has(p.id));
+      if (!made) throw new YoreError("this trip is shared read-only", "READ_ONLY");
+      return made;
+    },
+    removePin(id) {
+      if (!deps.pins().some((p) => p.id === id)) return false;
+      deps.removePin(id);
+      return true;
+    },
+  };
+}

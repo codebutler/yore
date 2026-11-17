@@ -34,6 +34,8 @@ import { createAtlasState, formatCoords, formatScale } from "./store.ts";
 import { mountAtlasEngine } from "./map-canvas.ts";
 import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client.ts";
 import type { PlanResult } from "./route-plan.ts";
+import { shownRouteValue, windowScriptTarget, type AtlasScriptTarget } from "./script-service.ts";
+import type { AtlasRoute } from "./wren.ts";
 import { candidates, type SearchIndex } from "./search-index.ts";
 import { createStops, loadTrip, type Stop, type StopSource, type TripStore } from "./stops.ts";
 import { tripId } from "./trip-file.ts";
@@ -53,7 +55,7 @@ import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import type { RouteOptions } from "./router.ts";
 import { describePlace } from "./nearest.ts";
 import { ROAD_SOURCES, discMeta, editionData, getActiveEditionId } from "./data-source.ts";
-import { batch, type Signal } from "../../sdk/std/signal.ts";
+import { batch, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
 import {
@@ -149,6 +151,10 @@ export interface AtlasViewHandle {
   /** An `atlas:route` link: its stops as one "Route from Link" edit, then
    *  Get Directions once the places are found. */
   seedRoute(sources: readonly StopSource[]): boolean;
+  /** What a script's `import "atlas" for Atlas` acts on in this window. */
+  scriptTarget: AtlasScriptTarget;
+  /** The route this window shows, as `Atlas.shownRoute` publishes it. */
+  shownRoute: ReadSignal<AtlasRoute | null>;
   onQuit(): void;
 }
 
@@ -264,8 +270,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         indexFailed = true;
         console.warn("atlas: the Find index could not be built", err);
         // Rows waiting for it ask once more; after that they settle.
-        if (indexRetried) stops.indexUnavailable();
-        else if (stops.waitingForIndex()) ensureIndex();
+        if (indexRetried) {
+          stops.indexUnavailable();
+          indexGaveUp();
+        } else if (stops.waitingForIndex() || indexWaiters.length) ensureIndex();
       });
   };
   effect(() => {
@@ -297,11 +305,36 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   };
   // The worker has no pushpins; the page's are added to its index.
   const index = signal<SearchIndex | null>(null);
+  /** Scripts waiting for the shown edition's index (a cold Atlas has none yet). */
+  let indexWaiters: { resolve(idx: SearchIndex): void; reject(err: Error): void }[] = [];
+  const shownIndex = (): SearchIndex | null => {
+    const idx = untrack(() => index.get());
+    return idx && indexEdition === untrack(() => state.edition.get()) ? idx : null;
+  };
   effect(() => {
     const idx = workerIndex.get();
     const pins = state.pins.get();
     index.set(idx && { ...idx, pins: pins.slice() });
+    const ready = untrack(shownIndex);
+    if (ready && indexWaiters.length) {
+      const waiting = indexWaiters;
+      indexWaiters = [];
+      for (const w of waiting) w.resolve(ready);
+    }
   });
+  /** The shown edition's index once it is here (pins included). */
+  const whenIndex = (): Promise<SearchIndex> => {
+    const ready = shownIndex();
+    if (ready) return Promise.resolve(ready);
+    ensureIndex();
+    return new Promise((resolve, reject) => indexWaiters.push({ resolve, reject }));
+  };
+  /** The index could not be built (its retry failed too): scripts waiting hear why. */
+  const indexGaveUp = (): void => {
+    const waiting = indexWaiters;
+    indexWaiters = [];
+    for (const w of waiting) w.reject(new Error("the map's places could not be loaded"));
+  };
 
   const tripStore: TripStore = {
     get: () => getAppValue("atlas", "trip"),
@@ -727,9 +760,24 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
 
   window.fill().minH(0).children([dock, status]);
 
+  const scriptTarget = windowScriptTarget({
+    edition: () => untrack(() => state.edition.get()),
+    editable: () => untrack(() => trip.editable.get()),
+    index: whenIndex,
+    routeClient,
+    trip: () => untrack(() => directions.trip.get()),
+    now,
+    pins: () => untrack(() => state.pins.get()),
+    addPin: (lon, lat, label) => engine.addPin(lon, lat, label),
+    removePin: (id) => engine.removePin(id),
+  });
+  const shownRoute = computed(() => shownRouteValue(plan.get()));
+
   return {
     root: window,
     context,
+    scriptTarget,
+    shownRoute,
     flush: () => trip.flush(),
     seedRoute: (sources) => {
       if (!trip.seedRoute(sources)) return false;
@@ -738,6 +786,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     },
     onQuit: () => {
       quitting = true;
+      indexGaveUp();
       trip.dispose();
       reader.dispose();
       voice?.dispose();
@@ -756,6 +805,8 @@ export function buildAtlasView(window: Window, deps: AtlasViewDeps = {}): AtlasV
     context: view.context,
     flush: () => view.flush(),
     seedRoute: (sources) => view.seedRoute(sources),
+    scriptTarget: view.scriptTarget,
+    shownRoute: view.shownRoute,
     // Once: the window's teardown and the app's quit may both ask.
     onQuit: () => {
       if (quit) return;

@@ -5,7 +5,7 @@
 // the Find index build are tens of ms to seconds of CPU, so none of it may
 // run on the page's thread (.claude/rules/workers.md).
 //
-// Protocol: { id, type: "plan", req } | { id, type: "optimize", stops } |
+// Protocol: { id, type: "plan", req, lane? } | { id, type: "optimize", stops } |
 // { id, type: "index" } | { id, type: "address", edition, query, lane, debug }
 // → { id, result, ms, buildMs?, trace?, addressTrace? } | { id, error };
 // and, unanswered, { type: "roads", edition, data }: an edition's
@@ -50,7 +50,7 @@ import {
 } from "./tiger/plan.ts";
 
 type Request =
-  | { id: number; type: "plan"; req: PlanRequest }
+  | { id: number; type: "plan"; req: PlanRequest; lane?: string }
   | {
       id: number;
       type: "optimize";
@@ -386,14 +386,17 @@ function drain(): void {
   draining = false;
   const batch = queue;
   queue = [];
-  const lastPlan = batch.reduce((n, m, i) => (m.type === "plan" ? i : n), -1);
+  // The newest plan of each lane (the window's, a script's) and the newest
+  // address query of each lane run; older ones answer Superseded.
+  const lastPlan = new Map<string, number>();
   const lastAddress = new Map<string, number>();
   batch.forEach((m, i) => {
+    if (m.type === "plan") lastPlan.set(m.lane ?? "plan", i);
     if (m.type === "address") lastAddress.set(m.lane, i);
   });
   batch.forEach((m, i) => {
     if (
-      (m.type === "plan" && i !== lastPlan) ||
+      (m.type === "plan" && lastPlan.get(m.lane ?? "plan") !== i) ||
       (m.type === "address" && lastAddress.get(m.lane) !== i)
     ) {
       scope.postMessage({ id: m.id, result: { superseded: true } });

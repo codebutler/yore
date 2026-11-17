@@ -2297,15 +2297,27 @@ export function readProgram(
     where: string,
   ): { topic: string; initial: string } | undefined {
     const call = decl.initializer;
-    const [topic, initial] = call && ts.isCallExpression(call) ? call.arguments : [];
+    const isCall = !!call && ts.isCallExpression(call);
+    const [topic, initial] = isCall ? call.arguments : [];
     const value = initial && literalValue(initial);
-    if (!topic || !ts.isStringLiteralLike(topic) || !value) {
+    if (!topic || !ts.isStringLiteralLike(topic) || !value || !callsBusProperty(call!)) {
       problems.push(
-        `${where}: an app service's bus property is \`property("<topic>", <literal>)\`, so a program can read it without loading the app.`,
+        `${where}: an app service's bus property is \`property("<topic>", <literal>)\` from sdk/system/bus.ts, so a program can read it without loading the app.`,
       );
       return undefined;
     }
     return { topic: topic.text, initial: JSON.stringify(value.v) };
+  }
+
+  /** Whether a call is sdk/system/bus.ts's `property`, resolved through
+   *  imports and aliases (a same-named function elsewhere is not: the
+   *  adapter opens the topic with the real one). */
+  function callsBusProperty(call: ts.Expression): boolean {
+    if (!ts.isCallExpression(call)) return false;
+    let sym = checker.getSymbolAtLocation(call.expression);
+    if (sym && sym.flags & ts.SymbolFlags.Alias) sym = checker.getAliasedSymbol(sym);
+    const fn = sym?.declarations?.find(ts.isFunctionDeclaration);
+    return fn?.name?.text === "property" && rel(fn.getSourceFile()) === "sdk/system/bus.ts";
   }
 
   /** A literal expression's value (`null`, a string, number or boolean, or

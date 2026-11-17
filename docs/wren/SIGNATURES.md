@@ -6,6 +6,67 @@ when it is stale. Change the TypeScript, then regenerate — never this file. Ea
 line is the canonical Wren signature, the host method it reaches (`(Wren)`:
 answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 
+## Atlas (service, import "atlas")
+
+Atlas, from a script: find places, plan routes, keep pushpins, and follow the route Atlas is showing.
+
+- `static shownRoute` → `atlas.Atlas.shownRoute` — `shownRoute as AtlasRoute or Null (read-only)`. The route the trip window you worked in last is showing, or null when it shows none (or no Atlas window is open). Reading it never opens Atlas.
+- `static find(_)` → `atlas.Atlas.find` — `find(query as String) as List(of AtlasPlace)`. The places Find lists for `query`, best first: towns, highways, pushpins and coordinates on the map shown, and street addresses on a TIGER map.
+- `static route(_)` → `atlas.Atlas.route` — `route(stops as List(of String)) as AtlasRoute`. Plans a route through `stops`, each written as you would type it in a Directions stop row ("Denver, CO", an address, a pushpin's label, "39.74, -104.99"). The trip in the window is left as it is.
+- `static route(_,_)` → `atlas.Atlas.route` — `route(stops as List(of String), options as AtlasRouteOptions) as AtlasRoute`. Plans a route through `stops`, each written as you would type it in a Directions stop row ("Denver, CO", an address, a pushpin's label, "39.74, -104.99"). The trip in the window is left as it is.
+- `static pins()` → `atlas.Atlas.pins` — `pins() as List(of AtlasPin)`. The trip's pushpins, in the order they were dropped.
+- `static addPin(_,_,_)` → `atlas.Atlas.addPin` — `addPin(lon as Num, lat as Num, label as String) as AtlasPin`. Drops a pushpin on the trip's map, as Drop Pushpin… does (one edit, undoable in the window). A trip shared with you read-only refuses it with `READ_ONLY: this trip is shared read-only`.
+- `static removePin(_)` → `atlas.Atlas.removePin` — `removePin(id as String)`. Removes the pushpin with `id` from the trip (one edit, undoable in the window). An id the trip does not have aborts with `NOT_FOUND: <id>`; a read-only trip with `READ_ONLY`.
+- `static edition()` → `atlas.Atlas.edition` — `edition() as String`. The edition on the trip's map: "base" for the built-in map, "atlas-data" for Detailed, or a TIGER year's ("atlas-1992").
+- `static onShownRouteChange(_)` → `atlas.Atlas.onShownRouteChange` — `onShownRouteChange(fn as Fn(ShownRouteChangeEvent))`. Fires each time shownRoute changes, for as long as the program runs.
+
+## AtlasPlace (value, import "atlas")
+
+A place Find knows: a town, a highway, a street address, a pushpin or a coordinate pair.
+
+- `name` — `name as String`. Its name as Find lists it ("Denver", "I-25", "42 Elm St").
+- `detail` — `detail as String`. The dim line beside it: the state, population or kind of place.
+- `lon` — `lon as Num`. Longitude, in degrees east.
+- `lat` — `lat as Num`. Latitude, in degrees north.
+- `kind` — `kind as "city" or "highway" or "address" or "pin" or "coordinates"`. Which of Find's groups it is in.
+
+## AtlasRoute (value, import "atlas")
+
+A planned route: its stops, totals and directions.
+
+- `stops` — `stops as List(of String)`. The stops, in order.
+- `edition` — `edition as String`. The edition whose roads it was planned on ("base" is the built-in map).
+- `miles` — `miles as Num`. Its length in miles, to a tenth.
+- `minutes` — `minutes as Num`. Its driving time in minutes, rounded.
+- `approximate` — `approximate as Bool`. Whether some legs were planned on main roads only (a long trip on a TIGER map).
+- `steps` — `steps as List(of AtlasStep)`. The directions, row by row.
+
+## AtlasPin (value, import "atlas")
+
+A pushpin on the trip's map.
+
+- `id` — `id as String`. Its id, which `removePin` takes.
+- `label` — `label as String`. Its label.
+- `lon` — `lon as Num`. Longitude, in degrees east.
+- `lat` — `lat as Num`. Latitude, in degrees north.
+
+## AtlasStep (value, import "atlas")
+
+One row of a route's directions.
+
+- `text` — `text as String`. The instruction, as the Itinerary reads it aloud ("Turn left onto Interstate 25").
+- `heading` — `heading as String`. The compass heading it sets off on ("N", "SE"), or "" for a stop or a state line.
+- `miles` — `miles as Num`. Miles of this step, to a tenth.
+- `totalMiles` — `totalMiles as Num`. Miles from the start to the end of this step, to a tenth.
+- `clock` — `clock as String`. The local time the step starts ("8:00 AM", with the day when it changes: "Tue 8:00 AM").
+
+## ShownRouteChangeEvent (value, import "atlas")
+
+What a change of Atlas.shownRoute carries.
+
+- `value` — `value as AtlasRoute or Null`. The new value.
+- `previous` — `previous as AtlasRoute or Null`. The value before the change.
+
 ## StatusToggle (class is Button, import "gui/bars")
 
 A small icon toggle for a status bar — show or hide a sidebar, mute. A click flips it and reports the new state through `onToggle`; `pressed` (or `bindPressed`) sets it from the app's own state.

@@ -78,7 +78,13 @@ describe("the catalog joins TypeScript and Wren", () => {
         "lib",
         "wren",
         "wren-testie",
+        "apps",
       ]);
+      // An app's service is a page of its own: Atlas's, imported as "atlas".
+      const apps = catalog.areas.find((a) => a.id === "apps")!;
+      const atlas = apps.modules.find((m) => m.wrenModule === "atlas");
+      expect(atlas?.service).toBe("Atlas");
+      expect(atlas?.members.map((m) => m.wren?.name)).toContain("route");
     },
     SLOW,
   );

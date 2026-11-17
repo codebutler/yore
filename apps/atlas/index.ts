@@ -27,6 +27,10 @@ import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { decodeTrip, tripId } from "./trip-file.ts";
 import { legacyItems, withLegacyItems } from "./trip-doc.ts";
 import { DIRECTIONS_KIND } from "./share-out.ts";
+import { createAtlasService, type AtlasScriptTarget } from "./script-service.ts";
+import { shownRoute, type AtlasRoute } from "./wren.ts";
+import { effect, untrack } from "../../sdk/std/signal.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
 
 /** Where the pushpins lived before they belonged to trips. */
 const LEGACY_PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
@@ -134,6 +138,21 @@ export function create(context: AppFactoryContext) {
     );
   }
 
+  // `Atlas.shownRoute`: the route of the trip window the user worked in
+  // last (the lead), whichever app is active now; null with none.
+  let lead: AtlasViewHandle | null = null;
+  let published = "null";
+  const publishRoute = (route: AtlasRoute | null): void => {
+    const text = JSON.stringify(route);
+    if (text === published) return;
+    published = text;
+    shownRoute.set(route);
+  };
+  const takeLead = (view: AtlasViewHandle | null): void => {
+    lead = view;
+    publishRoute(view ? untrack(() => view.shownRoute.get()) : null);
+  };
+
   const open = tripOpener({
     mount: (m) => context.windows.mount(m),
     show: (w) => context.windows.show(w),
@@ -144,9 +163,22 @@ export function create(context: AppFactoryContext) {
       viewsByDocument.set(document, view);
       // A stop still waiting on its lookup is written before the close saves.
       const release = context.windows.onBeforeClose(win, () => view.flush());
+      const stopPublishing = effect(() => {
+        const route = view.shownRoute.get();
+        if (lead === view) publishRoute(route);
+      });
+      win.onActiveChange((active) => {
+        if (active) takeLead(view);
+      });
+      if (!lead) takeLead(view);
       win.own(() => {
         release();
+        stopPublishing();
         if (views.get(win) === view) views.delete(win);
+        if (lead === view) {
+          const front = context.windows.frontmost();
+          takeLead((front && views.get(front)) || null);
+        }
         view.onQuit();
       });
       return view;
@@ -157,7 +189,22 @@ export function create(context: AppFactoryContext) {
   // file opener tells the user why.
   trips.onOpen(open);
 
-  return {
+  /** The trip window a script acts on: the frontmost, or a new one. */
+  async function scriptTarget(): Promise<AtlasScriptTarget> {
+    const front = (): AtlasViewHandle | undefined => {
+      const win = context.windows.frontmost();
+      return (win && views.get(win)) || [...views.values()].at(-1);
+    };
+    if (!front()) await instance.show();
+    const view = front();
+    if (!view) throw new YoreError("Could not open an Atlas window", "APP_NOT_RUNNING");
+    return view.scriptTarget;
+  }
+
+  const instance = {
+    // `import "atlas" for Atlas` (wren.ts): every call on the frontmost trip.
+    wrenService: createAtlasService(scriptTarget),
+    scriptTarget,
     async show() {
       if (!starting) {
         // A trip opened already (a double-clicked file): no draft as well.
@@ -235,7 +282,9 @@ export function create(context: AppFactoryContext) {
       // window's close does.
       for (const v of all) v.flush();
       for (const v of all) v.onQuit();
+      takeLead(null);
       life.abort();
     },
   };
+  return instance;
 }

@@ -71,6 +71,7 @@ import { createTestShelf } from "../../sdk/wren/runtime/test-shelf.ts";
 import { createFakes } from "../../sdk/wren/runtime/testing/fakes.ts";
 import { setTestingHost } from "../../sdk/system/testing/internal/host.ts";
 import { Archive } from "../../sdk/wren/generated/lib/archive/Archive.ts";
+import { Atlas } from "../../sdk/wren/generated/apps/atlas/Atlas.ts";
 import { ArchiveReader } from "../../sdk/wren/generated/lib/archive/ArchiveReader.ts";
 import { HttpResponse } from "../../sdk/wren/generated/net/http/HttpResponse.ts";
 import { Notify } from "../../sdk/wren/generated/system/notify/Notify.ts";
@@ -831,6 +832,48 @@ function fakeDesktop() {
   });
   const archive = stub(Archive, { open: () => zip });
 
+  // Atlas with one trip window: Denver to Cheyenne on the built-in map, and
+  // one pushpin.
+  const step = (text: string, heading: string, miles: number, totalMiles: number) => ({
+    text,
+    heading,
+    miles,
+    totalMiles,
+    clock: "8:00 AM",
+  });
+  const denverToCheyenne = (stops: string[]) => ({
+    stops,
+    edition: "base",
+    miles: 101,
+    minutes: 95,
+    approximate: false,
+    steps: [
+      step("Depart Denver", "N", 0, 0),
+      step("Continue north on Interstate 25", "N", 101, 101),
+      step("Arrive at Cheyenne", "", 0, 101),
+    ],
+  });
+  let atlasPins = [{ id: "pin-1", label: "Union Station", lon: -104.99, lat: 39.75 }];
+  const atlas = stub(Atlas, {
+    props: { shownRoute: { get: () => denverToCheyenne(["Denver", "Cheyenne"]) } },
+    onShownRouteChange: () => {},
+    find: ({ query }) =>
+      query === "Denver"
+        ? [{ name: "Denver", detail: "CO · 715k", lon: -104.99, lat: 39.74, kind: "city" }]
+        : [],
+    route: ({ stops }) => denverToCheyenne([...stops]),
+    pins: () => atlasPins,
+    addPin: ({ lon, lat, label }) => {
+      const pin = { id: `pin-${atlasPins.length + 1}`, label, lon, lat };
+      atlasPins = [...atlasPins, pin];
+      return pin;
+    },
+    removePin: ({ id }) => {
+      atlasPins = atlasPins.filter((p) => p.id !== id);
+    },
+    edition: () => "base",
+  });
+
   return {
     hosts: {
       bindings: [
@@ -843,6 +886,7 @@ function fakeDesktop() {
         app,
         http,
         archive,
+        atlas,
         audio,
         midi,
         speech,

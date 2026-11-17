@@ -61,6 +61,19 @@ describe("route client", () => {
     w.reply(w.sent[0]!.id, { itinerary: {}, editionUsed: "base" });
   });
 
+  test("a plan in another lane (a script's) supersedes neither", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(() => w);
+    const window = c.plan(REQ);
+    const script = c.plan(REQ, "script-1");
+    // Both are sent, each with its lane, and both are answered.
+    expect(w.sent.map((m) => (m as { lane?: string }).lane)).toEqual(["plan", "script-1"]);
+    w.reply(w.sent[0]!.id, { itinerary: {}, editionUsed: "base" });
+    w.reply(w.sent[1]!.id, { itinerary: {}, editionUsed: "base" });
+    expect(isSuperseded(await window)).toBe(false);
+    expect(isSuperseded(await script)).toBe(false);
+  });
+
   test("optimize is not superseded by a plan", async () => {
     const w = new FakeWorker();
     const c = createRouteClient(() => w);

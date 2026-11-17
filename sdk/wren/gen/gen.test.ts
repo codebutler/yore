@@ -1564,6 +1564,34 @@ export const mood = property<string>(TOPIC, "calm");`),
     expect(found.join("\n")).toContain('is `property("<topic>", <literal>)`');
   });
 
+  test("an app service's bus property is sdk/system/bus.ts's property, however it is imported", () => {
+    // Renamed on import: still the bus's property, so it is accepted.
+    const renamed = problems({
+      ...fakeBus,
+      "apps/demo/wren.ts": service(`import { property as cell } from "../../sdk/system/bus.ts";
+/** The demo's mood. */
+export const mood = cell<string>("t.mood", "calm");`),
+      "apps/demo/index.ts": "export function create() { return { wrenService: {} }; }\n",
+    });
+    expect(renamed).toEqual([]);
+    // A function of the same name from anywhere else is refused: the
+    // adapter would open a bus cell the app never writes.
+    const lookalike = problems({
+      ...fakeBus,
+      "apps/demo/cells.ts": `import type { BusProperty } from "../../sdk/system/bus.ts";
+export function property<T>(topic: string, initial: T): BusProperty<T> {
+  void topic;
+  let v = initial;
+  return { get: () => v, set: (n) => void (v = n), on: () => () => true };
+}`,
+      "apps/demo/wren.ts": service(`import { property } from "./cells.ts";
+/** The demo's mood. */
+export const mood = property<string>("t.mood", "calm");`),
+      "apps/demo/index.ts": "export function create() { return { wrenService: {} }; }\n",
+    });
+    expect(lookalike.join("\n")).toContain("from sdk/system/bus.ts");
+  });
+
   test("an app service never hands a script a handle", () => {
     const found = problems({
       "sdk/rooms.ts": service(`/** A room.

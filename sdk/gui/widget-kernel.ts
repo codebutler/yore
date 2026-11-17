@@ -2457,7 +2457,22 @@ export class WidgetNode {
 
   _publishLifecycle(): void {}
 
+  /** The node realized by this widget's renderer root. */
+  // oxlint-disable-next-line typescript/prefer-return-this-type -- A composite may select a different WidgetNode.
+  protected mountRootNode(): WidgetNode {
+    return this;
+  }
+
   protected mount<TTarget, TTree>(
+    renderer: WidgetRenderer<TTarget, TTree>,
+    target: TTarget,
+    environment?: UiEnvironment,
+    options: WidgetMountOptions = {},
+  ): MountedWidgetTree<TTarget, TTree> {
+    return this.mountRootNode().#mountSelected(renderer, target, environment, options);
+  }
+
+  #mountSelected<TTarget, TTree>(
     renderer: WidgetRenderer<TTarget, TTree>,
     target: TTarget,
     environment?: UiEnvironment,

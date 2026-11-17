@@ -1,13 +1,7 @@
 import { setWindowGeometryKey } from "../window-frame/geometry-key.ts";
-import type {
-  Dispose,
-  MountedWidgetTree,
-  WidgetId,
-  WidgetMountOptions,
-  WindowKeyHandler,
-} from "../../widget-kernel.ts";
+import type { Dispose, WidgetId, WindowKeyHandler } from "../../widget-kernel.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
-import type { WidgetEventResponse, WidgetRenderer } from "../../../platform/renderer/types.ts";
+import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import type { UndoHistory } from "../../undo-history.ts";
 import { createHeldKeys, type HeldKeys } from "../held-keys.ts";
@@ -1003,13 +997,8 @@ export class Window extends WindowBody {
   }
 
   /** The renderer mounts the frame; the Window itself is its content child. */
-  protected override mount<TTarget, TTree>(
-    renderer: WidgetRenderer<TTarget, TTree>,
-    target: TTarget,
-    environment?: UiEnvironment,
-    options: WidgetMountOptions = {},
-  ): MountedWidgetTree<TTarget, TTree> {
-    return widgetKernel(this.#frame).mount(renderer, target, environment, options);
+  protected override mountRootNode(): WidgetNode {
+    return this.#frame;
   }
 
   override _mountableAsRoot(): boolean {

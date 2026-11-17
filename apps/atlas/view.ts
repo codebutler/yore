@@ -402,7 +402,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     const steps = plan.get()?.itinerary.steps.length ?? 0;
     if (itineraryShown || !steps) return;
     itineraryShown = true;
-    setTimeout(() => dock.show("itinerary"), 0);
+    // A quit before the task runs leaves the disposed dock alone.
+    setTimeout(() => {
+      if (!quitting) dock.show("itinerary");
+    }, 0);
   });
 
   // ── Commands ─────────────────────────────────────────────────────

@@ -87,6 +87,12 @@ const run = async (source: string) => {
   return { rc, out: v.output(), errors };
 };
 
+/** A row's first child's text, or "" while the row has no child (or no text). */
+function firstCellText(row: WidgetNode): string {
+  const cell = row.childNodes[0];
+  return cell ? ((cell as unknown as { getText?(): string }).getText?.() ?? "") : "";
+}
+
 async function until(ready: () => boolean): Promise<void> {
   const deadline = performance.now() + 2000;
   while (!ready() && performance.now() < deadline) await tick();
@@ -1084,10 +1090,7 @@ System.print(list.items)
     const renderer = new RecordingRenderer();
     const mounted = list.mount(renderer, "items-vm");
     renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
-    const texts = () =>
-      list
-        .getRowWidgets()
-        .map((row) => (row.childNodes[0] as unknown as { getText?(): string }).getText?.() ?? "");
+    const texts = () => list.getRowWidgets().map(firstCellText);
     await until(() => texts().join() === "Ada,Grace");
     expect(texts()).toEqual(["Ada", "Grace"]);
     const ada = list.getRowWidgets()[0];
@@ -1162,10 +1165,7 @@ System.print(plain.items)
       renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
       return m;
     });
-    const texts = (list: Rows) =>
-      list
-        .getRowWidgets()
-        .map((row) => (row.childNodes[0] as unknown as { getText?(): string }).getText?.() ?? "");
+    const texts = (list: Rows) => list.getRowWidgets().map(firstCellText);
     await until(
       () => texts(plain).join() === "Ada,Grace" && texts(custom).join() === "<Ada>,<Grace>",
     );
@@ -1217,10 +1217,7 @@ System.print(list.selectedItem)
     const renderer = new RecordingRenderer();
     const mounted = list.mount(renderer, "listview-vm-literal");
     renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
-    const texts = () =>
-      list
-        .getRowWidgets()
-        .map((row) => (row.childNodes[0] as unknown as { getText?(): string }).getText?.() ?? "");
+    const texts = () => list.getRowWidgets().map(firstCellText);
     await until(() => texts().join() === "Ada,Grace,Ada");
     expect(texts()).toEqual(["Ada", "Grace", "Ada"]);
     await until(() => list.getSelectedIndex() === 1);
@@ -1505,10 +1502,7 @@ Probe.keep(list)
     const renderer = new RecordingRenderer();
     const mounted = list.mount(renderer, "listview-vm-follow");
     renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
-    const texts = () =>
-      list
-        .getRowWidgets()
-        .map((row) => (row.childNodes[0] as unknown as { getText?(): string }).getText?.() ?? "");
+    const texts = () => list.getRowWidgets().map(firstCellText);
     await until(() => texts().join() === "Ada,Grace");
     const before = list.getRowWidgets();
     const renamed = await run(`ada.name.set("Augusta")`);
@@ -1545,8 +1539,8 @@ fromRows.value = "Grace"
       return m;
     });
     const label = (list: Rows, i: number) => {
-      const cell = list.getRowWidgets()[i]?.childNodes[0];
-      return cell ? (cell as unknown as { getText?(): string }).getText?.() : undefined;
+      const row = list.getRowWidgets()[i];
+      return row ? firstCellText(row) : undefined;
     };
     await until(
       () =>

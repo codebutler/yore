@@ -43,19 +43,19 @@ function setup(
       ...more,
     });
     const mounted = environment.mount(editor.root);
-    const find = (label: string): Widget => {
+    const query = (label: string): Widget | undefined => {
       const visit = (node: Widget): Widget | undefined =>
         node.state.semantics.label === label
           ? node
           : node.childNodes.map((child) => visit(child as Widget)).find(Boolean);
-      return requiredFixtureValue(
-        visit(editor.root),
-        "apps/wrench/binding-editor.test.ts requires visit(editor.root)",
-      );
+      return visit(editor.root);
     };
+    const find = (label: string): Widget =>
+      requiredFixtureValue(query(label), `binding-editor.test.ts: no widget labelled ${label}`);
     return {
       editor,
       find,
+      query,
       mode: find("Binding mode") as Select,
       change(label: string, value: string, checked: boolean | null = null) {
         renderer.emit({ type: "change", id: find(label).id, value, checked });
@@ -145,7 +145,7 @@ test("two-way is a labelled Link checkbox, enabled only by a writable cell", () 
 test("a row without Link (a command's) shows no Link checkbox", () => {
   const s = setup("", false, { linkable: false });
   try {
-    expect(s.find("Link (two-way)")).toBeUndefined();
+    expect(s.query("Link (two-way)")).toBeUndefined();
   } finally {
     s.dispose();
   }

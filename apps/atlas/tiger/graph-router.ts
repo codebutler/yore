@@ -643,25 +643,33 @@ export const ROUTE_TILE_BUDGET = 600;
  * bytes (plus `TILE_VISIT_BYTES` a tile). The ruling counts bytes, not
  * tiles, since most tiles of a big ellipse are empty or small.
  *
- * Measured (Task 18b) on the national 2006 disc: `planTiger` in a Chromium
- * 156 module worker over the disc's routing files, with Find's index built
- * beside it as the route worker keeps it, the V8 heap sampled over CDP
- * (`Runtime.getHeapUsage`, every ~10 ms), a forced GC before each plan. The
- * heap is ~47 MB after opening the disc and its index, 64–83 MB after a
- * plan (the graph's cost tables and the tile cache). Peak committed heap,
- * resident data included: long trips with no ellipse 228–242 MB (Hartford →
- * Boston, Seattle → Miami); exact legs 219–224 MB at a 3.1 MB ellipse
- * (Philadelphia), 239–253 MB at 4.0–4.1 MB between Baltimore's centre and
- * its neighbourhoods, 248 MB at 4.4 MB (Hartford → New Haven), 234–256 MB at
- * 5.0 MB (Baltimore → Towson). Repeats of one leg differ by up to 20 MB (GC
- * timing), so 4 MB keeps the measured dense-city legs at or under 253 MB.
- * Typed arrays (the graph's buffer, its cost tables, the search state) are
- * outside this figure: ~105 MB resident on the national disc, 145–180 MB at
- * a plan's peak.
+ * Measured (Task 18b fix round) in the app's own route worker, driven
+ * through the page (stops chosen, Get Directions), on the national discs;
+ * V8 heap (`Runtime.getHeapUsage`, sampled every ~10 ms, a forced GC
+ * before each plan) and typed-array buffers (`backingStorageSize`: the
+ * graph's buffer, its cost tables, the search state) reported apart.
+ * Peak heap / peak typed buffers / total, one plan:
+ *
+ * | Trip | 2006 | 1992 |
+ * |---|---|---|
+ * | Hartford → Boston | 193 / 135 / 318 MB | 167 / 306 / 473 MB |
+ * | Seattle → Miami | 189 / 145 / 330 MB | 200 / 554 / 747 MB |
+ * | Baltimore centre → east (exact, 4.0 MB) | 219 / 155 / 374 MB | 176 / 305 / 480 MB |
+ * | Boston City Hall point (an island in 2006) | 151 / 140 / 286 MB | 172 / 311 / 483 MB |
+ *
+ * Resident after a plan: 2006 75–87 MB heap + 105 MB buffers; 1992 96 MB +
+ * 285 MB. A second plan started while the first runs (a stop dragged)
+ * peaks higher, the first plan's garbage not yet collected: 2006 208–287
+ * MB heap, 1992 225–238 MB. 4 MB keeps one plan's heap under 256 MB with a
+ * city centre's windows at both ends. The total footprint is the buffers':
+ * decoding graph.bin keeps its whole ArrayBuffer (87 MB in 2006, 243 MB in
+ * 1992); streaming graph.bin from its Blob into only the arrays the router
+ * reads is the follow-up for it.
  *
  * Before Task 18b the CT 1992 measurements of Task 12 set 5 MB; on the
- * national disc a long trip with no ellipse then peaked at 380–390 MB and a
- * stop on an island piece at 1.1 GB, so the budget was not the peak's cause.
+ * national disc a long trip with no ellipse then peaked at 380–390 MB of
+ * heap and a stop on an island piece at 1.1 GB, so the budget was not the
+ * peak's cause.
  */
 export const ROUTE_BYTE_BUDGET = 4_000_000;
 

@@ -377,10 +377,7 @@ export async function tigerTimeMatrix(
 ): Promise<Float64Array> {
   const n = stops.length;
   const m = new Float64Array(n * n);
-  const windowOf = windowCache(
-    src,
-    byteBudget((tx, ty) => src.tiles.bytes(tx, ty)),
-  );
+  const windowOf = windowCache(src);
   const load = (tx: number, ty: number) => src.tiles.tile(tx, ty);
   const none: RouteBudget = { limit: 0, cost: () => 1 };
   const o: RouteOptions = { objective: "quickest", ...avoid };

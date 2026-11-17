@@ -617,22 +617,25 @@ spellings give 823,053 graph edges (786,183), 34,038 highway rows (21,636)
 and 859,948 unparsed route-like names (1,001,770); places.json.gz carries
 each town's `roads` (1,796,448 bytes), which Find ranks by.
 
-The routing worker (`planTiger` in a Chromium module worker with Find's
-index built beside it, over the rebuilt disc's files; peak committed V8
-heap with resident data / the same plus typed-array backing stores):
+The routing worker, measured in the app's own route worker driven through
+the page (Task 18b fix round): peak V8 heap / peak typed-array buffers
+(graph buffer, cost tables, search state) / total, for one plan.
 
-| Trip | Before (25c07fc0) | After |
+| Trip | 2006 | 1992 |
 |---|---|---|
-| Hartford → Boston (by main roads) | 387 / 551 MB | 242 / 414 MB |
-| Seattle → Miami (by main roads) | 382 / 512 MB, 21.6 s | 228 / 397 MB, 1.4 s |
-| Hartford → New Haven (exact, 4.4 MB ellipse) | 305 MB (no index) | 248 / 429 MB |
-| Boston City Hall (an island piece) → Hartford | 1,130 MB (no index) | 189 MB (no index) |
-| Baltimore centre → neighbourhoods (exact, 4.0–4.1 MB) | — | 239–253 MB |
-| Baltimore → Towson (exact, 5.0 MB, budget raised to measure) | — | 234–256 MB |
+| Hartford → Boston (by main roads) | 193 / 135 / 318 MB | 167 / 306 / 473 MB |
+| Seattle → Miami (by main roads) | 189 / 145 / 330 MB | 200 / 554 / 747 MB |
+| Baltimore centre → east (exact, 4.0 MB ellipse) | 219 / 155 / 374 MB | 176 / 305 / 480 MB |
+| Boston City Hall point (an island piece in 2006) | 151 / 140 / 286 MB | 172 / 311 / 483 MB |
 
-`ROUTE_BYTE_BUDGET` is 4 MB (was 5 MB); repeats of one leg differ by up to
-20 MB with GC timing. Typed arrays (the graph's buffer and cost tables, the
-search state) are ~105 MB resident and 145–180 MB at a plan's peak.
+Before Task 18b (2006, same trips): 380–390 MB of heap on the long trips
+and 1.1 GB for the island stop. Resident after a plan: 2006 75–87 MB heap
++ 105 MB buffers, 1992 96 MB + 285 MB. A plan started while another runs
+peaks at 208–287 MB of heap (2006) before the first's garbage is collected.
+`ROUTE_BYTE_BUDGET` is 4 MB (was 5 MB). Follow-up for the total footprint:
+stream graph.bin from its Blob into only the arrays the router reads, instead
+of keeping the whole decoded buffer (87 MB in 2006, 243 MB in 1992); 1992's
+Seattle → Miami search state reached ~270 MB of typed buffers.
 
 ### Connectivity on the Natural Earth editions (decided 2026-11-11, revised 2026-11-12)
 

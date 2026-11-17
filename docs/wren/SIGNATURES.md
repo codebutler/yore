@@ -56,8 +56,8 @@ One row of a route's directions.
 
 - `text` — `text as String`. The instruction, as the Itinerary reads it aloud ("Turn left onto Interstate 25").
 - `heading` — `heading as String`. The compass heading it sets off on ("N", "SE"), or "" for a stop or a state line.
-- `miles` — `miles as Num`. Miles of this step, to a tenth.
-- `totalMiles` — `totalMiles as Num`. Miles from the start to the end of this step, to a tenth.
+- `miles` — `miles as Num`. Miles driven after this step until the next instruction, to a tenth (0 for a stop, a state line or the arrival).
+- `totalMiles` — `totalMiles as Num`. Miles from the start of the route to where this step is, to a tenth.
 - `clock` — `clock as String`. The local time the step starts ("8:00 AM", with the day when it changes: "Tue 8:00 AM").
 
 ## ShownRouteChangeEvent (value, import "atlas")

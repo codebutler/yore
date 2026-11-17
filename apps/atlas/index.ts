@@ -27,9 +27,12 @@ import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { decodeTrip, tripId } from "./trip-file.ts";
 import { legacyItems, withLegacyItems } from "./trip-doc.ts";
 import { DIRECTIONS_KIND } from "./share-out.ts";
-import { createAtlasService, type AtlasScriptTarget } from "./script-service.ts";
-import { shownRoute, type AtlasRoute } from "./wren.ts";
-import { effect, untrack } from "../../sdk/std/signal.ts";
+import {
+  createAtlasService,
+  createShownRouteLead,
+  type AtlasScriptTarget,
+} from "./script-service.ts";
+import { shownRoute } from "./wren.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 
 /** Where the pushpins lived before they belonged to trips. */
@@ -138,20 +141,8 @@ export function create(context: AppFactoryContext) {
     );
   }
 
-  // `Atlas.shownRoute`: the route of the trip window the user worked in
-  // last (the lead), whichever app is active now; null with none.
-  let lead: AtlasViewHandle | null = null;
-  let published = "null";
-  const publishRoute = (route: AtlasRoute | null): void => {
-    const text = JSON.stringify(route);
-    if (text === published) return;
-    published = text;
-    shownRoute.set(route);
-  };
-  const takeLead = (view: AtlasViewHandle | null): void => {
-    lead = view;
-    publishRoute(view ? untrack(() => view.shownRoute.get()) : null);
-  };
+  // `Atlas.shownRoute`: the route of the trip window worked in last.
+  const routeLead = createShownRouteLead((route) => shownRoute.set(route));
 
   const open = tripOpener({
     mount: (m) => context.windows.mount(m),
@@ -163,22 +154,19 @@ export function create(context: AppFactoryContext) {
       viewsByDocument.set(document, view);
       // A stop still waiting on its lookup is written before the close saves.
       const release = context.windows.onBeforeClose(win, () => view.flush());
-      const stopPublishing = effect(() => {
-        const route = view.shownRoute.get();
-        if (lead === view) publishRoute(route);
-      });
+      const stopPublishing = routeLead.built(view.shownRoute);
       win.onActiveChange((active) => {
-        if (active) takeLead(view);
+        if (active) routeLead.activated(view.shownRoute);
       });
-      if (!lead) takeLead(view);
       win.own(() => {
         release();
         stopPublishing();
         if (views.get(win) === view) views.delete(win);
-        if (lead === view) {
-          const front = context.windows.frontmost();
-          takeLead((front && views.get(front)) || null);
-        }
+        // The closing window is out of `views`: the frontmost trip left, or
+        // the newest.
+        const front = context.windows.frontmost();
+        const next = (front && views.get(front)) || [...views.values()].at(-1);
+        routeLead.closed(view.shownRoute, next?.shownRoute ?? null);
         view.onQuit();
       });
       return view;
@@ -282,7 +270,7 @@ export function create(context: AppFactoryContext) {
       // window's close does.
       for (const v of all) v.flush();
       for (const v of all) v.onQuit();
-      takeLead(null);
+      routeLead.quit();
       life.abort();
     },
   };

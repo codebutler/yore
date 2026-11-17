@@ -7,6 +7,7 @@
 // window supplies only its map, roads and trip.
 
 import { YoreError } from "../../sdk/std/errors.ts";
+import { effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import { candidates, search, type HitKind, type SearchIndex } from "./search-index.ts";
 import { looksLikeAddress } from "./tiger/address.ts";
 import { createStops, stopLetter } from "./stops.ts";
@@ -241,6 +242,52 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
       if (!deps.pins().some((p) => p.id === id)) return false;
       deps.removePin(id);
       return true;
+    },
+  };
+}
+
+/**
+ * `Atlas.shownRoute`'s publisher: the route of the trip window the user
+ * worked in last (the lead), whichever app is active now. The first window
+ * leads until another is activated; only the lead's changes are published;
+ * a closing lead hands over to `next` (the frontmost trip left), or null.
+ */
+export function createShownRouteLead(publish: (route: AtlasRoute | null) => void) {
+  type Shows = ReadSignal<AtlasRoute | null>;
+  let lead: Shows | null = null;
+  let published = "null";
+  const send = (route: AtlasRoute | null): void => {
+    const text = JSON.stringify(route);
+    if (text === published) return;
+    published = text;
+    publish(route);
+  };
+  const take = (view: Shows | null): void => {
+    lead = view;
+    send(view ? untrack(() => view.get()) : null);
+  };
+  return {
+    /** A window was built: its route is published while it leads. Returns
+     *  the stop for its teardown. */
+    built(view: Shows): () => void {
+      const stop = effect(() => {
+        const route = view.get();
+        if (lead === view) send(route);
+      });
+      if (!lead) take(view);
+      return stop;
+    },
+    /** A trip window became the active one. */
+    activated(view: Shows): void {
+      take(view);
+    },
+    /** A window closed; `next` is the trip window that leads now, if any. */
+    closed(view: Shows, next: Shows | null): void {
+      if (lead === view) take(next === view ? null : next);
+    },
+    /** Atlas quit: no route is shown. */
+    quit(): void {
+      take(null);
     },
   };
 }

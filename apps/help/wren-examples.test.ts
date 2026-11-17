@@ -848,8 +848,8 @@ function fakeDesktop() {
     minutes: 95,
     approximate: false,
     steps: [
-      step("Depart Denver", "N", 0, 0),
-      step("Continue north on Interstate 25", "N", 101, 101),
+      step("Depart Denver", "N", 101, 0),
+      step("Enter Wyoming", "", 0, 92.3),
       step("Arrive at Cheyenne", "", 0, 101),
     ],
   });

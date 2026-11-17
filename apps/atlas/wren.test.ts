@@ -3,8 +3,12 @@
 // pins.
 import { describe, expect, test } from "bun:test";
 import { buildSearchIndex } from "./search-index.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import type { AddressAnswer } from "./address-answer.ts";
+import type { AtlasRoute } from "./wren.ts";
 import {
   createAtlasService,
+  createShownRouteLead,
   shownRouteValue,
   windowScriptTarget,
   type WindowTargetDeps,
@@ -41,15 +45,16 @@ const step = (kind: Step["kind"], over: Partial<Step>): Step => ({
   ...over,
 });
 
-/** A Denver → Cheyenne plan: depart, I-25 north, arrive (101 mi). */
+/** A Denver → Cheyenne plan: depart north on I-25 (its 101 mi follow the
+ *  row), cross into Wyoming, arrive. A step's total is where it is. */
 const ITINERARY: Itinerary = {
   steps: [
-    step("depart", { near: "Denver", road: { kind: "interstate", number: "25", name: "I-25" } }),
-    step("continue", {
+    step("depart", {
+      near: "Denver",
       road: { kind: "interstate", number: "25", name: "I-25" },
       legMeters: 101 * MI,
-      totalMeters: 101 * MI,
     }),
+    step("state", { state: "Wyoming", totalMeters: 92.3 * MI }),
     step("arrive", { near: "Cheyenne", totalMeters: 101 * MI }),
   ],
   passes: [],
@@ -62,7 +67,7 @@ const ITINERARY: Itinerary = {
 };
 const PLAN: PlanResult = { itinerary: ITINERARY, editionUsed: "base" };
 
-function fakeWindow(opts: { editable?: boolean; plan?: PlanResult } = {}) {
+function fakeWindow(opts: { editable?: boolean; plan?: PlanResult; address?: AddressAnswer } = {}) {
   const sent: { req: PlanRequest; lane: string | undefined }[] = [];
   let pins: TripPin[] = [];
   const edits: string[] = [];
@@ -76,7 +81,11 @@ function fakeWindow(opts: { editable?: boolean; plan?: PlanResult } = {}) {
         sent.push({ req, lane });
         return opts.plan ?? PLAN;
       },
-      address: async () => ({ kind: "needTiger" }),
+      // An address answers on a later turn, as the routing worker does.
+      address: async () => {
+        await new Promise((r) => setTimeout(r, 1));
+        return opts.address ?? { kind: "needTiger" };
+      },
     },
     trip: () => DEFAULT_TRIP,
     now: () => new Date(2026, 10, 17, 12).getTime(),
@@ -108,7 +117,9 @@ describe("the Atlas Wren service", () => {
     expect(r.edition).toBe("base");
     expect(r.approximate).toBe(false);
     expect(r.steps[0]!.text).toBe("Depart Denver north on I-25");
-    expect(r.steps[1]).toMatchObject({ heading: "N", miles: 101, totalMiles: 101 });
+    expect(r.steps[0]).toMatchObject({ heading: "N", miles: 101, totalMiles: 0 });
+    expect(r.steps[1]).toMatchObject({ heading: "", miles: 0, totalMiles: 92.3 });
+    expect(r.steps[2]).toMatchObject({ miles: 0, totalMiles: 101 });
     // The stops were resolved as stop rows: Denver's own place, in the
     // scripts' own lane (never the window's "plan").
     expect(w.sent).toHaveLength(1);
@@ -144,6 +155,29 @@ describe("the Atlas Wren service", () => {
     const two = await w.service.route(["Denver", "Springfield"]).catch((e: unknown) => e);
     expect(two).toMatchObject({ code: "NOT_FOUND", message: "Springfield" });
     expect(w.sent).toHaveLength(0);
+  });
+
+  test("an address stop waits for its lookup, as a stop row does", async () => {
+    const hit = (label: string, lon: number, lat: number) => ({
+      id: `addr:${label}`,
+      label,
+      detail: "Denver, CO 80202",
+      marks: [],
+      lon,
+      lat,
+    });
+    const w = fakeWindow({
+      address: { kind: "hits", hits: [hit("1701 Wynkoop St", -105, 39.75)] },
+    });
+    const r = await w.service.route(["1701 Wynkoop St, Denver CO", "Cheyenne"]);
+    expect(r.stops[0]).toBe("1701 Wynkoop St, Denver CO");
+    expect(w.sent[0]!.req.stops[0]).toMatchObject({ lon: -105, lat: 39.75 });
+    // An address the edition cannot look up is no place.
+    const none = fakeWindow();
+    const err = await none.service
+      .route(["1701 Wynkoop St, Denver CO", "Cheyenne"])
+      .catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "NOT_FOUND", message: "1701 Wynkoop St, Denver CO" });
   });
 
   test("a leg with no road is NO_ROUTE", async () => {
@@ -195,5 +229,64 @@ describe("the Atlas Wren service", () => {
     expect(shownRouteValue(PLAN)).toMatchObject({ stops: ["Denver", "Cheyenne"], miles: 101 });
     expect(shownRouteValue(null)).toBeNull();
     expect(shownRouteValue({ ...PLAN, failedLeg: 0 })).toBeNull();
+  });
+});
+
+describe("Atlas.shownRoute follows the trip window worked in last", () => {
+  const route = (miles: number): AtlasRoute => ({
+    stops: ["A", "B"],
+    edition: "base",
+    miles,
+    minutes: 1,
+    approximate: false,
+    steps: [],
+  });
+
+  test("the lead's changes are published, another window's are not", () => {
+    const published: (number | null)[] = [];
+    const lead = createShownRouteLead((r) => published.push(r?.miles ?? null));
+    const first = signal<AtlasRoute | null>(null);
+    const second = signal<AtlasRoute | null>(null);
+    lead.built(first);
+    lead.built(second);
+    first.set(route(10));
+    // The second window's plan, while the first leads: nothing.
+    second.set(route(20));
+    expect(published).toEqual([10]);
+    // Activating the second hands it the lead and its route.
+    lead.activated(second);
+    first.set(route(11));
+    expect(published).toEqual([10, 20]);
+    // Back to the first, which has no route now.
+    first.set(null);
+    lead.activated(first);
+    expect(published).toEqual([10, 20, null]);
+    // The same value again is not published again.
+    lead.activated(first);
+    expect(published).toEqual([10, 20, null]);
+  });
+
+  test("a closing lead hands over to the next trip window, the last to null; quit is null", () => {
+    const published: (number | null)[] = [];
+    const lead = createShownRouteLead((r) => published.push(r?.miles ?? null));
+    const first = signal<AtlasRoute | null>(route(10));
+    const second = signal<AtlasRoute | null>(route(20));
+    const stopFirst = lead.built(first);
+    lead.built(second);
+    expect(published).toEqual([10]);
+    // A window that does not lead closes: nothing changes.
+    lead.closed(second, first);
+    expect(published).toEqual([10]);
+    lead.built(second);
+    lead.activated(second);
+    stopFirst();
+    lead.closed(second, first);
+    expect(published).toEqual([10, 20, 10]);
+    lead.closed(first, null);
+    expect(published).toEqual([10, 20, 10, null]);
+    lead.built(first);
+    expect(published).toEqual([10, 20, 10, null, 10]);
+    lead.quit();
+    expect(published).toEqual([10, 20, 10, null, 10, null]);
   });
 });

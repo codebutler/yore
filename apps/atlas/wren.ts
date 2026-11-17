@@ -42,9 +42,10 @@ export interface AtlasStep {
   text: string;
   /** The compass heading it sets off on ("N", "SE"), or "" for a stop or a state line. */
   heading: string;
-  /** Miles of this step, to a tenth. */
+  /** Miles driven after this step until the next instruction, to a tenth (0 for
+   *  a stop, a state line or the arrival). */
   miles: number;
-  /** Miles from the start to the end of this step, to a tenth. */
+  /** Miles from the start of the route to where this step is, to a tenth. */
   totalMiles: number;
   /** The local time the step starts ("8:00 AM", with the day when it changes: "Tue 8:00 AM"). */
   clock: string;

@@ -118,10 +118,11 @@ class AtlasStep {
   // state line.
   heading as String
 
-  // Miles of this step, to a tenth.
+  // Miles driven after this step until the next instruction, to a tenth (0
+  // for a stop, a state line or the arrival).
   miles as Num
 
-  // Miles from the start to the end of this step, to a tenth.
+  // Miles from the start of the route to where this step is, to a tenth.
   totalMiles as Num
 
   // The local time the step starts ("8:00 AM", with the day when it changes:

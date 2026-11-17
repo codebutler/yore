@@ -13,8 +13,9 @@ export const AtlasStep = defineValue("AtlasStep", {
   fieldDocs: {
     text: 'The instruction, as the Itinerary reads it aloud ("Turn left onto Interstate 25").',
     heading: 'The compass heading it sets off on ("N", "SE"), or "" for a stop or a state line.',
-    miles: "Miles of this step, to a tenth.",
-    totalMiles: "Miles from the start to the end of this step, to a tenth.",
+    miles:
+      "Miles driven after this step until the next instruction, to a tenth (0 for a stop, a state line or the arrival).",
+    totalMiles: "Miles from the start of the route to where this step is, to a tenth.",
     clock:
       'The local time the step starts ("8:00 AM", with the day when it changes: "Tue 8:00 AM").',
   },

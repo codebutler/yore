@@ -396,3 +396,41 @@ test("whenPainted after a Paint finished still waits for it to be on screen", as
   expect(done).toBe(true);
   s.canvas.dispose();
 });
+
+test("a canvas printed as paper draws in software; one on screen keeps WebGL", async () => {
+  const { PrintHost } = await import("./print-host.ts");
+  const { Box } = await import("./box.ts");
+  const host = recordingEnvironment();
+  const options: unknown[] = [];
+  const recorded = (): DrawingThread => {
+    const t = fakeThread();
+    return {
+      ...t.thread,
+      attach(transfer, size, appearance, events, opts) {
+        options.push(opts);
+        return t.thread.attach(transfer, size, appearance, events, opts);
+      },
+    };
+  };
+  const attach = (canvas: Canvas) => {
+    host.renderer.commandResults.push({
+      type: "canvas-drawing",
+      target: { type: "canvas-worker-transfer", width: 20, height: 20, displayPaced: false },
+    });
+    host.renderer.emit({ type: "resize", id: canvas.id, width: 20, height: 20 });
+  };
+  const screen = new Canvas();
+  screen.onPaint(() => {}, recorded());
+  screen.mount(host.renderer, "painting", host.environment);
+  attach(screen);
+
+  const printHost = new PrintHost();
+  host.environment.mount(printHost);
+  const paper = new Canvas();
+  paper.onPaint(() => {}, recorded());
+  printHost.printContent(new Box().child(paper));
+  attach(paper);
+  expect(options).toEqual([{ software: false }, { software: true }]);
+  printHost.dispose();
+  screen.dispose();
+});

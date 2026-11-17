@@ -91,6 +91,13 @@ export interface CanvasModes {
     maxHeight: number,
   ): { width: number; height: number } | null;
   stopMirror(): void;
+  /** Draw the canvas's painted picture in software from its next attach: no
+   *  WebGL context of its own (DrawingSurfaceOptions.software). For content
+   *  that is only for paper, which may hold many canvases at once and must
+   *  not take the browser's few contexts from the canvases on screen. */
+  drawInSoftware(): void;
+  /** Whether `drawInSoftware` was asked for. */
+  drawsInSoftware(): boolean;
 }
 
 let modesOf: (canvas: Canvas) => CanvasModes;
@@ -153,6 +160,7 @@ export class Canvas extends Widget {
   #pointerLocked = false;
   #workerTransfer: "available" | "transferring" | "transferred" | "terminal-failure" = "available";
   #painting: CanvasPainting | null = null;
+  #software = false;
 
   static {
     paintingOf = (canvas) => canvas.#paintingOf();
@@ -177,6 +185,8 @@ export class Canvas extends Widget {
       claimDrawing: () => canvas.#claim("drawing"),
       drawingAction: (action) => canvas.#write(action),
       size: () => ({ width: canvas.#width, height: canvas.#height }),
+      drawInSoftware: () => void (canvas.#software = true),
+      drawsInSoftware: () => canvas.#software,
       whenReady: () => canvas.whenReady(),
       mirrorWindow: (frameId, maxWidth, maxHeight) =>
         canvas.#mirrorWindow(frameId, maxWidth, maxHeight),

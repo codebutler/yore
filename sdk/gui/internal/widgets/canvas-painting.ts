@@ -302,8 +302,11 @@ export class CanvasPainting {
     );
     this.#displayPaced = transfer.displayPaced;
     // A canvas that only shows a retained picture is drawn in software: no
-    // WebGL context of its own (thread.ts's DrawingSurfaceOptions).
-    const software = !!this.#picture && !this.#paints.length && !this.#remote;
+    // WebGL context of its own (thread.ts's DrawingSurfaceOptions). So is one
+    // whose owner asked (paper: print content).
+    const software =
+      (!!this.#picture && !this.#paints.length && !this.#remote) ||
+      canvasModes(this.#canvas).drawsInSoftware();
     this.#surface = this.#thread.attach(
       transfer,
       size,

@@ -19,13 +19,17 @@
 //
 // Paper is light: the content paints in the light scheme (`colorScheme`),
 // canvases included, whatever mode the desktop is in.
+//
+// Paper canvases draw in software (`CanvasModes.drawInSoftware`): a long
+// document holds many at once, and a browser keeps only so many WebGL
+// contexts — past that it loses the oldest, the window's own canvases.
 
 import type { PrintOptions } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Widget } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Image } from "./image.ts";
-import { Canvas } from "./canvas.ts";
+import { Canvas, canvasModes } from "./canvas.ts";
 
 /** The longest a print waits for its pictures and canvases, ms: one that
  *  never settles must not hold the print forever. */
@@ -80,6 +84,10 @@ export class PrintHost extends Widget {
     this.#release();
     this.#content = content;
     widgetKernel(content).paint({ colorScheme: "light" });
+    // Paper canvases draw in software: a long document holds many at once,
+    // and each WebGL context past the browser's few would cost the oldest —
+    // the window's own canvases on screen — theirs.
+    for (const canvas of canvasesIn(content)) canvasModes(canvas).drawInSoftware();
     // Listen before mounting, so a picture that loads at once is heard.
     const images = loadingImages(content);
     const settled = images.map(

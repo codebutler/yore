@@ -441,6 +441,43 @@ describe("YoreLink", () => {
     expect(host.windows).toHaveLength(1);
     expect(hostFake.reshown).toEqual([host.windows[0]!.win]);
   });
+
+  test("an invite whose window's session died joins afresh", async () => {
+    const hub = createTestSessionHub();
+    const ada = { pubkey: "a".repeat(64), screenName: "Ada" };
+    const bob = { pubkey: "b".repeat(64), screenName: "Bob" };
+    const share: DocumentKindSpec = { ...SPEC, share: true, scheme: "jot" };
+    const hostFake = fake({ "/Home/Documents/Jots/Plan.jot": "draft one" });
+    (hostFake.deps as { host: KindDeps["host"] }).host = async (o) => hub.sessions(ada).host(o);
+    const host = kindWith(hostFake, share);
+    await host.kind.open("/Home/Documents/Jots/Plan.jot");
+    const command = host.windows[0]!.win.command(DOCUMENT_SHARE_COMMAND)!;
+    command.run();
+    await tick();
+    await tick();
+    const invite = hub.hostedBy(ada.pubkey)[0]!;
+    const peerFake = fake();
+    let joins = 0;
+    (peerFake.deps as { join: KindDeps["join"] }).join = async (i) => {
+      joins++;
+      return hub.sessions(bob).join(i);
+    };
+    const peer = kindWith(peerFake, share);
+    expect(await peer.kind.join(invite)).toBe(true);
+    await hub.drain();
+    await tick();
+    // The host stops: the peer's session is dead.
+    command.run();
+    await hub.drain();
+    await tick();
+    const dead = peer.windows[0]!;
+    expect(dead.doc.editable).toBe(false);
+    expect(await peer.kind.join(invite)).toBe(true);
+    expect(joins).toBe(2);
+    expect(peerFake.closeBoxes).toEqual([dead.win]);
+    expect(peerFake.reshown).toEqual([]);
+    expect(peer.windows).toHaveLength(2);
+  });
 });
 
 describe("one document, one window", () => {

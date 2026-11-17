@@ -200,6 +200,7 @@ export class Segmented<T extends string = string> extends Widget {
         (value) => this.#report(value),
         this.#compact,
       );
+      if (!this.isEnabled()) this.#strip.enabled(false);
       this.#options = options;
       this.#none.set(options.length === 0);
       return;
@@ -334,6 +335,7 @@ export class Segmented<T extends string = string> extends Widget {
   override enabled(value = true): this {
     super.enabled(value);
     for (const button of this.#buttons) button.enabled(value);
+    this.#strip?.enabled(value);
     return this;
   }
 

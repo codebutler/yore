@@ -446,6 +446,8 @@ export const TAB_DEFAULTS = {
     foreground: { token: "foreground", opacity: 0.95 },
     weight: 600,
   },
+  // A disabled tab (a disabled strip's) dims, like a segment.
+  disabled: { opacity: 0.45 },
   disabledHover: { foreground: { token: "foreground", opacity: 0.9 } },
 } as const satisfies WidgetRecipeDefaults;
 
@@ -473,6 +475,8 @@ export const TAB_SUBTLE_DEFAULTS = {
     borderBottom: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.12 } },
     background: { token: "accent", opacity: 0.12 },
   },
+  // A disabled tab (a disabled strip's) dims, like a segment.
+  disabled: { opacity: 0.45 },
   disabledHover: { foreground: { token: "foreground", opacity: 0.9 } },
 } as const satisfies WidgetRecipeDefaults;
 

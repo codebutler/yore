@@ -305,6 +305,7 @@ describe("shared widget defaults", () => {
     expect(
       resolveWidgetStyle({}, { recipe: "tab" }, { enabled: false, hovered: true }).paint.foreground,
     ).toEqual({ token: "foreground", opacity: 0.9 });
+    expect(resolveWidgetStyle({}, { recipe: "tab" }, { enabled: false }).paint.opacity).toBe(0.45);
     expect(resolveWidgetStyle({}, { recipe: "tabs" }).paint.scrollbar).toBe("thin");
     expect(TABS_DEFAULTS.paint.scrollbar).toBe("thin");
     expect(TAB_DEFAULTS.paint.outline).toBe("none");

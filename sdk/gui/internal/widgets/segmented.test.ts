@@ -68,3 +68,13 @@ test("a disabled control disables its segments, now and when rebuilt", () => {
   seg.enabled(true);
   expect(enabled()).toEqual([true, true, true]);
 });
+
+test("a disabled strip disables its tabs, and they dim", () => {
+  const seg = twin("strip").enabled(false);
+  const tabs = () => seg.childNodes.filter((c) => (c as Widget).state.semantics.role === "tab");
+  expect(tabs().map((c) => (c as Widget).state.control.enabled)).toEqual([false, false]);
+  seg.variant("subtle");
+  expect(tabs().map((c) => (c as Widget).state.control.enabled)).toEqual([false, false]);
+  seg.enabled(true);
+  expect(tabs().map((c) => (c as Widget).state.control.enabled)).toEqual([true, true]);
+});

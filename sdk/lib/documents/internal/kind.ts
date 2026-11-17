@@ -353,7 +353,7 @@ export class DocumentKind {
     return this.#openFile(path, true);
   }
 
-  /** Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. A session already showing in a window is brought forward instead. False when it could not; fails with the `onOpen` handler's error when that failed. */
+  /** Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. A session already showing in a window is brought forward instead (one whose session died is joined afresh in a new window). False when it could not; fails with the `onOpen` handler's error when that failed. */
   join(invite: string): Promise<boolean> {
     return this.#join(invite, true);
   }
@@ -530,8 +530,16 @@ export class DocumentKind {
           inviteSecret(s.open.session()?.invite ?? "") === key,
       );
       if (showing?.win) {
-        this.#deps.reshow(showing.win);
-        return true;
+        const state = showing.open.session()?.state;
+        if (showing.inode !== null || state === "connected" || state === "connecting") {
+          this.#deps.reshow(showing.win);
+          return true;
+        }
+        // A peer's copy whose session died (the host gone, the link lost):
+        // the invite joins afresh. The old session is left first, so the
+        // new one gets a room of its own, and its window closes.
+        await showing.open.detachSession();
+        this.#deps.pressCloseBox(showing.win);
       }
       const under = this.#joining.get(key);
       if (under) return settle(under, rethrow);

@@ -14,7 +14,7 @@
 //   itself). A connector (`Edge.connector`) is never named: between two
 //   stretches of the same road it is invisible; between different roads it
 //   belongs to the turn onto the next road.
-// - **Hops.** A stretch shorter than `HOP_METERS` (2 km) between two
+// - **Hops.** A stretch shorter than `scale.hopMeters` (2 km) between two
 //   stretches of the same road is folded into them. Natural Earth's lines
 //   are 1:10m (positions good to a few hundred metres), and every crossing is
 //   a junction, so a route can step onto a crossing road at one node and off
@@ -25,8 +25,8 @@
 //   that is not is "exit", the reverse is "merge" (Natural Earth has no
 //   ramps); otherwise the turn angle picks the verb by `VERB_DEGREES`
 //   (|angle| ≤ 20 continue, ≤ 60 bear, ≤ 135 turn, else sharp). The angle is
-//   from the previous road's bearing over its last `BEARING_WINDOW_M` to the
-//   next road's bearing over its first `BEARING_WINDOW_M` of named road
+//   from the previous road's bearing over its last `scale.bearingWindowMeters` to
+//   the next road's bearing over its first `scale.bearingWindowMeters` of named road
 //   (connectors before it skipped). `side` is set when |angle| > 20°.
 // - **Ferries.** A ferry crossing (`isFerry`: Natural Earth's ferry routes,
 //   TIGER's A65) is a stretch of its own, never merged with the road it
@@ -35,10 +35,10 @@
 // - **Heading** is the 8-point compass of a stretch's bearing from its start
 //   to its end (a point row: of the route where it stands).
 // - **toward** is the first city (from `ctx.cities`) whose centre is ahead:
-//   each pass of the route within `toward` of a city is placed where
+//   each pass of the route within `scale.towardMeters` of a city is placed where
 //   the route comes closest to its centre, and the first such place after the
 //   row on the same leg wins, so a row inside a city's radius with the centre
-//   still ahead names it. A city whose centre is within `HERE_METERS` (2 km)
+//   still ahead names it. A city whose centre is within `scale.hereMeters` (2 km)
 //   of the row's point (or, on a leg's first row, of its stop) is where the
 //   row is, not ahead. A city counts only in front of the row: the bearing
 //   from the row's point to its centre within `TOWARD_DEGREES` of the row's
@@ -52,7 +52,7 @@
 //   rule, so a point exactly on a border gets one deterministic answer) and a
 //   change between vertices is located on the segment by bisection. "No
 //   state" (sea, a lake, a gap in the simplified outlines) is unknown, not a
-//   state. A state run shorter than `STATE_HOLD_METERS` (1 km) that the route
+//   state. A state run shorter than `scale.stateHoldMeters` (1 km) that the route
 //   leaves again is dropped, then equal neighbours merge, so a road along a
 //   border never oscillates: one "state" row per crossing, at the point the
 //   new state begins. A run the route ends in counts at any length. The
@@ -72,10 +72,10 @@
 //   router's own seconds, change penalties included, at the row's point).
 //
 // - **Passes** (for the strip ribbon): every town the route comes within
-//   `PASS_METERS` (10 km) of, once per pass, at the metres of its closest
+//   `scale.passMeters` (10 km) of, once per pass, at the metres of its closest
 //   approach, in route order. The ribbon decides which to show.
 //
-// Scale and TIGER: the constants above are `NE_SCALE`; a TIGER edition passes
+// Scale and TIGER: the distances above are `NE_SCALE`'s; a TIGER edition passes
 // `TIGER_SCALE` (hop 100 m, bearing window 150 m, here 200 m, pass 3 km, state
 // hold 100 m). A road with `identity` is grouped by it (one stretch across
 // filings of one route); a `ramp` is folded into the turn like a connector,
@@ -138,7 +138,7 @@ export interface Step {
   path: [number, number][];
 }
 
-/** A town the route passes (within PASS_METERS), at its closest approach. */
+/** A town the route passes (within `scale.passMeters`), at its closest approach. */
 export interface Pass {
   name: string;
   state: string;
@@ -748,7 +748,7 @@ export function buildItinerary(
 
   const events = cityEvents(ctx.cities, line, cum, scale.towardMeters);
   /** The first city whose centre is ahead of `at` on this leg; a city whose
-   *  centre is within HERE_METERS of `here` (or of `stop`) is where the row
+   *  centre is within `scale.hereMeters` of `here` (or of `stop`) is where the row
    *  is, not ahead. */
   const towardAt = (
     at: number,

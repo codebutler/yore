@@ -6,6 +6,8 @@ export const manifest = {
   fileIcon: "px-earth",
   // Trips (.trip): one window per trip (index.ts's document kind).
   opens: ["trip"],
+  // Mail Directions… letters: Mail previews them with Atlas's card (mail-card.ts).
+  mailKinds: ["atlas-directions"],
   description:
     "Road atlas of the continental US — pan/zoom, find, pushpins, and highway directions with mileage.",
   keywords: [

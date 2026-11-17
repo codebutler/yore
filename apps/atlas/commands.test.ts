@@ -50,12 +50,22 @@ test("the toolbar holds exactly Zoom In, Zoom Out and Fit Route; Print Trip… l
     ["atlas.fit-route", "Fit Route", "target"],
     ["atlas.find", "Find…", "search"],
     ["atlas.print", "Print Trip…", "printer"],
+    ["atlas.add-to-calendar", "Add to Calendar…", "calendar"],
+    ["atlas.mail-directions", "Mail Directions…", "mail"],
   ];
   for (const [id, label, icon] of spec) {
     const command = win.command(id)!;
     expect([command.getLabel(), command.getIcon()]).toEqual([label, icon]);
   }
-  expect(win.getTitleCommands()[0]).toBe("atlas.print");
+  expect(win.getTitleCommands()).toEqual([
+    "atlas.print",
+    "atlas.add-to-calendar",
+    "atlas.mail-directions",
+    "separator",
+    "document.share",
+  ]);
+  for (const id of ["atlas.print", "atlas.add-to-calendar", "atlas.mail-directions"])
+    expect(win.command(id)!.getGroup()).toBe("Trip");
   expect(win.command("atlas.print")!.getShortcuts()).toEqual(["mod+p"]);
   expect(win.toolbarEntries()).toEqual(["atlas.zoom-in", "atlas.zoom-out", "atlas.fit-route"]);
   expect(win.toolbarItems()).toEqual([]);
@@ -71,12 +81,15 @@ test("there are no mode commands, no search item and no layers menu", () => {
   view.onQuit();
 });
 
-test("Fit Route and Print Trip… are disabled until there is a route", () => {
+test("Fit Route and the Trip commands are disabled until there is a route", () => {
   const view = build();
   const fit = view.root.command("atlas.fit-route")!;
   // Print Trip… follows the same rule: a plan with steps.
   const print = view.root.command("atlas.print")!;
+  const calendar = view.root.command("atlas.add-to-calendar")!;
+  const mail = view.root.command("atlas.mail-directions")!;
   expect(fit.isEnabled()).toBe(false);
+  expect([calendar.isEnabled(), mail.isEnabled()]).toEqual([false, false]);
   expect(print.isEnabled()).toBe(false);
   const itinerary = {
     passes: [],
@@ -108,9 +121,11 @@ test("Fit Route and Print Trip… are disabled until there is a route", () => {
   view.context.plan.set({ itinerary: { ...itinerary, steps: [step] }, editionUsed: "base" });
   expect(fit.isEnabled()).toBe(true);
   expect(print.isEnabled()).toBe(true);
+  expect([calendar.isEnabled(), mail.isEnabled()]).toEqual([true, true]);
   view.context.plan.set(null);
   expect(fit.isEnabled()).toBe(false);
   expect(print.isEnabled()).toBe(false);
+  expect([calendar.isEnabled(), mail.isEnabled()]).toEqual([false, false]);
   view.onQuit();
 });
 

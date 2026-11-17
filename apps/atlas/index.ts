@@ -26,6 +26,7 @@ import { parseAtlasLink } from "./links.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { decodeTrip, tripId } from "./trip-file.ts";
 import { legacyItems, withLegacyItems } from "./trip-doc.ts";
+import { DIRECTIONS_KIND } from "./share-out.ts";
 
 /** Where the pushpins lived before they belonged to trips. */
 const LEGACY_PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
@@ -217,6 +218,15 @@ export function create(context: AppFactoryContext) {
         target.root.command("atlas.find")?.run();
         return true;
       })();
+    },
+    // Mail previews a Mail Directions… letter with Atlas's card (manifest
+    // `mailKinds`); Mail asks before Atlas's window ever opens.
+    async registerMailPreviews() {
+      const [{ registerPreviewRenderer }, { renderDirectionsCard }] = await Promise.all([
+        import("../../sdk/system/mail/previews.ts"),
+        import("./mail-card.ts"),
+      ]);
+      registerPreviewRenderer(DIRECTIONS_KIND, renderDirectionsCard);
     },
     onQuit() {
       const all = [...views.values()];

@@ -39,6 +39,17 @@ import { createStops, loadTrip, type StopSource, type TripStore } from "./stops.
 import { tripId } from "./trip-file.ts";
 import { bindTrip, type TripBinding, type TripDoc } from "./trip-doc.ts";
 import { printTrip } from "./print.ts";
+import {
+  calendarDays,
+  DIRECTIONS_KIND,
+  directionsMail,
+  directionsMailBody,
+  stopNames,
+} from "./share-out.ts";
+import { routeLink } from "./links.ts";
+import type { Itinerary } from "./itinerary.ts";
+import { loadAppModule } from "../../sdk/system/apps.ts";
+import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import type { RouteOptions } from "./router.ts";
 import { describePlace } from "./nearest.ts";
 import { ROAD_SOURCES, discMeta, editionData, getActiveEditionId } from "./data-source.ts";
@@ -530,13 +541,76 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     const name = deps.document?.name;
     return name ? name.replace(/\.trip$/i, "") : window.getTitle() || "Trip";
   };
+  const hasSteps = computed(() => (plan.get()?.itinerary.steps.length ?? 0) > 0);
+  /** The link that plans this trip again: the stops as typed (places stay
+   *  queries), else as map points; a round trip ends back at the start. */
+  const tripLink = (it: Itinerary): string => {
+    const rows = untrack(() => stops.stops.get()).filter((r) => r.resolved);
+    const back = <T>(xs: T[]): T[] => (it.roundTrip && xs.length ? [...xs, xs[0]!] : xs);
+    const points = rows.map(
+      (r): StopSource => ({
+        kind: "point",
+        lon: r.resolved!.lon,
+        lat: r.resolved!.lat,
+        label: r.resolved!.label,
+      }),
+    );
+    return routeLink(back(rows.map((r) => r.source))) ?? routeLink(back(points)) ?? "";
+  };
+  const currentItinerary = (): Itinerary | null => {
+    const it = untrack(() => plan.get()?.itinerary);
+    return it?.steps.length ? it : null;
+  };
+  /** Add to Calendar…: one Travel event per driving day, once confirmed. */
+  async function addToCalendar(): Promise<void> {
+    const it = currentItinerary();
+    if (!it) return;
+    const days = calendarDays(it, stopNames(it), it.steps[0]!.clock, tripLink(it));
+    const n = days.length;
+    const ok = await confirmDialog(`Add ${n} driving ${n === 1 ? "day" : "days"} to Calendar?`, {
+      parent: window,
+      okLabel: "Add",
+    });
+    if (!ok) return;
+    try {
+      const calendar = await loadAppModule("calendar");
+      for (const day of days) await calendar.addEvent?.({ ...day, category: "travel" });
+    } catch (e) {
+      await alertDialog(
+        `The trip could not be added to Calendar: ${e instanceof Error ? e.message : String(e)}`,
+        { parent: window },
+      );
+    }
+  }
+  /** Mail Directions…: a new letter holding the directions and a route link. */
+  async function mailDirections(): Promise<void> {
+    const it = currentItinerary();
+    if (!it) return;
+    const m = directionsMail(it, stopNames(it), tripLink(it));
+    const mail = await loadAppModule("mail");
+    await mail.openCompose?.({
+      subject: m.title,
+      body: directionsMailBody(m),
+      kind: DIRECTIONS_KIND,
+    });
+  }
   for (const command of [
     new Command("atlas.print", "Print Trip…")
       .icon("printer")
       .group("Trip")
       .shortcut("mod+p")
-      .bindEnabled(computed(() => (plan.get()?.itinerary.steps.length ?? 0) > 0))
+      .bindEnabled(hasSteps)
       .onRun(() => printTrip(context, tripTitle())),
+    new Command("atlas.add-to-calendar", "Add to Calendar…")
+      .icon("calendar")
+      .group("Trip")
+      .bindEnabled(hasSteps)
+      .onRun(() => void addToCalendar()),
+    new Command("atlas.mail-directions", "Mail Directions…")
+      .icon("mail")
+      .group("Trip")
+      .bindEnabled(hasSteps)
+      .onRun(() => void mailDirections()),
     // Plain + and - (= is + without Shift), as in Viewer; the browser's own
     // ⌘+/⌘- page zoom is left alone.
     new Command("atlas.zoom-in", "Zoom In")
@@ -568,7 +642,13 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     window.addCommand(command);
   // YoreLink… is the trip kind's own command (document.share): a window
   // with no file (a peer's) has none, and the palette skips the id.
-  window.titleCommands(["atlas.print", "separator", "document.share"]);
+  window.titleCommands([
+    "atlas.print",
+    "atlas.add-to-calendar",
+    "atlas.mail-directions",
+    "separator",
+    "document.share",
+  ]);
   window.toolbar(["atlas.zoom-in", "atlas.zoom-out", "atlas.fit-route"], { id: "main" });
 
   // ── Status bar ───────────────────────────────────────────────────

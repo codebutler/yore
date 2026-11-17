@@ -124,6 +124,7 @@ export interface AppInstance {
   };
   openIm?(...args: unknown[]): unknown;
   openCompose?(...args: unknown[]): unknown;
+  addEvent?(...args: unknown[]): unknown;
   openConsole?(...args: unknown[]): unknown;
   openWith?(...args: unknown[]): unknown;
   runFileAction?(id: string, ctx: { entry: unknown }): unknown;

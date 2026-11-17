@@ -1,0 +1,32 @@
+// checkProgramMay: the desktop's own TypeScript (an app factory's trusted
+// Program) is never asked; a Wren program still is. The prompt itself is
+// the dialog service, stubbed here.
+import { expect, mock, test } from "bun:test";
+
+const asked: string[] = [];
+// Everything else in the module stays real (a module mock lasts the run).
+const real = await import("../../dialog.ts");
+mock.module("../../dialog.ts", () => ({
+  ...real,
+  customDialog: (opts: { title: string }) => {
+    asked.push(opts.title);
+    return { result: () => Promise.resolve(true) };
+  },
+}));
+
+const { checkProgramMay } = await import("./permissions.ts");
+const { makeProgram } = await import("../../program/internal/program.ts");
+
+test("an app factory's Program may act as the user without a prompt", async () => {
+  asked.length = 0;
+  const program = makeProgram({ title: "Atlas", path: "", app: "atlas", trusted: true, end() {} });
+  await checkProgramMay(program, "yorelink");
+  expect(asked).toEqual([]);
+});
+
+test("a Wren program is still asked", async () => {
+  asked.length = 0;
+  const program = makeProgram({ title: "Form1", path: "", end() {} });
+  await checkProgramMay(program, "yorelink");
+  expect(asked).toEqual(["Share as You"]);
+});

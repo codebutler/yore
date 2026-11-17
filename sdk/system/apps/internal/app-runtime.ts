@@ -517,11 +517,14 @@ export function createAppRuntime({
         },
       });
       // The app as a program, one per record: ending it quits this record
-      // only, never a successor launched after it.
+      // only, never a successor launched after it. It is the factory's own
+      // TypeScript — the desktop's, so never asked to act as the user (a
+      // Wren VM the app runs makes a Program of its own).
       const program = makeProgram({
         title: rec.entry?.label ?? id,
         path: "",
         app: id,
+        trusted: true,
         end: () => {
           if (processes.get(id) !== rec) return;
           void quitApp(id).catch((error) =>

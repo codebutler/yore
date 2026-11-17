@@ -243,7 +243,8 @@ const actionGates = new Map<string, WeakMap<Program, ReturnType<typeof createPro
 
 /**
  * Asks once per program (and run, for "Once") whether it may do `action` as
- * the user; the desktop's own code passes no program and is not asked. A
+ * the user; the desktop's own code passes no program (or a `trusted` one: an
+ * app's factory Program) and is not asked. A
  * refusal, or a program with no name at all, is a PermissionError. A program
  * with a name but no file (an unsaved project) is asked every run: two
  * unsaved "Form1"s must not share a grant.
@@ -254,6 +255,7 @@ export async function checkProgramMay(
 ): Promise<void> {
   if (!program) return;
   const spec = programSpec(program);
+  if (spec.trusted) return;
   if (!spec.title && !spec.path)
     throw new PermissionError(
       `a program with no name cannot be allowed to ${PROGRAM_ACTIONS[action].doing}`,

@@ -21,6 +21,10 @@ export interface ProgramSpec {
   /** The registry app it runs as ("" when it is not one: Scribe's script,
    *  a run in the IDE's own). */
   readonly app?: string;
+  /** The desktop's own TypeScript (an app's factory, AppFactoryContext.program):
+   *  trusted code, never asked whether it may act as the user
+   *  (`checkProgramMay`). A Wren program never is. */
+  readonly trusted?: boolean;
   /** End it now: its embedder stops it (its VM is disposed). */
   end(): void;
   /** Read a file beside the program's project by its relative name (a

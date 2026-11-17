@@ -20,6 +20,8 @@ test("Calc view reaches its real controls without importing the complete widget 
     expect(inputs).toContain(required);
   for (const unrelated of [
     "sdk/gui/toolkit.ts",
+    "sdk/gui/internal/text-collaboration.ts",
+    "vendor/yjs/yjs.mjs",
     "sdk/gui/internal/widgets/design-surface.ts",
     "sdk/gui/internal/widgets/document-layout.ts",
     "sdk/gui/internal/widgets/media-controls.ts",

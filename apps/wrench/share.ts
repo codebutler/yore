@@ -8,7 +8,7 @@
 // project leaves the first.
 
 import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
-import { createCodeEditorCollaboration } from "../../sdk/platform/code-editor-collaboration.ts";
+import { createCodeEditorCollaboration } from "../../sdk/gui/code-editor-collaboration.ts";
 import { Y, type awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
 import { createYHistory } from "../../sdk/net/yorelink/internal/y-history.ts";
 import { bindProjectSync, type ProjectSync } from "./collab-sync.ts";

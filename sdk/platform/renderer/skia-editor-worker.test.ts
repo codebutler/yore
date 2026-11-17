@@ -59,15 +59,12 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
               data.type === "measure"
                 ? raster.measure(data.request, data.input)
                 : data.type === "editing-query"
-                  ? data.calls.map((call) =>
-                      raster.query(
-                        requireFixture(
-                          layouts.get(data.layoutId),
-                          "skia-editor-worker.test.ts:61: expected layouts.get(data.layoutId)",
-                        ),
-                        call.method,
-                        call.args,
+                  ? raster.queryBatch(
+                      requireFixture(
+                        layouts.get(data.layoutId),
+                        "skia-editor-worker.test.ts:61: expected layouts.get(data.layoutId)",
                       ),
+                      data.calls,
                     )
                   : raster.raster(data.input, data.tile, data.selection);
             // Exercise the real transport's clone boundary, including bidi enums.

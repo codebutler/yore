@@ -4,6 +4,7 @@ import type {
   EditingQuery,
   EditingQueryCall,
   EditingQueryResult,
+  EditingQueryResponse,
 } from "./skia-editing-proxy.ts";
 import type { SkiaApi } from "./skia-api.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
@@ -231,13 +232,13 @@ export class SkiaTextRaster {
   ): EditingQueryResult {
     const shape = this.#layout(input).editing;
     if (!shape) throw new Error("Geometry requires an editing paragraph");
-    return this.#query(shape, input, method, args);
+    return this.#query(shape, input, method, args).value;
   }
   /** Resolve the styled layout once, not once per highlight in the batch. */
   queryBatch(
     input: RasterParagraphInput,
     calls: readonly EditingQueryCall[],
-  ): EditingQueryResult[] {
+  ): EditingQueryResponse[] {
     const shape = this.#layout(input).editing;
     if (!shape) throw new Error("Geometry requires an editing paragraph");
     return calls.map(({ method, args }) => this.#query(shape, input, method, args));
@@ -247,7 +248,7 @@ export class SkiaTextRaster {
     input: RasterParagraphInput,
     method: EditingQuery,
     args: readonly number[],
-  ): EditingQueryResult {
+  ): EditingQueryResponse {
     const bounded = <T>(items: T[], selection = false): T[] => {
       if (input.editing === "rich" && items.length > 8192)
         throw selection
@@ -267,20 +268,23 @@ export class SkiaTextRaster {
         const direction = argument(1);
         if (direction !== -1 && direction !== 0 && direction !== 1)
           throw new RangeError("Caret direction must be -1, 0, or 1");
-        return shape.caret(offset, direction, !!argument(2));
+        return { method, value: shape.caret(offset, direction, !!argument(2)) };
       }
       case "ranges":
-        return bounded(shape.ranges(argument(0), argument(1), !!argument(2)), true);
+        return {
+          method,
+          value: bounded(shape.ranges(argument(0), argument(1), !!argument(2)), true),
+        };
       case "hit":
-        return shape.hit(argument(0), argument(1));
+        return { method, value: shape.hit(argument(0), argument(1)) };
       case "hitRange":
-        return shape.hitRange(argument(0), argument(1));
+        return { method, value: shape.hitRange(argument(0), argument(1)) };
       case "getLineMetrics":
-        return bounded(shape.getLineMetrics());
+        return { method, value: bounded(shape.getLineMetrics()) };
       case "intrinsic":
-        return shape.intrinsic();
+        return { method, value: shape.intrinsic() };
       case "placeholders":
-        return bounded(shape.placeholders());
+        return { method, value: bounded(shape.placeholders()) };
     }
   }
   drop(input: RasterParagraphInput): void {

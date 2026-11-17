@@ -117,15 +117,12 @@ function harness() {
               data.type === "measure"
                 ? raster.measure(data.request, data.input)
                 : data.type === "editing-query"
-                  ? data.calls.map((call) =>
-                      raster.query(
-                        requireFixture(
-                          inputs.get(data.layoutId),
-                          "skia-rich-worker.test.ts:115: expected inputs.get(data.layoutId)",
-                        ),
-                        call.method,
-                        call.args,
+                  ? raster.queryBatch(
+                      requireFixture(
+                        inputs.get(data.layoutId),
+                        "skia-rich-worker.test.ts:115: expected inputs.get(data.layoutId)",
                       ),
+                      data.calls,
                     )
                   : raster.raster(data.input, data.tile, data.selection);
             worker.onmessage?.({

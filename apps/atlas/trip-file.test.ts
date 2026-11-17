@@ -1,0 +1,139 @@
+import { describe, expect, test } from "bun:test";
+import {
+  TRIP_FORMAT,
+  TripFormatError,
+  decodeTrip,
+  emptyTrip,
+  encodeTrip,
+  tripId,
+  type Trip,
+} from "./trip-file.ts";
+import { DEFAULT_TRIP } from "./trip.ts";
+
+const d = { settings: DEFAULT_TRIP, edition: "built-in" };
+
+function full(): Trip {
+  return {
+    edition: "1992",
+    stops: [
+      {
+        id: "a",
+        source: { kind: "place", query: "Reno" },
+        resolved: { lon: -119.8, lat: 39.5, label: "Reno, NV" },
+        resolvedOn: "1992",
+      },
+      {
+        id: "b",
+        source: { kind: "point", lon: -100, lat: 40, label: "Dropped pin" },
+        resolved: { lon: -100, lat: 40, label: "Dropped pin" },
+        resolvedOn: "1992",
+      },
+      { id: "c", source: { kind: "place", query: "Nowhere" }, resolved: null, resolvedOn: null },
+    ],
+    roundTrip: true,
+    options: { objective: "shortest", avoidTolls: true, avoidFerries: false },
+    settings: { ...DEFAULT_TRIP, mpg: 30 },
+    view: { cx: 1, cy: 2, scale: 3 },
+    views: [{ id: "v1", name: "Home", cx: 4, cy: 5, scale: 6 }],
+    pins: [
+      { id: "p1", lon: -120, lat: 39, label: "Gas", n: 1 },
+      { id: "p2", lon: -121, lat: 38, label: "Food", n: 2 },
+    ],
+    annotations: [
+      {
+        id: "n1",
+        kind: "line",
+        points: [
+          [0, 0],
+          [1, 1],
+        ],
+        n: 1,
+      },
+      { id: "n2", kind: "highlight", points: [[2, 2]], n: 2 },
+      { id: "n3", kind: "text", at: [3, 3], text: "Hi", n: 3 },
+    ],
+    measures: [
+      {
+        id: "m1",
+        kind: "path",
+        points: [
+          [0, 0],
+          [1, 1],
+        ],
+        n: 1,
+      },
+      { id: "m2", kind: "radius", centre: [5, 5], miles: 25, n: 2 },
+    ],
+  };
+}
+
+describe("trip file", () => {
+  test("round-trips a full trip", () => {
+    const t = full();
+    expect(decodeTrip(JSON.parse(JSON.stringify(encodeTrip(t))), d)).toEqual(t);
+  });
+
+  test("an empty value is an empty trip", () => {
+    const t = decodeTrip({}, d);
+    expect(t).toEqual(emptyTrip(d.settings, d.edition));
+    expect(t.stops.length).toBe(2);
+    expect(t.options).toEqual({ objective: "quickest", avoidTolls: false, avoidFerries: false });
+  });
+
+  test("a newer version is refused", () => {
+    expect(() => decodeTrip({ format: TRIP_FORMAT, version: 2 }, d)).toThrow(
+      new TripFormatError("This trip was saved by a newer Atlas (version 2)."),
+    );
+    expect(() => decodeTrip({ format: TRIP_FORMAT, version: 2 }, d)).toThrow(TripFormatError);
+  });
+
+  test("another format is refused", () => {
+    expect(() => decodeTrip({ format: "x" }, d)).toThrow("This file is not an Atlas trip.");
+    expect(() => decodeTrip("nope", d)).toThrow(TripFormatError);
+  });
+
+  test("items are separate keys", () => {
+    const keys = Object.keys(encodeTrip(full()));
+    expect(keys.filter((k) => k === "pin:p1").length).toBe(1);
+    expect(keys).toContain("pin:p2");
+    expect(keys).toContain("note:n3");
+    expect(keys).toContain("measure:m2");
+    expect(keys).not.toContain("pins");
+  });
+
+  test("damaged items are dropped, the rest kept", () => {
+    const e = encodeTrip(full());
+    e["pin:p1"] = { lon: "a", lat: 1, label: "x", n: 1 };
+    e["note:n1"] = { kind: "line", points: [], n: 1 };
+    e["note:n2"] = { kind: "zigzag", points: [[1, 1]], n: 2 };
+    const t = decodeTrip(e, d);
+    expect(t.pins.map((p) => p.id)).toEqual(["p2"]);
+    expect(t.annotations.map((a) => a.id)).toEqual(["n3"]);
+    expect(t.measures.length).toBe(2);
+  });
+
+  test("order follows n then id", () => {
+    const e = encodeTrip(emptyTrip(DEFAULT_TRIP, "x"));
+    e["pin:b"] = { lon: 1, lat: 1, label: "", n: 2 };
+    e["pin:z"] = { lon: 1, lat: 1, label: "", n: 1 };
+    e["pin:a"] = { lon: 1, lat: 1, label: "", n: 2 };
+    expect(decodeTrip(e, d).pins.map((p) => p.id)).toEqual(["z", "a", "b"]);
+  });
+
+  test("wrong-shaped values fall back to defaults", () => {
+    const t = decodeTrip({ settings: 5, options: "x", stops: 3, view: [] }, d);
+    expect(t.settings).toEqual(DEFAULT_TRIP);
+    expect(t.stops.length).toBe(2);
+    expect(t.view).toBeNull();
+  });
+
+  test("tripId is 8 hex chars and differs", () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 1000; i++) {
+      const id = tripId();
+      expect(id).toMatch(/^[0-9a-f]{8}$/);
+      seen.add(id);
+    }
+    expect(seen.size).toBe(1000);
+  });
+});

@@ -449,7 +449,10 @@ function stopRow(
     effect(() => {
       const open = typingOpen.get();
       untrack(() => {
-        if (!open) return closePopup();
+        if (!open) {
+          closePopup();
+          return;
+        }
         if (popup) return;
         const environment = mountedEnvironmentOf(field);
         if (!environment) return;

@@ -54,7 +54,7 @@ mkdirSync(work, { recursive: true });
 
 let total = 0;
 for (const [i, src] of SOURCES.entries()) {
-  const zip = join(work, `src${i}.zip`);
+  const zip = join(work, `src${String(i)}.zip`);
   execFileSync("curl", ["-fsS", "-o", zip, src.url], { stdio: "inherit" });
   const digest = createHash("sha256").update(readFileSync(zip)).digest("hex");
   if (digest !== src.sha256) {
@@ -71,7 +71,7 @@ for (const [i, src] of SOURCES.entries()) {
     const gz = gzipSync(bytes, { level: 9 });
     writeFileSync(join(dir, `${member}.gz`), gz);
     total += gz.length;
-    console.log(`${src.dir}/${member}.gz ${bytes.length} → ${gz.length} bytes`);
+    console.log(`${src.dir}/${member}.gz ${String(bytes.length)} → ${String(gz.length)} bytes`);
   }
 }
 console.log(`wrote ${(total / 1048576).toFixed(2)} MB to ${OUT}`);

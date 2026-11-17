@@ -274,7 +274,14 @@ describe("route plan on the real network", () => {
       { lon: -99.8, lat: 40 },
       { lon: -98.7, lat: 40 },
     ];
-    expect(Number.isFinite(timeMatrix(ferryNet, stops)[1]!)).toBe(true);
+    expect(
+      Number.isFinite(
+        requiredFixtureValue(
+          timeMatrix(ferryNet, stops)[1],
+          "expected timeMatrix(ferryNet, stops)[1]",
+        ),
+      ),
+    ).toBe(true);
     expect(timeMatrix(ferryNet, stops, { avoidTolls: false, avoidFerries: true })[1]).toBe(
       Infinity,
     );
@@ -463,7 +470,7 @@ describe("route client: an edition's roads", () => {
     // Another lane (a stop field) and a plan are not superseded by Find's.
     const stop = c.address("base", "5 Elm St, Clinton", "stop-1");
     const plan = c.plan(REQ);
-    expect(isSuperseded((await first)!)).toBe(true);
+    expect(isSuperseded(requiredFixtureValue(await first, "expected (await first)"))).toBe(true);
     expect(w.sent.map((m) => m.type)).toEqual(["address", "address", "address", "plan"]);
     expect(w.sent[1]).toMatchObject({
       edition: "base",
@@ -471,15 +478,21 @@ describe("route client: an edition's roads", () => {
       lane: "find",
     });
     const third = c.address("base", "199 Main St, Clinton");
-    expect(isSuperseded((await second)!)).toBe(true);
-    w.reply(w.sent[2]!.id, { kind: "needTiger" });
-    w.reply(w.sent[3]!.id, { itinerary: {}, editionUsed: "base" });
-    w.reply(w.sent[4]!.id, { kind: "needTiger" });
+    expect(isSuperseded(requiredFixtureValue(await second, "expected (await second)"))).toBe(true);
+    w.reply(requiredFixtureValue(w.sent[2], "expected w.sent[2]").id, { kind: "needTiger" });
+    w.reply(requiredFixtureValue(w.sent[3], "expected w.sent[3]").id, {
+      itinerary: {},
+      editionUsed: "base",
+    });
+    w.reply(requiredFixtureValue(w.sent[4], "expected w.sent[4]").id, { kind: "needTiger" });
     expect(await stop).toEqual({ kind: "needTiger" });
-    expect(isSuperseded((await plan)!)).toBe(false);
+    expect(isSuperseded(requiredFixtureValue(await plan, "expected (await plan)"))).toBe(false);
     expect(await third).toEqual({ kind: "needTiger" });
     // A late answer for a superseded query is dropped.
-    w.reply(w.sent[0]!.id, { kind: "notFound", year: 1992 });
+    w.reply(requiredFixtureValue(w.sent[0], "expected w.sent[0]").id, {
+      kind: "notFound",
+      year: 1992,
+    });
   });
 
   test("an address on a TIGER edition is sent after its files; Detailed's are never read for one", async () => {

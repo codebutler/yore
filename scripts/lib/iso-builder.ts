@@ -74,7 +74,7 @@ export function buildIsoFromDir({
     "xorriso",
     [
       "-outdev",
-      `stdio:${out}`,
+      `stdio:${String(out)}`,
       "-blank",
       "as_needed",
       "-volid",

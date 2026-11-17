@@ -3,6 +3,7 @@
 // from the build's test fixture (scripts/atlas/tiger/routing-fixture.ts);
 // only this test imports it.
 
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { haversineMeters } from "../network.ts";
 import { pathPieces, route, snap, type RouteOptions, type Snap } from "../router.ts";
@@ -56,7 +57,7 @@ function legOf(r: LegRoute | NoRoute): LegRoute {
 
 /** A chain's middle vertex, degrees. */
 function mid(c: TileChain): [number, number] {
-  const p = c.pts[c.pts.length >> 1]!;
+  const p = requiredFixtureValue(c.pts[c.pts.length >> 1], "expected c.pts[c.pts.length >> 1]");
   return [p[0] / 1e6, p[1] / 1e6];
 }
 
@@ -75,33 +76,64 @@ async function pair(from: TileChain, to: TileChain): Promise<Pair> {
   const local = pairNet(wa, wb);
   return {
     local,
-    a: moveSnap(wa.makeLocal().net, wa.snap!, local.net)!,
-    b: moveSnap(wb.makeLocal().net, wb.snap!, local.net)!,
-    xa: moveSnap(wa.makeLocal().net, wa.snap!, fx.exact.net)!,
-    xb: moveSnap(wb.makeLocal().net, wb.snap!, fx.exact.net)!,
+    a: requiredFixtureValue(
+      moveSnap(wa.makeLocal().net, requiredFixtureValue(wa.snap, "expected wa.snap"), local.net),
+      'expected moveSnap(wa.makeLocal().net, requiredFixtureValue(wa.snap, "expected w',
+    ),
+    b: requiredFixtureValue(
+      moveSnap(wb.makeLocal().net, requiredFixtureValue(wb.snap, "expected wb.snap"), local.net),
+      'expected moveSnap(wb.makeLocal().net, requiredFixtureValue(wb.snap, "expected w',
+    ),
+    xa: requiredFixtureValue(
+      moveSnap(wa.makeLocal().net, requiredFixtureValue(wa.snap, "expected wa.snap"), fx.exact.net),
+      'expected moveSnap(wa.makeLocal().net, requiredFixtureValue(wa.snap, "expected w',
+    ),
+    xb: requiredFixtureValue(
+      moveSnap(wb.makeLocal().net, requiredFixtureValue(wb.snap, "expected wb.snap"), fx.exact.net),
+      'expected moveSnap(wb.makeLocal().net, requiredFixtureValue(wb.snap, "expected w',
+    ),
   };
 }
 
 function exactTlids(edges: number[]): number[] {
-  return edges.map((e) => fx.exact.net.roads[fx.exact.net.edges[e]!.road]!.tlid!);
+  return edges.map((e) =>
+    requiredFixtureValue(
+      requiredFixtureValue(
+        fx.exact.net.roads[
+          requiredFixtureValue(fx.exact.net.edges[e], "expected fx.exact.net.edges[e]").road
+        ],
+        'expected fx.exact.net.roads[requiredFixtureValue(fx.exact.net.edges[e], "expect',
+      ).tlid,
+      "expected requiredFixtureValue(fx.exact.net.roads[requiredFixtureValue(fx.exact.",
+    ),
+  );
 }
 
 /** The point a fraction `f` of the way along a chain's vertices' path, degrees. */
 function along(c: TileChain, f: number): [number, number] {
   const pts = c.pts.map((p): [number, number] => [p[0] / 1e6, p[1] / 1e6]);
   const seg: number[] = [];
-  for (let k = 1; k < pts.length; k++) seg.push(haversineMeters(...pts[k - 1]!, ...pts[k]!));
+  for (let k = 1; k < pts.length; k++)
+    seg.push(
+      haversineMeters(
+        ...requiredFixtureValue(pts[k - 1], "expected pts[k - 1]"),
+        ...requiredFixtureValue(pts[k], "expected pts[k]"),
+      ),
+    );
   let want = f * seg.reduce((x, y) => x + y, 0);
   for (let k = 1; k < pts.length; k++) {
-    const m = seg[k - 1]!;
+    const m = requiredFixtureValue(seg[k - 1], "expected seg[k - 1]");
     if (want <= m || k === pts.length - 1) {
       const u = m === 0 ? 0 : want / m;
-      const [a, b] = [pts[k - 1]!, pts[k]!];
+      const [a, b] = [
+        requiredFixtureValue(pts[k - 1], "expected pts[k - 1]"),
+        requiredFixtureValue(pts[k], "expected pts[k]"),
+      ];
       return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
     }
     want -= m;
   }
-  return pts[0]!;
+  return requiredFixtureValue(pts[0], "expected pts[0]");
 }
 
 describe("composite router, 2006 Middlesex", () => {
@@ -113,14 +145,19 @@ describe("composite router, 2006 Middlesex", () => {
       (c) =>
         c.cls === "A4" &&
         c.cm > 30_000 &&
-        c.pts[0]![0] === c.pts[c.pts.length - 1]![0] &&
-        c.pts[0]![1] === c.pts[c.pts.length - 1]![1],
+        requiredFixtureValue(c.pts[0], "expected c.pts[0]")[0] ===
+          requiredFixtureValue(c.pts[c.pts.length - 1], "expected c.pts[c.pts.length - 1]")[0] &&
+        requiredFixtureValue(c.pts[0], "expected c.pts[0]")[1] ===
+          requiredFixtureValue(c.pts[c.pts.length - 1], "expected c.pts[c.pts.length - 1]")[1],
     );
-    const l1 = loops[0]!;
-    const l2 = loops.find((c) => {
-      const d = haversineMeters(...mid(l1), ...mid(c));
-      return d > 1000 && d < 5000;
-    })!;
+    const l1 = requiredFixtureValue(loops[0], "expected loops[0]");
+    const l2 = requiredFixtureValue(
+      loops.find((c) => {
+        const d = haversineMeters(...mid(l1), ...mid(c));
+        return d > 1000 && d < 5000;
+      }),
+      "expected loops.find((c) => { const d = haversineMeters(...mid(l1), ...mid(c)); ",
+    );
     expect(l2).toBeDefined();
     let checked = 0;
     for (const fa of [0.1, 0.9])
@@ -128,13 +165,38 @@ describe("composite router, 2006 Middlesex", () => {
         const wa = await stopWindow(fx.graph, ...along(l1, fa), fx.load);
         const wb = await stopWindow(fx.graph, ...along(l2, fb), fx.load);
         const roadOf = (w: typeof wa) =>
-          w.makeLocal().net.roads[w.makeLocal().net.edges[w.snap!.edge]!.road]!;
+          requiredFixtureValue(
+            w.makeLocal().net.roads[
+              requiredFixtureValue(
+                w.makeLocal().net.edges[requiredFixtureValue(w.snap, "expected w.snap").edge],
+                'expected w.makeLocal().net.edges[requiredFixtureValue(w.snap, "expected w.snap"',
+              ).road
+            ],
+            "expected w.makeLocal().net.roads[requiredFixtureValue(w.makeLocal().net.edges[r",
+          );
         expect(roadOf(wa).tlid).toBe(l1.tlid);
         expect(roadOf(wb).tlid).toBe(l2.tlid);
-        const xa = moveSnap(wa.makeLocal().net, wa.snap!, fx.exact.net)!;
-        const xb = moveSnap(wb.makeLocal().net, wb.snap!, fx.exact.net)!;
+        const xa = requiredFixtureValue(
+          moveSnap(
+            wa.makeLocal().net,
+            requiredFixtureValue(wa.snap, "expected wa.snap"),
+            fx.exact.net,
+          ),
+          'expected moveSnap(wa.makeLocal().net, requiredFixtureValue(wa.snap, "expected w',
+        );
+        const xb = requiredFixtureValue(
+          moveSnap(
+            wb.makeLocal().net,
+            requiredFixtureValue(wb.snap, "expected wb.snap"),
+            fx.exact.net,
+          ),
+          'expected moveSnap(wb.makeLocal().net, requiredFixtureValue(wb.snap, "expected w',
+        );
         for (const o of [QUICK, SHORT]) {
-          const x = route(fx.exact.net, xa, xb, o)!;
+          const x = requiredFixtureValue(
+            route(fx.exact.net, xa, xb, o),
+            "expected route(fx.exact.net, xa, xb, o)",
+          );
           const xp = pathPieces(fx.exact.net, xa, xb, x);
           expect(Math.abs(xp.reduce((m, q) => m + q.meters, 0) - x.meters)).toBeLessThan(1e-6);
           const leg = legOf(await routeLeg(fx.graph, wa, wb, o, fx.load));
@@ -145,7 +207,10 @@ describe("composite router, 2006 Middlesex", () => {
           if (o === SHORT) {
             // Shortest is symmetric: the way back is as long (a figure taken
             // from the wrong end of a loop breaks this).
-            const back = route(fx.exact.net, xb, xa, o)!;
+            const back = requiredFixtureValue(
+              route(fx.exact.net, xb, xa, o),
+              "expected route(fx.exact.net, xb, xa, o)",
+            );
             expect(Math.abs(back.meters - x.meters)).toBeLessThanOrEqual(1e-6 * x.meters);
             const cBack = legOf(await routeLeg(fx.graph, wb, wa, o, fx.load)).path;
             expect(Math.abs(cBack.meters - c.meters)).toBeLessThanOrEqual(1e-6 * c.meters);
@@ -158,12 +223,21 @@ describe("composite router, 2006 Middlesex", () => {
 
   test("over the tile budget a leg is approximate, else exact (both objectives)", async () => {
     const streets = fx.all.filter((c) => c.cls === "A4" && c.road.name !== "");
-    const from = streets[0]!;
-    const to = streets.find((c) => haversineMeters(...mid(from), ...mid(c)) > 10_000)!;
+    const from = requiredFixtureValue(streets[0], "expected streets[0]");
+    const to = requiredFixtureValue(
+      streets.find((c) => haversineMeters(...mid(from), ...mid(c)) > 10_000),
+      "expected streets.find((c) => haversineMeters(...mid(from), ...mid(c)) > 10_000)",
+    );
     const wa = await stopWindow(fx.graph, ...mid(from), fx.load);
     const wb = await stopWindow(fx.graph, ...mid(to), fx.load);
-    const xa = moveSnap(wa.makeLocal().net, wa.snap!, fx.exact.net)!;
-    const xb = moveSnap(wb.makeLocal().net, wb.snap!, fx.exact.net)!;
+    const xa = requiredFixtureValue(
+      moveSnap(wa.makeLocal().net, requiredFixtureValue(wa.snap, "expected wa.snap"), fx.exact.net),
+      'expected moveSnap(wa.makeLocal().net, requiredFixtureValue(wa.snap, "expected w',
+    );
+    const xb = requiredFixtureValue(
+      moveSnap(wb.makeLocal().net, requiredFixtureValue(wb.snap, "expected wb.snap"), fx.exact.net),
+      'expected moveSnap(wb.makeLocal().net, requiredFixtureValue(wb.snap, "expected w',
+    );
     for (const o of [SHORT, QUICK]) {
       const cost = (p: { meters: number; seconds: number }) => (o === SHORT ? p.meters : p.seconds);
       const over = legOf(await routeLeg(fx.graph, wa, wb, o, fx.load, 1));
@@ -172,7 +246,10 @@ describe("composite router, 2006 Middlesex", () => {
       const fits = legOf(await routeLeg(fx.graph, wa, wb, o, fx.load));
       expect(fits.approximate).toBe(false);
       expect(fits.tiles).toBeGreaterThan(1);
-      const x = route(fx.exact.net, xa, xb, o)!;
+      const x = requiredFixtureValue(
+        route(fx.exact.net, xa, xb, o),
+        "expected route(fx.exact.net, xa, xb, o)",
+      );
       expect(Math.abs(cost(fits.path) - cost(x))).toBeLessThanOrEqual(1e-6 * cost(x));
       expect(cost(fits.path)).toBeLessThanOrEqual(cost(over.path) + 1e-6);
     }
@@ -185,34 +262,93 @@ describe("composite router, 2006 Middlesex", () => {
       const [tx, ty] = tileOf(...mid(c));
       const chains = fx.load(tx, ty);
       const local = localNet(chains);
-      return makeWindow([tx, ty], 0, chains, local.net, snap(local.net, ...mid(c))!);
+      return makeWindow(
+        [tx, ty],
+        0,
+        chains,
+        local.net,
+        requiredFixtureValue(snap(local.net, ...mid(c)), "expected snap(local.net, ...mid(c))"),
+      );
     };
     const streets = fx.all.filter((c) => c.cls === "A4" && c.road.name !== "");
     let wa: StopWindow | null = null;
     let wb: StopWindow | null = null;
     for (let k = 0; k < streets.length && !wa; k += 37) {
-      const from = streets[k]!;
-      const to = streets.find((c) => haversineMeters(...mid(from), ...mid(c)) > 8_000)!;
+      const from = requiredFixtureValue(streets[k], "expected streets[k]");
+      const to = requiredFixtureValue(
+        streets.find((c) => haversineMeters(...mid(from), ...mid(c)) > 8_000),
+        "expected streets.find((c) => haversineMeters(...mid(from), ...mid(c)) > 8_000)",
+      );
       const [a, b] = [lone(from), lone(to)];
       const local = pairNet(a, b);
-      const sa = moveSnap(a.makeLocal().net, a.snap!, local.net)!;
-      const sb = moveSnap(b.makeLocal().net, b.snap!, local.net)!;
-      const xa = moveSnap(a.makeLocal().net, a.snap!, fx.exact.net)!;
-      const xb = moveSnap(b.makeLocal().net, b.snap!, fx.exact.net)!;
+      const sa = requiredFixtureValue(
+        moveSnap(a.makeLocal().net, requiredFixtureValue(a.snap, "expected a.snap"), local.net),
+        'expected moveSnap(a.makeLocal().net, requiredFixtureValue(a.snap, "expected a.s',
+      );
+      const sb = requiredFixtureValue(
+        moveSnap(b.makeLocal().net, requiredFixtureValue(b.snap, "expected b.snap"), local.net),
+        'expected moveSnap(b.makeLocal().net, requiredFixtureValue(b.snap, "expected b.s',
+      );
+      const xa = requiredFixtureValue(
+        moveSnap(a.makeLocal().net, requiredFixtureValue(a.snap, "expected a.snap"), fx.exact.net),
+        'expected moveSnap(a.makeLocal().net, requiredFixtureValue(a.snap, "expected a.s',
+      );
+      const xb = requiredFixtureValue(
+        moveSnap(b.makeLocal().net, requiredFixtureValue(b.snap, "expected b.snap"), fx.exact.net),
+        'expected moveSnap(b.makeLocal().net, requiredFixtureValue(b.snap, "expected b.s',
+      );
       if (!routeComposite(fx.graph, local, sa, sb, QUICK) && route(fx.exact.net, xa, xb, QUICK))
         [wa, wb] = [a, b];
     }
     expect(wa).not.toBeNull();
-    const xa = moveSnap(wa!.makeLocal().net, wa!.snap!, fx.exact.net)!;
-    const xb = moveSnap(wb!.makeLocal().net, wb!.snap!, fx.exact.net)!;
+    const xa = requiredFixtureValue(
+      moveSnap(
+        requiredFixtureValue(wa, "expected wa").makeLocal().net,
+        requiredFixtureValue(
+          requiredFixtureValue(wa, "expected wa").snap,
+          'expected requiredFixtureValue(wa, "expected wa").snap',
+        ),
+        fx.exact.net,
+      ),
+      'expected moveSnap(requiredFixtureValue(wa, "expected wa").makeLocal().net, requ',
+    );
+    const xb = requiredFixtureValue(
+      moveSnap(
+        requiredFixtureValue(wb, "expected wb").makeLocal().net,
+        requiredFixtureValue(
+          requiredFixtureValue(wb, "expected wb").snap,
+          'expected requiredFixtureValue(wb, "expected wb").snap',
+        ),
+        fx.exact.net,
+      ),
+      'expected moveSnap(requiredFixtureValue(wb, "expected wb").makeLocal().net, requ',
+    );
     for (const o of [SHORT, QUICK]) {
-      const x = route(fx.exact.net, xa, xb, o)!;
-      const leg = legOf(await routeLeg(fx.graph, wa!, wb!, o, fx.load));
+      const x = requiredFixtureValue(
+        route(fx.exact.net, xa, xb, o),
+        "expected route(fx.exact.net, xa, xb, o)",
+      );
+      const leg = legOf(
+        await routeLeg(
+          fx.graph,
+          requiredFixtureValue(wa, "expected wa"),
+          requiredFixtureValue(wb, "expected wb"),
+          o,
+          fx.load,
+        ),
+      );
       expect(leg.approximate).toBe(false);
       expect(Math.abs(leg.path.meters - x.meters)).toBeLessThanOrEqual(1e-6 * x.meters);
       expect(Math.abs(leg.path.seconds - x.seconds)).toBeLessThanOrEqual(1e-6 * x.seconds);
     }
-    const over = await routeLeg(fx.graph, wa!, wb!, QUICK, fx.load, 1);
+    const over = await routeLeg(
+      fx.graph,
+      requiredFixtureValue(wa, "expected wa"),
+      requiredFixtureValue(wb, "expected wb"),
+      QUICK,
+      fx.load,
+      1,
+    );
     expect(over).toMatchObject({ noRoute: "budget" });
     // How far the rings got: the windows' radius, as "No route found within N mi".
     expect((over as { searchedMeters: number }).searchedMeters).toBeGreaterThan(0);
@@ -222,29 +358,68 @@ describe("composite router, 2006 Middlesex", () => {
     const seen = new Uint8Array(net.nodes.length / 2);
     let island: StopWindow | null = null;
     for (let e = 0; e < net.edges.length && !island; e++) {
-      const start = net.edges[e]!.from;
+      const start = requiredFixtureValue(net.edges[e], "expected net.edges[e]").from;
       if (seen[start]) continue;
       // One piece of the county: does any node of it lie on the graph?
       const stack = [start];
       seen[start] = 1;
       let onGraph = false;
       while (stack.length > 0) {
-        const v = stack.pop()!;
-        if (findNode(fx.graph, keys.lon[v]!, keys.lat[v]!, keys.layer[v] as 0 | 1) >= 0)
+        const v = requiredFixtureValue(stack.pop(), "expected stack.pop()");
+        if (
+          findNode(
+            fx.graph,
+            requiredFixtureValue(keys.lon[v], "expected keys.lon[v]"),
+            requiredFixtureValue(keys.lat[v], "expected keys.lat[v]"),
+            keys.layer[v] as 0 | 1,
+          ) >= 0
+        )
           onGraph = true;
-        for (let i = net.out[v]!; i < net.out[v + 1]!; i++)
-          if (!seen[net.edges[i]!.to]) {
-            seen[net.edges[i]!.to] = 1;
-            stack.push(net.edges[i]!.to);
+        for (
+          let i = requiredFixtureValue(net.out[v], "expected net.out[v]");
+          i < requiredFixtureValue(net.out[v + 1], "expected net.out[v + 1]");
+          i++
+        )
+          if (!seen[requiredFixtureValue(net.edges[i], "expected net.edges[i]").to]) {
+            seen[requiredFixtureValue(net.edges[i], "expected net.edges[i]").to] = 1;
+            stack.push(requiredFixtureValue(net.edges[i], "expected net.edges[i]").to);
           }
       }
       if (onGraph) continue;
-      const c = byTlid.get(net.roads[net.edges[e]!.road]!.tlid!)!;
+      const c = requiredFixtureValue(
+        byTlid.get(
+          requiredFixtureValue(
+            requiredFixtureValue(
+              net.roads[requiredFixtureValue(net.edges[e], "expected net.edges[e]").road],
+              'expected net.roads[requiredFixtureValue(net.edges[e], "expected net.edges[e]").',
+            ).tlid,
+            'expected requiredFixtureValue(net.roads[requiredFixtureValue(net.edges[e], "exp',
+          ),
+        ),
+        "expected byTlid.get(requiredFixtureValue(requiredFixtureValue(net.roads[require",
+      );
       island = await stopWindow(fx.graph, ...mid(c), fx.load);
     }
     expect(island).not.toBeNull();
-    expect(reachesGraph(fx.graph, island!.makeLocal(), island!.snap!)).toBe(false);
-    expect(await routeLeg(fx.graph, island!, wa!, QUICK, fx.load)).toEqual({
+    expect(
+      reachesGraph(
+        fx.graph,
+        requiredFixtureValue(island, "expected island").makeLocal(),
+        requiredFixtureValue(
+          requiredFixtureValue(island, "expected island").snap,
+          'expected requiredFixtureValue(island, "expected island").snap',
+        ),
+      ),
+    ).toBe(false);
+    expect(
+      await routeLeg(
+        fx.graph,
+        requiredFixtureValue(island, "expected island"),
+        requiredFixtureValue(wa, "expected wa"),
+        QUICK,
+        fx.load,
+      ),
+    ).toEqual({
       noRoute: "unroutable",
     });
   });
@@ -285,7 +460,7 @@ describe("composite router, 2006 Middlesex", () => {
       }),
     );
     const byTile = tileChains(chains) as Map<string, TileChain[]>;
-    const load = (tx: number, ty: number) => byTile.get(`${tx},${ty}`) ?? [];
+    const load = (tx: number, ty: number) => byTile.get(`${String(tx)},${String(ty)}`) ?? [];
     const window = (lon: number, r: number): StopWindow => {
       const tile = tileOf(lon / 1e6, y / 1e6);
       const read = uniqueChains(
@@ -294,15 +469,38 @@ describe("composite router, 2006 Middlesex", () => {
         ),
       );
       const local = localNet(read);
-      return makeWindow(tile, r, read, local.net, snap(local.net, lon / 1e6, y / 1e6)!);
+      return makeWindow(
+        tile,
+        r,
+        read,
+        local.net,
+        requiredFixtureValue(
+          snap(local.net, lon / 1e6, y / 1e6),
+          "expected snap(local.net, lon / 1e6, y / 1e6)",
+        ),
+      );
     };
     const wa = window(c(1) - 10, 1);
     const wb = window(c(4) + 20_000, 0);
-    expect(tileOf(wa.snap!.lon, wa.snap!.lat)[0]).toBe(wa.tile[0] + 1);
+    expect(
+      tileOf(
+        requiredFixtureValue(wa.snap, "expected wa.snap").lon,
+        requiredFixtureValue(wa.snap, "expected wa.snap").lat,
+      )[0],
+    ).toBe(wa.tile[0] + 1);
     const exact = localNet(chains);
-    const xa = moveSnap(wa.makeLocal().net, wa.snap!, exact.net)!;
-    const xb = moveSnap(wb.makeLocal().net, wb.snap!, exact.net)!;
-    const x = route(exact.net, xa, xb, QUICK)!;
+    const xa = requiredFixtureValue(
+      moveSnap(wa.makeLocal().net, requiredFixtureValue(wa.snap, "expected wa.snap"), exact.net),
+      'expected moveSnap(wa.makeLocal().net, requiredFixtureValue(wa.snap, "expected w',
+    );
+    const xb = requiredFixtureValue(
+      moveSnap(wb.makeLocal().net, requiredFixtureValue(wb.snap, "expected wb.snap"), exact.net),
+      'expected moveSnap(wb.makeLocal().net, requiredFixtureValue(wb.snap, "expected w',
+    );
+    const x = requiredFixtureValue(
+      route(exact.net, xa, xb, QUICK),
+      "expected route(exact.net, xa, xb, QUICK)",
+    );
     const leg = legOf(await routeLeg(fx.graph, wa, wb, QUICK, load));
     expect(Math.abs(leg.path.seconds - x.seconds)).toBeLessThanOrEqual(1e-6 * x.seconds);
   });
@@ -313,7 +511,7 @@ describe("composite router, 2006 Middlesex", () => {
     const streets = fx.all.filter((c) => c.cls === "A4" && c.road.name !== "");
     let checked = 0;
     for (let i = 0; i < streets.length && checked < 3; i += 97) {
-      const from = streets[i]!;
+      const from = requiredFixtureValue(streets[i], "expected streets[i]");
       const to = streets.find((c) => {
         const d = haversineMeters(...mid(from), ...mid(c));
         return d > 800 && d < 1500;
@@ -322,13 +520,36 @@ describe("composite router, 2006 Middlesex", () => {
       const p = await pair(from, to);
       const local = route(p.local.net, p.a, p.b, QUICK);
       if (!local) continue;
-      const roads = local.edges.map((e) => p.local.net.roads[p.local.net.edges[e]!.road]!);
+      const roads = local.edges.map((e) =>
+        requiredFixtureValue(
+          p.local.net.roads[
+            requiredFixtureValue(p.local.net.edges[e], "expected p.local.net.edges[e]").road
+          ],
+          'expected p.local.net.roads[requiredFixtureValue(p.local.net.edges[e], "expected',
+        ),
+      );
       if (roads.some((r) => r.cls !== "A4")) continue;
       for (const o of [QUICK, SHORT]) {
-        const l = route(p.local.net, p.a, p.b, o)!;
-        const c = routeComposite(fx.graph, p.local, p.a, p.b, o)!;
+        const l = requiredFixtureValue(
+          route(p.local.net, p.a, p.b, o),
+          "expected route(p.local.net, p.a, p.b, o)",
+        );
+        const c = requiredFixtureValue(
+          routeComposite(fx.graph, p.local, p.a, p.b, o),
+          "expected routeComposite(fx.graph, p.local, p.a, p.b, o)",
+        );
         expect(compositeTlids(fx.graph, p.local, c)).toEqual(
-          l.edges.map((e) => p.local.net.roads[p.local.net.edges[e]!.road]!.tlid!),
+          l.edges.map((e) =>
+            requiredFixtureValue(
+              requiredFixtureValue(
+                p.local.net.roads[
+                  requiredFixtureValue(p.local.net.edges[e], "expected p.local.net.edges[e]").road
+                ],
+                'expected p.local.net.roads[requiredFixtureValue(p.local.net.edges[e], "expected',
+              ).tlid,
+              "expected requiredFixtureValue(p.local.net.roads[requiredFixtureValue(p.local.ne",
+            ),
+          ),
         );
         expect(c.meters).toBeCloseTo(l.meters, 6);
         expect(c.seconds).toBeCloseTo(l.seconds, 6);
@@ -349,21 +570,48 @@ describe("composite router, 2006 Middlesex", () => {
     const byLon = streets.slice().sort((x, y) => mid(x)[0] - mid(y)[0]);
     let p: Pair | null = null;
     for (let k = 0; !p && k < 50; k++) {
-      const q = await pair(byLon[k]!, byLon[byLon.length - 1 - k]!);
+      const q = await pair(
+        requiredFixtureValue(byLon[k], "expected byLon[k]"),
+        requiredFixtureValue(byLon[byLon.length - 1 - k], "expected byLon[byLon.length - 1 - k]"),
+      );
       if (route(fx.exact.net, q.xa, q.xb, SHORT)) p = q;
     }
     expect(p).not.toBeNull();
-    expect(haversineMeters(p!.a.lon, p!.a.lat, p!.b.lon, p!.b.lat)).toBeGreaterThan(30_000);
+    expect(
+      haversineMeters(
+        requiredFixtureValue(p, "expected p").a.lon,
+        requiredFixtureValue(p, "expected p").a.lat,
+        requiredFixtureValue(p, "expected p").b.lon,
+        requiredFixtureValue(p, "expected p").b.lat,
+      ),
+    ).toBeGreaterThan(30_000);
     for (const o of [QUICK, SHORT]) {
-      const c = routeComposite(fx.graph, p!.local, p!.a, p!.b, o)!;
+      const c = requiredFixtureValue(
+        routeComposite(
+          fx.graph,
+          requiredFixtureValue(p, "expected p").local,
+          requiredFixtureValue(p, "expected p").a,
+          requiredFixtureValue(p, "expected p").b,
+          o,
+        ),
+        'expected routeComposite(fx.graph, requiredFixtureValue(p, "expected p").local, ',
+      );
       expect(c).not.toBeNull();
       expect(c.steps.some((s) => s.graph)).toBe(true);
-      const x = route(fx.exact.net, p!.xa, p!.xb, o)!;
+      const x = requiredFixtureValue(
+        route(
+          fx.exact.net,
+          requiredFixtureValue(p, "expected p").xa,
+          requiredFixtureValue(p, "expected p").xb,
+          o,
+        ),
+        'expected route(fx.exact.net, requiredFixtureValue(p, "expected p").xa, required',
+      );
       const [cx, xx] = o === QUICK ? [c.seconds, x.seconds] : [c.meters, x.meters];
       // Never below exact (a composite route is a real route); the 1% bar is
       // the oracle's (scripts/atlas/tiger/oracle.test.ts).
       expect(cx).toBeGreaterThanOrEqual(xx - 1e-6);
-      checkMaterialized(p!, c);
+      checkMaterialized(requiredFixtureValue(p, "expected p"), c);
     }
   });
 
@@ -371,23 +619,36 @@ describe("composite router, 2006 Middlesex", () => {
     // Springbrook Rd passes under I-95 at (-72.366828, 41.310598) with no
     // exit (the Task 5 overpass node); the freeway's node there is
     // contracted inside a graph edge.
-    const spring = byTlid.get(113876043)!;
+    const spring = requiredFixtureValue(byTlid.get(113876043), "expected byTlid.get(113876043)");
     expect(spring.road.name).toBe("Springbrook Rd");
     let east: TileChain | null = null;
     for (const c of fx.all)
       if (c.cls === "A1" && c.identities.includes("I95") && (!east || mid(c)[0] > mid(east)[0]))
         east = c;
-    const p = await pair(spring, east!);
+    const p = await pair(spring, requiredFixtureValue(east, "expected east"));
     for (const o of [QUICK, SHORT]) {
-      const c = routeComposite(fx.graph, p.local, p.a, p.b, o)!;
+      const c = requiredFixtureValue(
+        routeComposite(fx.graph, p.local, p.a, p.b, o),
+        "expected routeComposite(fx.graph, p.local, p.a, p.b, o)",
+      );
       expect(c).not.toBeNull();
-      const seq = compositeTlids(fx.graph, p.local, c).map((t) => byTlid.get(t)!);
-      expect(seq[0]!.tlid).toBe(spring.tlid);
-      expect(seq[seq.length - 1]!.identities).toContain("I95");
+      const seq = compositeTlids(fx.graph, p.local, c).map((t) =>
+        requiredFixtureValue(byTlid.get(t), "expected byTlid.get(t)"),
+      );
+      expect(requiredFixtureValue(seq[0], "expected seq[0]").tlid).toBe(spring.tlid);
+      expect(
+        requiredFixtureValue(seq[seq.length - 1], "expected seq[seq.length - 1]").identities,
+      ).toContain("I95");
       for (let k = 1; k < seq.length; k++)
-        expect(seq[k - 1]!.road.name === "Springbrook Rd" && seq[k]!.cls === "A1").toBe(false);
+        expect(
+          requiredFixtureValue(seq[k - 1], "expected seq[k - 1]").road.name === "Springbrook Rd" &&
+            requiredFixtureValue(seq[k], "expected seq[k]").cls === "A1",
+        ).toBe(false);
       expect(seq.some((x) => x.cls === "ramp")).toBe(true);
-      const x = route(fx.exact.net, p.xa, p.xb, o)!;
+      const x = requiredFixtureValue(
+        route(fx.exact.net, p.xa, p.xb, o),
+        "expected route(fx.exact.net, p.xa, p.xb, o)",
+      );
       expect(compositeTlids(fx.graph, p.local, c)).toEqual(exactTlids(x.edges));
     }
   });
@@ -396,13 +657,16 @@ describe("composite router, 2006 Middlesex", () => {
 /** The materialized network gives back the composite path's figures. */
 function checkMaterialized(p: Pair, c: CompositePath): void {
   const m = materialize(fx.graph, fx.lines, [p.local], [{ path: c, a: p.a, b: p.b, local: 0 }]);
-  const [a, b] = m.snaps[0]!;
-  const pieces = pathPieces(m.net, a, b, m.legs[0]!);
+  const [a, b] = requiredFixtureValue(m.snaps[0], "expected m.snaps[0]");
+  const pieces = pathPieces(m.net, a, b, requiredFixtureValue(m.legs[0], "expected m.legs[0]"));
   const meters = pieces.reduce((s, x) => s + x.meters, 0);
   const seconds = pieces.reduce((s, x) => s + x.seconds + x.penalty, 0);
   expect(Math.abs(meters - c.meters)).toBeLessThan(1e-6 * c.meters);
   expect(Math.abs(seconds - c.seconds)).toBeLessThan(1e-6 * c.seconds);
-  const first = pieces[0]!.line[0]!;
+  const first = requiredFixtureValue(
+    requiredFixtureValue(pieces[0], "expected pieces[0]").line[0],
+    'expected requiredFixtureValue(pieces[0], "expected pieces[0]").line[0]',
+  );
   expect(haversineMeters(first[0], first[1], a.lon, a.lat)).toBeLessThan(0.01);
 }
 
@@ -411,22 +675,45 @@ function islandChain(): TileChain {
   const { net, keys } = fx.exact;
   const seen = new Uint8Array(net.nodes.length / 2);
   for (let e = 0; e < net.edges.length; e++) {
-    const start = net.edges[e]!.from;
+    const start = requiredFixtureValue(net.edges[e], "expected net.edges[e]").from;
     if (seen[start]) continue;
     const stack = [start];
     seen[start] = 1;
     let onGraph = false;
     while (stack.length > 0) {
-      const v = stack.pop()!;
-      if (findNode(fx.graph, keys.lon[v]!, keys.lat[v]!, keys.layer[v] as 0 | 1) >= 0)
+      const v = requiredFixtureValue(stack.pop(), "expected stack.pop()");
+      if (
+        findNode(
+          fx.graph,
+          requiredFixtureValue(keys.lon[v], "expected keys.lon[v]"),
+          requiredFixtureValue(keys.lat[v], "expected keys.lat[v]"),
+          keys.layer[v] as 0 | 1,
+        ) >= 0
+      )
         onGraph = true;
-      for (let i = net.out[v]!; i < net.out[v + 1]!; i++)
-        if (!seen[net.edges[i]!.to]) {
-          seen[net.edges[i]!.to] = 1;
-          stack.push(net.edges[i]!.to);
+      for (
+        let i = requiredFixtureValue(net.out[v], "expected net.out[v]");
+        i < requiredFixtureValue(net.out[v + 1], "expected net.out[v + 1]");
+        i++
+      )
+        if (!seen[requiredFixtureValue(net.edges[i], "expected net.edges[i]").to]) {
+          seen[requiredFixtureValue(net.edges[i], "expected net.edges[i]").to] = 1;
+          stack.push(requiredFixtureValue(net.edges[i], "expected net.edges[i]").to);
         }
     }
-    if (!onGraph) return byTlid.get(net.roads[net.edges[e]!.road]!.tlid!)!;
+    if (!onGraph)
+      return requiredFixtureValue(
+        byTlid.get(
+          requiredFixtureValue(
+            requiredFixtureValue(
+              net.roads[requiredFixtureValue(net.edges[e], "expected net.edges[e]").road],
+              'expected net.roads[requiredFixtureValue(net.edges[e], "expected net.edges[e]").',
+            ).tlid,
+            'expected requiredFixtureValue(net.roads[requiredFixtureValue(net.edges[e], "exp',
+          ),
+        ),
+        "expected byTlid.get(requiredFixtureValue(requiredFixtureValue(net.roads[require",
+      );
   }
   throw new Error("no island in the fixture");
 }
@@ -444,7 +731,7 @@ describe("memory on long national trips (Task 18b)", () => {
         expect(e).toBe(ref.size);
         ref.set(key, e);
         t.g[e] = i;
-      } else expect(e).toBe(ref.get(key)!);
+      } else expect(e).toBe(requiredFixtureValue(ref.get(key), "expected ref.get(key)"));
     }
     expect(t.size).toBe(ref.size);
     for (const [key, e] of ref) {
@@ -496,11 +783,15 @@ describe("memory on long national trips (Task 18b)", () => {
       if (windowTiles(tx, ty, 2).every(([x, y]) => fx.load(x, y).length === 0)) stop = [lon, lat];
     }
     expect(stop).not.toBeNull();
-    const w = await stopWindow(fx.graph, ...stop!, fx.load);
+    const w = await stopWindow(fx.graph, ...requiredFixtureValue(stop, "expected stop"), fx.load);
     expect(w.radius).toBeGreaterThan(2);
     expect(w.radius).toBeLessThanOrEqual(MAX_WINDOW_RADIUS);
     expect(w.snap).not.toBeNull();
-    const other = await stopWindow(fx.graph, ...mid(fx.all[0]!), fx.load);
+    const other = await stopWindow(
+      fx.graph,
+      ...mid(requiredFixtureValue(fx.all[0], "expected fx.all[0]")),
+      fx.load,
+    );
     for (const o of [QUICK, SHORT])
       expect(isRoute(await routeLeg(fx.graph, w, other, o, fx.load))).toBe(true);
   });
@@ -512,19 +803,36 @@ describe("memory on long national trips (Task 18b)", () => {
     // MAX_WINDOW_RADIUS: growing further could join it to nothing.
     expect(w.radius).toBeLessThan(MAX_WINDOW_RADIUS);
     const local = w.makeLocal();
-    expect(reachesGraph(fx.graph, local, w.snap!)).toBe(false);
+    expect(reachesGraph(fx.graph, local, requiredFixtureValue(w.snap, "expected w.snap"))).toBe(
+      false,
+    );
     // The window's network is made again from its chains, with its snap on it.
-    const e = local.net.edges[w.snap!.edge]!;
-    expect(local.net.roads[e.road]!.tlid).toBe(w.snapChain!.tlid);
+    const e = requiredFixtureValue(
+      local.net.edges[requiredFixtureValue(w.snap, "expected w.snap").edge],
+      'expected local.net.edges[requiredFixtureValue(w.snap, "expected w.snap").edge]',
+    );
+    expect(
+      requiredFixtureValue(local.net.roads[e.road], "expected local.net.roads[e.road]").tlid,
+    ).toBe(requiredFixtureValue(w.snapChain, "expected w.snapChain").tlid);
     expect(windowTiles(0, 0, 3).length).toBe(49);
   });
 
   test("leaving the graph out changes nothing when a stop's piece cannot reach it", async () => {
     const wa = await stopWindow(fx.graph, ...mid(islandChain()), fx.load);
-    const wb = await stopWindow(fx.graph, ...mid(fx.all[0]!), fx.load);
+    const wb = await stopWindow(
+      fx.graph,
+      ...mid(requiredFixtureValue(fx.all[0], "expected fx.all[0]")),
+      fx.load,
+    );
     const local = pairNet(wa, wb);
-    const a = moveSnap(wa.makeLocal().net, wa.snap!, local.net)!;
-    const b = moveSnap(wb.makeLocal().net, wb.snap!, local.net)!;
+    const a = requiredFixtureValue(
+      moveSnap(wa.makeLocal().net, requiredFixtureValue(wa.snap, "expected wa.snap"), local.net),
+      'expected moveSnap(wa.makeLocal().net, requiredFixtureValue(wa.snap, "expected w',
+    );
+    const b = requiredFixtureValue(
+      moveSnap(wb.makeLocal().net, requiredFixtureValue(wb.snap, "expected wb.snap"), local.net),
+      'expected moveSnap(wb.makeLocal().net, requiredFixtureValue(wb.snap, "expected w',
+    );
     expect(reachesGraph(fx.graph, local, a)).toBe(false);
     for (const o of [QUICK, SHORT]) {
       const all = { settled: 0 };

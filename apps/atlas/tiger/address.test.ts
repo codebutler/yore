@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { assembleCounty, type TigerChain } from "../../../scripts/atlas/tiger/county.ts";
 import { ctFiles } from "../../../scripts/atlas/tiger/fixture.ts";
@@ -24,13 +25,13 @@ function chain(vintage: Vintage, tlid: number): TigerChain {
     memo.set(vintage, chains);
   }
   const c = chains.find((x) => x.tlid === tlid);
-  if (!c) throw new Error(`no TLID ${tlid} in ${vintage}`);
+  if (!c) throw new Error(`no TLID ${String(tlid)} in ${String(vintage)}`);
   return c;
 }
 
 /** The entries a chain's sides index as (what the address build writes). */
 function entries(c: TigerChain): AddressEntry[] {
-  const p = streetParts(c.primary!);
+  const p = streetParts(requiredFixtureValue(c.primary, "expected c.primary"));
   return c.ranges.map((r) => ({ ...p, ...r, tlid: c.tlid, tile: [0, 0] }));
 }
 
@@ -42,7 +43,7 @@ function queries(text: string): AddressQuery[] {
 
 /** The typed parse. */
 function query(text: string): AddressQuery {
-  return queries(text)[0]!;
+  return requiredFixtureValue(queries(text)[0], "expected queries(text)[0]");
 }
 
 const COW_HILL = 113891510;
@@ -203,36 +204,56 @@ describe("address", () => {
     const q = query("181 Cow Hill Rd, Clinton, CT");
     const hits = matchEntries(q, entries(c), CLINTON);
     expect(hits.map((e) => [e.side, e.from, e.to])).toEqual([["L", 175, 187]]);
-    const at = interpolate(hits[0]!, 181, c.pts);
+    const at = interpolate(requiredFixtureValue(hits[0], "expected hits[0]"), 181, c.pts);
     expect(at.approx).toBe(true);
     // t = 0.5: halfway along the line, 12 m to its left.
     const deg = c.pts.map(([x, y]) => [x / 1e6, y / 1e6] as const);
     const seg: number[] = [];
     let total = 0;
     for (let i = 1; i < deg.length; i++) {
-      const d = haversineMeters(deg[i - 1]![0], deg[i - 1]![1], deg[i]![0], deg[i]![1]);
+      const d = haversineMeters(
+        requiredFixtureValue(deg[i - 1], "expected deg[i - 1]")[0],
+        requiredFixtureValue(deg[i - 1], "expected deg[i - 1]")[1],
+        requiredFixtureValue(deg[i], "expected deg[i]")[0],
+        requiredFixtureValue(deg[i], "expected deg[i]")[1],
+      );
       seg.push(d);
       total += d;
     }
     let walked = 0;
     let i = 0;
-    while (walked + seg[i]! < total / 2) walked += seg[i++]!;
-    const f = (total / 2 - walked) / seg[i]!;
+    while (walked + requiredFixtureValue(seg[i], "expected seg[i]") < total / 2)
+      walked += requiredFixtureValue(seg[i++], "expected seg[i++]");
+    const f = (total / 2 - walked) / requiredFixtureValue(seg[i], "expected seg[i]");
     const mid = {
-      lon: deg[i]![0] + (deg[i + 1]![0] - deg[i]![0]) * f,
-      lat: deg[i]![1] + (deg[i + 1]![1] - deg[i]![1]) * f,
+      lon:
+        requiredFixtureValue(deg[i], "expected deg[i]")[0] +
+        (requiredFixtureValue(deg[i + 1], "expected deg[i + 1]")[0] -
+          requiredFixtureValue(deg[i], "expected deg[i]")[0]) *
+          f,
+      lat:
+        requiredFixtureValue(deg[i], "expected deg[i]")[1] +
+        (requiredFixtureValue(deg[i + 1], "expected deg[i + 1]")[1] -
+          requiredFixtureValue(deg[i], "expected deg[i]")[1]) *
+          f,
     };
     expect(haversineMeters(mid.lon, mid.lat, at.lon, at.lat)).toBeCloseTo(ADDRESS_OFFSET_M, 0);
-    expect(leftOf(c.pts[i]!, c.pts[i + 1]!, at)).toBeCloseTo(ADDRESS_OFFSET_M, 0);
+    expect(
+      leftOf(
+        requiredFixtureValue(c.pts[i], "expected c.pts[i]"),
+        requiredFixtureValue(c.pts[i + 1], "expected c.pts[i + 1]"),
+        at,
+      ),
+    ).toBeCloseTo(ADDRESS_OFFSET_M, 0);
   });
 
   test("Cow Hill 2006 right side is offset right", () => {
     const c = chain(2006, COW_HILL);
     const hits = matchEntries(query("212 Cow Hill Rd, 06413"), entries(c), CLINTON);
     expect(hits.map((e) => [e.side, e.from, e.to])).toEqual([["R", 210, 212]]);
-    const at = interpolate(hits[0]!, 212, c.pts);
-    const a = c.pts[0]!;
-    const b = c.pts.at(-1)!;
+    const at = interpolate(requiredFixtureValue(hits[0], "expected hits[0]"), 212, c.pts);
+    const a = requiredFixtureValue(c.pts[0], "expected c.pts[0]");
+    const b = requiredFixtureValue(c.pts.at(-1), "expected c.pts.at(-1)");
     expect(leftOf(a, b, at)).toBeLessThan(0);
   });
 
@@ -240,11 +261,15 @@ describe("address", () => {
     const c = chain(1992, COW_HILL);
     const hits = matchEntries(query("199 Cow Hill Road 06413"), entries(c), CLINTON);
     expect(hits.map((e) => [e.side, e.from, e.to])).toEqual([["L", 195, 203]]);
-    expect(interpolate(hits[0]!, 199, c.pts).approx).toBe(false);
+    expect(interpolate(requiredFixtureValue(hits[0], "expected hits[0]"), 199, c.pts).approx).toBe(
+      false,
+    );
     // The other side: 226–240, even.
     const right = matchEntries(query("230 Cow Hill Rd, Clinton, CT"), entries(c), CLINTON);
     expect(right.map((e) => [e.side, e.from, e.to])).toEqual([["R", 226, 240]]);
-    expect(interpolate(right[0]!, 230, c.pts).approx).toBe(false);
+    expect(
+      interpolate(requiredFixtureValue(right[0], "expected right[0]"), 230, c.pts).approx,
+    ).toBe(false);
   });
 
   test("parity", () => {
@@ -272,7 +297,7 @@ describe("address", () => {
   test("range ends", () => {
     const c = chain(2006, COW_HILL);
     for (const n of [175, 187]) {
-      const hits = matchEntries(query(`${n} Cow Hill Rd, Clinton`), entries(c), CLINTON);
+      const hits = matchEntries(query(`${String(n)} Cow Hill Rd, Clinton`), entries(c), CLINTON);
       expect(hits.map((e) => e.side)).toEqual(["L"]);
     }
     expect(matchEntries(query("173 Cow Hill Rd, Clinton"), entries(c), CLINTON)).toEqual([]);

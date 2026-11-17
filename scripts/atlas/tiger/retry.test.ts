@@ -22,7 +22,7 @@ describe("withRetries", () => {
     await expect(
       withRetries(
         async () => {
-          throw new Error(`e${++n}`);
+          throw new Error(`e${String(++n)}`);
         },
         { tries: 3, sleep: noSleep([]) },
       ),
@@ -88,7 +88,7 @@ describe("fetchChecked", () => {
       fetchChecked(
         async (attempt) => attempt,
         async (n) => {
-          throw new Error(`bad ${n}`);
+          throw new Error(`bad ${String(n)}`);
         },
         (n) => dropped.push(n),
         { tries: 2, sleep: noSleep([]) },

@@ -29,9 +29,9 @@ function countCell(v: unknown): string {
   if (v && typeof v === "object" && !Array.isArray(v)) {
     const values = Object.values(v);
     const sum = values.every((x) => typeof x === "number")
-      ? `, total ${thousands(values.reduce((a: number, b) => a + (b as number), 0))}`
+      ? `, total ${thousands(values.reduce((a: number, b) => a + b, 0))}`
       : "";
-    return `${values.length} keys${sum}`;
+    return `${String(values.length)} keys${sum}`;
   }
   return JSON.stringify(v);
 }
@@ -39,7 +39,7 @@ function countCell(v: unknown): string {
 /** The digest's Markdown lines. `wallSeconds` is the build step's own wall time. */
 export function digestLines(r: DiscRecord, wallSeconds?: number): string[] {
   const out = [
-    `| ${r.year} | |`,
+    `| ${String(r.year)} | |`,
     "|---|---|",
     `| ISO | ${mb(r.bytes)} (${thousands(r.bytes)} B) |`,
     `| sha256 | \`${r.sha256}\` |`,
@@ -53,7 +53,7 @@ export function digestLines(r: DiscRecord, wallSeconds?: number): string[] {
   out.push("", "| Stage | Wall | Cores | Child peak RSS |", "|---|---|---|---|");
   for (const [k, s] of Object.entries(r.stages))
     out.push(
-      `| ${k} | ${(s.wallMs / 1000).toFixed(1)} s | ${s.cores ?? ""} | ${
+      `| ${k} | ${(s.wallMs / 1000).toFixed(1)} s | ${String(s.cores ?? "")} | ${
         s.childPeakRssMb !== undefined ? `${thousands(s.childPeakRssMb)} MB` : ""
       } |`,
     );

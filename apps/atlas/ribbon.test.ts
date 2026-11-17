@@ -203,7 +203,7 @@ describe("layoutRibbon", () => {
       ["shield", "80"],
       ["stop", "Beta"],
     ]);
-    expect(items[2]!.step).toBe(1);
+    expect(requiredFixtureValue(items[2], "expected items[2]").step).toBe(1);
   });
 
   test("a short trip fills the panel; the drawn height is at least the panel", () => {

@@ -288,7 +288,9 @@ async function answer(m: Request): Promise<void> {
         try {
           src = await tigerSource(m.edition);
         } catch (err) {
-          trace?.(`${m.edition} could not be read: ${err instanceof Error ? err.message : err}`);
+          trace?.(
+            `${m.edition} could not be read: ${String(err instanceof Error ? err.message : err)}`,
+          );
         }
       }
       const result = await searchAddress(

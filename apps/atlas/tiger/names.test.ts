@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   chainRoute,
@@ -95,11 +96,21 @@ describe("parseRoute", () => {
     expect(r("US Hwy 30 (Bypass)")).toEqual({ kind: "US", number: "30", variant: "Byp" });
     expect(r("State Highway 9 (Scenic)")).toEqual({ kind: "S", number: "9", variant: "Scenic" });
     expect(r("I- 35 Business Route")).toEqual({ kind: "I", number: "35", variant: "Bus" });
-    const bus = parseRoute(feat("US Hwy 1 (Bus)"))!;
+    const bus = requiredFixtureValue(
+      parseRoute(feat("US Hwy 1 (Bus)")),
+      'expected parseRoute(feat("US Hwy 1 (Bus)"))',
+    );
     expect(routeKey(bus)).toBe("US1BUS");
     expect(routeLabel(bus)).toBe("1 Bus");
     expect(displayName(feat("United States Highway 1 (Bus)"))).toBe("US Hwy 1 Bus");
-    expect(routeKey(parseRoute(feat("State Hwy S-10-123"), { sc: true })!)).toBe("SS-10-123");
+    expect(
+      routeKey(
+        requiredFixtureValue(
+          parseRoute(feat("State Hwy S-10-123"), { sc: true }),
+          'expected parseRoute(feat("State Hwy S-10-123"), { sc: true })',
+        ),
+      ),
+    ).toBe("SS-10-123");
     // Not state routes: "Co" is County, "Indian" is not Indiana.
     for (const n of ["Co Rte 12", "Co Hwy 5", "Indian Route 12", "County Route 9"])
       expect(r(n)).toBeNull();
@@ -270,7 +281,7 @@ describe("vocab", () => {
   test("every type key folds to itself", () => {
     for (const r of [...TYPES_2006, ...TYPES_1992]) {
       for (const w of r.slice(0, 3).filter(Boolean)) {
-        const k = streetTypeKey(w)!;
+        const k = requiredFixtureValue(streetTypeKey(w), "expected streetTypeKey(w)");
         expect(k).not.toBeNull();
         expect(streetTypeKey(k)).toBe(k);
       }

@@ -68,8 +68,8 @@ export function dataLimitsLine(shown: string, discRouting: boolean | null): stri
   const year = tigerEditionYear(shown);
   if (year !== null) {
     return discRouting === false
-      ? `${year} map shown; directions use the built-in highways.`
-      : `${year} map: no one-way or turn data; times are estimates.`;
+      ? `${String(year)} map shown; directions use the built-in highways.`
+      : `${String(year)} map: no one-way or turn data; times are estimates.`;
   }
   if (shown === "atlas-data" && discRouting === false)
     return "Detailed map shown; directions use the built-in highways until the Detailed disc is updated.";
@@ -125,7 +125,7 @@ export function rowNote(stop: Stop): string | null {
         ? "Looking up the address…"
         : "Loading places…";
     case "missing":
-      return stop.note ?? `Not in the ${stop.missingOn} map`;
+      return stop.note ?? `Not in the ${String(stop.missingOn)} map`;
     default:
       return null;
   }
@@ -173,9 +173,9 @@ export function buildPlanRequest(input: RequestInput): RequestPlan {
   });
   if (blocked.length) return { kind: "blocked", rows: blocked };
   if (stops.length < 2)
-    return cut < 0 ? { kind: "waiting" } : { kind: "blocked", rows: [input.rows[cut]!.id] };
+    return cut < 0 ? { kind: "waiting" } : { kind: "blocked", rows: [atIndex(input.rows, cut).id] };
   const roundTrip = input.roundTrip && cut < 0;
-  if (roundTrip) letters.push(letters[0]!);
+  if (roundTrip) letters.push(atIndex(letters, 0));
   return {
     kind: "ready",
     letters,
@@ -194,7 +194,8 @@ export function buildPlanRequest(input: RequestInput): RequestPlan {
  *  search ran out of budget, else "No route between B and C". */
 export function failureText(res: PlanResult, letters: readonly string[]): string | null {
   if (res.failedLeg === undefined) return null;
-  if (res.failure?.reason === "budget") return `No route found within ${res.failure.miles} mi`;
+  if (res.failure?.reason === "budget")
+    return `No route found within ${String(res.failure.miles)} mi`;
   return failedLegText(res.failedLeg, letters);
 }
 

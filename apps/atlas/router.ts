@@ -188,8 +188,8 @@ function prep(net: Network): Prep {
   const ferry = new Uint8Array(m);
   const ids = new Map<string, number>();
   for (let i = 0; i < m; i++) {
-    const e = net.edges[i]!;
-    const r = net.roads[e.road]!;
+    const e = atIndex(net.edges, i);
+    const r = atIndex(net.roads, e.road);
     let l = 0;
     if (r.cm !== undefined && !e.connector) {
       // A TIGER road with routing data: its integer centimetres (every TIGER
@@ -198,7 +198,12 @@ function prep(net: Network): Prep {
     } else {
       const line = edgeGeometry(net, e);
       for (let k = 1; k < line.length; k++)
-        l += haversineMeters(line[k - 1]![0], line[k - 1]![1], line[k]![0], line[k]![1]);
+        l += haversineMeters(
+          atIndex(line, k - 1)[0],
+          atIndex(line, k - 1)[1],
+          atIndex(line, k)[0],
+          atIndex(line, k)[1],
+        );
     }
     len[i] = l;
     if (e.connector) {
@@ -246,9 +251,9 @@ function prep(net: Network): Prep {
 
 /** The reverse of a directed edge (same road piece, other direction). */
 export function reverseOf(net: Network, i: number): number {
-  const e = net.edges[i]!;
-  for (let j = net.out[e.to]!; j < net.out[e.to + 1]!; j++) {
-    const f = net.edges[j]!;
+  const e = atIndex(net.edges, i);
+  for (let j = atIndex(net.out, e.to); j < atIndex(net.out, e.to + 1); j++) {
+    const f = atIndex(net.edges, j);
     if (
       f.to === e.from &&
       f.road === e.road &&
@@ -482,10 +487,10 @@ export class Heap {
   pop(): number {
     const ks = this.keys;
     const vs = this.vals;
-    const top = vs[0]!;
+    const top = atIndex(vs, 0);
     const n = --this.n;
-    const key = ks[n]!;
-    const val = vs[n]!;
+    const key = atIndex(ks, n);
+    const val = atIndex(vs, n);
     if (n > 0) {
       let i = 0;
       for (;;) {
@@ -540,7 +545,8 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   // value `NONE` is "no named road yet" (a stop on a ramp): it never charges.
   const NONE = p.names;
   const K = quick ? p.names + 1 : 1;
-  const nameOf = (i: number): number => (quick ? (p.name[i]! < 0 ? NONE : p.name[i]!) : 0);
+  const nameOf = (i: number): number =>
+    quick ? (atIndex(p.name, i) < 0 ? NONE : atIndex(p.name, i)) : 0;
   const hScale = quick ? 1 / (p.maxMph * MPS_PER_MPH) : 1;
   const h = (v: number): number =>
     haversineMeters(atIndex(net.nodes, 2 * v), atIndex(net.nodes, 2 * v + 1), b.lon, b.lat) *
@@ -575,7 +581,7 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
     prevEdge.set(state, edge);
     heap.push(d + h(v), state);
   };
-  const aCost = cost[a.edge]!;
+  const aCost = atIndex(cost, a.edge);
   // The start state's edge says which way the route leaves the snap (on a
   // loop chain both ends are one node: the cheaper way wins the state).
   relax(ea.to * K + aName, ea.to, (1 - a.t) * aCost, -1, a.edge);
@@ -651,7 +657,7 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   mid.reverse();
   // The start left toward ea.to (along a.edge) or ea.from (against it); the
   // end arrived at eb.from (along b.edge) or eb.to (against it).
-  const startEdge = prevEdge.get(s)!;
+  const startEdge = must(prevEdge.get(s), "prevEdge.get(s)");
   const startFrac = startEdge === a.edge ? 1 - a.t : a.t;
   const endEdge = goalEdge;
   const endFrac = endEdge === b.edge ? b.t : 1 - b.t;
@@ -669,7 +675,7 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
       last = n;
     }
   }
-  const bn = p.name[b.edge]!;
+  const bn = atIndex(p.name, b.edge);
   if (bn >= 0 && last >= 0 && bn !== last) seconds += CHANGE_PENALTY_S;
   return { edges, meters, seconds };
 }

@@ -6,6 +6,7 @@
 // (RouteClient.address, the shown edition); its Addresses group, or the dim
 // row saying why there is none, joins the list when the answer lands.
 
+import { must } from "../must.ts";
 import {
   Box,
   Button,
@@ -73,7 +74,9 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     return a && a.query === q && a.edition === ctx.edition.get() ? a : null;
   });
   const address = computed((): AddressAnswer | null => current.get()?.answer ?? null);
-  const addressFailed = computed(() => current.get() !== null && current.get()!.answer === null);
+  const addressFailed = computed(
+    () => current.get() !== null && must(current.get(), "current.get()").answer === null,
+  );
   const rows = computed(() => {
     const found = result.get().found;
     return found ? findRows(found, address.get()) : [];

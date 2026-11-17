@@ -103,7 +103,9 @@ export async function run(stage, cmd, args, { cwd, ok = (code) => code === 0 } =
     t.childPeakRssMb = Math.max(t.childPeakRssMb ?? 0, peak);
   }
   if (!ok(code))
-    throw new Error(`${cmd} ${args.join(" ").slice(0, 200)} exited ${code}: ${err.slice(0, 500)}`);
+    throw new Error(
+      `${String(cmd)} ${String(args.join(" ").slice(0, 200))} exited ${String(code)}: ${err.slice(0, 500)}`,
+    );
   return { code, stdout: new TextDecoder("latin1").decode(out) };
 }
 
@@ -112,7 +114,7 @@ export async function member(zip, name) {
   const r = await run("unzip", "unzip", ["-p", "-C", zip, name], {
     ok: (code) => code === 0 || code === 11,
   }).catch((e) => {
-    throw new Error(`unzip ${zip} ${name}: ${e.message}`);
+    throw new Error(`unzip ${String(zip)} ${String(name)}: ${String(e.message)}`);
   });
   return r.code === 11 || !r.stdout.length ? undefined : r.stdout;
 }
@@ -127,7 +129,7 @@ export async function member(zip, name) {
 export function openArchive({ source, year, net, log }) {
   const retryLog = (what) => (attempt, wait, e) =>
     log(
-      `retry: ${what} attempt ${attempt} failed (${e.message.slice(0, 200)}); waiting ${wait / 1000}s`,
+      `retry: ${String(what)} attempt ${String(attempt)} failed (${String(e.message.slice(0, 200))}); waiting ${String(wait / 1000)}s`,
     );
   let manifest = null;
 
@@ -145,8 +147,8 @@ export function openArchive({ source, year, net, log }) {
       async (attempt) =>
         (await net(() => run("download", "curl", [...CURL, retryUrl(url, attempt)]))).stdout,
       st,
-      `${year} ${st} at ${url}`,
-      { onRetry: retryLog(`${year} ${st} listing`) },
+      `${String(year)} ${String(st)} at ${url}`,
+      { onRetry: retryLog(`${String(year)} ${String(st)} listing`) },
     );
   }
 
@@ -154,9 +156,14 @@ export function openArchive({ source, year, net, log }) {
     if (existsSync(file)) return file;
     mkdirSync(dirname(file), { recursive: true });
     await net(() =>
-      run("download", "curl", [...CURL, "-o", `${file}.part`, retryUrl(censusUrl(path), attempt)]),
+      run("download", "curl", [
+        ...CURL,
+        "-o",
+        `${String(file)}.part`,
+        retryUrl(censusUrl(path), attempt),
+      ]),
     );
-    renameSync(`${file}.part`, file);
+    renameSync(`${String(file)}.part`, file);
     return file;
   }
 
@@ -171,7 +178,9 @@ export function openArchive({ source, year, net, log }) {
       const at = join(source.path, mirrorKey(year, path));
       if (!existsSync(at)) throw new Error(`${at} is missing from the source mirror`);
       const entry = manifestEntry(await loadManifest(), path);
-      const verify = () => checkAgainst(entry, statSync(at).size, sha256File(at));
+      const verify = () => {
+        checkAgainst(entry, statSync(at).size, sha256File(at));
+      };
       if (clock) clock.time("mirror read (sha256 verify)", verify);
       else verify();
       await check(at);
@@ -180,10 +189,14 @@ export function openArchive({ source, year, net, log }) {
     return fetchChecked(
       (attempt) => download(path, file, attempt),
       check,
-      (got) => rmSync(got, { force: true }),
-      { tries: 6, onRetry: retryLog(`${year} ${path}`) },
+      (got) => {
+        rmSync(got, { force: true });
+      },
+      { tries: 6, onRetry: retryLog(`${String(year)} ${String(path)}`) },
     ).catch((e) => {
-      throw new Error(`${year} ${path}: unreadable after 6 tries: ${e.message}`);
+      throw new Error(
+        `${String(year)} ${String(path)}: unreadable after 6 tries: ${String(e.message)}`,
+      );
     });
   }
 

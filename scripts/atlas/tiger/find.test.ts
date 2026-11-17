@@ -2,6 +2,7 @@
 // variants ("US 1 Bus") and South Carolina's secondary roads labelled as
 // names.ts shows them.
 
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { encodeLine, type GraphRoad, type TigerGraph } from "../../../apps/atlas/tiger/format.ts";
 import { highwayRows } from "./find.ts";
@@ -16,9 +17,14 @@ function graphOf(roads: GraphRoad[]): { graph: TigerGraph; geom: Uint8Array } {
     ]),
   );
   const geomOffset = new Float64Array(m + 1);
-  for (let i = 0; i < m; i++) geomOffset[i + 1] = geomOffset[i]! + lines[i]!.length;
-  const geom = new Uint8Array(geomOffset[m]!);
-  lines.forEach((l, i) => geom.set(l, geomOffset[i]!));
+  for (let i = 0; i < m; i++)
+    geomOffset[i + 1] =
+      requiredFixtureValue(geomOffset[i], "expected geomOffset[i]") +
+      requiredFixtureValue(lines[i], "expected lines[i]").length;
+  const geom = new Uint8Array(requiredFixtureValue(geomOffset[m], "expected geomOffset[m]"));
+  lines.forEach((l, i) => {
+    geom.set(l, requiredFixtureValue(geomOffset[i], "expected geomOffset[i]"));
+  });
   const graph: TigerGraph = {
     nodeLon: new Int32Array(2 * m),
     nodeLat: new Int32Array(2 * m),

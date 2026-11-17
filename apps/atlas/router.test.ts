@@ -232,35 +232,54 @@ describe("route", () => {
       const net = build(US1);
       const a = mustSnap(net, -99.95, LAT);
       const b = mustSnap(net, -99.84, LAT);
-      const r = route(net, a, b, QUICK)!;
+      const r = requiredFixtureValue(route(net, a, b, QUICK), "expected route(net, a, b, QUICK)");
       expect(r.seconds).toBeCloseTo(travel(net, r) + CHANGE_PENALTY_S, 6);
       const pieces = pathPieces(net, a, b, r);
       expect(pieces.map((p) => p.penalty)).toEqual([0, 0, CHANGE_PENALTY_S]);
     });
     test("I-95 → ramp → I-95 pays none", () => {
       const net = build(I95);
-      const r = route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.84, LAT), QUICK)!;
+      const r = requiredFixtureValue(
+        route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.84, LAT), QUICK),
+        "expected route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.84, LAT), QUI",
+      );
       expect(r.seconds).toBeCloseTo(travel(net, r), 6);
     });
     test("a stop on a ramp routes, and pays nothing to leave it", () => {
       const net = build(US1);
       const a = mustSnap(net, -99.895, LAT);
-      expect(net.roads[net.edges[a.edge]!.road]!.cls).toBe("ramp");
+      expect(
+        requiredFixtureValue(
+          net.roads[requiredFixtureValue(net.edges[a.edge], "expected net.edges[a.edge]").road],
+          'expected net.roads[requiredFixtureValue(net.edges[a.edge], "expected net.edges[',
+        ).cls,
+      ).toBe("ramp");
       for (const [lon, road] of [
         [-99.84, 2],
         [-99.95, 0],
       ] as const) {
         const b = mustSnap(net, lon, LAT);
-        const r = route(net, a, b, QUICK)!;
+        const r = requiredFixtureValue(route(net, a, b, QUICK), "expected route(net, a, b, QUICK)");
         expect(r).not.toBeNull();
         const pieces = pathPieces(net, a, b, r);
-        expect(net.edges[pieces[pieces.length - 1]!.edge]!.road).toBe(road);
+        expect(
+          requiredFixtureValue(
+            net.edges[
+              requiredFixtureValue(pieces[pieces.length - 1], "expected pieces[pieces.length - 1]")
+                .edge
+            ],
+            'expected net.edges[requiredFixtureValue(pieces[pieces.length - 1], "expected pi',
+          ).road,
+        ).toBe(road);
         expect(r.seconds).toBeCloseTo(
           pieces.reduce((t, p) => t + p.seconds, 0),
           6,
         );
         // And arriving on one from a named road pays nothing either.
-        const back = route(net, b, a, QUICK)!;
+        const back = requiredFixtureValue(
+          route(net, b, a, QUICK),
+          "expected route(net, b, a, QUICK)",
+        );
         expect(back.seconds).toBeCloseTo(
           pathPieces(net, b, a, back).reduce((t, p) => t + p.seconds, 0),
           6,
@@ -276,12 +295,28 @@ describe("route", () => {
     );
     const a = mustSnap(net, -100.1, LAT);
     const b = mustSnap(net, -98.9, LAT);
-    expect(roadsOf(net, route(net, a, b, SHORT)!.edges)).toEqual([4, 0, 1, 5]);
-    expect(roadsOf(net, route(net, a, b, { ...SHORT, avoidFerries: true })!.edges)).toEqual([
-      4, 2, 3, 5,
-    ]);
+    expect(
+      roadsOf(
+        net,
+        requiredFixtureValue(route(net, a, b, SHORT), "expected route(net, a, b, SHORT)").edges,
+      ),
+    ).toEqual([4, 0, 1, 5]);
+    expect(
+      roadsOf(
+        net,
+        requiredFixtureValue(
+          route(net, a, b, { ...SHORT, avoidFerries: true }),
+          "expected route(net, a, b, { ...SHORT, avoidFerries: true })",
+        ).edges,
+      ),
+    ).toEqual([4, 2, 3, 5]);
     // Never snapped to.
-    expect(net.edges[mustSnap(net, -99.75, LAT).edge]!.road).not.toBe(0);
+    expect(
+      requiredFixtureValue(
+        net.edges[mustSnap(net, -99.75, LAT).edge],
+        "expected net.edges[mustSnap(net, -99.75, LAT).edge]",
+      ).road,
+    ).not.toBe(0);
   });
 
   test("change penalty prefers staying on one road at equal time", () => {
@@ -377,13 +412,11 @@ describe("route", () => {
       ],
       OPTS,
     );
-    expect(speedMph(net.roads[0]!)).toBe(40);
-    const r = route(
-      net,
-      mustSnap(net, -100, LAT),
-      mustSnap(net, -100, LAT + dLat(1609.344)),
-      QUICK,
-    )!;
+    expect(speedMph(requiredFixtureValue(net.roads[0], "expected net.roads[0]"))).toBe(40);
+    const r = requiredFixtureValue(
+      route(net, mustSnap(net, -100, LAT), mustSnap(net, -100, LAT + dLat(1609.344)), QUICK),
+      "expected route( net, mustSnap(net, -100, LAT), mustSnap(net, -100, LAT + dLat(1",
+    );
     expect(r.meters).toBeCloseTo(1609.344, 3);
     expect(r.seconds).toBeCloseTo(90, 3);
   });
@@ -420,7 +453,10 @@ describe("route", () => {
       ],
       OPTS,
     );
-    const r = route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.85, LAT), QUICK)!;
+    const r = requiredFixtureValue(
+      route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.85, LAT), QUICK),
+      "expected route(net, mustSnap(net, -99.95, LAT), mustSnap(net, -99.85, LAT), QUI",
+    );
     expect(r.seconds).toBeCloseTo(r.meters / ((40 * 1609.344) / 3600), 6);
   });
 

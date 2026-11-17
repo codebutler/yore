@@ -6,6 +6,7 @@
 // predictor 3, one strip per plane. This is a minimal reader for exactly that.
 // Points are integer microdegrees in and out; bilinear interpolation, rounded.
 
+import { atIndex, must } from "../../../apps/atlas/must.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
@@ -69,14 +70,14 @@ function parseGrid(file: string): Grid {
             ? buf.readUInt32LE(p)
             : type === 12
               ? buf.readDoubleLE(p)
-              : buf[p]!,
+              : atIndex(buf, p),
       );
     }
     tags.set(tag, vals);
   }
   const one = (t: number): number => {
     const v = tags.get(t)?.[0];
-    if (v === undefined) throw new Error(`${file}: missing TIFF tag ${t}`);
+    if (v === undefined) throw new Error(`${file}: missing TIFF tag ${String(t)}`);
     return v;
   };
   const w = one(TAG.width);
@@ -94,24 +95,29 @@ function parseGrid(file: string): Grid {
   }
   const rps = one(TAG.rowsPerStrip);
   const stripsPerPlane = Math.ceil(h / rps);
-  const offsets = tags.get(TAG.stripOffsets)!;
-  const counts = tags.get(TAG.stripByteCounts)!;
+  const offsets = must(tags.get(TAG.stripOffsets), "tags.get(TAG.stripOffsets)");
+  const counts = must(tags.get(TAG.stripByteCounts), "tags.get(TAG.stripByteCounts)");
   const planes: Float32Array[] = [];
   for (let band = 0; band < spp; band++) {
     const plane = new Float32Array(w * h);
     for (let s = 0; s < stripsPerPlane; s++) {
       const idx = band * stripsPerPlane + s;
-      const raw = inflateSync(buf.subarray(offsets[idx]!, offsets[idx]! + counts[idx]!));
+      const raw = inflateSync(
+        buf.subarray(atIndex(offsets, idx), atIndex(offsets, idx) + atIndex(counts, idx)),
+      );
       const rows = Math.min(rps, h - s * rps);
       const rowBytes = w * 4;
       for (let r = 0; r < rows; r++) {
         const row = raw.subarray(r * rowBytes, (r + 1) * rowBytes);
         // Predictor 3: bytes are delta-coded across the row, and laid out
         // most-significant byte plane first.
-        for (let k = 1; k < rowBytes; k++) row[k] = (row[k]! + row[k - 1]!) & 0xff;
+        for (let k = 1; k < rowBytes; k++) row[k] = (atIndex(row, k) + atIndex(row, k - 1)) & 0xff;
         for (let x = 0; x < w; x++) {
           const bits =
-            ((row[x]! << 24) | (row[w + x]! << 16) | (row[2 * w + x]! << 8) | row[3 * w + x]!) >>>
+            ((atIndex(row, x) << 24) |
+              (atIndex(row, w + x) << 16) |
+              (atIndex(row, 2 * w + x) << 8) |
+              atIndex(row, 3 * w + x)) >>>
             0;
           const b = new DataView(new ArrayBuffer(4));
           b.setUint32(0, bits);
@@ -121,17 +127,17 @@ function parseGrid(file: string): Grid {
     }
     planes.push(plane);
   }
-  const scale = tags.get(TAG.pixelScale)!;
-  const tie = tags.get(TAG.tiepoint)!;
+  const scale = must(tags.get(TAG.pixelScale), "tags.get(TAG.pixelScale)");
+  const tie = must(tags.get(TAG.tiepoint), "tags.get(TAG.tiepoint)");
   return {
     w,
     h,
-    lon0: tie[3]!,
-    lat0: tie[4]!,
-    dx: scale[0]!,
-    dy: scale[1]!,
-    lat: planes[0]!,
-    lon: planes[1]!,
+    lon0: atIndex(tie, 3),
+    lat0: atIndex(tie, 4),
+    dx: atIndex(scale, 0),
+    dy: atIndex(scale, 1),
+    lat: atIndex(planes, 0),
+    lon: atIndex(planes, 1),
   };
 }
 
@@ -150,14 +156,17 @@ function shiftIn(g: Grid, lon: number, lat: number): [number, number] | null {
   const y0 = Math.min(Math.floor(fy), g.h - 2);
   const tx = fx - x0;
   const ty = fy - y0;
-  const at = (p: Float32Array, x: number, y: number) => p[y * g.w + x]!;
+  const at = (p: Float32Array, x: number, y: number) => atIndex(p, y * g.w + x);
   const mix = (p: Float32Array): number => {
     const v = [at(p, x0, y0), at(p, x0 + 1, y0), at(p, x0, y0 + 1), at(p, x0 + 1, y0 + 1)];
     if (v.some(NO_DATA)) {
-      throw new Error(`NADCON: no data at (${lon / 1e6}, ${lat / 1e6})`);
+      throw new Error(`NADCON: no data at (${String(lon / 1e6)}, ${String(lat / 1e6)})`);
     }
     return (
-      v[0]! * (1 - tx) * (1 - ty) + v[1]! * tx * (1 - ty) + v[2]! * (1 - tx) * ty + v[3]! * tx * ty
+      atIndex(v, 0) * (1 - tx) * (1 - ty) +
+      atIndex(v, 1) * tx * (1 - ty) +
+      atIndex(v, 2) * (1 - tx) * ty +
+      atIndex(v, 3) * tx * ty
     );
   };
   // Arc-seconds -> microdegrees: 1e6 / 3600.

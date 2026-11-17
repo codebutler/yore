@@ -55,7 +55,7 @@ export function tigerMeta(meta: JsonValue): TigerMeta | null {
   const tileDeg = m["tileDeg"];
   if (tileDeg !== TILE_DEG)
     throw new Error(
-      `atlas: this ${year} disc's tiles are ${String(tileDeg)}°, this Atlas reads ${TILE_DEG}° tiles — rebuild or update the disc`,
+      `atlas: this ${String(year)} disc's tiles are ${String(tileDeg)}°, this Atlas reads ${String(TILE_DEG)}° tiles — rebuild or update the disc`,
     );
   return {
     year,

@@ -77,9 +77,15 @@ describe("TIGER sources", () => {
     expect(manifestCounties(m, "09")).toEqual(["09001", "09007"]);
     expect(() => manifestCounties(m, "25")).toThrow(/no counties/);
     const e = manifestEntry(m, "TIGER1992/09/09007.zip");
-    expect(() => checkAgainst(e, 10, sha("a"))).not.toThrow();
-    expect(() => checkAgainst(e, 10, sha("b"))).toThrow(/09007.*manifest/);
-    expect(() => checkAgainst(e, 11, sha("a"))).toThrow();
+    expect(() => {
+      checkAgainst(e, 10, sha("a"));
+    }).not.toThrow();
+    expect(() => {
+      checkAgainst(e, 10, sha("b"));
+    }).toThrow(/09007.*manifest/);
+    expect(() => {
+      checkAgainst(e, 11, sha("a"));
+    }).toThrow();
     expect(() => manifestEntry(m, "TIGER1992/09/09009.zip")).toThrow(/not in/);
   });
 

@@ -1,6 +1,7 @@
 // Graph membership and contraction on the committed Middlesex County, CT
 // records (scripts/atlas/tiger/graph-build.ts).
 
+import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
 import { inGraphChain } from "../../../apps/atlas/tiger/classes.ts";
@@ -42,21 +43,27 @@ function meters(pts: [number, number][]): number {
   let m = 0;
   for (let k = 1; k < pts.length; k++)
     m += haversineMeters(
-      pts[k - 1]![0] / 1e6,
-      pts[k - 1]![1] / 1e6,
-      pts[k]![0] / 1e6,
-      pts[k]![1] / 1e6,
+      requiredFixtureValue(pts[k - 1], "expected pts[k - 1]")[0] / 1e6,
+      requiredFixtureValue(pts[k - 1], "expected pts[k - 1]")[1] / 1e6,
+      requiredFixtureValue(pts[k], "expected pts[k]")[0] / 1e6,
+      requiredFixtureValue(pts[k], "expected pts[k]")[1] / 1e6,
     );
   return m;
 }
 
-const nodeKey = (p: [number, number], layer: number) => `${p[0]},${p[1]},${layer}`;
+const nodeKey = (p: [number, number], layer: number) =>
+  `${String(p[0])},${String(p[1])},${String(layer)}`;
 
 /** Graph-chain ends at each (lon, lat, layer) node, before contraction. */
 const ends = new Map<string, TopoChain[]>();
 for (const c of graphChains)
   for (const e of [0, 1] as const) {
-    const k = nodeKey(e === 0 ? c.pts[0]! : c.pts[c.pts.length - 1]!, c.ends[e]);
+    const k = nodeKey(
+      e === 0
+        ? requiredFixtureValue(c.pts[0], "expected c.pts[0]")
+        : requiredFixtureValue(c.pts[c.pts.length - 1], "expected c.pts[c.pts.length - 1]"),
+      c.ends[e],
+    );
     const list = ends.get(k);
     if (list) list.push(c);
     else ends.set(k, [c]);
@@ -65,8 +72,11 @@ for (const c of graphChains)
 /** All routable chain ends at each coordinate (both layers). */
 const atCoord = new Map<string, TopoChain[]>();
 for (const c of chains)
-  for (const p of [c.pts[0]!, c.pts[c.pts.length - 1]!]) {
-    const k = `${p[0]},${p[1]}`;
+  for (const p of [
+    requiredFixtureValue(c.pts[0], "expected c.pts[0]"),
+    requiredFixtureValue(c.pts[c.pts.length - 1], "expected c.pts[c.pts.length - 1]"),
+  ]) {
+    const k = `${String(p[0])},${String(p[1])}`;
     const list = atCoord.get(k);
     if (list) list.push(c);
     else atCoord.set(k, [c]);
@@ -94,7 +104,14 @@ describe("graph build, 2006 Middlesex", () => {
       // A limited-access end: the freeway (layer 1) meets the surface (0).
       // Counted at every degree: since numbered A4 chains joined the graph
       // (Task 8), no Middlesex end has exactly two graph chain ends.
-      if (isLimitedAccessEnd(atCoord.get(`${lon},${lat}`)!)) {
+      if (
+        isLimitedAccessEnd(
+          requiredFixtureValue(
+            atCoord.get(`${String(lon)},${String(lat)}`),
+            "expected atCoord.get(`${lon},${lat}`)",
+          ),
+        )
+      ) {
         laEnd++;
         expect(survives(k)).toBe(true);
       }
@@ -117,7 +134,7 @@ describe("graph build, 2006 Middlesex", () => {
         a.road.identity === b.road.identity &&
         JSON.stringify(a.road) === JSON.stringify(b.road) &&
         k.endsWith(",1") &&
-        (atCoord.get(`${lon},${lat}`) ?? []).some((c) => c.cls === "A4")
+        (atCoord.get(`${String(lon)},${String(lat)}`) ?? []).some((c) => c.cls === "A4")
       ) {
         // An exit-less overpass: the freeway node is contracted (it is not a
         // boundary — the street below is on layer 0, not in the graph).
@@ -136,14 +153,17 @@ describe("graph build, 2006 Middlesex", () => {
 
     // Every surviving node is an original chain end.
     for (let v = 0; v < g.nodeLon.length; v++)
-      expect(ends.has(`${g.nodeLon[v]},${g.nodeLat[v]},${g.nodeLayer[v]}`)).toBe(true);
+      expect(
+        ends.has(`${String(g.nodeLon[v])},${String(g.nodeLat[v])},${String(g.nodeLayer[v])}`),
+      ).toBe(true);
   });
 
   test("metres and members are conserved", () => {
     let members = 0;
     for (const c of graphChains) members += meters(c.pts);
     let total = 0;
-    for (let e = 0; e < g.edgeCm.length; e++) total += g.edgeCm[e]!;
+    for (let e = 0; e < g.edgeCm.length; e++)
+      total += requiredFixtureValue(g.edgeCm[e], "expected g.edgeCm[e]");
     // Integer centimetres: exactly the members' chainCm, and within rounding of their metres.
     let memberCm = 0;
     for (const c of graphChains) memberCm += chainCm(c.pts);
@@ -153,7 +173,10 @@ describe("graph build, 2006 Middlesex", () => {
     // Every graph chain's TLID is in exactly one edge.
     const seen = new Map<number, number>();
     for (let i = 0; i < g.tlids.length; i++)
-      seen.set(g.tlids[i]!, (seen.get(g.tlids[i]!) ?? 0) + 1);
+      seen.set(
+        requiredFixtureValue(g.tlids[i], "expected g.tlids[i]"),
+        (seen.get(requiredFixtureValue(g.tlids[i], "expected g.tlids[i]")) ?? 0) + 1,
+      );
     expect(seen.size).toBe(graphChains.length);
     for (const c of graphChains) expect(seen.get(c.tlid)).toBe(1);
     expect(g.tlidFirst[g.tlidFirst.length - 1]).toBe(g.tlids.length);
@@ -164,16 +187,41 @@ describe("graph build, 2006 Middlesex", () => {
     expect(g.geomOffset.length).toBe(g.edgeA.length + 1);
     expect(g.geomOffset[g.edgeA.length]).toBe(built.geom.length);
     for (let e = 0; e < g.edgeA.length; e++) {
-      const line = decodeLine(built.geom.subarray(g.geomOffset[e]!, g.geomOffset[e + 1]!));
-      const a = g.edgeA[e]!;
-      const b = g.edgeB[e]!;
-      expect(line[0]).toEqual([g.nodeLon[a]!, g.nodeLat[a]!]);
-      expect(line[line.length - 1]).toEqual([g.nodeLon[b]!, g.nodeLat[b]!]);
-      const k = g.tlidFirst[e + 1]! - g.tlidFirst[e]!;
-      expect(Math.abs(g.edgeCm[e]! - meters(line) * 100)).toBeLessThanOrEqual(k * 0.5 + 1e-6);
-      const road = g.roads[g.edgeRoad[e]!]!;
-      for (let i = g.tlidFirst[e]!; i < g.tlidFirst[e + 1]!; i++) {
-        const c = byTlid.get(g.tlids[i]!)!;
+      const line = decodeLine(
+        built.geom.subarray(
+          requiredFixtureValue(g.geomOffset[e], "expected g.geomOffset[e]"),
+          requiredFixtureValue(g.geomOffset[e + 1], "expected g.geomOffset[e + 1]"),
+        ),
+      );
+      const a = requiredFixtureValue(g.edgeA[e], "expected g.edgeA[e]");
+      const b = requiredFixtureValue(g.edgeB[e], "expected g.edgeB[e]");
+      expect(line[0]).toEqual([
+        requiredFixtureValue(g.nodeLon[a], "expected g.nodeLon[a]"),
+        requiredFixtureValue(g.nodeLat[a], "expected g.nodeLat[a]"),
+      ]);
+      expect(line[line.length - 1]).toEqual([
+        requiredFixtureValue(g.nodeLon[b], "expected g.nodeLon[b]"),
+        requiredFixtureValue(g.nodeLat[b], "expected g.nodeLat[b]"),
+      ]);
+      const k =
+        requiredFixtureValue(g.tlidFirst[e + 1], "expected g.tlidFirst[e + 1]") -
+        requiredFixtureValue(g.tlidFirst[e], "expected g.tlidFirst[e]");
+      expect(
+        Math.abs(requiredFixtureValue(g.edgeCm[e], "expected g.edgeCm[e]") - meters(line) * 100),
+      ).toBeLessThanOrEqual(k * 0.5 + 1e-6);
+      const road = requiredFixtureValue(
+        g.roads[requiredFixtureValue(g.edgeRoad[e], "expected g.edgeRoad[e]")],
+        'expected g.roads[requiredFixtureValue(g.edgeRoad[e], "expected g.edgeRoad[e]")]',
+      );
+      for (
+        let i = requiredFixtureValue(g.tlidFirst[e], "expected g.tlidFirst[e]");
+        i < requiredFixtureValue(g.tlidFirst[e + 1], "expected g.tlidFirst[e + 1]");
+        i++
+      ) {
+        const c = requiredFixtureValue(
+          byTlid.get(requiredFixtureValue(g.tlids[i], "expected g.tlids[i]")),
+          'expected byTlid.get(requiredFixtureValue(g.tlids[i], "expected g.tlids[i]"))',
+        );
         expect(c.cls).toBe(road.cls);
         expect(c.road.identity ?? NO_IDENTITY).toBe(road.identity);
         expect(c.road.name).toBe(road.name);
@@ -181,8 +229,14 @@ describe("graph build, 2006 Middlesex", () => {
     }
     // CSR: every edge is listed at both of its nodes.
     for (let e = 0; e < g.edgeA.length; e++)
-      for (const v of [g.edgeA[e]!, g.edgeB[e]!]) {
-        const adj = g.adjEdge.subarray(g.first[v]!, g.first[v + 1]!);
+      for (const v of [
+        requiredFixtureValue(g.edgeA[e], "expected g.edgeA[e]"),
+        requiredFixtureValue(g.edgeB[e], "expected g.edgeB[e]"),
+      ]) {
+        const adj = g.adjEdge.subarray(
+          requiredFixtureValue(g.first[v], "expected g.first[v]"),
+          requiredFixtureValue(g.first[v + 1], "expected g.first[v + 1]"),
+        );
         expect(adj.includes(e)).toBe(true);
       }
     expect(g.first[g.nodeLon.length]).toBe(2 * g.edgeA.length);
@@ -199,10 +253,20 @@ describe("graph build, 2006 Middlesex", () => {
     }
     let unnamed = 0;
     for (let e = 0; e < dg.edgeA.length; e++) {
-      const road = dg.roads[dg.edgeRoad[e]!]!;
+      const road = requiredFixtureValue(
+        dg.roads[requiredFixtureValue(dg.edgeRoad[e], "expected dg.edgeRoad[e]")],
+        'expected dg.roads[requiredFixtureValue(dg.edgeRoad[e], "expected dg.edgeRoad[e]',
+      );
       let cm = 0;
-      for (let i = dg.tlidFirst[e]!; i < dg.tlidFirst[e + 1]!; i++) {
-        const c = local.get(dg.tlids[i]!)!;
+      for (
+        let i = requiredFixtureValue(dg.tlidFirst[e], "expected dg.tlidFirst[e]");
+        i < requiredFixtureValue(dg.tlidFirst[e + 1], "expected dg.tlidFirst[e + 1]");
+        i++
+      ) {
+        const c = requiredFixtureValue(
+          local.get(requiredFixtureValue(dg.tlids[i], "expected dg.tlids[i]")),
+          'expected local.get(requiredFixtureValue(dg.tlids[i], "expected dg.tlids[i]"))',
+        );
         expect(c.road.identity).toBe(road.identity);
         if (c.road.identity === NO_IDENTITY) unnamed++;
         cm += c.cm;

@@ -108,7 +108,7 @@ function logp(msg) {
   console.log(msg);
   if (progressFile) appendFileSync(progressFile, msg + "\n");
 }
-const mb = (n) => `${Math.round(n / 1048576)} MB`;
+const mb = (n) => `${String(Math.round(n / 1048576))} MB`;
 
 const TYPES = {
   1992: ["1", "2", "4", "5", "6", "7"],
@@ -178,7 +178,7 @@ function toolVersions() {
 
 async function tippecanoe({ work, roads, places, out, maxZoom, name }) {
   const rel = (p) => {
-    if (!p.startsWith(work + "/")) throw new Error(`${p} is not under ${work}`);
+    if (!p.startsWith(work + "/")) throw new Error(`${String(p)} is not under ${String(work)}`);
     return p.slice(work.length + 1);
   };
   mkdirSync(join(work, "tippecanoe"), { recursive: true });
@@ -204,10 +204,10 @@ async function tippecanoe({ work, roads, places, out, maxZoom, name }) {
     "--hilbert",
     "--quiet",
     "-L",
-    `roads:${rel(roads)}`,
+    `roads:${String(rel(roads))}`,
   ];
   // tippecanoe refuses an empty layer file.
-  if (statSync(places).size > 0) args.push("-L", `places:${rel(places)}`);
+  if (statSync(places).size > 0) args.push("-L", `places:${String(rel(places))}`);
   await run("tippecanoe", "tippecanoe", args, { cwd: work });
 }
 
@@ -241,7 +241,7 @@ async function main() {
   const tools = toolVersions();
   if (tools.tippecanoe !== TIPPECANOE_PIN.version && !argv.includes("--any-tippecanoe")) {
     console.error(
-      `tippecanoe ${tools.tippecanoe} is not the pinned ${TIPPECANOE_PIN.version} (scripts/atlas/tippecanoe.ref); install it, or pass --any-tippecanoe (the disc's digest will differ)`,
+      `tippecanoe ${tools.tippecanoe} is not the pinned ${String(TIPPECANOE_PIN.version)} (scripts/atlas/tippecanoe.ref); install it, or pass --any-tippecanoe (the disc's digest will differ)`,
     );
     process.exit(2);
   }
@@ -254,12 +254,12 @@ async function main() {
     "--out",
     fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${String(year)}.iso`, import.meta.url)),
   );
-  const work = resolve(arg("--work", "") || mkdtempSync(join(tmpdir(), `tiger-${year}-`)));
+  const work = resolve(arg("--work", "") || mkdtempSync(join(tmpdir(), `tiger-${String(year)}-`)));
   const zipDir = (st) => (cache ? join(cache, String(year), st) : join(work, "zips", st));
   const source = parseSource(arg("--source", "census"), homedir());
   const archive = openArchive({ source, year, net, log: logp });
   logp(
-    `[${year}] work ${work}; states ${states.join(",")}; source ${arg("--source", "census")}; pool ${POOL}, net ${NET}`,
+    `[${String(year)}] work ${work}; states ${states.join(",")}; source ${arg("--source", "census")}; pool ${String(POOL)}, net ${String(NET)}`,
   );
 
   const tileDeg = TILE_DEG;
@@ -277,7 +277,7 @@ async function main() {
     const w = performance.now();
     const c = cpuMs();
     const r = await fn();
-    clock.add(`${name} (elapsed)`, performance.now() - w, cpuMs() - c);
+    clock.add(`${String(name)} (elapsed)`, performance.now() - w, cpuMs() - c);
     return r;
   };
 
@@ -289,15 +289,16 @@ async function main() {
       if (year === 1992)
         await archive
           .get(namArchive(st), join(zipDir(st), "OtherFiles.zip"), async (z) => {
-            nam[st] = await member(z, `TGR92S${st}.NAM`);
-            if (nam[st] === undefined) throw new Error(`OtherFiles.zip has no TGR92S${st}.NAM`);
+            nam[st] = await member(z, `TGR92S${String(st)}.NAM`);
+            if (nam[st] === undefined)
+              throw new Error(`OtherFiles.zip has no TGR92S${String(st)}.NAM`);
           })
           .catch((e) => {
-            throw new Error(`1992 ${st}: ${e.message}`);
+            throw new Error(`1992 ${String(st)}: ${String(e.message)}`);
           });
       const counties = await archive.counties(st);
       for (const c of counties) tasks.push({ st, c });
-      logp(`[${year}] state ${st}: ${counties.length} counties`);
+      logp(`[${String(year)}] state ${String(st)}: ${String(counties.length)} counties`);
     }),
   );
   tasks.sort((a, b) => (a.c < b.c ? -1 : 1));
@@ -311,7 +312,7 @@ async function main() {
       const rt1 = recordFileName("1", year, st, c.slice(2));
       const zip = await archive.get(
         ARCHIVES[year].county(st, c),
-        join(zipDir(st), `${c}.zip`),
+        join(zipDir(st), `${String(c)}.zip`),
         async (z) => {
           if ((await member(z, rt1)) === undefined) throw new Error(`zip has no ${rt1}`);
         },
@@ -321,46 +322,52 @@ async function main() {
         const text = await member(zip, recordFileName(t, year, st, c.slice(2)));
         if (text !== undefined) files[t] = text;
         else if (t !== "1" && t !== "C")
-          logp(`[${year}]   ${c}: no ${recordFileName(t, year, st, c.slice(2))} (0 records)`);
+          logp(
+            `[${String(year)}]   ${String(c)}: no ${recordFileName(t, year, st, c.slice(2))} (0 records)`,
+          );
       }
       if (year === 1992) files.NAM = nam[st];
       build.addCounty(st, c.slice(2), files);
       if (!cache && !archive.inPlace) rmSync(zip, { force: true });
       if (++done % LOG_EVERY === 0 || done === tasks.length)
-        logp(`[${year}]   ${done}/${tasks.length} counties; rss ${mb(sampleRss())}`);
+        logp(
+          `[${String(year)}]   ${String(done)}/${String(tasks.length)} counties; rss ${mb(sampleRss())}`,
+        );
     }),
   );
   const unknownCfcc = build.endCounties();
   for (const [code, n] of Object.entries(unknownCfcc))
-    logp(`[${year}] unknown CFCC ${code}: ${n} chains left out`);
+    logp(`[${String(year)}] unknown CFCC ${code}: ${String(n)} chains left out`);
 
   const disc = join(work, "disc");
   rmSync(disc, { recursive: true, force: true });
   mkdirSync(disc, { recursive: true });
-  logp(`[${year}] routing data…`);
+  logp(`[${String(year)}] routing data…`);
   const routing = await elapsed("routing data", () => build.buildRouting(disc, states, logp));
   logp(
-    `[${year}] routing: ${routing.tiles} tiles, local.bin ${mb(routing.parts.local)}, graph.bin ${mb(routing.parts.graph)}, address ${mb(routing.parts.address)}; rss ${mb(sampleRss())}`,
+    `[${String(year)}] routing: ${String(routing.tiles)} tiles, local.bin ${mb(routing.parts.local)}, graph.bin ${mb(routing.parts.graph)}, address ${mb(routing.parts.address)}; rss ${mb(sampleRss())}`,
   );
   for (const [st, n] of Object.entries(routing.addressDropped))
-    logp(`[${year}]   ${n} address entries in state ${st} left out (not on this disc)`);
+    logp(
+      `[${String(year)}]   ${String(n)} address entries in state ${st} left out (not on this disc)`,
+    );
 
-  logp(`[${year}] tippecanoe (max zoom ${maxZoom})…`);
+  logp(`[${String(year)}] tippecanoe (max zoom ${String(maxZoom)})…`);
   const draw = clock.time("drawing NDJSON join", () => build.drawingInputs());
   await tippecanoe({
     work,
     ...draw,
     out: join(disc, "roads.pmtiles"),
     maxZoom,
-    name: `${VOLUME_LABEL} ${year}`,
+    name: `${VOLUME_LABEL} ${String(year)}`,
   });
 
-  const volumeLabel = `${VOLUME_LABEL} ${year}`;
+  const volumeLabel = `${VOLUME_LABEL} ${String(year)}`;
   const meta = discMeta({
     year,
     volumeLabel,
     bbox: build.bbox,
-    builtFrom: `TIGER/Line ${year}, states ${statesArg} (our reader; NAD83)`,
+    builtFrom: `TIGER/Line ${String(year)}, states ${statesArg} (our reader; NAD83)`,
     states,
     tileDeg,
   });
@@ -368,7 +375,9 @@ async function main() {
 
   mkdirSync(dirname(out), { recursive: true });
   // xorriso runs synchronously: its CPU is not this process's, so only wall time.
-  clock.time("xorriso (ISO)", () => buildIsoFromDir({ volumeLabel, dir: disc, out }));
+  clock.time("xorriso (ISO)", () => {
+    buildIsoFromDir({ volumeLabel, dir: disc, out });
+  });
   const bytes = statSync(out).size;
   const sha256 = clock.time("sha256", () => sha256File(out));
   const record = {
@@ -405,8 +414,10 @@ async function main() {
     pool: POOL,
   };
   writeFileSync(`${out}.json`, JSON.stringify(record, null, 2) + "\n");
-  logp(`[${year}] WROTE ${out} ${mb(bytes)} sha256 ${sha256}; peak rss ${record.peakRssMb} MB`);
-  if (keepWork) logp(`[${year}] kept ${work}`);
+  logp(
+    `[${String(year)}] WROTE ${out} ${mb(bytes)} sha256 ${sha256}; peak rss ${String(record.peakRssMb)} MB`,
+  );
+  if (keepWork) logp(`[${String(year)}] kept ${work}`);
   else rmSync(work, { recursive: true, force: true });
 }
 

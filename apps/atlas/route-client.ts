@@ -176,8 +176,8 @@ export function createRouteClient(
             !data
               ? "none"
               : data.kind === "ne"
-                ? `${data.roads.size} B`
-                : `TIGER ${data.files.year}, local.bin ${data.files.local.size} B`,
+                ? `${String(data.roads.size)} B`
+                : `TIGER ${String(data.files.year)}, local.bin ${String(data.files.local.size)} B`,
             `${(performance.now() - t0).toFixed(0)} ms`,
           );
           if (worker === w) w.postMessage({ type: "roads", edition, data });

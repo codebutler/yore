@@ -90,7 +90,9 @@ async function main() {
   for (const st of states) stateName(st);
   const root = arg("--root", DEFAULT_ROOT).replace(/^~(?=\/)/, homedir());
   const seed = arg("--seed", "");
-  const log = (m) => console.log(m);
+  const log = (m) => {
+    console.log(m);
+  };
   const net = semaphore(Number(process.env.ATLAS_NET || 3));
   const census = openArchive({ source: { kind: "census" }, year, net, log });
   const at = (path) => join(root, mirrorKey(year, path));
@@ -113,7 +115,7 @@ async function main() {
     if (year === 1992)
       files.push({
         path: namArchive(st),
-        need: `TGR92S${st}.NAM`,
+        need: `TGR92S${String(st)}.NAM`,
         seed: join(st, "OtherFiles.zip"),
       });
     for (const c of await census.counties(st))
@@ -122,9 +124,9 @@ async function main() {
         need: recordFileName("1", year, st, c.slice(2)),
         seed: join(st, `${c}.zip`),
       });
-    log(`[${year}] ${st}: listed`);
+    log(`[${String(year)}] ${String(st)}: listed`);
   }
-  log(`[${year}] ${files.length} files for ${states.length} states`);
+  log(`[${String(year)}] ${String(files.length)} files for ${String(states.length)} states`);
 
   let verified = 0;
   let fromWayback = 0;
@@ -162,7 +164,7 @@ async function main() {
         }
       }
       if (existsSync(file) && (await member(file, f.need)) === undefined) {
-        log(`[${year}] ${f.path}: no ${f.need}; fetching again`);
+        log(`[${String(year)}] ${String(f.path)}: no ${String(f.need)}; fetching again`);
         rmSync(file, { force: true });
       }
       let from = { source: "census", url: censusUrl(f.path) };
@@ -171,7 +173,8 @@ async function main() {
         from = await fetchWithFallback(censusUrl(f.path), {
           census: () =>
             census.get(f.path, file, async (z) => {
-              if ((await member(z, f.need)) === undefined) throw new Error(`zip has no ${f.need}`);
+              if ((await member(z, f.need)) === undefined)
+                throw new Error(`zip has no ${String(f.need)}`);
             }),
           text: async (u) => (await wayback(() => run("wayback", "curl", [...POLITE, u]))).stdout,
           file: async (u) => {
@@ -179,7 +182,9 @@ async function main() {
             await wayback(() => run("wayback", "curl", [...POLITE, "-o", file, u]));
           },
           valid: has,
-          drop: () => rmSync(file, { force: true }),
+          drop: () => {
+            rmSync(file, { force: true });
+          },
           log,
         });
         fetched++;
@@ -195,7 +200,9 @@ async function main() {
       added++;
       if (pending.length >= 100) flush();
       if ((verified + added) % 300 === 0)
-        log(`[${year}] ${verified + added}/${files.length} (${fetched} fetched)`);
+        log(
+          `[${String(year)}] ${String(verified + added)}/${String(files.length)} (${String(fetched)} fetched)`,
+        );
     }
   }
   try {
@@ -204,7 +211,7 @@ async function main() {
     flush();
   }
   log(
-    `[${year}] mirror ${root}/${year}: ${verified} verified, ${added} added (${fetched} fetched: ${fetched - fromWayback} from Census, ${fromWayback} from the Wayback Machine); manifest lists ${manifest.files.length} files`,
+    `[${String(year)}] mirror ${String(root)}/${String(year)}: ${String(verified)} verified, ${String(added)} added (${String(fetched)} fetched: ${String(fetched - fromWayback)} from Census, ${String(fromWayback)} from the Wayback Machine); manifest lists ${String(manifest.files.length)} files`,
   );
 }
 

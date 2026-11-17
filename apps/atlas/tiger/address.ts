@@ -32,6 +32,7 @@
 // names a route (`routeAliases`) is also parsed as each spelling of that
 // route the index may hold, after the parse as typed.
 
+import { atIndex, must } from "../must.ts";
 import { haversineMeters } from "../network.ts";
 import { STATE_ABBR } from "../states.ts";
 import type { AddressEntry } from "./format.ts";
@@ -102,9 +103,10 @@ export function looksLikeAddress(text: string): boolean {
     .trim()
     .split(/[\s,]+/)
     .filter(Boolean);
-  if (words.length > 2 && DIGITS.test(words[0]!) && FRACTION.test(words[1]!)) words.splice(1, 1);
+  if (words.length > 2 && DIGITS.test(atIndex(words, 0)) && FRACTION.test(atIndex(words, 1)))
+    words.splice(1, 1);
   if (words.length < 2) return false;
-  return numberToken(words[0]!).kind !== "none" && hasLetter(words[1]!);
+  return numberToken(atIndex(words, 0)).kind !== "none" && hasLetter(atIndex(words, 1));
 }
 
 export function parseAddress(text: string): AddressParse {
@@ -113,21 +115,23 @@ export function parseAddress(text: string): AddressParse {
     .map((s) => s.replace(/\s+/g, " ").trim())
     .filter(Boolean);
   if (segments.length === 0) return { kind: "not-address" };
-  const streetWords = segments[0]!.split(" ");
-  const num = numberToken(streetWords[0]!);
+  const streetWords = atIndex(segments, 0).split(" ");
+  const num = numberToken(atIndex(streetWords, 0));
   if (num.kind === "none") return { kind: "not-address" };
-  if (num.kind === "number" && streetWords.length > 2 && FRACTION.test(streetWords[1]!))
+  if (num.kind === "number" && streetWords.length > 2 && FRACTION.test(atIndex(streetWords, 1)))
     streetWords.splice(1, 1);
 
   // The locality: every segment after the street's, read from the end.
   const segmentsAfter = segments.slice(1);
   let zip: string | undefined;
   let state: string | undefined;
-  const lastWords = (segmentsAfter.length > 0 ? segmentsAfter.at(-1)! : "")
+  const lastWords = (
+    segmentsAfter.length > 0 ? must(segmentsAfter.at(-1), "segmentsAfter.at(-1)") : ""
+  )
     .split(" ")
     .filter(Boolean);
   const takeZip = (words: string[]): void => {
-    const m = words.length > 0 ? ZIP.exec(words.at(-1)!) : null;
+    const m = words.length > 0 ? ZIP.exec(must(words.at(-1), "words.at(-1)")) : null;
     if (m) {
       zip = m[1];
       words.pop();
@@ -144,8 +148,11 @@ export function parseAddress(text: string): AddressParse {
     if (whole && (!spelled || segmentsAfter.length > 1 || zip !== undefined)) {
       state = whole;
       lastWords.length = 0;
-    } else if (lastWords.length > 1 && POSTAL.has(foldWord(lastWords.at(-1)!))) {
-      state = foldWord(lastWords.pop()!);
+    } else if (
+      lastWords.length > 1 &&
+      POSTAL.has(foldWord(must(lastWords.at(-1), "lastWords.at(-1)")))
+    ) {
+      state = foldWord(must(lastWords.pop(), "lastWords.pop()"));
     }
     segmentsAfter[segmentsAfter.length - 1] = lastWords.join(" ");
   } else {
@@ -171,7 +178,7 @@ export function parseAddress(text: string): AddressParse {
   if (parts.type) {
     const words = foldWord(name).split(" ").filter(Boolean);
     if (parts.dirs) words.pop(); // the trailing directional was peeled first
-    const typeWord = words.at(-1)!;
+    const typeWord = must(words.at(-1), "words.at(-1)");
     const core = `${parts.core} ${ordinalKey(typeWord) ?? typeWord}`;
     queries.push({ number: num.n, ...parts, core, type: "", ...locality });
   }
@@ -291,7 +298,7 @@ export function routeAliases(typed: string, state?: string): string[] {
   const core = v ? typed.slice(0, v.index) : typed;
   const out = baseAliases(core, state);
   if (!v || out.length === 0) return out;
-  const forms = VARIANT_FORMS[v[1] ?? v[2]!]!;
+  const forms = must(VARIANT_FORMS[v[1] ?? atIndex(v, 2)], "VARIANT_FORMS entry");
   return out.flatMap((c) => forms.flatMap((w) => [`${c} (${w})`, `${c} ${w}`]));
 }
 
@@ -313,17 +320,17 @@ function baseAliases(core: string, state?: string): string[] {
     const m = re.exec(core);
     if (m) {
       kind = k;
-      n = m[1]!;
+      n = atIndex(m, 1);
       break;
     }
   }
   if (!kind) {
     const m = POSTAL_ROUTE.exec(core);
     // "CO HWY 5" is a county highway (TIGER's "Co"), not Colorado's.
-    if (m && m[1] !== "US" && POSTAL.has(m[1]!) && !(m[2] && m[1] === "CO")) {
+    if (m && m[1] !== "US" && POSTAL.has(atIndex(m, 1)) && !(m[2] && m[1] === "CO")) {
       kind = "S";
-      n = m[3]!;
-      state = m[1]!;
+      n = atIndex(m, 3);
+      state = atIndex(m, 1);
     }
   }
   if (!kind) return [];
@@ -356,7 +363,7 @@ export function matchEntries(
   const seen = new Set<string>();
   for (const q of Array.isArray(queries) ? queries : [queries]) {
     for (const e of matchOne(q, entries, codes)) {
-      const key = `${e.tlid}:${e.side}:${e.from}:${e.to}:${e.dirp}:${e.core}:${e.type}:${e.dirs}`;
+      const key = `${String(e.tlid)}:${e.side}:${String(e.from)}:${String(e.to)}:${e.dirp}:${e.core}:${e.type}:${e.dirs}`;
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(e);
@@ -396,24 +403,30 @@ export function interpolate(
   n: number,
   line: [number, number][],
 ): { lon: number; lat: number; approx: boolean } {
-  if (line.length === 0) throw new Error(`address: chain ${e.tlid} has no line`);
+  if (line.length === 0) throw new Error(`address: chain ${String(e.tlid)} has no line`);
   const t = e.from === e.to ? 0.5 : Math.min(1, Math.max(0, (n - e.from) / (e.to - e.from)));
   const pts = line.map(([x, y]) => [x / 1e6, y / 1e6] as const);
   const seg: number[] = [];
   let total = 0;
   for (let i = 1; i < pts.length; i++) {
-    const d = haversineMeters(pts[i - 1]![0], pts[i - 1]![1], pts[i]![0], pts[i]![1]);
+    const d = haversineMeters(
+      atIndex(pts, i - 1)[0],
+      atIndex(pts, i - 1)[1],
+      atIndex(pts, i)[0],
+      atIndex(pts, i)[1],
+    );
     seg.push(d);
     total += d;
   }
-  if (total === 0) return { lon: pts[0]![0], lat: pts[0]![1], approx: e.imputed };
+  if (total === 0) return { lon: atIndex(pts, 0)[0], lat: atIndex(pts, 0)[1], approx: e.imputed };
   const target = t * total;
   let i = 0;
   let walked = 0;
-  while (i < seg.length - 1 && (seg[i] === 0 || walked + seg[i]! < target)) walked += seg[i++]!;
-  const f = seg[i]! === 0 ? 0 : Math.min(1, (target - walked) / seg[i]!);
-  const [ax, ay] = pts[i]!;
-  const [bx, by] = pts[i + 1]!;
+  while (i < seg.length - 1 && (seg[i] === 0 || walked + atIndex(seg, i) < target))
+    walked += atIndex(seg, i++);
+  const f = atIndex(seg, i) === 0 ? 0 : Math.min(1, (target - walked) / atIndex(seg, i));
+  const [ax, ay] = atIndex(pts, i);
+  const [bx, by] = atIndex(pts, i + 1);
   const lon = ax + (bx - ax) * f;
   const lat = ay + (by - ay) * f;
   // Local metres: east and north.

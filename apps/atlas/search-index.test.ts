@@ -205,7 +205,10 @@ describe("search index", () => {
     const idx = buildSearchIndex({ cities: towns, roads, pins: [], states, highways: rows });
     expect(idx.highways.map((h) => h.id)).toEqual(["hwy:S9:CT", "hwy:S17ALT:CT"]);
     expect(search(idx, "I-80").groups.some((g) => g.kind === "highways")).toBe(false);
-    const hw = search(idx, "CT 9").groups.find((g) => g.kind === "highways")!;
+    const hw = requiredFixtureValue(
+      search(idx, "CT 9").groups.find((g) => g.kind === "highways"),
+      'expected search(idx, "CT 9").groups.find((g) => g.kind === "highways")',
+    );
     expect(hw.items[0]).toMatchObject({
       label: "CT 9",
       detail: "CT · 47 mi",
@@ -213,7 +216,15 @@ describe("search index", () => {
       lat: 41.5,
       extent: [-72.7, 41.2, -72.4, 41.8],
     });
-    expect(search(idx, "17 alt").groups[0]!.items[0]!.label).toBe("CT 17 Alt");
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          search(idx, "17 alt").groups[0],
+          'expected search(idx, "17 alt").groups[0]',
+        ).items[0],
+        'expected requiredFixtureValue(search(idx, "17 alt").groups[0], "expected search',
+      ).label,
+    ).toBe("CT 17 Alt");
   });
 
   test("county detail", () => {
@@ -235,9 +246,18 @@ describe("search index", () => {
       { name: "Clinton", state: "Connecticut", lon: -73.0, lat: 41.9, county: "Litchfield County" },
     ];
     const idx = buildSearchIndex({ cities: ct, roads: [], pins: [] });
-    const town = search(idx, "Middletown").groups[0]!.items[0]!;
+    const town = requiredFixtureValue(
+      requiredFixtureValue(
+        search(idx, "Middletown").groups[0],
+        'expected search(idx, "Middletown").groups[0]',
+      ).items[0],
+      'expected requiredFixtureValue(search(idx, "Middletown").groups[0], "expected se',
+    );
     expect(town.detail).toBe("CT · Middlesex County");
-    const clintons = search(idx, "Clinton").groups[0]!.items;
+    const clintons = requiredFixtureValue(
+      search(idx, "Clinton").groups[0],
+      'expected search(idx, "Clinton").groups[0]',
+    ).items;
     expect(clintons.map((h) => h.detail).sort()).toEqual([
       "CT · Litchfield County",
       "CT · Middlesex County",
@@ -282,13 +302,21 @@ describe("search index", () => {
     ];
     const idx = buildSearchIndex({ cities: tiger, roads: [], pins: [] });
     // Equal weights keep the source's order (deterministic).
-    expect(search(idx, "Boston").groups[0]!.items.map((h) => h.detail)).toEqual([
+    expect(
+      requiredFixtureValue(
+        search(idx, "Boston").groups[0],
+        'expected search(idx, "Boston").groups[0]',
+      ).items.map((h) => h.detail),
+    ).toEqual([
       "MA · Suffolk County",
       "AR · Franklin County",
       "GA · Thomas County",
       "AR · Madison County",
     ]);
-    expect(candidates(idx, "Boston")[0]!.label).toBe("Boston, MA");
+    expect(
+      requiredFixtureValue(candidates(idx, "Boston")[0], 'expected candidates(idx, "Boston")[0]')
+        .label,
+    ).toBe("Boston, MA");
   });
 
   test("formats populations", () => {

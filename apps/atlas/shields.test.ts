@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { plainText, Run } from "../../sdk/gui/styled-text.ts";
 import { roadRef } from "./itinerary.ts";
@@ -90,8 +91,13 @@ test("business, bypass and secondary routes keep their own shields", () => {
     spoken: "US Route 1 Business",
   });
   expect(roadLabel(bus)).toBe("US 1 Bus");
-  expect(shieldSpec(roadRef(net("30 Byp", "US", "US30BYP"), 0))!.spoken).toBe("US Route 30 Bypass");
+  expect(
+    requiredFixtureValue(
+      shieldSpec(roadRef(net("30 Byp", "US", "US30BYP"), 0)),
+      'expected shieldSpec(roadRef(net("30 Byp", "US", "US30BYP"), 0))',
+    ).spoken,
+  ).toBe("US Route 30 Bypass");
   const sc = roadRef(net("S-10-123", "S", "SS-10-123"), 0);
   expect(sc).toEqual({ kind: "S", number: "S-10-123", name: "S-10-123" });
-  expect(shieldSpec(sc)!.label).toBe("S-10-123");
+  expect(requiredFixtureValue(shieldSpec(sc), "expected shieldSpec(sc)").label).toBe("S-10-123");
 });

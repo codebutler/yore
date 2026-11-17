@@ -200,7 +200,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
           routeClient.forgetEdition(edition);
         editionRouting.set(has);
       })
-      .catch((err: unknown) => console.warn(`atlas: ${edition}'s meta could not be read`, err));
+      .catch((err: unknown) => {
+        console.warn(`atlas: ${edition}'s meta could not be read`, err);
+      });
   };
   let quitting = false;
   const workerIndex = signal<SearchIndex | null>(null);
@@ -297,7 +299,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     // A row found the index missing: ask again, or settle when that failed too.
     onIndexNeeded: () => {
       if (!indexFailed) return;
-      if (indexRetried) queueMicrotask(() => stops.indexUnavailable());
+      if (indexRetried)
+        queueMicrotask(() => {
+          stops.indexUnavailable();
+        });
       else ensureIndex();
     },
   });

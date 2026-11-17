@@ -401,8 +401,18 @@ describe("itinerary", () => {
     // north of the road: 71° off the road's bearing from the start.
     const beside = at("Beside", 5_000, 15_000);
     const ahead = at("Ahead", 60_000, 10_000);
-    expect(plan(roads, pts, { cities: [beside, ahead] }).it.steps[0]!.toward).toBe("Ahead");
-    expect(plan(roads, pts, { cities: [beside] }).it.steps[0]!.toward).toBe("B");
+    expect(
+      requiredFixtureValue(
+        plan(roads, pts, { cities: [beside, ahead] }).it.steps[0],
+        "expected plan(roads, pts, { cities: [beside, ahead] }).it.steps[0]",
+      ).toward,
+    ).toBe("Ahead");
+    expect(
+      requiredFixtureValue(
+        plan(roads, pts, { cities: [beside] }).it.steps[0],
+        "expected plan(roads, pts, { cities: [beside] }).it.steps[0]",
+      ).toward,
+    ).toBe("B");
   });
 
   test("passes: towns within 10 km, at the closest approach, in route order", () => {
@@ -666,7 +676,7 @@ describe("itinerary", () => {
     );
     const driving = it.steps.filter((s) => s.legMeters > 0);
     expect(driving.map((s) => s.kind)).toEqual(["depart", "ferry", "continue"]);
-    expect(driving[1]!.road).toBeUndefined();
+    expect(requiredFixtureValue(driving[1], "expected driving[1]").road).toBeUndefined();
   });
 
   test("fuel = miles / mpg × price", () => {
@@ -813,7 +823,12 @@ describe("itinerary on TIGER data", () => {
     );
     const ins = instructions(it);
     expect(ins.map((s) => s.kind)).toEqual(["depart", "exit"]);
-    expect(ins[1]!.road!.name).toBe("Boston Post Rd");
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(ins[1], "expected ins[1]").road,
+        'expected requiredFixtureValue(ins[1], "expected ins[1]").road',
+      ).name,
+    ).toBe("Boston Post Rd");
     expect(it.steps.some((s) => s.road && s.road.name === "")).toBe(false);
   });
 
@@ -825,7 +840,11 @@ describe("itinerary on TIGER data", () => {
     );
     const ins = instructions(it);
     expect(ins.map((s) => s.kind)).toEqual(["depart", "merge"]);
-    expect(ins[1]!.road).toEqual({ kind: "I", number: "95", name: "95" });
+    expect(requiredFixtureValue(ins[1], "expected ins[1]").road).toEqual({
+      kind: "I",
+      number: "95",
+      name: "95",
+    });
   });
 
   test("freeway to freeway", () => {
@@ -845,13 +864,15 @@ describe("itinerary on TIGER data", () => {
       street([j, dest(j, 90, 10_000)], "Main St"),
     ];
     const stops: [number, number][] = [dest(O, 90, 500), dest(j, 90, 9_500)];
-    expect(instructions(plan(roads, stops, TIGER).it).map((s) => s.road!.name)).toEqual([
-      "Main St",
-      "Elm St",
-      "Main St",
-    ]);
     expect(
-      instructions(plan(roads, stops, { scale: NE_SCALE }).it).map((s) => s.road!.name),
+      instructions(plan(roads, stops, TIGER).it).map(
+        (s) => requiredFixtureValue(s.road, "expected s.road").name,
+      ),
+    ).toEqual(["Main St", "Elm St", "Main St"]);
+    expect(
+      instructions(plan(roads, stops, { scale: NE_SCALE }).it).map(
+        (s) => requiredFixtureValue(s.road, "expected s.road").name,
+      ),
     ).toEqual(["Main St"]);
   });
 
@@ -870,7 +891,7 @@ describe("itinerary on TIGER data", () => {
     );
     const rows = it.steps.filter((s) => s.kind === "state");
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.state).toBe("Rhode Island");
+    expect(requiredFixtureValue(rows[0], "expected rows[0]").state).toBe("Rhode Island");
     expect(it.states).toEqual(["Connecticut", "Rhode Island"]);
   });
 
@@ -908,8 +929,11 @@ describe("itinerary on TIGER data", () => {
     );
     const driving = it.steps.filter((s) => s.legMeters > 0);
     expect(driving.map((s) => s.kind)).toEqual(["depart", "ferry", "continue"]);
-    expect(driving[1]!.road).toEqual({ kind: "S", name: "Glastonbury-Rocky Hill Ferry" });
-    expect(driving[1]!.legMeters).toBeCloseTo(800, -1);
+    expect(requiredFixtureValue(driving[1], "expected driving[1]").road).toEqual({
+      kind: "S",
+      name: "Glastonbury-Rocky Hill Ferry",
+    });
+    expect(requiredFixtureValue(driving[1], "expected driving[1]").legMeters).toBeCloseTo(800, -1);
   });
 
   test("9A shield", () => {
@@ -928,16 +952,28 @@ describe("itinerary on TIGER data", () => {
       { lon: dest(O, 90, 9_000)[0], lat: dest(O, 90, 9_000)[1], label: "B" },
     ];
     const onSecond = (lon: number, lat: number): ReturnType<typeof snap> => {
-      const s0 = snap(net, lon, lat)!;
-      const here = net.edges[s0.edge]!;
+      const s0 = requiredFixtureValue(snap(net, lon, lat), "expected snap(net, lon, lat)");
+      const here = requiredFixtureValue(net.edges[s0.edge], "expected net.edges[s0.edge]");
       const e = net.edges.findIndex(
         (x, i) => x.road === 1 && x.from === here.from && x.to === here.to && i >= 0,
       );
       return { ...s0, edge: e };
     };
-    const a = onSecond(stops[0]!.lon, stops[0]!.lat)!;
-    const b = onSecond(stops[1]!.lon, stops[1]!.lat)!;
-    const r = route(net, a, b, QUICK)!;
+    const a = requiredFixtureValue(
+      onSecond(
+        requiredFixtureValue(stops[0], "expected stops[0]").lon,
+        requiredFixtureValue(stops[0], "expected stops[0]").lat,
+      ),
+      'expected onSecond(requiredFixtureValue(stops[0], "expected stops[0]").lon, requ',
+    );
+    const b = requiredFixtureValue(
+      onSecond(
+        requiredFixtureValue(stops[1], "expected stops[1]").lon,
+        requiredFixtureValue(stops[1], "expected stops[1]").lat,
+      ),
+      'expected onSecond(requiredFixtureValue(stops[1], "expected stops[1]").lon, requ',
+    );
+    const r = requiredFixtureValue(route(net, a, b, QUICK), "expected route(net, a, b, QUICK)");
     const it = buildItinerary(
       net,
       [r],
@@ -945,6 +981,11 @@ describe("itinerary on TIGER data", () => {
       { states: [], cities: [], trip: DEFAULT_TRIP, departDate: DEPART_DATE },
       [[a, b]],
     );
-    expect(it.steps[0]!.road!.name).toBe("Second");
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(it.steps[0], "expected it.steps[0]").road,
+        'expected requiredFixtureValue(it.steps[0], "expected it.steps[0]").road',
+      ).name,
+    ).toBe("Second");
   });
 });

@@ -416,8 +416,8 @@ async function tigerRoute(cdp) {
   const search = /search (\d+) ms/.exec(line);
   const workerMs = search ? Number(search[1]) : null;
   console.log(
-    `tiger-route: plan ${res.ms.toFixed(0)} ms page round trip, worker search ${workerMs ?? "?"} ms, ` +
-      `${res.miles.toFixed(1)} mi, ${res.steps} steps (Middletown → Old Saybrook, 1992)` +
+    `tiger-route: plan ${String(res.ms.toFixed(0))} ms page round trip, worker search ${String(workerMs ?? "?")} ms, ` +
+      `${String(res.miles.toFixed(1))} mi, ${String(res.steps)} steps (Middletown → Old Saybrook, 1992)` +
       (line ? `\n  ${line}` : "\n  (no [atlas-route] TIGER line seen)"),
   );
   if (!(res.steps > 0)) throw new Error("tiger-route: the itinerary has no steps");
@@ -431,7 +431,7 @@ async function tigerRoute(cdp) {
 async function sincePan(cdp, panAt) {
   await sleep(800);
   return cdp.eval(`(() => {
-    const b = window.__bench, t = ${panAt};
+    const b = window.__bench, t = ${String(panAt)};
     const long = b.long.filter((l) => l.at >= t).map((l) => l.ms);
     const draws = [...b.recs.values()].filter((r) => r.at >= t).map((r) => r.mainMs);
     return {

@@ -22,6 +22,7 @@
 // A bare "Route 80" (1992) names no kind and stays unmatched.
 // Pure and headless.
 
+import { atIndex, must } from "../must.ts";
 import type { RouteKind } from "../network.ts";
 import { STATE_ABBR } from "../states.ts";
 import type { TigerClass } from "./classes.ts";
@@ -136,9 +137,9 @@ export function parseRoute(f: Feature, ctx: RouteContext = {}): Route | null {
   for (const [re, kind] of ctx.sc ? SC_PATTERNS : ROUTE_PATTERNS) {
     const m = re.exec(s);
     if (m) {
-      const r: Route = { kind, number: m[1]!.toUpperCase() };
+      const r: Route = { kind, number: atIndex(m, 1).toUpperCase() };
       const v = m[2] ?? m[3];
-      if (v) r.variant = VARIANTS[variantKey(v)]!;
+      if (v) r.variant = must(VARIANTS[variantKey(v)], "VARIANTS entry");
       return r;
     }
   }
@@ -222,21 +223,21 @@ export function streetParts(f: Feature): {
   let type = f.type.trim() ? (streetTypeKey(f.type) ?? foldWord(f.type)) : "";
   let dirs = f.dirs.trim() ? (directionalKey(f.dirs) ?? foldWord(f.dirs)) : "";
   if (!dirs && !type && words.length > 1) {
-    const d = directionalKey(words[words.length - 1]!);
+    const d = directionalKey(atIndex(words, words.length - 1));
     if (d) {
       dirs = d;
       words.pop();
     }
   }
   if (!type && words.length > 1) {
-    const t = streetTypeKey(words[words.length - 1]!);
+    const t = streetTypeKey(atIndex(words, words.length - 1));
     if (t) {
       type = t;
       words.pop();
     }
   }
   if (!dirp && words.length > 1) {
-    const d = directionalKey(words[0]!);
+    const d = directionalKey(atIndex(words, 0));
     if (d) {
       dirp = d;
       words.shift();

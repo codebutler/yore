@@ -57,16 +57,21 @@ export function buildItineraryPanel(ctx: AtlasContext): Widget {
   const ribbonPane = pane();
   const tablePane = pane();
   // Each later part gets a reactive root of its own, disposed with its pane.
-  const later = (host: Box, build: () => Widget) =>
+  const later = (host: Box, build: () => Widget) => {
     root((dispose) => {
       host.own(dispose);
       host.child(build());
     });
+  };
   let timer = setTimeout(() => {
     later(tablePane, () => buildTable(ctx));
-    timer = setTimeout(() => later(ribbonPane, () => buildRibbon(ctx)), 0);
+    timer = setTimeout(() => {
+      later(ribbonPane, () => buildRibbon(ctx));
+    }, 0);
   }, 0);
-  tablePane.own(() => clearTimeout(timer));
+  tablePane.own(() => {
+    clearTimeout(timer);
+  });
   return new SplitView(ribbonPane, tablePane, {
     persistKey: "atlas.itinerary",
     // The spec's ≈190 px clips junction labels: "I-29 NE Council Bluffs" ends

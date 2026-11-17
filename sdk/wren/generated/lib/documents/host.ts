@@ -17,7 +17,15 @@ export const membersDocumentKind = (o: M.DocumentKind): ClassImpl<typeof D.Docum
     props: { type: { get: () => o.type }, label: { get: () => o.label } },
     methods: {
       open: async (a, _c) => await o.open(a.path),
-      create: async (_a, _c) => await o.create(),
+      create: async (a, _c) =>
+        await o.create(
+          ((f) =>
+            f == null
+              ? undefined
+              : (p0) => {
+                  f({ e: (p0 == null ? p0 : out_DocumentOpen(p0)) as never });
+                })(a.opened),
+        ),
       join: async (a, _c) => await o.join(a.invite),
       start: async (a, _c) => {
         await o.start(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
@@ -42,6 +50,14 @@ export const membersDocumentKind = (o: M.DocumentKind): ClassImpl<typeof D.Docum
   };
 };
 export const wrapDocumentKind = handleClass(D.DocumentKind, M.DocumentKind, membersDocumentKind);
+function out_DocumentOpen(v: unknown): unknown {
+  const r = v as Record<string, never>;
+  return {
+    ...r,
+    document: r.document == null ? r.document : wrapDocument.wrap(r.document),
+    source: r.source == null ? r.source : wrapDocumentKind.wrap(r.source),
+  };
+}
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [

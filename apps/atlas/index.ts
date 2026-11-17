@@ -21,7 +21,7 @@ import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { parseSchemeUrl } from "../../sdk/system/urls.ts";
 import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
 import { currentEditions, getActiveEditionId } from "./data-source.ts";
-import { loadTrip, type StopSource } from "./stops.ts";
+import { loadTrip } from "./stops.ts";
 import { parseAtlasLink } from "./links.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { decodeTrip, tripId } from "./trip-file.ts";
@@ -88,11 +88,18 @@ export function create(context: AppFactoryContext) {
     life.signal,
   );
   const views = new Map<Window, AtlasViewHandle>();
-  let started = false;
   let importChecked = false;
-  /** An atlas:route link's stops, taken by the window its draft opens. */
-  let pendingRoute: StopSource[] | null = null;
-  const tripDebug = storage.getBool("yore.atlas.tripDebug");
+  /** Each window's view by its document, so a draft's own opened callback finds its view. */
+  const viewsByDocument = new WeakMap<WindowDocument, AtlasViewHandle>();
+  const debug = (...a: unknown[]): void => {
+    if (storage.getBool("yore.atlas.tripDebug")) console.debug("[atlas-trip]", ...a);
+  };
+  let starting: Promise<void> | null = null;
+  /** Starts the kind once (a link may arrive before show()): a window
+   *  already open or a link means no stray draft. */
+  function ensureStarted(): Promise<void> {
+    return (starting ||= trips.start({ drafts: false }));
+  }
 
   /** Pins and saved views from before trips, into the first new draft (once). */
   async function importLegacy(view: AtlasViewHandle, document: WindowDocument): Promise<void> {
@@ -126,6 +133,7 @@ export function create(context: AppFactoryContext) {
     build: (win, document, installed) => {
       const view = buildAtlasView(win, { document, installed });
       views.set(win, view);
+      viewsByDocument.set(document, view);
       // A stop still waiting on its lookup is written before the close saves.
       const release = context.windows.onBeforeClose(win, () => view.flush());
       win.own(() => {
@@ -135,12 +143,7 @@ export function create(context: AppFactoryContext) {
       });
       return view;
     },
-    opened: async (_win, view, document) => {
-      await importLegacy(view, document);
-      const stops = pendingRoute;
-      pendingRoute = null;
-      if (stops && !view.seedRoute(stops)) console.warn("atlas: a link's route could not be shown");
-    },
+    opened: (_win, view, document) => importLegacy(view, document),
   });
   // A trip this Atlas cannot read throws before any window; the desktop's
   // file opener tells the user why.
@@ -148,12 +151,13 @@ export function create(context: AppFactoryContext) {
 
   return {
     async show() {
-      if (!started) {
-        started = true;
+      if (!starting) {
         // A trip opened already (a double-clicked file): no draft as well.
-        await trips.start(context.windows.windows().length ? { drafts: false } : {});
+        starting = trips.start(context.windows.windows().length ? { drafts: false } : {});
+        await starting;
         return;
       }
+      await starting;
       const front = context.windows.frontmost();
       if (front) context.windows.show(front);
       else await trips.create();
@@ -173,22 +177,31 @@ export function create(context: AppFactoryContext) {
       if (parsed?.rest.startsWith("join?")) return trips.join(raw);
       const link = parseAtlasLink(raw);
       if (!link) {
-        if (tripDebug) console.debug("[atlas-trip]", "ignored link", raw);
+        debug("ignored link", raw);
         return false;
       }
-      if (link.kind === "route") {
-        // A new trip's window takes the stops once it is open.
-        pendingRoute = link.stops;
-        return trips.create();
-      }
-      // Find: the frontmost trip, or a new one.
       return (async () => {
+        await ensureStarted();
+        if (link.kind === "route") {
+          // The seed belongs to the draft this create() makes: its own
+          // opened callback gets that draft's view (never a peer, a file or
+          // another link's window).
+          let seeded = false;
+          const made = await trips.create((e) => {
+            const view = viewsByDocument.get(e.document);
+            if (view?.seedRoute(link.stops)) seeded = true;
+          });
+          if (made && !seeded) console.warn("atlas: a link's route could not be shown");
+          return made && seeded;
+        }
+        // Find: the frontmost trip, or a new one.
         const front = context.windows.frontmost();
         let target = front ? views.get(front) : undefined;
         if (target) context.windows.show(front!);
         else {
-          if (!(await trips.create())) return false;
-          target = [...views.values()].at(-1);
+          await trips.create((e) => {
+            target = viewsByDocument.get(e.document);
+          });
         }
         if (!target) return false;
         target.context.findQuery.set(link.query);

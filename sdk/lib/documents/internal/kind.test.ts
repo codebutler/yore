@@ -341,6 +341,32 @@ describe("a new document", () => {
     expect(f.installed).toHaveLength(1);
   });
 
+  test("create's opened callback hears only the draft that create made", async () => {
+    const f = fake({ "/a.jot": "x" });
+    const { kind, windows } = kindWith(f);
+    const heard: string[][] = [[], []];
+    const one = kind.create((e) => void heard[0]!.push(e.document.path));
+    const file = kind.open("/a.jot");
+    const two = kind.create((e) => void heard[1]!.push(e.document.path));
+    expect(await Promise.all([one, file, two])).toEqual([true, true, true]);
+    expect(windows).toHaveLength(3);
+    // Each call heard exactly its own draft, never the file or the other draft.
+    expect(heard.map((h) => h.length)).toEqual([1, 1]);
+    expect(heard[0]![0]).not.toBe(heard[1]![0]);
+    for (const h of heard) expect(h[0]).toContain("/Drafts/");
+  });
+
+  test("create's opened callback is not called when onOpen fails", async () => {
+    const f = fake();
+    const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
+    kind.onOpen(() => {
+      throw new Error("no window");
+    });
+    let called = 0;
+    await expect(kind.create(() => void called++)).rejects.toThrow("no window");
+    expect(called).toBe(0);
+  });
+
   test("create after the signal aborts opens nothing", async () => {
     const f = fake();
     const life = new AbortController();

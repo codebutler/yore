@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { parseAtlasLink, routeLink } from "./links.ts";
+import { MAX_LINK, parseAtlasLink, routeLink } from "./links.ts";
+import { MAX_STOPS, MAX_STRING } from "./trip-file.ts";
 import type { StopSource } from "./stops.ts";
 
 test("from/to/via in order", () => {
@@ -43,7 +44,7 @@ test("routeLink round-trips", () => {
     { kind: "place", query: "St. Louis & Co" },
     { kind: "place", query: "Cheyenne, WY" },
   ];
-  expect(parseAtlasLink(routeLink(s))).toEqual({ kind: "route", stops: s });
+  expect(parseAtlasLink(routeLink(s)!)).toEqual({ kind: "route", stops: s });
   expect(routeLink(s)).toContain("via=40.50000%2C-105.25000");
 });
 
@@ -65,4 +66,57 @@ test("malformed is null", () => {
   expect(parseAtlasLink("atlas:find")).toBeNull();
   expect(parseAtlasLink("atlas:find?q=")).toBeNull();
   expect(parseAtlasLink("atlas:join?s=1")).toBeNull();
+});
+
+test("caps: link length, stop count, query length", () => {
+  expect(parseAtlasLink(`atlas:find?q=${"a".repeat(MAX_LINK)}`)).toBeNull();
+  expect(parseAtlasLink(`atlas:route?from=A&to=${"b".repeat(MAX_STRING + 1)}`)).toBeNull();
+  expect(parseAtlasLink(`atlas:find?q=${"a".repeat(MAX_STRING + 1)}`)).toBeNull();
+  expect(parseAtlasLink(`atlas:find?q=${"a".repeat(MAX_STRING)}`)).not.toBeNull();
+  const vias = (n: number) => Array.from({ length: n }, (_, i) => `via=${i % 10}`).join("&");
+  // MAX_STOPS stops in all (from + vias + to) is allowed; one more is not.
+  expect(parseAtlasLink(`atlas:route?from=A&${vias(MAX_STOPS - 2)}&to=B`)).not.toBeNull();
+  expect(parseAtlasLink(`atlas:route?from=A&${vias(MAX_STOPS - 1)}&to=B`)).toBeNull();
+});
+
+test("+ and %20 are both a space; a repeated from/to/q keeps the first", () => {
+  expect(parseAtlasLink("atlas:find?q=Fort+Collins")).toEqual({
+    kind: "find",
+    query: "Fort Collins",
+  });
+  expect(parseAtlasLink("atlas:find?q=Fort%20Collins")).toEqual({
+    kind: "find",
+    query: "Fort Collins",
+  });
+  expect(parseAtlasLink("atlas:find?q=One&q=Two")).toEqual({ kind: "find", query: "One" });
+  expect(parseAtlasLink("atlas:route?from=A&from=Z&to=B&to=Y")).toEqual({
+    kind: "route",
+    stops: [
+      { kind: "place", query: "A" },
+      { kind: "place", query: "B" },
+    ],
+  });
+});
+
+test("routeLink needs two stops and a link that parses back", () => {
+  expect(routeLink([])).toBeNull();
+  expect(routeLink([{ kind: "place", query: "A" }])).toBeNull();
+  expect(
+    routeLink([
+      { kind: "place", query: "A" },
+      { kind: "place", query: "x".repeat(MAX_STRING + 1) },
+    ]),
+  ).toBeNull();
+  // A point reads back with 5-decimal precision, labelled by its coordinates.
+  const link = routeLink([
+    { kind: "point", lon: -104.123456789, lat: 39.1, label: "Home" },
+    { kind: "place", query: "B" },
+  ]);
+  expect(parseAtlasLink(link!)).toEqual({
+    kind: "route",
+    stops: [
+      { kind: "point", lon: -104.12346, lat: 39.1, label: "39.1, -104.12346" },
+      { kind: "place", query: "B" },
+    ],
+  });
 });

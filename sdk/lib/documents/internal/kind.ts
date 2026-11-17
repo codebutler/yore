@@ -261,6 +261,7 @@ export class DocumentKind {
   readonly #signal: AbortSignal;
   readonly #deps: KindDeps;
   readonly #cfg: DocumentCfg;
+  #drafting: Promise<void> = Promise.resolve();
   #onOpen: ((e: DocumentOpen) => void | Promise<void>) | null = null;
   readonly #shown = new Set<Shown>();
   /** Opens of one file under way, by inode: a second ask shares the first. */
@@ -341,16 +342,31 @@ export class DocumentKind {
    * document chrome's New does, for a program's own "new document" action.
    * False when the kind has ended or no window showed the draft; fails with
    * the `onOpen` handler's error when that failed. Needs an `onOpen` handler.
+   * `opened`, when given, runs once with the draft's own event after its
+   * `onOpen` handler finished and a window showed it (never for another
+   * document, so a program can finish setting up the draft it made). Not
+   * called when no window showed it.
    */
-  async create(): Promise<boolean> {
+  async create(opened?: (e: DocumentOpen) => void): Promise<boolean> {
     if (!this.#onOpen)
       throw new YoreError(
         "Give the document kind an onOpen handler before create(): it makes each document's window.",
         "NO_HANDLER",
       );
     if (this.#signal.aborted) return false;
-    const path = await this.#deps.createDraft(this.#cfg);
-    return this.#openFile(path, true);
+    // One draft at a time: two overlapping creates pick the same free name
+    // and would show one document twice.
+    const turn = this.#drafting;
+    let done = (): void => {};
+    this.#drafting = new Promise<void>((r) => (done = r));
+    let path: string;
+    try {
+      await turn;
+      path = await this.#deps.createDraft(this.#cfg);
+    } finally {
+      done();
+    }
+    return this.#openFile(path, true, opened);
   }
 
   /** Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. A session already showing in a window is brought forward instead (one whose session died is joined afresh in a new window). False when it could not; fails with the `onOpen` handler's error when that failed. */
@@ -445,7 +461,11 @@ export class DocumentKind {
 
   /** Show the file at `path`. `rethrow`: the caller (open()) hears the
    *  onOpen handler's failure; the system's own opens log it. */
-  async #openFile(path: string, rethrow = false): Promise<boolean> {
+  async #openFile(
+    path: string,
+    rethrow = false,
+    opened?: (e: DocumentOpen) => void,
+  ): Promise<boolean> {
     if (this.#signal.aborted) return false;
     const inode = await this.#deps.inodeOf(path).catch(() => null);
     if (!inode) return false;
@@ -458,12 +478,12 @@ export class DocumentKind {
       this.#deps.report(refusalMessage(path, error), null, "Can’t open");
     const under = this.#opening.get(inode);
     if (under) return settle(under, rethrow, refused);
-    const opened = this.#openNow(path, inode).finally(() => this.#opening.delete(inode));
-    this.#opening.set(inode, opened);
-    return settle(opened, rethrow, refused);
+    const work = this.#openNow(path, inode, opened).finally(() => this.#opening.delete(inode));
+    this.#opening.set(inode, work);
+    return settle(work, rethrow, refused);
   }
 
-  async #openNow(path: string, inode: string): Promise<Opened> {
+  async #openNow(path: string, inode: string, after?: (e: DocumentOpen) => void): Promise<Opened> {
     let shown: Shown | null = null;
     let open: OpenDocument;
     try {
@@ -510,7 +530,7 @@ export class DocumentKind {
       return { shown: false };
     }
     shown = { open, inode, win: null, userClose: false };
-    return this.#show(shown);
+    return this.#show(shown, after);
   }
 
   /** Open `invite` in a window, or bring forward the window already in its
@@ -588,7 +608,7 @@ export class DocumentKind {
   /** Ask the program for a window for `shown`'s document: whether one
    *  showed it. A handler that failed or made none leaves nothing open; a
    *  failure is the result's (`settle` decides who hears it). */
-  async #show(shown: Shown): Promise<Opened> {
+  async #show(shown: Shown, after?: (e: DocumentOpen) => void): Promise<Opened> {
     this.#shown.add(shown);
     const handler = this.#onOpen;
     let failure: { error: unknown } | null = null;
@@ -596,6 +616,7 @@ export class DocumentKind {
       if (!handler)
         throw new YoreError("Nothing answers the document kind's onOpen.", "NO_HANDLER");
       await handler({ document: shown.open.document });
+      if (after && shown.win && !shown.win.isClosed()) after({ document: shown.open.document });
     } catch (error) {
       failure = { error };
     }

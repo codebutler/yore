@@ -17,6 +17,7 @@ export const membersDocumentKind = (o: M.DocumentKind): ClassImpl<typeof D.Docum
     props: { type: { get: () => o.type }, label: { get: () => o.label } },
     methods: {
       open: async (a, _c) => await o.open(a.path),
+      create: async (_a, _c) => await o.create(),
       join: async (a, _c) => await o.join(a.invite),
       start: async (a, _c) => {
         await o.start(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));

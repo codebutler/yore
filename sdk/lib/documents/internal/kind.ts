@@ -307,6 +307,23 @@ export class DocumentKind {
     return this.#openFile(path, true);
   }
 
+  /**
+   * Makes a new draft and asks `onOpen` for a window for it — what the
+   * document chrome's New does, for a program's own "new document" action.
+   * False when the kind has ended or no window showed the draft; fails with
+   * the `onOpen` handler's error when that failed. Needs an `onOpen` handler.
+   */
+  async create(): Promise<boolean> {
+    if (!this.#onOpen)
+      throw new YoreError(
+        "Give the document kind an onOpen handler before create(): it makes each document's window.",
+        "NO_HANDLER",
+      );
+    if (this.#signal.aborted) return false;
+    const path = await this.#deps.createDraft(this.#cfg);
+    return this.#openFile(path, true);
+  }
+
   /** Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. False when it could not; fails with the `onOpen` handler's error when that failed. */
   join(invite: string): Promise<boolean> {
     return this.#join(invite, true);

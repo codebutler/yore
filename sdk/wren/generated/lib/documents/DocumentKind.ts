@@ -21,6 +21,11 @@ export const DocumentKind = defineClass("DocumentKind", {
       t.bool,
       "Shows the file at `path`: raises the window that shows it already, else opens it and asks `onOpen` for a window. False when it could not open the file or no window showed it; fails with the `onOpen` handler's error when that failed.",
     ),
+    create: method(
+      {},
+      t.bool,
+      "Makes a new draft and asks `onOpen` for a window for it — what the document chrome's New does, for a program's own \"new document\" action. False when the kind has ended or no window showed the draft; fails with the `onOpen` handler's error when that failed. Needs an `onOpen` handler.",
+    ),
     join: method(
       { invite: t.string },
       t.bool,

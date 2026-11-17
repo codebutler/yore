@@ -3,6 +3,7 @@
 // same lifecycle without inventing VFS, catalog or URL services.
 import type { Window } from "../../gui/window.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
+import type { WindowDocument } from "../../gui/internal/document.ts";
 
 export interface ToolkitWindowOpts {
   app: string;
@@ -31,6 +32,12 @@ export interface ToolkitWindowOpts {
 
 /** Semantic construction values accepted by the ordinary toolkit lifecycle. */
 export interface ToolkitWindowManifest extends Omit<ToolkitWindowOpts, "hideOnClose"> {
+  /** The document the window shows (a document kind's, from its `onOpen`):
+   *  the window is made with it (`WindowOptions.document`), so it gets the
+   *  document's frame and chrome. A document shows in one window — a second
+   *  mount with it is refused (`DOCUMENT_SHOWN`), so no `instanceKey` is
+   *  needed. */
+  document?: WindowDocument | null;
   onClose?: (appWindow: Window) => void | Promise<void>;
   setup?: (appWindow: Window) => unknown;
 }

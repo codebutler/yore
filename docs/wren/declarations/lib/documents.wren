@@ -43,6 +43,12 @@ class DocumentKind {
   // that failed.
   open(path as String) as Bool
 
+  // Makes a new draft and asks `onOpen` for a window for it — what the
+  // document chrome's New does, for a program's own "new document" action.
+  // False when the kind has ended or no window showed the draft; fails with
+  // the `onOpen` handler's error when that failed. Needs an `onOpen` handler.
+  create() as Bool
+
   // Opens an invite someone sent (`<scheme>:join?…`) in a window of its own:
   // a peer's copy, with no file, read only until the host is there. False
   // when it could not; fails with the `onOpen` handler's error when that

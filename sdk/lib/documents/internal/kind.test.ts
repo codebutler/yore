@@ -328,6 +328,36 @@ describe("the launch", () => {
   });
 });
 
+describe("a new document", () => {
+  test("create opens a new draft through onOpen", async () => {
+    const f = fake({ "/Home/Documents/Jots/Old.jot": "x" });
+    const { kind, windows } = kindWith(f);
+    expect(await kind.create()).toBe(true);
+    expect(f.drafts).toBe(1);
+    expect(windows).toHaveLength(1);
+    expect(windows[0]!.doc.isDraft).toBe(true);
+    expect(windows[0]!.doc.path).toBe("/Home/Library/Jots/Drafts/Draft 1");
+    expect(f.installed).toHaveLength(1);
+  });
+
+  test("create after the signal aborts opens nothing", async () => {
+    const f = fake();
+    const life = new AbortController();
+    const { kind, windows } = kindWith(f, SPEC, program(), life);
+    life.abort();
+    expect(await kind.create()).toBe(false);
+    expect(f.drafts).toBe(0);
+    expect(windows).toHaveLength(0);
+  });
+
+  test("create with nothing answering onOpen fails at once and makes no draft", async () => {
+    const f = fake();
+    const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
+    await expect(kind.create()).rejects.toMatchObject({ code: "NO_HANDLER" });
+    expect(f.drafts).toBe(0);
+  });
+});
+
 describe("Export ▸", () => {
   test("the program's onExport answer, or a text document's own text", async () => {
     const f = fake({ "/a.jot": "hello" });

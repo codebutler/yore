@@ -12,6 +12,10 @@ import {
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { Command } from "../../../gui/commands.ts";
+import type { ToolkitAppWindowContext } from "../toolkit-context.ts";
+import { makeDocumentKind, type KindDeps } from "../../../lib/documents/internal/kind.ts";
+import { makeProgram } from "../../program/internal/program.ts";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -608,5 +612,112 @@ test("sheet owner retirement cancels mounting without hiding a presentation fail
       system.dispose();
       host.environment.dispose();
     }
+  }
+});
+
+test("a window mounted with a document gets the chrome once", async () => {
+  // The legacy DocumentCfg installer and the kind's own install both count,
+  // so a document's chrome reaching the window twice (or never) fails here.
+  let legacyInstalls = 0;
+  const host = recordingEnvironment();
+  const system = new DesktopWindowSystem(host.scheduler, {
+    windowsChanged: () => {},
+    windowOpened: () => {},
+    windowClosing: () => {},
+    windowClosed: () => {},
+  });
+  const mounts = createSemanticWindowMounts(
+    environmentDesktopWindowComposition(host.environment, {
+      install: () => {
+        legacyInstalls++;
+        return () => {};
+      },
+    }),
+    system,
+    () => {},
+  );
+  const owner = processScope("jotter");
+  const windows: ToolkitAppWindowContext = createAppWindowContext(owner.scope, {
+    mounts,
+    windowSystem: system,
+    show: (win) => system.show(win),
+    hide: (win) => system.hide(win),
+    close: (win) => system.close(win),
+    onBeforeClose: () => () => {},
+  });
+  const files = new Map([["/Home/Documents/Jots/A.jot", { id: "1", body: "hi" }]]);
+  const pathOf = (id: string) => [...files].find(([, f]) => f.id === id)?.[0] ?? null;
+  let kindInstalls = 0;
+  const deps: KindDeps = {
+    readById: async (id) => ({ body: files.get(pathOf(id) ?? "")?.body ?? "" }),
+    writeById: async () => {},
+    pathFor: async (id) => pathOf(id),
+    follow: () => () => {},
+    isWritable: () => true,
+    markEdited: () => {},
+    isEdited: () => false,
+    setTimeout: (fn) => (queueMicrotask(fn), null),
+    clearTimeout: () => {},
+    inodeOf: async (p) => files.get(p)?.id ?? null,
+    createDraft: async () => {
+      throw new Error("no drafts here");
+    },
+    restoreDrafts: async () => 0,
+    isDraftPath: () => false,
+    removeDraft: async () => {},
+    // Stands for installDocumentWindow: one doc.* command per install.
+    install: (win) => {
+      kindInstalls++;
+      win.addCommand(new Command("doc.new", "New"));
+    },
+    instanceKey: () => null,
+    onDesktop: () => true,
+    onLeave: () => {},
+    pressCloseBox: () => {},
+    reshow: () => {},
+    host: async () => {
+      throw new Error("no sessions here");
+    },
+    join: async () => {
+      throw new Error("no sessions here");
+    },
+    noteParticipants: () => {},
+    showInvite: async () => {},
+    toggleInvite: () => {},
+    answersExport: () => false,
+    askExport: async () => null,
+    pdf: async () => null,
+    report: () => {},
+  };
+  const program = makeProgram({ title: "Jotter", path: "", app: "jotter", end() {} });
+  const kind = makeDocumentKind(
+    program,
+    { type: "jot", label: "Jots", icon: "note" },
+    new AbortController().signal,
+    deps,
+  );
+  const shown: Window[] = [];
+  let second: Promise<Window> | null = null;
+  kind.onOpen(async (e) => {
+    const win = await windows.mount({ app: "jotter", title: "jot", document: e.document });
+    shown.push(win);
+    second = windows.mount({ app: "jotter", title: "jot", document: e.document });
+    await second.catch(() => {});
+  });
+  try {
+    expect(await kind.open("/Home/Documents/Jots/A.jot")).toBe(true);
+    expect(shown).toHaveLength(1);
+    const win = shown[0]!;
+    expect(win.document?.path).toBe("/Home/Documents/Jots/A.jot");
+    expect([win.getTitle(), windowSystem(win).isDocument()]).toEqual(["A", true]);
+    expect(kindInstalls).toBe(1);
+    expect(legacyInstalls).toBe(0);
+    expect(win.commands().filter((c) => c.id.startsWith("doc."))).toHaveLength(1);
+    await expect(second!).rejects.toMatchObject({ code: "DOCUMENT_SHOWN" });
+    expect(system.windows()).toEqual([win]);
+  } finally {
+    mounts.dispose();
+    system.dispose();
+    host.environment.dispose();
   }
 });

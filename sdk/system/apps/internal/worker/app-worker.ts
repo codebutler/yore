@@ -54,6 +54,7 @@ import type {
 } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
+import { makeProgram } from "../../../program/internal/program.ts";
 import { deliverWorkerInput } from "./app-worker-input.ts";
 import {
   attachFramePatchMailbox,
@@ -290,6 +291,18 @@ function remoteContext(appId: string, vfsMethods: readonly string[]): AppFactory
   }
   return Object.freeze({
     appId,
+    // The app as a program; its end is the page's quit of this app. The
+    // worker has no manifest label, so its title is the app id.
+    program: makeProgram({
+      title: appId,
+      path: "",
+      app: appId,
+      end: () => {
+        void call("apps", "quitApp", [appId]).catch((error: unknown) =>
+          console.error("[app-worker] Program.end quit failed:", appId, error),
+        );
+      },
+    }),
     windows: remoteWindowContext(appId),
     vfs: Object.freeze(vfs) as unknown as AppVfs,
     catalog: Object.freeze({

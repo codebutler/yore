@@ -9,6 +9,7 @@ import { AppRuntimeStaleOperationError, createAppRuntime } from "./app-runtime.t
 import { createAppWindowContext, type AppWindowContextDependencies } from "./app-window-context.ts";
 import type { UiEnvironmentServices } from "../../../platform/ui-environment.ts";
 import type { AppVfs } from "../../files/internal/vfs-instance.ts";
+import type { Program } from "../../program/internal/program.ts";
 
 export const APP_CONTENT_MAX_PATH_CODE_UNITS = 512;
 /** Limit applied after the asset reader returns. The reader owns and may have
@@ -180,6 +181,7 @@ function copyUrlIntentResult(result: AppUrlIntentResult): AppUrlIntentResult {
 function createProcessContext(
   scope: AppProcessScope,
   catalog: AppCatalogContext,
+  program: Program,
   windows: AppFactoryContext["windows"],
   services: DesktopAppContextServices,
   vfs: AppVfs,
@@ -191,6 +193,7 @@ function createProcessContext(
   };
   return Object.freeze({
     appId: scope.appId,
+    program,
     windows,
     vfs: createProcessVfs(scope, vfs),
     catalog,
@@ -281,10 +284,11 @@ export function createDesktopAppRuntime(options: DesktopAppRuntimeOptions) {
     scheduling: options.scheduling,
     windows: options.windows,
     loadDevelopmentHost: options.loadDevelopmentHost,
-    createFactoryContext: (scope, catalog) =>
+    createFactoryContext: (scope, catalog, program) =>
       createProcessContext(
         scope,
         catalog,
+        program,
         createAppWindowContext(scope, options.appWindows),
         options.appContext,
         options.vfs,

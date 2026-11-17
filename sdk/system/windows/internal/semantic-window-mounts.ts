@@ -30,6 +30,7 @@ import {
 import { WindowMountCache } from "./window-mount-cache.ts";
 import type { WindowManifest } from "./window-mount-contract.ts";
 import type { DocumentCfg } from "../../documents/model.ts";
+import { WindowDocument } from "../../../gui/internal/document.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 
 export interface DesktopRootHost {
@@ -176,6 +177,20 @@ export function environmentDesktopWindowComposition(
   });
 }
 
+/** The shared document chrome's configuration a manifest asks for (an
+ *  editor's DocumentCfg), or null. A `WindowDocument` (a document kind's
+ *  document, `lib/documents`) is not one: the window it is given to installs
+ *  its own chrome when it is made. */
+function documentCfgOf(manifest: WindowManifest): DocumentCfg | null {
+  const shown = manifest.document;
+  return shown && !(shown instanceof WindowDocument) ? shown : null;
+}
+
+/** The document a manifest's window is made to show (`WindowOptions.document`). */
+function windowDocumentOf(manifest: WindowManifest): WindowDocument | null {
+  return manifest.document instanceof WindowDocument ? manifest.document : null;
+}
+
 function admissionRequest(manifest: WindowManifest): NormalWindowAdmissionRequest {
   return Object.freeze({
     center: manifest.center !== undefined,
@@ -280,7 +295,7 @@ export function assertNormalWindowManifest(
       throw new Error(`Unsupported normal-window manifest capability: ${key}`);
   if ((manifest.modal || manifest.sheet) && !options.transients)
     throw new Error("This desktop window composition admits normal application windows only");
-  if (manifest.document && !options.documents)
+  if (documentCfgOf(manifest) && !options.documents)
     throw new Error("This desktop window composition does not provide document policy");
 }
 
@@ -344,9 +359,12 @@ export function createSemanticWindowMounts(
     processScope: AppProcessScope | null,
     existingWindow?: Window,
   ): Promise<Window> => {
+    const documentCfg = documentCfgOf(manifest);
+    const windowDocument = windowDocumentOf(manifest);
     const appWindow =
       existingWindow ??
       new Window({
+        ...(windowDocument ? { document: windowDocument } : {}),
         frame: {
           name: manifest.title,
           label: manifest.label,
@@ -384,8 +402,8 @@ export function createSemanticWindowMounts(
           aspectBody: manifest.aspectBody,
           mobile: composition.presentation.mobile,
           minimized: manifest.minimized,
-          document: !!manifest.document,
-          documentIcon: manifest.document?.fileIcon,
+          document: !!documentCfg,
+          documentIcon: documentCfg?.fileIcon,
         },
       });
     let uiMount: UiMount | null = null;
@@ -418,7 +436,7 @@ export function createSemanticWindowMounts(
       setWindowTrayAnchor(appWindow, manifest.trayId);
       // A document window's own close (onClose) runs after the document
       // chrome has asked about a draft (closeDocumentWindow hands it back).
-      setWindowCloseAction(appWindow, manifest.document ? null : (manifest.onClose ?? null));
+      setWindowCloseAction(appWindow, documentCfg ? null : (manifest.onClose ?? null));
       setWindowUserClosed(appWindow, manifest.userClosed === true);
       if (manifest.width != null || manifest.height != null)
         appWindow.setGeometry({
@@ -456,11 +474,11 @@ export function createSemanticWindowMounts(
         clearWindowPolicyState(appWindow);
         registration.unregister();
       });
-      if (manifest.document) {
+      if (documentCfg) {
         const ownerClose = manifest.onClose;
         const disposeDocumentPolicy = composition.documents!.install(
           appWindow,
-          manifest.document,
+          documentCfg,
           ownerClose ? { ownerClose: () => ownerClose(appWindow) } : {},
         );
         appWindow.own(disposeDocumentPolicy);

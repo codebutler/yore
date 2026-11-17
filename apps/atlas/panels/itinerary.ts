@@ -119,7 +119,9 @@ function buildTable(ctx: AtlasContext): Widget {
           ? [...stopLetters(it).keys()].map((i) => (it.steps[i]!.near ?? "").replace(/,.*$/, ""))
           : [];
         const steps = rows.filter((r) => r.head !== "").length;
-        header.text(places.length ? `${places.join(" → ")} · ${steps} steps` : "");
+        header.text(
+          places.length ? `${places.join(" → ")} · ${steps} ${steps === 1 ? "step" : "steps"}` : "",
+        );
         show(ctx.selectedStep.get());
       });
     }),

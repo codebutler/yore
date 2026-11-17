@@ -31,6 +31,47 @@ export interface TrayItemSpec {
   readonly handlers?: Readonly<Record<string, string>>;
 }
 
+/** What a declared row's text means to the item (a Wren kind's
+ *  `#trayRow(role = …)`): `type` is type text (the item's type argument,
+ *  never passed to its maker); `expression` a Wren expression in the
+ *  form's scope, evaluated once when the form loads; `formula` one a
+ *  Computed follows (handed over as a `Fn`); `record` the name of one of
+ *  the project's Records (the item's type argument too); `component`
+ *  another tray item of the form, by name; `invite` an invite, empty for
+ *  the one the program was opened with; `title` text, empty for its
+ *  owner's name. Without a role a row is a plain value. */
+export type TrayRowRole =
+  | "type"
+  | "expression"
+  | "formula"
+  | "record"
+  | "component"
+  | "invite"
+  | "title";
+
+/** A kind's Properties row, with what its text means. */
+export type TrayRowSpec = PropSpec & { readonly role?: TrayRowRole };
+
+/** A command an item gives its window (`#trayCommand`): the first item of
+ *  the kind on a form gives it. `run` is the item's method that runs it,
+ *  `enabled` the getter it is enabled while. */
+export interface TrayCommandSpec {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: string;
+  readonly group: string;
+  readonly run: string;
+  readonly enabled?: string;
+}
+
+/** A class whose rows are one of its members (`#items`): a Repeater's
+ *  Items reads that member of it. */
+export interface TrayItemsSource {
+  readonly module: string;
+  readonly className: string;
+  readonly member: string;
+}
+
 /** A kind in the catalog: what the Toolbox's Components group offers and
  *  what its Properties rows are. */
 export interface TrayKindSpec {
@@ -41,15 +82,31 @@ export interface TrayKindSpec {
   /** The Wren module and class an item is an instance of. */
   readonly module: string;
   readonly className: string;
-  /** Its own rows beyond (Name): Type, Value, Formula are the intrinsic
-   *  kinds'; a generated kind's are its settable properties. */
-  readonly rows: readonly PropSpec[];
+  /** Its own rows beyond (Name): a Wren kind's `#trayRow`s; a generated
+   *  kind's are its settable properties. */
+  readonly rows: readonly TrayRowSpec[];
   /** Its events, each with the class a handler's parameter takes. */
   readonly events: readonly (EventSpec & { readonly sample: string | null })[];
   /** The instance method, taking nothing, that lets an item go when its
    *  form unloads (a generated kind's `@wren-tray-dispose`: a Timer's
    *  `cancel`); absent, an item is let go with its form. */
   readonly dispose?: string;
+  /** A Wren kind's static maker (`#tray(make = …)`), given a map of the
+   *  item's rows (each as its role says), its other props and its
+   *  `"name"`. Absent (a generated kind): `new`, given its props. */
+  readonly make?: string;
+  /** The designer editor that edits an item (`#trayEditor`), by id. */
+  readonly editor?: string;
+  /** The getter whose history a form's window follows (`#trayHistory`):
+   *  the form's first such item gives its window History, Undo and Redo. */
+  readonly history?: string;
+  /** The command a form's first such item gives its window. */
+  readonly command?: TrayCommandSpec;
+  /** What a connect drag offers from an item (`#connect`): the item itself
+   *  (a cell), or these members of it. */
+  readonly connect?: "self" | readonly string[];
+  /** The member whose rows a Repeater's Items reads (`#items`). */
+  readonly items?: string;
 }
 
 export const TRAY_KINDS: readonly TrayKindSpec[] = [

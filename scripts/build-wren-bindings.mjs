@@ -32,6 +32,8 @@ import { pathToFileURL } from "node:url";
 import { GenerationError, findTaggedModules, readProgram } from "../sdk/wren/gen/program.ts";
 import { GENERATED_DIR, emitProgram } from "../sdk/wren/gen/emit-ts.ts";
 import { emitDesigner, probeDesigner } from "../sdk/wren/gen/designer.ts";
+import { emitWrenTrayKinds, wrenTrayDeclarations } from "../sdk/wren/gen/tray-kinds.ts";
+import { STDLIB_MODULE_FILES } from "../sdk/wren/stdlib-files.ts";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -132,7 +134,23 @@ if (designer.problems.length) {
   console.error(`Wren binding generation failed:\n  ${designer.problems.join("\n  ")}`);
   process.exit(1);
 }
-const files = format(new Map([...emitProgram(program), ...emitDesigner(designer.controls)]));
+// The tray kinds the Wren library modules declare (#tray attributes).
+const tray = wrenTrayDeclarations(
+  Object.entries(STDLIB_MODULE_FILES)
+    .filter(([, file]) => existsSync(join(root, file)))
+    .map(([module, file]) => ({ module, file, source: readFileSync(join(root, file), "utf8") })),
+);
+if (tray.problems.length) {
+  console.error(`Wren binding generation failed:\n  ${tray.problems.join("\n  ")}`);
+  process.exit(1);
+}
+const files = format(
+  new Map([
+    ...emitProgram(program),
+    ...emitDesigner(designer.controls),
+    ...emitWrenTrayKinds(tray),
+  ]),
+);
 const existing = listFiles(GENERATED_DIR);
 
 if (check) {

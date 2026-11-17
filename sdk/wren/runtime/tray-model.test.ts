@@ -26,6 +26,7 @@ import {
   type TrayKindSpec,
 } from "./tray-model.ts";
 import { createFakes } from "./testing/fakes.ts";
+import { WREN_TRAY_KINDS } from "../generated/tray/index.ts";
 
 const count: TrayItemSpec = {
   id: "t_count",
@@ -112,7 +113,152 @@ describe("the file form", () => {
   });
 });
 
+/** The intrinsic kinds as the hand-written catalog had them before they
+ *  became Wren declarations (Task 10): what the declarations must give. */
+const INTRINSIC_KINDS = [
+  {
+    kind: "Signal",
+    label: "Signal",
+    icon: "cellular-signal-3",
+    description:
+      "A cell: a value the form's code reads with .value and sets with .set(v), and that a property can follow (and, two ways, write back to).",
+    module: "std/signal",
+    className: "Signal",
+    rows: [
+      {
+        key: "type",
+        label: "Type",
+        kind: "text",
+        description:
+          "What it holds, in the type notation (Num, String, List(of Todo)); empty: anything.",
+      },
+      {
+        key: "value",
+        label: "Value",
+        kind: "text",
+        description: 'What it starts at when the form loads: a Wren expression (0, [], "Ada").',
+      },
+    ],
+    events: [],
+  },
+  {
+    kind: "Computed",
+    label: "Computed",
+    icon: "chart-line",
+    description:
+      "A formula: a value worked out from cells and other formulas, and again whenever they change. The form's code reads it with .value.",
+    module: "std/signal",
+    className: "Computed",
+    rows: [
+      {
+        key: "formula",
+        label: "Formula",
+        kind: "text",
+        description:
+          "A Wren expression in the form's scope (todos.value.count {|t| !t.done.value }); the form's controls, cells and formulas are in reach by name.",
+      },
+      {
+        key: "type",
+        label: "Type",
+        kind: "text",
+        description: "What the formula gives, in the type notation; empty: whatever it returns.",
+      },
+    ],
+    events: [],
+  },
+  {
+    kind: "Store",
+    label: "Store",
+    icon: "archive",
+    description:
+      "The form's records, kept live: a list of one of the project's Records that a Repeater's Items, a count label and a selection follow, saved to a file, with undo in the window's History.",
+    module: "lib/store",
+    className: "Store",
+    rows: [
+      {
+        key: "of",
+        label: "Of",
+        kind: "text",
+        description: "The Record it holds (Todo): one of the project's Records.",
+      },
+      {
+        key: "persist",
+        label: "Persist",
+        kind: "path",
+        description:
+          "The file it keeps its records in, as a JSON list (/Home/Documents/Todos.json); empty: kept in memory for the run only.",
+      },
+      {
+        key: "share",
+        label: "Share",
+        kind: "text",
+        description:
+          "A Share component of this form (its name) to mirror the records through, so everyone in its session holds them: the list is named after this Store. Empty: not shared.",
+      },
+    ],
+    events: [
+      {
+        name: "Ready",
+        params: ["e"],
+        description: "The Store has read its file (or has no file) and can be changed.",
+        sample: null,
+      },
+      {
+        name: "Failed",
+        params: ["e"],
+        description: "The Store could not read its file; e is why.",
+        sample: "String",
+      },
+    ],
+    dispose: "dispose",
+  },
+  {
+    kind: "Share",
+    label: "Share",
+    icon: "user-plus",
+    description:
+      "A YoreLink session the form hosts when it loads (or joins, with an invite in its Invite row): its state, members and whether it can edit as cells a formula follows; a Store shares its records through it. The running form's title palette has Share…, which shows the session's invite window.",
+    module: "lib/share",
+    className: "Share",
+    rows: [
+      {
+        key: "session",
+        label: "Session",
+        kind: "text",
+        description:
+          "The session's name, shown to the people who join (the form's name when empty).",
+      },
+      {
+        key: "invite",
+        label: "Invite",
+        kind: "text",
+        description:
+          "An invite (yorelink:join?…) to join instead of hosting; empty: host. A made app opened with an invite joins it here.",
+      },
+    ],
+    events: [],
+    dispose: "leave",
+  },
+];
+
+/** A declared kind as the old catalog spelt it: no declaration-only parts. */
+function asCatalogued(kind: TrayKindSpec): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...kind };
+  for (const key of ["make", "editor", "history", "command", "connect", "items"]) delete out[key];
+  out.rows = kind.rows.map((row) => {
+    const plain: Record<string, unknown> = { ...row };
+    delete plain.role;
+    return plain;
+  });
+  return out;
+}
+
 describe("the catalog", () => {
+  test("the Wren declarations give the intrinsic kinds the catalog wrote by hand", () => {
+    expect(WREN_TRAY_KINDS.map(asCatalogued)).toEqual(INTRINSIC_KINDS);
+    expect(TRAY_KINDS_ALL.slice(0, 4).map(asCatalogued)).toEqual(INTRINSIC_KINDS);
+  });
+
   test("the intrinsic kinds, then every @wren-tray class with its rows and events", () => {
     expect(TRAY_KINDS_ALL.map((k) => k.kind)).toEqual([
       "Signal",

@@ -164,7 +164,27 @@ class Effect_ is Tracker_ {
   stop { Fn.new { dispose_() } }
 }
 
-// A value that can change: read it (tracked) and set it.
+// A value that can change: read it (tracked) and set it. In Wrench it is a
+// component-tray kind (the #tray attributes, read by the bindings build).
+#tray(
+  label = "Signal",
+  icon = "cellular-signal-3",
+  description = "A cell: a value the form's code reads with .value and sets with .set(v), and that a property can follow (and, two ways, write back to).",
+  make = "tray_"
+)
+#trayRow(
+  key = "type",
+  label = "Type",
+  role = "type",
+  description = "What it holds, in the type notation (Num, String, List(of Todo)); empty: anything."
+)
+#trayRow(
+  key = "value",
+  label = "Value",
+  role = "expression",
+  description = "What it starts at when the form loads: a Wren expression (0, [], \"Ada\")."
+)
+#connect
 class Signal(of T) {
   // signal(initial): a value that can change.
   construct new(initial as T) {
@@ -415,9 +435,33 @@ class Signal(of T) {
   // Where the host hears a flush begin and end (a generated module sets it:
   // what the effects push to the page then arrives as one batch).
   static hostFlush_=(fn) { Reactive_.hostFlush_ = fn }
+  // A tray Signal (#tray's make): its Value row's value.
+  static tray_(rows) { Signal.new(rows["value"]) }
 }
 
-// A read-only value derived from others (the value computed returns).
+// A read-only value derived from others (the value computed returns). In
+// Wrench a tray kind too: a formula the form's code and rows follow. (Its
+// icon is not "calculator": the Toolbox's Sheet wears that, and a
+// palette's glyphs may not repeat.)
+#tray(
+  label = "Computed",
+  icon = "chart-line",
+  description = "A formula: a value worked out from cells and other formulas, and again whenever they change. The form's code reads it with .value.",
+  make = "tray_"
+)
+#trayRow(
+  key = "formula",
+  label = "Formula",
+  role = "formula",
+  description = "A Wren expression in the form's scope (todos.value.count {|t| !t.done.value }); the form's controls, cells and formulas are in reach by name."
+)
+#trayRow(
+  key = "type",
+  label = "Type",
+  role = "type",
+  description = "What the formula gives, in the type notation; empty: whatever it returns."
+)
+#connect
 class Computed(of T) {
   construct new_(fn as Fn() as T, label) {
     _fn = fn
@@ -429,6 +473,8 @@ class Computed(of T) {
     _tracker.target_ = this
   }
   label_ { _label == null ? "a formula" : _label }
+  // A tray Computed (#tray's make): its Formula row, named after the item.
+  static tray_(rows) { Computed.new_(rows["formula"], rows["name"]) }
   // ReadSignal.get(): the value, worked out again if what it read changed.
   get as T {
     Reactive_.track(this)

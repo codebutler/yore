@@ -371,12 +371,49 @@ function opensOf(tokens: readonly Token[], k: number): boolean {
 export type MemberKind = "method" | "getter" | "setter" | "static" | "constructor";
 
 /** An attribute written above a class or member: `#deprecated`,
- *  `#deprecated = "Use load"`, `#!doc(…)` (`runtime` for `#!`). A group's
- *  entries are not read; `value` is a single value's text, quotes off. */
+ *  `#deprecated = "Use load"`, `#!doc(…)` (`runtime` for `#!`). `value` is
+ *  a single value's text (a string's quotes off and escapes read); a group
+ *  (`#tray(label = "Signal", icon = "x")`) has its `entries` in order, each
+ *  key with its value's text (null for a bare key). */
 export interface OutlineAttribute {
   readonly name: string;
   readonly value: string | null;
   readonly runtime: boolean;
+  readonly entries?: readonly OutlineAttributeEntry[];
+}
+
+/** One `key = value` of an attribute group. */
+export interface OutlineAttributeEntry {
+  readonly key: string;
+  readonly value: string | null;
+}
+
+/** A Wren string token's text as the string it spells (quotes off, escapes
+ *  read); any other token's text unchanged. */
+function literalText(token: Token): string {
+  if (token.kind !== "string") return token.text;
+  const body = token.text.replace(/^"|"$/g, "");
+  const simple: Record<string, string> = {
+    '"': '"',
+    "\\": "\\",
+    "%": "%",
+    "0": "\0",
+    a: "\x07",
+    b: "\b",
+    e: "\x1b",
+    f: "\f",
+    n: "\n",
+    r: "\r",
+    t: "\t",
+    v: "\v",
+  };
+  return body.replace(
+    /\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/g,
+    (all, esc: string) => {
+      if (esc.length > 1) return String.fromCodePoint(parseInt(esc.slice(1), 16));
+      return simple[esc] ?? all;
+    },
+  );
 }
 
 export interface OutlineMember {
@@ -592,14 +629,33 @@ function parseAttribute(
   if (name?.kind !== "ident") return null;
   j++;
   let value: string | null = null;
+  let entries: OutlineAttributeEntry[] | undefined;
   if (tokens[j]?.text === "=" && tokens[j + 1]) {
-    const v = tokens[j + 1]!;
-    value = v.kind === "string" ? v.text.replace(/^"|"$/g, "") : v.text;
+    value = literalText(tokens[j + 1]!);
     j += 2;
   } else if (tokens[j]?.text === "(") {
-    j = matching(tokens, j, "(", ")") + 1;
+    const close = matching(tokens, j, "(", ")");
+    entries = [];
+    for (let e = j + 1; e < close; ) {
+      const key = tokens[e]!;
+      if (key.kind !== "ident") {
+        e++;
+        continue;
+      }
+      if (tokens[e + 1]?.text === "=" && e + 2 < close) {
+        entries.push({ key: key.text, value: literalText(tokens[e + 2]!) });
+        e += 3;
+      } else {
+        entries.push({ key: key.text, value: null });
+        e++;
+      }
+    }
+    j = close + 1;
   }
-  return { attribute: { name: name.text, value, runtime }, next: j };
+  return {
+    attribute: { name: name.text, value, runtime, ...(entries ? { entries } : {}) },
+    next: j,
+  };
 }
 
 /** Parse one member starting at token `k` (inside a class body). Returns the

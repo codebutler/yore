@@ -822,3 +822,31 @@ test("a host's trip from a newer Atlas leaves the trip as it was and says so", a
   expect(f.models.stops.stops.get().length).toBe(2);
   expect(sets.length).toBe(0);
 });
+
+test("a bad value right after a good one: the good one still lands, the note says why", async () => {
+  const { doc } = fakeDoc(tripValue());
+  const f = fakeModels();
+  const binding = bindTrip(doc, f.models, env(["base", "atlas-data"]));
+  await settle();
+  const t = tripValue({ edition: "atlas-data" }) as Record<string, JsonValue>;
+  const stops = t.stops as JsonValue[];
+  doc.remote({
+    ...t,
+    stops: [...stops, stops[0]!].map((s, i) => ({ ...(s as object), id: `s${i}` })),
+  });
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    doc.remote({ ...t, version: 2 });
+  } finally {
+    console.warn = warn;
+  }
+  await settle();
+  expect(f.models.edition.get()).toBe("atlas-data");
+  expect(f.models.stops.stops.get().length).toBe(3);
+  expect(binding.editionNote.get()).toContain("newer Atlas (version 2)");
+  // A value that applies again clears it.
+  doc.remote(tripValue({ edition: "atlas-data" }));
+  await settle();
+  expect(binding.editionNote.get()).toBeNull();
+});

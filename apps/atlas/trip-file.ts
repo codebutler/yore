@@ -1,6 +1,7 @@
-// The .trip file: schema and codec. Pure and headless (types only come in
-// from sibling modules), so it loads under `bun test` and is safe to run on
-// a file read from disk or received from a peer.
+// The .trip file: schema and codec. Pure and headless (only types and the
+// headless edition ids come in from sibling modules), so it loads under
+// `bun test` and is safe to run on a file read from disk or received from a
+// peer.
 //
 // On disk a trip is one flat object. Scalars and small lists (stops,
 // options, settings, views) are plain keys; every pin, annotation and

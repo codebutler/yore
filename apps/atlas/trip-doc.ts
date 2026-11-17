@@ -10,7 +10,7 @@
 
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import type { DocumentKindSpec } from "../../sdk/lib/documents.ts";
-import { signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
+import { computed, signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { copyAnnotation } from "./annotations.ts";
 import type { AtlasEngine } from "./map-canvas.ts";
 import type { RouteOptions } from "./router.ts";
@@ -159,6 +159,9 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
   const dbg = (...a: unknown[]): void => env.debug?.(...a);
   const editable = signal(doc.editable);
   const editionNote = signal<string | null>(null);
+  /** Why the last incoming value was not applied (a host on a newer Atlas):
+   *  shown over the edition note until a value applies again. */
+  const refusal = signal<string | null>(null);
 
   let applying = false;
   let disposed = false;
@@ -230,13 +233,13 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     } catch (err) {
       // Open refused this before any window; a later bad value (a host on a
       // newer Atlas) is not applied, and the note line says why the trip
-      // stopped following it. An edition switch under way must not
-      // overwrite that note.
+      // stopped following it. Work the last good value started (an edition
+      // switch, its stops) still finishes.
       console.warn("atlas: a trip value could not be applied", err);
-      ticket++;
-      editionNote.set(incomingRefusal(err));
+      refusal.set(incomingRefusal(err));
       return;
     }
+    refusal.set(null);
     const incoming = asObject(value);
     const changed = first ? null : new Set(changedKeys(base, incoming));
     const has = (k: string): boolean => changed === null || changed.has(k);
@@ -376,7 +379,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
 
   return {
     editable,
-    editionNote,
+    editionNote: computed(() => refusal.get() ?? editionNote.get()),
     edited(label, part) {
       if (applying || disposed) return;
       // Read only (a peer before its host): nothing is written, and the

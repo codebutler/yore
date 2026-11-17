@@ -314,6 +314,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     disposed = true;
     cancelDraw?.();
     cancelDraw = null;
+    if (stuck) clearTimeout(stuck);
+    stuck = null;
   });
 
   const view = { scale: 1, cx: 0, cy: 0 }; // cx/cy = world coords at canvas center

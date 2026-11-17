@@ -24,6 +24,7 @@ import {
   type Superseded,
 } from "./route-plan.ts";
 import type { AddressAnswer } from "./address-answer.ts";
+import { isTigerEdition } from "./editions.ts";
 import type { SearchIndex } from "./search-index.ts";
 
 export type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
@@ -162,7 +163,10 @@ export function createRouteClient(
       const t0 = performance.now();
       p = editionRoads(edition)
         .catch((err: unknown) => {
-          dbg("roads unreadable", edition, err);
+          console.warn(
+            `atlas: ${edition}'s roads could not be read; routing on the built-in highways`,
+            err,
+          );
           return null;
         })
         .then((data) => {
@@ -228,7 +232,7 @@ export function createRouteClient(
         { type: "address", edition, query, lane, debug: addressDebug },
         `address:${lane}`,
         // Only a TIGER edition has addresses: Detailed's roads are not read for one.
-        /^atlas-\d{4}$/.test(edition) ? roadsFor(edition) : null,
+        isTigerEdition(edition) ? roadsFor(edition) : null,
       );
     },
     forgetEdition(edition) {

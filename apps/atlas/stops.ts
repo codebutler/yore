@@ -4,6 +4,7 @@
 import { type ReadSignal, type Signal, computed, signal } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { addressNote, type AddressAnswer } from "./address-answer.ts";
+import { tigerEditionYear } from "./editions.ts";
 import { looksLikeAddress } from "./tiger/address.ts";
 import { DEFAULT_TRIP, type ResolvedStop, type TripSettings } from "./trip.ts";
 
@@ -136,8 +137,8 @@ export const ROW_CHOICES = 8;
 
 /** An edition as "the … map" names it: its year, "built-in", "Detailed". */
 export function editionMapName(edition: string): string {
-  const year = /^atlas-(\d{4})$/.exec(edition)?.[1];
-  if (year) return year;
+  const year = tigerEditionYear(edition);
+  if (year !== null) return String(year);
   return edition === "atlas-data" ? "Detailed" : "built-in";
 }
 

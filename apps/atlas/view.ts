@@ -47,6 +47,7 @@ import {
   type LayerStore,
 } from "./layers.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
+import { tigerMeta } from "./editions.ts";
 import { buildFindPanel } from "./panels/find.ts";
 import { createVoice } from "../../sdk/system/speech.ts";
 import { createReader } from "./speak.ts";
@@ -167,7 +168,15 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     discMeta(edition)
       .then((meta) => {
         if (ticket !== routingTicket) return;
-        const has = hasDirectionsData(meta as JsonValue);
+        let has = hasDirectionsData(meta as JsonValue);
+        try {
+          tigerMeta(meta as JsonValue);
+        } catch (err) {
+          // A TIGER disc this Atlas cannot route on (another tile size, a
+          // malformed member): say so, and route on the built-in highways.
+          console.warn(`atlas: ${edition}'s routing data cannot be used`, err);
+          has = false;
+        }
         // A disc updated in the session: the worker reads its roads again.
         // From null (first read after a switch) the switch already forgot them.
         if (
@@ -179,9 +188,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
           routeClient.forgetEdition(edition);
         editionRouting.set(has);
       })
-      .catch((err: unknown) =>
-        console.warn("atlas: the Detailed disc's meta could not be read", err),
-      );
+      .catch((err: unknown) => console.warn(`atlas: ${edition}'s meta could not be read`, err));
   };
   let quitting = false;
   const workerIndex = signal<SearchIndex | null>(null);

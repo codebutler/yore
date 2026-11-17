@@ -16,6 +16,7 @@ import {
   type ReadSignal,
   type Signal,
 } from "../../sdk/std/signal.ts";
+import { isTigerEdition, tigerEditionYear } from "./editions.ts";
 import type { Itinerary } from "./itinerary.ts";
 import { STOP_INKS } from "./map-inks.ts";
 import type { RouteClient } from "./route-client.ts";
@@ -28,9 +29,6 @@ import type { TripSettings } from "./trip.ts";
 /** The line every Directions panel on the Natural Earth map shows. */
 export const DATA_LIMITS_NE = "Natural Earth map: no one-way or turn data; times are estimates.";
 
-/** The TIGER editions: every one routes on its own roads once its disc has them. */
-const TIGER_EDITIONS: readonly string[] = ["atlas-1992", "atlas-2000", "atlas-2006"];
-
 /** The editions whose roads carry Natural Earth's `toll` flag. */
 const TOLL_EDITIONS: readonly string[] = ["base", "atlas-data"];
 
@@ -41,13 +39,13 @@ const TOLL_EDITIONS: readonly string[] = ["base", "atlas-data"];
  * highways for everything else.
  */
 export function routingEdition(shown: string, discRouting: boolean | null): string {
-  const own = shown === "atlas-data" || TIGER_EDITIONS.includes(shown);
+  const own = shown === "atlas-data" || isTigerEdition(shown);
   return own && discRouting !== false ? shown : "base";
 }
 
 /** Whether an edition's roads include ferries (Natural Earth's, and TIGER's A65). */
 export function hasFerryData(edition: string): boolean {
-  return edition === "base" || edition === "atlas-data" || TIGER_EDITIONS.includes(edition);
+  return edition === "base" || edition === "atlas-data" || isTigerEdition(edition);
 }
 
 /** Whether a re-read of the Detailed disc's routing marker means its roads
@@ -66,8 +64,8 @@ export function hasTollData(edition: string): boolean {
 /** The Directions panel's data-limits line: what the roads directions use
  *  cannot know, naming the edition they come from. */
 export function dataLimitsLine(shown: string, discRouting: boolean | null): string {
-  const year = /^atlas-(\d{4})$/.exec(shown)?.[1];
-  if (year) {
+  const year = tigerEditionYear(shown);
+  if (year !== null) {
     return discRouting === false
       ? `${year} map shown; directions use the built-in highways.`
       : `${year} map: no one-way or turn data; times are estimates.`;

@@ -9,6 +9,7 @@ import {
   type ItineraryContext,
   type StateRing,
 } from "./itinerary.ts";
+import { TIGER_EDITIONS } from "./editions.ts";
 import type { Network } from "./network.ts";
 import { route, snap, type PathResult, type RouteOptions } from "./router.ts";
 import type { ResolvedStop, TripSettings } from "./trip.ts";
@@ -68,13 +69,7 @@ export const EMPTY_ITINERARY: Itinerary = {
 
 /** The editions with routing roads of their own: Natural Earth's, and the
  *  TIGER editions whose discs carry routing data (`meta.routing`). */
-export const ROUTING_EDITIONS: readonly string[] = [
-  "base",
-  "atlas-data",
-  "atlas-1992",
-  "atlas-2000",
-  "atlas-2006",
-];
+export const ROUTING_EDITIONS: readonly string[] = ["base", "atlas-data", ...TIGER_EDITIONS];
 
 /**
  * The edition the worker actually routes on: an edition with roads of its

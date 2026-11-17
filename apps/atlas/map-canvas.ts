@@ -18,6 +18,7 @@ import { nextFrame } from "../../sdk/gui/environment.ts";
 
 import { Box, Canvas, type Window } from "../../sdk/gui/toolkit.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
 import { formatCoords, worldX, worldY, type AtlasState } from "./store.ts";
 import {
   loadActive,
@@ -1090,7 +1091,14 @@ export function mountAtlasEngine(
     for (const fn of annotationListeners) fn(copy, label);
   }
   function addAnnotation(a: Annotation): void {
-    if (annotations.length >= MAX_ANNOTATIONS) return;
+    if (annotations.length >= MAX_ANNOTATIONS) {
+      // The drawing is not kept: say so rather than drop it unseen.
+      void alertDialog(
+        `This trip already has the most annotations it can hold (${MAX_ANNOTATIONS}).`,
+        { title: "Annotate", parent: window },
+      );
+      return;
+    }
     annotations = [...annotations, a];
     annotationsChanged(annotationLabel(a));
   }
@@ -1327,6 +1335,8 @@ export function mountAtlasEngine(
         const [x, y] = local(p.clientX, p.clientY);
         // An armed highlighter draws from here, whatever is under the press.
         if (editable && tool?.kind === "highlight") {
+          // A press elsewhere closes the callout, as with every other tool.
+          closeCallout();
           tool.points = [unproject(x, y)];
           gesture = { kind: "highlight", x, y };
           return;

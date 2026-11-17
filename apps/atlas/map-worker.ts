@@ -36,6 +36,8 @@ let paths: (Path | null)[] = [];
 // but, zoomed in, stroked a screen-sized outline whole (zoom@2x record p95
 // +13%). Cells keep each path small on screen and their count low.
 let linePaths: (Path[] | null)[] = [];
+// An annotations step's paths, built with the frame like the others.
+let notePaths: (AnnotationPaths | null)[] = [];
 const CELL = 128;
 // The latest draw the page sent (a frame or a pan of it), and the pan.
 let seq = 0;
@@ -171,6 +173,26 @@ function scaleBar(p: Painter, px: number, label: string): void {
   p.drawText("N", ax - nw / 2, middle(y + h - 9, LETTER), fill(INKS.ink), LETTER);
 }
 
+/** An annotations step's paths: one per highlighter stroke, one for all
+ *  the lines. Built with the frame and kept while pans move it. */
+interface AnnotationPaths {
+  highlights: Path[];
+  lines: Path | null;
+}
+function annotationPaths(step: Extract<MapStep, { op: "annotations" }>): AnnotationPaths {
+  const highlights = step.highlights.map((pts) => {
+    const path = new Path();
+    polyline(path, pts, false);
+    return path;
+  });
+  let lines: Path | null = null;
+  if (step.lines.length) {
+    lines = new Path();
+    for (const pts of step.lines) polyline(lines, pts, false);
+  }
+  return { highlights, lines };
+}
+
 /** The trip's annotations: highlighter strokes first (each one path, so a
  *  stroke crossing itself is inked once), then lines, then text on the
  *  label plate. Adds each text's measured width to `widths`. */
@@ -178,18 +200,11 @@ function annotations(
   p: Painter,
   step: Extract<MapStep, { op: "annotations" }>,
   widths: Record<string, number>,
+  built: AnnotationPaths = annotationPaths(step),
 ): void {
   const hl = stroke(INKS.highlighter, HIGHLIGHTER_WIDTH);
-  for (const pts of step.highlights) {
-    const path = new Path();
-    polyline(path, pts, false);
-    p.drawPath(path, hl);
-  }
-  if (step.lines.length) {
-    const path = new Path();
-    for (const pts of step.lines) polyline(path, pts, false);
-    p.drawPath(path, stroke(INKS.note, NOTE_WIDTH));
-  }
+  for (const path of built.highlights) p.drawPath(path, hl);
+  if (built.lines) p.drawPath(built.lines, stroke(INKS.note, NOTE_WIDTH));
   for (const { x, y, text } of step.texts) {
     widths[text] ??= p.measureText(text, LABEL);
     plateText(p, text, x, y);
@@ -220,6 +235,7 @@ canvas
       frame = data;
       paths = [];
       linePaths = [];
+      notePaths = [];
       seq = data.seq;
       offset = [0, 0];
     } else if (isMapShift(data)) {
@@ -321,7 +337,7 @@ canvas
           callout(p, step.x, step.y, step.title, step.detail);
           break;
         case "annotations":
-          annotations(p, step, textWidths);
+          annotations(p, step, textWidths, (notePaths[i] ??= annotationPaths(step)));
           break;
       }
       ops[step.op] = (ops[step.op] ?? 0) + performance.now() - opStarted;

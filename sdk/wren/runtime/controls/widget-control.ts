@@ -115,22 +115,31 @@ function placed(widget: Widget, calls: readonly FluentCall[]): void {
 /** What would be invisible in the designer is outlined dashed so it can be
  *  found and grabbed. A control that declares `@wren-design-outline` shows
  *  itself while its reader answers something truthy (a Box's border, an
- *  Image's picture; VB6 outlines an empty Image the same way); any other is
- *  outlined when it paints nothing of its own (a Spacer). An outline takes
- *  no space, so the layout is the running form's. */
-function designOutline(widget: Widget, reader: string | undefined): void {
+ *  Image's picture; VB6 outlines an empty Image the same way). A placed
+ *  container (`@wren-container`) whose children sit where they were put
+ *  also shows itself by anything it paints, its children or a background
+ *  included; one that lays them out (a row, a column, a grid) shows itself
+ *  only by its reader. Any other control is outlined when it paints nothing
+ *  of its own (a Spacer). An outline takes no space, so the layout is the
+ *  running form's. */
+function designOutline(widget: Widget, design: DesignerControl): void {
+  const state = widgetKernel(widget).state;
+  // No recipe face, border, background, text or children.
+  const paintsNothing = (): boolean =>
+    (state.paint.recipe ?? "plain") === "plain" &&
+    !state.paint.border &&
+    !state.paint.background &&
+    widget.getText() === "" &&
+    widget.childNodes.length === 0;
+  const reader = design.designOutline;
   let invisible: boolean;
-  if (reader !== undefined)
-    invisible = !(widget as unknown as Record<string, () => unknown>)[reader]!.call(widget);
+  if (reader === undefined) invisible = paintsNothing();
   else {
-    // No recipe face, border, background, text or children.
-    const paint = widgetKernel(widget).state.paint;
-    invisible =
-      (paint.recipe ?? "plain") === "plain" &&
-      !paint.border &&
-      !paint.background &&
-      widget.getText() === "" &&
-      widget.childNodes.length === 0;
+    const shown = Boolean(
+      (widget as unknown as Record<string, () => unknown>)[reader]!.call(widget),
+    );
+    const placesFreely = design.container === "place" && (state.layout.mode ?? "block") === "block";
+    invisible = !shown && (!placesFreely || paintsNothing());
   }
   if (invisible) widget.outline(foregroundColor(0.35), 1, -1, "dashed");
   else widget.noOutline();
@@ -290,7 +299,7 @@ export function widgetControlType(
         warnRefused(design.widget, key, value, error);
       }
     }
-    if (mode === "design") designOutline(widget, design.designOutline);
+    if (mode === "design") designOutline(widget, design);
     const states = stateStyles(widget, String(props.name ?? "?"));
     const handle = wrapWidget.wrap(widget);
     return {
@@ -300,7 +309,7 @@ export function widgetControlType(
           ? (key, value) => {
               if (unchanged(key, value)) return;
               put(key, value);
-              designOutline(widget, design.designOutline);
+              designOutline(widget, design);
             }
           : put,
       setStates: states.set,

@@ -881,17 +881,28 @@ describe("designer capabilities come from the declaration, not the widget's name
       c.dispose();
       return out;
     };
-    // A Box shows itself by its border, laid out freely or in a row, with
-    // children or a background or not.
+    // A Box that lays its children out shows itself only by its border,
+    // with children or a background or not.
+    for (const flow of ["row", "column", "grid"]) {
+      expect(outlined("Box", { flow })).toBe(true);
+      expect(outlined("Box", { flow }, true)).toBe(true);
+      expect(outlined("Box", { flow, background: "accent" })).toBe(true);
+      expect(outlined("Box", { flow, background: "accent" }, true)).toBe(true);
+      expect(outlined("Box", { flow, bordered: true })).toBe(false);
+      expect(outlined("Box", { flow, bordered: true }, true)).toBe(false);
+    }
+    // A Box whose children sit where they were placed also shows itself by
+    // anything it paints: its children, a background.
     expect(outlined("Box", {})).toBe(true);
     expect(outlined("Box", { bordered: true })).toBe(false);
-    expect(outlined("Box", { background: "accent" })).toBe(true);
-    expect(outlined("Box", {}, true)).toBe(true);
-    expect(outlined("Box", { flow: "row" }, true)).toBe(true);
-    expect(outlined("Box", { flow: "row", bordered: true }, true)).toBe(false);
-    // An Image by its picture.
+    expect(outlined("Box", { background: "accent" })).toBe(false);
+    expect(outlined("Box", {}, true)).toBe(false);
+    expect(outlined("Box", { background: "accent", bordered: true }, true)).toBe(false);
+    // An Image by its picture alone, a background or not.
     expect(outlined("Image", {})).toBe(true);
+    expect(outlined("Image", { background: "accent" })).toBe(true);
     expect(outlined("Image", { file: "/System/Pictures/x.png" })).toBe(false);
+    expect(outlined("Image", { file: "/System/Pictures/x.png", background: "accent" })).toBe(false);
     // Anything else when it paints nothing at all.
     expect(outlined("Spacer", {})).toBe(true);
     expect(outlined("Text", { text: "Hello" })).toBe(false);

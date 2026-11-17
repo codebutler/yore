@@ -192,6 +192,10 @@ function remoteWindowContext(appId: string): AppWindowContext {
     async mount(manifest: WindowManifest) {
       if (manifest.app !== appId)
         throw new Error(`Window app ${manifest.app} does not match ${appId}`);
+      // A document window's chrome (a DocumentCfg or a document kind's
+      // WindowDocument) is not proxied to a worker: refuse it, never drop it.
+      if (manifest.document != null)
+        throw new Error(`Document windows are not supported in an app worker yet (${appId})`);
       // Only values cross: the callables and the toolkit objects stay here.
       const plain: Record<string, unknown> = { ...manifest };
       for (const key of ["setup", "onClose", "body", "sheet", "document"]) delete plain[key];

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { recordingWindowEnvironment } from "../../../../sdk/gui/test-environment.ts";
 import { createSingleAppWindows } from "./windows.ts";
+import type { WindowDocument } from "../../../../sdk/gui/document.ts";
 
 test("a real toolkit singleton retains its window through hide/show and closes its owned mount", async () => {
   const host = recordingWindowEnvironment(640, 540);
@@ -50,6 +51,26 @@ test("a failing app setup rolls back semantic registration and the environment m
     ).rejects.toBe(failure);
     expect(windows.context.windows.windows()).toEqual([]);
     expect(windows.system.windows()).toEqual([]);
+    expect(host.environment.mountedRoots).toBe(0);
+  } finally {
+    windows.dispose();
+    host.environment.dispose();
+  }
+});
+
+test("a document window is refused, naming the missing capability", async () => {
+  const host = recordingWindowEnvironment(640, 540);
+  const windows = createSingleAppWindows("example", host.environment);
+  try {
+    await expect(
+      windows.context.windows.mount({
+        app: "example",
+        title: "Doc",
+        // Only its presence matters: the host refuses before reading it.
+        document: {} as WindowDocument,
+      }),
+    ).rejects.toThrow("Document windows are not supported in the native single-app host");
+    expect(windows.context.windows.windows()).toEqual([]);
     expect(host.environment.mountedRoots).toBe(0);
   } finally {
     windows.dispose();

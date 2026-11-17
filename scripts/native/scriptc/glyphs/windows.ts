@@ -31,6 +31,9 @@ export function createSingleAppWindows(appId: string, environment: UiEnvironment
   async function mount(manifest: ToolkitWindowManifest): Promise<Window> {
     if (disposed) throw new Error("Native window host is disposed");
     if (manifest.app !== appId) throw new Error("Application window ownership mismatch");
+    // This host has no document chrome: refuse a document window, never drop it.
+    if (manifest.document != null)
+      throw new Error("Document windows are not supported in the native single-app host");
     const existing = mounts.keys().next().value;
     if (existing) {
       if (!manifest.singleton) throw new Error("Native single-app host admits one window");

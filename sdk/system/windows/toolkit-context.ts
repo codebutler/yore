@@ -3,7 +3,7 @@
 // same lifecycle without inventing VFS, catalog or URL services.
 import type { Window } from "../../gui/window.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
-import type { WindowDocument } from "../../gui/internal/document.ts";
+import type { WindowDocument } from "../../gui/document.ts";
 
 export interface ToolkitWindowOpts {
   app: string;

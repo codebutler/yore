@@ -266,8 +266,9 @@ export class DocumentKind {
   #drafting: Promise<void> = Promise.resolve();
   #onOpen: ((e: DocumentOpen) => void | Promise<void>) | null = null;
   readonly #shown = new Set<Shown>();
-  /** Opens of one file under way, by inode: a second ask shares the first. */
-  readonly #opening = new Map<string, Promise<Opened>>();
+  /** Opens of one file under way, by inode: a second ask shares the first.
+   *  `told`: a system open among them tells the user of a refusal (once). */
+  readonly #opening = new Map<string, { work: Promise<Opened>; told: boolean }>();
   /** Joins of one session under way, by its secret: a second ask shares the first. */
   readonly #joining = new Map<string, Promise<Opened>>();
   /** Whether `start` has run: only then does the kind take the program's
@@ -479,11 +480,22 @@ export class DocumentKind {
     }
     const refused = (error: unknown) =>
       this.#deps.report(refusalMessage(path, error), null, "Can’t open");
+    // A refusal is told once however many system opens share it: the first
+    // that may tell does, the rest only wait (a program's open() hears it
+    // as its error instead).
+    const tells = (entry: { told: boolean }) => {
+      if (rethrow || entry.told) return undefined;
+      entry.told = true;
+      return refused;
+    };
     const under = this.#opening.get(inode);
-    if (under) return settle(under, rethrow, refused);
-    const work = this.#openNow(path, inode, opened).finally(() => this.#opening.delete(inode));
-    this.#opening.set(inode, work);
-    return settle(work, rethrow, refused);
+    if (under) return settle(under.work, rethrow, tells(under));
+    const entry = {
+      work: this.#openNow(path, inode, opened).finally(() => this.#opening.delete(inode)),
+      told: false,
+    };
+    this.#opening.set(inode, entry);
+    return settle(entry.work, rethrow, tells(entry));
   }
 
   async #openNow(path: string, inode: string, after?: (e: DocumentOpen) => void): Promise<Opened> {

@@ -575,6 +575,32 @@ describe("telling the user", () => {
     expect(f.reported).toEqual([]);
   });
 
+  test("two system opens of one refused file at once tell the user once", async () => {
+    const path = "/Home/Library/Jots/Drafts/Future.jot";
+    const f = fake({ [path]: "x" });
+    // Two system opens of the same file at once (Recents and the Open dialog).
+    f.deps.restoreDrafts = async (cfg) => {
+      await Promise.all([cfg.open(path), cfg.open(path)]);
+      return 1;
+    };
+    const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
+    let asked = 0;
+    kind.onOpen(async () => {
+      asked++;
+      await Promise.resolve();
+      throw new Error("This jot was saved by a newer Jotter.");
+    });
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      await kind.start({ drafts: true });
+    } finally {
+      console.warn = warn;
+    }
+    expect(asked).toBe(1);
+    expect(f.reported).toEqual(["Can’t open “Future.jot” — This jot was saved by a newer Jotter."]);
+  });
+
   test("a refusal is told once: not over a shown window, not after a block reported it", async () => {
     const f = fake({
       "/Home/Library/Jots/Drafts/Shown.jot": "x",

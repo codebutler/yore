@@ -2,7 +2,9 @@
 
 A road atlas of the United States: find places, plan a trip with any number
 of stops, read it as a strip map and a table of steps, and mark the map with
-pushpins, measurements and saved views.
+pushpins, measurements, annotations and saved views. Each window is a
+**trip**: a document that keeps all of that, which you can save, print, mail
+and share (see Trips, below).
 
 ## The window
 
@@ -19,7 +21,9 @@ commands. **Panels▾** at the end of the status bar reopens a closed panel
 and resets the layout.
 
 The toolbar has **Zoom In**, **Zoom Out** and **Fit Route** (which frames the
-whole route). Click the window's title for every other command.
+whole route). Click the window's title for every other command: **Print
+Trip…**, **Add to Calendar…**, **Mail Directions…** and **YoreLink…** first,
+then the trip's File page (New, Open…, Recents, Save…, History…) and the rest.
 
 The status bar shows the point under the pointer, the nearest road and town
 ("I-25 near Pueblo, CO"), the map scale and the edition on the map.
@@ -206,16 +210,119 @@ Right-click the map for:
   bearing and the total show on the map. **Escape** or **Finish Measuring**
   ends it, **Clear Measurements** removes it.
 - **Draw Radius…** draws a circle of the distance you give.
+- **Annotate ▸**: **Line** (click to add points; **Escape** or **Finish
+  Line** ends it), **Highlighter** (drag a translucent stroke across the
+  map), **Text…** (a note at that spot), **Delete This Annotation** (when you
+  right-click one) and **Clear Annotations**.
 - **Center Map Here.**
+
+Measurements, radii and annotations are part of the trip: they are saved
+with it, each one is a step you can undo, and they print with its map.
 
 Drag a stop's flag to move the stop; drag the route itself to add a stop
 where you let go.
 
 ## Pins and saved views
 
-The **Pins** panel lists your pushpins and saved views. Click one to go
+The **Pins** panel lists the trip's pushpins and saved views (each trip has
+its own; pushpins from before trips were moved into your first trip). Click one to go
 there, **F2** renames it, **Delete** removes it. Its **⋯** menu has **Save
 Current View…** and **Clear Pushpins**.
+
+## Trips
+
+A new Atlas window is a draft trip. Everything you do in it is saved as you
+go: the stops and their route options, Trip Settings, the edition, pushpins,
+saved views, measurements, annotations and where the map was. Name it (double-
+click the title, or **Save…** in the title's File page) and it moves to
+Documents ▸ Trips; until then it waits among the drafts and comes back the
+next time you open Atlas. **Open…** and **Recents** reopen a trip, and
+double-clicking a trip in Filer opens it. Every change is one step in **Undo**
+and in **History…**, which also keeps the trip's saved versions.
+
+A reopened trip shows its route again at once. Each stop is looked up again
+in the edition the trip was planned on.
+
+**On another computer.** If that edition is not installed, the trip opens on
+the edition you have (the built-in map if nothing else) and nothing is
+installed for you. A line under the route options says so — "Planned on the
+1992 map — shown on the built-in map." — and each stop is looked up again
+there. The trip keeps its own edition until you choose another one in Layers.
+
+### Print Trip…
+
+**Print Trip…** (⌘P, Ctrl+P) prints a booklet: a first page with the trip's
+name, its totals, the lettered stops and the map of the whole route, then one
+page per stretch of the trip with the strip map beside its steps. It always
+prints black on white, whatever the desktop's colours.
+
+### Add to Calendar… and Mail Directions…
+
+**Add to Calendar…** adds one Travel event to Calendar for each driving day
+("Drive: Elko → Salt Lake City (Day 1 of 3)"), with that day's steps and a
+link back to the trip.
+
+**Mail Directions…** opens a new letter in Mail holding the totals, the stops,
+the numbered steps (the same numbers as the Itinerary) and a link. Whoever
+receives it sees a card in Mail with the totals, a small strip map and **Open
+in Atlas**, which plans the same trip. The card's strip map shows only the
+lettered stops and the miles (a tick for each step), not the towns, shields
+or roads: those come from the map when the trip is opened.
+
+Both need a planned route with at least two stops found on the map.
+
+### Links
+
+Atlas answers `atlas:` links wherever they are clicked (Mail, Text, Help):
+
+- `atlas:route?from=Denver,+CO&via=Cheyenne,+WY&to=Billings,+MT` opens a new
+  trip with those stops and plans it. A stop may be a place, an address or a
+  latitude and longitude ("39.74,-104.99"); `via` repeats.
+- `atlas:find?q=Elko` searches Find for it.
+
+A link that cannot be read, or one longer than 8192 characters or with more
+than 200 stops, does nothing.
+
+### YoreLink…
+
+**YoreLink…** shares the trip live: copy the invite and send it. Whoever opens
+it gets a window on the same trip, and every stop, option, pushpin,
+measurement and annotation either of you changes shows up in the other's.
+Opening the same invite again brings that window forward.
+
+A guest's trip is **read-only until the host is verified** (and again if the
+host leaves or stops sharing): the stop fields, route options, Trip Settings,
+Clear Route and the edition choices are dimmed, and the map's right-click menu
+keeps only **What's Here?** and **Center Map Here**. A guest's window has no
+file of its own; it ends when the guest closes it.
+
+### Scripting
+
+A Wren program (Scribe, Wrench, a droplet) can use Atlas through
+`import "atlas" for Atlas`:
+
+```wren
+import "atlas" for Atlas
+var trip = Atlas.route(["Denver, CO", "Cheyenne, WY"])
+System.print("%(trip.miles) mi in %(trip.minutes) min")
+for (step in trip.steps) System.print(step.text)
+```
+
+`Atlas.find(query)` lists places as Find does, `Atlas.route(stops,
+options)` plans a route without changing the trip, `Atlas.pins()`,
+`Atlas.addPin(lon, lat, label)` and `Atlas.removePin(id)` work on the trip's
+pushpins (each an edit you can undo in the window), `Atlas.edition()` names
+the map's edition, and `Atlas.shownRoute` (with `Atlas.onShownRouteChange`)
+is the route the window shows. They act on the trip window you used last,
+opening one if there is none. The first call asks "Allow scripts to control
+Atlas?"
+
+A call that fails stops the program with a code: `NOT_FOUND` (a stop that
+names no one place, or a pushpin id the trip lacks), `NO_ROUTE` (no road
+between two stops), `INVALID_ARGUMENT` (fewer than two stops, more than 200,
+text over 1000 characters, a place off the globe, or more than 5000
+pushpins), `READ_ONLY` (a trip shared with you read-only) and `CANCELLED`
+(the program ended first).
 
 ## Layers
 

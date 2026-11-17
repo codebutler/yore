@@ -113,26 +113,27 @@ export function create(context: AppFactoryContext) {
     document.set(encodeTrip(trip) as JsonValue, "Import Pushpins");
   }
 
-  trips.onOpen(
-    tripOpener({
-      mount: (m) => context.windows.mount(m),
-      show: (w) => context.windows.show(w),
-      installed: currentEditions,
-      build: (win, document, installed) => {
-        const view = buildAtlasView(win, { document, installed });
-        views.set(win, view);
-        // A stop still waiting on its lookup is written before the close saves.
-        const release = context.windows.onBeforeClose(win, () => view.flush());
-        win.own(() => {
-          release();
-          if (views.get(win) === view) views.delete(win);
-          view.onQuit();
-        });
-        return view;
-      },
-      opened: (_win, view, document) => importLegacy(view, document),
-    }),
-  );
+  const open = tripOpener({
+    mount: (m) => context.windows.mount(m),
+    show: (w) => context.windows.show(w),
+    installed: currentEditions,
+    build: (win, document, installed) => {
+      const view = buildAtlasView(win, { document, installed });
+      views.set(win, view);
+      // A stop still waiting on its lookup is written before the close saves.
+      const release = context.windows.onBeforeClose(win, () => view.flush());
+      win.own(() => {
+        release();
+        if (views.get(win) === view) views.delete(win);
+        view.onQuit();
+      });
+      return view;
+    },
+    opened: (_win, view, document) => importLegacy(view, document),
+  });
+  // A trip this Atlas cannot read throws before any window; the desktop's
+  // file opener tells the user why.
+  trips.onOpen(open);
 
   return {
     async show() {

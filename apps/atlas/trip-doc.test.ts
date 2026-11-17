@@ -38,9 +38,17 @@ function fakeDoc(value: JsonValue, editable = true) {
   return { doc: doc as TripDoc & typeof doc, sets };
 }
 
-function fakeModels(start = "base") {
+function fakeModels(start = "base", lookups = { count: 0 }) {
   let n = 0;
-  const stops = createStops({ lookup: () => [], newId: () => `stop-new-${++n}` });
+  const stops = createStops({
+    lookup: (q) => {
+      lookups.count++;
+      return q.toLowerCase().startsWith("hart")
+        ? [{ id: "h", label: "Hartford, CT", detail: "", lon: -72.7, lat: 41.8 }]
+        : [];
+    },
+    newId: () => `stop-new-${++n}`,
+  });
   const views = createViews({ newId: () => `view-new-${++n}` });
   const pinFns: ((p: TripPin[], l: string) => void)[] = [];
   const measureFns: ((m: Measure[], l: string) => void)[] = [];
@@ -177,6 +185,33 @@ describe("bindTrip", () => {
     f.models.stops.add();
     expect(sets.length).toBe(1);
     expect((sets[0]!.value as { edition: string }).edition).toBe("atlas-1992");
+  });
+
+  test("a place saved before its lookup settled is looked up on open, writing nothing", async () => {
+    const { doc, sets } = fakeDoc(
+      tripValue({
+        stops: [
+          {
+            id: "a",
+            source: { kind: "place", query: "Hartford" },
+            resolved: null,
+            resolvedOn: null,
+          },
+          {
+            id: "b",
+            source: { kind: "point", lon: -105, lat: 39.7, label: "Denver" },
+            resolved: { lon: -105, lat: 39.7, label: "Denver" },
+            resolvedOn: "base",
+          },
+        ],
+      }),
+    );
+    const lookups = { count: 0 };
+    const f = fakeModels("base", lookups);
+    bindTrip(doc, f.models, env());
+    await settle();
+    expect(lookups.count).toBeGreaterThan(0);
+    expect(sets.length).toBe(0);
   });
 
   test("one user edit is one labelled set", async () => {

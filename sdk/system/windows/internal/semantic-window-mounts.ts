@@ -481,7 +481,9 @@ export function createSemanticWindowMounts(
         clearWindowPolicyState(appWindow);
         registration.unregister();
       });
-      if (chromeCfg && composition.documents) {
+      if (chromeCfg) {
+        if (!composition.documents)
+          throw new Error("This desktop window composition does not provide document policy");
         const ownerClose = manifest.onClose;
         const disposeDocumentPolicy = composition.documents.install(
           appWindow,

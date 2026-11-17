@@ -429,14 +429,21 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   onCleanup(() => trip.dispose());
   // A trip that opens with a route (two places or more) shows it again: its
   // directions start once the places are ready (a plan never writes).
+  // Any edit of the stops first (Clear Route included) hands the button back.
   if (untrack(() => stops.stops.get()).filter((r) => r.resolved).length >= 2) {
+    let unsubscribe = (): void => {};
     const resume = effect(() => {
       if (directions.request.get().kind !== "ready") return;
       untrack(() => {
         if (!directions.started.get()) directions.getDirections();
       });
-      queueMicrotask(() => resume());
+      queueMicrotask(() => stopResume());
     });
+    const stopResume = (): void => {
+      resume();
+      unsubscribe();
+    };
+    unsubscribe = stops.onEdit(() => stopResume());
   }
   const context: AtlasContext = {
     window,

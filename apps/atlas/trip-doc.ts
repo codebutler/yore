@@ -198,9 +198,14 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         editionNote.set(onMap === tripEdition ? null : editionNoteText(tripEdition, onMap));
         if (onMap !== trip.edition) dbg("edition", trip.edition, "→", onMap);
         if (restore) engine.restoreView(restore);
+        // A typed place looked up on another edition, or never (a row
+        // saved while its lookup was still out): look it up on this one.
         const stale = stops
           .snapshot()
-          .some((s) => s.resolved !== null && s.resolvedOn !== null && s.resolvedOn !== onMap);
+          .some(
+            (s) =>
+              s.source.kind === "place" && s.source.query.trim() !== "" && s.resolvedOn !== onMap,
+          );
         if (stale) {
           dbg("re-resolve", "→", onMap);
           stops.reresolve(onMap);

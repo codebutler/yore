@@ -37,7 +37,7 @@ import type {
 import { flagLog } from "../../platform/perf-debug.ts";
 import { effect, root, type Dispose as SignalDispose } from "../../std/signal.ts";
 import { readPersistentValue } from "../../platform/renderer/persistent-storage.ts";
-import type { Dispose, PatchArea, WidgetRoot, WindowKeyInfo } from "../widget-kernel.ts";
+import type { Dispose, StatePatch, WidgetRoot, WindowKeyInfo } from "../widget-kernel.ts";
 import { attachRemoteRoot, WidgetNode } from "../widget-kernel.ts";
 import type { MountedWindowStateTransition } from "./mounted-window-state.ts";
 import type { TextEditState } from "./text-editing.ts";
@@ -818,19 +818,11 @@ export class RemoteRoot implements WidgetRoot {
 
   // A control write is a proposal: the node merges it and queues a control
   // patch, which main's controller accepts (and observes back) or refuses.
-  updateCheckState<A extends PatchArea>(
-    _node: WidgetNode,
-    _area: A,
-    _changes: Partial<WidgetState[A]>,
-  ): boolean {
+  updateCheckState(_node: WidgetNode, _patch: StatePatch): boolean {
     return false;
   }
 
-  updateSliderState<A extends PatchArea>(
-    _node: WidgetNode,
-    _area: A,
-    _changes: Partial<WidgetState[A]>,
-  ): boolean {
+  updateSliderState(_node: WidgetNode, _patch: StatePatch): boolean {
     return false;
   }
 
@@ -839,7 +831,7 @@ export class RemoteRoot implements WidgetRoot {
 
   updateSliderMembership(): void {}
 
-  checkEligibilityChanged(): void {}
+  checkEligibilityChanged(_node: WidgetNode, _patch: StatePatch): void {}
 
   windowFrameState(id: WidgetId): Readonly<WindowFrameProjectionState> {
     if (id !== this.#frame.id) throw new Error("Window frame state is not admitted");

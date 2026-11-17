@@ -292,7 +292,11 @@ export type WindowKeyHandler =
   | ((key: WindowKeyInfo) => WidgetEventResponse)
   | ((key: WindowKeyInfo) => void);
 
-type PatchArea = "layout" | "paint" | "content" | "control" | "semantics" | "interactions";
+type WithoutPatchId<P> = P extends { readonly id: WidgetId } ? Omit<P, "id"> : never;
+type StateRenderPatch = Extract<RenderPatch, { readonly changes: object }>;
+/** A correlated update to one retained state area, before the node adds its id. */
+export type StatePatch = WithoutPatchId<StateRenderPatch>;
+type PatchArea = StatePatch["type"];
 
 let nextWidgetId = 1;
 const headlessSemanticGroupOwner = Object.freeze({});
@@ -581,6 +585,91 @@ function merge<T extends object>(target: T, changes: Partial<T>): void {
   }
 }
 
+/** The shallow difference of two snapshots of the same closed state area. */
+function stateChanges<T extends object>(current: T, target: T): Partial<T> | null {
+  const changes: Partial<T> = {};
+  for (const key of Object.keys(current) as Array<Extract<keyof T, string>>)
+    if (!(key in target)) changes[key] = undefined;
+  for (const [key, value] of Object.entries(target) as Array<
+    [Extract<keyof T, string>, T[Extract<keyof T, string>]]
+  >)
+    if (current[key] !== value) changes[key] = value;
+  return Object.keys(changes).length ? changes : null;
+}
+
+function restoreStatePatch(
+  current: WidgetState,
+  target: WidgetState,
+  area: PatchArea,
+): StatePatch | null {
+  switch (area) {
+    case "layout": {
+      const changes = stateChanges(current.layout, target.layout);
+      return changes ? { type: area, changes } : null;
+    }
+    case "paint": {
+      const changes = stateChanges(current.paint, target.paint);
+      return changes ? { type: area, changes } : null;
+    }
+    case "content": {
+      const changes = stateChanges(current.content, target.content);
+      return changes ? { type: area, changes } : null;
+    }
+    case "control": {
+      const changes = stateChanges(current.control, target.control);
+      return changes ? { type: area, changes } : null;
+    }
+    case "semantics": {
+      const changes = stateChanges(current.semantics, target.semantics);
+      return changes ? { type: area, changes } : null;
+    }
+    case "interactions": {
+      const changes = stateChanges(current.interactions, target.interactions);
+      return changes ? { type: area, changes } : null;
+    }
+  }
+}
+
+function mergeStatePatch(state: WidgetState, patch: StatePatch): void {
+  switch (patch.type) {
+    case "layout":
+      merge(state.layout, patch.changes);
+      return;
+    case "paint":
+      merge(state.paint, patch.changes);
+      return;
+    case "content":
+      merge(state.content, patch.changes);
+      return;
+    case "control":
+      merge(state.control, patch.changes);
+      return;
+    case "semantics":
+      merge(state.semantics, patch.changes);
+      return;
+    case "interactions":
+      merge(state.interactions, patch.changes);
+      return;
+  }
+}
+
+function renderStatePatch(id: WidgetId, patch: StatePatch): StateRenderPatch {
+  switch (patch.type) {
+    case "layout":
+      return { type: patch.type, id, changes: patch.changes };
+    case "paint":
+      return { type: patch.type, id, changes: patch.changes };
+    case "content":
+      return { type: patch.type, id, changes: patch.changes };
+    case "control":
+      return { type: patch.type, id, changes: patch.changes };
+    case "semantics":
+      return { type: patch.type, id, changes: patch.changes };
+    case "interactions":
+      return { type: patch.type, id, changes: patch.changes };
+  }
+}
+
 function strongerEventResponse(current: WidgetEventResponse, next: unknown): WidgetEventResponse {
   // A contextually-void callback may still return an incidental expression
   // value at runtime (for example `() => calls.push("pressed")`). Only the
@@ -735,23 +824,11 @@ export interface WidgetRoot {
   cancelInput(node: WidgetNode, options?: { preserveLegacyFocus?: boolean }): boolean;
   admitSubtrees(nodes: readonly WidgetNode[]): void;
   hasSnapshotAdmission(): boolean;
-  updateCheckState<A extends PatchArea>(
-    node: WidgetNode,
-    area: A,
-    changes: Partial<WidgetState[A]>,
-  ): boolean;
-  updateSliderState<A extends PatchArea>(
-    node: WidgetNode,
-    area: A,
-    changes: Partial<WidgetState[A]>,
-  ): boolean;
+  updateCheckState(node: WidgetNode, patch: StatePatch): boolean;
+  updateSliderState(node: WidgetNode, patch: StatePatch): boolean;
   updateCheckMembership(): void;
   updateSliderMembership(): void;
-  checkEligibilityChanged<A extends PatchArea>(
-    node: WidgetNode,
-    area: A,
-    changes: Partial<WidgetState[A]>,
-  ): void;
+  checkEligibilityChanged(node: WidgetNode, patch: StatePatch): void;
   windowFrameState(id: WidgetId): Readonly<WindowFrameProjectionState>;
   windowFrameStateRevision(id: WidgetId): number;
   reviseWindowFrameState(
@@ -1031,7 +1108,7 @@ export class WidgetNode {
 
   protected layout(changes: Partial<LayoutState>): this {
     validateGridAutoFillLayout(changes);
-    this.#update("layout", changes);
+    this.#update({ type: "layout", changes });
     if ("hidden" in changes) this.#queueTooltipSemantics();
     // What this box is to its children (a row, a column, positioned) and
     // to itself (positioned or in flow) decides what their sizing means.
@@ -1058,7 +1135,8 @@ export class WidgetNode {
 
   #resolveSizing(): void {
     if (this.lifecycle === "disposed") return;
-    if (this.#sizing) this.#update("layout", resolveSizing(this.#sizing, this.#sizingContext()));
+    if (this.#sizing)
+      this.#update({ type: "layout", changes: resolveSizing(this.#sizing, this.#sizingContext()) });
     this.#resolveAnchoring();
   }
 
@@ -1068,7 +1146,8 @@ export class WidgetNode {
     this.#anchoring = value;
     // Offsets from the middle are the anchoring's own: they would win over
     // the `left`/`top` the caller gives next.
-    if (!value && was) this.#update("layout", { centerLeft: undefined, centerTop: undefined });
+    if (!value && was)
+      this.#update({ type: "layout", changes: { centerLeft: undefined, centerTop: undefined } });
     this.#resolveAnchoring();
     return this;
   }
@@ -1086,7 +1165,7 @@ export class WidgetNode {
       { x: this.#anchorFit("x").fill, y: this.#anchorFit("y").fill },
       this.parent ? this.parent.#borders() : { top: 0, right: 0, bottom: 0, left: 0 },
     );
-    this.#update("layout", layout);
+    this.#update({ type: "layout", changes: layout });
   }
 
   /** This box's own border widths: its anchored children's offsets are
@@ -1203,7 +1282,7 @@ export class WidgetNode {
       changes = { ...changes, states: composeStateLayers(changes.states, this.#stateOverrides) };
     }
     const ellipsis = this.state.paint.typography?.ellipsis === true;
-    this.#update("paint", changes);
+    this.#update({ type: "paint", changes });
     if ("visibility" in changes) this.#queueTooltipSemantics();
     // Text cut with an ellipsis may be narrower than it: its sizing says so.
     if ((this.state.paint.typography?.ellipsis === true) !== ellipsis) this.#resolveSizing();
@@ -1235,32 +1314,35 @@ export class WidgetNode {
    *  a state left out shows the widget's own. */
   protected setStateOverrides(states: NamedPaintStates): this {
     this.#stateOverrides = states;
-    return this.#update("paint", { states: composeStateLayers(this.#ownStates, states) });
+    return this.#update({
+      type: "paint",
+      changes: { states: composeStateLayers(this.#ownStates, states) },
+    });
   }
 
   protected content(changes: Partial<ContentState>): this {
     // Plain text replaces styled text: its ranges index the old text.
     if ("text" in changes && !("styledText" in changes) && this.state.content.styledText)
       changes = { ...changes, styledText: undefined };
-    this.#update("content", changes);
+    this.#update({ type: "content", changes });
     if ("tooltip" in changes || "text" in changes)
       this.#queueTooltipSemantics("tooltip" in changes);
     return this;
   }
 
   protected control(changes: Partial<ControlState>): this {
-    return this.#update("control", changes);
+    return this.#update({ type: "control", changes });
   }
 
   protected semantics(changes: Partial<SemanticsState>): this {
-    this.#update("semantics", changes);
+    this.#update({ type: "semantics", changes });
     if ("label" in changes || "description" in changes || "hidden" in changes || "inert" in changes)
       this.#queueTooltipSemantics();
     return this;
   }
 
   protected interactions(changes: Partial<InteractionState>): this {
-    return this.#update("interactions", changes);
+    return this.#update({ type: "interactions", changes });
   }
 
   protected onPressEvent(
@@ -2083,14 +2165,8 @@ export class WidgetNode {
     this.#ownStates = generation.ownStates;
     this.#stateOverrides = generation.stateOverrides;
     for (const area of STATE_AREAS) {
-      const target = generation.state[area] as Record<string, unknown>;
-      const current = this.state[area] as Record<string, unknown>;
-      const changes: Record<string, unknown> = {};
-      for (const key of Object.keys(current)) if (!(key in target)) changes[key] = undefined;
-      for (const [key, value] of Object.entries(target))
-        if (current[key] !== value) changes[key] = value;
-      if (Object.keys(changes).length)
-        this.#update(area, changes as Partial<WidgetState[typeof area]>);
+      const patch = restoreStatePatch(this.state, generation.state, area);
+      if (patch) this.#update(patch);
     }
     this.#queueTooltipSemantics(true);
     this._contentGenerationDisposed(generation.extra);
@@ -2572,30 +2648,30 @@ export class WidgetNode {
     this.parent?.descendantChanged(node, area);
   }
 
-  #update<A extends PatchArea>(area: A, changes: Partial<WidgetState[A]>): this {
+  #update(patch: StatePatch): this {
     if (this.lifecycle === "disposed") {
       // Hosted trees drop leftover paints after disconnect. Headless mounts
       // still throw so tests catch updates after an explicit dispose.
       if (this._hosted) return this;
       throw new Error(`widget ${String(this.id)} is disposed`);
     }
-    if (this._root?.updateSliderState(this, area, changes)) return this;
-    if (this._root?.updateCheckState(this, area, changes)) return this;
+    if (this._root?.updateSliderState(this, patch)) return this;
+    if (this._root?.updateCheckState(this, patch)) return this;
     invalidateTooltip(this);
-    merge(this.state[area], changes);
-    if (area === "semantics" && "selected" in changes)
+    mergeStatePatch(this.state, patch);
+    if (patch.type === "semantics" && "selected" in patch.changes)
       flagLog(
         SELECT_DEBUG,
         "tree-select",
         "queue selected",
         this.id,
-        changes.selected,
+        patch.changes.selected,
         this._root ? "mounted" : "no root",
       );
-    this._root?.queue({ type: area, id: this.id, changes } as RenderPatch);
-    this._root?.checkEligibilityChanged(this, area, changes);
-    if (area === "layout" || area === "paint" || area === "content")
-      this.descendantChanged(this, area);
+    this._root?.queue(renderStatePatch(this.id, patch));
+    this._root?.checkEligibilityChanged(this, patch);
+    if (patch.type === "layout" || patch.type === "paint" || patch.type === "content")
+      this.descendantChanged(this, patch.type);
     return this;
   }
 
@@ -3874,14 +3950,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     return notificationResponse;
   }
 
-  updateSliderState<A extends PatchArea>(
-    node: WidgetNode,
-    area: A,
-    changes: Partial<WidgetState[A]>,
-  ): boolean {
+  updateSliderState(node: WidgetNode, patch: StatePatch): boolean {
     if (node.kind !== "slider") return false;
-    if (area === "semantics") {
-      const semantic = changes as Partial<SemanticsState>;
+    if (patch.type === "semantics") {
+      const semantic = patch.changes;
       if (!("valueNow" in semantic) && !("valueMin" in semantic) && !("valueMax" in semantic))
         return false;
       const { valueNow: _now, valueMin: _min, valueMax: _max, ...ordinary } = semantic;
@@ -3890,15 +3962,15 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         this.queue({ type: "semantics", id: node.id, changes: ordinary });
       return true;
     }
-    if (area !== "control") return false;
-    const control = changes as Partial<ControlState>;
+    if (patch.type !== "control") return false;
+    const control = patch.changes;
     if (!("value" in control) && !("min" in control) && !("max" in control) && !("step" in control))
       return false;
     const { value: _value, min: _min, max: _max, step: _step, ...ordinary } = control;
-    merge(widgetKernel(node).state.control, changes as Partial<ControlState>);
+    merge(widgetKernel(node).state.control, control);
     if (Object.keys(ordinary).length)
       this.queue({ type: "control", id: node.id, changes: ordinary });
-    this.checkEligibilityChanged(node, area, changes);
+    this.checkEligibilityChanged(node, patch);
     const entry = this.#sliders.get(node.id);
     if (entry) {
       this.#sliderAuthoredRevisions.set(
@@ -4094,14 +4166,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     };
   }
 
-  updateCheckState<A extends PatchArea>(
-    node: WidgetNode,
-    area: A,
-    changes: Partial<WidgetState[A]>,
-  ): boolean {
+  updateCheckState(node: WidgetNode, patch: StatePatch): boolean {
     if (node.kind !== "checkbox" && node.kind !== "radio") return false;
-    if (area === "semantics" && "checked" in changes) {
-      const { checked: _checked, ...ordinary } = changes as Partial<SemanticsState>;
+    if (patch.type === "semantics" && "checked" in patch.changes) {
+      const { checked: _checked, ...ordinary } = patch.changes;
       merge(widgetKernel(node).state.semantics, ordinary);
       merge(widgetKernel(node).state.semantics, {
         checked: widgetKernel(node).state.control.checked ?? false,
@@ -4110,8 +4178,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         this.queue({ type: "semantics", id: node.id, changes: ordinary });
       return true;
     }
-    if (area !== "control" || (!("checked" in changes) && !("group" in changes))) return false;
-    const { checked, group, ...ordinary } = changes as Partial<ControlState>;
+    if (patch.type !== "control" || (!("checked" in patch.changes) && !("group" in patch.changes)))
+      return false;
+    const changes = patch.changes;
+    const { checked, group, ...ordinary } = changes;
     merge(widgetKernel(node).state.control, ordinary);
     const hasChecked = Object.prototype.hasOwnProperty.call(changes, "checked");
     const hasGroup = Object.prototype.hasOwnProperty.call(changes, "group");
@@ -4167,19 +4237,15 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     this.#hasChecks = this.#checkNodes.size > 0;
   }
 
-  checkEligibilityChanged<A extends PatchArea>(
-    node: WidgetNode,
-    area: A,
-    changes: Partial<WidgetState[A]>,
-  ): void {
+  checkEligibilityChanged(node: WidgetNode, patch: StatePatch): void {
     const becameUnavailable =
-      (area === "control" && (changes as Partial<ControlState>).enabled === false) ||
-      (area === "semantics" &&
-        ((changes as Partial<SemanticsState>).inert === true ||
-          (changes as Partial<SemanticsState>).disabled === true ||
-          (changes as Partial<SemanticsState>).hidden === true)) ||
-      (area === "layout" && (changes as Partial<LayoutState>).hidden === true) ||
-      (area === "paint" && (changes as Partial<PaintState>).visibility === "hidden");
+      (patch.type === "control" && patch.changes.enabled === false) ||
+      (patch.type === "semantics" &&
+        (patch.changes.inert === true ||
+          patch.changes.disabled === true ||
+          patch.changes.hidden === true)) ||
+      (patch.type === "layout" && patch.changes.hidden === true) ||
+      (patch.type === "paint" && patch.changes.visibility === "hidden");
     if (!becameUnavailable) return;
     if (node.kind === "slider") {
       this.#sliders.get(node.id)?.controller.cancel();

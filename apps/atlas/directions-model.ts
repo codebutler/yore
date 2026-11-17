@@ -323,7 +323,8 @@ export interface DirectionsDeps {
 }
 
 export interface Directions {
-  trip: ReadSignal<TripSettings>;
+  /** The trip's settings (a trip opening sets them; `setTrip` is the user's). */
+  trip: Signal<TripSettings>;
   objective: Signal<Objective>;
   avoidTolls: Signal<boolean>;
   avoidFerries: Signal<boolean>;
@@ -341,7 +342,8 @@ export interface Directions {
   canOptimize: ReadSignal<boolean>;
   /** Plans now, and from then on after every change. */
   getDirections(): void;
-  /** Saves new Trip Settings (a running route re-plans). */
+  /** The user's new Trip Settings: also their default for new trips (a
+   *  running route re-plans). */
   setTrip(trip: TripSettings): void;
   /** Two empty stops, no plan, the button back. */
   clearRoute(): void;

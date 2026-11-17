@@ -14,6 +14,7 @@ import type { SearchIndex } from "./search-index.ts";
 import type { LayerSupport } from "./store.ts";
 import type { StopsModel, TripStore } from "./stops.ts";
 import type { TripPin } from "./trip-file.ts";
+import type { TripBinding } from "./trip-doc.ts";
 import type { ViewsModel } from "./views.ts";
 
 export interface AtlasContext {
@@ -55,4 +56,8 @@ export interface AtlasContext {
   /** Bumped by the Find command (⌘F) after it brings the Find panel to the
    *  front: the panel puts the caret in its field when it changes. */
   findRequested: Signal<number>;
+  /** The window's trip document: `edited(label)` writes a user edit the
+   *  models do not report themselves (route options, Trip Settings, the
+   *  edition); `editionNote` says when the map is not the trip's own. */
+  trip: TripBinding;
 }

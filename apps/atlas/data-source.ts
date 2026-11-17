@@ -417,6 +417,18 @@ export async function editionCurrent(id: string): Promise<boolean> {
   }
 }
 
+/** "base" and every disc installed at the catalog's current version (an
+ *  empty catalog read leaves only "base"). */
+export async function currentEditions(): Promise<Set<string>> {
+  const out = new Set(["base"]);
+  try {
+    for (const p of await packages()) if (p.state === "current") out.add(p.id);
+  } catch {
+    /* the catalog could not be read: only the built-in map */
+  }
+  return out;
+}
+
 /**
  * Load an edition for a trip, WITHOUT installing and WITHOUT remembering it
  * as the user's choice: call it only for "base" or a disc `editionCurrent`

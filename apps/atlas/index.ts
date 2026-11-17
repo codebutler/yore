@@ -1,27 +1,66 @@
 // Atlas — a road atlas of the continental US (sdk/gui toolkit). Lifecycle-
-// only: the window (dock panels, toolbar commands, status bar) lives in
-// view.ts and panels/, the canvas map engine (pan/zoom, tile streaming,
-// pushpins) in map-canvas.ts, routing and the Find index in the routing
-// worker (route-worker.ts), and the projection math + reactive UI state in
-// store.ts.
+// only: each window shows one trip (a `.trip` document of the "Trips" kind,
+// sdk/lib/documents.ts); the window itself (dock panels, toolbar commands,
+// status bar) lives in view.ts and panels/, the canvas map engine (pan/zoom,
+// tile streaming, pushpins) in map-canvas.ts, routing and the Find index in
+// the routing worker (route-worker.ts), the binding between a trip and its
+// window in trip-doc.ts.
 //
 // The base map (us.json/world.json, vendored) is always available offline;
 // the optional "Atlas Data" / vintage TIGER editions and terrain/hydrography
 // overlays are on-demand disc packages (issue #288) the Layers panel installs
-// on first pick — see data-source.ts. Nothing here forces an install on
-// launch.
+// on first pick — see data-source.ts. Opening a trip never installs one.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
-import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { WindowDocument } from "../../sdk/gui/document.ts";
+import type { ToolkitWindowManifest } from "../../sdk/system/windows/toolkit-context.ts";
+import { kind } from "../../sdk/lib/documents.ts";
+import { readBlob } from "../../sdk/system/files.ts";
+import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
+import { parseSchemeUrl } from "../../sdk/system/urls.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
+import { currentEditions, getActiveEditionId } from "./data-source.ts";
+import { loadTrip } from "./stops.ts";
+import { decodeTrip, encodeTrip, tripId } from "./trip-file.ts";
+import { legacyItems } from "./trip-doc.ts";
 
-export function create(context: AppFactoryContext) {
-  return toolkitApp<AtlasViewHandle>(
-    context,
-    {
+/** Where the pushpins lived before they belonged to trips. */
+const LEGACY_PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
+
+const tripDefaults = () => ({
+  settings: loadTrip({
+    get: () => getAppValue("atlas", "trip"),
+    set: (v) => setAppValue("atlas", "trip", v),
+  }),
+  edition: getActiveEditionId(),
+});
+
+export interface TripOpenDeps {
+  mount(manifest: ToolkitWindowManifest): Promise<Window>;
+  show(win: Window): void;
+  /** The editions installed at their current version now. */
+  installed(): Promise<ReadonlySet<string>>;
+  build(win: Window, document: WindowDocument, installed: ReadonlySet<string>): AtlasViewHandle;
+  /** A window was made for a document (its draft-with-a-file state). */
+  opened?(win: Window, view: AtlasViewHandle, document: WindowDocument): void | Promise<void>;
+}
+
+/**
+ * The Trips kind's onOpen: reads the trip first, so a trip this Atlas cannot
+ * read (TripFormatError) throws before any window exists, then makes and
+ * shows the window.
+ */
+export function tripOpener(deps: TripOpenDeps) {
+  return async (e: { document: WindowDocument }): Promise<void> => {
+    decodeTrip(e.document.value, tripDefaults());
+    const installed = await deps.installed();
+    let view: AtlasViewHandle | null = null;
+    const win = await deps.mount({
       app: "atlas",
       title: "Atlas",
-      singleton: true,
+      document: e.document,
       width: 1040,
       height: 660,
       // Measured with every panel open and a route (Itinerary at its default
@@ -30,10 +69,102 @@ export function create(context: AppFactoryContext) {
       // map takes the whole panel). No panel draws under its tab strip here.
       minWidth: 720,
       minHeight: 540,
-    },
-    (window) => buildAtlasView(window),
-    {
-      onQuit: (view) => view.onQuit(),
-    },
+      setup: (w) => {
+        view = deps.build(w, e.document, installed);
+      },
+    });
+    deps.show(win);
+    if (view) await deps.opened?.(win, view, e.document);
+  };
+}
+
+export function create(context: AppFactoryContext) {
+  const life = new AbortController();
+  const trips = kind(
+    context.program,
+    { type: "trip", label: "Trips", icon: "earth", content: "json" },
+    life.signal,
   );
+  const views = new Map<Window, AtlasViewHandle>();
+  let started = false;
+  let importChecked = false;
+
+  /** Pins and saved views from before trips, into the first new draft (once). */
+  async function importLegacy(view: AtlasViewHandle, document: WindowDocument): Promise<void> {
+    if (importChecked) return;
+    if (!document.isDraft || document.shareState.role === "peer") return;
+    importChecked = true;
+    if (getAppValue("atlas", "legacyImported") === true) return;
+    let pinsJson: unknown = null;
+    try {
+      pinsJson = JSON.parse(await (await readBlob(LEGACY_PINS_PATH)).text());
+    } catch {
+      /* no pushpins file */
+    }
+    const legacy = legacyItems(pinsJson, getAppValue("atlas", "views"), tripId);
+    setAppValue("atlas", "legacyImported", true);
+    if (!legacy.pins.length && !legacy.views.length) return;
+    const trip = decodeTrip(document.value, tripDefaults());
+    if (trip.pins.length || trip.views.length || !document.editable) return;
+    trip.pins = legacy.pins;
+    trip.views = legacy.views;
+    trip.view = view.context.engine.currentView();
+    // Applied to the window as any value is (the binding writes nothing).
+    document.set(encodeTrip(trip) as JsonValue, "Import Pushpins");
+  }
+
+  trips.onOpen(
+    tripOpener({
+      mount: (m) => context.windows.mount(m),
+      show: (w) => context.windows.show(w),
+      installed: currentEditions,
+      build: (win, document, installed) => {
+        const view = buildAtlasView(win, { document, installed });
+        views.set(win, view);
+        // A stop still waiting on its lookup is written before the close saves.
+        const release = context.windows.onBeforeClose(win, () => view.flush());
+        win.own(() => {
+          release();
+          if (views.get(win) === view) views.delete(win);
+          view.onQuit();
+        });
+        return view;
+      },
+      opened: (_win, view, document) => importLegacy(view, document),
+    }),
+  );
+
+  return {
+    async show() {
+      if (!started) {
+        started = true;
+        // A trip opened already (a double-clicked file): no draft as well.
+        await trips.start(context.windows.windows().length ? { drafts: false } : {});
+        return;
+      }
+      const front = context.windows.frontmost();
+      if (front) context.windows.show(front);
+      else await trips.create();
+    },
+    hide() {
+      for (const w of context.windows.windows()) context.windows.hide(w);
+    },
+    isVisible: () => context.windows.windows().length > 0,
+    openFile(entry: { path?: string }) {
+      if (entry?.path) return trips.open(entry.path);
+      return false;
+    },
+    openUrl(url: string | URL) {
+      const raw = String(url);
+      const parsed = parseSchemeUrl(raw);
+      if (parsed?.rest.startsWith("join?")) return trips.join(raw);
+      return false;
+    },
+    onQuit() {
+      life.abort();
+      const all = [...views.values()];
+      views.clear();
+      for (const v of all) v.onQuit();
+    },
+  };
 }

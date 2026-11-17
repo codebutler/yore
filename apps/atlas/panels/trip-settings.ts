@@ -1,7 +1,8 @@
 // Trip Settings…: the Directions panel's ⋯ menu opens this dialog over the
 // Atlas window. It edits the departure time, fuel economy and price, and the
-// driving hours per day (directions-model.ts validates them); OK saves them
-// (prefs "atlas"/"trip") and a running route re-plans.
+// driving hours per day (directions-model.ts validates them); OK makes them the
+// trip's (one "Trip Settings" edit) and the user's default for new trips
+// (prefs "atlas"/"trip"); a running route re-plans.
 
 import {
   Box,
@@ -68,5 +69,9 @@ export async function openTripSettings(ctx: AtlasContext): Promise<void> {
   }
   if ((await dialog.result()) !== true) return;
   const { trip } = validateTrip(fields.get());
-  if (trip) ctx.directions.setTrip(trip);
+  if (!trip) return;
+  const before = ctx.directions.trip.get();
+  // Saved as the user's default for new trips too.
+  ctx.directions.setTrip(trip);
+  if (JSON.stringify(before) !== JSON.stringify(trip)) ctx.trip.edited("Trip Settings");
 }

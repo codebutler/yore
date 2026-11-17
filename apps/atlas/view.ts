@@ -34,9 +34,12 @@ import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client
 import type { PlanResult } from "./route-plan.ts";
 import { candidates, type SearchIndex } from "./search-index.ts";
 import { createStops, loadTrip, type TripStore } from "./stops.ts";
-import { emptyTrip, tripId } from "./trip-file.ts";
+import { tripId } from "./trip-file.ts";
+import { bindTrip, type TripBinding, type TripDoc } from "./trip-doc.ts";
+import type { RouteOptions } from "./router.ts";
 import { describePlace } from "./nearest.ts";
 import { ROAD_SOURCES, discMeta, editionData, getActiveEditionId } from "./data-source.ts";
+import { batch, type Signal } from "../../sdk/std/signal.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
 import {
@@ -116,12 +119,36 @@ const NEAREST_INTERVAL_MS = 100;
 export interface AtlasViewDeps {
   /** Starts the routing worker (a test gives a fake). */
   spawnRouteWorker?: () => WorkerLike;
+  /** The trip the window shows (a document kind's); none: an empty trip
+   *  kept in memory. */
+  document?: TripDoc;
+  /** The editions installed at their current version when the trip opened
+   *  ("base" always is). */
+  installed?: ReadonlySet<string>;
 }
 
 export interface AtlasViewHandle {
   root: Window;
   context: AtlasContext;
+  /** Reports an edit still waiting on a lookup (before the window closes). */
+  flush(): void;
   onQuit(): void;
+}
+
+/** A trip with no file (a headless view): edits stay in memory. */
+function memoryTrip(): TripDoc {
+  let value: JsonValue = {};
+  return {
+    get value() {
+      return value;
+    },
+    set(v) {
+      value = v;
+    },
+    onChange() {},
+    editable: true,
+    onShareChange() {},
+  };
 }
 
 function spawnRouteWorker(): WorkerLike {
@@ -363,16 +390,43 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     .grow()
     .minW(0)
     .minH(0);
-  // Until trips are documents (the next step), the window shows an empty
-  // trip and its edits stay in this window.
+  // The trip document: opening, Undo, Revert and a peer's change load the
+  // models; each user edit writes the trip as one step (trip-doc.ts).
   const views = createViews({ newId: tripId });
-  {
-    const blank = emptyTrip(loadTrip(tripStore), getActiveEditionId());
-    stops.load(blank.stops, blank.roundTrip);
-    views.load(blank.views);
-    engine.setPins(blank.pins);
-    engine.setMeasures(blank.measures);
-  }
+  const options: Signal<RouteOptions> = {
+    get: () => ({
+      objective: directions.objective.get(),
+      avoidTolls: directions.avoidTolls.get(),
+      avoidFerries: directions.avoidFerries.get(),
+    }),
+    set: (o) =>
+      batch(() => {
+        directions.objective.set(o.objective);
+        directions.avoidTolls.set(o.avoidTolls);
+        directions.avoidFerries.set(o.avoidFerries);
+      }),
+  };
+  const installed = deps.installed ?? new Set(["base"]);
+  const tripDebug = storage.getBool("yore.atlas.tripDebug");
+  const trip: TripBinding = bindTrip(
+    deps.document ?? memoryTrip(),
+    {
+      stops,
+      views,
+      engine,
+      options,
+      settings: directions.trip,
+      edition: state.edition,
+    },
+    {
+      // What is on the map now is installed too (a disc Layers installed).
+      installed: (id) => installed.has(id) || id === untrack(() => state.edition.get()),
+      activeEdition: getActiveEditionId,
+      defaults: () => ({ settings: loadTrip(tripStore), edition: getActiveEditionId() }),
+      debug: tripDebug ? (...a) => console.debug("[atlas-trip]", ...a) : undefined,
+    },
+  );
+  onCleanup(() => trip.dispose());
   const context: AtlasContext = {
     window,
     engine,
@@ -394,6 +448,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     dock,
     findRequested: signal(0),
     reader,
+    trip,
   };
   for (const p of PANELS)
     dock.panel({
@@ -518,8 +573,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   return {
     root: window,
     context,
+    flush: () => trip.flush(),
     onQuit: () => {
       quitting = true;
+      trip.dispose();
       reader.dispose();
       voice?.dispose();
       voice = null;
@@ -531,10 +588,15 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
 
 export function buildAtlasView(window: Window, deps: AtlasViewDeps = {}): AtlasViewHandle {
   const view = mountView(window, (cx) => atlasView(cx, deps));
+  let quit = false;
   return {
     root: view.root,
     context: view.context,
+    flush: () => view.flush(),
+    // Once: the window's teardown and the app's quit may both ask.
     onQuit: () => {
+      if (quit) return;
+      quit = true;
       view.onQuit();
       view.dispose();
     },

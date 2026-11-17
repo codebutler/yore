@@ -130,7 +130,11 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
           ])
             .grow()
             .bindValue(d.objective)
-            .onChange((v) => d.objective.set(v)),
+            .onChange((v) => {
+              if (v === untrack(() => d.objective.get())) return;
+              d.objective.set(v);
+              ctx.trip.edited("Route Options");
+            }),
         ]),
       new Box()
         .flexRow()
@@ -139,14 +143,14 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
         .children([
           // Only where the routing roads mark toll roads (both Natural
           // Earth editions do; TIGER marks booths, not toll roads).
-          check("Avoid tolls", d.avoidTolls)
+          check("Avoid tolls", routeOption(ctx, d.avoidTolls))
             .w(130)
             .bindVisible(
               computed(() =>
                 hasTollData(routingEdition(ctx.edition.get(), ctx.editionRouting.get())),
               ),
             ),
-          check("Avoid ferries", d.avoidFerries)
+          check("Avoid ferries", routeOption(ctx, d.avoidFerries))
             .w(130)
             .bindVisible(
               computed(() =>
@@ -161,6 +165,11 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
       new Text()
         .style("caption")
         .bindText(computed(() => dataLimitsLine(ctx.edition.get(), ctx.editionRouting.get()))),
+      // The trip was planned on a map this desktop does not have.
+      new Text()
+        .style("caption")
+        .bindText(computed(() => ctx.trip.editionNote.get() ?? ""))
+        .bindVisible(computed(() => ctx.trip.editionNote.get() !== null)),
     ]);
 
   const getDirections = new Button("Get Directions")
@@ -194,6 +203,18 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
       new Box().flexRow().justify("end").child(getDirections),
       summaryBox(ctx),
     ]);
+}
+
+/** A route option's switch: a change is one "Route Options" edit. */
+function routeOption(ctx: AtlasContext, value: Signal<boolean>): Signal<boolean> {
+  return {
+    get: () => value.get(),
+    set: (on) => {
+      if (on === untrack(() => value.get())) return;
+      value.set(on);
+      ctx.trip.edited("Route Options");
+    },
+  };
 }
 
 function check(label: string, value: { get(): boolean; set(v: boolean): void }): Checkbox {

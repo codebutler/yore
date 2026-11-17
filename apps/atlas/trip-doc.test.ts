@@ -1,0 +1,311 @@
+import { describe, expect, test } from "bun:test";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import { createStops } from "./stops.ts";
+import { bindTrip, legacyItems, type TripDoc, type TripModels } from "./trip-doc.ts";
+import { encodeTrip, emptyTrip, type Measure, type Trip, type TripPin } from "./trip-file.ts";
+import { DEFAULT_TRIP } from "./trip.ts";
+import type { RouteOptions } from "./router.ts";
+import { createViews } from "./views.ts";
+import type { ViewPlace } from "./views.ts";
+
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+function fakeDoc(value: JsonValue, editable = true) {
+  const changes: (() => void)[] = [];
+  const shares: (() => void)[] = [];
+  const sets: { value: JsonValue; label: string }[] = [];
+  const doc = {
+    value,
+    editable,
+    set(v: JsonValue, label: string) {
+      sets.push({ value: v, label });
+      doc.value = v;
+      for (const fn of changes) fn();
+    },
+    onChange: (fn: () => void) => void changes.push(fn),
+    onShareChange: (fn: () => void) => void shares.push(fn),
+    /** A value from elsewhere: Undo, Revert, a peer. */
+    remote(v: JsonValue) {
+      doc.value = v;
+      for (const fn of changes) fn();
+    },
+    share(on: boolean) {
+      doc.editable = on;
+      for (const fn of shares) fn();
+    },
+  };
+  return { doc: doc as TripDoc & typeof doc, sets };
+}
+
+function fakeModels(start = "base") {
+  let n = 0;
+  const stops = createStops({ lookup: () => [], newId: () => `stop-new-${++n}` });
+  const views = createViews({ newId: () => `view-new-${++n}` });
+  const pinFns: ((p: TripPin[], l: string) => void)[] = [];
+  const measureFns: ((m: Measure[], l: string) => void)[] = [];
+  const edition = signal(start);
+  const calls = {
+    shown: [] as string[],
+    selected: 0,
+    editable: [] as boolean[],
+    restored: [] as ViewPlace[],
+    pins: [] as TripPin[],
+    measures: [] as Measure[],
+  };
+  const engine = {
+    setPins: (p: readonly TripPin[]) => void (calls.pins = p.slice()),
+    onPinsEdit: (fn: (p: TripPin[], l: string) => void) => {
+      pinFns.push(fn);
+      return () => {};
+    },
+    setMeasures: (m: readonly Measure[]) => void (calls.measures = m.slice()),
+    onMeasuresEdit: (fn: (m: Measure[], l: string) => void) => {
+      measureFns.push(fn);
+      return () => {};
+    },
+    currentView: (): ViewPlace => ({ cx: 1, cy: 2, scale: 3 }),
+    restoreView: (v: ViewPlace) => void calls.restored.push(v),
+    setEditable: (on: boolean) => void calls.editable.push(on),
+    showEdition: async (id: string) => {
+      calls.shown.push(id);
+      return true;
+    },
+    selectEdition: async () => void calls.selected++,
+  };
+  const models: TripModels = {
+    stops,
+    views,
+    engine,
+    options: signal<RouteOptions>({
+      objective: "quickest",
+      avoidTolls: false,
+      avoidFerries: false,
+    }),
+    settings: signal({ ...DEFAULT_TRIP }),
+    edition,
+  };
+  return {
+    models,
+    calls,
+    dropPin(pins: TripPin[]) {
+      calls.pins = pins;
+      for (const fn of pinFns) fn(pins, "Drop Pushpin");
+    },
+    measure(measures: Measure[]) {
+      calls.measures = measures;
+      for (const fn of measureFns) fn(measures, "Measure 1.0 mi");
+    },
+  };
+}
+
+const env = (installed: string[] = ["base"], active = "base") => ({
+  installed: (e: string) => installed.includes(e),
+  activeEdition: () => active,
+  defaults: () => ({ settings: { ...DEFAULT_TRIP }, edition: "base" }),
+});
+
+function tripValue(patch: Partial<Trip> = {}): JsonValue {
+  const t = emptyTrip(DEFAULT_TRIP, "base");
+  t.stops = [
+    {
+      id: "a",
+      source: { kind: "point", lon: -87.6, lat: 41.9, label: "Chicago" },
+      resolved: { lon: -87.6, lat: 41.9, label: "Chicago" },
+      resolvedOn: "base",
+    },
+    {
+      id: "b",
+      source: { kind: "point", lon: -105, lat: 39.7, label: "Denver" },
+      resolved: { lon: -105, lat: 39.7, label: "Denver" },
+      resolvedOn: "base",
+    },
+  ];
+  t.view = { cx: 10, cy: 20, scale: 30 };
+  return encodeTrip({ ...t, ...patch });
+}
+
+const pin = (id: string, n: number): TripPin => ({ id, lon: -90, lat: 40, label: id, n });
+const measure = (id: string, n: number): Measure => ({
+  id,
+  kind: "radius",
+  centre: [-90, 40],
+  miles: 10,
+  n,
+});
+
+describe("bindTrip", () => {
+  test("opening applies the trip and writes nothing", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    expect(f.models.stops.stops.get().map((s) => s.id)).toEqual(["a", "b"]);
+    expect(f.calls.restored).toEqual([{ cx: 10, cy: 20, scale: 30 }]);
+    expect(sets.length).toBe(0);
+  });
+
+  test("opening on a missing edition falls back and notes it", async () => {
+    const { doc, sets } = fakeDoc(
+      tripValue({
+        edition: "atlas-1992",
+        stops: [
+          {
+            id: "a",
+            source: { kind: "place", query: "Hartford" },
+            resolved: { lon: -72.7, lat: 41.8, label: "Hartford, CT" },
+            resolvedOn: "atlas-1992",
+          },
+          {
+            id: "b",
+            source: { kind: "point", lon: -105, lat: 39.7, label: "Denver" },
+            resolved: { lon: -105, lat: 39.7, label: "Denver" },
+            resolvedOn: "atlas-1992",
+          },
+        ],
+      }),
+    );
+    const f = fakeModels("atlas-2000");
+    const binding = bindTrip(doc, f.models, env(["base"], "base"));
+    await settle();
+    expect(f.models.edition.get()).toBe("base");
+    expect(binding.editionNote.get()).toBe("Planned on the 1992 map — shown on the built-in map.");
+    expect(f.calls.shown).toEqual(["base"]);
+    expect(f.calls.selected).toBe(0);
+    expect(sets.length).toBe(0);
+    // A later edit keeps the trip's own edition.
+    f.models.stops.add();
+    expect(sets.length).toBe(1);
+    expect((sets[0]!.value as { edition: string }).edition).toBe("atlas-1992");
+  });
+
+  test("one user edit is one labelled set", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    f.models.stops.add();
+    expect(sets.map((s) => s.label)).toEqual(["Add Stop"]);
+    const value = sets[0]!.value as { stops: unknown[]; view: unknown };
+    expect(value.stops.length).toBe(3);
+    expect(value.view).toEqual({ cx: 1, cy: 2, scale: 3 });
+  });
+
+  test("edited writes options and settings as one step", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env());
+    await settle();
+    f.models.options.set({ objective: "shortest", avoidTolls: true, avoidFerries: false });
+    binding.edited("Route Options");
+    expect(sets.map((s) => s.label)).toEqual(["Route Options"]);
+    expect((sets[0]!.value as { options: RouteOptions }).options.objective).toBe("shortest");
+  });
+
+  test("remote or undo values apply without writing back", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    const t = emptyTrip(DEFAULT_TRIP, "base");
+    t.stops = [
+      ...t.stops,
+      {
+        id: "c",
+        source: { kind: "point", lon: 1, lat: 2, label: "X" },
+        resolved: { lon: 1, lat: 2, label: "X" },
+        resolvedOn: "base",
+      },
+    ];
+    t.pins = [pin("p1", 1)];
+    doc.remote(encodeTrip(t));
+    await settle();
+    expect(f.models.stops.stops.get().map((s) => s.id)).toEqual(["s1", "s2", "c"]);
+    expect(f.calls.pins.map((p) => p.id)).toEqual(["p1"]);
+    expect(sets.length).toBe(0);
+  });
+
+  test("remote view is ignored after open", async () => {
+    const { doc } = fakeDoc(tripValue());
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    doc.remote(tripValue({ view: { cx: 99, cy: 99, scale: 99 } }));
+    await settle();
+    expect(f.calls.restored).toEqual([{ cx: 10, cy: 20, scale: 30 }]);
+  });
+
+  test("undo across kinds", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    const v0 = doc.value;
+    f.models.stops.add();
+    const v1 = doc.value;
+    f.dropPin([pin("p1", 1)]);
+    const v2 = doc.value;
+    f.measure([measure("m1", 1)]);
+    expect(sets.length).toBe(3);
+
+    doc.remote(v2); // Undo the measurement
+    expect(f.calls.measures).toEqual([]);
+    expect(f.calls.pins.map((p) => p.id)).toEqual(["p1"]);
+    expect(f.models.stops.stops.get().length).toBe(3);
+    doc.remote(v1); // Undo the pin
+    expect(f.calls.pins).toEqual([]);
+    expect(f.models.stops.stops.get().length).toBe(3);
+    doc.remote(v0); // Undo the stop
+    expect(f.models.stops.stops.get().length).toBe(2);
+    await settle();
+    expect(sets.length).toBe(3);
+  });
+
+  test("a plan result never writes", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    // A plan lands: the view's effects set the plan and selection, neither of
+    // them a model the binding writes from; re-resolving writes nothing either.
+    f.models.stops.reresolve("base");
+    f.models.stops.indexLanded("base");
+    await settle();
+    expect(sets.length).toBe(0);
+  });
+
+  test("not editable disables engine edits", async () => {
+    const { doc, sets } = fakeDoc(tripValue(), false);
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env());
+    await settle();
+    expect(f.calls.editable).toEqual([false]);
+    expect(binding.editable.get()).toBe(false);
+    f.models.stops.add();
+    expect(sets.length).toBe(0);
+    doc.share(true);
+    expect(f.calls.editable).toEqual([false, true]);
+    expect(binding.editable.get()).toBe(true);
+  });
+
+  test("a user's edition pick becomes the trip's", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-data"]));
+    await settle();
+    f.models.edition.set("atlas-data");
+    binding.edited("Edition → Detailed");
+    expect((sets[0]!.value as { edition: string }).edition).toBe("atlas-data");
+  });
+});
+
+test("legacy pushpins and views become trip items", () => {
+  let n = 0;
+  const out = legacyItems(
+    [{ lon: -90, lat: 40, label: "Home" }, { lon: "x" }],
+    [{ id: "old", name: "Chicago", cx: 1, cy: 2, scale: 3 }, null],
+    () => `id${++n}`,
+  );
+  expect(out.pins).toEqual([{ id: "id1", lon: -90, lat: 40, label: "Home", n: 1 }]);
+  expect(out.views).toEqual([{ id: "id2", name: "Chicago", cx: 1, cy: 2, scale: 3 }]);
+});

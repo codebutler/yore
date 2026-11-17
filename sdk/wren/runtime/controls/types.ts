@@ -7,6 +7,7 @@
 // the widget's generated class. `build` is the one generic build
 // (widget-control.ts).
 
+import type { ControlSpecs } from "../spec-model.ts";
 import type { DesignRows } from "../../../gui/internal/widgets/widget.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { Widget } from "../../../gui/toolkit.ts";
@@ -126,6 +127,10 @@ export interface AnyControlInstance {
    *  template fills: the template's rows, or its own default rows with
    *  these labels (null: none). */
   designRows?(rows: DesignRows | null): void;
+  /** In a designer, applies the control's structured design properties
+   *  (`@wren-spec`) and, for rows that are values (`@wren-rows`), sketches
+   *  rows from its formulas while its Items are bound or written. */
+  designSpecs?(specs: ControlSpecs | undefined, itemsBound: boolean): void;
   dispose(): void;
 }
 

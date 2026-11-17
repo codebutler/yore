@@ -3,7 +3,7 @@
 // typed host adapters. Plain data, no compiler objects, so it can be printed
 // (`--explain`) and tested.
 
-import type { EventCoalesceTag, PaintSurfaceTag } from "./tags.ts";
+import type { EventCoalesceTag, FormulaTag, PaintSurfaceTag } from "./tags.ts";
 
 /** A wire type: the `t.*` vocabulary (sdk/wren/bindings/types.ts). */
 export type TypeIR = {
@@ -77,6 +77,8 @@ export interface FieldIR {
   readonly tsName: string;
   readonly type: TypeIR;
   readonly description: string;
+  /** `@wren-formula`: a spec's String field a designer evaluates per item. */
+  readonly formula?: FormulaTag;
 }
 
 export interface ParamIR {
@@ -97,6 +99,15 @@ export interface ParamIR {
   readonly lifetime?:
     | { readonly kind: "once" | "held" }
     | { readonly kind: "member"; readonly member: string };
+}
+
+/** One `@wren-spec`: its stored key, the method that takes it, its editor
+ *  and its JSON default (the method's `@wren-default`). */
+export interface SpecIR {
+  readonly key: string;
+  readonly member: string;
+  readonly editor?: string;
+  readonly default?: string;
 }
 
 export interface DocIR {
@@ -141,6 +152,9 @@ export interface MethodIR extends FunctionIR {
     | {
         readonly kind: "items";
         readonly default?: { readonly render: string; readonly alignment: boolean };
+        /** `@wren-rows`: the rows are values handed whole to this setter
+         *  (std/signal's `valueRows_`), not widgets built on request. */
+        readonly values?: string;
       }
     /** `items(source)` with no block: the rows a `@wren-template
      *  default=<render>` class shows for an item given no row of its own
@@ -311,6 +325,16 @@ export interface ClassIR extends DocIR {
   readonly designOutline?: string;
   /** `@wren-role container`: the designer's one plain container. Not inherited. */
   readonly role?: "container";
+  /** `@wren-spec`s: structured design properties, each handed whole to a
+   *  fluent method of one record (the record's fields are the schema). A
+   *  subclass inherits them. */
+  readonly specs?: readonly SpecIR[];
+  /** `@wren-rows`: the fluent setter `items` hands its row values to. A
+   *  subclass inherits it. */
+  readonly rowsSetter?: string;
+  /** `@wren-rows dim=<field>`: the row's boolean a designer's sketched
+   *  copies set. */
+  readonly rowsDim?: string;
   /** `@wren-tray`: a non-visual class Wrench's component tray holds an
    *  instance of (F16 § 4); the tag's text names its glyph (`icon=clock`). */
   readonly tray?: { readonly spec: string };

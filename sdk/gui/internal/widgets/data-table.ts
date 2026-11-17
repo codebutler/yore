@@ -116,6 +116,63 @@ export interface DataTableBackgroundContextMenuInfo {
   readonly modifiers: ContextPressSample["modifiers"];
 }
 
+/**
+ * One column of a designed table (`design`): what a designer stores for it.
+ */
+export interface DataTableDesignColumn {
+  /** The column's id: unique in the table, what static rows key cells by. */
+  readonly id: string;
+  /** The header's text. */
+  readonly header: string;
+  /**
+   * What the column shows for each item of a table filled from items: a
+   * formula the designer evaluates per item (`item.name.value`). `design`
+   * itself does not read it.
+   *
+   * @wren-formula cells
+   */
+  readonly cell: string;
+  /**
+   * What the column sorts each item by, when not its cell: a formula like
+   * `cell` (empty: the cell).
+   *
+   * @wren-formula sortKeys or=cell
+   */
+  readonly sort?: string;
+  /** The column's width in pixels (at least 24). */
+  readonly width: number;
+  /** How its cells' content aligns. */
+  readonly align: "left" | "center" | "right";
+  /** Clicking the header sorts by the column. */
+  readonly sortable: boolean;
+  /** A static row's cells in this column are numbers, so they sort as numbers. */
+  readonly valueType?: "text" | "number";
+}
+
+/** One row a designed static table shows: its id and its cells by column id. */
+export interface DataTableDesignRow {
+  /** The row's id: unique in the table. */
+  readonly id: string;
+  /** Its cells, keyed by column id, so reordering columns does not move them. */
+  readonly cells: Readonly<Record<string, string | number>>;
+}
+
+/**
+ * A table as a designer lays it out: its columns, where its rows come from
+ * (rows of its own, or items a program fills it from) and the key its
+ * columns' order, widths and sorting are kept under.
+ */
+export interface DataTableDesign {
+  /** "static": the rows below; "items": rows a program fills in. */
+  readonly source: "static" | "items";
+  /** Remembers the columns' order, widths and sorting under this key. */
+  readonly persistKey?: string;
+  /** The columns, in order. */
+  readonly columns: readonly DataTableDesignColumn[];
+  /** A static table's rows. */
+  readonly rows: readonly DataTableDesignRow[];
+}
+
 interface DataTableColumnDrop {
   readonly id: string;
   readonly after: boolean;
@@ -203,6 +260,11 @@ export class DataTable extends Widget {
   /** The selection as it stood after the table last reported a row. When the
    *  app changes it by other means, the keys continue from the new one. */
   #reportedSelection: readonly string[] = [];
+  /** The table keeps the pick itself (`selectedKey`, `onSelectionChange`):
+   *  the row with `#pickedKey` shows selected, and a click or a key picks. */
+  #keyed = false;
+  #pickedKey: string | null = null;
+  #selectionChange: ((key: string | null) => void)[] = [];
 
   /** Whether the last render had a column and a row. */
   readonly #hasRows = signal(false);
@@ -316,7 +378,11 @@ export class DataTable extends Widget {
     return this;
   }
 
-  /** Sets the rows. Widgets in cells of rows that are gone are disposed. */
+  /**
+   * Sets the rows. Widgets in cells of rows that are gone are disposed.
+   *
+   * @wren-rows dim=muted
+   */
   data(rows: readonly DataTableRow[]): this {
     const kept = new Set<Widget>();
     for (const row of rows)
@@ -330,6 +396,70 @@ export class DataTable extends Widget {
   /** `data()` that follows a signal. */
   bindData(source: ReadSignal<readonly DataTableRow[]>): this {
     return this.own(effect(() => this.data(source.get())));
+  }
+
+  /**
+   * Lays the table out as a designer stores it: its columns, the key they
+   * are kept under and, for a static table, its rows (a column whose
+   * `valueType` is "number" gives numbers). An items table keeps its rows:
+   * a program fills them in.
+   *
+   * @wren-spec columns
+   * @wren-editor table-columns
+   * @wren-default {"source": "static", "columns": [{"id": "column1", "header": "Name", "cell": "", "width": 160, "align": "left", "sortable": true}], "rows": []}
+   */
+  design(spec: DataTableDesign): this {
+    this.columns(
+      spec.columns.map(({ id, header, width, align, sortable }) => ({
+        id,
+        header,
+        width,
+        align,
+        sortable,
+      })),
+    );
+    if (spec.persistKey) this.persist(spec.persistKey);
+    if (spec.source === "static")
+      this.data(
+        spec.rows.map((row) => ({
+          id: row.id,
+          cells: spec.columns.map((column) => {
+            const value = row.cells[column.id] ?? "";
+            return column.valueType === "number" && value !== "" ? Number(value) : value;
+          }),
+        })),
+      );
+    return this;
+  }
+
+  /**
+   * Picks the row with this id (null: none), as a click would, and keeps
+   * the pick: the row shows selected whatever its own `selected` says, the
+   * pick follows its id through new data, and a click or the arrow keys
+   * pick (reported through `onSelectionChange`). A pick made here is not
+   * reported.
+   */
+  selectedKey(key: string | null): this {
+    this.#keyed = true;
+    if (key === this.#pickedKey) return this;
+    this.#pickedKey = key;
+    this.#render();
+    return this;
+  }
+
+  /** The id of the picked row (see `selectedKey`), or null. */
+  getSelectedKey(): string | null {
+    return this.#pickedKey;
+  }
+
+  /**
+   * The user picked a row (a click, or the arrow keys): its id. The table
+   * keeps the pick from then on (see `selectedKey`).
+   */
+  onSelectionChange(handler: (key: string | null) => void): this {
+    this.#keyed = true;
+    this.#selectionChange.push(handler);
+    return this;
   }
 
   /** Remembers the columns' order, widths and sorting under `key`. */
@@ -650,7 +780,7 @@ export class DataTable extends Widget {
         built.push(value.original.id);
       }
       row.background(index % 2 === 0 ? accentColor(0.04) : transparentColor());
-      if (value.original.selected)
+      if (this.#isSelected(value.original))
         widgetKernel(row.background(accentColor(0.22))).semantics({ selected: true });
       else widgetKernel(row).semantics({ selected: false });
       row.opacity(value.original.muted ? 0.55 : 1);
@@ -713,6 +843,11 @@ export class DataTable extends Widget {
   // ── Keyboard ─────────────────────────────────────────────────────────────
 
   #clickRow(click: DataTableRowClick): void {
+    if (this.#keyed && click.id !== this.#pickedKey) {
+      this.#pickedKey = click.id;
+      this.#render();
+      for (const handler of this.#selectionChange.slice()) handler(click.id);
+    }
     for (const handler of this.#rowClick.slice()) handler(click);
   }
 
@@ -723,20 +858,20 @@ export class DataTable extends Widget {
   /** A table shows a selection when a row is marked `selected` and it takes
    *  row clicks; the keys then move that selection. */
   #selectable(): boolean {
-    return this.#rowSelection && this.#rowClick.length > 0;
+    return this.#keyed || (this.#rowSelection && this.#rowClick.length > 0);
   }
 
   /** Whether rows have an action for the keys to reach. */
   #navigable(): boolean {
-    return this.#rowClick.length > 0 || this.#rowDoubleClick.length > 0;
+    return this.#keyed || this.#rowClick.length > 0 || this.#rowDoubleClick.length > 0;
   }
 
   #isSelected(row: T): boolean {
-    return row.selected === true;
+    return this.#keyed ? row.id === this.#pickedKey : row.selected === true;
   }
 
   #selectedRows(): T[] {
-    return this.#model.visibleRows().filter((row) => row.selected);
+    return this.#model.visibleRows().filter((row) => this.#isSelected(row));
   }
 
   /** The row the keys move from: the table's cursor, unless the app has

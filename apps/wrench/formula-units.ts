@@ -5,6 +5,7 @@
 // Problems). Its id names the form, the object and the row, so the view can
 // put a diagnostic or a reference back on the row it came from.
 
+import { specFormulas, specsOf } from "../../sdk/wren/runtime/spec-model.ts";
 import type { SourceUnit } from "../../sdk/wren/language/types.ts";
 import type { ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
 import type { ControlSpec, FormDoc } from "../../sdk/wren/runtime/form-model.ts";
@@ -50,20 +51,21 @@ export function formFormulaUnits(formId: string, doc: FormDoc): SourceUnit[] {
         scratch: true,
         formula: true,
       });
-    if (c.type === "DataTable" && c.table?.source === "items")
-      for (const column of c.table.columns)
-        for (const [kind, source] of [
-          ["cell", column.cell],
-          ["sort", column.sort ?? ""],
-        ] as const)
-          if (source.trim())
-            out.push({
-              id: formulaUnitId({ formId, objectId: c.id, key: `column:${column.id}:${kind}` }),
-              source,
-              label: `${doc.form.name} ▸ ${c.name}.${column.header} ${kind}`,
-              scratch: true,
-              formula: true,
-            });
+    // The formulas a structured design property holds (`@wren-formula`: a
+    // table's column cells), one unit each.
+    for (const spec of specsOf(c.type)) {
+      const value = c.specs?.[spec.key];
+      if (value === undefined) continue;
+      for (const f of specFormulas(spec, value))
+        if (f.text.trim())
+          out.push({
+            id: formulaUnitId({ formId, objectId: c.id, key: f.key }),
+            source: f.text,
+            label: `${doc.form.name} ▸ ${c.name}.${f.entry} ${f.formula.field}`,
+            scratch: true,
+            formula: true,
+          });
+    }
   }
   for (const c of doc.commands ?? [])
     for (const [key, bind] of Object.entries(c.binds ?? {}))

@@ -24,6 +24,7 @@ import type { WrenType } from "../../bindings/types.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
+import { sketchRows } from "../spec-model.ts";
 import { wrenLiteral, wrenString } from "../wren-literal.ts";
 import { stateStyles } from "./state-styles.ts";
 import type {
@@ -335,6 +336,19 @@ export function widgetControlType(
       },
       ...(mode === "design" && design.template
         ? { designRows: (rows) => setWidgetDesignRows(widget, rows) }
+        : {}),
+      ...(mode === "design" && (design.specs?.length || design.rowValues)
+        ? {
+            designSpecs: (specs, itemsBound) => {
+              for (const spec of design.specs ?? []) {
+                const value = specs?.[spec.key];
+                if (value !== undefined) methods[spec.member]!.call(widget, value);
+              }
+              const sketch = sketchRows(design, specs, itemsBound);
+              if (design.rowValues && sketch)
+                methods[design.rowValues.setter]!.call(widget, sketch);
+            },
+          }
         : {}),
       dispose: () => widget.dispose(),
     };

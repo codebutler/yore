@@ -1,13 +1,18 @@
 import { expect, test } from "bun:test";
-import { newDataTableSpec } from "../../sdk/wren/runtime/form-model.ts";
+import type { DataTableDesign } from "../../sdk/gui/toolkit.ts";
+import { DataTableDesign as Design } from "../../sdk/wren/generated/designer/DataTable.ts";
 import { tableForRecord } from "./data-table-editor.ts";
+import { DESIGNER_EDITORS } from "./designer-editors.ts";
+
+/** The spec default a new table gets (its `@wren-default`). */
+const newTable = () => Design.specs![0]!.default as unknown as DataTableDesign;
 
 test("Store connection derives typed columns and preserves surviving field settings on refresh", () => {
   const fields = [
     { name: "name", type: "String" },
     { name: "age", type: "Num" },
   ];
-  const first = tableForRecord(fields, newDataTableSpec(), false);
+  const first = tableForRecord(fields, newTable(), false);
   expect(first.source).toBe("items");
   expect(first.columns).toEqual([
     {
@@ -38,4 +43,12 @@ test("Store connection derives typed columns and preserves surviving field setti
   expect(refreshed.columns.map((column) => column.id)).toEqual(["name", "city"]);
   expect(refreshed.columns[0]).toMatchObject({ header: "Contact", width: 220 });
   expect(refreshed.columns[1]).toMatchObject({ cell: "item.city.value" });
+});
+
+test("the table's spec opens the editor registered under its @wren-editor id", () => {
+  const spec = Design.specs![0]!;
+  expect(spec.editor).toBe("table-columns");
+  const editor = DESIGNER_EDITORS[spec.editor!]!;
+  expect(editor.label).toBe("Edit Columns and Rows…");
+  expect(editor.fromRecord).toBeDefined();
 });

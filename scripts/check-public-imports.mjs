@@ -58,6 +58,7 @@ const PUBLIC_WREN = new Set(
     "runtime/record-model",
     "runtime/tray-model",
     "runtime/repeater-model",
+    "runtime/spec-model",
     "runtime/controls/types",
     "runtime/controls/appearance",
     "runtime/control-preview",

@@ -1729,20 +1729,32 @@ Miller columns: a row of lists, each the contents of the branch picked in the li
 A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting. Past 400 rows only the rows near the view exist (`rowWidget` and `onRowBuilt` cover those), so a printed long table shows only them.
 
 - `static new()` (Wren) — `new()`. Makes an empty table (no columns, no rows).
+- `selectedItem` (Wren) — `selectedItem as Any`. The item whose row is picked (null: none), of the rows `items` keeps; setting it picks the row holding that item.
+- `selectedItem=(_)` (Wren) — `selectedItem=(value as Any or Signal(of Any) or Computed(of Any) or (Fn() as Any))`. The item whose row is picked (null: none), of the rows `items` keeps; setting it picks the row holding that item.
 - `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no rows ("" shows none).
+- `selectedKey` (Wren) — `selectedKey as String or Null`. Picks the row with this id (null: none), as a click would, and keeps the pick: the row shows selected whatever its own `selected` says, the pick follows its id through new data, and a click or the arrow keys pick (reported through `onSelectionChange`). A pick made here is not reported.
+- `selectedKey=(_)` (Wren) — `selectedKey=(value as String or Null)`. Picks the row with this id (null: none), as a click would, and keeps the pick: the row shows selected whatever its own `selected` says, the pick follows its id through new data, and a click or the arrow keys pick (reported through `onSelectionChange`). A pick made here is not reported.
 - `empty(_)` → `gui/lists.DataTable.empty` — `empty(text as String)`. The note shown while it has no rows ("" shows none).
 - `getEmpty()` → `gui/lists.DataTable.getEmpty` — `getEmpty() as String`. The note shown while it has no rows.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no rows (see `empty`).
 - `columns(_)` → `gui/lists.DataTable.columns` — `columns(columns as List(of DataTableColumn))`. Sets the columns.
 - `data(_)` → `gui/lists.DataTable.data` — `data(rows as List(of DataTableRow))`. Sets the rows. Widgets in cells of rows that are gone are disposed.
 - `bindData(_)` (Wren) — `bindData(signal as Signal(of List(of DataTableRow)) or Computed(of List(of DataTableRow)) or (Fn() as List(of DataTableRow)))`. `data()` that follows a signal.
+- `design(_)` → `gui/lists.DataTable.design` — `design(spec as DataTableDesign)`. Lays the table out as a designer stores it: its columns, the key they are kept under and, for a static table, its rows (a column whose `valueType` is "number" gives numbers). An items table keeps its rows: a program fills them in.
+- `selectedKey()` → `gui/lists.DataTable.selectedKey` — `selectedKey()`. Picks the row with this id (null: none), as a click would, and keeps the pick: the row shows selected whatever its own `selected` says, the pick follows its id through new data, and a click or the arrow keys pick (reported through `onSelectionChange`). A pick made here is not reported.
+- `selectedKey(_)` → `gui/lists.DataTable.selectedKey` — `selectedKey(key as String)`. Picks the row with this id (null: none), as a click would, and keeps the pick: the row shows selected whatever its own `selected` says, the pick follows its id through new data, and a click or the arrow keys pick (reported through `onSelectionChange`). A pick made here is not reported.
+- `getSelectedKey()` → `gui/lists.DataTable.getSelectedKey` — `getSelectedKey() as String or Null`. The id of the picked row (see `selectedKey`), or null.
 - `persist(_)` → `gui/lists.DataTable.persist` — `persist(key as String)`. Remembers the columns' order, widths and sorting under `key`.
 - `rowSelection()` → `gui/lists.DataTable.rowSelection` — `rowSelection()`. The app shows a selection through its rows' `selected`: the arrow keys move it (reporting each row through `onRowClick`). Without this they move a cursor ring and Enter opens the row.
 - `rowSelection(_)` → `gui/lists.DataTable.rowSelection` — `rowSelection(on as Bool)`. The app shows a selection through its rows' `selected`: the arrow keys move it (reporting each row through `onRowClick`). Without this they move a cursor ring and Enter opens the row.
 - `multiSelect()` → `gui/lists.DataTable.multiSelect` — `multiSelect()`. The app's selection takes Shift: Shift+Up/Down/Home/End/PageUp/PageDown report the row with `shift` set, as a Shift-click does, so the app can extend its range from its own anchor. Single-select tables leave Shift chords to the window.
 - `rowWidget(_)` → `gui/lists.DataTable.rowWidget` — `rowWidget(id as String) as Widget or Null`. The widget of the row with this id, while it is shown.
 - `visibleRowIds()` → `gui/lists.DataTable.visibleRowIds` — `visibleRowIds() as List(of String)`. The rows' ids in the order shown (sorted).
+- `items(_,_)` (Wren) — `items(of T)(source as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num))`. Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render gives an item's row as a value (a Map of the row's fields), and every row goes to data with the item's key as its id, kept as long as the item is (by identity) wherever it moves.
+- `linkSelectedItem(_)` (Wren) — `linkSelectedItem(cell as Signal(of Any))`. Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick (the user's, or one made in code with selectedIndex or selectedKey) writes the row's item, and an item that leaves the list clears the cell.
+- `bindSelectedItem(_)` (Wren) — `bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any))`. Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).
+- `onSelectionChange(_)` → `gui/lists.DataTable.onSelectionChange` — `onSelectionChange(fn as Fn(DataTableSelectionChangeEvent))`. The user picked a row (a click, or the arrow keys): its id. The table keeps the pick from then on (see `selectedKey`).
 - `onRowClick(_)` → `gui/lists.DataTable.onRowClick` — `onRowClick(fn as Fn(DataTableRowClick))`. Runs when a row is clicked, or reached by the arrow keys.
 - `onRowDblClick(_)` → `gui/lists.DataTable.onRowDblClick` — `onRowDblClick(fn as Fn(DataTableRowDblClickEvent))`. Runs when a row is double-clicked, or Enter is pressed on it.
 - `onRowContextMenu(_)` → `gui/lists.DataTable.onRowContextMenu` — `onRowContextMenu(fn as Fn(DataTableRowContext))`. Runs when a row is right-clicked.
@@ -2259,6 +2271,13 @@ What a ColumnBrowser's ColumnPress event carries.
 What a ColumnBrowser's FocusRequest event carries.
 
 - `id` — `id as String`. An arrow key moved to an entry (`handleKey`); the program focuses it.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DataTableSelectionChangeEvent (value, import "gui/lists")
+
+What a DataTable's SelectionChange event carries.
+
+- `key` — `key as String or Null`. The user picked a row (a click, or the arrow keys): its id. The table keeps the pick from then on (see `selectedKey`).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DataTableRowDblClickEvent (value, import "gui/lists")

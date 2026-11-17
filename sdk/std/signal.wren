@@ -350,6 +350,15 @@ class Signal(of T) {
     Rows_.of(widget).follow_(source, render)
     return widget
   }
+  // A list's rows as values, one per item: `table.items(people) {|p, i|
+  // {"cells": [p.name]} }` on a widget whose rows are values it takes whole
+  // (`@wren-rows`). Each item keeps a key by identity as rows_ does (a
+  // String here, the row's id); render runs for every item when the list
+  // or anything it read changes, and `put` gets every row with its id.
+  static valueRows_(widget, source, render, put) {
+    Rows_.of(widget).followValues_(source, render, put)
+    return widget
+  }
   // The live index of the row `render` is building now (a Signal of its
   // place, kept up to date while the row lives): read during render.
   static rowIndex_ { Rows_.building }
@@ -629,8 +638,7 @@ class Rows_ {
         taken[at] = true
         key = oldKeys[at]
       } else {
-        _serial = _serial + 1
-        key = _serial
+        key = newKey_()
       }
       items.add(item)
       keys.add(key)
@@ -663,9 +671,9 @@ class Rows_ {
       for (i in head...(oc - tail)) unindex_(_keys[i], old[i])
     } else {
       for (i in head...(nc - tail)) {
-        _serial = _serial + 1
-        index_(_serial, next[i], i)
-        keys.add(_serial)
+        var key = newKey_()
+        index_(key, next[i], i)
+        keys.add(key)
       }
     }
     var shift = nc - oc
@@ -677,6 +685,12 @@ class Rows_ {
     _items = next.toList
     _keys = keys
     return true
+  }
+  // A new item's key: a number, or its text for rows that are values (a
+  // row id is a String).
+  newKey_() {
+    _serial = _serial + 1
+    return _values ? _serial.toString : _serial
   }
   unindex_(key, item) {
     _byKey.remove(key)
@@ -785,7 +799,46 @@ class Rows_ {
       }
       _version.set(_version.value + 1)
     }
-    _widget.rowKeys(_keys)
+    if (!_values) _widget.rowKeys(_keys)
+  }
+  // Rows that are values (valueRows_): keyed and picked as follow_'s are,
+  // but every row is a value made by render and handed to `put` whole.
+  followValues_(source, render, put) {
+    listen_()
+    _values = true
+    if (_stopFollow != null) {
+      _stopFollow.call()
+    } else {
+      Rows_.live_ = Rows_.live_ + 1
+    }
+    var stop = Signal.effect {
+      var list = Signal.list_(source, "items")
+      Signal.untrack { update_(list) }
+      var items = _items
+      var keys = _keys
+      var rows = []
+      for (i in 0...items.count) {
+        var value = render.arity >= 2 ? render.call(items[i], i) : render.call(items[i])
+        if (!(value is Map)) Fiber.abort("items' block must give each row as a Map of its fields, not %(value.type).")
+        var row = {}
+        for (entry in value) row[entry.key] = entry.value
+        row["id"] = keys[i]
+        rows.add(row)
+      }
+      Signal.untrack { put.call(rows) }
+    }
+    _stopFollow = stop
+    Signal.onCleanup {
+      if (!Object.same(_stopFollow, stop)) return
+      stop.call()
+      _stopFollow = null
+      Rows_.live_ = Rows_.live_ - 1
+      _items = []
+      _keys = []
+      _byKey = {}
+      _places = {}
+      _byHash = {}
+    }
   }
   // A row's content is built in a scope of its own (a root), with render
   // called on the caller's fiber: an error in it is reported at its line.

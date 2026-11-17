@@ -1114,8 +1114,8 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     moveBinding: (fromId, fromKey, toId, toKey, formula, twoWay) =>
       now().moveBinding(fromId, fromKey, toId, toKey, formula, twoWay),
     unbind: (key) => now().unbind(key),
-    setTable: (table) => now().setTable(table),
-    connectTableToStore: (table, storeName) => now().connectTableToStore(table, storeName),
+    setSpec: (key, value) => now().setSpec(key, value),
+    connectToStore: (key, value, storeName) => now().connectToStore(key, value, storeName),
     setFormulaText: (objectId, key, text, label) =>
       now().setFormulaText(objectId, key, text, label),
     editProperty: (edit) => now().editProperty(edit),

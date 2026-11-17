@@ -2207,13 +2207,17 @@ in the same editor. Set **Cells** to Number for columns that should sort
 numerically.
 
 For records, set **Source** to **Items binding**, then bind the DataTable's
-**Items** row in Properties to a list, Signal, Computed or Store. In each
-column enter a **Cell formula** such as `item.name.value`; it can read `item`
-and `index` and updates when its dependencies change. **Sort by** can use a
-different value from the displayed cell, for example a numeric size behind
-formatted text. Bind **Selected** two-way to a cell if clicking a row should
-write the selected item. Records keep their row identity as Items changes or
-the user sorts the table. **Remember layout as** gives the table a key for
+**Items** row in Properties to a list, Signal, Computed or Store (while Items
+is bound, its rows follow it whatever the Source says). In each column enter a
+**Cell formula** such as `item.name.value`; it can read `item` and `index` and
+updates when its dependencies change. **Sort by** can use a different value
+from the displayed cell, for example a numeric size behind formatted text.
+Bind **Selected** to a cell (Bind to… offers the cells that hold an item) if
+clicking a row should write the selected item: it is linked both ways, so
+setting the cell picks the row. Records keep their row identity as Items
+changes or the user sorts the table. In code the same table fills with
+`people.items(contacts) {|c| {"cells": [c.name.value]} }`, and `selectedItem`
+is the picked row's item. **Remember layout as** gives the table a key for
 saving column order, widths and sort choice across runs.
 
 If the data already lives in a **Store** component, select the DataTable and

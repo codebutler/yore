@@ -14,7 +14,6 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchParts_",
   "WrenchTray_",
   "WrenchBind_",
-  "WrenchTable_",
   "WrenchStore_",
   "WrenchCommand_",
   "WrenchMenu_",

@@ -2013,3 +2013,189 @@ System.print(shelf.book("Emma") is Book)`);
     60_000,
   );
 });
+
+describe("value rows and structured design properties are declarations, not names", () => {
+  /** A fixture table named like none of the toolkit's: `Ledger` takes its
+   *  rows as values (`@wren-rows` on `entries`) and its layout as a spec
+   *  (`@wren-spec` on `layout`); `Journal` is a Ledger with nothing of its
+   *  own. `rowsTag`, `specTags` and `formulaTag` vary per test. */
+  const ledger = (
+    rowsTag = "@wren-rows",
+    specTags = '@wren-spec layout\n   * @wren-editor ledger-layout\n   * @wren-default {"lines": []}',
+    formulaTag = "@wren-formula values",
+  ) => ({
+    "sdk/ledger.ts": `/**
+ * A fixture toolkit.
+ *
+ * @wren-service
+ */
+export { Ledger, Journal } from "./ledger/internal/ledger.ts";
+export type { LedgerEntry, LedgerLine, LedgerLayout } from "./ledger/internal/ledger.ts";
+`,
+    "sdk/ledger/internal/ledger.ts": `/** One row. */
+export interface LedgerEntry {
+  /** Its id. */
+  readonly id: string;
+  /** Its values. */
+  readonly values: readonly (string | number)[];
+}
+/** One line of a layout. */
+export interface LedgerLine {
+  /** Its id. */
+  readonly id: string;
+  /**
+   * What it shows for an item.
+   *
+   * ${formulaTag}
+   */
+  readonly show: string;
+  /** How wide it is. */
+  readonly width: number;
+}
+/** A layout. */
+export interface LedgerLayout {
+  /** Its lines. */
+  readonly lines: readonly LedgerLine[];
+}
+/** A fixture table. */
+export class Ledger {
+  /** Makes one. */
+  constructor() {}
+  /**
+   * Sets the rows.
+   *
+   * ${rowsTag}
+   */
+  entries(rows: readonly LedgerEntry[]): this {
+    void rows;
+    return this;
+  }
+  /**
+   * Lays it out.
+   *
+   * ${specTags}
+   */
+  layout(spec: LedgerLayout): this {
+    void spec;
+    return this;
+  }
+  /** Picks a row. */
+  selectedKey(key: string | null): this {
+    void key;
+    return this;
+  }
+  /** The picked row. */
+  getSelectedKey(): string | null {
+    return null;
+  }
+  /** The pick changed. */
+  onSelectionChange(handler: (key: string | null) => void): this {
+    void handler;
+    return this;
+  }
+}
+/** A journal, with nothing of its own. */
+export class Journal extends Ledger {}
+`,
+  });
+  const read = (files: Record<string, string>) => {
+    const ir = readProgram(fixture(files), ["sdk/ledger.ts"]);
+    const classes = new Map(ir.modules.flatMap((m) => m.classes.map((c) => [c.name, c] as const)));
+    return { classes, facts: (name: string) => designerFacts(classes.get(name)!, classes) };
+  };
+
+  test("@wren-rows gives items (rows handed to the setter) and selectedItem; a subclass inherits them", () => {
+    const { classes, facts } = read(ledger());
+    const cls = classes.get("Ledger")!;
+    expect(cls.methods.find((m) => m.name === "items")?.vm).toEqual({
+      kind: "items",
+      values: "entries",
+    });
+    expect(cls.props.find((p) => p.name === "selectedItem")?.vm).toEqual({ kind: "selectedItem" });
+    expect(cls.methods.find((m) => m.name === "selectedKey")?.after).toBe(
+      "Signal.codePick_(this, key)",
+    );
+    expect(facts("Ledger").rowValues).toEqual({
+      items: "items",
+      selected: "selectedItem",
+      setter: "entries",
+    });
+    expect(facts("Journal").rowValues).toEqual(facts("Ledger").rowValues);
+    // The toolkit's DataTable declares it, and its items hands rows to data.
+    const generated = readFileSync(join(REPO, "sdk/wren/generated/gui/lists/DataTable.ts"), "utf8");
+    expect(generated).toContain(
+      "return Signal.valueRows_(this, source, render) {|rows| this.data(rows) }",
+    );
+    // Without the declaration, nothing.
+    expect(read(ledger("")).facts("Ledger").rowValues).toBeUndefined();
+  });
+
+  test("@wren-spec, @wren-editor and @wren-formula record the spec's schema, default, editor and formulas", () => {
+    const { facts } = read(ledger());
+    const [spec] = facts("Ledger").specs!;
+    expect(spec).toMatchObject({
+      key: "layout",
+      label: "Layout",
+      member: "layout",
+      editor: "ledger-layout",
+      default: { lines: [] },
+      formulas: [{ path: ["lines"], field: "show", target: "values" }],
+    });
+    expect(spec!.schema).toEqual({
+      k: "record",
+      fields: [
+        {
+          name: "lines",
+          schema: {
+            k: "list",
+            of: {
+              k: "record",
+              fields: [
+                { name: "id", schema: { k: "string" } },
+                { name: "show", schema: { k: "string" } },
+                { name: "width", schema: { k: "number" } },
+              ],
+            },
+          },
+        },
+      ],
+    });
+    expect(facts("Journal").specs).toEqual(facts("Ledger").specs);
+  });
+
+  /** What generation and the Ledger's designer metadata report wrong. */
+  const wrong = (files: Record<string, string>): string[] => {
+    const found = problems(files);
+    if (found.length) return found;
+    const { classes } = read(files);
+    const out: string[] = [];
+    designerFacts(classes.get("Ledger")!, classes, out);
+    return out;
+  };
+
+  test("each declaration's shape is checked", () => {
+    // A default that does not fit the schema.
+    expect(
+      wrong(ledger("@wren-rows", '@wren-spec layout\n   * @wren-default {"lines": 3}')),
+    ).toEqual([expect.stringContaining("its @wren-default.lines must be a list.")]);
+    // A formula target that is no list field of the row.
+    expect(wrong(ledger("@wren-rows", undefined, "@wren-formula id"))).toEqual([
+      expect.stringContaining("id is no list field of the row entries takes"),
+    ]);
+    // A formula target with no rows to fill.
+    expect(wrong(ledger(""))).toEqual([
+      expect.stringContaining("a target needs @wren-rows on the class"),
+    ]);
+    // A dim= that is no boolean field of the row.
+    expect(wrong(ledger("@wren-rows dim=values"))).toEqual([
+      expect.stringContaining("dim=values is no boolean field of the row"),
+    ]);
+    // An editor with no spec; an editor id that is not one.
+    expect(wrong(ledger("@wren-rows", "@wren-editor ledger-layout"))).toEqual([
+      expect.stringContaining("@wren-editor names the editor of a @wren-spec"),
+    ]);
+    expect(
+      wrong(ledger("@wren-rows", "@wren-spec layout\n   * @wren-editor Ledger_Layout")),
+    ).toEqual([expect.stringContaining("takes an editor id")]);
+  });
+});

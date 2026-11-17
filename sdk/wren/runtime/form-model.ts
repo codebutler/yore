@@ -57,6 +57,7 @@ export { isContainerType, parentMap, slotNames };
 // store can hand identity-retained rows to `each()` / `DesignSurface`.
 
 import { Color } from "../../std/color.ts";
+import type { DesignJson } from "../bindings/designer.ts";
 import { findClass, outline } from "./code-model.ts";
 import { commandParents } from "./command-tree.ts";
 import { isContainerType, liftCycles, parentMap, slotNames } from "./control-tree.ts";
@@ -68,7 +69,7 @@ import {
   type ControlRegistry,
 } from "./controls/registry.ts";
 import { CONTAINER_DESIGN } from "./controls/catalog.ts";
-import { newDataTableSpec, type DataTableSpec } from "./datatable-model.ts";
+import { defaultSpecs, type ControlSpecs } from "./spec-model.ts";
 import { PRELUDE_CLASS_NAMES } from "./form-members.ts";
 import { anchoredRect, axisMode, effectiveAnchors } from "./layout.ts";
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
@@ -87,8 +88,6 @@ import {
 import { newTrayId, trayItemRecord, trayKindDefaults, type TrayItemSpec } from "./tray-model.ts";
 
 /** Each command's parent id (command-tree.ts). */
-export { newDataTableSpec, staticTableRows } from "./datatable-model.ts";
-export type { DataTableSpec, TableColumnSpec, TableStaticRowSpec } from "./datatable-model.ts";
 export { commandParents };
 
 /** The desktop's cell size — VB's dotted grid, in pixels (no twips). */
@@ -250,8 +249,9 @@ export interface ControlSpec {
    *  bound row has no stored value (`props` and `binds` are disjoint by
    *  key); absent: none (the file leaves the key out). */
   readonly binds?: Readonly<Record<string, BindSpec>>;
-  /** Wrench's columns and row source for a DataTable. */
-  readonly table?: DataTableSpec;
+  /** Its structured design properties (`@wren-spec`), by key: plain data
+   *  its widget's metadata declares (a table's columns). */
+  readonly specs?: ControlSpecs;
 }
 
 /** One bound row: the formula as written (one line, no leading `=`), and
@@ -985,7 +985,7 @@ export function addControl(
     tabIndex: doc.controls.length,
     ...(parent ? { parent } : {}),
     ...(slot !== null ? { slot } : {}),
-    ...(type === "DataTable" ? { table: newDataTableSpec() } : {}),
+    ...(defaultSpecs(type) ? { specs: defaultSpecs(type)! } : {}),
     // A UserControl's instance keeps only what the host sets (F15).
     props: builtinControlType(type)?.defaultProps(name) ?? {},
   };
@@ -1175,11 +1175,13 @@ export function bindOf(control: ControlSpec, key: string): BindSpec | null {
   return control.binds?.[key] ?? null;
 }
 
-/** Replace a DataTable's designer configuration as one immutable form edit. */
-export function setDataTable(doc: FormDoc, id: string, table: DataTableSpec): FormDoc {
+/** Replace one of a control's structured design properties (`@wren-spec`)
+ *  as one immutable form edit; a key its type does not declare is left alone. */
+export function setSpec(doc: FormDoc, id: string, key: string, value: DesignJson): FormDoc {
   return mapControl(doc, id, (control) =>
-    control.type === "DataTable" && JSON.stringify(control.table) !== JSON.stringify(table)
-      ? { ...control, table }
+    control.specs?.[key] !== undefined &&
+    JSON.stringify(control.specs[key]) !== JSON.stringify(value)
+      ? { ...control, specs: { ...control.specs, [key]: value } }
       : control,
   );
 }
@@ -1543,7 +1545,7 @@ export function controlRecord(c: ControlSpec, flowed = false): YamlRecord {
           ),
         }
       : {}),
-    ...(c.table ? { table: c.table as unknown as YamlRecord } : {}),
+    ...(c.specs ? { specs: c.specs as unknown as YamlRecord } : {}),
     props: yamlProps(c),
     ...(c.mobile && Object.keys(c.mobile).length
       ? { mobile: mobileRecord(c.mobile, colorKeys(c.type)) }
@@ -1704,8 +1706,8 @@ export function sameRecord(a: object, b: object): boolean {
 }
 
 function sameControl(a: ControlSpec, b: ControlSpec): boolean {
-  const { props: pa, binds: ba, table: ta, ...ra } = a;
-  const { props: pb, binds: bb, table: tb, ...rb } = b;
+  const { props: pa, binds: ba, specs: ta, ...ra } = a;
+  const { props: pb, binds: bb, specs: tb, ...rb } = b;
   return (
     sameRecord(ra, rb) &&
     sameRecord(pa, pb) &&

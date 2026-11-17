@@ -253,6 +253,8 @@ function vmBody(fn: MethodIR): string | null {
   }
   if (fn.vm?.kind === "each") return "return Signal.each_(this, items, render)";
   if (fn.vm?.kind === "items") {
+    if (fn.vm.values)
+      return `return Signal.valueRows_(this, source, render) {|rows| this.${fn.vm.values}(rows) }`;
     const fallback = fn.vm.default;
     if (!fallback) return "return Signal.rows_(this, source, render)";
     const rows = `return Signal.rows_(this, source, render == null ? ${defaultRender(fallback.render)} : render)`;

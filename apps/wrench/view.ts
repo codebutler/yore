@@ -119,8 +119,6 @@ import {
   USER_CONTROL_MIN,
   controlById,
   isLocked,
-  newDataTableSpec,
-  staticTableRows,
   flowOfControl,
   slotNames,
   trayItemById,
@@ -153,9 +151,8 @@ import { groupResources } from "./snapshot-review.ts";
 import { createTestsView, testCommandItems } from "./tests-view.ts";
 import { alertDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { planMakeUserControl } from "./make-usercontrol.ts";
-import { editDataTable, tableForRecord } from "./data-table-editor.ts";
+import { DESIGNER_EDITORS, type DesignerEditor } from "./designer-editors.ts";
 import { DOCK_PANELS_KEY, editDockLayout, panelIdsOf } from "./dock-layout-editor.ts";
-import { DataTable } from "../../sdk/gui/lists.ts";
 import {
   wrenchChords,
   wrenchKeyCommand,
@@ -253,8 +250,10 @@ import { commandTree, type CommandNode } from "../../sdk/wren/runtime/command-mo
 import type { PrintWhat } from "../../sdk/wren/runtime/print-model.ts";
 import { printJob } from "../../sdk/wren/runtime/print-view.ts";
 import { stateLooksOf, tabOrder, userControlIcon } from "../../sdk/wren/runtime/form-model.ts";
+import { specsOf, type DesignJson, type DesignSpec } from "../../sdk/wren/runtime/spec-model.ts";
 import {
   REPEATER_GHOST_ROWS,
+  REPEATER_ITEMS_KEY,
   REPEATER_ROWS_KEY,
   templateControls,
   templateExtent,
@@ -1509,21 +1508,50 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
     bindingEditor.focus();
   }
-  const selectedTable = computed(() => {
+  /** The selected control's structured design properties that a
+   *  registered designer editor edits (`@wren-spec` + `@wren-editor`): one
+   *  Properties button each, never chosen by the control's type. */
+  const specEditors = (): { spec: DesignSpec; editor: DesignerEditor }[] => {
     const selected = store.selected.get();
-    return selected.length === 1 && selected[0]?.type === "DataTable" ? selected[0] : null;
-  });
-  const tableStore = computed(() => {
-    const table = selectedTable.get();
-    if (table?.table?.source !== "items") return null;
-    const source = table.binds?.items?.formula.trim();
+    const only = selected.length === 1 ? selected[0] : undefined;
+    if (!only) return [];
+    return specsOf(only.type).flatMap((spec) => {
+      const editor = spec.editor !== undefined ? DESIGNER_EDITORS[spec.editor] : undefined;
+      return editor && only.specs?.[spec.key] !== undefined ? [{ spec, editor }] : [];
+    });
+  };
+  // Keys are text, so each() keeps a key's button across edits.
+  const specEditorKeys = computed(() => specEditors().map((e) => e.spec.key));
+  /** The spec whose editor lays it out from a Record's fields: Connect
+   *  Store… binds Items and Selected and lays the spec out at once. */
+  const storeSpec = computed(
+    () => specEditors().find((e) => e.editor.fromRecord)?.spec.key ?? null,
+  );
+  /** The tray Store the selected control's Items follow, for Edit Store Data…. */
+  const itemsStore = computed(() => {
+    if (storeSpec.get() === null) return null;
+    const source = store.selected.get()[0]?.binds?.[REPEATER_ITEMS_KEY]?.formula.trim();
     return (
       store.doc.get().tray?.find((item) => item.kind === "Store" && item.name === source) ?? null
     );
   });
-  const connectTableToStore = async () => {
-    const control = untrack(() => selectedTable.get());
-    if (!control) return;
+  const editSpec = (key: string) => {
+    const [control] = untrack(() => store.selected.get());
+    const entry = untrack(specEditors).find((e) => e.spec.key === key);
+    const value = control?.specs?.[key];
+    if (!control || !entry || value === undefined) return;
+    void entry.editor.edit(control.name, value, window).then((next: DesignJson | null) => {
+      if (next === null) return;
+      const refusal = store.setSpec(key, next);
+      if (refusal) opts.onRejected(refusal);
+    });
+  };
+  const connectToStore = async () => {
+    const key = untrack(() => storeSpec.get());
+    const [control] = untrack(() => store.selected.get());
+    const entry = untrack(specEditors).find((e) => e.spec.key === key);
+    const fromRecord = entry?.editor.fromRecord;
+    if (key === null || !control || !fromRecord) return;
     const choices = (store.doc.get().tray ?? []).flatMap((item) => {
       if (item.kind !== "Store") return [];
       const record = project.records.get().find((entry) => entry.name === item.of);
@@ -1557,7 +1585,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           new Text("Store"),
           picker,
           new Text(
-            "Columns follow the Record fields. Items and Selected are bound to the Store.",
+            `${entry.spec.label} follow the Record fields. Items and Selected are bound to the Store.`,
           ).size(12),
         ]),
       okLabel: "Connect",
@@ -1565,11 +1593,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
     if ((await dialog.result()) !== true) return;
     const choice = choices.find(({ item }) => item.id === chosen);
-    if (!choice || untrack(() => selectedTable.get())?.id !== control.id) return;
-    const previous = control.table ?? newDataTableSpec();
-    const preserve = control.binds?.items?.formula.trim() === choice.item.name;
-    const table = tableForRecord(choice.record.fields, previous, preserve);
-    const refusal = store.connectTableToStore(table, choice.item.name);
+    const now = untrack(() => store.selected.get());
+    if (!choice || now.length !== 1 || now[0]?.id !== control.id) return;
+    const previous = now[0].specs?.[key];
+    if (previous === undefined) return;
+    const preserve = control.binds?.[REPEATER_ITEMS_KEY]?.formula.trim() === choice.item.name;
+    const refusal = store.connectToStore(
+      key,
+      fromRecord(choice.record.fields, previous, preserve),
+      choice.item.name,
+    );
     if (refusal) opts.onRejected(refusal);
   };
   // Read-only while the program runs, like the designer and the code: inert
@@ -1597,34 +1630,25 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           const id = store.selectedTray.get();
           if (id) project.openStoreData(project.activeForm.get(), id);
         }),
-      new Button("Edit Columns and Rows…")
-        .marginX(6)
-        .flexNone()
-        .bindVisible(computed(() => selectedTable.get() !== null))
-        .onClick(() => {
-          const [control] = untrack(() => store.selected.get());
-          if (!control || control.type !== "DataTable") return;
-          void editDataTable(control.name, control.table ?? newDataTableSpec(), window).then(
-            (table) => {
-              if (!table) return;
-              const refusal = store.setTable(table);
-              if (refusal) opts.onRejected(refusal);
-            },
-          );
-        }),
+      each(specEditorKeys, (key) =>
+        new Button(untrack(specEditors).find((e) => e.spec.key === key)?.editor.label ?? key)
+          .marginX(6)
+          .flexNone()
+          .onClick(() => editSpec(key)),
+      ).flexCol(),
       new Button("Connect Store…")
         .marginX(6)
         .flexNone()
-        .bindVisible(computed(() => selectedTable.get() !== null))
+        .bindVisible(computed(() => storeSpec.get() !== null))
         .onClick(() => {
-          void connectTableToStore();
+          void connectToStore();
         }),
       new Button("Edit Store Data…")
         .marginX(6)
         .flexNone()
-        .bindVisible(computed(() => tableStore.get() !== null))
+        .bindVisible(computed(() => itemsStore.get() !== null))
         .onClick(() => {
-          const item = tableStore.get();
+          const item = itemsStore.get();
           if (item) project.openStoreData(project.activeForm.get(), item.id);
         }),
       grid,
@@ -2164,27 +2188,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             instance.set(key, value);
           stored = new Set(Object.keys(control.props));
           instance.setStates(stateLooksOf(control));
-          if (instance.widget instanceof DataTable) {
-            const spec = control.table ?? newDataTableSpec();
-            instance.widget.columns(
-              spec.columns.map(({ id, header, width, align, sortable }) => ({
-                id,
-                header,
-                width,
-                align,
-                sortable,
-              })),
-            );
-            instance.widget.data(
-              spec.source === "static"
-                ? staticTableRows(spec)
-                : Array.from({ length: 3 }, (_, index) => ({
-                    id: `preview${index}`,
-                    cells: spec.columns.map((column) => (column.cell ? `= ${column.cell}` : "…")),
-                    muted: index > 0,
-                  })),
-            );
-          }
+          // Its structured design properties (a table's columns), and the
+          // rows its formulas sketch while Items is bound.
+          instance.designSpecs?.(control.specs, control.binds?.[REPEATER_ITEMS_KEY] !== undefined);
           if (placed) untrack(() => registerSlots(control));
         });
         showPreviewState(item.id, instance);

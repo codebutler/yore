@@ -94,7 +94,13 @@ import { codeProperties } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import { builtinControlType } from "./controls/registry.ts";
 import type { EventSpec, PropValue } from "./controls/types.ts";
-import { staticTableRows, type DataTableSpec } from "./datatable-model.ts";
+import {
+  rowValueSource,
+  specsOf,
+  type ControlSpecs,
+  type DesignLookup,
+  builtinDesign,
+} from "./spec-model.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import type {
   CommandSpec,
@@ -128,7 +134,8 @@ export interface PreludeControl {
   readonly parent?: string;
   /** Its bound rows (F16 § 5); absent: none. */
   readonly binds?: Readonly<Record<string, { readonly formula: string; readonly twoWay?: true }>>;
-  readonly table?: DataTableSpec;
+  /** Its structured design properties (`@wren-spec`), by key; absent: none. */
+  readonly specs?: ControlSpecs;
   readonly handlers?: Readonly<Record<string, string>>;
   /** Where it is, how big, its Tab place, its slot, its stored values and
    *  its state looks (what its form's build_ makes it from); absent: the
@@ -464,25 +471,55 @@ function rowSizeOf(controls: readonly PreludeControl[], repeater: PreludeControl
   return size > 0 ? size : 24;
 }
 
-export interface BootDataTable {
+/** A control whose widget declares structured design properties
+ *  (`@wren-spec`) or rows that are values (`@wren-rows`): each spec handed
+ *  whole to its method, and its rows made from its Items by the formulas
+ *  its specs hold. */
+export interface BootDesigned {
   readonly id: string;
   readonly name: string;
-  readonly spec: DataTableSpec;
-  readonly items: string | null;
-  readonly selected: string | null;
+  /** Each spec's method and stored value, in declaration order. */
+  readonly specs: readonly { readonly member: string; readonly value: unknown }[];
+  /** Its rows, when they are values: the generated members, the Items and
+   *  Selected formulas and the block that makes one row from an item. */
+  readonly rows?: {
+    readonly items: string;
+    readonly selected: string;
+    readonly itemsFormula: string;
+    readonly selectedFormula: string | null;
+    readonly render: string;
+  };
 }
 
-export function formDataTables(controls: readonly PreludeControl[]): BootDataTable[] {
+/** A form's controls with specs or value rows (not template controls). */
+export function formDesigned(
+  controls: readonly PreludeControl[],
+  lookup: DesignLookup = builtinDesign,
+): BootDesigned[] {
   const under = templateMap(controls);
-  return controls
-    .filter((c) => c.type === "DataTable" && c.table && !under.has(c.id))
-    .map((c) => ({
-      id: c.id,
-      name: c.name,
-      spec: c.table!,
-      items: c.binds?.items?.formula ?? null,
-      selected: c.binds?.selected?.formula ?? null,
-    }));
+  return controls.flatMap((c) => {
+    if (under.has(c.id)) return [];
+    const design = lookup(c.type);
+    if (!design) return [];
+    const specs = specsOf(c.type, lookup).flatMap((spec) =>
+      c.specs?.[spec.key] !== undefined ? [{ member: spec.member, value: c.specs[spec.key] }] : [],
+    );
+    const values = design.rowValues;
+    const itemsFormula = c.binds?.[REPEATER_ITEMS_KEY]?.formula ?? null;
+    const render = values ? rowValueSource(c.type, c.specs, "      ", lookup) : null;
+    const rows =
+      values && itemsFormula !== null && render !== null
+        ? {
+            items: values.items,
+            selected: values.selected,
+            itemsFormula,
+            selectedFormula: c.binds?.[REPEATER_SELECTED_KEY]?.formula ?? null,
+            render,
+          }
+        : undefined;
+    if (!specs.length && !rows) return [];
+    return [{ id: c.id, name: c.name, specs, ...(rows ? { rows } : {}) }];
+  });
 }
 
 /** A form as the prelude needs it: its id, class name, controls, and its
@@ -819,7 +856,6 @@ class WrenchForms_ {
   }
   static unloading_(form) {
     WrenchBind_.drop_(form)
-    WrenchTable_.drop_(form)
     form.trayDrop_()
     // Its UserControls go with it: their Unload, then they are let go; its
     // Repeater rows' too (WrenchParts_.row_), before its lifetime ends.
@@ -1208,6 +1244,14 @@ class WrenchBind_ {
     pulse_(fid, pulse)
     return v == null ? default : v
   }
+  // A formula's result in a row value (a spec's @wren-formula with a
+  // target): text and numbers as they are, null as "", anything else as
+  // its text.
+  static value_(v) {
+    if (v == null) return ""
+    if (v is String || v is Num) return v
+    return v.toString
+  }
   // A two-way row needs a cell: what the formula gives must be a Signal.
   static cell_(v, label) {
     if (v is Signal) return v
@@ -1248,69 +1292,6 @@ class WrenchBind_ {
     }, label)
   }
 }
-// A DataTable designed in Wrench: the VM projects its Items into the
-// toolkit's ordinary rows. IDs follow item identity across moves and sorts;
-// a Selected cell holds the item, rather than a row number.
-class WrenchTable_ {
-  static cell_(value) {
-    if (value == null) return ""
-    if (value is String || value is Num) return value
-    return value.toString
-  }
-  static bind_(form, id, widget, label, source, project, selectedSource) {
-    if (__tableStates == null) __tableStates = {}
-    var key = "%(form.fid_)/%(id)"
-    var state = {"items": {}, "keys": [], "next": 0}
-    __tableStates[key] = state
-    if (selectedSource != null) {
-      widget.rowSelection(true)
-      widget.onRowClick(Fn.new {|e|
-        var cell = WrenchBind_.cell_(selectedSource.call(), "%(label).Selected")
-        cell.set(state["items"][e.id])
-      })
-    }
-    Signal.effect(Fn.new {
-      var list = WrenchBind_.items_(source, "%(label).Items")
-      var selected = selectedSource == null ? null : WrenchBind_.cell_(selectedSource.call(), "%(label).Selected").value
-      var oldItems = state["items"]
-      var oldKeys = state["keys"]
-      var nextItems = {}
-      var nextKeys = []
-      var rows = []
-      var index = 0
-      for (item in list) {
-        var rowId = null
-        for (old in oldKeys) {
-          if (!nextItems.containsKey(old) && Object.same(oldItems[old], item)) {
-            rowId = old
-            break
-          }
-        }
-        if (rowId == null) {
-          rowId = state["next"].toString
-          state["next"] = state["next"] + 1
-        }
-        nextItems[rowId] = item
-        nextKeys.add(rowId)
-        var cellsAndSort = project.call(item, index)
-        var cells = cellsAndSort[0].map {|value| cell_(value) }.toList
-        var sorts = cellsAndSort[1].map {|value| cell_(value) }.toList
-        rows.add({"id": rowId, "cells": cells, "sortKeys": sorts, "selected": selected != null && Object.same(selected, item)})
-        index = index + 1
-      }
-      state["items"] = nextItems
-      state["keys"] = nextKeys
-      widget.data(rows)
-    }, label)
-  }
-  static drop_(form) {
-    if (__tableStates == null) return
-    var prefix = "%(form.fid_)/"
-    var gone = []
-    for (key in __tableStates.keys) if (key.startsWith(prefix)) gone.add(key)
-    for (key in gone) __tableStates.remove(key)
-  }
-}
 class WrenchParts_ {
   // A design-time preview builds parts but runs no wiring and no Load.
   static preview_=(on) { __preview = on }
@@ -1338,7 +1319,7 @@ class WrenchParts_ {
     }
   }
   // They stop (the form unloads, the row goes): each one's Unload, then its
-  // bound rows, tables and components, then it is let go.
+  // bound rows and components, then it is let go.
   static stop_(fid, parts) {
     for (part in parts) {
       var work = Fn.new {
@@ -1346,7 +1327,6 @@ class WrenchParts_ {
         WrenchForms_.wired_(part, "Unload", Refs_.value("FormUnloadEvent", {}))
       }
       WrenchBind_.drop_(part)
-      WrenchTable_.drop_(part)
       part.trayDrop_()
       }
       var scope = __scopes == null ? null : __scopes[part.fid_]
@@ -1678,8 +1658,8 @@ export interface BootForm {
   readonly bindings?: readonly BootBinding[];
   /** Its Repeaters (F16 § 6); absent: none. */
   readonly repeaters?: readonly BootRepeater[];
-  /** Tables whose columns and row source Wrench designed. */
-  readonly tables?: readonly BootDataTable[];
+  /** Controls with specs or value rows (`@wren-spec`, `@wren-rows`); absent: none. */
+  readonly designed?: readonly BootDesigned[];
 }
 
 /** A form's controls, commands and popups, as its base class's getters. */
@@ -1721,7 +1701,7 @@ export function bootFormParts(doc: {
   | "tray"
   | "bindings"
   | "repeaters"
-  | "tables"
+  | "designed"
   | "controls"
   | "commands"
   | "popups"
@@ -1731,7 +1711,7 @@ export function bootFormParts(doc: {
 > {
   const bindings = [...formBindings(doc.controls), ...commandBindings(doc.commands ?? [])];
   const repeaters = formRepeaters(doc.controls);
-  const tables = formDataTables(doc.controls);
+  const designed = formDesigned(doc.controls);
   return {
     objects: formObjects(doc),
     controls: doc.controls,
@@ -1743,7 +1723,7 @@ export function bootFormParts(doc: {
     ...(doc.tray?.length ? { tray: doc.tray } : {}),
     ...(bindings.length ? { bindings } : {}),
     ...(repeaters.length ? { repeaters } : {}),
-    ...(tables.length ? { tables } : {}),
+    ...(designed.length ? { designed } : {}),
   };
 }
 
@@ -1777,39 +1757,23 @@ function bindingLine(target: string, b: BootBinding): string {
 }
 
 /** A bound table's two arrays, evaluated once per item inside its effect. */
-function tableProjectionSource(table: BootDataTable): string {
-  const lines = table.spec.columns.map((column, i) => {
-    const cell = column.cell.trim() || '""';
-    return `var cell${i} = ${cell}`;
-  });
-  const cells = table.spec.columns.map((_, i) => `cell${i}`).join(", ");
-  const sorts = table.spec.columns
-    .map((column, i) => (column.sort?.trim() ? column.sort : `cell${i}`))
-    .join(", ");
-  return `Fn.new {|item, index|\n        ${lines.join("\n        ")}\n        return [[${cells}], [${sorts}]]\n      }`;
-}
-
-function tableLines(table: BootDataTable): string[] {
-  const target = `this.${table.name}`;
-  const columns = table.spec.columns.map(({ id, header, width, align, sortable }) => ({
-    id,
-    header,
-    width,
-    align,
-    sortable,
-  }));
+/** A designed control's lines in `bindings_()`: each spec handed to its
+ *  method, then its value rows following its Items, and its Selected cell
+ *  linked to the picked row (as a template container's is). */
+function designedLines(d: BootDesigned): string[] {
+  const target = `this.${d.name}`;
   return [
-    `      ${target}.columns(${wrenLiteral(columns)})`,
-    ...(table.spec.persistKey
-      ? [`      ${target}.persist(${wrenString(table.spec.persistKey)})`]
+    ...d.specs.map((s) => `      ${target}.${s.member}(${wrenLiteral(s.value)})`),
+    ...(d.rows
+      ? [
+          `      ${target}.${d.rows.items}(Fn.new { WrenchBind_.rows_(Fn.new { ${d.rows.itemsFormula} }, ${wrenString(`${d.name}.Items`)}, ${wrenString(d.id)}) }) ${d.rows.render}`,
+          ...(d.rows.selectedFormula !== null
+            ? [
+                `      ${target}.link${capital(d.rows.selected)}(WrenchBind_.cell_(${d.rows.selectedFormula}, ${wrenString(`${d.name}.Selected`)}))`,
+              ]
+            : []),
+        ]
       : []),
-    ...(table.spec.source === "static"
-      ? [`      ${target}.data(${wrenLiteral(staticTableRows(table.spec))})`]
-      : table.items
-        ? [
-            `      WrenchTable_.bind_(this, ${wrenString(table.id)}, ${target}, ${wrenString(table.name)}, Fn.new { ${table.items} }, ${tableProjectionSource(table)}, ${table.selected ? `Fn.new { ${table.selected} }` : "null"})`,
-          ]
-        : []),
   ];
 }
 
@@ -2010,7 +1974,7 @@ function trayWires(unit: Pick<BootForm, "tray">): string[] {
  *  window (a form) also gives its first Store's history and its first
  *  Share's Share... to its window; a UserControl has no window. */
 function boundRowsLines(
-  unit: Pick<BootForm, "name" | "controls" | "tray" | "bindings" | "repeaters" | "tables">,
+  unit: Pick<BootForm, "name" | "controls" | "tray" | "bindings" | "repeaters" | "designed">,
   opts: { readonly window: boolean },
 ): string[] {
   return [
@@ -2055,7 +2019,7 @@ function boundRowsLines(
     "  bindings_() {",
     "    WrenchBind_.start_(this, Fn.new {",
     ...(unit.bindings ?? []).map((b) => `      ${bindingLine(`this.${b.control}`, b)}`),
-    ...(unit.tables ?? []).flatMap(tableLines),
+    ...(unit.designed ?? []).flatMap(designedLines),
     // Each template container (F16 § 6): its rows follow its Items (the
     // host builds a template copy per item and this class runs rowBindings_
     // on it; with no template, a widget's own default row, when it declares

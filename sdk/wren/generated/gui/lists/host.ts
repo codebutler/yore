@@ -198,6 +198,21 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
           ),
         );
       },
+      design: (a, _c) => {
+        o.design(
+          ((r) => ({
+            ...compact(r),
+            columns: r.columns.map((x) => ((r) => ({ ...compact(r) }))(x)),
+          }))(a.spec),
+        );
+      },
+      selectedKey: (a, _c) => {
+        o.selectedKey(nul(a.key));
+      },
+      getSelectedKey: (_a, _c) => {
+        const r = o.getSelectedKey();
+        return nul(r);
+      },
       persist: (a, _c) => {
         o.persist(a.key);
       },
@@ -218,6 +233,11 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
     },
     events: {
       ...base.events,
+      SelectionChange: (fire) => {
+        o.onSelectionChange((p0) => {
+          fire({ e: { key: nul(p0) } });
+        });
+      },
       RowClick: (fire) => {
         o.onRowClick((p0) => {
           fire({

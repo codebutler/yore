@@ -725,3 +725,90 @@ test("DataTable keeps its columns in the environment it is shown in", () => {
   first.environment.dispose();
   second.environment.dispose();
 });
+
+// ── A pick kept by the table, by row id ───────────────────────────────────
+
+test("selectedKey picks a row by id; a click or a key picks and reports it", () => {
+  const changes: Array<string | null> = [];
+  const table = new DataTable()
+    .columns([{ id: "name", header: "Name", sortable: true }])
+    .data(named(["Delta", "Alpha", "Charlie"]))
+    .onSelectionChange((key) => changes.push(key))
+    .selectedKey("Alpha");
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  const bodyRow = (index: number) => table.childNodes[0]!.childNodes[1]!.childNodes[index]!;
+  // The picked row shows selected, whatever the rows' own `selected` say.
+  expect(bodyRow(1).state.semantics.selected).toBe(true);
+  expect(bodyRow(0).state.semantics.selected).toBe(false);
+  expect(table.getSelectedKey()).toBe("Alpha");
+  // A pick made in code is not reported.
+  expect(changes).toEqual([]);
+  renderer.emit({
+    type: "press",
+    id: bodyRow(2).id,
+    button: 0,
+    clientX: 10,
+    clientY: 10,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 100, bottom: 20, width: 100, height: 20 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(table.getSelectedKey()).toBe("Charlie");
+  expect(changes).toEqual(["Charlie"]);
+  expect(table.childNodes[0]!.childNodes[1]!.childNodes[2]!.state.semantics.selected).toBe(true);
+  // The keys move the pick (the table takes them with no row handler).
+  renderer.mounts[0].inputs.observeFocus({ id: table.id, focused: true });
+  renderer.mounts[0].inputs.key(key("ArrowUp"));
+  expect(table.getSelectedKey()).toBe("Alpha");
+  expect(changes).toEqual(["Charlie", "Alpha"]);
+  // New data keeps the pick by id; clearing it unpicks every row.
+  table.data(named(["Alpha", "Echo"]));
+  expect(table.childNodes[0]!.childNodes[1]!.childNodes[0]!.state.semantics.selected).toBe(true);
+  table.selectedKey(null);
+  expect(table.getSelectedKey()).toBeNull();
+  expect(table.childNodes[0]!.childNodes[1]!.childNodes[0]!.state.semantics.selected).toBe(false);
+  expect(changes).toEqual(["Charlie", "Alpha"]);
+  mounted.dispose();
+});
+
+test("design() sets the columns, the persist key and a static table's rows", () => {
+  const table = new DataTable().design({
+    source: "static",
+    persistKey: "t.designed",
+    columns: [
+      {
+        id: "name",
+        header: "Name",
+        cell: "",
+        width: 120,
+        align: "left",
+        sortable: true,
+      },
+      {
+        id: "age",
+        header: "Age",
+        cell: "",
+        width: 60,
+        align: "right",
+        sortable: true,
+        valueType: "number",
+      },
+    ],
+    rows: [
+      { id: "grace", cells: { name: "Grace", age: "85" } },
+      { id: "ada", cells: { name: "Ada", age: 36 } },
+    ],
+  });
+  expect(table.visibleRowIds()).toEqual(["grace", "ada"]);
+  // An items-sourced design leaves the rows to whoever fills them.
+  table.design({
+    source: "items",
+    columns: [
+      { id: "name", header: "Name", cell: "item", width: 120, align: "left", sortable: true },
+    ],
+    rows: [{ id: "x", cells: { name: "X" } }],
+  });
+  expect(table.visibleRowIds()).toEqual(["grace", "ada"]);
+  table.dispose();
+});

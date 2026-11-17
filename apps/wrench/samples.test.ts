@@ -6,6 +6,7 @@
 
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { RichTextEditor } from "../../sdk/gui/content.ts";
+import type { DataTable } from "../../sdk/gui/lists.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { Color } from "../../sdk/std/color.ts";
 import {
@@ -312,8 +313,21 @@ describe("Address Book: Store", () => {
       expect(sample.get("status", "text")).toBe("1 contacts · 0 note words");
       await sample.input("search", "missing");
       expect(await addressBookLabels(sample)).toEqual([]);
+      // The picked contact filtered out of the table's Items: the table's
+      // linked Selected lets go of it, as every list's does when its item
+      // leaves (the Store's selection is what Selected links), so Delete
+      // is off until a row is picked again.
+      await sample.vm.interpret("System.print(Forms.Book.rolodex.selection.value)", {
+        library: true,
+      });
+      expect(sample.vm.output().trim().split("\n").at(-1)).toBe("null");
+      expect(sample.get("deleteButton", "enabled")).toBe(false);
       await sample.input("search", "");
       expect(await addressBookLabels(sample)).toEqual(["Ada"]);
+      // The user picks Ada's row: the click reaches the Store's selection.
+      const table = (sample as TestRun & { widget(name: string): DataTable }).widget("contacts");
+      await sample.click(table.rowWidget(table.visibleRowIds()[0]!)!, true);
+      expect(sample.get("deleteButton", "enabled")).toBe(true);
       sample.modalDo(() => sample.type("emailText", "value", "ada@lovelace.net"));
       sample.modal("okButton", "Click", {}, "Card");
       await sample.fire("editButton", "Click");

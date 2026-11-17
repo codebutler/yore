@@ -1086,11 +1086,17 @@ export function readProgram(
         continue;
       }
       const optional = (prop.flags & ts.SymbolFlags.Optional) !== 0;
+      if (tags?.formula && mapped.k !== "string") {
+        problems.push(`${where}: @wren-formula is for a String field (the formula's text).`);
+        ok = false;
+        continue;
+      }
       fields.push({
         name: tags?.name ?? prop.name,
         tsName: prop.name,
         type: optional && !mapped.optional ? { ...mapped, optional: true } : mapped,
         description: decl ? docOf(jsDocs(decl)).description : "",
+        ...(tags?.formula ? { formula: tags.formula } : {}),
       });
     }
     return ok ? { fields, context, flags } : null;
@@ -1555,6 +1561,32 @@ export function readProgram(
         if (ir.template) problems.push(`${where}: @wren-template is given twice in ${owner}.`);
         else ir.template = tags.template;
       }
+      // `@wren-spec`/`@wren-editor` and `@wren-rows` declare designer
+      // capabilities of a member; their shapes are checked once every
+      // member is read.
+      if (tags.spec) {
+        const specs = ir.specs ?? [];
+        if (specs.some((s) => s.key === tags.spec))
+          problems.push(`${where}: @wren-spec ${tags.spec} is given twice in ${owner}.`);
+        else
+          ir.specs = [
+            ...specs,
+            {
+              key: tags.spec,
+              member: tags.name ?? tsName,
+              ...(tags.editor ? { editor: tags.editor } : {}),
+              ...(tags.default !== undefined ? { default: tags.default.trim() } : {}),
+            },
+          ];
+      } else if (tags.editor)
+        problems.push(`${where}: @wren-editor names the editor of a @wren-spec.`);
+      if (tags.rows) {
+        if (ir.rowsSetter) problems.push(`${where}: @wren-rows is given twice in ${owner}.`);
+        else {
+          ir.rowsSetter = tags.name ?? tsName;
+          if (tags.rows.dim !== undefined) ir.rowsDim = tags.rows.dim;
+        }
+      }
       const hook =
         ts.isMethodDeclaration(m) && !isStatic && ir.kind === "handle" && /^on[A-Z]/.test(tsName);
       if (tags.borrowed && !hook) {
@@ -1738,6 +1770,8 @@ export function readProgram(
         ir.events.some((e) => e.name === n),
       );
     if (rowsApi) pushRowsMembers(ir);
+    // `@wren-rows`: a setter that takes the rows whole, and the keyed pick.
+    if (ir.rowsSetter && rowValuesShape(ir, problems)) pushRowsMembers(ir, ir.rowsSetter);
     // A one-parameter fluent method with a reader (`text()`, `isText()`,
     // `getText()`) is also a property: `w.text = "OK"` and `w.text` are
     // sugar over the two methods, so Wrench's assignments and a chain are
@@ -2987,6 +3021,44 @@ export function readProgram(
 }
 
 /** How many parameters a method takes from a Wren caller. */
+/** Whether a `@wren-rows` class has what its rows and pick need: the
+ *  setter (fluent, one List of records with an `id`), and the keyed pick
+ *  (fluent `selectedKey`, `getSelectedKey`, the SelectionChange event). */
+function rowValuesShape(ir: ClassBuilder, problems: string[]): boolean {
+  const where = `${ir.file}: ${ir.name}: @wren-rows`;
+  const setter = ir.methods.find((m) => m.name === ir.rowsSetter);
+  const param = setter?.params.length === 1 ? setter.params[0]!.type : undefined;
+  if (
+    !setter?.fluent ||
+    param?.k !== "list" ||
+    param.of.k !== "record" ||
+    !param.of.fields.some((f) => f.name === "id")
+  ) {
+    problems.push(
+      `${where} is for a fluent setter of one List of records with an id field (the rows).`,
+    );
+    return false;
+  }
+  if (
+    ir.rowsDim !== undefined &&
+    param.of.fields.find((f) => f.name === ir.rowsDim)?.type.k !== "bool"
+  ) {
+    problems.push(`${where} dim=${ir.rowsDim} is no boolean field of the row.`);
+    return false;
+  }
+  const pick =
+    ir.methods.some((m) => m.name === "selectedKey" && m.fluent && m.params.length === 1) &&
+    ir.methods.some((m) => m.name === "getSelectedKey" && !m.fluent && m.params.length === 0) &&
+    ir.events.some((e) => e.name === "SelectionChange");
+  if (!pick) {
+    problems.push(
+      `${where} needs the keyed pick: fluent selectedKey(key), getSelectedKey() and onSelectionChange.`,
+    );
+    return false;
+  }
+  return true;
+}
+
 function wrenParamCount(m: MethodIR): number {
   return m.params.filter((p) => !p.context && !p.hidden).length;
 }
@@ -2994,7 +3066,7 @@ function wrenParamCount(m: MethodIR): number {
 /** The VM members a list with the on-request rows API gets (the shape
  *  rule in the class walk): `items`, `selectedItem` with its link and
  *  bind, and the VM half of its own picks made in code. */
-function pushRowsMembers(ir: ClassBuilder): void {
+function pushRowsMembers(ir: ClassBuilder, values?: string): void {
   // A pick made in code (`selectedKey(key)`, `selectedIndex(index)` and the
   // properties over them) is not reported, yet it is a pick: after the post
   // the VM's own pick follows it, as a user's does, so a linked cell and
@@ -3034,11 +3106,18 @@ function pushRowsMembers(ir: ClassBuilder): void {
       returns: { k: "void" },
       async: false,
       fluent: true,
-      vm: { kind: "items" },
+      vm: values ? { kind: "items", values } : { kind: "items" },
       typeParams: [{ name: "T" }],
-      description:
-        "Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render makes an item's row, built only while the list shows it, and an item kept by identity keeps its row wherever it moves.",
-      docs: 'render gets the item and, when it takes two parameters, its place when the row was built: a row kept as items move is not built again, so that index is not kept up to date.\n\n```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Repeater.new().items(names) {|name| Text.new(name) }\nnames.value = ["Hedy"] + names.value\n```',
+      ...(values
+        ? {
+            description: `Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render gives an item's row as a value (a Map of the row's fields), and every row goes to ${values} with the item's key as its id, kept as long as the item is (by identity) wherever it moves.`,
+            docs: `render runs again for every item when the list changes or anything it read changes, so a changed field shows at once; the row's id stays the item's.`,
+          }
+        : {
+            description:
+              "Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render makes an item's row, built only while the list shows it, and an item kept by identity keeps its row wherever it moves.",
+            docs: 'render gets the item and, when it takes two parameters, its place when the row was built: a row kept as items move is not built again, so that index is not kept up to date.\n\n```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Repeater.new().items(names) {|name| Text.new(name) }\nnames.value = ["Hedy"] + names.value\n```',
+          }),
     },
     {
       name: "linkSelectedItem",

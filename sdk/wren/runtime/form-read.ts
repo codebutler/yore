@@ -5,7 +5,7 @@ import { checkShortcut } from "./command-shortcut.ts";
 import { commandParents } from "./command-tree.ts";
 import { parentMap, slotNames } from "./control-tree.ts";
 import { builtinControlMetadata, controlShape } from "./controls/catalog.ts";
-import { newDataTableSpec, parseDataTableSpec } from "./datatable-model.ts";
+import { parseSpecs, type ControlSpecs } from "./spec-model.ts";
 import { FORM_MEMBER_NAMES } from "./form-members.ts";
 import type {
   BindSpec,
@@ -374,17 +374,24 @@ export function parseControl(raw: unknown, index: number): ControlSpec {
     ...(typeof raw.slot === "string" ? { slot: raw.slot } : {}),
     ...parseHandlers(raw.handlers, `${at}.handlers`),
     ...parseBinds(raw.binds, `${at}.binds`),
-    ...(type === "DataTable" && raw.table !== undefined
-      ? { table: parseDataTableSpec(raw.table, `${at}.table`) }
-      : type === "DataTable"
-        ? { table: newDataTableSpec() }
-        : {}),
+    ...specsRecord(type, raw.specs, `${at}.specs`),
     props: builtin
       ? { ...builtin.defaultProps(name), widthSizing: "fixed", heightSizing: "fixed", ...props }
       : props,
     ...parseMobile(raw.mobile, `${at}.mobile`, colors),
     ...parseStates(raw.states, `${at}.states`),
   };
+}
+
+/** `specs:` — the control's structured design properties, each checked by
+ *  the schema its type declares (a left-out one is its default). */
+function specsRecord(type: string, raw: unknown, at: string): { specs?: ControlSpecs } {
+  try {
+    const specs = parseSpecs(type, raw, at);
+    return specs ? { specs } : {};
+  } catch (error) {
+    throw new FormParseError(error instanceof Error ? error.message : String(error));
+  }
 }
 
 /** `binds:` — a one-way formula as a string, a two-way one as a map. */

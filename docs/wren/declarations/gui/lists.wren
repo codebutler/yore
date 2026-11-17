@@ -14,6 +14,29 @@ record DataTableColumn {
   align as "left" or "right" or "center" or Null
 }
 
+record DataTableDesign {
+  source as "static" or "items"
+  persistKey as String or Null
+  columns as List(of DataTableDesignColumn)
+  rows as List(of DataTableDesignRow)
+}
+
+record DataTableDesignColumn {
+  id as String
+  header as String
+  cell as String
+  sort as String or Null
+  width as Num
+  align as "left" or "right" or "center"
+  sortable as Bool
+  valueType as "text" or "number" or Null
+}
+
+record DataTableDesignRow {
+  id as String
+  cells as Map(of String, String or Num)
+}
+
 record DataTableRow {
   id as String
   cells as List(of String or Num or Widget)
@@ -235,11 +258,31 @@ class DataTable is Widget {
   // Makes an empty table (no columns, no rows).
   construct new()
 
+  // The item whose row is picked (null: none), of the rows `items` keeps;
+  // setting it picks the row holding that item.
+  selectedItem as Any
+
+  // The item whose row is picked (null: none), of the rows `items` keeps;
+  // setting it picks the row holding that item.
+  selectedItem=(value as Any or Signal(of Any) or Computed(of Any) or (Fn() as Any))
+
   // The note shown while it has no rows ("" shows none).
   empty as String
 
   // The note shown while it has no rows ("" shows none).
   empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
+  // Picks the row with this id (null: none), as a click would, and keeps the
+  // pick: the row shows selected whatever its own `selected` says, the pick
+  // follows its id through new data, and a click or the arrow keys pick
+  // (reported through `onSelectionChange`). A pick made here is not reported.
+  selectedKey as String or Null
+
+  // Picks the row with this id (null: none), as a click would, and keeps the
+  // pick: the row shows selected whatever its own `selected` says, the pick
+  // follows its id through new data, and a click or the arrow keys pick
+  // (reported through `onSelectionChange`). A pick made here is not reported.
+  selectedKey=(value as String or Null)
 
   // The note shown while it has no rows ("" shows none).
   empty(text as String) as DataTable
@@ -258,6 +301,27 @@ class DataTable is Widget {
 
   // `data()` that follows a signal.
   bindData(signal as Signal(of List(of DataTableRow)) or Computed(of List(of DataTableRow)) or (Fn() as List(of DataTableRow))) as DataTable
+
+  // Lays the table out as a designer stores it: its columns, the key they are
+  // kept under and, for a static table, its rows (a column whose `valueType`
+  // is "number" gives numbers). An items table keeps its rows: a program
+  // fills them in.
+  design(spec as DataTableDesign) as DataTable
+
+  // Picks the row with this id (null: none), as a click would, and keeps the
+  // pick: the row shows selected whatever its own `selected` says, the pick
+  // follows its id through new data, and a click or the arrow keys pick
+  // (reported through `onSelectionChange`). A pick made here is not reported.
+  selectedKey() as DataTable
+
+  // Picks the row with this id (null: none), as a click would, and keeps the
+  // pick: the row shows selected whatever its own `selected` says, the pick
+  // follows its id through new data, and a click or the arrow keys pick
+  // (reported through `onSelectionChange`). A pick made here is not reported.
+  selectedKey(key as String) as DataTable
+
+  // The id of the picked row (see `selectedKey`), or null.
+  getSelectedKey() as String or Null
 
   // Remembers the columns' order, widths and sorting under `key`.
   persist(key as String) as DataTable
@@ -283,6 +347,26 @@ class DataTable is Widget {
 
   // The rows' ids in the order shown (sorted).
   visibleRowIds() as List(of String)
+
+  // Keeps one row per item of a List (or a Signal, Computed or Fn holding
+  // one): render gives an item's row as a value (a Map of the row's fields),
+  // and every row goes to data with the item's key as its id, kept as long as
+  // the item is (by identity) wherever it moves.
+  items(of T)(source as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num)) as DataTable
+
+  // Links selectedItem both ways to a cell (a Signal): the cell picks the row
+  // holding its item, a pick (the user's, or one made in code with
+  // selectedIndex or selectedKey) writes the row's item, and an item that
+  // leaves the list clears the cell.
+  linkSelectedItem(cell as Signal(of Any)) as DataTable
+
+  // Follows a Signal, Computed or Fn with the picked item: the row holding it
+  // is picked (none when the list does not hold it).
+  bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any)) as DataTable
+
+  // The user picked a row (a click, or the arrow keys): its id. The table
+  // keeps the pick from then on (see `selectedKey`).
+  onSelectionChange(fn as Fn(DataTableSelectionChangeEvent))
 
   // Runs when a row is clicked, or reached by the arrow keys.
   onRowClick(fn as Fn(DataTableRowClick))
@@ -1771,6 +1855,16 @@ class ColumnBrowserColumnPressEvent(of T as ColumnBrowser) {
 class ColumnBrowserFocusRequestEvent(of T as ColumnBrowser) {
   // An arrow key moved to an entry (`handleKey`); the program focuses it.
   id as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a DataTable's SelectionChange event carries.
+class DataTableSelectionChangeEvent(of T as DataTable) {
+  // The user picked a row (a click, or the arrow keys): its id. The table
+  // keeps the pick from then on (see `selectedKey`).
+  key as String or Null
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

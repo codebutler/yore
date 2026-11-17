@@ -240,4 +240,161 @@ export const DataTableDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  rowValues: {
+    items: "items",
+    selected: "selectedItem",
+    setter: "data",
+    dim: "muted",
+  },
+  specs: [
+    {
+      key: "columns",
+      label: "Columns",
+      member: "design",
+      editor: "table-columns",
+      schema: {
+        k: "record",
+        fields: [
+          {
+            name: "source",
+            schema: {
+              k: "enum",
+              options: ["static", "items"],
+            },
+          },
+          {
+            name: "persistKey",
+            schema: {
+              k: "string",
+            },
+            optional: true,
+          },
+          {
+            name: "columns",
+            schema: {
+              k: "list",
+              of: {
+                k: "record",
+                fields: [
+                  {
+                    name: "id",
+                    schema: {
+                      k: "string",
+                    },
+                  },
+                  {
+                    name: "header",
+                    schema: {
+                      k: "string",
+                    },
+                  },
+                  {
+                    name: "cell",
+                    schema: {
+                      k: "string",
+                    },
+                  },
+                  {
+                    name: "sort",
+                    schema: {
+                      k: "string",
+                    },
+                    optional: true,
+                  },
+                  {
+                    name: "width",
+                    schema: {
+                      k: "number",
+                    },
+                  },
+                  {
+                    name: "align",
+                    schema: {
+                      k: "enum",
+                      options: ["left", "right", "center"],
+                    },
+                  },
+                  {
+                    name: "sortable",
+                    schema: {
+                      k: "boolean",
+                    },
+                  },
+                  {
+                    name: "valueType",
+                    schema: {
+                      k: "enum",
+                      options: ["text", "number"],
+                    },
+                    optional: true,
+                  },
+                ],
+              },
+            },
+          },
+          {
+            name: "rows",
+            schema: {
+              k: "list",
+              of: {
+                k: "record",
+                fields: [
+                  {
+                    name: "id",
+                    schema: {
+                      k: "string",
+                    },
+                  },
+                  {
+                    name: "cells",
+                    schema: {
+                      k: "map",
+                      of: {
+                        k: "oneOf",
+                        of: [
+                          {
+                            k: "string",
+                          },
+                          {
+                            k: "number",
+                          },
+                        ],
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      default: {
+        source: "static",
+        columns: [
+          {
+            id: "column1",
+            header: "Name",
+            cell: "",
+            width: 160,
+            align: "left",
+            sortable: true,
+          },
+        ],
+        rows: [],
+      },
+      formulas: [
+        {
+          path: ["columns"],
+          field: "cell",
+          target: "cells",
+        },
+        {
+          path: ["columns"],
+          field: "sort",
+          target: "sortKeys",
+          or: "cell",
+        },
+      ],
+    },
+  ],
 };

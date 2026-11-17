@@ -141,6 +141,33 @@ export interface Tags {
    *  bare, it paints itself. A subclass inherits it, through a private
    *  ancestor too. */
   readonly paintSurface?: PaintSurfaceTag;
+  /** `@wren-spec <key>` (a fluent method of one record parameter): the
+   *  record is a structured design property a designer stores under `key`
+   *  (a table's columns) and hands the method whole. Its field types are
+   *  the schema; `@wren-default` on the method is its JSON default. */
+  readonly spec?: string;
+  /** `@wren-editor <id>` (a `@wren-spec` method): the designer edits the
+   *  spec with the editor registered under `id`, never by the widget's name. */
+  readonly editor?: string;
+  /** `@wren-formula [<target>] [or=<field>]` (a String field of a spec's
+   *  record): the field is a Wren formula a designer evaluates per item
+   *  (`item`, `index`). With `target`, each result goes, in list order,
+   *  into that list field of the row a `@wren-rows` setter takes; an empty
+   *  formula falls back to the `or` field's (else gives ""). */
+  readonly formula?: FormulaTag;
+  /** `@wren-rows [dim=<field>]` (a fluent setter of one List of records with an `id`):
+   *  `items(source) {|item, index| row }` keeps one row value per item,
+   *  kept by identity like the on-request rows, and hands them all to this
+   *  setter, each with its key as `id`; the class's keyed pick
+   *  (`selectedKey`, `onSelectionChange`) gives `selectedItem`. `dim` names
+   *  the row's boolean a designer sets on the copies it sketches. */
+  readonly rows?: { readonly dim?: string };
+}
+
+/** What `@wren-formula` declares. */
+export interface FormulaTag {
+  readonly target?: string;
+  readonly or?: string;
 }
 
 /** What `@wren-paint-surface` declares. */
@@ -195,6 +222,10 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-design-outline": { sites: ["class"], arg: "word" },
   "wren-role": { sites: ["class"], arg: "word" },
   "wren-paint-surface": { sites: ["class"], arg: "text" },
+  "wren-spec": { sites: ["member"], arg: "word" },
+  "wren-editor": { sites: ["member"], arg: "word" },
+  "wren-formula": { sites: ["field"], arg: "text" },
+  "wren-rows": { sites: ["member"], arg: "text" },
 };
 
 /** Tags a subscript operator cannot carry, and why: each would make it
@@ -388,6 +419,41 @@ export function readTags(
             ...(given.has("painter") ? { painter: given.get("painter")! } : {}),
             ...(given.has("update") ? { update: given.get("update")! } : {}),
           };
+        break;
+      }
+      case "wren-spec": {
+        const w = word();
+        if (w) t.spec = w;
+        break;
+      }
+      case "wren-editor":
+        if (words.length === 1 && /^[a-z][a-z0-9-]*$/.test(words[0]!)) t.editor = words[0]!;
+        else fail(`takes an editor id (lowercase words joined by -), got "${text}".`);
+        break;
+      case "wren-formula": {
+        const formula: { -readonly [K in keyof FormulaTag]: FormulaTag[K] } = {};
+        let bad = words.length > 2;
+        for (const w of words) {
+          const or = /^or=([A-Za-z_]\w*)$/.exec(w);
+          if (or && formula.or === undefined) formula.or = or[1]!;
+          else if (IDENT.test(w) && formula.target === undefined && formula.or === undefined)
+            formula.target = w;
+          else bad = true;
+        }
+        if (bad)
+          fail(
+            `takes nothing, a row field the results go into, and/or or=<field> (the formula used when this one is empty), got "${text}".`,
+          );
+        else t.formula = formula;
+        break;
+      }
+      case "wren-rows": {
+        const dim = /^dim=([A-Za-z_]\w*)$/.exec(words[0] ?? "");
+        if (words.length > 1 || (words.length === 1 && !dim))
+          fail(
+            `takes nothing, or dim=<field> (the row's boolean a designer sets on its sketched copies), got "${text}".`,
+          );
+        else t.rows = dim ? { dim: dim[1]! } : {};
         break;
       }
       case "wren-role":

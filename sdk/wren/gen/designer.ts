@@ -9,12 +9,18 @@
 import { iconAsset } from "../../platform/renderer/icon-assets.ts";
 import { GENERATED_DIR, type GeneratedFiles } from "./emit-ts.ts";
 import type { ClassIR, ProgramIR, PropIR, TypeIR } from "./ir.ts";
-import type {
-  DesignRow,
-  DesignRowKind,
-  DesignValue,
-  DesignerControl,
-  DesignTemplate,
+import {
+  designJsonProblem,
+  type DesignFormula,
+  type DesignJson,
+  type DesignRow,
+  type DesignRowKind,
+  type DesignRowValues,
+  type DesignSchema,
+  type DesignSpec,
+  type DesignValue,
+  type DesignerControl,
+  type DesignTemplate,
 } from "../bindings/designer.ts";
 
 type Row = Omit<DesignRow, "default" | "derived"> & { readonly defaultTag?: string };
@@ -110,6 +116,147 @@ function templateOf(
   };
 }
 
+/** A spec's schema from the TypeScript type its method takes; null (with a
+ *  problem) for a type a stored design value cannot hold. */
+function schemaOf(type: TypeIR, where: string, problems: string[]): DesignSchema | null {
+  switch (type.k) {
+    case "string":
+    case "text":
+    case "path":
+      return type.literals?.every((l) => typeof l === "string")
+        ? { k: "enum", options: type.literals as string[] }
+        : { k: "string" };
+    case "int":
+    case "num":
+      return { k: "number" };
+    case "bool":
+      return { k: "boolean" };
+    case "enum":
+      return { k: "enum", options: type.options };
+    case "list":
+    case "map": {
+      const of = schemaOf(type.of, where, problems);
+      return of ? { k: type.k, of } : null;
+    }
+    case "oneOf": {
+      const of = type.of.map((t) => schemaOf(t, where, problems));
+      return of.every((t) => t !== null) ? { k: "oneOf", of: of as DesignSchema[] } : null;
+    }
+    case "record": {
+      const fields: { name: string; schema: DesignSchema; optional?: true }[] = [];
+      for (const f of type.fields) {
+        const schema = schemaOf(f.type, `${where}.${f.name}`, problems);
+        if (!schema) return null;
+        fields.push({ name: f.name, schema, ...(f.type.optional ? { optional: true } : {}) });
+      }
+      return { k: "record", fields };
+    }
+    default:
+      problems.push(`${where}: a @wren-spec holds plain data (text, numbers, lists, records).`);
+      return null;
+  }
+}
+
+/** The `@wren-formula` fields of a spec's record, and the path down to
+ *  each (through lists of records). */
+function formulasOf(type: TypeIR, path: readonly string[]): DesignFormula[] {
+  if (type.k === "list") return formulasOf(type.of, path);
+  if (type.k !== "record") return [];
+  return type.fields.flatMap((f) =>
+    f.formula
+      ? [
+          {
+            path,
+            field: f.name,
+            ...(f.formula.target !== undefined ? { target: f.formula.target } : {}),
+            ...(f.formula.or !== undefined ? { or: f.formula.or } : {}),
+          },
+        ]
+      : formulasOf(f.type, [...path, f.name]),
+  );
+}
+
+/** `@wren-rows`, from the class or the nearest ancestor that declares it. */
+function rowValuesOf(c: ClassIR, classes: ReadonlyMap<string, ClassIR>): DesignRowValues | null {
+  const declared = lineage(c, classes).find((k) => k.rowsSetter);
+  if (!declared?.rowsSetter) return null;
+  return {
+    items: "items",
+    selected: "selectedItem",
+    setter: declared.rowsSetter,
+    ...(declared.rowsDim !== undefined ? { dim: declared.rowsDim } : {}),
+  };
+}
+
+/** The `@wren-spec`s of a class and its ancestors (the nearest declaring
+ *  each key): each one's schema from its method's record parameter, its
+ *  JSON default, and its formula fields, whose targets must be list fields
+ *  of the `@wren-rows` setter's row. */
+function specsOf(
+  c: ClassIR,
+  classes: ReadonlyMap<string, ClassIR>,
+  problems: string[],
+): DesignSpec[] {
+  const chain = lineage(c, classes);
+  const rows = rowValuesOf(c, classes);
+  const rowType = rows
+    ? chain.flatMap((k) => k.methods).find((m) => m.name === rows.setter)?.params[0]?.type
+    : undefined;
+  const rowRecord = rowType?.k === "list" && rowType.of.k === "record" ? rowType.of : null;
+  const out: DesignSpec[] = [];
+  for (const k of chain)
+    for (const spec of k.specs ?? []) {
+      if (out.some((s) => s.key === spec.key)) continue;
+      const where = `${k.file}: ${k.name}.${spec.member} @wren-spec ${spec.key}`;
+      const method = k.methods.find((m) => m.name === spec.member);
+      const param = method?.params.length === 1 ? method.params[0]!.type : undefined;
+      if (!method?.fluent || param?.k !== "record") {
+        problems.push(`${where}: a spec is taken whole by a fluent method of one record.`);
+        continue;
+      }
+      const schema = schemaOf(param, where, problems);
+      if (!schema) continue;
+      let dflt: DesignJson = null;
+      try {
+        dflt = JSON.parse(spec.default ?? "null") as DesignJson;
+      } catch {
+        problems.push(`${where}: its @wren-default is not JSON.`);
+        continue;
+      }
+      const wrong = designJsonProblem(schema, dflt, "its @wren-default");
+      if (wrong) {
+        problems.push(`${where}: ${wrong}`);
+        continue;
+      }
+      const formulas = formulasOf(param, []);
+      for (const f of formulas) {
+        const at = `${where}: @wren-formula on ${[...f.path, f.field].join(".")}`;
+        if (f.target !== undefined) {
+          const target = rowRecord?.fields.find((x) => x.name === f.target);
+          if (!rowRecord)
+            problems.push(`${at}: a target needs @wren-rows on the class (the rows it fills).`);
+          else if (target?.type.k !== "list")
+            problems.push(`${at}: ${f.target} is no list field of the row ${rows!.setter} takes.`);
+        }
+        if (
+          f.or !== undefined &&
+          !formulas.some((o) => o.field === f.or && o.path.join(".") === f.path.join("."))
+        )
+          problems.push(`${at}: or=${f.or} names no formula field beside it.`);
+      }
+      out.push({
+        key: spec.key,
+        label: words(spec.key),
+        member: spec.member,
+        ...(spec.editor !== undefined ? { editor: spec.editor } : {}),
+        schema,
+        default: dflt,
+        formulas,
+      });
+    }
+  return out;
+}
+
 /** What a control class declares for the designer beyond its rows: the
  *  member that names its set of exclusive options, the calls it gets in a
  *  fixed box, the reader that says whether it shows itself and the
@@ -122,7 +269,14 @@ export function designerFacts(
   problems: string[] = [],
 ): Pick<
   DesignerControl,
-  "exclusiveGroup" | "placed" | "designOutline" | "role" | "order" | "paintSurface"
+  | "exclusiveGroup"
+  | "placed"
+  | "designOutline"
+  | "role"
+  | "order"
+  | "paintSurface"
+  | "rowValues"
+  | "specs"
 > {
   const chain = lineage(c, classes);
   // `@wren-control order=<n>`: this class's own place in a Toolbox.
@@ -136,6 +290,8 @@ export function designerFacts(
   const placed = chain.find((k) => k.placed !== undefined)?.placed;
   const designOutline = chain.find((k) => k.designOutline !== undefined)?.designOutline;
   const paintSurface = chain.find((k) => k.paintSurface !== undefined)?.paintSurface;
+  const rowValues = rowValuesOf(c, classes);
+  const specs = specsOf(c, classes, problems);
   return {
     ...(exclusiveGroup !== undefined ? { exclusiveGroup } : {}),
     ...(placed !== undefined ? { placed } : {}),
@@ -144,6 +300,8 @@ export function designerFacts(
     ...(c.role !== undefined ? { role: c.role } : {}),
     ...(order !== undefined ? { order } : {}),
     ...(paintSurface !== undefined ? { paintSurface } : {}),
+    ...(rowValues ? { rowValues } : {}),
+    ...(specs.length ? { specs } : {}),
   };
 }
 

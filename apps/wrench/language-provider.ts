@@ -8,6 +8,7 @@
 // written, and the projects it imports (F12: each library module a unit of
 // another module, and a problem with an import marked on its line).
 
+import { parseSpecFormulaKey, specFormulaText } from "../../sdk/wren/runtime/spec-model.ts";
 import {
   type Definition,
   type LangClass,
@@ -536,11 +537,12 @@ export function wrenchLanguageProvider(
     const ref = parseFormulaUnit(unit);
     const form = formulaForm(project(), unit);
     if (!ref || !form) return [];
-    const columnFormula = ref.key.startsWith("column:");
-    const table = columnFormula
-      ? form.doc.controls.find((c) => c.id === ref.objectId && c.type === "DataTable")
+    // A formula a structured design property holds is evaluated per item
+    // of its own control's rows (`@wren-formula` on a `@wren-rows` control).
+    const rows = parseSpecFormulaKey(ref.key)
+      ? form.doc.controls.find((c) => c.id === ref.objectId)
       : undefined;
-    const repeater = table?.id ?? templateMap(form.doc.controls).get(ref.objectId);
+    const repeater = rows?.id ?? templateMap(form.doc.controls).get(ref.objectId);
     if (repeater === undefined) return [];
     const text = repeaterItemType(form.doc, repeater);
     let item: Type = (text && parseTypeText(text)) || { kind: "any" };
@@ -877,12 +879,10 @@ export function formulaProblems(
   const ref = parseFormulaUnit(unit);
   const form = formulaForm(project, unit);
   if (!ref || !form) return [];
-  const table = form.doc.controls.find((c) => c.id === ref.objectId)?.table;
-  const [, columnId, columnField] = /^column:([^:]+):(cell|sort)$/.exec(ref.key) ?? [];
-  const column = columnId ? table?.columns.find((c) => c.id === columnId) : undefined;
+  const control = form.doc.controls.find((c) => c.id === ref.objectId);
   const source =
-    (columnField === "cell" ? column?.cell : columnField === "sort" ? column?.sort : undefined) ??
-    form.doc.controls.find((c) => c.id === ref.objectId)?.binds?.[ref.key]?.formula ??
+    (control ? specFormulaText(control.type, control.specs, ref.key) : null) ??
+    control?.binds?.[ref.key]?.formula ??
     form.doc.tray?.find((t) => t.id === ref.objectId)?.[
       ref.key === "value" ? "value" : "formula"
     ] ??
@@ -912,7 +912,6 @@ export function formulaProblems(
           `A cycle: ${cycle.path}. One of these must not read the others.`,
         ),
       );
-  const control = form.doc.controls.find((c) => c.id === ref.objectId);
   const bind = control?.binds?.[ref.key];
   const type = service?.expressionType(unit) ?? null;
   if (bind?.twoWay && type && !(type.kind === "class" && type.name === "Signal"))

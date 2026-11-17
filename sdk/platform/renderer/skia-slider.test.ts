@@ -1,3 +1,4 @@
+import { wasmYogaEngine } from "./yoga-wasm-engine.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { tmpdir } from "node:os";
@@ -380,7 +381,13 @@ function mechanicalFixture() {
       },
     },
   };
-  const tree = new SkiaTree(root.snapshot(), target, () => ({ type: "ignored" }), inputs);
+  const tree = new SkiaTree(
+    { engine: wasmYogaEngine, threaded: true },
+    root.snapshot(),
+    target,
+    () => ({ type: "ignored" }),
+    inputs,
+  );
   for (const slider of sliders) {
     const state = slider.state.control;
     const initial = renderer.prepareSliderProjection(tree, 1, {

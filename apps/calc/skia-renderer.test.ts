@@ -14,6 +14,11 @@ import { CALC_FRAME_OPTIONS, mountCalc } from "./view.ts";
 import { YogaLayoutBox } from "../../sdk/platform/renderer/yoga-layout.ts";
 import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
 import { SkiaWidgetRenderer } from "../../sdk/platform/renderer/skia-renderer.ts";
+import { SkiaWidgetRenderer as CoreSkiaWidgetRenderer } from "../../sdk/platform/renderer/skia-renderer-core.ts";
+import { EngineSceneLayout } from "../../sdk/platform/renderer/scene-layout-core.ts";
+import { wasmYogaEngine } from "../../sdk/platform/renderer/yoga-wasm-engine.ts";
+import { layoutWorkerService } from "../../sdk/platform/renderer/renderer-workers.ts";
+import { bindStorageHost } from "../../sdk/platform/storage-host.ts";
 import { SkiaCapabilityAdmissionError } from "../../sdk/platform/renderer/skia-capability-admission.ts";
 import type { ThemePalette } from "../../sdk/platform/renderer/skia-painter.ts";
 import { windowFrameNode as frameOf } from "../../sdk/gui/internal/window-frame/frame-node.ts";
@@ -52,13 +57,12 @@ const palette: ThemePalette = {
   share: foreground,
 };
 
-function calculator() {
+function calculator(renderer: CoreSkiaWidgetRenderer = new SkiaWidgetRenderer()) {
   const text = new SkiaText(kit, { ui: font, mono: font, display: displayFont });
   const surface = requiredFixtureValue(
     kit.MakeSurface(320, 480),
     "apps/calc/skia-renderer.test.ts requires kit.MakeSurface(320, 480)",
   );
-  const renderer = new SkiaWidgetRenderer();
   let invalidations = 0;
   const root = new Window({ frame: CALC_FRAME_OPTIONS });
   const target = {
@@ -861,5 +865,57 @@ test("repeated independent calculator mounts release retained nodes and fonts", 
     }
     await Promise.resolve();
     expect(YogaLayoutBox.liveCount).toBe(baseline);
+  }
+});
+
+test("explicit synchronous layout uses its engine and never starts browser layout workers", async () => {
+  let created = 0;
+  let workers = 0;
+  const values = new Map<string, string>([["yore.skia.layoutThread", "always"]]);
+  const storage = {
+    get: (key: string) => values.get(key) ?? null,
+    set: (key: string, value: string) => {
+      values.set(key, value);
+    },
+    delete: (key: string) => {
+      values.delete(key);
+    },
+    clear: () => {
+      values.clear();
+    },
+    entries: (prefix = "") => [...values.entries()].filter(([key]) => key.startsWith(prefix)),
+  };
+  const unbindStorage = bindStorageHost({
+    local: storage,
+    session: storage,
+    onLocalChange: () => () => {},
+  });
+  const unbindWorker = layoutWorkerService.bind(() => {
+    workers++;
+    throw new Error("Synchronous layout must not create a worker");
+  });
+  const renderer = new CoreSkiaWidgetRenderer({
+    engine: {
+      values: wasmYogaEngine.values,
+      create() {
+        created++;
+        return wasmYogaEngine.create();
+      },
+    },
+    threaded: false,
+  });
+  let app: ReturnType<typeof calculator> | undefined;
+  try {
+    app = calculator(renderer);
+    for (const key of ["2", "+", "3", "="]) app.click(key);
+    expect(app.engine.display.get()).toBe("5");
+    app.renderer.draw(app.tree);
+    expect(created).toBeGreaterThan(0);
+    expect(app.tree.layout).toBeInstanceOf(EngineSceneLayout);
+    expect(workers).toBe(0);
+  } finally {
+    app?.dispose();
+    await unbindWorker();
+    unbindStorage();
   }
 });

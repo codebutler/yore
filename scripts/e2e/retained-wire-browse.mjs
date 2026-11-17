@@ -1,3 +1,4 @@
+import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 // Breadcrumb navigation, offline state, lifecycle, and visual proof for Wire browse.
 
 import assert from "node:assert/strict";
@@ -7,6 +8,7 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const referenceOnly = process.env.YORE_E2E_REFERENCE === "1";
+/** @type {string[]} */
 const errors = [];
 mkdirSync(out, { recursive: true });
 
@@ -14,7 +16,8 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 900, height: 660 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(installBrowserInspection);
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Wire Browse ${Date.now().toString(36)}`;
@@ -49,19 +52,14 @@ try {
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [460, 360]);
 
   if (!referenceOnly) {
-    assert.equal(
-      await win.evaluate((node) =>
-        Boolean(node.$root.querySelector('[data-yore-recipe="window"]')),
-      ),
-      true,
-    );
+    assert.equal(await win.evaluate((node) => Boolean(window.__pcE2E?.root(node))), true);
     await win.getByText("⌂", { exact: true }).click();
     await win.getByText("Error: EOFFLINE", { exact: true }).waitFor();
   }
 
   await win.locator(".yore-close").click();
   await win.waitFor({ state: "detached", timeout: 5_000 });
-  await page.evaluate(() => window.__wireBrowseProof.peerState.reset());
+  await page.evaluate(() => window.__wireBrowseProof?.peerState.reset());
   assert.deepEqual(errors, []);
   console.log(`PASS Wire browse ${referenceOnly ? "reference render" : "interactions and close"}`);
   console.log(`SHOT ${shot}`);

@@ -7,6 +7,8 @@ import {
   prepareAngleCheckout,
 } from "./build-angle-dependencies.mjs";
 
+/** @typedef {{schema:number,sourceCommit:string,pinSha256:string,argsSha256:string,libraries:Record<string,string>}} FixtureManifest */
+/** @param {(fixture:{cache:string,directory:string,manifest:FixtureManifest,save:()=>Promise<number>})=>Promise<void>} run */
 async function fixture(run) {
   const result = Bun.spawnSync(["mktemp", "-d"]);
   if (!result.success) throw new Error(result.stderr.toString());
@@ -14,6 +16,7 @@ async function fixture(run) {
   const failures = [];
   try {
     const directory = `${cache}/angle/out/YoreMetal`;
+    /** @type {Record<string,string>} */
     const libraries = {};
     for (const name of ["libEGL.dylib", "libGLESv2.dylib"]) {
       const bytes = `test artifact ${name}`;
@@ -46,7 +49,10 @@ test("ANGLE artifact verification is offline and rejects either changed library"
     for (const name of ["libEGL.dylib", "libGLESv2.dylib"]) {
       const original = await Bun.file(`${directory}/${name}`).arrayBuffer();
       await Bun.write(`${directory}/${name}`, "corrupt");
-      await expect(verifyAngleArtifacts(cache)).rejects.toThrow(`Changed ANGLE artifact: ${name}`);
+      {
+        expect(verifyAngleArtifacts(cache)).rejects.toThrow(`Changed ANGLE artifact: ${name}`);
+        await Promise.resolve();
+      }
       await Bun.write(`${directory}/${name}`, original);
     }
     expect(await verifyAngleArtifacts(cache)).toBe(directory);
@@ -55,18 +61,29 @@ test("ANGLE artifact verification is offline and rejects either changed library"
 
 test("ANGLE refuses stale source, flags, dependency pins and incomplete publication", async () => {
   await fixture(async ({ cache, manifest, save }) => {
-    for (const key of ["sourceCommit", "pinSha256", "argsSha256"]) {
+    /** @type {Array<"sourceCommit" | "pinSha256" | "argsSha256">} */
+    const keys = ["sourceCommit", "pinSha256", "argsSha256"];
+    for (const key of keys) {
       const original = manifest[key];
       manifest[key] = "0".repeat(original.length);
       await save();
-      await expect(verifyAngleArtifacts(cache)).rejects.toThrow("provenance");
+      {
+        expect(verifyAngleArtifacts(cache)).rejects.toThrow("provenance");
+        await Promise.resolve();
+      }
       manifest[key] = original;
     }
     delete manifest.libraries["libGLESv2.dylib"];
     await save();
-    await expect(verifyAngleArtifacts(cache)).rejects.toThrow("Missing ANGLE artifact");
+    {
+      expect(verifyAngleArtifacts(cache)).rejects.toThrow("Missing ANGLE artifact");
+      await Promise.resolve();
+    }
     await Bun.write(`${cache}/verified-manifest.json`, "null");
-    await expect(verifyAngleArtifacts(cache)).rejects.toThrow("provenance");
+    {
+      expect(verifyAngleArtifacts(cache)).rejects.toThrow("provenance");
+      await Promise.resolve();
+    }
   });
 });
 
@@ -83,6 +100,7 @@ test("ANGLE build inputs reject repository caches and unpinned GN flags", async 
 
 test("ANGLE source acquisition stays offline unless requested and never resets changed sources", async () => {
   await fixture(async ({ cache }) => {
+    /** @param {...string} args */
     const run = (...args) => {
       const result = Bun.spawnSync(args, { stdout: "pipe", stderr: "pipe" });
       if (!result.success) throw new Error(result.stderr.toString());
@@ -106,22 +124,32 @@ test("ANGLE source acquisition stays offline unless requested and never resets c
     );
     const commit = run("git", "-C", upstream, "rev-parse", "HEAD");
     const checkout = `${cache}/checkout`;
-    await expect(prepareAngleCheckout(checkout, upstream, commit, false)).rejects.toThrow(
-      "Offline",
-    );
+    {
+      expect(prepareAngleCheckout(checkout, upstream, commit, false)).rejects.toThrow("Offline");
+      await Promise.resolve();
+    }
     await prepareAngleCheckout(checkout, upstream, commit, true);
     // The source URL is deliberately invalid: offline verification must not fetch.
     await prepareAngleCheckout(checkout, "invalid://offline", commit, false);
-    await expect(prepareAngleCheckout(checkout, upstream, "0".repeat(40), true)).rejects.toThrow(
-      "clean",
-    );
+    {
+      expect(prepareAngleCheckout(checkout, upstream, "0".repeat(40), true)).rejects.toThrow(
+        "clean",
+      );
+      await Promise.resolve();
+    }
     expect(run("git", "-C", checkout, "rev-parse", "HEAD")).toBe(commit);
     await Bun.write(`${checkout}/source`, "user modification");
-    await expect(prepareAngleCheckout(checkout, upstream, commit, true)).rejects.toThrow("clean");
+    {
+      expect(prepareAngleCheckout(checkout, upstream, commit, true)).rejects.toThrow("clean");
+      await Promise.resolve();
+    }
     expect(await Bun.file(`${checkout}/source`).text()).toBe("user modification");
     const interrupted = `${cache}/interrupted`;
     await Bun.write(`${interrupted}/keep`, "user data");
-    await expect(prepareAngleCheckout(interrupted, upstream, commit, true)).rejects.toThrow();
+    {
+      expect(prepareAngleCheckout(interrupted, upstream, commit, true)).rejects.toThrow();
+      await Promise.resolve();
+    }
     expect(await Bun.file(`${interrupted}/keep`).text()).toBe("user data");
   });
 });

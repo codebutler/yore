@@ -1,3 +1,4 @@
+import { requiredValue } from "./invariant.ts";
 import type { EditingSelection } from "./editing-session-contract.ts";
 
 export type EditorCommentKind = "html" | "slash" | "block";
@@ -41,7 +42,10 @@ export function editorCommentEdits(
       for (let at = range.from; at <= range.to; ) {
         const end = lineEnd(at);
         const value = text.slice(at, end);
-        const indent = /^[\t ]*/.exec(value)![0].length;
+        const indent = requiredValue(
+          /^[\t ]*/.exec(value),
+          "editor-comments.ts: expected /^[\\t ]*/.exec(value)",
+        )[0].length;
         if (
           value.length > indent ||
           range.from === range.to ||
@@ -68,19 +72,38 @@ export function editorCommentEdits(
     const groups: { from: number; to: number; kind: EditorCommentKind }[] = [];
     for (const range of ranges) {
       const from = byLine
-        ? range.from + /^[\t ]*/.exec(text.slice(range.from, range.to))![0].length
+        ? range.from +
+          requiredValue(
+            /^[\t ]*/.exec(text.slice(range.from, range.to)),
+            "editor-comments.ts: expected /^[\\t ]*/.exec(text.slice(range.from, range.to))",
+          )[0].length
         : range.from;
       const previous = groups.at(-1);
       if (previous && previous.to >= from && previous.kind === range.kind)
         previous.to = Math.max(previous.to, range.to);
-      else groups.push({ from, to: range.to, kind: range.kind! });
+      else
+        groups.push({
+          from,
+          to: range.to,
+          kind: requiredValue(range.kind, "editor-comments.ts: expected range.kind"),
+        });
     }
     const plans = groups.map(({ from, to, kind }) => {
       const open = kind === "html" ? "<!--" : "/*";
       const close = kind === "html" ? "-->" : "*/";
       const selected = text.slice(from, to);
-      const left = from + /^\s*/.exec(selected)![0].length;
-      const right = to - /\s*$/.exec(selected)![0].length;
+      const left =
+        from +
+        requiredValue(
+          /^\s*/.exec(selected),
+          "editor-comments.ts: expected /^\\s*/.exec(selected)",
+        )[0].length;
+      const right =
+        to -
+        requiredValue(
+          /\s*$/.exec(selected),
+          "editor-comments.ts: expected /\\s*$/.exec(selected)",
+        )[0].length;
       let start = -1,
         end = -1;
       if (

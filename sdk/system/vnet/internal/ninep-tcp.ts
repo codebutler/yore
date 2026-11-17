@@ -34,7 +34,7 @@ const MAX_FRAME = 2 * 1024 * 1024;
 
 function byteAt(bytes: Uint8Array, index: number): number {
   const byte = bytes[index];
-  if (byte === undefined) throw new RangeError(`9P frame byte ${index} is missing`);
+  if (byte === undefined) throw new RangeError(`9P frame byte ${String(index)} is missing`);
   return byte;
 }
 
@@ -69,7 +69,7 @@ export function createNinePFramer(
         byteAt(buf, 0) | (byteAt(buf, 1) << 8) | (byteAt(buf, 2) << 16) | (byteAt(buf, 3) << 24);
       if (size < MIN_FRAME || size > MAX_FRAME) {
         dead = true;
-        onError(`9p/tcp: bad frame size ${size}`);
+        onError(`9p/tcp: bad frame size ${String(size)}`);
         return;
       }
       if (buf.length < size) return;
@@ -112,6 +112,7 @@ export function serveNinePTcp(
       const queue: Uint8Array[] = [];
       let draining = false;
       let closed = false;
+      const isClosed = () => closed;
       surface.onClose(() => {
         closed = true;
       });
@@ -131,8 +132,8 @@ export function serveNinePTcp(
               surface.close();
               return;
             }
-            if (closed) return;
-            if (reply) surface.write(reply);
+            if (isClosed()) return;
+            surface.write(reply);
           }
         } finally {
           draining = false;
@@ -141,7 +142,10 @@ export function serveNinePTcp(
       const feed = createNinePFramer(
         (frame) => {
           queue.push(frame);
-          drain();
+          void drain().catch((error: unknown) => {
+            console.warn("9p/tcp: drain failed:", error);
+            surface.close();
+          });
         },
         (reason) => {
           console.warn(reason);

@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../sdk/std/testing/promise.ts";
 import { test, expect } from "bun:test";
 import {
   parseFollowTarget,
@@ -130,9 +131,11 @@ test("lastTsForAuthor returns the max ts for that author, 0 if none", () => {
 
 test("maybeBackfill fetches once per subscribed roster peer, then skips it", async () => {
   const calls: [string, number][] = [];
-  const backfillFrom = async (pk: string, since: number) => {
-    calls.push([pk, since]);
-    return 0;
+  const backfillFrom = (pk: string, since: number) => {
+    return fixturePromise(() => {
+      calls.push([pk, since]);
+      return 0;
+    });
   };
   const backfilled = new Set();
   const roster = [{ pubkey: ALICE }, { pubkey: BOB }]; // BOB not subscribed
@@ -147,9 +150,11 @@ test("maybeBackfill fetches once per subscribed roster peer, then skips it", asy
 
 test("refreshAll re-fetches every subscribed+online feed regardless of the backfilled cache", async () => {
   const calls: string[] = [];
-  const backfillFrom = async (pk: string) => {
-    calls.push(pk);
-    return 5;
+  const backfillFrom = (pk: string) => {
+    return fixturePromise(() => {
+      calls.push(pk);
+      return 5;
+    });
   };
   const roster = [{ pubkey: ALICE }, { pubkey: BOB }];
   const total = await refreshAll(roster, subSet, events, backfillFrom);
@@ -195,4 +200,12 @@ test("searchEvents: AND terms across title + HTML-stripped body, case-insensitiv
   expect(searchEvents(events, "em").map((e) => e.id)).toEqual([]);
   expect(searchEvents(events, "").length).toBe(2);
   expect(searchEvents(events, "nomatch").length).toBe(0);
+});
+
+test("foreign follow targets and queries retain their established normalization", () => {
+  const pubkey = "a".repeat(64);
+  expect(parseFollowTarget({ toString: () => pubkey })).toBe(pubkey);
+  expect(parseFollowTarget(null)).toBeNull();
+  expect(searchEvents([], null)).toEqual([]);
+  expect(searchEvents([], 42)).toEqual([]);
 });

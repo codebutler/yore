@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../../sdk/std/testing/required.ts";
 // Headless Skia Sheet scroll benchmark (#1557): the real Sheet widget on real
 // CanvasKit, scrolled one row per step. Each step is `scrollTo` + flush + draw,
 // the same work a wheel step costs the Skia desktop minus the browser.
@@ -35,7 +36,9 @@ const face = new Uint8Array(
 const cells: Record<string, { v: string | number; bold?: boolean }> = {};
 for (let row = 1; row <= 100; row++)
   for (let col = 0; col < 10; col++)
-    cells[`${String.fromCharCode(65 + col)}${row}`] = { v: col === 0 ? `Row ${row}` : row * col };
+    cells[`${String.fromCharCode(65 + col)}${String(row)}`] = {
+      v: col === 0 ? `Row ${String(row)}` : row * col,
+    };
 const sheet = new Sheet({ version: 1, cells, cols: {}, rows: {}, images: [] })
   .editable(true)
   .w(W)
@@ -47,8 +50,11 @@ const counters = { builds: 0, measures: 0, draws: 0 };
 if (counting) {
   const { SkiaParagraphText } = await import("../../sdk/platform/renderer/skia-paragraph.ts");
   const proto = SkiaParagraphText.prototype;
-  const measure = proto.measure,
-    draw = proto.draw;
+  // Preserve each original receiver with apply; hooks live for this benchmark process.
+  // oxlint-disable-next-line typescript/unbound-method
+  const measure = proto.measure;
+  // oxlint-disable-next-line typescript/unbound-method
+  const draw = proto.draw;
   proto.measure = function (...a) {
     counters.measures++;
     return measure.apply(this, a);
@@ -57,6 +63,8 @@ if (counting) {
     counters.draws++;
     return draw.apply(this, a);
   };
+  // Forward original.apply(this, a); instrumentation lives for this benchmark process.
+  // oxlint-disable-next-line typescript/unbound-method
   const make = kit.ParagraphBuilder.MakeFromFontCollection;
   kit.ParagraphBuilder.MakeFromFontCollection = function (...a) {
     counters.builds++;
@@ -65,11 +73,14 @@ if (counting) {
 }
 let flushMs = 0,
   flushCalls = 0;
+// Forward original.apply(this, args); instrumentation lives for this benchmark process.
+// oxlint-disable-next-line typescript/unbound-method
 const flush = SceneLayout.prototype.flush;
 SceneLayout.prototype.flush = function (...args) {
   const start = performance.now();
   try {
-    return flush.apply(this, args);
+    flush.apply(this, args);
+    return;
   } finally {
     flushMs += performance.now() - start;
     flushCalls++;
@@ -77,7 +88,7 @@ SceneLayout.prototype.flush = function (...args) {
 };
 
 const renderer = new SkiaWidgetRenderer();
-const surface = kit.MakeSurface(W, H)!;
+const surface = requirePresent(kit.MakeSurface(W, H), "kit.MakeSurface(W, H)");
 const text = new SkiaText(kit, { ui: face });
 const mounted = sheet.mount(renderer, {
   kit,
@@ -126,7 +137,7 @@ for (let step = 1; step <= steps + WARMUP; step++) {
   tree.scrollTo(scroller.id, 0, scrollStep(step));
   const top = tree.scrollOffsets.get(scroller.id)?.top ?? 0;
   if (top === previousTop)
-    throw new Error(`Scroll did not move at step ${step}; reduce viewport height`);
+    throw new Error(`Scroll did not move at step ${String(step)}; reduce viewport height`);
   previousTop = top;
   const scrolled = performance.now();
   mounted.flush();
@@ -148,7 +159,7 @@ const nodes = descendants(sheet).length;
 console.log(
   JSON.stringify({
     steps,
-    viewport: `${W}x${H}`,
+    viewport: `${String(W)}x${String(H)}`,
     nodes,
     finalTop: tree.scrollOffsets.get(scroller.id)?.top ?? 0,
     stepMedianMs: +median(times).toFixed(2),

@@ -19,7 +19,7 @@ type NativeFileRuntime = {
 };
 
 function runtime() {
-  const nativeRuntime = (globalThis as typeof globalThis & { Bun?: NativeFileRuntime }).Bun;
+  const nativeRuntime = (globalThis as { Bun?: NativeFileRuntime }).Bun;
   if (!nativeRuntime) throw new Error("Native SQLite userFS requires the Bun runtime");
   return nativeRuntime;
 }

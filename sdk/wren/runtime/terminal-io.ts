@@ -23,7 +23,7 @@ export function terminalIO(
       stdout.write(encoder.encode(text));
     },
     async readLine(): Promise<string | null> {
-      while (true) {
+      for (;;) {
         const end = pending.indexOf("\n");
         if (end >= 0) {
           const line = pending.slice(0, end).replace(/\r$/, "");

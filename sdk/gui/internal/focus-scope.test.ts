@@ -3,7 +3,7 @@ import { FocusScope } from "./focus-scope.ts";
 
 describe("FocusScope", () => {
   test("routes only confirmed focus and ignores stale blur", () => {
-    const scope = new FocusScope<object>();
+    const scope = new FocusScope();
     const a = { root: {}, id: 1 };
     const b = { root: {}, id: 2 };
     const requestA = scope.request(a);
@@ -18,7 +18,7 @@ describe("FocusScope", () => {
   });
 
   test("a stale host result cannot replace a newer request", () => {
-    const scope = new FocusScope<object>();
+    const scope = new FocusScope();
     const first = scope.request({ root: {}, id: 1 });
     const second = scope.request({ root: {}, id: 2 });
     scope.resolve(first, true);
@@ -28,7 +28,7 @@ describe("FocusScope", () => {
   });
 
   test("request results are one-shot and external focus invalidates pending results", () => {
-    const scope = new FocusScope<object>();
+    const scope = new FocusScope();
     const requested = scope.request({ root: {}, id: 1 });
     scope.resolve(requested, false);
     scope.resolve(requested, true);
@@ -43,7 +43,7 @@ describe("FocusScope", () => {
 
   test("removing a root clears its request and confirmed owner", () => {
     const root = {};
-    const scope = new FocusScope<object>();
+    const scope = new FocusScope();
     scope.request({ root, id: 1 });
     scope.observe({ root, id: 1 }, true);
     scope.removeRoot(root);
@@ -54,7 +54,7 @@ describe("FocusScope", () => {
   test("confirmed-focus receipts distinguish duplicate observation from blur/refocus ABA", () => {
     const root = {};
     const owner = { root, id: 1 };
-    const scope = new FocusScope<object>();
+    const scope = new FocusScope();
     const absent = scope.capture();
     scope.observe(owner, true);
     const first = scope.capture();

@@ -8,7 +8,11 @@ import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../../
 import { mimeForName } from "../../files/internal/mime.ts";
 import { renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
 import { hasScript, renderPage } from "../render.ts";
-import { isSameLocalOrigin, vfsPathFromRequestPath } from "./local-gateway-host.ts";
+import {
+  isSameLocalOrigin,
+  renderNoFolderPage,
+  vfsPathFromRequestPath,
+} from "./local-gateway-host.ts";
 import { verifyPost, type PostSignature } from "../post-signature.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
 
@@ -80,6 +84,19 @@ export async function serveLocalFileRequest(opts: {
 
   if (!entry) {
     return { status: 404, body: "Not Found" };
+  }
+
+  // A folder with no home page. Not its bytes (Surf offered to save the
+  // folder record), and not a listing: nothing the gateway sees tells a
+  // user's navigation from a local page's script, and a listing would let
+  // any local page enumerate the disk.
+  if (entry.type === "folder") {
+    if (method === "POST") return { status: 405, body: "Method Not Allowed" };
+    return {
+      status: 404,
+      headers: { "content-type": "text/html; charset=utf-8" },
+      body: method === "HEAD" ? "" : renderNoFolderPage(entry.path || vfsPath),
+    };
   }
 
   if (entry.type === "webpage" || entry.type === "note") {
@@ -174,7 +191,7 @@ async function servePage(
 }
 
 function looksLikeFullHtmlDocument(text: string): boolean {
-  return /^\s*<(!doctype\b|html\b)/i.test(String(text || ""));
+  return /^\s*<(!doctype\b|html\b)/i.test(text || "");
 }
 
 async function resolveLocalHome(folderPath: string): Promise<FileEntry | null> {
@@ -186,7 +203,7 @@ async function resolveLocalHome(folderPath: string): Promise<FileEntry | null> {
   }
   const pages = entries.filter((e) => e.type === "webpage" || e.type === "note");
   const idx = pages.find((e) => /^index(\.\w+)?$/i.test(e.name || ""));
-  const pick = idx || pages[0];
+  const pick = idx ?? pages.at(0);
   if (!pick?.path) return null;
   try {
     return (await vfsStat(pick.path)) as FileEntry;

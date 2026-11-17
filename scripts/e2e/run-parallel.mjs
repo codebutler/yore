@@ -51,6 +51,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { cpus } from "node:os";
 import { MEMORY_ESTIMATES_MB } from "./memory-estimates.mjs";
 
+/** @typedef {{label:string,mb:number,cmd:string}} JobSpec */
+/** @typedef {JobSpec&{ok:boolean,code:number|null,ms:number,out:string,peakKb:number,flaky?:boolean}} JobResult */
 const BASE_MB = 512;
 const DEFAULT_JOB_MB = 1000;
 
@@ -58,6 +60,7 @@ const args = process.argv.slice(2);
 let jobs = Number(process.env.E2E_JOBS || Math.max(2, Math.floor(cpus().length / 2)));
 let retries = 1;
 let jobTimeoutSec = Number(process.env.E2E_JOB_TIMEOUT || 300);
+/** @type {JobSpec[]} */
 const specs = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--jobs") {
@@ -74,10 +77,13 @@ for (let i = 0; i < args.length; i++) {
   }
   const eq = args[i].indexOf("=");
   if (eq < 0) {
-    console.error(`bad spec (want "label=command"): ${args[i]}`);
+    console.error(`bad spec (want "label=command"): ${String(args[i])}`);
     process.exit(2);
   }
-  const [, label, mb] = args[i].slice(0, eq).match(/^(.*?)(?:@(\d+))?$/);
+  const match = args[i].slice(0, eq).match(/^(.*?)(?:@(\d+))?$/);
+  const label = match?.at(1);
+  if (label === undefined) throw new Error("Invalid parallel job label");
+  const mb = match?.at(2);
   const estimate = mb ? Number(mb) : (MEMORY_ESTIMATES_MB[label] ?? DEFAULT_JOB_MB);
   specs.push({ label, mb: estimate, cmd: args[i].slice(eq + 1) });
 }
@@ -88,6 +94,7 @@ if (!specs.length) {
 if (!Number.isFinite(jobs) || jobs < 1) jobs = 1;
 if (!Number.isFinite(jobTimeoutSec) || jobTimeoutSec <= 0) jobTimeoutSec = 300;
 
+/** @param {number} ms */
 const fmt = (ms) => `${(ms / 1000).toFixed(1)}s`;
 
 /** The cgroup's memory limit in MB (v2, then v1), or null when unlimited. */
@@ -106,8 +113,10 @@ const limitMb = memoryLimitMb();
 const budgetMb = limitMb == null ? Infinity : limitMb - BASE_MB;
 
 /** Anonymous RSS in KB of each live job's process tree (Linux only). */
+/** @type {Map<number,{peakKb:number}>} */
 const live = new Map(); // child pid -> job record with peakKb
 function sampleMemory() {
+  /** @type {Map<number,{ppid:number,anon:number}>} */
   const procs = new Map();
   for (const pid of readdirSync("/proc")) {
     if (!/^\d+$/.test(pid)) continue;
@@ -118,6 +127,7 @@ function sampleMemory() {
       procs.set(Number(pid), { ppid, anon });
     } catch {}
   }
+  /** @type {Map<number,number>} */
   const totals = new Map();
   for (const [pid, p] of procs) {
     // Walk up to the job's own child, if this process belongs to one.
@@ -130,7 +140,7 @@ function sampleMemory() {
   }
   for (const [pid, kb] of totals) {
     const job = live.get(pid);
-    job.peakKb = Math.max(job.peakKb, kb);
+    if (job) job.peakKb = Math.max(job.peakKb, kb);
   }
 }
 const canSample = (() => {
@@ -142,8 +152,10 @@ const canSample = (() => {
   }
 })();
 const sampler = canSample ? setInterval(sampleMemory, 500) : null;
-const peak = (r) => (r.peakKb ? `${Math.round(r.peakKb / 1024)} MB` : "—");
+/** @param {{peakKb:number}} r */
+const peak = (r) => (r.peakKb ? `${String(Math.round(r.peakKb / 1024))} MB` : "—");
 
+/** @param {JobSpec} spec @returns {Promise<JobResult>} */
 function runOne(spec) {
   return new Promise((resolve) => {
     const started = Date.now();
@@ -157,23 +169,35 @@ function runOne(spec) {
       detached: true,
     });
     const job = { peakKb: 0 };
-    live.set(child.pid, job);
+    const pid = child.pid;
+    if (pid !== undefined) live.set(pid, job);
     let out = "";
     let timedOut = false;
-    child.stdout.on("data", (d) => (out += d));
-    child.stderr.on("data", (d) => (out += d));
+    child.stdout.on(
+      "data",
+      /** @param {Buffer} d */ (d) => {
+        out += d.toString();
+      },
+    );
+    child.stderr.on(
+      "data",
+      /** @param {Buffer} d */ (d) => {
+        out += d.toString();
+      },
+    );
     const timer = setTimeout(() => {
       timedOut = true;
-      out += `\n[run-parallel] ${spec.label} still running after ${jobTimeoutSec}s — killed\n`;
+      out += `\n[run-parallel] ${spec.label} still running after ${String(jobTimeoutSec)}s — killed\n`;
       try {
-        process.kill(-child.pid, "SIGKILL");
+        if (pid !== undefined) process.kill(-pid, "SIGKILL");
+        else child.kill("SIGKILL");
       } catch {
         child.kill("SIGKILL");
       }
     }, jobTimeoutSec * 1000);
     child.on("close", (code) => {
       clearTimeout(timer);
-      live.delete(child.pid);
+      if (pid !== undefined) live.delete(pid);
       const ms = Date.now() - started;
       const ok = code === 0 && !timedOut;
       const mark = timedOut ? "⏱️" : ok ? "✅" : "❌";
@@ -187,10 +211,11 @@ function runOne(spec) {
 
 console.log(
   limitMb == null
-    ? `run-parallel: ${jobs} at a time; no memory limit`
-    : `run-parallel: ${jobs} at a time within ${budgetMb} MB (memory.max ${limitMb} MB less ${BASE_MB} MB base)`,
+    ? `run-parallel: ${String(jobs)} at a time; no memory limit`
+    : `run-parallel: ${String(jobs)} at a time within ${String(budgetMb)} MB (memory.max ${String(limitMb)} MB less ${String(BASE_MB)} MB base)`,
 );
 const queue = specs.slice();
+/** @type {JobResult[]} */
 const results = [];
 const started = Date.now();
 // Start queued jobs, in order, while a slot is free and their memory fits;
@@ -199,9 +224,13 @@ await new Promise((done) => {
   let running = 0;
   let reservedMb = 0;
   const pump = () => {
-    if (!queue.length && !running) return done();
+    if (!queue.length && !running) {
+      done();
+      return;
+    }
     for (let i = 0; i < queue.length && running < jobs; ) {
-      const spec = queue[i];
+      const spec = queue.at(i);
+      if (!spec) throw new Error("Parallel job queue lost its current item");
       if (running && reservedMb + spec.mb > budgetMb) {
         i++;
         continue;
@@ -225,7 +254,7 @@ for (let attempt = 1; attempt <= retries; attempt++) {
   const losers = results.filter((r) => !r.ok);
   if (!losers.length) break;
   console.log(
-    `\n=== retrying ${losers.length} failed job(s) serially (attempt ${attempt + 1}/${retries + 1}) ===`,
+    `\n=== retrying ${String(losers.length)} failed job(s) serially (attempt ${String(attempt + 1)}/${String(retries + 1)}) ===`,
   );
   // Let the parallel phase's browsers actually exit first. A script that dies
   // on an assertion never reaches browser.close(), so its chromium lingers for
@@ -248,32 +277,33 @@ if (sampler) clearInterval(sampler);
 const total = Date.now() - started;
 const failed = results.filter((r) => !r.ok);
 const flaky = results.filter((r) => r.flaky);
-console.log(`\n=== e2e parallel summary (${jobs} at a time, ${fmt(total)} wall) ===`);
+console.log(`\n=== e2e parallel summary (${String(jobs)} at a time, ${fmt(total)} wall) ===`);
 for (const spec of specs) {
   const r = results.find((x) => x.label === spec.label);
+  if (!r) throw new Error(`Missing parallel result for ${spec.label}`);
   const state = r.flaky ? "FLAKY" : r.ok ? "pass" : "FAIL";
   console.log(
-    `  ${state.padEnd(5)} ${spec.label.padEnd(24)} ${fmt(r.ms).padStart(7)}  peak ${peak(r).padStart(7)} (est. ${spec.mb} MB)`,
+    `  ${state.padEnd(5)} ${spec.label.padEnd(24)} ${fmt(r.ms).padStart(7)}  peak ${peak(r).padStart(7)} (est. ${String(spec.mb)} MB)`,
   );
 }
 const over = results.filter((r) => r.peakKb / 1024 > r.mb);
 if (over.length) {
   console.log(
-    `\nOver their memory estimate (raise them in scripts/e2e/memory-estimates.mjs): ${over.map((r) => `${r.label} ${peak(r)} > ${r.mb} MB`).join(", ")}.`,
+    `\nOver their memory estimate (raise them in scripts/e2e/memory-estimates.mjs): ${over.map((r) => `${r.label} ${peak(r)} > ${String(r.mb)} MB`).join(", ")}.`,
   );
 }
 if (flaky.length) {
   console.log(
-    `\n${flaky.length} job(s) failed in parallel but passed alone: ${flaky.map((r) => r.label).join(", ")}.`,
+    `\n${String(flaky.length)} job(s) failed in parallel but passed alone: ${flaky.map((r) => r.label).join(", ")}.`,
   );
   console.log("Lower --jobs (or give the runner more cores) if this keeps happening.");
 }
 if (failed.length) {
   for (const r of failed) {
-    console.log(`\n=== output of failing job: ${r.label} (exit ${r.code}) ===`);
+    console.log(`\n=== output of failing job: ${r.label} (exit ${String(r.code)}) ===`);
     process.stdout.write(r.out.endsWith("\n") || !r.out ? r.out : r.out + "\n");
   }
-  console.log(`\n${failed.length} of ${results.length} e2e job(s) failed.`);
+  console.log(`\n${String(failed.length)} of ${String(results.length)} e2e job(s) failed.`);
   process.exit(1);
 }
-console.log(`All ${results.length} e2e jobs passed.`);
+console.log(`All ${String(results.length)} e2e jobs passed.`);

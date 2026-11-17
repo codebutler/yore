@@ -39,6 +39,10 @@ function dirname(path: string) {
   return index <= 0 ? "/" : path.slice(0, index);
 }
 
+/** How many paths in one folder make statMany list the folder instead of
+ *  looking each name up. */
+const LIST_FOLDER_AT = 16;
+
 function splitPath(subPath: string) {
   if (!subPath || subPath === "/") return [];
   return subPath.replace(/^\/+/, "").split("/");
@@ -62,7 +66,7 @@ async function pathOf(
   if (record.id === USER_FS_ROOT_ID) return "/";
   const segments = [record.name];
   let current: Pick<UserRecord, "id" | "parentId" | "name"> | null = record;
-  while (current?.parentId && current.parentId !== USER_FS_ROOT_ID) {
+  while (current.parentId && current.parentId !== USER_FS_ROOT_ID) {
     current = await tx.getRecord(current.parentId);
     if (!current) return null;
     segments.unshift(current.name);
@@ -125,11 +129,12 @@ export function createUserFs({
       captured: result.captured,
     });
   }
+  const snapshotType = (snapshot: UserRecord | null | undefined) => snapshot?.type;
   const listRow = (v: VersionRow): VersionListRow => ({
     vid: v.vid,
     ts: v.ts,
     size: v.size,
-    type: v.snapshot?.type,
+    type: snapshotType(v.snapshot),
     session: v.session ?? null,
     reason: v.reason ?? "legacy",
     label: v.label ?? null,
@@ -173,13 +178,73 @@ export function createUserFs({
           .filter((child) => child.name !== "")
           .map((child) => ({
             ...child,
-            path: parentPath === "/" ? "/" + child.name : parentPath + "/" + child.name,
+            path: parentPath === "/" ? "/" + child.name : String(parentPath) + "/" + child.name,
           }));
       });
     },
 
     stat(subPath) {
       return storage.read(async (tx) => withPath(tx, await resolveSubPath(tx, subPath)));
+    },
+
+    // One transaction for them all, each folder resolved once: reading a
+    // folder of thousands of small files costs a record lookup apiece, not
+    // a walk of the whole path and back. A folder many of the paths are in
+    // is listed once instead (one read of its children, not one per name).
+    statMany(subPaths) {
+      return storage.read(async (tx) => {
+        const perFolder = new Map<string, number>();
+        const split = subPaths.map((subPath) => {
+          const segments = splitPath(subPath);
+          const name = segments.pop();
+          const parent = "/" + segments.join("/");
+          if (name !== undefined) perFolder.set(parent, (perFolder.get(parent) ?? 0) + 1);
+          return { name, parent };
+        });
+        const folders = new Map<
+          string,
+          {
+            record: UserRecord | null;
+            path: string | null;
+            children: Map<string, UserRecord> | null;
+          }
+        >();
+        const folder = async (sub: string) => {
+          let known = folders.get(sub);
+          if (!known) {
+            const record = await resolveSubPath(tx, sub);
+            const children =
+              record && (perFolder.get(sub) ?? 0) >= LIST_FOLDER_AT
+                ? new Map((await tx.listChildren(record.id)).map((c) => [c.name, c]))
+                : null;
+            known = { record, path: await pathOf(tx, record), children };
+            folders.set(sub, known);
+          }
+          return known;
+        };
+        const out: ((UserRecord & { path: string | null }) | null)[] = [];
+        for (const [at, subPath] of subPaths.entries()) {
+          const item = split[at];
+          if (!item) throw new Error("Filesystem list path has no split entry");
+          const { name, parent: parentSub } = item;
+          if (name === undefined) {
+            out.push(await withPath(tx, await resolveSubPath(tx, subPath)));
+            continue;
+          }
+          const parent = await folder(parentSub);
+          const record = !parent.record
+            ? null
+            : parent.children
+              ? (parent.children.get(name) ?? null)
+              : await tx.getChild(parent.record.id, name);
+          out.push(
+            record && parent.path !== null
+              ? { ...record, path: parent.path === "/" ? "/" + name : parent.path + "/" + name }
+              : null,
+          );
+        }
+        return out;
+      });
     },
 
     async read(subPath) {
@@ -348,7 +413,7 @@ export function createUserFs({
         if (nextParentId !== record.parentId) {
           const destinationParent = await tx.getRecord(nextParentId as string);
           if (!destinationParent || destinationParent.type !== "folder") {
-            throw new Error("ENOENT: dst parent id " + nextParentId);
+            throw new Error("ENOENT: dst parent id " + String(nextParentId));
           }
         }
         const clash = await tx.getChild(nextParentId, nextName);
@@ -394,13 +459,13 @@ export function createUserFs({
 
     async restoreVersionById(id, vid, ctx) {
       const version = await backend.readVersionById(id, vid);
-      if (!version) throw new Error("ENOENT: version " + vid + " of id " + id);
+      if (!version) throw new Error("ENOENT: version " + String(vid) + " of id " + id);
       const current = await backend.readById(id);
       const next: Record<string, unknown> = { ...version.snapshot };
-      for (const key of ["id", "parentId", "name", "path"]) delete next[key];
+      for (const key of ["id", "parentId", "name", "path"]) Reflect.deleteProperty(next, key);
       for (const key of ["x", "y", "originalPath"]) {
         if (current[key] !== undefined) next[key] = current[key];
-        else delete next[key];
+        else Reflect.deleteProperty(next, key);
       }
       return backend.writeById(id, next, { ...ctx, force: true, reason: "restore" });
     },
@@ -411,13 +476,16 @@ export function createUserFs({
         if (rec.type === "folder") return null;
         const vid = await captureLive(tx.ledger, rec, "checkpoint", now(), label);
         dbg("checkpoint", id, vid, label ?? "");
-        return vid === null ? null : listRow((await tx.getVersion(vid))!);
+        if (vid === null) return null;
+        const version = await tx.getVersion(vid);
+        if (!version) throw new Error("Missing newly captured version " + String(vid));
+        return listRow(version);
       });
     },
     labelVersionById(id, vid, label) {
       return storage.write(async (tx) => {
         const row = await labelVersion(tx.ledger, id, vid, label, now());
-        if (!row) throw new Error("ENOENT: version " + vid + " of id " + id);
+        if (!row) throw new Error("ENOENT: version " + String(vid) + " of id " + id);
         return listRow(row as VersionRow);
       });
     },

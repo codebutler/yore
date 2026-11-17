@@ -1,3 +1,4 @@
+/** @import {InstallerUI} from "../../sdk/system/packages/internal/install.ts" */
 // scripts/e2e/disc-install.mjs
 // Usage: node scripts/e2e/disc-install.mjs http://localhost:8099
 import { chromium } from "playwright";
@@ -6,13 +7,16 @@ const BASE = process.argv[2] || "http://localhost:8099";
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage();
+/** @type {string[]} */
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`${BASE}/?user=Tester&saver=0&welcome=0`, { waitUntil: "domcontentloaded" });
 // Background requests can keep networkidle pending after the shell is ready.
 // Wait for the taskbar instead: it mounts after the app table is registered.
 await page.locator("#yore-taskbar").waitFor({ state: "attached", timeout: 60000 });
-await page.evaluate(() => localStorage.setItem("yore.boot.mobileWarningDismissed", "1"));
+await page.evaluate(() => {
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+});
 
 // 1. Install via installCore against the same-origin fixture, with a fake UI
 //    (the wizard window is screenshotted separately in step 3).
@@ -39,26 +43,31 @@ const result = await page.evaluate(async (base) => {
   };
 
   let fetches = 0;
+  /** @type {typeof fetch} */
   const countingFetch = (...a) => {
     fetches++;
     return fetch(...a);
   };
+  /** @type {InstallerUI & {confirmUpdate:()=>Promise<string>}} */
   const recordingUi = {
     // installCore now always shows a single-row Choose Components page; the lone
     // component is required, so simulate Next with it checked.
-    async chooseComponents(o) {
-      return o.components.map((c) => c.pkgId);
+    chooseComponents(o) {
+      return Promise.resolve(o.components.map((c) => c.pkgId));
     },
-    begin: () => ({ signal: new AbortController().signal }),
+    begin: () => Promise.resolve({ signal: new AbortController().signal }),
     progress: () => {},
-    async fail() {
-      return "cancel";
+    fail() {
+      return Promise.resolve("cancel");
     },
-    async confirmUpdate() {
-      return "update";
+    confirmUpdate() {
+      return Promise.resolve("update");
     },
-    async finish() {},
+    finish() {
+      return Promise.resolve();
+    },
   };
+  /** @param {string} dir */
   const mkdirp = async (dir) => {
     const parts = dir.split("/").filter(Boolean);
     let cur = "";
@@ -92,7 +101,7 @@ const result = await page.evaluate(async (base) => {
   const afterEjectFile = await vfs.stat("/Home/Library/Discs/sample.iso");
 
   // 4. Uninstall must be permitted through the shell (carve-out).
-  const deletable = vfs.isUserReadOnly("/Home/Library/Discs/sample.iso") === false;
+  const deletable = !vfs.isUserReadOnly("/Home/Library/Discs/sample.iso");
 
   return {
     mountPath,
@@ -111,12 +120,12 @@ console.log(JSON.stringify(result, null, 2));
 const checks = [
   ["mounted at /Discs", result.mountPath === "/Discs/Sample Disc"],
   ["README readable", result.readmeHead === "SAMPLE DISC"],
-  ["iso persisted", result.hasIso === true],
+  ["iso persisted", result.hasIso],
   ["install fetched once", result.firstFetches === 1],
   ["re-insert did not fetch", result.secondFetches === result.firstFetches],
-  ["eject removed mount", result.ejectedMount === true],
-  ["iso survives eject", result.isoStillThere === true],
-  ["uninstall permitted", result.deletable === true],
+  ["eject removed mount", result.ejectedMount],
+  ["iso survives eject", result.isoStillThere],
+  ["uninstall permitted", result.deletable],
   ["no page errors", errors.length === 0],
 ];
 let failed = 0;

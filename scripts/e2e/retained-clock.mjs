@@ -10,7 +10,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1000, height: 760 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Clock ${Date.now().toString(36)}`;
@@ -27,7 +27,9 @@ try {
   await canvas.waitFor();
   await page.waitForTimeout(600);
   const face = await canvas.evaluate((element) => {
+    if (!(element instanceof HTMLCanvasElement)) throw new Error("Clock face is not a canvas");
     const context = element.getContext("2d");
+    if (!context) throw new Error("Clock face has no 2D context");
     const pixels = context.getImageData(0, 0, element.width, element.height).data;
     let painted = 0;
     for (let index = 3; index < pixels.length; index += 4) {
@@ -54,7 +56,10 @@ try {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.waitForFunction(
     (element) => {
-      const pixels = element.getContext("2d").getImageData(0, 0, 140, 140).data;
+      if (!(element instanceof HTMLCanvasElement)) throw new Error("Clock face is not a canvas");
+      const context = element.getContext("2d");
+      if (!context) throw new Error("Clock face has no 2D context");
+      const pixels = context.getImageData(0, 0, 140, 140).data;
       let ink = 0;
       for (let i = 0; i < pixels.length; i += 4) {
         if (pixels[i] > 200 && pixels[i + 1] > 220 && pixels[i + 2] > 240 && pixels[i + 3] > 200)
@@ -67,7 +72,10 @@ try {
   await page.emulateMedia({ colorScheme: "light" });
   await page.waitForFunction(
     (element) => {
-      const pixels = element.getContext("2d").getImageData(0, 0, 140, 140).data;
+      if (!(element instanceof HTMLCanvasElement)) throw new Error("Clock face is not a canvas");
+      const context = element.getContext("2d");
+      if (!context) throw new Error("Clock face has no 2D context");
+      const pixels = context.getImageData(0, 0, 140, 140).data;
       let ink = 0;
       for (let i = 0; i < pixels.length; i += 4) {
         if (pixels[i] > 200 && pixels[i + 1] > 220 && pixels[i + 2] > 240 && pixels[i + 3] > 200)
@@ -77,7 +85,10 @@ try {
     },
     await canvas.elementHandle(),
   );
-  await canvas.evaluate((element) => (window.__retainedClockCanvas = element));
+  await canvas.evaluate((element) => {
+    if (!(element instanceof HTMLCanvasElement)) throw new Error("Clock face is not a canvas");
+    window.__retainedClockCanvas = element;
+  });
   const digital = win.getByText(/^\d{1,2}:\d{2}:\d{2} [AP]M$/);
   const beforeTime = await digital.textContent();
   await page.waitForFunction(

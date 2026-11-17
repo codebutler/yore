@@ -1,3 +1,34 @@
+/** @import {GeckoThemeContext} from "./lib/gecko-probe-types.ts" */
+import { z } from "zod";
+const controlSchema = z.looseObject({
+  color: z.string(),
+  background: z.string(),
+  border: z.string(),
+  borderStyle: z.string(),
+  radius: z.string(),
+  font: z.string(),
+  accent: z.string(),
+});
+const stylesSchema = z.looseObject({
+  text: controlSchema,
+  check: controlSchema,
+  range: controlSchema,
+  authored: controlSchema,
+  frame: z.string(),
+  shadow: z.string(),
+  state: z.looseObject({
+    value: z.string(),
+    start: z.number().nullable(),
+    end: z.number().nullable(),
+    focused: z.string(),
+  }),
+});
+const paletteSchema = z.looseObject({
+  foreground: z.string(),
+  accent: z.string(),
+  input: z.string(),
+});
+const popupSchema = z.looseObject({ hash: z.number(), width: z.number(), height: z.number() });
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "pngjs";
@@ -5,6 +36,7 @@ import { PNG } from "pngjs";
 /** Inspect privileged popup styles only after the normal page-flow assertions.
  * The trusted driver navigates the tested parent engine to its own chrome
  * resource; no privileged entry point is added to web content or the app. */
+/** @param {Pick<GeckoThemeContext,"evaluate"|"check">} context */
 export async function inspectPopupTheme({ evaluate, check }) {
   const script = `JSON.stringify((()=>{
     const {SelectParent}=ChromeUtils.importESModule('resource://gre/modules/EmbedSelect.sys.mjs');
@@ -13,20 +45,24 @@ export async function inspectPopupTheme({ evaluate, check }) {
     const items=[...d.querySelectorAll('menuitem')];
     return {popup:family(d.querySelector('menupopup')),first:family(items[0]),authored:family(items.at(-1))};
   })())`;
-  const fonts = evaluate(`(async()=>{
+  const fonts = z.looseObject({ popup: z.string(), first: z.string(), authored: z.string() }).parse(
+    evaluate(`(async()=>{
     const g=globalThis.geckoProbeParentEngine || geckoProbeEngine;
     await g.load('chrome://geckoembed/content/select.xhtml');
     return JSON.parse(await g.evalChrome(${JSON.stringify(script)}));
-  })()`);
+  })()`),
+  );
   check(
     "native popup defaults use Yore typography",
     fonts.popup.includes("VT323") && fonts.first.includes("VT323"),
     fonts,
   );
   check("native popup retains page-authored option typography", fonts.authored === "serif", fonts);
+  await Promise.resolve();
 }
 
 /** Real-engine checks shared by each GL/JIT case; baseline mode captures old defaults. */
+/** @param {GeckoThemeContext} context */
 export async function probeTheme({
   evaluate,
   guest,
@@ -43,14 +79,16 @@ export async function probeTheme({
 }) {
   const fixture = readFileSync(new URL("./fixtures/gecko-forms.html", import.meta.url), "utf8");
   // Keep the entire gallery visible in both reference and themed captures.
-  const corner = evaluate(`(()=>{
+  const corner = z.looseObject({ x: z.number(), y: z.number() }).parse(
+    evaluate(`(()=>{
     let node=geckoProbeEngine.canvas;
     while(node) {
       const w=node.closest?.('.yore-window[app="surf"]');
       if(w) { const r=w.getBoundingClientRect(); return {x:r.right-3,y:r.bottom-3}; }
       node=node.getRootNode().host;
     }
-  })()`);
+  })()`),
+  );
   command(["mouse", "move", String(corner.x), String(corner.y)]);
   command(["mouse", "down"]);
   command(["mouse", "move", String(corner.x), "820"]);
@@ -89,11 +127,15 @@ export async function probeTheme({
     "theme-aware engine API is present",
     evaluate("typeof geckoProbeEngine.setTheme === 'function'"),
   );
+  /** @param {string} mode @param {string} accent */
   const palette = (mode, accent) =>
-    evaluate(`import('/sdk/platform/theme-palette.ts').then(m=>{
+    paletteSchema.parse(
+      evaluate(`import('/sdk/platform/theme-palette.ts').then(m=>{
     const p=m.themePalette(${JSON.stringify(mode)},${JSON.stringify(accent)});
     return Object.fromEntries(Object.entries(p).map(([name,color])=>[name,'rgb('+color.rgb.join(', ')+')']));
-  })`);
+  })`),
+    );
+  /** @param {string} expected */
   const waitColor = (expected) =>
     until(
       guestPredicate(
@@ -101,6 +143,7 @@ export async function probeTheme({
       ),
       8000,
     );
+  /** @param {Uint8Array} pixels */
   const pinkPixels = (pixels) => {
     let count = 0;
     for (let i = 0; i < pixels.length; i += 4)
@@ -109,7 +152,7 @@ export async function probeTheme({
   };
   const blue = palette("light", "blue");
   await waitColor(blue.foreground);
-  const initial = guest(styles);
+  const initial = stylesSchema.parse(guest(styles));
   check(
     "Yore default fields, checks, ranges, iframe, and shadow controls",
     initial.text.accent === blue.accent &&
@@ -130,18 +173,18 @@ export async function probeTheme({
   clickGuest("#text");
   command(["press", "Home"]);
   command(["press", "Shift+ArrowRight"]);
-  const stateBefore = guest(styles).state;
-  for (const [mode, accent] of [
+  const stateBefore = stylesSchema.parse(guest(styles)).state;
+  for (const [mode, accent] of /** @type {[string,string][]} */ ([
     ["light", "green"],
     ["dark", "purple"],
-  ]) {
+  ])) {
     command(["set", "media", mode]);
     evaluate(
       `import('/sdk/system/appearance.ts').then((m) => (m.setAccent(${JSON.stringify(accent)}), true))`,
     );
     const expected = palette(mode, accent);
     await waitColor(expected.foreground);
-    const current = guest(styles);
+    const current = stylesSchema.parse(guest(styles));
     check(
       `${mode} ${accent} accent updates existing controls and frames`,
       current.text.accent === expected.accent &&
@@ -183,19 +226,21 @@ export async function probeTheme({
     return false;
   })()`;
   clickGuest("#choice");
-  const popup = await until(popupPixels, 8000);
-  const optionPixels = evaluate(`(()=>{
+  const popup = popupSchema.parse(await until(popupPixels, 8000));
+  const optionPixels = z.number().parse(
+    evaluate(`(()=>{
     const c=[...document.querySelectorAll('body > div > canvas[tabindex="-1"]')].find(c=>c.clientWidth && c.clientHeight);
     const p=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
     let pink=0; for(let i=0;i<p.length;i+=4) if(p[i]===255&&p[i+1]===230&&p[i+2]===240) pink++;
     return pink;
-  })()`);
+  })()`),
+  );
   check("native dropdown preserves author-styled option pixels", optionPixels > 100, optionPixels);
   command(["screenshot", join(out, `${scenario}-forms-popup-purple.png`)]);
   evaluate("import('/sdk/system/appearance.ts').then((m) => (m.setAccent('green'), true))");
   await waitColor(palette("dark", "green").foreground);
   const changedPopup = await until(
-    `(()=>{const p=${popupPixels}; return p && p.hash!==${popup.hash} && p;})()`,
+    `(()=>{const p=${popupPixels}; return p && p.hash!==${String(popup.hash)} && p;})()`,
     8000,
   );
   check("changing accent repaints an open dropdown", !!changedPopup, {
@@ -208,12 +253,21 @@ export async function probeTheme({
   await until(guestPredicate("document.querySelector('#choice').value === 'Second'"), 8000);
   check("themed dropdown retains native keyboard selection", true);
   clickGuest("#list");
-  const selection = guest(
-    `(()=>{const s=getComputedStyle(document.querySelector('#list option:checked'));return {background:s.backgroundColor,color:s.color};})()`,
-  );
-  const expectedSelection = evaluate(
-    `import('/sdk/platform/vendors/gecko-theme.ts').then(m=>m.geckoTheme('dark','green','').selection)`,
-  );
+  const selection = z
+    .looseObject({ background: z.string(), color: z.string() })
+    .parse(
+      guest(
+        `(()=>{const s=getComputedStyle(document.querySelector('#list option:checked'));return {background:s.backgroundColor,color:s.color};})()`,
+      ),
+    );
+  const expectedSelection = z
+    .looseObject({ background: z.string(), text: z.string() })
+    .parse(
+      evaluate(
+        `import('/sdk/platform/vendors/gecko-theme.ts').then(m=>m.geckoTheme('dark','green','').selection)`,
+      ),
+    );
+  /** @param {string} hex */
   const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
   check(
     "focused listbox selection uses the selected accent",

@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { isTranspileTarget, transpileSource } from "./transpile.ts";
 
 test("recognizes .ts and .tsx, ignores .js", () => {
@@ -45,10 +46,11 @@ test("native class fields define own properties without calling an inherited set
     "class Base { set value(v: number) { this.called = v } } class Child extends Base { value = 1 } return new Child();",
     "/shell/fields.ts",
   );
-  const child = new Function(out)() as { value: number; called?: number };
-  expect(child.value).toBe(1);
+  const child: unknown = runInNewContext(`(() => { ${out} })()`);
+  if (typeof child !== "object" || child === null) throw new Error("Expected a Child instance");
+  expect(Reflect.get(child, "value")).toBe(1);
   expect(Object.hasOwn(child, "value")).toBe(true);
-  expect(child.called).toBeUndefined();
+  expect(Reflect.get(child, "called")).toBeUndefined();
 });
 
 test("uninitialized and declared fields keep native semantics", () => {
@@ -56,9 +58,10 @@ test("uninitialized and declared fields keep native semantics", () => {
     "class Fields { x: number; declare y: number; } return new Fields();",
     "/shell/fields.ts",
   );
-  const fields = new Function(out)() as { x?: number; y?: number };
+  const fields: unknown = runInNewContext(`(() => { ${out} })()`);
+  if (typeof fields !== "object" || fields === null) throw new Error("Expected a Fields instance");
   expect(Object.hasOwn(fields, "x")).toBe(true);
-  expect(fields.x).toBeUndefined();
+  expect(Reflect.get(fields, "x")).toBeUndefined();
   expect(Object.hasOwn(fields, "y")).toBe(false);
 });
 
@@ -67,9 +70,10 @@ test("native field initializers run before parameter-property assignments", () =
     "class Fields { w = this.a + 1; constructor(public a: number) {} } return new Fields(2);",
     "/shell/fields.ts",
   );
-  const fields = new Function(out)() as { a: number; w: number };
-  expect(fields.a).toBe(2);
-  expect(Number.isNaN(fields.w)).toBe(true);
+  const fields: unknown = runInNewContext(`(() => { ${out} })()`);
+  if (typeof fields !== "object" || fields === null) throw new Error("Expected a Fields instance");
+  expect(Reflect.get(fields, "a")).toBe(2);
+  expect(Number.isNaN(Reflect.get(fields, "w"))).toBe(true);
 });
 
 test("service worker transform options stay in sync with the testable twin", () => {

@@ -29,7 +29,7 @@ const tmp = `${OUT}/.factbook.tar.gz`;
 
 console.log("factbook: downloading tarball…");
 const res = await fetch(TARBALL);
-if (!res.ok) throw new Error(`factbook tarball HTTP ${res.status}`);
+if (!res.ok) throw new Error(`factbook tarball HTTP ${String(res.status)}`);
 writeFileSync(tmp, new Uint8Array(await res.arrayBuffer()));
 
 // Strip the top-level "factbook.json-master/" wrapper so the region dirs land
@@ -41,12 +41,16 @@ rmSync(tmp);
 
 const regions = readdirSync(OUT).filter((r) => {
   try {
-    return readdirSync(`${OUT}/${r}`).some((f) => f.endsWith(".json"));
+    return readdirSync(`${OUT}/${r}`).some(/** @param {string} f */ (f) => f.endsWith(".json"));
   } catch {
     return false;
   }
 });
 let files = 0;
 for (const r of regions)
-  files += readdirSync(`${OUT}/${r}`).filter((f) => f.endsWith(".json")).length;
-console.log(`factbook: ${files} country files across ${regions.length} regions → ${OUT}`);
+  files += readdirSync(`${OUT}/${r}`).filter(
+    /** @param {string} f */ (f) => f.endsWith(".json"),
+  ).length;
+console.log(
+  `factbook: ${String(files)} country files across ${String(regions.length)} regions → ${OUT}`,
+);

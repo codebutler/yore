@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
@@ -22,7 +23,10 @@ const uiFont = new Uint8Array(
   readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
 );
 function fixture(sheet = false, scale = 1) {
-  const surface = kit.MakeSurface(Math.round(80 * scale), Math.round(80 * scale))!;
+  const surface = requireFixture(
+    kit.MakeSurface(Math.round(80 * scale), Math.round(80 * scale)),
+    "Expected scaled window surface",
+  );
   const text = new SkiaText(kit, { ui: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({
@@ -164,7 +168,7 @@ test("a drag without snap steps on device pixels and settles on whole CSS px", (
     expect(f.root.frame().top * 1.5).toBeCloseTo(46, 9);
     f.pointer({ type: "up", x: 30.4, y: 40.5, buttons: 0 });
     expect(f.root.frame()).toMatchObject({ left: 21, top: 31 });
-    expect(settled).toEqual([expect.objectContaining({ left: 21, top: 31 })]);
+    expect(settled.map(({ left, top }) => ({ left, top }))).toEqual([{ left: 21, top: 31 }]);
   } finally {
     f.dispose();
   }

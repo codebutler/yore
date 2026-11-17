@@ -35,6 +35,14 @@ import {
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import {
+  ensureMounted,
+  hostAt,
+  mountedVolumes,
+  volumeAt,
+  type NeighborMountedVolume,
+} from "../../sdk/system/neighbors/internal/service.ts";
+import { effect } from "../../sdk/std/signal.ts";
 
 // localStorage["yore.files.placesDebug"]="1" traces every load, reveal,
 // rebuild and change the Locations tree store makes ([places-tree]).
@@ -58,6 +66,50 @@ export const HOST_SLOT_ID = "places:host";
 
 export function isHostSlotId(id: string): boolean {
   return id === HOST_SLOT_ID;
+}
+
+/** A mounted neighbor volume's row among the sidebar's volumes. It is an
+ *  entry point, not a second place: choosing it goes to the volume's one
+ *  path, /Neighbors/<host>/<volume>, where the same files are. */
+const NEIGHBOR_VOLUME_PREFIX = "places:neighbor-volume:";
+
+/** The canonical path a sidebar volume row stands for, or null. */
+export function neighborVolumePathOf(id: string): string | null {
+  return id.startsWith(NEIGHBOR_VOLUME_PREFIX) ? id.slice(NEIGHBOR_VOLUME_PREFIX.length) : null;
+}
+
+function glyphName(icon: string): `px-${string}` {
+  return icon.startsWith("px-") ? (icon as `px-${string}`) : "px-hdd";
+}
+
+function neighborVolumeNode(v: NeighborMountedVolume): TreeNodeData {
+  return {
+    id: NEIGHBOR_VOLUME_PREFIX + v.path,
+    label: v.name,
+    ...iconFields(v.readOnly ? { base: glyphName(v.icon), overlay: "px-lock" } : glyphName(v.icon)),
+  };
+}
+
+/** Whether the tree may list a folder's subfolders to decide its disclosure
+ *  triangle. Never below /Neighbors: listing a host or a remote folder is a
+ *  network request per row (expanding Neighbors used to ask every host for
+ *  its shares, and again on every roster change), and for a host that needs
+ *  a session it is a listing that cannot answer. Folders there always show a
+ *  triangle; expanding one lists it. */
+export function probesForChildren(path: string): boolean {
+  return path !== NEIGHBORS_MOUNT && !path.startsWith(NEIGHBORS_MOUNT + "/");
+}
+
+/** Whether an explicit open of `path` should go through the Neighbors
+ *  service first: a host's own folder in any state but "connected" (or
+ *  already connecting), or a volume's own folder — mounting one that is
+ *  already mounted sends nothing but adds the user's hold. */
+function needsOpening(path: string): boolean {
+  const host = hostAt(path);
+  if (!host) return false;
+  if (host.path === path) return host.state !== "connected" && host.state !== "connecting";
+  const volume = volumeAt(path);
+  return !!volume && host.path + (volume.root ?? "/" + volume.name) === path;
 }
 
 function parentOf(path: string): string {
@@ -125,7 +177,7 @@ export interface TreeStoreController {
   /** Open the right-click menu for a node — the same folder-icon menu Filer
    *  uses (Open / New alias / Eject / Info), or a Connect item for the Host
    *  slot. `onOpen(path)` is invoked when the user picks Open (or mounts). */
-  openNodeMenu(x: number, y: number, id: string, onOpen: (path: string) => void): Promise<void>;
+  openNodeMenu(x: number, y: number, id: string, onOpen: (path: string) => unknown): Promise<void>;
   destroy(): void;
 }
 
@@ -136,7 +188,12 @@ export function createTreeStore(opts: {
    *  sheet onto that window, matching the folder body's menu. The file picker
    *  passes nothing (its own dialog is already a sheet). */
   parent?: () => DialogParent;
+  /** Where a neighbor's sign-in sheet hangs when it is not `parent` (the
+   *  file picker's own window: its tree's other menus keep their dialogs
+   *  as they were). */
+  sheetParent?: () => DialogParent;
 }): TreeStoreController {
+  const connectParent = (): DialogParent => opts.sheetParent?.() ?? opts.parent?.() ?? null;
   const rootNode: TreeNodeData = {
     id: "/",
     label: "Yore Computer",
@@ -201,6 +258,15 @@ export function createTreeStore(opts: {
     const folders = items
       .filter((e) => e.type === "folder" && !isPromotedFromRoot(e.path as string))
       .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    if (!probesForChildren(path)) {
+      // A volume that is not mounted has nothing to expand into.
+      return folders.map((e) => ({
+        id: e.path as string,
+        label: e.name || pathLeaf(e.path as string),
+        ...iconFields(folderIcon(e)),
+        ...(e.volume === true && e.mounted === false ? {} : { children: [] }),
+      }));
+    }
     return Promise.all(
       folders.map(async (e) => {
         const node: TreeNodeData = {
@@ -232,11 +298,12 @@ export function createTreeStore(opts: {
     }
     const node: TreeNodeData = { id: path, label, ...iconFields(icon) };
     if (path === NEIGHBORS_MOUNT) {
-      // Don't probe the netFS root for children just to draw a disclosure
-      // triangle: listing /Neighbors is a "browse" and lazily dials the
-      // network (see net-fs/index.ts's kickNetworkForBrowse), so probing
-      // here would dial the fabric merely because a Filer window opened.
-      // It's always expandable; peers load when the user expands it.
+      // Don't probe the /Neighbors root for children just to draw a
+      // disclosure triangle: listing it is a "browse" that every neighbor
+      // source may answer by bringing its network up (YoreNet dials — see
+      // sdk/system/neighbors/internal/sources.ts's browse()), so probing
+      // here would dial merely because a Filer window opened. It's always
+      // expandable; hosts load when the user expands it.
       node.children = [];
       return node;
     }
@@ -270,6 +337,9 @@ export function createTreeStore(opts: {
   async function toggle(path: string, expand: boolean): Promise<void> {
     if (expand) {
       expanded.add(path);
+      // Expanding a host or a share is opening it: connect or mount. The
+      // change relists the tree (the watch below), which loads it then.
+      if (needsOpening(path)) void ensureMounted(path, { parent: connectParent() });
       await ensureLoaded(path);
     } else expanded.delete(path);
     if (!destroyed) opts.onChange();
@@ -310,6 +380,13 @@ export function createTreeStore(opts: {
       const node = await buildMountRoot(p, pathLeaf(p));
       if (destroyed) return;
       nodesById.set(p, node);
+      roots.push(node);
+    }
+    // Mounted neighbor volumes sit with the other volumes, as entry points
+    // to their place under Neighbors.
+    for (const v of mountedVolumes.get()) {
+      const node = neighborVolumeNode(v);
+      nodesById.set(node.id, node);
       roots.push(node);
     }
     if (supportsHostMounts()) {
@@ -354,6 +431,17 @@ export function createTreeStore(opts: {
         return null;
       }
     }
+    const volumePath = neighborVolumePathOf(id);
+    if (volumePath) {
+      // A sidebar volume row is mounted already; choosing it adds the
+      // user's hold (no request) in case only a program held it.
+      void ensureMounted(volumePath, { parent: connectParent() });
+      return volumePath;
+    }
+    // Choosing a neighbor host or share in the sidebar opens it: connect or
+    // mount (the folder view shows "Connecting…" meanwhile). Reveal and
+    // rebuild never do.
+    if (needsOpening(id)) void ensureMounted(id, { parent: connectParent() });
     return id;
   }
 
@@ -361,7 +449,7 @@ export function createTreeStore(opts: {
     x: number,
     y: number,
     id: string,
-    onOpen: (path: string) => void,
+    onOpen: (path: string) => unknown,
   ): Promise<void> {
     if (id === HOST_SLOT_ID) {
       const { openMenu } = await import("../../sdk/gui/menu.ts");
@@ -369,8 +457,9 @@ export function createTreeStore(opts: {
         {
           menu: new Menu().add(
             new Menu("Connect Host Folder…").icon(HOST_ICON).onClick(() => {
-              void activate(id).then((p) => {
-                if (p) onOpen(p);
+              return activate(id).then((p) => {
+                if (p) return onOpen(p);
+                return;
               });
             }),
           ),
@@ -383,13 +472,13 @@ export function createTreeStore(opts: {
     }
     let entry: unknown = null;
     try {
-      entry = await vfsStat(id);
+      entry = await vfsStat(neighborVolumePathOf(id) ?? id);
     } catch {
       /* ignore */
     }
     if (!entry) return;
     const { openIconMenu } = await import("./icon-menu.ts");
-    if (typeof entry !== "object" || entry === null) return;
+    if (typeof entry !== "object") return;
     const value = entry as { id: string; type: string; path: string };
     await openIconMenu(x, y, value, {
       onOpen: () => onOpen(value.path),
@@ -435,8 +524,18 @@ export function createTreeStore(opts: {
     }
   });
 
+  // The mounted neighbor volumes are rows of their own: a mount or an eject
+  // rebuilds the forest, like a disc's.
+  let seenMounted = false;
+  const stopMountedWatch = effect(() => {
+    mountedVolumes.get();
+    if (seenMounted) scheduleReload();
+    seenMounted = true;
+  });
+
   function destroy(): void {
     destroyed = true;
+    stopMountedWatch();
     if (reloadTimer) {
       clearTimeout(reloadTimer);
       reloadTimer = null;

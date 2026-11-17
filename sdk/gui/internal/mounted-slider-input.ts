@@ -77,14 +77,15 @@ export class MountedSliderInputCoordinator {
   cancelControl(id: WidgetId): void {
     for (const [operation, pending] of this.#pointerFractions)
       if (pending.id === id) this.#pointerFractions.delete(operation);
-    for (const route of this.#keys.keys()) if (route.startsWith(`${id}:`)) this.#keys.delete(route);
+    for (const route of this.#keys.keys())
+      if (route.startsWith(`${String(id)}:`)) this.#keys.delete(route);
   }
 
   cancelOperation(id: WidgetId, operation: number): void {
     const pointer = this.#pointerFractions.get(operation);
     if (pointer?.id === id) this.#pointerFractions.delete(operation);
     for (const [route, pending] of this.#keys)
-      if (pending === operation && route.startsWith(`${id}:`)) this.#keys.delete(route);
+      if (pending === operation && route.startsWith(`${String(id)}:`)) this.#keys.delete(route);
   }
 
   get pendingPointerCount(): number {
@@ -419,7 +420,7 @@ export class MountedSliderInputCoordinator {
   }
 }
 
-const keyId = (id: WidgetId, key: string): string => `${id}:${key}`;
+const keyId = (id: WidgetId, key: string): string => `${String(id)}:${key}`;
 
 const sliderResult = (
   response: WidgetEventResponse,

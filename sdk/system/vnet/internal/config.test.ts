@@ -1,7 +1,7 @@
-// @ts-nocheck
 import { test, expect } from "bun:test";
 import {
   DEFAULT_CONFIG,
+  storedConfig,
   GATEWAY_CIDR6_AUTO,
   LEGACY_GATEWAY_CIDR6,
   parseCidr,
@@ -132,4 +132,30 @@ test("parseDnsRecords parses name=ip lines, skipping blanks and malformed ones",
     { name: "gateway.internal", ip: "10.0.2.1" },
   ]);
   expect(parseDnsRecords("")).toEqual([]);
+});
+
+test("stored configuration merges partial records, migrates IPv6 and retains explicit false", () => {
+  expect(
+    storedConfig(JSON.stringify({ gatewayCidr6: LEGACY_GATEWAY_CIDR6, dhcpServerEnabled: false })),
+  ).toEqual({ ...DEFAULT_CONFIG, dhcpServerEnabled: false });
+  expect(storedConfig(JSON.stringify({ gatewayCidr: "10.8.0.1/24", dnsRecords: [] }))).toEqual({
+    ...DEFAULT_CONFIG,
+    gatewayCidr: "10.8.0.1/24",
+    dnsRecords: [],
+  });
+});
+
+test("malformed persisted configuration cannot enter the typed network boundary", () => {
+  for (const raw of [
+    "{",
+    "null",
+    "[]",
+    "42",
+    '{"dnsServers":[1]}',
+    '{"dnsRecords":[{}]}',
+    '{"dhcpServerEnabled":"false"}',
+    '{"gatewayCidr":{}}',
+  ]) {
+    expect(storedConfig(raw)).toEqual(DEFAULT_CONFIG);
+  }
 });

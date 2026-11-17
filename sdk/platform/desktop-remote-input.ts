@@ -74,14 +74,24 @@ export function desktopRemoteInput(): DesktopRemoteInput | null {
 
 export function bindDesktopRemoteInput(input: DesktopRemoteInput): () => void {
   if (bound) throw new Error("Desktop remote input already bound");
+  // These wrappers forward the implementation's result unchanged; the public
+  // input consumer ignores it, but this adapter must not erase a host result.
+  const callbacks: {
+    key(sample: DesktopKeySample): unknown;
+    text(value: string): unknown;
+    preedit(value: string, start: number, length: number): unknown;
+    cancelComposition(): unknown;
+    cancel(): unknown;
+  } = input;
   const routed: DesktopRemoteInput = {
     pointer: (sample) => duringRemoteInput(() => input.pointer(sample)),
     wheel: (sample) => duringRemoteInput(() => input.wheel(sample)),
-    key: (sample) => duringRemoteInput(() => input.key(sample)),
-    text: (value) => duringRemoteInput(() => input.text(value)),
-    preedit: (value, start, length) => duringRemoteInput(() => input.preedit(value, start, length)),
-    cancelComposition: () => duringRemoteInput(() => input.cancelComposition()),
-    cancel: () => duringRemoteInput(() => input.cancel()),
+    key: (sample) => duringRemoteInput(() => callbacks.key(sample)),
+    text: (value) => duringRemoteInput(() => callbacks.text(value)),
+    preedit: (value, start, length) =>
+      duringRemoteInput(() => callbacks.preedit(value, start, length)),
+    cancelComposition: () => duringRemoteInput(() => callbacks.cancelComposition()),
+    cancel: () => duringRemoteInput(() => callbacks.cancel()),
   };
   bound = routed;
   return () => {

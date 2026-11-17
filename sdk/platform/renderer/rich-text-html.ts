@@ -103,8 +103,11 @@ function admitParsedTree(root: ParsedNode, policy: RichHtmlPolicy) {
       attributeNamespaces: Object.freeze(
         Object.fromEntries(
           (node.attrs ?? [])
-            .filter((attribute) => attribute.namespace)
-            .map((attribute) => [attributeName(attribute), attribute.namespace!]),
+            .filter(
+              (attribute): attribute is typeof attribute & { namespace: string } =>
+                !!attribute.namespace,
+            )
+            .map((attribute) => [attributeName(attribute), attribute.namespace]),
         ),
       ),
       childNodes: Object.freeze((node.childNodes ?? []).map(project)),
@@ -123,15 +126,17 @@ function lowerRichTree(root: RichHtmlNode): ParsedNode {
     )
       throw new Error("Invalid rich HTML element name");
     const tag = node.namespace === htmlNamespace ? node.tagName?.toLowerCase() : node.tagName;
+    const nodeName =
+      node.nodeType === 3
+        ? "#text"
+        : node.nodeType === 8
+          ? "#comment"
+          : node.nodeType === 11
+            ? "#document-fragment"
+            : tag;
+    if (nodeName === undefined) throw new Error("Rich HTML element has no tag name");
     const result: ParsedNode = {
-      nodeName:
-        node.nodeType === 3
-          ? "#text"
-          : node.nodeType === 8
-            ? "#comment"
-            : node.nodeType === 11
-              ? "#document-fragment"
-              : tag!,
+      nodeName,
       ...(parent ? { parentNode: parent } : {}),
     };
     if (node.nodeType === 3) result.value = node.data ?? "";

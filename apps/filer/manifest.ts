@@ -7,6 +7,7 @@ export const manifest = {
   icon: "px-folder",
   fileIcon: "px-folder", // folder-entry glyph
   description: "File browser for Yore.",
+  help: "apps/filer/help.md",
   keywords: ["files", "folders", "browser", "finder", "explorer", "pc", "filer", "directory"],
   opens: ["folder"],
   // Yore File Protocol — peer Neighbors shares (UI path stays /Neighbors/…);

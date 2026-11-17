@@ -52,6 +52,8 @@ import { EXE_COMPANION_REMOTES } from "./companions.ts";
 import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
 import { hlpBootInput, loadWinHlp32 } from "./hlp-open.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 /** Upstream demos + Yore-local entries (PuTTY, mIRC, …). Locals first so Internet
  *  shows up near the top of the category rail. */
@@ -81,26 +83,26 @@ interface WineWindowInstance {
   booted: boolean;
 }
 
-// Minimal structural view of a VFS record as this app touches it (js/vfs/
-// index.js's stat()/list() results — the .js module carries no exported
-// types, so callers cast to a local shape, same convention as
-// dosbox-window.ts/tic80-window.ts's `{ path?; origName?; name? }` casts).
+// This launch intent requires the concrete VFS path supplied by stat/list.
+// Imported legacy basename metadata remains opaque until native coercion.
 interface WineEntry {
   id?: string | number;
   path: string;
   type?: string;
-  origName?: string;
-  name?: string;
+  origName?: unknown;
+  name?: unknown;
 }
 
-function entryName(entry: WineEntry): string {
+function entryName(entry: WineEntry | null | undefined): string {
+  // Legacy imported metadata deliberately uses native String coercion, including custom toString.
+  // oxlint-disable-next-line typescript/no-base-to-string
   return String(entry?.origName || entry?.name || "app.exe");
 }
 
 // Read the exe's folder (recursively, capped) into guest-VFS material.
 async function gatherSiblings(entry: WineEntry): Promise<WineBootInput["siblings"]> {
   const out: WineBootInput["siblings"] = [];
-  const dir = String(entry.path).slice(0, String(entry.path).lastIndexOf("/"));
+  const dir = entry.path.slice(0, entry.path.lastIndexOf("/"));
   if (!dir) return out;
   let total = 0;
   async function walk(path: string, prefix: string, depth: number): Promise<void> {
@@ -119,7 +121,7 @@ async function gatherSiblings(entry: WineEntry): Promise<WineBootInput["siblings
       if (e.type !== "file" || e.path === entry.path) continue;
       try {
         const blob = await readBlob(e.path);
-        if (!blob || blob.size > MAX_SIBLING_FILE) continue;
+        if (blob.size > MAX_SIBLING_FILE) continue;
         if (total + blob.size > MAX_SIBLING_TOTAL) return;
         total += blob.size;
         out.push({
@@ -142,7 +144,7 @@ async function ensureCompanionExes(
   exeName: string,
   siblings: NonNullable<WineBootInput["siblings"]>,
 ): Promise<NonNullable<WineBootInput["siblings"]>> {
-  const remotes = EXE_COMPANION_REMOTES[exeName.toLowerCase()];
+  const remotes = propertyAt(EXE_COMPANION_REMOTES, exeName.toLowerCase());
   if (!remotes?.length) return siblings;
   const seen = new Set(
     siblings.map((s) => {
@@ -171,7 +173,19 @@ async function ensureCompanionExes(
 export function create() {
   // Live drivers for onQuit teardown (the registry drops windows before
   // toolkit hooks could reach them — same reasoning as DOSBox/ClassiCube).
+  const retirement = new AsyncRetirement();
   const drivers = new Set<WineDriver>();
+  const ownedShutdowns = new WeakSet<Promise<void>>();
+  function ownShutdown(driver: WineDriver, onSettled?: () => void): void {
+    const completion = driver.teardown();
+    // The real driver caches its shutdown receipt. Failure, close and quit
+    // may all encounter it, including after it has already rejected.
+    if (!ownedShutdowns.has(completion)) {
+      ownedShutdowns.add(completion);
+      retirement.own(completion);
+    }
+    if (onSettled) completion.then(onSettled, onSettled);
+  }
   const catalogViews = new Set<DemosViewHandle>();
 
   async function openExeEntry(entry: WineEntry, opts: WineLaunchOptions): Promise<void> {
@@ -249,7 +263,7 @@ export function create() {
           siblings = await ensureCompanionExes(name, siblings);
         }
       }
-      const exeDir = String(entry.path).slice(0, String(entry.path).lastIndexOf("/"));
+      const exeDir = entry.path.slice(0, entry.path.lastIndexOf("/"));
       mirrorDir = exeDir && isWritablePath(exeDir) ? exeDir : undefined;
     }
 
@@ -293,21 +307,23 @@ export function create() {
         window.title(native ? labelName : labelName + " — Wine");
         const view = buildWineView(window, native, labelName, "Starting…");
         const cbs = {
-          onStatus: (m: string) => view.setStatus(m),
+          onStatus: (m: string) => {
+            view.setStatus(m);
+          },
           onAdopted: () => {
             view.clearLoading();
             if (primaryWindow) showWindowGroup(primaryWindow);
           },
           onFailed: (message: string) => {
             try {
-              void instRef?.driver.teardown();
+              if (instRef) ownShutdown(instRef.driver);
             } catch {
               /* ignore */
             }
             // The guest window is destroyed on the line above, so this
             // failure notice has nothing left to sheet onto.
             if (primaryWindow) destroyWindowGroup(primaryWindow);
-            void alertDialog(message, { title: "Wine" });
+            retirement.own(alertDialog(message, { title: "Wine" }));
           },
           setTitle: (t: string) => window.title(t),
           getPrimaryWin: () => primaryWindow,
@@ -318,7 +334,9 @@ export function create() {
     const inst = value;
     instRef = inst;
     onWindowClose(win, () => {
-      void inst.driver.teardown().finally(() => drivers.delete(inst.driver));
+      ownShutdown(inst.driver, () => {
+        drivers.delete(inst.driver);
+      });
     });
     showWindowGroup(win);
     if (!inst.booted) {
@@ -374,7 +392,7 @@ export function create() {
     view.setRows(rows);
     const installed = rows.filter((r) => r.installed).length;
     view.setStatus(
-      `${rows.length} programs · ${installed} installed — double-click to run, or Open…`,
+      `${String(rows.length)} programs · ${String(installed)} installed — double-click to run, or Open…`,
     );
   }
 
@@ -391,7 +409,7 @@ export function create() {
         view.setProgress(0);
         await installDemo(demo, ({ done, total, label }) => {
           view.setProgress(Math.round((done / total) * 100));
-          view.setStatus(`Downloading ${demo.label} — ${label} (${done}/${total})`);
+          view.setStatus(`Downloading ${demo.label} — ${label} (${String(done)}/${String(total)})`);
         });
         await refreshCatalog(view);
       } else {
@@ -455,11 +473,15 @@ export function create() {
       (window) => {
         window.title("Wine");
         let viewRef: DemosViewHandle | undefined;
+        function catalogView(): DemosViewHandle {
+          if (!viewRef) throw new Error("Wine catalog is not initialized");
+          return viewRef;
+        }
         const view = buildDemosView(window, {
           groups: ALL_DEMO_GROUPS,
-          onRun: (demo) => void runDemo(viewRef!, demo, window),
-          onRemove: (demo) => void removeDemoFlow(viewRef!, demo, window),
-          onOpen: () => void openLocal(window),
+          onRun: (demo) => runDemo(catalogView(), demo, window),
+          onRemove: (demo) => removeDemoFlow(catalogView(), demo, window),
+          onOpen: () => openLocal(window),
         });
         viewRef = view;
         return view;
@@ -471,7 +493,7 @@ export function create() {
       value.dispose();
     });
     showWindowGroup(win);
-    void refreshCatalog(value);
+    retirement.own(refreshCatalog(value));
   }
 
   function hide(): void {
@@ -497,11 +519,28 @@ export function create() {
       await openExeEntry(entry, opts);
     },
     async onQuit(): Promise<void> {
-      const shutdowns = [...drivers].map((driver) => driver.teardown());
-      drivers.clear();
-      for (const view of catalogViews) view.dispose();
-      catalogViews.clear();
-      await Promise.all(shutdowns);
+      let failed = false;
+      let primary: unknown;
+      try {
+        for (const driver of drivers) ownShutdown(driver);
+        drivers.clear();
+        for (const view of catalogViews) view.dispose();
+        catalogViews.clear();
+      } catch (error) {
+        failed = true;
+        primary = error;
+      }
+      try {
+        await retirement.settled();
+      } catch (cleanup) {
+        if (failed && cleanup !== primary)
+          throw new AggregateError(
+            [primary, cleanup],
+            "Wine shutdown and resource retirement failed",
+          );
+        throw cleanup;
+      }
+      if (failed) throw primary;
     },
   };
 }

@@ -249,9 +249,12 @@ function describe(
   children: readonly AccessibleNode[],
 ): AccessibleNode {
   const { semantics, control, content } = node.state;
+  const windowControl = WINDOW_CONTROLS[node.kind];
+  const valueMin = semantics.valueMin ?? control.min;
+  const valueMax = semantics.valueMax ?? control.max;
   const name =
-    WINDOW_CONTROLS[node.kind] && !semantics.label
-      ? WINDOW_CONTROLS[node.kind]!
+    windowControl && !semantics.label
+      ? windowControl
       : role === "window" || role === "dialog"
         ? (semantics.label ?? windowTitle(source, node.id))
         : (semantics.label ??
@@ -283,12 +286,8 @@ function describe(
     ...(semantics.busy !== undefined ? { busy: semantics.busy } : {}),
     ...(semantics.description ? { description: semantics.description } : {}),
     ...(value !== undefined ? { value } : {}),
-    ...((semantics.valueMin ?? control.min) !== undefined
-      ? { valueMin: (semantics.valueMin ?? control.min)! }
-      : {}),
-    ...((semantics.valueMax ?? control.max) !== undefined
-      ? { valueMax: (semantics.valueMax ?? control.max)! }
-      : {}),
+    ...(valueMin !== undefined ? { valueMin } : {}),
+    ...(valueMax !== undefined ? { valueMax } : {}),
     ...(content.headingLevel ? { level: content.headingLevel } : {}),
     ...(frame
       ? {

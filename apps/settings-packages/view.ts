@@ -31,11 +31,14 @@ import {
   type PackageInfo,
 } from "../../sdk/system/packages.ts";
 import { confirmDialog } from "../../sdk/system/dialog.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 function fmtSize(bytes?: number): string {
   if (!bytes) return "";
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-  return bytes < 1e6 ? `${Math.round(bytes / 1e3)} KB` : `${Math.round(bytes / 1e6)} MB`;
+  return bytes < 1e6
+    ? `${String(Math.round(bytes / 1e3))} KB`
+    : `${String(Math.round(bytes / 1e6))} MB`;
 }
 
 // Channel versions are small ints for in-repo discs and a 64-hex content hash
@@ -62,7 +65,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     rows.set(loaded);
     const installed = loaded.filter((r) => r.state !== "missing").length;
     status.set(
-      `${loaded.length} package${loaded.length === 1 ? "" : "s"} · ${installed} installed`,
+      `${String(loaded.length)} package${loaded.length === 1 ? "" : "s"} · ${String(installed)} installed`,
     );
   }
 
@@ -213,7 +216,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
 
         .picking(false)
         .onRowNeeded(({ index, row }) => {
-          const pkg = rows.get()[index];
+          const pkg = itemAt(rows.get(), index);
           if (pkg) buildRow(pkg, row);
         })
         .bindRows(

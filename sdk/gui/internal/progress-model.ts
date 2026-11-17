@@ -5,7 +5,9 @@ export function progressState(control: Readonly<ControlState>): {
   readonly max: number;
   readonly progress: number | null;
 } {
-  const max = Number.isFinite(control.max) && control.max! > 0 ? control.max! : 1;
+  const authoredMax = control.max;
+  const max =
+    authoredMax !== undefined && Number.isFinite(authoredMax) && authoredMax > 0 ? authoredMax : 1;
   const progress =
     control.progress == null
       ? null

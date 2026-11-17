@@ -77,7 +77,12 @@ function validateWheel(sample: DesktopWheelSample): void {
     throw new Error("Desktop line wheel input requires a positive finite line step");
 }
 
-function validateKey(sample: DesktopKeySample): void {
+function validateKey(
+  sample: Omit<DesktopKeySample, "kind" | "modifiers"> & {
+    kind: unknown;
+    modifiers: DesktopKeySample["modifiers"] | null | undefined;
+  },
+): void {
   if (sample.kind !== "down" && sample.kind !== "up")
     throw new Error("Desktop key kind must be down or up");
   if (typeof sample.key !== "string" || typeof sample.code !== "string")
@@ -91,10 +96,11 @@ function validateKey(sample: DesktopKeySample): void {
     throw new Error("Desktop key repeat and composing values must be boolean");
   if (sample.kind === "up" && sample.repeat)
     throw new Error("Desktop key-up cannot be a repeat sample");
+  const modifiers = sample.modifiers;
   if (
-    !sample.modifiers ||
+    !modifiers ||
     !["shift", "alt", "ctrl", "meta"].every(
-      (name) => typeof sample.modifiers[name as keyof typeof sample.modifiers] === "boolean",
+      (name) => typeof modifiers[name as keyof typeof modifiers] === "boolean",
     )
   )
     throw new Error("Desktop key modifiers must be boolean");
@@ -134,6 +140,11 @@ function throwFailures(failures: unknown[], message: string): void {
  * Transport admission is supplied per event and never becomes stream state. */
 export class DesktopInputRouter {
   readonly #roots: DesktopInputRoots | null;
+  #inputRoots(): DesktopInputRoots {
+    if (!this.#roots)
+      throw new Error("Desktop root input is unavailable in the native-only router");
+    return this.#roots;
+  }
   readonly #native: DesktopNativeInput | null;
   readonly #windows: DesktopWindowSystem;
   readonly #keyboard: DesktopKeyboardIngress;
@@ -144,8 +155,17 @@ export class DesktopInputRouter {
   #keyAdmissionOperation: object | null = null;
   #stateRevision = 0;
   #blocked = false;
+  #isBlocked(): boolean {
+    return this.#blocked;
+  }
   #recovering = false;
+  #isRecovering(): boolean {
+    return this.#recovering;
+  }
   #disposed = false;
+  #isDisposed(): boolean {
+    return this.#disposed;
+  }
 
   constructor(
     roots: DesktopInputRoots | DesktopNativeInput,
@@ -157,7 +177,9 @@ export class DesktopInputRouter {
     this.#windows = windows;
     this.#keyboard = keyboard;
     this.#releaseRetirement =
-      this.#roots?.onRootRetiring((root) => this.#retireRoot(root)) ?? (() => {});
+      this.#roots?.onRootRetiring((root) => {
+        this.#retireRoot(root);
+      }) ?? (() => {});
   }
 
   pointer(sample: DesktopPointerSample, admission: DesktopInputAdmission): boolean {
@@ -165,7 +187,7 @@ export class DesktopInputRouter {
     validatePointer(sample);
     if (sample.type === "down" && sample.button === 2 && contextMenuShielded())
       sample = { ...sample, suppressContextMenu: true };
-    if (this.#blocked || !admission.current()) return false;
+    if (this.#isBlocked() || !admission.current()) return false;
     if (sample.type === "down" || sample.type === "up") pointerDebug("sample", sample);
     if (this.#native) {
       const target = this.#native.target();
@@ -193,7 +215,7 @@ export class DesktopInputRouter {
   wheel(sample: DesktopWheelSample, admission: DesktopInputAdmission): boolean {
     this.#assertLive();
     validateWheel(sample);
-    if (this.#blocked || !admission.current()) return false;
+    if (this.#isBlocked() || !admission.current()) return false;
     if (this.#native)
       return this.#admitNativeTarget(this.#native.target(), false, admission, 1, "wheel");
     const hit = this.#hit(sample.x, sample.y, admission);
@@ -217,7 +239,7 @@ export class DesktopInputRouter {
     kind: "pointer" | "wheel" = "pointer",
   ): boolean {
     this.#assertLive();
-    if (!this.#native || this.#blocked || !admission.current()) return false;
+    if (!this.#native || this.#isBlocked() || !admission.current()) return false;
     return this.#admitNativeTarget(target, press, admission, pointerId, kind);
   }
 
@@ -228,16 +250,16 @@ export class DesktopInputRouter {
   ): KeyDispatchResult | null {
     this.#assertLive();
     validateKey(sample);
-    if (this.#blocked) return null;
+    if (this.#isBlocked()) return null;
     const operation = {};
     const revision = this.#stateRevision;
     this.#keyAdmissionOperation = operation;
     try {
       if (!admission.current()) return null;
       if (
-        this.#disposed ||
-        this.#blocked ||
-        this.#recovering ||
+        this.#isDisposed() ||
+        this.#isBlocked() ||
+        this.#isRecovering() ||
         this.#stateRevision !== revision ||
         this.#keyAdmissionOperation !== operation
       )
@@ -274,7 +296,7 @@ export class DesktopInputRouter {
     const failures: unknown[] = [];
     for (const root of roots)
       try {
-        this.#roots!.cancelPointer(root, id);
+        this.#inputRoots().cancelPointer(root, id);
       } catch (error) {
         failures.push(error);
       }
@@ -286,7 +308,7 @@ export class DesktopInputRouter {
    * A caller may acknowledge transport recovery only after this returns. */
   recoverGeometry<T>(publishGeometry: () => T): T {
     this.#assertLive();
-    if (this.#recovering) throw new Error("Desktop input recovery is already in progress");
+    if (this.#isRecovering()) throw new Error("Desktop input recovery is already in progress");
     this.#stateRevision++;
     this.#keyAdmissionOperation = null;
     this.#recovering = true;
@@ -318,7 +340,7 @@ export class DesktopInputRouter {
       if (this.#hoverRoutes.get(id) === route) this.#hoverRoutes.delete(id);
     if (snapshot)
       try {
-        this.#roots!.cancelSession(snapshot.roots);
+        this.#inputRoots().cancelSession(snapshot.roots);
       } catch (error) {
         failures.push(error);
       }
@@ -354,13 +376,13 @@ export class DesktopInputRouter {
       this.#recovering = false;
       throwFailures(failures, "Desktop input recovery failed");
     }
-    if (this.#disposed) {
+    if (this.#isDisposed()) {
       this.#recovering = false;
       throw new Error("Desktop input router was disposed during recovery");
     }
     try {
       const result = publishGeometry();
-      if (this.#disposed || !this.#recovering || !this.#blocked)
+      if (this.#isDisposed() || !this.#isRecovering() || !this.#isBlocked())
         throw new Error("Desktop input router changed lifetime during geometry publication");
       this.#blocked = false;
       this.#recovering = false;
@@ -373,7 +395,7 @@ export class DesktopInputRouter {
   }
 
   dispose(): void {
-    if (this.#disposed) return;
+    if (this.#isDisposed()) return;
     this.#stateRevision++;
     this.#keyAdmissionOperation = null;
     this.#disposed = true;
@@ -403,7 +425,7 @@ export class DesktopInputRouter {
     this.#pointerOperations.clear();
     if (snapshot)
       try {
-        this.#roots!.cancelSession(snapshot.roots);
+        this.#inputRoots().cancelSession(snapshot.roots);
       } catch (error) {
         failures.push(error);
       }
@@ -464,7 +486,7 @@ export class DesktopInputRouter {
     const buttons = nextButtons(sample, 0);
     const ownsOperation = () => this.#pointerOperations.get(id) === operation;
     const hit = this.#hit(sample.x, sample.y, admission, ownsOperation);
-    if (hit.status === "stale" || !admission.current() || this.#blocked || !ownsOperation())
+    if (hit.status === "stale" || !admission.current() || this.#isBlocked() || !ownsOperation())
       return false;
     const target = hit.status === "hit" ? hit.target : null;
     pointerDebug("begin", { hit: hit.status, root: target?.root.rootId, x: sample.x, y: sample.y });
@@ -474,7 +496,7 @@ export class DesktopInputRouter {
         (target.window !== null && !activation?.current()) ||
         !this.#targetCurrent(target) ||
         !admission.current() ||
-        this.#blocked ||
+        this.#isBlocked() ||
         !ownsOperation()
       )
         return false;
@@ -534,7 +556,7 @@ export class DesktopInputRouter {
     if (!admission.current()) return false;
     if (!this.#targetCurrent(route.target)) {
       if (this.#pointerRoutes.get(id) === route) this.#pointerRoutes.delete(id);
-      this.#roots!.cancelPointer(route.target.root, id);
+      this.#inputRoots().cancelPointer(route.target.root, id);
       return false;
     }
     if (terminal) this.#pointerRoutes.delete(id);
@@ -561,8 +583,13 @@ export class DesktopInputRouter {
     if (previous && (!target || previous.target.root !== target.root)) {
       if (this.#hoverRoutes.get(id) === previous) this.#hoverRoutes.delete(id);
       if (this.#targetCurrent(previous.target)) previous.target.root.pointerLeave(id);
-      else this.#roots!.cancelPointer(previous.target.root, id);
-      if (this.#hoverRoutes.has(id) || !admission.current() || this.#blocked || !ownsOperation())
+      else this.#inputRoots().cancelPointer(previous.target.root, id);
+      if (
+        this.#hoverRoutes.has(id) ||
+        !admission.current() ||
+        this.#isBlocked() ||
+        !ownsOperation()
+      )
         return false;
     }
     if (!target || !this.#targetCurrent(target) || !admission.current() || !ownsOperation())
@@ -586,9 +613,9 @@ export class DesktopInputRouter {
     ownsOperation: () => boolean = () => true,
   ): HitResult {
     for (let attempt = 0; attempt < MAX_HIT_RESTARTS; attempt++) {
-      if (this.#disposed || this.#blocked || !admission.current() || !ownsOperation())
+      if (this.#isDisposed() || this.#isBlocked() || !admission.current() || !ownsOperation())
         return { status: "stale" };
-      const snapshot = this.#roots!.snapshot();
+      const snapshot = this.#inputRoots().snapshot();
       const semanticWindows = new Map(
         this.#windows
           .windows()
@@ -664,8 +691,8 @@ export class DesktopInputRouter {
 
   #targetCurrent(target: InputTarget): boolean {
     return (
-      !this.#disposed &&
-      !this.#blocked &&
+      !this.#isDisposed() &&
+      !this.#isBlocked() &&
       target.root.current() &&
       target.presentationRevision === this.#windows.presentationRevision &&
       (!target.window || this.#windows.acceptsWindowPointer(target.window)) &&
@@ -692,7 +719,7 @@ export class DesktopInputRouter {
     const failures: unknown[] = [];
     for (const id of ids)
       try {
-        this.#roots!.cancelPointer(root, id);
+        this.#inputRoots().cancelPointer(root, id);
       } catch (error) {
         failures.push(error);
       }
@@ -700,6 +727,6 @@ export class DesktopInputRouter {
   }
 
   #assertLive(): void {
-    if (this.#disposed) throw new Error("Desktop input router is disposed");
+    if (this.#isDisposed()) throw new Error("Desktop input router is disposed");
   }
 }

@@ -6,8 +6,9 @@ import type { WorkerScope } from "../../sdk/platform/worker-scope.ts";
 
 export function nodeWorker<Out, In>(
   raw: Worker,
-  send: (message: Out, transfer: readonly ArrayBuffer[]) => void = (message, transfer) =>
-    raw.postMessage(message, [...transfer]),
+  send: (message: Out, transfer: readonly ArrayBuffer[]) => void = (message, transfer) => {
+    raw.postMessage(message, [...transfer]);
+  },
 ): HostWorker<Out, In> {
   const messages = new Set<(message: In) => void>();
   const errors = new Set<(error: unknown) => void>();
@@ -20,7 +21,9 @@ export function nodeWorker<Out, In>(
   const error = (value: unknown) => {
     for (const listener of errors) listener(value);
   };
-  const messageError = () => error(new Error("worker message could not be decoded"));
+  const messageError = () => {
+    error(new Error("worker message could not be decoded"));
+  };
   const finish = () => {
     if (stopped) return;
     stopped = true;

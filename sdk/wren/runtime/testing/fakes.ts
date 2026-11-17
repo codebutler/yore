@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { defined } from "../../invariants.ts";
+import { itemAt } from "../../../std/array.ts";
 // The desktop services a headless Wren program talks to, as fakes: files,
 // dialogs, the clipboard, timers on a simulated clock, Http, audio, the
 // printer, identity and the network/mail/chat/session/shelf/sharing hubs.
@@ -6,6 +9,7 @@
 // owns firing a due timer (`timers.attach`), because a timer's block runs in
 // the form whose code made it.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import {
   constructorsOf,
   implement,
@@ -17,6 +21,7 @@ import type { ServiceBinding } from "../../bindings/define.ts";
 import type { RunPause } from "../runtime.ts";
 import { ProgramFailure } from "./program-failure.ts";
 import { Files } from "../../generated/system/files/Files.ts";
+import { createTestNetwork } from "../test-sockets.ts";
 import { FileWatch } from "../../generated/system/files/FileWatch.ts";
 import { Clipboard } from "../../generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../../generated/system/dialog/Dialog.ts";
@@ -123,7 +128,14 @@ export interface FakeHttp {
   reply(url: string): FakeHttpReply;
 }
 
+/** The kinds of file call a test can step into (`Fake.files.onNext`). */
+export type FileOperation = "read" | "write" | "remove" | "uniqueName" | "list";
+
 export interface FakeFilesApi {
+  /** Run `run` while the program's next `operation` call is in flight. */
+  onNext(operation: FileOperation, run: () => void): void;
+  /** Make the program's next `operation` call fail with `message`. */
+  failNext(operation: FileOperation, message: string): void;
   read(path: string): string | null;
   /** Put a file there (its type is its extension); no watch hears it. */
   write(path: string, text: string, type?: string): void;
@@ -280,6 +292,10 @@ export interface FakeHubs {
  *  the program host use besides. */
 export interface Fakes extends FakeSet {
   readonly bindings: readonly ServiceBinding[];
+  /** The test's in-memory virtual network: its Socket binding is one of
+   *  `bindings` (a harness that binds Socket itself binds this one, so
+   *  FakeNet.sockets and the program share one network). */
+  readonly sockets: ReturnType<typeof createTestNetwork>;
   readonly files: FakeFilesApi;
   readonly documents: ReturnType<typeof createDocumentHost>;
   readonly dialogs: FakeDialogs;
@@ -320,7 +336,9 @@ export class NotSettledError extends Error {}
 
 /** The error a settle that never quietened throws. */
 export function notSettled(): NotSettledError {
-  return new NotSettledError(`did not settle: still delivering after ${SETTLE_ROUNDS} rounds`);
+  return new NotSettledError(
+    `did not settle: still delivering after ${String(SETTLE_ROUNDS)} rounds`,
+  );
 }
 
 /** Build the fakes. Every state object is created once and emptied in place
@@ -362,18 +380,20 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   /** A timer with no host attached just runs its blocks. */
   const bareHost: FakeTimerHost = {
     currentForm: () => null,
-    fire: async (t) => {
-      t.fn?.({});
-      for (const fire of t.ticks) fire({ e: { source: t.instance } });
-      return { result: 0, error: "" };
+    fire: (t) => {
+      return promiseFrom(() => {
+        t.fn?.({});
+        for (const fire of t.ticks) fire({ e: { source: t.instance } });
+        return { result: 0, error: "" };
+      });
     },
-    settled: async () => ({ result: 0, error: "" }),
+    settled: () => promiseFrom(() => ({ result: 0, error: "" })),
   };
   const fireVia = (t: FakeTimer) => (hostOf.get(t) ?? bareHost).fire(t);
 
   const timers: FakeTimerTable = {
     make(kind, ms, fn, enabled = true) {
-      const host = timerHosts[timerHosts.length - 1] ?? null;
+      const host = itemAt(timerHosts, timerHosts.length - 1) ?? null;
       const t: FakeTimer = {
         id: ++timerSerial,
         kind,
@@ -414,7 +434,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     list: () => timerList.filter((t) => t.live),
     async tick(id) {
       const t = timerList.find((x) => x.id === id);
-      if (!t || !t.live || !t.enabled) throw new Error(`timer ${id} is not armed`);
+      if (!t || !t.live || !t.enabled) throw new Error(`timer ${String(id)} is not armed`);
       if (t.kind === "after") t.live = false;
       return (await fireVia(t)).result;
     },
@@ -423,7 +443,8 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       const at = timerHosts.indexOf(host);
       if (at >= 0) timerHosts.splice(at, 1);
       for (let i = timerList.length - 1; i >= 0; i--)
-        if (hostOf.get(timerList[i]!) === host) timerList.splice(i, 1);
+        if (hostOf.get(defined(timerList[i], "required timerList[i]")) === host)
+          timerList.splice(i, 1);
     },
   };
 
@@ -440,7 +461,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         throw e;
       }
       const { result, error } = firing;
-      if (result !== 0) throw new Error(`${what} failed: ${error || `result ${result}`}`);
+      if (result !== 0) throw new Error(`${what} failed: ${error || `result ${String(result)}`}`);
     }
   };
 
@@ -468,7 +489,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         const { result, error, stop } = await fireVia(next);
         if (result !== 0)
           throw new ProgramFailure(
-            `advance ${ms} failed: ${error || `result ${result}`}`,
+            `advance ${String(ms)} failed: ${error || `result ${String(result)}`}`,
             stop ?? null,
           );
       }
@@ -489,7 +510,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   /** A dialog that returns a choice; `shownAs` null: it leaves no message. */
   function ask<T>(message: string, fallback: T, shownAs: string | null): T {
     if (shownAs !== null) shown.push(shownAs);
-    const head = queue[0];
+    const head = itemAt(queue, 0);
     if (head) {
       if (!message.includes(head.match))
         throw new Error(`expected a dialog matching "${head.match}" but "${message}" was shown`);
@@ -541,7 +562,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         header: () => null,
         headerNames: () => [],
         text: () => r.body,
-        json: () => JSON.parse(r.body),
+        json: () => z.json().parse(JSON.parse(r.body)),
         bytes: () => new TextEncoder().encode(r.body),
       },
     });
@@ -568,6 +589,12 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/"));
   const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
   const filesApi: FakeFilesApi = {
+    onNext: (operation, run) => {
+      fileHooks.set(operation, [...(fileHooks.get(operation) ?? []), { run }]);
+    },
+    failNext: (operation, message) => {
+      fileHooks.set(operation, [...(fileHooks.get(operation) ?? []), { fail: message }]);
+    },
     map: files,
     read: (path) => files.get(path) ?? null,
     write(path, text, type) {
@@ -584,8 +611,10 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     async notify(path) {
       const folder = folderOf(path) || "/";
       for (const w of watches.slice())
-        if (w.active && (folder === w.prefix || folder.startsWith(`${w.prefix}/`)))
-          await w.fn({ change: { path } });
+        if (w.active && (folder === w.prefix || folder.startsWith(`${w.prefix}/`))) {
+          w.fn({ change: { path } });
+          await Promise.resolve();
+        }
     },
   };
 
@@ -598,6 +627,22 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const standIns = createStandIns(opts.standIns === true);
   const documents = createDocumentHost({ files: filesApi, dialogs, timers, sessions, user: card });
 
+  const sockets = createTestNetwork();
+  // What a test arranged for the program's next file call of a kind
+  // (Fake.files.onNext / failNext): a block to run while it is in flight,
+  // or an error for it to fail with.
+  const macrotask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const fileHooks = new Map<FileOperation, ({ run: () => void } | { fail: string })[]>();
+  const fileGate = async (operation: FileOperation) => {
+    const next = fileHooks.get(operation)?.shift();
+    if (!next) return;
+    if ("fail" in next) throw new Error(next.fail);
+    // The calling VM is parked in this call now: a block of the test's
+    // runs before the call answers (a nested file call of its own included).
+    await macrotask();
+    next.run();
+    await macrotask();
+  };
   const bindings: ServiceBinding[] = [
     documents.binding,
     // The Files members samples use, typed against the descriptor.
@@ -610,20 +655,49 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         if (!entry) throw new Error(`ENOENT: ${id}`);
         return entry;
       },
-      writeById: ({ id, record }) => documents.files.writeById(id, record),
+      writeById: async ({ id, record }) => {
+        await fileGate("write");
+        return documents.files.writeById(id, record);
+      },
       move: ({ srcPath, dstPath }) => documents.files.move(srcPath, dstPath),
-      remove: ({ path }) => documents.files.remove(path),
+      remove: async ({ path }) => {
+        await fileGate("remove");
+        documents.files.remove(path);
+      },
+      // Deleting by id: nothing happens when the entry is already gone.
+      removeById: async ({ id }) => {
+        await fileGate("remove");
+        const path = documents.files.pathFor(id);
+        if (path !== null) documents.files.remove(path);
+      },
+      // base, or base with " (2)", " (3)"… before its extension.
+      uniqueName: async ({ parent, base }) => {
+        await fileGate("uniqueName");
+        const dot = base.lastIndexOf(".");
+        const [stem, ext] = dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ""];
+        let name = base;
+        for (let n = 2; filesApi.exists(`${parent}/${name}`); n++)
+          name = `${stem} (${String(n)})${ext}`;
+        return name;
+      },
       moveToTrash: ({ path }) => documents.files.trash(path),
       exists: ({ path }) => filesApi.exists(path),
-      readText: ({ path }) => {
+      readText: async ({ path }) => {
+        await fileGate("read");
         const body = files.get(path);
         if (body === undefined) throw new Error(`ENOENT: ${path}`);
         return body;
       },
-      writeText: ({ path, text }) => {
+      // One read for them all, as the desktop's is one transaction.
+      readTexts: async ({ paths }) => {
+        await fileGate("read");
+        return paths.map((path) => files.get(path) ?? null);
+      },
+      writeText: async ({ path, text }) => {
+        await fileGate("write");
         files.set(path, text);
         fileTypes.set(path, "txt");
-        return documents.files.stat(path)!;
+        return defined(documents.files.stat(path), "written file stat");
       },
       // A watch hears what `notify` (the test's "another program") reports
       // under its prefix; the run's own writes are not reported.
@@ -637,33 +711,39 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
       // A record written whole (a made app's own file type), a folder, and a
       // folder's listing: what Sticky Notes uses.
-      write: ({ path, record }) => {
+      write: async ({ path, record }) => {
+        await fileGate("write");
         const type = record.type ?? "file";
         files.set(path, typeof record.body === "string" ? record.body : "");
         fileTypes.set(path, type);
-        return documents.files.stat(path)!;
+        return defined(documents.files.stat(path), "written file stat");
       },
       mkdir: ({ path }) => {
         fileTypes.set(path, "folder");
         return { path, id: `v_${path}`, type: "folder", name: nameOf(path) };
       },
-      list: ({ path }) =>
-        filesApi.list(path).map(
+      list: async ({ path }) =>
+        (await fileGate("list"), filesApi.list(path)).map(
           (p) =>
             documents.files.stat(p) ?? {
               path: p,
               id: `v_${p}`,
-              type: fileTypes.get(p)!,
+              type: defined(fileTypes.get(p), "file type"),
               name: nameOf(p),
             },
         ),
     }),
+    // The virtual network, in memory: a test listens (Socket.listen) and the
+    // program connects to it, on any host; a port nothing listens on refuses.
+    sockets.binding,
     stub(Clipboard, {
       read: () => clipboard.text,
       write: ({ text }) => void (clipboard.text = text),
     }),
     stub(Dialog, {
-      alert: ({ message }) => dialogs.record(message),
+      alert: ({ message }) => {
+        dialogs.record(message);
+      },
       confirm: ({ message }) => ask<boolean>(message, true, message),
       prompt: ({ message }) => ask<string | null>(message, null, `? ${message}`),
       show: ({ message, opts }) => ask<string | null>(message, opts?.buttons?.[0] ?? "OK", message),
@@ -772,6 +852,34 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     if (born !== generation) throw new Error(`${what} belongs to a test that has ended.`);
   };
   const net: NetFakeSet = {
+    sockets: {
+      listen(port) {
+        const born = generation;
+        const label = `FakeSocketServer ${String(port)}`;
+        const server = sockets.serve(port);
+        return {
+          port,
+          received: () => server.received(),
+          connections: () => server.connections(),
+          async send(bytes) {
+            alive(born, label);
+            // Deliver once the calling VM is parked in this call, so a block
+            // of its own (a test that is the program) runs before the call
+            // answers; then let every program handle it.
+            await macrotask();
+            if (!server.send(bytes))
+              throw new Error(`${label}: the program has no open connection to it.`);
+            await macrotask();
+            await quiesce("FakeSocketServer.send");
+          },
+          async close() {
+            alive(born, label);
+            server.close();
+            await quiesce("FakeSocketServer.close");
+          },
+        };
+      },
+    },
     rooms: {
       async join(name, peer, app) {
         const born = generation;
@@ -793,8 +901,13 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
             return visitor.peers();
           },
           send: (channel, data, to) =>
-            act("FakeRoomPeer.send", () => visitor.send(channel, data, to)),
-          leave: () => act("FakeRoomPeer.leave", () => visitor.leave()),
+            act("FakeRoomPeer.send", () => {
+              visitor.send(channel, data, to);
+            }),
+          leave: () =>
+            act("FakeRoomPeer.leave", () => {
+              visitor.leave();
+            }),
         };
       },
       sent: () =>
@@ -818,9 +931,18 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
           get joined() {
             return born === generation && visitor.joined;
           },
-          send: (text, options) => act("FakeChatMember.send", () => visitor.send(text, options)),
-          setTopic: (text) => act("FakeChatMember.setTopic", () => visitor.setTopic(text)),
-          leave: () => act("FakeChatMember.leave", () => visitor.leave()),
+          send: (text, options) =>
+            act("FakeChatMember.send", () => {
+              visitor.send(text, options);
+            }),
+          setTopic: (text) =>
+            act("FakeChatMember.setTopic", () => {
+              visitor.setTopic(text);
+            }),
+          leave: () =>
+            act("FakeChatMember.leave", () => {
+              visitor.leave();
+            }),
         };
       },
       lines: (room) => chat.lines(room).map((l) => ({ ...l, fromSelf: l.from === card.pubkey })),
@@ -889,6 +1011,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     bindings,
     terminal,
     net,
+    sockets,
     files: filesApi,
     documents,
     dialogs,
@@ -911,7 +1034,11 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       async receive(letter) {
         // A script's record carries null for a field it left out.
         const fields: Record<string, string> = {};
-        for (const [k, v] of Object.entries(letter)) if (v != null) fields[k] = v;
+        for (const [k, v] of Object.entries(letter))
+          if (v != null) {
+            if (typeof v !== "string") throw new TypeError(`Fake mail field ${k} must be text`);
+            fields[k] = v;
+          }
         const item = mailbox.receive(fields);
         await settle("Fake.mail.receive");
         return item;
@@ -921,10 +1048,16 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     shelf: {
       packages: () => shelf.packages,
       shares: () => shelf.shares,
-      addPackage: (id, title) => shelf.addPackage(id, title),
-      setPackageState: (id, state) => shelf.setPackageState(id, state),
+      addPackage: (id, title) => {
+        shelf.addPackage(id, title);
+      },
+      setPackageState: (id, state) => {
+        shelf.setPackageState(id, state);
+      },
       createShare: (name, folder) => shelf.createShare(name, folder),
-      setSharePaused: (id, paused) => shelf.setSharePaused(id, paused),
+      setSharePaused: (id, paused) => {
+        shelf.setSharePaused(id, paused);
+      },
     },
     sharing: {
       computerName: () => sharing.name,
@@ -950,6 +1083,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     },
     reset() {
       documents.reset();
+      sockets.reset();
       nowMs = startInstant();
       randomSeed = DEFAULT_RANDOM_SEED;
       timerSerial = 0;
@@ -961,6 +1095,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       stubs.clear();
       seedHttp();
       files.clear();
+      fileHooks.clear();
       for (const [p, text] of seedFiles) files.set(p, text);
       seedFileTypes();
       watches.length = 0;

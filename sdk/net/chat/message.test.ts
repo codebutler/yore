@@ -83,7 +83,7 @@ describe("sanitizeMessageStyle", () => {
   });
 
   test("drops unknown keys, including prototype keys", () => {
-    const raw = JSON.parse(
+    const raw: unknown = JSON.parse(
       '{"bold":true,"font":"Comic Sans","size":400,"__proto__":{"italic":true},"css":"x"}',
     );
     const out = sanitizeMessageStyle(raw);
@@ -92,7 +92,7 @@ describe("sanitizeMessageStyle", () => {
   });
 
   test("ignores flags inherited rather than own", () => {
-    const raw = Object.create({ bold: true, color: "#ff0000" });
+    const raw: unknown = Object.create({ bold: true, color: "#ff0000" });
     expect(sanitizeMessageStyle(raw)).toBeUndefined();
   });
 
@@ -249,7 +249,7 @@ function oldHexColor(value: string): [number, number, number] {
   const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
   if (!match) throw new Error(`invalid retained hex color: ${value}`);
   const hex =
-    match[1].length === 3 ? [...match[1]].map((digit) => digit + digit).join("") : match[1];
+    match[1].length === 3 ? match[1].replace(/[0-9a-f]/gi, (digit) => digit + digit) : match[1];
   const packed = Number.parseInt(hex, 16);
   return [(packed >> 16) & 0xff, (packed >> 8) & 0xff, packed & 0xff];
 }

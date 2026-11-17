@@ -78,11 +78,17 @@ export type LinuxStoreVfs = {
   remove(path: string): Promise<unknown>;
   list(path: string): Promise<Array<{ path?: string; name?: string }>>;
   /** Optional production hooks for mode-isolated large-Blob storage. */
-  writeLinuxDiskChunk?(mode: LinuxMode, path: string, blob: Blob): Promise<void>;
-  writeLinuxDiskChunks?(
+  writeLinuxDiskChunk?: (
+    this: LinuxStoreVfs,
+    mode: LinuxMode,
+    path: string,
+    blob: Blob,
+  ) => Promise<void>;
+  writeLinuxDiskChunks?: (
+    this: LinuxStoreVfs,
     mode: LinuxMode,
     chunks: Array<{ path: string; blob: Blob }>,
-  ): Promise<void>;
+  ) => Promise<void>;
   readLinuxDiskChunk?(mode: LinuxMode, path: string): Promise<Blob | undefined>;
   deleteLinuxDiskChunks?(mode: LinuxMode): Promise<void>;
 };
@@ -228,7 +234,7 @@ export async function saveLinuxState(
 }
 
 export async function saveStateDiskOverlay(
-  blob: Blob,
+  blob: Blob | null | undefined,
   v?: LinuxStoreVfs,
   mode: LinuxMode = "mmu",
 ): Promise<void> {
@@ -307,10 +313,10 @@ async function streamToBlob(stream: ReadableStream<Uint8Array>, type: string): P
   const reader = stream.getReader();
   const parts: BlobPart[] = [];
   try {
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      if (value?.byteLength) parts.push(value.slice());
+      if (value.byteLength) parts.push(value.slice());
     }
   } finally {
     reader.releaseLock();
@@ -358,16 +364,26 @@ async function stateDiskJournalFrames(
     }
 
     try {
-      const manifest = JSON.parse(
+      const value: unknown = JSON.parse(
         await (await vfs.readBlob(`${entry.path}/manifest.json`)).text(),
-      ) as StateDiskJournalManifest;
+      );
+      if (!value || typeof value !== "object") continue;
+      const manifest: {
+        version?: unknown;
+        size?: unknown;
+        chunks?: unknown;
+        encoding?: unknown;
+        storage?: unknown;
+      } = value;
       if (
         (manifest.version !== 1 &&
           manifest.version !== 2 &&
           manifest.version !== 3 &&
           manifest.version !== 4) ||
+        typeof manifest.size !== "number" ||
         !Number.isSafeInteger(manifest.size) ||
         manifest.size <= 0 ||
+        typeof manifest.chunks !== "number" ||
         !Number.isSafeInteger(manifest.chunks) ||
         manifest.chunks <= 0 ||
         (manifest.version === 2 && manifest.encoding !== "gzip") ||
@@ -383,7 +399,7 @@ async function stateDiskJournalFrames(
         externalChunks: manifest.version === 4,
         chunkPaths: Array.from(
           { length: manifest.chunks },
-          (_, index) => `${entry.path}/chunk-${String(index).padStart(8, "0")}`,
+          (_, index) => `${String(entry.path)}/chunk-${String(index).padStart(8, "0")}`,
         ),
       });
     } catch {
@@ -410,14 +426,15 @@ async function writeStateDiskJournalFrame(
     await vfs.remove(frameDir);
   }
   await mkdirp(vfs, frameDir);
-  const externalChunks =
-    typeof vfs.writeLinuxDiskChunks === "function" || typeof vfs.writeLinuxDiskChunk === "function";
+  const writeChunks = vfs.writeLinuxDiskChunks;
+  const writeChunk = vfs.writeLinuxDiskChunk;
+  const externalChunks = typeof writeChunks === "function" || typeof writeChunk === "function";
 
   const bytes = overlay instanceof Blob ? new Uint8Array(await overlay.arrayBuffer()) : overlay;
   const chunks = splitDiskOverlayStream(bytes, JOURNAL_CHUNK_BYTES);
   let written = 0;
   onProgress?.(written, bytes.byteLength);
-  if (typeof vfs.writeLinuxDiskChunks === "function") {
+  if (typeof writeChunks === "function") {
     for (let start = 0; start < chunks.length; start += EXTERNAL_CHUNK_BATCH) {
       const batch = chunks.slice(start, start + EXTERNAL_CHUNK_BATCH);
       const records = await Promise.all(
@@ -429,7 +446,7 @@ async function writeStateDiskJournalFrame(
           };
         }),
       );
-      await vfs.writeLinuxDiskChunks(mode, records);
+      await writeChunks.call(vfs, mode, records);
       // Independent CBHD chunks each carry their own small stream header, so
       // their encoded byte lengths can slightly exceed the source overlay.
       written = Math.min(
@@ -444,8 +461,8 @@ async function writeStateDiskJournalFrame(
       const blob = await gzipStateDiskChunk(frame);
       const chunkName = `chunk-${String(index).padStart(8, "0")}`;
       const chunkPath = `${frameDir}/${chunkName}`;
-      if (externalChunks) {
-        await vfs.writeLinuxDiskChunk!(mode, chunkPath, blob);
+      if (typeof writeChunk === "function") {
+        await writeChunk.call(vfs, mode, chunkPath, blob);
       } else {
         await vfs.write(chunkPath, {
           type: "file",
@@ -544,7 +561,7 @@ export async function loadStateDiskOverlay(
         parts.push(chunk);
       }
       if (decodedSize !== frame.size) {
-        throw new Error(`incomplete state-disk journal frame ${frame.generation}`);
+        throw new Error(`incomplete state-disk journal frame ${String(frame.generation)}`);
       }
     }
     return parts.length ? new Blob(parts, { type: "application/octet-stream" }) : undefined;
@@ -668,7 +685,7 @@ export async function materializeStateDiskImage(
       applyDiskOverlayStreamInPlace(image, chunk);
     }
     if (decodedSize !== frame.size) {
-      throw new Error(`incomplete state-disk journal frame ${frame.generation}`);
+      throw new Error(`incomplete state-disk journal frame ${String(frame.generation)}`);
     }
   }
   return image;
@@ -711,6 +728,24 @@ export type BootMirrorManifest = {
   nixosVersion?: string;
   mode?: "mmu" | "nommu";
 };
+
+function isBootMirrorManifest(value: unknown): value is BootMirrorManifest {
+  if (!value || typeof value !== "object") return false;
+  const fields: {
+    system?: unknown;
+    kernelAbi?: unknown;
+    generation?: unknown;
+    nixosVersion?: unknown;
+    mode?: unknown;
+  } = value;
+  return (
+    (fields.system === undefined || typeof fields.system === "string") &&
+    (fields.kernelAbi === undefined || typeof fields.kernelAbi === "number") &&
+    (fields.generation === undefined || typeof fields.generation === "number") &&
+    (fields.nixosVersion === undefined || typeof fields.nixosVersion === "string") &&
+    (fields.mode === undefined || fields.mode === "mmu" || fields.mode === "nommu")
+  );
+}
 
 export type BootMirror = {
   vmlinux: ArrayBuffer;
@@ -795,7 +830,7 @@ export async function guestBootExportManifest(
     if (manifest.mode !== mode || !Number.isFinite(generation) || generation < 1) return null;
     // Current guests use current/manifest.json as a tiny pointer to retained
     // generation-N blobs; older guests flattened the blobs under current/.
-    const retained = `${linuxBootDir()}/generation-${generation}`;
+    const retained = `${linuxBootDir()}/generation-${String(generation)}`;
     const currentKernel = await vfs.stat(`${dir}/vmlinux.wasm`);
     const currentInitramfs = await vfs.stat(`${dir}/initramfs.cpio.gz`);
     const kernel = currentKernel?.size ? currentKernel : await vfs.stat(`${retained}/vmlinux.wasm`);
@@ -869,7 +904,7 @@ export async function guestBootExportProgress(
     try {
       for (const entry of await vfs.list(root)) {
         if (/^generation-[1-9][0-9]*$/.test(entry.name ?? "")) {
-          dirs.push(entry.path ?? `${root}/${entry.name}`);
+          dirs.push(entry.path ?? `${root}/${String(entry.name)}`);
         }
       }
     } catch {
@@ -937,7 +972,7 @@ async function retireGuestBootExport(
 
   const generation = Math.floor(archived.generation ?? 0);
   if (Number.isFinite(generation) && generation >= 1) {
-    const retainedDir = `${linuxBootDir()}/generation-${generation}`;
+    const retainedDir = `${linuxBootDir()}/generation-${String(generation)}`;
     try {
       const retainedManifest = JSON.parse(
         await (await vfs.readBlob(`${retainedDir}/manifest.json`)).text(),
@@ -973,7 +1008,8 @@ async function loadBootMirrorDir(
   const vfs = await vfsOf(v);
   let manifest: BootMirrorManifest | null = null;
   try {
-    manifest = JSON.parse(await (await vfs.readBlob(`${dir}/manifest.json`)).text());
+    const parsed: unknown = JSON.parse(await (await vfs.readBlob(`${dir}/manifest.json`)).text());
+    if (isBootMirrorManifest(parsed)) manifest = parsed;
   } catch {
     /* optional for legacy current mirrors */
   }
@@ -995,7 +1031,7 @@ async function loadBootMirrorDir(
   const generation = Math.floor(manifest?.generation ?? 0);
   if (!Number.isFinite(generation) || generation < 1) return null;
   const retained = await loadBootMirrorDir(
-    `${generationsDir}/generation-${generation}`,
+    `${generationsDir}/generation-${String(generation)}`,
     currentDir,
     generationsDir,
     vfs,
@@ -1049,7 +1085,7 @@ export function loadBootGeneration(
   const gen = Math.floor(generation);
   if (!Number.isFinite(gen) || gen < 1) return Promise.resolve(null);
   return loadBootMirrorDir(
-    `${linuxBootModeDir(mode)}/generation-${gen}`,
+    `${linuxBootModeDir(mode)}/generation-${String(gen)}`,
     linuxBootCurrentDir(mode),
     linuxBootModeDir(mode),
     v,
@@ -1094,7 +1130,7 @@ export async function writeBootMirror(
   const gen = Math.floor(opts.generation);
   if (!Number.isFinite(gen) || gen < 1) throw new Error("boot mirror: invalid generation");
   const mode = opts.manifest.mode ?? "mmu";
-  const genDir = `${linuxBootModeDir(mode)}/generation-${gen}`;
+  const genDir = `${linuxBootModeDir(mode)}/generation-${String(gen)}`;
   await mkdirp(vfs, genDir);
   await mkdirp(vfs, linuxBootCurrentDir(mode));
 
@@ -1252,7 +1288,7 @@ export async function archiveGuestBootMirror(
     archived.manifest.mode !== mirror.manifest.mode ||
     archived.manifest.system !== mirror.manifest.system
   ) {
-    throw new Error(`Linux generation ${generation} archive verification failed.`);
+    throw new Error(`Linux generation ${String(generation)} archive verification failed.`);
   }
   await retireGuestBootExport(mirror.manifest, vfs);
   return true;
@@ -1268,25 +1304,27 @@ function assertBootGeneration(
   manifest: BootMirrorManifest & { generation: number };
 } {
   if (!mirror?.manifest)
-    throw new BootGenerationValidationError(`Linux generation ${generation} is incomplete.`);
+    throw new BootGenerationValidationError(
+      `Linux generation ${String(generation)} is incomplete.`,
+    );
   if (mirror.manifest.generation !== generation)
     throw new BootGenerationValidationError(
-      `Linux generation ${generation} has a mismatched manifest.`,
+      `Linux generation ${String(generation)} has a mismatched manifest.`,
     );
   if (mirror.manifest.mode !== expected.mode)
     throw new BootGenerationValidationError(
-      `Linux generation ${generation} uses a different memory mode.`,
+      `Linux generation ${String(generation)} uses a different memory mode.`,
     );
   if (mirror.manifest.kernelAbi !== expected.kernelAbi)
     throw new BootGenerationValidationError(
-      `Linux generation ${generation} requires a different engine ABI.`,
+      `Linux generation ${String(generation)} requires a different engine ABI.`,
     );
   if (
     typeof mirror.manifest.system !== "string" ||
     !mirror.manifest.system.startsWith("/nix/store/")
   )
     throw new BootGenerationValidationError(
-      `Linux generation ${generation} has an invalid system path.`,
+      `Linux generation ${String(generation)} has an invalid system path.`,
     );
 }
 

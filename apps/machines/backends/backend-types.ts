@@ -36,7 +36,7 @@
 //   (Mini vMac's fixed hardware) simply omits the method — the Settings dialog
 //   then offers rename only.
 //
-// boot(container, profile, savedState?, onProgress?, diskOverlay?) — mounts the
+// boot(container, profile, savedState?, onProgress?, diskOverlay?, nvram?) — mounts the
 //   guest's screen into the given container element and resolves to a VmHandle
 //   once the emulator is CONSTRUCTED (NOT necessarily once the guest OS is up:
 //   a backend that streams its OS image fetches it asynchronously and keeps
@@ -57,6 +57,12 @@
 //   base image so guest disk writes persist across power cycles and survive
 //   discarding the RAM snapshot (e.g. after a hardware Settings change).
 //   Backends without a writable HDA omit saveDisk and ignore the blob.
+//   `nvram` is likewise an OPTIONAL Blob from THIS backend's saveNvram() (a
+//   classic Mac's parameter RAM: startup disk, AppleTalk, sound, mouse);
+//   a backend must ignore one it does not recognise. `vmId` is the VM's
+//   stable id (store.ts VmRecord.id): a backend that gives its guest NIC a
+//   hardware address derives it from this (ethernet-address.ts), so the
+//   machine keeps its address across boots the way real hardware does.
 //
 // Threading: emulation MUST run off the main thread (the workers rule —
 //   .claude/rules/workers.md). v86 is the reference (v86-worker.js); a new
@@ -136,6 +142,14 @@
 // after the backend has accepted the swap, and reject when the backend reports a
 // failure. insertCd TAKES OWNERSHIP of the ArrayBuffer (it may be transferred to
 // a worker) — pass a buffer you won't reuse.
+//
+// onPowerOff(cb) is OPTIONAL: the backend calls cb once when the emulator
+// stops by itself. Normally the guest turned the machine off (a classic Mac's
+// Special ▸ Shut Down): the manager treats it as Power Off — final save,
+// teardown, window closed, VM shown as off. With `error` the emulator died
+// instead: the manager says so in the window and leaves it for the user to
+// close (which saves as usual). Not called for destroy(). Backends that cannot
+// tell (or whose guests never power off) omit it.
 //
 // devices is OPTIONAL descriptive metadata: the guest's virtual hardware
 // (disks, optical drive, NIC, …) listed as MachineDevice entries. The manager
@@ -308,6 +322,9 @@ export interface VmHandle {
   insertCd?(image: ArrayBuffer): Promise<void>;
   /** optional: eject the CD (see header) */
   ejectCd?(): Promise<void>;
+  /** optional: notified once when the guest powers the machine off by
+   *  itself (see header) */
+  onPowerOff?(cb: (stop: { reason: string; error?: boolean }) => void): void;
   /** optional: the guest's virtual hardware, shown as VirtualBox-style
    *  status-bar indicators (see header) */
   devices?: MachineDevice[];
@@ -329,6 +346,11 @@ export interface VmHandle {
   /** optional: sparse dirty-block overlay for the guest hard disk (CBHD).
    *  Backends without a writable HDA omit this — the manager feature-tests. */
   saveDisk?(): Promise<Blob>;
+  /** optional: the guest's non-volatile settings memory (a classic Mac's
+   *  parameter RAM), opaque to the manager and handed back to boot() as
+   *  `nvram`. Saved beside the disk overlay, on the same cadence. Empty when
+   *  the guest has none yet; backends without NVRAM omit this. */
+  saveNvram?(): Promise<Blob>;
   /** full power-off teardown */
   destroy(): Promise<void>;
 }
@@ -349,5 +371,7 @@ export interface Backend {
     savedState?: Blob,
     onProgress?: (p: BootProgress) => void,
     diskOverlay?: Blob,
+    nvram?: Blob,
+    vmId?: string,
   ): Promise<VmHandle>;
 }

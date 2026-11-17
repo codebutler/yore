@@ -16,6 +16,11 @@ export const FileTile = defineClass("FileTile", {
     title: prop(t.string, "The file's name, under its glyph.", {
       wren: { get: "return this.getTitle()", set: "this.title(value)" },
     }),
+    iconSize: prop(
+      t.num,
+      "The size of the file's picture, in pixels (24 by default): its glyph or thumbnail, and the room its name has under it.",
+      { wren: { get: "return this.getIconSize()", set: "this.iconSize(value)" } },
+    ),
   },
   methods: {
     title: method({ text: t.string }, t.void, "The file's name, under its glyph.", {
@@ -46,6 +51,13 @@ export const FileTile = defineClass("FileTile", {
       "A better glyph, once the file's content type is known.",
       { fluent: true, nowait: true },
     ),
+    iconSize: method(
+      { px: t.num },
+      t.void,
+      "The size of the file's picture, in pixels (24 by default): its glyph or thumbnail, and the room its name has under it.",
+      { fluent: true, nowait: true },
+    ),
+    getIconSize: method({}, t.num, "The size of the file's picture, in pixels."),
     syncing: method(
       { value: t.optional(t.enum(["up", "down"])) },
       t.void,

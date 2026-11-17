@@ -1,5 +1,7 @@
+import { propertyAt } from "../../../std/record.ts";
 // Sync engine: local subscribe → chg; remote merge → need/chunk; uploads on need.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import {
   watch as vfsWatch,
   type FileWatch,
@@ -60,7 +62,7 @@ let hostnameCache = "pc";
 async function refreshHostname() {
   try {
     const id = await getNetFsIdentity();
-    if (id?.hostname) hostnameCache = id.hostname;
+    if (id.hostname) hostnameCache = id.hostname;
   } catch {
     const sn = current()?.screenName;
     if (sn) hostnameCache = sn;
@@ -179,7 +181,7 @@ function clearAcknowledgedBaselineForEntry(
   if (!pubkey || !clock) return;
   const previous = session.startupBaseline.get(remote.path);
   if (previous && sameEntryVersion(remote, previous)) return;
-  const entry = session.share.synced[remote.path];
+  const entry = propertyAt(session.share.synced, remote.path);
   const seenSeq = clock[pubkey] || 0;
   if (entry?.peer !== pubkey || entry.seq > seenSeq) return;
   session.startupBaseline.delete(remote.path);
@@ -197,7 +199,7 @@ async function applyRemoteEntry(
   if (share.paused) return;
   if (pathUnavailable(remote.path, session.unavailablePaths)) return;
   const abs = joinRoot(share.localRoot, remote.path);
-  const currentEntry = share.synced[remote.path] || null;
+  const currentEntry = propertyAt(share.synced, remote.path) || null;
   const hadStartupChange = session.startupBaseline.has(remote.path);
   const previousEntry = session.startupBaseline.get(remote.path) || null;
   if (hadStartupChange && currentEntry && sameEntryVersion(remote, currentEntry)) {
@@ -280,7 +282,7 @@ async function applyRemoteEntry(
     return;
   }
 
-  if (decision.op === "download") {
+  {
     if (remote.type === "folder") {
       await ensureParentDirs(abs + "/.keep");
       try {
@@ -297,41 +299,44 @@ async function applyRemoteEntry(
   }
 }
 
-async function requestDownload(
+function requestDownload(
   session: Session,
   destEntry: SyncEntry,
   peer: PeerInfo,
   sourceEntry: SyncEntry,
 ): Promise<void> {
-  const reqId = newReqId();
-  const absPath = joinRoot(session.share.localRoot, destEntry.path);
-  const row: TransferRow = {
-    id: reqId,
-    shareId: session.share.id,
-    path: destEntry.path,
-    absPath,
-    direction: "download",
-    peerId: peer.peerId,
-    peerName: peer.hostname,
-    bytesDone: 0,
-    bytesTotal: sourceEntry.size,
-    status: "active",
-  };
-  session.downloads.set(reqId, { assembler: new ChunkAssembler(), row });
-  publishTransfers();
-  session.room.actions.sendNeed(
-    {
-      v: PROTOCOL_VERSION,
-      reqId,
-      shareId: session.share.roomId,
-      path: sourceEntry.path,
-      hash: sourceEntry.hash,
-    },
-    peer.peerId,
-  );
-  // Stash intended dest path on the assembler via a side map.
-  (session.downloads.get(reqId) as { destPath?: string }).destPath = destEntry.path;
-  (session.downloads.get(reqId) as { sourceEntry?: SyncEntry }).sourceEntry = sourceEntry;
+  return promiseFrom(() => {
+    const reqId = newReqId();
+    const absPath = joinRoot(session.share.localRoot, destEntry.path);
+    const row: TransferRow = {
+      id: reqId,
+      shareId: session.share.id,
+      path: destEntry.path,
+      absPath,
+      direction: "download",
+      peerId: peer.peerId,
+      peerName: peer.hostname,
+      bytesDone: 0,
+      bytesTotal: sourceEntry.size,
+      status: "active",
+    };
+    session.downloads.set(reqId, { assembler: new ChunkAssembler(), row });
+    publishTransfers();
+    const sending = session.room.actions.sendNeed(
+      {
+        v: PROTOCOL_VERSION,
+        reqId,
+        shareId: session.share.roomId,
+        path: sourceEntry.path,
+        hash: sourceEntry.hash,
+      },
+      peer.peerId,
+    );
+    // Stash intended dest path on the assembler via a side map.
+    (session.downloads.get(reqId) as { destPath?: string }).destPath = destEntry.path;
+    (session.downloads.get(reqId) as { sourceEntry?: SyncEntry }).sourceEntry = sourceEntry;
+    return sending;
+  });
 }
 
 async function handleNeed(session: Session, payload: NeedPayload, peerId: string): Promise<void> {
@@ -466,13 +471,13 @@ async function reconcileLocalTree(
   const scan = await walkLocalTree(
     share.localRoot,
     pubkey,
-    (rel) => share.synced[rel]?.seq ?? 0,
+    (rel) => propertyAt(share.synced, rel)?.seq ?? 0,
     share.synced,
   );
   if (!scan.rootAvailable) return null;
   const tree = scan.entries;
   for (const [rel, ent] of tree) {
-    const prev = share.synced[rel];
+    const prev = propertyAt(share.synced, rel);
     if (!prev || prev.hash !== ent.hash || prev.type !== ent.type || prev.deleted) {
       ent.seq = bumpSeq(share);
       ent.peer = pubkey;
@@ -540,7 +545,7 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
         }
       } catch {
         // Deleted
-        const prev = session.share.synced[rel];
+        const prev = propertyAt(session.share.synced, rel);
         if (prev && !prev.deleted) {
           const seq = bumpSeq(session.share);
           const ent: SyncEntry = { ...prev, deleted: true, seq, peer: id.signingPubkey };
@@ -574,25 +579,27 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
   };
   const sig = await signPayload(base, id.signingPrivateKey);
   const payload: ChgPayload = { ...base, sig };
-  session.room.actions.sendChg(payload);
+  await session.room.actions.sendChg(payload);
   session.share.lastSyncAt = Date.now();
   await persist(session.share);
   publishShares();
 }
 
-async function onPeerJoined(session: Session, peer: PeerInfo): Promise<void> {
-  session.peerById.set(peer.peerId, peer);
-  publishShares();
-  // Exchange manifests.
-  session.room.actions.sendManGet(
-    {
-      v: PROTOCOL_VERSION,
-      reqId: newReqId(),
-      shareId: session.share.roomId,
-      since: session.share.vectorClock,
-    },
-    peer.peerId,
-  );
+function onPeerJoined(session: Session, peer: PeerInfo): Promise<void> {
+  return promiseFrom(() => {
+    session.peerById.set(peer.peerId, peer);
+    publishShares();
+    // Exchange manifests.
+    return session.room.actions.sendManGet(
+      {
+        v: PROTOCOL_VERSION,
+        reqId: newReqId(),
+        shareId: session.share.roomId,
+        since: session.share.vectorClock,
+      },
+      peer.peerId,
+    );
+  });
 }
 
 function allSyncedEntries(session: Session): SyncEntry[] {
@@ -639,7 +646,7 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
   }
   const { changed } = scan;
   const startupBaseline = new Map<string, SyncEntry | null>(
-    changed.map((entry) => [entry.path, priorSynced[entry.path] || null]),
+    changed.map((entry) => [entry.path, propertyAt(priorSynced, entry.path) || null]),
   );
   await persist(share);
   if (resumeDebug) {
@@ -658,7 +665,8 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
     getHostname: () => hostnameCache,
     onPeer: (peer) => {
       const s = sessionRef.s;
-      if (s) void onPeerJoined(s, peer);
+      if (s) return onPeerJoined(s, peer);
+      return undefined;
     },
     onPeerLeave: (peerId) => {
       const s = sessionRef.s;
@@ -674,7 +682,7 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
         peer.vectorClock = mergeClocks(peer.vectorClock, payload.since);
       }
       const entries = allSyncedEntries(s);
-      s.room.actions.sendManPut(
+      return s.room.actions.sendManPut(
         {
           v: PROTOCOL_VERSION,
           reqId: payload.reqId,
@@ -689,7 +697,7 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
       if (!s) return;
       const peer = s.peerById.get(peerId);
       if (!peer) return;
-      void (async () => {
+      return (async () => {
         // Folders first.
         const entries = [...payload.entries].sort((a, b) => {
           if (a.type === b.type) return a.path.length - b.path.length;
@@ -700,7 +708,7 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
           await applyRemoteEntry(s, ent, peer);
         }
         await persist(s.share);
-        s.room.actions.sendAck(
+        await s.room.actions.sendAck(
           {
             v: PROTOCOL_VERSION,
             shareId: s.share.roomId,
@@ -714,18 +722,20 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
     },
     onNeed: (payload, peerId) => {
       const s = sessionRef.s;
-      if (s) void handleNeed(s, payload, peerId);
+      if (s) return handleNeed(s, payload, peerId);
+      return undefined;
     },
     onChunk: (bytes, meta, peerId) => {
       const s = sessionRef.s;
-      if (s) void handleChunk(s, bytes, meta, peerId);
+      if (s) return handleChunk(s, bytes, meta, peerId);
+      return undefined;
     },
     onChg: (payload, peerId) => {
       const s = sessionRef.s;
       if (!s) return;
       const peer = s.peerById.get(peerId);
       if (!peer) return;
-      void (async () => {
+      return (async () => {
         peer.vectorClock = mergeClocks(peer.vectorClock, payload.vectorClock);
         for (const ent of payload.entries) {
           clearAcknowledgedBaselineForEntry(s, payload.vectorClock, ent);
@@ -759,7 +769,7 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
       }, LOCAL_DEBOUNCE_MS);
     });
   } catch (err) {
-    room.leave();
+    await room.leave();
     throw err;
   }
 
@@ -794,14 +804,15 @@ export async function stopSession(shareId: string): Promise<void> {
   } catch {
     /* */
   }
-  try {
-    s.room.leave();
-  } catch {
-    /* */
-  }
+  const leaving = s.room.leave();
   sessions.delete(shareId);
   publishTransfers();
   publishShares();
+  try {
+    await leaving;
+  } catch (error) {
+    console.warn("[folder-sync] leave failed", error);
+  }
 }
 
 export async function startAllSessions(): Promise<void> {

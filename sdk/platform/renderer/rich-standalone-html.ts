@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 // The markup for a file that leaves the desktop (Page's HTML export): every
 // theme colour the document carries as `data-yore-text-color` is written as
 // the colour it paints now, since nothing outside can resolve a token, and the
@@ -19,8 +20,8 @@ export function computedCssColor(channels: readonly number[]): string {
   const channel = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255);
   const alpha = Math.round(Math.min(1, Math.max(0, a)) * 1000) / 1000;
   return alpha === 1
-    ? `rgb(${channel(r)}, ${channel(g)}, ${channel(b)})`
-    : `rgba(${channel(r)}, ${channel(g)}, ${channel(b)}, ${alpha})`;
+    ? `rgb(${String(channel(r))}, ${String(channel(g))}, ${String(channel(b))})`
+    : `rgba(${String(channel(r))}, ${String(channel(g))}, ${String(channel(b))}, ${String(alpha)})`;
 }
 
 /** The document's standalone HTML, colours resolved by `paint` (0–1 RGBA). */
@@ -31,12 +32,12 @@ export function richStandaloneHtml(
   const resolve = (node: RichTextTreeNode): RichTextTreeNode => {
     if (node.nodeType !== 1 && node.nodeType !== 11) return node;
     const childNodes = node.childNodes.map(resolve);
-    const value = node.attributes[richTextColorAttribute];
+    const value = propertyAt(node.attributes, richTextColorAttribute);
     if (value === undefined) return { ...node, childNodes };
     const { [richTextColorAttribute]: _resolved, ...attributes } = node.attributes;
     // The browser's style attribute after `style.color = …`: the declarations
     // it had (priorities kept), then the colour, each `name: value;`.
-    const declarations = parseRichStyle(attributes.style ?? "")
+    const declarations = parseRichStyle(propertyAt(attributes, "style") ?? "")
       .filter(
         (declaration) => declaration.validity !== "invalid" && declaration.property !== "color",
       )

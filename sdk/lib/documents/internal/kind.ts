@@ -1,3 +1,4 @@
+import { templateText } from "../../../std/value-text.ts";
 // A program's kind of document (G7, R8): the files of one type it shows, one
 // window per file, each the program's own window made with the document
 // (`WindowOptions.document`). The kind does everything the shared document
@@ -165,8 +166,9 @@ function specProblem(spec: DocumentKindSpec): string | null {
     return "A document kind needs a file type: letters and digits, no dots or slashes.";
   if (!spec.label || spec.label.includes("/"))
     return "A document kind needs a name for its folders, with no slashes.";
-  if (spec.content && spec.content !== "text" && spec.content !== "json")
-    return `A document's content is "text" or "json", not "${spec.content}".`;
+  const content: unknown = spec.content;
+  if (content && content !== "text" && content !== "json")
+    return `A document's content is "text" or "json", not "${templateText(content)}".`;
   if (spec.share && !spec.scheme)
     return "A shared document kind needs a URL scheme: its invites open with it.";
   return null;
@@ -452,7 +454,9 @@ export class DocumentKind {
                 documentIcon: this.#spec.icon ? `px-${this.#spec.icon}` : null,
               };
             },
-            attached: (win) => this.#attach(this.#checkAttachable(shown), win),
+            attached: (win) => {
+              this.#attach(this.#checkAttachable(shown), win);
+            },
           },
         },
       );
@@ -488,14 +492,16 @@ export class DocumentKind {
             documentIcon: null,
           };
         },
-        attached: (win) => this.#attach(this.#checkAttachable(shown), win),
+        attached: (win) => {
+          this.#attach(this.#checkAttachable(shown), win);
+        },
       },
     });
     this.#detachWhenLeft(open, session);
     shown = { open, inode: null, win: null, userClose: false };
     // Its title is the host's document, once the host has said it.
     open.document.onShareChange(() => {
-      const win = shown?.win;
+      const win = shown.win;
       if (win && !win.isClosed()) win.title(documentTitle(open.document.path) || "Connecting…");
     });
     return settle(this.#show(shown), rethrow);
@@ -562,8 +568,12 @@ export class DocumentKind {
     // It goes as its window starts to leave (still on its desktop, so a
     // draft the user closed goes by the chrome's rule), or when the window
     // is disposed without leaving.
-    this.#deps.onLeave(win, () => this.#teardown(shown, win));
-    win.own(() => this.#teardown(shown, win));
+    this.#deps.onLeave(win, () => {
+      this.#teardown(shown, win);
+    });
+    win.own(() => {
+      this.#teardown(shown, win);
+    });
   }
 
   /** `win` leaves: what is pending is written, the file is let go, then a
@@ -636,7 +646,10 @@ export class DocumentKind {
     const hooks: DocumentShareHooks = {
       share: async (open) => {
         if (!this.#spec.share) throw new Error("These documents are not shared.");
-        if (open.session()) return hooks.showShareInfo(open);
+        if (open.session()) {
+          hooks.showShareInfo(open);
+          return;
+        }
         const session = await this.#deps.host({
           name: open.document.name,
           ...this.#sessionOptions(),

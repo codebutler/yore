@@ -26,10 +26,40 @@ interface End {
   peer: End | null;
 }
 
+/** A server a test plays (createTestNetwork().serve). */
+export interface TestServer {
+  /** Every byte the program sent it, over all its connections, in order. */
+  received(): Uint8Array;
+  /** How many connections the program has opened to it. */
+  connections(): number;
+  /** Sends bytes to the program's latest open connection (false: none). */
+  send(bytes: Uint8Array): boolean;
+  /** Closes its connections (the program hears onClose) and stops listening. */
+  close(): void;
+}
+
 /** The Socket binding over one fake network. */
 export function createTestSockets(): ReturnType<typeof stub<typeof Socket>> {
-  const later = (fn: () => void) => queueMicrotask(fn);
+  return createTestNetwork().binding;
+}
+
+/** One fake network: its Socket binding, and `reset` to close everything on
+ *  it and stop every listener (a test run's next test starts empty). */
+export function createTestNetwork(): {
+  readonly binding: ReturnType<typeof stub<typeof Socket>>;
+  /** A server the test itself plays, on the page: what the program sends
+   *  it is kept (`received`), and it sends to the program's latest
+   *  connection. */
+  serve(port: number): TestServer;
+  reset(): void;
+} {
+  const later = (fn: () => void) => {
+    queueMicrotask(fn);
+  };
   const listeners = new Map<number, ((connection: Made) => void)[]>();
+  /** Ports a test's page-side server (serve) answers: it takes each new
+   *  connection's server end. */
+  const serving = new Map<number, (server: End) => void>();
 
   const connection = (end: End): Made => {
     const close = (error: boolean) => {
@@ -53,7 +83,9 @@ export function createTestSockets(): ReturnType<typeof stub<typeof Socket>> {
             else for (const fire of peer.data) fire({ e: { bytes: copy } });
           });
         },
-        close: () => close(false),
+        close: () => {
+          close(false);
+        },
       },
       events: {
         Data: (fire) => {
@@ -80,22 +112,29 @@ export function createTestSockets(): ReturnType<typeof stub<typeof Socket>> {
     peer: null,
   });
 
-  return stub(Socket, {
+  const binding = stub(Socket, {
     connect: ({ host, port }) => {
       const accept = listeners.get(port);
-      if (!accept?.length) throw new Error(`vnet: connection to ${host}:${port} refused`);
+      // As the stack says it: the code is what a program reads it by.
+      if (!accept?.length)
+        throw Object.assign(new Error(`vnet: connection refused at ${host}:${String(port)}`), {
+          code: "ECONNREFUSED",
+        });
       const client = end();
       const server = end();
       client.peer = server;
       server.peer = client;
       const serverSide = connection(server);
+      const page = serving.get(port);
+      if (page) page(server);
       later(() => {
         for (const fn of accept) fn(serverSide);
       });
       return connection(client);
     },
     listen: ({ port }) => {
-      if (listeners.has(port)) throw new Error(`vnet service: port ${port} already registered`);
+      if (listeners.has(port))
+        throw new Error(`vnet service: port ${String(port)} already registered`);
       const accept: ((connection: Made) => void)[] = [];
       listeners.set(port, accept);
       let listening = true;
@@ -108,7 +147,11 @@ export function createTestSockets(): ReturnType<typeof stub<typeof Socket>> {
           },
         },
         events: {
-          Connection: (fire) => void accept.push((c) => fire({ e: { connection: c } })),
+          Connection: (fire) => {
+            accept.push((c) => {
+              fire({ e: { connection: c } });
+            });
+          },
         },
       });
     },
@@ -128,4 +171,56 @@ export function createTestSockets(): ReturnType<typeof stub<typeof Socket>> {
       });
     },
   });
+  const serve = (port: number): TestServer => {
+    if (listeners.has(port))
+      throw new Error(`vnet service: port ${String(port)} already registered`);
+    const chunks: Uint8Array[] = [];
+    const open: End[] = [];
+    // Listening, as far as a connect is concerned; the page takes each
+    // connection's server end itself (serving, below).
+    listeners.set(port, [() => {}]);
+    serving.set(port, (server) => {
+      open.push(server);
+      server.data.push(({ e }) => void chunks.push(e.bytes));
+      server.early = null;
+    });
+    return {
+      received() {
+        const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+        let at = 0;
+        for (const c of chunks) {
+          out.set(c, at);
+          at += c.length;
+        }
+        return out;
+      },
+      connections: () => open.length,
+      send(bytes) {
+        const server = [...open].reverse().find((end) => end.open);
+        const client = server?.peer;
+        if (!server || !client?.open) return false;
+        const copy = bytes.slice();
+        later(() => {
+          if (client.early) client.early.push(copy);
+          else for (const fire of client.data) fire({ e: { bytes: copy } });
+        });
+        return true;
+      },
+      close() {
+        for (const end of open) closeEnd(end);
+        listeners.delete(port);
+        serving.delete(port);
+      },
+    };
+  };
+  return {
+    binding,
+    serve,
+    reset() {
+      serving.clear();
+      for (const [end, close] of ends) if (end.open) close(false);
+      ends.clear();
+      listeners.clear();
+    },
+  };
 }

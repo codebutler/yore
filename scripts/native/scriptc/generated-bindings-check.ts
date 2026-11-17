@@ -76,7 +76,7 @@ for (const thread of ["main", "worker"] as const) {
     assert.equal(await vm.interpret("System.print(Time.now() > 0)"), 0);
     assert.equal(vm.output(), "true\n");
   } finally {
-    vm.dispose();
+    await vm.dispose();
   }
   if (thread === "main") {
     release = bindGeneratedBindingsSource(sliceGeneratedBindings);
@@ -90,7 +90,8 @@ firstRelease();
 assert.equal(hasGeneratedBindingsSource(), true);
 const real = (await import("../../../sdk/wren/generated/system/clipboard/host.ts")).bindings.find(
   (binding) => binding.desc === Clipboard,
-)! as ServiceBinding<typeof Clipboard>;
+) as ServiceBinding<typeof Clipboard> | undefined;
+if (!real) throw new Error("Generated Clipboard binding is missing");
 await assert.rejects(
   stdlibBindings({
     hosts: {

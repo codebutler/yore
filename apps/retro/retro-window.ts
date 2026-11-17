@@ -14,19 +14,87 @@ import {
   noteDocumentRecent,
   type DocumentCfg,
 } from "../../sdk/system/documents.ts";
-import { list, readBlob, stat, watch, type FileEntry } from "../../sdk/system/files.ts";
+import { list, readBlob, stat, watch } from "../../sdk/system/files.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
-import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { ROM_EXTS, SYSTEMS, systemForFilename } from "./manifest.ts";
 import { Box, Canvas, IconGrid, hexColor as hex, Text } from "../../sdk/gui/toolkit.ts";
 import { startRetro, type RetroSession } from "../../sdk/lib/retro.ts";
 import type { RetroView } from "./view.ts";
 
-// One row of the manifest's SYSTEMS table.
-interface SystemDef {
-  label: string;
-  core: string;
-  exts: string[];
+// Metadata remains opaque. These accessors preserve native property lookup,
+// including primitive boxing and the original getter receiver and read order.
+function romEntry(value: unknown) {
+  if (value == null) throw new TypeError("Retro ROM entry is null or undefined");
+  const source: unknown = Object(value);
+  if (source === null || (typeof source !== "object" && typeof source !== "function"))
+    throw new TypeError("Retro ROM metadata cannot be read");
+  const field = (key: string): unknown => Reflect.get(source, key, value);
+  return {
+    get origName() {
+      return field("origName");
+    },
+    get name() {
+      return field("name");
+    },
+    get label() {
+      return field("label");
+    },
+    get file() {
+      return field("file");
+    },
+    get path() {
+      return field("path");
+    },
+    get message() {
+      return field("message");
+    },
+  };
+}
+function nativeRomString(value: unknown): string {
+  // The legacy filename/diagnostic boundary deliberately uses native String:
+  // keep its hint, receiver, Symbol support and original conversion failures.
+  return String(value);
+}
+function romFilename(entry: ReturnType<typeof romEntry>): string {
+  return nativeRomString(entry.origName || entry.name || entry.label || "").toLowerCase();
+}
+function displayRomName(value: unknown): string {
+  // Display used template interpolation, whose Symbol failure differs from String.
+  // oxlint-disable-next-line typescript/restrict-template-expressions
+  return `${value}`;
+}
+function systemDefinition(system: string) {
+  return Object.entries(SYSTEMS).find(([id]) => id === system)?.[1];
+}
+interface GalleryEntry {
+  path: string;
+  origName?: unknown;
+  name?: unknown;
+  label?: unknown;
+  title?: unknown;
+  file?: unknown;
+}
+interface CatalogRom {
+  kind: "rom";
+  name: string;
+  title?: unknown;
+  file?: unknown;
+}
+function hasGalleryPath<T extends { path?: string | null }>(
+  entry: T,
+): entry is T & { path: string } {
+  return typeof entry.path === "string";
+}
+function catalogRom(value: unknown): value is CatalogRom {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    value.kind === "rom" &&
+    "name" in value &&
+    typeof value.name === "string"
+  );
 }
 
 const COLORS = ["#3b5dc9", "#b13e53", "#257179", "#7b5e2a", "#5d275d"];
@@ -41,7 +109,7 @@ const SYSTEM_MARKS: Record<string, string> = {
 };
 
 interface Game {
-  name: string;
+  name: unknown;
   system: string;
   started: boolean;
   paused: boolean;
@@ -51,7 +119,7 @@ interface Game {
 export interface RetroDriver {
   loadRom(entry: unknown): Promise<void>;
   openRomPicker(): Promise<void>;
-  teardown(): void;
+  teardown(): Promise<void>;
 }
 
 export function createRetroDriver(view: RetroView): RetroDriver {
@@ -75,23 +143,52 @@ export function createRetroDriver(view: RetroView): RetroDriver {
   container.child(stage);
   let galleryRevision = 0;
   let disposed = false;
+  const isLive = () => !disposed;
+  const retirement = new AsyncRetirement();
+  const returnedJobs = new Set<Promise<unknown>>();
+  const disposalJobs = new WeakMap<RetroSession, Promise<void>>();
+  const failures: unknown[] = [];
+  let teardownCompletion: Promise<void> | null = null;
+  let loadRevision = 0;
+  function returned<T>(completion: Promise<T>): Promise<T> {
+    returnedJobs.add(completion);
+    void completion.then(
+      () => returnedJobs.delete(completion),
+      () => returnedJobs.delete(completion),
+    );
+    return completion;
+  }
+  function disposeSession(previous: RetroSession): void {
+    if (disposalJobs.has(previous)) return;
+    try {
+      const completion = previous.dispose();
+      disposalJobs.set(previous, completion);
+      retirement.own(completion);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  function requestGallery(): void {
+    if (isLive()) retirement.own(refreshGallery());
+  }
 
   async function refreshGallery(): Promise<void> {
+    if (!isLive()) return;
     const revision = ++galleryRevision;
-    let entries: FileEntry[] = [];
+    const isCurrent = () => isLive() && revision === galleryRevision;
+    let entries: GalleryEntry[] = [];
     const seedComplete = !!readLocalStorage("yore.games-seed-version");
     if (!seedComplete) {
       try {
         const response = await fetch("roms/manifest.json");
-        if (!response.ok) throw new Error(`Game catalog: ${response.status}`);
-        const rows = (await response.json()) as Array<{
-          kind: string;
-          file: string;
-          name: string;
-          title?: string;
-        }>;
+        if (!isCurrent()) return;
+        if (!response.ok) throw new Error(`Game catalog: ${String(response.status)}`);
+        const rows: unknown = await response.json();
+        if (!isCurrent()) return;
+        if (!Array.isArray(rows)) throw new TypeError("Game catalog is not an array");
         entries = rows
-          .filter((row) => row.kind === "rom" && !!systemForFilename(row.name))
+          .filter(catalogRom)
+          .filter((row) => !!systemForFilename(row.name))
           .map((row) => ({
             type: "file",
             path: `/Home/Games/${row.name}`,
@@ -103,30 +200,34 @@ export function createRetroDriver(view: RetroView): RetroDriver {
         // A broken catalog still leaves games the user put in Home/Games.
       }
     }
+    if (!isCurrent()) return;
     try {
       const saved = (await list("/Home/Games")).filter(
         (entry) =>
-          entry.type === "file" && !!entry.path && !!systemForFilename(entryFilename(entry)),
+          entry.type === "file" &&
+          typeof entry.path === "string" &&
+          !!entry.path &&
+          !!systemForFilename(romFilename(romEntry(entry))),
       );
       const bundled = new Set(entries.map((entry) => entry.path));
-      entries.push(...saved.filter((entry) => !bundled.has(entry.path)));
+      for (const entry of saved)
+        if (hasGalleryPath(entry) && !bundled.has(entry.path)) entries.push(entry);
     } catch {
       // The folder may not exist in an older or newly created home yet.
     }
-    if (disposed || revision !== galleryRevision) return;
+    if (!isCurrent()) return;
     grid.clear();
     entries.forEach((entry, index) => {
-      const filename = entryFilename(entry);
+      const filename = romFilename(romEntry(entry));
       const system = systemForFilename(filename);
-      if (!system) throw new Error(`Unsupported retro game file: ${filename}`);
+      const definition = system ? systemDefinition(system) : undefined;
+      if (!system || !definition) return;
       const title =
         typeof entry.title === "string" ? entry.title : filename.replace(/\.[^.]+$/, "");
-      const definition = (SYSTEMS as Record<string, SystemDef>)[system];
-      if (!definition) throw new Error(`Unsupported retro system: ${system}`);
       const color = COLORS[index % COLORS.length];
       const mark = SYSTEM_MARKS[system];
       if (!color || !mark)
-        throw new RangeError(`Retro game index ${index} has incomplete metadata`);
+        throw new RangeError(`Retro game index ${String(index)} has incomplete metadata`);
       const label = definition.label;
       const cover = new Box()
         .flexCol()
@@ -146,13 +247,13 @@ export function createRetroDriver(view: RetroView): RetroDriver {
         .w("100%")
         .background(hex("#292d42"))
         .tooltip(`${title} — ${label}`)
-        .onClick(() => void loadRom(entry))
+        .onClick(() => loadRom(entry))
         .children([
           cover,
           new Text(title).size(12).padX(8).padY(8).ellipsis().foreground(hex("#ffffff")),
         ]);
-      grid.tile(tile, { id: entry.path! });
-      grid.tileWidget(entry.path!)?.p(0).w("100%").items("stretch");
+      grid.tile(tile, { id: entry.path });
+      grid.tileWidget(entry.path)?.p(0).w("100%").items("stretch");
     });
     if (!entries.length) {
       grid.tile(
@@ -163,7 +264,9 @@ export function createRetroDriver(view: RetroView): RetroDriver {
       );
     }
   }
-  const gamesWatch = watch("/Home/Games", () => void refreshGallery());
+  const gamesWatch = watch("/Home/Games", () => {
+    requestGallery();
+  });
 
   let screen: Canvas | null = null;
   let session: RetroSession | null = null;
@@ -171,21 +274,37 @@ export function createRetroDriver(view: RetroView): RetroDriver {
   let game: Game | null = null;
 
   /** Ends the running console and removes its screen. */
-  function clearScreen(): void {
-    starting?.abort();
+  function clearScreen(invalidate = true): void {
+    if (invalidate) loadRevision++;
+    const controller = starting;
     starting = null;
-    void session?.dispose();
+    try {
+      controller?.abort();
+    } catch (error) {
+      failures.push(error);
+    }
+    const previous = session;
     session = null;
-    if (!screen) return;
-    stage.remove(screen);
-    screen.dispose();
+    if (previous) disposeSession(previous);
+    const previousScreen = screen;
     screen = null;
+    if (!previousScreen) return;
+    try {
+      stage.remove(previousScreen);
+    } catch (error) {
+      failures.push(error);
+    }
+    try {
+      previousScreen.dispose();
+    } catch (error) {
+      failures.push(error);
+    }
   }
 
   /** A fresh screen filling the stage; its own resize reports carry its size
    *  to the session. */
   function newScreen(): Canvas {
-    clearScreen();
+    clearScreen(false);
     const next = new Canvas()
       .absolute()
       .inset(0)
@@ -205,11 +324,11 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     if (!game) {
       view.setStatus("Choose a game");
     } else if (!game.started) {
-      view.setStatus(`Loading ${game.name}…`);
+      view.setStatus(`Loading ${displayRomName(game.name)}…`);
     } else {
-      const sys = (SYSTEMS as Record<string, SystemDef>)[game.system];
-      if (!sys) throw new Error(`Unknown retro system: ${game.system}`);
-      const bits = [game.name, `${sys.label} (${sys.core})`];
+      const sys = systemDefinition(game.system);
+      if (!sys) throw new Error("Retro running system is unavailable");
+      const bits = [displayRomName(game.name), `${sys.label} (${sys.core})`];
       if (game.paused) bits.push("Paused");
       if (game.muted) bits.push("Muted");
       view.setStatus(bits.join(" — "));
@@ -225,25 +344,27 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     fileAccept: ROM_EXTS.map((extension) => `.${extension}`).join(","),
     startFolder: "/Home",
     open: async (path) => {
+      if (!isLive()) return;
       const entry = await stat(path);
-      if (entry) await loadRom(entry);
+      if (isLive() && entry) await loadRom(entry);
     },
   };
 
-  async function loadRom(entryVal: unknown): Promise<void> {
-    const entry = entryVal as {
-      path: string;
-      file?: unknown;
-      origName?: string;
-      label?: string;
-      name?: string;
-    };
+  function loadRom(entryVal: unknown): Promise<void> {
+    if (!isLive()) return Promise.resolve();
+    return returned(load(entryVal));
+  }
+  async function load(entryVal: unknown): Promise<void> {
+    const revision = ++loadRevision;
+    const isCurrent = () => isLive() && revision === loadRevision;
+    const entry = romEntry(entryVal);
     const name = entry.origName || entry.label || entry.name || "game";
-    const system = systemForFilename(entryFilename(entry));
-    if (!system) {
-      alertDialog(
-        `“${name}” isn’t a ROM Retro recognises. Supported: ` +
-          (Object.values(SYSTEMS) as SystemDef[])
+    const system = systemForFilename(romFilename(entry));
+    const definition = system ? systemDefinition(system) : undefined;
+    if (!system || !definition) {
+      await alertDialog(
+        `“${displayRomName(name)}” isn’t a ROM Retro recognises. Supported: ` +
+          Object.values(SYSTEMS)
             .map((s) => s.exts.map((e: string) => "." + e).join(" "))
             .join("  "),
         { parent: parentWindow, title: "Unknown ROM type" },
@@ -252,30 +373,44 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     }
     let buf: ArrayBuffer;
     try {
-      buf = await (await readBlob(entry.path)).arrayBuffer();
-      noteDocumentRecent(roms, entry.path);
+      const path = entry.path;
+      if (typeof path !== "string") throw new TypeError("Retro ROM has no file path");
+      const blob = await readBlob(path);
+      if (!isCurrent()) return;
+      buf = await blob.arrayBuffer();
+      if (!isCurrent()) return;
+      const recentPath = entry.path;
+      if (typeof recentPath === "string") noteDocumentRecent(roms, recentPath);
     } catch (e) {
+      if (!isCurrent()) throw e;
       if (typeof entry.file === "string") {
         try {
           const response = await fetch(entry.file);
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          if (!isCurrent()) return;
+          if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
           buf = await response.arrayBuffer();
         } catch (fallbackError) {
-          alertDialog(`Couldn’t read “${name}”: ${String(fallbackError)}`, {
-            parent: parentWindow,
-            title: "Retro",
-          });
+          if (!isCurrent()) throw fallbackError;
+          await alertDialog(
+            `Couldn’t read “${displayRomName(name)}”: ${nativeRomString(fallbackError)}`,
+            {
+              parent: parentWindow,
+              title: "Retro",
+            },
+          );
           return;
         }
       } else {
-        alertDialog(
-          `Couldn’t read “${name}”: ${String((e as { message?: unknown } | null)?.message || e)}`,
-          { parent: parentWindow, title: "Retro" },
-        );
+        const reason = e == null ? e : romEntry(e).message || e;
+        await alertDialog(`Couldn’t read “${displayRomName(name)}”: ${nativeRomString(reason)}`, {
+          parent: parentWindow,
+          title: "Retro",
+        });
         return;
       }
     }
 
+    if (!isCurrent()) return;
     // A fresh session per game: a core cannot change games in place.
     gallery.display("none");
 
@@ -289,22 +424,17 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     starting = controller;
     try {
       const running = await startRetro(canvas, {
-        core: (
-          (SYSTEMS as Record<string, SystemDef>)[system] ??
-          (() => {
-            throw new Error(`Unknown retro system: ${system}`);
-          })()
-        ).core,
+        core: definition.core,
         rom: new Uint8Array(buf),
-        fileName: entryFilename(entry),
+        fileName: romFilename(entry),
         signal: controller.signal,
         onFailure: (message) => {
-          if (game !== thisGame) return;
-          view.setStatus(`${thisGame.name} — stopped: ${message}`);
+          if (!isCurrent() || game !== thisGame) return;
+          view.setStatus(`${displayRomName(thisGame.name)} — stopped: ${message}`);
         },
       });
-      if (controller.signal.aborted || game !== thisGame) {
-        void running.dispose();
+      if (controller.signal.aborted || !isCurrent() || game !== thisGame) {
+        disposeSession(running);
         return;
       }
       starting = null;
@@ -313,11 +443,13 @@ export function createRetroDriver(view: RetroView): RetroDriver {
       refreshStatus();
       updateButtons();
     } catch (error) {
-      if (controller.signal.aborted || game !== thisGame) return;
+      // The SDK's canceled-start/cleanup errors share no stable identity;
+      // retain the existing canceled-start policy rather than guess by message.
+      if (controller.signal.aborted || !isCurrent() || game !== thisGame) return;
       starting = null;
-      view.setStatus(`${thisGame.name} — couldn’t start`);
-      alertDialog(
-        `Couldn’t start “${name}”: ${error instanceof Error ? error.message : String(error)}`,
+      view.setStatus(`${displayRomName(thisGame.name)} — couldn’t start`);
+      await alertDialog(
+        `Couldn’t start “${displayRomName(name)}”: ${error instanceof Error ? error.message : nativeRomString(error)}`,
         {
           parent: parentWindow,
           title: "Retro",
@@ -326,7 +458,11 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     }
   }
 
-  async function openRomPicker(): Promise<void> {
+  function openRomPicker(): Promise<void> {
+    if (!isLive()) return Promise.resolve();
+    return returned(chooseRom());
+  }
+  async function chooseRom(): Promise<void> {
     await chooseDocument(roms, { parent: parentWindow });
   }
 
@@ -347,14 +483,15 @@ export function createRetroDriver(view: RetroView): RetroDriver {
       .icon(game?.muted ? "volume-x" : "volume-2");
   };
   commands.games.onRun(() => {
+    if (!isLive()) return;
     clearScreen();
     game = null;
     gallery.display("flex");
     refreshStatus();
     updateButtons();
-    void refreshGallery();
+    return returned(refreshGallery());
   });
-  commands.open.onRun(() => void openRomPicker());
+  commands.open.onRun(() => openRomPicker());
   commands.pause.onRun(() => {
     if (!game) return;
     game.paused = !game.paused;
@@ -380,30 +517,65 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     refreshStatus();
     updateButtons();
   });
-  commands.about.onRun(
-    () =>
-      void alertDialog(
-        "Retro — multi-system console emulator.\n\n" +
-          (Object.values(SYSTEMS) as SystemDef[])
-            .map((s) => `${s.label}: ${s.exts.map((e: string) => "." + e).join(" ")}`)
-            .join("\n") +
-          "\n\nPowered by EmulatorJS + libretro cores (vendored).",
-        { parent: parentWindow, title: "About Retro" },
-      ),
-  );
+  commands.about.onRun(() => {
+    if (!isLive()) return;
+    return alertDialog(
+      "Retro — multi-system console emulator.\n\n" +
+        Object.values(SYSTEMS)
+          .map((s) => `${s.label}: ${s.exts.map((e: string) => "." + e).join(" ")}`)
+          .join("\n") +
+        "\n\nPowered by EmulatorJS + libretro cores (vendored).",
+      { parent: parentWindow, title: "About Retro" },
+    );
+  });
 
   refreshStatus();
   updateButtons();
-  void refreshGallery();
+  requestGallery();
 
   return {
     loadRom,
     openRomPicker,
-    teardown(): void {
+    teardown(): Promise<void> {
+      if (teardownCompletion) return teardownCompletion;
+      const settle: { resolve?: () => void; reject?: (error: unknown) => void } = {};
+      const receipt = new Promise<void>((resolve, reject) => {
+        settle.resolve = resolve;
+        settle.reject = reject;
+      });
+      teardownCompletion = receipt;
+      const resolve = settle.resolve,
+        reject = settle.reject;
+      if (!resolve || !reject) throw new Error("Retro teardown was not initialized");
       disposed = true;
-      gamesWatch.cancel();
+      galleryRevision++;
+      try {
+        gamesWatch.cancel();
+      } catch (error) {
+        failures.push(error);
+      }
       clearScreen();
       game = null;
+      const settled = async () => {
+        await Promise.resolve();
+        while (returnedJobs.size) await Promise.allSettled(returnedJobs);
+        await retirement.settled();
+      };
+      settled().then(
+        () => {
+          if (failures.length === 1) reject(failures[0]);
+          else if (failures.length) reject(new AggregateError(failures, "Retro teardown failed"));
+          else resolve();
+        },
+        (error: unknown) => {
+          if (failures.length)
+            reject(
+              new AggregateError([...failures, error], "Retro teardown and retirement failed"),
+            );
+          else reject(error);
+        },
+      );
+      return receipt;
     },
   };
 }

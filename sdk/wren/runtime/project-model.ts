@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 import {
   DEFAULT_APP_SPEC,
   PROJECT_VERSION,
@@ -413,7 +414,17 @@ export function userControlRecord(doc: FormDoc): YamlRecord {
       name: form.name,
       width: form.width,
       height: form.height,
-      ...(handlers ? { handlers: Object.fromEntries(Object.entries(form.handlers!).sort()) } : {}),
+      ...(handlers
+        ? {
+            handlers: Object.fromEntries(
+              Object.entries(form.handlers).sort((a, b) => {
+                const left = a.join(","),
+                  right = b.join(",");
+                return left < right ? -1 : left > right ? 1 : 0;
+              }),
+            ),
+          }
+        : {}),
       ...surfaceRecord(form),
     },
     controls: record.controls ?? [],
@@ -566,7 +577,7 @@ export function terminalProject(): ProjectDoc {
  *  recents and one window per file supplied by the document runtime. */
 export function documentProject(): ProjectDoc {
   const base = blankProject();
-  const form = base.forms[0]!;
+  const form = checkedInvariant(base.forms[0], "required base.forms[0]");
   return {
     ...base,
     project: {
@@ -686,7 +697,7 @@ function allNames(p: ProjectDoc): Set<string> {
 
 function freeName(p: ProjectDoc, prefix: string): string {
   const taken = allNames(p);
-  for (let n = 1; ; n++) if (!taken.has(`${prefix}${n}`)) return `${prefix}${n}`;
+  for (let n = 1; ; n++) if (!taken.has(`${prefix}${String(n)}`)) return `${prefix}${String(n)}`;
 }
 
 /** A readable reason a module name is unusable, or null. */
@@ -702,13 +713,11 @@ export function validateModuleName(
 // ── Edits (each returns a new project; untouched entries keep identity) ────
 
 export function replaceForm(p: ProjectDoc, id: string, doc: FormDoc): ProjectDoc {
-  let changed = false;
   const forms = p.forms.map((f) => {
     if (f.id !== id || f.doc === doc) return f;
-    changed = true;
     return { id, doc };
   });
-  return changed ? { ...p, forms } : p;
+  return forms.some((form, index) => form !== p.forms[index]) ? { ...p, forms } : p;
 }
 
 export function addForm(p: ProjectDoc, id = newFormId()): { project: ProjectDoc; id: string } {
@@ -740,7 +749,9 @@ export function addUserControl(
   const base = blankForm();
   // A glyph no other UserControl of the project wears yet.
   const worn = new Set(p.userControls.map((u) => userControlIcon(u.doc.form)));
-  const icon = USER_CONTROL_ICONS.find((i) => !worn.has(i)) ?? USER_CONTROL_ICONS[0]!;
+  const icon =
+    USER_CONTROL_ICONS.find((i) => !worn.has(i)) ??
+    checkedInvariant(USER_CONTROL_ICONS[0], "required USER_CONTROL_ICONS[0]");
   const doc: FormDoc = {
     ...base,
     form: { ...base.form, name, text: name, ...USER_CONTROL_SIZE, userControl: true, icon },
@@ -806,7 +817,7 @@ export function validateRecordName(
     recordNameShape(name) ??
     validateClassName(name, reserved, projectNames(p, id), "a Record") ??
     (projectNames(p, id).has(dataRecordName(name))
-      ? `${dataRecordName(name)} is already ${projectNames(p, id).get(dataRecordName(name))} in this project.`
+      ? `${dataRecordName(name)} is already ${String(projectNames(p, id).get(dataRecordName(name)))} in this project.`
       : null)
   );
 }
@@ -896,15 +907,13 @@ export function setModuleCode(p: ProjectDoc, id: string, code: string): ProjectD
 }
 
 function setModule(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): ProjectDoc {
-  let changed = false;
   const modules = p.modules.map((m) => {
     if (m.id !== id) return m;
     const next = { ...m, ...change };
     if (next.name === m.name && next.code === m.code) return m;
-    changed = true;
     return next;
   });
-  return changed ? { ...p, modules } : p;
+  return modules.some((module, index) => module !== p.modules[index]) ? { ...p, modules } : p;
 }
 
 export function testById(p: ProjectDoc, id: string): ModuleDoc | undefined {
@@ -941,15 +950,13 @@ export function setTestCode(p: ProjectDoc, id: string, code: string): ProjectDoc
 }
 
 function setTest(p: ProjectDoc, id: string, change: Partial<ModuleDoc>): ProjectDoc {
-  let changed = false;
   const tests = p.tests.map((t) => {
     if (t.id !== id) return t;
     const next = { ...t, ...change };
     if (next.name === t.name && next.code === t.code) return t;
-    changed = true;
     return next;
   });
-  return changed ? { ...p, tests } : p;
+  return tests.some((test, index) => test !== p.tests[index]) ? { ...p, tests } : p;
 }
 
 /** The resources that hold a project's test snapshots start with this
@@ -964,7 +971,7 @@ export function checkSnapshotName(name: string): string {
     name === "." ||
     name === ".." ||
     /[\\/]/.test(name) ||
-    [...name].some((char) => char.charCodeAt(0) < 32)
+    Array.from(name).some((char) => char.charCodeAt(0) < 32)
   )
     throw new Error(`Snapshot names are file names: ${JSON.stringify(name)} is not one.`);
   return name;
@@ -1075,10 +1082,11 @@ export function locateLine(
   units: readonly SourceUnit[],
   line: number,
 ): { unit: SourceUnit; line: number } | null {
-  if (!units.length || line < units[0]!.startLine) return null;
+  if (!units.length || line < checkedInvariant(units[0], "required units[0]").startLine)
+    return null;
   for (const unit of units)
     if (line < unit.startLine + unit.lineCount) return { unit, line: line - unit.startLine + 1 };
-  const last = units[units.length - 1]!;
+  const last = checkedInvariant(units[units.length - 1], "required units[units.length - 1]");
   return { unit: last, line: Math.max(1, last.lineCount) };
 }
 
@@ -1210,8 +1218,8 @@ export function shareProject(prev: ProjectDoc, next: ProjectDoc): ProjectDoc {
     newResources.every(
       (r, i) =>
         r.name === oldResources[i]?.name &&
-        r.base64 === oldResources[i]?.base64 &&
-        r.text === oldResources[i]?.text,
+        r.base64 === oldResources[i].base64 &&
+        r.text === oldResources[i].text,
     )
       ? prev.resources
       : next.resources;

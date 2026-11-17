@@ -149,14 +149,14 @@ function tracePatches(root: number, patches: readonly RenderPatch[]): string {
   const shown = patches.slice(0, 4).map((patch) => {
     const keys =
       patch.type === "children"
-        ? `${patch.children.length} children`
+        ? `${String(patch.children.length)} children`
         : "changes" in patch
           ? Object.keys(patch.changes).join(",")
           : "";
-    return `${patch.type}#${patch.id}{${keys}}`;
+    return `${patch.type}#${String(patch.id)}{${keys}}`;
   });
-  const more = patches.length > 4 ? ` +${patches.length - 4}` : "";
-  return `apply root=${root} ${shown.join(" ")}${more}`;
+  const more = patches.length > 4 ? ` +${String(patches.length - 4)}` : "";
+  return `apply root=${String(root)} ${shown.join(" ")}${more}`;
 }
 
 /** Why the frame that just drew asks for another: what is still animating. */
@@ -172,8 +172,8 @@ function animateCause(
   if (effects?.animating) which.push("windowEffects");
   for (const tree of trees) {
     if (tree.stopped || !tree.visible) continue;
-    if (tree.painter.animating) which.push(`tree#${tree.scene.rootId}:painter`);
-    if (tree.motionActive) which.push(`tree#${tree.scene.rootId}:motion`);
+    if (tree.painter.animating) which.push(`tree#${String(tree.scene.rootId)}:painter`);
+    if (tree.motionActive) which.push(`tree#${String(tree.scene.rootId)}:motion`);
   }
   return `animate:${which.join(",")}`;
 }
@@ -238,7 +238,7 @@ function validateGeometry(candidate: SkiaDesktopGeometry): SkiaDesktopGeometry {
   const requiredHeight = Math.ceil(geometry.height * geometry.scale);
   if (requiredWidth > surfacePixels.width || requiredHeight > surfacePixels.height)
     throw new Error(
-      `Skia desktop geometry requires ${requiredWidth}x${requiredHeight} pixels; surface capacity is ${surfacePixels.width}x${surfacePixels.height}`,
+      `Skia desktop geometry requires ${String(requiredWidth)}x${String(requiredHeight)} pixels; surface capacity is ${String(surfacePixels.width)}x${String(surfacePixels.height)}`,
     );
   return Object.freeze({ surfacePixels, geometry });
 }
@@ -254,7 +254,7 @@ function validateFrameTarget(candidate: SkiaDesktopFrameTarget): SkiaDesktopFram
     (actualWidth !== surfacePixels.width || actualHeight !== surfacePixels.height)
   )
     throw new Error(
-      `Skia desktop declared surface capacity ${surfacePixels.width}x${surfacePixels.height} does not match actual surface ${actualWidth}x${actualHeight}`,
+      `Skia desktop declared surface capacity ${String(surfacePixels.width)}x${String(surfacePixels.height)} does not match actual surface ${String(actualWidth)}x${String(actualHeight)}`,
     );
   return Object.freeze({ surface, surfacePixels, geometry });
 }
@@ -275,6 +275,17 @@ export async function createSkiaDesktopEnvironment(
   let servicesReleased = false;
   let activeFrame: FrameRecord | null = null;
   let disposed = false;
+  // Host callbacks can synchronously retire the environment. Read live state
+  // after each callback rather than relying on control-flow narrowing.
+  const isDisposed = () => disposed;
+  const requireFrame = (record: FrameRecord | null): FrameRecord => {
+    if (!record) throw new Error("Skia desktop has no active static frame");
+    return record;
+  };
+  const requireGeometry = (geometry: SkiaDesktopGeometry | null): SkiaDesktopGeometry => {
+    if (!geometry) throw new Error("Skia desktop has no presentation geometry");
+    return geometry;
+  };
   let drawing = false;
   let presenting = false;
   let publishingGeometry = false;
@@ -297,7 +308,7 @@ export async function createSkiaDesktopEnvironment(
       get damage() {
         return record.damage;
       },
-      current: () => !disposed && !record.released && activeFrame === record,
+      current: () => !isDisposed() && !record.released && activeFrame === record,
     });
     return record;
   };
@@ -392,7 +403,8 @@ export async function createSkiaDesktopEnvironment(
     if (initialSurfaceAcquired) {
       initialSurfaceAcquired = false;
       try {
-        releaseSurface(options.frame!.surface);
+        if (!options.frame) throw new Error("Skia desktop initialization has no acquired surface");
+        releaseSurface(options.frame.surface);
       } catch (cleanupError) {
         cleanupErrors.push(cleanupError);
       }
@@ -411,11 +423,11 @@ export async function createSkiaDesktopEnvironment(
     ...baseServices,
     geometry: Object.freeze({
       read: () => {
-        if (disposed) throw new Error("Skia desktop environment is disposed");
-        return (presentationGeometry ?? activeFrame!.snapshot).geometry;
+        if (isDisposed()) throw new Error("Skia desktop environment is disposed");
+        return (presentationGeometry ?? requireFrame(activeFrame).snapshot).geometry;
       },
       subscribe: (listener: () => void) => {
-        if (disposed) throw new Error("Skia desktop environment is disposed");
+        if (isDisposed()) throw new Error("Skia desktop environment is disposed");
         geometryListeners.add(listener);
         return () => geometryListeners.delete(listener);
       },
@@ -488,11 +500,11 @@ export async function createSkiaDesktopEnvironment(
     if (disposed || cancelFrame !== null || drawing) return;
     cancelFrame = services.scheduler.frame((timestamp) => {
       cancelFrame = null;
-      if (!disposed) drawFrame(timestamp);
+      if (!isDisposed()) drawFrame(timestamp);
     });
   };
   const invalidate = (cause: string | (() => string) = "target.invalidate") => {
-    if (disposed) return;
+    if (isDisposed()) return;
     noteFrameCause(cause);
     inputRevision++;
     invalidated = true;
@@ -507,7 +519,7 @@ export async function createSkiaDesktopEnvironment(
         invalidate("fonts");
       },
       (error: unknown) => {
-        if (!disposed) console.error("[skia-font] monospace change failed", error);
+        if (!isDisposed()) console.error("[skia-font] monospace change failed", error);
       },
     );
   };
@@ -516,14 +528,18 @@ export async function createSkiaDesktopEnvironment(
 
   const inputRoots: DesktopInputRoots = Object.freeze({
     snapshot: () => {
-      if (disposed) throw new Error("Skia desktop environment is disposed");
+      if (isDisposed()) throw new Error("Skia desktop environment is disposed");
       const revision = inputRevision;
       const ordered = currentTrees()
         .reverse()
-        .map((tree) => roots.get(tree)!.receipt);
+        .map((tree) => {
+          const root = roots.get(tree);
+          if (!root) throw new Error("Skia desktop input tree has no registered root");
+          return root.receipt;
+        });
       return Object.freeze({
         roots: Object.freeze(ordered),
-        current: () => !disposed && inputRevision === revision,
+        current: () => !isDisposed() && inputRevision === revision,
       });
     },
     cancelPointer: (root: DesktopInputRootReceipt, pointerId: number) => {
@@ -551,7 +567,7 @@ export async function createSkiaDesktopEnvironment(
       renderer.cancelHostInputSession(trees);
     },
     onRootRetiring: (callback: (root: DesktopInputRootReceipt) => void) => {
-      if (disposed) throw new Error("Skia desktop environment is disposed");
+      if (isDisposed()) throw new Error("Skia desktop environment is disposed");
       rootRetiringListeners.add(callback);
       return () => rootRetiringListeners.delete(callback);
     },
@@ -571,7 +587,7 @@ export async function createSkiaDesktopEnvironment(
         role: ["surface", "popover"].includes(tree.scene.get(tree.scene.rootId).kind)
           ? "surface"
           : "window",
-        current: () => !disposed && record.state === "live" && !tree.stopped,
+        current: () => !isDisposed() && record.state === "live" && !tree.stopped,
         measure: () => {
           if (disposed || record.state !== "live" || tree.stopped)
             throw new Error("Skia desktop input root is not live");
@@ -583,7 +599,7 @@ export async function createSkiaDesktopEnvironment(
             visible,
             hit: (x: number, y: number) => renderer.pointerHit(tree, x, y),
             current: () =>
-              !disposed &&
+              !isDisposed() &&
               record.state === "live" &&
               !tree.stopped &&
               inputRevision === revision &&
@@ -647,8 +663,8 @@ export async function createSkiaDesktopEnvironment(
           !paintTraceEnabled()
             ? "command"
             : command.type === "window-frame"
-              ? `command:window-frame:${command.command.type} root=${args[0].scene.rootId}`
-              : `command:${command.type} root=${args[0].scene.rootId}`,
+              ? `command:window-frame:${command.command.type} root=${String(args[0].scene.rootId)}`
+              : `command:${command.type} root=${String(args[0].scene.rootId)}`,
         );
       return result;
     }
@@ -697,7 +713,9 @@ export async function createSkiaDesktopEnvironment(
         throw new AggregateError(failures, "Skia desktop root teardown failed");
     }
   })("broker", () => currentTrees().reverse());
-  releaseRendererObjects = () => renderer.releaseEngineObjects();
+  releaseRendererObjects = () => {
+    renderer.releaseEngineObjects();
+  };
 
   const target: SkiaTarget = {
     editingHost: options.editingHost,
@@ -709,18 +727,20 @@ export async function createSkiaDesktopEnvironment(
     kit: options.kit,
     pictureContext: options.pictureContext,
     get surface() {
-      if (disposed) throw new Error("Skia desktop environment is disposed");
+      if (isDisposed()) throw new Error("Skia desktop environment is disposed");
       const surface = acquiredFrame?.surface ?? activeFrame?.snapshot.surface;
       if (!surface) throw new Error("Skia desktop surface is only available during painting");
       return surface;
     },
     text: options.text.value,
-    retire: (retirement) => environment.retirement.own(retirement),
+    retire: (retirement) => {
+      environment.retirement.own(retirement);
+    },
     palette,
     get colorScheme() {
-      if (disposed) throw new Error("Skia desktop environment is disposed");
+      if (isDisposed()) throw new Error("Skia desktop environment is disposed");
       const colorScheme = services.preferences.read().colorScheme;
-      if (disposed) throw new Error("Skia desktop environment is disposed");
+      if (isDisposed()) throw new Error("Skia desktop environment is disposed");
       return colorScheme;
     },
     clock: services.scheduler,
@@ -728,18 +748,18 @@ export async function createSkiaDesktopEnvironment(
       return services.preferences.read().textCaretStyle ?? "block";
     },
     get reducedMotion() {
-      if (disposed) throw new Error("Skia desktop environment is disposed");
+      if (isDisposed()) throw new Error("Skia desktop environment is disposed");
       const reducedMotion = services.preferences.read().reducedMotion;
-      if (disposed) throw new Error("Skia desktop environment is disposed");
+      if (isDisposed()) throw new Error("Skia desktop environment is disposed");
       return reducedMotion;
     },
     get scale() {
-      if (disposed) throw new Error("Skia desktop environment is disposed");
-      return (presentationGeometry ?? activeFrame!.snapshot).geometry.scale;
+      if (isDisposed()) throw new Error("Skia desktop environment is disposed");
+      return (presentationGeometry ?? requireFrame(activeFrame).snapshot).geometry.scale;
     },
     get environment() {
-      if (disposed) throw new Error("Skia desktop environment is disposed");
-      const geometry = (presentationGeometry ?? activeFrame!.snapshot).geometry;
+      if (isDisposed()) throw new Error("Skia desktop environment is disposed");
+      const geometry = (presentationGeometry ?? requireFrame(activeFrame).snapshot).geometry;
       return {
         typography: options.typography ?? WINDOW_TYPOGRAPHY,
         metrics: {
@@ -754,7 +774,9 @@ export async function createSkiaDesktopEnvironment(
       };
     },
     assets: services.assets,
-    invalidate: () => invalidate("target.invalidate"),
+    invalidate: () => {
+      invalidate("target.invalidate");
+    },
   };
 
   if (options.effects) {
@@ -762,7 +784,9 @@ export async function createSkiaDesktopEnvironment(
       options.kit,
       options.effects,
       currentTrees,
-      () => invalidate("windowEffects.invalidate"),
+      () => {
+        invalidate("windowEffects.invalidate");
+      },
       () => services.scheduler.now(),
       () => services.preferences.read().reducedMotion,
     );
@@ -770,7 +794,9 @@ export async function createSkiaDesktopEnvironment(
     desktopEffects = new SkiaDesktopEffects(
       options.kit,
       options.effects,
-      () => invalidate("desktopEffects.invalidate"),
+      () => {
+        invalidate("desktopEffects.invalidate");
+      },
       () => services.scheduler.now(),
       () => services.preferences.read().reducedMotion,
     );
@@ -778,7 +804,7 @@ export async function createSkiaDesktopEnvironment(
   }
 
   const release = () => {
-    if (disposed) return;
+    if (isDisposed()) return;
     disposed = true;
     invalidated = false;
     const errors: unknown[] = [];
@@ -808,7 +834,7 @@ export async function createSkiaDesktopEnvironment(
    *  scheduler's measured interval, the renderer's drain budget. */
   const performFrame = (presentAll: boolean, displayPeriodMs: number | undefined) => {
     if (drawing) throw new Error("Skia desktop drawing is already in progress");
-    if (disposed) throw new Error("Skia desktop environment is disposed");
+    if (isDisposed()) throw new Error("Skia desktop environment is disposed");
     const trees = currentTrees();
     const frame = activeFrame;
     const geometry = presentationGeometry;
@@ -832,15 +858,18 @@ export async function createSkiaDesktopEnvironment(
     const fontRevision = options.text.value.fontRevision;
     try {
       if (options.presentation) {
-        acquired = profileSkiaPhase("acquire", () => options.presentation!.acquireFrame(geometry!));
+        acquired = profileSkiaPhase("acquire", () =>
+          options.presentation.acquireFrame(requireGeometry(geometry)),
+        );
         unavailable = acquired === null;
         if (acquired) {
           acquiredFrame = acquired;
           // Acquisition may synchronously dispose the environment. Its exact
           // receipt is still released below, before deferred host teardown.
-          if (disposed) throw new Error("Skia desktop environment was disposed during acquisition");
+          if (isDisposed())
+            throw new Error("Skia desktop environment was disposed during acquisition");
           validateFrameTarget({
-            ...geometry!,
+            ...requireGeometry(geometry),
             surface: { ownership: "supplied", value: acquired.surface },
           });
         }
@@ -874,7 +903,7 @@ export async function createSkiaDesktopEnvironment(
         invalidated = true;
         noteFrameCause("frame skipped: composition changed");
       } else if (result) {
-        const surface = acquired ? acquired.surface : frame!.snapshot.surface;
+        const surface = acquired ? acquired.surface : requireFrame(frame).snapshot.surface;
         // The cube draws over the whole desktop after the roots. Read what it
         // changes now: a callback in drawSurface may have queued it. While
         // it runs and on the frame after it ends this is full, which also
@@ -885,8 +914,8 @@ export async function createSkiaDesktopEnvironment(
           desktopEffects?.paint(
             target.surface.getCanvas(),
             () => target.surface.makeImageSnapshot(),
-            (geometry ?? frame!.snapshot).geometry.width,
-            (geometry ?? frame!.snapshot).geometry.height,
+            (geometry ?? requireFrame(frame).snapshot).geometry.width,
+            (geometry ?? requireFrame(frame).snapshot).geometry.height,
             target.scale,
           );
           // The renderer flushed only its own damage; the cube painted over
@@ -903,12 +932,12 @@ export async function createSkiaDesktopEnvironment(
         if (frame && !acquired) frame.damage = damage;
         const receipt: SkiaDesktopFrameReceipt = acquired
           ? Object.freeze({
-              frame: Object.freeze({ ...geometry!, surface: acquired.surface }),
+              frame: Object.freeze({ ...requireGeometry(geometry), surface: acquired.surface }),
               damage,
               current: () =>
-                !disposed && acquiredFrame === acquired && presentationGeometry === geometry,
+                !isDisposed() && acquiredFrame === acquired && presentationGeometry === geometry,
             })
-          : frame!.receipt;
+          : requireFrame(frame).receipt;
         animate =
           renderer.mirrorsAnimating ||
           !!desktopEffects?.animating ||
@@ -968,7 +997,7 @@ export async function createSkiaDesktopEnvironment(
     // A drawn frame closes each window's budget frame: what it cost since the
     // last one, dispatch between draws included.
     budget.endFrame();
-    if (presentationFailure !== undefined && !disposed) {
+    if (presentationFailure !== undefined && !isDisposed()) {
       try {
         environment.dispose();
       } catch (error) {
@@ -987,12 +1016,16 @@ export async function createSkiaDesktopEnvironment(
       else failure = error;
     }
     if (presentationFailure !== undefined && failure === undefined) failure = presentationFailure;
-    if (!disposed && !unavailable && (invalidated || animate)) {
+    if (!isDisposed() && !unavailable && (invalidated || animate)) {
       if (animate && paintTraceEnabled())
         noteFrameCause(() => animateCause(trees, renderer, desktopEffects, effects));
       schedule();
     }
-    if (failure !== undefined) throw failure;
+    if (failure !== undefined) {
+      // A renderer/host callback may throw any value; retain its exact identity.
+      // oxlint-disable-next-line typescript/only-throw-error
+      throw failure;
+    }
     return presented;
   };
 
@@ -1026,7 +1059,7 @@ export async function createSkiaDesktopEnvironment(
     release,
   );
   try {
-    environment.own(registerWindowPreviews(() => !disposed));
+    environment.own(registerWindowPreviews(() => !isDisposed()));
     environment.own(
       services.preferences.subscribe(() => {
         const preferences = services.preferences.read();
@@ -1063,7 +1096,7 @@ export async function createSkiaDesktopEnvironment(
           status: "rejected",
           error: new Error("Acquired-frame hosts update geometry separately"),
         };
-      if (disposed)
+      if (isDisposed())
         return { status: "rejected", error: new Error("Skia desktop environment is disposed") };
       if (busy())
         return {
@@ -1073,14 +1106,14 @@ export async function createSkiaDesktopEnvironment(
       let next: FrameRecord;
       try {
         next = makeRecord(candidate);
-        if (disposed) throw new Error("Skia desktop environment was disposed during admission");
+        if (isDisposed()) throw new Error("Skia desktop environment was disposed during admission");
         if ([...frames].some((record) => record.snapshot.surface === next.snapshot.surface))
           throw new Error("Skia desktop frame replacement requires a distinct surface");
       } catch (error) {
         return { status: "rejected", error };
       }
 
-      const previous = activeFrame!;
+      const previous = requireFrame(activeFrame);
       // Ownership transfers at this assignment, before subscribers can run.
       frames.add(next);
       activeFrame = next;
@@ -1090,7 +1123,7 @@ export async function createSkiaDesktopEnvironment(
       publishingGeometry = true;
       try {
         for (const listener of Array.from(geometryListeners)) {
-          if (disposed) break;
+          if (isDisposed()) break;
           if (!geometryListeners.has(listener)) continue;
           try {
             listener();
@@ -1101,14 +1134,14 @@ export async function createSkiaDesktopEnvironment(
       } finally {
         publishingGeometry = false;
       }
-      if (!disposed && errors.length === 0) {
+      if (!isDisposed() && errors.length === 0) {
         try {
           invalidate("geometry");
         } catch (error) {
           errors.push(error);
         }
       }
-      if (!disposed && errors.length === 0) {
+      if (!isDisposed() && errors.length === 0) {
         try {
           releaseFrame(previous);
         } catch (error) {
@@ -1142,13 +1175,13 @@ export async function createSkiaDesktopEnvironment(
       };
     },
     updateGeometry(candidate) {
-      if (disposed) throw new Error("Skia desktop environment is disposed");
+      if (isDisposed()) throw new Error("Skia desktop environment is disposed");
       if (!options.presentation) throw new Error("Static-frame hosts replace the frame target");
       if (busy())
         throw new Error("Skia desktop geometry update is not allowed during host callbacks");
       const next = validateGeometry(candidate);
-      if (disposed) throw new Error("Skia desktop environment was disposed during admission");
-      const previous = presentationGeometry!;
+      if (isDisposed()) throw new Error("Skia desktop environment was disposed during admission");
+      const previous = requireGeometry(presentationGeometry);
       if (
         next.geometry.width === previous.geometry.width &&
         next.geometry.height === previous.geometry.height &&
@@ -1164,7 +1197,7 @@ export async function createSkiaDesktopEnvironment(
       publishingGeometry = true;
       try {
         for (const listener of Array.from(geometryListeners)) {
-          if (disposed) break;
+          if (isDisposed()) break;
           if (!geometryListeners.has(listener)) continue;
           try {
             listener();
@@ -1175,7 +1208,7 @@ export async function createSkiaDesktopEnvironment(
       } finally {
         publishingGeometry = false;
       }
-      if (!disposed && errors.length === 0) {
+      if (!isDisposed() && errors.length === 0) {
         try {
           invalidate("geometry");
         } catch (error) {
@@ -1201,7 +1234,7 @@ export async function createSkiaDesktopEnvironment(
       if (drawing) throw new Error("Skia desktop drawing is already in progress");
       if (presenting || publishingGeometry)
         throw new Error("Skia desktop drawing is not allowed during host callbacks");
-      if (disposed) throw new Error("Skia desktop environment is disposed");
+      if (isDisposed()) throw new Error("Skia desktop environment is disposed");
       cancelFrame?.();
       cancelFrame = null;
       drawFrame(undefined, true);

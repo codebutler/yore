@@ -32,7 +32,8 @@ export class EditorOffsetMap {
       throw new RangeError("Invalid offset run length");
     this.push(value);
     if (length === 1) return;
-    const last = this.#runs.at(-1)!;
+    const last = this.#runs.at(-1);
+    if (!last) throw new Error("Offset run was not installed");
     if (last.length === 1 || last.step === step) {
       last.step = step;
       last.length += length - 1;
@@ -56,5 +57,12 @@ export class EditorOffsetMap {
     const run = this.#runs[low - 1];
     if (!run) return undefined;
     return run.value + (offset - run.start) * run.step;
+  }
+
+  /** Geometry already admitted to this projection must have a mapped offset. */
+  requiredAt(offset: number): number {
+    const value = this.at(offset);
+    if (value === undefined) throw new RangeError("Offset is outside the editor projection");
+    return value;
   }
 }

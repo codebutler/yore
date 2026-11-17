@@ -16,6 +16,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // store.ts. The body widgets (banner + textarea) live in view.ts.
 
 import { signal } from "../../sdk/std/signal.ts";
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import { reserveDesktopIconTop } from "../../sdk/system/desktop-icon-area.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -32,9 +33,9 @@ import {
   renameById as vfsRenameById,
   watch as vfsWatch,
   type FileWatch,
+  type FileEntry,
   isWritablePath,
 } from "../../sdk/system/files.ts";
-import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import {
   showWindowGroup,
@@ -112,7 +113,7 @@ interface StickyEntry {
 // "module load" IS "first launch"). Launch entries await it so freshly
 // migrated notes appear in the same open. Idempotent — instant no-op once
 // /Home/Documents/Notes is gone.
-const legacyMigration = migrateLegacyNotes(STICKIES_DIR_ICON).catch((e) =>
+const legacyMigration = migrateLegacyNotes(STICKIES_DIR_ICON).catch((e: unknown) =>
   console.warn("[stickies] legacy migration failed:", e),
 );
 
@@ -132,12 +133,28 @@ async function ensureStickiesDir(): Promise<void> {
 // desktop right-click cursor) seed the initial position; the desktop menu
 // pre-flips x to a right-edge offset (desktop icons use style.right), so
 // it's flipped back here.
-export async function createStickyRecord(extras: { x?: number; y?: number } = {}): Promise<string> {
+function finiteCoordinate(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+function entryId(entry: FileEntry): string {
+  const id = entry.id;
+  if (typeof id !== "string") throw new Error("Stickies requires a VFS entry id");
+  return id;
+}
+function entryPath(entry: FileEntry): string {
+  const path = entry.path;
+  if (typeof path !== "string") throw new Error("Stickies requires a VFS entry path");
+  return path;
+}
+
+export async function createStickyRecord(
+  extras: { x?: unknown; y?: unknown } | null = {},
+): Promise<string> {
   await ensureStickiesDir();
   const name = await nextStickyName();
   const placement =
-    extras && Number.isFinite(extras.x) && Number.isFinite(extras.y)
-      ? { x: snap(viewportWidth() - (extras.x as number)), y: snap(extras.y as number) }
+    extras && finiteCoordinate(extras.x) && finiteCoordinate(extras.y)
+      ? { x: snap(viewportWidth() - extras.x), y: snap(extras.y) }
       : pickPlacement(openStickyPositions());
   const path = STICKIES_DIR + "/" + name;
   await vfsWrite(path, {
@@ -157,7 +174,7 @@ export async function createStickyRecord(extras: { x?: number; y?: number } = {}
 // STICKIES_DIR regardless of where the menu was invoked.
 export async function createSticky(
   _parentPath: string | null,
-  extras: Record<string, unknown> = {},
+  extras: Record<string, unknown> | null = {},
 ): Promise<string> {
   const { openApp } = await import("../../sdk/system/apps.ts");
   const path = await createStickyRecord(extras || {});
@@ -166,6 +183,15 @@ export async function createSticky(
 }
 
 export function create() {
+  const retirement = new AsyncRetirement();
+  retirement.own(legacyMigration);
+  let quitCompletion: Promise<void> | null = null;
+  function track<T>(completion: Promise<T>): Promise<T> {
+    retirement.own(completion);
+    return completion;
+  }
+  let quitting = false;
+  const isQuitting = (): boolean => quitting;
   let pageHideBound = false;
   let unbindPageHide: (() => void) | null = null;
   let unwireDarkMode: (() => void) | null = null;
@@ -177,6 +203,7 @@ export function create() {
   let mobileSelectedId: string | null = null;
   let mobileOrder: Window[] = [];
   const instances = new WeakMap<Window, StickyEntry>();
+  const detachTimers = new Map<Window, ReturnType<typeof setTimeout>>();
 
   function entryOf(win: Window): StickyEntry | undefined {
     return instances.get(win);
@@ -193,7 +220,9 @@ export function create() {
         w: entry.lastW,
         h: entry.lastH,
       });
-      entry.mobileCardLabel?.set(`${pathLabel(entry.path)}  ·  ${index + 1}/${mobileOrder.length}`);
+      entry.mobileCardLabel?.set(
+        `${pathLabel(entry.path)}  ·  ${String(index + 1)}/${String(mobileOrder.length)}`,
+      );
       win.setVisibility(entry.id === mobileSelectedId);
     }
     const selected = mobileOrder.find((win) => entryOf(win)?.id === mobileSelectedId);
@@ -233,7 +262,7 @@ export function create() {
   }
 
   function bindLifecycleListeners(): void {
-    if (pageHideBound) return;
+    if (isQuitting() || pageHideBound) return;
     pageHideBound = true;
     unbindPageHide = onPageHide(() => {
       for (const win of liveStickyWindows()) flushSave(entryOf(win));
@@ -245,7 +274,9 @@ export function create() {
         if (syncTimer) return;
         syncTimer = setTimeout(() => {
           syncTimer = null;
-          syncAllStickies().catch((e) => console.error("[stickies] watch sync:", e));
+          retirement.own(
+            syncAllStickies().catch((e: unknown) => console.error("[stickies] watch sync:", e)),
+          );
         }, 50);
       });
     }
@@ -275,7 +306,7 @@ export function create() {
     const count = isMobileViewport()
       ? mobileOrder.length
       : liveStickyWindows().filter(isWinVisible).length;
-    const label = count ? `Stickies (${count})` : "Stickies";
+    const label = count ? `Stickies (${String(count)})` : "Stickies";
     tray.update(TRAY_ID, { label });
   }
   function openTrayMenu(e: { x: number; y: number } | undefined): void {
@@ -284,9 +315,9 @@ export function create() {
     openMenu(
       {
         menu: new Menu().replaceItems([
-          new Menu("New Sticky").onClick(() => void createSticky(null)),
+          new Menu("New Sticky").onClick(() => track(createSticky(null))),
           new Menu().separator(),
-          new Menu("Quit").onClick(() => void quitStickies()),
+          new Menu("Quit").onClick(() => quitStickies()),
         ]),
         x,
         y,
@@ -296,15 +327,18 @@ export function create() {
   }
   async function quitStickies(): Promise<void> {
     const { quitApp } = await import("../../sdk/system/apps.ts");
-    quitApp("stickies");
+    await quitApp("stickies");
   }
 
   // ── Save / geometry plumbing ────────────────────────────────────────
   function scheduleSave(entry: StickyEntry | undefined): void {
+    if (isQuitting()) return;
     if (!entry) return;
     if (!isWritablePath(entry.path)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
-    entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
+    entry.saveTimer = setTimeout(() => {
+      flushSave(entry);
+    }, SAVE_DEBOUNCE_MS);
   }
   function flushSave(entry: StickyEntry | undefined): void {
     if (!entry?.body) return;
@@ -316,15 +350,20 @@ export function create() {
     const body = entry.body.getValue();
     if (body === entry.lastSavedBody) return;
     entry.lastSavedBody = body;
-    patchById(entry.id, { body }).catch((e: unknown) => {
-      console.error("[stickies] save failed:", e);
-    });
+    retirement.own(
+      patchById(entry.id, { body }).catch((e: unknown) => {
+        console.error("[stickies] save failed:", e);
+      }),
+    );
   }
   function scheduleGeomSave(entry: StickyEntry): void {
+    if (isQuitting()) return;
     if (isMobileViewport()) return;
     if (!isWritablePath(entry.path)) return;
     if (entry.geomTimer) clearTimeout(entry.geomTimer);
-    entry.geomTimer = setTimeout(() => flushGeomSave(entry), SAVE_DEBOUNCE_MS);
+    entry.geomTimer = setTimeout(() => {
+      flushGeomSave(entry);
+    }, SAVE_DEBOUNCE_MS);
   }
   function flushGeomSave(entry: StickyEntry): void {
     if (entry.geomTimer) {
@@ -346,18 +385,23 @@ export function create() {
     entry.lastY = geom.y;
     entry.lastW = geom.w;
     entry.lastH = geom.h;
-    patchById(entry.id, geom).catch((e: unknown) => {
-      console.error("[stickies] geom save failed:", e);
-    });
+    retirement.own(
+      patchById(entry.id, geom).catch((e: unknown) => {
+        console.error("[stickies] geom save failed:", e);
+      }),
+    );
   }
   function scheduleFocusSave(entry: StickyEntry): void {
+    if (isQuitting()) return;
     if (!isWritablePath(entry.path)) return;
     if (entry.focusTimer) clearTimeout(entry.focusTimer);
     entry.focusTimer = setTimeout(() => {
       entry.focusTimer = null;
-      patchById<StickyRecord>(entry.id, { lastFocused: Date.now() }).catch((e: unknown) => {
-        console.error("[stickies] focus save failed:", e);
-      });
+      retirement.own(
+        patchById<StickyRecord>(entry.id, { lastFocused: Date.now() }).catch((e: unknown) => {
+          console.error("[stickies] focus save failed:", e);
+        }),
+      );
     }, SAVE_DEBOUNCE_MS);
   }
 
@@ -407,7 +451,7 @@ export function create() {
           .swatch(paperSwatch(c.id))
           .indicator("radio")
           .checked(c.id === current)
-          .onClick(() => void setColor(entry, c.id)),
+          .onClick(() => track(setColor(entry, c.id))),
       ),
     );
     menu.add(new Menu().separator());
@@ -416,12 +460,12 @@ export function create() {
         new Menu("Pin to Desktop")
           .indicator("check")
           .checked(pinned)
-          .onClick(() => void setPinned(entry, !pinned)),
+          .onClick(() => track(setPinned(entry, !pinned))),
       );
       menu.add(new Menu().separator());
     }
-    menu.add(new Menu("Rename…").onClick(() => void renameSticky(entry)));
-    menu.add(new Menu("Delete").onClick(() => void confirmDelete(entry.win)));
+    menu.add(new Menu("Rename…").onClick(() => track(renameSticky(entry))));
+    menu.add(new Menu("Delete").onClick(() => track(confirmDelete(entry.win))));
     openMenu({ menu, x, y }, desktopEnvironment());
   }
 
@@ -433,8 +477,12 @@ export function create() {
     applyWritability(entry);
     entry.unwireEvents = wireStickyWindowEvents(entry.win, {
       canOpenMenu: () => isWritablePath(entry.path),
-      onContextMenu: (x, y) => openStickyMenu(entry, x, y),
-      onGeomChange: () => scheduleGeomSave(entry),
+      onContextMenu: (x, y) => {
+        openStickyMenu(entry, x, y);
+      },
+      onGeomChange: () => {
+        scheduleGeomSave(entry);
+      },
       onActiveChange: (isActive) => {
         applyActiveOffset(entry.win, isActive);
         if (isActive) scheduleFocusSave(entry);
@@ -473,28 +521,29 @@ export function create() {
     const wantFocus = opts.focus === true;
     bindLifecycleListeners();
     const entryStat = await vfsStat(path).catch(() => null);
-    if (!entryStat) return null;
-    const id = entryStat.id!;
+    if (isQuitting() || !entryStat) return null;
+    const id = entryId(entryStat);
     // The sticky record's app-owned payload fields, beyond the base entry.
     const rec = (await readById(id).catch(() => entryStat)) as
       | (FileEntry & { w?: number; h?: number; pinned?: boolean; color?: string })
       | null;
     const finiteOr = (v: number | undefined, fallback: number) =>
       Number.isFinite(v) ? (v as number) : fallback;
+    if (isQuitting()) return null;
     const initialX = finiteOr(rec?.x, snap(PLACEMENT_BASE_X));
     const initialY = finiteOr(rec?.y, snap(PLACEMENT_BASE_Y));
     const initialW = finiteOr(rec?.w, DEFAULT_W);
     const initialH = finiteOr(rec?.h, DEFAULT_H);
     const pinned = rec?.pinned !== false;
 
-    const readOnly = signal(!isWritablePath(entryStat.path!));
+    const readOnly = signal(!isWritablePath(entryPath(entryStat)));
     let mobileCardLabel: ReturnType<typeof signal<string>> | null = null;
     const { win, value: body } = await mountToolkitInstanceWindow(
       {
         app: "stickies",
         instanceKey: id,
         title: "sticky:" + id,
-        label: pathLabel(entryStat.path!),
+        label: pathLabel(entryStat.path),
         paper: true,
         sticky: isMobileViewport() || pinned,
         noTaskButton: isMobileViewport() || pinned,
@@ -504,26 +553,38 @@ export function create() {
         width: initialW,
         height: initialH,
         rememberGeom: false,
-        onClose: (closedWin) => confirmDelete(closedWin),
+        onClose: (closedWin) => track(confirmDelete(closedWin)),
       },
       (window): ReturnType<typeof buildStickyBody> => {
-        mobileCardLabel = isMobileViewport() ? signal(pathLabel(entryStat.path!)) : null;
+        mobileCardLabel = isMobileViewport() ? signal(pathLabel(entryStat.path)) : null;
         return buildStickyBody(window, {
           readOnly,
-          onInput: () => scheduleSave(entryOf(win)),
-          onBlur: () => flushSave(entryOf(win)),
+          onInput: () => {
+            scheduleSave(entryOf(win));
+          },
+          onBlur: () => {
+            flushSave(entryOf(win));
+          },
           mobileCard: mobileCardLabel
             ? {
                 label: mobileCardLabel,
-                onPrevious: () => selectMobileCard(-1),
-                onNext: () => selectMobileCard(1),
-                onClose: () => void confirmDelete(window),
+                onPrevious: () => {
+                  selectMobileCard(-1);
+                },
+                onNext: () => {
+                  selectMobileCard(1);
+                },
+                onClose: () => track(confirmDelete(window)),
               }
             : undefined,
         });
       },
     );
     const mountedWin = win;
+    if (isQuitting()) {
+      removeWindow(mountedWin);
+      return null;
+    }
 
     // First mount only (cache hits skip straight through — the WeakMap
     // already has this handle from the earlier mount).
@@ -540,7 +601,7 @@ export function create() {
         unfollow: null,
         unwireEvents: null,
         id,
-        path: entryStat.path!,
+        path: entryPath(entryStat),
         lastX: initialX,
         lastY: initialY,
         lastW: initialW,
@@ -562,7 +623,9 @@ export function create() {
       bringWindowToFront(mountedWin);
     }
     if (wantFocus) {
-      setTimeout(() => entryOf(mountedWin)?.body.focusEnd(), 80);
+      setTimeout(() => {
+        if (!isQuitting()) entryOf(mountedWin)?.body.focusEnd();
+      }, 80);
     }
     ensureTrayIcon();
     return mountedWin;
@@ -576,7 +639,7 @@ export function create() {
       return;
     }
     flushSave(entry);
-    const body = entry.body?.getValue()?.trim() || "";
+    const body = entry.body.getValue().trim();
     const name = pathLabel(entry.path);
     if (isUnloved(name, body)) {
       try {
@@ -602,6 +665,11 @@ export function create() {
 
   // ── Teardown / sync ────────────────────────────────────────────────────
   function tearDownWindow(win: Window): void {
+    const detachTimer = detachTimers.get(win);
+    if (detachTimer !== undefined) {
+      clearTimeout(detachTimer);
+      detachTimers.delete(win);
+    }
     const entry = entryOf(win);
     if (entry) {
       flushSave(entry);
@@ -617,7 +685,7 @@ export function create() {
       }
       for (const key of ["saveTimer", "geomTimer", "focusTimer"] as const) {
         if (entry[key]) {
-          clearTimeout(entry[key] as ReturnType<typeof setTimeout>);
+          clearTimeout(entry[key]);
           entry[key] = null;
         }
       }
@@ -627,6 +695,7 @@ export function create() {
 
   const DETACH_REMOVE_MS = 240;
   function detachStickyWindow(win: Window): void {
+    if (isQuitting()) return;
     const entry = entryOf(win);
     if (entry?.detached) return;
     if (entry) entry.detached = true;
@@ -644,15 +713,20 @@ export function create() {
       }
       for (const key of ["saveTimer", "geomTimer", "focusTimer"] as const) {
         if (entry[key]) {
-          clearTimeout(entry[key] as ReturnType<typeof setTimeout>);
+          clearTimeout(entry[key]);
           entry[key] = null;
         }
       }
     }
-    setTimeout(() => removeWindow(win), DETACH_REMOVE_MS);
+    const timer = setTimeout(() => {
+      detachTimers.delete(win);
+      removeWindow(win);
+    }, DETACH_REMOVE_MS);
+    detachTimers.set(win, timer);
   }
 
   async function syncAllStickies(opts: { focusPath?: string | null } = {}): Promise<void> {
+    if (isQuitting()) return;
     const focusPath = opts.focusPath ?? null;
     bindLifecycleListeners();
     let items: Array<{
@@ -667,6 +741,7 @@ export function create() {
     } catch {
       items = [];
     }
+    if (isQuitting()) return;
     const files = items.filter((it) => it.type !== "folder");
     const livingIds = new Set(files.map((it) => it.id));
     for (const win of liveStickyWindows()) {
@@ -680,10 +755,12 @@ export function create() {
       return (a.name || "").localeCompare(b.name || "");
     });
     for (const it of files) {
+      if (isQuitting()) return;
       await openSticky(it.path, { focus: it.path === focusPath }).catch((e: unknown) =>
         console.error("[stickies] open failed:", it.path, e),
       );
     }
+    if (isQuitting()) return;
     showMobileCards(files, focusPath);
     refreshTray();
   }
@@ -691,15 +768,19 @@ export function create() {
   // Public launch entry. With no `path`, opens any existing stickies;
   // creates a fresh one only when the dir is empty.
   async function showStickies(path?: string): Promise<void> {
+    if (isQuitting()) return;
     bindLifecycleListeners();
     await legacyMigration;
+    if (isQuitting()) return;
     let target = path;
     if (!target) {
       const existing = await vfsList(STICKIES_DIR).catch(() => []);
+      if (isQuitting()) return;
       const hasStickies = existing.some((it: { type?: string }) => it.type !== "folder");
       if (!hasStickies) {
         await ensureStickiesDir();
         const name = await nextStickyName();
+        if (isQuitting()) return;
         target = STICKIES_DIR + "/" + name;
         const placement = pickPlacement(openStickyPositions());
         await vfsWrite(target, {
@@ -717,15 +798,17 @@ export function create() {
   }
 
   async function openUrlStickies(parsed: { rest?: string } | null | undefined): Promise<void> {
+    if (isQuitting()) return;
     if (parsed?.rest === "startup") {
       const items = await vfsList(STICKIES_DIR).catch(() => []);
+      if (isQuitting()) return;
       const hasStickies = items.some((it: { type?: string }) => it.type !== "folder");
       if (!hasStickies) {
         await quitStickies();
         return;
       }
     }
-    await showStickies();
+    await track(showStickies());
   }
 
   function isVisible(): boolean {
@@ -742,32 +825,68 @@ export function create() {
     releaseIconInset = null;
     refreshTray();
   }
-  function openFile(entry: { path?: string } | null | undefined): void {
-    if (entry?.path) showStickies(entry.path);
+  function openFile(entry: { path?: string } | null | undefined): Promise<void> | undefined {
+    if (entry?.path) return track(showStickies(entry.path));
+    return undefined;
   }
-  function onQuit(): void {
-    releaseIconInset?.();
-    releaseIconInset = null;
-    stopMobileResize?.();
-    stopMobileResize = null;
-    for (const win of liveStickyWindows()) tearDownWindow(win);
-    unbindPageHide?.();
-    unbindPageHide = null;
-    unwireDarkMode?.();
-    unwireDarkMode = null;
-    pageHideBound = false;
-    if (unsubscribeDir) {
-      unsubscribeDir.cancel();
-      unsubscribeDir = null;
+  function onQuit(): Promise<void> {
+    if (quitCompletion) return quitCompletion;
+    // Publish the completion before cleanup: synchronous callbacks can reenter quit.
+    const completion: { resolve?: () => void; reject?: (error: unknown) => void } = {};
+    const receipt = new Promise<void>((resolve, reject) => {
+      completion.resolve = resolve;
+      completion.reject = reject;
+    });
+    quitCompletion = receipt;
+    const resolve = completion.resolve;
+    const reject = completion.reject;
+    if (!resolve || !reject) throw new Error("Stickies quit completion was not initialized");
+    let cleanupFailed = false;
+    let cleanupFailure: unknown;
+    try {
+      quitting = true;
+      releaseIconInset?.();
+      releaseIconInset = null;
+      stopMobileResize?.();
+      stopMobileResize = null;
+      const windows = new Set(liveStickyWindows());
+      for (const win of detachTimers.keys()) windows.add(win);
+      for (const win of windows) tearDownWindow(win);
+      unbindPageHide?.();
+      unbindPageHide = null;
+      unwireDarkMode?.();
+      unwireDarkMode = null;
+      pageHideBound = false;
+      if (unsubscribeDir) {
+        unsubscribeDir.cancel();
+        unsubscribeDir = null;
+      }
+      if (syncTimer) {
+        clearTimeout(syncTimer);
+        syncTimer = null;
+      }
+      if (trayRegistered) {
+        tray.remove(TRAY_ID);
+        trayRegistered = false;
+      }
+    } catch (error) {
+      cleanupFailed = true;
+      cleanupFailure = error;
     }
-    if (syncTimer) {
-      clearTimeout(syncTimer);
-      syncTimer = null;
-    }
-    if (trayRegistered) {
-      tray.remove(TRAY_ID);
-      trayRegistered = false;
-    }
+    retirement.settled().then(
+      () => {
+        if (cleanupFailed) reject(cleanupFailure);
+        else resolve();
+      },
+      (error: unknown) => {
+        reject(
+          cleanupFailed
+            ? new AggregateError([cleanupFailure, error], "Stickies cleanup failed")
+            : error,
+        );
+      },
+    );
+    return receipt;
   }
 
   async function listStickyRecords(): Promise<Array<{ id: string; path: string; name?: string }>> {
@@ -784,7 +903,7 @@ export function create() {
     const text = typeof args.text === "string" ? args.text : "";
     if (text) {
       const st = await vfsStat(path).catch(() => null);
-      if (st) await patchById(st.id!, { body: text });
+      if (st) await patchById(entryId(st), { body: text });
     }
     return path;
   }
@@ -817,7 +936,7 @@ export function create() {
   }
 
   return {
-    show: (path?: string) => showStickies(path),
+    show: (path?: string) => track(showStickies(path)),
     hide,
     isVisible,
     openFile,
@@ -831,3 +950,10 @@ export function create() {
 }
 
 import * as browserVfs from "../../sdk/system/files.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn" | "error"> & {
+  warn(...args: unknown[]): unknown;
+  error(...args: unknown[]): unknown;
+};

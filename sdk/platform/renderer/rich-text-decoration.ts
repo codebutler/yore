@@ -1,3 +1,4 @@
+import { propertyAt } from "../../std/record.ts";
 import { parseRichStyle, richSpecifiedValue } from "./rich-text-style.ts";
 
 export type RichDecorationMark = "underline" | "strikeThrough";
@@ -7,7 +8,7 @@ const lines = ["underline", "overline", "line-through", "blink"];
  * ancestors. Unknown/context-dependent author values cannot safely be removed. */
 export function richOwnDecoration(tag: string, attributes: Readonly<Record<string, string>>) {
   const specified = richSpecifiedValue(
-    parseRichStyle(attributes.style ?? ""),
+    parseRichStyle(propertyAt(attributes, "style") ?? ""),
     "text-decoration-line",
     ["text-decoration"],
   );
@@ -43,7 +44,7 @@ export function removeRichOwnDecoration(
   );
   return {
     ...attributes,
-    style: `${attributes.style ?? ""}; text-decoration-line: ${remaining.join(" ") || "none"}${own.important ? " !important" : ""}`,
+    style: `${propertyAt(attributes, "style") ?? ""}; text-decoration-line: ${remaining.join(" ") || "none"}${own.important ? " !important" : ""}`,
   };
 }
 
@@ -53,7 +54,7 @@ export function richDecorationSegmentAttributes(
   attributes: Readonly<Record<string, string>>,
   mark: RichDecorationMark,
 ): Readonly<Record<string, string>> {
-  const declarations = parseRichStyle(attributes.style ?? "");
+  const declarations = parseRichStyle(propertyAt(attributes, "style") ?? "");
   if (declarations.some((value) => value.property === "all" && value.validity !== "invalid"))
     throw new Error("Block decoration redistribution does not yet resolve all resets");
   const paint = declarations.filter(
@@ -87,17 +88,21 @@ export function resolveRichDecoration(
   },
 ): RichDecorationFormatState {
   if (node.nodeType === 11 || node.nodeType === 3) return parent;
-  if (node.namespace !== "http://www.w3.org/1999/xhtml" || node.attributes.class) return unknown;
+  if (node.namespace !== "http://www.w3.org/1999/xhtml" || propertyAt(node.attributes, "class"))
+    return unknown;
   // Inline-block boundaries and author stylesheets need host-independent style
   // resolution before they can claim propagation state.
   if (
-    parseRichStyle(node.attributes.style ?? "").some(
+    parseRichStyle(propertyAt(node.attributes, "style") ?? "").some(
       (value) => value.property === "display" && value.validity !== "invalid",
     )
   )
     return unknown;
   const own = richOwnDecoration(node.tagName ?? "", node.attributes);
-  if (!own || (node.tagName === "A" && node.attributes.href !== undefined && !own.authored))
+  if (
+    !own ||
+    (node.tagName === "A" && propertyAt(node.attributes, "href") !== undefined && !own.authored)
+  )
     return unknown;
   const combine = (inherited: boolean | null, line: string) =>
     own.lines.includes(line) ? true : inherited;

@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 /** Native Skia client against a separately booted browser DOM host. The
  * browser is driven only through the repository-pinned agent-browser CLI. */
 import { expect, test } from "bun:test";
@@ -5,7 +6,11 @@ import { $ } from "bun";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DesktopKeySample, DesktopPointerSample } from "../../sdk/net/remote-desktop.ts";
+import type {
+  DesktopKeySample,
+  DesktopPointerSample,
+  RemoteDesktopDirectory as Directory,
+} from "../../sdk/net/remote-desktop.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const browser = process.env.YORE_RD_BROWSER;
@@ -30,18 +35,19 @@ async function clickBrowserConsent(label: string): Promise<void> {
     // approval landed; this is only an agent-browser coordinate driver.
     await Bun.sleep(1200);
     const output =
-      await $`bunx agent-browser --session ${browser!} eval ${"({width:innerWidth,height:innerHeight})"}`.text();
+      await $`bunx agent-browser --session ${required(browser, "scripts/native/remote-desktop-gpu.test.ts:33")} eval ${"({width:innerWidth,height:innerHeight})"}`.text();
     const size = JSON.parse(output) as { width: number; height: number };
     const x = Math.round(size.width / 2 + 135);
     const y = Math.round(size.height / 2 + 30);
-    await $`bunx agent-browser --session ${browser!} mouse move ${x} ${y}`.quiet();
-    await $`bunx agent-browser --session ${browser!} mouse down`.quiet();
-    await $`bunx agent-browser --session ${browser!} mouse up`.quiet();
+    await $`bunx agent-browser --session ${required(browser, "scripts/native/remote-desktop-gpu.test.ts:37")} mouse move ${x} ${y}`.quiet();
+    await $`bunx agent-browser --session ${required(browser, "scripts/native/remote-desktop-gpu.test.ts:38")} mouse down`.quiet();
+    await $`bunx agent-browser --session ${required(browser, "scripts/native/remote-desktop-gpu.test.ts:39")} mouse up`.quiet();
     return;
   }
   const deadline = performance.now() + 30_000;
   while (performance.now() < deadline) {
-    const output = await $`bunx agent-browser --session ${browser!} snapshot -i --json`.text();
+    const output =
+      await $`bunx agent-browser --session ${required(browser, "scripts/native/remote-desktop-gpu.test.ts:44")} snapshot -i --json`.text();
     const snapshot = JSON.parse(output) as {
       data?: { refs?: Record<string, { name?: string; role?: string }> };
     };
@@ -49,7 +55,7 @@ async function clickBrowserConsent(label: string): Promise<void> {
       ([, ref]) => ref.role === "button" && ref.name === label,
     );
     if (match) {
-      await $`bunx agent-browser --session ${browser!} click ${`@${match[0]}`}`.quiet();
+      await $`bunx agent-browser --session ${required(browser, "scripts/native/remote-desktop-gpu.test.ts:52")} click ${`@${match[0]}`}`.quiet();
       return;
     }
     await Bun.sleep(250);
@@ -58,7 +64,8 @@ async function clickBrowserConsent(label: string): Promise<void> {
 }
 
 async function browserConsentVisible(label: string): Promise<boolean> {
-  const output = await $`bunx agent-browser --session ${browser!} snapshot -i --json`.text();
+  const output =
+    await $`bunx agent-browser --session ${required(browser, "scripts/native/remote-desktop-gpu.test.ts:61")} snapshot -i --json`.text();
   const snapshot = JSON.parse(output) as {
     data?: { refs?: Record<string, { name?: string; role?: string }> };
   };
@@ -68,12 +75,14 @@ async function browserConsentVisible(label: string): Promise<boolean> {
 }
 
 async function browserValue<T>(expression: string): Promise<T> {
-  const output = await $`bunx agent-browser --session ${clientBrowser!} eval ${expression}`.text();
+  const output =
+    await $`bunx agent-browser --session ${required(clientBrowser, "scripts/native/remote-desktop-gpu.test.ts:71")} eval ${expression}`.text();
   return JSON.parse(output) as T;
 }
 
 async function browserHostValue<T>(expression: string): Promise<T> {
-  const output = await $`bunx agent-browser --session ${browser!} eval ${expression}`.text();
+  const output =
+    await $`bunx agent-browser --session ${required(browser, "scripts/native/remote-desktop-gpu.test.ts:76")} eval ${expression}`.text();
   return JSON.parse(output) as T;
 }
 
@@ -95,7 +104,7 @@ async function nativeGuestFileCommand(
     keyCode: number,
     shift = false,
     location = 0,
-  ) =>
+  ) => {
     connection.key({
       kind,
       key,
@@ -106,6 +115,7 @@ async function nativeGuestFileCommand(
       composing: false,
       modifiers: { ctrl: false, alt: false, shift, meta: false },
     });
+  };
   for (const character of `echo hi > ${name}.txt\n`) {
     if (character === ">") send("down", "Shift", "ShiftLeft", 16, true, 1);
     const letter = /^[a-z]$/.test(character);
@@ -142,15 +152,13 @@ gpu(
     preferences.local.set("yore.welcome.disabled", "1");
     preferences.dispose();
     const desktop = await startNativeDesktop({
-      library: library!,
+      library: required(library, "scripts/native/remote-desktop-gpu.test.ts:145"),
       profile,
       bootUser: "Native viewer",
       rtcLibrary: process.env.YORE_RTC_LIBRARY,
     });
-    let directory: InstanceType<typeof RemoteDesktopDirectory> | null = null;
-    let connection: Awaited<
-      ReturnType<InstanceType<typeof RemoteDesktopDirectory>["connect"]>
-    > | null = null;
+    let directory: Directory | null = null;
+    let connection: Awaited<ReturnType<Directory["connect"]>> | null = null;
     try {
       await desktop.ready;
       directory = await RemoteDesktopDirectory.open();
@@ -177,7 +185,10 @@ gpu(
           await Bun.sleep(100);
         }
         controller.abort();
-        await expect(pending).rejects.toThrow("cancelled");
+        {
+          expect(pending).rejects.toThrow("cancelled");
+          await Promise.resolve();
+        }
         const closedDeadline = performance.now() + 10_000;
         while (await browserConsentVisible("Allow viewing")) {
           if (performance.now() > closedDeadline)
@@ -204,11 +215,9 @@ gpu(
       connection = await connecting;
       let timer: ReturnType<typeof setTimeout> | null = null;
       const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () =>
-            reject(new Error(closedBeforeFrame ?? "Native viewer did not receive a desktop frame")),
-          30_000,
-        );
+        timer = setTimeout(() => {
+          reject(new Error(closedBeforeFrame ?? "Native viewer did not receive a desktop frame"));
+        }, 30_000);
       });
       const received = await Promise.race([frame, timeout]).finally(() => {
         if (timer) clearTimeout(timer);
@@ -302,7 +311,10 @@ gpu(
     const cooldown = 6_000 - (performance.now() - lastBrowserHostRequestAt);
     if (lastBrowserHostRequestAt && cooldown > 0) await Bun.sleep(cooldown);
     const { startPageJourney } = await import("./page-journey.ts");
-    const journey = await startPageJourney(library!, "remote-desktop-viewer-app");
+    const journey = await startPageJourney(
+      required(library, "scripts/native/remote-desktop-gpu.test.ts:305"),
+      "remote-desktop-viewer-app",
+    );
     try {
       await (await import("../../sdk/system/apps.ts")).openApp("porthole");
       await journey.until(
@@ -310,7 +322,13 @@ gpu(
         () => !!journey.find((content) => content.text === hostName)?.rect,
         30_000,
       );
-      const row = journey.find((content) => content.text === hostName)!.rect!;
+      const row = required(
+        required(
+          journey.find((content) => content.text === hostName),
+          "scripts/native/remote-desktop-gpu.test.ts:313",
+        ).rect,
+        "scripts/native/remote-desktop-gpu.test.ts:313",
+      );
       const x = row.left + row.width / 2;
       const y = row.top + row.height / 2;
       for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, x, y);
@@ -348,7 +366,11 @@ gpu(
     await browserValue<boolean>(
       "(async()=>{(await import('/sdk/system/remote-desktop.ts')).setRemoteDesktopEnabled(false);return true})()",
     );
-    const journey = await startPageJourney(library!, "remote-desktop-host", { profile });
+    const journey = await startPageJourney(
+      required(library, "scripts/native/remote-desktop-gpu.test.ts:351"),
+      "remote-desktop-host",
+      { profile },
+    );
     try {
       // This test follows a native-client boot in the same Bun process. The
       // preference property is module-owned, so activate it after this second
@@ -389,7 +411,13 @@ gpu(
         () => !!journey.find((content) => content.text === "Allow viewing")?.rect,
         30_000,
       );
-      const button = journey.find((content) => content.text === "Allow viewing")!.rect!;
+      const button = required(
+        required(
+          journey.find((content) => content.text === "Allow viewing"),
+          "scripts/native/remote-desktop-gpu.test.ts:392",
+        ).rect,
+        "scripts/native/remote-desktop-gpu.test.ts:392",
+      );
       const x = button.left + button.width / 2;
       const y = button.top + button.height / 2;
       for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, x, y);
@@ -425,7 +453,13 @@ gpu(
         () => !!journey.find((content) => content.text === "Allow control")?.rect,
         10_000,
       );
-      const controlButton = journey.find((content) => content.text === "Allow control")!.rect!;
+      const controlButton = required(
+        required(
+          journey.find((content) => content.text === "Allow control"),
+          "scripts/native/remote-desktop-gpu.test.ts:428",
+        ).rect,
+        "scripts/native/remote-desktop-gpu.test.ts:428",
+      );
       const controlX = controlButton.left + controlButton.width / 2;
       const controlY = controlButton.top + controlButton.height / 2;
       for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, controlX, controlY);
@@ -436,14 +470,18 @@ gpu(
       );
       const home = journey.find((content) => content.text === "Home")?.rect;
       expect(home).toBeDefined();
-      const homeX = home!.left + home!.width / 2;
-      const homeY = home!.top + home!.height / 2;
+      const homeX =
+        required(home, "scripts/native/remote-desktop-gpu.test.ts:439").left +
+        required(home, "scripts/native/remote-desktop-gpu.test.ts:439").width / 2;
+      const homeY =
+        required(home, "scripts/native/remote-desktop-gpu.test.ts:440").top +
+        required(home, "scripts/native/remote-desktop-gpu.test.ts:440").height / 2;
       const existingTrees = journey.trees().length;
       await browserValue<boolean>(
         `(()=>{const connection=globalThis.__rdNativeProbe.connection;
           for(let click=0;click<2;click++){
-            connection.pointer({type:'down',x:${homeX},y:${homeY},button:0,buttons:1});
-            connection.pointer({type:'up',x:${homeX},y:${homeY},button:0,buttons:0});
+            connection.pointer({type:'down',x:${String(homeX)},y:${String(homeY)},button:0,buttons:1});
+            connection.pointer({type:'up',x:${String(homeX)},y:${String(homeY)},button:0,buttons:0});
           }
           return true})()`,
       );
@@ -469,8 +507,8 @@ gpu(
         await browserValue<boolean>(
           `(async()=>{
             const connection=globalThis.__rdNativeProbe.connection;
-            connection.pointer({type:'down',x:${guestX},y:${guestY},button:0,buttons:1});
-            connection.pointer({type:'up',x:${guestX},y:${guestY},button:0,buttons:0});
+            connection.pointer({type:'down',x:${String(guestX)},y:${String(guestY)},button:0,buttons:1});
+            connection.pointer({type:'up',x:${String(guestX)},y:${String(guestY)},button:0,buttons:0});
             const mods=shift=>({ctrl:false,alt:false,shift,meta:false});
             const send=(kind,key,code,keyCode,shift=false,location=0)=>connection.key({
               kind,key,code,keyCode,location,repeat:false,composing:false,modifiers:mods(shift)
@@ -511,7 +549,7 @@ gpu(
           probe?.connection?.close();
           probe?.directory?.close();
           delete globalThis.__rdNativeProbe;
-          if (${clientBrowser === browser})
+          if (${String(clientBrowser === browser)})
             (await import('/sdk/system/remote-desktop.ts')).setRemoteDesktopEnabled(true);
           return true;
         })()`,

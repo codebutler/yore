@@ -47,7 +47,9 @@ export function dismissBootCurtain(curtain: BootCurtain): void {
   elements.delete(curtain);
   element.style.opacity = "0";
   element.style.pointerEvents = "none";
-  setTimeout(() => element.remove(), 220);
+  setTimeout(() => {
+    element.remove();
+  }, 220);
 }
 
 /** Show, update, or (with `null`) remove the curtain's loading readout. */

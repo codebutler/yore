@@ -21,11 +21,11 @@ export interface CalendarEditorViewOpts {
   attendeeCopy?: boolean;
   readOnly?: { name: string; host: string; fetchedAt: number };
   conflict?: boolean;
-  onChoose?: () => void;
-  onRsvp?: (status: "accepted" | "declined") => void;
-  onSave: () => void;
-  onCancel: () => void;
-  onDelete: () => void;
+  onChoose?: () => unknown;
+  onRsvp?: (status: "accepted" | "declined") => unknown;
+  onSave: () => unknown;
+  onCancel: () => unknown;
+  onDelete: () => unknown;
 }
 
 export interface CalendarEditorViewHandle {

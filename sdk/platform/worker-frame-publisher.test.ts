@@ -1,3 +1,5 @@
+import { requiredProperty as requiredFixtureProperty } from "../std/testing/required.ts";
+import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { postCanvasToWorker } from "./canvas-worker-bridge.ts";
 import { registerBrowserWorkerSurface } from "./browser-canvas-worker-transfer.ts";
@@ -70,7 +72,9 @@ test("native canvas descriptors are cloned while their frame ports transfer", ()
 });
 
 test("worker snapshots coalesce behind an acknowledgement and stop releases a late bitmap", async () => {
-  class FakeCanvas {}
+  class FakeCanvas {
+    readonly testMarker = "fake offscreen canvas";
+  }
   const previousCanvas = Object.getOwnPropertyDescriptor(globalThis, "OffscreenCanvas");
   const previousSnapshot = Object.getOwnPropertyDescriptor(globalThis, "createImageBitmap");
   const snapshots: Array<ReturnType<typeof deferred<ImageBitmap>>> = [];
@@ -102,8 +106,8 @@ test("worker snapshots coalesce behind an acknowledgement and stop releases a la
       new FakeCanvas(),
     );
     expect(publish).not.toBeNull();
-    publish!();
-    publish!();
+    requireFixture(publish, "worker-frame-publisher.test.ts:106: expected publish")();
+    requireFixture(publish, "worker-frame-publisher.test.ts:107: expected publish")();
     expect(snapshots).toHaveLength(1);
     let closed = 0;
     const first = {
@@ -111,20 +115,24 @@ test("worker snapshots coalesce behind an acknowledgement and stop releases a la
         closed++;
       },
     } as ImageBitmap;
-    snapshots[0]!.resolve(first);
+    snapshots[0].resolve(first);
     await Promise.resolve();
     expect(sent).toEqual([{ type: "frame", bitmap: first }]);
-    publish!();
+    requireFixture(publish, "worker-frame-publisher.test.ts:118: expected publish")();
     expect(snapshots).toHaveLength(1);
-    port.onmessage!({ data: { type: "ack" } } as MessageEvent);
+    requiredFixtureProperty(port, "onmessage", "Missing test capability: onmessage").onmessage({
+      data: { type: "ack" },
+    } as MessageEvent);
     expect(snapshots).toHaveLength(2);
-    port.onmessage!({ data: { type: "stop" } } as MessageEvent);
+    requiredFixtureProperty(port, "onmessage", "Missing test capability: onmessage").onmessage({
+      data: { type: "stop" },
+    } as MessageEvent);
     const late = {
       close() {
         closed++;
       },
     } as ImageBitmap;
-    snapshots[1]!.resolve(late);
+    snapshots[1].resolve(late);
     await Promise.resolve();
     expect(sent).toHaveLength(1);
     expect(closed).toBe(1);
@@ -150,9 +158,15 @@ test("native software frames copy owned pixels and coalesce until acknowledgemen
   } as unknown as MessagePort;
   const canvas = new SoftwareCanvas(1, 1);
   const paint = (red: number) => {
-    const image = canvas.getContext("2d")!.createImageData(1, 1);
+    const image = requireFixture(
+      canvas.getContext("2d"),
+      'worker-frame-publisher.test.ts:153: expected canvas.getContext("2d")',
+    ).createImageData(1, 1);
     image.data.set([red, 0, 0, 255]);
-    canvas.getContext("2d")!.putImageData(image, 0, 0);
+    requireFixture(
+      canvas.getContext("2d"),
+      'worker-frame-publisher.test.ts:155: expected canvas.getContext("2d")',
+    ).putImageData(image, 0, 0);
   };
   const publish = workerFramePublisher(
     { [WORKER_FRAME_PORTS]: { canvas: port } },
@@ -160,17 +174,21 @@ test("native software frames copy owned pixels and coalesce until acknowledgemen
     canvas,
   );
   paint(10);
-  publish!();
+  requireFixture(publish, "worker-frame-publisher.test.ts:164: expected publish")();
   paint(20);
-  publish!();
+  requireFixture(publish, "worker-frame-publisher.test.ts:166: expected publish")();
   expect(sent).toHaveLength(1);
-  expect([...sent[0]!.pixels]).toEqual([10, 0, 0, 255]);
-  expect(transfers[0]).toEqual([sent[0]!.pixels.buffer]);
-  port.onmessage!({ data: { type: "ack" } } as MessageEvent);
+  expect([...sent[0].pixels]).toEqual([10, 0, 0, 255]);
+  expect(transfers[0]).toEqual([sent[0].pixels.buffer]);
+  requiredFixtureProperty(port, "onmessage", "Missing test capability: onmessage").onmessage({
+    data: { type: "ack" },
+  } as MessageEvent);
   expect(sent).toHaveLength(2);
-  expect([...sent[1]!.pixels]).toEqual([20, 0, 0, 255]);
-  port.onmessage!({ data: { type: "stop" } } as MessageEvent);
+  expect([...sent[1].pixels]).toEqual([20, 0, 0, 255]);
+  requiredFixtureProperty(port, "onmessage", "Missing test capability: onmessage").onmessage({
+    data: { type: "stop" },
+  } as MessageEvent);
   paint(30);
-  publish!();
+  requireFixture(publish, "worker-frame-publisher.test.ts:175: expected publish")();
   expect(sent).toHaveLength(2);
 });

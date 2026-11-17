@@ -24,8 +24,14 @@ export async function syncBuzzRoom(state: string) {
     // If Buzz isn't signed on, there's no lobby actions yet and
     // setRoomList queues a broadcast that goes nowhere. That's fine —
     // we still update myRooms so the next sign-on includes the tag.
-    const others = (netMod.listJoinedRooms?.() || []).filter(
-      (r) => !String(r).startsWith(SENTINEL_PREFIX),
+    const listJoinedRooms: unknown = Reflect.get(netMod, "listJoinedRooms");
+    const joinedRooms: unknown =
+      typeof listJoinedRooms === "function" ? Reflect.apply(listJoinedRooms, netMod, []) : [];
+    if (joinedRooms && !Array.isArray(joinedRooms)) {
+      throw new TypeError("Buzz room list is not an array");
+    }
+    const others = (Array.isArray(joinedRooms) ? joinedRooms : []).filter(
+      (room): room is string => typeof room === "string" && !room.startsWith(SENTINEL_PREFIX),
     );
 
     let sentinel = null;

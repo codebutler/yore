@@ -20,6 +20,7 @@ const forbiddenFiles = new Set([
   "sdk/platform/web-worker.ts",
 ]);
 export function inspectGlyphsGraph(root = process.cwd(), entries = glyphsEntries) {
+  /** @param {string} name @param {{typeOnly?:boolean}} [dependency] */
   const trusted = (name, dependency = {}) =>
     vendorRoots.some((prefix) => name.startsWith(prefix)) ||
     (dependency.typeOnly && /(?:^|\/)node_modules\/@codemirror\/state\/.*\.d\.ts$/.test(name));
@@ -45,6 +46,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exitCode = 1;
   } else
     console.log(
-      `Glyphs graph: ${result.files.length} files, ${result.edges.length} edges; no Wren, desktop bridge or browser realization.`,
+      `Glyphs graph: ${String(result.files.length)} files, ${String(result.edges.length)} edges; no Wren, desktop bridge or browser realization.`,
     );
 }

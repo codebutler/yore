@@ -129,7 +129,7 @@ function ensureWorker() {
   if (worker) return worker;
   worker = createModuleWorker(new URL("./worker.ts", import.meta.url));
   worker.addEventListener("error", (e) => {
-    console.error("[butler] worker error:", e.message ?? e, e);
+    console.error("[butler] worker error:", e.message, e);
   });
   console.log("[butler] inference worker spawned");
   return worker;
@@ -145,8 +145,8 @@ function ensureWorker() {
  */
 export async function loadModel(
   modelId: string,
-  onProgress: (report: InitProgressReport) => void,
-  opts: { contextWindowSize?: number } = {},
+  onProgress?: (report: InitProgressReport) => void,
+  opts: { contextWindowSize?: number } | null = {},
 ) {
   return enqueueLifecycle(async () => {
     const ctx = opts?.contextWindowSize;
@@ -175,7 +175,7 @@ export async function loadModel(
 async function unloadUnlocked() {
   if (!model) return;
   try {
-    await internals(model).engine?.unload?.();
+    await internals(model).engine?.unload();
   } catch (e) {
     console.warn("[butler] unload error", e);
   }

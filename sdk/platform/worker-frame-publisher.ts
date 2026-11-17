@@ -42,6 +42,8 @@ export function workerFramePublisher(
   let awaitingAck = false;
   let dirty = false;
 
+  const isClosed = () => closed;
+  const needsSend = () => !awaitingAck && dirty;
   const send = async () => {
     if (closed || awaitingAck || !dirty) return;
     dirty = false;
@@ -50,13 +52,13 @@ export function workerFramePublisher(
     try {
       if (browserCanvas) {
         bitmap = await createImageBitmap(browserCanvas);
-        if (closed) return;
+        if (isClosed()) return;
         port.postMessage({ type: "frame", bitmap }, [bitmap]);
         bitmap = null;
       } else if (pixelCanvas) {
         const { width, height } = pixelCanvas;
         const pixels = pixelCanvas.pixels().slice();
-        if (closed) return;
+        if (isClosed()) return;
         port.postMessage({ type: "frame", width, height, pixels }, [pixels.buffer]);
       }
     } catch (error) {
@@ -65,9 +67,9 @@ export function workerFramePublisher(
     } finally {
       bitmap?.close();
     }
-    if (!awaitingAck && dirty) void send();
+    if (needsSend()) void send();
   };
-  port.onmessage = (event) => {
+  port.onmessage = (event: MessageEvent<unknown>) => {
     const reply = ackType(event.data);
     if (reply === "stop") {
       closed = true;
@@ -109,7 +111,7 @@ export function workerBitmapForwarder(
     awaitingAck = true;
     port.postMessage({ type: "frame", bitmap }, [bitmap]);
   };
-  port.onmessage = (event) => {
+  port.onmessage = (event: MessageEvent<unknown>) => {
     const reply = ackType(event.data);
     if (reply === "stop") {
       closed = true;
@@ -124,7 +126,10 @@ export function workerBitmapForwarder(
   };
   port.start();
   return (bitmap) => {
-    if (closed) return void bitmap.close();
+    if (closed) {
+      bitmap.close();
+      return;
+    }
     waiting?.close();
     waiting = bitmap;
     send();

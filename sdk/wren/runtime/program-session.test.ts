@@ -1,3 +1,5 @@
+import { rejects } from "node:assert/strict";
+import { required as strictFixture } from "../../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import { Form } from "../../gui/form.ts";
 import { createSandboxEnvironment } from "../../gui/internal/sandbox-environment.ts";
@@ -16,7 +18,7 @@ import { wrenWorkers } from "../worker-factory.ts";
 import type { Response } from "../worker-protocol.ts";
 
 async function prepare() {
-  const result = await prepareProgram(blankProject(), { readLibrary: async () => null });
+  const result = await prepareProgram(blankProject(), { readLibrary: () => Promise.resolve(null) });
   if (!result.ok) throw new Error("fixture preparation failed");
   return result.program;
 }
@@ -39,12 +41,12 @@ test("Program.end terminates its worker while a completed interpret reply is hel
   const second = session((window) => secondWindows.push(window));
   const held = Promise.withResolvers<Extract<Response, { type: "result" }>>();
   const scheduledEnd = Promise.withResolvers<() => void>();
-  const exited = Promise.withResolvers<void>();
+  const exited = Promise.withResolvers<undefined>();
   let target: number | null = null;
   let armed = false;
   let intercepted = 0;
   let terminations = 0;
-  const create = wrenWorkers.create;
+  const create = wrenWorkers.create.bind(wrenWorkers);
   const factory = spyOn(wrenWorkers, "create").mockImplementationOnce(() => {
     const owned = create();
     const worker = owned.worker;
@@ -53,7 +55,7 @@ test("Program.end terminates its worker while a completed interpret reply is hel
       async dispose() {
         terminations++;
         await owned.dispose();
-        exited.resolve();
+        exited.resolve(undefined);
       },
       worker: {
         postMessage(message, transfer) {
@@ -124,10 +126,10 @@ test("Program.end terminates its worker while a completed interpret reply is hel
     expect(terminations).toBe(1);
     expect(first.owner.signal.aborted).toBe(true);
     expect(one.alive()).toBe(false);
-    expect(firstWindows[0]!.lifecycle).toBe("disposed");
+    expect(strictFixture(firstWindows[0], "expected firstWindows[0]").lifecycle).toBe("disposed");
     expect(first.owner.forms()).toEqual([]);
     expect(second.owner.signal.aborted).toBe(false);
-    expect(secondWindows[0]!.lifecycle).toBe("mounted");
+    expect(strictFixture(secondWindows[0], "expected secondWindows[0]").lifecycle).toBe("mounted");
     expect(two.alive()).toBe(true);
     expect((await second.owner.execute("System.print(42)")).rc).toBe(0);
   } finally {
@@ -145,7 +147,7 @@ for (const kind of ["verb", "export"] as const) {
   for (const outcome of ["answer", "reject", "end"] as const) {
     test(`${kind} admission ${outcome} leaves delivery and End owned by the session`, async () => {
       const { environment } = createSandboxEnvironment();
-      const gate = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<undefined>();
       const admissions: unknown[] = [];
       const owner = new ProgramSession({
         environment,
@@ -168,7 +170,7 @@ for (const kind of ["verb", "export"] as const) {
         expect(admissions).toEqual([[kind, "probe"]]);
         expect(delivered).toEqual([]);
         if (outcome === "answer") {
-          gate.resolve();
+          gate.resolve(undefined);
           expect(await asking).toEqual({ value: "answered" });
           expect(delivered).toEqual(["payload"]);
         } else {
@@ -180,12 +182,12 @@ for (const kind of ["verb", "export"] as const) {
           expect((result as { error: Error }).error.message).toBe(
             outcome === "end" ? "The app has ended." : "admission refused",
           );
-          gate.resolve();
+          gate.resolve(undefined);
           await gate.promise.catch(() => {});
           expect(delivered).toEqual([]);
         }
       } finally {
-        gate.resolve();
+        gate.resolve(undefined);
         await owner.dispose();
         environment.dispose();
       }
@@ -195,10 +197,10 @@ for (const kind of ["verb", "export"] as const) {
 
 test("a form keeps its lifetime through awaited Unload, then a fresh copy gets a fresh lifetime", async () => {
   const { owner, environment } = session();
-  const entered = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
   const form = new Form().onUnload(async () => {
-    entered.resolve();
+    entered.resolve(undefined);
     await release.promise;
   });
   const adopted = owner.adopt("f_1", form);
@@ -208,7 +210,7 @@ test("a form keeps its lifetime through awaited Unload, then a fresh copy gets a
     await entered.promise;
     expect(adopted.signal.aborted).toBe(false);
     expect(owner.form("f_1")).toBe(adopted);
-    release.resolve();
+    release.resolve(undefined);
     await closing;
     expect(adopted.signal.aborted).toBe(true);
     expect(owner.form("f_1")).toBeNull();
@@ -216,7 +218,7 @@ test("a form keeps its lifetime through awaited Unload, then a fresh copy gets a
     expect(next.signal).not.toBe(adopted.signal);
     expect(next.signal.aborted).toBe(false);
   } finally {
-    release.resolve();
+    release.resolve(undefined);
     await owner.dispose();
     environment.dispose();
   }
@@ -257,9 +259,15 @@ for (const thread of ["main", "worker"] as const) {
       expect((await second.owner.execute(show)).rc).toBe(0);
       expect(firstWindows).toHaveLength(1);
       expect(secondWindows).toHaveLength(1);
-      const ending = new Promise<void>((resolve) =>
-        first.owner.signal.addEventListener("abort", () => resolve(), { once: true }),
-      );
+      const ending = new Promise<void>((resolve) => {
+        first.owner.signal.addEventListener(
+          "abort",
+          () => {
+            resolve();
+          },
+          { once: true },
+        );
+      });
       const requestedEnd = first.owner
         .execute('import "system/program" for Program\nProgram.end()')
         .catch((error: unknown) => {
@@ -272,8 +280,10 @@ for (const thread of ["main", "worker"] as const) {
       const endResult = await requestedEnd;
       if (endResult !== null) expect(endResult.rc).toBe(0);
       expect(one.alive()).toBe(false);
-      expect(firstWindows[0]!.lifecycle).toBe("disposed");
-      expect(secondWindows[0]!.lifecycle).toBe("mounted");
+      expect(strictFixture(firstWindows[0], "expected firstWindows[0]").lifecycle).toBe("disposed");
+      expect(strictFixture(secondWindows[0], "expected secondWindows[0]").lifecycle).toBe(
+        "mounted",
+      );
       expect(two.alive()).toBe(true);
       expect(first.environment.disposed).toBe(false);
       expect(second.environment.disposed).toBe(false);
@@ -291,7 +301,7 @@ for (const thread of ["main", "worker"] as const) {
     const { owner, environment } = session();
     const prepared = await prepare();
     const acquired = Promise.withResolvers<wren.WrenVM>();
-    const release = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<undefined>();
     const create = wren.createVM;
     const factory = spyOn(wren, "createVM").mockImplementation(async (options) => {
       const vm = await create(options);
@@ -305,16 +315,16 @@ for (const thread of ["main", "worker"] as const) {
       const disposed = spyOn(vm, "dispose");
       const ended = owner.dispose();
       expect(owner.signal.aborted).toBe(true);
-      release.resolve();
-      await expect(opening).rejects.toThrow("The program has ended");
+      release.resolve(undefined);
+      await rejects(opening, /The program has ended/);
       await ended;
       expect(disposed).toHaveBeenCalledTimes(1);
       expect(owner.vm).toBeNull();
       expect(owner.bindings).toBeNull();
-      await expect(owner.open(prepared, { thread })).rejects.toThrow("The program has ended");
+      await rejects(owner.open(prepared, { thread }), /The program has ended/);
       expect(environment.disposed).toBe(false);
     } finally {
-      release.resolve();
+      release.resolve(undefined);
       factory.mockRestore();
       await owner.dispose();
       environment.dispose();
@@ -348,7 +358,7 @@ for (const phase of ["ending", "released", "cleanup", "form"] as const)
     const vm = await owner.open(await prepare(), { thread: "main" });
     try {
       const ending = owner.dispose();
-      await expect(ending).rejects.toThrow("Program teardown failed");
+      await rejects(ending, /Program teardown failed/);
       expect(owner.dispose()).toBe(ending);
       expect(first.host.lifecycle).toBe("disposed");
       expect(second.host.lifecycle).toBe("disposed");
@@ -407,10 +417,10 @@ outer[1].call([])
         source: { ...base.source, source },
         prelude: base.prelude + "\n" + emitWren(reachable([ExecutionProbe])),
       };
-      const waiting = Promise.withResolvers<void>();
-      const returned = Promise.withResolvers<void>();
-      const release = Promise.withResolvers<void>();
-      const settled = Promise.withResolvers<void>();
+      const waiting = Promise.withResolvers<undefined>();
+      const returned = Promise.withResolvers<undefined>();
+      const release = Promise.withResolvers<undefined>();
+      const settled = Promise.withResolvers<undefined>();
       let callback!: WrenCallback<Record<string, never>>;
       const eventReports: ErrorReport[] = [];
       const output: string[] = [];
@@ -421,7 +431,9 @@ outer[1].call([])
           hosts: {
             bindings: [
               implement(ExecutionProbe, {
-                done: () => returned.resolve(),
+                done: () => {
+                  returned.resolve(undefined);
+                },
                 postFail: () => {
                   throw new Error("outer post failure");
                 },
@@ -429,7 +441,7 @@ outer[1].call([])
                   callback = fn;
                 },
                 wait: () => {
-                  waiting.resolve();
+                  waiting.resolve(undefined);
                   return release.promise;
                 },
               }),
@@ -437,7 +449,7 @@ outer[1].call([])
             onBlockSettled: ({ kind, reports }) => {
               if (kind !== "fire") return;
               eventReports.push(...reports);
-              settled.resolve();
+              settled.resolve(undefined);
             },
           },
         });
@@ -452,9 +464,9 @@ outer[1].call([])
         expect(eventReports.map((r) => r.message)).toEqual(caught ? [] : ["inner failure"]);
         if (!caught) {
           expect(eventReports[0]).toMatchObject({ kind: "runtime", line: innerLine });
-          expect(eventReports[0]!.context).toBeNumber();
+          expect(strictFixture(eventReports[0], "expected eventReports[0]").context).toBeNumber();
         } else expect(output.join("")).toBe("inner failure\n");
-        release.resolve();
+        release.resolve(undefined);
         const outer = await active;
         const next = await queued;
         expect(outer.rc).toBe(2);
@@ -465,16 +477,21 @@ outer[1].call([])
         expect(outer.reports[0]).toMatchObject({
           post: true,
           line: postLine,
-          context: outer.reports.at(-1)!.context,
+          context: strictFixture(outer.reports.at(-1), "expected outer.reports.at(-1)").context,
         });
-        if (!caught) expect(eventReports[0]!.context).not.toBe(outer.reports.at(-1)!.context);
+        if (!caught)
+          expect(strictFixture(eventReports[0], "expected eventReports[0]").context).not.toBe(
+            strictFixture(outer.reports.at(-1), "expected outer.reports.at(-1)").context,
+          );
         expect(outer.reports.at(-1)).toMatchObject({ line: outerLine });
-        expect(outer.reports.at(-1)!.context).toBeNumber();
+        expect(
+          strictFixture(outer.reports.at(-1), "expected outer.reports.at(-1)").context,
+        ).toBeNumber();
         expect(next.rc).toBe(2);
         expect(next.reports.map((r) => r.message)).toEqual(["queued failure"]);
         expect((await owner.execute("null")).reports).toEqual([]);
       } finally {
-        release.resolve();
+        release.resolve(undefined);
         await owner.dispose();
         environment.dispose();
       }
@@ -486,8 +503,8 @@ for (const thread of ["main", "worker"] as const) {
   test(`${thread}: End rejects the active and queued executes without waiting for a host call`, async () => {
     const { owner, environment } = session();
     const base = await prepare();
-    const entered = Promise.withResolvers<void>();
-    const releaseHost = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<undefined>();
+    const releaseHost = Promise.withResolvers<undefined>();
     const prepared = {
       ...base,
       prelude: base.prelude + "\n" + emitWren(reachable([ExecutionProbe])),
@@ -502,7 +519,7 @@ for (const thread of ["main", "worker"] as const) {
               done() {},
               postFail() {},
               wait: () => {
-                entered.resolve();
+                entered.resolve(undefined);
                 return releaseHost.promise;
               },
             }),
@@ -515,10 +532,10 @@ for (const thread of ["main", "worker"] as const) {
       const queued = owner.execute('System.print("must not run")');
       void queued.catch(() => {});
       await owner.dispose();
-      await expect(active).rejects.toThrow();
-      await expect(queued).rejects.toThrow("ended");
+      await rejects(active);
+      await rejects(queued, /ended/);
     } finally {
-      releaseHost.resolve();
+      releaseHost.resolve(undefined);
       await owner.dispose();
       environment.dispose();
     }
@@ -542,7 +559,7 @@ test("a rejected VM interpret advances the execution queue", async () => {
     );
     const rejected = owner.execute("null");
     const next = owner.execute("null");
-    await expect(rejected).rejects.toThrow("engine rejected");
+    await rejects(rejected, /engine rejected/);
     expect((await next).rc).toBe(0);
     interpret.mockRestore();
   } finally {
@@ -579,10 +596,10 @@ class DeliveryProbe {
 }`,
         },
       };
-      const entered = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-      const release = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-      const returned = Promise.withResolvers<void>();
-      const failed = Promise.withResolvers<void>();
+      const entered = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
+      const release = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
+      const returned = Promise.withResolvers<undefined>();
+      const failed = Promise.withResolvers<undefined>();
       const reports: ErrorReport[][] = [];
       const deliveries: { id: number; run: number | null }[] = [];
       let waits = 0;
@@ -598,10 +615,12 @@ class DeliveryProbe {
                 },
                 wait: () => {
                   const i = waits++;
-                  entered[i]!.resolve();
-                  return release[i]!.promise;
+                  strictFixture(entered[i], "expected entered[i]").resolve(undefined);
+                  return strictFixture(release[i], "expected release[i]").promise;
                 },
-                done: () => returned.resolve(),
+                done: () => {
+                  returned.resolve(undefined);
+                },
                 postFail: () => {
                   throw new Error("delivery post failed");
                 },
@@ -611,23 +630,23 @@ class DeliveryProbe {
               if (settled.kind !== "fire") return;
               reports.push(settled.reports);
               deliveries.push({ id: settled.id, run: settled.run });
-              if (settled.failed !== null) failed.resolve();
+              if (settled.failed !== null) failed.resolve(undefined);
             },
           },
         });
         expect((await owner.bootstrap(prepared)).result.rc).toBe(0);
         const active = owner.execute("DeliveryProbe.run()", { library: true });
         void active.catch(() => {});
-        await entered[0]!.promise;
+        await strictFixture(entered[0], "expected entered[0]").promise;
         callback({});
         if (nested) {
-          await entered[1]!.promise;
+          await strictFixture(entered[1], "expected entered[1]").promise;
           callback({});
           await failed.promise;
           expect(reports.map((r) => r.map((x) => x.message))).toEqual([["nested failure"]]);
-          release[1]!.resolve();
+          strictFixture(release[1], "expected release[1]").resolve(undefined);
         } else await returned.promise;
-        release[0]!.resolve();
+        strictFixture(release[0], "expected release[0]").resolve(undefined);
         const result = await active;
         expect(result.rc).toBe(0);
         expect(result.reports).toEqual([]);
@@ -635,13 +654,21 @@ class DeliveryProbe {
           ...(nested ? [["nested failure"]] : []),
           ["executionprobe.postFail: delivery post failed"],
         ]);
-        expect(reports.at(-1)![0]!.post).toBe(true);
+        expect(
+          strictFixture(
+            strictFixture(reports.at(-1), "expected reports.at(-1)")[0],
+            "expected reports.at(-1)![0]",
+          ).post,
+        ).toBe(true);
         expect(deliveries.every((d) => d.run !== null)).toBe(true);
         expect(new Set(deliveries.map((d) => d.run)).size).toBe(deliveries.length);
-        if (nested) expect(deliveries[0]!.id).toBe(deliveries[1]!.id);
+        if (nested)
+          expect(strictFixture(deliveries[0], "expected deliveries[0]").id).toBe(
+            strictFixture(deliveries[1], "expected deliveries[1]").id,
+          );
         expect((await owner.execute("null")).reports).toEqual([]);
       } finally {
-        for (const held of release) held.resolve();
+        for (const held of release) held.resolve(undefined);
         await owner.dispose();
         environment.dispose();
       }
@@ -687,20 +714,23 @@ class AskProbe {
 }`,
         },
       };
-      const entered = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-      const release = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-      const deferredReturned = Promise.withResolvers<void>();
+      const entered = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
+      const release = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
+      const deferredReturned = Promise.withResolvers<undefined>();
       let waits = 0;
       let lastAskedRun = 0;
-      const completed = new Map<number, ReturnType<typeof Promise.withResolvers<void>>>();
+      const completed = new Map<number, ReturnType<typeof Promise.withResolvers<undefined>>>();
       const completion = (run: number) => {
         let value = completed.get(run);
-        if (!value) completed.set(run, (value = Promise.withResolvers<void>()));
+        if (!value) completed.set(run, (value = Promise.withResolvers<undefined>()));
         return value;
       };
       const tell = (mode: string) => {
         const answer = askProgram(owner.program, "verb", "probe", { mode });
-        lastAskedRun = owner.bindings!.lastFired()!.run;
+        lastAskedRun = strictFixture(
+          strictFixture(owner.bindings, "expected owner.bindings").lastFired(),
+          "expected owner.bindings!.lastFired()",
+        ).run;
         return answer;
       };
       try {
@@ -708,17 +738,19 @@ class AskProbe {
           thread,
           hosts: {
             onBlockSettled: ({ run }) => {
-              if (run !== null) completion(run).resolve();
+              if (run !== null) completion(run).resolve(undefined);
             },
             bindings: [
               implement(ExecutionProbe, {
                 keep() {},
                 postFail() {},
-                done: () => deferredReturned.resolve(),
+                done: () => {
+                  deferredReturned.resolve(undefined);
+                },
                 wait: () => {
                   const i = waits++;
-                  entered[i]!.resolve();
-                  return release[i]!.promise;
+                  strictFixture(entered[i], "expected entered[i]").resolve(undefined);
+                  return strictFixture(release[i], "expected release[i]").promise;
                 },
               }),
             ],
@@ -727,7 +759,7 @@ class AskProbe {
         expect((await owner.bootstrap(prepared)).result.rc).toBe(0);
         const active = owner.execute("AskProbe.run()", { library: true });
         void active.catch(() => {});
-        await entered[0]!.promise;
+        await strictFixture(entered[0], "expected entered[0]").promise;
         expect(await tell("now")).toBe("immediate answer");
         // Both timings are valid: an answer can arrive before its handler
         // returns, or the next ask can be made from its completion observer.
@@ -735,7 +767,7 @@ class AskProbe {
         const outer = tell("outer");
         const outerRun = lastAskedRun;
         void outer.catch(() => {});
-        await entered[1]!.promise;
+        await strictFixture(entered[1], "expected entered[1]").promise;
         // Await first: Bun 1.4.2 pending .rejects matchers starve Worker messages.
         const innerError = await tell("fail").then(
           () => null,
@@ -743,7 +775,7 @@ class AskProbe {
         );
         expect(innerError).toBeInstanceOf(Error);
         expect((innerError as Error).message).toBe("inner ask failed");
-        release[1]!.resolve();
+        strictFixture(release[1], "expected release[1]").resolve(undefined);
         expect(await outer).toBe("outer answer");
         if (waitForReturn) await completion(outerRun).promise;
         const delayed = tell("defer");
@@ -762,10 +794,10 @@ class AskProbe {
         expect(outcome).toBe("pending");
         expect(await tell("reply")).toBe("replied");
         expect(await delayed).toBe("later answer");
-        release[0]!.resolve();
+        strictFixture(release[0], "expected release[0]").resolve(undefined);
         expect((await active).rc).toBe(0);
       } finally {
-        for (const held of release) held.resolve();
+        for (const held of release) held.resolve(undefined);
         await owner.dispose();
         environment.dispose();
       }

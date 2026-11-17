@@ -173,4 +173,5 @@ export type GreenfieldCursor =
       readonly hotspotY: number;
     };
 
-export const surfaceKey = (surface: WaylandSurfaceRef): string => `${surface.client}:${surface.id}`;
+export const surfaceKey = (surface: WaylandSurfaceRef): string =>
+  `${surface.client}:${String(surface.id)}`;

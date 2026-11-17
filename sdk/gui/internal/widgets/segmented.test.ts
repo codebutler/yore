@@ -1,11 +1,13 @@
 // Segmented's look is a setting a designer changes after the control exists
 // (Wrench builds it with no arguments, then applies its Properties rows).
 
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Segmented } from "./segmented.ts";
 import type { Widget } from "./widget.ts";
 
-const roles = (w: Widget) => w.childNodes.map((c) => (c as Widget).state.semantics.role ?? "");
+const roles = (w: Widget) =>
+  w.childNodes.map((c) => widgetKernel(c as Widget).state.semantics.role ?? "");
 const twin = (variant: "tabs" | "strip" | "icons") =>
   new Segmented(
     [
@@ -20,24 +22,24 @@ test("variant() rebuilds the look over the same segments and value", () => {
   seg.value("icons");
   seg.variant("strip");
   expect(seg.getVariant()).toBe("strip");
-  expect(seg.state.semantics.role).toBe("tablist");
+  expect(widgetKernel(seg).state.semantics.role).toBe("tablist");
   expect(roles(seg).filter((r) => r === "tab")).toHaveLength(2);
   expect(seg.getValue()).toBe("icons");
   seg.variant("pill");
-  expect(seg.state.semantics.role).toBeUndefined();
+  expect(widgetKernel(seg).state.semantics.role).toBeUndefined();
   expect(roles(seg)).not.toContain("tab");
   expect(seg.childNodes).toHaveLength(2);
-  expect(seg.state.paint.recipe).toBe("segmented-pill-bar");
+  expect(widgetKernel(seg).state.paint.recipe).toBe("segmented-pill-bar");
 });
 
 test("pill-xs keeps the pill outline with smaller item typography", () => {
   const seg = twin("tabs").variant("pill-xs");
-  expect(seg.state.paint.recipe).toBe("segmented-pill-bar");
+  expect(widgetKernel(seg).state.paint.recipe).toBe("segmented-pill-bar");
   expect(seg.childNodes).toHaveLength(2);
   for (const child of seg.childNodes) {
     const item = child as Widget;
-    expect(item.state.paint.recipe).toBe("segmented-pill-item");
-    expect(item.state.paint.typography).toMatchObject({ size: 11, lineHeight: 1 });
+    expect(widgetKernel(item).state.paint.recipe).toBe("segmented-pill-item");
+    expect(widgetKernel(item).state.paint.typography).toMatchObject({ size: 11, lineHeight: 1 });
   }
 });
 
@@ -46,8 +48,8 @@ test("each look switched to matches the same look made directly", () => {
     for (const from of ["tabs", "strip", "icons"] as const) {
       const switched = twin(from).variant(variant);
       const made = twin(variant);
-      expect(switched.state.layout).toEqual(made.state.layout);
-      expect(switched.state.paint).toEqual(made.state.paint);
+      expect(widgetKernel(switched).state.layout).toEqual(widgetKernel(made).state.layout);
+      expect(widgetKernel(switched).state.paint).toEqual(widgetKernel(made).state.paint);
       expect(switched.childNodes.length).toBe(made.childNodes.length);
     }
   }

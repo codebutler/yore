@@ -103,3 +103,114 @@ export function canonicalUrl(cur: Current | null): string {
   if (cur.pubkey) return "yore://" + cur.pubkey + (cur.path || "/");
   return cur.url;
 }
+
+/** One breadcrumb of an address bar (the address field's `AddressCrumb`). */
+export interface Crumb {
+  readonly label: string;
+  /** Where pressing it goes; none for one that is not a link. */
+  readonly address?: string;
+  /** Drawn right after the one before, with no separator. */
+  readonly joined?: boolean;
+  /** Always in view, however long the rest is (the origin). */
+  readonly pinned?: boolean;
+}
+
+/** A path segment as people read it (`Welcome%20to` → `Welcome to`),
+ *  except characters that would change what it appears to say: a decoded
+ *  `/`, `?` or `#` would read as structure (`evil.test/bank.test%2Flogin`
+ *  must not look like a second host), and control or bidi characters can
+ *  reorder or hide text. Those stay encoded. */
+function readable(segment: string): string {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+  return decoded.replace(/[/?#%\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (ch) => encodeURIComponent(ch));
+}
+
+/** The crumbs an address is shown as: its origin, then each part of its
+ *  path, the last carrying the query and fragment. `file:` addresses read
+ *  `file:///` and then the folders, like a path. */
+export function addressCrumbs(address: string): Crumb[] {
+  if (!address) return [];
+  if (isViewSource(address)) return [{ label: address }];
+  const file = /^file:\/\//i.test(address) ? fileUrlToVfs(address) : null;
+  let origin: string;
+  let originAddress: string;
+  let path: string;
+  let tail = "";
+  if (file !== null) {
+    const at = file.search(/[?#]/);
+    path = at < 0 ? file : file.slice(0, at);
+    tail = at < 0 ? "" : file.slice(at);
+    origin = "file:///";
+    originAddress = "file:///";
+  } else {
+    // Parsed as navigation parses it, never by pattern: userinfo
+    // (`bank.test@evil.test`) and a special scheme's backslashes must read
+    // exactly as the engine will treat them.
+    let url: URL;
+    try {
+      url = new URL(address);
+    } catch {
+      return [{ label: address }];
+    }
+    if (!url.host) return [{ label: address }];
+    origin = `${url.protocol}//${url.host}`;
+    originAddress = origin + "/";
+    path = url.pathname;
+    tail = url.search + url.hash;
+  }
+  const segments = path.split("/").filter(Boolean);
+  // The origin never scrolls away: it is who you are talking to.
+  const crumbs: Crumb[] = [{ label: origin, address: originAddress, pinned: true }];
+  let walked = file !== null ? "file://" : origin;
+  segments.forEach((segment, index) => {
+    walked += "/" + segment;
+    const last = index === segments.length - 1;
+    crumbs.push({
+      label: last ? readable(segment) + tail : readable(segment),
+      address: walked + (last ? (path.endsWith("/") ? "/" : "") + tail : "/"),
+      joined: file !== null && index === 0,
+    });
+  });
+  if (segments.length === 0 && tail) crumbs.push({ label: tail, address: originAddress + tail });
+  return crumbs;
+}
+
+/** A completion row (the address field's `AddressCompletion`). */
+export interface Suggestion {
+  readonly address: string;
+  readonly label: string;
+  readonly detail?: string;
+  readonly icon?: string;
+}
+
+const MAX_SUGGESTIONS = 8;
+
+/** What typing `text` completes to: bookmarks, then pages visited, whose
+ *  address or title holds the text. */
+export function addressSuggestions(
+  text: string,
+  bookmarks: readonly { url: string; title: string }[],
+  visited: readonly string[],
+): Suggestion[] {
+  const query = text.trim().toLowerCase();
+  if (!query) return [];
+  const seen = new Set<string>();
+  const out: Suggestion[] = [];
+  const add = (suggestion: Suggestion) => {
+    if (out.length >= MAX_SUGGESTIONS || seen.has(suggestion.address)) return;
+    seen.add(suggestion.address);
+    out.push(suggestion);
+  };
+  for (const bookmark of bookmarks)
+    if (bookmark.url.toLowerCase().includes(query) || bookmark.title.toLowerCase().includes(query))
+      add({ address: bookmark.url, label: bookmark.title, detail: bookmark.url, icon: "bookmark" });
+  for (const url of visited)
+    if (url && !isViewSource(url) && url.toLowerCase().includes(query))
+      add({ address: url, label: url, icon: "clock" });
+  return out;
+}

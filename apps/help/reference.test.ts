@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Help's unified Reference, end to end and headless: the catalog is built
 // from the real tree (scripts/help-reference.ts, the TS6 API + the Wren
 // bindings IR), every page renders in both languages, and the joins the
@@ -90,9 +92,22 @@ describe("the catalog joins TypeScript and Wren", () => {
       expect(files.file).toBe("sdk/system/files.ts");
       expect(files.wrenModule).toBe("system/files");
       expect(files.service).toBe("Files");
-      const readText = byTs(files.members, "readText")!;
-      expect(readText.ts!.signatures[0]).toContain("readText(path: string)");
-      expect(readText.wren!.signatures).toContain("Files.readText(path)");
+      const readText = requiredFixtureValue(
+        byTs(files.members, "readText"),
+        'Files: a generated service, member for member requires byTs(files.members, "readText")',
+      );
+      expect(
+        requiredFixtureValue(
+          readText.ts,
+          "Files: a generated service, member for member requires readText.ts",
+        ).signatures[0],
+      ).toContain("readText(path: string)");
+      expect(
+        requiredFixtureValue(
+          readText.wren,
+          "Files: a generated service, member for member requires readText.wren",
+        ).signatures,
+      ).toContain("Files.readText(path)");
       expect(readText.summary.length).toBeGreaterThan(10);
     },
     SLOW,
@@ -105,10 +120,29 @@ describe("the catalog joins TypeScript and Wren", () => {
       expect(allModules().filter((m) => m.id === "std/json")).toHaveLength(1);
       expect(json.file).toBe("sdk/std/json.ts");
       expect(json.wrenModule).toBe("std/json");
-      expect(byTs(json.members, "parse")!.wren!.signatures).toEqual(["JSON.parse(string)"]);
-      expect(byTs(json.members, "stringify")!.wren!.signatures).toEqual(["JSON.stringify(object)"]);
+      expect(
+        requiredFixtureValue(
+          requiredFixtureValue(
+            byTs(json.members, "parse"),
+            'JSON: a Wren class joined to TypeScript\'s module functions requires byTs(json.members, "parse")',
+          ).wren,
+          'JSON: a Wren class joined to TypeScript\'s module functions requires byTs(json.members, "parse")!.wren',
+        ).signatures,
+      ).toEqual(["JSON.parse(string)"]);
+      expect(
+        requiredFixtureValue(
+          requiredFixtureValue(
+            byTs(json.members, "stringify"),
+            'JSON: a Wren class joined to TypeScript\'s module functions requires byTs(json.members, "stringify")',
+          ).wren,
+          'JSON: a Wren class joined to TypeScript\'s module functions requires byTs(json.members, "stringify")!.wren',
+        ).signatures,
+      ).toEqual(["JSON.stringify(object)"]);
       // Wren's tokenize has no TypeScript side: kept, marked.
-      const tokenize = json.members.find((x) => x.wren?.name === "tokenize")!;
+      const tokenize = requiredFixtureValue(
+        json.members.find((x) => x.wren?.name === "tokenize"),
+        'JSON: a Wren class joined to TypeScript\'s module functions requires json.members.find((x) => x.wren?.name === "tokenize")',
+      );
       expect(tokenize.ts).toBeNull();
       expect(json.classes.some((c) => c.key === "JSON")).toBe(false);
       // JSON is the module's service: Open in Help on it lands here.
@@ -124,21 +158,55 @@ describe("the catalog joins TypeScript and Wren", () => {
     () => {
       const signal = mod("std/signal");
       expect(signal.wrenModule).toBe("std/signal");
-      expect(byTs(signal.members, "signal")!.wren!.signatures).toEqual(["Signal.new(initial)"]);
+      expect(
+        requiredFixtureValue(
+          requiredFixtureValue(
+            byTs(signal.members, "signal"),
+            'Signal: the hand-written Wren twin, joined by HAND_WRITTEN_TWINS requires byTs(signal.members, "signal")',
+          ).wren,
+          'Signal: the hand-written Wren twin, joined by HAND_WRITTEN_TWINS requires byTs(signal.members, "signal")!.wren',
+        ).signatures,
+      ).toEqual(["Signal.new(initial)"]);
       // Two arities: the labeled one names the formula in a CycleError.
-      expect(byTs(signal.members, "computed")!.wren!.signatures).toEqual([
-        "Signal.computed(fn)",
-        "Signal.computed(fn, label)",
-      ]);
+      expect(
+        requiredFixtureValue(
+          requiredFixtureValue(
+            byTs(signal.members, "computed"),
+            'Signal: the hand-written Wren twin, joined by HAND_WRITTEN_TWINS requires byTs(signal.members, "computed")',
+          ).wren,
+          'Signal: the hand-written Wren twin, joined by HAND_WRITTEN_TWINS requires byTs(signal.members, "computed")!.wren',
+        ).signatures,
+      ).toEqual(["Signal.computed(fn)", "Signal.computed(fn, label)"]);
       const s = cls("std/signal", "Signal");
-      expect(s.wren!.name).toBe("Signal");
-      expect(byTs(s.members, "set")!.wren!.signatures).toEqual(["set(value)"]);
+      expect(
+        requiredFixtureValue(
+          s.wren,
+          "Signal: the hand-written Wren twin, joined by HAND_WRITTEN_TWINS requires s.wren",
+        ).name,
+      ).toBe("Signal");
+      expect(
+        requiredFixtureValue(
+          requiredFixtureValue(
+            byTs(s.members, "set"),
+            'Signal: the hand-written Wren twin, joined by HAND_WRITTEN_TWINS requires byTs(s.members, "set")',
+          ).wren,
+          'Signal: the hand-written Wren twin, joined by HAND_WRITTEN_TWINS requires byTs(s.members, "set")!.wren',
+        ).signatures,
+      ).toEqual(["set(value)"]);
       // Wren's `value` property is sugar TypeScript lacks: kept, marked.
-      const value = s.members.find((x) => x.wren?.name === "value")!;
+      const value = requiredFixtureValue(
+        s.members.find((x) => x.wren?.name === "value"),
+        'Signal: the hand-written Wren twin, joined by HAND_WRITTEN_TWINS requires s.members.find((x) => x.wren?.name === "value")',
+      );
       expect(value.ts).toBeNull();
       // The statics the module functions stand for are not listed twice.
       expect(s.members.some((x) => x.wren?.signatures.includes("Signal.new(initial)"))).toBe(false);
-      expect(cls("std/signal", "ReadSignal").wren!.name).toBe("Computed");
+      expect(
+        requiredFixtureValue(
+          cls("std/signal", "ReadSignal").wren,
+          'Signal: the hand-written Wren twin, joined by HAND_WRITTEN_TWINS requires cls("std/signal", "ReadSignal").wren',
+        ).name,
+      ).toBe("Computed");
     },
     SLOW,
   );
@@ -147,15 +215,36 @@ describe("the catalog joins TypeScript and Wren", () => {
     "Button: a generated widget; a member not generated yet would be marked",
     () => {
       const button = cls("gui/toolkit", "Button");
-      expect(button.ts!.extends).toBe("Widget");
-      expect(button.wren!.name).toBe("Button");
-      expect(byTs(button.members, "constructor")!.wren!.signatures).toContain("Button.new()");
+      expect(
+        requiredFixtureValue(
+          button.ts,
+          "Button: a generated widget; a member not generated yet would be marked requires button.ts",
+        ).extends,
+      ).toBe("Widget");
+      expect(
+        requiredFixtureValue(
+          button.wren,
+          "Button: a generated widget; a member not generated yet would be marked requires button.wren",
+        ).name,
+      ).toBe("Button");
+      expect(
+        requiredFixtureValue(
+          requiredFixtureValue(
+            byTs(button.members, "constructor"),
+            'Button: a generated widget; a member not generated yet would be marked requires byTs(button.members, "constructor")',
+          ).wren,
+          'Button: a generated widget; a member not generated yet would be marked requires byTs(button.members, "constructor")!.wren',
+        ).signatures,
+      ).toContain("Button.new()");
       const toolkit = mod("gui/toolkit");
       // Every toolkit member generates now (G1); the mark stays for any that
       // a later slice defers.
       const pending = toolkit.classes.flatMap((c) => c.members).filter((x) => x.pending);
       for (const x of pending) expect(x.wren).toBeNull();
-      const page = referencePage(catalog, "ref:gui/toolkit:Button", "wren")!;
+      const page = requiredFixtureValue(
+        referencePage(catalog, "ref:gui/toolkit:Button", "wren"),
+        'Button: a generated widget; a member not generated yet would be marked requires referencePage(catalog, "ref:gui/toolkit:Button", "wren")',
+      );
       expect(page).toContain('import "gui/toolkit" for Button');
       if (button.members.some((x) => x.pending)) expect(page).toContain("not in Wren yet");
     },
@@ -166,10 +255,21 @@ describe("the catalog joins TypeScript and Wren", () => {
     "Color: a value class, its module function merged in as a static",
     () => {
       const color = cls("std/color", "Color");
-      expect(color.wren!.crossing).toBe("value");
-      expect(byTs(mod("std/color").members, "normalizeHex")!.wren!.signatures[0]).toMatch(
-        /^Color\.normalizeHex\(/,
-      );
+      expect(
+        requiredFixtureValue(
+          color.wren,
+          "Color: a value class, its module function merged in as a static requires color.wren",
+        ).crossing,
+      ).toBe("value");
+      expect(
+        requiredFixtureValue(
+          requiredFixtureValue(
+            byTs(mod("std/color").members, "normalizeHex"),
+            'Color: a value class, its module function merged in as a static requires byTs(mod("std/color").members, "normalizeHex")',
+          ).wren,
+          'Color: a value class, its module function merged in as a static requires byTs(mod("std/color").members, "normalizeHex")!.wren',
+        ).signatures[0],
+      ).toMatch(/^Color\.normalizeHex\(/);
     },
     SLOW,
   );
@@ -219,7 +319,10 @@ describe("pages, Index and links", () => {
       expect(refLeaves.length).toBeGreaterThan(300);
       for (const leaf of refLeaves)
         for (const lang of ["ts", "wren"] as const) {
-          const md = referencePage(catalog, leaf.id, lang)!;
+          const md = requiredFixtureValue(
+            referencePage(catalog, leaf.id, lang),
+            "every reference page renders in both languages requires referencePage(catalog, leaf.id, lang)",
+          );
           expect(`${lang} ${leaf.id}: ${md.slice(0, 12)}`).not.toContain("# Not found");
         }
     },
@@ -229,9 +332,15 @@ describe("pages, Index and links", () => {
   test(
     "the import line is the reader's language",
     () => {
-      const wren = referencePage(catalog, "ref:system/files", "wren")!;
+      const wren = requiredFixtureValue(
+        referencePage(catalog, "ref:system/files", "wren"),
+        'the import line is the reader\'s language requires referencePage(catalog, "ref:system/files", "wren")',
+      );
       expect(wren).toContain('import "system/files" for Files');
-      const ts = referencePage(catalog, "ref:system/files", "ts")!;
+      const ts = requiredFixtureValue(
+        referencePage(catalog, "ref:system/files", "ts"),
+        'the import line is the reader\'s language requires referencePage(catalog, "ref:system/files", "ts")',
+      );
       expect(ts).toContain('from "../../sdk/system/files.ts";');
       // In TypeScript, a Wren example stands in (labelled as one) only
       // where a member has no TypeScript example of its own.
@@ -244,16 +353,25 @@ describe("pages, Index and links", () => {
   test(
     "each language shows its own examples, the other's only where it has none",
     () => {
-      const ts = referencePage(catalog, "ref:system/prefs", "ts")!;
+      const ts = requiredFixtureValue(
+        referencePage(catalog, "ref:system/prefs", "ts"),
+        'each language shows its own examples, the other\'s only where it has none requires referencePage(catalog, "ref:system/prefs", "ts")',
+      );
       expect(ts).toContain("```ts\nimport { getAppValue, setAppValue }");
       expect(ts).not.toContain("```wren");
       expect(ts).not.toContain("*In Wren:*");
-      const wren = referencePage(catalog, "ref:system/prefs", "wren")!;
+      const wren = requiredFixtureValue(
+        referencePage(catalog, "ref:system/prefs", "wren"),
+        'each language shows its own examples, the other\'s only where it has none requires referencePage(catalog, "ref:system/prefs", "wren")',
+      );
       expect(wren).toContain('Prefs.set("counter", "runs", runs + 1)');
       expect(wren).not.toContain("```ts");
       // Window.title has only a TypeScript example: the Wren page shows it,
       // captioned.
-      const win = referencePage(catalog, "ref:gui/toolkit:Window", "wren")!;
+      const win = requiredFixtureValue(
+        referencePage(catalog, "ref:gui/toolkit:Window", "wren"),
+        'each language shows its own examples, the other\'s only where it has none requires referencePage(catalog, "ref:gui/toolkit:Window", "wren")',
+      );
       const title = win.slice(win.indexOf("### `title`"), win.indexOf("### `pageSetup`"));
       expect(title).toContain("*In TypeScript:*\n\n```ts\nwindow.title(");
     },
@@ -306,7 +424,8 @@ describe("pages, Index and links", () => {
   test(
     "every help:// link in Help's pages resolves to a page",
     async () => {
-      const fetchText = async (path: string) => readFileSync(join(ROOT, path), "utf8");
+      const fetchText = (path: string) =>
+        fixturePromise(() => readFileSync(join(ROOT, path), "utf8"));
       const apps = APP_TABLE as unknown as AppsMap;
       const wren = createWrenCatalog(APP_TABLE, fetchText);
       await wren.ensureLoaded();
@@ -341,7 +460,7 @@ describe("pages, Index and links", () => {
       for (const [where, md] of sources)
         for (const m of md.matchAll(/(?<!`)help:\/\/([^)\s"'>]+)/g)) {
           checked++;
-          if (!leaves.has(m[1]!)) broken.push(`${where} → ${m[1]}`);
+          if (!leaves.has(m[1])) broken.push(`${where} → ${String(m[1])}`);
         }
       expect([...new Set(broken)]).toEqual([]);
       expect(checked).toBeGreaterThan(1000);

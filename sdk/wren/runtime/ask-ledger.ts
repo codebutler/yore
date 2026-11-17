@@ -44,7 +44,7 @@ export function createAskLedger(lastFired: () => FiredBlock | null): AskLedger {
         const leave = () => {
           if (byRun.get(fired.run)?.pending === pending) byRun.delete(fired.run);
         };
-        pending.answer.then(leave, leave);
+        void pending.answer.then(leave, leave);
       }
       return pending.answer;
     },

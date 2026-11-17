@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Runs the REAL vendored file.wasm through magic-core's batch runner — the
 // exact code path sdk/system/files/internal/magic-worker.js executes in production — plus the pure
 // mime→kind mapping. Complements sdk/system/kernel/internal/wasi/file-magic.test.js (which
@@ -8,7 +7,7 @@ import { test, expect, describe, beforeAll } from "bun:test";
 import { loadFile } from "../../kernel/internal/wasi/coreutils.ts";
 import { kindForMime, sniffBatchSync } from "./magic-core.ts";
 
-const A = (s) => new TextEncoder().encode(s);
+const A = (s: string) => new TextEncoder().encode(s);
 const PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
   0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10, 0x08, 0x06,
@@ -19,7 +18,7 @@ const ZIP = new Uint8Array([
   0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ]);
 
-let MODULE;
+let MODULE: WebAssembly.Module;
 beforeAll(async () => {
   MODULE = (await loadFile()).module;
 });

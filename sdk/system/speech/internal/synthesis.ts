@@ -32,7 +32,7 @@ export function createSynthesis(spawn: () => SynthesisOwner = () => synthesisWor
       .then(() => current.owned.dispose())
       .then(
         () => {},
-        (error) => {
+        (error: unknown) => {
           failures.push(error);
         },
       );
@@ -98,6 +98,8 @@ export function createSynthesis(spawn: () => SynthesisOwner = () => synthesisWor
         } catch (error) {
           pending = null;
           retire();
+          // Propagate the original acquired failure; wrapping would change error identity.
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors
           reject(error);
         }
       });

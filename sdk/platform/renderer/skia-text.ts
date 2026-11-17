@@ -53,6 +53,9 @@ export class SkiaText {
   #fallbackPainted = false;
   #rasterThread: SkiaTextRasterThread | null = null;
   #tiles: SkiaTextTiles | null = null;
+  #isDisposed(): boolean {
+    return this.#disposed;
+  }
   #deferred: SkiaDeferredMeasure | null = null;
   readonly #measurementListeners = new Set<() => void>();
   #assets: NativeFontAssets<NonNullable<TypographyState["family"]>>;
@@ -88,7 +91,9 @@ export class SkiaText {
       () => {
         for (const listener of this.#measurementListeners) listener();
       },
-      (input) => raster.drop(input),
+      (input) => {
+        raster.drop(input);
+      },
       (input, metrics) => this.#deferred?.complete(input, metrics) ?? false,
     );
     this.#deferred = new SkiaDeferredMeasure(
@@ -163,11 +168,13 @@ export class SkiaText {
 
   /** An SVG document whose text is set in this renderer's fonts (families
    *  named by their resolved aliases). Refused where the host has no SVG
-   *  module (CanvasKit). */
+   *  module. */
   makeSvg(bytes: Uint8Array): SkiaSvgDocument {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     if (!this.kit.MakeSVG) throw new Error("This Skia host does not draw SVG documents");
-    return this.kit.MakeSVG(this.#fonts.provider, bytes);
+    const document = this.kit.MakeSVG(this.#fonts.provider, bytes);
+    if (!document) throw new Error("Invalid SVG document");
+    return document;
   }
 
   /** A resolved family alias's ascent, descent and x-height at a size. */
@@ -179,13 +186,15 @@ export class SkiaText {
   ): { readonly ascent: number; readonly descent: number; readonly xHeight: number } {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     if (!this.kit.fontMetrics) throw new Error("This Skia host does not report font metrics");
-    return this.kit.fontMetrics(
+    const metrics = this.kit.fontMetrics(
       this.#fonts.provider,
       family,
       size,
       weight,
       italic ? this.kit.FontSlant.Italic : this.kit.FontSlant.Upright,
     );
+    if (!metrics) throw new Error(`Unknown font family: ${family}`);
+    return metrics;
   }
 
   /** Whether this host has a face for a typeface role. */
@@ -205,7 +214,7 @@ export class SkiaText {
   async registerFallbackFont(id: string, bytes: ArrayBuffer): Promise<void> {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     await this.layoutsSettled();
-    if (this.#disposed) throw new Error("Text renderer is disposed");
+    if (this.#isDisposed()) throw new Error("Text renderer is disposed");
     this.#fonts.registerFallbackFont(id, bytes);
     this.#fallbackIds.add(id);
     this.#assets = {
@@ -237,7 +246,7 @@ export class SkiaText {
   ): Promise<void> {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     await this.layoutsSettled();
-    if (this.#disposed) throw new Error("Text renderer is disposed");
+    if (this.#isDisposed()) throw new Error("Text renderer is disposed");
     for (const [role, stack] of Object.entries(stacks) as [
       NonNullable<TypographyState["family"]>,
       readonly string[],
@@ -508,7 +517,9 @@ export class SkiaText {
     // hold the main-thread font-change barrier while its editor stays open.
     const owner = args[6],
       controller = new AbortController();
-    const abort = () => controller.abort(owner!.reason);
+    const abort = () => {
+      controller.abort(owner?.reason);
+    };
     if (owner?.aborted) abort();
     else owner?.addEventListener("abort", abort, { once: true });
     args[6] = controller.signal;
@@ -542,8 +553,9 @@ export class SkiaText {
     refuseFailure = false,
   ): Promise<ReturnType<SkiaParagraphText["editingLayout"]>> {
     if (signal?.aborted) throw signal.reason;
-    const raster = this.#rasterThread!,
-      tiles = this.#tiles!;
+    const raster = this.#rasterThread,
+      tiles = this.#tiles;
+    if (!raster || !tiles) throw new Error("Text raster worker is not initialized");
     const colors: Record<string, readonly number[]> = {};
     for (const { format, badge } of styled?.state.ranges ?? [])
       for (const value of [
@@ -600,14 +612,28 @@ export class SkiaText {
           // A new document/font generation retries with a fresh owner; both
           // owner cancellation and renderer disposal release this parked build.
           await new Promise<never>((_resolve, reject) => {
-            if (signal!.aborted) reject(signal!.reason);
-            else signal!.addEventListener("abort", () => reject(signal!.reason), { once: true });
+            if (!signal) throw new Error("Parked text layout has no cancellation owner");
+            // Preserve the owner's native cancellation reason identity.
+            // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+            if (signal.aborted) reject(signal.reason);
+            else
+              signal.addEventListener(
+                "abort",
+                () => {
+                  // Preserve the owner's native cancellation reason identity.
+                  // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+                  reject(signal.reason);
+                },
+                { once: true },
+              );
           });
         }
         await new Promise<void>((resolve, reject) => {
           const abort = () => {
             clearTimeout(timer);
-            reject(signal!.reason);
+            // Preserve the owner's native cancellation reason identity.
+            // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+            reject(signal?.reason);
           };
           const timer = setTimeout(
             () => {

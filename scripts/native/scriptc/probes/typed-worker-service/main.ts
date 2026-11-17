@@ -25,8 +25,8 @@ async function ask(id: keyof Protocols): Promise<void> {
     owned.worker.onError(reject);
   });
   owned.worker.postMessage({ type: "ping", value: 41 });
-  console.log(`${id}: ${(await response).value}`);
+  console.log(`${id}: ${String((await response).value)}`);
   await release();
-  console.log(`${id} exited: ${owned.signal.aborted}`);
+  console.log(`${id} exited: ${String(owned.signal.aborted)}`);
 }
 for (const id of ["first", "second"] as const) await ask(id);

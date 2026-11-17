@@ -612,7 +612,7 @@ modules:
           __display.set("0")
           __pending.set(null)
         }
-        static press(raw as String) {
+        static press(raw as String) as Bool {
           var k = lower_(raw)
           if (k == "c" || k == "clear" || k == "escape" || k == "delete") {
             clear()
@@ -669,7 +669,7 @@ modules:
           __pending.set(__evaluated ? null : __op)
           return true
         }
-        static evaluate(expression as String) {
+        static evaluate(expression as String) as String {
           clear()
           for (key in expression) {
             if (key == " " || key == "=") continue
@@ -678,13 +678,13 @@ modules:
           press("=")
           return display
         }
-        static operate_(a as Num, b as Num, op as String) {
+        static operate_(a as Num, b as Num, op as String) as Num {
           if (op == "+") return a + b
           if (op == "-") return a - b
           if (op == "*") return a * b
           return b == 0 ? 1/0 : a / b
         }
-        static fmt_(n as Num) {
+        static fmt_(n as Num) as String {
           if (n.isInfinity || n.isNan) return "Error"
           if (n == 0) return "0"
           var magnitude = n.abs
@@ -699,7 +699,7 @@ modules:
           if (formatted.count > 12) formatted = NumberFormat.significant(n, 11)
           return formatted
         }
-        static lower_(text as String) {
+        static lower_(text as String) as String {
           return text.bytes.map {|b as Num| String.fromByte(b >= 65 && b <= 90 ? b + 32 : b) }.join()
         }
       }
@@ -710,15 +710,20 @@ modules:
   - id: m_verbs
     name: Verbs
     code: |
+      // Each verb's arguments, as the manifest's verbs declare them.
+      record PressArgs { key as String }
+      record NoArgs {}
+      record EvaluateArgs { expression as String }
+
       class Verbs {
-        static press(args as Map(of String, Any)) {
+        static press(args as PressArgs) as Map(of String, Map(of String, String)) or Null {
           var key = args["key"]
           if (CalcState.press(key)) return null
           return {"$error": {"code": "BAD_ARGS", "message": "Calc.press: unrecognised key \"%(key)\""}}
         }
-        static display(args as Map(of String, Any)) { CalcState.display }
-        static clear(args as Map(of String, Any)) { CalcState.clear() }
-        static evaluate(args as Map(of String, Any)) { CalcState.evaluate(args["expression"]) }
+        static display(args as NoArgs) { CalcState.display }
+        static clear(args as NoArgs) { CalcState.clear() }
+        static evaluate(args as EvaluateArgs) { CalcState.evaluate(args["expression"]) }
       }
 resources:
   - name: Help.md
@@ -728,3 +733,64 @@ resources:
       A four-function calculator. Click its keys or use your keyboard. `C` or Escape clears, `±` changes sign, and `%` divides the current number by 100.
 
       Scripts can use `press`, `display`, `clear`, and `evaluate`.
+tests:
+  - id: t_1
+    name: CalcTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      Testie.test("Calc") {|it|
+        it.should("compute like a pocket calculator") {
+          var cases = [
+            ["1/3", "0.33333333333"],
+            ["1/100000000", "1e-8"],
+            ["999999999999+1", "1e+12"],
+            ["123456789012/7", "17636684145"],
+            ["5/0", "Error"],
+            ["1.2+3.4", "4.6"],
+            ["7*8-2", "54"]
+          ]
+          for (c in cases) Expect.value(CalcState.evaluate(c[0])).toEqual(c[1])
+        }
+        it.should("negate and take a percent of the display") {
+          CalcState.clear()
+          CalcState.press("7")
+          CalcState.press("±")
+          Expect.value(CalcState.display).toEqual("-7")
+          CalcState.press("\%")
+          Expect.value(CalcState.display).toEqual("-0.07")
+        }
+        it.should("answer its scripting verbs") {
+          Verbs.clear({})
+          Expect.value(Verbs.press({"key": "4"})).toEqual(null)
+          Expect.value(Verbs.display({})).toEqual("4")
+          Expect.value(Verbs.press({"key": "q"})["$error"]["code"]).toEqual("BAD_ARGS")
+          Expect.value(Verbs.evaluate({"expression": "6*7"})).toEqual("42")
+        }
+        it.should("show the display and the pending operator as the keys are clicked") {
+          var form = TestRun.open("CalcForm")
+          var operators = ["keyAdd", "keySubtract", "keyMultiply", "keyDivide"]
+          Expect.value(form["resultText"].text).toEqual("0")
+          for (key in operators) Expect.value(form[key].isSelected()).toEqual(false)
+          form.click("keySeven")
+          Expect.value(form["resultText"].text).toEqual("7")
+          form.click("keyAdd")
+          Expect.value(form["keyAdd"].isSelected()).toEqual(true)
+          Expect.value(form["keySubtract"].isSelected()).toEqual(false)
+          form.click("keyTwo")
+          form.click("keyMultiply")
+          Expect.value(form["keyAdd"].isSelected()).toEqual(false)
+          Expect.value(form["keyMultiply"].isSelected()).toEqual(true)
+          Expect.value(form["resultText"].text).toEqual("9")
+          form.click("keyEquals")
+          Expect.value(form["resultText"].text).toEqual("81")
+          for (key in operators) Expect.value(form[key].isSelected()).toEqual(false)
+        }
+        it.should("keep the focus off a key when it is clicked") {
+          var form = TestRun.open("CalcForm")
+          for (key in ["keySeven", "keyAdd", "keyEquals", "keyClear"]) {
+            Expect.value(form[key].isFocusOnPress()).toEqual(false)
+          }
+        }
+      }

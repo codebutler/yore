@@ -1,3 +1,5 @@
+import { isUnknownArray } from "../../../std/array.ts";
+
 export type RelayProbeResult = {
   result: "delivered" | "rejected" | "error" | "timeout";
   ms: number;
@@ -60,8 +62,20 @@ export async function probeRelayDelivery(
   let published = false;
   try {
     const event = await createEvent(topic, "probe");
-    const eventId = JSON.parse(event)[1].id as string;
-    const kind = JSON.parse(event)[1].kind as number;
+    const envelope: unknown = JSON.parse(event);
+    if (!isUnknownArray(envelope)) throw new Error("Invalid relay probe envelope");
+    const note = envelope[1];
+    if (
+      note === null ||
+      typeof note !== "object" ||
+      !("id" in note) ||
+      typeof note.id !== "string" ||
+      !("kind" in note) ||
+      typeof note.kind !== "number"
+    )
+      throw new Error("Invalid relay probe event");
+    const eventId = note.id;
+    const kind = note.kind;
     return await new Promise<RelayProbeResult>((resolve) => {
       const finish = (result: RelayProbeResult["result"], reason?: string) => {
         if (settled) return;
@@ -71,7 +85,9 @@ export async function probeRelayDelivery(
         publisher?.close();
         resolve({ result, ms: Date.now() - start, ...(reason ? { reason } : {}) });
       };
-      timer = setTimeout(() => finish("timeout"), timeoutMs);
+      timer = setTimeout(() => {
+        finish("timeout");
+      }, timeoutMs);
       try {
         subscriber = socketFactory(url);
         publisher = socketFactory(url);
@@ -99,27 +115,39 @@ export async function probeRelayDelivery(
           ]),
         );
       });
-      const onError = () => finish("error");
+      const onError = () => {
+        finish("error");
+      };
       subscriber.addEventListener("error", onError);
       publisher.addEventListener("error", onError);
-      subscriber.addEventListener("message", (message: MessageEvent) => {
+      subscriber.addEventListener("message", (message: MessageEvent<unknown>) => {
         try {
-          const frame = JSON.parse(String(message.data));
+          if (typeof message.data !== "string") return;
+          const frame: unknown = JSON.parse(message.data);
+          if (!isUnknownArray(frame)) return;
           if (frame[0] === "EOSE") {
             subscriptionReady = true;
             publish();
-          } else if (frame[0] === "EVENT" && frame[2]?.id === eventId) {
+          } else if (
+            frame[0] === "EVENT" &&
+            frame[2] !== null &&
+            typeof frame[2] === "object" &&
+            "id" in frame[2] &&
+            frame[2].id === eventId
+          ) {
             finish("delivered");
           } else if (frame[0] === "CLOSED") {
-            finish("rejected", String(frame[2] ?? "subscription closed"));
+            finish("rejected", relayReason(frame[2], "subscription closed"));
           }
         } catch {}
       });
-      publisher.addEventListener("message", (message: MessageEvent) => {
+      publisher.addEventListener("message", (message: MessageEvent<unknown>) => {
         try {
-          const frame = JSON.parse(String(message.data));
+          if (typeof message.data !== "string") return;
+          const frame: unknown = JSON.parse(message.data);
+          if (!isUnknownArray(frame)) return;
           if (frame[0] === "OK" && frame[1] === eventId && frame[2] === false)
-            finish("rejected", String(frame[3] ?? "event rejected"));
+            finish("rejected", relayReason(frame[3], "event rejected"));
         } catch {}
       });
     });
@@ -128,4 +156,10 @@ export async function probeRelayDelivery(
     publisher?.close();
     return { result: "error", ms: Date.now() - start };
   }
+}
+
+function relayReason(value: unknown, fallback: string): string {
+  // Preserve the existing display coercion for a remote relay's rejection reason.
+  // oxlint-disable-next-line typescript/no-base-to-string
+  return String(value ?? fallback);
 }

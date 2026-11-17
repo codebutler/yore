@@ -7,12 +7,13 @@ const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const voiceShot = process.env.YORE_E2E_SHOT_NAME || "pc-950-retained-speech.png";
 const alertsShot = process.env.YORE_E2E_ALERTS_SHOT_NAME || "pc-950-retained-speech-alerts.png";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Speech ${Date.now().toString(36)}`;
@@ -57,7 +58,7 @@ try {
   await page.waitForFunction(() =>
     import("/sdk/system/speech/internal/alerts.ts").then(
       (alerts) =>
-        alerts.alertPrefs().phraseOn === true &&
+        alerts.alertPrefs().phraseOn &&
         alerts.alertPrefs().phrase === "Pardon me!" &&
         alerts.alertPrefs().delaySeconds === 60,
     ),
@@ -77,7 +78,7 @@ try {
     await page.getByRole("menu").getByText("1982 robot", { exact: true }).click();
   }
   await page.waitForFunction(() =>
-    import("/sdk/system/speech.ts").then((tts) => tts.preferredEngine() === "sam"),
+    import("/sdk/system/speech.ts").then((tts) => tts.preferredVoice() === "sam"),
   );
 
   await win.locator(".yore-close").click();

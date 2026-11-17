@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderIntrinsicSize } from "./slider-defaults.ts";
 import { progressDefaults } from "./progress-defaults.ts";
@@ -50,6 +51,18 @@ import {
   frameRootOverride,
   isFrameChromeKind,
 } from "./frame-chrome-style.ts";
+
+/** Layout passes install these entries before walking their descendants. */
+function layoutEntry<K, V>(entries: ReadonlyMap<K, V>, id: K): V {
+  const entry = entries.get(id);
+  if (entry === undefined) throw new Error("Layout pass is missing an installed entry");
+  return entry;
+}
+
+function layoutTypography(paint: PaintState): TypographyState {
+  if (!paint.typography) throw new Error("Layout paint is missing resolved typography");
+  return paint.typography;
+}
 
 export interface SceneLayoutEnvironment {
   readonly metrics: LayoutMetrics;
@@ -197,25 +210,31 @@ class IndexHeap {
     let at = items.push(index) - 1;
     while (at > 0) {
       const parent = (at - 1) >> 1;
-      if (items[parent]! <= index) break;
-      items[at] = items[parent]!;
+      if (checkedInvariant(items[parent], "required items[parent]") <= index) break;
+      items[at] = checkedInvariant(items[parent], "required items[parent]");
       at = parent;
     }
     items[at] = index;
   }
   pop(): number {
     const items = this.#items;
-    const top = items[0]!;
-    const last = items.pop()!;
+    const top = checkedInvariant(items[0], "required items[0]");
+    const last = items.pop();
+    if (last === undefined) throw new Error("Cannot pop an empty layout index heap");
     if (items.length) {
       let at = 0;
       for (;;) {
         const left = 2 * at + 1;
         if (left >= items.length) break;
         const right = left + 1;
-        const child = right < items.length && items[right]! < items[left]! ? right : left;
-        if (items[child]! >= last) break;
-        items[at] = items[child]!;
+        const child =
+          right < items.length &&
+          checkedInvariant(items[right], "required items[right]") <
+            checkedInvariant(items[left], "required items[left]")
+            ? right
+            : left;
+        if (checkedInvariant(items[child], "required items[child]") >= last) break;
+        items[at] = checkedInvariant(items[child], "required items[child]");
         at = child;
       }
       items[at] = last;
@@ -473,13 +492,13 @@ export class SceneLayout implements LaidOutScene {
   get(id: WidgetId): LaidOutNode {
     if (this.#disposed) throw new Error("Scene layout is disposed");
     const output = this.#output.get(id);
-    if (!output) throw new Error(`Node ${id} is not laid out`);
+    if (!output) throw new Error(`Node ${String(id)} is not laid out`);
     return output;
   }
   windowBodyViewport(id: WidgetId): Rect {
     if (this.#disposed) throw new Error("Scene layout is disposed");
     const rect = this.#windowBodyViewportRects.get(id);
-    if (!rect) throw new Error(`Node ${id} has no Window body viewport`);
+    if (!rect) throw new Error(`Node ${String(id)} has no Window body viewport`);
     return rect;
   }
 
@@ -563,8 +582,14 @@ export class SceneLayout implements LaidOutScene {
       });
       if (!current || !!current.intrinsicWidth !== !!intrinsicWidth)
         box.measure(
-          (...args) => this.#measures.get(id)!.callback(...args),
-          intrinsicWidth ? () => this.#measures.get(id)!.intrinsicWidth!() : undefined,
+          (...args) => layoutEntry(this.#measures, id).callback(...args),
+          intrinsicWidth
+            ? () => {
+                const measure = layoutEntry(this.#measures, id).intrinsicWidth;
+                if (!measure) throw new Error("Intrinsic width measure is no longer available");
+                return measure();
+              }
+            : undefined,
         );
       if (changed) box.invalidateMeasurement();
     };
@@ -656,17 +681,20 @@ export class SceneLayout implements LaidOutScene {
       for (let pass = 0; pass < 8; pass++) {
         this.#passes = pass + 1;
         const sparse = seeds !== null && sparseAllowed();
-        const results: PassResults = sparse
-          ? this.#settled!
-          : {
-              styles: new Map(),
-              inlineContexts: new Set(),
-              inlineDescendants: new Set(),
-              flows: new Map(),
-              hiddenSubtree: new Set(),
-              thinScrollbars: new Set(),
-              scrollbarSizes: new Map(),
-            };
+        const settled = this.#settled;
+        if (sparse && settled === null) throw new Error("Sparse layout requires a settled pass");
+        const results: PassResults =
+          sparse && settled !== null
+            ? settled
+            : {
+                styles: new Map(),
+                inlineContexts: new Set(),
+                inlineDescendants: new Set(),
+                flows: new Map(),
+                hiddenSubtree: new Set(),
+                thinScrollbars: new Set(),
+                scrollbarSizes: new Map(),
+              };
         const {
           styles,
           inlineContexts,
@@ -712,7 +740,7 @@ export class SceneLayout implements LaidOutScene {
             remembered.lastSibling === lastSibling &&
             remembered.iconChild === iconChild &&
             sameInteraction(remembered.interaction, interaction);
-          if (resolvedHit) resolved = { layout: remembered!.layout, paint: remembered!.paint };
+          if (resolvedHit) resolved = { layout: remembered.layout, paint: remembered.paint };
           else {
             if (misses)
               miss(
@@ -947,8 +975,10 @@ export class SceneLayout implements LaidOutScene {
           // box that hugs its content (a toast) with no intrinsic width.
           const soleTextLeaf =
             node.children.length === 1 &&
-            scene.get(node.children[0]!).kind === "text" &&
-            scene.get(node.children[0]!).children.length === 0;
+            scene.get(checkedInvariant(node.children[0], "required node.children[0]")).kind ===
+              "text" &&
+            scene.get(checkedInvariant(node.children[0], "required node.children[0]")).children
+              .length === 0;
           if (
             (resolved.layout.mode === undefined || resolved.layout.mode === "block") &&
             !withinInline &&
@@ -1153,7 +1183,7 @@ export class SceneLayout implements LaidOutScene {
             typeof inherited.letterSpacing === "number" && typeof inherited.size === "number"
               ? (inherited.letterSpacing * inherited.size) / fontSize
               : 0;
-          const paint: PaintState = {
+          const paint: PaintState & { typography: TypographyState } = {
             ...resolved.paint,
             foreground: resolved.paint.foreground ?? parentStyle?.paint.foreground,
             typography: {
@@ -1260,7 +1290,7 @@ export class SceneLayout implements LaidOutScene {
             intrinsicMinimum =
               prior && plainEqual(prior.inputs, textInputs) && prior.intrinsicMinimum !== undefined
                 ? prior.intrinsicMinimum
-                : environment.intrinsicText(text, paint.typography!, styled, id).minWidth;
+                : environment.intrinsicText(text, layoutTypography(paint), styled, id).minWidth;
             const edges =
               resolved.layout.boxSizing === "content-box"
                 ? 0
@@ -1284,7 +1314,7 @@ export class SceneLayout implements LaidOutScene {
             // field's own type, for every Input type and even an empty field.
             const line = environment.measureText(
               "0",
-              textFieldLineStyle(paint.typography!, resolved.paint.typography),
+              textFieldLineStyle(layoutTypography(paint), resolved.paint.typography),
             ).height;
             const padding =
               (resolved.layout.paddingTop ?? resolved.layout.padding?.top ?? 0) +
@@ -1329,14 +1359,14 @@ export class SceneLayout implements LaidOutScene {
             frameCollapsed: environment.frameCollapsed ?? false,
             frameTouchDialog:
               !!environment.frameOptions?.mobile &&
-              !!environment.frameOptions?.dialog &&
+              !!environment.frameOptions.dialog &&
               environment.frameOptions.dialog !== "floating",
             frameUnsaved: environment.frameUnsaved ?? false,
             framePaper: environment.frameOptions?.paper === true,
             ...(gutter.right || gutter.bottom ? { scrollbarGutter: gutter } : {}),
           };
           styles.set(id, item);
-          const box = this.#boxes.get(id)!;
+          const box = layoutEntry(this.#boxes, id);
           const canvasBacking =
             node.kind === "canvas" ? node.state.content.canvasSurface : undefined;
           const image =
@@ -1421,7 +1451,7 @@ export class SceneLayout implements LaidOutScene {
               callback: (width) => {
                 const measured = environment.measureText(
                   text,
-                  paint.typography!,
+                  layoutTypography(paint),
                   width === undefined ? undefined : Math.max(0, width - lead),
                   styled,
                   textWrap ?? null,
@@ -1437,7 +1467,8 @@ export class SceneLayout implements LaidOutScene {
                 if (!environment.intrinsicText)
                   throw new Error("Content minimum text measurement requires intrinsicText");
                 return (
-                  environment.intrinsicText(text, paint.typography!, styled, id).minWidth + lead
+                  environment.intrinsicText(text, layoutTypography(paint), styled, id).minWidth +
+                  lead
                 );
               },
             };
@@ -1450,7 +1481,7 @@ export class SceneLayout implements LaidOutScene {
             // gives it a zero basis in the other axis (Buzz's composer).
             // Their value and caret belong to the editing session, not content
             // text, so the ordinary text-leaf measure does not apply.
-            const style = textFieldLineStyle(paint.typography!, resolved.paint.typography);
+            const style = textFieldLineStyle(layoutTypography(paint), resolved.paint.typography);
             const rows = node.kind === "text-area" ? (node.state.control.rows ?? 2) : 1;
             measureSpec = {
               inputs: [node.kind, style, rows],
@@ -1480,7 +1511,7 @@ export class SceneLayout implements LaidOutScene {
             // An equal style keeps its object, and so do an equal layout and
             // paint in a style that changed otherwise (a container the hover
             // entered): its children compare them by identity.
-            let kept = styles.get(id)!;
+            let kept = layoutEntry(styles, id);
             if (before && plainEqual(before, kept)) kept = before;
             else if (before) {
               const layout = plainEqual(before.layout, kept.layout) ? before.layout : kept.layout;
@@ -1520,10 +1551,13 @@ export class SceneLayout implements LaidOutScene {
           // it: a node's children read its style and flags, its grandchildren
           // its style, and a flow places every child against its cursor.
           const heap = new IndexHeap();
-          const queue = (id: WidgetId) => heap.push(this.#orderIndex.get(id)!);
-          for (const id of seeds!) queue(id);
+          const queue = (id: WidgetId) => {
+            heap.push(layoutEntry(this.#orderIndex, id));
+          };
+          if (seeds === null) throw new Error("Sparse layout requires dirty seeds");
+          for (const id of seeds) queue(id);
           while (heap.size) {
-            const id = order[heap.pop()]!;
+            const id = checkedInvariant(order[heap.pop()], "required order[heap.pop()]");
             const before = styles.get(id);
             const flagsBefore = subtreeFlags(results, id);
             const barBefore = scrollbarSizes.get(id);
@@ -1570,12 +1604,12 @@ export class SceneLayout implements LaidOutScene {
         for (const [id, flow] of flows)
           if (flow.floatBottom > 0) floatBottoms.set(id, flow.floatBottom);
         const rootBox =
-          this.#windowBodyViewports.get(scene.rootId) ?? this.#boxes.get(scene.rootId)!;
+          this.#windowBodyViewports.get(scene.rootId) ?? layoutEntry(this.#boxes, scene.rootId);
         // Nothing Yoga reads changed since its last calculation: every box is
         // where it was, and a node laid out from the same style under the same
         // origin is the node it was (no Yoga reads, #1991).
         let yogaClean = false;
-        const rootStyle = styles.get(scene.rootId)!.layout;
+        const rootStyle = layoutEntry(styles, scene.rootId).layout;
         // Surface roots share ordinary absolute/fixed layout with descendants.
         // A standalone Yoga root has no containing block for trailing insets or
         // opposite-inset stretching. Window placement remains frame-owned.
@@ -1645,17 +1679,17 @@ export class SceneLayout implements LaidOutScene {
           let parentLeft = (parent?.left ?? 0) - (scroll?.left ?? 0);
           let parentTop = (parent?.top ?? 0) - (scroll?.top ?? 0);
           const viewport = this.#windowBodyViewports.get(id);
-          const style = styles.get(id)!;
+          const style = layoutEntry(styles, id);
           nextStyles.set(id, style);
           nextOrigins.set(id, { left: parentLeft, top: parentTop });
           const sameStyle = prior !== undefined && !viewport && priorStyle === style;
           if (sameStyle && yogaClean && !noBox) {
             if (origin && origin.left === parentLeft && origin.top === parentTop) {
-              next.set(id, prior!);
+              next.set(id, prior);
               return;
             }
           }
-          const local = boundsOf(this.#boxes.get(id)!);
+          const local = boundsOf(layoutEntry(this.#boxes, id));
           if (viewport) {
             // The viewport around a Window body is hidden only with what
             // holds it (or by the window's presentation), not with the body.
@@ -1689,7 +1723,7 @@ export class SceneLayout implements LaidOutScene {
           // A scrolled node commonly keeps its style but moves its origin.
           // Read its content box once for both comparison and projection, and
           // reuse the border box already read from Yoga in this same pass.
-          const content = noBox ? NO_BOX : this.#boxes.get(id)!.contentBounds(local);
+          const content = noBox ? NO_BOX : layoutEntry(this.#boxes, id).contentBounds(local);
           if (sameStyle) {
             // Laid out from the same style into the same boxes: the same node.
             if (
@@ -1702,7 +1736,7 @@ export class SceneLayout implements LaidOutScene {
               prior.contentRect.width === content.width &&
               prior.contentRect.height === content.height
             ) {
-              next.set(id, prior!);
+              next.set(id, prior);
               return;
             }
           }
@@ -1737,7 +1771,7 @@ export class SceneLayout implements LaidOutScene {
                     ...environment.metrics,
                     containingWidth: rect.width,
                     containingHeight: rect.height,
-                    fontSize: style.paint.typography!.size as number,
+                    fontSize: layoutTypography(style.paint).size as number,
                   },
                   axis,
                 ),
@@ -1784,7 +1818,7 @@ export class SceneLayout implements LaidOutScene {
             // treating the complete content box as the text line.
             const measured = environment.measureText(
               style.text,
-              style.paint.typography!,
+              layoutTypography(style.paint),
               contentRect.width,
               style.styledText,
               null,
@@ -1792,7 +1826,7 @@ export class SceneLayout implements LaidOutScene {
             );
             const natural = environment.measureText(
               style.text,
-              style.paint.typography!,
+              layoutTypography(style.paint),
               undefined,
               style.styledText,
               null,
@@ -1865,7 +1899,7 @@ export class SceneLayout implements LaidOutScene {
             // (DOM: align-content on the block, or a button's flex row).
             const { height } = environment.measureText(
               style.text,
-              style.paint.typography!,
+              layoutTypography(style.paint),
               contentRect.width,
               style.styledText,
               null,
@@ -1895,7 +1929,7 @@ export class SceneLayout implements LaidOutScene {
           projected = previousProjected;
           for (const id of restyled) {
             const before = projected.get(id);
-            const after = next.get(id)!;
+            const after = layoutEntry(next, id);
             if (before && movedBox(before, after)) movedInPlace = true;
             projected.set(id, after);
           }
@@ -1964,7 +1998,7 @@ export class SceneLayout implements LaidOutScene {
         if (stable) {
           if (misses?.size)
             console.info(
-              `[skia-layoutMemo] root ${scene.rootId}: ${order.length} nodes, ${this.#passes} passes, ${this.#styled} styled`,
+              `[skia-layoutMemo] root ${String(scene.rootId)}: ${String(order.length)} nodes, ${String(this.#passes)} passes, ${String(this.#styled)} styled`,
               Object.fromEntries([...misses].sort((a, b) => b[1] - a[1])),
             );
           for (const id of this.#inlineCache.keys())
@@ -2036,8 +2070,8 @@ export class SceneLayout implements LaidOutScene {
     const decide = only ? new Set([...only, ...this.#barsHeld]) : sizes.keys();
     for (const id of decide) {
       if (!sizes.has(id)) continue;
-      const item = laidOut.get(id)!;
-      const size = sizes.get(id)!;
+      const item = layoutEntry(laidOut, id);
+      const size = layoutEntry(sizes, id);
       const box = paddingBoxRect(item.rect, item.paint);
       const fitsY = box.height >= size * 3 && box.width >= size;
       const fitsX = box.width >= size * 3 && box.height >= size;
@@ -2069,7 +2103,7 @@ export class SceneLayout implements LaidOutScene {
         for (const child of scene.get(id).children) visit(child, autoX, autoY);
       const shown = this.#scrollbars.get(id) ?? { vertical: false, horizontal: false };
       const keep = (axis: "vertical" | "horizontal", overflows: boolean) => {
-        const key = `${id}:${axis}`;
+        const key = `${String(id)}:${axis}`;
         if (overflows && !shown[axis]) shownThisFlush.add(key);
         return overflows || (shown[axis] && shownThisFlush.has(key));
       };
@@ -2100,6 +2134,14 @@ export class SceneLayout implements LaidOutScene {
     return changed;
   }
 
+  #shapeInline(
+    environment: SceneLayoutEnvironment,
+    ...args: Parameters<NonNullable<SceneLayoutEnvironment["inlineParagraph"]>>
+  ) {
+    if (!environment.inlineParagraph) throw new Error("Inline layout requires a paragraph shaper");
+    return environment.inlineParagraph(...args);
+  }
+
   /** A plain block with inline children is one paragraph, even when a Text
    * child contains further inline widgets. Yoga can wrap boxes, but it cannot
    * break a text box between words and continue it on the following line.
@@ -2113,7 +2155,7 @@ export class SceneLayout implements LaidOutScene {
   ): number | null {
     const parent = output.get(id);
     if (!parent || parent.contentRect.width <= 0) return null;
-    const base = parent.paint.typography!;
+    const base = layoutTypography(parent.paint);
     const baseSize = typeof base.size === "number" ? base.size : 14;
     const ranges: ParagraphRangeState[] = [];
     const texts: { id: WidgetId; start: number; end: number }[] = [];
@@ -2183,7 +2225,7 @@ export class SceneLayout implements LaidOutScene {
       if (!normalized) return;
       const start = value.length;
       value += normalized;
-      const type = item.paint.typography!;
+      const type = layoutTypography(item.paint);
       const size = typeof type.size === "number" ? type.size : baseSize;
       const format: ParagraphRangeFormat = {
         family: type.family,
@@ -2202,7 +2244,7 @@ export class SceneLayout implements LaidOutScene {
     };
     const collect = (childId: WidgetId): void => {
       const node = scene.get(childId);
-      const item = output.get(childId)!;
+      const item = layoutEntry(output, childId);
       if (item.layout.hidden) return;
       const left = margin(item, "left");
       const right = margin(item, "right");
@@ -2242,7 +2284,7 @@ export class SceneLayout implements LaidOutScene {
     const geometry =
       prior && plainEqual(prior.inputs, inputs)
         ? prior.geometry
-        : environment.inlineParagraph!(value, base, parent.contentRect.width, styled, requests);
+        : this.#shapeInline(environment, value, base, parent.contentRect.width, styled, requests);
     if (!prior || !plainEqual(prior.inputs, inputs))
       this.#inlineCache.set(id, { inputs: plainClone(inputs), geometry });
     const absolute = (rect: InlineRect): Rect => ({
@@ -2254,10 +2296,10 @@ export class SceneLayout implements LaidOutScene {
       height: rect.height,
     });
     for (let index = 0; index < texts.length; index++) {
-      const part = texts[index]!;
+      const part = checkedInvariant(texts[index], "required texts[index]");
       const rects = geometry.ranges[index] ?? [];
       const union = unionRects(rects.map(absolute));
-      const item = output.get(part.id)!;
+      const item = layoutEntry(output, part.id);
       output.set(part.id, {
         ...item,
         ...(union ? { rect: union, contentRect: union, textRect: union } : {}),
@@ -2266,7 +2308,7 @@ export class SceneLayout implements LaidOutScene {
       });
     }
     const move = (childId: WidgetId, dx: number, dy: number): void => {
-      const item = output.get(childId)!;
+      const item = layoutEntry(output, childId);
       const [a, b, c, d, e, f] = item.transform;
       output.set(childId, {
         ...item,
@@ -2279,9 +2321,9 @@ export class SceneLayout implements LaidOutScene {
       for (const nested of scene.get(childId).children) move(nested, dx, dy);
     };
     for (const atom of atoms) {
-      const placed = geometry.placeholders[atom.placeholder];
+      const placed = atom.placeholder < 0 ? undefined : geometry.placeholders.at(atom.placeholder);
       if (!placed) continue;
-      const item = output.get(atom.id)!;
+      const item = layoutEntry(output, atom.id);
       const dx = parent.contentRect.left + placed.left + atom.left - item.rect.left;
       const dy = parent.contentRect.top + placed.top + atom.top - item.rect.top;
       move(atom.id, dx, dy);
@@ -2293,7 +2335,7 @@ export class SceneLayout implements LaidOutScene {
         .filter((rect): rect is Rect => rect !== undefined);
       const union = unionRects(childRects);
       if (union) {
-        const item = output.get(containerId)!;
+        const item = layoutEntry(output, containerId);
         output.set(containerId, { ...item, rect: union, contentRect: union });
       }
     }
@@ -2448,7 +2490,7 @@ export class SceneLayout implements LaidOutScene {
           own.mode !== "column" &&
           node.kind !== "checkbox" &&
           node.kind !== "radio";
-        const parentBefore = previous.get(node.parent!);
+        const parentBefore = node.parent === null ? undefined : previous.get(node.parent);
         let height: number;
         if (leaf) {
           // The text's content box, relative to the container's content box.
@@ -2467,7 +2509,7 @@ export class SceneLayout implements LaidOutScene {
           height =
             environment.measureText(
               text,
-              paint.typography!,
+              layoutTypography(paint),
               box.width,
               styled,
               textWrap ?? null,
@@ -2551,14 +2593,14 @@ export class SceneLayout implements LaidOutScene {
     for (const id of order) {
       const node = scene.get(id);
       wanted.set(
-        this.#boxes.get(id)!,
-        node.children.map((child) => viewportOf(child) ?? this.#boxes.get(child)!),
+        layoutEntry(this.#boxes, id),
+        node.children.map((child) => viewportOf(child) ?? layoutEntry(this.#boxes, child)),
       );
       const viewport = viewportOf(id);
-      if (viewport) wanted.set(viewport, [this.#boxes.get(id)!]);
+      if (viewport) wanted.set(viewport, [layoutEntry(this.#boxes, id)]);
     }
     const sameChildren = (a: readonly YogaLayoutBox[] | undefined, b: readonly YogaLayoutBox[]) =>
-      (a ?? []).length === b.length && b.every((box, index) => a![index] === box);
+      (a ?? []).length === b.length && b.every((box, index) => a?.[index] === box);
     // A box no longer in the tree (its node released, or held by a released
     // owner) still holds its Yoga children: a child moving on from it would
     // have two owners, and Yoga then lays it out as NaN. Such a box gives
@@ -2848,7 +2890,7 @@ function sameChildState(
     for (let i = 0; i < children.length; i++) if (deps.children[i] !== children[i]) return false;
   }
   for (let i = 0; i < children.length; i++) {
-    const child = scene.get(children[i]!);
+    const child = scene.get(checkedInvariant(children[i], "required children[i]"));
     if (deps.childStates[i] !== child.state || deps.childChildren[i] !== child.children)
       return false;
   }

@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../std/record.ts";
 // Screen saver orchestrator — the POLICY layer (the public face is
 // ../../screensaver.ts). Tracks user idle, holds the
 // enabled-pool + timeout config, and decides WHEN a saver runs. The actual
@@ -68,7 +69,7 @@ function defaultsEnabledMap() {
 
 function activeEligibleIds() {
   const all = eligibleSaverIds();
-  return all.filter((id) => state.enabled[id] !== false); // unknown → enabled
+  return all.filter((id) => propertyAt(state.enabled, id) !== false); // unknown → enabled
 }
 
 function pickRandomSaver() {
@@ -83,7 +84,7 @@ function loadConfig() {
   try {
     const raw = readLocalStorage(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
     return parsed;
   } catch {
@@ -191,8 +192,12 @@ export function initScreensaver(takeover: SaverRunner) {
   state.enabled = defaultsEnabledMap();
   const stored = loadConfig();
   if (stored) {
-    if (stored.timeoutSec !== undefined) state.timeoutSec = stored.timeoutSec;
-    if (stored.enabled && typeof stored.enabled === "object") {
+    if (
+      "timeoutSec" in stored &&
+      (stored.timeoutSec === null || typeof stored.timeoutSec === "number")
+    )
+      state.timeoutSec = stored.timeoutSec;
+    if ("enabled" in stored && stored.enabled && typeof stored.enabled === "object") {
       // Only adopt entries whose ids are still in the registry; unknown ids
       // from older versions get dropped silently.
       const known = new Set(eligibleSaverIds());

@@ -35,11 +35,47 @@ const source = readFileSync(new URL("../vendor/wasm4/wasm4.js", import.meta.url)
 const start = source.indexOf("class qt{");
 const end = source.indexOf("}const Yt=", start) + 1;
 if (start < 0 || end === 0) throw new Error("Pinned WASM-4 framebuffer class changed");
-const Reference = new Function("ft", "mt", "xt", `${source.slice(start, end)};return qt`)(
-  160,
-  160,
-  WASM4_FONT,
-) as new (memory: ArrayBuffer) => ReferenceFramebuffer;
+// This parity oracle deliberately loads only the raster class extracted from
+// the repository-pinned WASM-4 browser bundle, with its original constants.
+// oxlint-disable-next-line typescript/no-implied-eval -- intentional pinned vendor rasterizer loader
+const factory = new Function("ft", "mt", "xt", `${source.slice(start, end)};return qt`);
+const Reference: unknown = Reflect.apply(factory, undefined, [160, 160, WASM4_FONT]);
+if (typeof Reference !== "function") throw new TypeError("Pinned WASM-4 rasterizer class missing");
+function admitFramebuffer(value: unknown): ReferenceFramebuffer {
+  if (value === null || typeof value !== "object")
+    throw new TypeError("Pinned framebuffer instance missing");
+  const call = (name: string, args: unknown[]): void => {
+    const fn: unknown = Reflect.get(value, name);
+    if (typeof fn !== "function") throw new TypeError(`Pinned framebuffer lacks ${name}`);
+    Reflect.apply(fn, value, args);
+  };
+  return {
+    clear(...args: Parameters<ReferenceFramebuffer["clear"]>) {
+      call("clear", args);
+    },
+    drawLine(...args: Parameters<ReferenceFramebuffer["drawLine"]>) {
+      call("drawLine", args);
+    },
+    drawRect(...args: Parameters<ReferenceFramebuffer["drawRect"]>) {
+      call("drawRect", args);
+    },
+    drawOval(...args: Parameters<ReferenceFramebuffer["drawOval"]>) {
+      call("drawOval", args);
+    },
+    drawHLine(...args: Parameters<ReferenceFramebuffer["drawHLine"]>) {
+      call("drawHLine", args);
+    },
+    drawVLine(...args: Parameters<ReferenceFramebuffer["drawVLine"]>) {
+      call("drawVLine", args);
+    },
+    drawText(...args: Parameters<ReferenceFramebuffer["drawText"]>) {
+      call("drawText", args);
+    },
+    blit(...args: Parameters<ReferenceFramebuffer["blit"]>) {
+      call("blit", args);
+    },
+  };
+}
 
 let seed = 123456789;
 function random(limit: number): number {
@@ -50,14 +86,14 @@ function random(limit: number): number {
 const memory = new WebAssembly.Memory({ initial: 1, maximum: 1 });
 const referenceMemory = new ArrayBuffer(65536);
 const actual = new Wasm4Framebuffer(memory);
-const expected = new Reference(referenceMemory);
+const expected = admitFramebuffer(Reflect.construct(Reference, [referenceMemory]));
 const actualPixels = new Uint8Array(memory.buffer, 160, 6400);
 const expectedPixels = new Uint8Array(referenceMemory, 160, 6400);
 function compare(name: string, args: unknown[]): void {
   for (let index = 0; index < actualPixels.length; index++) {
     if (actualPixels[index] === expectedPixels[index]) continue;
     throw new Error(
-      `${name} differs at byte ${index}: ${actualPixels[index]} vs ${expectedPixels[index]}; arguments ${JSON.stringify(args)}`,
+      `${name} differs at byte ${String(index)}: ${String(actualPixels[index])} vs ${String(expectedPixels[index])}; arguments ${JSON.stringify(args)}`,
     );
   }
 }

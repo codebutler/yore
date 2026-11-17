@@ -34,6 +34,7 @@ import {
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
 import type { ControlRegistry } from "../../sdk/wren/runtime/controls/registry.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 
 export interface MakeUserControlPlan {
   readonly name: string;
@@ -103,7 +104,9 @@ export function planMakeUserControl(
     return false;
   };
   const tops = doc.controls.filter((c) => chosen.has(c.id) && !inside(c.id, chosen));
-  const container = parents.get(tops[0]!.id) ?? null;
+  const firstTop = tops[0];
+  if (firstTop === undefined) throw new Error("Selected controls have no top-level control");
+  const container = parents.get(firstTop.id) ?? null;
   if (tops.some((c) => (parents.get(c.id) ?? null) !== container))
     return {
       ok: false,
@@ -182,7 +185,8 @@ export function planMakeUserControl(
   for (const m of methods) {
     const outside = new Set<string>();
     for (let i = 0; i < tokens.length; i++) {
-      const t = tokens[i]!;
+      const t = tokens[i];
+      if (t === undefined) continue;
       if (t.kind !== "ident" || !within(t, m)) continue;
       const afterDot = tokens[i - 1]?.text === ".";
       const viaThis = afterDot && tokens[i - 2]?.text === "this";
@@ -201,23 +205,27 @@ export function planMakeUserControl(
   const forwarded = new Map<string, { name: string; exposed: ExposedProp }>();
   const rewrites: { start: number; end: number; text: string }[] = [];
   for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i]!;
+    const t = tokens[i];
+    if (t === undefined) continue;
     if (t.kind !== "ident" || !movedNames.has(t.text)) continue;
+    const previous = tokens[i - 1];
+    const beforePrevious = tokens[i - 2];
+    if (previous?.text === "." && beforePrevious?.text !== "this") continue;
     if (methods.some((m) => within(t, m))) continue;
-    if (tokens[i - 1]?.text === "." && tokens[i - 2]?.text !== "this") continue;
-    const control = moved.find((c) => c.name === t.text)!;
-    const start = tokens[i - 1]?.text === "." ? tokens[i - 2]!.start : t.start;
-    const dot = tokens[i + 1];
-    const prop = tokens[i + 2];
+    const control = moved.find((c) => c.name === t.text);
+    if (!control) throw new Error(`Moved control ${t.text} is no longer available`);
+    const start = previous?.text === "." ? (beforePrevious?.start ?? t.start) : t.start;
+    const dot = itemAt(tokens, i + 1);
+    const prop = itemAt(tokens, i + 2);
     if (dot?.text !== "." || prop?.kind !== "ident") {
       reasons.push(
-        `${doc.form.name}'s code uses ${t.text} itself (line ${t.line}); only its properties can be forwarded.`,
+        `${doc.form.name}'s code uses ${t.text} itself (line ${String(t.line)}); only its properties can be forwarded.`,
       );
       continue;
     }
     if (tokens[i + 3]?.text === "(") {
       reasons.push(
-        `${doc.form.name}'s code calls ${t.text}.${prop.text}() (line ${t.line}); a method of a moved control cannot be forwarded.`,
+        `${doc.form.name}'s code calls ${t.text}.${prop.text}() (line ${String(t.line)}); a method of a moved control cannot be forwarded.`,
       );
       continue;
     }
@@ -226,7 +234,7 @@ export function planMakeUserControl(
       !types.type(control.type).props.some((p) => p.key === prop.text)
     ) {
       reasons.push(
-        `${t.text}.${prop.text} (line ${t.line}) is not a property its Properties rows have.`,
+        `${t.text}.${prop.text} (line ${String(t.line)}) is not a property its Properties rows have.`,
       );
       continue;
     }
@@ -240,10 +248,16 @@ export function planMakeUserControl(
     }
     rewrites.push({ start, end: prop.end, text: `${instanceName}.${entry.name}` });
   }
+  function forwardedTarget(key: string): string {
+    const [controlId, prop] = key.split(".");
+    const control = moved.find((candidate) => candidate.id === controlId);
+    if (!control) throw new Error(`Forwarded property ${key} has no moved control`);
+    return `${control.name}.${String(prop)}`;
+  }
   // ── The forwarded properties' names: members of the new class ──
   const seen = new Set<string>();
   for (const [key, e] of forwarded) {
-    const target = `${moved.find((c) => c.id === key.split(".")[0])!.name}.${key.split(".")[1]}`;
+    const target = forwardedTarget(key);
     const why =
       !HANDLER_RE.test(e.name) || !/^[a-z]/.test(e.name)
         ? "is not a property name: start it with a lowercase letter, then letters, digits or _"
@@ -288,7 +302,9 @@ export function planMakeUserControl(
     ? `${imports.length ? `${imports.join("\n")}\n\n` : ""}class ${name} is UserControl {\n${bodies.join("\n")}}\n`
     : userControlCode(name);
   const added = addUserControl(project);
-  const base = added.project.userControls.find((u) => u.id === added.id)!.doc;
+  const addedControl = added.project.userControls.find((u) => u.id === added.id);
+  if (!addedControl) throw new Error("Added UserControl is missing from its project");
+  const base = addedControl.doc;
   const exposed = [...forwarded.values()].map((e) => e.exposed);
   const ucDoc: FormDoc = {
     ...base,
@@ -350,7 +366,7 @@ export function planMakeUserControl(
       forwarded: [...forwarded.entries()].map(([key, e]) => ({
         key,
         name: e.name,
-        target: `${moved.find((c) => c.id === key.split(".")[0])!.name}.${key.split(".")[1]}`,
+        target: forwardedTarget(key),
       })),
       project: next,
     },

@@ -74,7 +74,9 @@ test("Bun graph renders bounded PCM, pauses exactly, resumes and disposes", asyn
     task.setRunning(true);
     await until(
       () => f.bytes >= 4800 * 8,
-      () => f.host.pump(),
+      () => {
+        f.host.pump();
+      },
     );
     expect(f.bytes).toBeLessThanOrEqual((4800 + 2048) * 8);
     expect(f.peak).toBeGreaterThan(0.2);
@@ -94,7 +96,9 @@ test("Bun graph renders bounded PCM, pauses exactly, resumes and disposes", asyn
     task.setRunning(true);
     await until(
       () => f.bytes > 0,
-      () => f.host.pump(),
+      () => {
+        f.host.pump();
+      },
     );
     await task.dispose();
     expect(f.host.resources).toBe(0);
@@ -107,7 +111,7 @@ test("Bun graph renders bounded PCM, pauses exactly, resumes and disposes", asyn
 test("disposing during initialization awaits owned worker cleanup", async () => {
   const f = fixture(),
     task = f.create({ delay: 50 });
-  const pending = task.call("gain", [0.5]).catch((e) => e);
+  const pending = task.call("gain", [0.5]).catch((e: unknown) => e);
   await task.dispose();
   expect(await pending).toBeInstanceOf(Error);
   expect(f.host.resources).toBe(0);
@@ -117,7 +121,8 @@ test("disposing during initialization awaits owned worker cleanup", async () => 
 test("initialization failure is visible and worker can be retired", async () => {
   const f = fixture(),
     task = f.create({ fail: true });
-  const error = await task.call("gain", [1]).catch((e) => e);
+  const error: unknown = await task.call("gain", [1]).catch((reason: unknown) => reason);
+  if (!(error instanceof Error)) throw error;
   expect(error.message).toContain("fixture initialization failed");
   await task.dispose();
   expect(f.host.resources).toBe(0);
@@ -128,9 +133,11 @@ test("task command rejection preserves failure and permits later commands", asyn
   const f = fixture(),
     task = f.create();
   try {
-    const error = await task.call("fail").catch((e) => e);
+    const error: unknown = await task.call("fail").catch((reason: unknown) => reason);
+    if (!(error instanceof Error)) throw error;
     expect(error.message).toBe("fixture command failed");
-    expect(await task.call("gain", [0])).toBe(0);
+    const gainResult: unknown = await task.call("gain", [0]);
+    expect(gainResult).toBe(0);
   } finally {
     await task.dispose();
     await f.tasks.dispose();
@@ -145,7 +152,7 @@ test("host shutdown retires every worker despite a task disposal failure", async
   await Promise.all([first.call("gain", [1]), second.call("gain", [1])]);
   first.setRunning(true);
   second.setRunning(true);
-  const error = await f.tasks.dispose().catch((error) => error);
+  const error = await f.tasks.dispose().catch((error: unknown) => error);
   expect(error).toBeInstanceOf(AggregateError);
   expect(f.tasks.resources).toBe(0);
   expect(f.host.resources).toBe(0);
@@ -157,7 +164,7 @@ test("cancel pending initialization aborts its owned download before awaited ret
   const started = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
   const f = fixture();
   const task = f.create({ pendingDownload: started.buffer });
-  const pending = task.call("gain", [1]).catch((error) => error);
+  const pending = task.call("gain", [1]).catch((error: unknown) => error);
   try {
     await until(
       () => Atomics.load(started, 0) === 1,
@@ -184,7 +191,9 @@ test("graph initialization restores unity gain so the selected output applies ma
     task.setRunning(true);
     await until(
       () => f.bytes > 0,
-      () => f.host.pump(),
+      () => {
+        f.host.pump();
+      },
     );
     expect(f.peak).toBeGreaterThan(0.99);
     expect(f.host.gains).toEqual([0.4]);

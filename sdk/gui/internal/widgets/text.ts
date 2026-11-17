@@ -81,7 +81,7 @@ function typographyOf(style: TextStyle): TypographyState {
  * System.print(title.style) //> section
  * ```
  *
- * @wren-control icon=wrench-label size=100x20 min=10x10 rows=text::multiline,style:Style,textAlign:Alignment,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding,nowrap:No_Wrap omit=KeyDown,KeyUp,Focus,Blur event=Click
+ * @wren-control icon=wrench-label size=100x20 min=10x10 rows=text::multiline,style:Style,textAlign:Alignment,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding,nowrap:No_Wrap,ellipsis:Ellipsis,selected:Selected omit=KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Common
  */
 export class Text extends Widget {
@@ -210,7 +210,8 @@ export class Text extends Widget {
     const was = this.#styled as Record<string, unknown>;
     const after: Record<string, unknown> = { ...this.state.paint.typography };
     // Take back what the old style wrote, where the caller left it alone.
-    for (const [key, value] of Object.entries(was)) if (after[key] === value) delete after[key];
+    for (const [key, value] of Object.entries(was))
+      if (after[key] === value) Reflect.deleteProperty(after, key);
     // Apply the new style where the caller has not chosen a value.
     for (const [key, value] of Object.entries(next))
       if (after[key] === undefined || after[key] === was[key]) after[key] = value;

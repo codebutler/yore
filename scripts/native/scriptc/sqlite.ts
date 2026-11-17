@@ -60,7 +60,8 @@ function integer(value: bigint): number | bigint {
 
 function readRow(statement: bigint): SqliteRow {
   // SQL column names are data, including __proto__ and constructor.
-  const row: SqliteRow = Object.create(null);
+  // This newly allocated empty dictionary is owned here; decoded SQL values populate it below.
+  const row = Object.create(null) as SqliteRow;
   for (let index = 0; index < yfsqColumnCount(statement); index++) {
     const nameBytes = new Uint8Array(yfsqColumnNameLength(statement, index));
     check(yfsqColumnNameCopy(statement, index, nameBytes));
@@ -74,7 +75,7 @@ function readRow(statement: bigint): SqliteRow {
       check(yfsqColumnCopy(statement, index, bytes));
       value = type === 3 ? new TextDecoder().decode(bytes) : bytes;
     } else if (type === 5) value = null;
-    else throw new Error(`Invalid SQLite column type ${type}`);
+    else throw new Error(`Invalid SQLite column type ${String(type)}`);
     row[name] = value;
   }
   return row;

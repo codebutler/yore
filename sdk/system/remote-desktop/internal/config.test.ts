@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   bindDesktopRemoteInput,
@@ -25,11 +26,16 @@ test("remote widget actions cannot persist their own sharing permission", () => 
   try {
     expect(setEnabled(true)).toBe(true);
     expect(enabled.get()).toBe(true);
-    expect(desktopRemoteInput()!.pointer({ type: "down", x: 1, y: 1 })).toBe(true);
+    expect(
+      requireFixture(
+        desktopRemoteInput(),
+        "config.test.ts:28: expected desktopRemoteInput()",
+      ).pointer({ type: "down", x: 1, y: 1 }),
+    ).toBe(true);
     expect(enabled.get()).toBe(true);
     expect(remoteDesktopInputActive()).toBe(false);
-    expect(() =>
-      desktopRemoteInput()!.key({
+    expect(() => {
+      requireFixture(desktopRemoteInput(), "config.test.ts:32: expected desktopRemoteInput()").key({
         kind: "down",
         key: "A",
         code: "KeyA",
@@ -38,8 +44,8 @@ test("remote widget actions cannot persist their own sharing permission", () => 
         repeat: false,
         composing: false,
         modifiers: { ctrl: false, alt: false, shift: false, meta: false },
-      }),
-    ).toThrow("test key failure");
+      });
+    }).toThrow("test key failure");
     expect(remoteDesktopInputActive()).toBe(false);
   } finally {
     release();
@@ -76,7 +82,10 @@ test("trust and block are per requester, and a viewer cannot change either", () 
     cancel: () => {},
   });
   try {
-    desktopRemoteInput()!.pointer({ type: "down", x: 1, y: 1 });
+    requireFixture(
+      desktopRemoteInput(),
+      "config.test.ts:79: expected desktopRemoteInput()",
+    ).pointer({ type: "down", x: 1, y: 1 });
   } finally {
     release();
   }

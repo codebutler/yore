@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -63,7 +64,10 @@ test("links hit-test by glyph; text outside a link is not a link", () => {
 
 test("an icon is a 1em inline box drawn through the paint service", () => {
   const { fonts, text } = makeText();
-  const surface = kit.MakeSurface(200, 60)!;
+  const surface = requireFixture(
+    kit.MakeSurface(200, 60),
+    "skia-styled-text.test.ts:66: expected kit.MakeSurface(200, 60)",
+  );
   try {
     const value = "\uFFFC ok";
     const styled = state(value, [{ start: 0, end: 1, format: {}, icon: "warning" }]);
@@ -136,8 +140,13 @@ test("the word under a point, and nothing past the line", () => {
 });
 
 /** Lit pixels (count, mask and rightmost column) of text drawn white on black. */
-function ink(draw: (canvas: ReturnType<ReturnType<typeof kit.MakeSurface>["getCanvas"]>) => void) {
-  const surface = kit.MakeSurface(120, 40)!;
+function ink(
+  draw: (canvas: ReturnType<NonNullable<ReturnType<typeof kit.MakeSurface>>["getCanvas"]>) => void,
+) {
+  const surface = requireFixture(
+    kit.MakeSurface(120, 40),
+    "skia-styled-text.test.ts:140: expected kit.MakeSurface(120, 40)",
+  );
   try {
     const canvas = surface.getCanvas();
     canvas.clear(kit.BLACK);
@@ -155,7 +164,7 @@ function ink(draw: (canvas: ReturnType<ReturnType<typeof kit.MakeSurface>["getCa
     let right = -1;
     const mask = new Uint8Array(120 * 40);
     for (let i = 0; i < pixels.length; i += 4)
-      if (pixels[i]! > 128) {
+      if (pixels[i] > 128) {
         lit++;
         right = Math.max(right, (i / 4) % 120);
         mask[i / 4] = 1;

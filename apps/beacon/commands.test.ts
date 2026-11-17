@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { buildBeaconView } from "./view.ts";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
@@ -31,7 +32,9 @@ afterAll(() => {
 function recordingWindow(): Window {
   const root = new Window({ frame: { name: "beacon-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(new RecordingRenderer(), "beacon-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   return root;
 }
@@ -47,7 +50,10 @@ test("Beacon declares its commands, a one-row title list and the old toolbar as 
     ["beacon.share-feed", "Copy Feed Link", "link", "Share"],
   ];
   for (const [id, label, icon, group] of spec) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "Beacon declares its commands, a one-row title list and the old toolbar as default requires win.command(id)",
+    );
     expect([command.getLabel(), command.getIcon(), command.getGroup()]).toEqual([
       label,
       icon,

@@ -1,5 +1,12 @@
+/** @import { infer as ZodInfer } from "zod" */
 import { test, expect } from "bun:test";
-import { buildIndex, stripHtml } from "./build-fts-index.mjs";
+import {
+  buildIndex,
+  stripHtml,
+  metadataSchema,
+  shardSchema,
+  documentIdsSchema,
+} from "./build-fts-index.mjs";
 import { queryTerms, shardsForTerms, rankDocs } from "../../sdk/std/fts.ts";
 
 const CORPUS = [
@@ -15,12 +22,16 @@ test("stripHtml removes tags and decodes entities", () => {
 
 test("buildIndex emits meta, docs and per-letter shards", () => {
   const files = buildIndex(CORPUS);
-  const meta = JSON.parse(files["meta.json"]);
+  const meta = metadataSchema.parse(JSON.parse(files["meta.json"]));
   expect(meta.version).toBe(1);
   expect(meta.docs).toBe(3);
-  expect(JSON.parse(files["docs.json"])).toEqual(["aristotle", "plato", "stagira"]);
+  expect(documentIdsSchema.parse(JSON.parse(files["docs.json"]))).toEqual([
+    "aristotle",
+    "plato",
+    "stagira",
+  ]);
   // "aristotle" appears in all three articles' text.
-  const aShard = JSON.parse(files["a.json"]);
+  const aShard = shardSchema.parse(JSON.parse(files["a.json"]));
   expect(aShard.aristotle.map((p) => p[0])).toEqual([0, 1, 2]);
   // Postings are [docNum, tf]; Stagira's article mentions Aristotle once.
   expect(meta.shards).toContain("a");
@@ -35,22 +46,32 @@ test("buildIndex is deterministic (byte-identical on a clean tree)", () => {
 // app uses, to prove the build/query halves agree on tokenization + sharding.
 test("round-trip: full-text query finds body-only mentions, ranks title hits first", () => {
   const files = buildIndex(CORPUS);
-  const docIds = JSON.parse(files["docs.json"]);
+  const docIds = documentIdsSchema.parse(JSON.parse(files["docs.json"]));
+  /** @type {Record<string,ZodInfer<typeof shardSchema> | undefined>} */
   const shards = {};
   for (const [name, content] of Object.entries(files)) {
-    if (/^[a-z0]\.json$/.test(name)) shards[name.slice(0, -5)] = JSON.parse(content);
+    if (/^[a-z0]\.json$/.test(name))
+      shards[name.slice(0, -5)] = shardSchema.parse(JSON.parse(content));
   }
+  /** @type {Record<string,string | undefined>} */
   const titleById = { aristotle: "Aristotle", plato: "Plato", stagira: "Stagira" };
 
+  /** @param {string} q */
   function search(q) {
     const terms = queryTerms(q);
     const loaded = shardsForTerms(terms); // just to mirror the app shape
     expect(loaded.size).toBeGreaterThan(0);
+    /** @param {string} term */
     const postingsFor = (term) => {
-      const arr = shards[term[0] >= "a" && term[0] <= "z" ? term[0] : "0"]?.[term];
+      const first = term.charAt(0);
+      const arr = shards[first >= "a" && first <= "z" ? first : "0"]?.[term];
       return arr ? new Map(arr) : undefined;
     };
-    const titleOf = (docNum) => titleById[docIds[docNum]];
+    /** @param {number} docNum */
+    const titleOf = (docNum) => {
+      const id = docIds[docNum];
+      return id === undefined ? undefined : titleById[id];
+    };
     return rankDocs(terms, postingsFor, titleOf).map((d) => docIds[d]);
   }
 

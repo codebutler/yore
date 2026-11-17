@@ -137,7 +137,7 @@ function programFiles(dir: string): string[] {
 
 /** The ids a defaults array literal names (string literals only). */
 function defaultIds(arrayBody: string): string[] {
-  return [...arrayBody.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+  return [...arrayBody.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 }
 
 function defaultViolations(
@@ -147,14 +147,14 @@ function defaultViolations(
   const found: string[] = [];
   for (const path of [...sourceFiles(root), ...programFiles(root)]) {
     const file = relative(root, path);
-    if (EXEMPT_APPS[file.split("/")[0]!]) continue;
+    if (EXEMPT_APPS[file.split("/")[0]]) continue;
     const text = readFileSync(path, "utf8");
     for (const match of text.matchAll(TOOLBAR_DEFAULTS)) {
-      for (const id of defaultIds(match[1]!)) {
+      for (const id of defaultIds(match[1])) {
         if (!FORBIDDEN_DEFAULT.test(id)) continue;
         if (allowed.some((a) => a.file === file && a.id === id)) continue;
         const line = text.slice(0, match.index).split("\n").length;
-        found.push(`${file}:${line} default "${id}"`);
+        found.push(`${file}:${String(line)} default "${id}"`);
       }
     }
   }
@@ -165,21 +165,21 @@ function violations(allowed: typeof ALLOWED = ALLOWED): string[] {
   const found: string[] = [];
   for (const path of sourceFiles(APPS)) {
     const file = relative(APPS, path);
-    if (EXEMPT_APPS[file.split("/")[0]!]) continue;
+    if (EXEMPT_APPS[file.split("/")[0]]) continue;
     const text = readFileSync(path, "utf8");
     for (const match of text.matchAll(COMMAND_TOOL_BUTTON)) {
-      const label = match[1]!;
+      const label = match[1];
       if (!FORBIDDEN.test(label)) continue;
       const line = text.slice(0, match.index).split("\n").length;
-      found.push(`${file}:${line} toolButton() of command "${label}"`);
+      found.push(`${file}:${String(line)} toolButton() of command "${String(label)}"`);
     }
     for (const site of TOOLTIP_SITES) {
       for (const match of text.matchAll(site)) {
-        const tooltip = match[1]!;
+        const tooltip = match[1];
         if (!FORBIDDEN.test(tooltip)) continue;
         if (allowed.some((a) => a.file === file && a.tooltip === tooltip)) continue;
         const line = text.slice(0, match.index).split("\n").length;
-        found.push(`${file}:${line} "${tooltip}"`);
+        found.push(`${file}:${String(line)} "${String(tooltip)}"`);
       }
     }
   }
@@ -199,7 +199,7 @@ describe("toolbar rule", () => {
       `window.toolbar(["text.preview", "text.find"], { id: "main" })`,
     ].join("\n");
     const hits = [...sample.matchAll(TOOLBAR_DEFAULTS)]
-      .flatMap((m) => defaultIds(m[1]!))
+      .flatMap((m) => defaultIds(m[1]))
       .filter((id) => FORBIDDEN_DEFAULT.test(id));
     expect(hits.sort()).toEqual([
       "a.help",
@@ -225,9 +225,13 @@ describe("toolbar rule", () => {
       `menuItem({ label: "Undo" })`,
     ].join("\n");
     const hits = TOOLTIP_SITES.flatMap((site) =>
-      [...sample.matchAll(site)].map((m) => m[1]!).filter((t) => FORBIDDEN.test(t)),
+      [...sample.matchAll(site)].map((m) => m[1]).filter((t) => FORBIDDEN.test(t)),
     );
-    expect(hits.sort()).toEqual(["History", "Print (Ctrl+P)", "Undo"]);
+    expect(hits.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual([
+      "History",
+      "Print (Ctrl+P)",
+      "Undo",
+    ]);
   });
 
   test("command declarations are skipped, but tooltips in the same file are not", () => {
@@ -239,9 +243,9 @@ describe("toolbar rule", () => {
       `helper("copy", "Copy", () => {})`,
     ].join("\n");
     const hits = TOOLTIP_SITES.flatMap((site) =>
-      [...sample.matchAll(site)].map((m) => m[1]!).filter((t) => FORBIDDEN.test(t)),
+      [...sample.matchAll(site)].map((m) => m[1]).filter((t) => FORBIDDEN.test(t)),
     );
-    expect(hits.sort()).toEqual(["Copy", "Copy"]);
+    expect(hits.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual(["Copy", "Copy"]);
   });
 
   test("a forbidden command turned into a button in one expression is caught", () => {

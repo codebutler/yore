@@ -24,18 +24,20 @@ export function serveWorkerWebSockets(
         const socket = create(request.url, request.protocols);
         sockets.set(request.id, socket);
         socket.binaryType = "arraybuffer";
-        socket.addEventListener("open", () =>
+        socket.addEventListener("open", () => {
           send({
             type: "open",
             id: request.id,
             protocol: socket.protocol,
             extensions: socket.extensions,
-          }),
-        );
-        socket.addEventListener("message", (event) =>
-          send({ type: "message", id: request.id, data: event.data }),
-        );
-        socket.addEventListener("error", () => send({ type: "error", id: request.id }));
+          });
+        });
+        socket.addEventListener("message", (event: MessageEvent<string | ArrayBuffer>) => {
+          send({ type: "message", id: request.id, data: event.data });
+        });
+        socket.addEventListener("error", () => {
+          send({ type: "error", id: request.id });
+        });
         socket.addEventListener("close", (event) => {
           sockets.delete(request.id);
           send({

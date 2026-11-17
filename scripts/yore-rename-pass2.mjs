@@ -26,6 +26,7 @@ const EXT = new Set([
   ".txt",
 ]);
 
+/** @param {string} dir @returns {Generator<string,undefined,unknown>} */
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
     if (SKIP.has(name)) continue;
@@ -41,6 +42,7 @@ function* walk(dir) {
   }
 }
 
+/** @param {string} src */
 function transform(src) {
   let out = src;
 
@@ -149,4 +151,4 @@ for (const file of walk(ROOT)) {
     n++;
   }
 }
-console.log(`yore-rename-pass2: updated ${n} files`);
+console.log(`yore-rename-pass2: updated ${String(n)} files`);

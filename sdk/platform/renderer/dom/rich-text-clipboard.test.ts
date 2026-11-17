@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { hasModuleWorkerFactory } from "../../make-worker.ts";
 import { buildRichClipboardPayload } from "../rich-clipboard-serialize.ts";
@@ -133,14 +134,19 @@ test("clipboard tree traversal yields and preserves cancellation on deep trees",
     childNodes: [child],
   };
   const controller = new AbortController();
-  await expect(
-    mapRichClipboardTree(
-      root,
-      (node) => node.attributes,
-      controller.signal,
-      async () => {
-        controller.abort("cancelled");
-      },
-    ),
-  ).rejects.toBe("cancelled");
+  {
+    expect(
+      mapRichClipboardTree(
+        root,
+        (node) => node.attributes,
+        controller.signal,
+        () => {
+          return fixturePromise(() => {
+            controller.abort("cancelled");
+          });
+        },
+      ),
+    ).rejects.toBe("cancelled");
+    await Promise.resolve();
+  }
 });

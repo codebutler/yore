@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { required } from "../../../std/testing/required.ts";
 import { Box, Window } from "../../../gui/toolkit.ts";
 import { recordingWindowEnvironment as recordingEnvironment } from "../../../gui/test-environment.ts";
 import { toolkitApp } from "./toolkit-app.ts";
@@ -28,7 +30,10 @@ function processScope(appId: string, { openOnly = false }: { openOnly?: boolean 
     appId,
     current: () => live,
     ownsWindow: (window) => live && windows.has(window) && window.lifecycle === "mounted",
-    windows: () => [...windows.keys()].filter((window) => !openOnly || !window.frameState().closed),
+    windows: () =>
+      [...windows.keys()].filter(
+        (window) => !openOnly || !windowSystem(window).frameState().closed,
+      ),
     ownWindow: (window) => {
       if (!live) throw new Error("stale process");
       if (windows.has(window)) throw new Error("duplicate window");
@@ -52,7 +57,7 @@ test("a hidden singleton remains cached for its exact process scope", async () =
     const first = await host.mounts.mountWindow(manifest, owner.scope);
     host.system.show(first);
     host.system.hide(first);
-    expect(first.frameState()).toMatchObject({ closed: true, visible: false });
+    expect(windowSystem(first).frameState()).toMatchObject({ closed: true, visible: false });
     expect(owner.scope.windows()).toEqual([]);
     expect(owner.scope.ownsWindow(first)).toBe(true);
 
@@ -106,7 +111,10 @@ test("prebuilt windows receive the same titlebar-free sheet chrome as new window
     );
     expect(sheet).toBe(prebuilt);
     expect(frame.childNodes.some((node) => node.kind === "window-titlebar")).toBe(false);
-    expect(frame.state.content.windowFrame).toMatchObject({ sheet: true, noTitlebar: true });
+    expect(widgetKernel(frame).state.content.windowFrame).toMatchObject({
+      sheet: true,
+      noTitlebar: true,
+    });
     expect(sheet.childNodes).toContain(content);
     expect(windowFrameNode(parent).childNodes.some((node) => node.kind === "window-titlebar")).toBe(
       true,
@@ -148,7 +156,10 @@ test("a late old-record mount cannot displace the relaunched record's root", asy
     expect(replacement.scope.windows()).toEqual([next]);
 
     body.resolve(new Box());
-    await expect(stale).rejects.toThrow("ownership became stale");
+    {
+      expect(stale).rejects.toThrow("ownership became stale");
+      await Promise.resolve();
+    }
     expect(host.environment.mountedRoots).toBe(1);
     expect(host.system.windows()).toEqual([next]);
     expect(old.scope.windows()).toEqual([]);
@@ -166,21 +177,24 @@ test("setup failure rolls back the root, registration, and exact process acquisi
   const owner = processScope("probe");
   let failedWindow: Window | null = null;
   try {
-    await expect(
-      host.mounts.mountWindow(
-        {
-          app: "probe",
-          title: "Failure",
-          body: new Box(),
-          setup: (window) => {
-            failedWindow = window;
-            throw new Error("setup failed");
+    {
+      expect(
+        host.mounts.mountWindow(
+          {
+            app: "probe",
+            title: "Failure",
+            body: new Box(),
+            setup: (window) => {
+              failedWindow = window;
+              throw new Error("setup failed");
+            },
           },
-        },
-        owner.scope,
-      ),
-    ).rejects.toThrow("setup failed");
-    expect(failedWindow?.lifecycle).toBe("disposed");
+          owner.scope,
+        ),
+      ).rejects.toThrow("setup failed");
+      await Promise.resolve();
+    }
+    expect(required<Window>(failedWindow, "expected failed window").lifecycle).toBe("disposed");
     expect(owner.scope.windows()).toEqual([]);
     expect(host.environment.mountedRoots).toBe(0);
     expect(host.system.windows()).toEqual([]);
@@ -198,50 +212,61 @@ test("normal admission rejects unknown and unavailable host semantics before bod
   const owner = processScope("probe");
   let bodies = 0;
   try {
-    await expect(
-      host.mounts.mountWindow(
-        {
-          app: "probe",
-          title: "Unsupported",
-          body: () => {
-            bodies++;
-            return new Box();
+    {
+      expect(
+        host.mounts.mountWindow(
+          {
+            app: "probe",
+            title: "Unsupported",
+            body: () => {
+              bodies++;
+              return new Box();
+            },
+            left: 10,
+          } as Parameters<typeof host.mounts.mountWindow>[0],
+          owner.scope,
+        ),
+      ).rejects.toThrow("Unsupported normal-window manifest capability: left");
+      await Promise.resolve();
+    }
+    {
+      expect(
+        host.mounts.mountWindow(
+          {
+            app: "probe",
+            title: "Renderer styling",
+            singleton: true,
+            // The runtime boundary must reject this legacy renderer-only field.
+            // @ts-expect-error Preserve this invalid runtime manifest as a fixture.
+            classNames: "custom-frame",
+            body: () => {
+              bodies++;
+              return new Box();
+            },
           },
-          left: 10,
-        } as Parameters<typeof host.mounts.mountWindow>[0],
-        owner.scope,
-      ),
-    ).rejects.toThrow("Unsupported normal-window manifest capability: left");
-    await expect(
-      host.mounts.mountWindow(
-        {
-          app: "probe",
-          title: "Renderer styling",
-          singleton: true,
-          classNames: "custom-frame",
-          body: () => {
-            bodies++;
-            return new Box();
+          owner.scope,
+        ),
+      ).rejects.toThrow("Unsupported normal-window manifest capability: classNames");
+      await Promise.resolve();
+    }
+    {
+      expect(
+        host.mounts.mountWindow(
+          {
+            app: "probe",
+            title: "Document",
+            instanceKey: "inode",
+            document: { appLabel: "Probe", open: () => {} },
+            body: () => {
+              bodies++;
+              return new Box();
+            },
           },
-        },
-        owner.scope,
-      ),
-    ).rejects.toThrow("Unsupported normal-window manifest capability: classNames");
-    await expect(
-      host.mounts.mountWindow(
-        {
-          app: "probe",
-          title: "Document",
-          instanceKey: "inode",
-          document: { appLabel: "Probe", open: () => {} },
-          body: () => {
-            bodies++;
-            return new Box();
-          },
-        },
-        owner.scope,
-      ),
-    ).rejects.toThrow("does not provide document policy");
+          owner.scope,
+        ),
+      ).rejects.toThrow("does not provide document policy");
+      await Promise.resolve();
+    }
     expect(bodies).toBe(0);
     expect(host.environment.mountedRoots).toBe(0);
     expect(host.system.windows()).toEqual([]);
@@ -291,7 +316,7 @@ test("a scope retired while the async root host resolves cleans that exact unpub
   const host = recordingEnvironment();
   const owner = processScope("probe");
   const replacement = processScope("probe");
-  const mounted = deferred<void>();
+  const mounted = deferred<undefined>();
   let mountedWindow: Window | null = null;
   let mountCalls = 0;
   let setups = 0;
@@ -333,10 +358,13 @@ test("a scope retired while the async root host resolves cleans that exact unpub
     );
     expect(host.environment.mountedRoots).toBe(2);
     expect(system.windows()).toEqual([next]);
-    mounted.resolve();
+    mounted.resolve(undefined);
 
-    await expect(pending).rejects.toThrow("ownership became stale");
-    expect(mountedWindow?.lifecycle).toBe("disposed");
+    {
+      expect(pending).rejects.toThrow("ownership became stale");
+      await Promise.resolve();
+    }
+    expect(required<Window>(mountedWindow, "expected mounted window").lifecycle).toBe("disposed");
     expect(setups).toBe(0);
     expect(host.environment.mountedRoots).toBe(1);
     expect(system.windows()).toEqual([next]);
@@ -352,7 +380,7 @@ test("a scope retired while the async root host resolves cleans that exact unpub
 test("composition disposal during awaited presentation completion skips setup and rolls back", async () => {
   const host = recordingEnvironment();
   const owner = processScope("probe");
-  const completion = deferred<void>();
+  const completion = deferred<undefined>();
   let completionStarted = false;
   let mountedWindow: Window | null = null;
   let setups = 0;
@@ -385,14 +413,18 @@ test("composition disposal during awaited presentation completion skips setup an
       },
       owner.scope,
     );
-    while (!completionStarted) await Promise.resolve();
+    const isCompletionStarted = () => completionStarted;
+    while (!isCompletionStarted()) await Promise.resolve();
     mounts.dispose();
 
-    await expect(pending).rejects.toThrow("disposed");
-    completion.resolve();
+    {
+      expect(pending).rejects.toThrow("disposed");
+      await Promise.resolve();
+    }
+    completion.resolve(undefined);
     await Promise.resolve();
     await Promise.resolve();
-    expect(mountedWindow?.lifecycle).toBe("disposed");
+    expect(required<Window>(mountedWindow, "expected mounted window").lifecycle).toBe("disposed");
     expect(setups).toBe(0);
     expect(host.environment.mountedRoots).toBe(0);
     expect(system.windows()).toEqual([]);
@@ -470,7 +502,9 @@ test("toolkit hide-on-close stays local and retains the hidden instance until qu
     mounts: host.mounts,
     windowSystem: host.system,
     show: (win) => host.system.show(win),
-    hide: (win) => host.system.hide(win),
+    hide: (win) => {
+      host.system.hide(win);
+    },
     close: (win) => host.system.close(win),
     onBeforeClose: () => () => {},
   });
@@ -480,23 +514,28 @@ test("toolkit hide-on-close stays local and retains the hidden instance until qu
     { appId: "probe", windows } as AppFactoryContext,
     { app: "probe", title: "Retained", singleton: true, hideOnClose: true },
     () => ++builds,
-    { onQuit: () => quits++ },
+    {
+      onQuit: () => {
+        quits++;
+      },
+    },
   );
   try {
     await app.show();
-    const win = host.system.windows()[0]!;
+    const win = host.system.windows()[0];
     expect(app.isVisible()).toBe(true);
     expect(await host.system.close(win)).toBe(true);
-    expect(win.frameState().closed).toBe(true);
+    expect(windowSystem(win).frameState().closed).toBe(true);
     expect(win.lifecycle).toBe("mounted");
     expect(app.isVisible()).toBe(false);
     await app.show();
     expect(host.system.windows()[0]).toBe(win);
     expect(builds).toBe(1);
     await host.system.close(win);
-    app.onQuit();
-    app.onQuit();
+    const firstQuit = app.onQuit();
+    const secondQuit = app.onQuit();
     expect(quits).toBe(1);
+    await Promise.all([firstQuit, secondQuit]);
   } finally {
     host.mounts.dispose();
     host.system.dispose();
@@ -511,7 +550,9 @@ test("each toolkit show resolves to its own window's value, prepared before it s
     mounts: host.mounts,
     windowSystem: host.system,
     show: (win) => host.system.show(win),
-    hide: (win) => host.system.hide(win),
+    hide: (win) => {
+      host.system.hide(win);
+    },
     close: (win) => host.system.close(win),
     onBeforeClose: () => () => {},
   });
@@ -529,7 +570,12 @@ test("each toolkit show resolves to its own window's value, prepared before it s
       app.show(),
     ]);
     expect(a?.n).not.toBe(b?.n);
-    expect([a?.n, b?.n].sort()).toEqual([1, 2]);
+    expect(
+      [
+        required(a?.n, "first show should return a value"),
+        required(b?.n, "second show should return a value"),
+      ].sort((left, right) => left - right),
+    ).toEqual([1, 2]);
     expect(a?.prepared).toBe(true);
     expect(b?.prepared).toBe(false);
   } finally {
@@ -543,7 +589,7 @@ test("sheet owner retirement cancels mounting without hiding a presentation fail
   const { SheetOwnerRetired } = await import("./window-presentation-contract.ts");
   for (const fail of [false, true]) {
     const host = recordingEnvironment();
-    const gate = deferred<void>();
+    const gate = deferred<undefined>();
     const failure = new Error("presentation failed after owner retirement");
     let started = false;
     let setups = 0;
@@ -590,10 +636,11 @@ test("sheet owner retirement cancels mounting without hiding a presentation fail
         () => null,
         (error: unknown) => error,
       );
-      for (let attempt = 0; !started && attempt < 100; attempt++) await Promise.resolve();
+      const isStarted = () => started;
+      for (let attempt = 0; !isStarted() && attempt < 100; attempt++) await Promise.resolve();
       expect(started).toBe(true);
       parent.dispose();
-      gate.resolve();
+      gate.resolve(undefined);
       const error = await observed;
       if (fail) expect(error).toBe(failure);
       else {

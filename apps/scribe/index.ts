@@ -29,6 +29,7 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
+  type FileEntry,
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
@@ -69,6 +70,7 @@ import {
 import { setWindowHistory } from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { signal } from "../../sdk/gui/toolkit.ts";
 
 const SAVE_DEBOUNCE_MS = 400;
@@ -76,7 +78,7 @@ const SAVE_DEBOUNCE_MS = 400;
 // The window handle as Scribe uses it — a DOM-free structural interface
 // (never HTMLElement) naming only the members this file actually reads/
 // writes off the opaque handle `mountToolkitWindow` hands back.
-interface ScribeWin extends DocWin {}
+type ScribeWin = DocWin;
 
 interface ScribeEntry extends ScribeRuntimeState {
   win: ScribeWin;
@@ -87,6 +89,8 @@ interface ScribeEntry extends ScribeRuntimeState {
   saveTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   ready: Promise<void> | null;
+  loaded: boolean;
+  closed: boolean;
   /** The editor's own undo stack, named, for the document menu + History. */
   history?: ReturnType<typeof editorHistory>;
 }
@@ -115,7 +119,28 @@ async function ensureParentFolders(path: string): Promise<void> {
 /** Format on Save, for every Scribe window (off until turned on). */
 const FORMAT_ON_SAVE_KEY = "yore.scribe.formatOnSave";
 
+function entryId(entry: FileEntry): string {
+  const id = entry.id;
+  if (typeof id !== "string") throw new Error("Scribe requires a VFS entry id");
+  return id;
+}
+function entryPath(entry: FileEntry): string {
+  const path = entry.path;
+  if (typeof path !== "string") throw new Error("Scribe requires a VFS entry path");
+  return path;
+}
+
 export function create() {
+  const retirement = new AsyncRetirement();
+  let quitting = false;
+  let quitCompletion: Promise<void> | null = null;
+  const isLive = (): boolean => !quitting;
+  const entryIsLive = (entry: ScribeEntry): boolean =>
+    isLive() && !entry.closed && entry.win.lifecycle === "mounted";
+  function track<T>(completion: Promise<T>): Promise<T> {
+    retirement.own(completion);
+    return completion;
+  }
   const formatOnSave = signal(storage.getBool(FORMAT_ON_SAVE_KEY));
   function liveScribes(): ScribeWin[] {
     return getAllInstanceWindows("scribe");
@@ -138,32 +163,65 @@ export function create() {
   // `show()`). `onWindowClose` is self-idempotent per `win` and fires at
   // most once, right before that window's teardown — the replacement for
   // the old shared TOPIC_BEFORE_CLOSE subscription filtered by app id.
+  function cleanupEntry(entry: ScribeEntry): void {
+    if (entry.closed) return;
+    entry.closed = true;
+    const failures: unknown[] = [];
+    const steps: Array<() => void> = [
+      () => {
+        flushSave(entry);
+      },
+      () => {
+        entry.unfollow?.();
+      },
+      () => {
+        if (entry.saveTimer) {
+          clearTimeout(entry.saveTimer);
+          entry.saveTimer = null;
+        }
+      },
+      () => {
+        releaseVM(entry);
+      },
+      () => {
+        entry.diagnostics.dispose();
+      },
+      () => {
+        entry.view.destroyEditor();
+      },
+    ];
+    for (const step of steps)
+      try {
+        step();
+      } catch (error) {
+        failures.push(error);
+      }
+    if (failures.length === 1) {
+      // Preserve the original synchronous cleanup failure while retiring the remaining resources.
+      throw failures[0];
+    }
+    if (failures.length) throw new AggregateError(failures, "Scribe window cleanup failed");
+  }
   function wireCloseCleanup(win: ScribeWin): void {
     onWindowClose(win, (closingWin) => {
       const entry = getWindowInstance(closingWin, scribeWindowInstanceKey);
-      if (!entry) return;
-      flushSave(entry);
-      entry.unfollow?.();
-      if (entry.saveTimer) {
-        clearTimeout(entry.saveTimer);
-        entry.saveTimer = null;
-      }
-      releaseVM(entry);
-      entry.diagnostics.dispose();
-      entry.view.destroyEditor();
+      if (entry) cleanupEntry(entry);
     });
   }
 
   async function show(path?: string): Promise<void> {
+    if (!isLive()) return;
     let target = path;
     if (!target) {
       if (getAllInstanceWindows("scribe").length === 0) {
         const opened = await restoreDrafts(scribeDocumentCfg);
-        if (opened > 0) return;
+        if (!isLive() || opened > 0) return;
       }
       target = await createDraft(scribeDocumentCfg);
+      if (!isLive()) return;
     }
     let entryStat = await vfsStat(target).catch(() => null);
+    if (!isLive()) return;
     if (!entryStat) {
       if (!isWritablePath(target)) {
         console.warn("[scribe] cannot open missing read-only file:", target);
@@ -172,7 +230,8 @@ export function create() {
       await ensureParentFolders(target).catch(() => undefined);
       entryStat = await vfsWrite(target, { type: "wren", creator: "scribe", body: "" });
     }
-    const id = entryStat.id!;
+    if (!isLive()) return;
+    const id = entryId(entryStat);
 
     let entry: ScribeEntry | null = null;
     const { win, value: view } = await mountToolkitWindow(
@@ -189,11 +248,16 @@ export function create() {
       (window) =>
         buildScribeView(window, {
           historyPanel: (window) => buildDocumentHistoryPanel(window),
-          onRun: () => entry && runEditor(entry),
-          onStop: () => entry && stopVM(entry),
-          onResetVm: () => entry && resetVM(entry),
-          onClearOutput: () => entry?.view.clearOutput(),
-          onReplSubmit: (line) => entry && submitReplLine(entry, line),
+          onRun: () => (entry && entryIsLive(entry) ? track(runEditor(entry)) : undefined),
+          onStop: () => {
+            if (entry && entryIsLive(entry)) stopVM(entry);
+          },
+          onResetVm: () => (entry && entryIsLive(entry) ? track(resetVM(entry)) : undefined),
+          onClearOutput: () => {
+            entry?.view.clearOutput();
+          },
+          onReplSubmit: (line) =>
+            entry && entryIsLive(entry) ? track(submitReplLine(entry, line)) : undefined,
           onEditorChange: (source) => {
             if (!entry) return;
             entry.history?.changed();
@@ -204,28 +268,30 @@ export function create() {
             if (!entry) return;
             markDocumentEdited(entry.win);
           },
-          onToggleBreakpoint: (line) => entry && toggleBreakpoint(entry, line),
-          onBreakpointsMoved: (lines) => entry && moveBreakpoints(entry, lines),
-          onDebugResume: (action) => entry && debugResume(entry, action),
-          onDebugPause: () => entry && debugPause(entry),
+          onToggleBreakpoint: (line) => {
+            if (entry) toggleBreakpoint(entry, line);
+          },
+          onBreakpointsMoved: (lines) => {
+            if (entry) moveBreakpoints(entry, lines);
+          },
+          onDebugResume: (action) => {
+            if (entry) debugResume(entry, action);
+          },
+          onDebugPause: () => {
+            if (entry) debugPause(entry);
+          },
           dataTip: (expression, frame) =>
             entry ? debugDataTip(entry, expression, frame) : Promise.resolve(null),
           inspectGlobals: async () =>
             entry?.vm?.inspectGlobals ? await entry.vm.inspectGlobals() : null,
-          onSave: () => entry && flushSave(entry),
+          onSave: () => {
+            if (entry) flushSave(entry);
+          },
           // Move the script into /Home/Library/Scripts/Droplets/ and register
           // it as a launchable pseudo-app (issue #60). The move is
           // inode-preserving, so this window follows via followById.
-          onSaveAsDroplet: async () => {
-            if (!entry) return;
-            flushSave(entry);
-            try {
-              const { saveAsDroplet } = await import("../../sdk/wren/droplets.ts");
-              entry.creator = await saveAsDroplet(entry.id);
-            } catch (e) {
-              console.error("[scribe] save as droplet failed:", e);
-            }
-          },
+          onSaveAsDroplet: () =>
+            entry && entryIsLive(entry) ? track(saveAsDroplet(entry)) : undefined,
           formatOnSave,
           setFormatOnSave(on) {
             formatOnSave.set(on);
@@ -238,12 +304,13 @@ export function create() {
     // already wired — but the open still has to raise that window. Text and
     // Sheet do the same on their instanceKey cache.
     const mountedWin = win;
+    if (!isLive()) {
+      view?.dispose();
+      return;
+    }
     if (!view) {
       showWindowGroup(mountedWin);
-      setTimeout(
-        () => getWindowInstance(mountedWin, scribeWindowInstanceKey)?.view.focusEditor(),
-        80,
-      );
+      scheduleFocus(mountedWin);
       return;
     }
     const created: ScribeEntry = {
@@ -256,8 +323,8 @@ export function create() {
       },
       view,
       id,
-      path: entryStat.path!,
-      creator: (entryStat.creator as string | undefined) || null,
+      path: entryPath(entryStat),
+      creator: entryStat.creator || null,
       vm: null,
       vmBusy: false,
       foregroundBusy: false,
@@ -268,6 +335,8 @@ export function create() {
       saveTimer: null,
       unfollow: null,
       ready: null,
+      loaded: false,
+      closed: false,
       runErrors: null,
       breakpoints: [],
       debugState: "idle",
@@ -279,8 +348,12 @@ export function create() {
       }),
       diagnostics: createScribeDiagnostics({
         checker: createWrenChecker(loadStdlibSource),
-        publish: (list) => view.setDiagnostics(list),
-        onFailure: (error) => console.warn("[scribe] compile check unavailable:", error),
+        publish: (list) => {
+          view.setDiagnostics(list);
+        },
+        onFailure: (error) => {
+          console.warn("[scribe] compile check unavailable:", error);
+        },
       }),
       errorPrinter: createWrenErrorPrinter(),
     };
@@ -291,11 +364,13 @@ export function create() {
     const ready = wireScribeWindow(opened);
     opened.ready = ready;
     await ready;
+    if (!entryIsLive(opened)) return;
     showWindowGroup(mountedWin);
-    setTimeout(() => opened.view.focusEditor(), 80);
+    scheduleFocus(mountedWin);
   }
 
   function hide(): void {
+    if (!isLive()) return;
     for (const win of liveScribes()) {
       if (isWinVisible(win)) {
         flushSave(getWindowInstance(win, scribeWindowInstanceKey));
@@ -304,13 +379,34 @@ export function create() {
     }
   }
 
-  function openFile(entry: { path?: string } | null | undefined): void {
-    if (entry?.path) void show(entry.path);
+  function openFile(entry: { path?: string } | null | undefined): Promise<void> | undefined {
+    if (entry?.path) return track(show(entry.path));
+    return undefined;
+  }
+  function scheduleFocus(win: ScribeWin): void {
+    const timer = setTimeout(() => {
+      const entry = getWindowInstance(win, scribeWindowInstanceKey);
+      if (entry && entryIsLive(entry)) entry.view.focusEditor();
+    }, 80);
+    win.own(() => {
+      clearTimeout(timer);
+    });
+  }
+  async function saveAsDroplet(entry: ScribeEntry): Promise<void> {
+    flushSave(entry);
+    try {
+      const { saveAsDroplet } = await import("../../sdk/wren/droplets.ts");
+      entry.creator = await saveAsDroplet(entry.id);
+    } catch (e) {
+      console.error("[scribe] save as droplet failed:", e);
+    }
   }
 
   async function wireScribeWindow(entry: ScribeEntry): Promise<void> {
     const initial = await readFileBody(entry);
+    if (!entryIsLive(entry)) return;
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
+    entry.loaded = true;
     // Loading the file is no edit, so check it now: its problems show on open.
     entry.diagnostics.edit(initial);
     // Named undo steps (Typing, Paste…) for the document menu's Undo/Redo
@@ -322,12 +418,13 @@ export function create() {
 
     entry.unfollow = followById(browserVfs, entry.id, {
       onPath: (newPath) => {
-        if (newPath == null) return; // move events always carry `to`
+        if (!entryIsLive(entry) || newPath == null) return; // move events always carry `to`
         entry.path = newPath;
         entry.win.title(pathLabel(newPath));
         entry.view.setEditorReadOnly(!isWritablePath(newPath));
       },
       onGone: () => {
+        if (!entryIsLive(entry)) return;
         hideWindowGroup(entry.win);
         entry.unfollow?.();
       },
@@ -336,12 +433,12 @@ export function create() {
 
   async function readFileBody(entry: ScribeEntry): Promise<string> {
     try {
-      const rec = (await readById(entry.id)) as { creator?: string; body?: string } | null;
+      const rec = await readById(entry.id);
       // Remember the record's creator so saves don't clobber it — a script
       // saved as a droplet carries creator "droplet:<stem>" (drives
       // double-click → Run routing) and must keep it.
-      if (rec?.creator) entry.creator = rec.creator;
-      return rec?.body || "";
+      if (rec.creator) entry.creator = rec.creator;
+      return rec.body || "";
     } catch (e) {
       console.error("[scribe] load failed:", e);
       return "";
@@ -349,27 +446,68 @@ export function create() {
   }
 
   function scheduleSave(entry: ScribeEntry): void {
+    if (!entryIsLive(entry) || !entry.loaded) return;
     if (!isWritablePath(entry.path)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
-    entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
+    entry.saveTimer = setTimeout(() => {
+      flushSave(entry);
+    }, SAVE_DEBOUNCE_MS);
   }
 
   function flushSave(entry: ScribeEntry | undefined | null): void {
-    if (!entry) return;
+    if (!entry?.loaded) return;
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
     if (!isWritablePath(entry.path)) return;
     const body = entry.view.getEditorValue();
-    writeById(entry.id, { type: "wren", creator: entry.creator || "scribe", body }).catch(
-      (e: unknown) => {
-        console.error("[scribe] save failed:", e);
-      },
+    retirement.own(
+      writeById(entry.id, { type: "wren", creator: entry.creator || "scribe", body }).catch(
+        (e: unknown) => {
+          console.error("[scribe] save failed:", e);
+        },
+      ),
     );
   }
 
-  return { show, hide, isVisible, openFile };
+  function onQuit(): Promise<void> {
+    if (quitCompletion) return quitCompletion;
+    const completion: { resolve?: () => void; reject?: (error: unknown) => void } = {};
+    const receipt = new Promise<void>((resolve, reject) => {
+      completion.resolve = resolve;
+      completion.reject = reject;
+    });
+    quitCompletion = receipt;
+    const resolve = completion.resolve;
+    const reject = completion.reject;
+    if (!resolve || !reject) throw new Error("Scribe quit completion was not initialized");
+    quitting = true;
+    const failures: unknown[] = [];
+    for (const win of liveScribes()) {
+      const entry = getWindowInstance(win, scribeWindowInstanceKey);
+      if (entry)
+        try {
+          cleanupEntry(entry);
+        } catch (error) {
+          failures.push(error);
+        }
+    }
+    retirement.settled().then(
+      () => {
+        if (failures.length === 1) reject(failures[0]);
+        else if (failures.length) reject(new AggregateError(failures, "Scribe cleanup failed"));
+        else resolve();
+      },
+      (error: unknown) => {
+        if (failures.length)
+          reject(new AggregateError([...failures, error], "Scribe cleanup and retirement failed"));
+        else reject(error);
+      },
+    );
+    return receipt;
+  }
+  return { show: (path?: string) => track(show(path)), hide, isVisible, openFile, onQuit };
 }
 
 import * as browserVfs from "../../sdk/system/files.ts";

@@ -1,3 +1,4 @@
+import { fixturePromise } from "../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { Window } from "../gui/toolkit.ts";
 import { bindLifecycleHost } from "../platform/lifecycle.ts";
@@ -49,10 +50,12 @@ test("a disposed viewer cancels pending approval and closes a late connection", 
       },
     } as unknown as RemoteDesktopConnection;
     const statuses: string[] = [];
-    const surface = new RemoteDesktopSurface(new Window(), key, undefined, async () => ({
-      directory,
-      release: () => releases++,
-    })).onStatus((text) => statuses.push(text));
+    const surface = new RemoteDesktopSurface(new Window(), key, undefined, () =>
+      fixturePromise(() => ({
+        directory,
+        release: () => releases++,
+      })),
+    ).onStatus((text) => statuses.push(text));
     surface.connect();
     surface.connect();
     await Promise.resolve();

@@ -1,3 +1,4 @@
+import { required as strictFixture } from "../../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 test("the static worker surface host contains native drawing and no browser realization", async () => {
@@ -9,7 +10,7 @@ test("the static worker surface host contains native drawing and no browser real
   });
   expect(result.success).toBe(true);
   expect(result.logs).toEqual([]);
-  const files = Object.keys(result.metafile!.inputs);
+  const files = Object.keys(strictFixture(result.metafile, "expected result.metafile").inputs);
   expect(files).toContain("sdk/platform/native/skia/objects.ts");
   expect(files).toContain("sdk/platform/drawing/skia-surface.ts");
   expect(files).toContain("sdk/platform/drawing/command-surface.ts");

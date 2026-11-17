@@ -14,6 +14,7 @@ import {
   verifyProvenance,
 } from "./gecko-release.mjs";
 
+/** @type {string[]} */
 const directories = [];
 afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true });
@@ -48,7 +49,9 @@ test("candidate records the verified source and uses the image hash as its versi
   const bytes = Buffer.from("disc fixture");
   const pointer = candidatePointer(bytes, provenance);
   expect(pointer.version).toBe(sha256(bytes));
-  expect(() => verifyPointer(pointer, bytes)).not.toThrow();
+  expect(() => {
+    verifyPointer(pointer, bytes);
+  }).not.toThrow();
 });
 
 test("a changed artifact or wrong requested source cannot be packaged", () => {
@@ -60,6 +63,7 @@ test("a changed artifact or wrong requested source cannot be packaged", () => {
 
 test("module candidates verify both engine and pthread artifacts and inspect external glue", () => {
   const { dist, provenance } = candidate();
+  /** @param {string} name @param {string} source */
   const record = (name, source) => {
     writeFileSync(join(dist, name), source);
     provenance.files[name] = { bytes: Buffer.byteLength(source), sha256: sha256(source) };
@@ -92,9 +96,13 @@ test("an unrecorded compressed file cannot silently override the verified raw en
 test("promotion rejects altered bytes and foreign origins", () => {
   const image = Buffer.from("disc");
   const pointer = candidatePointer(image, {});
-  expect(() => verifyPointer(pointer, Buffer.from("other disc"))).toThrow("integrity");
+  expect(() => {
+    verifyPointer(pointer, Buffer.from("other disc"));
+  }).toThrow("integrity");
   pointer.image.url = "https://example.com/disc.iso";
-  expect(() => verifyPointer(pointer, image)).toThrow("integrity");
+  expect(() => {
+    verifyPointer(pointer, image);
+  }).toThrow("integrity");
 });
 
 test("rollback supports numeric historical disc versions", () => {
@@ -103,7 +111,9 @@ test("rollback supports numeric historical disc versions", () => {
     version: 8,
     image: { url: `${GECKO_BASE}/8.iso`, bytes: image.length, sha256: sha256(image) },
   };
-  expect(() => verifyPointer(pointer, image)).not.toThrow();
+  expect(() => {
+    verifyPointer(pointer, image);
+  }).not.toThrow();
 });
 
 function promotion() {
@@ -188,6 +198,8 @@ test.each([false, true])(
     });
     expect(sha256(read(wasm))).toBe(provenance.files[wasm].sha256);
     expect(sha256(read("gecko.js"))).toBe(provenance.files["gecko.js"].sha256);
-    expect(() => verifyPointer(candidatePointer(image, provenance), image)).not.toThrow();
+    expect(() => {
+      verifyPointer(candidatePointer(image, provenance), image);
+    }).not.toThrow();
   },
 );

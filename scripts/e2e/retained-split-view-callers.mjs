@@ -6,12 +6,13 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const baseline = process.env.YORE_E2E_BASELINE === "1";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => errors.push(String(error.stack || error.message || error)));
 
 try {
   const user = `Retained Split Callers ${Date.now().toString(36)}`;
@@ -64,8 +65,8 @@ try {
     const topic = signal("Lambda Complex");
     const store = {
       roomConvo: () => ({ slug: "black-mesa", messages, members, topic, unsub: null }),
-      roomSend: async () => {},
-      identiconUri: async () => svg,
+      roomSend: () => Promise.resolve(),
+      identiconUri: () => Promise.resolve(svg),
     };
     const noop = () => {};
     const buzz = await mountToolkitWindow(
@@ -77,7 +78,7 @@ try {
           cb: { onOpenIm: noop, onOpenGetInfo: noop, onSendInvite: noop },
         }),
     );
-    buzz.win.setFrame?.({ left: 30, top: 45, width: 700, height: 430 });
+    buzz.win.move(30, 45, 700, 430);
     showWindowGroup(buzz.win);
 
     const entries = [
@@ -104,12 +105,15 @@ try {
       (chrome) => {
         const view = buildCompatView(entries);
         return {
-          root: new toolkit.Window(chrome).fill().bg(toolkit.bgWindow()).child(view.root),
+          root: new toolkit.Window(chrome)
+            .fill()
+            .background(toolkit.windowColor())
+            .child(view.root),
           view,
         };
       },
     );
-    compat.win.setFrame?.({ left: 470, top: 250, width: 760, height: 480 });
+    compat.win.move(470, 250, 760, 480);
     showWindowGroup(compat.win);
   });
 
@@ -136,14 +140,18 @@ try {
       "148",
     );
     await buzzSeparator.press("ArrowRight");
-    await buzzSeparator.evaluate((element) => element.blur());
+    await buzzSeparator.evaluate((element) => {
+      element.blur();
+    });
   }
 
-  await compat.evaluate((element) =>
-    element.style.setProperty("visibility", "hidden", "important"),
-  );
+  await compat.evaluate((element) => {
+    element.style.setProperty("visibility", "hidden", "important");
+  });
   await buzz.screenshot({ path: `${out}/pc-950-retained-split-buzz.png` });
-  await buzz.evaluate((element) => element.style.setProperty("visibility", "hidden", "important"));
+  await buzz.evaluate((element) => {
+    element.style.setProperty("visibility", "hidden", "important");
+  });
   await compat.evaluate((element) => element.style.removeProperty("visibility"));
   await compat.screenshot({ path: `${out}/pc-950-retained-split-compat.png` });
   assert.deepEqual(errors, []);

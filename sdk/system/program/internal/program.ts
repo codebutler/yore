@@ -26,7 +26,7 @@ export interface ProgramSpec {
   /** Read a file beside the program's project by its relative name (a
    *  checked one: Program.resource). Absent: it has none (a made app from
    *  the Droplets folder, a script). */
-  resource?(name: string): Promise<Uint8Array>;
+  resource?(this: void, name: string): Promise<Uint8Array>;
   /** Ask the program (a verb, an export) the way its embedder tracks its
    *  asks — so a handler block that fails fails its own ask. Absent: asked
    *  directly (`ask`). */
@@ -242,7 +242,9 @@ export function ask(program: Program, kind: AskKind, name: string, value: JsonVa
       },
     };
     state.open.add(entry);
-    abandon = (error) => entry.reject(error);
+    abandon = (error) => {
+      entry.reject(error);
+    };
     answerer({
       kind,
       name,
@@ -258,7 +260,12 @@ export function ask(program: Program, kind: AskKind, name: string, value: JsonVa
       },
     });
   });
-  return { answer, abandon: (error) => abandon(error) };
+  return {
+    answer,
+    abandon: (error) => {
+      abandon(error);
+    },
+  };
 }
 
 /** Ask the program as its embedder tracks asks (ProgramSpec.ask), else
@@ -269,8 +276,8 @@ export function askProgram(
   name: string,
   value: JsonValue,
 ): Promise<JsonValue> {
-  const tracked = programSpec(program).ask;
-  return tracked ? tracked(kind, name, value) : ask(program, kind, name, value).answer;
+  const spec = programSpec(program);
+  return spec.ask ? spec.ask(kind, name, value) : ask(program, kind, name, value).answer;
 }
 
 /** Give up on every ask the program has not answered (its code finished

@@ -47,12 +47,20 @@ import {
   noteTitle,
 } from "./poller.ts";
 import { fromEngineUrl, toEngineUrl } from "./url.ts";
+import { requiredItem } from "../../std/array.ts";
 import {
   displayUrlFromEngine,
   reverseContextMenuInfo,
   type GeckoContextMenuInfo,
 } from "./chrome.ts";
-import type { GeckoBoot, GeckoCall, GeckoEvent } from "./internal/protocol.ts";
+import type {
+  GeckoBoot,
+  GeckoCall,
+  GeckoEvent,
+  GeckoSessionMessage,
+  GeckoWorkerMessage,
+  GeckoCommandOp,
+} from "./internal/protocol.ts";
 import { applyGeckoEngineEnvOverrides } from "./internal/engine-env.ts";
 import { rejectPendingCommands } from "./internal/pending-commands.ts";
 import { routeEngineFailure } from "./internal/engine-failure.ts";
@@ -122,7 +130,7 @@ function engineEnv(): Record<string, string> {
 
 /** The toolkit's cursor for one of Gecko's CSS cursor keywords. */
 type CanvasCursor = Parameters<Canvas["cursor"]>[0];
-const CURSORS: Record<string, CanvasCursor> = {
+const CURSORS: Partial<Record<string, CanvasCursor>> = {
   auto: "default",
   default: "default",
   pointer: "pointer",
@@ -234,7 +242,7 @@ export async function startGecko(
   signal.throwIfAborted();
   progress("Loading engine…");
   const response = await fetch(disc.wasmUrl);
-  if (!response.ok) throw new Error(`Gecko wasm: ${response.status}`);
+  if (!response.ok) throw new Error(`Gecko wasm: ${String(response.status)}`);
   const wasm = await response.blob();
   signal.throwIfAborted();
 
@@ -257,9 +265,15 @@ export async function startGecko(
     name: "gecko-session",
   });
   const audio = new GeckoAudioOutput();
+  const post = (message: GeckoWorkerMessage, transfer: Transferable[] = []) => {
+    worker.postMessage(message, transfer);
+  };
 
   let disposed = false;
   let engineStopped: Error | null = null;
+  const stoppedError = (): Error | null => engineStopped;
+  const isDisposed = (): boolean => disposed;
+  const isEvalStalled = (): boolean => evalStalled;
   // The engine's theme asset URL base (`themeAssetBase`), once it is up.
   let themeAssetBase: string | null = null;
   let ready!: () => void;
@@ -277,16 +291,20 @@ export async function startGecko(
   >();
   const timedOutEvals = new Set<number>();
   let evalStalled = false;
-  const command = <T>(op: string, ...args: unknown[]): Promise<T> => {
-    if (engineStopped) return Promise.reject(engineStopped);
-    if (disposed) return Promise.reject(new Error("Gecko is closed"));
+  function command(op: "eval", ...args: unknown[]): Promise<string>;
+  function command(op: "theme", ...args: unknown[]): Promise<void>;
+  function command(op: GeckoCommandOp, ...args: unknown[]): Promise<unknown>;
+  function command(op: GeckoCommandOp, ...args: unknown[]): Promise<unknown> {
+    const stopped = stoppedError();
+    if (stopped) return Promise.reject(stopped);
+    if (isDisposed()) return Promise.reject(new Error("Gecko is closed"));
     const id = nextCommand++;
     const startedAt = performance.now();
     const timeout = op === "eval" ? EVAL_TIMEOUT_MS : op === "load" ? LOAD_TIMEOUT_MS : 120_000;
     dbg("cmd", id, op, typeof args[0] === "string" ? args[0].slice(0, 80) : "", {
       pending: commands.size,
     });
-    return new Promise<T>((resolve, reject) => {
+    return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         if (!commands.delete(id)) return;
         if (op === "eval") {
@@ -295,16 +313,18 @@ export async function startGecko(
         }
         dbg("timeout", id, op, { elapsed: Math.round(performance.now() - startedAt) });
         reject(
-          new Error(`Gecko ${op} did not respond within ${Math.round(timeout / 1000)} seconds`),
+          new Error(
+            `Gecko ${op} did not respond within ${String(Math.round(timeout / 1000))} seconds`,
+          ),
         );
       }, timeout);
-      commands.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
-      worker.postMessage({ type: "cmd", id, op, args });
+      commands.set(id, { resolve, reject, timer });
+      post({ type: "cmd", id, op, args });
     });
-  };
+  }
   const evalChrome = (js: string) =>
-    command<string>("eval", js).catch((error: Error) => {
-      if (engineStopped) throw error;
+    command("eval", js).catch((error: unknown) => {
+      if (stoppedError()) throw error;
       return "";
     });
 
@@ -363,12 +383,11 @@ export async function startGecko(
         const sid = nextSocket++;
         sockets.set(sid, socket);
         socket.onData = (bytes) => {
-          if (!disposed)
-            worker.postMessage({ type: "sock", sid, op: "data", bytes }, [bytes.buffer]);
+          if (!isDisposed()) post({ type: "sock", sid, op: "data", bytes }, [bytes.buffer]);
         };
         socket.onClose = (error) => {
           sockets.delete(sid);
-          if (!disposed) worker.postMessage({ type: "sock", sid, op: "close", error });
+          if (!isDisposed()) post({ type: "sock", sid, op: "close", error });
         };
         return sid;
       }
@@ -401,7 +420,7 @@ export async function startGecko(
         return target?.error(String(b));
       }
       case "profile":
-        return profileOp(String(a), request.args.slice(1) as unknown[]);
+        return profileOp(String(a), request.args.slice(1));
     }
   };
 
@@ -420,12 +439,12 @@ export async function startGecko(
       launch.location(fromEngineUrl(href, zones()), kind);
   };
   const tickPoll = async () => {
-    if (disposed || engineStopped || !engineUp || polling || evalStalled) return;
+    if (isDisposed() || stoppedError() || !engineUp || polling || isEvalStalled()) return;
     polling = true;
     try {
       const revision = poll.revision;
       const href = await evalChrome(EVAL_LOCATION);
-      if (disposed || engineStopped || evalStalled) return;
+      if (isDisposed() || stoppedError() || isEvalStalled()) return;
       reportLocation(
         href,
         classifyLocationSample(poll, href, revision) as EngineSurfaceLocationChange,
@@ -433,15 +452,15 @@ export async function startGecko(
       const titleRevision = poll.revision;
       const title = await evalChrome(EVAL_TITLE);
       if (
-        !disposed &&
-        !engineStopped &&
-        !evalStalled &&
+        !isDisposed() &&
+        !stoppedError() &&
+        !isEvalStalled() &&
         titleRevision === poll.revision &&
         noteTitle(poll, title)
       )
         launch.title(title);
     } catch (error) {
-      if (!engineStopped) dbg("poll failed", error);
+      if (!stoppedError()) dbg("poll failed", error);
     } finally {
       polling = false;
     }
@@ -451,7 +470,7 @@ export async function startGecko(
     pollTimer = null;
   };
   const stopEngine = (detail: string) => {
-    if (disposed || engineStopped) return;
+    if (isDisposed() || stoppedError()) return;
     engineStopped = new Error(`Gecko engine stopped (${detail})`);
     dbg("engine stopped", detail, { pending: commands.size });
     failed(engineStopped);
@@ -467,7 +486,7 @@ export async function startGecko(
   };
   const startPoll = () => {
     stopPoll();
-    if (!parked && !disposed && !engineStopped)
+    if (!parked && !isDisposed() && !stoppedError())
       pollTimer = setInterval(() => void tickPoll(), POLL_MS);
   };
 
@@ -475,7 +494,7 @@ export async function startGecko(
   const pushScopes = async () => {
     try {
       const { getHostScopes } = await import("../../system/vnet.ts");
-      if (!disposed) worker.postMessage({ type: "scopes", scopes: getHostScopes() });
+      if (!isDisposed()) post({ type: "scopes", scopes: getHostScopes() });
     } catch {
       // The network stack is optional; without it no scope resolves.
     }
@@ -519,9 +538,15 @@ export async function startGecko(
         controller.onContextMenu?.(
           { info: info as never, point: menuPoint },
           {
-            back: () => void session.back(),
-            forward: () => void session.forward(),
-            reload: () => session.reload(),
+            back: () => {
+              session.back();
+            },
+            forward: () => {
+              session.forward();
+            },
+            reload: () => {
+              session.reload();
+            },
             selectAll: () => void evalChrome('document.execCommand("selectAll"); ""'),
             copyText: (text) => void clipboard().then((c) => c.writeSystemClipboardRaw(text)),
             cut: () => void evalChrome('document.execCommand("cut"); ""'),
@@ -535,10 +560,12 @@ export async function startGecko(
                 );
               })(),
             navigate: (displayUrl) => void navigate(engineUrl(displayUrl), "Loading…"),
-            newWindow: (displayUrl) => launch.newWindow(displayUrl),
+            newWindow: (displayUrl) => {
+              launch.newWindow(displayUrl);
+            },
             saveUrl: (displayUrl, options) =>
               void command("save", engineUrl(displayUrl), options).catch((error: unknown) => {
-                if (!disposed) void controller.onSaveError?.(String(error), signal);
+                if (!isDisposed()) void controller.onSaveError?.(String(error), signal);
               }),
           },
         );
@@ -549,10 +576,15 @@ export async function startGecko(
 
   let engineUp = false;
   let quitDone: (() => void) | undefined;
-  worker.onmessage = ({ data }) => {
+  worker.onmessage = ({ data }: MessageEvent<GeckoSessionMessage>) => {
     if (data.type === "quit-done") return quitDone?.();
-    if (disposed || engineStopped) return;
-    if (typeof data.type === "string" && data.type.startsWith("audio-")) {
+    if (isDisposed() || stoppedError()) return;
+    if (
+      data.type === "audio-resume" ||
+      data.type === "audio-close" ||
+      data.type === "audio-node" ||
+      data.type === "audio-port"
+    ) {
       audio.message(data);
       return;
     }
@@ -572,7 +604,7 @@ export async function startGecko(
         dbg("fatal message", data.text);
         // A boot failure belongs to the start promise: EngineSurface shows
         // its actual cause and disposes this worker in the rejection path.
-        routeEngineFailure(engineUp, String(data.text || "worker failure"), failed, stopEngine);
+        routeEngineFailure(engineUp, data.text || "worker failure", failed, stopEngine);
         break;
       case "log":
         console.debug("[gecko]", data.text);
@@ -586,7 +618,7 @@ export async function startGecko(
       case "done": {
         if (timedOutEvals.delete(data.id)) {
           evalStalled = timedOutEvals.size > 0;
-          dbg("late eval reply", data.id, { stalled: evalStalled });
+          dbg("late eval reply", data.id, { stalled: isEvalStalled() });
         }
         const pending = commands.get(data.id);
         commands.delete(data.id);
@@ -600,18 +632,18 @@ export async function startGecko(
         calls.get(data.id)?.abort();
         break;
       case "call": {
-        const request = data as GeckoCall;
+        const request = data;
         const abort = new AbortController();
         calls.set(request.id, abort);
         answer(request, abort.signal).then(
           (value) => {
             calls.delete(request.id);
-            if (!disposed) worker.postMessage({ type: "reply", id: request.id, value });
+            if (!isDisposed()) post({ type: "reply", id: request.id, value });
           },
           (error: unknown) => {
             calls.delete(request.id);
-            if (!disposed)
-              worker.postMessage({
+            if (!isDisposed())
+              post({
                 type: "reply",
                 id: request.id,
                 error: error instanceof Error ? error.message : String(error),
@@ -623,7 +655,7 @@ export async function startGecko(
       case "sock": {
         const socket = sockets.get(data.sid);
         if (data.op === "send") socket?.send(data.bytes);
-        else if (data.op === "close") {
+        else {
           sockets.delete(data.sid);
           socket?.close();
         }
@@ -639,27 +671,27 @@ export async function startGecko(
 
   let navigationSeq = 0;
   async function navigate(engineUrl: string, label: string): Promise<void> {
-    if (engineStopped) return;
+    if (stoppedError()) return;
     const seq = ++navigationSeq;
     lastEngineUrl = engineUrl;
     try {
       await controller.warmGateway?.();
-      if (disposed || engineStopped || seq !== navigationSeq) return;
+      if (isDisposed() || stoppedError() || seq !== navigationSeq) return;
       noteLoadStarted(poll);
       progress(label);
       await command("load", engineUrl);
-      if (disposed || engineStopped || seq !== navigationSeq) return;
+      if (isDisposed() || stoppedError() || seq !== navigationSeq) return;
       // An initial Necko load can land on an error page even though a retry
       // succeeds; warm the gateway and reload once.
-      const href = await command<string>("eval", EVAL_LOCATION);
-      if (disposed || engineStopped || seq !== navigationSeq) return;
+      const href = await command("eval", EVAL_LOCATION);
+      if (isDisposed() || stoppedError() || seq !== navigationSeq) return;
       if (/about:neterror|about:certerror/i.test(href)) {
         dbg("neterror after load, retrying once", href.slice(0, 80));
         await controller.warmGateway?.();
-        if (disposed || engineStopped || seq !== navigationSeq) return;
+        if (isDisposed() || stoppedError() || seq !== navigationSeq) return;
         await command("load", engineUrl);
       }
-      if (disposed || engineStopped || seq !== navigationSeq) return;
+      if (isDisposed() || stoppedError() || seq !== navigationSeq) return;
       noteLoadSettled(poll);
       classifyLocationChange(poll, engineUrl);
       launch.status("Done");
@@ -667,7 +699,7 @@ export async function startGecko(
       if (poll.title) launch.title(poll.title);
       launch.loaded?.();
     } catch (error) {
-      if (disposed || engineStopped || seq !== navigationSeq) return;
+      if (isDisposed() || stoppedError() || seq !== navigationSeq) return;
       noteLoadSettled(poll);
       const message = error instanceof Error ? error.message : String(error);
       launch.status(`Error: ${message}`);
@@ -704,7 +736,7 @@ export async function startGecko(
           clearTimeout(deadline);
           resolve();
         };
-        worker.postMessage({ type: "quit" });
+        post({ type: "quit" });
       });
       worker.terminate();
     })());
@@ -714,32 +746,32 @@ export async function startGecko(
   const session: GeckoSession = {
     ownsStatus: true,
     load(options) {
-      if (engineStopped) return;
-      const zone = options.zone || zones()[0]!;
+      if (stoppedError()) return;
+      const zone = options.zone || requiredItem(zones(), 0);
       void navigate(toEngineUrl(options.url, { zone, pubkey: options.pubkey }), "Loading…");
     },
     reload() {
-      if (engineStopped) return;
+      if (stoppedError()) return;
       if (lastEngineUrl) void navigate(lastEngineUrl, "Reloading…");
     },
     evaluate: (js) => evalChrome(js),
     back() {
-      if (engineStopped) return;
+      if (stoppedError()) return;
       void evalChrome('history.back(); ""')
         .then(() => tickPoll())
         .catch(() => {});
     },
     forward() {
-      if (engineStopped) return;
+      if (stoppedError()) return;
       void evalChrome('history.forward(); ""')
         .then(() => tickPoll())
         .catch(() => {});
     },
     park(value) {
-      if (engineStopped) return;
+      if (stoppedError()) return;
       if (parked === value) return;
       parked = value;
-      worker.postMessage({ type: "park", parked });
+      post({ type: "park", parked });
       if (parked) stopPoll();
       else if (engineUp) {
         startPoll();
@@ -771,7 +803,7 @@ export async function startGecko(
     return { type: "prevent-default" };
   });
   canvas.onResize((sample) => {
-    if (disposed || sample.id !== canvas.id || !engineUp) return;
+    if (isDisposed() || sample.id !== canvas.id || !engineUp) return;
     const w = Math.max(1, Math.round(sample.width));
     const h = Math.max(1, Math.round(sample.height));
     if (w === width && h === height) return;
@@ -781,7 +813,7 @@ export async function startGecko(
   });
   if (transfer.displayPaced)
     onCanvasWorkerFrameDue(canvas, () => {
-      if (!disposed) worker.postMessage({ type: "frame-due" });
+      if (!isDisposed()) post({ type: "frame-due" });
     });
 
   try {
@@ -807,17 +839,23 @@ export async function startGecko(
     signal.throwIfAborted();
     // The page's form controls, scrollbars and popups in the desktop's look.
     const theme = connectGeckoTheme(
-      (value: GeckoTheme) => command<void>("theme", value).catch(() => {}),
+      (value: GeckoTheme) => command("theme", value).catch(() => {}),
       themeAssetBase,
     );
-    owned.push(() => theme.dispose());
+    owned.push(() => {
+      theme.dispose();
+    });
     await theme.ready.catch(() => {});
-    if (engineStopped) throw engineStopped;
+    const stopped = stoppedError();
+    if (stopped) throw stopped;
     signal.throwIfAborted();
     startPoll();
     canvas.focus();
     void navigate(
-      toEngineUrl(first.url, { zone: first.zone || zones()[0]!, pubkey: first.pubkey }),
+      toEngineUrl(first.url, {
+        zone: first.zone || requiredItem(zones(), 0),
+        pubkey: first.pubkey,
+      }),
       "Loading…",
     );
     return session;

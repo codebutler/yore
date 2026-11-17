@@ -1,3 +1,4 @@
+import { fixturePromise } from "../sdk/std/testing/promise.ts";
 import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import type { DesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-system.ts";
 // Explicit headless service fixture for the component integration tests. Production
@@ -32,7 +33,9 @@ export function desktopSessionFixture(
   const isNarrowViewport = () => environment.services.geometry.read().width <= 640;
   const scheduleFrame = (callback: () => void) => environment.services.scheduler.frame(callback);
   const onNarrowViewportChange = (callback: (matches: boolean) => void) =>
-    environment.services.geometry.subscribe(() => callback(isNarrowViewport()));
+    environment.services.geometry.subscribe(() => {
+      callback(isNarrowViewport());
+    });
   const onError = (_id: string, error: unknown) => {
     errors.push(error);
   };
@@ -84,7 +87,10 @@ export function desktopSessionFixture(
       isSharedPath: vfs.isSharedPath,
       appContextItems: (id) => (id ? (runtime.APPS[id]?.contextItems?.() ?? []) : []),
       glyphForEntry: (entry) => resolveEntryGlyph(entry, runtime.iconForType(entry.type)),
-      openEntry: (entry) => (entry.appId ? openApp(entry.appId) : unsupported()),
+      openEntry: (entry) => {
+        if (entry.appId) return openApp(entry.appId);
+        unsupported();
+      },
       lockScreen: unsupported,
       showLogOffDialog: unsupported,
       openRunDialog: unsupported,
@@ -96,7 +102,7 @@ export function desktopSessionFixture(
       isMobile,
       getEdge,
       workingArea,
-      getIdentity: async () => ({}),
+      getIdentity: () => fixturePromise(() => ({})),
       isNarrowViewport,
       prefersReducedMotion: () => environment.services.preferences.read().reducedMotion,
       onItemHover: () => {},
@@ -122,7 +128,9 @@ export function desktopSessionFixture(
       },
       isDesktopSwitching: () => false,
       closeWindow: (win) => {
-        void actions.closeWindow(win).catch((error) => onError("close", error));
+        void actions.closeWindow(win).catch((error: unknown) => {
+          onError("close", error);
+        });
       },
       minimizeWindow: actions.minimizeWindow,
       restoreWindow: actions.restoreWindow,
@@ -138,7 +146,9 @@ export function desktopSessionFixture(
     },
     clock: {
       toggleAppVisibility: (id) => {
-        void runtime.toggleAppVisibility(id).catch((error) => onError(id, error));
+        void runtime.toggleAppVisibility(id).catch((error: unknown) => {
+          onError(id, error);
+        });
       },
       isMobile,
       isPageHidden: () => false,

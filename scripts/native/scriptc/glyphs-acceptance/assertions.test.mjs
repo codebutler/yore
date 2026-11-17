@@ -11,6 +11,7 @@ test("prepared checks with absent checkpoints remain explicitly unexecuted", () 
         app: "toolkit",
         inputSource: "synthetic-sdl-decoder",
         roots: [],
+        presentedFrames: 0,
       },
     },
     {},

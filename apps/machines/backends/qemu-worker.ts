@@ -34,10 +34,71 @@
 // qemu does NOT need the emscripten-slot exclusivity of the classic-glue
 // engines.
 //
-// @ts-nocheck — emscripten module surface (Module._exports, FS, HEAPU8) has
-// no types; same posture as v86-worker.js.
+// The platform adapter describes the pinned Emscripten worker ABI.
 
 "use strict";
+
+import { createSynchronousBlobReader as createQemuDiskReader } from "../../../sdk/lib/emulator/worker-env.ts";
+
+import { createQemu, qemuAudioModule, qemuVsockModule } from "./qemu-worker-host.ts";
+import type {
+  QemuModule,
+  QemuOptions,
+  QemuFs,
+  QemuFileNode,
+  QemuRead,
+  QemuWrite,
+} from "./qemu-worker-host.ts";
+
+interface MediaConfig {
+  url: string;
+  size: number;
+  chunkSize?: number;
+  lazy?: boolean;
+  blob?: Blob | null;
+  kind?: string;
+}
+interface InitMessage {
+  type: "init";
+  files: Record<string, string | undefined>;
+  pack: string[];
+  engineJs: string;
+  args: string[];
+  media?: MediaConfig | null;
+  savedState?: ArrayBuffer | null;
+  diskOverlay?: ArrayBuffer | null;
+  net?: boolean;
+  ctlVsock?: boolean;
+  audioDebug?: boolean;
+  chrSlots?: number[];
+  monitorSlot?: number;
+  clip?: boolean;
+  audio?: boolean;
+}
+type WorkerMessage =
+  | InitMessage
+  | { type: "key"; name: string; down: boolean }
+  | { type: "mouse-delta"; dx: number; dy: number }
+  | { type: "mouse-abs"; x: number; y: number }
+  | { type: "mouse-button"; mask: number }
+  | { type: "mouse-wheel"; delta: number }
+  | { type: "net-recv"; frame: Uint8Array }
+  | { type: "vsock-in"; packet: Uint8Array }
+  | { type: "serial-in"; uart: number; data: Uint8Array }
+  | { type: "insert-cd"; id: number; data: ArrayBuffer }
+  | { type: "eject-cd" | "clip-owns" | "save" | "save-disk"; id: number }
+  | { type: "clip-in"; text: string }
+  | { type: "pause" | "resume" | "reset" | "destroy" };
+
+function errorText(reason: unknown): string {
+  const message =
+    reason !== null &&
+    (typeof reason === "object" || typeof reason === "function") &&
+    "message" in reason
+      ? reason.message
+      : undefined;
+  return String(message || reason);
+}
 
 import {
   packFromQemuDirties,
@@ -48,13 +109,19 @@ import {
 self.addEventListener("error", (ev) => {
   self.postMessage({
     type: "worker-log",
-    message: "error: " + (ev.message || ev) + " @" + (ev.filename || "?") + ":" + (ev.lineno || 0),
+    message:
+      "error: " +
+      errorText(ev.message || ev) +
+      " @" +
+      (ev.filename || "?") +
+      ":" +
+      String(ev.lineno || 0),
   });
 });
 self.addEventListener("unhandledrejection", (ev) => {
   self.postMessage({
     type: "worker-log",
-    message: "unhandledrejection: " + (ev.reason?.message || ev.reason),
+    message: "unhandledrejection: " + errorText(ev.reason),
   });
 });
 
@@ -75,7 +142,7 @@ const SAVE_IDLE = 0;
 const SAVE_DONE = 2;
 const SAVE_FAILED = 3;
 
-let engine = null; // the emscripten module instance
+let engine: QemuModule | null = null; // the emscripten module instance
 let frameTimer = 0;
 let netTimer = 0;
 let netTxTail = 0;
@@ -91,7 +158,8 @@ let firstFrameSent = false;
 /** @type {Map<string, number>} QKeyCode name -> engine enum value */
 const qcodeCache: Map<string, number> = new Map();
 
-function qcode(name) {
+function qcode(name: string) {
+  if (!engine) throw new Error("QEMU key code lookup requires a running engine");
   let v = qcodeCache.get(name);
   if (v === undefined) {
     v = engine.ccall("qemu_wasm_qcode", "number", ["string"], [name]);
@@ -118,12 +186,15 @@ function pumpFrame() {
   const dst = new Uint32Array(pixels.buffer);
   const n = w * h;
   for (let i = 0, s = ptr; i < n; i++, s += 4) {
-    dst[i] = heap[s + 2] | (heap[s + 1] << 8) | (heap[s] << 16) | 0xff000000;
+    dst[i] = (heap[s + 2] ?? 0) | ((heap[s + 1] ?? 0) << 8) | ((heap[s] ?? 0) << 16) | 0xff000000;
   }
   const resized = w !== lastW || h !== lastH;
   lastW = w;
   lastH = h;
-  self.postMessage({ type: "frame", width: w, height: h, pixels, resized }, [pixels.buffer]);
+  self.postMessage(
+    { type: "frame", width: w, height: h, pixels, resized },
+    { transfer: [pixels.buffer] },
+  );
   if (!firstFrameSent) {
     firstFrameSent = true;
     // The guest has painted — the BootProgress seam's "loaded" moment.
@@ -150,7 +221,7 @@ function pumpNet() {
     const ptr = engine._qemu_wasm_net_tx_slot(netTxTail);
     const frame = new Uint8Array(len);
     frame.set(heap.subarray(ptr, ptr + len));
-    self.postMessage({ type: "net-send", frame }, [frame.buffer]);
+    self.postMessage({ type: "net-send", frame }, { transfer: [frame.buffer] });
     netTxTail = (netTxTail + 1) % NET_RING_SLOTS;
   }
   engine._qemu_wasm_net_tx_set_tail(netTxTail);
@@ -176,27 +247,30 @@ let vsockTxTail = 0;
 
 function pumpVsock() {
   if (!engine) return;
-  const head = engine._qemu_wasm_vsock_tx_head();
+  const active = qemuVsockModule(engine);
+  const head = active._qemu_wasm_vsock_tx_head();
   if (head === vsockTxTail) return;
-  const heap = engine.HEAPU8; // re-read per pump — growth swaps the buffer
-  const slots = engine._qemu_wasm_vsock_ring_slots();
+  const heap = active.HEAPU8; // re-read per pump — growth swaps the buffer
+  const slots = active._qemu_wasm_vsock_ring_slots();
   while (vsockTxTail !== head) {
-    const len = engine._qemu_wasm_vsock_tx_len(vsockTxTail);
-    const ptr = engine._qemu_wasm_vsock_tx_slot(vsockTxTail);
+    const len = active._qemu_wasm_vsock_tx_len(vsockTxTail);
+    const ptr = active._qemu_wasm_vsock_tx_slot(vsockTxTail);
     const packet = new Uint8Array(len);
     packet.set(heap.subarray(ptr, ptr + len));
-    self.postMessage({ type: "vsock-out", packet }, [packet.buffer]);
+    self.postMessage({ type: "vsock-out", packet }, { transfer: [packet.buffer] });
     vsockTxTail = (vsockTxTail + 1) % slots;
   }
-  engine._qemu_wasm_vsock_tx_set_tail(vsockTxTail);
+  active._qemu_wasm_vsock_tx_set_tail(vsockTxTail);
 }
 
 /** @param {Uint8Array} packet host→guest vsock packet */
 function vsockReceive(packet: Uint8Array) {
-  if (!engine || engine._qemu_wasm_vsock_rx_full()) return; // drop under pressure
-  const ptr = engine._qemu_wasm_vsock_rx_slot();
-  engine.HEAPU8.set(packet, ptr);
-  engine._qemu_wasm_vsock_rx_push(packet.byteLength);
+  if (!engine) return;
+  const active = qemuVsockModule(engine);
+  if (active._qemu_wasm_vsock_rx_full()) return; // drop under pressure
+  const ptr = active._qemu_wasm_vsock_rx_slot();
+  active.HEAPU8.set(packet, ptr);
+  active._qemu_wasm_vsock_rx_push(packet.byteLength);
 }
 
 // ── audio ring (the -audiodev wasm seam; audio/wasm.c, #727) ───────────────
@@ -216,24 +290,29 @@ let audioPeak = 0;
 
 function pumpAudio() {
   if (!engine) return;
-  const head = engine._qemu_wasm_audio_out_head();
-  const tail = engine._qemu_wasm_audio_out_tail();
+  const active = qemuAudioModule(engine);
+  const head = active._qemu_wasm_audio_out_head();
+  const tail = active._qemu_wasm_audio_out_tail();
   if (head === tail) return;
   const avail = (head - tail + audioRingSize) % audioRingSize;
   const frameBytes = audioChannels * 2; // s16
   const n = avail - (avail % frameBytes); // keep whole frames; rest waits
   if (n <= 0) return;
-  const base = engine._qemu_wasm_audio_out_buf();
-  const heap = engine.HEAPU8;
+  const base = active._qemu_wasm_audio_out_buf();
+  const heap = active.HEAPU8;
   const bytes = new Uint8Array(n);
-  for (let i = 0; i < n; i++) bytes[i] = heap[base + ((tail + i) % audioRingSize)];
-  engine._qemu_wasm_audio_out_set_tail((tail + n) % audioRingSize);
+  for (let i = 0; i < n; i++) bytes[i] = heap[base + ((tail + i) % audioRingSize)] ?? 0;
+  active._qemu_wasm_audio_out_set_tail((tail + n) % audioRingSize);
   const pcm = new Int16Array(bytes.buffer, 0, n >> 1);
   if (audioDebugTimer) {
     audioPumped += n;
-    for (let i = 0; i < pcm.length; i += 7) audioPeak = Math.max(audioPeak, Math.abs(pcm[i]));
+    for (let i = 0; i < pcm.length; i += 7)
+      audioPeak = Math.max(audioPeak, Math.abs(pcm[i] ?? Number.NaN));
   }
-  self.postMessage({ type: "audio", pcm, freq: audioFreq, channels: audioChannels }, [pcm.buffer]);
+  self.postMessage(
+    { type: "audio", pcm, freq: audioFreq, channels: audioChannels },
+    { transfer: [pcm.buffer] },
+  );
 }
 
 // ── chardev rings (the -chardev wasm seam; chardev/char-wasm.c) ────────────
@@ -265,10 +344,10 @@ function pumpChr() {
     const heap = engine.HEAPU8;
     const n = (head - tail + chrRingSize) % chrRingSize;
     const data = new Uint8Array(n);
-    for (let i = 0; i < n; i++) data[i] = heap[base + ((tail + i) % chrRingSize)];
+    for (let i = 0; i < n; i++) data[i] = heap[base + ((tail + i) % chrRingSize)] ?? 0;
     engine._qemu_wasm_chr_out_set_tail(slot, head);
     if (slot === monitorSlot) noteMonitorOutput(data);
-    self.postMessage({ type: "serial-out", uart: slot, data }, [data.buffer]);
+    self.postMessage({ type: "serial-out", uart: slot, data }, { transfer: [data.buffer] });
   }
 }
 
@@ -282,7 +361,7 @@ function chrReceive(slot: number, bytes: Uint8Array) {
   const base = engine._qemu_wasm_chr_in_buf(slot);
   const heap = engine.HEAPU8;
   for (let i = 0; i < bytes.length; i++) {
-    heap[base + ((head + i) % chrRingSize)] = bytes[i];
+    heap[base + ((head + i) % chrRingSize)] = bytes[i] ?? 0;
   }
   engine._qemu_wasm_chr_in_set_head(slot, (head + bytes.length) % chrRingSize);
   return true;
@@ -301,10 +380,10 @@ const HMP_ACK_TIMEOUT_MS = 2500;
 const HMP_ERROR_RE =
   /\b(error|could not|failed|locked|not found|no such|not inserted|no medium|no removable media)\b/i;
 let mediaQueue = Promise.resolve();
-const hmpWaiters = new Set();
+const hmpWaiters = new Set<{ push(chunk: string): void }>();
 
 function delay(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
 function hmpFailure(text: string, allowEmpty: boolean) {
@@ -323,14 +402,14 @@ function noteMonitorOutput(bytes: Uint8Array) {
   for (const waiter of hmpWaiters) waiter.push(text);
 }
 
-function waitForMonitorReply(cmd: string, opts = {}) {
+function waitForMonitorReply(cmd: string, opts: { allowEmpty?: boolean } = {}) {
   const allowEmpty = !!opts.allowEmpty;
   let text = "";
   let seenEcho = false;
   let timer = 0;
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => {
+  let resolve!: () => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<void>((res, rej) => {
     resolve = res;
     reject = rej;
   });
@@ -365,7 +444,7 @@ function waitForMonitorReply(cmd: string, opts = {}) {
 }
 
 /** @param {string} cmd a single HMP command line (no trailing newline) */
-async function monitorCmd(cmd: string, opts = {}) {
+async function monitorCmd(cmd: string, opts: { allowEmpty?: boolean } = {}) {
   if (monitorSlot < 0) throw new Error("QEMU monitor is unavailable");
   const bytes = hmpEnc.encode(cmd + "\n");
   for (const wait of HMP_WRITE_BACKOFF_MS) {
@@ -385,7 +464,7 @@ async function monitorCmd(cmd: string, opts = {}) {
 async function insertToolsCd(buf: ArrayBuffer) {
   if (!engine) throw new Error("QEMU is not running");
   await ejectToolsCd({ allowEmpty: true });
-  const path = `/pack/toolscd-${++toolsCdSeq}.iso`;
+  const path = `/pack/toolscd-${String(++toolsCdSeq)}.iso`;
   engine.FS.writeFile(path, new Uint8Array(buf));
   // Wrap BEFORE HMP change so the open that follows uses our stream_ops.
   try {
@@ -407,7 +486,7 @@ async function insertToolsCd(buf: ArrayBuffer) {
   }
 }
 
-async function ejectToolsCd(opts = {}) {
+async function ejectToolsCd(opts: { allowEmpty?: boolean } = {}) {
   if (!engine) throw new Error("QEMU is not running");
   await monitorCmd("eject -f toolscd", opts);
   if (toolsCdPath) {
@@ -426,7 +505,7 @@ function enqueueMediaOp(id: number, op: () => Promise<void>) {
         await op();
         self.postMessage({ type: "media-result", id });
       } catch (err) {
-        const message = String(err?.message || err);
+        const message = errorText(err);
         self.postMessage({ type: "worker-log", message: "media op failed: " + message });
         self.postMessage({ type: "media-result", id, error: message });
       }
@@ -486,7 +565,7 @@ function clipSet(text: string) {
 // The worker answers a "ping" with "ready" (the warmup handshake) and services
 // disk requests over the SAB (no reply message — it uses Atomics.notify).
 const DISK_FETCH_WORKER_SRC = `
-self.onmessage = async (e) => {
+self.onmessage = async (e: MessageEvent<WorkerMessage>) => {
   if (e.data === "ping") { self.postMessage("ready"); return; }
   const { url, ctl, data } = e.data;
   const c = new Int32Array(ctl);
@@ -504,7 +583,7 @@ self.onmessage = async (e) => {
   Atomics.notify(c, 0);
 };
 `;
-let diskWorker = null;
+let diskWorker: Worker | null = null;
 
 // Create + warm up the fetch worker EAGERLY (from the async boot path), before
 // any blocking read. Critical: a worker created lazily and then blocked-on in
@@ -517,7 +596,7 @@ function warmDiskWorker() {
   const w = new Worker(
     URL.createObjectURL(new Blob([DISK_FETCH_WORKER_SRC], { type: "text/javascript" })),
   );
-  return new Promise((resolve) => {
+  return new Promise<void>((resolve) => {
     w.onmessage = (e) => {
       if (e.data === "ready") {
         diskWorker = w;
@@ -537,7 +616,12 @@ function warmDiskWorker() {
  *  wakes (a stalled fetch parks this whole thread). A "start"/"retry" left
  *  open with no following message names the exact part URL the machine wedged
  *  on — the host's watchdog (qemu.js) turns that into a visible diagnosis. */
-function diskFetchSync(url, ctl, data) {
+function diskFetchSync(
+  url: string,
+  ctl: Int32Array<SharedArrayBuffer>,
+  data: Uint8Array<SharedArrayBuffer>,
+) {
+  if (!diskWorker) throw new Error("QEMU disk fetch worker has not warmed up");
   // One retry — a transient network blip shouldn't fault the guest's disk.
   for (let attempt = 0; attempt < 2; attempt++) {
     self.postMessage({ type: "disk-fetch", phase: attempt ? "retry" : "start", url });
@@ -567,33 +651,27 @@ function mediaActivityKind(kind: string | undefined): "hdd" | "cdrom" | "floppy"
 }
 
 function wrapDiskActivity(
-  node: {
-    stream_ops: Record<string, unknown>;
-    contents?: { get?: (idx: number) => unknown };
-    _cbDiskAct?: boolean;
-  },
+  node: QemuFileNode | null | undefined,
   kind: "hdd" | "cdrom" | "floppy",
   id?: string,
 ): void {
   if (!node || node._cbDiskAct) return;
   node._cbDiskAct = true;
-  const ops = { ...node.stream_ops } as {
-    read?: (...args: unknown[]) => number;
-    write?: (...args: unknown[]) => number;
-    [k: string]: unknown;
-  };
+  const ops = { ...node.stream_ops };
   const prevRead = ops.read;
   const prevWrite = ops.write;
-  const fire = () => self.postMessage({ type: "disk-activity", kind, id });
+  const fire = () => {
+    self.postMessage({ type: "disk-activity", kind, id });
+  };
   if (prevRead) {
-    ops.read = (...args: unknown[]) => {
+    ops.read = (...args: Parameters<QemuRead>) => {
       const n = prevRead.apply(ops, args);
       if (n > 0) fire();
       return n;
     };
   }
   if (prevWrite) {
-    ops.write = (...args: unknown[]) => {
+    ops.write = (...args: Parameters<QemuWrite>) => {
       const n = prevWrite.apply(ops, args);
       if (n > 0) fire();
       return n;
@@ -601,7 +679,7 @@ function wrapDiskActivity(
   }
   node.stream_ops = ops;
   const c = node.contents;
-  if (c && typeof c.get === "function") {
+  if (c && "get" in c && typeof c.get === "function") {
     const prevGet = c.get.bind(c);
     c.get = (idx: number) => {
       const v = prevGet(idx);
@@ -612,7 +690,7 @@ function wrapDiskActivity(
 }
 
 function tryWrapPath(
-  FS: { lookupPath: (p: string) => { node: Parameters<typeof wrapDiskActivity>[0] } },
+  FS: QemuFs,
   path: string,
   kind: "hdd" | "cdrom" | "floppy",
   id?: string,
@@ -640,13 +718,20 @@ function tryWrapPath(
 // on exact slices — no network, no fetch worker, no Atomics bridge.
 
 /** @type {{ blockSize: number, dirties: Map<number, Uint8Array> } | null} */
-let mediaJournal = null;
+let mediaJournal: { blockSize: number; dirties: Map<number, Uint8Array> } | null = null;
 
 function createLazyPartsFile(
-  FS,
-  parent,
-  name,
-  { url, size, chunkSize, blob, writable, initialDirties },
+  FS: QemuFs,
+  parent: string,
+  name: string,
+  {
+    url,
+    size,
+    chunkSize,
+    blob,
+    writable,
+    initialDirties,
+  }: MediaConfig & { writable: boolean; initialDirties: Map<number, Uint8Array> | null },
 ) {
   const cs = chunkSize || QEMU_DEFAULT_BLOCK_SIZE;
   /** @type {Map<number, Uint8Array>} writable COW journal (full cs-sized blocks) */
@@ -661,16 +746,15 @@ function createLazyPartsFile(
 
   const readBaseSpan = (() => {
     if (blob) {
-      const reader = new FileReaderSync();
-      return (position, length) =>
-        new Uint8Array(reader.readAsArrayBuffer(blob.slice(position, position + length)));
+      const read = createQemuDiskReader();
+      return (position: number, length: number) => read(blob.slice(position, position + length));
     }
     return null;
   })();
 
   // Network path state (only when no blob).
-  let fetchChunk = null;
-  let prefetchAhead = (_from) => {};
+  let fetchChunk: ((index: number) => Uint8Array) | null = null;
+  let prefetchAhead = (_from: number) => {};
   if (!blob) {
     const extMatch = url.match(/\.[^./]+$/);
     const ext = extMatch ? extMatch[0] : "";
@@ -683,11 +767,11 @@ function createLazyPartsFile(
     const inflight: Set<number> = new Set();
     const ctl = new Int32Array(new SharedArrayBuffer(8));
     const staging = new Uint8Array(new SharedArrayBuffer(cs));
-    const partUrlFor = (n) => {
+    const partUrlFor = (n: number) => {
       const start = n * cs;
-      return `${base}${start}-${start + cs}${ext}`;
+      return `${base}${String(start)}-${String(start + cs)}${ext}`;
     };
-    const fetchPart = (n) => {
+    const fetchPart = (n: number) => {
       const partUrl = partUrlFor(n);
       const len = diskFetchSync(partUrl, ctl, staging);
       if (len < 0) {
@@ -702,7 +786,9 @@ function createLazyPartsFile(
         if (dirties.has(n) || cache.has(n) || inflight.has(n)) continue;
         inflight.add(n);
         fetch(partUrlFor(n), { referrerPolicy: "no-referrer" })
-          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("HTTP " + r.status))))
+          .then((r) =>
+            r.ok ? r.arrayBuffer() : Promise.reject(new Error("HTTP " + String(r.status))),
+          )
           .then((buf) => {
             if (!dirties.has(n) && !cache.has(n)) cache.set(n, new Uint8Array(buf));
           })
@@ -720,15 +806,16 @@ function createLazyPartsFile(
     };
   }
 
-  const loadBlobChunk = (n) => {
+  const loadBlobChunk = (n: number) => {
     const start = n * cs;
     const len = Math.min(cs, size - start);
     const out = new Uint8Array(cs);
+    if (!readBaseSpan) throw new Error("QEMU downloaded-disk reads require a blob source");
     out.set(readBaseSpan(start, len), 0);
     return out;
   };
 
-  const chunk = (n) => {
+  const chunk = (n: number) => {
     const d = dirties.get(n);
     if (d) return d;
     // Network path: return the cached part reference (no copy on read).
@@ -736,7 +823,7 @@ function createLazyPartsFile(
     return loadBlobChunk(n);
   };
 
-  const ensureDirty = (n) => {
+  const ensureDirty = (n: number) => {
     let d = dirties.get(n);
     if (d) return d;
     // COW: copy base bytes into a fresh cs-sized block before mutating.
@@ -752,21 +839,17 @@ function createLazyPartsFile(
   };
 
   // Single-chunk memo for contents.get (mmap byte path).
-  let memoIdx = -1;
-  let memo = null;
+  let memo: { index: number; bytes: Uint8Array } | null = null;
   const contents = {
     length: size,
-    get(idx) {
+    get(idx: number) {
       if (idx < 0 || idx >= size) return undefined;
       const n = (idx / cs) | 0;
-      if (n !== memoIdx) {
-        memo = chunk(n);
-        memoIdx = n;
-      }
-      return memo[idx % cs];
+      if (!memo || n !== memo.index) memo = { index: n, bytes: chunk(n) };
+      return memo.bytes[idx % cs];
     },
   };
-  const node = FS.createFile(parent, name, { isDevice: false }, true, !!writable);
+  const node = FS.createFile(parent, name, { isDevice: false }, true, writable);
   node.contents = contents;
   Object.defineProperties(node, {
     usedBytes: {
@@ -776,7 +859,7 @@ function createLazyPartsFile(
     },
   });
   const stream_ops = { ...node.stream_ops };
-  stream_ops.read = (stream, buffer, offset, length, position) => {
+  stream_ops.read = (_stream, buffer, offset, length, position) => {
     if (position >= size) return 0;
     const n = Math.min(size - position, length);
     let done = 0;
@@ -792,7 +875,7 @@ function createLazyPartsFile(
     return n;
   };
   if (writable) {
-    stream_ops.write = (stream, buffer, offset, length, position) => {
+    stream_ops.write = (_stream, buffer, offset, length, position) => {
       if (position >= size) return 0;
       const n = Math.min(size - position, length);
       let done = 0;
@@ -803,7 +886,7 @@ function createLazyPartsFile(
         const take = Math.min(n - done, cs - co);
         const d = ensureDirty(ci);
         d.set(buffer.subarray(offset + done, offset + done + take), co);
-        memoIdx = -1; // invalidate mmap memo
+        memo = null; // invalidate mmap memo
         done += take;
       }
       return n;
@@ -812,17 +895,19 @@ function createLazyPartsFile(
   node.stream_ops = stream_ops;
 }
 
-async function boot(m) {
+async function boot(m: InitMessage) {
   // m.files maps asset name -> same-origin URL under vendor/qemu/ (resolved
   // by the host against its own module URL).
   const urls = new Map(Object.entries(m.files));
 
   // MEMFS payload (BIOS roms + kernel + disk image [+ saved state]) fetched
   // up front; written into /pack in preRun below.
-  const packEntries = [];
+  const packEntries: [string, Uint8Array][] = [];
   for (const name of m.pack) {
-    const resp = await fetch(urls.get(name));
-    if (!resp.ok) throw new Error(`fetch ${name}: ${resp.status}`);
+    const url = urls.get(name);
+    if (!url) throw new Error(`QEMU pack URL is missing: ${name}`);
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`fetch ${name}: ${String(resp.status)}`);
     packEntries.push([name, new Uint8Array(await resp.arrayBuffer())]);
   }
   // Derived x86 profiles boot a remote disk image. Whole-fetch non-HDA
@@ -833,13 +918,14 @@ async function boot(m) {
   // no-referrer: the v86 image host (i.copy.sh) 403s any request carrying a
   // Referer, and a worker's fetches don't inherit the page's referrer meta.
   /** @type {Blob | null} whole-fetched HDA bytes for the lazy writable path */
-  let wholeHdaBlob = null;
+  let wholeHdaBlob: Blob | null = null;
   if (m.media && !m.media.lazy && !m.media.blob) {
     const resp = await fetch(m.media.url, { referrerPolicy: "no-referrer" });
-    if (!resp.ok) throw new Error(`fetch boot image: ${resp.status}`);
+    if (!resp.ok) throw new Error(`fetch boot image: ${String(resp.status)}`);
     const fileName = m.media.url.split("/").pop();
-    const chunks = [];
+    const chunks: Uint8Array[] = [];
     let loaded = 0;
+    if (!resp.body) throw new TypeError("QEMU boot image response has no body");
     const reader = resp.body.getReader();
     for (;;) {
       const { done, value } = await reader.read();
@@ -860,7 +946,7 @@ async function boot(m) {
   const savedState = m.savedState ? new Uint8Array(m.savedState) : null;
 
   /** @type {Map<number, Uint8Array> | null} */
-  let initialDirties = null;
+  let initialDirties: Map<number, Uint8Array> | null = null;
   if (m.diskOverlay && m.diskOverlay.byteLength) {
     try {
       const { blockSize, blocks } = unpackToQemuDirties(new Uint8Array(m.diskOverlay));
@@ -871,7 +957,7 @@ async function boot(m) {
     } catch (err) {
       self.postMessage({
         type: "worker-log",
-        message: "disk overlay ignored: " + (err?.message || err),
+        message: "disk overlay ignored: " + errorText(err),
       });
     }
   }
@@ -884,22 +970,27 @@ async function boot(m) {
   const useLazyMedia = !!(m.media && (m.media.lazy || mediaBlob || m.media.kind === "hda"));
   if (useLazyMedia && m.media?.lazy && !mediaBlob) await warmDiskWorker();
 
-  const factory = (await import(/* @vite-ignore */ urls.get(m.engineJs))).default;
+  const engineUrl = urls.get(m.engineJs);
+  if (!engineUrl) throw new Error(`QEMU engine URL is missing: ${m.engineJs}`);
 
-  const config = {
+  const config: QemuOptions = {
     arguments: m.args,
     // Pthread workers bootstrap themselves from the main script: the ES6
     // worker stub does a bare `import(urlOrBlob)`, so this MUST be a URL
     // string (a Blob would stringify to "[object Blob]").
-    mainScriptUrlOrBlob: urls.get(m.engineJs),
+    mainScriptUrlOrBlob: engineUrl,
     locateFile: (path) => {
       const file = urls.get(path) || path;
       // Emscripten passes this value straight to node:worker_threads.Worker.
       // Bun accepts a file URL object there, but rejects its string form.
       return path.endsWith(".worker.js") && file.startsWith("file:") ? new URL(file) : file;
     },
-    print: (text) => self.postMessage({ type: "worker-log", message: "stdout: " + text }),
-    printErr: (text) => self.postMessage({ type: "worker-log", message: text }),
+    print: (text) => {
+      self.postMessage({ type: "worker-log", message: "stdout: " + text });
+    },
+    printErr: (text) => {
+      self.postMessage({ type: "worker-log", message: text });
+    },
     preRun: [
       (mod) => {
         const FS = mod.FS;
@@ -932,7 +1023,7 @@ async function boot(m) {
     ],
   };
 
-  engine = await factory(config);
+  engine = await createQemu(engineUrl, config);
   frameTimer = setInterval(pumpFrame, 33);
   // Net pump runs tighter than the frame pump — a 33ms tx latency would gate
   // every TCP round trip; 4ms matches the C side's rx poll.
@@ -951,9 +1042,10 @@ async function boot(m) {
   // audio, well under the ring's ~1.3s depth, keeping latency low without
   // spinning. The ring's format is fixed by the audiodev opts.
   if (m.audio) {
-    audioRingSize = engine._qemu_wasm_audio_ring_size();
-    audioFreq = engine._qemu_wasm_audio_out_freq() || 48000;
-    audioChannels = engine._qemu_wasm_audio_out_channels() || 2;
+    const audio = qemuAudioModule(engine);
+    audioRingSize = audio._qemu_wasm_audio_ring_size();
+    audioFreq = audio._qemu_wasm_audio_out_freq() || 48000;
+    audioChannels = audio._qemu_wasm_audio_out_channels() || 2;
     audioTimer = setInterval(pumpAudio, 20);
     if (m.audioDebug) {
       audioDebugTimer = setInterval(() => {
@@ -961,9 +1053,9 @@ async function boot(m) {
         self.postMessage({
           type: "worker-log",
           message:
-            `[machines-audio qemu] ring head ${engine._qemu_wasm_audio_out_head()} ` +
-            `tail ${engine._qemu_wasm_audio_out_tail()} of ${audioRingSize}; ` +
-            `pumped ${audioPumped} bytes, peak ${audioPeak} (${audioFreq} Hz x${audioChannels})`,
+            `[machines-audio qemu] ring head ${String(audio._qemu_wasm_audio_out_head())} ` +
+            `tail ${String(audio._qemu_wasm_audio_out_tail())} of ${String(audioRingSize)}; ` +
+            `pumped ${String(audioPumped)} bytes, peak ${String(audioPeak)} (${String(audioFreq)} Hz x${String(audioChannels)})`,
         });
         audioPeak = 0;
       }, 2000);
@@ -976,8 +1068,9 @@ async function boot(m) {
   self.postMessage({ type: "ready" });
 }
 
-async function saveState(id) {
+async function saveState(id: number) {
   try {
+    if (!engine) throw new Error("QEMU is not running");
     engine._qemu_wasm_input(CTL_SAVE, 0, 0);
     // Poll until the synchronous save lands (status exported by the patch;
     // the save itself runs inside one display-refresh tick). Cap at 60s.
@@ -992,20 +1085,20 @@ async function saveState(id) {
     }
     // The C side stops the VM around the save and resumes it itself.
     const bytes = engine.FS.readFile("/state.bin");
-    self.postMessage({ type: "save-result", id, buf: bytes.buffer }, [bytes.buffer]);
+    self.postMessage({ type: "save-result", id, buf: bytes.buffer }, { transfer: [bytes.buffer] });
   } catch (err) {
-    self.postMessage({ type: "save-result", id, error: String(err?.message || err) });
+    self.postMessage({ type: "save-result", id, error: errorText(err) });
   }
 }
 
-self.onmessage = async (e) => {
+self.onmessage = async (e: MessageEvent<WorkerMessage>) => {
   const m = e.data;
   switch (m.type) {
     case "init":
       try {
         await boot(m);
       } catch (err) {
-        self.postMessage({ type: "error", message: String(err?.message || err) });
+        self.postMessage({ type: "error", message: errorText(err) });
       }
       break;
     case "key": {
@@ -1047,11 +1140,9 @@ self.onmessage = async (e) => {
       // Verification hook (browser→hub proof): does our peer own the hub's
       // clipboard selection now? Answered on the next tick so a just-enqueued
       // CTL_CLIP_SET has drained on the main loop first.
-      setTimeout(
-        () =>
-          self.postMessage({ type: "clip-owns", id: m.id, owns: !!engine?._qemu_wasm_clip_owns() }),
-        300,
-      );
+      setTimeout(() => {
+        self.postMessage({ type: "clip-owns", id: m.id, owns: !!engine?._qemu_wasm_clip_owns() });
+      }, 300);
       break;
     case "pause":
       engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
@@ -1072,14 +1163,15 @@ self.onmessage = async (e) => {
           break;
         }
         const packed = packFromQemuDirties(mediaJournal.dirties, mediaJournal.blockSize);
-        self.postMessage({ type: "save-disk-result", id: m.id, buf: packed.buffer }, [
-          packed.buffer,
-        ]);
+        self.postMessage(
+          { type: "save-disk-result", id: m.id, buf: packed.buffer },
+          { transfer: [packed.buffer] },
+        );
       } catch (err) {
         self.postMessage({
           type: "save-disk-result",
           id: m.id,
-          error: String(err?.message || err),
+          error: errorText(err),
         });
       }
       break;

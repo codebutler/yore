@@ -1,3 +1,5 @@
+import { promiseFrom } from "../std/promise.ts";
+import { required as requireFixture } from "../std/testing/required.ts";
 // Executed tests for what a debugger can do while the program is stopped
 // (Wrench F18): evaluate in a frame, expand values, set the next statement,
 // stop on a runtime error, hot swap in break mode, and debugged glue.
@@ -27,7 +29,7 @@ async function session(
   const vm = await createVM({
     thread: "worker",
     write: (text) => chunks.push(text),
-    onError: (_type, module, line, message) => errors.push(`${module}:${line}: ${message}`),
+    onError: (_type, module, line, message) => errors.push(`${module}:${String(line)}: ${message}`),
     ...(opts.methods ? { methods: opts.methods } : {}),
     ...(opts.binMethods ? { binMethods: opts.binMethods } : {}),
     ...(opts.stdlib ? { stdlib: true } : {}),
@@ -72,11 +74,14 @@ describe("evaluate in a stopped frame", () => {
   test("locals, parameters, fields, implicit calls and top-level variables", async () => {
     const s = await session();
     try {
-      s.vm.debugger!.setBreakpoints([9]);
+      requireFixture(
+        s.vm.debugger,
+        "debug-stopped.test.ts:75: expected s.vm.debugger",
+      ).setBreakpoints([9]);
       const done = s.vm.interpret(POINT, { debug: true });
       const stop = await s.next();
       expect(stop.line).toBe(9);
-      const d = s.vm.debugger!;
+      const d = requireFixture(s.vm.debugger, "debug-stopped.test.ts:79: expected s.vm.debugger");
       // Inside a method a lowercase name that is not a local is a call on
       // `this`, exactly as in the method's own code.
       const value = await d.evaluate("total * 10 + extra + _x + x");
@@ -105,26 +110,41 @@ describe("evaluate in a stopped frame", () => {
       // Nothing an evaluation did went to onError.
       expect(s.errors).toEqual([]);
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 
   test("a runaway evaluation is ended; the program stays stopped", async () => {
     const s = await session();
     try {
-      s.vm.debugger!.setBreakpoints([9]);
+      requireFixture(
+        s.vm.debugger,
+        "debug-stopped.test.ts:115: expected s.vm.debugger",
+      ).setBreakpoints([9]);
       const done = s.vm.interpret(POINT, { debug: true });
       await s.next();
-      expect(await s.vm.debugger!.evaluate("while (true) {}", { expression: false })).toEqual({
+      expect(
+        await requireFixture(
+          s.vm.debugger,
+          "debug-stopped.test.ts:118: expected s.vm.debugger",
+        ).evaluate("while (true) {}", { expression: false }),
+      ).toEqual({
         ok: false,
         kind: "runtime",
         message: "Stopped: the code ran too long.",
       });
-      expect(await s.vm.debugger!.evaluate("extra")).toMatchObject({ value: { value: "5" } });
-      s.vm.debugger!.resume("continue");
+      expect(
+        await requireFixture(
+          s.vm.debugger,
+          "debug-stopped.test.ts:123: expected s.vm.debugger",
+        ).evaluate("extra"),
+      ).toMatchObject({ value: { value: "5" } });
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:124: expected s.vm.debugger").resume(
+        "continue",
+      );
       expect(await done).toBe(0);
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 
@@ -148,16 +168,18 @@ describe("evaluate in a stopped frame", () => {
         debug: true,
       });
       await parked;
-      s.vm.debugger!.pause();
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:151: expected s.vm.debugger").pause();
       answer("back");
       const stop = await s.next();
       // Line 1 still: the call returns into it (the assignment to r).
       expect([stop.reason, stop.line]).toEqual(["pause", 1]);
-      s.vm.debugger!.resume("continue");
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:156: expected s.vm.debugger").resume(
+        "continue",
+      );
       expect(await done).toBe(0);
       expect(s.output()).toBe("back\n");
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 
@@ -184,45 +206,64 @@ describe("evaluate in a stopped frame", () => {
         },
       );
       await parked;
-      s.vm.debugger!.pause();
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:187: expected s.vm.debugger").pause();
       answer(new TextEncoder().encode("back"));
       const stop = await s.next();
       // Line 1 still: the call returns into it (the assignment to r).
       expect([stop.reason, stop.line]).toEqual(["pause", 1]);
-      s.vm.debugger!.resume("continue");
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:192: expected s.vm.debugger").resume(
+        "continue",
+      );
       expect(await done).toBe(0);
       expect(s.output()).toBe("back\n");
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 
   test("host methods called while stopped are answered", async () => {
     const s = await session({ methods: { twice: (arg) => String(Number(arg) * 2) } });
     try {
-      s.vm.debugger!.setBreakpoints([2]);
+      requireFixture(
+        s.vm.debugger,
+        "debug-stopped.test.ts:203: expected s.vm.debugger",
+      ).setBreakpoints([2]);
       const done = s.vm.interpret(`var n = 21\nSystem.print(n)`, { debug: true });
       await s.next();
-      expect(await s.vm.debugger!.evaluate(`RawHost_.call("twice", n.toString)`)).toMatchObject({
+      expect(
+        await requireFixture(
+          s.vm.debugger,
+          "debug-stopped.test.ts:206: expected s.vm.debugger",
+        ).evaluate(`RawHost_.call("twice", n.toString)`),
+      ).toMatchObject({
         ok: true,
         value: { value: '"42"' },
       });
-      expect(await s.vm.debugger!.evaluate(`RawHost_.call("nope", "")`)).toMatchObject({
+      expect(
+        await requireFixture(
+          s.vm.debugger,
+          "debug-stopped.test.ts:210: expected s.vm.debugger",
+        ).evaluate(`RawHost_.call("nope", "")`),
+      ).toMatchObject({
         ok: true,
         value: { value: '""' },
       });
-      s.vm.debugger!.resume("continue");
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:214: expected s.vm.debugger").resume(
+        "continue",
+      );
       expect(await done).toBe(0);
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 
   test.each([false, true])(
     "a rejected stopped host call is consumed once (binary=%s)",
     async (binary) => {
-      const fail = async () => {
-        throw new Error("stopped host rejected");
+      const fail = () => {
+        return promiseFrom(() => {
+          throw new Error("stopped host rejected");
+        });
       };
       const s = await session({
         methods: { fail, echo: (arg) => arg },
@@ -230,13 +271,13 @@ describe("evaluate in a stopped frame", () => {
       });
       try {
         const hostCall = `Host.${binary ? "callBin" : "call"}`;
-        s.vm.debugger!.setBreakpoints([2]);
+        requireFixture(s.vm.debugger, "expected s.vm.debugger").setBreakpoints([2]);
         const done = s.vm.interpret(
           `var n = 21\nSystem.print(n)\nSystem.print(${hostCall}("echo", "resumed"))`,
           { debug: true },
         );
         await s.next();
-        const d = s.vm.debugger!;
+        const d = requireFixture(s.vm.debugger, "expected s.vm.debugger");
         expect(await d.evaluate(`${hostCall}("fail", "")`)).toEqual({
           ok: false,
           kind: "runtime",
@@ -252,7 +293,7 @@ describe("evaluate in a stopped frame", () => {
         // Evaluation failures belong to their reply, not the running program.
         expect(s.errors).toEqual([]);
       } finally {
-        s.vm.dispose();
+        await s.vm.dispose();
       }
     },
   );
@@ -262,15 +303,18 @@ describe("expanding values", () => {
   test("lists, maps and instance fields, from locals, globals and results", async () => {
     const s = await session();
     try {
-      s.vm.debugger!.setBreakpoints([9]);
+      requireFixture(
+        s.vm.debugger,
+        "debug-stopped.test.ts:226: expected s.vm.debugger",
+      ).setBreakpoints([9]);
       const done = s.vm.interpret(POINT, { debug: true });
       const stop = await s.next();
-      const d = s.vm.debugger!;
+      const d = requireFixture(s.vm.debugger, "debug-stopped.test.ts:229: expected s.vm.debugger");
       const globals = stop.globals;
       const listIndex = globals.findIndex((v) => v.name === "list");
-      expect(globals[listIndex]!.children).toBe(3);
+      expect(globals[listIndex].children).toBe(3);
       const items = await d.children({ root: { kind: "global", index: listIndex }, path: [] });
-      expect(items.map((v) => `${v.name}=${v.value}/${v.children}`)).toEqual([
+      expect(items.map((v) => `${v.name}=${v.value}/${String(v.children)}`)).toEqual([
         "[0]=1/0",
         "[1]=[2, 3]/2",
         "[2]={1 entry}/1",
@@ -285,7 +329,7 @@ describe("expanding values", () => {
       });
       expect(fields.map((v) => `${v.name}=${v.value}`)).toEqual(["_x=1", "_y=2"]);
       // `this` in the method's frame expands the same way.
-      const thisIndex = stop.frames[0]!.variables.findIndex((v) => v.name === "this");
+      const thisIndex = stop.frames[0].variables.findIndex((v) => v.name === "this");
       expect(
         (await d.children({ root: { kind: "frame", frame: 0, index: thisIndex }, path: [] })).map(
           (v) => v.name,
@@ -302,7 +346,7 @@ describe("expanding values", () => {
       d.resume("continue");
       expect(await done).toBe(0);
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 });
@@ -324,34 +368,67 @@ System.print(trace)
   test("runs lines again, and a new stop reports the new line", async () => {
     const s = await session();
     try {
-      s.vm.debugger!.setBreakpoints([8]);
+      requireFixture(
+        s.vm.debugger,
+        "debug-stopped.test.ts:288: expected s.vm.debugger",
+      ).setBreakpoints([8]);
       const done = s.vm.interpret(LOOP, { debug: true });
       expect((await s.next()).line).toBe(8);
-      s.vm.debugger!.setBreakpoints([]);
-      expect(await s.vm.debugger!.setNextStatement(3)).toBe("moved");
+      requireFixture(
+        s.vm.debugger,
+        "debug-stopped.test.ts:291: expected s.vm.debugger",
+      ).setBreakpoints([]);
+      expect(
+        await requireFixture(
+          s.vm.debugger,
+          "debug-stopped.test.ts:292: expected s.vm.debugger",
+        ).setNextStatement(3),
+      ).toBe("moved");
       expect((await s.next()).line).toBe(3);
-      s.vm.debugger!.resume("continue");
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:294: expected s.vm.debugger").resume(
+        "continue",
+      );
       expect(await done).toBe(0);
       expect(s.output()).toBe("[1, 2, 10, 20, 1, 2, 10, 20, 3]\n");
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 
   test("refuses a line inside a loop it is not in, and a line with no statement", async () => {
     const s = await session();
     try {
-      s.vm.debugger!.setBreakpoints([3]);
+      requireFixture(
+        s.vm.debugger,
+        "debug-stopped.test.ts:305: expected s.vm.debugger",
+      ).setBreakpoints([3]);
       const done = s.vm.interpret(LOOP, { debug: true });
       await s.next();
-      expect(await s.vm.debugger!.setNextStatement(6)).toBe("out-of-scope");
-      expect(await s.vm.debugger!.setNextStatement(7)).toBe("no-statement");
+      expect(
+        await requireFixture(
+          s.vm.debugger,
+          "debug-stopped.test.ts:308: expected s.vm.debugger",
+        ).setNextStatement(6),
+      ).toBe("out-of-scope");
+      expect(
+        await requireFixture(
+          s.vm.debugger,
+          "debug-stopped.test.ts:309: expected s.vm.debugger",
+        ).setNextStatement(7),
+      ).toBe("no-statement");
       // Another function's line is not this function's statement.
-      expect(await s.vm.debugger!.setNextStatement(10)).toBe("no-statement");
-      s.vm.debugger!.resume("continue");
+      expect(
+        await requireFixture(
+          s.vm.debugger,
+          "debug-stopped.test.ts:311: expected s.vm.debugger",
+        ).setNextStatement(10),
+      ).toBe("no-statement");
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:312: expected s.vm.debugger").resume(
+        "continue",
+      );
       expect(await done).toBe(0);
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 });
@@ -360,8 +437,10 @@ describe("stop on errors", () => {
   test.each([false, true])(
     "a rejected host call stops at its caller and retains the error (binary=%s)",
     async (binary) => {
-      const fail = async () => {
-        throw new Error("running host rejected");
+      const fail = () => {
+        return promiseFrom(() => {
+          throw new Error("running host rejected");
+        });
       };
       const s = await session({
         stopOnErrors: true,
@@ -381,16 +460,20 @@ describe("stop on errors", () => {
         });
         // A successful nested host call must not clear the stopped fiber's
         // error when the synchronous error channel is checked.
-        expect(await s.vm.debugger!.evaluate(`${hostCall}("echo", "nested")`)).toMatchObject({
+        expect(
+          await requireFixture(s.vm.debugger, "expected s.vm.debugger").evaluate(
+            `${hostCall}("echo", "nested")`,
+          ),
+        ).toMatchObject({
           ok: true,
           value: { value: '"nested"' },
         });
-        s.vm.debugger!.resume("continue");
+        requireFixture(s.vm.debugger, "expected s.vm.debugger").resume("continue");
         expect(await done).toBe(2);
         expect(s.errors[0]).toBe(":-1: running host rejected");
         expect(s.output()).toBe("");
       } finally {
-        s.vm.dispose();
+        await s.vm.dispose();
       }
     },
   );
@@ -415,15 +498,17 @@ System.print("after")
         message: "Num does not implement 'nope'.",
       });
       expect(stop.frames.map((f) => f.line)).toEqual([3, 6]);
-      expect(stop.frames[0]!.variables).toEqual([
+      expect(stop.frames[0].variables).toEqual([
         { name: "a", type: "Num", value: "1", children: 0 },
       ]);
-      s.vm.debugger!.resume("continue");
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:344: expected s.vm.debugger").resume(
+        "continue",
+      );
       expect(await done).toBe(2);
       expect(s.errors[0]).toBe(":-1: Num does not implement 'nope'.");
       expect(s.output()).toBe("");
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 
@@ -432,14 +517,21 @@ System.print("after")
     try {
       const done = s.vm.interpret(RISKY, { debug: true });
       await s.next();
-      expect(await s.vm.debugger!.setNextStatement(4)).toBe("moved");
+      expect(
+        await requireFixture(
+          s.vm.debugger,
+          "debug-stopped.test.ts:358: expected s.vm.debugger",
+        ).setNextStatement(4),
+      ).toBe("moved");
       expect(await s.next()).toMatchObject({ reason: "error", line: 4 });
-      s.vm.debugger!.resume("continue");
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:360: expected s.vm.debugger").resume(
+        "continue",
+      );
       expect(await done).toBe(0);
       expect(s.output()).toBe("resumed 1\nafter\n");
       expect(s.errors).toEqual([]);
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 
@@ -451,13 +543,13 @@ System.print("after")
       ).toBe(0);
       expect(s.output()).toBe("ok\n");
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
     const plain = await session();
     try {
       expect(await plain.vm.interpret(RISKY, { debug: true })).toBe(2);
     } finally {
-      plain.vm.dispose();
+      await plain.vm.dispose();
     }
   });
 });
@@ -491,7 +583,7 @@ describe("edit and continue in break mode", () => {
         debug: true,
       });
       await parked;
-      s.vm.debugger!.pause();
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:417: expected s.vm.debugger").pause();
       answer("null");
       const stop = await s.next();
       expect([stop.reason, stop.line]).toEqual(["pause", 3]);
@@ -499,13 +591,15 @@ describe("edit and continue in break mode", () => {
       expect(await s.vm.hotSwap(old.replace('"old"', '"new"'), "Handler")).toEqual({
         status: "ok",
       });
-      s.vm.debugger!.resume("continue");
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:425: expected s.vm.debugger").resume(
+        "continue",
+      );
       expect(await call).toBe(0);
       expect(s.output()).toBe("old\n");
       expect(await s.vm.interpret("h.run()", { library: true })).toBe(0);
       expect(s.output()).toBe("old\nnew\n");
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 
@@ -521,7 +615,10 @@ describe("edit and continue in break mode", () => {
 }
 `;
       expect(await s.vm.interpret(program + "var g = Greeter.new()")).toBe(0);
-      s.vm.debugger!.setBreakpoints([4]);
+      requireFixture(
+        s.vm.debugger,
+        "debug-stopped.test.ts:447: expected s.vm.debugger",
+      ).setBreakpoints([4]);
       // Debugged glue: stops in the program's lines it calls.
       const call = s.vm.interpret("g.greet()", { library: true, debug: true });
       expect((await s.next()).line).toBe(4);
@@ -530,14 +627,19 @@ describe("edit and continue in break mode", () => {
         "Greeter",
       );
       expect(swapped).toEqual({ status: "ok" });
-      s.vm.debugger!.setBreakpoints([]);
-      s.vm.debugger!.resume("continue");
+      requireFixture(
+        s.vm.debugger,
+        "debug-stopped.test.ts:456: expected s.vm.debugger",
+      ).setBreakpoints([]);
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:457: expected s.vm.debugger").resume(
+        "continue",
+      );
       expect(await call).toBe(0);
       expect(s.output()).toBe("old\nold again\n");
       expect(await s.vm.interpret("g.greet()", { library: true })).toBe(0);
       expect(s.output()).toBe("old\nold again\nnew\nnew again\n");
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 
@@ -554,7 +656,10 @@ describe("edit and continue in break mode", () => {
 }
 `;
       expect(await s.vm.interpret(program + "var g = Greeter.new()")).toBe(0);
-      s.vm.debugger!.setBreakpoints([5]);
+      requireFixture(
+        s.vm.debugger,
+        "debug-stopped.test.ts:480: expected s.vm.debugger",
+      ).setBreakpoints([5]);
       const call = s.vm.interpret('System.print("got " + g.greet("x"))', {
         library: true,
         debug: true,
@@ -564,14 +669,24 @@ describe("edit and continue in break mode", () => {
       // 100 lines down), so a line names one body or the other.
       const edited = "\n".repeat(99) + program.replace('"old "', '"new "');
       expect(await s.vm.hotSwap(edited, "Greeter")).toEqual({ status: "ok" });
-      s.vm.debugger!.setBreakpoints([]);
-      expect(await s.vm.debugger!.setNextStatement(103)).toBe("moved");
+      requireFixture(
+        s.vm.debugger,
+        "debug-stopped.test.ts:490: expected s.vm.debugger",
+      ).setBreakpoints([]);
+      expect(
+        await requireFixture(
+          s.vm.debugger,
+          "debug-stopped.test.ts:491: expected s.vm.debugger",
+        ).setNextStatement(103),
+      ).toBe("moved");
       expect((await s.next()).line).toBe(103);
-      s.vm.debugger!.resume("continue");
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:493: expected s.vm.debugger").resume(
+        "continue",
+      );
       expect(await call).toBe(0);
       expect(s.output()).toBe("new x\ngot new x\n");
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 
@@ -586,7 +701,10 @@ describe("edit and continue in break mode", () => {
 }
 `;
       expect(await s.vm.interpret(program + "var g = Greeter.new()")).toBe(0);
-      s.vm.debugger!.setBreakpoints([4]);
+      requireFixture(
+        s.vm.debugger,
+        "debug-stopped.test.ts:512: expected s.vm.debugger",
+      ).setBreakpoints([4]);
       const call = s.vm.interpret("g.greet()", { library: true, debug: true });
       await s.next();
       const swapped = await s.vm.hotSwap(
@@ -594,11 +712,13 @@ describe("edit and continue in break mode", () => {
         "Greeter",
       );
       expect(swapped).toMatchObject({ status: "compile-error", line: 5 });
-      s.vm.debugger!.resume("continue");
+      requireFixture(s.vm.debugger, "debug-stopped.test.ts:520: expected s.vm.debugger").resume(
+        "continue",
+      );
       expect(await call).toBe(0);
       expect(s.output()).toBe("old\n");
     } finally {
-      s.vm.dispose();
+      await s.vm.dispose();
     }
   });
 });

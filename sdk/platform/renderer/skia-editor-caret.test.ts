@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { required } from "../../std/testing/required.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -23,7 +24,7 @@ test("blank caret cells retain their width and exclude leading, including scroll
       (request) => session.apply(request),
       () => {},
     );
-    const surface = kit.MakeSurface(100, 40)!;
+    const surface = required(kit.MakeSurface(100, 40), "CanvasKit editor-caret surface");
     const canvas = surface.getCanvas();
     editor.style = { family: "ui", size: 16, lineHeight: 1.4 };
     editor.inset = { x: 0, y: 0 };
@@ -41,13 +42,16 @@ test("blank caret cells retain their width and exclude leading, including scroll
         kit.WHITE,
         focused,
       );
-      return canvas.readPixels(0, 0, {
-        width: 100,
-        height: 40,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      return required(
+        canvas.readPixels(0, 0, {
+          width: 100,
+          height: 40,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "CanvasKit editor-caret pixels",
+      );
     };
     try {
       draw(false);

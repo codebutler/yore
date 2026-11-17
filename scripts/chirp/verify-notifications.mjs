@@ -7,6 +7,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox"],
 });
 const page = await browser.newPage();
+/** @type {string[]} */
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`http://localhost:${port}/?user=Notifme&mocknet=1`, { waitUntil: "load" });
@@ -68,7 +69,7 @@ await page.waitForTimeout(500);
 await page.locator('.yore-window[app="chirp"] [role="tab"][data-value="notifications"]').click();
 await page.waitForSelector('.yore-window[app="chirp"] .chirp-notif', { timeout: 5000 });
 const rows = await page.locator('.yore-window[app="chirp"] .chirp-notif').count();
-if (rows < 2) throw new Error("expected >=2 notification rows, got " + rows);
+if (rows < 2) throw new Error("expected >=2 notification rows, got " + String(rows));
 
 await page
   .locator('.yore-window[app="chirp"]')

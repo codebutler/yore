@@ -1,3 +1,4 @@
+/** @import {InstallerUI} from "../../sdk/system/packages/internal/install.ts" */
 // scripts/e2e/atlas-vintage-shot.mjs — render a vintage TIGER edition disc
 // through the real Layers-panel flow (streaming PMTiles fixture).
 // node scripts/e2e/atlas-vintage-shot.mjs http://localhost:8127 <iso-fixture> <out.png> <edition-id>
@@ -8,6 +9,7 @@ const FIX = process.argv[3] || "/test-fixtures/atlas-1992-ct.iso";
 const OUT = process.argv[4] || "/tmp/atlas-shots/atlas-1992.png";
 const EDITION = process.argv[5] || "atlas-1992";
 // Mirrors the disc ROAD_SOURCES in apps/atlas/data-source.ts + registry isoName/volumeName.
+/** @type {Partial<Record<string,string>>} */
 const LABELS = {
   "atlas-1992": "1992 Edition",
   "atlas-2000": "2000 Edition",
@@ -18,6 +20,7 @@ if (!LABEL) throw new Error(`unknown edition id: ${EDITION}`);
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
+/** @type {string[]} */
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`${BASE}/?user=Tester&saver=0&welcome=0`, { waitUntil: "networkidle" });
@@ -29,7 +32,7 @@ await page.evaluate(() => {
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   const o = window.fetch.bind(window);
   window.fetch = (u, x) =>
-    String(u).includes("pc-previews.eric-c6b.workers.dev")
+    String(u instanceof Request ? u.url : u).includes("pc-previews.eric-c6b.workers.dev")
       ? Promise.reject(new Error("offline"))
       : o(u, x);
 });
@@ -53,14 +56,15 @@ const info = await page.evaluate(
     const buf = new Uint8Array(await (await fetch(base + fix)).arrayBuffer());
     const entry = {
       pkgId: edition,
-      title: `Atlas USA ${label.split(" ")[0]}`,
+      title: `Atlas USA ${label.split(" ")[0] ?? ""}`,
       isoName: `${edition}.iso`,
       url: base + fix,
       bytes: buf.length,
       sha256: await sha256Hex(buf),
       version: 1,
-      volumeName: `Atlas Data ${label.split(" ")[0]}`,
+      volumeName: `Atlas Data ${label.split(" ")[0] ?? ""}`,
     };
+    /** @param {string} d */
     const mkdirp = async (d) => {
       const ps = d.split("/").filter(Boolean);
       let c = "";
@@ -69,20 +73,23 @@ const info = await page.evaluate(
         if (!(await vfs.stat(c))) await vfs.mkdir(c);
       }
     };
+    /** @type {InstallerUI & {confirmUpdate:()=>Promise<string>}} */
     const ui = {
       // The wizard always shows Choose Components now, even for one disc.
-      async chooseComponents(o) {
-        return o.components.map((c) => c.pkgId);
+      chooseComponents(o) {
+        return Promise.resolve(o.components.map((c) => c.pkgId));
       },
-      begin: () => ({ signal: new AbortController().signal }),
+      begin: () => Promise.resolve({ signal: new AbortController().signal }),
       progress() {},
-      async fail() {
-        return "cancel";
+      fail() {
+        return Promise.resolve("cancel");
       },
-      async confirmUpdate() {
-        return "update";
+      confirmUpdate() {
+        return Promise.resolve("update");
       },
-      async finish() {},
+      finish() {
+        return Promise.resolve();
+      },
     };
     const mp = await installCore(entry, {
       stat: vfs.stat,

@@ -18,7 +18,7 @@ function declarations(scheme, only) {
   for (const [name, entry] of Object.entries(CURSOR_SET)) {
     if (only && !only(entry)) continue;
     const [x, y] = entry.hotspot;
-    body += `--cursor-${name}:url("${cursorImageUrl(name, scheme)}") ${x} ${y}, ${name};`;
+    body += `--cursor-${name}:url("${cursorImageUrl(name, scheme)}") ${String(x)} ${String(y)}, ${name};`;
   }
   return body;
 }

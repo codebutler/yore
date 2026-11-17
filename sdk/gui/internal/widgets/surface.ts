@@ -61,7 +61,9 @@ export class Surface extends Widget {
       throw new Error("only a detached root surface can open");
     }
     const mounted = environment.mount(this);
-    this.#mounted = () => mounted.dispose();
+    this.#mounted = () => {
+      mounted.dispose();
+    };
     return this;
   }
 

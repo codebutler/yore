@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../gui/test-environment.ts";
 import type { WidgetNode } from "../../gui/widget-kernel.ts";
@@ -34,8 +36,8 @@ test("path completions remain a floating root and close with the path field", as
     const pathField = new PathField({
       path: "/",
       folders: {
-        isFolder: async (path) => path === "/Home",
-        list: async () => [{ path: "/Home", label: "Home" }],
+        isFolder: (path) => fixturePromise(() => path === "/Home"),
+        list: () => fixturePromise(() => [{ path: "/Home", label: "Home" }]),
       },
       onNavigate: () => {},
     });
@@ -44,7 +46,7 @@ test("path completions remain a floating root and close with the path field", as
     expect(toggle).not.toBeNull();
     host.renderer.emit({
       type: "press",
-      id: toggle!.id,
+      id: requireFixture(toggle, "path-bar.test.ts:47: expected toggle").id,
       button: 0,
       clientX: 0,
       clientY: 0,
@@ -54,9 +56,13 @@ test("path completions remain a floating root and close with the path field", as
     });
     const field = find(pathField, "Path");
     expect(field).not.toBeNull();
-    host.renderer.emit({ type: "input", id: field!.id, value: "/Ho" });
-    await Promise.resolve();
-    await Promise.resolve();
+    host.renderer.emit({
+      type: "input",
+      id: requireFixture(field, "path-bar.test.ts:57: expected field").id,
+      value: "/Ho",
+    });
+    // The folder list and the completion it feeds are both asynchronous.
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(host.environment.mountedRoots).toBe(2);
     expect(host.renderer.mounts.at(-1)?.root.kind).toBe("popover");

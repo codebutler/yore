@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createAudioOutput, type AudioDriver } from "./output.ts";
 import { bindAudioHost } from "../../audio-host.ts";
@@ -15,13 +16,16 @@ function fixture() {
     },
     format() {},
     put(id, data) {
-      streams.get(id)!.bytes += data.byteLength;
+      requireFixture(streams.get(id), "analysis.test.ts:18: expected streams.get(id)").bytes +=
+        data.byteLength;
     },
-    queued: (id) => streams.get(id)!.bytes,
+    queued: (id) =>
+      requireFixture(streams.get(id), "analysis.test.ts:20: expected streams.get(id)").bytes,
     gain(id, gain) {
-      streams.get(id)!.gain = gain;
+      requireFixture(streams.get(id), "analysis.test.ts:22: expected streams.get(id)").gain = gain;
     },
-    readGain: (id) => streams.get(id)!.gain,
+    readGain: (id) =>
+      requireFixture(streams.get(id), "analysis.test.ts:24: expected streams.get(id)").gain,
     flush() {},
     close(id) {
       streams.delete(id);
@@ -52,30 +56,61 @@ test("analysis follows consumed PCM, shares readers, and obeys live gain/mute an
     release = bindAudioHost(f.host);
   try {
     expect(hasAnalysers()).toBe(true);
-    expect(readWaveData()!.every((x) => x === 128)).toBe(true);
+    expect(
+      requireFixture(readWaveData(), "analysis.test.ts:55: expected readWaveData()").every(
+        (x) => x === 128,
+      ),
+    ).toBe(true);
     const p = f.host.createPlayer();
     p.play(48000, [tone()]);
     f.advance(0.01);
-    expect(readFrequencyData()!.every((x) => x === 0)).toBe(true); // Queued is not yet consumed.
+    expect(
+      requireFixture(
+        readFrequencyData(),
+        "analysis.test.ts:59: expected readFrequencyData()",
+      ).every((x) => x === 0),
+    ).toBe(true); // Queued is not yet consumed.
     f.consume(4096);
     f.advance(4096 / 48000);
-    const frequencies = readFrequencyData()!;
+    const frequencies = requireFixture(
+      readFrequencyData(),
+      "analysis.test.ts:62: expected readFrequencyData()",
+    );
     expect(frequencies.length).toBe(64);
     expect(max(frequencies)).toBe(8);
     expect(frequencies[8]).toBeGreaterThan(100);
     expect(readFrequencyData()).toEqual(frequencies); // Repeated readers do not smooth twice.
-    const wave = readWaveData()!;
+    const wave = requireFixture(readWaveData(), "analysis.test.ts:67: expected readWaveData()");
     expect(wave.length).toBe(2048);
     expect(wave.some((x) => x !== 128)).toBe(true);
     wave.fill(0);
-    expect(readWaveData()![0]).toBe(128); // Caller cannot mutate cache.
+    expect(requireFixture(readWaveData(), "analysis.test.ts:71: expected readWaveData()")[0]).toBe(
+      128,
+    ); // Caller cannot mutate cache.
     f.host.setGain(0);
-    expect(readWaveData()!.every((x) => x === 128)).toBe(true);
+    expect(
+      requireFixture(readWaveData(), "analysis.test.ts:73: expected readWaveData()").every(
+        (x) => x === 128,
+      ),
+    ).toBe(true);
     f.host.setGain(0.5);
-    expect(readWaveData()!.some((x) => x !== 128)).toBe(true);
+    expect(
+      requireFixture(readWaveData(), "analysis.test.ts:75: expected readWaveData()").some(
+        (x) => x !== 128,
+      ),
+    ).toBe(true);
     p.close();
-    expect(readFrequencyData()!.every((x) => x === 0)).toBe(true);
-    expect(readWaveData()!.every((x) => x === 128)).toBe(true);
+    expect(
+      requireFixture(
+        readFrequencyData(),
+        "analysis.test.ts:77: expected readFrequencyData()",
+      ).every((x) => x === 0),
+    ).toBe(true);
+    expect(
+      requireFixture(readWaveData(), "analysis.test.ts:78: expected readWaveData()").every(
+        (x) => x === 128,
+      ),
+    ).toBe(true);
     f.host.dispose();
     expect(hasAnalysers()).toBe(false);
     expect(readWaveData()).toBeNull();
@@ -92,20 +127,47 @@ test("stereo cancellation, independent stream mixing, and sample-rate normalizat
       b = f.host.createPlayer();
     const positive = tone(44100, 8192, 0.3);
     a.play(44100, [positive, positive.map((x) => -x)]);
-    f.streams.get(a.owner.handle)!.bytes = 4096 * 8;
+    requireFixture(
+      f.streams.get(a.owner.handle),
+      "analysis.test.ts:95: expected f.streams.get(a.owner.handle)",
+    ).bytes = 4096 * 8;
     f.advance(0.1);
-    expect(f.host.analysis!.wave().every((x) => x === 128)).toBe(true);
+    expect(
+      requireFixture(f.host.analysis, "analysis.test.ts:97: expected f.host.analysis")
+        .wave()
+        .every((x) => x === 128),
+    ).toBe(true);
     b.play(48000, [tone()]);
-    f.streams.get(b.owner.handle)!.bytes = 4096 * 4;
+    requireFixture(
+      f.streams.get(b.owner.handle),
+      "analysis.test.ts:99: expected f.streams.get(b.owner.handle)",
+    ).bytes = 4096 * 4;
     f.advance(0.01);
-    expect(max(f.host.analysis!.frequency())).toBe(8);
+    expect(
+      max(
+        requireFixture(
+          f.host.analysis,
+          "analysis.test.ts:101: expected f.host.analysis",
+        ).frequency(),
+      ),
+    ).toBe(8);
     a.close();
     b.close();
     const c = f.host.createPlayer();
     c.play(44100, [tone(44100)]);
-    f.streams.get(c.owner.handle)!.bytes = 4096 * 4;
+    requireFixture(
+      f.streams.get(c.owner.handle),
+      "analysis.test.ts:106: expected f.streams.get(c.owner.handle)",
+    ).bytes = 4096 * 4;
     f.advance(0.01);
-    expect(max(f.host.analysis!.frequency())).toBe(8);
+    expect(
+      max(
+        requireFixture(
+          f.host.analysis,
+          "analysis.test.ts:108: expected f.host.analysis",
+        ).frequency(),
+      ),
+    ).toBe(8);
   } finally {
     f.host.dispose();
   }
@@ -118,19 +180,35 @@ test("drained streams decay to silence; format changes and new owners cannot exp
     p.play(48000, [tone(48000, 4096, 0.5)]);
     f.consume(4096);
     f.advance(4096 / 48000);
-    expect(f.host.analysis!.wave().some((x) => x !== 128)).toBe(true);
+    expect(
+      requireFixture(f.host.analysis, "analysis.test.ts:121: expected f.host.analysis")
+        .wave()
+        .some((x) => x !== 128),
+    ).toBe(true);
     f.advance(1);
-    expect(f.host.analysis!.wave().every((x) => x === 128)).toBe(true);
+    expect(
+      requireFixture(f.host.analysis, "analysis.test.ts:123: expected f.host.analysis")
+        .wave()
+        .every((x) => x === 128),
+    ).toBe(true);
     p.play(8000, [new Float32Array(800)]);
     f.consume(800);
     f.advance(0.1);
-    expect(f.host.analysis!.wave().every((x) => x === 128)).toBe(true);
+    expect(
+      requireFixture(f.host.analysis, "analysis.test.ts:127: expected f.host.analysis")
+        .wave()
+        .every((x) => x === 128),
+    ).toBe(true);
     p.close();
     const q = f.host.createPlayer();
     q.play(48000, [new Float32Array(4096)]);
     f.consume(4096);
     f.advance(0.1);
-    expect(f.host.analysis!.wave().every((x) => x === 128)).toBe(true);
+    expect(
+      requireFixture(f.host.analysis, "analysis.test.ts:133: expected f.host.analysis")
+        .wave()
+        .every((x) => x === 128),
+    ).toBe(true);
   } finally {
     f.host.dispose();
   }
@@ -145,7 +223,11 @@ test("history wraps while preserving consumed samples behind a full queue", () =
       f.consume(4800);
       f.advance(0.1);
       player.play(48000, [new Float32Array(4800).fill(0.25)]);
-      expect(f.host.analysis!.wave().every((v) => v === 160)).toBe(true);
+      expect(
+        requireFixture(f.host.analysis, "analysis.test.ts:148: expected f.host.analysis")
+          .wave()
+          .every((v) => v === 160),
+      ).toBe(true);
     }
   } finally {
     f.host.dispose();

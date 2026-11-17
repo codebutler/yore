@@ -29,6 +29,16 @@ import { FONT_FAMILIES } from "./font/families.ts";
 /** The size a font gets when it is given none it can use. */
 const DEFAULT_FONT_SIZE = 14;
 
+// Constructor inputs may originate in a foreign value; retain the existing
+// numeric coercion and accept only the literal true for style flags.
+function fontPixelSize(value: unknown): number {
+  return Math.round(Number(value));
+}
+
+function fontFlag(value: unknown): boolean {
+  return value === true;
+}
+
 /**
  * A font as one immutable value: face, size in pixels, and three styles.
  *
@@ -57,16 +67,16 @@ export class Font {
    * ```
    */
   constructor(name: string, size: number, bold = false, italic = false, underline = false) {
-    const px = Math.round(Number(size));
+    const px = fontPixelSize(size);
     if (!FONT_FAMILIES.some((f) => f.value === name))
       throw new Error(
         `Font: "${name}" is not a face; the faces are ${FONT_FAMILIES.map((f) => JSON.stringify(f.value)).join(", ")}.`,
       );
     this.name = name;
     this.size = Number.isFinite(px) ? Math.max(6, Math.min(96, px)) : DEFAULT_FONT_SIZE;
-    this.bold = bold === true;
-    this.italic = italic === true;
-    this.underline = underline === true;
+    this.bold = fontFlag(bold);
+    this.italic = fontFlag(italic);
+    this.underline = fontFlag(underline);
   }
 
   /** A copy in face name. */
@@ -127,12 +137,16 @@ export class Font {
   static parse(text: string): Font | null {
     const m = /^\s*(\S+)\s+(\d+)px((?:\s+(?:bold|italic|underline))*)\s*$/.exec(text);
     if (!m) return null;
-    const name = m[1] === "default" ? "" : m[1]!;
+    const rawName = m[1];
+    const rawSize = m[2];
+    const rawStyles = m[3];
+    if (rawName === undefined || rawSize === undefined || rawStyles === undefined) return null;
+    const name = rawName === "default" ? "" : rawName;
     if (!FONT_FAMILIES.some((f) => f.value === name)) return null;
-    const styles = new Set(m[3]!.trim().split(/\s+/));
+    const styles = new Set(rawStyles.trim().split(/\s+/));
     return new Font(
       name,
-      Number(m[2]),
+      Number(rawSize),
       styles.has("bold"),
       styles.has("italic"),
       styles.has("underline"),
@@ -142,6 +156,6 @@ export class Font {
   /** The face, the size and the styles that are on ("serif 18px bold"). */
   toString(): string {
     const styles = `${this.bold ? " bold" : ""}${this.italic ? " italic" : ""}${this.underline ? " underline" : ""}`;
-    return `${this.name || "default"} ${this.size}px${styles}`;
+    return `${this.name || "default"} ${String(this.size)}px${styles}`;
   }
 }

@@ -16,7 +16,7 @@ export interface NearestRoadSource {
   /** "I" Interstate, "US", "S" state, "O" other, "F" ferry. */
   lvl?: string;
   type?: string;
-  pts: [number, number][];
+  pts: [number, number, ...number[]][];
 }
 
 /** A town as us.json `towns` has it (state is the full name). */

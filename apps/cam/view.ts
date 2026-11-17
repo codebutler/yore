@@ -27,9 +27,9 @@ export interface CamViewOpts {
   /** The camera's filter state, read when the filter menu opens. */
   filterIndex: () => number;
   noBackground: () => boolean;
-  onFilterSelect: (index: number) => void;
-  onNoBackgroundToggle: () => void;
-  onSnapshot: () => void;
+  onFilterSelect: (index: number) => unknown;
+  onNoBackgroundToggle: () => unknown;
+  onSnapshot: () => unknown;
   onDetail: (value: number) => void;
 }
 
@@ -75,7 +75,9 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .group("Camera")
     .tooltip("Save snapshot to Desktop")
     .shortcut("space")
-    .onRun(() => opts.onSnapshot());
+    .onRun(() => {
+      return opts.onSnapshot();
+    });
   cx.window.addCommand(filterCommand);
   cx.window.addCommand(snapshotCommand);
   cx.window.titleCommands([]);
@@ -83,7 +85,9 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
   const detailSlider = new Slider({ min: 40, max: 160, step: 4 })
     .value(96)
     .w(80)
-    .onInput((v) => opts.onDetail(v));
+    .onInput((v) => {
+      opts.onDetail(v);
+    });
   const detail = new Box()
     .flexRow()
     .gap(6)

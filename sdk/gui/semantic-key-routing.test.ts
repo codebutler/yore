@@ -1,3 +1,7 @@
+import { fixturePromise } from "../std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../std/testing/required.ts";
+import { TestWidgetNode } from "./internal/test-widget-node.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { UiEnvironment } from "../platform/ui-environment.ts";
 import { UiKeyboard } from "../platform/ui-keyboard.ts";
@@ -5,7 +9,7 @@ import { ManualUiScheduler } from "../platform/ui-scheduler.ts";
 import { themePalette } from "../platform/theme-palette.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 import type { RendererInputConfig, WidgetId } from "../platform/renderer/types.ts";
-import { RecordingRenderer, WidgetNode, type RecordingTree } from "./widget-kernel.ts";
+import { RecordingRenderer, type RecordingTree } from "./widget-kernel.ts";
 
 const brokerInputConfig: RendererInputConfig = {
   keyboardDelivery: "broker",
@@ -57,10 +61,10 @@ function brokerEnvironment(renderer: RecordingRenderer) {
       },
       scheduler,
       keyboard,
-      assets: { read: async () => new Uint8Array() },
+      assets: { read: () => fixturePromise(() => new Uint8Array()) },
       fonts: { ready: async () => {} },
     },
-    (root, owner, options) => root.mount(renderer, "recording", owner, options),
+    (root, owner, options) => widgetKernel(root).mount(renderer, "recording", owner, options),
     () => {
       keyboard.dispose();
       scheduler.dispose();
@@ -110,7 +114,7 @@ class ObservableAvailabilityRenderer extends RecordingRenderer {
 test("broker journals a Button key arm before projection and retires the exact failed operation", () => {
   const renderer = new ThrowingKeyProjectionRenderer();
   const { environment, keyboard } = brokerEnvironment(renderer);
-  const button = new WidgetNode("button");
+  const button = new TestWidgetNode("button");
   environment.mount(button);
   const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: button.id, focused: true });
@@ -131,7 +135,7 @@ test("broker journals a Button key arm before projection and retires the exact f
 test("broker journals a check key channel before projection and clears a failed channel for retry", () => {
   const renderer = new ThrowingKeyProjectionRenderer();
   const { environment, keyboard } = brokerEnvironment(renderer);
-  const check = new WidgetNode("checkbox").control({ checked: false });
+  const check = new TestWidgetNode("checkbox").control({ checked: false });
   environment.mount(check);
   const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: check.id, focused: true });
@@ -153,7 +157,7 @@ test("broker journals a Slider key operation before its public callback and leav
   const renderer = new ThrowingKeyProjectionRenderer();
   const { environment, keyboard } = brokerEnvironment(renderer);
   let throwInput = true;
-  const slider = new WidgetNode("slider")
+  const slider = new TestWidgetNode("slider")
     .control({ value: "5", min: 0, max: 10, step: 1 })
     .onInputEvent(() => {
       if (throwInput) {
@@ -177,7 +181,7 @@ test("broker journals a Slider key operation before its public callback and leav
 test("an operation committed after pre-admission focus invalidation is still journaled and retired", () => {
   const renderer = new ObservableAvailabilityRenderer();
   const { environment, keyboard } = brokerEnvironment(renderer);
-  const button = new WidgetNode("button");
+  const button = new TestWidgetNode("button");
   environment.mount(button);
   const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: button.id, focused: true });
@@ -202,9 +206,11 @@ test("focus eligibility reentry cannot publish a stale same-widget focus gain", 
   const renderer = new ObservableAvailabilityRenderer();
   const { environment } = brokerEnvironment(renderer);
   const secondFocus: boolean[] = [];
-  const first = new WidgetNode("button");
-  const second = new WidgetNode("button").onFocusEvent(({ focused }) => secondFocus.push(focused));
-  environment.mount(new WidgetNode("column").append(first).append(second));
+  const first = new TestWidgetNode("button");
+  const second = new TestWidgetNode("button").onFocusEvent(({ focused }) =>
+    secondFocus.push(focused),
+  );
+  environment.mount(new TestWidgetNode("column").append(first).append(second));
   const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: first.id, focused: true });
   renderer.onAvailability = (tree, id) => {
@@ -225,7 +231,7 @@ test("focus-loss refocus and replacement key acquisition survive stale route ret
   const { environment, keyboard } = brokerEnvironment(renderer);
   let inputs: RecordingTree["inputs"];
   let replace = true;
-  const button = new WidgetNode("button").onFocusEvent(({ focused }) => {
+  const button = new TestWidgetNode("button").onFocusEvent(({ focused }) => {
     if (focused || !replace) return;
     replace = false;
     inputs.observeFocus({ id: button.id, focused: true });
@@ -258,14 +264,17 @@ test("a replacement Button down acquired inside old projection survives the old 
       super.projectButtonPressed(tree, id, pressed);
       if (!pressed || !this.replace) return;
       this.replace = false;
-      this.keyboard!.dispatch(key("down", " "));
+      requiredFixtureValue(
+        this.keyboard,
+        "a replacement Button down acquired inside old projection survives the old failure requires this.keyboard",
+      ).dispatch(key("down", " "));
       throw new Error("old Button projection failed");
     }
   }
   const renderer = new ReplacementProjectionRenderer();
   const { environment, keyboard } = brokerEnvironment(renderer);
   renderer.keyboard = keyboard;
-  const button = new WidgetNode("button");
+  const button = new TestWidgetNode("button");
   environment.mount(button);
   const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: button.id, focused: true });
@@ -281,11 +290,11 @@ test("a replacement Button down acquired inside old projection survives the old 
 test("attachment movement retires only the captured Button sequence", () => {
   const renderer = new RecordingRenderer(brokerInputConfig);
   const { environment, keyboard } = brokerEnvironment(renderer);
-  const left = new WidgetNode("column");
-  const right = new WidgetNode("column");
-  const button = new WidgetNode("button");
+  const left = new TestWidgetNode("column");
+  const right = new TestWidgetNode("column");
+  const button = new TestWidgetNode("button");
   left.append(button);
-  environment.mount(new WidgetNode("row").append(left).append(right));
+  environment.mount(new TestWidgetNode("row").append(left).append(right));
   const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: button.id, focused: true });
   keyboard.dispatch(key("down", " "));
@@ -301,7 +310,7 @@ test("attachment movement retires only the captured Button sequence", () => {
 test("root removal retires a held operation and terminal key-up leaves no broker route", () => {
   const renderer = new RecordingRenderer(brokerInputConfig);
   const { environment, keyboard } = brokerEnvironment(renderer);
-  const button = new WidgetNode("button");
+  const button = new TestWidgetNode("button");
   const mounted = environment.mount(button);
   const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: button.id, focused: true });
@@ -319,7 +328,7 @@ test("focus retirement during terminal key-up cleans the exact operation once", 
   const renderer = new RecordingRenderer(brokerInputConfig);
   const { environment, keyboard } = brokerEnvironment(renderer);
   let inputs: RecordingTree["inputs"];
-  const button = new WidgetNode("button").onKeyEvent(({ kind }) => {
+  const button = new TestWidgetNode("button").onKeyEvent(({ kind }) => {
     if (kind === "up") inputs.observeFocus({ id: button.id, focused: false });
   });
   environment.mount(button);
@@ -352,7 +361,7 @@ test("nested terminal key-up followed by outer Button admission and focus loss c
   const renderer = new FocusInvalidatingProjectionRenderer();
   const { environment, keyboard } = brokerEnvironment(renderer);
   let nested = false;
-  const button = new WidgetNode("button").onKeyEvent(({ kind }) => {
+  const button = new TestWidgetNode("button").onKeyEvent(({ kind }) => {
     if (!nested && kind === "down") {
       nested = true;
       keyboard.dispatch(key("up", " "));
@@ -378,8 +387,8 @@ test("broker routes and operation journals remain isolated between environments"
   const rendererB = new RecordingRenderer(brokerInputConfig);
   const first = brokerEnvironment(rendererA);
   const second = brokerEnvironment(rendererB);
-  const buttonA = new WidgetNode("button");
-  const buttonB = new WidgetNode("button");
+  const buttonA = new TestWidgetNode("button");
+  const buttonB = new TestWidgetNode("button");
   first.environment.mount(buttonA);
   second.environment.mount(buttonB);
   const inputsA = rendererA.mounts[0].inputs;

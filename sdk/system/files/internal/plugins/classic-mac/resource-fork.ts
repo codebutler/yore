@@ -24,7 +24,7 @@ export interface ResourceRef {
 
 function byteAt(bytes: Uint8Array, offset: number): number {
   const byte = bytes[offset];
-  if (byte === undefined) throw new RangeError(`Resource fork byte ${offset} is missing`);
+  if (byte === undefined) throw new RangeError(`Resource fork byte ${String(offset)} is missing`);
   return byte;
 }
 
@@ -178,7 +178,9 @@ export function buildResourceFork(
       putU16(ro, r.id & 0xffff);
       putU16(ro + 2, 0xffff); // no name
       out[ro + 4] = 0; // attrs
-      putU24(ro + 5, dataOffsets.get(r)!);
+      const offset = dataOffsets.get(r);
+      if (offset === undefined) throw new Error("Resource has no data offset");
+      putU24(ro + 5, offset);
       putU32(ro + 8, 0);
       ro += 12;
       refOff += 12;

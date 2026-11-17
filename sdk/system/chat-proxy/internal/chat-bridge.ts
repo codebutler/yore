@@ -42,6 +42,7 @@ import {
   traceChatSignatureReject,
   proofSigner,
 } from "../../../net/chat/internal/protocol.ts";
+import { promiseFrom } from "../../../std/promise.ts";
 
 /** Bus topics consumed by apps/buzz/rooms.ts for local UI ingest. */
 export const TOPIC_PROXY_ROOM_CHAT = "yore.buzz.proxy.room-chat";
@@ -105,6 +106,10 @@ export interface BridgeHandlers {
   ) => void;
   onRoster?: () => void;
   onPeerOffline?: (pubkey: string) => void;
+}
+
+function hasGuestIdentity(handlers: BridgeHandlers): boolean {
+  return Boolean(handlers.identity);
 }
 
 const roomHandlers = new Map<string, Set<BridgeHandlers>>();
@@ -206,56 +211,58 @@ export async function checkBridgeImSender(
   return { pubkey: checked.pubkey, screenName: rec?.screenName || "unknown" };
 }
 
-async function wireLobbyOnce(): Promise<void> {
-  if (lobbyWired) return;
-  lobbyWired = true;
-  const actions = getLobbyActions();
-  if (!actions) return;
+function wireLobbyOnce(): Promise<void> {
+  return promiseFrom(() => {
+    if (lobbyWired) return;
+    lobbyWired = true;
+    const actions = getLobbyActions();
+    if (!actions) return;
 
-  actions.recvIm(async (payload, peerId) => {
-    if (!payload || typeof payload !== "object") return;
-    const rest = payload as {
-      msgId?: string;
-      body?: { text?: string; action?: boolean };
-      ts?: number;
-      toPubkey?: string;
-      proofVersion?: number;
-    };
-    if (!rest.body) return;
-    const host = hostIdentity();
-    const rec = await checkBridgeImSender(
-      payload,
-      peerId,
-      selfPeerId(),
-      getRoster(),
-      host ? { pubkey: host.signingPubkey, screenName: host.screenName } : null,
-    );
-    if (!rec) return;
-    const { pubkey, screenName } = rec;
-    const text = rest.body.text || "";
-    const action = !!rest.body.action;
-    const to = rest.toPubkey;
-    for (const h of proxySessions) {
-      if (to && to !== h.identity.signingPubkey) continue;
-      h.onIm?.(pubkey, screenName, text, action);
-    }
-  });
+    actions.recvIm(async (payload, peerId) => {
+      if (!payload || typeof payload !== "object") return;
+      const rest = payload as {
+        msgId?: string;
+        body?: { text?: string; action?: boolean };
+        ts?: number;
+        toPubkey?: string;
+        proofVersion?: number;
+      };
+      if (!rest.body) return;
+      const host = hostIdentity();
+      const rec = await checkBridgeImSender(
+        payload,
+        peerId,
+        selfPeerId(),
+        getRoster(),
+        host ? { pubkey: host.signingPubkey, screenName: host.screenName } : null,
+      );
+      if (!rec) return;
+      const { pubkey, screenName } = rec;
+      const text = rest.body.text || "";
+      const action = !!rest.body.action;
+      const to = rest.toPubkey;
+      for (const h of proxySessions) {
+        if (to && to !== h.identity.signingPubkey) continue;
+        h.onIm?.(pubkey, screenName, text, action);
+      }
+    });
 
-  busOn(TOPIC_PRESENCE_CHANGED, () => {
-    for (const h of proxySessions) h.onRoster?.();
-  });
+    busOn(TOPIC_PRESENCE_CHANGED, () => {
+      for (const h of proxySessions) h.onRoster?.();
+    });
 
-  busOn(TOPIC_PEER_JOINED, (ev: unknown) => {
-    const peerId = (ev as { peerId?: string } | null)?.peerId;
-    if (!peerId || isProxyPeerId(peerId)) return;
-    for (const h of proxySessions) {
-      void announceGuest(h.identity, h.identity.status, peerId);
-    }
+    busOn(TOPIC_PEER_JOINED, (ev: unknown) => {
+      const peerId = (ev as { peerId?: string } | null)?.peerId;
+      if (!peerId || isProxyPeerId(peerId)) return;
+      for (const h of proxySessions) {
+        void announceGuest(h.identity, h.identity.status, peerId);
+      }
+    });
   });
 }
 
 export async function acquireBridge(handlers: BridgeHandlers): Promise<() => void> {
-  if (!handlers.identity) throw new Error("acquireBridge: missing guest identity");
+  if (!hasGuestIdentity(handlers)) throw new Error("acquireBridge: missing guest identity");
   await ensureBuzzService("proxy");
   await wireLobbyOnce();
   proxySessions.add(handlers);
@@ -450,11 +457,11 @@ export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Pr
         // Skip password-room envelopes for the proxy MVP.
         if (p.ciphertext && !p.fromPubkey) return;
         const checked = await checkRoomLine(payload, s);
-        if (!checked.ok || !p.body) return;
+        if (!checked.ok || !p.body || !p.fromPubkey) return;
         const text = p.body.text || "";
         const action = !!p.body.action;
         for (const h of roomHandlers.get(s) || []) {
-          h.onChat?.(s, p.fromPubkey!, p.screenName || "?", text, action);
+          h.onChat?.(s, p.fromPubkey, p.screenName || "?", text, action);
         }
       });
     }

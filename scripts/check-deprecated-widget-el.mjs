@@ -22,7 +22,7 @@ for (const path of tracked.stdout.split("\0").filter(Boolean)) {
   if (!existsSync(path)) continue;
   const source = readFileSync(path, "utf8");
   const count = source.match(/\.__deprecated_el\b/g)?.length ?? 0;
-  if (count > 0) failures.push(`${path}: ${count} removed native-access call(s)`);
+  if (count > 0) failures.push(`${path}: ${String(count)} removed native-access call(s)`);
 }
 
 const toolkit = readFileSync("sdk/gui/toolkit.ts", "utf8");

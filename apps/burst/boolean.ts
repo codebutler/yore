@@ -12,6 +12,7 @@ import {
 } from "../../vendor/polygon-clipping/polygon-clipping.mjs";
 import { bbox, allocId, defaultFill, defaultStroke } from "./model.ts";
 import type { BurstObj, BurstDoc } from "./burst-types.ts";
+import type { Geometry } from "../../vendor/polygon-clipping/polygon-clipping.mjs";
 
 const ELLIPSE_SEGMENTS = 48; // samples around an ellipse
 
@@ -78,7 +79,7 @@ export function flatten(obj: BurstObj): Ring[] | null {
   return null;
 }
 
-const OPS: Record<string, typeof union> = {
+const OPS: Record<string, typeof union | undefined> = {
   union,
   subtract: difference,
   intersect: intersection,
@@ -102,12 +103,17 @@ export function canBoolean(obj: BurstObj) {
 export function booleanOp(doc: BurstDoc, objs: BurstObj[], op: string) {
   const fn = OPS[op];
   if (!fn || objs.length < 2) return null;
-  const geoms = objs.map(flatten);
-  if (geoms.some((g) => !g)) return null;
-  const nonNullGeoms = geoms as Ring[][];
+  const geoms: Geometry[] = [];
+  for (const obj of objs) {
+    const geom = flatten(obj);
+    if (geom === null) return null;
+    geoms.push(geom);
+  }
+  const base = geoms[0];
+  if (base === undefined) return null;
   let result;
   try {
-    result = fn(nonNullGeoms[0], ...nonNullGeoms.slice(1));
+    result = fn(base, ...geoms.slice(1));
   } catch {
     return null;
   }
@@ -116,7 +122,7 @@ export function booleanOp(doc: BurstDoc, objs: BurstObj[], op: string) {
   for (const poly of result) {
     for (const ring of poly) {
       // Drop the duplicate closing vertex; need ≥3 distinct points.
-      const pts = ring.slice(0, -1).map(([x, y]: [number, number]) => ({ x, y }));
+      const pts = ring.slice(0, -1).map(([x, y]) => ({ x, y }));
       if (pts.length >= 3) subpaths.push(pts);
     }
   }
@@ -124,7 +130,7 @@ export function booleanOp(doc: BurstDoc, objs: BurstObj[], op: string) {
   const src = objs[0];
   if (!src) throw new Error("Compound path requires at least one source object");
   return {
-    id: allocId(doc as Parameters<typeof allocId>[0]),
+    id: allocId(doc),
     kind: "path",
     name: "Compound",
     x: 0,

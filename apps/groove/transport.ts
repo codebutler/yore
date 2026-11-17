@@ -18,6 +18,7 @@ export function createTransport(editor: Editor, makePlayer: () => Promise<SongPl
   let timer: ReturnType<typeof setInterval> | null = null;
   let generation = 0;
   let disposed = false;
+  const readDisposed = () => disposed;
   function stop() {
     generation++;
     player?.stopSong();
@@ -41,7 +42,7 @@ export function createTransport(editor: Editor, makePlayer: () => Promise<SongPl
       if (!player) {
         pending ??= makePlayer();
         const ready = await pending;
-        if (disposed) {
+        if (readDisposed()) {
           ready.close();
           return;
         }
@@ -59,7 +60,7 @@ export function createTransport(editor: Editor, makePlayer: () => Promise<SongPl
           await ready.playSong(encodeSong(song), { fromSeconds: tickSeconds(song, at, timing) });
         });
       await loadingSong;
-      if (disposed || token !== generation) return;
+      if (readDisposed() || token !== generation) return;
       busy.set(false);
       playing.set(true);
       message.set("");
@@ -74,7 +75,7 @@ export function createTransport(editor: Editor, makePlayer: () => Promise<SongPl
       }, 80);
     } catch (error) {
       pending = null;
-      if (token === generation && !disposed) {
+      if (token === generation && !readDisposed()) {
         stop();
         message.set(error instanceof Error ? error.message : String(error));
       }

@@ -160,6 +160,10 @@ class Files {
   // decoded as UTF-8.
   static readText(path as String) as String
 
+  // Reads several files as text at once, in the order given: null where there
+  // is no file (or it cannot be read).
+  static readTexts(paths as List(of String)) as List(of String or Null)
+
   // Writes text to path as a text file and returns the file's entry.
   static writeText(path as String, text as String) as FileEntry
 
@@ -414,7 +418,8 @@ class FileEntry {
   // Its size in bytes.
   size as Num or Null
 
-  // An app entry's kind ("app", "wallpaper", "saver").
+  // An app entry's kind ("app", "wallpaper", "saver"), or null for imported
+  // files without an application kind.
   kind as String or Null
 
   // The name it arrived with (a dropped file).
@@ -643,7 +648,8 @@ class StoredRecord {
   // Its size in bytes.
   size as Num or Null
 
-  // An app entry's kind ("app", "wallpaper", "saver").
+  // An app entry's kind ("app", "wallpaper", "saver"), or null for imported
+  // files without an application kind.
   kind as String or Null
 
   // The name it arrived with (a dropped file).

@@ -15,6 +15,7 @@ import { serializeCalendar, type IcsOptions } from "./ics.ts";
 import { getAllSync, type CalendarFolder } from "./store.ts";
 import { traceCalendar } from "./debug.ts";
 import { forgetPublication, stalePublicationIds } from "./publication-guards.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 export interface Published {
   path: string;
@@ -38,7 +39,7 @@ export function published(): Record<string, Published> {
   return result;
 }
 
-const save = (value: Record<string, Published>) =>
+const save = (value: Record<string, Published>) => {
   setAppValue(
     "calendar",
     "published",
@@ -49,6 +50,7 @@ const save = (value: Record<string, Published>) =>
       ]),
     ),
   );
+};
 const safeName = (name: string) => name.replace(/[/\\:*?"<>|\n\r\t]+/g, " ").trim() || "Calendar";
 
 export function publicationIsShared(path: string): boolean {
@@ -124,6 +126,7 @@ export async function publishCalendar(folder: CalendarFolder): Promise<boolean> 
   }
   const roots = sharedFolders.get();
   const root = roots.includes("/Shared") ? "/Shared" : roots[0];
+  if (root === undefined) throw new Error("No shared folder is available for calendars");
   const dir = `/Home${root}/Calendars`;
   const existing = await stat(dir);
   if (existing && existing.type !== "folder")
@@ -185,7 +188,7 @@ export async function republishAll(folders: CalendarFolder[]): Promise<void> {
     }
   }
   for (const folder of folders) {
-    const setting = settings[folder.id];
+    const setting = propertyAt(settings, folder.id);
     if (setting && !folder.subscription) {
       try {
         await writePublication(folder, setting);
@@ -198,5 +201,7 @@ export async function republishAll(folders: CalendarFolder[]): Promise<void> {
 
 export async function stopPublishing(id: string): Promise<void> {
   const settings = published();
-  await forgetPublication(id, settings, moveToTrash, () => save(settings));
+  await forgetPublication(id, settings, moveToTrash, () => {
+    save(settings);
+  });
 }

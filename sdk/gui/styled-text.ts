@@ -46,6 +46,7 @@
 import { Color } from "../std/color.ts";
 import { markdownRuns } from "./internal/markdown-runs.ts";
 import { setRunResolver, setRunFormatter } from "./internal/run-access.ts";
+import { itemAt } from "../std/array.ts";
 
 // Runs lowered: plain text plus sorted styled ranges, the closed value a
 // renderer draws (a VectorCanvas text shape carries one, from `vectorText`).
@@ -290,7 +291,7 @@ export class Run {
   /** Font size relative to the widget's (1 = the same, 2 = twice as large). */
   size(relative: number): Run {
     if (!Number.isFinite(relative) || relative <= 0)
-      throw new Error(`Run: size ${relative} must be a positive number.`);
+      throw new Error(`Run: size ${String(relative)} must be a positive number.`);
     return this.#with({ size: relative });
   }
   /** Inline code: the program-text face, a little smaller, on a faint
@@ -339,7 +340,7 @@ export class Run {
     const out: RunSegment[] = [];
     const push = (segment: RunSegment) => {
       if (segment.end <= segment.start) return;
-      const last = out[out.length - 1];
+      const last = itemAt(out, out.length - 1);
       if (
         last &&
         last.end === segment.start &&

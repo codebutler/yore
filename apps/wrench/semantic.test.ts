@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Semantic colouring and inlay hints over every shipped Wrench sample: the
 // classification a form's code gets (controls, the form's class, `Forms`,
 // imported bindings) and the hints it shows, from the one language service.
@@ -71,8 +72,8 @@ describe("every sample", () => {
       for (const [id, source] of units(p)) {
         const tokens = svc.semanticTokens(id);
         for (let i = 0; i < tokens.length; i++) {
-          const t = tokens[i]!;
-          if (i > 0) expect(t.start).toBeGreaterThanOrEqual(tokens[i - 1]!.end);
+          const t = tokens[i];
+          if (i > 0) expect(t.start).toBeGreaterThanOrEqual(tokens[i - 1].end);
           const text = source.slice(t.start, t.end);
           expect(text).toMatch(t.type === "module" ? /^"[^"]+"$/ : /^[A-Za-z_]\w*$/);
         }
@@ -88,7 +89,10 @@ describe("every sample", () => {
 describe("Address Book", () => {
   test("a control is an object; Forms and a form's class; an imported binding", async () => {
     const { p, svc } = await open("address-book.wrench", true);
-    const book = p.forms.find((f) => f.id === "f_book")!.doc.code;
+    const book = requiredFixtureValue(
+      p.forms.find((f) => f.id === "f_book"),
+      'a control is an object; Forms and a form\'s class; an imported binding requires p.forms.find((f) => f.id === "f_book")',
+    ).doc.code;
     expect(tokensOn(svc, "f_book", book, "names.options = Contacts.all")).toEqual([
       "names object",
       "options property library binding",
@@ -109,27 +113,30 @@ describe("Address Book", () => {
 describe("hints on the samples", () => {
   test("a list fill value and a timer's interval", async () => {
     const { p, svc } = await open("mines.wrench");
-    const code = p.forms[0]!.doc.code;
+    const code = p.forms[0].doc.code;
     const lines = code.split("\n");
     const hints = svc
-      .inlayHints(p.forms[0]!.id, { parameters: true, types: true })
-      .map((h) => `${lines[h.line - 1]!.trim()} ← ${h.label}`);
+      .inlayHints(p.forms[0].id, { parameters: true, types: true })
+      .map((h) => `${lines[h.line - 1].trim()} ← ${h.label}`);
     expect(hints).toContain("Timers.every(1000) { ← ms:");
-    const game = p.modules.find((module) => module.id === "m_mines")!;
+    const game = requiredFixtureValue(
+      p.modules.find((module) => module.id === "m_mines"),
+      'a list fill value and a timer\'s interval requires p.modules.find((module) => module.id === "m_mines")',
+    );
     const gameLines = game.code.split("\n");
     const gameHints = svc
       .inlayHints(game.id, { parameters: true, types: true })
-      .map((h) => `${gameLines[h.line - 1]!.trim()} ← ${h.label}`);
+      .map((h) => `${gameLines[h.line - 1].trim()} ← ${h.label}`);
     expect(gameHints).toContain("_mine = List.filled(count, false) ← element:");
   });
 
   test("a subscript by the parameter's name says it already", async () => {
     const { p, svc } = await open("bill-splitter.wrench");
-    const module = p.modules[0]!;
+    const module = p.modules[0];
     const lines = module.code.split("\n");
     const hints = svc
       .inlayHints(module.id, { parameters: true, types: true })
-      .map((h) => lines[h.line - 1]!.trim());
+      .map((h) => lines[h.line - 1].trim());
     expect(hints.some((l) => l.startsWith("bill.addItem("))).toBe(false);
     expect(hints).toContain('var shares = Bill.allocate(item["cents"], item["parts"])');
   });

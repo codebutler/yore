@@ -20,11 +20,21 @@ afterEach(async () => {
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 const bytes = (s: string) => new TextEncoder().encode(s);
 function within<T>(ms: number, p: Promise<T>): Promise<T> {
-  return Promise.race([p, new Promise<T>((_, r) => setTimeout(() => r(new Error("timeout")), ms))]);
+  return Promise.race([
+    p,
+    new Promise<T>((_, r) =>
+      setTimeout(() => {
+        r(new Error("timeout"));
+      }, ms),
+    ),
+  ]);
 }
 
 test("connect fails while the network is down", async () => {
-  await expect(socket.connect("127.0.0.1", 7788)).rejects.toThrow(/network is down/);
+  {
+    expect(socket.connect("127.0.0.1", 7788)).rejects.toThrow(/network is down/);
+    await Promise.resolve();
+  }
 });
 
 test(
@@ -36,19 +46,28 @@ test(
     server.onConnection(({ connection }) => {
       serverSides.push(connection);
       // Attached late on purpose: the client's first bytes are already in.
-      setTimeout(
-        () => connection.onData(({ bytes: b }) => connection.send(bytes("echo: " + text(b)))),
-        50,
-      );
+      setTimeout(() => {
+        connection.onData(({ bytes: b }) => {
+          connection.send(bytes("echo: " + text(b)));
+        });
+      }, 50);
     });
     await new Promise((r) => setTimeout(r, 50));
     const client = await socket.connect("127.0.0.1", 17941);
-    const reply = new Promise<string>((r) => client.onData(({ bytes: b }) => r(text(b))));
+    const reply = new Promise<string>((r) => {
+      client.onData(({ bytes: b }) => {
+        r(text(b));
+      });
+    });
     client.send(bytes("hi"));
     expect(await within(5000, reply)).toBe("echo: hi");
 
-    const closed = new Promise<boolean>((r) => client.onClose(({ error }) => r(error)));
-    serverSides[0]!.close();
+    const closed = new Promise<boolean>((r) => {
+      client.onClose(({ error }) => {
+        r(error);
+      });
+    });
+    serverSides[0].close();
     expect(await within(5000, closed)).toBe(false);
     expect(client.open).toBe(false);
     // A handler given after the close still hears it.

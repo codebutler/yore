@@ -50,11 +50,11 @@ test("text turned a quarter clockwise marks and hits along its own baseline", ()
     { text: "abcd", left: 50, top: 10, width: 40, height: 10, angle: Math.PI / 2 },
   ];
   const [box] = rangeBoxes(turned, { start: 1, end: 3 }, 1);
-  expect(box!.left).toBeCloseTo(50);
-  expect(box!.top).toBeCloseTo(20);
-  expect(box!.width).toBe(20);
-  expect(box!.angle).toBeCloseTo(Math.PI / 2);
-  const bounds = boxBounds(box!);
+  expect(box.left).toBeCloseTo(50);
+  expect(box.top).toBeCloseTo(20);
+  expect(box.width).toBe(20);
+  expect(box.angle).toBeCloseTo(Math.PI / 2);
+  const bounds = boxBounds(box);
   expect(bounds.top).toBeCloseTo(20);
   expect(bounds.bottom).toBeCloseTo(40);
   // A point beside the third character (y 35, inside the run's band x 40–50).
@@ -82,5 +82,5 @@ test("a run's measured character edges place ranges and points exactly", () => {
   expect(offsetAt(measured, 10, 5, 1)).toBe(1);
   expect(offsetAt(measured, 30, 5, 1)).toBe(2);
   // Edges that do not fit the text are ignored.
-  expect(rangeBoxes([{ ...measured[0]!, edges: [0] }], { start: 1, end: 2 }, 1)[0]!.left).toBe(20);
+  expect(rangeBoxes([{ ...measured[0], edges: [0] }], { start: 1, end: 2 }, 1)[0].left).toBe(20);
 });

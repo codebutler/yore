@@ -1,20 +1,22 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
 import { expect, test } from "bun:test";
 import { inspectBrowserProfileOwners } from "./inspect-browser-profile.ts";
 
 test("the inventory exposes owners that a VFS and settings transfer would otherwise miss", async () => {
   const inventory = await inspectBrowserProfileOwners({
     indexedDB: {
-      databases: async () => [
-        { name: "yore-vfs", version: 7 },
-        { name: "yore-program-chirp", version: 1 },
-        { name: "yore-chirp", version: 1 },
-        { name: "yore-host-mounts", version: 1 },
-        { name: "yore-linux-disk-v86", version: 1 },
-        { name: "yore-ndk-cache", version: 180 },
-        { name: "new-program-private", version: 1 },
-      ],
+      databases: () =>
+        promiseFrom(() => [
+          { name: "yore-vfs", version: 7 },
+          { name: "yore-program-chirp", version: 1 },
+          { name: "yore-chirp", version: 1 },
+          { name: "yore-host-mounts", version: 1 },
+          { name: "yore-linux-disk-v86", version: 1 },
+          { name: "yore-ndk-cache", version: 180 },
+          { name: "new-program-private", version: 1 },
+        ]),
     },
-    caches: { keys: async () => ["yore-media-local-v1", "webllm/model"] },
+    caches: { keys: () => promiseFrom(() => ["yore-media-local-v1", "webllm/model"]) },
     localStorage: { length: 4 },
   });
 
@@ -44,14 +46,20 @@ test("the inventory exposes owners that a VFS and settings transfer would otherw
 });
 
 test("missing enumeration or an unnamed database refuses a completeness claim", async () => {
-  await expect(inspectBrowserProfileOwners({ localStorage: { length: 0 } })).rejects.toThrow(
-    "cannot be enumerated",
-  );
-  await expect(
-    inspectBrowserProfileOwners({
-      indexedDB: { databases: async () => [{ version: 1 }] },
-      caches: { keys: async () => [] },
-      localStorage: { length: 0 },
-    }),
-  ).rejects.toThrow("has no name");
+  {
+    expect(inspectBrowserProfileOwners({ localStorage: { length: 0 } })).rejects.toThrow(
+      "cannot be enumerated",
+    );
+    await Promise.resolve();
+  }
+  {
+    expect(
+      inspectBrowserProfileOwners({
+        indexedDB: { databases: () => promiseFrom(() => [{ version: 1 }]) },
+        caches: { keys: () => promiseFrom(() => []) },
+        localStorage: { length: 0 },
+      }),
+    ).rejects.toThrow("has no name");
+    await Promise.resolve();
+  }
 });

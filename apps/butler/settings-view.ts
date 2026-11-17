@@ -48,17 +48,25 @@ function settingsView(
   window: Window,
   opts: ButlerSettingsOpts,
 ): Omit<ButlerSettingsHandle, "dispose"> {
-  const modelSel = new Select(opts.modelOptions).onChange((value) => opts.onModel(value));
+  const modelSel = new Select(opts.modelOptions).onChange((value) => {
+    opts.onModel(value);
+  });
   const modelRow = new Box().flexCol().gap(2).child(new Text("Model")).child(modelSel);
 
   const toolsBox = new Checkbox("Enable tool calling (recommended only on 3B+ models)").onChange(
-    (value) => opts.onTools(value),
+    (value) => {
+      opts.onTools(value);
+    },
   );
 
-  const engineSel = new Select(opts.engineOptions).onChange((value) => opts.onEngine(value));
+  const engineSel = new Select(opts.engineOptions).onChange((value) => {
+    opts.onEngine(value);
+  });
   const engineRow = new Box().flexCol().gap(2).child(new Text("Voice")).child(engineSel);
 
-  const voiceBox = new Checkbox("Enable voice").onChange((value) => opts.onVoice(value));
+  const voiceBox = new Checkbox("Enable voice").onChange((value) => {
+    opts.onVoice(value);
+  });
 
   const proactiveSel = new Select(opts.proactiveOptions).onChange((value) => {
     if (value === "off" || value === "tray" || value === "tips") opts.onProactive(value);
@@ -68,9 +76,9 @@ function settingsView(
     .gap(2)
     .child(new Text("Proactive tips"))
     .child(proactiveSel);
-  const proactiveVoiceBox = new Checkbox("Speak proactive tips").onChange((value) =>
-    opts.onProactiveVoice(value),
-  );
+  const proactiveVoiceBox = new Checkbox("Speak proactive tips").onChange((value) => {
+    opts.onProactiveVoice(value);
+  });
   const resetDismissedBtn = new Button()
     .text("Reset dismissed tips")
     .onClick(opts.onResetDismissed);

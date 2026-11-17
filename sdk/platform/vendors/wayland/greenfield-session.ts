@@ -3,6 +3,7 @@
 // Every userShell event leaves as a GreenfieldEvent of plain values (a
 // surface's picture as RGBA pixels); every GreenfieldCommand from the shell
 // becomes a userShell action. The shell (compositor.ts) owns the windows.
+import { promiseFrom } from "../../../std/promise.ts";
 import type { CompositorSurface } from "../../../../vendor/greenfield/greenfield.d.mts";
 import { installGreenfieldPage } from "./greenfield-page.ts";
 import type {
@@ -14,11 +15,31 @@ import type {
 
 type Boot = Extract<GreenfieldCommand, { type: "boot" }>;
 
+type GuestMessage = Pick<Extract<GreenfieldCommand, { type: "feed" }>, "buffer" | "fds">;
+
+/** The vendor declaration erases message()'s asynchronous return. Observe that
+ * completion while retaining both the connection and rejection-handler receiver. */
+export function receiveGreenfieldMessage(
+  connection: { message(incoming: GuestMessage): unknown },
+  message: GuestMessage,
+  onRejected: (reason: unknown) => unknown,
+): void {
+  const result = connection.message(message);
+  if (result && (typeof result === "object" || typeof result === "function") && "catch" in result) {
+    const reject = result.catch;
+    if (reject !== null && reject !== undefined) {
+      if (typeof reject !== "function")
+        throw new TypeError("Greenfield message result has a non-callable catch");
+      Reflect.apply(reject, result, [onRejected]);
+    }
+  }
+}
+
 /** Boots Greenfield and returns the command handler. `post` sends an event to
  *  the shell, transferring `transfer`. */
 export async function startGreenfieldSession(
   boot: Boot,
-  post: (event: GreenfieldEvent, transfer?: Transferable[]) => void,
+  post: (event: GreenfieldEvent, transfer?: Transferable[]) => unknown,
 ): Promise<(command: GreenfieldCommand) => void> {
   const page = await installGreenfieldPage(boot.root);
   page.setOutputSize(boot.outputWidth, boot.outputHeight);
@@ -42,7 +63,9 @@ export async function startGreenfieldSession(
   await initWasm();
   // 'floating' is the built-in window manager (xdg_toplevel move/resize).
   const session = await createCompositorSession({ mode: "floating" });
-  const actions = session.userShell.actions;
+  const actions: Omit<typeof session.userShell.actions, "pointerLeave"> & {
+    pointerLeave?: typeof session.userShell.actions.pointerLeave;
+  } = session.userShell.actions;
   const events = session.userShell.events;
   events.notify = (variant, message) => post({ type: "notify", variant, message });
   page.onCursor((cursor) =>
@@ -127,7 +150,13 @@ export async function startGreenfieldSession(
     client.userData = { inputOutput: makeGuestInputOutput(pipes) };
     guestClients.set(key, client);
     const connection = client.connection;
-    connection.onFlush = (wireMessages) => {
+    connection.onFlush = (
+      wireMessages: readonly {
+        buffer: ArrayBuffer;
+        bufferOffset?: number;
+        fds?: readonly (Uint8Array | number | object)[];
+      }[],
+    ) => {
       let total = 0;
       for (const m of wireMessages) total += m.bufferOffset ?? m.buffer.byteLength;
       const out = new Uint8Array(total);
@@ -148,17 +177,17 @@ export async function startGreenfieldSession(
       if (boot.debug)
         post({
           type: "log",
-          text: `pushIn client=${key} ${out.length}B${fds.length ? ` +${fds.length}fd` : ""}`,
+          text: `pushIn client=${key} ${String(out.length)}B${fds.length ? ` +${String(fds.length)}fd` : ""}`,
         });
       post({ type: "push-in", clientId: key, bytes: out, fds: fds.length ? fds : undefined }, [
         out.buffer,
       ]);
     };
-    void client.onClose?.().then?.(() => guestClients.delete(key));
+    void client.onClose?.().then(() => guestClients.delete(key));
     return client;
   };
 
-  const attempt = (what: string, run: () => void) => {
+  const attempt = (what: string, run: () => unknown) => {
     try {
       run();
     } catch (e) {
@@ -172,21 +201,31 @@ export async function startGreenfieldSession(
     switch (command.type) {
       case "boot":
         return;
-      case "output-size":
-        return publishOutput(command.width, command.height);
-      case "pointer-motion":
-        return attempt("pointerMotion", () =>
-          actions.pointerMotion(surfaceOf(command.surface), command.x, command.y),
-        );
-      case "pointer-button":
-        return attempt("pointerButton", () =>
-          actions.pointerButton(surfaceOf(command.surface), command.button, command.released),
-        );
-      case "pointer-leave":
-        return attempt("pointerLeave", () => actions.pointerLeave?.(surfaceOf(command.surface)));
-      case "key":
+      case "output-size": {
+        publishOutput(command.width, command.height);
+        return;
+      }
+      case "pointer-motion": {
+        attempt("pointerMotion", () => {
+          actions.pointerMotion(surfaceOf(command.surface), command.x, command.y);
+        });
+        return;
+      }
+      case "pointer-button": {
+        attempt("pointerButton", () => {
+          actions.pointerButton(surfaceOf(command.surface), command.button, command.released);
+        });
+        return;
+      }
+      case "pointer-leave": {
+        attempt("pointerLeave", () => {
+          actions.pointerLeave?.(surfaceOf(command.surface));
+        });
+        return;
+      }
+      case "key": {
         // Greenfield reads the physical key, the time and the lock modifiers.
-        return attempt("notifyKey", () =>
+        attempt("notifyKey", () => {
           actions.notifyKey(
             {
               code: command.code,
@@ -194,41 +233,64 @@ export async function startGreenfieldSession(
               getModifierState: () => false,
             } as unknown as KeyboardEvent,
             command.down,
-          ),
-        );
+          );
+        });
+        return;
+      }
       case "activate":
         // A Linux window in front: Greenfield looks at the clipboard on focus.
         page.focus();
-        return attempt("activateSurface", () =>
-          actions.activateSurface(surfaceOf(command.surface)),
-        );
-      case "host-pipe-data":
-        return pipes.hostData(command.pipe, command.bytes);
-      case "host-pipe-close":
-        return pipes.hostClose(command.pipe);
+        {
+          attempt("activateSurface", () => {
+            actions.activateSurface(surfaceOf(command.surface));
+          });
+          return;
+        }
+      case "host-pipe-data": {
+        pipes.hostData(command.pipe, command.bytes);
+        return;
+      }
+      case "host-pipe-close": {
+        pipes.hostClose(command.pipe);
+        return;
+      }
       case "clipboard-text": {
         const resolve = clipboardReads.get(command.id);
         clipboardReads.delete(command.id);
-        return resolve?.(command.text);
+        resolve?.(command.text);
+        return;
       }
-      case "deactivate-all":
-        return attempt("deactivateSurfaces", () => actions.deactivateSurfaces());
-      case "configure-size":
-        return attempt("configureSurfaceSize", () =>
+      case "deactivate-all": {
+        attempt("deactivateSurfaces", () => {
+          actions.deactivateSurfaces();
+        });
+        return;
+      }
+      case "configure-size": {
+        attempt("configureSurfaceSize", () => {
           actions.configureSurfaceSize(
             surfaceOf(command.surface),
             command.width,
             command.height,
             command.resizing,
-          ),
-        );
-      case "request-close":
-        return attempt("requestSurfaceClose", () =>
-          actions.requestSurfaceClose(surfaceOf(command.surface)),
-        );
+          );
+        });
+        return;
+      }
+      case "request-close": {
+        attempt("requestSurfaceClose", () => {
+          actions.requestSurfaceClose(surfaceOf(command.surface));
+        });
+        return;
+      }
       case "close-client":
         guestClients.delete(command.clientId);
-        return attempt("closeClient", () => actions.closeClient({ id: command.clientId }));
+        {
+          attempt("closeClient", () => {
+            actions.closeClient({ id: command.clientId });
+          });
+          return;
+        }
       case "feed": {
         const client = guestClientFor(command.clientId);
         if (boot.trace)
@@ -241,9 +303,12 @@ export async function startGreenfieldSession(
         // message() parses asynchronously, so a malformed guest message
         // rejects; one bad message must not take the compositor down.
         try {
-          const result = client.connection.message({ buffer: command.buffer, fds: command.fds });
-          (result as unknown as Promise<void> | undefined)?.catch?.((e: unknown) =>
-            console.error(`[wayland] message() rejected for client=${command.clientId}`, e),
+          receiveGreenfieldMessage(
+            client.connection,
+            { buffer: command.buffer, fds: command.fds },
+            (e) => {
+              console.error(`[wayland] message() rejected for client=${command.clientId}`, e);
+            },
           );
         } catch (e) {
           console.error(`[wayland] message() threw for client=${command.clientId}`, e);
@@ -275,8 +340,10 @@ function traceWire(
     const size = word >>> 16;
     if (size < 8) break;
     const arg = size >= 12 ? view.getUint32(off + 8, true) : "-";
-    const kind = objects[id]?.constructor?.name ?? "?";
-    ring.push(`${now} ${dir} ${id}:${kind} op${word & 0xffff} a0=${arg} size=${size}`);
+    const kind = objects[id]?.constructor.name ?? "?";
+    ring.push(
+      `${now} ${dir} ${String(id)}:${kind} op${String(word & 0xffff)} a0=${String(arg)} size=${String(size)}`,
+    );
     off += size;
   }
   if (ring.length > 600) ring.splice(0, ring.length - 600);
@@ -315,7 +382,7 @@ type FdCarrier = {
 
 const GUEST_PIPE_TAG = Symbol("yore-guest-pipe");
 
-type Post = (event: GreenfieldEvent, transfer?: Transferable[]) => void;
+type Post = (event: GreenfieldEvent, transfer?: Transferable[]) => unknown;
 type Pipes = ReturnType<typeof createPipes>;
 
 function createPipes(post: Post) {
@@ -340,12 +407,16 @@ function createPipes(post: Post) {
         async readStream() {
           return (await read()).stream();
         },
-        async write() {
-          throw new Error("[wayland] a pipe's read end cannot be written");
+        write() {
+          return promiseFrom(() => {
+            throw new Error("[wayland] a pipe's read end cannot be written");
+          });
         },
-        async close() {
-          reading.delete(pipe);
-          end();
+        close() {
+          return promiseFrom(() => {
+            reading.delete(pipe);
+            end();
+          });
         },
       };
       const writer = { [GUEST_PIPE_TAG]: pipe, async write() {}, async close() {} } as Record<
@@ -372,13 +443,17 @@ function createPipes(post: Post) {
           const bytes = new Uint8Array(await data.arrayBuffer());
           post({ type: "guest-pipe-write", pipe, bytes }, [bytes.buffer]);
         },
-        async close() {
-          if (closed) return;
-          closed = true;
-          post({ type: "guest-pipe-close", pipe });
+        close() {
+          return promiseFrom(() => {
+            if (closed) return;
+            closed = true;
+            post({ type: "guest-pipe-close", pipe });
+          });
         },
-        async read(): Promise<Blob> {
-          throw new Error("[wayland] a guest pipe's write end cannot be read");
+        read(this: void): Promise<Blob> {
+          return promiseFrom(() => {
+            throw new Error("[wayland] a guest pipe's write end cannot be read");
+          });
         },
       };
       return Object.assign(fd, { fd, readBlob: fd.read, readStream: fd.read });
@@ -391,14 +466,16 @@ function makeGuestInputOutput(pipes: Pipes) {
     async mkstempMmap(data: { arrayBuffer: () => Promise<ArrayBuffer> }) {
       return makeCarrier(new Uint8Array(await data.arrayBuffer()));
     },
-    async mkfifo() {
-      return pipes.create();
+    mkfifo() {
+      return promiseFrom(() => {
+        return pipes.create();
+      });
     },
     wrapFD(fd: unknown, type?: string) {
       if (fd instanceof Uint8Array) return makeCarrier(fd);
       if (fd && typeof fd === "object" && "pipe" in fd && type === "pipe-write")
         return pipes.guest((fd as { pipe: number }).pipe);
-      throw new Error(`[wayland] wrapFD(${type}) unsupported for guest clients`);
+      throw new Error(`[wayland] wrapFD(${String(type)}) unsupported for guest clients`);
     },
   };
 }
@@ -409,14 +486,20 @@ function makeCarrier(bytes: Uint8Array): FdCarrier {
   const carrier: FdCarrier = {
     [GUEST_FD_TAG]: bytes,
     async write() {},
-    async read() {
-      return blob();
+    read() {
+      return promiseFrom(() => {
+        return blob();
+      });
     },
-    async readBlob() {
-      return blob();
+    readBlob() {
+      return promiseFrom(() => {
+        return blob();
+      });
     },
-    async readStream() {
-      return blob().stream();
+    readStream() {
+      return promiseFrom(() => {
+        return blob().stream();
+      });
     },
     async close() {},
   };

@@ -1,3 +1,6 @@
+import { defined as checkedInvariant } from "../../invariants.ts";
+import { propertyAt } from "../../../std/record.ts";
+import { itemAt } from "../../../std/array.ts";
 // A FormDriver (sdk/system/testing/internal/host.ts) over a running program:
 // what a Wren test's TestForm does to one form (or one window code built,
 // `createWindowDriver`), as its user would. Controls
@@ -17,9 +20,12 @@
 // and KeyUp to the focused control's (or the form's) handler route only, so
 // Enter or Space on a focused Button or Checkbox does not click it.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import type { FormDriver, FrameData } from "../../../system/testing/internal/host.ts";
 import type { DriverModifiers } from "../../../system/testing.ts";
 import { ListView } from "../../../gui/lists.ts";
+import type { Command } from "../../../gui/commands.ts";
+import type { Window } from "../../../gui/toolkit.ts";
 import type { RasterImage, Rasterizer } from "../../../platform/drawing/raster.ts";
 import type { PaintedFrame, ProgramHost, ProgramFormTarget } from "./program-host.ts";
 import { ProgramFailure } from "./program-failure.ts";
@@ -32,6 +38,13 @@ const windowDriversOf = new WeakMap<ProgramHost, Map<number, FormDriver>>();
 
 /** What a window code built answers for a control by name (spec deviation
  *  11a): its widgets are the program's own objects, not a form's. */
+/** A window's command by name, as a test reads it. */
+function commandOf(window: Window, form: string, name: string): Command {
+  const found = window.command(name);
+  if (!found) throw new Error(`${form} has no command "${name}".`);
+  return found;
+}
+
 const NO_NAMED_CONTROLS = "A window built in code has no named controls; use its widgets' own API.";
 /** What a window code built answers for a snapshot of itself: it has no
  *  designed controls to compose; its Canvas has a frame of its own. */
@@ -47,7 +60,7 @@ export function createFormDriver(
 ): FormDriver {
   const target = typeof form === "string" ? host.formTarget(form) : form;
   let drivers = driversOf.get(host);
-  if (!drivers) driversOf.set(host, (drivers = new WeakMap()));
+  if (!drivers) driversOf.set(host, (drivers = new WeakMap<Window, FormDriver>()));
   let driver = drivers.get(target.window);
   if (!driver) drivers.set(target.window, (driver = makeDriver(host, target, raster)));
   return driver;
@@ -62,7 +75,7 @@ export function createWindowDriver(
   raster: Rasterizer,
 ): FormDriver {
   let drivers = windowDriversOf.get(host);
-  if (!drivers) windowDriversOf.set(host, (drivers = new Map()));
+  if (!drivers) windowDriversOf.set(host, (drivers = new Map<number, FormDriver>()));
   let driver = drivers.get(index);
   if (!driver) drivers.set(index, (driver = makeWindowDriver(host, index, raster)));
   return driver;
@@ -83,10 +96,17 @@ export function frameData(frame: PaintedFrame, raster: Rasterizer): FrameData {
       const across = Math.max(1, Math.round(width));
       const down = Math.max(1, Math.round(height));
       if (!(x >= 0 && y >= 0 && x < across && y < down))
-        throw new Error(`pixel(${x}, ${y}) is outside the ${across}×${down} frame`);
+        throw new Error(
+          `pixel(${String(x)}, ${String(y)}) is outside the ${String(across)}×${String(down)} frame`,
+        );
       const img = await (image ??= raster.rasterize(commands, { width, height }, "light"));
       const i = (Math.floor(y) * img.width + Math.floor(x)) * 4;
-      return [img.rgba[i]!, img.rgba[i + 1]!, img.rgba[i + 2]!, img.rgba[i + 3]!];
+      return [
+        checkedInvariant(img.rgba[i], "required img.rgba[i]"),
+        checkedInvariant(img.rgba[i + 1], "required img.rgba[i + 1]"),
+        checkedInvariant(img.rgba[i + 2], "required img.rgba[i + 2]"),
+        checkedInvariant(img.rgba[i + 3], "required img.rgba[i + 3]"),
+      ];
     },
   };
 }
@@ -105,7 +125,7 @@ async function actOn(host: ProgramHost, what: string, step: () => Promise<number
   const runtime = added.filter((e) => e.type === 1);
   const messages = (runtime.length ? runtime : added).map((e) => e.message);
   throw new ProgramFailure(
-    `${what} failed: ${messages.join("; ") || `result ${rc}`}`,
+    `${what} failed: ${messages.join("; ") || `result ${String(rc)}`}`,
     host.shownStop(added),
   );
 }
@@ -114,7 +134,7 @@ async function actOn(host: ProgramHost, what: string, step: () => Promise<number
  *  advance with its message (the fake clock's own failure, the same one
  *  Fake.clock.advance raises). */
 function advanceOn(host: ProgramHost, ms: number): Promise<void> {
-  return actOn(host, `advance ${ms}`, async () => {
+  return actOn(host, `advance ${String(ms)}`, async () => {
     await host.fakes.clock.advance(ms);
     return 0;
   });
@@ -178,6 +198,7 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
   const driver: FormDriver = {
     name: formName,
     lookup: (name) => host.widget(idOf(name)),
+    command: (name) => commandOf(target.window, formName, name),
     isShown: () => current() && target.window.isVisible(),
     async click(name) {
       const id = reachable(name);
@@ -223,6 +244,9 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
           host.type(id, "selectedIndex", index);
         } else {
           host.type(id, "value", value);
+          // A value control's Change carries the value picked (a Segmented's,
+          // a Select's): its handler reads e.value.
+          return host.fire(id, "Change", { value });
         }
         return host.fire(id, "Change");
       });
@@ -238,8 +262,8 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
       const id = reachable(name);
       const releaseAll = phase === "up" && given === undefined;
       const button = releaseAll ? lastPressed : (given ?? "left");
-      const bit = BUTTON_BITS[button];
-      if (bit === undefined) throw new Error(`pointer ${name}: no button "${String(button)}"`);
+      const bit = propertyAt(BUTTON_BITS, button);
+      if (bit === undefined) throw new Error(`pointer ${name}: no button "${button}"`);
       if (phase === "down") {
         held |= bit;
         lastPressed = button;
@@ -293,11 +317,13 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
 }
 
 function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer): FormDriver {
-  const shown = host.windows[index];
-  if (!shown) throw new Error(`the program showed no window ${index}`);
+  const shown = itemAt(host.windows, index);
+  if (!shown) throw new Error(`the program showed no window ${String(index)}`);
   const { window } = shown;
-  const refuse = async (): Promise<void> => {
-    throw new Error(NO_NAMED_CONTROLS);
+  const refuse = (): Promise<void> => {
+    return promiseFrom(() => {
+      throw new Error(NO_NAMED_CONTROLS);
+    });
   };
   const key = (kind: "down" | "up", name: string, modifiers: DriverModifiers) =>
     host.emit({
@@ -322,6 +348,7 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
     lookup() {
       throw new Error(NO_NAMED_CONTROLS);
     },
+    command: (name) => commandOf(window, window.getTitle(), name),
     isShown: () => host.windowOpen(index),
     click: refuse,
     doubleClick: refuse,
@@ -329,8 +356,10 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
     select: refuse,
     drag: refuse,
     pointer: refuse,
-    async paint() {
-      throw new Error(NO_NAMED_CONTROLS);
+    paint() {
+      return promiseFrom(() => {
+        throw new Error(NO_NAMED_CONTROLS);
+      });
     },
     documentValue() {
       if (!host.windowOpen(index)) throw new Error(`${window.getTitle()} has closed`);
@@ -346,8 +375,10 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
     },
     cellCommit: refuse,
     frame: refuse,
-    async snapshot() {
-      throw new Error(NO_WINDOW_SNAPSHOT);
+    snapshot() {
+      return promiseFrom(() => {
+        throw new Error(NO_WINDOW_SNAPSHOT);
+      });
     },
     async press(name, modifiers = {}) {
       if (!host.windowOpen(index))

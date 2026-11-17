@@ -68,9 +68,12 @@ export function createTrayInstance({
     cancel = milliseconds === undefined ? scheduler.frame(run) : scheduler.delay(milliseconds, run);
     pending.add(cancel);
   }
-  const scheduleFrame = (callback: () => void) => schedule(callback);
-  const scheduleDelay = (milliseconds: number, callback: () => void) =>
+  const scheduleFrame = (callback: () => void) => {
+    schedule(callback);
+  };
+  const scheduleDelay = (milliseconds: number, callback: () => void) => {
     schedule(callback, milliseconds);
+  };
   const views = new Map<string, TrayView>();
   /** The icons drawn: the model's list, plus icons that left it and are still
    * animating out. */
@@ -94,7 +97,9 @@ export function createTrayInstance({
         const canvas = new Canvas().backing(image.width, image.height).w(size).h(size);
         // A blit needs a mounted surface; onResize fires once laid out, which
         // only happens after mount, so this is the first safe moment.
-        canvas.onResize(() => blitCanvasPixels(canvas, image, 0, 0));
+        canvas.onResize(() => {
+          blitCanvasPixels(canvas, image, 0, 0);
+        });
         return canvas;
       }
       const icon = source.get();
@@ -238,7 +243,9 @@ export function createTrayInstance({
         const next = icon.activity.get();
         if (next === flashes) return;
         flashes = next;
-        untrack(() => pulse(glyph));
+        untrack(() => {
+          pulse(glyph);
+        });
       }),
     );
     return { icon, root };
@@ -350,7 +357,9 @@ export function createTrayInstance({
     host.own(
       effect(() => {
         const live = trayIcons.get();
-        untrack(() => reconcile(live));
+        untrack(() => {
+          reconcile(live);
+        });
       }),
     );
     each(rendered, (icon) => mount(icon), host);

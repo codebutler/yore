@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,9 +29,7 @@ test("site reads preserve relative URL resolution, response bytes, MIME and HTTP
     expect(paths).toEqual(["/preview/assets/name%20with%20spaces.bin"]);
     expect(blob.type).toBe("application/x-file-fixture");
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([0, 255, 128, 65]));
-    await expect(host.readSiteFile("assets/missing")).rejects.toThrow(
-      "fetch assets/missing → HTTP 404",
-    );
+    await rejects(host.readSiteFile("assets/missing"), /fetch assets\/missing → HTTP 404/);
     const lease = host.createReadUrl(blob);
     try {
       const response = await fetch(lease.url);
@@ -42,9 +41,9 @@ test("site reads preserve relative URL resolution, response bytes, MIME and HTTP
       lease.release();
     }
     lease.release();
-    await expect(fetch(lease.url)).rejects.toThrow();
+    await rejects(fetch(lease.url));
   } finally {
-    server.stop(true);
+    await server.stop(true);
   }
 });
 

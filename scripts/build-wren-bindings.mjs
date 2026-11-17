@@ -35,7 +35,9 @@ import { emitDesigner, probeDesigner } from "../sdk/wren/gen/designer.ts";
 import { NOT_GENERATED } from "../sdk/wren/gen/not-generated.ts";
 
 const args = process.argv.slice(2);
+/** @param {string} name */
 const flag = (name) => args.includes(name);
+/** @param {string} name */
 const option = (name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
@@ -44,9 +46,12 @@ const root = option("--root") ?? join(import.meta.dirname, "..");
 const check = flag("--check");
 const signaturesPath = join(root, "docs/wren/SIGNATURES.md");
 
-/** Every file under `dir` (repo-relative paths). */
+/** Every file under `dir` (repo-relative paths).
+ * @param {string} dir */
 function listFiles(dir) {
+  /** @type {string[]} */
   const out = [];
+  /** @param {string} d */
   const walk = (d) => {
     if (!existsSync(join(root, d))) return;
     for (const entry of readdirSync(join(root, d), { withFileTypes: true })) {
@@ -60,6 +65,7 @@ function listFiles(dir) {
 }
 
 /** Format generated sources with the repo's oxfmt config. */
+/** @param {ReadonlyMap<string,string>} files */
 function format(files) {
   const tmp = mkdtempSync(join(tmpdir(), "wren-gen-"));
   try {
@@ -74,6 +80,7 @@ function format(files) {
       { encoding: "utf8" },
     );
     if (run.status !== 0) throw new Error(`oxfmt failed:\n${run.stdout}${run.stderr}`);
+    /** @type {Map<string,string>} */
     const out = new Map();
     for (const path of files.keys()) out.set(path, readFileSync(join(tmp, path), "utf8"));
     return out;
@@ -82,6 +89,7 @@ function format(files) {
   }
 }
 
+/** @type {ReturnType<typeof readProgram>} */
 let program;
 try {
   program = readProgram(root, findTaggedModules(root), {
@@ -106,8 +114,11 @@ if (flag("--explain")) {
 }
 
 if (flag("--undocumented")) {
+  /** @param {{docs:string}} doc */
   const hasExample = (doc) => /```wren/.test(doc.docs);
+  /** @type {string[]} */
   const missing = [];
+  /** @param {string} where @param {{docs:string}} doc */
   const note = (where, doc) => {
     if (!hasExample(doc)) missing.push(where);
   };
@@ -125,12 +136,18 @@ if (flag("--undocumented")) {
   process.exit(0);
 }
 
+/** @param {unknown} value @returns {value is Record<string,unknown>} */
+function isModuleNamespace(value) {
+  return typeof value === "object" && value !== null;
+}
 // The designer's metadata: the probe builds each @wren-control widget and
 // reads its Properties rows' defaults.
-const designer = await probeDesigner(
-  program,
-  (file) => import(pathToFileURL(join(root, file)).href),
-);
+const designer = await probeDesigner(program, async (file) => {
+  /** @type {unknown} */
+  const namespace = await import(pathToFileURL(join(root, file)).href);
+  if (!isModuleNamespace(namespace)) throw new TypeError(`Expected module namespace for ${file}`);
+  return namespace;
+});
 if (designer.problems.length) {
   console.error(`Wren binding generation failed:\n  ${designer.problems.join("\n  ")}`);
   process.exit(1);
@@ -163,16 +180,29 @@ if (check) {
 
 // SIGNATURES.md: from the (now current) generated descriptors, plus the
 // descriptor sets not generated yet (Wrench's object model, until G1).
-const { signaturesDocument } = await import(
+/** @type {unknown} */
+const signaturesModule = await import(
   pathToFileURL(join(root, "sdk", "wren", "signatures-document.ts")).href
 );
-const markdown = await signaturesDocument();
+if (
+  !isModuleNamespace(signaturesModule) ||
+  typeof signaturesModule.signaturesDocument !== "function"
+)
+  throw new TypeError("Signature document module has no signaturesDocument function");
+/** @type {unknown} */
+const documentResult = await Reflect.apply(signaturesModule.signaturesDocument, undefined, []);
+if (typeof documentResult !== "string")
+  throw new TypeError("Signature document result is not text");
+const markdown = documentResult;
 // docs/wren/declarations/: each module as body-less annotated Wren (T9b).
 // (A test's --root tree has none.)
 const declarationsModule = option("--root")
   ? null
-  : await import(pathToFileURL(join(root, "sdk", "wren", "declarations-document.ts")).href);
-const declarations = declarationsModule?.declarationFiles() ?? new Map();
+  : await import("../sdk/wren/declarations-document.ts");
+/** @type {Map<string,string>} */
+let declarations;
+if (declarationsModule) declarations = declarationsModule.declarationFiles();
+else declarations = new Map();
 const existingDeclarations = declarationsModule
   ? listFiles(declarationsModule.DECLARATIONS_DIR)
   : [];
@@ -209,6 +239,6 @@ if (check) {
   }
   const count = program.modules.reduce((n, m) => n + m.classes.length + (m.service ? 1 : 0), 0);
   console.log(
-    `wren bindings: ${program.modules.length} modules, ${count} classes → ${relative(root, join(root, GENERATED_DIR))}/`,
+    `wren bindings: ${String(program.modules.length)} modules, ${String(count)} classes → ${relative(root, join(root, GENERATED_DIR))}/`,
   );
 }

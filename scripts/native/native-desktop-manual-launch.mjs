@@ -1,27 +1,45 @@
 import assert from "node:assert/strict";
+import { z } from "zod";
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+/** @typedef {{cache:string,sdl?:string,angleCache?:string|null,angleExplicit?:boolean}} NativeDesktopSetupOptions */
+/** @param {unknown} error */
+function missing(error) {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
+}
+/** @param {unknown} error */
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
 import { createHash } from "node:crypto";
 import { access, readFile, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
+/** @param {string} path */
 async function exists(path) {
   try {
     await access(path);
     return true;
   } catch (error) {
-    if (error.code === "ENOENT") return false;
+    if (missing(error)) return false;
     throw error;
   }
 }
 
 /** Inspect completed dependency artifacts only. Never start or repair a build. */
+/** @param {NativeDesktopSetupOptions} launch
+ * @param {string} homeDirectory */
 export async function resolveNativeDesktopSetup(launch, homeDirectory) {
   const problems = [];
   const skiaManifestPath = resolve(launch.cache, "verified-manifest.json");
+  /** @type {Record<string,unknown> | undefined} */
   let skiaManifest;
   try {
-    skiaManifest = JSON.parse(await readFile(skiaManifestPath, "utf8"));
+    skiaManifest = z
+      .record(z.string(), z.unknown())
+      .parse(JSON.parse(await readFile(skiaManifestPath, "utf8")));
   } catch (error) {
-    if (error.code !== "ENOENT")
+    if (!missing(error))
       throw new Error(`Cannot read Skia build manifest: ${skiaManifestPath}`, { cause: error });
     const started = await exists(resolve(launch.cache, "skia"));
     problems.push(
@@ -33,13 +51,12 @@ export async function resolveNativeDesktopSetup(launch, homeDirectory) {
   if (!sdl) {
     const ffiManifestPath = resolve(launch.cache, "ffi/manifest.json");
     try {
-      const previous = JSON.parse(await readFile(ffiManifestPath, "utf8"));
-      if (typeof previous.sdl?.path !== "string" || !isAbsolute(previous.sdl.path))
-        throw new Error("SDL library path must be absolute");
+      const previous = parseSdlBuildManifest(await readFile(ffiManifestPath, "utf8"));
+      if (!isAbsolute(previous.sdl.path)) throw new Error("SDL library path must be absolute");
       sdl = resolve(previous.sdl.path, "../..");
       selection = "previous native build";
     } catch (error) {
-      if (error.code !== "ENOENT")
+      if (!missing(error))
         throw new Error(
           `Cannot read SDL selection from ${ffiManifestPath}; supply --sdl <installation> explicitly.`,
           { cause: error },
@@ -58,11 +75,19 @@ export async function resolveNativeDesktopSetup(launch, homeDirectory) {
       ["MINOR", 4],
       ["MICRO", 16],
     ])
-      if (!new RegExp(`#define\\s+SDL_${part}_VERSION\\s+${value}\\b`).test(version))
+      if (
+        !new RegExp(`#define\\s+SDL_${String(part)}_VERSION\\s+${String(value)}\\b`).test(version)
+      )
         throw new Error("SDL headers must match pinned version 3.4.16");
     const recordPath = resolve(sdl, "../build.json");
     if (selection === "documented default" || (await exists(recordPath))) {
-      const record = JSON.parse(await readFile(recordPath, "utf8"));
+      const record = z
+        .object({
+          classification: z.string(),
+          version: z.string(),
+          library: z.object({ sha256: z.string() }).optional(),
+        })
+        .parse(JSON.parse(await readFile(recordPath, "utf8")));
       const digest = createHash("sha256")
         .update(await readFile(resolve(sdl, "lib/libSDL3.dylib")))
         .digest("hex");
@@ -75,13 +100,15 @@ export async function resolveNativeDesktopSetup(launch, homeDirectory) {
     }
   } catch (error) {
     problems.push(
-      `SDL setup is incomplete or invalid (${selection}): ${sdl}. ${error.message} Finish the pinned SDL recipe in docs/native-desktop-manual.md, or pass --sdl <completed-installation>. A source/build directory is not an installation.`,
+      `SDL setup is incomplete or invalid (${selection}): ${sdl}. ${errorMessage(error)} Finish the pinned SDL recipe in docs/native-desktop-manual.md, or pass --sdl <completed-installation>. A source/build directory is not an installation.`,
     );
   }
   // ANGLE is optional: without it, worker WebGL canvases (Teapot) fail
   // visibly. An explicitly selected cache must verify; the default is used
   // when it is complete.
+  /** @type {string | null} */
   let angleCache = null;
+  /** @type {string | null} */
   let angleNote = null;
   if (launch.angleCache) {
     const record = resolve(launch.angleCache, "verified-manifest.json");
@@ -93,7 +120,7 @@ export async function resolveNativeDesktopSetup(launch, homeDirectory) {
         await verifyAngleArtifacts(launch.angleCache);
         angleCache = launch.angleCache;
       } catch (error) {
-        const message = `ANGLE cache does not match the pinned build: ${launch.angleCache}. ${error.message} Rebuild it with: ${build}.`;
+        const message = `ANGLE cache does not match the pinned build: ${launch.angleCache}. ${errorMessage(error)} Rebuild it with: ${build}.`;
         if (launch.angleExplicit) problems.push(message);
         else angleNote = `${message} Starting without native WebGL.`;
       }
@@ -106,14 +133,18 @@ export async function resolveNativeDesktopSetup(launch, homeDirectory) {
     throw new Error(
       `Native dependencies are not ready:\n${problems.join("\n")}\nNo build was started and no cache was changed.`,
     );
+  assert.ok(skiaManifest, "Native Skia build manifest is unavailable");
   return { sdl, skiaManifest, angleCache, angleNote };
 }
 
+/** @param {string} homeDirectory */
 export function nativeDesktopTestProfileRoot(homeDirectory) {
   assert.ok(isAbsolute(homeDirectory), "Home directory must be absolute");
   return resolve(homeDirectory, "Library/Application Support/Yore Native Test");
 }
 
+/** @param {readonly string[]} args
+ * @param {string} homeDirectory */
 export function parseNativeDesktopManualArguments(args, homeDirectory) {
   const testRoot = nativeDesktopTestProfileRoot(homeDirectory);
   let appId;
@@ -121,6 +152,7 @@ export function parseNativeDesktopManualArguments(args, homeDirectory) {
   let cache = resolve(homeDirectory, "Library/Caches/Yore Native/skia");
   let sdl;
   let trace;
+  /** @type {string | null} */
   let angleCache = resolve(homeDirectory, "Library/Caches/Yore Native/angle");
   let angleExplicit = false;
   for (let index = 0; index < args.length; index++) {
@@ -136,7 +168,7 @@ export function parseNativeDesktopManualArguments(args, homeDirectory) {
     } else if (args[index] === "--no-angle") {
       angleCache = null;
       angleExplicit = false;
-    } else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+    } else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
   }
   if (appId !== undefined) assert.match(appId, /^[a-z0-9][a-z0-9-]*$/, "App id is invalid");
   profile ??= resolve(testRoot, `${appId ?? "desktop"}-profile`);

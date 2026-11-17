@@ -1,3 +1,6 @@
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test, mock } from "bun:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -11,18 +14,26 @@ const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test
 
 if (import.meta.main && process.argv[2] === "child") {
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
-  const profile = process.argv[3]!;
-  const failing = process.argv[4]!.endsWith("failure");
-  const directClose = process.argv[4]!.startsWith("close-");
+  const profile = required(process.argv[3], "scripts/native/text-speech.test.ts:14");
+  const failing = required(process.argv[4], "scripts/native/text-speech.test.ts:15").endsWith(
+    "failure",
+  );
+  const directClose = required(process.argv[4], "scripts/native/text-speech.test.ts:16").startsWith(
+    "close-",
+  );
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
   storage.local.set("yore-muted", "1");
   storage.local.set("yore.tts.engine", "sam");
   storage.dispose();
-  const desktop = await startNativeDesktop({ library: library!, profile, bootUser: "Text Speech" });
-  const entered = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
+  const desktop = await startNativeDesktop({
+    library: required(library, "scripts/native/text-speech.test.ts:23"),
+    profile,
+    bootUser: "Text Speech",
+  });
+  const entered = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
   const failure = new Error("Text speech disposal failure");
   let departures = 0;
   let shareStops = 0;
@@ -44,7 +55,7 @@ if (import.meta.main && process.argv[2] === "child") {
     // Synthesis, SDL playback, the document window and app quit remain real.
     const speech = await import("../../sdk/system/speech.ts");
     const createVoice = speech.createVoice;
-    mock.module("../../sdk/system/speech.ts", () => ({
+    await mock.module("../../sdk/system/speech.ts", () => ({
       ...speech,
       createVoice: () => {
         const voice = createVoice();
@@ -53,16 +64,22 @@ if (import.meta.main && process.argv[2] === "child") {
             if (key === "dispose")
               return async () => {
                 disposalCalls++;
-                entered.resolve();
+                entered.resolve(undefined);
                 await release.promise;
-                await target.dispose();
+                target.dispose();
+                await Promise.resolve();
                 if (failing) throw failure;
               };
-            const value = Reflect.get(target, key, target);
-            return typeof value === "function" ? value.bind(target) : value;
+            const value: unknown = Reflect.get(target, key, target);
+            if (typeof value !== "function") return value;
+            const bound: unknown = value.bind(target);
+            return bound;
           },
-          set(target, key, value) {
-            if (key === "voice") selectedEngines.push(value);
+          set(target, key, value: unknown) {
+            if (key === "voice") {
+              if (typeof value !== "string") throw new TypeError("Voice id must be a string");
+              selectedEngines.push(value);
+            }
             return Reflect.set(target, key, value, target);
           },
         });
@@ -71,7 +88,7 @@ if (import.meta.main && process.argv[2] === "child") {
     const share = await import("../../apps/text/share.ts");
     const stopActiveSession = share.stopActiveSession;
     const stopSharing = share.stopSharing;
-    mock.module("../../apps/text/share.ts", () => ({
+    await mock.module("../../apps/text/share.ts", () => ({
       ...share,
       async stopSharing(...args: Parameters<typeof stopSharing>) {
         shareStops++;
@@ -89,7 +106,7 @@ if (import.meta.main && process.argv[2] === "child") {
     await desktop.owner.runtime.openApp("text", path);
     const win = desktop.owner.windows.windows().find((window) => window.app() === "text");
     assert.ok(win);
-    await win.whenReady();
+    await widgetKernel(win).whenReady();
     const { titleMenuItems } = await import("./text-document-menu-test.ts");
     const voiceOptions = async () => {
       const menu = (await titleMenuItems(win)).find(
@@ -104,7 +121,10 @@ if (import.meta.main && process.argv[2] === "child") {
     assert.equal(speech.preferredVoice(), "sam-elf");
     const checked = (await voiceOptions()).filter((item) => "current" in item && item.current);
     assert.equal(checked.length, 1);
-    assert.ok("label" in checked[0]! && checked[0].label === "Elf");
+    assert.ok(
+      "label" in required(checked[0], "scripts/native/text-speech.test.ts:107") &&
+        checked[0].label === "Elf",
+    );
     const item = (await titleMenuItems(win)).find(
       (item) => "label" in item && item.label === "Speak",
     );
@@ -126,9 +146,9 @@ if (import.meta.main && process.argv[2] === "child") {
       await desktop.owner.runtime.openApp("text", otherPath);
       const otherWin = desktop.owner.windows
         .windows()
-        .find((window) => window.instanceKey() === other.id);
+        .find((window) => windowSystem(window).instanceKey() === other.id);
       assert.ok(otherWin);
-      await otherWin.whenReady();
+      await widgetKernel(otherWin).whenReady();
       assert.equal(await closeWindow(otherWin), true);
       assert.equal(
         disposalCalls,
@@ -153,7 +173,7 @@ if (import.meta.main && process.argv[2] === "child") {
     await Bun.sleep(20);
     assert.equal(settled, false, "Text quit must await its pending voice disposal");
     assert.equal(departures, 0);
-    release.resolve();
+    release.resolve(undefined);
     const outcome = await result;
     assert.equal(outcome.error, failing ? failure : undefined);
     assert.equal(disposalCalls, 1);
@@ -170,7 +190,7 @@ if (import.meta.main && process.argv[2] === "child") {
     assert.equal(reopened.id, saved.id);
     assert.equal(reopened.body, body);
   } finally {
-    release.resolve();
+    release.resolve(undefined);
     await disposeDesktop();
   }
   assert.equal(desktop.renderer.native.resources, 0);

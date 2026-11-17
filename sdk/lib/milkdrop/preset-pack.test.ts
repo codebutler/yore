@@ -25,8 +25,8 @@ test("round trip: names, folders, text and texture bytes", () => {
   expect(pack.presetText(0)).toBe("MILKDROP_PRESET_VERSION=201\nA ünï");
   expect(pack.presetText(1)).toBe("MILKDROP_PRESET_VERSION=201\nB");
   expect(pack.textures).toHaveLength(1);
-  expect(pack.textures[0]!.path).toBe("textures/clouds.jpg");
-  expect([...pack.textures[0]!.bytes]).toEqual([1, 2, 3, 255]);
+  expect(pack.textures[0].path).toBe("textures/clouds.jpg");
+  expect([...pack.textures[0].bytes]).toEqual([1, 2, 3, 255]);
 });
 
 test("presets are sorted by path whatever the input order", () => {
@@ -60,4 +60,24 @@ test("index past end throws", () => {
   // payload truncated: an entry now reaches past the end
   const cut = encodePresetPack(entries).slice(0, -2);
   expect(() => decodePresetPack(cut)).toThrow();
+});
+
+test("rejects malformed decoded index rows before slicing payload bytes", () => {
+  for (const index of [
+    null,
+    {},
+    [null],
+    [{ path: "x", kind: "preset", offset: -1, length: 1 }],
+    [{ path: "x", kind: "preset", offset: 0.5, length: 1 }],
+    [{ path: 3, kind: "texture", offset: 0, length: 0 }],
+  ]) {
+    const text = enc.encode(JSON.stringify(index));
+    const bytes = new Uint8Array(12 + text.length);
+    bytes.set([0x59, 0x4d, 0x44, 0x50]);
+    const header = new DataView(bytes.buffer);
+    header.setUint32(4, 1, true);
+    header.setUint32(8, text.length, true);
+    bytes.set(text, 12);
+    expect(() => decodePresetPack(bytes)).toThrow("invalid preset pack index");
+  }
 });

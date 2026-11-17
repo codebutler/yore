@@ -9,6 +9,7 @@
 // ledgers are therefore written once, in the target layout, and keep their
 // meaning through every move.
 
+import { z } from "zod";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { listFiles, makeTree, resolveSpecifier, specifierSites } from "./migrate-tree.mjs";
@@ -65,20 +66,28 @@ export function collectEdges(root, from) {
  * optionally followed by "  // note".
  * `--write-ledger` rewrites it from the current violations (seeding only).
  */
+/**
+ * @param {{ root: string, name: string, ledgerFile: string,
+ * violations: (ReturnType<typeof collectEdges>[number] & { why: string | null })[],
+ * ok: (count: number) => string, explain: string }} options
+ */
 export function runLedgerGate({ root, name, ledgerFile, violations, ok, explain }) {
   const keys = [...new Set(violations.map((v) => `${v.from} -> ${v.to}`))].sort();
   const ledgerPath = join(root, ledgerFile);
   // An entry may carry a note after "  // " (why it is there, who fixes it).
   /** @type {Map<string, string>} */
   const ledger = new Map();
-  for (const entry of JSON.parse(readFileSync(ledgerPath, "utf8"))) {
+  for (const entry of z.array(z.string()).parse(JSON.parse(readFileSync(ledgerPath, "utf8")))) {
     const [key, note = ""] = entry.split(/\s+\/\/\s*/);
     ledger.set(key, note);
   }
   if (process.argv.includes("--write-ledger")) {
-    const lines = keys.map((k) => (ledger.get(k) ? `${k}  // ${ledger.get(k)}` : k));
+    const lines = keys.map((k) => {
+      const note = ledger.get(k);
+      return note ? `${k}  // ${note}` : k;
+    });
     writeFileSync(ledgerPath, `${JSON.stringify(lines, null, 2)}\n`);
-    console.log(`${name}: wrote ${keys.length} ledger entries to ${ledgerFile}`);
+    console.log(`${name}: wrote ${String(keys.length)} ledger entries to ${ledgerFile}`);
     return true;
   }
   const fresh = violations.filter((v) => !ledger.has(`${v.from} -> ${v.to}`));
@@ -91,7 +100,7 @@ export function runLedgerGate({ root, name, ledgerFile, violations, ok, explain 
     console.error(`\n✗ ${name}: ${explain}\n`);
     for (const v of fresh)
       console.error(
-        `  ${v.file}:${v.line}: imports ${v.spec}\n      (${v.from} -> ${v.to}: ${v.why})`,
+        `  ${v.file}:${String(v.line)}: imports ${v.spec}\n      (${v.from} -> ${v.to}: ${v.why ?? ""})`,
       );
   }
   if (stale.length) {

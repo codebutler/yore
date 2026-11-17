@@ -33,7 +33,7 @@ describe("buildDictionaryTree", () => {
     };
     const groups = buildDictionaryGroups(apps);
     expect(groups.length).toBe(1);
-    const group = groups[0]!;
+    const group = groups[0];
     expect(group.id).toBe("mail");
     expect(group.icon).toBe("mail"); // "px-" prefix stripped
     expect(group.defaultOpen).toBe(false);
@@ -57,7 +57,7 @@ describe("buildDictionaryTree", () => {
       },
     };
     const groups = buildDictionaryGroups(apps);
-    const group = groups[0]!;
+    const group = groups[0];
     const grouphead = group.items.find((i) => i.kind === "grouphead" && i.text === "Events");
     expect(grouphead).toBeDefined();
     const row = group.items.find((i) => i.kind === "row");

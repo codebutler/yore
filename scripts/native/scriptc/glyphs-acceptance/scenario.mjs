@@ -1,20 +1,25 @@
+/** @import { ScenarioStep } from "../glyphs/scenario.ts" */
 import { join } from "node:path";
-import { nativeState } from "./native-state.mjs";
+import { nativeState, snapshotDimensions } from "./native-state.mjs";
 
 // These are native SDL envelope values, consumed by the real host decoder.
+/** @param {number} kind @param {Record<number, number>} [fields] @param {string} [text] @returns {ScenarioStep} */
 function input(kind, fields = {}, text = "") {
-  const values = Array(16).fill(0);
+  const values = Array.from({ length: 16 }, () => 0);
   values[0] = kind;
   for (const [index, value] of Object.entries(fields)) values[Number(index)] = value;
   return { type: "input", values, text };
 }
+/** @returns {ScenarioStep} */
 const wait = (frames = 4) => ({ type: "wait", frames });
+/** @param {{left:number,top:number,width:number,height:number} | undefined | null} rect @returns {ScenarioStep[]} */
 function click(rect) {
   if (!rect || rect.width <= 0 || rect.height <= 0)
     throw new Error("Missing scenario input target");
   const fields = { 2: rect.left + rect.width / 2, 3: rect.top + rect.height / 2 };
   return [input(2, fields), input(3, { ...fields, 4: 1 }), input(4, { ...fields, 4: 1 }), wait()];
 }
+/** @param {number} scancode @param {number} keycode @param {number} [modifiers] @returns {ScenarioStep[]} */
 function key(scancode, keycode, modifiers = 0) {
   return [
     input(6, { 6: keycode, 7: scancode, 8: modifiers }),
@@ -22,6 +27,7 @@ function key(scancode, keycode, modifiers = 0) {
   ];
 }
 const clear = () => [...key(4, 97, 8), ...key(42, 8), wait()];
+/** @param {string} out @param {string} name @returns {ScenarioStep} */
 function checkpoint(out, name) {
   return {
     type: "checkpoint",
@@ -29,8 +35,10 @@ function checkpoint(out, name) {
     snapshot: join(out, `${name}.json`),
   };
 }
+/** @param {string} text @returns {ScenarioStep} */
 const ready = (text) => ({ type: "wait-for-text", text, maxFrames: 120 });
 
+/** @param {unknown} snapshot @param {string} out @returns {{steps:ScenarioStep[]}} */
 export function toolkitScenario(snapshot, out) {
   const state = nativeState(snapshot);
   return {
@@ -51,9 +59,14 @@ export function toolkitScenario(snapshot, out) {
   };
 }
 
+/** @param {unknown} snapshot @param {string} out @returns {{steps:ScenarioStep[]}} */
 export function glyphsFilterScenario(snapshot, out) {
   const state = nativeState(snapshot);
+  const grid = state.grid;
+  if (!grid) throw new Error("Missing Glyphs grid");
+  const dimensions = snapshotDimensions(state.geometry);
   const category = state.sidebar.find((row) => row.label === "Icons v2");
+  /** @type {ScenarioStep[]} */
   const steps = [
     ready("2490 icons"),
     checkpoint(out, "initial"),
@@ -104,8 +117,8 @@ export function glyphsFilterScenario(snapshot, out) {
     ...key(74, 0x40000000 | 74),
     wait(),
     input(5, {
-      2: state.grid.left + state.grid.width / 2,
-      3: state.grid.top + state.grid.height / 2,
+      2: grid.left + grid.width / 2,
+      3: grid.top + grid.height / 2,
       11: -34,
     }),
     wait(),
@@ -120,8 +133,8 @@ export function glyphsFilterScenario(snapshot, out) {
     checkpoint(out, "shown"),
     {
       type: "resize",
-      width: state.geometry.geometry.width,
-      height: state.geometry.geometry.height,
+      width: dimensions.width,
+      height: dimensions.height,
     },
     wait(),
     checkpoint(out, "restored-size"),

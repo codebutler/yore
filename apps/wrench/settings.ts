@@ -11,6 +11,7 @@ import {
   isOrientation,
   type PageSetup,
 } from "../../sdk/wren/runtime/print-model.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 export interface WrenchSettings {
   /** The designer grid step, px. */
@@ -112,7 +113,7 @@ export function parseTestsOnSave(raw: string | null): Readonly<Record<string, tr
 
 /** Whether a project runs its tests on save (off unless set). */
 export function testsOnSave(map: Readonly<Record<string, true>>, inode: string): boolean {
-  return map[inode] === true;
+  return propertyAt(map, inode) === true;
 }
 
 /** The record with one project's choice changed (off drops the key). */

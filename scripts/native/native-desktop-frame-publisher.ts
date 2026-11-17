@@ -28,7 +28,7 @@ export type NativeDesktopCaptureResult =
 function sameIdentity(
   left: NativeDesktopFrameIdentity | null,
   right: NativeDesktopFrameIdentity,
-): boolean {
+): left is NativeDesktopFrameIdentity {
   return (
     left?.generation === right.generation &&
     left.geometryRevision === right.geometryRevision &&
@@ -110,7 +110,7 @@ export class NativeDesktopFramePublisher {
     if (byteLength > this.#maximumSnapshotBytes)
       throw new Error("Native desktop immutable snapshot cap exceeded");
 
-    const captureToken = Object.freeze({ identity: this.#identity! });
+    const captureToken = Object.freeze({ identity: this.#identity });
     this.#capturing = captureToken;
     let source: Uint8Array;
     try {
@@ -118,7 +118,11 @@ export class NativeDesktopFramePublisher {
     } finally {
       if (this.#capturing === captureToken) this.#capturing = null;
     }
-    if (this.#disposed || !sameIdentity(this.#identity, identity) || !identity.receipt.current())
+    if (
+      this.#isDisposed() ||
+      !sameIdentity(this.#identity, identity) ||
+      !identity.receipt.current()
+    )
       return { status: "stale" };
     if (
       !(source instanceof Uint8Array) ||
@@ -138,7 +142,11 @@ export class NativeDesktopFramePublisher {
       rowBytes: layout.rowBytes,
       pixels,
     });
-    if (this.#disposed || !sameIdentity(this.#identity, identity) || !identity.receipt.current())
+    if (
+      this.#isDisposed() ||
+      !sameIdentity(this.#identity, identity) ||
+      !identity.receipt.current()
+    )
       return { status: "stale" };
     this.#pending = frame;
     return { status: "captured", frame };
@@ -184,6 +192,12 @@ export class NativeDesktopFramePublisher {
     this.#pending = null;
     this.#redraw = null;
     this.#capturing = null;
+  }
+
+  // receipt.current() and snapshot() are reentrant host callbacks; read the
+  // current state on each admission check rather than carrying a prior fact.
+  #isDisposed(): boolean {
+    return this.#disposed;
   }
 
   #assertLive(): void {

@@ -1,3 +1,5 @@
+import { requiredProperty as requiredFixtureProperty } from "../../std/testing/required.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -58,7 +60,10 @@ test("wrapped anonymous flex text retains its allocated width after paragraph me
 
 test("text measurement and painting share glyph positions, spacing and baseline", () => {
   const text = new SkiaText(kit, { ui: face });
-  const surface = kit.MakeSurface(240, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(240, 80),
+    "skia-text.test.ts:61: expected kit.MakeSurface(240, 80)",
+  );
   const paint = new kit.Paint();
   let image;
   try {
@@ -82,13 +87,16 @@ test("text measurement and painting share glyph positions, spacing and baseline"
     expect(text.draw(surface.getCanvas(), value, style, 10, 10, 200, paint)).toEqual(measured);
     surface.flush();
     image = surface.makeImageSnapshot();
-    const pixels = image.readPixels(0, 0, {
-      width: 240,
-      height: 80,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Unpremul,
-      colorSpace: kit.ColorSpace.SRGB,
-    })!;
+    const pixels = requireFixture(
+      image.readPixels(0, 0, {
+        width: 240,
+        height: 80,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "skia-text.test.ts:85: expected image.readPixels(0, 0, { width: 240, height: 80, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+    );
     let lit = 0;
     for (let y = 0; y < 80; y++)
       for (let x = 0; x < 240; x++) {
@@ -156,7 +164,10 @@ test("display role inks Bitcount in the text colour and keeps fractional browser
   const bytes = new Uint8Array(readFileSync(new URL("../../../fonts/gf-02.woff2", import.meta.url)))
     .buffer;
   const text = new SkiaText(kit, { display: bytes });
-  const surface = kit.MakeSurface(320, 60)!;
+  const surface = requireFixture(
+    kit.MakeSurface(320, 60),
+    "skia-text.test.ts:155: expected kit.MakeSurface(320, 60)",
+  );
   const paint = new kit.Paint();
   try {
     const style = { family: "display", size: 26, lineHeight: 1.05 } as const;
@@ -171,18 +182,29 @@ test("display role inks Bitcount in the text colour and keeps fractional browser
     text.draw(surface.getCanvas(), "Error", style, 10, 10, 280, paint);
     const image = surface.makeImageSnapshot();
     try {
-      const pixels = image.readPixels(0, 0, {
-        width: 320,
-        height: 60,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        image.readPixels(0, 0, {
+          width: 320,
+          height: 60,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-text.test.ts:170: expected image.readPixels(0, 0, { width: 320, height: 60, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+      );
       let inked = 0,
         palette = 0;
       for (let i = 0; i < pixels.length; i += 4) {
-        if (pixels[i + 1] > pixels[i] + 60 && pixels[i + 1] > pixels[i + 2] + 60) inked++;
-        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) palette++;
+        if (
+          pixelAt(pixels, i + 1) > pixelAt(pixels, i) + 60 &&
+          pixelAt(pixels, i + 1) > pixelAt(pixels, i + 2) + 60
+        )
+          inked++;
+        if (
+          pixelAt(pixels, i) > pixelAt(pixels, i + 1) + 10 &&
+          pixelAt(pixels, i + 2) > pixelAt(pixels, i + 1) + 10
+        )
+          palette++;
       }
       expect(inked).toBeGreaterThan(20);
       expect(palette).toBe(0);
@@ -221,7 +243,10 @@ test("normal text collapses ASCII whitespace but preserves non-breaking spaces",
 
 test("unbreakable text preserves single-line overflow and alignment", () => {
   const text = new SkiaText(kit, { ui: face });
-  const surface = kit.MakeSurface(120, 50)!;
+  const surface = requireFixture(
+    kit.MakeSurface(120, 50),
+    "skia-text.test.ts:220: expected kit.MakeSurface(120, 50)",
+  );
   const paint = new kit.Paint();
   try {
     const style = { size: 20, lineHeight: 1 } as const;
@@ -239,13 +264,16 @@ test("unbreakable text preserves single-line overflow and alignment", () => {
       surface.flush();
       const image = surface.makeImageSnapshot();
       try {
-        const pixels = image.readPixels(0, 0, {
-          width: 120,
-          height: 50,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!;
+        const pixels = requireFixture(
+          image.readPixels(0, 0, {
+            width: 120,
+            height: 50,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-text.test.ts:238: expected image.readPixels(0, 0, { width: 120, height: 50, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+        );
         let minX = 120;
         for (let y = 0; y < 50; y++)
           for (let x = 0; x < 120; x++) if (pixels[(y * 120 + x) * 4] > 0) minX = Math.min(minX, x);
@@ -264,13 +292,16 @@ test("unbreakable text preserves single-line overflow and alignment", () => {
     surface.getCanvas().restore();
     const clipped = surface.makeImageSnapshot();
     try {
-      const pixels = clipped.readPixels(0, 0, {
-        width: 120,
-        height: 50,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        clipped.readPixels(0, 0, {
+          width: 120,
+          height: 50,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-text.test.ts:263: expected clipped.readPixels(0, 0, { width: 120, height: 50, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.S",
+      );
       let clippedInk = 0;
       for (let y = 0; y < 50; y++)
         for (let x = 0; x < 120; x++)
@@ -292,7 +323,10 @@ test("unbreakable text preserves single-line overflow and alignment", () => {
 
 test("italic synthesis changes pixels while preserving Paragraph geometry and resets", () => {
   const text = new SkiaText(kit, { ui: face });
-  const surface = kit.MakeSurface(180, 60)!;
+  const surface = requireFixture(
+    kit.MakeSurface(180, 60),
+    "skia-text.test.ts:291: expected kit.MakeSurface(180, 60)",
+  );
   const paint = new kit.Paint();
   const style = { size: 24, lineHeight: 1 } as const;
   const pixels = (italic: boolean) => {
@@ -302,13 +336,16 @@ test("italic synthesis changes pixels while preserving Paragraph geometry and re
     surface.flush();
     const image = surface.makeImageSnapshot();
     try {
-      return image.readPixels(0, 0, {
-        width: 180,
-        height: 60,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      return requireFixture(
+        image.readPixels(0, 0, {
+          width: 180,
+          height: 60,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-text.test.ts:301: expected image.readPixels(0, 0, { width: 180, height: 60, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+      );
     } finally {
       image.delete();
     }
@@ -330,7 +367,10 @@ test("italic synthesis changes pixels while preserving Paragraph geometry and re
 
 test("ellipsis preserves natural metrics and uses native aligned truncation", () => {
   const text = new SkiaText(kit, { ui: face });
-  const surface = kit.MakeSurface(260, 50)!;
+  const surface = requireFixture(
+    kit.MakeSurface(260, 50),
+    "skia-text.test.ts:329: expected kit.MakeSurface(260, 50)",
+  );
   const paint = new kit.Paint();
   const value = "LEFTmiddlemiddleRIGHT";
   const base = { family: "ui", size: 20, lineHeight: 1, ellipsis: true } as const;
@@ -358,13 +398,16 @@ test("ellipsis preserves natural metrics and uses native aligned truncation", ()
       return {
         metrics,
         pixels: Uint8Array.from(
-          image.readPixels(0, 0, {
-            width: 260,
-            height: 50,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            image.readPixels(0, 0, {
+              width: 260,
+              height: 50,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-text.test.ts:357: expected image.readPixels(0, 0, { width: 260, height: 50, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+          ),
         ),
       };
     } finally {
@@ -437,13 +480,16 @@ test("ellipsis preserves natural metrics and uses native aligned truncation", ()
     surface.flush();
     const clipped = surface.makeImageSnapshot();
     try {
-      const pixels = clipped.readPixels(0, 0, {
-        width: 260,
-        height: 50,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        clipped.readPixels(0, 0, {
+          width: 260,
+          height: 50,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-text.test.ts:436: expected clipped.readPixels(0, 0, { width: 260, height: 50, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.S",
+      );
       let ink = 0;
       for (let y = 0; y < 50; y++)
         for (let x = 0; x < 260; x++)
@@ -468,7 +514,10 @@ test("ellipsis keeps display glyphs inked in the text colour when truncated", ()
     readFileSync(new URL("../../../fonts/gf-02.woff2", import.meta.url)),
   ).buffer;
   const text = new SkiaText(kit, { display });
-  const surface = kit.MakeSurface(100, 50)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 50),
+    "skia-text.test.ts:467: expected kit.MakeSurface(100, 50)",
+  );
   const paint = new kit.Paint();
   try {
     surface.getCanvas().clear(kit.WHITE);
@@ -488,18 +537,29 @@ test("ellipsis keeps display glyphs inked in the text colour when truncated", ()
     surface.flush();
     const image = surface.makeImageSnapshot();
     try {
-      const pixels = image.readPixels(0, 0, {
-        width: 100,
-        height: 50,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        image.readPixels(0, 0, {
+          width: 100,
+          height: 50,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-text.test.ts:487: expected image.readPixels(0, 0, { width: 100, height: 50, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+      );
       let inked = 0,
         palette = 0;
       for (let i = 0; i < pixels.length; i += 4) {
-        if (pixels[i + 1] > pixels[i] + 60 && pixels[i + 1] > pixels[i + 2] + 60) inked++;
-        if (pixels[i] > pixels[i + 1] + 10 && pixels[i + 2] > pixels[i + 1] + 10) palette++;
+        if (
+          pixelAt(pixels, i + 1) > pixelAt(pixels, i) + 60 &&
+          pixelAt(pixels, i + 1) > pixelAt(pixels, i + 2) + 60
+        )
+          inked++;
+        if (
+          pixelAt(pixels, i) > pixelAt(pixels, i + 1) + 10 &&
+          pixelAt(pixels, i + 2) > pixelAt(pixels, i + 1) + 10
+        )
+          palette++;
       }
       expect(inked).toBeGreaterThan(10);
       expect(palette).toBe(0);
@@ -515,7 +575,10 @@ test("ellipsis keeps display glyphs inked in the text colour when truncated", ()
 
 test("vertical text measures and draws as a top-to-bottom line", () => {
   const text = new SkiaText(kit, { ui: face });
-  const surface = kit.MakeSurface(80, 120)!;
+  const surface = requireFixture(
+    kit.MakeSurface(80, 120),
+    "skia-text.test.ts:514: expected kit.MakeSurface(80, 120)",
+  );
   const paint = new kit.Paint();
   paint.setColor(kit.WHITE);
   const horizontal = { family: "ui", size: 20, lineHeight: 1 } as const;
@@ -534,17 +597,20 @@ test("vertical text measures and draws as a top-to-bottom line", () => {
     );
     const image = surface.makeImageSnapshot();
     try {
-      const pixels = image.readPixels(0, 0, {
-        width: 80,
-        height: 120,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        image.readPixels(0, 0, {
+          width: 80,
+          height: 120,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-text.test.ts:533: expected image.readPixels(0, 0, { width: 80, height: 120, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRG",
+      );
       const ink = (x0: number, y0: number, x1: number, y1: number) => {
         let count = 0;
         for (let y = y0; y < y1; y++)
-          for (let x = x0; x < x1; x++) if (pixels[(y * 80 + x) * 4]! > 0) count++;
+          for (let x = x0; x < x1; x++) if (pixels[(y * 80 + x) * 4] > 0) count++;
         return count;
       };
       const col = Math.ceil(turned.width) + 1;
@@ -563,7 +629,10 @@ test("vertical text measures and draws as a top-to-bottom line", () => {
 
 test("ellipsis draw preserves intrinsic width and whole-input admission beyond discovery width", () => {
   const text = new SkiaText(kit, { ui: face });
-  const surface = kit.MakeSurface(40, 30)!;
+  const surface = requireFixture(
+    kit.MakeSurface(40, 30),
+    "skia-text.test.ts:562: expected kit.MakeSurface(40, 30)",
+  );
   const paint = new kit.Paint();
   const style = { family: "ui", size: 20, lineHeight: 1, ellipsis: true } as const;
   const content = "x".repeat(130_000);
@@ -715,7 +784,11 @@ test("worker measurements publish a layout revision and retire with their font g
     const estimate = text.measure(value, style, 100);
     await Bun.sleep(0);
     expect(workers).toHaveLength(1);
-    const staleMessage = workers[0].onmessage!;
+    const staleMessage = requiredFixtureProperty(
+      requireFixture(workers[0], "Expected active worker"),
+      "onmessage",
+      "Missing test capability: onmessage",
+    ).onmessage;
     await text.registerFallbackFont("late", face.slice(0));
     expect(workers[0].terminated).toBe(true);
     text.measure(value, style, 100);
@@ -736,7 +809,11 @@ test("worker measurements publish a layout revision and retire with their font g
     await Bun.sleep(0);
     expect(changed).toBe(0);
     expect(text.measurementRevision).toBe(0);
-    workers[1].onmessage!({ data: { id: 1, result: metrics } });
+    requiredFixtureProperty(
+      requireFixture(workers[1], "Expected replacement worker"),
+      "onmessage",
+      "Missing test capability: onmessage",
+    ).onmessage({ data: { id: 1, result: metrics } });
     await Bun.sleep(0);
     expect(changed).toBe(1);
     expect(text.measurementRevision).toBe(1);
@@ -751,3 +828,7 @@ test("worker measurements publish a layout revision and retire with their font g
   }
   expect(workers.every((worker) => worker.terminated)).toBe(true);
 });
+
+function pixelAt(pixels: Uint8Array, index: number): number {
+  return requireFixture(pixels[index], `Missing pixel at index ${String(index)}`);
+}

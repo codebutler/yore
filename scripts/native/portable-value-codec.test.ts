@@ -46,13 +46,13 @@ test("preserves scalars, special numbers, dense arrays and tag-shaped user data"
 });
 
 test("decodes own __proto__ keys without changing prototypes", () => {
-  const value = JSON.parse('{"__proto__":{"polluted":true},"constructor":"own"}');
+  const value: unknown = JSON.parse('{"__proto__":{"polluted":true},"constructor":"own"}');
   const result = roundtrip(value);
   expect(result).toEqual(value);
   expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
   expect(Object.hasOwn(result, "__proto__")).toBe(true);
   expect(Object.hasOwn(Object.prototype, "polluted")).toBe(false);
-  const dictionary = Object.create(null);
+  const dictionary = Object.create(null) as Record<string, unknown>;
   dictionary.value = undefined;
   expect(Object.getPrototypeOf(roundtrip(dictionary))).toBe(null);
 });

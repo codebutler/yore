@@ -30,9 +30,9 @@ export interface DesktopIconModel {
   ) => Promise<FileDragSnapshot | FileDragRefusal | null>;
   readonly onExportError?: (error: unknown) => void;
   readonly folderDropPath?: string | null;
-  readonly onOpen: () => void;
-  readonly onContextMenu: (point: { readonly x: number; readonly y: number }) => void;
-  readonly onReposition?: (position: DesktopIconPosition) => void;
+  readonly onOpen: () => unknown;
+  readonly onContextMenu: (point: { readonly x: number; readonly y: number }) => unknown;
+  readonly onReposition?: (position: DesktopIconPosition) => unknown;
   /** Files dropped on the icon, and where (the keys held included). */
   readonly onDrop?: (paths: readonly string[], point: FileDropPoint) => void | Promise<void>;
   readonly onExternalDrop?: (files: readonly ExternalDropFile[]) => void | Promise<void>;

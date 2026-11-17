@@ -1,3 +1,5 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import {
   createTelnetParser,
@@ -34,7 +36,7 @@ test("parser strips IAC and delivers clean data", () => {
     onReply: (b) => replies.push(b),
   });
   p.feed(new Uint8Array([65, 66, IAC, IAC, 67])); // AB + literal 0xFF + C
-  expect([...data[0]!]).toEqual([65, 66, IAC, 67]);
+  expect([...data[0]]).toEqual([65, 66, IAC, 67]);
 });
 
 test("parser rejects unknown DO with WONT", () => {
@@ -44,7 +46,7 @@ test("parser rejects unknown DO with WONT", () => {
     onReply: (b) => replies.push(b),
   });
   p.feed(new Uint8Array([IAC, DO, OPT_TTYPE]));
-  expect([...replies[0]!]).toEqual([IAC, WONT, OPT_TTYPE]);
+  expect([...replies[0]]).toEqual([IAC, WONT, OPT_TTYPE]);
 });
 
 test("parser rejects unknown WILL with DONT", () => {
@@ -54,7 +56,7 @@ test("parser rejects unknown WILL with DONT", () => {
     onReply: (b) => replies.push(b),
   });
   p.feed(new Uint8Array([IAC, WILL, OPT_TTYPE]));
-  expect([...replies[0]!]).toEqual([IAC, DONT, OPT_TTYPE]);
+  expect([...replies[0]]).toEqual([IAC, DONT, OPT_TTYPE]);
 });
 
 test("parser handles NAWS subnegotiation", () => {
@@ -110,50 +112,58 @@ test("wrapTelnetSurface sends greeting and forwards clean bytes", () => {
   } satisfies ShellSession;
 
   const wrapped = wrapTelnetSurface(raw, session);
-  expect([...rawChunks[0]!]).toEqual([...telnetGreeting()]);
+  expect([...rawChunks[0]]).toEqual([...telnetGreeting()]);
 
   const clean: Uint8Array[] = [];
   wrapped.onData((b) => clean.push(b));
-  rawOnData!(new Uint8Array([104, 105])); // "hi"
-  expect(Buffer.from(clean[0]!).toString()).toBe("hi");
+  requireFixture(rawOnData, "telnet.test.ts:118: expected rawOnData")(new Uint8Array([104, 105])); // "hi"
+  expect(Buffer.from(clean[0]).toString()).toBe("hi");
 
-  rawOnData!(new Uint8Array([IAC, SB, OPT_NAWS, 0, 80, 0, 24, IAC, SE]));
+  requireFixture(
+    rawOnData,
+    "telnet.test.ts:121: expected rawOnData",
+  )(new Uint8Array([IAC, SB, OPT_NAWS, 0, 80, 0, 24, IAC, SE]));
   expect(resizes).toEqual([{ cols: 80, rows: 24 }]);
 });
 
-test("wrapTelnetSurface holds shell banner until client negotiates", async () => {
-  const rawChunks: Uint8Array[] = [];
-  let rawOnData: ((b: Uint8Array) => void) | null = null;
-  const raw: ByteSurface = {
-    onData(cb) {
-      rawOnData = cb;
-    },
-    onClose() {},
-    write(b) {
-      rawChunks.push(Uint8Array.from(b));
-    },
-    close() {},
-  };
-  const session = {
-    write() {},
-    onData() {},
-    resize() {},
-    kill() {},
-  } satisfies ShellSession;
+test("wrapTelnetSurface holds shell banner until client negotiates", () => {
+  return fixturePromise(() => {
+    const rawChunks: Uint8Array[] = [];
+    let rawOnData: ((b: Uint8Array) => void) | null = null;
+    const raw: ByteSurface = {
+      onData(cb) {
+        rawOnData = cb;
+      },
+      onClose() {},
+      write(b) {
+        rawChunks.push(Uint8Array.from(b));
+      },
+      close() {},
+    };
+    const session = {
+      write() {},
+      onData() {},
+      resize() {},
+      kill() {},
+    } satisfies ShellSession;
 
-  const wrapped = wrapTelnetSurface(raw, session);
-  expect(rawChunks).toHaveLength(1); // greeting only
-  expect([...rawChunks[0]!]).toEqual([...telnetGreeting()]);
+    const wrapped = wrapTelnetSurface(raw, session);
+    expect(rawChunks).toHaveLength(1); // greeting only
+    expect([...rawChunks[0]]).toEqual([...telnetGreeting()]);
 
-  const banner = new TextEncoder().encode("BusyBox ash\n$ ");
-  wrapped.write(banner);
-  // Still held — must not coalesce with the IAC greeting.
-  expect(rawChunks).toHaveLength(1);
+    const banner = new TextEncoder().encode("BusyBox ash\n$ ");
+    wrapped.write(banner);
+    // Still held — must not coalesce with the IAC greeting.
+    expect(rawChunks).toHaveLength(1);
 
-  // Client DO/WILL reply means Flynn already TCPRcv'd the IAC alone.
-  rawOnData!(new Uint8Array([IAC, DO, OPT_ECHO]));
-  expect(rawChunks).toHaveLength(2);
-  expect(Buffer.from(rawChunks[1]!).toString()).toBe("BusyBox ash\r\n$ ");
+    // Client DO/WILL reply means Flynn already TCPRcv'd the IAC alone.
+    requireFixture(
+      rawOnData,
+      "telnet.test.ts:155: expected rawOnData",
+    )(new Uint8Array([IAC, DO, OPT_ECHO]));
+    expect(rawChunks).toHaveLength(2);
+    expect(Buffer.from(rawChunks[1]).toString()).toBe("BusyBox ash\r\n$ ");
+  });
 });
 
 test(
@@ -185,7 +195,7 @@ test(
 
     await Bun.sleep(TELNET_BANNER_HOLD_MS);
     expect(rawChunks).toHaveLength(2);
-    expect(Buffer.from(rawChunks[1]!).toString()).toBe("ABC\r\n$ ");
+    expect(Buffer.from(rawChunks[1]).toString()).toBe("ABC\r\n$ ");
   },
   { timeout: TELNET_BANNER_HOLD_MS + 2000 },
 );
@@ -216,7 +226,7 @@ test(
 
     await Bun.sleep(TELNET_BANNER_HOLD_MS);
     expect(rawChunks).toHaveLength(2);
-    expect(Buffer.from(rawChunks[1]!).toString()).toBe("\r\n\r\nBusyBox ash\r\n$ ");
+    expect(Buffer.from(rawChunks[1]).toString()).toBe("\r\n\r\nBusyBox ash\r\n$ ");
   },
   { timeout: TELNET_BANNER_HOLD_MS + 2000 },
 );

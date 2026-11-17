@@ -76,7 +76,7 @@ async function beginSession(
     role: "host" | "peer";
     expectHostPubkey?: string;
   },
-  hooks: BurstShareHooks,
+  hooks: BurstShareHooks | null | undefined,
 ) {
   if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
   if (board) await leaveBoard();
@@ -93,7 +93,7 @@ async function beginSession(
   // parses + re-renders (read-only for peers).
   const observer = (event: Y.YMapEvent<unknown>, transaction: Y.Transaction) => {
     if (transaction.origin === "local") return;
-    if (event.keysChanged?.has("doc")) {
+    if (event.keysChanged.has("doc")) {
       const docStr = yMap.get("doc");
       if (typeof docStr === "string") entry.share?.hooks.onDoc?.(docStr);
     }
@@ -132,11 +132,15 @@ async function beginSession(
         if (!board || board.leaving) return;
         if (sharedEntry === entry) {
           const h = entry.share?.hooks;
-          leaveBoard().then(() => {
-            entry.share = null;
-            sharedEntry = null;
-            h?.onStop?.();
-          });
+          leaveBoard()
+            .then(() => {
+              entry.share = null;
+              sharedEntry = null;
+              h?.onStop?.();
+            })
+            .catch((error: unknown) => {
+              console.error("[burst/share] teardown failed:", error);
+            });
         }
       },
     },

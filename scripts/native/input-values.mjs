@@ -1,4 +1,5 @@
 /** Private AppKit-to-renderer mechanics. This chooses no activation policy. */
+/** @param {number} appKitButtonNumber */
 export function semanticMouseButton(appKitButtonNumber) {
   if (!Number.isSafeInteger(appKitButtonNumber) || appKitButtonNumber < 0)
     throw new Error("Invalid AppKit mouse button number");

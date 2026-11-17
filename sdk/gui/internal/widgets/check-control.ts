@@ -1,7 +1,7 @@
-import type { ControlState } from "../../../platform/renderer/types.ts";
-import { CHECK_CONTROL_DEFAULTS } from "../../../platform/renderer/check-control-defaults.ts";
 // Retained CheckControl widget infrastructure (#950).
 
+import type { ControlState } from "../../../platform/renderer/types.ts";
+import { CHECK_CONTROL_DEFAULTS } from "../../../platform/renderer/check-control-defaults.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { StyledContent } from "../../styled-text.ts";
 import { captionContent } from "../mnemonic.ts";

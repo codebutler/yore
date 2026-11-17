@@ -1,3 +1,4 @@
+/** @import { MigrationOptions } from "./migrate-tree.mjs" */
 // scripts/migrate-tree.mjs on throwaway fixture trees: a file move, a
 // directory move, a worker `new URL`, a dynamic import, an e2e `/js/…` URL
 // string, Wren import strings, and the one-step git mv + commit.
@@ -8,14 +9,16 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { migrate } from "./migrate-tree.mjs";
-import { createPathMapper, testOwner } from "./tree-map.mjs";
+import { createPathMapper, testOwner, loadTreeMap } from "./tree-map.mjs";
 
+/** @type {string[]} */
 const roots = [];
 afterEach(() => {
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });
 });
 
 /** A git repo holding `files`. */
+/** @param {Record<string,string>} files */
 function fixture(files) {
   const root = mkdtempSync(join(tmpdir(), "migrate-tree-"));
   roots.push(root);
@@ -23,6 +26,7 @@ function fixture(files) {
     mkdirSync(join(root, dirname(path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
+  /** @param {...string} args */
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
   git("init", "-q");
   git("config", "user.email", "t@example.com");
@@ -33,12 +37,14 @@ function fixture(files) {
   return {
     root,
     git,
-    read: (p) => readFileSync(join(root, p), "utf8"),
-    has: (p) => existsSync(join(root, p)),
+    read: /** @param {string} p */ (p) => readFileSync(join(root, p), "utf8"),
+    has: /** @param {string} p */ (p) => existsSync(join(root, p)),
   };
 }
 
+/** @param {Record<string,string>} moves */
 const map = (moves) => ({ areas: [{ id: "1", title: "test", moves }] });
+/** @param {string} root @param {Record<string,string>} moves @param {MigrationOptions} extra */
 const run = (root, moves, extra = {}) =>
   migrate({ root, map: map(moves), areas: ["1"], log: () => {}, ...extra });
 
@@ -368,7 +374,7 @@ describe("modes and safety", () => {
     });
     const r = migrate({ root: t.root, mapPath: "tree-map.json", areas: ["1"], log: () => {} });
     expect(r.ok).toBe(true);
-    expect(JSON.parse(t.read("tree-map.json")).areas[0].applied).toBe(true);
+    expect(loadTreeMap(t.root, "tree-map.json").areas[0].applied).toBe(true);
     expect(t.git("status", "--porcelain")).toBe("");
     // Running it again is refused; stragglers go through --new-files.
     const again = migrate({ root: t.root, mapPath: "tree-map.json", areas: ["1"], dryRun: true });

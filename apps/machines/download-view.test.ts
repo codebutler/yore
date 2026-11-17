@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
@@ -7,7 +8,9 @@ import { buildDownloadView } from "./download-view.ts";
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   return root;
 }
 
@@ -54,8 +57,22 @@ test("Machines download retains prompt, progress, error, controls, and disposal"
   expect(resume?.state.layout.hidden).toBe(false);
   expect(progress?.state.control.progress).toBeNull();
   expect(download?.state.control.enabled).toBe(true);
-  renderer.emit(press(download!.id));
-  renderer.emit(press(cancel!.id));
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        download,
+        "Machines download retains prompt, progress, error, controls, and disposal requires download",
+      ).id,
+    ),
+  );
+  renderer.emit(
+    press(
+      requiredFixtureValue(
+        cancel,
+        "Machines download retains prompt, progress, error, controls, and disposal requires cancel",
+      ).id,
+    ),
+  );
   expect(downloads).toBe(1);
   expect(cancelled).toBe(1);
 

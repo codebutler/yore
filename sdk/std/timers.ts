@@ -99,7 +99,13 @@ export class Timer {
     this.#once = once;
     this.#enabled = spec.enabled !== false;
     if (spec.signal?.aborted) this.#live = false;
-    spec.signal?.addEventListener("abort", () => this.cancel(), { once: true });
+    spec.signal?.addEventListener(
+      "abort",
+      () => {
+        this.cancel();
+      },
+      { once: true },
+    );
     this.#arm();
   }
 

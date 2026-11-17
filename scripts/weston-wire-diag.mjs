@@ -13,7 +13,9 @@ const URL = `http://localhost:${PORT}/index.html?user=flowers&mocknet=1`;
 const browser = await chromium.launch({ args: ["--no-sandbox"], headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 
-page.on("pageerror", (e) => console.log("PAGEERR>", e.message));
+page.on("pageerror", (e) => {
+  console.log("PAGEERR>", e.message);
+});
 await page.addInitScript(() => {
   window.__linuxWlDebug = true;
 });
@@ -23,7 +25,9 @@ await page.waitForTimeout(2000);
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
-  const sess = await linux.openConsole();
+  const { admitLinuxProbeConsole } = await import("/scripts/linux-demo/probe-console.ts");
+  if (!linux.openConsole) throw new Error("Linux app has no openConsole intent");
+  const sess = admitLinuxProbeConsole(await linux.openConsole());
   let buf = "";
   sess.onData((b) => {
     buf += typeof b === "string" ? b : new TextDecoder().decode(b);
@@ -33,8 +37,13 @@ await page.evaluate(async () => {
   window.__wlOut = "";
 });
 
+/** @param {string} line @param {number} [waitMs] */
 async function sh(line, waitMs = 1500) {
-  await page.evaluate((l) => window.__wlSess.write(l + "\n"), line);
+  await page.evaluate((l) => {
+    const sess = window.__wlSess;
+    if (!sess) throw new Error("Linux console session is absent");
+    sess.write(l + "\n");
+  }, line);
   await page.waitForTimeout(waitMs);
 }
 
@@ -66,7 +75,7 @@ console.log("===== GUEST CONSOLE (full) =====");
 console.log(out);
 console.log("===== END GUEST CONSOLE =====");
 console.log(
-  `IDLE-WINDOW: console grew ${afterIdle - beforeIdle} bytes during the 6s no-pump idle window`,
+  `IDLE-WINDOW: console grew ${String(afterIdle - beforeIdle)} bytes during the 6s no-pump idle window`,
 );
 
 await browser.close();

@@ -44,6 +44,8 @@ export async function measureTerminal() {
     onKey: () => true,
   };
   surface = new TerminalSurface(host, options, events);
+  // Preserve the receiver with original.call(this, ...), and restore in finally.
+  // oxlint-disable-next-line typescript/unbound-method
   const original = CanvasRenderingContext2D.prototype.fillText;
   let targetX: number | null = null;
   let marker = "",
@@ -78,7 +80,9 @@ export async function measureTerminal() {
     await Promise.race([
       started,
       new Promise<never>((_, reject) => {
-        readyTimer = setTimeout(() => reject(Error("Terminal ready timeout")), 10000);
+        readyTimer = setTimeout(() => {
+          reject(Error("Terminal ready timeout"));
+        }, 10000);
       }),
     ]);
     clearTimeout(readyTimer);
@@ -90,9 +94,9 @@ export async function measureTerminal() {
       throughput: number[] = [],
       blocking: number[] = [];
     const size = surface.command({ type: "fit" }) as { cols: number; rows: number };
-    const measure = document.createElement("canvas").getContext("2d")!;
-    const fontPath = "/sdk/platform/font-assets.ts";
-    const { MONO_FONT_STACK } = await import(fontPath);
+    const measure = document.createElement("canvas").getContext("2d");
+    if (!measure) throw new Error("Terminal measurement requires a 2D canvas");
+    const { MONO_FONT_STACK } = await import("../../sdk/platform/font-assets.ts");
     measure.font = `14px ${MONO_FONT_STACK}`;
     const cw = Math.ceil(measure.measureText("M").width * devicePixelRatio) / devicePixelRatio;
     for (let i = 0; i < 310; i++) {
@@ -115,7 +119,7 @@ export async function measureTerminal() {
     }
     targetX = null;
     for (let i = 0; i < 7; i++) {
-      const marker = "@#$%&!?"[i];
+      const marker = "@#$%&!?".charAt(i);
       const bytes = enc.encode("0123456789 abcdefghijklmnopqrstuvwxyz\r\n".repeat(10000) + marker);
       throughput.push(
         await waitPaint(marker, () => {

@@ -28,9 +28,13 @@ export interface EditingSelection {
   readonly bidi?: { readonly level: number; readonly association: -1 | 0 | 1 };
 }
 
-export const validEditingBidi = (bidi: EditingSelection["bidi"]): boolean =>
+export const validEditingBidi = (bidi: unknown): bidi is EditingSelection["bidi"] =>
   bidi === undefined ||
   (bidi !== null &&
+    typeof bidi === "object" &&
+    "level" in bidi &&
+    typeof bidi.level === "number" &&
+    "association" in bidi &&
     Number.isInteger(bidi.level) &&
     bidi.level >= 0 &&
     bidi.level <= 6 &&
@@ -129,27 +133,46 @@ export const createEditingSessionId = (lifetime: MountedLifetime): EditingSessio
 export const createReplacementRequestId = (): ReplacementRequestId =>
   Object.freeze({}) as ReplacementRequestId;
 
-const validSelection = (selection: EditingSelection, text: string): boolean =>
+const validSelection = (selection: unknown, text: string): selection is EditingSelection =>
+  selection !== null &&
+  typeof selection === "object" &&
+  "anchor" in selection &&
+  typeof selection.anchor === "number" &&
+  "focus" in selection &&
+  typeof selection.focus === "number" &&
   Number.isInteger(selection.anchor) &&
   Number.isInteger(selection.focus) &&
   selection.anchor >= 0 &&
   selection.focus >= 0 &&
   selection.anchor <= text.length &&
   selection.focus <= text.length &&
-  validEditingBidi(selection.bidi);
+  validEditingBidi("bidi" in selection ? selection.bidi : undefined);
 
-const validRange = (range: EditingRange | null, text: string): boolean =>
+const validRange = (range: unknown, text: string): range is EditingRange | null =>
   range === null ||
-  (Number.isInteger(range.start) &&
+  (typeof range === "object" &&
+    "start" in range &&
+    typeof range.start === "number" &&
+    "end" in range &&
+    typeof range.end === "number" &&
+    Number.isInteger(range.start) &&
     Number.isInteger(range.end) &&
     range.start >= 0 &&
     range.start <= range.end &&
     range.end <= text.length);
 
 const validCounter = (value: number): boolean => Number.isSafeInteger(value) && value >= 0;
-const validEditingState = (state: EditingState): boolean =>
+export const validEditingState = (state: unknown): state is EditingState =>
+  state !== null &&
+  typeof state === "object" &&
+  "text" in state &&
+  typeof state.text === "string" &&
+  "revision" in state &&
+  typeof state.revision === "number" &&
   validCounter(state.revision) &&
+  "selection" in state &&
   validSelection(state.selection, state.text) &&
+  "composing" in state &&
   validRange(state.composing, state.text);
 
 export const beginEditingProtocol = (

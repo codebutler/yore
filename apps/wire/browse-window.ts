@@ -1,25 +1,26 @@
 // browse-window.ts — "Browse a peer's shared files" as a toolkit secondary
 // window (the classic app's browse.js, ported off template.html/style.css).
 // One instance-keyed yore-window per peer pubkey (framework-cached — a second
-// "Browse Files" on the same peer raises the existing window), a breadcrumb
-// path bar built from toolkit widgets, and a DataTable of the remote listing.
+// "Browse Files" on the same peer raises the existing window), the shared
+// path field over the peer's folders (crumbs, type-a-path with completion)
+// beside an Enclosing Folder command in the toolbar slot, and a DataTable of
+// the remote listing.
 // Clicking a folder navigates; clicking a file queues a download. DOM-free:
 // the window mount goes through gui-app's mountToolkitInstanceWindow seam.
 
-import { each } from "../../sdk/gui/each.ts";
-import { computed, signal } from "../../sdk/std/signal.ts";
+import { computed, effect, signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   Box,
+  Command,
   DataTable,
   EmptyState,
   Icon as TableCellIcon,
-  accentColor as accent,
-  foregroundColor as fg,
+  ToolbarItem,
   windowColor as bgWindow,
-  Style,
   Text,
 } from "../../sdk/gui/toolkit.ts";
+import { PathField, type PathFieldFolders } from "../../sdk/system/files/path-field.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup } from "../../sdk/system/windows.ts";
@@ -113,46 +114,54 @@ function browseView(cx: ViewCx, pubkey: string) {
     }
   }
 
-  // ---- Breadcrumb -----------------------------------------------------
-  const crumbs = computed(() => {
-    const path = pathSig.get();
-    const segs = path === "/" ? [] : path.split("/").filter(Boolean);
-    const out: Array<{ label: string; target: string }> = [{ label: "⌂", target: "/" }];
-    let acc = "";
-    for (const s of segs) {
-      acc = acc.endsWith("/") ? acc + s : acc + "/" + s;
-      out.push({ label: s, target: acc });
-    }
-    return out;
+  // ---- Path field + Enclosing Folder ---------------------------------
+  // The peer's folders, asked over the wire: a typed path must be one, and
+  // typing completes from the folder being typed into.
+  async function listing(path: string): Promise<BrowseEntry[] | null> {
+    const peerId = peerState.peerIdFor(pubkey);
+    if (!peerId) return null;
+    const resp = (await net.lsReq(peerId, path)) as LsResponse;
+    return resp.ok ? resp.entries || [] : null;
+  }
+  const folders: PathFieldFolders = {
+    isFolder: async (path) => (await listing(path)) !== null,
+    list: async (path) =>
+      ((await listing(path)) || [])
+        .filter((entry) => entry.kind === "folder")
+        .map((entry) => ({
+          path: (path === "/" ? "" : path.replace(/\/+$/, "")) + "/" + entry.name,
+          label: entry.name,
+        })),
+  };
+  const pathField = new PathField({
+    path: "/",
+    folders,
+    onNavigate: (path) => void navigate(path),
   });
+  pathField.own(
+    effect(() => {
+      pathField.setPath(pathSig.get());
+    }),
+  );
 
-  const crumbBar = new Box()
-    .flexRow()
-    .items("center")
-    .flexWrap("wrap")
-    .padX(8)
-    .padY(4)
-    .borderBottom(fg(0.3))
-    .background(fg(0.06))
-    .foreground(fg())
-    .child(
-      each(
-        crumbs,
-        (c) =>
-          new Box()
-            .flexRow()
-            .items("center")
-            .child(
-              new Text(c.label)
-                .style("inline")
-                .foreground(accent())
-                .cursor("pointer")
-                .hover(new Style().underline())
-                .onClick(() => void navigate(c.target)),
-            ),
-        new Box().flexRow().items("center").gap(0),
-      ),
-    );
+  const window = cx.window;
+  window.addCommand(
+    new Command("wire.up", "Enclosing Folder")
+      .icon("arrow-up")
+      .group("Navigate")
+      .shortcut("mod+arrowup")
+      .bindEnabled(computed(() => pathSig.get() !== "/"))
+      .onRun(() => {
+        const path = pathSig.get().replace(/\/+$/, "");
+        void navigate(path.slice(0, path.lastIndexOf("/")) || "/");
+      }),
+  );
+  window.addToolbarItem(
+    new ToolbarItem("wire.path", "Path")
+      .icon("folder")
+      .content(new Box().grow().minW(0).flexRow().items("stretch").child(pathField)),
+  );
+  window.toolbar(["wire.up", "wire.path"], { id: "browse" });
 
   const byName = new Map<string, BrowseEntry>();
   const table = new DataTable()
@@ -197,7 +206,7 @@ function browseView(cx: ViewCx, pubkey: string) {
   );
 
   const root = cx.window;
-  root.flexCol().fill().background(bgWindow()).child(crumbBar).child(area);
+  root.flexCol().fill().background(bgWindow()).child(area);
 
   void navigate("/");
 

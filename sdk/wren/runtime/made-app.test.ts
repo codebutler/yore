@@ -1,3 +1,6 @@
+import { requiredProperty as requiredFixtureProperty } from "../../std/testing/required.ts";
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A made app's lifecycle mapping (F10), against a fake run: the registry's
 // show/hide/isVisible/openFile/onQuit onto one Wrench run in "app" mode.
 import { describe, expect, test } from "bun:test";
@@ -30,7 +33,9 @@ function harness(
     startRun(_project, cb, info) {
       const run: FakeRun = { cb, info, wins: [], ended: false, intents: [] };
       runs.push(run);
-      const state = (s: RunState) => cb.state(s);
+      const state = (s: RunState) => {
+        cb.state(s);
+      };
       if (opts.endAtStart) {
         cb.output({ kind: "error", text: opts.endAtStart });
         run.ended = true;
@@ -57,19 +62,21 @@ function harness(
         },
       } as unknown as RunHandle;
     },
-    load: async () => {
-      const project = blankProject();
-      const app = {
-        ...project.project.app,
-        launch: opts.launch ?? "raise",
-      };
-      return {
-        project: { ...project, project: { ...project.project, app } },
-        title: "Clock",
-        path: "/Home/Library",
-        ...(opts.file ? { file: opts.file } : {}),
-        ...(opts.libraries ? { libraries: opts.libraries } : {}),
-      };
+    load: () => {
+      return fixturePromise(() => {
+        const project = blankProject();
+        const app = {
+          ...project.project.app,
+          launch: opts.launch ?? "raise",
+        };
+        return {
+          project: { ...project, project: { ...project.project, app } },
+          title: "Clock",
+          path: "/Home/Library",
+          ...(opts.file ? { file: opts.file } : {}),
+          ...(opts.libraries ? { libraries: opts.libraries } : {}),
+        };
+      });
     },
     quit: () => log.push("quit"),
     isSelf: (e) => e.appId === "droplet:Clock" || e.id === "own",
@@ -78,8 +85,10 @@ function harness(
       log.push("hide");
     },
     isShowing: (w) => showing.has(w),
-    alert: async (message) => {
-      log.push(`alert:${message}`);
+    alert: (message) => {
+      return fixturePromise(() => {
+        log.push(`alert:${message}`);
+      });
     },
   };
   return {
@@ -98,7 +107,7 @@ describe("made app lifecycle", () => {
     const h = harness();
     await h.app.show();
     expect(h.runs).toHaveLength(1);
-    const { readLibrary, ...info } = h.runs[0]!.info;
+    const { readLibrary, ...info } = h.runs[0].info;
     expect(info).toEqual({
       app: "droplet:Clock",
       mode: "app",
@@ -106,7 +115,12 @@ describe("made app lifecycle", () => {
       path: "/Home/Library",
       placeKey: "droplet:Clock",
     });
-    expect(await readLibrary!("/Home/Lib/x.wrench")).toBeNull();
+    expect(
+      await requireFixture(
+        readLibrary,
+        "made-app.test.ts:111: expected readLibrary",
+      )("/Home/Lib/x.wrench"),
+    ).toBeNull();
   });
 
   test("the run reads only the libraries the app was made with", async () => {
@@ -115,11 +129,23 @@ describe("made app lifecycle", () => {
       libraries: { "/Home/Lib/time.wrench": "version: 8" },
     });
     await h.app.show();
-    const info = h.runs[0]!.info;
+    const info = h.runs[0].info;
     // Relative imports resolve against the project's file, not the Droplets copy.
     expect(info.file).toBe("/Home/Documents/Clock.wrench");
-    expect(await info.readLibrary!("/Home/Lib/time.wrench")).toBe("version: 8");
-    expect(await info.readLibrary!("/Home/Lib/other.wrench")).toBeNull();
+    expect(
+      await requiredFixtureProperty(
+        info,
+        "readLibrary",
+        "Missing test capability: readLibrary",
+      ).readLibrary("/Home/Lib/time.wrench"),
+    ).toBe("version: 8");
+    expect(
+      await requiredFixtureProperty(
+        info,
+        "readLibrary",
+        "Missing test capability: readLibrary",
+      ).readLibrary("/Home/Lib/other.wrench"),
+    ).toBeNull();
   });
 
   test("a second launch while running raises the forms instead of a second run", async () => {
@@ -127,11 +153,11 @@ describe("made app lifecycle", () => {
     await Promise.all([h.app.show(), h.app.show()]);
     expect(h.runs).toHaveLength(1);
     const win = {} as Window;
-    h.runs[0]!.wins.push(win);
+    h.runs[0].wins.push(win);
     await h.app.openFile({ id: "own", path: "/Home/Library/Scripts/Droplets/Clock.wrench" });
     expect(h.runs).toHaveLength(1);
     expect(h.log).toEqual(["raise"]);
-    expect(h.runs[0]!.intents).toEqual([{ kind: "launch" }]);
+    expect(h.runs[0].intents).toEqual([{ kind: "launch" }]);
     expect(h.app.isVisible()).toBe(true);
     h.app.hide();
     expect(h.app.isVisible()).toBe(false);
@@ -140,8 +166,8 @@ describe("made app lifecycle", () => {
   test("the run ending (its last form unloaded) quits the app", async () => {
     const h = harness();
     await h.app.show();
-    h.runs[0]!.ended = true;
-    h.runs[0]!.cb.state("ended");
+    h.runs[0].ended = true;
+    h.runs[0].cb.state("ended");
     await flush();
     expect(h.log).toEqual(["quit"]);
   });
@@ -149,7 +175,7 @@ describe("made app lifecycle", () => {
   test("onQuit ends the run and does not quit a second time", async () => {
     const h = harness();
     await h.app.show();
-    h.app.onQuit();
+    await h.app.onQuit();
     await flush();
     expect(h.log).toEqual(["end"]);
   });
@@ -164,8 +190,8 @@ describe("made app lifecycle", () => {
   test("after it quits, the next launch starts a fresh run", async () => {
     const h = harness();
     await h.app.show();
-    h.runs[0]!.ended = true;
-    h.runs[0]!.cb.state("ended");
+    h.runs[0].ended = true;
+    h.runs[0].cb.state("ended");
     await h.app.show();
     expect(h.runs).toHaveLength(2);
   });
@@ -176,20 +202,20 @@ describe("made app lifecycle", () => {
     expect(h.runs).toHaveLength(1);
     await h.app.openFile({ id: "n2", path: "/Home/Documents/b.note" });
     expect(h.runs).toHaveLength(1);
-    expect(h.runs[0]!.intents).toEqual([
+    expect(h.runs[0].intents).toEqual([
       { kind: "open", paths: ["/Home/Documents/a.note"] },
       { kind: "open", paths: ["/Home/Documents/b.note"] },
     ]);
     // Its own /Apps entry is a launch, not a document.
     await h.app.openFile({ appId: "droplet:Clock", path: "/Apps/Clock.app" });
-    expect(h.runs[0]!.intents.at(-1)).toEqual({ kind: "launch" });
+    expect(h.runs[0].intents.at(-1)).toEqual({ kind: "launch" });
   });
 
   test("a URL for its scheme reaches the program", async () => {
     const h = harness();
     await h.app.openUrl("notes:new?x=1", { scheme: "notes", rest: "new?x=1" });
     await h.app.openUrl("Notes:open");
-    expect(h.runs[0]!.intents).toEqual([
+    expect(h.runs[0].intents).toEqual([
       { kind: "url", url: "notes:new?x=1", scheme: "notes", rest: "new?x=1" },
       { kind: "url", url: "Notes:open", scheme: "notes", rest: "open" },
     ]);
@@ -200,7 +226,7 @@ describe("made app lifecycle", () => {
     await h.app.show();
     await h.app.show();
     expect(h.log).toEqual(["new window"]);
-    expect(h.runs[0]!.intents).toEqual([{ kind: "launch" }]);
+    expect(h.runs[0].intents).toEqual([{ kind: "launch" }]);
   });
 });
 
@@ -215,7 +241,10 @@ describe("made visual lifecycle (G5)", () => {
     wallpaper.start();
     await flush();
     expect(h.runs).toHaveLength(1);
-    const desktop = h.runs[0]!.info.desktop!;
+    const desktop = requireFixture(
+      h.runs[0].info.desktop,
+      "made-app.test.ts:218: expected h.runs[0].info.desktop",
+    );
     expect(desktop.kind).toBe("wallpaper");
   });
 
@@ -224,8 +253,8 @@ describe("made visual lifecycle (G5)", () => {
     const saver = madeVisualInstance("droplet:Clock", "saver", h.deps);
     saver.start();
     await flush();
-    saver.stop();
-    saver.stop();
+    await saver.stop();
+    await saver.stop();
     expect(saver.isActive()).toBe(false);
     expect(h.log).toEqual(["end"]);
   });
@@ -235,7 +264,7 @@ describe("made visual lifecycle (G5)", () => {
     const wallpaper = madeVisualInstance("droplet:Clock", "wallpaper", h.deps);
     wallpaper.start();
     await flush();
-    h.runs[0]!.cb.state("ended");
+    h.runs[0].cb.state("ended");
     await flush();
     expect(wallpaper.isActive()).toBe(false);
     expect(h.log).toEqual(["quit"]);
@@ -245,7 +274,7 @@ describe("made visual lifecycle (G5)", () => {
     const h = harness();
     const wallpaper = madeVisualInstance("droplet:Clock", "wallpaper", h.deps);
     wallpaper.start();
-    wallpaper.stop();
+    await wallpaper.stop();
     await flush();
     expect(h.runs).toHaveLength(0);
   });

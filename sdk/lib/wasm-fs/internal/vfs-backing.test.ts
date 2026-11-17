@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 // Tests for vfsSyncBacking — the servicer's async SyncVfs backing over sdk/system/files/internal.
 // Driven against a fake in-memory vfs (the injected VfsBackingApi) so it runs
 // headless under `bun test`; no IndexedDB, no DOM.
@@ -18,7 +19,7 @@ function fakeVfs(seed: Record<string, Node | string> = {}) {
     const parts = p.split("/").filter(Boolean);
     let cur = "";
     for (let i = 0; i < parts.length - 1; i++) {
-      cur += "/" + parts[i];
+      cur += `/${String(parts[i])}`;
       if (!nodes.has(cur)) nodes.set(cur, { type: "folder" });
     }
   };
@@ -28,30 +29,36 @@ function fakeVfs(seed: Record<string, Node | string> = {}) {
   }
   const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
   const api: VfsBackingApi = {
-    async stat(path) {
-      const n = nodes.get(path);
-      if (!n) return null;
-      return n.type === "folder" ? { type: "folder" } : { type: "file", size: n.bytes.length };
+    stat(path) {
+      return fixturePromise(() => {
+        const n = nodes.get(path);
+        if (!n) return null;
+        return n.type === "folder" ? { type: "folder" } : { type: "file", size: n.bytes.length };
+      });
     },
-    async list(path) {
-      const n = nodes.get(path);
-      if (!n) throw new YoreError(`No such path: ${path}`, "ENOENT");
-      if (n.type !== "folder") throw new YoreError(`Not a directory: ${path}`, "ENOTDIR");
-      const prefix = path === "/" ? "/" : path + "/";
-      const out: Array<{ name: string; type: string }> = [];
-      for (const [key, node] of nodes) {
-        if (key === path || !key.startsWith(prefix)) continue;
-        const rest = key.slice(prefix.length);
-        if (rest.includes("/")) continue;
-        out.push({ name: rest, type: node.type });
-      }
-      return out;
+    list(path) {
+      return fixturePromise(() => {
+        const n = nodes.get(path);
+        if (!n) throw new YoreError(`No such path: ${path}`, "ENOENT");
+        if (n.type !== "folder") throw new YoreError(`Not a directory: ${path}`, "ENOTDIR");
+        const prefix = path === "/" ? "/" : path + "/";
+        const out: Array<{ name: string; type: string }> = [];
+        for (const [key, node] of nodes) {
+          if (key === path || !key.startsWith(prefix)) continue;
+          const rest = key.slice(prefix.length);
+          if (rest.includes("/")) continue;
+          out.push({ name: rest, type: node.type });
+        }
+        return out;
+      });
     },
-    async readBlob(path) {
-      const n = nodes.get(path);
-      if (!n) throw new YoreError(`No such path: ${path}`, "ENOENT");
-      if (n.type === "folder") return new Blob([]);
-      return new Blob([n.bytes as BlobPart]);
+    readBlob(path) {
+      return fixturePromise(() => {
+        const n = nodes.get(path);
+        if (!n) throw new YoreError(`No such path: ${path}`, "ENOENT");
+        if (n.type === "folder") return new Blob([]);
+        return new Blob([n.bytes as BlobPart]);
+      });
     },
     async write(path, record) {
       if (!nodes.has(parentOf(path))) {
@@ -60,18 +67,24 @@ function fakeVfs(seed: Record<string, Node | string> = {}) {
       const blob = (record as { blob: Blob }).blob;
       nodes.set(path, { type: "file", bytes: new Uint8Array(await blob.arrayBuffer()) });
     },
-    async mkdir(path) {
-      if (!nodes.has(path)) nodes.set(path, { type: "folder" });
+    mkdir(path) {
+      return fixturePromise(() => {
+        if (!nodes.has(path)) nodes.set(path, { type: "folder" });
+      });
     },
-    async remove(path) {
-      if (!nodes.has(path)) throw new YoreError(`No such path: ${path}`, "ENOENT");
-      nodes.delete(path);
+    remove(path) {
+      return fixturePromise(() => {
+        if (!nodes.has(path)) throw new YoreError(`No such path: ${path}`, "ENOENT");
+        nodes.delete(path);
+      });
     },
-    async move(src, dst) {
-      const n = nodes.get(src);
-      if (!n) throw new YoreError(`No such path: ${src}`, "ENOENT");
-      nodes.delete(src);
-      nodes.set(dst, n);
+    move(src, dst) {
+      return fixturePromise(() => {
+        const n = nodes.get(src);
+        if (!n) throw new YoreError(`No such path: ${src}`, "ENOENT");
+        nodes.delete(src);
+        nodes.set(dst, n);
+      });
     },
   };
   return { api, nodes };
@@ -134,7 +147,10 @@ test("truncate shrinks and grows (zero-fill)", async () => {
 test("truncate of a missing file throws ENOENT", async () => {
   const { api } = fakeVfs({ "/Home/Games": { type: "folder" } });
   const fs = vfsSyncBacking(api, "/Home/Games");
-  await expect(fs.truncate("/nope", 4)).rejects.toBeInstanceOf(VfsError);
+  {
+    expect(fs.truncate("/nope", 4)).rejects.toBeInstanceOf(VfsError);
+    await Promise.resolve();
+  }
 });
 
 test("list maps folder→dir / file→file and drops nameless rows", async () => {
@@ -164,7 +180,7 @@ test("remove deletes; read of a missing file throws ENOENT", async () => {
   const fs = vfsSyncBacking(api, "/Home/Games");
   await fs.remove("/f");
   expect(await fs.stat("/f")).toBeNull();
-  const err = await fs.read("/f", 0, 10).catch((e) => e);
+  const err = await fs.read("/f", 0, 10).catch((e: unknown) => e);
   expect(err).toBeInstanceOf(VfsError);
   expect((err as VfsError).code).toBe("ENOENT");
 });
@@ -183,12 +199,14 @@ test("a read-only mount surfaces EROFS from the underlying vfs", async () => {
   const { api } = fakeVfs({ "/Home/Games": { type: "folder" } });
   const roApi: VfsBackingApi = {
     ...api,
-    async write() {
-      throw new YoreError("Read-only filesystem", "EROFS");
+    write() {
+      return fixturePromise(() => {
+        throw new YoreError("Read-only filesystem", "EROFS");
+      });
     },
   };
   const fs = vfsSyncBacking(roApi, "/Home/Games");
-  const err = await fs.write("/f", 0, new Uint8Array([1])).catch((e) => e);
+  const err = await fs.write("/f", 0, new Uint8Array([1])).catch((e: unknown) => e);
   expect(err).toBeInstanceOf(VfsError);
   expect((err as VfsError).code).toBe("EROFS");
 });

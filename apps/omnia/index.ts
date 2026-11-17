@@ -12,8 +12,12 @@ export function create(context: AppFactoryContext) {
     { app: "omnia", title: "Omnia", singleton: true, width: 820, height: 560 },
     (window) => buildOmniaView(window),
     {
-      onShow: (view) => view.onShown(),
-      onQuit: (view) => view.dispose(),
+      onShow: (view) => {
+        view.onShown();
+      },
+      onQuit: (view) => {
+        view.dispose();
+      },
     },
   );
   return app;

@@ -5,6 +5,7 @@
 // what the test seeded, and a window, a floating panel, a popover or a
 // persisted split there never reaches the page's desktop.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import {
   createSandboxEnvironment,
   type SandboxWindow,
@@ -49,15 +50,19 @@ function dataUrl(path: string, text: string): string {
  *  its contents; a folder's entries are what the fake lists there. */
 export function fakeFileHost(files: FakeFilesApi): FileHost {
   return {
-    fileUrl: async (path) => {
-      const text = files.read(path);
-      return text === null ? null : dataUrl(path, text);
+    fileUrl: (path) => {
+      return promiseFrom(() => {
+        const text = files.read(path);
+        return text === null ? null : dataUrl(path, text);
+      });
     },
-    listFolder: async (path) =>
-      files.list(path).map((entry) => {
-        const type = files.type(entry);
-        return type === null ? { name: nameOf(entry) } : { name: nameOf(entry), type };
-      }),
+    listFolder: (path) =>
+      promiseFrom(() =>
+        files.list(path).map((entry) => {
+          const type = files.type(entry);
+          return type === null ? { name: nameOf(entry) } : { name: nameOf(entry), type };
+        }),
+      ),
   };
 }
 

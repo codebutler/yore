@@ -184,6 +184,8 @@ export const ICON_ASSETS = {
   globe: "img/icons/pixelarticons/globe.svg",
   "external-link": "img/icons/pixelarticons/external-link.svg",
   server: "img/icons/pixelarticons/server.svg",
+  // A compact all-in-one computer: Neighbors hosts that are classic Macs.
+  "retro-pc": "img/icons/hackernoon/regular/retro-pc.svg",
   "cloud-server": "img/icons/pixelarticons/cloud-server.svg",
   database: "img/icons/pixelarticons/database.svg",
   directions: "img/icons/pixelarticons/directions.svg",

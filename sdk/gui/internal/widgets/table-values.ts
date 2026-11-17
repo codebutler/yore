@@ -1,6 +1,6 @@
-import { plainEqual } from "../../../platform/renderer/plain-equal.ts";
 // Authored table preferences stay in the toolkit. Renderers see only grids,
 // padding, and edge strokes; these maps never cross the boundary.
+import { plainEqual } from "../../../platform/renderer/plain-equal.ts";
 import type { Length, LayoutState, PaintState } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";

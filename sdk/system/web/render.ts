@@ -239,7 +239,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
       },
     },
     onError: (type, mod, line, message) => {
-      console.warn("[net-web/wren]", (mod || "main") + ":" + line, message);
+      console.warn("[net-web/wren]", `${mod || "main"}:${String(line)}`, message);
       // Map the block-local line back to the page line for the caller (e.g.
       // Spin's error console). Prelude errors (base 0) report as-is.
       if (ctx.onError) {
@@ -258,7 +258,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
       const code = codes[i];
       const startLine = startLines[i];
       if (code === undefined || startLine === undefined)
-        throw new Error(`Web template block ${i} is incomplete`);
+        throw new Error(`Web template block ${String(i)} is incomplete`);
       buf = "";
       base = startLine;
       await vm.interpret(code);
@@ -267,7 +267,9 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   } catch (e) {
     console.warn("[net-web] page script failed:", e);
   } finally {
-    vm.dispose();
+    void vm.dispose().catch((error: unknown) => {
+      console.warn("[net-web] page script disposal failed:", error);
+    });
   }
 
   // Store.set rides out through the RS/US sentinel; strip those from each
@@ -278,11 +280,11 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   let result = "";
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i];
-    if (segment === undefined) throw new Error(`Web template segment ${i} is missing`);
+    if (segment === undefined) throw new Error(`Web template segment ${String(i)} is missing`);
     result += segment;
     if (i < outputs.length) {
       const output = outputs[i];
-      if (output === undefined) throw new Error(`Web template output ${i} is missing`);
+      if (output === undefined) throw new Error(`Web template output ${String(i)} is missing`);
       result += output.replace(SET_RE, (_match: string, k: string, v: string) => {
         writes.push([k, v]);
         return "";

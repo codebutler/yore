@@ -1,3 +1,4 @@
+import { propertyAt } from "../../sdk/std/record.ts";
 // Screen Saver settings view, on the sdk/gui toolkit (DOM-free; its window
 // rules are fluent styles here). Lists
 // every registry entry eligible as a saver with an inclusion checkbox; clicking
@@ -65,7 +66,7 @@ function screensaverView(
 ): { root: Window } & Omit<ScreensaverView, "dispose"> {
   // ── state (mirrors orchestrator config; refresh() re-reads it) ──
   const selected = signal<string | null>(null);
-  const enabledMap = signal<Record<string, boolean>>({});
+  const enabledMap = signal<Partial<Record<string, boolean>>>({});
   const timeoutValue = signal("null");
   const anyEnabled = computed(() => Object.values(enabledMap.get()).some(Boolean));
 
@@ -80,8 +81,8 @@ function screensaverView(
 
   function refresh(): void {
     const cfg = readConfig();
-    const map: Record<string, boolean> = {};
-    for (const id of ids) map[id] = cfg.enabled[id] !== false;
+    const map: Partial<Record<string, boolean>> = {};
+    for (const id of ids) map[id] = propertyAt(cfg.enabled, id) !== false;
     enabledMap.set(map);
     timeoutValue.set(cfg.timeoutSec == null ? "null" : String(cfg.timeoutSec));
     selected.set(ids.find((id) => map[id]) ?? null);
@@ -140,8 +141,12 @@ function screensaverView(
       new ListView<string>()
         .noBorder()
         .bindValue(selected)
-        .onChange((id) => selected.set(id))
-        .onItemDoubleClick((id) => preview(id))
+        .onChange((id) => {
+          selected.set(id);
+        })
+        .onItemDoubleClick((id) => {
+          preview(id);
+        })
         .onRowNeeded(({ key, row }) => saverRow(key, row))
         .rows(ids.map((id: string) => ({ id, label: labelFor(id) })))
         .gap(2)
@@ -170,7 +175,9 @@ function screensaverView(
     .tint()
     .bindEnabled(computed(() => !(selected.get() == null || previewBlocked)))
     .bindOpacity(computed(() => (selected.get() == null || previewBlocked ? 0.5 : 1)))
-    .onClick(() => preview(selected.get()));
+    .onClick(() => {
+      preview(selected.get());
+    });
 
   const timeoutRow = new Box()
     .flexRow()

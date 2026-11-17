@@ -22,6 +22,7 @@ import { Color as T_Color } from "../../../../std/color.ts";
 import { Font as T_Font } from "../../../../std/font.ts";
 import type { AxisSizing as S_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
+import type { WindowFrameRect as U_WindowFrameRect } from "../../../../platform/renderer/window-frame-contract.ts";
 import { membersWidgetNode } from "../widget-kernel/host.ts";
 import { wrapCommand } from "../commands/host.ts";
 import { wrapDocument } from "../document/host.ts";
@@ -52,8 +53,8 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       text: (a, _c) => {
         o.text(
           Array.isArray(a.value)
-            ? a.value.map((x) => (typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x))
-            : typeof a.value === "object" && a.value !== null && !Array.isArray(a.value)
+            ? a.value.map((x) => (typeof x === "object" ? wrapRun.unwrap(x) : x))
+            : typeof a.value === "object" && !Array.isArray(a.value)
               ? wrapRun.unwrap(a.value)
               : a.value,
         );
@@ -167,14 +168,14 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       widthSizing: (a, _c) => {
         o.widthSizing(
-          typeof a.value === "object" && a.value !== null
+          typeof a.value === "object"
             ? (((r) => ({ ...compact(r) }))(a.value) as S_AxisSizing)
             : a.value,
         );
       },
       heightSizing: (a, _c) => {
         o.heightSizing(
-          typeof a.value === "object" && a.value !== null
+          typeof a.value === "object"
             ? (((r) => ({ ...compact(r) }))(a.value) as S_AxisSizing)
             : a.value,
         );
@@ -222,39 +223,19 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.inset(opt(a.value));
       },
       top: (a, _c) => {
-        o.top(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.top(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       right: (a, _c) => {
-        o.right(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.right(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       bottom: (a, _c) => {
-        o.bottom(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.bottom(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       left: (a, _c) => {
-        o.left(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.left(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       w: (a, _c) => {
-        o.w(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.w(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       wFull: (_a, _c) => {
         o.wFull();
@@ -263,11 +244,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.hFull();
       },
       h: (a, _c) => {
-        o.h(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.h(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       move: (a, _c) => {
         o.move(a.x, a.y, opt(a.width), opt(a.height));
@@ -292,32 +269,16 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.display(a.value);
       },
       minW: (a, _c) => {
-        o.minW(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.minW(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       minH: (a, _c) => {
-        o.minH(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.minH(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       maxW: (a, _c) => {
-        o.maxW(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.maxW(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       maxH: (a, _c) => {
-        o.maxH(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.maxH(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       gap: (a, _c) => {
         o.gap(a.value);
@@ -375,18 +336,10 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.mT(a.value);
       },
       mR: (a, _c) => {
-        o.mR(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.mR(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       mL: (a, _c) => {
-        o.mL(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.mL(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       mB: (a, _c) => {
         o.mB(a.value);
@@ -413,11 +366,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.gridRows(a.tracks.map((x) => variant<U_Length>(compact(x))));
       },
       gridAutoRows: (a, _c) => {
-        o.gridAutoRows(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.gridAutoRows(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       colSpan: (a, _c) => {
         o.colSpan(a.value);
@@ -518,8 +467,8 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       translate: (a, _c) => {
         o.translate(
-          typeof a.x === "object" && a.x !== null ? variant<U_Length>(compact(a.x)) : a.x,
-          typeof a.y === "object" && a.y !== null ? variant<U_Length>(compact(a.y)) : a.y,
+          typeof a.x === "object" ? variant<U_Length>(compact(a.x)) : a.x,
+          typeof a.y === "object" ? variant<U_Length>(compact(a.y)) : a.y,
         );
       },
       transformOrigin: (a, _c) => {
@@ -579,7 +528,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
             ((r) => ({
               ...compact(r),
               color: revive(T_Color, r.color),
-              position: r?.position == null ? undefined : variant<U_Length>(compact(r.position)),
+              position: r.position == null ? undefined : variant<U_Length>(compact(r.position)),
             }))(x),
           ),
         );
@@ -595,6 +544,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       opacity: (a, _c) => {
         o.opacity(a.value);
       },
+      getOpacity: (_a, _c) => o.getOpacity(),
       colorScheme: (a, _c) => {
         o.colorScheme(nul(a.mode));
       },
@@ -605,10 +555,8 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.enter(
           ((r) => ({
             ...compact(r),
-            translateX:
-              r?.translateX == null ? undefined : variant<U_Length>(compact(r.translateX)),
-            translateY:
-              r?.translateY == null ? undefined : variant<U_Length>(compact(r.translateY)),
+            translateX: r.translateX == null ? undefined : variant<U_Length>(compact(r.translateX)),
+            translateY: r.translateY == null ? undefined : variant<U_Length>(compact(r.translateY)),
           }))(a.from),
           opt(a.durationMs),
         );
@@ -617,10 +565,8 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         await o.exit(
           ((r) => ({
             ...compact(r),
-            translateX:
-              r?.translateX == null ? undefined : variant<U_Length>(compact(r.translateX)),
-            translateY:
-              r?.translateY == null ? undefined : variant<U_Length>(compact(r.translateY)),
+            translateX: r.translateX == null ? undefined : variant<U_Length>(compact(r.translateX)),
+            translateY: r.translateY == null ? undefined : variant<U_Length>(compact(r.translateY)),
           }))(a.to),
           opt(a.durationMs),
         );
@@ -633,7 +579,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       size: (a, _c) => {
         o.size(
-          typeof a.value === "object" && a.value !== null
+          typeof a.value === "object"
             ? variant<U_Length>(compact(a.value))
             : typeof a.value === "string"
               ? literal(a.value, ["inherit"] as const)
@@ -653,7 +599,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.codeFont();
       },
       font: (a, _c) => {
-        o.font(typeof a.value === "object" && a.value !== null ? revive(T_Font, a.value) : a.value);
+        o.font(typeof a.value === "object" ? revive(T_Font, a.value) : a.value);
       },
       getFont: (_a, _c) => o.getFont(),
       classicMono: (_a, _c) => {
@@ -695,9 +641,10 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           typeof a.value === "string" ? literal(a.value, ["inherit"] as const) : a.value,
         );
       },
-      ellipsis: (_a, _c) => {
-        o.ellipsis();
+      ellipsis: (a, _c) => {
+        o.ellipsis(opt(a.on));
       },
+      isEllipsis: (_a, _c) => o.isEllipsis(),
       hover: (a, _c) => {
         o.hover(wrapStyle.unwrap(a.style));
       },
@@ -728,11 +675,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.focusWithin(wrapStyle.unwrap(a.style));
       },
       lineHeight: (a, _c) => {
-        o.lineHeight(
-          typeof a.value === "object" && a.value !== null
-            ? variant<U_Length>(compact(a.value))
-            : a.value,
-        );
+        o.lineHeight(typeof a.value === "object" ? variant<U_Length>(compact(a.value)) : a.value);
       },
       getLineHeight: (_a, _c) => o.getLineHeight(),
       nowrap: (a, _c) => {
@@ -907,148 +850,50 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       ...base.events,
       WordDoubleClick: (fire) => {
         o.onWordDoubleClick((p0) => {
-          fire({
-            e: {
-              word: ((value) => {
-                if (value === undefined) throw new Error("Missing word in onWordDoubleClick event");
-                return value;
-              })(p0.word),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onWordDoubleClick event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onWordDoubleClick event");
-                return value;
-              })(p0.y),
-            },
-          });
+          fire({ e: { word: p0.word, x: p0.x, y: p0.y } });
         });
       },
       Link: (fire) => {
         o.onLink((p0) => {
-          fire({
-            e: {
-              href: ((value) => {
-                if (value === undefined) throw new Error("Missing href in onLink event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { href: p0 } });
         });
       },
       EditCommand: (fire) => {
         o.onEditCommand((p0) => {
-          fire({
-            e: {
-              operation: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing operation in onEditCommand event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { operation: p0 } });
         });
       },
       ItemReorder: (fire) => {
         o.onItemReorder((p0) => {
-          fire({
-            e: {
-              item: ((value) => {
-                if (value === undefined) throw new Error("Missing item in onItemReorder event");
-                return value;
-              })(p0.item),
-              target: ((value) => {
-                if (value === undefined) throw new Error("Missing target in onItemReorder event");
-                return value;
-              })(p0.target),
-              after: ((value) => {
-                if (value === undefined) throw new Error("Missing after in onItemReorder event");
-                return value;
-              })(p0.after),
-            },
-          });
+          fire({ e: { item: p0.item, target: p0.target, after: p0.after } });
         });
       },
       ItemAdopt: (fire) => {
         o.onItemAdopt((p0) => {
-          fire({
-            e: {
-              item: ((value) => {
-                if (value === undefined) throw new Error("Missing item in onItemAdopt event");
-                return value;
-              })(p0.item),
-              target: nul(p0.target),
-              after: ((value) => {
-                if (value === undefined) throw new Error("Missing after in onItemAdopt event");
-                return value;
-              })(p0.after),
-            },
-          });
+          fire({ e: { item: p0.item, target: nul(p0.target), after: p0.after } });
         });
       },
       OutsidePress: (fire) => {
         o.onOutsidePress((p0) => {
-          fire({
-            e: {
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onOutsidePress event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onOutsidePress event");
-                return value;
-              })(p0.y),
-              targets: [
-                ...((value) => {
-                  if (value === undefined)
-                    throw new Error("Missing targets in onOutsidePress event");
-                  return value;
-                })(p0.targets),
-              ],
-            },
-          });
+          fire({ e: { x: p0.x, y: p0.y, targets: [...p0.targets] } });
         });
       },
       DragStart: (fire) => {
         o.onDragStart((p0) => {
-          fire({
-            e: {
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onDragStart event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onDragStart event");
-                return value;
-              })(p0.y),
-            },
-          });
+          fire({ e: { x: p0.x, y: p0.y } });
         });
       },
       DragOver: (fire) => {
         o.onDragOver((p0) => {
           fire({
             e: {
-              state: ((value) => {
-                if (value === undefined) throw new Error("Missing state in onDragOver event");
-                return value;
-              })(p0.state),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onDragOver event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onDragOver event");
-                return value;
-              })(p0.y),
+              state: p0.state,
+              x: p0.x,
+              y: p0.y,
               dragSource: ((value) => (value == null ? null : wrapWidget.wrap(value)))(
                 p0.dragSource,
               ),
-              data: ((value) => {
-                if (value === undefined) throw new Error("Missing data in onDragOver event");
-                return value;
-              })(p0.data),
+              data: p0.data,
             },
           });
         });
@@ -1057,27 +902,13 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.onDrop((p0) => {
           fire({
             e: {
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onDrop event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onDrop event");
-                return value;
-              })(p0.y),
+              x: p0.x,
+              y: p0.y,
               dragSource: ((value) => (value == null ? null : wrapWidget.wrap(value)))(
                 p0.dragSource,
               ),
-              data: ((value) => {
-                if (value === undefined) throw new Error("Missing data in onDrop event");
-                return value;
-              })(p0.data),
-              paths: [
-                ...((value) => {
-                  if (value === undefined) throw new Error("Missing paths in onDrop event");
-                  return value;
-                })(p0.paths),
-              ],
+              data: p0.data,
+              paths: [...p0.paths],
             },
           });
         });
@@ -1086,10 +917,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.onDragEnd((p0) => {
           fire({
             e: {
-              dropped: ((value) => {
-                if (value === undefined) throw new Error("Missing dropped in onDragEnd event");
-                return value;
-              })(p0.dropped),
+              dropped: p0.dropped,
               target: ((value) => (value == null ? null : wrapWidget.wrap(value)))(p0.target),
             },
           });
@@ -1099,92 +927,28 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.onClick((p0) => {
           fire({
             e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onClick event");
-                return value;
-              })(p0.id),
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onClick event");
-                return value;
-              })(p0.type),
-              button: ((value) => {
-                if (value === undefined) throw new Error("Missing button in onClick event");
-                return value;
-              })(p0.button),
-              clientX: ((value) => {
-                if (value === undefined) throw new Error("Missing clientX in onClick event");
-                return value;
-              })(p0.clientX),
-              clientY: ((value) => {
-                if (value === undefined) throw new Error("Missing clientY in onClick event");
-                return value;
-              })(p0.clientY),
-              clickCount: ((value) => {
-                if (value === undefined) throw new Error("Missing clickCount in onClick event");
-                return value;
-              })(p0.clickCount),
-              activatedWindow: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing activatedWindow in onClick event");
-                return value;
-              })(p0.activatedWindow),
+              id: p0.id,
+              type: p0.type,
+              button: p0.button,
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              clickCount: p0.clickCount,
+              activatedWindow: p0.activatedWindow,
               pointerType: nul(p0.pointerType),
-              bounds: ((value) => {
-                if (value === undefined) throw new Error("Missing bounds in onClick event");
-                return value;
-              })(p0.bounds),
-              modifiers: ((value) => {
-                if (value === undefined) throw new Error("Missing modifiers in onClick event");
-                return value;
-              })(p0.modifiers),
-              left: ((value) => {
-                if (value === undefined) throw new Error("Missing left in onClick event");
-                return value;
-              })(p0.left),
-              top: ((value) => {
-                if (value === undefined) throw new Error("Missing top in onClick event");
-                return value;
-              })(p0.top),
-              right: ((value) => {
-                if (value === undefined) throw new Error("Missing right in onClick event");
-                return value;
-              })(p0.right),
-              bottom: ((value) => {
-                if (value === undefined) throw new Error("Missing bottom in onClick event");
-                return value;
-              })(p0.bottom),
-              width: ((value) => {
-                if (value === undefined) throw new Error("Missing width in onClick event");
-                return value;
-              })(p0.width),
-              height: ((value) => {
-                if (value === undefined) throw new Error("Missing height in onClick event");
-                return value;
-              })(p0.height),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onClick event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onClick event");
-                return value;
-              })(p0.y),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onClick event");
-                return value;
-              })(p0.ctrl),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onClick event");
-                return value;
-              })(p0.meta),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onClick event");
-                return value;
-              })(p0.alt),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onClick event");
-                return value;
-              })(p0.shift),
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              width: p0.width,
+              height: p0.height,
+              x: p0.x,
+              y: p0.y,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              alt: p0.alt,
+              shift: p0.shift,
             },
           });
         });
@@ -1193,94 +957,28 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.onDoubleClick((p0) => {
           fire({
             e: {
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onDoubleClick event");
-                return value;
-              })(p0.id),
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onDoubleClick event");
-                return value;
-              })(p0.type),
-              button: ((value) => {
-                if (value === undefined) throw new Error("Missing button in onDoubleClick event");
-                return value;
-              })(p0.button),
-              clientX: ((value) => {
-                if (value === undefined) throw new Error("Missing clientX in onDoubleClick event");
-                return value;
-              })(p0.clientX),
-              clientY: ((value) => {
-                if (value === undefined) throw new Error("Missing clientY in onDoubleClick event");
-                return value;
-              })(p0.clientY),
-              clickCount: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing clickCount in onDoubleClick event");
-                return value;
-              })(p0.clickCount),
-              activatedWindow: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing activatedWindow in onDoubleClick event");
-                return value;
-              })(p0.activatedWindow),
+              id: p0.id,
+              type: p0.type,
+              button: p0.button,
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              clickCount: p0.clickCount,
+              activatedWindow: p0.activatedWindow,
               pointerType: nul(p0.pointerType),
-              bounds: ((value) => {
-                if (value === undefined) throw new Error("Missing bounds in onDoubleClick event");
-                return value;
-              })(p0.bounds),
-              modifiers: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing modifiers in onDoubleClick event");
-                return value;
-              })(p0.modifiers),
-              left: ((value) => {
-                if (value === undefined) throw new Error("Missing left in onDoubleClick event");
-                return value;
-              })(p0.left),
-              top: ((value) => {
-                if (value === undefined) throw new Error("Missing top in onDoubleClick event");
-                return value;
-              })(p0.top),
-              right: ((value) => {
-                if (value === undefined) throw new Error("Missing right in onDoubleClick event");
-                return value;
-              })(p0.right),
-              bottom: ((value) => {
-                if (value === undefined) throw new Error("Missing bottom in onDoubleClick event");
-                return value;
-              })(p0.bottom),
-              width: ((value) => {
-                if (value === undefined) throw new Error("Missing width in onDoubleClick event");
-                return value;
-              })(p0.width),
-              height: ((value) => {
-                if (value === undefined) throw new Error("Missing height in onDoubleClick event");
-                return value;
-              })(p0.height),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onDoubleClick event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onDoubleClick event");
-                return value;
-              })(p0.y),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onDoubleClick event");
-                return value;
-              })(p0.ctrl),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onDoubleClick event");
-                return value;
-              })(p0.meta),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onDoubleClick event");
-                return value;
-              })(p0.alt),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onDoubleClick event");
-                return value;
-              })(p0.shift),
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              width: p0.width,
+              height: p0.height,
+              x: p0.x,
+              y: p0.y,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              alt: p0.alt,
+              shift: p0.shift,
             },
           });
         });
@@ -1289,155 +987,48 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.onRightClick((p0) => {
           fire({
             e: {
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onRightClick event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onRightClick event");
-                return value;
-              })(p0.y),
-              left: ((value) => {
-                if (value === undefined) throw new Error("Missing left in onRightClick event");
-                return value;
-              })(p0.left),
-              top: ((value) => {
-                if (value === undefined) throw new Error("Missing top in onRightClick event");
-                return value;
-              })(p0.top),
-              right: ((value) => {
-                if (value === undefined) throw new Error("Missing right in onRightClick event");
-                return value;
-              })(p0.right),
-              bottom: ((value) => {
-                if (value === undefined) throw new Error("Missing bottom in onRightClick event");
-                return value;
-              })(p0.bottom),
-              bounds: ((value) => {
-                if (value === undefined) throw new Error("Missing bounds in onRightClick event");
-                return value;
-              })(p0.bounds),
-              modifiers: ((value) => {
-                if (value === undefined) throw new Error("Missing modifiers in onRightClick event");
-                return value;
-              })(p0.modifiers),
+              x: p0.x,
+              y: p0.y,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
             },
           });
         });
       },
       Scroll: (fire) => {
         o.onScroll((p0) => {
-          fire({
-            e: {
-              left: ((value) => {
-                if (value === undefined) throw new Error("Missing left in onScroll event");
-                return value;
-              })(p0.left),
-              top: ((value) => {
-                if (value === undefined) throw new Error("Missing top in onScroll event");
-                return value;
-              })(p0.top),
-              width: ((value) => {
-                if (value === undefined) throw new Error("Missing width in onScroll event");
-                return value;
-              })(p0.width),
-              height: ((value) => {
-                if (value === undefined) throw new Error("Missing height in onScroll event");
-                return value;
-              })(p0.height),
-            },
-          });
+          fire({ e: { left: p0.left, top: p0.top, width: p0.width, height: p0.height } });
         });
       },
       OwnScroll: (fire) => {
         o.onOwnScroll((p0) => {
-          fire({
-            e: {
-              left: ((value) => {
-                if (value === undefined) throw new Error("Missing left in onOwnScroll event");
-                return value;
-              })(p0.left),
-              top: ((value) => {
-                if (value === undefined) throw new Error("Missing top in onOwnScroll event");
-                return value;
-              })(p0.top),
-              width: ((value) => {
-                if (value === undefined) throw new Error("Missing width in onOwnScroll event");
-                return value;
-              })(p0.width),
-              height: ((value) => {
-                if (value === undefined) throw new Error("Missing height in onOwnScroll event");
-                return value;
-              })(p0.height),
-            },
-          });
+          fire({ e: { left: p0.left, top: p0.top, width: p0.width, height: p0.height } });
         });
       },
       Pointer: (fire) => {
         o.onPointer((p0) => {
           fire({
             e: {
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onPointer event");
-                return value;
-              })(p0.type),
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onPointer event");
-                return value;
-              })(p0.id),
-              phase: ((value) => {
-                if (value === undefined) throw new Error("Missing phase in onPointer event");
-                return value;
-              })(p0.phase),
-              pointerId: ((value) => {
-                if (value === undefined) throw new Error("Missing pointerId in onPointer event");
-                return value;
-              })(p0.pointerId),
-              pointerType: ((value) => {
-                if (value === undefined) throw new Error("Missing pointerType in onPointer event");
-                return value;
-              })(p0.pointerType),
-              primary: ((value) => {
-                if (value === undefined) throw new Error("Missing primary in onPointer event");
-                return value;
-              })(p0.primary),
-              button: ((value) => {
-                if (value === undefined) throw new Error("Missing button in onPointer event");
-                return value;
-              })(p0.button),
-              buttons: ((value) => {
-                if (value === undefined) throw new Error("Missing buttons in onPointer event");
-                return value;
-              })(p0.buttons),
+              type: p0.type,
+              id: p0.id,
+              phase: p0.phase,
+              pointerId: p0.pointerId,
+              pointerType: p0.pointerType,
+              primary: p0.primary,
+              button: p0.button,
+              buttons: p0.buttons,
               detail: nul(p0.detail),
-              clientX: ((value) => {
-                if (value === undefined) throw new Error("Missing clientX in onPointer event");
-                return value;
-              })(p0.clientX),
-              clientY: ((value) => {
-                if (value === undefined) throw new Error("Missing clientY in onPointer event");
-                return value;
-              })(p0.clientY),
-              movementX: ((value) => {
-                if (value === undefined) throw new Error("Missing movementX in onPointer event");
-                return value;
-              })(p0.movementX),
-              movementY: ((value) => {
-                if (value === undefined) throw new Error("Missing movementY in onPointer event");
-                return value;
-              })(p0.movementY),
-              pressure: ((value) => {
-                if (value === undefined) throw new Error("Missing pressure in onPointer event");
-                return value;
-              })(p0.pressure),
-              bounds: ((value) => {
-                if (value === undefined) throw new Error("Missing bounds in onPointer event");
-                return value;
-              })(p0.bounds),
-              modifiers: ((value) => {
-                if (value === undefined) throw new Error("Missing modifiers in onPointer event");
-                return value;
-              })(p0.modifiers),
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              movementX: p0.movementX,
+              movementY: p0.movementY,
+              pressure: p0.pressure,
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
             },
           });
         });
@@ -1446,59 +1037,19 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.onKeyStroke((p0) => {
           fire({
             e: {
-              kind: ((value) => {
-                if (value === undefined) throw new Error("Missing kind in onKeyStroke event");
-                return value;
-              })(p0.kind),
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onKeyStroke event");
-                return value;
-              })(p0.key),
-              code: ((value) => {
-                if (value === undefined) throw new Error("Missing code in onKeyStroke event");
-                return value;
-              })(p0.code),
-              keyCode: ((value) => {
-                if (value === undefined) throw new Error("Missing keyCode in onKeyStroke event");
-                return value;
-              })(p0.keyCode),
-              location: ((value) => {
-                if (value === undefined) throw new Error("Missing location in onKeyStroke event");
-                return value;
-              })(p0.location),
-              repeat: ((value) => {
-                if (value === undefined) throw new Error("Missing repeat in onKeyStroke event");
-                return value;
-              })(p0.repeat),
-              composing: ((value) => {
-                if (value === undefined) throw new Error("Missing composing in onKeyStroke event");
-                return value;
-              })(p0.composing),
-              inText: ((value) => {
-                if (value === undefined) throw new Error("Missing inText in onKeyStroke event");
-                return value;
-              })(p0.inText),
-              inLocalControl: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing inLocalControl in onKeyStroke event");
-                return value;
-              })(p0.inLocalControl),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onKeyStroke event");
-                return value;
-              })(p0.shift),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onKeyStroke event");
-                return value;
-              })(p0.ctrl),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onKeyStroke event");
-                return value;
-              })(p0.alt),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onKeyStroke event");
-                return value;
-              })(p0.meta),
+              kind: p0.kind,
+              key: p0.key,
+              code: p0.code,
+              keyCode: p0.keyCode,
+              location: p0.location,
+              repeat: p0.repeat,
+              composing: p0.composing,
+              inText: p0.inText,
+              inLocalControl: p0.inLocalControl,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
             },
           });
         });
@@ -1507,59 +1058,19 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.onKeyDown((p0) => {
           fire({
             e: {
-              kind: ((value) => {
-                if (value === undefined) throw new Error("Missing kind in onKeyDown event");
-                return value;
-              })(p0.kind),
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onKeyDown event");
-                return value;
-              })(p0.key),
-              code: ((value) => {
-                if (value === undefined) throw new Error("Missing code in onKeyDown event");
-                return value;
-              })(p0.code),
-              keyCode: ((value) => {
-                if (value === undefined) throw new Error("Missing keyCode in onKeyDown event");
-                return value;
-              })(p0.keyCode),
-              location: ((value) => {
-                if (value === undefined) throw new Error("Missing location in onKeyDown event");
-                return value;
-              })(p0.location),
-              repeat: ((value) => {
-                if (value === undefined) throw new Error("Missing repeat in onKeyDown event");
-                return value;
-              })(p0.repeat),
-              composing: ((value) => {
-                if (value === undefined) throw new Error("Missing composing in onKeyDown event");
-                return value;
-              })(p0.composing),
-              inText: ((value) => {
-                if (value === undefined) throw new Error("Missing inText in onKeyDown event");
-                return value;
-              })(p0.inText),
-              inLocalControl: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing inLocalControl in onKeyDown event");
-                return value;
-              })(p0.inLocalControl),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onKeyDown event");
-                return value;
-              })(p0.shift),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onKeyDown event");
-                return value;
-              })(p0.ctrl),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onKeyDown event");
-                return value;
-              })(p0.alt),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onKeyDown event");
-                return value;
-              })(p0.meta),
+              kind: p0.kind,
+              key: p0.key,
+              code: p0.code,
+              keyCode: p0.keyCode,
+              location: p0.location,
+              repeat: p0.repeat,
+              composing: p0.composing,
+              inText: p0.inText,
+              inLocalControl: p0.inLocalControl,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
             },
           });
         });
@@ -1568,58 +1079,19 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.onKeyUp((p0) => {
           fire({
             e: {
-              kind: ((value) => {
-                if (value === undefined) throw new Error("Missing kind in onKeyUp event");
-                return value;
-              })(p0.kind),
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onKeyUp event");
-                return value;
-              })(p0.key),
-              code: ((value) => {
-                if (value === undefined) throw new Error("Missing code in onKeyUp event");
-                return value;
-              })(p0.code),
-              keyCode: ((value) => {
-                if (value === undefined) throw new Error("Missing keyCode in onKeyUp event");
-                return value;
-              })(p0.keyCode),
-              location: ((value) => {
-                if (value === undefined) throw new Error("Missing location in onKeyUp event");
-                return value;
-              })(p0.location),
-              repeat: ((value) => {
-                if (value === undefined) throw new Error("Missing repeat in onKeyUp event");
-                return value;
-              })(p0.repeat),
-              composing: ((value) => {
-                if (value === undefined) throw new Error("Missing composing in onKeyUp event");
-                return value;
-              })(p0.composing),
-              inText: ((value) => {
-                if (value === undefined) throw new Error("Missing inText in onKeyUp event");
-                return value;
-              })(p0.inText),
-              inLocalControl: ((value) => {
-                if (value === undefined) throw new Error("Missing inLocalControl in onKeyUp event");
-                return value;
-              })(p0.inLocalControl),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onKeyUp event");
-                return value;
-              })(p0.shift),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onKeyUp event");
-                return value;
-              })(p0.ctrl),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onKeyUp event");
-                return value;
-              })(p0.alt),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onKeyUp event");
-                return value;
-              })(p0.meta),
+              kind: p0.kind,
+              key: p0.key,
+              code: p0.code,
+              keyCode: p0.keyCode,
+              location: p0.location,
+              repeat: p0.repeat,
+              composing: p0.composing,
+              inText: p0.inText,
+              inLocalControl: p0.inLocalControl,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
             },
           });
         });
@@ -1629,36 +1101,13 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({
             e: {
               button: nul(p0.button),
-              buttons: [
-                ...((value) => {
-                  if (value === undefined) throw new Error("Missing buttons in onMouseDown event");
-                  return value;
-                })(p0.buttons),
-              ],
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onMouseDown event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onMouseDown event");
-                return value;
-              })(p0.y),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onMouseDown event");
-                return value;
-              })(p0.shift),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onMouseDown event");
-                return value;
-              })(p0.ctrl),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onMouseDown event");
-                return value;
-              })(p0.alt),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onMouseDown event");
-                return value;
-              })(p0.meta),
+              buttons: [...p0.buttons],
+              x: p0.x,
+              y: p0.y,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
             },
           });
         });
@@ -1668,36 +1117,13 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({
             e: {
               button: nul(p0.button),
-              buttons: [
-                ...((value) => {
-                  if (value === undefined) throw new Error("Missing buttons in onMouseUp event");
-                  return value;
-                })(p0.buttons),
-              ],
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onMouseUp event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onMouseUp event");
-                return value;
-              })(p0.y),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onMouseUp event");
-                return value;
-              })(p0.shift),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onMouseUp event");
-                return value;
-              })(p0.ctrl),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onMouseUp event");
-                return value;
-              })(p0.alt),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onMouseUp event");
-                return value;
-              })(p0.meta),
+              buttons: [...p0.buttons],
+              x: p0.x,
+              y: p0.y,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
             },
           });
         });
@@ -1707,36 +1133,13 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({
             e: {
               button: nul(p0.button),
-              buttons: [
-                ...((value) => {
-                  if (value === undefined) throw new Error("Missing buttons in onMouseMove event");
-                  return value;
-                })(p0.buttons),
-              ],
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onMouseMove event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onMouseMove event");
-                return value;
-              })(p0.y),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onMouseMove event");
-                return value;
-              })(p0.shift),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onMouseMove event");
-                return value;
-              })(p0.ctrl),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onMouseMove event");
-                return value;
-              })(p0.alt),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onMouseMove event");
-                return value;
-              })(p0.meta),
+              buttons: [...p0.buttons],
+              x: p0.x,
+              y: p0.y,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
             },
           });
         });
@@ -1753,143 +1156,44 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       FocusChange: (fire) => {
         o.onFocusChange((p0) => {
-          fire({
-            e: {
-              focused: ((value) => {
-                if (value === undefined) throw new Error("Missing focused in onFocusChange event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { focused: p0 } });
         });
       },
       HoverChange: (fire) => {
         o.onHoverChange((p0, p1) => {
-          fire({
-            e: {
-              hovered: ((value) => {
-                if (value === undefined) throw new Error("Missing hovered in onHoverChange event");
-                return value;
-              })(p0),
-              sample: ((value) => {
-                if (value === undefined) throw new Error("Missing sample in onHoverChange event");
-                return value;
-              })(p1),
-            },
-          });
+          fire({ e: { hovered: p0, sample: p1 } });
         });
       },
       PointerPress: (fire) => {
         o.onPointerPress((p0) => {
           fire({
             e: {
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onPointerPress event");
-                return value;
-              })(p0.type),
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onPointerPress event");
-                return value;
-              })(p0.id),
-              phase: ((value) => {
-                if (value === undefined) throw new Error("Missing phase in onPointerPress event");
-                return value;
-              })(p0.phase),
-              pointerId: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing pointerId in onPointerPress event");
-                return value;
-              })(p0.pointerId),
-              pointerType: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing pointerType in onPointerPress event");
-                return value;
-              })(p0.pointerType),
-              primary: ((value) => {
-                if (value === undefined) throw new Error("Missing primary in onPointerPress event");
-                return value;
-              })(p0.primary),
-              button: ((value) => {
-                if (value === undefined) throw new Error("Missing button in onPointerPress event");
-                return value;
-              })(p0.button),
-              buttons: ((value) => {
-                if (value === undefined) throw new Error("Missing buttons in onPointerPress event");
-                return value;
-              })(p0.buttons),
+              type: p0.type,
+              id: p0.id,
+              phase: p0.phase,
+              pointerId: p0.pointerId,
+              pointerType: p0.pointerType,
+              primary: p0.primary,
+              button: p0.button,
+              buttons: p0.buttons,
               detail: nul(p0.detail),
-              clientX: ((value) => {
-                if (value === undefined) throw new Error("Missing clientX in onPointerPress event");
-                return value;
-              })(p0.clientX),
-              clientY: ((value) => {
-                if (value === undefined) throw new Error("Missing clientY in onPointerPress event");
-                return value;
-              })(p0.clientY),
-              movementX: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing movementX in onPointerPress event");
-                return value;
-              })(p0.movementX),
-              movementY: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing movementY in onPointerPress event");
-                return value;
-              })(p0.movementY),
-              pressure: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing pressure in onPointerPress event");
-                return value;
-              })(p0.pressure),
-              bounds: ((value) => {
-                if (value === undefined) throw new Error("Missing bounds in onPointerPress event");
-                return value;
-              })(p0.bounds),
-              modifiers: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing modifiers in onPointerPress event");
-                return value;
-              })(p0.modifiers),
-              left: ((value) => {
-                if (value === undefined) throw new Error("Missing left in onPointerPress event");
-                return value;
-              })(p0.left),
-              top: ((value) => {
-                if (value === undefined) throw new Error("Missing top in onPointerPress event");
-                return value;
-              })(p0.top),
-              right: ((value) => {
-                if (value === undefined) throw new Error("Missing right in onPointerPress event");
-                return value;
-              })(p0.right),
-              bottom: ((value) => {
-                if (value === undefined) throw new Error("Missing bottom in onPointerPress event");
-                return value;
-              })(p0.bottom),
-              width: ((value) => {
-                if (value === undefined) throw new Error("Missing width in onPointerPress event");
-                return value;
-              })(p0.width),
-              height: ((value) => {
-                if (value === undefined) throw new Error("Missing height in onPointerPress event");
-                return value;
-              })(p0.height),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onPointerPress event");
-                return value;
-              })(p0.ctrl),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onPointerPress event");
-                return value;
-              })(p0.meta),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onPointerPress event");
-                return value;
-              })(p0.alt),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onPointerPress event");
-                return value;
-              })(p0.shift),
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              movementX: p0.movementX,
+              movementY: p0.movementY,
+              pressure: p0.pressure,
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              width: p0.width,
+              height: p0.height,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              alt: p0.alt,
+              shift: p0.shift,
             },
           });
         });
@@ -1898,134 +1202,43 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.onWheel((p0) => {
           fire({
             e: {
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onWheel event");
-                return value;
-              })(p0.type),
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onWheel event");
-                return value;
-              })(p0.id),
-              deltaX: ((value) => {
-                if (value === undefined) throw new Error("Missing deltaX in onWheel event");
-                return value;
-              })(p0.deltaX),
-              deltaY: ((value) => {
-                if (value === undefined) throw new Error("Missing deltaY in onWheel event");
-                return value;
-              })(p0.deltaY),
-              unit: ((value) => {
-                if (value === undefined) throw new Error("Missing unit in onWheel event");
-                return value;
-              })(p0.unit),
-              clientX: ((value) => {
-                if (value === undefined) throw new Error("Missing clientX in onWheel event");
-                return value;
-              })(p0.clientX),
-              clientY: ((value) => {
-                if (value === undefined) throw new Error("Missing clientY in onWheel event");
-                return value;
-              })(p0.clientY),
-              bounds: ((value) => {
-                if (value === undefined) throw new Error("Missing bounds in onWheel event");
-                return value;
-              })(p0.bounds),
-              modifiers: ((value) => {
-                if (value === undefined) throw new Error("Missing modifiers in onWheel event");
-                return value;
-              })(p0.modifiers),
+              type: p0.type,
+              id: p0.id,
+              deltaX: p0.deltaX,
+              deltaY: p0.deltaY,
+              unit: p0.unit,
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
             },
           });
         });
       },
       Resize: (fire) => {
         o.onResize((p0) => {
-          fire({
-            e: {
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onResize event");
-                return value;
-              })(p0.type),
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onResize event");
-                return value;
-              })(p0.id),
-              width: ((value) => {
-                if (value === undefined) throw new Error("Missing width in onResize event");
-                return value;
-              })(p0.width),
-              height: ((value) => {
-                if (value === undefined) throw new Error("Missing height in onResize event");
-                return value;
-              })(p0.height),
-            },
-          });
+          fire({ e: { type: p0.type, id: p0.id, width: p0.width, height: p0.height } });
         });
       },
       Drag: (fire) => {
         o.onDrag((p0) => {
           fire({
             e: {
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onDrag event");
-                return value;
-              })(p0.type),
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onDrag event");
-                return value;
-              })(p0.id),
-              phase: ((value) => {
-                if (value === undefined) throw new Error("Missing phase in onDrag event");
-                return value;
-              })(p0.phase),
-              pointerId: ((value) => {
-                if (value === undefined) throw new Error("Missing pointerId in onDrag event");
-                return value;
-              })(p0.pointerId),
-              pointerType: ((value) => {
-                if (value === undefined) throw new Error("Missing pointerType in onDrag event");
-                return value;
-              })(p0.pointerType),
-              startX: ((value) => {
-                if (value === undefined) throw new Error("Missing startX in onDrag event");
-                return value;
-              })(p0.startX),
-              startY: ((value) => {
-                if (value === undefined) throw new Error("Missing startY in onDrag event");
-                return value;
-              })(p0.startY),
-              clientX: ((value) => {
-                if (value === undefined) throw new Error("Missing clientX in onDrag event");
-                return value;
-              })(p0.clientX),
-              clientY: ((value) => {
-                if (value === undefined) throw new Error("Missing clientY in onDrag event");
-                return value;
-              })(p0.clientY),
-              deltaX: ((value) => {
-                if (value === undefined) throw new Error("Missing deltaX in onDrag event");
-                return value;
-              })(p0.deltaX),
-              deltaY: ((value) => {
-                if (value === undefined) throw new Error("Missing deltaY in onDrag event");
-                return value;
-              })(p0.deltaY),
-              stepX: ((value) => {
-                if (value === undefined) throw new Error("Missing stepX in onDrag event");
-                return value;
-              })(p0.stepX),
-              stepY: ((value) => {
-                if (value === undefined) throw new Error("Missing stepY in onDrag event");
-                return value;
-              })(p0.stepY),
-              bounds: ((value) => {
-                if (value === undefined) throw new Error("Missing bounds in onDrag event");
-                return value;
-              })(p0.bounds),
-              modifiers: ((value) => {
-                if (value === undefined) throw new Error("Missing modifiers in onDrag event");
-                return value;
-              })(p0.modifiers),
+              type: p0.type,
+              id: p0.id,
+              phase: p0.phase,
+              pointerId: p0.pointerId,
+              pointerType: p0.pointerType,
+              startX: p0.startX,
+              startY: p0.startY,
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              deltaX: p0.deltaX,
+              deltaY: p0.deltaY,
+              stepX: p0.stepX,
+              stepY: p0.stepY,
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
             },
           });
         });
@@ -2070,7 +1283,7 @@ export const membersFrame = (o: M.Frame): ClassImpl<typeof D.Frame> => {
         o.headerBand(
           Array.isArray(a.children)
             ? a.children.map((x) => wrapWidgetNode.unwrap(x))
-            : typeof a.children === "object" && a.children !== null && !Array.isArray(a.children)
+            : typeof a.children === "object" && !Array.isArray(a.children)
               ? wrapWidgetNode.unwrap(a.children)
               : a.children,
           a.color == null ? undefined : revive(T_Color, a.color),
@@ -2200,14 +1413,7 @@ export const membersCheckControl = (o: M.CheckControl): ClassImpl<typeof D.Check
       ...base.events,
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({
-            e: {
-              checked: ((value) => {
-                if (value === undefined) throw new Error("Missing checked in onChange event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { checked: p0 } });
         });
       },
     },
@@ -2278,38 +1484,17 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
       ...base.events,
       Value: (fire) => {
         o.onValue((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onValue event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { value: p0 } });
         });
       },
       Input: (fire) => {
         o.onInput((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onInput event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { value: p0 } });
         });
       },
       Enter: (fire) => {
         o.onEnter((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onEnter event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { value: p0 } });
         });
       },
       Escape: (fire) => {
@@ -2321,93 +1506,34 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
         o.onKeys((p0) => {
           fire({
             e: {
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onKeys event");
-                return value;
-              })(p0.type),
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onKeys event");
-                return value;
-              })(p0.id),
-              kind: ((value) => {
-                if (value === undefined) throw new Error("Missing kind in onKeys event");
-                return value;
-              })(p0.kind),
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onKeys event");
-                return value;
-              })(p0.key),
-              code: ((value) => {
-                if (value === undefined) throw new Error("Missing code in onKeys event");
-                return value;
-              })(p0.code),
-              keyCode: ((value) => {
-                if (value === undefined) throw new Error("Missing keyCode in onKeys event");
-                return value;
-              })(p0.keyCode),
-              location: ((value) => {
-                if (value === undefined) throw new Error("Missing location in onKeys event");
-                return value;
-              })(p0.location),
-              inText: ((value) => {
-                if (value === undefined) throw new Error("Missing inText in onKeys event");
-                return value;
-              })(p0.inText),
+              type: p0.type,
+              id: p0.id,
+              kind: p0.kind,
+              key: p0.key,
+              code: p0.code,
+              keyCode: p0.keyCode,
+              location: p0.location,
+              inText: p0.inText,
               inLocalControl: nul(p0.inLocalControl),
-              repeat: ((value) => {
-                if (value === undefined) throw new Error("Missing repeat in onKeys event");
-                return value;
-              })(p0.repeat),
-              composing: ((value) => {
-                if (value === undefined) throw new Error("Missing composing in onKeys event");
-                return value;
-              })(p0.composing),
-              modifiers: ((value) => {
-                if (value === undefined) throw new Error("Missing modifiers in onKeys event");
-                return value;
-              })(p0.modifiers),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onKeys event");
-                return value;
-              })(p0.shift),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onKeys event");
-                return value;
-              })(p0.alt),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onKeys event");
-                return value;
-              })(p0.ctrl),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onKeys event");
-                return value;
-              })(p0.meta),
+              repeat: p0.repeat,
+              composing: p0.composing,
+              modifiers: p0.modifiers,
+              shift: p0.shift,
+              alt: p0.alt,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
             },
           });
         });
       },
       Commit: (fire) => {
         o.onCommit((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onCommit event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { value: p0 } });
         });
       },
       BlurValue: (fire) => {
         o.onBlurValue((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onBlurValue event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { value: p0 } });
         });
       },
     },
@@ -2510,26 +1636,12 @@ export const membersSearchField = (o: M.SearchField): ClassImpl<typeof D.SearchF
       ...base.events,
       Input: (fire) => {
         o.onInput((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onInput event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { value: p0 } });
         });
       },
       Enter: (fire) => {
         o.onEnter((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onEnter event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { value: p0 } });
         });
       },
       Escape: (fire) => {
@@ -2541,67 +1653,22 @@ export const membersSearchField = (o: M.SearchField): ClassImpl<typeof D.SearchF
         o.onKeys((p0) => {
           fire({
             e: {
-              type: ((value) => {
-                if (value === undefined) throw new Error("Missing type in onKeys event");
-                return value;
-              })(p0.type),
-              id: ((value) => {
-                if (value === undefined) throw new Error("Missing id in onKeys event");
-                return value;
-              })(p0.id),
-              kind: ((value) => {
-                if (value === undefined) throw new Error("Missing kind in onKeys event");
-                return value;
-              })(p0.kind),
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onKeys event");
-                return value;
-              })(p0.key),
-              code: ((value) => {
-                if (value === undefined) throw new Error("Missing code in onKeys event");
-                return value;
-              })(p0.code),
-              keyCode: ((value) => {
-                if (value === undefined) throw new Error("Missing keyCode in onKeys event");
-                return value;
-              })(p0.keyCode),
-              location: ((value) => {
-                if (value === undefined) throw new Error("Missing location in onKeys event");
-                return value;
-              })(p0.location),
-              inText: ((value) => {
-                if (value === undefined) throw new Error("Missing inText in onKeys event");
-                return value;
-              })(p0.inText),
+              type: p0.type,
+              id: p0.id,
+              kind: p0.kind,
+              key: p0.key,
+              code: p0.code,
+              keyCode: p0.keyCode,
+              location: p0.location,
+              inText: p0.inText,
               inLocalControl: nul(p0.inLocalControl),
-              repeat: ((value) => {
-                if (value === undefined) throw new Error("Missing repeat in onKeys event");
-                return value;
-              })(p0.repeat),
-              composing: ((value) => {
-                if (value === undefined) throw new Error("Missing composing in onKeys event");
-                return value;
-              })(p0.composing),
-              modifiers: ((value) => {
-                if (value === undefined) throw new Error("Missing modifiers in onKeys event");
-                return value;
-              })(p0.modifiers),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onKeys event");
-                return value;
-              })(p0.shift),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onKeys event");
-                return value;
-              })(p0.alt),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onKeys event");
-                return value;
-              })(p0.ctrl),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onKeys event");
-                return value;
-              })(p0.meta),
+              repeat: p0.repeat,
+              composing: p0.composing,
+              modifiers: p0.modifiers,
+              shift: p0.shift,
+              alt: p0.alt,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
             },
           });
         });
@@ -2648,14 +1715,7 @@ export const membersTabbedPane = (o: M.TabbedPane): ClassImpl<typeof D.TabbedPan
       ...base.events,
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onChange event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { value: p0 } });
         });
       },
     },
@@ -2909,7 +1969,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       isMaximized: (_a, _c) => o.isMaximized(),
       frame: (_a, _c) => {
         const r = o.frame();
-        return (r == null ? r : out_WindowFrameRect(r)) as never;
+        return out_WindowFrameRect(r) as never;
       },
       setGeometryPersistenceKey: (a, _c) => {
         o.setGeometryPersistenceKey(nul(a.key));
@@ -2928,7 +1988,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
           ((r) => ({
             ...compact(r),
             contentSizeLimits:
-              r?.contentSizeLimits == null ? undefined : compact(r.contentSizeLimits),
+              r.contentSizeLimits == null ? undefined : compact(r.contentSizeLimits),
           }))(a.appearance),
         );
       },
@@ -2948,7 +2008,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         o.setPaperAppearance(
           ((r) => ({
             ...compact(r),
-            colorId: r?.colorId == null ? null : r.colorId,
+            colorId: r.colorId == null ? null : r.colorId,
             palette: ((r) => ({
               ...compact(r),
               accent: compact(r.accent) as never,
@@ -2996,121 +2056,43 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       },
       ShowingChange: (fire) => {
         o.onShowingChange((p0) => {
-          fire({
-            e: {
-              showing: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing showing in onShowingChange event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { showing: p0 } });
         });
       },
       SuspendedChange: (fire) => {
         o.onSuspendedChange((p0) => {
-          fire({
-            e: {
-              suspended: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing suspended in onSuspendedChange event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { suspended: p0 } });
         });
       },
       ActiveChange: (fire) => {
         o.onActiveChange((p0) => {
-          fire({
-            e: {
-              active: ((value) => {
-                if (value === undefined) throw new Error("Missing active in onActiveChange event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { active: p0 } });
         });
       },
       Key: (fire) => {
         o.onKey((p0) => {
           fire({
             e: {
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onKey event");
-                return value;
-              })(p0.key),
-              code: ((value) => {
-                if (value === undefined) throw new Error("Missing code in onKey event");
-                return value;
-              })(p0.code),
-              ctrl: ((value) => {
-                if (value === undefined) throw new Error("Missing ctrl in onKey event");
-                return value;
-              })(p0.ctrl),
-              meta: ((value) => {
-                if (value === undefined) throw new Error("Missing meta in onKey event");
-                return value;
-              })(p0.meta),
-              alt: ((value) => {
-                if (value === undefined) throw new Error("Missing alt in onKey event");
-                return value;
-              })(p0.alt),
-              shift: ((value) => {
-                if (value === undefined) throw new Error("Missing shift in onKey event");
-                return value;
-              })(p0.shift),
-              inText: ((value) => {
-                if (value === undefined) throw new Error("Missing inText in onKey event");
-                return value;
-              })(p0.inText),
-              inLocalControl: ((value) => {
-                if (value === undefined) throw new Error("Missing inLocalControl in onKey event");
-                return value;
-              })(p0.inLocalControl),
+              key: p0.key,
+              code: p0.code,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              alt: p0.alt,
+              shift: p0.shift,
+              inText: p0.inText,
+              inLocalControl: p0.inLocalControl,
             },
           });
         });
       },
       GeometryChange: (fire) => {
         o.onGeometryChange((p0) => {
-          fire({
-            e: {
-              left: ((value) => {
-                if (value === undefined) throw new Error("Missing left in onGeometryChange event");
-                return value;
-              })(p0.left),
-              top: ((value) => {
-                if (value === undefined) throw new Error("Missing top in onGeometryChange event");
-                return value;
-              })(p0.top),
-              width: ((value) => {
-                if (value === undefined) throw new Error("Missing width in onGeometryChange event");
-                return value;
-              })(p0.width),
-              height: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing height in onGeometryChange event");
-                return value;
-              })(p0.height),
-            },
-          });
+          fire({ e: { left: p0.left, top: p0.top, width: p0.width, height: p0.height } });
         });
       },
       ContextMenu: (fire) => {
         o.onContextMenu((p0) => {
-          fire({
-            e: {
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onContextMenu event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onContextMenu event");
-                return value;
-              })(p0.y),
-            },
-          });
+          fire({ e: { x: p0.x, y: p0.y } });
         });
       },
     },
@@ -3316,42 +2298,17 @@ export const membersListbox = (o: M.Listbox): ClassImpl<typeof D.Listbox> => {
       ...base.events,
       Activate: (fire) => {
         o.onActivate((p0) => {
-          fire({
-            e: {
-              index: ((value) => {
-                if (value === undefined) throw new Error("Missing index in onActivate event");
-                return value;
-              })(p0.index),
-            },
-          });
+          fire({ e: { index: p0.index } });
         });
       },
       Hover: (fire) => {
         o.onHover((p0) => {
-          fire({
-            e: {
-              index: ((value) => {
-                if (value === undefined) throw new Error("Missing index in onHover event");
-                return value;
-              })(p0.index),
-            },
-          });
+          fire({ e: { index: p0.index } });
         });
       },
       DismissRequest: (fire) => {
         o.onDismissRequest((p0) => {
-          fire({
-            e: {
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onDismissRequest event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onDismissRequest event");
-                return value;
-              })(p0.y),
-            },
-          });
+          fire({ e: { x: p0.x, y: p0.y } });
         });
       },
       Dismiss: (fire) => {
@@ -3399,7 +2356,7 @@ export const membersSplitView = (o: M.SplitView): ClassImpl<typeof D.SplitView> 
 };
 export const wrapSplitView = handleClass(D.SplitView, M.SplitView, membersSplitView);
 function out_WindowFrameRect(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_WindowFrameRect & { source?: Parameters<typeof wrapWindow.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapWindow.wrap(r.source) };
 }
 
@@ -3411,9 +2368,9 @@ export const bindings: readonly ServiceBinding[] = [
         ((r) => ({
           ...compact(r),
           anchor: compact(r.anchor),
-          boundary: r?.boundary == null ? undefined : compact(r.boundary),
+          boundary: r.boundary == null ? undefined : compact(r.boundary),
           content: wrapWidget.unwrap(r.content),
-          trigger: r?.trigger == null ? undefined : wrapWidget.unwrap(r.trigger),
+          trigger: r.trigger == null ? undefined : wrapWidget.unwrap(r.trigger),
         }))(a.options),
         c.environment,
       );
@@ -3425,6 +2382,10 @@ export const bindings: readonly ServiceBinding[] = [
       return r.map((x) => x);
     },
     resolveColorHex: (a, c) => M.resolveColorHex(revive(T_Color, a.color), c.environment),
+    slashCrumbs: (a, _c) => {
+      const r = M.slashCrumbs(a.path, opt(a.rootLabel));
+      return r.map((x) => x);
+    },
     openListbox: (a, c) => {
       const r = M.openListbox(
         ((r) => ({ ...compact(r), anchor: wrapWidget.unwrap(r.anchor) }))(a.options),
@@ -3439,7 +2400,7 @@ export const bindings: readonly ServiceBinding[] = [
           anchor: compact(r.anchor),
           items: r.items.map((x) => ((r) => ({ ...compact(r) }))(x)),
           modes:
-            r?.modes == null
+            r.modes == null
               ? undefined
               : r.modes.map((x) =>
                   ((r) => ({
@@ -3502,7 +2463,7 @@ export const bindings: readonly ServiceBinding[] = [
             ? undefined
             : Array.isArray(a.control)
               ? a.control.map((x) => wrapWidgetNode.unwrap(x))
-              : typeof a.control === "object" && a.control !== null && !Array.isArray(a.control)
+              : typeof a.control === "object" && !Array.isArray(a.control)
                 ? wrapWidgetNode.unwrap(a.control)
                 : a.control,
           ((r) =>
@@ -3571,7 +2532,7 @@ export const bindings: readonly ServiceBinding[] = [
             : a.options.map((x) =>
                 ((r) => ({
                   ...compact(r),
-                  trailing: r?.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
+                  trailing: r.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
                 }))(x),
               ),
           ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
@@ -3597,13 +2558,13 @@ export const bindings: readonly ServiceBinding[] = [
                   frame: ((r) => ({
                     ...compact(r),
                     minWidth:
-                      r?.minWidth == null
+                      r.minWidth == null
                         ? undefined
                         : typeof r.minWidth === "string"
                           ? literal(r.minWidth, ["content"] as const)
                           : r.minWidth,
                     minHeight:
-                      r?.minHeight == null
+                      r.minHeight == null
                         ? undefined
                         : typeof r.minHeight === "string"
                           ? literal(r.minHeight, ["content"] as const)
@@ -3620,7 +2581,7 @@ export const bindings: readonly ServiceBinding[] = [
       wrapText.wrap(
         new M.Text(
           ...(a.parts == null ? [] : Array.isArray(a.parts) ? a.parts : [a.parts]).map((x) =>
-            typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x,
+            typeof x === "object" ? wrapRun.unwrap(x) : x,
           ),
         ),
       ),

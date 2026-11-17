@@ -1,3 +1,4 @@
+import { required as strictFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 
@@ -10,7 +11,7 @@ test("the shared Wren worker runtime leaves drawing realization to its entry", a
   });
   expect(result.success).toBe(true);
   expect(result.logs).toEqual([]);
-  const files = Object.keys(result.metafile!.inputs);
+  const files = Object.keys(strictFixture(result.metafile, "expected result.metafile").inputs);
   expect(files).toContain("sdk/wren/main.ts");
   expect(files).toContain("sdk/wren/generated/local.ts");
   for (const file of files) {

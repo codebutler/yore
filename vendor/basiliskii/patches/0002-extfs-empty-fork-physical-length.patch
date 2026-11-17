@@ -1,0 +1,75 @@
+--- a/BasiliskII/src/extfs.cpp
++++ b/BasiliskII/src/extfs.cpp
+@@ -126,6 +126,17 @@
+ const int AL_BLK_SIZE = 0x4000;
+ const int CLUMP_SIZE = 0x4000;
+ 
++// Physical length of a fork of the given logical length: whole allocation
++// blocks, and none for an empty fork. Reporting one block for an empty fork
++// (size | (AL_BLK_SIZE-1)) + 1 told the guest it had 16 KB allocated that the
++// host file never held, so the B-tree Manager laid a new tree over space it
++// never extended: System 7 File Sharing's "AppleShare PDS" failed its check
++// on every reopen and File Sharing would not start with an ExtFS volume.
++static inline uint32 physical_length(uint32 size)
++{
++	return (size + AL_BLK_SIZE - 1) & ~(uint32)(AL_BLK_SIZE - 1);
++}
++
+ // Drive number of our pseudo-drive
+ static int drive_number;
+ 
+@@ -1331,11 +1342,11 @@
+ 	WriteMacInt16(pb + ioFlStBlk, 0);
+ 	uint32 file_size = (uint32) st.st_size;
+ 	WriteMacInt32(pb + ioFlLgLen, file_size);
+-	WriteMacInt32(pb + ioFlPyLen, (file_size | (AL_BLK_SIZE - 1)) + 1);
++	WriteMacInt32(pb + ioFlPyLen, physical_length(file_size));
+ 	WriteMacInt16(pb + ioFlRStBlk, 0);
+ 	uint32 rf_size = get_rfork_size(full_path);
+ 	WriteMacInt32(pb + ioFlRLgLen, rf_size);
+-	WriteMacInt32(pb + ioFlRPyLen, (rf_size | (AL_BLK_SIZE - 1)) + 1);
++	WriteMacInt32(pb + ioFlRPyLen, physical_length(rf_size));
+ 
+ 	if (hfs) {
+ 		WriteMacInt32(pb + ioFlBkDat, 0);
+@@ -1490,11 +1501,11 @@
+ 		WriteMacInt16(pb + ioFlStBlk, 0);
+ 		uint32 file_size = (uint32) st.st_size;
+ 		WriteMacInt32(pb + ioFlLgLen, file_size);
+-		WriteMacInt32(pb + ioFlPyLen, (file_size | (AL_BLK_SIZE - 1)) + 1);
++		WriteMacInt32(pb + ioFlPyLen, physical_length(file_size));
+ 		WriteMacInt16(pb + ioFlRStBlk, 0);
+ 		uint32 rf_size = get_rfork_size(full_path);
+ 		WriteMacInt32(pb + ioFlRLgLen, rf_size);
+-		WriteMacInt32(pb + ioFlRPyLen, (rf_size | (AL_BLK_SIZE - 1)) + 1);
++		WriteMacInt32(pb + ioFlRPyLen, physical_length(rf_size));
+ 		WriteMacInt32(pb + ioFlClpSiz, 0);
+ 	}
+ 	return noErr;
+@@ -1601,7 +1612,7 @@
+ 	WriteMacInt8(fcb + fcbFlags, ((flag == O_WRONLY || flag == O_RDWR) ? fcbWriteMask : 0) | (resource_fork ? fcbResourceMask : 0) | (write_ok ? 0 : fcbFileLockedMask));
+ 	uint32 file_size = (uint32) st.st_size;
+ 	WriteMacInt32(fcb + fcbEOF, file_size);
+-	WriteMacInt32(fcb + fcbPLen, (file_size | (AL_BLK_SIZE - 1)) + 1);
++	WriteMacInt32(fcb + fcbPLen, physical_length(file_size));
+ 	WriteMacInt32(fcb + fcbCrPs, 0);
+ 	WriteMacInt32(fcb + fcbVPtr, vcb);
+ 	WriteMacInt32(fcb + fcbClmpSize, CLUMP_SIZE);
+@@ -1723,7 +1734,7 @@
+ 	// Adjust FCBs
+ 	uint32 file_size = (uint32) st.st_size;
+ 	WriteMacInt32(fcb + fcbEOF, file_size);
+-	WriteMacInt32(fcb + fcbPLen, (file_size | (AL_BLK_SIZE - 1)) + 1);
++	WriteMacInt32(fcb + fcbPLen, physical_length(file_size));
+ 	WriteMacInt32(pb + ioMisc, file_size);
+ 	D(bug("  adjusting FCBs\n"));
+ 	r.d[0] = ReadMacInt16(pb + ioRefNum);
+@@ -1759,7 +1770,7 @@
+ 
+ 	// Adjust FCBs
+ 	WriteMacInt32(fcb + fcbEOF, size);
+-	WriteMacInt32(fcb + fcbPLen, (size | (AL_BLK_SIZE - 1)) + 1);
++	WriteMacInt32(fcb + fcbPLen, physical_length(size));
+ 	D(bug("  adjusting FCBs\n"));
+ 	r.d[0] = ReadMacInt16(pb + ioRefNum);
+ 	Execute68k(fs_data + fsAdjustEOF, &r);

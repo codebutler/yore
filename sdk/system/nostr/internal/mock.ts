@@ -103,7 +103,7 @@ export function createMockPool(opts: {
         pubkey: partial.pubkey || opts.pubkey,
         created_at: partial.created_at || Math.floor(Date.now() / 1000),
         kind: partial.kind,
-        tags: partial.tags || [],
+        tags: partial.tags,
         content: partial.content || "",
       };
       const id = partial.id || (await eventId(base));

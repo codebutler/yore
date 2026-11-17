@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   addControl,
@@ -23,9 +24,15 @@ describe("clipboard", () => {
 
   test("paste into the same form offsets one grid step, renames, and appends on top", () => {
     const doc = doc2();
-    const payload = copyControls(doc, ["c_a"])!;
+    const payload = requiredFixtureValue(
+      copyControls(doc, ["c_a"]),
+      'paste into the same form offsets one grid step, renames, and appends on top requires copyControls(doc, ["c_a"])',
+    );
     const first = pasteControls(doc, payload);
-    const pasted = first.doc.controls.at(-1)!;
+    const pasted = requiredFixtureValue(
+      first.doc.controls.at(-1),
+      "paste into the same form offsets one grid step, renames, and appends on top requires first.doc.controls.at(-1)",
+    );
     expect(first.ids).toEqual([pasted.id]);
     expect(pasted.id).not.toBe("c_a");
     expect(pasted).toMatchObject({ name: "button2", type: "Button", x: 50, y: 70, tabIndex: 2 });
@@ -34,11 +41,14 @@ describe("clipboard", () => {
     const second = pasteControls(first.doc, payload);
     expect(second.doc.controls.at(-1)).toMatchObject({ name: "button3", x: 60, y: 80 });
     // The untouched controls keep identity.
-    expect(second.doc.controls[0]).toBe(doc.controls[0]!);
+    expect(second.doc.controls[0]).toBe(doc.controls[0]);
   });
 
   test("paste into another form keeps free names and positions", () => {
-    const payload = copyControls(doc2(), ["c_a", "c_b"])!;
+    const payload = requiredFixtureValue(
+      copyControls(doc2(), ["c_a", "c_b"]),
+      'paste into another form keeps free names and positions requires copyControls(doc2(), ["c_a", "c_b"])',
+    );
     const other = pasteControls(blankForm(), payload);
     expect(other.doc.controls.map((c) => [c.name, c.x, c.y])).toEqual([
       ["button1", 40, 60],
@@ -72,7 +82,10 @@ describe("clipboard", () => {
       "Button",
       { rect: { x: 800, y: 600 }, id: "c_far" },
     ).doc;
-    const payload = copyControls(big, ["c_far"])!;
+    const payload = requiredFixtureValue(
+      copyControls(big, ["c_far"]),
+      'a paste the edge would clamp back onto itself cascades up-left instead requires copyControls(big, ["c_far"])',
+    );
     const first = pasteControls(blankForm(), payload);
     const second = pasteControls(first.doc, payload);
     expect(first.doc.controls[0]).toMatchObject({ x: 380, y: 290 });
@@ -85,7 +98,13 @@ describe("clipboard", () => {
       "Button",
       { rect: { x: 800, y: 600 }, id: "c_far" },
     ).doc;
-    const into = pasteControls(blankForm(), copyControls(big, ["c_far"])!).doc;
+    const into = pasteControls(
+      blankForm(),
+      requiredFixtureValue(
+        copyControls(big, ["c_far"]),
+        'paste clamps copies from a larger form into this one requires copyControls(big, ["c_far"])',
+      ),
+    ).doc;
     expect(into.controls[0]).toMatchObject({ x: 380, y: 290, width: 100, height: 30 });
   });
 
@@ -109,12 +128,21 @@ describe("containers (F8)", () => {
 
   test("copying a container carries its children; the paste keeps them inside the copy", () => {
     const doc = framed();
-    const payload = copyControls(doc, ["g"])!;
+    const payload = requiredFixtureValue(
+      copyControls(doc, ["g"]),
+      'copying a container carries its children; the paste keeps them inside the copy requires copyControls(doc, ["g"])',
+    );
     expect(payload.controls.map((c) => c.id)).toEqual(["g", "r"]);
     const out = pasteControls(doc, payload);
     expect(out.ids).toHaveLength(1);
-    const copy = out.doc.controls.find((c) => c.id === out.ids[0])!;
-    const kid = out.doc.controls.find((c) => c.parent === copy.id)!;
+    const copy = requiredFixtureValue(
+      out.doc.controls.find((c) => c.id === out.ids[0]),
+      "copying a container carries its children; the paste keeps them inside the copy requires out.doc.controls.find((c) => c.id === out.ids[0])",
+    );
+    const kid = requiredFixtureValue(
+      out.doc.controls.find((c) => c.parent === copy.id),
+      "copying a container carries its children; the paste keeps them inside the copy requires out.doc.controls.find((c) => c.parent === copy.id)",
+    );
     expect(kid).toMatchObject({ type: "Radio", x: 10, y: 20 });
     expect(kid.id).not.toBe("r");
     // Cascaded one step so it is visible; the child did not move with it twice.
@@ -123,11 +151,27 @@ describe("containers (F8)", () => {
 
   test("a paste lands in the given container; duplicate stays in the original's", () => {
     const doc = addControl(framed(), "Button", { rect: { x: 350, y: 10 }, id: "b" }).doc;
-    const into = pasteControls(doc, copyControls(doc, ["b"])!, 10, "g");
-    const pasted = into.doc.controls.find((c) => c.id === into.ids[0])!;
+    const into = pasteControls(
+      doc,
+      requiredFixtureValue(
+        copyControls(doc, ["b"]),
+        'a paste lands in the given container; duplicate stays in the original\'s requires copyControls(doc, ["b"])',
+      ),
+      10,
+      "g",
+    );
+    const pasted = requiredFixtureValue(
+      into.doc.controls.find((c) => c.id === into.ids[0]),
+      "a paste lands in the given container; duplicate stays in the original's requires into.doc.controls.find((c) => c.id === into.ids[0])",
+    );
     expect(pasted.parent).toBe("g");
     expect(pasted.x + pasted.width).toBeLessThanOrEqual(200);
     const dup = duplicateControls(doc, ["r"]);
-    expect(dup.doc.controls.find((c) => c.id === dup.ids[0])!.parent).toBe("g");
+    expect(
+      requiredFixtureValue(
+        dup.doc.controls.find((c) => c.id === dup.ids[0]),
+        "a paste lands in the given container; duplicate stays in the original's requires dup.doc.controls.find((c) => c.id === dup.ids[0])",
+      ).parent,
+    ).toBe("g");
   });
 });

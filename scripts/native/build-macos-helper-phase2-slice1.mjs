@@ -1,10 +1,12 @@
 #!/usr/bin/env bun
+import { z } from "zod";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const resultRecord = z.record(z.string(), z.unknown());
 const repository = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const sourceDirectory = resolve(repository, "sdk/platform/native/macos-helper");
 const outputDirectory = "/private/tmp/yore-native-helper-phase2-slice1";
@@ -13,6 +15,7 @@ await mkdir(outputDirectory, { recursive: true });
 assert.equal(process.platform, "darwin", "Phase-2 slice 1 targets macOS");
 assert.equal(process.arch, "arm64", "Phase-2 slice 1 records Apple-silicon evidence");
 
+/** @param {string[]} command */
 function spawn(command) {
   const result = Bun.spawnSync(command, {
     cwd: repository,
@@ -22,13 +25,15 @@ function spawn(command) {
   });
   if (result.exitCode !== 0) {
     throw new Error(
-      `${command.join(" ")} failed (${result.exitCode}):\n${result.stdout.toString()}${result.stderr.toString()}`,
+      `${command.join(" ")} failed (${String(result.exitCode)}):\n${result.stdout.toString()}${result.stderr.toString()}`,
     );
   }
   return result.stdout;
 }
 
+/** @param {string[]} command */
 const text = (command) => spawn(command).toString().trim();
+/** @param {string | NodeJS.ArrayBufferView} bytes */
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const clang = text(["/usr/bin/xcrun", "--find", "clang++"]);
 const sdk = text(["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path"]);
@@ -84,14 +89,14 @@ const commands = {
 spawn(commands.phase1Fixture);
 spawn(commands.phase2Slice1);
 spawn(commands.phase2Sanitized);
-const phase1Result = JSON.parse(text([phase1Test]));
-const phase2Result = JSON.parse(text([phase2Test]));
-const sanitizedResult = JSON.parse(text([phase2Sanitized]));
+const phase1Result = resultRecord.parse(JSON.parse(text([phase1Test])));
+const phase2Result = resultRecord.parse(JSON.parse(text([phase2Test])));
+const sanitizedResult = resultRecord.parse(JSON.parse(text([phase2Sanitized])));
 assert.equal(phase1Result.status, "pass");
 assert.equal(phase2Result.status, "pass");
 assert.deepEqual(sanitizedResult, phase2Result);
 for (let iteration = 0; iteration < 20; iteration++)
-  assert.deepEqual(JSON.parse(text([phase2Test])), phase2Result);
+  assert.deepEqual(resultRecord.parse(JSON.parse(text([phase2Test]))), phase2Result);
 
 const extractionFiles = ["transport-core.h", "transport-core.cc"];
 const wrapperFiles = ["protocol.h", "protocol.cc"];
@@ -104,13 +109,21 @@ const phase2Files = [
   "phase2-state.cc",
   "phase2-test.cc",
 ];
+/** @type {Record<string,string>} */
 const extractionSourceHashes = {};
+/** @type {Record<string,string>} */
 const currentWrapperHashes = {};
+/** @type {Record<string,string>} */
 const baselineWrapperHashes = {};
+/** @type {Record<string,string>} */
 const currentUnchangedV1Hashes = {};
+/** @type {Record<string,string>} */
 const baselineUnchangedV1Hashes = {};
+/** @type {Record<string,string>} */
 const currentExtendedIntegrationHashes = {};
+/** @type {Record<string,string>} */
 const baselineExtendedIntegrationHashes = {};
+/** @type {Record<string,string>} */
 const phase2SourceHashes = {};
 for (const name of extractionFiles)
   extractionSourceHashes[name] = sha256(await readFile(resolve(sourceDirectory, name)));

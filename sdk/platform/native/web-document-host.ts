@@ -165,7 +165,7 @@ export function createNativeWebDocumentHost(read: AssetReader): WebDocumentHost 
         file = "sdk/platform/renderer/dom/styles/fonts.css";
         mime = "text/css; charset=utf-8";
       } else if (font) {
-        file = `fonts/${font[1]}`;
+        file = `fonts/${String(font[1])}`;
         mime = font[2] === "woff2" ? "font/woff2" : "font/ttf";
       } else return { status: 404, body: "Not Found" };
       try {

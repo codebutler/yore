@@ -24,7 +24,7 @@ const FLAG_CUSTOM_ICON = 0x0400;
 
 // Human kind strings for common type codes; anything else renders as
 // the raw four-char code.
-const KIND_BY_TYPE: Record<string, string> = {
+const KIND_BY_TYPE: Partial<Record<string, string>> = {
   APPL: "application",
   TEXT: "text document",
   PICT: "picture",
@@ -63,7 +63,7 @@ interface VfsEntryish {
 }
 
 function entryName(entry: VfsEntryish): string {
-  return String(entry.origName || entry.name || "").toLowerCase();
+  return (entry.origName || entry.name || "").toLowerCase();
 }
 
 function flagFields(flags: number | undefined, fields: Record<string, string>): void {
@@ -73,7 +73,7 @@ function flagFields(flags: number | undefined, fields: Record<string, string>): 
 }
 
 function formatBytes(n: number): string {
-  if (n < 1024) return `${n} ${n === 1 ? "byte" : "bytes"}`;
+  if (n < 1024) return `${String(n)} ${n === 1 ? "byte" : "bytes"}`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }

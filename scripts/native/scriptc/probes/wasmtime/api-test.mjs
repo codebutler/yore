@@ -3,10 +3,12 @@ import { readFileSync } from "node:fs";
 import { YoreWebAssembly } from "./wasm-api.ts";
 
 const WA = YoreWebAssembly;
+/** @type {string[]} */
 const lines = [];
+/** @param {string} label @param {unknown} value */
 const out = (label, value) => {
   lines.push(
-    `${label}: ${JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? `${v}n` : v))}`,
+    `${label}: ${JSON.stringify(value, (/** @type {string} */ _k, /** @type {unknown} */ v) => (typeof v === "bigint" ? `${String(v)}n` : v))}`,
   );
 };
 
@@ -23,16 +25,31 @@ out(
 const memory = new WA.Memory({ initial: 1, maximum: 10 });
 const table = new WA.Table({ element: "anyfunc", initial: 4 });
 let reenterCalls = 0;
+/** @type {Record<string,unknown>} */
 let x = {};
+/** @param {string} name @param {...unknown} args @returns {unknown} */
+function callExport(name, ...args) {
+  const fn = x[name];
+  if (typeof fn !== "function") throw new TypeError(`Wasm export ${name} is not callable`);
+  return Reflect.apply(fn, x, args);
+}
 const imports = {
   env: {
-    mix: (a, b, c, d) => a + Number(b) / 2 ** 32 + c + d,
-    boom: (n) => {
-      throw new Error(`boom ${n}`);
+    mix: (
+      /** @type {number} */ a,
+      /** @type {bigint} */ b,
+      /** @type {number} */ c,
+      /** @type {number} */ d,
+    ) => a + Number(b) / 2 ** 32 + c + d,
+    boom: (/** @type {number} */ n) => {
+      throw new Error(`boom ${String(n)}`);
     },
-    back: (n) => {
+    back: (/** @type {number} */ n) => {
       reenterCalls++;
-      return n > 0 ? x.reenter(n - 1) + 1 : 100;
+      if (n <= 0) return 100;
+      const value = callExport("reenter", n - 1);
+      if (typeof value !== "number") throw new TypeError("Wasm reenter result is not numeric");
+      return value + 1;
     },
     base: 40,
     memory,
@@ -41,41 +58,43 @@ const imports = {
 };
 const instance = new WA.Instance(module, imports);
 x = instance.exports;
-out("callMix", x.callMix(3));
-out("indirect double", x.indirect(0, 21));
-out("indirect triple", x.indirect(1, 21));
-out("pair", x.pair(-5));
-out("readBase", x.readBase());
-out("bump", x.bump());
+out("callMix", callExport("callMix", 3));
+out("indirect double", callExport("indirect", 0, 21));
+out("indirect triple", callExport("indirect", 1, 21));
+out("pair", callExport("pair", -5));
+out("readBase", callExport("readBase"));
+out("bump", callExport("bump"));
 const counter = instance.exports.counter;
+if (!(counter instanceof WA.Global)) throw new TypeError("Wasm counter export is not a Global");
 out("counter.value", counter.value);
 counter.value = 41n;
-out("bump after set", x.bump());
+out("bump after set", callExport("bump"));
 try {
-  x.trap();
+  callExport("trap");
   out("trap", "no trap");
 } catch (e) {
   out("trap is RuntimeError", e instanceof WA.RuntimeError);
 }
 try {
-  x.throws(9);
+  callExport("throws", 9);
 } catch (e) {
-  out("host exception passes through", e.message);
+  out("host exception passes through", e instanceof Error ? e.message : String(e));
 }
-out("reenter", x.reenter(3));
+out("reenter", callExport("reenter", 3));
 out("reenter calls", reenterCalls);
 new Int32Array(memory.buffer)[2] = 1234;
-out("wasm reads memory", x.load(8));
-x.store(16, 5678);
+out("wasm reads memory", callExport("load", 8));
+callExport("store", 16, 5678);
 out("JS reads memory", new Int32Array(memory.buffer)[4]);
 out("grow", memory.grow(1));
 out("bytes after grow", memory.buffer.byteLength);
-out("wasm grow", x.grow(1));
+out("wasm grow", callExport("grow", 1));
 out("bytes after wasm grow", memory.buffer.byteLength);
 const fromTable = table.get(1);
+if (!fromTable) throw new Error("Wasm table slot 1 is empty");
 out("table.get(1)(5)", fromTable(5));
 table.set(2, x.double);
-out("indirect via set slot", x.indirect(2, 4));
+out("indirect via set slot", callExport("indirect", 2, 4));
 out("table.grow", table.grow(2));
 out("table.length", table.length);
 out("table.get(3)", table.get(3));

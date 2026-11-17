@@ -225,7 +225,7 @@ export function createHostFs({
       const sub = subFor(id);
       if (sub == null) throw new YoreError(`No such id: ${id}`, "ENOENT");
       const parentSub = parentId != null ? subFor(parentId) : dirnameOf(sub);
-      if (parentSub == null) throw new YoreError(`No such id: ${parentId}`, "ENOENT");
+      if (parentSub == null) throw new YoreError(`No such id: ${String(parentId)}`, "ENOENT");
       const nextName = name || basenameOf(sub);
       const destination = (parentSub === "/" ? "" : parentSub) + "/" + nextName;
       if (!overwrite && destination !== sub && (await fs.stat(destination)))

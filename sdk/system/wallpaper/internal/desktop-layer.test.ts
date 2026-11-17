@@ -1,3 +1,5 @@
+import { rejects } from "node:assert/strict";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Box, Color, Window } from "../../../gui/toolkit.ts";
 import { establishWindowLifetime } from "../../../gui/internal/window-lifetime.ts";
@@ -171,15 +173,27 @@ test("a held wallpaper key prevents or replays its command exactly once", () => 
   press("s", { ctrl: true });
   expect(runs).toBe(0);
   expect(answer).not.toBeNull();
-  answer!.answer("prevent");
+  requiredFixtureValue<KeyDeferral>(
+    answer,
+    "Expected fixture value in desktop-layer.test.ts",
+  ).answer("prevent");
   expect(runs).toBe(0);
   press("s", { ctrl: true });
-  answer!.answer("default");
-  answer!.answer("default");
+  requiredFixtureValue<KeyDeferral>(
+    answer,
+    "Expected fixture value in desktop-layer.test.ts",
+  ).answer("default");
+  requiredFixtureValue<KeyDeferral>(
+    answer,
+    "Expected fixture value in desktop-layer.test.ts",
+  ).answer("default");
   expect(runs).toBe(1);
   press("s", { ctrl: true });
   layer.dispose();
-  answer!.answer("default");
+  requiredFixtureValue<KeyDeferral>(
+    answer,
+    "Expected fixture value in desktop-layer.test.ts",
+  ).answer("default");
   expect(runs).toBe(1);
 });
 
@@ -326,9 +340,10 @@ test("a Window whose content belongs to a layer cannot show an empty frame", asy
   await form.load();
   const layer = mountDesktopLayer(form, { kind: "wallpaper", environment: host.environment });
   try {
-    await expect(
+    await rejects(
       form.show(null, undefined, undefined, undefined, host.environment),
-    ).rejects.toThrow("presentation");
+      /presentation/,
+    );
     expect(host.windows.presented).toHaveLength(0);
     expect(layer.isVisible()).toBe(true);
   } finally {

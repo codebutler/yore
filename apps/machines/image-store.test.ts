@@ -11,6 +11,7 @@ import {
   imageStoreId,
   isStreamedPartsMedia,
   partCount,
+  parseImageManifest,
   partUrlFor,
   pinHttps,
   v86StreamedAssets,
@@ -98,5 +99,32 @@ describe("v86 config scanning", () => {
       chunkSize: 262144,
       name: "w2k.img",
     });
+  });
+});
+
+describe("persisted image manifest admission", () => {
+  test("preserves native numeric metadata and legacy missing-name fallback", () => {
+    const value = {
+      url: "https://example.test/disk.img",
+      size: 512,
+      chunkSize: 128,
+      name: "Original name",
+    };
+    expect(parseImageManifest(value)).toEqual(value);
+    expect(parseImageManifest({ ...value, name: null })?.name).toBe("disk.img");
+    expect(parseImageManifest({ ...value, name: "" })?.name).toBe("");
+  });
+  test("rejects malformed size fields before disk arithmetic", () => {
+    const value = { url: "https://example.test/disk.img", size: 512, chunkSize: 128 };
+    for (const invalid of [
+      null,
+      {},
+      { ...value, size: "512" },
+      { ...value, chunkSize: "128" },
+      { ...value, size: 0 },
+      { ...value, chunkSize: -1 },
+    ]) {
+      expect(parseImageManifest(invalid)).toBeNull();
+    }
   });
 });

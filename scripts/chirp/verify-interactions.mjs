@@ -1,3 +1,4 @@
+/** @import {ChirpEvent} from "../../apps/chirp/store.ts" */
 import { chromium } from "playwright";
 const exe = process.env.CHROMIUM_PATH;
 const b = await chromium.launch({
@@ -5,14 +6,16 @@ const b = await chromium.launch({
   ...(exe ? { executablePath: exe } : {}),
 });
 const p = await b.newPage();
+/** @type {string[]} */
 const errs = [];
 p.on("pageerror", (e) => errs.push(e.message));
-await p.goto(`http://localhost:${process.env.PORT || 8099}/?user=Acts&mocknet=1`);
+await p.goto(`http://localhost:${String(process.env.PORT || 8099)}/?user=Acts&mocknet=1`);
 const ok = await p.evaluate(async () => {
   const net = await import("/apps/chirp/service/net.ts");
   const proto = await import("/apps/chirp/service/protocol.ts");
+  /** @type {ChirpEvent[]} */
   const got = [];
-  await net.start({ onEvent: (e) => got.push(e), onRoster: () => {} });
+  await net.start({ onEvent: (e) => got.push(e), onRoster: () => {}, onProfile: () => {} });
   const base = await net.post("parent #tag @nobody");
   const lk = await net.like(base.id, base.author);
   const rp = await net.repost(base.id, base.author, "quote!");

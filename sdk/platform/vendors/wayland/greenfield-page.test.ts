@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { installGreenfieldPage } from "./greenfield-page.ts";
 
@@ -34,13 +35,19 @@ test("the page gives Greenfield 2D canvases, a null scene GL and the desktop's s
     const source = document.createElement("canvas");
     source.width = 4;
     source.height = 4;
-    const paint = source.getContext("2d")!;
+    const paint = requireFixture(
+      source.getContext("2d"),
+      'greenfield-page.test.ts:37: expected source.getContext("2d")',
+    );
     paint.fillStyle = "#ff0000";
     (paint.fillRect as (...a: number[]) => void)(0, 0, 4, 4);
     const target = document.createElement("canvas");
     target.width = 4;
     target.height = 4;
-    const context = target.getContext("2d")!;
+    const context = requireFixture(
+      target.getContext("2d"),
+      'greenfield-page.test.ts:43: expected target.getContext("2d")',
+    );
     expect(context.canvas).toBe(target);
     (context.drawImage as (image: unknown, x: number, y: number) => void)(source, 0, 0);
     const read = (context.getImageData as (...a: number[]) => { data: Uint8ClampedArray })(
@@ -52,14 +59,14 @@ test("the page gives Greenfield 2D canvases, a null scene GL and the desktop's s
     expect([...read.data]).toEqual([255, 0, 0, 255]);
 
     // The scene's GL takes every call and reports success.
-    const gl = document.createElement("canvas").getContext("webgl")! as Record<
-      string,
-      (...a: unknown[]) => unknown
-    >;
-    expect(gl.getError!()).toBe(gl.NO_ERROR as unknown as number);
-    expect(gl.getProgramParameter!({}, 0)).toBe(true);
-    expect(typeof gl.createTexture!()).toBe("object");
-    expect(gl.drawArrays!(0, 0, 3)).toBeUndefined();
+    const gl = requireFixture(
+      document.createElement("canvas").getContext("webgl"),
+      'greenfield-page.test.ts:55: expected document.createElement("canvas").getContext("webgl")',
+    ) as Record<string, (...a: unknown[]) => unknown>;
+    expect(gl.getError()).toBe(gl.NO_ERROR as unknown as number);
+    expect(gl.getProgramParameter({}, 0)).toBe(true);
+    expect(typeof gl.createTexture()).toBe("object");
+    expect(gl.drawArrays(0, 0, 3)).toBeUndefined();
 
     // A decoded bitmap reads back as RGBA.
     const ImageData = scope.ImageData as new (d: Uint8ClampedArray, w: number, h: number) => object;

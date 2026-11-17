@@ -1,3 +1,4 @@
+import { required as requirePresent } from "../../../sdk/std/testing/required.ts";
 /**
  * Renderer-neutral scene probe for the renderer parity harness.
  *
@@ -176,18 +177,29 @@ async function shownWindows(exclude: ReadonlySet<Window>): Promise<Window[]> {
   return out;
 }
 
-function errorText(error: unknown): string {
-  if (error instanceof Error) return error.stack || error.message;
+function errorText(error: unknown, includeStack = true): string {
+  if (error instanceof Error) return includeStack ? error.stack || error.message : error.message;
   return String(error);
 }
 
 function refusalOf(error: unknown): SceneResult["refusal"] | null {
-  const e = error as { code?: string; issue?: { widget?: { kind?: string }; required?: string } };
-  if (e?.code !== REFUSAL_CODE) return null;
+  if (
+    typeof error !== "object" ||
+    error === null ||
+    !("code" in error) ||
+    error.code !== REFUSAL_CODE
+  )
+    return null;
+  const issue = "issue" in error ? error.issue : undefined;
+  const detail = typeof issue === "object" && issue !== null ? issue : undefined;
+  const widget = detail && "widget" in detail ? detail.widget : undefined;
+  const kind =
+    typeof widget === "object" && widget !== null && "kind" in widget ? widget.kind : undefined;
+  const required = detail && "required" in detail ? detail.required : undefined;
   return {
-    widget: e.issue?.widget?.kind,
-    required: e.issue?.required,
-    message: error instanceof Error ? error.message : String(error),
+    widget: typeof kind === "string" ? kind : undefined,
+    required: typeof required === "string" ? required : undefined,
+    message: errorText(error, false),
   };
 }
 
@@ -221,7 +233,7 @@ async function openScene(name: string): Promise<SceneResult> {
     // resolves; its windows are on screen by then, so stop waiting and look.
     const opened = spec.app
       ? registry.openApp(spec.app, ...(APP_LAUNCH_ARGS[spec.app] ?? []))
-      : SECONDARY[name]!();
+      : SECONDARY[name]();
     await Promise.race([opened, sleep(LAUNCH_WAIT_MS)]);
   } catch (error) {
     const refusal = refusalOf(error);
@@ -238,9 +250,10 @@ async function openScene(name: string): Promise<SceneResult> {
   }
 
   if (spec.mode === "desktop") {
-    for (let i = 0; i < 100 && !registry.isAppActive(spec.app!); i++) await sleep(50);
+    for (let i = 0; i < 100 && !registry.isAppActive(requirePresent(spec.app, "spec.app")); i++)
+      await sleep(50);
     await sleep(800);
-    if (!registry.isAppActive(spec.app!))
+    if (!registry.isAppActive(requirePresent(spec.app, "spec.app")))
       return {
         name,
         mode: spec.mode,
@@ -288,7 +301,8 @@ async function openScene(name: string): Promise<SceneResult> {
     };
 
   // The app's own window in front, as a user who just launched it sees it.
-  const primary = wins.find((win) => win.app() === spec.app) ?? wins.at(-1)!;
+  const primary =
+    wins.find((win) => win.app() === spec.app) ?? requirePresent(wins.at(-1), "wins.at(-1)");
   try {
     primary.activate();
   } catch {
@@ -311,9 +325,9 @@ async function openScene(name: string): Promise<SceneResult> {
     const base = `${name}__${slug(win.getTitle())}`;
     const n = (used.get(base) ?? 0) + 1;
     used.set(base, n);
-    const frame = frames[index]!;
+    const frame = frames[index];
     return {
-      key: n === 1 ? base : `${base}-${n}`,
+      key: n === 1 ? base : `${base}-${String(n)}`,
       title: win.getTitle(),
       app: win.app(),
       frame,
@@ -331,7 +345,8 @@ export async function cleanupScene(name: string): Promise<{ stragglers: string[]
   if (spec?.app) {
     try {
       if (spec.mode === "desktop") registry.stopApp(spec.app);
-      else await registry.killApp(spec.app);
+      else registry.killApp(spec.app);
+      await Promise.resolve();
     } catch {}
   }
   const { destroyWindowGroup } = await import("../../../sdk/system/windows.ts");

@@ -46,7 +46,7 @@ function encodeValue(value: unknown, seen: Set<object>): unknown[] {
       items.push(encodeValue(dataProperty(value, String(index)), seen));
     return ["array", items];
   }
-  const prototype = Object.getPrototypeOf(value);
+  const prototype: unknown = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null) invalid("unsupported object prototype");
   const names = Object.getOwnPropertyNames(value);
   if (names.length !== Object.keys(value).length)
@@ -99,7 +99,8 @@ function decodeValue(encoded: unknown): unknown {
   }
   if (kind === "array") return array(body).map(decodeValue);
   if (kind === "record" || kind === "null-record") {
-    const record: Record<string, unknown> = kind === "null-record" ? Object.create(null) : {};
+    const record: Record<string, unknown> =
+      kind === "null-record" ? (Object.create(null) as Record<string, unknown>) : {};
     const keys = new Set<string>();
     for (const item of array(body)) {
       const entry = array(item);

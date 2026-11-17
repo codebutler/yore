@@ -25,15 +25,15 @@ export const membersVectorCanvas = (o: M.VectorCanvas): ClassImpl<typeof D.Vecto
         o.scene(
           ((r) => ({
             ...compact(r),
-            viewBox: r?.viewBox == null ? undefined : compact(r.viewBox),
+            viewBox: r.viewBox == null ? undefined : compact(r.viewBox),
             content: r.content.map((x) => variant<U_VectorCanvasNode>(compact(x))),
             overlay: r.overlay.map((x) => variant<U_VectorCanvasNode>(compact(x))),
             textEditor:
-              r?.textEditor == null
+              r.textEditor == null
                 ? undefined
                 : ((r) => ({
                     ...compact(r),
-                    color: r?.color == null ? undefined : revive(T_Color, r.color),
+                    color: r.color == null ? undefined : revive(T_Color, r.color),
                   }))(r.textEditor),
           }))(a.state),
         );
@@ -60,47 +60,15 @@ export const membersVectorCanvas = (o: M.VectorCanvas): ClassImpl<typeof D.Vecto
         o.onVectorPointer((p0) => {
           fire({
             e: {
-              phase: ((value) => {
-                if (value === undefined) throw new Error("Missing phase in onVectorPointer event");
-                return value;
-              })(p0.phase),
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onVectorPointer event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onVectorPointer event");
-                return value;
-              })(p0.y),
-              pointerId: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing pointerId in onVectorPointer event");
-                return value;
-              })(p0.pointerId),
-              pointerType: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing pointerType in onVectorPointer event");
-                return value;
-              })(p0.pointerType),
-              button: ((value) => {
-                if (value === undefined) throw new Error("Missing button in onVectorPointer event");
-                return value;
-              })(p0.button),
-              buttons: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing buttons in onVectorPointer event");
-                return value;
-              })(p0.buttons),
-              pressure: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing pressure in onVectorPointer event");
-                return value;
-              })(p0.pressure),
-              modifiers: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing modifiers in onVectorPointer event");
-                return value;
-              })(p0.modifiers),
+              phase: p0.phase,
+              x: p0.x,
+              y: p0.y,
+              pointerId: p0.pointerId,
+              pointerType: p0.pointerType,
+              button: p0.button,
+              buttons: p0.buttons,
+              pressure: p0.pressure,
+              modifiers: p0.modifiers,
               hit: nul(p0.hit),
             },
           });
@@ -109,48 +77,13 @@ export const membersVectorCanvas = (o: M.VectorCanvas): ClassImpl<typeof D.Vecto
       VectorDoubleClick: (fire) => {
         o.onVectorDoubleClick((p0) => {
           fire({
-            e: {
-              x: ((value) => {
-                if (value === undefined) throw new Error("Missing x in onVectorDoubleClick event");
-                return value;
-              })(p0.x),
-              y: ((value) => {
-                if (value === undefined) throw new Error("Missing y in onVectorDoubleClick event");
-                return value;
-              })(p0.y),
-              button: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing button in onVectorDoubleClick event");
-                return value;
-              })(p0.button),
-              modifiers: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing modifiers in onVectorDoubleClick event");
-                return value;
-              })(p0.modifiers),
-              hit: nul(p0.hit),
-            },
+            e: { x: p0.x, y: p0.y, button: p0.button, modifiers: p0.modifiers, hit: nul(p0.hit) },
           });
         });
       },
       TextEdit: (fire) => {
         o.onTextEdit((p0) => {
-          fire({
-            e: {
-              key: ((value) => {
-                if (value === undefined) throw new Error("Missing key in onTextEdit event");
-                return value;
-              })(p0.key),
-              text: ((value) => {
-                if (value === undefined) throw new Error("Missing text in onTextEdit event");
-                return value;
-              })(p0.text),
-              reason: ((value) => {
-                if (value === undefined) throw new Error("Missing reason in onTextEdit event");
-                return value;
-              })(p0.reason),
-            },
-          });
+          fire({ e: { key: p0.key, text: p0.text, reason: p0.reason } });
         });
       },
     },
@@ -164,8 +97,8 @@ export const bindings: readonly ServiceBinding[] = [
     text: (a, _c) =>
       M.vectorText(
         Array.isArray(a.content)
-          ? a.content.map((x) => (typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x))
-          : typeof a.content === "object" && a.content !== null && !Array.isArray(a.content)
+          ? a.content.map((x) => (typeof x === "object" ? wrapRun.unwrap(x) : x))
+          : typeof a.content === "object" && !Array.isArray(a.content)
             ? wrapRun.unwrap(a.content)
             : a.content,
       ),
@@ -187,7 +120,7 @@ export const bindings: readonly ServiceBinding[] = [
                       ? undefined
                       : ((r) => ({
                           ...compact(r),
-                          color: r?.color == null ? undefined : revive(T_Color, r.color),
+                          color: r.color == null ? undefined : revive(T_Color, r.color),
                         }))(r.textEditor),
                 })(a.state),
         ),

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A threaded window through SkiaTree and the renderer's commands (#1974): an
 // exact read reaches a layout the tree already asked for, and a worker that
 // dies leaves the window laying out on the main thread, not stale.
@@ -26,7 +27,7 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
   .buffer;
 
 const workers: Worker[] = [];
-let release: Array<() => void> = [];
+let release: Array<() => void | Promise<void>> = [];
 beforeAll(() => {
   // Start from no pooled workers, so every worker here is one this file made.
   endLayoutThreads();
@@ -41,11 +42,14 @@ beforeAll(() => {
 });
 afterAll(async () => {
   endLayoutThreads();
-  for (const undo of release) await undo();
+  for (const undo of release) await Promise.resolve(undo());
 });
 
 function mountWindow(content: Box | CodeEditor = new Box().w(100).h(40)) {
-  const surface = kit.MakeSurface(640, 480)!;
+  const surface = requireFixture(
+    kit.MakeSurface(640, 480),
+    "skia-threaded-layout.test.ts:48: expected kit.MakeSurface(640, 480)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({ frame: { name: "Threaded", width: 480, height: 300 } }).child(content);
@@ -80,10 +84,11 @@ async function firstLayout(tree: SkiaTree): Promise<void> {
   expect(tree.layout.has(tree.scene.rootId)).toBe(true);
 }
 
-const resize = (tree: SkiaTree, width: number) =>
+const resize = (tree: SkiaTree, width: number) => {
   tree.scene.apply([
     { type: "layout", id: tree.scene.rootId, changes: { width: { unit: "px", value: width } } },
   ]);
+};
 
 test("moving a threaded window does not request a new local layout", async () => {
   const { root, tree, mounted, text, surface } = mountWindow();
@@ -154,8 +159,8 @@ test("a scroll in a threaded window tells visibility observers, though no layout
         .observeVisibility(
           scroller,
           0,
-          () => seen.push(`show ${i}`),
-          () => seen.push(`hide ${i}`),
+          () => seen.push(`show ${String(i)}`),
+          () => seen.push(`hide ${String(i)}`),
         ),
     );
   const { tree, mounted, text, surface } = mountWindow(scroller);
@@ -193,8 +198,8 @@ test("visibility observers survive unrelated structural updates before a threade
         .observeVisibility(
           scroller,
           0,
-          () => seen.push(`show ${i}`),
-          () => seen.push(`hide ${i}`),
+          () => seen.push(`show ${String(i)}`),
+          () => seen.push(`hide ${String(i)}`),
         ),
     );
   const footer = new Box().w(100).h(20);
@@ -278,7 +283,8 @@ test("paint-only threaded updates reuse scroll metrics until hit geometry change
 }, 60_000);
 
 test("a threaded editor updates its cached scroll range after two document growths", async () => {
-  const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i}`).join("\n");
+  const lines = (count: number) =>
+    Array.from({ length: count }, (_, i) => `line ${String(i)}`).join("\n");
   const editor = new CodeEditor().doc(lines(30)).grow();
   const { renderer, tree, mounted, text, surface, root } = mountWindow(editor);
   try {
@@ -299,7 +305,9 @@ test("a threaded editor updates its cached scroll range after two document growt
       }
       const extent = tree.documentScroller(editor.id)?.scrollExtent;
       expect(extent?.height).toBeGreaterThan(previous);
-      expect(tree.scrollMetrics(editor.id).scrollHeight).toBe(extent!.height);
+      expect(tree.scrollMetrics(editor.id).scrollHeight).toBe(
+        requireFixture(extent, "skia-threaded-layout.test.ts:302: expected extent").height,
+      );
     }
   } finally {
     mounted.unmount();
@@ -336,7 +344,7 @@ test("painting newly attached scroll children waits for the layout worker", asyn
     tree.flush();
     const layout = tree.layout as ThreadedSceneLayout;
     const settles = layout.stats.settles;
-    expect(layout.has(added[0]!.id)).toBe(false);
+    expect(layout.has(added[0].id)).toBe(false);
     renderer.draw(tree);
     expect(layout.stats.settles).toBe(settles);
     expect(tree.cachedPicture).toBe(previousPicture);
@@ -347,9 +355,9 @@ test("painting newly attached scroll children waits for the layout worker", asyn
     expect(layout.stats.settles).toBe(settles);
     expect(tree.cachedPicture).toBe(previousPicture);
     expect(tree.painter.scrollMetrics(scroller.id)?.scrollHeight).toBe(before);
-    for (let i = 0; i < 400 && !layout.has(added[0]!.id); i++)
+    for (let i = 0; i < 400 && !layout.has(added[0].id); i++)
       await new Promise((resolve) => setTimeout(resolve, 25));
-    expect(layout.has(added[0]!.id)).toBe(true);
+    expect(layout.has(added[0].id)).toBe(true);
     renderer.draw(tree);
     expect(tree.cachedPicture).not.toBe(previousPicture);
     expect(tree.scrollMetrics(scroller.id).scrollHeight).toBeGreaterThan(before);
@@ -358,7 +366,9 @@ test("painting newly attached scroll children waits for the layout worker", asyn
     resize(tree, 481);
     tree.flush();
     resize(tree, 480);
-    tree.exactLayout(() => tree.flush());
+    tree.exactLayout(() => {
+      tree.flush();
+    });
     tree.releasePicture();
     renderer.draw(tree);
     expect(pixels()).toEqual(workerPixels);
@@ -392,7 +402,7 @@ for (const ending of ["worker failure", "exact read", "live surface", "blit surf
           worker.onerror?.(new ErrorEvent("error", { message: "held worker lost" }));
         expect(layout.pendingRequest).toBeNull();
       } else if (ending === "exact read") {
-        expect(renderer.command(tree, { type: "measure-layout", id: added[0]!.id })).toMatchObject({
+        expect(renderer.command(tree, { type: "measure-layout", id: added[0].id })).toMatchObject({
           type: "rect",
           rect: { height: 12 },
         });
@@ -407,13 +417,20 @@ for (const ending of ["worker failure", "exact read", "live surface", "blit surf
             1,
             1,
             () => true,
-            () => tree.invalidate(),
+            () => {
+              tree.invalidate();
+            },
           ),
         );
       }
       renderer.draw(tree);
       expect(layout.current).toBe(true);
-      expect(layout.has(added.at(-1)!.id)).toBe(true);
+      expect(
+        layout.has(
+          requireFixture(added.at(-1), "skia-threaded-layout.test.ts:416: expected added.at(-1)")
+            .id,
+        ),
+      ).toBe(true);
       expect(layout.stats.settles).toBeGreaterThan(settles);
       expect(tree.cachedPicture).not.toBe(previous);
       tree.videoIds.clear();
@@ -463,7 +480,7 @@ test("a completed bulk hold gives the next episode a fresh time budget", async (
 }, 60_000);
 
 for (const hz of [60, 120])
-  test(`a bulk hold at ${hz} Hz reaches its time cap during continuous scene edits`, async () => {
+  test(`a bulk hold at ${String(hz)} Hz reaches its time cap during continuous scene edits`, async () => {
     const scroller = new Box().w(100).h(100).scroll().flexCol();
     const first = new Box().w(100).h(12).flexNone();
     scroller.child(first);
@@ -523,9 +540,19 @@ test("two accepted but stale replies end a bulk hold even when dropped remains z
     clock = spyOn(performance, "now").mockImplementation(() => now);
     for (const worker of workers) {
       const received = worker.onmessage;
-      worker.onmessage = (event) => {
-        const deliver = () => received?.call(worker, event);
-        if (event.data.type === "laid-out" && event.data.window === tree.scene.rootId)
+      worker.onmessage = (event: MessageEvent<unknown>) => {
+        const deliver = () => {
+          received?.call(worker, event);
+        };
+        const data = event.data;
+        if (
+          data &&
+          typeof data === "object" &&
+          "type" in data &&
+          data.type === "laid-out" &&
+          "window" in data &&
+          data.window === tree.scene.rootId
+        )
           replies.push(deliver);
         else deliver();
       };
@@ -549,7 +576,10 @@ test("two accepted but stale replies end a bulk hold even when dropped remains z
       first.h(20 + reply);
       mounted.flush();
       tree.flush(); // Queue newer inputs before delivering the old answer.
-      replies.shift()!();
+      requireFixture(
+        replies.shift(),
+        "skia-threaded-layout.test.ts:553: expected replies.shift()",
+      )();
       expect(layout.current).toBe(false);
       expect(layout.stats.dropped).toBe(dropped);
       renderer.draw(tree);
@@ -589,7 +619,10 @@ test("viewport culling follows threaded scroll projection and a later worker del
       const paint = f.tree.painter.paint.bind(f.tree.painter);
       f.tree.painter.paint = (...args) => {
         args[7] = false;
-        return paint(...args);
+        {
+          paint(...args);
+          return;
+        }
       };
     }
     return { ...f, rows, scroller };
@@ -624,8 +657,8 @@ test("viewport culling follows threaded scroll projection and a later worker del
       expect(pixels(a)).toEqual(pixels(b));
       await Bun.sleep(0);
     }
-    a.rows[0]!.h(60);
-    b.rows[0]!.h(60);
+    a.rows[0].h(60);
+    b.rows[0].h(60);
     await settled(a);
     await settled(b);
     expect(pixels(a)).toEqual(pixels(b));

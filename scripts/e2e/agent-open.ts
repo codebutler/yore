@@ -7,7 +7,7 @@ export type AgentOpenTarget =
 export async function agentOpen(target: AgentOpenTarget): Promise<string> {
   const { APPS, openApp } = await import("../../sdk/system/apps.ts");
   if ("app" in target) {
-    if (!APPS[target.app]) throw new Error(`App is not installed: ${target.app}`);
+    if (!Object.hasOwn(APPS, target.app)) throw new Error(`App is not installed: ${target.app}`);
     await openApp(target.app);
     return `Opened app ${target.app}`;
   }
@@ -19,7 +19,7 @@ export async function agentOpen(target: AgentOpenTarget): Promise<string> {
   const { openEntry, openEntryWith } =
     await import("../../sdk/system/files/internal/file-opener.ts");
   if (target.with) {
-    if (!APPS[target.with]) throw new Error(`App is not installed: ${target.with}`);
+    if (!Object.hasOwn(APPS, target.with)) throw new Error(`App is not installed: ${target.with}`);
     await openEntryWith(target.with, entry);
   } else {
     await openEntry(entry);

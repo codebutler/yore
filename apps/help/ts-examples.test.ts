@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Every TypeScript example in the SDK's JSDoc compiles — the ```ts
 // fences Help's API Reference shows TypeScript readers (the ```wren ones run
 // in wren-examples.test.ts).
@@ -45,7 +46,7 @@ function memberName(node: ts.Node, sf: ts.SourceFile): string {
   };
   const name = own(node) ?? "(module)";
   const parent = node.parent;
-  if (parent && (ts.isClassDeclaration(parent) || ts.isInterfaceDeclaration(parent)))
+  if (ts.isClassDeclaration(parent) || ts.isInterfaceDeclaration(parent))
     return `${own(parent) ?? "(class)"}.${name}`;
   return name;
 }
@@ -73,9 +74,9 @@ function extract(file: string): TsExample[] {
             .replace(/^\s*\*\s?/, ""),
         );
       for (let i = 0; i < lines.length; i++) {
-        if (!/^```(ts|typescript)\b/.test(lines[i]!)) continue;
+        if (!/^```(ts|typescript)\b/.test(lines[i])) continue;
         let j = i + 1;
-        while (j < lines.length && !/^```\s*$/.test(lines[j]!)) j++;
+        while (j < lines.length && !/^```\s*$/.test(lines[j])) j++;
         out.push({
           file,
           line: first + i + 2,
@@ -106,7 +107,7 @@ function sdkSources(): string[] {
 
 const examples = sdkSources().flatMap(extract);
 
-const exampleFile = (i: number) => join(HERE, `__ts_example_${i}.ts`);
+const exampleFile = (i: number) => join(HERE, `__ts_example_${String(i)}.ts`);
 const PRELUDE = join(HERE, "__ts_examples_prelude.d.ts");
 // A global script (no import/export), so an example that imports Window
 // itself does not clash with it.
@@ -119,11 +120,14 @@ let results: string[][] = [];
 // One program for every example: the SDK graph is checked once, not once
 // per example. Seconds locally; a shared CI runner is several times slower.
 beforeAll(() => {
-  const config = ts.readConfigFile(join(ROOT, "tsconfig.nodom.json"), ts.sys.readFile);
+  const config = ts.readConfigFile(join(ROOT, "tsconfig.nodom.json"), (file) =>
+    ts.sys.readFile(file),
+  );
   const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, ROOT);
   const virtual = new Map<string, string>([[PRELUDE, PRELUDE_TEXT]]);
   examples.forEach((ex, i) => virtual.set(exampleFile(i), `${ex.source}\nexport {};\n`));
   const host = ts.createCompilerHost(options, true);
+  // oxlint-disable-next-line typescript/unbound-method -- Capture before overriding; each original is called with host as its receiver below.
   const { fileExists, readFile, getSourceFile } = host;
   host.fileExists = (f) => virtual.has(f) || fileExists.call(host, f);
   host.readFile = (f) => virtual.get(f) ?? readFile.call(host, f);
@@ -139,11 +143,14 @@ beforeAll(() => {
     host,
   });
   results = examples.map((ex, i) => {
-    const sf = program.getSourceFile(exampleFile(i))!;
+    const sf = requiredFixtureValue(
+      program.getSourceFile(exampleFile(i)),
+      "apps/help/ts-examples.test.ts requires program.getSourceFile(exampleFile(i))",
+    );
     return [...program.getSyntacticDiagnostics(sf), ...program.getSemanticDiagnostics(sf)].map(
       (d) => {
         const at = d.start !== undefined ? sf.getLineAndCharacterOfPosition(d.start) : null;
-        const where = at ? `:${ex.line + at.line}:${at.character + 1}` : "";
+        const where = at ? `:${String(ex.line + at.line)}:${String(at.character + 1)}` : "";
         return `${ex.file}${where} ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`;
       },
     );
@@ -158,8 +165,8 @@ describe("TypeScript examples in the SDK's JSDoc compile", () => {
   });
 
   examples.forEach((ex, i) => {
-    test(`${ex.file}:${ex.line} ${ex.member}`, () => {
-      expect(results[i]!.join("\n")).toBe("");
+    test(`${ex.file}:${String(ex.line)} ${ex.member}`, () => {
+      expect(results[i].join("\n")).toBe("");
     });
   });
 });

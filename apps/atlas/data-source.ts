@@ -11,7 +11,7 @@
 // Every backing returns the SAME shape the renderer consumes, so the app is
 // agnostic to which is active (it reads `.detailed` / `.edition` only for UI):
 //   { bbox, states:[{rings}], lakes:[{rings}], roads:[{pts,cls?}],
-//     cities:[{lon,lat,name,state?,pop?,cap?}],
+//     cities:[{lon,lat,name,pop,state?,cap?}],
 //     counties?:[{...}], secondaryRoads?:[{pts,cls?}],
 //     detailed: boolean, source: "disc" | "base", edition: string }
 //
@@ -26,6 +26,24 @@ import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { hasDirectionsData } from "./layers.ts";
+import { parse } from "../../sdk/std/json.ts";
+import {
+  ringGeometries,
+  roadGeometries,
+  cityGeometries,
+  mapBounds,
+  mapMetadata,
+  layerFlags,
+  tilePath,
+  baseMap,
+  worldLayer,
+  type RingGeom,
+  type RoadGeom,
+  type CityGeom,
+  type TownGeom,
+  type WorldLayer,
+  type BaseMapJson,
+} from "./dataset-json.ts";
 
 export { CancelError };
 
@@ -111,7 +129,7 @@ const ROUTING_SHARD = "/roads/routing.json";
  */
 export async function editionRoutingRoads(id: string): Promise<Blob | null> {
   const base = await ensureDisc(id);
-  const meta = (await readShard(base, "/meta.json")) as JsonValue;
+  const meta = await readShard(base, "/meta.json");
   if (!hasDirectionsData(meta)) return null;
   return readBlob(`${base}${ROUTING_SHARD}`);
 }
@@ -128,51 +146,11 @@ const SHARD_PATHS = {
 
 // Read + inflate a gzipped JSON shard off the mounted disc. `path` is rooted
 // ("/meta.json", "/geometry/states.json"), so it joins to `base` directly.
-async function readShard(base: string, path: string) {
+async function readShard(base: string, path: string): Promise<JsonValue> {
   const blob = await readBlob(`${base}${path}`);
-  return JSON.parse(await readMaybeGzText(blob));
+  return parse(await readMaybeGzText(blob));
 }
 
-// Structural shapes of the parsed shard JSON — see the file header comment
-// for the field list the renderer consumes. `readShard`/JSON.parse can't
-// prove these at compile time (untrusted disc content), so this is a
-// documented contract, not a runtime-verified one — same trust boundary the
-// old `any` left implicit.
-interface RingGeom {
-  rings: [number, number][][];
-}
-interface LineGeom {
-  pts: [number, number][];
-}
-interface RoadGeom extends LineGeom {
-  cls?: string;
-  /** Built-in map: route number or name, "I"/"US"/"S"/"O"/"F" level, NE type. */
-  name?: string;
-  lvl?: string;
-  type?: string;
-}
-/** A built-in map town (us.json `towns`): the denser place list. */
-interface TownGeom {
-  lon: number;
-  lat: number;
-  name: string;
-  state: string;
-  pop?: number;
-}
-interface CityGeom {
-  lon: number;
-  lat: number;
-  name: string;
-  state?: string;
-  pop?: number;
-  cap?: boolean;
-}
-interface WorldLayer {
-  land: RingGeom[];
-  countries: RingGeom[];
-  lakes: RingGeom[];
-  rivers: LineGeom[];
-}
 interface OverlayRecord {
   id: string;
   provides: string[];
@@ -186,10 +164,10 @@ type AtlasDataset = {
   detailed: boolean;
   source: string;
   edition: string;
-  states?: RingGeom[];
-  lakes?: RingGeom[];
-  roads?: RoadGeom[];
-  cities?: CityGeom[];
+  states: RingGeom[];
+  lakes: RingGeom[];
+  roads: RoadGeom[];
+  cities: CityGeom[];
   towns?: TownGeom[];
   counties?: RingGeom[];
   secondaryRoads?: RoadGeom[];
@@ -201,18 +179,24 @@ type AtlasDataset = {
 // Load the dataset off a mounted disc. `base` is the mount path; only the layers
 // meta declares are fetched.
 async function loadFromDisc(base: string, editionId: string): Promise<AtlasDataset> {
-  const meta = await readShard(base, "/meta.json");
+  const meta = mapMetadata(await readShard(base, "/meta.json"));
   // Vintage editions ship a PMTiles vector-tile archive instead of whole-array
   // JSON shards (the national street networks are far too dense to load whole).
   if (meta.format === "pmtiles") return loadTiledDisc(base, meta, editionId);
-  const layers = meta.layers || {};
-  const ds: AtlasDataset = { bbox: meta.bbox, detailed: true, source: "disc", edition: editionId };
-  ds.states = layers.states ? await readShard(base, SHARD_PATHS.states) : [];
-  ds.lakes = layers.lakes ? await readShard(base, SHARD_PATHS.lakes) : [];
-  ds.roads = layers.roads ? await readShard(base, SHARD_PATHS.roads) : [];
-  ds.cities = layers.cities ? await readShard(base, SHARD_PATHS.cities) : [];
-  if (layers.counties) ds.counties = await readShard(base, SHARD_PATHS.counties);
-  if (layers.secondaryRoads) ds.secondaryRoads = await readShard(base, SHARD_PATHS.secondaryRoads);
+  const layers = layerFlags(meta.layers);
+  const ds: AtlasDataset = {
+    bbox: mapBounds(meta.bbox),
+    detailed: true,
+    source: "disc",
+    edition: editionId,
+    states: layers.states ? ringGeometries(await readShard(base, SHARD_PATHS.states)) : [],
+    lakes: layers.lakes ? ringGeometries(await readShard(base, SHARD_PATHS.lakes)) : [],
+    roads: layers.roads ? roadGeometries(await readShard(base, SHARD_PATHS.roads)) : [],
+    cities: layers.cities ? cityGeometries(await readShard(base, SHARD_PATHS.cities)) : [],
+  };
+  if (layers.counties) ds.counties = ringGeometries(await readShard(base, SHARD_PATHS.counties));
+  if (layers.secondaryRoads)
+    ds.secondaryRoads = roadGeometries(await readShard(base, SHARD_PATHS.secondaryRoads));
   // City labels "All" adds the built-in towns on every edition.
   ds.towns = (await loadBase()).towns;
   return ds;
@@ -225,10 +209,10 @@ async function loadFromDisc(base: string, editionId: string): Promise<AtlasDatas
 // .lakes for the static land. `onTileLoad` is wired by the app after load.
 async function loadTiledDisc(
   base: string,
-  meta: { tiles?: string },
+  meta: Record<string, unknown>,
   editionId: string,
 ): Promise<AtlasDataset> {
-  const blob = await readBlob(`${base}${meta.tiles || "/roads.pmtiles"}`);
+  const blob = await readBlob(`${base}${tilePath(meta.tiles, "/roads.pmtiles")}`);
   const tiled = await openTiledSource(blob);
   const land = await loadBase();
   return {
@@ -247,17 +231,6 @@ async function loadTiledDisc(
   };
 }
 
-// us.json's shape — the core dataset fields, pre-merge (bbox/detailed/source/
-// edition get filled in by loadBase() below).
-interface BaseMapJson {
-  bbox: [number, number, number, number];
-  states: RingGeom[];
-  lakes: RingGeom[];
-  roads: RoadGeom[];
-  cities: CityGeom[];
-  towns?: TownGeom[];
-}
-
 // The vendored base map. Immutable once loaded, so caching the fetch is safe.
 // world.json is the simple global boundaries layer (land/borders/lakes/rivers,
 // whole planet, ~255KB); us.json is the US states/roads/cities detail. Both are
@@ -267,8 +240,11 @@ let worldPromise: Promise<WorldLayer | null> | null = null;
 export async function loadBase(): Promise<AtlasDataset> {
   if (!basePromise) {
     basePromise = fetch(new URL("./us.json", import.meta.url))
-      .then((r) => r.json() as Promise<BaseMapJson>)
-      .catch((err) => {
+      .then(async (r) => {
+        const value: unknown = await r.json();
+        return baseMap(value);
+      })
+      .catch((err: unknown) => {
         basePromise = null; // allow retry on next launch
         throw err;
       });
@@ -277,7 +253,10 @@ export async function loadBase(): Promise<AtlasDataset> {
     // The global backdrop is nice-to-have — if it fails to load the US base map
     // still renders, so swallow the error rather than failing the whole app.
     worldPromise = fetch(new URL("./world.json", import.meta.url))
-      .then((r) => r.json() as Promise<WorldLayer>)
+      .then(async (r) => {
+        const value: unknown = await r.json();
+        return worldLayer(value);
+      })
       .catch(() => null);
   }
   const [b, world] = await Promise.all([basePromise, worldPromise]);
@@ -308,8 +287,8 @@ const overlayInstalled = (id: string) => editionInstalled(id);
 // installed; ensureDisc runs the Setup wizard otherwise).
 async function openOverlaySource(id: string) {
   const base = await ensureDisc(id);
-  const meta = await readShard(base, "/meta.json");
-  const blob = await readBlob(`${base}${meta.tiles || "/terrain.pmtiles"}`);
+  const meta = mapMetadata(await readShard(base, "/meta.json"));
+  const blob = await readBlob(`${base}${tilePath(meta.tiles, "/terrain.pmtiles")}`);
   return openTiledSource(blob);
 }
 

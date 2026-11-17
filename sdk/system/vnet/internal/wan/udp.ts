@@ -30,7 +30,7 @@ interface Flow {
 }
 
 function keyOf(dg: UdpDatagram): string {
-  return `${formatIp(dg.guestIp)}:${dg.guestPort}:${formatIp(dg.remoteIp)}:${dg.remotePort}`;
+  return `${formatIp(dg.guestIp)}:${String(dg.guestPort)}:${formatIp(dg.remoteIp)}:${String(dg.remotePort)}`;
 }
 
 export class UdpConntrack {

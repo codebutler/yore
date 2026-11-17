@@ -4,6 +4,7 @@
 // Tone.js recipes once; Tone needs a browser Web Audio graph, and the native
 // desktop has none, so Buzz was silent there.
 
+import { promiseFrom } from "../../../std/promise.ts";
 import { getAppValue } from "../../../system/prefs.ts";
 import { now, tone } from "../../../system/audio.ts";
 import { isPageHidden } from "../../../platform/lifecycle.ts";
@@ -44,30 +45,44 @@ function isAllowed(): boolean {
 // Sign-on / sign-off form a matched pair: same two sine notes, reversed.
 // Rising = arrival, falling = departure. Function names retain the
 // AIM "door" framing for historical continuity with the presence code.
-export async function doorOpen(): Promise<void> {
-  play("doorOpen", () => chime(C5, G5, 0.12, 0.18));
+export function doorOpen(): Promise<void> {
+  return promiseFrom(() => {
+    play("doorOpen", () => {
+      chime(C5, G5, 0.12, 0.18);
+    });
+  });
 }
 
-export async function doorSlam(): Promise<void> {
-  play("doorSlam", () => chime(G5, C5, 0.12, 0.18));
+export function doorSlam(): Promise<void> {
+  return promiseFrom(() => {
+    play("doorSlam", () => {
+      chime(G5, C5, 0.12, 0.18);
+    });
+  });
 }
 
-export async function messageDing(): Promise<void> {
-  play("messageDing", () => chime(A5, D6, 0.09, 0.12));
+export function messageDing(): Promise<void> {
+  return promiseFrom(() => {
+    play("messageDing", () => {
+      chime(A5, D6, 0.09, 0.12);
+    });
+  });
 }
 
 /** Two soft thumps: pink noise through a low-pass, as a knuckle on a door. */
-export async function knock(): Promise<void> {
-  play("knock", () => {
-    const t = now();
-    for (const at of [t, t + 0.18])
-      tone({
-        type: "noise",
-        noise: "pink",
-        decay: 0.08,
-        volume: 0.35,
-        at,
-        filter: { type: "lowpass", freq: 250 },
-      });
+export function knock(): Promise<void> {
+  return promiseFrom(() => {
+    play("knock", () => {
+      const t = now();
+      for (const at of [t, t + 0.18])
+        tone({
+          type: "noise",
+          noise: "pink",
+          decay: 0.08,
+          volume: 0.35,
+          at,
+          filter: { type: "lowpass", freq: 250 },
+        });
+    });
   });
 }

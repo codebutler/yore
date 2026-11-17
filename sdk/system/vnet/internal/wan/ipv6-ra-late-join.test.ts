@@ -1,3 +1,6 @@
+import { required as requireFixture } from "../../../../std/testing/required.ts";
+import { loadTcpipTestModule, type TcpipTestModule } from "../tcpip-test.ts";
+import { fixturePromise } from "../../../../std/testing/promise.ts";
 // Reproduces the Machines attach shape: bridge is created with a pool of
 // unleased taps (initial RAs flood into the void), then a guest leases a slot
 // later and must get an RA via Router Solicitation. Documents that the host
@@ -27,22 +30,10 @@ const enc = createEthEncoderBuf();
 const ETH_ALL_ROUTERS = Uint8Array.of(0x33, 0x33, 0x00, 0x00, 0x00, 0x02);
 const IP6_ALL_ROUTERS = ip6("ff02::2");
 
-type Tap = {
-  readable: ReadableStream<Uint8Array>;
-  writable: WritableStream<Uint8Array>;
-  addAddress(cidr: string): Promise<void>;
-  setRouterAdvertisements(options: { prefix: string } | null): Promise<void>;
-};
-interface TestStack {
-  interfaces: {
-    createTap(o: { mac: string }): Promise<Tap>;
-    createBridge(o: { ports: Tap[]; mac: string; ip: string }): Promise<Tap>;
-  };
-}
-let tcpip: { createStack: () => Promise<TestStack> };
+let tcpip: TcpipTestModule;
 
 beforeAll(async () => {
-  tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
+  tcpip = await loadTcpipTestModule();
 });
 
 function makeGuest() {
@@ -51,7 +42,9 @@ function makeGuest() {
   const guestStream = {
     readable: new ReadableStream<Uint8Array>({
       start(controller) {
-        toTap = (f) => controller.enqueue(f);
+        toTap = (f) => {
+          controller.enqueue(f);
+        };
       },
     }),
     writable: new WritableStream<Uint8Array>({
@@ -63,8 +56,10 @@ function makeGuest() {
   return {
     stream: guestStream,
     got,
-    async send(frame: Uint8Array) {
-      toTap!(frame);
+    send(frame: Uint8Array) {
+      return fixturePromise(() => {
+        requireFixture(toTap, "ipv6-ra-late-join.test.ts:69: expected toTap")(frame);
+      });
     },
   };
 }
@@ -82,6 +77,7 @@ test("late-joining leased guest misses initial RAs (tap-pool drop)", async () =>
     mac: GW_MAC,
     ip: "10.0.2.1/24",
   });
+  if (!bridge) throw new Error("Expected the LAN bridge fixture");
   await bridge.addAddress("fdcb:0:0:2::1/64");
   await bridge.setRouterAdvertisements({ prefix: "fdcb:0:0:2::/64" });
   // Initial RAs fire into the unleased slot and are dropped.
@@ -103,6 +99,7 @@ test("late-joining leased guest gets RA after Router Solicitation", async () => 
     mac: GW_MAC,
     ip: "10.0.2.1/24",
   });
+  if (!bridge) throw new Error("Expected the LAN bridge fixture");
   await bridge.addAddress("fdcb:0:0:2::1/64");
   await bridge.setRouterAdvertisements({ prefix: "fdcb:0:0:2::/64" });
   await sleep(100);

@@ -18,7 +18,7 @@ export interface VerbArgSpec {
   type?: string;
 }
 export interface VerbSpec {
-  args?: Record<string, VerbArgSpec>;
+  args?: Record<string, VerbArgSpec | null | undefined>;
   returns?: { type?: string };
   description?: string;
 }
@@ -28,7 +28,7 @@ export interface AppManifestLike {
   category?: string;
   description?: string;
   help?: string;
-  verbs?: Record<string, VerbSpec>;
+  verbs?: Record<string, VerbSpec | null | undefined>;
   _dynamic?: boolean;
   installedPath?: string;
 }
@@ -40,8 +40,14 @@ export interface AppRow extends AppManifestLike {
 // Desktop visuals aren't documented as windowed apps in the index.
 const DOC_KINDS = new Set(["app"]);
 
+// Native display coercion is intentional for legacy registry metadata.
+function appLabel(row: { label?: unknown; id: string }): string {
+  const label: unknown = row.label || row.id;
+  return String(label);
+}
+
 function byLabel(a: AppRow, b: AppRow): number {
-  return String(a.label || a.id).localeCompare(String(b.label || b.id));
+  return appLabel(a).localeCompare(appLabel(b));
 }
 
 // Visible, user-facing apps from the registry as a sorted array of
@@ -67,9 +73,8 @@ export function appsWithHelp(apps: AppsMapLike): AppRow[] {
 }
 
 function escapeCell(s: unknown): string {
-  return String(s ?? "")
-    .replace(/\|/g, "\\|")
-    .replace(/\n/g, " ");
+  const value: unknown = s ?? "";
+  return String(value).replace(/\|/g, "\\|").replace(/\n/g, " ");
 }
 
 // A reference table of every windowed app: name, id, what it's for.
@@ -78,7 +83,7 @@ export function appIndexMarkdown(apps: AppsMapLike): string {
   const lines = [
     "# Application Index",
     "",
-    `This system ships **${rows.length}** applications. The list below is generated`,
+    `This system ships **${String(rows.length)}** applications. The list below is generated`,
     "live from the app registry, so it always matches what's installed.",
     "",
     "| Application | Opens as | What it's for |",
@@ -116,7 +121,7 @@ export function scriptingRefMarkdown(apps: AppsMapLike): string {
       if (spec && spec.description) lines.push(spec.description, "");
       if (args.length) {
         lines.push("| Argument | Type |", "| --- | --- |");
-        for (const [arg, def] of Object.entries(spec.args ?? {})) {
+        for (const [arg, def] of Object.entries(spec?.args ?? {})) {
           lines.push(`| \`${arg}\` | ${escapeCell((def && def.type) || "any")} |`);
         }
         lines.push("");
@@ -140,7 +145,7 @@ export function welcomeMarkdown(appCount: number): string {
     "## Applications",
     "",
     "The **Applications** section has a help page for each app that ships one.",
-    `Browse the full [Application Index](help://app-index) — all ${appCount} apps`,
+    `Browse the full [Application Index](help://app-index) — all ${String(appCount)} apps`,
     "at a glance.",
     "",
     "## Wren",

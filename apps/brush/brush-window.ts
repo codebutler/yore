@@ -2,6 +2,7 @@
 // cursor canvases plus resize affordances are regular toolkit widgets composed
 // into the view's canvas Box. Artwork uses Painter and copied pixel values.
 
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import type { PointerSample } from "../../sdk/gui/toolkit.ts";
 import {
   Artboard,
@@ -47,6 +48,7 @@ import {
   MIN_CANVAS_DIM,
   MAX_CANVAS_DIM,
 } from "./brush-model.ts";
+import type { ShareInfo } from "../../sdk/net/yorelink/share.ts";
 
 // The semantic window handle as Brush uses it. Document policy state is
 // supplied by the app/runtime rather than redeclared here; Brush's per-window
@@ -62,12 +64,7 @@ export interface BrushShareModule {
   startCursorLoop(entry: BrushEntry, cursors: VectorCanvas): void;
   stopCursorLoop(entry: BrushEntry, cursors: VectorCanvas): void;
 }
-export interface BrushShareInfo {
-  open(): void;
-  toggle(): void;
-  update(s: unknown): void;
-  close(): void;
-}
+export type BrushShareInfo = Pick<ShareInfo, "open" | "toggle" | "update" | "close">;
 export interface BrushDraft {
   strokeId?: string;
   tool: string;
@@ -87,8 +84,8 @@ export interface BrushEntry {
   win: BrushWin;
   view: BrushViewHandle;
   driver: BrushDriver | null;
-  id: string | null;
-  path: string | null;
+  id: string | null | undefined;
+  path: string | null | undefined;
   /** App lifecycle callback; keeps this graphics driver free of document-host imports. */
   markEdited(): void;
   /** Persistent artwork used for local and remote replay. */
@@ -112,7 +109,7 @@ export interface BrushEntry {
   readOnly: boolean;
   shareInfo: BrushShareInfo | null;
   unfollow: (() => void) | null;
-  ready?: Promise<void>;
+  ready?: Promise<unknown>;
 }
 
 export const brushWindowInstanceKey = createWindowInstanceKey<BrushEntry>("brush");
@@ -166,8 +163,25 @@ function isExpectedCanvasAllocationRejection(error: unknown): boolean {
 
 const browserSaveClock: BrushSaveClock = {
   setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-  clearTimeout: (timer) => clearTimeout(timer),
+  clearTimeout: (timer) => {
+    clearTimeout(timer);
+  },
 };
+
+// Detached callbacks retain original failures through Brush's diagnostic route.
+function observeDetachedStroke(
+  completion: Promise<void>,
+  label = "[brush] stroke publish failed:",
+): void {
+  void completion.then(undefined, async (error: unknown) => {
+    const logger: { error(...args: unknown[]): unknown } = console;
+    try {
+      await logger.error(label, error);
+    } catch {
+      // Diagnostic failure cannot create another detached rejection.
+    }
+  });
+}
 
 // Build the canvas widgets into the view's canvas-wrap and return the driver.
 export function createBrushDriver(
@@ -231,11 +245,8 @@ export function createBrushDriver(
       // started from — the canvas never moved — so the status bar has to
       // follow it or it keeps the abandoned proposal.
       if (change.phase === "preview" || change.phase === "cancel")
-        view.setCoords(`${change.width}, ${change.height}`);
-      else if (
-        change.phase === "commit" &&
-        (change.width !== backingWidth || change.height !== backingHeight)
-      )
+        view.setCoords(`${String(change.width)}, ${String(change.height)}`);
+      else if (change.width !== backingWidth || change.height !== backingHeight)
         try {
           preserveResize(change.width, change.height);
         } catch (error) {
@@ -370,7 +381,12 @@ export function createBrushDriver(
     let body = "";
     let bytes: Uint8Array | null = null;
     try {
-      const rec = await vfs.readById(entry.id!);
+      const id = entry.id;
+      const reading =
+        id == null
+          ? Promise.reject(new TypeError("Brush document has no file id"))
+          : vfs.readById(id);
+      const rec = await reading;
       body = rec.body || "";
       if (rec.blob instanceof Blob) bytes = new Uint8Array(await rec.blob.arrayBuffer());
     } catch {
@@ -391,7 +407,9 @@ export function createBrushDriver(
       resizeCanvas(width, height);
       const resized = currentBase();
       fillBrushSurface(resized, entry.bg);
-      resized.paint((painter) => painter.drawImage(image, 0, 0));
+      resized.paint((painter) => {
+        painter.drawImage(image, 0, 0);
+      });
     } catch (err) {
       console.error("[brush] draw failed:", err);
     }
@@ -440,7 +458,7 @@ export function createBrushDriver(
     const previous = saveTail.catch(() => {});
     const accepted = previous
       .then(async () => {
-        const blob = new Blob([bytes.slice().buffer as ArrayBuffer], { type: "image/png" });
+        const blob = new Blob([bytes.slice().buffer], { type: "image/png" });
         await vfs.writeById(
           id,
           { type: "image", creator: "brush", blob, mime: "image/png", size: blob.size },
@@ -491,15 +509,18 @@ export function createBrushDriver(
   }
   function clearAll(): void {
     if (entry.readOnly) return;
+    const owner = mountedEnvironmentOf(entry.win);
     pushUndo("Clear image");
     fillBrushSurface(currentBase(), entry.bg);
     if (entry.share && entry.shareMod) {
-      entry.shareMod.broadcastStroke(entry, {
+      const published = entry.shareMod.broadcastStroke(entry, {
         strokeId: newStrokeId(),
         tool: "clear",
         color: "#ffffff",
         size: 1,
       });
+      if (owner) owner.retirement.own(published);
+      else observeDetachedStroke(published);
     }
   }
   function clearPreview(): void {
@@ -517,12 +538,17 @@ export function createBrushDriver(
   function activeColor(): string {
     return entry.button === 2 ? entry.bg : entry.fg;
   }
-  function startDraft(tool: string, color: string, size: number): BrushDraft | null {
-    if (!entry.share) return null;
+  function startDraft(tool: string, color: string, size: number): BrushDraft {
+    // Both callers admit sharing before creating the gesture's draft.
     return { strokeId: newStrokeId(), tool, color, size };
   }
   function broadcastDraft(draft: BrushDraft): void {
-    if (entry.share && entry.shareMod) entry.shareMod.broadcastStroke(entry, draft);
+    const owner = mountedEnvironmentOf(entry.win);
+    if (entry.share && entry.shareMod) {
+      const published = entry.shareMod.broadcastStroke(entry, draft);
+      if (owner) owner.retirement.own(published);
+      else observeDetachedStroke(published);
+    }
   }
 
   let drawingPointer: { pointerId: number; button: number } | null = null;
@@ -572,22 +598,22 @@ export function createBrushDriver(
       scheduleSave();
       if (entry.share) {
         entry.draft = startDraft(entry.tool, entry.tool === "eraser" ? "#ffffff" : color, size);
-        entry.draft!.points = [{ x, y }];
+        entry.draft.points = [{ x, y }];
       }
       return;
     }
     if (entry.tool === "line" || entry.tool === "rect" || entry.tool === "ellipse") {
       if (entry.share) {
         entry.draft = startDraft(entry.tool, color, entry.size);
-        entry.draft!.start = { x, y };
-        entry.draft!.end = { x, y };
+        entry.draft.start = { x, y };
+        entry.draft.end = { x, y };
       }
     }
   }
 
   function onPointerMove(p: PointerSample): void {
     const { x, y } = px(p);
-    view.setCoords(`${x}, ${y}`);
+    view.setCoords(`${String(x)}, ${String(y)}`);
     if (entry.share && entry.shareMod) entry.shareMod.broadcastCursor(entry, x, y);
     if (!entry.drawing) return;
     if (!drawingPointer || p.pointerId !== drawingPointer.pointerId) return;
@@ -609,7 +635,12 @@ export function createBrushDriver(
         currentBase(),
       );
       scheduleSave();
-      if (entry.draft) entry.draft.points!.push({ x, y });
+      const draft = entry.draft;
+      if (draft) {
+        const points = draft.points;
+        if (!points) throw new TypeError("A freehand Brush draft requires its point list");
+        points.push({ x, y });
+      }
       entry.lastX = x;
       entry.lastY = y;
       return;
@@ -767,6 +798,7 @@ export function createBrushDriver(
     mod.startCursorLoop(entry, cursors);
   }
   function onShareStop(mod: BrushShareModule): void {
+    const owner = mountedEnvironmentOf(entry.win);
     mod.stopCursorLoop(entry, cursors);
     entry.shareMod = null;
     entry.readOnly = false;
@@ -782,9 +814,11 @@ export function createBrushDriver(
       try {
         entry.win.setVisibility(false);
       } catch {}
-      import("../../sdk/system/windows.ts").then(({ hideWindowGroup }) =>
-        hideWindowGroup(entry.win),
-      );
+      const hiding = import("../../sdk/system/windows.ts").then(({ hideWindowGroup }) => {
+        hideWindowGroup(entry.win);
+      });
+      if (owner) owner.retirement.own(hiding);
+      else observeDetachedStroke(hiding, "[brush] hiding peer window failed:");
     } else {
       scheduleSave();
     }
@@ -803,7 +837,7 @@ export function createBrushDriver(
     if (role !== "peer") return;
     entry.readOnly = state !== "connected";
     view.setReadOnly(entry.readOnly);
-    if (hostDocName && entry.win) entry.win.title(hostDocName);
+    if (hostDocName) entry.win.title(hostDocName);
   }
 
   // ── wire pointer + keyboard, seed defaults, build undo, load ─────────────

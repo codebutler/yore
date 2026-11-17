@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { Color } from "../../std/color.ts";
 import { FRAME_PAPER, FRAME_TITLEBAR } from "./frame-defaults.ts";
 import { calculatedLength, percent, px } from "../../gui/internal/widgets/widget.ts";
@@ -254,7 +255,7 @@ test("leaf flex text realizes anonymous-item alignment from final available geom
     layout.flush(scene, flexEnvironment);
     const textRect = (widget: Box) => {
       const item = layout.get(widget.id),
-        text = item.textRect!;
+        text = requireFixture(item.textRect, "scene-layout.test.ts:238: expected item.textRect");
       return { ...text, left: text.left - item.rect.left, top: text.top - item.rect.top };
     };
     expect(textRect(centeredRow)).toMatchObject({
@@ -516,8 +517,14 @@ test("inherited letter spacing preserves pixels across a font-size change", () =
       ...environment,
       typography: { family: "ui", size: 14, letterSpacing: 0.03 },
     });
-    const a = layout.get(inherited.id).paint.typography!;
-    const b = layout.get(authored.id).paint.typography!;
+    const a = requireFixture(
+      layout.get(inherited.id).paint.typography,
+      "scene-layout.test.ts:500: expected layout.get(inherited.id).paint.typography",
+    );
+    const b = requireFixture(
+      layout.get(authored.id).paint.typography,
+      "scene-layout.test.ts:501: expected layout.get(authored.id).paint.typography",
+    );
     expect(Number(a.letterSpacing) * Number(a.size)).toBeCloseTo(0.42, 6);
     expect(Number(b.letterSpacing) * Number(b.size)).toBeCloseTo(0.9, 6);
   } finally {
@@ -595,8 +602,14 @@ test("inactive frame opacity is a default beneath authored Window paint", () => 
 test("paper frame presentation restricts title layout and resize hit paint", () => {
   const root = new Window({ frame: { name: "Paper", paper: true, width: 200, height: 140 } });
   const snapshot = frameOf(root).snapshot();
-  const titlebar = snapshot.children.find((child) => child.kind === "window-titlebar")!;
-  const resize = snapshot.children.find((child) => child.kind === "window-resize")!;
+  const titlebar = requireFixture(
+    snapshot.children.find((child) => child.kind === "window-titlebar"),
+    'scene-layout.test.ts:579: expected snapshot.children.find((child) => child.kind === "window-titlebar")',
+  );
+  const resize = requireFixture(
+    snapshot.children.find((child) => child.kind === "window-resize"),
+    'scene-layout.test.ts:580: expected snapshot.children.find((child) => child.kind === "window-resize")',
+  );
   expect(titlebar.children.some((child) => child.kind === "window-collapse")).toBe(false);
   const scene = new RetainedScene(snapshot),
     layout = new SceneLayout();
@@ -628,7 +641,10 @@ test("paper frame presentation restricts title layout and resize hit paint", () 
 test("an active paper window's titlebar takes the paper's stronger stripes and rule", () => {
   const root = new Window({ frame: { name: "Paper", paper: true, width: 200, height: 140 } });
   const snapshot = frameOf(root).snapshot();
-  const titlebar = snapshot.children.find((child) => child.kind === "window-titlebar")!;
+  const titlebar = requireFixture(
+    snapshot.children.find((child) => child.kind === "window-titlebar"),
+    'scene-layout.test.ts:612: expected snapshot.children.find((child) => child.kind === "window-titlebar")',
+  );
   const scene = new RetainedScene(snapshot),
     layout = new SceneLayout();
   try {
@@ -645,8 +661,14 @@ test("an active paper window's titlebar takes the paper's stronger stripes and r
 test("client-decorated frame leaves guest chrome and geometry to its content", () => {
   const root = new Window({ frame: { name: "Guest", width: 200, height: 140 } });
   const snapshot = frameOf(root).snapshot();
-  const titlebar = snapshot.children.find((child) => child.kind === "window-titlebar")!;
-  const resize = snapshot.children.find((child) => child.kind === "window-resize")!;
+  const titlebar = requireFixture(
+    snapshot.children.find((child) => child.kind === "window-titlebar"),
+    'scene-layout.test.ts:629: expected snapshot.children.find((child) => child.kind === "window-titlebar")',
+  );
+  const resize = requireFixture(
+    snapshot.children.find((child) => child.kind === "window-resize"),
+    'scene-layout.test.ts:630: expected snapshot.children.find((child) => child.kind === "window-resize")',
+  );
   const scene = new RetainedScene(snapshot),
     layout = new SceneLayout();
   try {
@@ -773,21 +795,27 @@ test("flushes touch Yoga only where its input changed", () => {
   const calls = { children: 0, invalidate: 0, measure: 0 };
   const proto = YogaLayoutBox.prototype;
   const original = {
+    // Capture the original prototype hook; forwarding below supplies the actual receiver.
+    // oxlint-disable-next-line typescript/unbound-method
     children: proto.children,
+    // Capture the original prototype hook; forwarding below supplies the actual receiver.
+    // oxlint-disable-next-line typescript/unbound-method
     invalidate: proto.invalidateMeasurement,
+    // Capture the original prototype hook; forwarding below supplies the actual receiver.
+    // oxlint-disable-next-line typescript/unbound-method
     measure: proto.measure,
   };
   proto.children = function (...args) {
     calls.children++;
-    return original.children.apply(this, args);
+    original.children.apply(this, args);
   };
   proto.invalidateMeasurement = function () {
     calls.invalidate++;
-    return original.invalidate.apply(this);
+    original.invalidate.apply(this);
   };
   proto.measure = function (...args) {
     calls.measure++;
-    return original.measure.apply(this, args);
+    original.measure.apply(this, args);
   };
   const reset = () => Object.assign(calls, { children: 0, invalidate: 0, measure: 0 });
   const title = new Text("title"),
@@ -1148,9 +1176,15 @@ test("dialog sizing and mobile chrome are shared layout policy without DOM style
     };
     const window = new Window({ frame: options }).child(new Text("A long message ".repeat(50)));
     const snapshot = frameOf(window).snapshot();
-    const title = snapshot.children.find((child) => child.kind === "window-titlebar")!;
+    const title = requireFixture(
+      snapshot.children.find((child) => child.kind === "window-titlebar"),
+      'scene-layout.test.ts:1106: expected snapshot.children.find((child) => child.kind === "window-titlebar")',
+    );
     expect(title.children.some((child) => child.kind === "window-collapse")).toBe(false);
-    const close = title.children.find((child) => child.kind === "window-close")!;
+    const close = requireFixture(
+      title.children.find((child) => child.kind === "window-close"),
+      'scene-layout.test.ts:1108: expected title.children.find((child) => child.kind === "window-close")',
+    );
     const scene = new RetainedScene(snapshot),
       layout = new SceneLayout();
     try {
@@ -1328,7 +1362,10 @@ test("a block scroll pane's column keeps its blocks' natural heights and overflo
   // Help's article: a MarkdownView in a block scrollY() pane, taller than it.
   const article = new MarkdownView(
     markdownDocument(
-      Array.from({ length: 12 }, (_, i) => `## Heading ${i}\n\nParagraph ${i}.`).join("\n\n"),
+      Array.from(
+        { length: 12 },
+        (_, i) => `## Heading ${String(i)}\n\nParagraph ${String(i)}.`,
+      ).join("\n\n"),
     ),
   );
   const pane = new Box().grow().minH(0).scrollY().child(article);
@@ -1360,7 +1397,7 @@ test("a block scroll pane's column keeps its blocks' natural heights and overflo
 });
 
 test("children of a block box never shrink; column items shrink only as far as they allow", () => {
-  const texts = () => Array.from({ length: 10 }, (_, i) => new Text(`row ${i}`));
+  const texts = () => Array.from({ length: 10 }, (_, i) => new Text(`row ${String(i)}`));
   // A block box: no flex item, so its children keep their size (DOM block).
   const block = new Box().w(300).h(100).children(texts());
   // A column: items have min-height:auto and overflow rather than shrink...
@@ -1382,10 +1419,10 @@ test("children of a block box never shrink; column items shrink only as far as t
   try {
     layout.flush(scene, environment);
     const heights = (box: Box) => box.childNodes.map((child) => layout.get(child.id).rect.height);
-    expect(heights(block)).toEqual(Array(10).fill(20));
-    expect(heights(column)).toEqual(Array(10).fill(20));
-    expect(heights(permitted)).toEqual(Array(10).fill(10));
-    expect(heights(scrollers)).toEqual(Array(10).fill(10));
+    expect(heights(block)).toEqual(Array.from({ length: 10 }, () => 20));
+    expect(heights(column)).toEqual(Array.from({ length: 10 }, () => 20));
+    expect(heights(permitted)).toEqual(Array.from({ length: 10 }, () => 10));
+    expect(heights(scrollers)).toEqual(Array.from({ length: 10 }, () => 10));
     for (const box of [block, column, permitted, scrollers])
       expect(layout.get(box.id).rect.height).toBe(100);
   } finally {
@@ -1397,7 +1434,11 @@ test("children of a block box never shrink; column items shrink only as far as t
 test("Tree rows in a scroll pane keep their height however long the tree", async () => {
   const { Tree } = await import("../../gui/internal/widgets/tree.ts");
   const tree = new Tree().nodes(
-    Array.from({ length: 30 }, (_, i) => ({ id: `n${i}`, label: `Node ${i}`, icon: "file" })),
+    Array.from({ length: 30 }, (_, i) => ({
+      id: `n${String(i)}`,
+      label: `Node ${String(i)}`,
+      icon: "file",
+    })),
   );
   // Help's Contents pane.
   const pane = new Box().grow().minH(0).scrollY().child(tree);
@@ -1469,7 +1510,7 @@ test("a column's content-sized children keep their content height and overflow i
 // scroll moves every box but changes no containing block, so it takes one
 // pass; a containing block that changes size still takes another.
 test("a flush that only moves boxes settles in one pass", () => {
-  const rows = Array.from({ length: 20 }, (_, index) => new Text(`Row ${index}`).w("50%"));
+  const rows = Array.from({ length: 20 }, (_, index) => new Text(`Row ${String(index)}`).w("50%"));
   const scroller = new Box().flexCol().w(200).h(100).scrollY().children(rows);
   const root = new Box().flexCol().child(scroller);
   const scene = new RetainedScene(root.snapshot());
@@ -1481,17 +1522,17 @@ test("a flush that only moves boxes settles in one pass", () => {
   };
   try {
     layout.flush(scene, scrolled);
-    const before = layout.get(rows[5]!.id).rect;
-    const contentBefore = layout.get(rows[5]!.id).contentRect;
+    const before = layout.get(rows[5].id).rect;
+    const contentBefore = layout.get(rows[5].id).contentRect;
     top = 44;
     layout.flush(scene, scrolled);
     expect(layout.lastFlushPasses).toBe(1);
-    expect(layout.get(rows[5]!.id).rect).toMatchObject({
+    expect(layout.get(rows[5].id).rect).toMatchObject({
       top: before.top - 44,
       width: before.width,
       height: before.height,
     });
-    expect(layout.get(rows[5]!.id).contentRect).toEqual({
+    expect(layout.get(rows[5].id).contentRect).toEqual({
       ...contentBefore,
       top: contentBefore.top - 44,
       bottom: contentBefore.bottom - 44,
@@ -1501,7 +1542,7 @@ test("a flush that only moves boxes settles in one pass", () => {
     scene.apply([{ type: "layout", id: scroller.id, changes: { width: px(300) } }]);
     layout.flush(scene, scrolled);
     expect(layout.lastFlushPasses).toBe(2);
-    expect(layout.get(rows[5]!.id).rect.width).toBe((300 - 16) / 2);
+    expect(layout.get(rows[5].id).rect.width).toBe((300 - 16) / 2);
   } finally {
     layout.dispose();
     scene.dispose();
@@ -1688,7 +1729,7 @@ test("text measured with old faces measures again once the faces change", () => 
 });
 
 test("a scroll container reserves its scrollbar's gutter only while it overflows", () => {
-  const rows = Array.from({ length: 10 }, (_, index) => new Text(`Row ${index}`));
+  const rows = Array.from({ length: 10 }, (_, index) => new Text(`Row ${String(index)}`));
   const pane = new Box()
     .flexCol()
     .w(200)
@@ -1723,8 +1764,9 @@ test("a code editor takes bars from its document's extent, whatever its own over
   const editor = new CodeEditor().w(200).h(100).clip();
   const scene = new RetainedScene(new Box().child(editor).snapshot());
   const layout = new SceneLayout();
-  const flush = (extent?: { width: number; height: number }) =>
+  const flush = (extent?: { width: number; height: number }) => {
     layout.flush(scene, { ...environment, scrollExtent: () => extent });
+  };
   try {
     // Not drawn yet: nothing to scroll.
     flush();
@@ -1778,7 +1820,7 @@ test("thin and hidden scrollbars reserve their own gutter", () => {
 });
 
 test("a content-box scroll container gives its gutter out of its content box", () => {
-  const rows = Array.from({ length: 10 }, (_, index) => new Text(`Row ${index}`));
+  const rows = Array.from({ length: 10 }, (_, index) => new Text(`Row ${String(index)}`));
   const pane = new Box().flexCol().boxContent().w(200).maxH(100).p(4).scrollY().children(rows);
   const scene = new RetainedScene(new Box().child(pane).snapshot());
   const layout = new SceneLayout();

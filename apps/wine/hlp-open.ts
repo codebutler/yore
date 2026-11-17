@@ -22,7 +22,7 @@ export async function loadWinHlp32(fetchImpl: typeof fetch = fetch): Promise<{
 }> {
   if (viewerCache) return viewerCache;
   const exeResp = await fetchImpl(WINHLP32_BASE + "winhlp32.exe");
-  if (!exeResp.ok) throw new Error(`winhlp32.exe missing (${exeResp.status})`);
+  if (!exeResp.ok) throw new Error(`winhlp32.exe missing (${String(exeResp.status)})`);
   const exe = new Uint8Array(await exeResp.arrayBuffer());
   const companions: Array<{ relPath: string; bytes: Uint8Array }> = [];
   for (const name of WINHLP32_COMPANIONS) {

@@ -63,7 +63,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 // null if there's no selection, so Enter-without-selection cancels.
 
 import { acceptsFile } from "./file-accept.ts";
-import { customDialog } from "./open-dialog.ts";
+import { customDialog, customDialogWindow, type CustomDialog } from "./open-dialog.ts";
 import { loadPickerBrowseView } from "./file-picker-browse.ts";
 import { pushHandler, isTextInput } from "../../keyboard.ts";
 import type { KeySample } from "../../../platform/input.ts";
@@ -346,7 +346,9 @@ export async function pickPath({
       .border(accentColor(0.45))
       .focusStyle(new Style().border(accentColor(0.8)).focusRing());
     if (defaultName) nameInput.value(defaultName);
-    nameInput.onInput(() => updatePrimary());
+    nameInput.onInput(() => {
+      updatePrimary();
+    });
     savebar = new Box()
       .flexRow()
       .items("center")
@@ -358,9 +360,14 @@ export async function pickPath({
       .child(nameInput);
   }
 
+  // The picker's own window once it is open: a sheet the view opens (a
+  // neighbor's sign-in) hangs from it, instead of replacing the picker as a
+  // second screen modal.
+  let pickerDialog: CustomDialog | null = null;
   const view = createBrowseView({
+    dialogParent: () => (pickerDialog && customDialogWindow(pickerDialog)) ?? parent ?? null,
     startPath: startPath || "/",
-    multi: !!multi,
+    multi,
     selectableTypes: selectableTypesFor(mode, accept),
     acceptFolders: mode !== "file",
     fileAccept,
@@ -478,12 +485,17 @@ export async function pickPath({
     // save-mode default name is already present.
     primaryEnabled: mode === "save" ? !!defaultName.trim() : false,
   });
+  pickerDialog = dlg;
   // The dialog is live the instant `customDialog(...)` returns — every
   // closure above that reads `primaryCtl` only runs later, on user
   // interaction, so this assignment always lands first.
   primaryCtl = {
-    setEnabled: (v: boolean) => dlg.setPrimaryEnabled(v),
-    accept: () => dlg.accept(),
+    setEnabled: (v: boolean) => {
+      dlg.setPrimaryEnabled(v);
+    },
+    accept: () => {
+      dlg.accept();
+    },
   };
   // A withdrawn picker never answers, so what follows the await never runs:
   // release the key handler and the view here instead.

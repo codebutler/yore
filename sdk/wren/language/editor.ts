@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // A Wren code editor's code intelligence — UI wiring only, for any app's
 // CodeEditor (Wrench's Code and declaration tabs, Scribe, Slide's button scripts).
 // Hover docs, Go to Definition (F12 and the right-click menu), completion,
@@ -87,7 +88,7 @@ export interface CodeLanguageOpts {
   /** Show a definition: a place in a unit, a declaration, or a designer. */
   readonly goTo: (definition: Definition) => void;
   /** Open Help at a class's page. */
-  readonly openHelp: (help: HelpRef) => void;
+  readonly openHelp: (help: HelpRef) => unknown;
   /** Break-mode values win over docs while the program is stopped. */
   readonly values?: HoverValues;
   /** Items after Go to Definition / Open in Help in the right-click menu,
@@ -213,7 +214,7 @@ export function symbolItems(opts: {
   readonly unitLabel?: (unit: string) => string;
 }): QuickOpenItem[] {
   return opts.symbols.map((s, index) => ({
-    id: `symbol:${index}`,
+    id: `symbol:${String(index)}`,
     label: s.name,
     icon: SYMBOL_ICONS[s.kind],
     detail: [
@@ -379,7 +380,9 @@ function codeCommands(
   ) =>
     command(id, label, icon)
       .bindChecked(computed(() => flag.get()))
-      .onRun(() => flag.set(!untrack(() => flag.get())));
+      .onRun(() => {
+        flag.set(!untrack(() => flag.get()));
+      });
   const typing = () => target()?.typing ?? prefs.typing;
   return {
     quickFix,
@@ -429,7 +432,9 @@ function codeCommands(
         new Command(`code.type-checking.${value}`, label)
           .indicator("radio")
           .bindChecked(computed(() => typing().get() === value))
-          .onRun(() => untrack(typing).set(value)),
+          .onRun(() => {
+            untrack(typing).set(value);
+          }),
       ),
     ),
   };
@@ -681,7 +686,9 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     typing.get();
     scheduleDiagnostics(0);
   });
-  editor.onChange(() => scheduleDiagnostics());
+  editor.onChange(() => {
+    scheduleDiagnostics();
+  });
   scheduleDiagnostics(0);
   // The library loads late, and until it has, no receiver's class is known:
   // ask again when it lands. (Asking for a core class subscribes this effect
@@ -715,8 +722,9 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     const before = (d: CodeEditorDiagnostic) =>
       at(d).line < caret.line || (at(d).line === caret.line && at(d).col < caret.col);
     const target = forward
-      ? (list.find(after) ?? list[0]!)
-      : ([...list].reverse().find(before) ?? list[list.length - 1]!);
+      ? (list.find(after) ?? checkedInvariant(list[0], "required list[0]"))
+      : ([...list].reverse().find(before) ??
+        checkedInvariant(list[list.length - 1], "required list[list.length - 1]"));
     editor.setSelection(at(target));
     editor.focus();
     langDebug("editor goToProblem", { unit, forward, target });
@@ -751,9 +759,9 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       untrack(() => editor.codeActions(service.fixableLines(unit, list)));
     });
   }
-  editor.onCodeActionClick((line, bounds) =>
-    showActionsMenu({ from: { line, col: 1 }, to: { line, col: 1 } }, bounds.left, bounds.bottom),
-  );
+  editor.onCodeActionClick((line, bounds) => {
+    showActionsMenu({ from: { line, col: 1 }, to: { line, col: 1 } }, bounds.left, bounds.bottom);
+  });
   function applyHere(edits: readonly CodeEditorTextEdit[], label: string): void {
     if (opts.applyEdits) opts.applyEdits(edits, label);
     else editor.applyEdits(edits, label);
@@ -803,7 +811,9 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       new Menu(a.disabled ? `${a.title} (${a.disabled})` : a.title)
         .icon(a.kind === "quickfix" ? "lightbulb" : "sparkles")
         .enabled(a.disabled === undefined)
-        .onClick(() => void runAction(a));
+        .onClick(() => {
+          runAction(a);
+        });
     const usable = list.filter(
       (a) => (!a.command || opts.runCommand) && (!prompt || a.kind === "quickfix"),
     );
@@ -882,7 +892,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       return;
     }
     const symbols = scope === "file" ? service.documentSymbols(unit) : service.workspaceSymbols();
-    const unitLabel = opts.unitLabel ?? opts.rename?.unitLabel;
+    const unitLabel = opts.unitLabel ?? opts.rename?.unitLabel.bind(opts.rename);
     symbolList({
       symbols,
       scope,
@@ -922,15 +932,21 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
   // front.
   // A command line takes them only while it has the focus.
   const focused = signal(false);
-  editor.onFocusChange((on) => focused.set(on));
+  editor.onFocusChange((on) => {
+    focused.set(on);
+  });
   const target: CodeTarget = {
     prompt,
     active: opts.active ?? (prompt ? focused : { get: () => true }),
     typing,
-    showCodeActions: () => showCodeActions(),
+    showCodeActions: () => {
+      showCodeActions();
+    },
     format: () => format(),
     formatSelection: () => formatSelection(),
-    goToSymbol: (scope) => goToSymbol(scope),
+    goToSymbol: (scope) => {
+      goToSymbol(scope);
+    },
   };
   // A code sample (readOnly) has no Code commands at all.
   const commands = readOnly
@@ -990,7 +1006,9 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       editor.completions(service.completionScope(unit));
     }, COMPLETION_DELAY_MS);
   }
-  editor.onChange(() => scheduleCompletions());
+  editor.onChange(() => {
+    scheduleCompletions();
+  });
   // Now, and again when the library lands (as diagnostics do: once it is
   // in, the effect reads nothing and never runs again).
   let completionLibrary = readOnly;
@@ -1078,7 +1096,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       anchor,
       environment,
       symbol: prepared.symbol,
-      unitLabel: rename.unitLabel,
+      unitLabel: rename.unitLabel.bind(rename),
       plan: (name) => service.rename(unit, where, name),
       apply: (plan) => rename.apply(plan),
       onClose: () => editor.focus(),
@@ -1115,7 +1133,9 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
               .icon("pencil")
               .shortcutHint(formatShortcut(RENAME_SYMBOL_CHORD))
               .enabled(symbol !== null)
-              .onClick(() => void renameSymbol({ x: sample.x, y: sample.y })),
+              .onClick(() => {
+                renameSymbol({ x: sample.x, y: sample.y });
+              }),
           ]
         : []),
       new Menu("Open in Help")
@@ -1142,7 +1162,9 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     problems,
     serviceDiagnostics: own,
     goToProblem,
-    refreshDiagnostics: () => scheduleDiagnostics(),
+    refreshDiagnostics: () => {
+      scheduleDiagnostics();
+    },
     showCodeActions,
     formatDocument: () => format(),
     formatSelection,

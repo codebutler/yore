@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 // Tests for routeByTopSegment — verify each op lands on the right backing by
 // top path segment, and that a cross-domain move is rejected.
 
@@ -14,33 +15,49 @@ function spy(tag: string) {
     return tag;
   };
   const backing: AsyncSyncVfs = {
-    async stat(p) {
-      rec("stat", p);
-      return { type: "file", size: 0 };
+    stat(p) {
+      return fixturePromise(() => {
+        rec("stat", p);
+        return { type: "file", size: 0 };
+      });
     },
-    async list(p) {
-      rec("list", p);
-      return [];
+    list(p) {
+      return fixturePromise(() => {
+        rec("list", p);
+        return [];
+      });
     },
-    async read(p) {
-      rec("read", p);
-      return new Uint8Array();
+    read(p) {
+      return fixturePromise(() => {
+        rec("read", p);
+        return new Uint8Array();
+      });
     },
-    async write(p) {
-      rec("write", p);
-      return 0;
+    write(p) {
+      return fixturePromise(() => {
+        rec("write", p);
+        return 0;
+      });
     },
-    async truncate(p) {
-      rec("truncate", p);
+    truncate(p) {
+      return fixturePromise(() => {
+        rec("truncate", p);
+      });
     },
-    async mkdir(p) {
-      rec("mkdir", p);
+    mkdir(p) {
+      return fixturePromise(() => {
+        rec("mkdir", p);
+      });
     },
-    async remove(p) {
-      rec("remove", p);
+    remove(p) {
+      return fixturePromise(() => {
+        rec("remove", p);
+      });
     },
-    async move(src, dst) {
-      calls.push(["move", src + "->" + dst]);
+    move(src, dst) {
+      return fixturePromise(() => {
+        calls.push(["move", src + "->" + dst]);
+      });
     },
   };
   return { backing, calls };
@@ -85,7 +102,7 @@ test("a same-domain move is delegated", async () => {
 
 test("a cross-domain move (user ↔ config) is rejected with EINVAL", async () => {
   const { fs } = make();
-  const err = await fs.move("/a.tic", "/.local/a.tic").catch((e) => e);
+  const err = await fs.move("/a.tic", "/.local/a.tic").catch((e: unknown) => e);
   expect(err).toBeInstanceOf(VfsError);
   expect((err as VfsError).code).toBe("EINVAL");
 });

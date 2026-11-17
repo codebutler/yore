@@ -2,13 +2,13 @@ import { effect, root as ownerRoot, type ReadSignal } from "../../std/signal.ts"
 import { KeyedChildren, WidgetNode } from "../widget-kernel.ts";
 
 /** Reconcile keyed retained children without replacing stable widget identities. */
-export function bindKeyed<T, K>(
+export function bindKeyed<T>(
   parent: WidgetNode,
   source: ReadSignal<readonly T[]>,
-  key: (value: T) => K,
+  key: (value: T) => unknown,
   create: (value: T) => WidgetNode,
 ): WidgetNode {
-  const keyed = new KeyedChildren<T, K>();
+  const keyed = new KeyedChildren<T, unknown>();
   parent.own(keyed.dispose.bind(keyed));
   parent.own(
     effect(() => {

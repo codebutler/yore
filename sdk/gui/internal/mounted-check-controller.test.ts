@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import type { CheckProjectionValue } from "../../platform/renderer/check-control-contract.ts";
 import {
@@ -29,7 +30,10 @@ function root(
       value.state.map((state) => ({
         ...state,
         group: state.group ?? "",
-        kind: kinds.get(state.id)!,
+        kind: requiredFixtureValue(
+          kinds.get(state.id),
+          "sdk/gui/internal/mounted-check-controller.test.ts requires kinds.get(state.id)",
+        ),
       })),
     prepareProjection: (_revision: number, next: readonly CheckProjectionValue[]) => {
       const previous = value.projection.map((item) => ({ ...item }));
@@ -56,7 +60,7 @@ function root(
       value.state = previous.map((item) => ({ ...item }));
     },
     eligible: () => true,
-    requestFocus: (_id, complete) => {
+    requestFocus: (_id: number, complete: (confirmed: boolean) => void) => {
       complete(true);
       return true;
     },
@@ -112,8 +116,11 @@ test("new checked members win in incoming order while existing reorders preserve
 
   const accepted = mounted.values();
   mounted.setValues(
-    [incumbent.id, incomingB.id, incomingA.id].map(
-      (id) => accepted.find((value) => value.id === id)!,
+    [incumbent.id, incomingB.id, incomingA.id].map((id) =>
+      requiredFixtureValue(
+        accepted.find((value) => value.id === id),
+        "new checked members win in incoming order while existing reorders preserve selection requires accepted.find((value) => value.id === id)",
+      ),
     ),
   );
   controller.revise(mounted);
@@ -128,7 +135,9 @@ test("mounted check controller restores every root when a later projection fails
   controller.mount(first);
   log.length = 0;
   const second = root([{ id: 2 as never, kind: "radio", group: "g", checked: true }], log, true);
-  expect(() => controller.mount(second)).toThrow("projection failed");
+  expect(() => {
+    controller.mount(second);
+  }).toThrow("projection failed");
   expect(first.state[0].checked).toBe(true);
   expect(first.projection[0].checked).toBe(true);
   expect(log).toContain("rollback-1");
@@ -147,7 +156,9 @@ test("a stale initial mount rolls its staged membership back without disturbing 
     false,
   );
 
-  expect(() => controller.mount(stale)).toThrow("became stale");
+  expect(() => {
+    controller.mount(stale);
+  }).toThrow("became stale");
 
   expect(first.state[0].checked).toBe(true);
   expect(stale.state[0].checked).toBe(true);

@@ -1,3 +1,5 @@
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { dlopen, ptr } from "bun:ffi";
 import { createNativeStorage, startNativeDesktop } from "./desktop.ts";
@@ -14,7 +16,7 @@ if (import.meta.main && Bun.argv[2] === "child") {
     storage.local.set(key, value);
   storage.dispose();
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/audio-analysis.test.ts:17"),
     profile,
     bootUser: "Analysis Test",
     width: 1280,
@@ -25,13 +27,14 @@ if (import.meta.main && Bun.argv[2] === "child") {
     while (!check() && performance.now() < end) await Bun.sleep(10);
     if (!check()) throw new Error(label);
   }
-  let sdl: ReturnType<typeof dlopen> | null = null;
+  const sdlSymbols = { SDL_PushEvent: { args: ["ptr"], returns: "bool" } } as const;
+  let sdl: ReturnType<typeof dlopen<typeof sdlSymbols>> | null = null;
   try {
     await desktop.ready;
-    const manifest = await Bun.file(
-      new URL("./manifest.json", new URL("file://" + library)),
-    ).json();
-    sdl = dlopen(manifest.sdl.path, { SDL_PushEvent: { args: ["ptr"], returns: "bool" } });
+    const manifest = parseSdlBuildManifest(
+      await Bun.file(new URL("./manifest.json", new URL("file://" + String(library)))).text(),
+    );
+    sdl = dlopen(manifest.sdl.path, sdlSymbols);
     async function click(label: string, fraction = 0.5) {
       let rect: { left: number; top: number; width: number; height: number } | undefined;
       for (const root of desktop.renderer.host.inputRoots.snapshot().roots) {
@@ -52,29 +55,45 @@ if (import.meta.main && Bun.argv[2] === "child") {
         view.setUint8(25, +down);
         view.setFloat32(28, rect.left + rect.width * fraction, true);
         view.setFloat32(32, rect.top + rect.height / 2, true);
-        expect(sdl!.symbols.SDL_PushEvent(ptr(bytes))).toBe(true);
+        expect(
+          required(sdl, "scripts/native/audio-analysis.test.ts:55").symbols.SDL_PushEvent(
+            ptr(bytes),
+          ),
+        ).toBe(true);
       }
       await Bun.sleep(100);
     }
     const { loadAppModule, killApp } = await import("../../sdk/system/apps.ts");
     const { readFrequencyData, readWaveData } = await import("../../sdk/platform/audio.ts");
-    const { trayIcons } = await import("../../sdk/system/tray.ts");
+    const { trayIcons } = await import("../../sdk/system/tray/internal/model.ts");
     const app = await loadAppModule("amp");
+    if (!app.openFile) throw new Error("Amp has no openFile handler");
     function scenes() {
       const result: unknown[] = [];
       for (const root of desktop.renderer.host.inputRoots.snapshot().roots) {
         const tree = desktop.renderer.host.renderer.tree(root.rootId);
         tree.scene.walk((node) => {
-          const scene = node.state.content.canvasScene;
-          if (node.state.semantics.label === "Audio visualization" && scene?.primitives.length) {
-            expect(tree.rect(node.id).height).toBeGreaterThan(50);
-            result.push(scene.primitives);
+          const scene: unknown = Reflect.get(node.state.content, "canvasScene");
+          if (node.state.semantics.label === "Audio visualization" && scene != null) {
+            if (
+              typeof scene !== "object" ||
+              !("primitives" in scene) ||
+              !Array.isArray(scene.primitives)
+            )
+              throw new TypeError(
+                "Audio analysis probe requires the historical canvasScene.primitives contract",
+              );
+            if (scene.primitives.length) {
+              expect(tree.rect(node.id).height).toBeGreaterThan(50);
+              result.push(scene.primitives);
+            }
           }
         });
       }
       return JSON.stringify(result);
     }
     async function verifyPlayback() {
+      if (!app.hide || !app.show) throw new Error("Amp has no show/hide handlers");
       await until(
         () => !!readFrequencyData()?.some((v) => v > 0),
         "Spectrum must observe consumed PCM",
@@ -100,7 +119,8 @@ if (import.meta.main && Bun.argv[2] === "child") {
       expect(readWaveData()?.every((v) => v === 128)).toBe(true);
       setMuted(false);
       await until(() => !!readWaveData()?.some((v) => v !== 128), "Unmute analysis");
-      await app.hide();
+      app.hide();
+      await Promise.resolve();
       await until(
         () =>
           trayIcons
@@ -115,7 +135,7 @@ if (import.meta.main && Bun.argv[2] === "child") {
         expect(current).not.toBe("[]");
         if (Bun.env.YORE_NATIVE_ANALYSIS_SCREENSHOT)
           await Bun.write(
-            Bun.env.YORE_NATIVE_ANALYSIS_SCREENSHOT.replace(".png", `-${mode}.png`),
+            Bun.env.YORE_NATIVE_ANALYSIS_SCREENSHOT.replace(".png", `-${String(mode)}.png`),
             desktop.renderer.screenshot(),
           );
         await click("Audio visualization");
@@ -127,7 +147,7 @@ if (import.meta.main && Bun.argv[2] === "child") {
       expect(desktop.audio.resources).toBe(0);
       expect(readFrequencyData()?.every((v) => v === 0)).toBe(true);
     }
-    await app.openFile!({
+    await app.openFile({
       file: "music/hanging-by-a-moment.mid",
       title: "LIFEHOUSE · HANGING BY A MOMENT",
     });
@@ -146,9 +166,10 @@ if (import.meta.main && Bun.argv[2] === "child") {
         { type: "audio/mpeg" },
       ),
     });
-    await app.openFile!(entry);
+    await app.openFile(entry);
     await verifyPlayback();
-    await killApp("amp");
+    killApp("amp");
+    await Promise.resolve();
     expect(desktop.audio.resources).toBe(0);
   } finally {
     sdl?.close();

@@ -74,7 +74,7 @@ export function bindAppWorkers(): () => Promise<void> {
       const failures = results.filter((result) => result.status === "rejected");
       if (failures.length)
         throw new AggregateError(
-          failures.map((result) => result.reason),
+          failures.map((result): unknown => result.reason),
           "App worker teardown failed",
         );
     }));

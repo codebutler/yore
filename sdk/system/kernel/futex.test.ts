@@ -1,4 +1,8 @@
-// @ts-nocheck
+import type { ScenarioResult as FsResult } from "./futex.worker.fixture.ts";
+import type { ScenarioResult as SpawnResult } from "./internal/wasi/spawn.worker.fixture.ts";
+import type { ScenarioResult as PipelineResult } from "./internal/wasi/spawn-pipeline.worker.fixture.ts";
+import type { NetHandlers } from "./futex.ts";
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { test, expect, describe } from "bun:test";
 import {
   createSab,
@@ -23,8 +27,8 @@ import {
 } from "./futex.ts";
 import { MemVfs, toAsyncVfs, ERRNO } from "./internal/wasi/sync-vfs.ts";
 
-function expectCode(fn, code) {
-  let error;
+function expectCode(fn: () => unknown, code: string) {
+  let error: unknown;
   try {
     fn();
   } catch (caught) {
@@ -33,8 +37,8 @@ function expectCode(fn, code) {
   expect(error).toMatchObject({ code });
 }
 
-const enc = (s) => new TextEncoder().encode(s);
-const dec = (b) => new TextDecoder().decode(b);
+const enc = (s: string) => new TextEncoder().encode(s);
+const dec = (b: AllowSharedBufferSource | null) => new TextDecoder().decode(b ?? undefined);
 
 describe("futex codec (pure, no worker)", () => {
   // A plain (non-shared) buffer is fine for codec round-trips — we never call
@@ -96,7 +100,7 @@ describe("OP.SPAWN codec (pure, no worker)", () => {
 
   // Build a buffer the same way yore_spawn.c does: a leading NUL-terminated cwd
   // (#143) followed by the NUL-separated argv strings.
-  function makeArgbuf(cwd, ...args) {
+  function makeArgbuf(cwd: string, ...args: string[]) {
     const chunks = [cwd, ...args].map((a) => new TextEncoder().encode(a + "\0"));
     const total = chunks.reduce((n, c) => n + c.length, 0);
     const buf = new Uint8Array(total);
@@ -185,13 +189,14 @@ describe("OP.SPAWN end-to-end (servicer + Worker + SAB)", () => {
   test("servicer calls spawn callback and returns exit code to worker", async () => {
     const sab = createSab(64 * 1024);
     const mem = MemVfs.from({ Home: { "a.txt": "hello" } });
-    let spawnedArgv = null;
-    let spawnedCwd = null;
+    const spawned: { argv: string[] | null; cwd: string | null } = { argv: null, cwd: null };
     const servicer = createServicer(sab, toAsyncVfs(mem), {
-      spawn: async (argv, cwd) => {
-        spawnedArgv = argv;
-        spawnedCwd = cwd;
-        return 42; // mock exit code
+      spawn: (argv, cwd) => {
+        return fixturePromise(() => {
+          spawned.argv = argv;
+          spawned.cwd = cwd;
+          return 42; // mock exit code
+        });
       },
     });
 
@@ -199,16 +204,18 @@ describe("OP.SPAWN end-to-end (servicer + Worker + SAB)", () => {
       type: "module",
     });
 
-    const result = await new Promise((resolve, reject) => {
-      worker.onmessage = (e) => {
+    const result = await new Promise<SpawnResult>((resolve, reject) => {
+      worker.onmessage = (e: MessageEvent<"go" | { error: string } | { result: SpawnResult }>) => {
         if (e.data === "go") {
-          servicer.service();
+          servicer.service().catch(reject);
           return;
         }
-        if (e.data?.error) reject(new Error(e.data.error));
-        if (e.data?.result !== undefined) resolve(e.data.result);
+        if ("error" in e.data) reject(new Error(e.data.error));
+        if ("result" in e.data) resolve(e.data.result);
       };
-      worker.onerror = (e) => reject(e.error ?? new Error(String(e.message ?? e)));
+      worker.onerror = (e) => {
+        reject(e.error instanceof Error ? e.error : new Error(e.message, { cause: e.error }));
+      };
       worker.postMessage({ sab });
       worker.postMessage("run");
     });
@@ -216,8 +223,8 @@ describe("OP.SPAWN end-to-end (servicer + Worker + SAB)", () => {
 
     expect(result.exitCode).toBe(42);
     expect(result.argv).toEqual(["grep", "-r", "pattern", "/Home"]);
-    expect(spawnedArgv).toEqual(["grep", "-r", "pattern", "/Home"]);
-    expect(spawnedCwd).toBe("/Home/Documents");
+    expect(spawned.argv).toEqual(["grep", "-r", "pattern", "/Home"]);
+    expect(spawned.cwd).toBe("/Home/Documents");
   }, 10000);
 });
 
@@ -227,9 +234,9 @@ describe("OP.SPAWN_PIPELINE codec (pure, no worker)", () => {
   // Build the pipeline buffer format that yore_spawn_pipeline.c produces:
   //   [NUL-terminated cwd] (#143) [int32 LE nstages]
   //   [stage0: int32 LE argc, NUL-sep args] [stage1: ...] ...
-  function makePipelineBuf(stages, cwd = "/Home") {
+  function makePipelineBuf(stages: string[][], cwd = "/Home") {
     const parts = [];
-    function le32(n) {
+    function le32(n: number) {
       const b = new Uint8Array(4);
       b[0] = n & 0xff;
       b[1] = (n >> 8) & 0xff;
@@ -237,7 +244,7 @@ describe("OP.SPAWN_PIPELINE codec (pure, no worker)", () => {
       b[3] = (n >> 24) & 0xff;
       return b;
     }
-    function nulStr(s) {
+    function nulStr(s: string) {
       const enc = new TextEncoder();
       const b = new Uint8Array(s.length + 1);
       b.set(enc.encode(s));
@@ -298,21 +305,22 @@ describe("OP.SPAWN_PIPELINE end-to-end (servicer + Worker + SAB)", () => {
   test("servicer calls spawnPipeline callback and returns exit code to worker", async () => {
     const sab = createSab(64 * 1024);
     const mem = {
-      stat: async () => null,
-      list: async () => [],
-      read: async () => new Uint8Array(0),
-      write: async () => 0,
-      truncate: async () => {},
-      mkdir: async () => {},
-      remove: async () => {},
+      stat: () => fixturePromise(() => null),
+      list: () => fixturePromise(() => []),
+      read: () => fixturePromise(() => new Uint8Array(0)),
+      write: () => fixturePromise(() => 0),
+      truncate: () => fixturePromise(() => {}),
+      mkdir: () => fixturePromise(() => {}),
+      remove: () => fixturePromise(() => {}),
     };
-    let spawnedStages = null;
-    let spawnedCwd = null;
+    const spawned: { stages: string[][] | null; cwd: string | null } = { stages: null, cwd: null };
     const servicer = createServicer(sab, mem, {
-      spawnPipeline: async (stages, cwd) => {
-        spawnedStages = stages;
-        spawnedCwd = cwd;
-        return 7; // mock exit code from last stage
+      spawnPipeline: (stages, cwd) => {
+        return fixturePromise(() => {
+          spawned.stages = stages;
+          spawned.cwd = cwd;
+          return 7; // mock exit code from last stage
+        });
       },
     });
 
@@ -323,16 +331,20 @@ describe("OP.SPAWN_PIPELINE end-to-end (servicer + Worker + SAB)", () => {
       },
     );
 
-    const result = await new Promise((resolve, reject) => {
-      worker.onmessage = (e) => {
+    const result = await new Promise<PipelineResult>((resolve, reject) => {
+      worker.onmessage = (
+        e: MessageEvent<"go" | { error: string } | { result: PipelineResult }>,
+      ) => {
         if (e.data === "go") {
-          servicer.service();
+          servicer.service().catch(reject);
           return;
         }
-        if (e.data?.error) reject(new Error(e.data.error));
-        if (e.data?.result !== undefined) resolve(e.data.result);
+        if ("error" in e.data) reject(new Error(e.data.error));
+        if ("result" in e.data) resolve(e.data.result);
       };
-      worker.onerror = (e) => reject(e.error ?? new Error(String(e.message ?? e)));
+      worker.onerror = (e) => {
+        reject(e.error instanceof Error ? e.error : new Error(e.message, { cause: e.error }));
+      };
       worker.postMessage({ sab });
       worker.postMessage("run");
     });
@@ -343,18 +355,18 @@ describe("OP.SPAWN_PIPELINE end-to-end (servicer + Worker + SAB)", () => {
       ["ls", "/Home"],
       ["grep", "foo"],
     ]);
-    expect(spawnedStages).toEqual([
+    expect(spawned.stages).toEqual([
       ["ls", "/Home"],
       ["grep", "foo"],
     ]);
-    expect(spawnedCwd).toBe("/Home/Documents");
+    expect(spawned.cwd).toBe("/Home/Documents");
   }, 10000);
 });
 
 describe("OP.GET_WINSIZE (servicer, no worker)", () => {
   // Drive the servicer directly: encode the request into the SAB, service it,
   // decode the response — no Atomics.wait involved on this side.
-  const roundTrip = async (servicerOpts) => {
+  const roundTrip = async (servicerOpts: Parameters<typeof createServicer>[2]) => {
     const sab = createSab(256);
     const v = viewsOf(sab);
     const servicer = createServicer(sab, toAsyncVfs(new MemVfs()), servicerOpts);
@@ -380,7 +392,21 @@ describe("OP.SOCK_* / OP.RESOLVE (servicer marshalling, no worker)", () => {
   // request the SyncVfsClient would, service it, and assert both the response
   // slots AND the args the handler saw. Proves the futex net wire layer; the
   // socket-table logic itself is net-bridge.test.ts.
-  function mkServicer(net) {
+  function mkServicer(partial: Partial<NetHandlers> | undefined) {
+    const unexpected = (): never => {
+      throw new Error("Unexpected network fixture operation");
+    };
+    const net: NetHandlers | undefined = partial
+      ? {
+          connect: unexpected,
+          send: unexpected,
+          recv: unexpected,
+          close: unexpected,
+          poll: unexpected,
+          resolve: unexpected,
+          ...partial,
+        }
+      : undefined;
     const sab = createSab(4096);
     const v = viewsOf(sab);
     const servicer = createServicer(sab, toAsyncVfs(new MemVfs()), { net });
@@ -388,14 +414,10 @@ describe("OP.SOCK_* / OP.RESOLVE (servicer marshalling, no worker)", () => {
   }
 
   test("SOCK_CONNECT passes fd/host/port and returns the handler's code", async () => {
-    const seen = {};
+    const seen: { fd?: number; host?: string; port?: number } = {};
     const { v, servicer } = mkServicer({
-      connect: async (fd, host, port) => (
-        (seen.fd = fd),
-        (seen.host = host),
-        (seen.port = port),
-        0
-      ),
+      connect: (fd, host, port) =>
+        fixturePromise(() => ((seen.fd = fd), (seen.host = host), (seen.port = port), 0)),
     });
     encodeRequest(v, OP.SOCK_CONNECT, { path: "example.com", offset: 0x40000001, argLen: 443 });
     await servicer.service();
@@ -404,9 +426,9 @@ describe("OP.SOCK_* / OP.RESOLVE (servicer marshalling, no worker)", () => {
   });
 
   test("SOCK_SEND carries the payload and returns the byte count", async () => {
-    let got;
+    let got: string | undefined;
     const { v, servicer } = mkServicer({
-      send: async (_fd, bytes) => ((got = dec(bytes)), bytes.length),
+      send: (_fd, bytes) => fixturePromise(() => ((got = dec(bytes)), bytes.length)),
     });
     encodeRequest(v, OP.SOCK_SEND, { offset: 7, argLen: 3, data: enc("abc") });
     await servicer.service();
@@ -416,10 +438,11 @@ describe("OP.SOCK_* / OP.RESOLVE (servicer marshalling, no worker)", () => {
 
   test("SOCK_RECV returns bytes in the data region + count in wrote", async () => {
     const { v, servicer } = mkServicer({
-      recv: async (_fd, _max, nonblock) => ({
-        bytes: enc(nonblock ? "NB" : "hello"),
-        status: nonblock ? 2 : 5,
-      }),
+      recv: (_fd, _max, nonblock) =>
+        fixturePromise(() => ({
+          bytes: enc(nonblock ? "NB" : "hello"),
+          status: nonblock ? 2 : 5,
+        })),
     });
     encodeRequest(v, OP.SOCK_RECV, { offset: 2, argLen: 100 });
     v.ctrl[7] = 0; // I_WROTE request-side nonblock flag = blocking
@@ -431,7 +454,7 @@ describe("OP.SOCK_* / OP.RESOLVE (servicer marshalling, no worker)", () => {
 
   test("SOCK_RECV EOF is wrote=0 with no bytes", async () => {
     const { v, servicer } = mkServicer({
-      recv: async () => ({ bytes: new Uint8Array(0), status: 0 }),
+      recv: () => fixturePromise(() => ({ bytes: new Uint8Array(0), status: 0 })),
     });
     encodeRequest(v, OP.SOCK_RECV, { offset: 2, argLen: 100 });
     await servicer.service();
@@ -439,7 +462,9 @@ describe("OP.SOCK_* / OP.RESOLVE (servicer marshalling, no worker)", () => {
   });
 
   test("SOCK_POLL returns the handler's bitmask", async () => {
-    const { v, servicer } = mkServicer({ poll: async (_fd, ms) => (ms >= 0 ? 1 : 0) });
+    const { v, servicer } = mkServicer({
+      poll: (_fd, ms) => fixturePromise(() => (ms >= 0 ? 1 : 0)),
+    });
     encodeRequest(v, OP.SOCK_POLL, { offset: 3, argLen: 500 });
     await servicer.service();
     expect(decodeSpawnResult(v)).toBe(1);
@@ -447,7 +472,7 @@ describe("OP.SOCK_* / OP.RESOLVE (servicer marshalling, no worker)", () => {
 
   test("RESOLVE returns the dotted IP in the data region", async () => {
     const { v, servicer } = mkServicer({
-      resolve: async (host) => (host === "example.com" ? "93.184.216.34" : null),
+      resolve: (host) => fixturePromise(() => (host === "example.com" ? "93.184.216.34" : null)),
     });
     encodeRequest(v, OP.RESOLVE, { path: "example.com" });
     await servicer.service();
@@ -474,16 +499,18 @@ describe("futex bridge end-to-end (real Worker + SAB + Atomics)", () => {
       type: "module",
     });
 
-    const result = await new Promise((resolve, reject) => {
-      worker.onmessage = (e) => {
+    const result = await new Promise<FsResult>((resolve, reject) => {
+      worker.onmessage = (e: MessageEvent<"go" | { error: string } | { result: FsResult }>) => {
         if (e.data === "go") {
-          servicer.service();
+          servicer.service().catch(reject);
           return;
         }
-        if (e.data?.error) reject(new Error(e.data.error));
-        if (e.data?.result) resolve(e.data.result);
+        if ("error" in e.data) reject(new Error(e.data.error));
+        if ("result" in e.data) resolve(e.data.result);
       };
-      worker.onerror = (e) => reject(e.error ?? new Error(String(e.message ?? e)));
+      worker.onerror = (e) => {
+        reject(e.error instanceof Error ? e.error : new Error(e.message, { cause: e.error }));
+      };
       worker.postMessage({ sab });
       worker.postMessage("run");
     });
@@ -513,11 +540,13 @@ describe("OP.MOVE (servicer, no worker)", () => {
   test("routes src/dst to vfs.move and returns ok", async () => {
     const sab = createSab(1024);
     const v = viewsOf(sab);
-    const seen = [];
+    const seen: string[][] = [];
     const backing = {
       ...toAsyncVfs(new MemVfs()),
-      move: async (src, dst) => {
-        seen.push([src, dst]);
+      move: (src: string, dst: string) => {
+        return fixturePromise(() => {
+          seen.push([src, dst]);
+        });
       },
     };
     const servicer = createServicer(sab, backing);

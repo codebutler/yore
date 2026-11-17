@@ -6,6 +6,7 @@
 // tests import it headless. resolve() runs at every enable() (not cached), so a
 // short-lived relay token is re-minted each time the uplink comes up.
 
+import { promiseFrom } from "../../../../std/promise.ts";
 export interface ProviderCredentials {
   /** For token-authed providers (Puter) the token goes here; `username` is unused. */
   username: string;
@@ -64,7 +65,7 @@ const DEMO_MERCURY: WanProvider = {
   label: "Mercury (demo)",
   udp: true,
   requiresAuth: false,
-  resolve: async () => ({ url: "wss://wisp.mercurywork.shop/", wispVersion: 1 }),
+  resolve: () => promiseFrom(() => ({ url: "wss://wisp.mercurywork.shop/", wispVersion: 1 })),
 };
 
 const DEMO_ANURA: WanProvider = {
@@ -74,7 +75,7 @@ const DEMO_ANURA: WanProvider = {
   requiresAuth: false,
   // The TCP-only caveat is surfaced structurally via udpCapability() (the `udp`
   // flag), so `note` is left for provider-specific instructions only.
-  resolve: async () => ({ url: "wss://anura.pro/", wispVersion: 1 }),
+  resolve: () => promiseFrom(() => ({ url: "wss://anura.pro/", wispVersion: 1 })),
 };
 
 /** Puter's REST base — `/wisp/relay-token/create` mints a short-lived relay JWT. */
@@ -108,7 +109,7 @@ export async function resolvePuter(
     throw new Error(
       res.status === 401 || res.status === 403
         ? "Puter rejected the token — check it's valid and not revoked."
-        : `Puter relay-token request failed (HTTP ${res.status}).`,
+        : `Puter relay-token request failed (HTTP ${String(res.status)}).`,
     );
   }
   const body = (await res.json()) as { token?: string; server?: string };
@@ -184,10 +185,12 @@ const CUSTOM: WanProvider = {
   requiresAuth: false,
   needsEndpoint: true,
   note: "Any Wisp gateway you can reach — e.g. your own wisp-server. Pick v2 only if your relay negotiates the INFO/PROTOEXT handshake.",
-  resolve: async (_creds, ctx) => {
-    const checked = validateWispUrl(ctx?.custom?.url ?? "");
-    if (!checked.ok) throw new Error(checked.error);
-    return { url: checked.url, wispVersion: ctx?.custom?.wispVersion === 2 ? 2 : 1 };
+  resolve: (_creds, ctx) => {
+    return promiseFrom(() => {
+      const checked = validateWispUrl(ctx?.custom?.url ?? "");
+      if (!checked.ok) throw new Error(checked.error);
+      return { url: checked.url, wispVersion: ctx?.custom?.wispVersion === 2 ? 2 : 1 };
+    });
   },
 };
 

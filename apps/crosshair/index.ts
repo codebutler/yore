@@ -60,7 +60,9 @@ export function create() {
       { signal: pointerAbort.signal },
     );
     offs = [
-      () => pointerAbort.abort(),
+      () => {
+        pointerAbort.abort();
+      },
       busOn(TOPIC_BEFORE_MINIMIZE, () => send({ kind: "unhover" })),
     ];
   }

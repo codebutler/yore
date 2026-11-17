@@ -30,6 +30,12 @@ import type { DesktopWindowSystem } from "../sdk/system/windows/internal/desktop
 import type { DesktopHostPlatform } from "./desktop-runtime-composition.ts";
 import type { DesktopBootService, DesktopBootServices } from "./boot-services.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};
+
 /** One actual desktop feature sequence. Host bootstrap supplies the initialized
  * renderer, storage, and application/window owners; it never assembles features. */
 export interface DesktopBootOptions {
@@ -43,7 +49,7 @@ export interface DesktopBootOptions {
 }
 
 export interface DesktopBoot {
-  dispose(): Promise<void>;
+  dispose(this: void): Promise<void>;
 }
 
 export async function startDesktop(
@@ -96,9 +102,10 @@ export async function startDesktop(
     own(installMetaTracker());
     own(installCursorTracker());
 
-    // Canvas.painterWorker(url): a TypeScript app's drawing worker.
     providePainterWorkers(spawnPainterWorker);
-    own(() => providePainterWorkers(null));
+    own(() => {
+      providePainterWorkers(null);
+    });
     // The file picker (a system dialog) shows the file manager's browse view,
     // which is shell chrome; hand it over here instead of the picker importing
     // it. Loaded the first time a picker opens.
@@ -112,7 +119,7 @@ export async function startDesktop(
     // defaults create shortcuts and the desktop begins listing apps.
     progress("Discovering applications…", 0.35);
     const stopProviders = await startAppProviders();
-    if (stopProviders) own(stopProviders);
+    own(stopProviders);
 
     // Seed the first-boot defaults (desktop icons + Quick Launch pins) — app-owned
     // content (e.g. the Notes scratch welcome body) is seeded lazily by the owner.
@@ -146,7 +153,9 @@ export async function startDesktop(
           if (active) return m.remountRemembered();
           return undefined;
         })
-        .catch((error) => console.error("[desktop] remembered host mounts failed:", error));
+        .catch((error: unknown) => {
+          console.error("[desktop] remembered host mounts failed:", error);
+        });
     }
 
     // Tray icons are now registered by each app the first time it boots
@@ -166,7 +175,7 @@ export async function startDesktop(
     own(
       initScreensaver({
         run: (id, options) =>
-          void runSaver(id, { keyboard: pushHandler, ...options }).catch((error) => {
+          void runSaver(id, { keyboard: pushHandler, ...options }).catch((error: unknown) => {
             console.error("[screensaver] takeover failed", error);
           }),
         isActive: isSaverActive,
@@ -182,7 +191,9 @@ export async function startDesktop(
     progress("Preparing Quick Launch…", 0.75);
     await desktopSession.quickLaunch.ready();
     progress("Opening startup items…", 0.85);
-    await runStartupItems((name) => progress(`Opening ${name}…`, 0.85));
+    await runStartupItems((name) => {
+      progress(`Opening ${name}…`, 0.85);
+    });
     desktopSession.finishBootstrap();
     progress("Finishing the desktop…", 0.95);
 

@@ -1,3 +1,4 @@
+import { isUnknownArray } from "../../sdk/std/array.ts";
 // Glyphs store — the icon-set corpus (per-set metadata + sidebar grouping),
 // the manifest/emoji-map/attribution loader, and the pure set×manifest join +
 // query filter the view's computeds call. No DOM, no signals — headless-clean
@@ -122,10 +123,61 @@ export const SIDEBAR_GROUPS: Array<{
   },
 ];
 
+export interface NounAttribution {
+  name: string;
+  creator: string;
+  url?: string;
+}
 export interface GlyphData {
-  manifest: Record<string, string[]>;
+  manifest: Partial<Record<string, string[]>>;
   dottoFileToEmoji: Record<string, string>;
-  nounAttribution: Record<string, { name: string; creator: string; url?: string }>;
+  // The checked source also retains its human-readable _comment metadata.
+  nounAttribution: Record<string, NounAttribution | string>;
+}
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function manifestRecord(value: unknown): value is Record<string, string[]> {
+  return (
+    record(value) &&
+    Object.values(value).every(
+      (files) => isUnknownArray(files) && files.every((file) => typeof file === "string"),
+    )
+  );
+}
+function emojiRecord(value: unknown): value is Record<string, string> {
+  return record(value) && Object.values(value).every((file) => typeof file === "string");
+}
+function attribution(value: unknown): value is NounAttribution {
+  return (
+    record(value) &&
+    typeof value.name === "string" &&
+    typeof value.creator === "string" &&
+    (value.url === undefined || typeof value.url === "string")
+  );
+}
+function attributionRecord(value: unknown): value is Record<string, NounAttribution | string> {
+  return (
+    record(value) &&
+    Object.entries(value).every(([key, entry]) =>
+      key === "_comment" ? typeof entry === "string" : attribution(entry),
+    )
+  );
+}
+
+/** Admit generated sidecar data before the view indexes file/credit fields.
+ * Valid source records are retained, including Noun Project's comment. */
+export function admitGlyphData(
+  manifest: unknown,
+  dottoMap: unknown,
+  nounAttribution: unknown,
+): GlyphData {
+  if (!manifestRecord(manifest)) throw new TypeError("Invalid icon manifest");
+  if (!emojiRecord(dottoMap)) throw new TypeError("Invalid Dotto emoji map");
+  if (!attributionRecord(nounAttribution)) throw new TypeError("Invalid Noun Project attribution");
+  const dottoFileToEmoji: Record<string, string> = {};
+  for (const [emoji, file] of Object.entries(dottoMap)) dottoFileToEmoji[file] = emoji;
+  return { manifest, dottoFileToEmoji, nounAttribution };
 }
 
 export interface Pair {
@@ -140,69 +192,28 @@ export interface Pair {
 export async function loadGlyphData(
   read: (path: string) => Promise<Uint8Array>,
 ): Promise<GlyphData> {
-  const json = <T>(path: string, decode: (value: unknown) => T, fallback: T): Promise<T> =>
+  const json = (path: string, validate: (value: unknown) => unknown): Promise<unknown> =>
     read(path)
-      .then((bytes) => decode(JSON.parse(new TextDecoder().decode(bytes))))
+      .then((bytes) => validate(JSON.parse(new TextDecoder().decode(bytes))))
       .catch((error: unknown) => {
         console.warn(`[glyphs] could not load ${path}:`, error);
-        return fallback;
+        return {};
       });
   const [manifest, dottoMap, nounAttribution] = await Promise.all([
-    json(ICONS_ROOT + "manifest.json", decodeManifest, {}),
-    json(ICONS_ROOT + "dotto/emoji-map.json", decodeEmojiMap, {}),
-    json(ICONS_ROOT + "noun-project/attribution.json", decodeAttribution, {}),
+    json(ICONS_ROOT + "manifest.json", (value) => {
+      if (!manifestRecord(value)) throw new TypeError("Invalid icon manifest");
+      return value;
+    }),
+    json(ICONS_ROOT + "dotto/emoji-map.json", (value) => {
+      if (!emojiRecord(value)) throw new TypeError("Invalid emoji map");
+      return value;
+    }),
+    json(ICONS_ROOT + "noun-project/attribution.json", (value) => {
+      if (!attributionRecord(value)) throw new TypeError("Invalid icon attribution");
+      return value;
+    }),
   ]);
-  const dottoFileToEmoji: Record<string, string> = {};
-  for (const [emoji, file] of Object.entries(dottoMap)) {
-    dottoFileToEmoji[file] = emoji;
-  }
-  return { manifest, dottoFileToEmoji, nounAttribution };
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function decodeManifest(value: unknown): GlyphData["manifest"] {
-  if (!record(value)) throw new TypeError("Invalid icon manifest");
-  const result: GlyphData["manifest"] = {};
-  for (const [set, files] of Object.entries(value)) {
-    if (!Array.isArray(files) || !files.every((file: unknown) => typeof file === "string"))
-      throw new TypeError(`Invalid icon files: ${set}`);
-    result[set] = files;
-  }
-  return result;
-}
-
-function decodeEmojiMap(value: unknown): Record<string, string> {
-  if (!record(value)) throw new TypeError("Invalid emoji map");
-  const result: Record<string, string> = {};
-  for (const [emoji, file] of Object.entries(value)) {
-    if (typeof file !== "string") throw new TypeError(`Invalid emoji file: ${emoji}`);
-    result[emoji] = file;
-  }
-  return result;
-}
-
-function decodeAttribution(value: unknown): GlyphData["nounAttribution"] {
-  if (!record(value)) throw new TypeError("Invalid icon attribution");
-  const result: GlyphData["nounAttribution"] = {};
-  for (const [file, item] of Object.entries(value)) {
-    if (file === "_comment" && typeof item === "string") continue;
-    if (
-      !record(item) ||
-      typeof item.name !== "string" ||
-      typeof item.creator !== "string" ||
-      (item.url !== undefined && typeof item.url !== "string")
-    )
-      throw new TypeError(`Invalid icon attribution: ${file}`);
-    result[file] = {
-      name: item.name,
-      creator: item.creator,
-      ...(item.url === undefined ? {} : { url: item.url }),
-    };
-  }
-  return result;
+  return admitGlyphData(manifest, dottoMap, nounAttribution);
 }
 
 // The set×manifest join: every (set, file) pair for the active set — or for
@@ -213,7 +224,6 @@ export function joinPairs(data: GlyphData | null, activeId: string): Pair[] {
   const out: Pair[] = [];
   for (const id of ids) {
     const set = SET_BY_ID[id];
-    if (!set) continue;
     if (!set) continue;
     for (const file of data.manifest[id] || []) out.push({ set, file });
   }

@@ -24,6 +24,7 @@ import {
   Text,
   Image,
 } from "../../sdk/gui/toolkit.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
@@ -33,14 +34,14 @@ import type { BuzzStore, RoomMsg } from "./store.ts";
 import { DEFAULT_MESSAGE_COLOR } from "../../sdk/net/chat/message.ts";
 
 export interface RoomViewCallbacks {
-  onOpenIm: (pubkey: string) => void;
-  onOpenGetInfo: (pubkey: string) => void;
-  onSendInvite: (pubkey: string) => void;
-  onInspectSignature: (message: RoomMsg, room: string) => void;
+  onOpenIm: (pubkey: string) => unknown;
+  onOpenGetInfo: (pubkey: string) => unknown;
+  onSendInvite: (pubkey: string) => unknown;
+  onInspectSignature: (message: RoomMsg, room: string) => unknown;
 }
 
 export interface RoomViewOpts {
-  store: BuzzStore;
+  store: Pick<BuzzStore, "roomConvo" | "roomSend" | "identiconUri">;
   slug: string;
   cb: RoomViewCallbacks;
 }
@@ -58,7 +59,7 @@ export function buildRoomView(window: Window, opts: RoomViewOpts): RoomViewHandl
 
 interface Internal {
   root: Window;
-  focusInput(): void;
+  focusInput(this: void): void;
 }
 
 function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
@@ -79,10 +80,29 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     color: color.get(),
   });
 
+  function ownRoomOperation<T>(run: () => Promise<T>): Promise<T> {
+    const owner = mountedEnvironmentOf(window);
+    const completion = run();
+    if (owner) owner.retirement.own(completion);
+    else
+      void completion.then(undefined, (error: unknown) => {
+        try {
+          console.error("[buzz] room action failed:", error);
+        } catch {
+          /* diagnostic sink */
+        }
+      });
+    return completion;
+  }
+
   const composer = createComposer({
-    onSend: () => doSend(),
+    onSend: () => {
+      void ownRoomOperation(doSend);
+    },
     format,
-    onColor: (v) => color.set(v),
+    onColor: (v) => {
+      color.set(v);
+    },
     mentionCandidates: (frag) => {
       const q = frag.toLowerCase();
       const out = convo.members
@@ -113,8 +133,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     ];
     if (!isSelf)
       items.push(new Menu("Send Chat Invitation").onClick(() => cb.onSendInvite(pubkey)));
-    if (canKick)
-      items.push(new Menu("Kick from room").onClick(() => void convo.room?.kick(pubkey)));
+    if (canKick) items.push(new Menu("Kick from room").onClick(() => convo.room?.kick(pubkey)));
     return items;
   }
 
@@ -170,6 +189,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     const content = new Box().grow().minW(0).wrapAnywhere();
     if (mentionsMe) row.background(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
     if (m.fromPubkey) {
+      const avatarPubkey = m.fromPubkey;
       // -0.2 is EM (lineAlign's number overload), not px — see bodyRun above.
       const av = new Image()
         .lazy()
@@ -180,9 +200,11 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
         .inlineFlex()
         .lineAlign(-0.2)
         .mR(4);
-      store.identiconUri(m.fromPubkey, 20).then((uri) => {
-        av.source(uri);
-      });
+      void ownRoomOperation(() =>
+        store.identiconUri(avatarPubkey, 20).then((uri) => {
+          if (av.lifecycle !== "disposed") av.source(uri);
+        }),
+      );
       content.child(av);
     }
     if (m.body.action) {
@@ -257,7 +279,9 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   effect(() => {
     convo.messages.get();
-    setTimeout(() => log.scrollTo(0, Number.MAX_SAFE_INTEGER), 0);
+    setTimeout(() => {
+      if (log.lifecycle !== "disposed") log.scrollTo(0, Number.MAX_SAFE_INTEGER);
+    }, 0);
   });
 
   // ── format toolbar ───────────────────────────────────────────────────────
@@ -294,7 +318,9 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
         .w(16)
         .h(16),
     )
-    .onClick((e) => composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom }));
+    .onClick((e) => {
+      composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom });
+    });
 
   const colorSlot = new Box()
     .inlineFlex()
@@ -335,7 +361,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .bindForeground(
       computed(() => (color.get().equals(DEFAULT_MESSAGE_COLOR) ? fg() : color.get())),
     );
-  const sendBtn = new Button().text("Send").onClick(() => void doSend());
+  const sendBtn = new Button().text("Send").onClick(() => ownRoomOperation(doSend));
   const inputRow = new Box()
     .flexRow()
     .gap(6)
@@ -358,9 +384,11 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   // ── members pane ─────────────────────────────────────────────────────────
   function memberRow(m: { pubkey: string; screenName?: string }): Box {
     const av = new Image().lazy().fill().pixelated().w(16).h(16);
-    store.identiconUri(m.pubkey, 16).then((uri) => {
-      av.source(uri);
-    });
+    void ownRoomOperation(() =>
+      store.identiconUri(m.pubkey, 16).then((uri) => {
+        if (av.lifecycle !== "disposed") av.source(uri);
+      }),
+    );
     const row = new Box()
       .flexRow()
       .items("center")
@@ -427,7 +455,9 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   return {
     root,
     focusInput() {
-      setTimeout(() => composer.focus(), 80);
+      setTimeout(() => {
+        composer.focus();
+      }, 80);
     },
   };
 }

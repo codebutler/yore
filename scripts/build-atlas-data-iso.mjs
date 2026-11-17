@@ -28,9 +28,7 @@
 //       --content-type application/x-iso9660-image --remote
 //   Verify: curl -I https://pc-previews.eric-c6b.workers.dev/packages/atlas-data/1.iso
 
-// @ts-nocheck — build-time / test-only Node module (not part of the browser
-// SDK surface); imports node: builtins the browser-targeted tsconfig can't type.
-import { buildIso } from "../sdk/system/files/internal/iso-builder.ts";
+import { buildIso } from "./lib/iso-builder.ts";
 import { sha256Hex } from "../sdk/system/packages/internal/verify.ts";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -45,28 +43,40 @@ export const DISC_VERSION = 1;
 export const ROUTING_VERSION = 1;
 
 // ── Geometry helpers (shared with the production ingest) ────────────────────
+/** @param {number} n */
 const round = (n, p = 1000) => Math.round(n * p) / p;
 
 // Perpendicular-distance (Douglas-Peucker) simplification on [lon,lat] pairs.
 // Identical algorithm to scripts/build-mapdata.mjs; the disc just runs it at a
 // finer tolerance so high zooms stay crisp.
+/** @param {Position[]} points
+ * @param {number} tol
+ * @returns {Position[]} */
 function simplify(points, tol) {
   if (points.length < 3) return points;
   const sqTol = tol * tol;
   const keep = new Uint8Array(points.length);
   keep[0] = keep[points.length - 1] = 1;
+  /** @type {[number, number][]} */
   const stack = [[0, points.length - 1]];
   while (stack.length) {
-    const [first, last] = stack.pop();
+    const segment = stack.pop();
+    if (!segment) throw new Error("Missing simplification segment");
+    const [first, last] = segment;
     let maxSq = 0;
     let idx = 0;
-    const [ax, ay] = points[first];
-    const [bx, by] = points[last];
+    const start = points[first],
+      end = points[last];
+    if (!start || !end) throw new Error("Missing simplification endpoint");
+    const [ax, ay] = start;
+    const [bx, by] = end;
     const dx = bx - ax;
     const dy = by - ay;
     const len = dx * dx + dy * dy;
     for (let i = first + 1; i < last; i++) {
-      const [px, py] = points[i];
+      const point = points[i];
+      if (!point) throw new Error("Missing simplification point");
+      const [px, py] = point;
       let t = len ? ((px - ax) * dx + (py - ay) * dy) / len : 0;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const cx = ax + t * dx;
@@ -82,6 +92,7 @@ function simplify(points, tol) {
       stack.push([first, idx], [idx, last]);
     }
   }
+  /** @type {Position[]} */
   const out = [];
   for (let i = 0; i < points.length; i++) {
     if (keep[i]) out.push([round(points[i][0]), round(points[i][1])]);
@@ -110,12 +121,19 @@ function simplify(points, tol) {
 //   secondaryRoads?:[{ pts, cls? }],
 //   builtFrom: string,
 // }
+/** @param {Dataset} dataset */
 export function buildAtlasDiscFiles(dataset) {
+  /** @type {Record<string, Uint8Array>} */
   const files = {};
+  /** @type {Record<string, number>} */
   const layers = {};
+  /** @param {unknown} obj */
   const gz = (obj) =>
     new Uint8Array(gzipSync(Buffer.from(JSON.stringify(obj), "utf8"), { level: 9 }));
 
+  /** @param {string} path
+   * @param {string} key
+   * @param {unknown} value */
   const put = (path, key, value) => {
     files[path] = gz(value);
     layers[key] = Array.isArray(value) ? value.length : 1;
@@ -183,11 +201,14 @@ function datasetFromBase() {
 export function datasetFromSource(dir) {
   const read = (f) => JSON.parse(readFileSync(join(dir, f), "utf8"));
   const tryRead = (f) => {
+    /** @type {unknown} */
+    let value;
     try {
-      return read(f);
+      value = JSON.parse(readFileSync(join(dir, f), "utf8"));
     } catch {
       return null;
     }
+    return value === null ? null : collection.parse(value);
   };
   // Finer tolerance than the base map (~0.003 there) so detail survives.
   const TOL = 0.0008;
@@ -198,17 +219,26 @@ export function datasetFromSource(dir) {
   const FRAME_BBOX = [-125, 24, -66.5, 49.5];
   // Wide clip box (continental US + Alaska + Hawaii) to drop Canada/Mexico
   // geometry that shares the Natural Earth North-America layers.
+  /** @type {[number, number, number, number]} */
   const CLIP = [-180, 17, -64, 72];
+  /** @param {number} lon
+   * @param {number} lat */
   const inClip = (lon, lat) => lon >= CLIP[0] && lon <= CLIP[2] && lat >= CLIP[1] && lat <= CLIP[3];
+  /** @param {Position[]} pts */
   const ptsTouch = (pts) => pts.some(([lon, lat]) => inClip(lon, lat));
 
-  const ringsOf = (geom) => {
+  /** @param {unknown} value */
+  const ringsOf = (value) => {
+    const geom = polygonGeometry.parse(value);
     const polys = geom.type === "MultiPolygon" ? geom.coordinates : [geom.coordinates];
+    /** @type {Position[][]} */
     const out = [];
     for (const poly of polys) for (const ring of poly) out.push(simplify(ring, TOL));
     return out;
   };
-  const linesOf = (geom) => {
+  /** @param {unknown} value */
+  const linesOf = (value) => {
+    const geom = lineGeometry.parse(value);
     const lines = geom.type === "MultiLineString" ? geom.coordinates : [geom.coordinates];
     return lines.map((l) => simplify(l, TOL));
   };
@@ -246,7 +276,7 @@ export function datasetFromSource(dir) {
   for (const f of citiesRaw.features) {
     const p = f.properties;
     if (p.ISO_A2 !== "US" && p.ADM0_A3 !== "USA") continue;
-    const [lon, lat] = f.geometry.coordinates;
+    const [lon, lat] = position.parse(f.geometry.coordinates);
     cities.push({
       lon: round(lon),
       lat: round(lat),
@@ -307,7 +337,7 @@ export function datasetFromSource(dir) {
   const places = tryRead("tiger_places.json");
   if (places) {
     for (const f of places.features) {
-      const c = f.geometry.type === "Point" ? f.geometry.coordinates : null;
+      const c = f.geometry.type === "Point" ? position.parse(f.geometry.coordinates) : null;
       if (!c) continue;
       dataset.cities.push({
         lon: round(c[0]),
@@ -352,12 +382,14 @@ async function main() {
   mkdirSync(join(out, ".."), { recursive: true });
   writeFileSync(out, image);
 
-  const meta = JSON.parse(Buffer.from(await gunzip(files["/meta.json"])).toString());
+  const meta = z
+    .object({ layers: z.record(z.string(), z.number()) })
+    .parse(JSON.parse(Buffer.from(await gunzip(files["/meta.json"])).toString()));
   const sha256 = await sha256Hex(image);
   // Digest sidecar — the publish workflow reads { bytes, sha256 } to write the
   // channel pointer (packages/atlas-data/latest.json), exactly like Omnia's.
   writeFileSync(
-    `${out}.json`,
+    `${String(out)}.json`,
     JSON.stringify(
       { bytes: image.length, sha256, version: DISC_VERSION, layers: meta.layers },
       null,
@@ -366,7 +398,7 @@ async function main() {
   );
 
   const layerSummary = Object.entries(meta.layers)
-    .map(([k, v]) => `${k}:${v}`)
+    .map(([k, v]) => `${k}:${String(v)}`)
     .join("  ");
   console.log("wrote", out, image.length, "bytes");
   console.log("layers", layerSummary);
@@ -374,6 +406,7 @@ async function main() {
 }
 
 // Tiny gunzip for the summary print (avoids pulling a browser helper into Node).
+/** @param {Uint8Array} u8 */
 async function gunzip(u8) {
   const { gunzipSync } = await import("node:zlib");
   return gunzipSync(Buffer.from(u8));

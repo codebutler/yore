@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { migrateFile } from "./migrate-rest-widgets.mjs";
 
+/** @param {string} src */
 const code = (src) => migrateFile("apps/x/view.ts", src).source;
 
 describe("migrate-rest-widgets", () => {

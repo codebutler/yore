@@ -18,7 +18,9 @@ page.on("console", (m) => {
     console.log("PAGE>", t);
   }
 });
-page.on("pageerror", (e) => console.log("PAGEERR>", e.message));
+page.on("pageerror", (e) => {
+  console.log("PAGEERR>", e.message);
+});
 
 await page.addInitScript(() => {
   window.__linuxWlDebug = true;
@@ -30,7 +32,9 @@ await page.waitForTimeout(2000);
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
-  const sess = await linux.openConsole();
+  const { admitLinuxProbeConsole } = await import("/scripts/linux-demo/probe-console.ts");
+  if (!linux.openConsole) throw new Error("Linux app has no openConsole intent");
+  const sess = admitLinuxProbeConsole(await linux.openConsole());
   let buf = "";
   sess.onData((b) => {
     buf += typeof b === "string" ? b : new TextDecoder().decode(b);
@@ -40,8 +44,13 @@ await page.evaluate(async () => {
   window.__wlOut = "";
 });
 
+/** @param {string} line @param {number} [waitMs] */
 async function sh(line, waitMs = 1500) {
-  await page.evaluate((l) => window.__wlSess.write(l + "\n"), line);
+  await page.evaluate((l) => {
+    const sess = window.__wlSess;
+    if (!sess) throw new Error("Linux console session is absent");
+    sess.write(l + "\n");
+  }, line);
   await page.waitForTimeout(waitMs);
 }
 
@@ -76,7 +85,7 @@ try {
     window.__comp = await mod.getWaylandCompositor(host.waylandWindowHost);
   });
 } catch (e) {
-  console.log("no compositor module:", e.message);
+  console.log("no compositor module:", String(e instanceof Error ? e.message : e));
 }
 for (let k = 0; k < 8; k++) {
   await sh("true", 200);
@@ -89,16 +98,35 @@ for (let i = 0; i < 12; i++) {
   canvasInfo = await page.evaluate(() => {
     const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
     for (const w of wins) {
-      const root = w.$root || w.shadowRoot;
+      /** @type {unknown} */
+      const legacyRoot_root = Reflect.get(w, "$root");
+      if (
+        legacyRoot_root &&
+        !(legacyRoot_root instanceof Element) &&
+        !(legacyRoot_root instanceof DocumentFragment)
+      )
+        throw new TypeError("Diagnostic requires a DOM window root");
+      const root =
+        legacyRoot_root instanceof Element || legacyRoot_root instanceof DocumentFragment
+          ? legacyRoot_root
+          : w instanceof Element
+            ? w.shadowRoot
+            : null;
       const canvas = root && root.querySelector("canvas");
       if (!canvas || canvas.width <= 1) continue;
       const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Guest probe has no 2D canvas readback context");
       try {
         const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
         let sum = 0,
           nz = 0;
         for (let j = 0; j < d.length; j += 4) {
-          sum += d[j] + d[j + 1] + d[j + 2];
+          const red = d[j],
+            green = d[j + 1],
+            blue = d[j + 2];
+          if (red === undefined || green === undefined || blue === undefined)
+            throw new Error("Incomplete pixel sample");
+          sum += red + green + blue;
           if (d[j] || d[j + 1] || d[j + 2]) nz++;
         }
         return { w: canvas.width, h: canvas.height, sum, nonzero: nz };
@@ -108,7 +136,7 @@ for (let i = 0; i < 12; i++) {
     }
     return { none: true };
   });
-  if (canvasInfo && canvasInfo.nonzero > 0) break;
+  if ((canvasInfo.nonzero ?? 0) > 0) break;
   await page.waitForTimeout(500);
 }
 console.log("CANVAS>", JSON.stringify(canvasInfo));
@@ -126,7 +154,7 @@ try {
   await wlWin.screenshot({ path: OUT.replace(/\.png$/, "-win.png") });
   console.log("window screenshot:", OUT.replace(/\.png$/, "-win.png"));
 } catch (e) {
-  console.log("no window screenshot:", e.message);
+  console.log("no window screenshot:", String(e instanceof Error ? e.message : e));
 }
 
 await browser.close();

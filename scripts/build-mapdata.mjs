@@ -32,29 +32,44 @@ import { fileURLToPath } from "node:url";
 
 // Continental US bounding box (lon/lat). Drops AK/HI so the map frames the
 // lower 48 the way the old road-trip atlases did.
+/** @type {[number, number, number, number]} */
 const BBOX = [-125, 24, -66.5, 49.5];
+/** @param {number} lon
+ * @param {number} lat */
 const inBox = (lon, lat) => lon >= BBOX[0] && lon <= BBOX[2] && lat >= BBOX[1] && lat <= BBOX[3];
 
+/** @param {number} n */
 const round = (n) => Math.round(n * 1000) / 1000;
 
 // Perpendicular distance simplification (Douglas-Peucker) on [lon,lat] pairs.
+/** @param {Position[]} points
+ * @param {number} tol
+ * @returns {Position[]} */
 function simplify(points, tol) {
   if (points.length < 3) return points;
   const sqTol = tol * tol;
   const keep = new Uint8Array(points.length);
   keep[0] = keep[points.length - 1] = 1;
+  /** @type {[number, number][]} */
   const stack = [[0, points.length - 1]];
   while (stack.length) {
-    const [first, last] = stack.pop();
+    const segment = stack.pop();
+    if (!segment) throw new Error("Missing simplification segment");
+    const [first, last] = segment;
     let maxSq = 0;
     let idx = 0;
-    const [ax, ay] = points[first];
-    const [bx, by] = points[last];
+    const start = points[first],
+      end = points[last];
+    if (!start || !end) throw new Error("Missing simplification endpoint");
+    const [ax, ay] = start;
+    const [bx, by] = end;
     const dx = bx - ax;
     const dy = by - ay;
     const len = dx * dx + dy * dy;
     for (let i = first + 1; i < last; i++) {
-      const [px, py] = points[i];
+      const point = points[i];
+      if (!point) throw new Error("Missing simplification point");
+      const [px, py] = point;
       let t = len ? ((px - ax) * dx + (py - ay) * dy) / len : 0;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const cx = ax + t * dx;
@@ -70,6 +85,7 @@ function simplify(points, tol) {
       stack.push([first, idx], [idx, last]);
     }
   }
+  /** @type {Position[]} */
   const out = [];
   for (let i = 0; i < points.length; i++)
     if (keep[i]) out.push([round(points[i][0]), round(points[i][1])]);
@@ -77,6 +93,7 @@ function simplify(points, tol) {
 }
 
 // Clip a ring's bbox test: keep rings with any vertex in/near the box.
+/** @param {Position[]} ring */
 const ringTouchesBox = (ring) => ring.some(([lon, lat]) => inBox(lon, lat));
 
 // ---- Roads -----------------------------------------------------------------

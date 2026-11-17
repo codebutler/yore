@@ -1,13 +1,15 @@
 // TabbedPane, Segmented (a tab strip included) and Sidebar take their items as a list of
 // labels too (G2): what a dropped control's Properties row edits.
 
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { describe, expect, test } from "bun:test";
 import { Segmented } from "./segmented.ts";
 import { Sidebar } from "./sidebar.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
 import type { Widget } from "./widget.ts";
 
-const roles = (w: Widget) => w.childNodes.map((c) => (c as Widget).state.semantics.role ?? "");
+const roles = (w: Widget) =>
+  w.childNodes.map((c) => widgetKernel(c as Widget).state.semantics.role ?? "");
 
 describe("item labels", () => {
   test("Segmented as a tab strip: replaces its tabs, keeps the selection when it can, else the first", () => {

@@ -90,6 +90,6 @@ export async function waitForAssets(
       return { readyAtPresentedFrames: before, afterPresentedFrames, requiredAssets: after.length };
   }
   throw new Error(
-    `Visible assets did not become paintable and presented within ${maxFrames} frames: ${JSON.stringify(collect())}`,
+    `Visible assets did not become paintable and presented within ${String(maxFrames)} frames: ${JSON.stringify(collect())}`,
   );
 }

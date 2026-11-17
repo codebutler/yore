@@ -1,3 +1,5 @@
+import { promiseFrom } from "../../sdk/std/promise.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -25,7 +27,13 @@ import { createNativeIdentity, createNativeStorage, startNativeDesktop } from ".
 async function bytes(stream: AsyncIterable<Uint8Array>): Promise<Uint8Array> {
   const parts: Uint8Array[] = [];
   for await (const part of stream) parts.push(part);
-  return new Uint8Array(await new Blob(parts).arrayBuffer());
+  const output = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
+  let offset = 0;
+  for (const part of parts) {
+    output.set(part, offset);
+    offset += part.byteLength;
+  }
+  return output;
 }
 
 test.skipIf(process.platform !== "darwin")(
@@ -81,6 +89,7 @@ test.skipIf(process.platform !== "darwin")(
         diskJournal,
         await bytes(
           exportDiskJournalTransfer(
+            // oxlint-disable-next-line typescript/require-await -- Streaming fixture preserves asynchronous iteration and rejection scheduling.
             (async function* () {
               yield { mode: "mmu" as const, path, blob: new Blob([new Uint8Array([0, 255])]) };
             })(),
@@ -109,6 +118,7 @@ test.skipIf(process.platform !== "darwin")(
         await bytes(
           exportLocalMediaTransfer(
             "https://browser.example",
+            // oxlint-disable-next-line typescript/require-await -- Streaming fixture preserves asynchronous iteration and rejection scheduling.
             (async function* () {
               yield { url, mime: "image/png", blob: new Blob([image]) };
             })(),
@@ -122,6 +132,7 @@ test.skipIf(process.platform !== "darwin")(
           exportNdkCacheTransfer(
             true,
             180,
+            // oxlint-disable-next-line typescript/require-await -- Streaming fixture preserves asynchronous iteration and rejection scheduling.
             (async function* () {
               yield {
                 store: "unpublishedEvents" as const,
@@ -134,15 +145,16 @@ test.skipIf(process.platform !== "darwin")(
       );
       const inventory = await inspectBrowserProfileOwners({
         indexedDB: {
-          databases: async () => [
-            { name: "yore-vfs" },
-            { name: "yore-identity" },
-            { name: "yore-host-mounts" },
-            { name: "yore-linux-disk-mmu" },
-            { name: "yore-ndk-cache" },
-          ],
+          databases: () =>
+            promiseFrom(() => [
+              { name: "yore-vfs" },
+              { name: "yore-identity" },
+              { name: "yore-host-mounts" },
+              { name: "yore-linux-disk-mmu" },
+              { name: "yore-ndk-cache" },
+            ]),
         },
-        caches: { keys: async () => ["yore-media-local-v1"] },
+        caches: { keys: () => promiseFrom(() => ["yore-media-local-v1"]) },
         localStorage: { length: 1 },
       });
       const sources = {
@@ -185,13 +197,16 @@ test.skipIf(process.platform !== "darwin")(
       }
       expect([
         ...new Uint8Array(
-          await (await createNativeDiskJournal(target).read("mmu", path))!.arrayBuffer(),
+          await required(
+            await createNativeDiskJournal(target).read("mmu", path),
+            "scripts/native/compose-profile-transfer.test.ts:188",
+          ).arrayBuffer(),
         ),
       ]).toEqual([0, 255]);
       expect([...new Uint8Array(await readFile(join(target, "local-media", hash)))]).toEqual([
         1, 2, 3,
       ]);
-      const ndkReceipt = JSON.parse(
+      const ndkReceipt: unknown = JSON.parse(
         await readFile(join(target, "ndk-cache-import-receipt.json"), "utf8"),
       );
       expect(ndkReceipt).toMatchObject({ present: true, version: 180, count: 1 });
@@ -202,11 +217,14 @@ test.skipIf(process.platform !== "darwin")(
       try {
         expect(
           JSON.parse(
-            ndkSqlite
-              .query<{ value: string }, []>(
-                "SELECT value FROM cache_record WHERE store='unpublishedEvents'",
-              )
-              .get()!.value,
+            required(
+              ndkSqlite
+                .query<{ value: string }, []>(
+                  "SELECT value FROM cache_record WHERE store='unpublishedEvents'",
+                )
+                .get(),
+              "scripts/native/compose-profile-transfer.test.ts:205",
+            ).value,
           ),
         ).toEqual({ id: "pending-1", event: { content: "draft" } });
       } finally {
@@ -265,77 +283,102 @@ test.skipIf(process.platform !== "darwin")(
       const [code, stderr] = await Promise.all([cli.exited, new Response(cli.stderr).text()]);
       expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
       expect(await Bun.file(join(cliTarget, "profile-import-receipt.json")).exists()).toBe(true);
-      await expect(composeNativeProfileTransfer(sources, target)).rejects.toThrow(
-        "Profile destination exists",
-      );
+      {
+        expect(composeNativeProfileTransfer(sources, target)).rejects.toThrow(
+          "Profile destination exists",
+        );
+        await Promise.resolve();
+      }
       expect(await readFile(old, "utf8")).toBe("keep");
       const link = join(scratch, "linked-profile");
       await symlink(old, link);
-      await expect(composeNativeProfileTransfer(sources, link)).rejects.toThrow(
-        "Profile destination exists",
-      );
+      {
+        expect(composeNativeProfileTransfer(sources, link)).rejects.toThrow(
+          "Profile destination exists",
+        );
+        await Promise.resolve();
+      }
       const unknownInventory = await inspectBrowserProfileOwners({
-        indexedDB: { databases: async () => [{ name: "unknown-program" }] },
-        caches: { keys: async () => [] },
+        indexedDB: { databases: () => promiseFrom(() => [{ name: "unknown-program" }]) },
+        caches: { keys: () => promiseFrom(() => []) },
         localStorage: { length: 1 },
       });
-      await expect(
-        composeNativeProfileTransfer(
-          { ...sources, inventory: unknownInventory },
-          join(scratch, "unknown-owner"),
-        ),
-      ).rejects.toThrow("Unknown browser storage owner");
-      await expect(
-        composeNativeProfileTransfer(
-          { ...sources, hostMounts: undefined },
-          join(scratch, "missing-grant-inventory"),
-        ),
-      ).rejects.toThrow("read-only grant inventory");
-      await expect(
-        composeNativeProfileTransfer(
-          {
-            ...sources,
-            hostMounts: {
-              schema: 1,
-              owner: "yore-host-mounts",
-              grants: [{ key: "documents", name: "Documents" }],
+      {
+        expect(
+          composeNativeProfileTransfer(
+            { ...sources, inventory: unknownInventory },
+            join(scratch, "unknown-owner"),
+          ),
+        ).rejects.toThrow("Unknown browser storage owner");
+        await Promise.resolve();
+      }
+      {
+        expect(
+          composeNativeProfileTransfer(
+            { ...sources, hostMounts: undefined },
+            join(scratch, "missing-grant-inventory"),
+          ),
+        ).rejects.toThrow("read-only grant inventory");
+        await Promise.resolve();
+      }
+      {
+        expect(
+          composeNativeProfileTransfer(
+            {
+              ...sources,
+              hostMounts: {
+                schema: 1,
+                owner: "yore-host-mounts",
+                grants: [{ key: "documents", name: "Documents" }],
+              },
             },
-          },
-          join(scratch, "needs-reauthorization"),
-        ),
-      ).rejects.toThrow("native reauthorization: Documents");
+            join(scratch, "needs-reauthorization"),
+          ),
+        ).rejects.toThrow("native reauthorization: Documents");
+        await Promise.resolve();
+      }
       const emptyMedia = join(scratch, "empty-media.ndjson");
       await writeFile(
         emptyMedia,
         await bytes(exportLocalMediaTransfer("https://browser.example", (async function* () {})())),
       );
-      await expect(
-        composeNativeProfileTransfer(
-          { ...sources, localMedia: emptyMedia },
-          join(scratch, "missing-media"),
-        ),
-      ).rejects.toThrow("no transferred bytes");
+      {
+        expect(
+          composeNativeProfileTransfer(
+            { ...sources, localMedia: emptyMedia },
+            join(scratch, "missing-media"),
+          ),
+        ).rejects.toThrow("no transferred bytes");
+        await Promise.resolve();
+      }
       const emptyNdk = join(scratch, "empty-ndk.ndjson");
       await writeFile(
         emptyNdk,
         await bytes(exportNdkCacheTransfer(false, 0, (async function* () {})())),
       );
-      await expect(
-        composeNativeProfileTransfer(
-          { ...sources, ndkCache: emptyNdk },
-          join(scratch, "missing-ndk"),
-        ),
-      ).rejects.toThrow("NDK cache presence changed");
+      {
+        expect(
+          composeNativeProfileTransfer(
+            { ...sources, ndkCache: emptyNdk },
+            join(scratch, "missing-ndk"),
+          ),
+        ).rejects.toThrow("NDK cache presence changed");
+        await Promise.resolve();
+      }
       const noNdkInventory = await inspectBrowserProfileOwners({
         indexedDB: {
-          databases: async () =>
-            inventory.owners
-              .filter((owner) => owner.kind === "indexeddb" && owner.name !== "yore-ndk-cache")
-              .map((owner) => ({ name: owner.name })),
+          databases: () =>
+            promiseFrom(() =>
+              inventory.owners
+                .filter((owner) => owner.kind === "indexeddb" && owner.name !== "yore-ndk-cache")
+                .map((owner) => ({ name: owner.name })),
+            ),
         },
         caches: {
-          keys: async () =>
-            inventory.owners.filter((owner) => owner.kind === "cache").map((owner) => owner.name),
+          keys: () =>
+            promiseFrom(() =>
+              inventory.owners.filter((owner) => owner.kind === "cache").map((owner) => owner.name),
+            ),
         },
         localStorage: { length: 1 },
       });
@@ -348,9 +391,10 @@ test.skipIf(process.platform !== "darwin")(
         JSON.parse(await readFile(join(withoutNdk, "ndk-cache-import-receipt.json"), "utf8")),
       ).toMatchObject({ present: false, count: 0 });
       await writeFile(media, "corrupt");
-      await expect(
-        composeNativeProfileTransfer(sources, join(scratch, "failed")),
-      ).rejects.toThrow();
+      {
+        expect(composeNativeProfileTransfer(sources, join(scratch, "failed"))).rejects.toThrow();
+        await Promise.resolve();
+      }
       expect(
         (await readdir(scratch)).some((name) => name.startsWith(".yore-profile-import-")),
       ).toBe(false);

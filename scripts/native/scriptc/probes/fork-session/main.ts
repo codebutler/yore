@@ -8,9 +8,15 @@ type Answer = { doubled: number; argv: string };
 
 const child = fork(fileURLToPath(new URL("./session.ts", import.meta.url)), ["--session=probe"]);
 const answer = await new Promise<Answer>((resolve) => {
-  child.on("message", (message: Answer) => resolve(message));
+  child.on("message", (message: Answer) => {
+    resolve(message);
+  });
   child.send({ n: 21 } satisfies Ask);
 });
-console.log(`answer: ${answer.doubled} ${answer.argv}`);
-await new Promise<void>((resolve) => child.on("exit", () => resolve()));
+console.log(`answer: ${String(answer.doubled)} ${answer.argv}`);
+await new Promise<void>((resolve) =>
+  child.on("exit", () => {
+    resolve();
+  }),
+);
 console.log("child exited");

@@ -39,7 +39,7 @@ nativeVisibility(
       throw new Error(`Native viewer visibility step timed out: ${suffix}`);
     };
     const setMinimized = async (minimized: boolean) => {
-      const script = `tell application "System Events" to tell (first process whose unix id is ${client.pid}) to set value of attribute "AXMinimized" of first window to ${minimized}`;
+      const script = `tell application "System Events" to tell (first process whose unix id is ${String(client.pid)}) to set value of attribute "AXMinimized" of first window to ${String(minimized)}`;
       const action = Bun.spawn(["osascript", "-e", script], { stdout: "pipe", stderr: "pipe" });
       const [status, stderr] = await Promise.all([
         action.exited,

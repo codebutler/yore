@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { windowFrameNode } from "../../sdk/gui/internal/window-frame/frame-node.ts";
@@ -29,14 +30,18 @@ function setup() {
   host.environment.mount(win);
   win.setVisibility(true).activate();
   const remove = addEditCommands(win);
-  const inputs = () => host.renderer.mounts.at(-1)!.inputs;
+  const inputs = () =>
+    requiredFixtureValue(
+      host.renderer.mounts.at(-1),
+      "apps/groove/context-menu.test.ts requires host.renderer.mounts.at(-1)",
+    ).inputs;
   // The user was last typing in a text field (the tempo box).
   const typingElsewhere = () => {
     const kinds = [...new Set(descendants(windowFrameNode(win)).map((n) => n.kind))];
     const field = descendants(windowFrameNode(win)).find((node) => node.kind === "text-field");
     if (!field) throw new Error(kinds.join(","));
     expect(field).toBeDefined();
-    inputs().observeFocus({ id: field!.id, focused: true });
+    inputs().observeFocus({ id: field.id, focused: true });
   };
   // A real right-click on the piano roll: the handler asks for focus, the host
   // grants it, and the menu opens on the window's own environment.
@@ -90,11 +95,17 @@ test("the piano roll's context menu rows are the window's commands, in order", (
     const items = grooveContextMenu(win).items();
     expect(items.length).toBe(ROWS.length);
     ROWS.forEach((id, index) => {
-      if (id === null) return expect(items[index]!.isSeparator()).toBe(true);
-      const command = win.command(id)!;
-      expect(items[index]!.getText()).toBe(command.getLabel());
-      expect(items[index]!.getIcon()).toBe(command.getIcon());
-      expect(items[index]!.isEnabled()).toBe(command.isEnabled());
+      if (id === null) {
+        expect(items[index].isSeparator()).toBe(true);
+        return;
+      }
+      const command = requiredFixtureValue(
+        win.command(id),
+        "the piano roll's context menu rows are the window's commands, in order requires win.command(id)",
+      );
+      expect(items[index].getText()).toBe(command.getLabel());
+      expect(items[index].getIcon()).toBe(command.getIcon());
+      expect(items[index].isEnabled()).toBe(command.isEnabled());
     });
   } finally {
     done();
@@ -106,19 +117,35 @@ test("a row's enabled state follows its command, and choosing it runs the comman
   try {
     rightClick();
     editor.add(0, 60);
-    const notes = () => editor.active.get()!.notes.length;
+    const notes = () =>
+      requiredFixtureValue(editor.active.get(), "editor fixture has an active lane").notes.length;
     const rows = () => grooveContextMenu(win).items();
-    const row = (id: string) => rows()[ROWS.indexOf(id)]!;
+    const row = (id: string) => rows()[ROWS.indexOf(id)];
     // Nothing selected: Delete Notes and Copy are off, as the commands are.
     editor.selection.set([]);
     expect(row("groove.delete").isEnabled()).toBe(false);
-    expect(row("edit.copy").isEnabled()).toBe(win.command("edit.copy")!.isEnabled());
-    editor.selection.set(editor.active.get()!.notes.map((n) => n.id));
+    expect(row("edit.copy").isEnabled()).toBe(
+      requiredFixtureValue(
+        win.command("edit.copy"),
+        'a row\'s enabled state follows its command, and choosing it runs the command once requires win.command("edit.copy")',
+      ).isEnabled(),
+    );
+    editor.selection.set(
+      requiredFixtureValue(editor.active.get(), "editor fixture has an active lane").notes.map(
+        (n) => n.id,
+      ),
+    );
     expect(row("groove.delete").isEnabled()).toBe(true);
 
     const runs: string[] = [];
-    win.command("groove.delete")!.onRun(() => void runs.push("delete"));
-    win.command("edit.select-all")!.onRun(() => void runs.push("select-all"));
+    requiredFixtureValue(
+      win.command("groove.delete"),
+      'a row\'s enabled state follows its command, and choosing it runs the command once requires win.command("groove.delete")',
+    ).onRun(() => void runs.push("delete"));
+    requiredFixtureValue(
+      win.command("edit.select-all"),
+      'a row\'s enabled state follows its command, and choosing it runs the command once requires win.command("edit.select-all")',
+    ).onRun(() => void runs.push("select-all"));
     row("edit.select-all").click();
     expect(runs).toEqual(["select-all"]);
     expect(editor.selection.get().length).toBe(1);
@@ -135,15 +162,26 @@ test("a right-click on the roll makes it the edit target, even after typing in a
   const { editor, win, typingElsewhere, rightClick, done } = setup();
   try {
     editor.add(0, 60);
-    editor.selection.set(editor.active.get()!.notes.map((n) => n.id));
+    editor.selection.set(
+      requiredFixtureValue(editor.active.get(), "editor fixture has an active lane").notes.map(
+        (n) => n.id,
+      ),
+    );
     typingElsewhere();
     // Typing in the field: Copy and Paste have no notes to act on.
-    expect(win.command("edit.copy")!.isEnabled()).toBe(false);
+    expect(
+      requiredFixtureValue(
+        win.command("edit.copy"),
+        'a right-click on the roll makes it the edit target, even after typing in a field requires win.command("edit.copy")',
+      ).isEnabled(),
+    ).toBe(false);
     rightClick();
     const rows = grooveContextMenu(win).items();
-    rows[ROWS.indexOf("edit.copy")]!.click();
-    rows[ROWS.indexOf("edit.paste")]!.click();
-    expect(editor.active.get()!.notes.length).toBe(2);
+    rows[ROWS.indexOf("edit.copy")].click();
+    rows[ROWS.indexOf("edit.paste")].click();
+    expect(
+      requiredFixtureValue(editor.active.get(), "editor fixture has an active lane").notes.length,
+    ).toBe(2);
   } finally {
     done();
   }

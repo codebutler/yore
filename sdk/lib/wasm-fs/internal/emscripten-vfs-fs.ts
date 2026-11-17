@@ -18,12 +18,19 @@
 // synchronous MemVfs (see emscripten-vfs-fs.test.ts). Real-engine fidelity
 // (errno table, stream contract) is proven in-browser by its first consumer.
 
+import type {
+  EmscriptenFs as EmFs,
+  EmscriptenFsNode as EmFsNode,
+} from "../../../platform/emscripten-fs.ts";
 import { type SyncVfs, VfsError, ERRNO } from "../../../system/kernel/internal/wasi/sync-vfs.ts";
 
 /** The synchronous FS the backend drives — SyncVfs plus `move` (a guest
  * rename). In the worker this is a futex SyncVfsClient; in tests a MemVfs
  * wrapper. */
-export interface SyncFsClient extends SyncVfs {
+export interface SyncFsClient extends Omit<SyncVfs, "write"> {
+  /** Writes all bytes synchronously or throws. This mount reports the supplied
+   * byte length itself; clients may return a count, but it is not consumed. */
+  write(path: string, offset: number, bytes: Uint8Array): void;
   move(src: string, dst: string): void;
 }
 
@@ -36,26 +43,10 @@ const EPOCH = new Date(0);
 
 /** The slice of emscripten's `FS` the backend needs. `createNode` returns an
  * FSNode we decorate; the rest are the standard helpers/ctor. */
-interface EmFsNode {
-  id?: number;
-  name: string;
-  mode: number;
-  parent: EmFsNode | null;
-  node_ops?: unknown;
-  stream_ops?: unknown;
-  vfsRel?: string;
-  [k: string]: unknown;
-}
 interface EmFsStream {
   node: EmFsNode;
   position: number;
   [k: string]: unknown;
-}
-interface EmFs {
-  createNode(parent: EmFsNode | null, name: string, mode: number, dev: number): EmFsNode;
-  isDir(mode: number): boolean;
-  isFile(mode: number): boolean;
-  ErrnoError: new (errno: number) => Error;
 }
 
 /** Whence constants for llseek (SEEK_SET/CUR/END). */
@@ -143,16 +134,22 @@ export function createVfsFs(FS: EmFs, client: SyncFsClient, opts: VfsFsOpts = {}
     },
     rename(oldNode: EmFsNode, newDir: EmFsNode, newName: string) {
       const dst = joinRel(relOf(newDir), newName);
-      call(() => client.move(relOf(oldNode), dst));
+      call(() => {
+        client.move(relOf(oldNode), dst);
+      });
       oldNode.parent = newDir;
       oldNode.name = newName;
       oldNode.vfsRel = dst;
     },
     unlink(parent: EmFsNode, name: string) {
-      call(() => client.remove(joinRel(relOf(parent), name)));
+      call(() => {
+        client.remove(joinRel(relOf(parent), name));
+      });
     },
     rmdir(parent: EmFsNode, name: string) {
-      call(() => client.remove(joinRel(relOf(parent), name)));
+      call(() => {
+        client.remove(joinRel(relOf(parent), name));
+      });
     },
     readdir(node: EmFsNode): string[] {
       const items = call(() => client.list(relOf(node)));
@@ -170,7 +167,11 @@ export function createVfsFs(FS: EmFs, client: SyncFsClient, opts: VfsFsOpts = {}
     },
     setattr(node: EmFsNode, a: { mode?: number; size?: number; timestamp?: unknown }) {
       if (a.mode != null) node.mode = a.mode;
-      if (a.size != null) call(() => client.truncate(relOf(node), a.size!));
+      const size = a.size;
+      if (size != null)
+        call(() => {
+          client.truncate(relOf(node), size);
+        });
     },
   };
 
@@ -203,7 +204,9 @@ export function createVfsFs(FS: EmFs, client: SyncFsClient, opts: VfsFsOpts = {}
       // Copy out of the (possibly SAB-backed) HEAP view before handing to the
       // client — the client may transfer/serialize it.
       const chunk = buffer.slice(offset, offset + length);
-      call(() => client.write(relOf(stream.node), position, chunk));
+      call(() => {
+        client.write(relOf(stream.node), position, chunk);
+      });
       return length;
     },
   };

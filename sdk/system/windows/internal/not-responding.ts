@@ -35,7 +35,9 @@ export function watchWindowResponsiveness(
       return messageDialog(message, { title, buttons, owner: win, modal: false, signal });
     },
     quit: async (app) => (await import("../../apps.ts")).quitApp(app),
-    wait: () => policy.wait(),
+    wait: () => {
+      policy.wait();
+    },
   });
   let debug = false;
   try {

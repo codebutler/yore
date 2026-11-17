@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+  addressCrumbs,
+  addressSuggestions,
   canonicalUrl,
   displayUrl,
   normalizeInput,
@@ -83,5 +85,94 @@ describe("Surf addresses", () => {
     expect(sameAddress("HTTPS://A.test/x", "https://a.test/x")).toBe(true);
     expect(sameAddress("https://a.test/x", "https://a.test/y")).toBe(false);
     expect(sameAddress("not a url", "https://a.test/")).toBe(false);
+  });
+});
+
+describe("address crumbs", () => {
+  test("a web address is its origin, then each part of its path", () => {
+    expect(addressCrumbs("https://example.test/docs/guide.html?x=1#top")).toEqual([
+      { label: "https://example.test", address: "https://example.test/", pinned: true },
+      { label: "docs", address: "https://example.test/docs/", joined: false },
+      {
+        label: "guide.html?x=1#top",
+        address: "https://example.test/docs/guide.html?x=1#top",
+        joined: false,
+      },
+    ]);
+  });
+
+  test("a YoreNet address keeps its friendly host", () => {
+    expect(addressCrumbs("yore://neighbors/eric/Shared/")).toEqual([
+      { label: "yore://neighbors", address: "yore://neighbors/", pinned: true },
+      { label: "eric", address: "yore://neighbors/eric/", joined: false },
+      { label: "Shared", address: "yore://neighbors/eric/Shared/", joined: false },
+    ]);
+    expect(addressCrumbs("yore://alice/")).toEqual([
+      { label: "yore://alice", address: "yore://alice/", pinned: true },
+    ]);
+  });
+
+  test("a crumb reads its part decoded", () => {
+    expect(addressCrumbs("file:///System/Web/Welcome%20to%20YoreNet.html").at(-1)).toEqual({
+      label: "Welcome to YoreNet.html",
+      address: "file:///System/Web/Welcome%20to%20YoreNet.html",
+      joined: false,
+    });
+  });
+
+  test("a decoded crumb never fakes structure or hides text", () => {
+    const crumbs = addressCrumbs("https://evil.test/bank.test%2Flogin%3Fx%23y%E2%80%AEtxt");
+    expect(crumbs.at(-1)?.label).toBe("bank.test%2Flogin%3Fx%23y%E2%80%AEtxt");
+    expect(crumbs[0]).toEqual({
+      label: "https://evil.test",
+      address: "https://evil.test/",
+      pinned: true,
+    });
+  });
+
+  test("userinfo before the host is not shown as the host", () => {
+    expect(addressCrumbs("https://bank.test@evil.test/login")[0]?.label).toBe("https://evil.test");
+    expect(addressCrumbs("https://a@bank.test@evil.test/")[0]?.label).toBe("https://evil.test");
+    expect(addressCrumbs("https://evil.test\\bank.test/")[0]?.label).toBe("https://evil.test");
+  });
+
+  test("a file address reads like a path", () => {
+    expect(addressCrumbs("file:///Home/Site/index.html")).toEqual([
+      { label: "file:///", address: "file:///", pinned: true },
+      { label: "Home", address: "file:///Home/", joined: true },
+      { label: "Site", address: "file:///Home/Site/", joined: false },
+      { label: "index.html", address: "file:///Home/Site/index.html", joined: false },
+    ]);
+  });
+
+  test("a query on the origin is its own crumb; odd addresses are one crumb", () => {
+    expect(addressCrumbs("https://example.test?q=a")).toEqual([
+      { label: "https://example.test", address: "https://example.test/", pinned: true },
+      { label: "?q=a", address: "https://example.test/?q=a" },
+    ]);
+    expect(addressCrumbs("view-source:https://a.test/")).toEqual([
+      { label: "view-source:https://a.test/" },
+    ]);
+    expect(addressCrumbs("")).toEqual([]);
+  });
+});
+
+describe("address suggestions", () => {
+  const bookmarks = [{ url: "https://example.test/", title: "Example" }];
+  test("bookmarks come first, then pages visited, each once", () => {
+    expect(
+      addressSuggestions("exa", bookmarks, ["https://example.test/", "https://example.test/a"]),
+    ).toEqual([
+      {
+        address: "https://example.test/",
+        label: "Example",
+        detail: "https://example.test/",
+        icon: "bookmark",
+      },
+      { address: "https://example.test/a", label: "https://example.test/a", icon: "clock" },
+    ]);
+  });
+  test("nothing typed suggests nothing", () => {
+    expect(addressSuggestions("  ", bookmarks, ["https://example.test/"])).toEqual([]);
   });
 });

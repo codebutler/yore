@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { admitNativeHostAddon } from "./native-host-addon.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,13 +10,14 @@ let output;
 const args = process.argv.slice(2).filter((arg) => arg !== "--");
 for (let index = 0; index < args.length; index++) {
   if (args[index] === "--out" && args[index + 1]) output = resolve(args[++index]);
-  else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  else throw new Error(`Unknown or incomplete option: ${String(args[index])}`);
 }
 assert.ok(output, "Bundle probe requires --out");
 
 const resources = dirname(fileURLToPath(import.meta.url));
 const addonPath = resolve(resources, "macos-host.node");
-const addon = require(addonPath);
+const addon = admitNativeHostAddon(createRequire(import.meta.url)(addonPath));
+/** @type {ReturnType<typeof addon.createWindow>|undefined} */
 let host;
 try {
   host = addon.createWindow({ title: "Yore self-contained bundle probe", width: 420, height: 280 });

@@ -1,11 +1,14 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { createNativeWebDocumentHost } from "./web-document-host.ts";
 
-const host = createNativeWebDocumentHost(async (path) => {
-  if (path.endsWith("fonts.css"))
-    return new TextEncoder().encode('src: url("../../../../../fonts/ui.woff2")');
-  if (path === "fonts/ui.woff2") return new Uint8Array([1, 2, 3]);
-  throw new Error("missing");
+const host = createNativeWebDocumentHost((path) => {
+  return fixturePromise(() => {
+    if (path.endsWith("fonts.css"))
+      return new TextEncoder().encode('src: url("../../../../../fonts/ui.woff2")');
+    if (path === "fonts/ui.woff2") return new Uint8Array([1, 2, 3]);
+    throw new Error("missing");
+  });
 });
 
 test("native web documents carry the same CSP, fonts, title fallback and app-link routing", async () => {

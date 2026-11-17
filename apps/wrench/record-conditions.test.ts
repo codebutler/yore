@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { formatRecordCondition, parseRecordCondition } from "./record-conditions.ts";
 
@@ -12,7 +13,15 @@ test("common validation rules round-trip through visual conditions", () => {
   ]) {
     const visual = parseRecordCondition(when);
     expect(visual).not.toBeNull();
-    expect(formatRecordCondition(visual!, types)).toBe(when);
+    expect(
+      formatRecordCondition(
+        requiredFixtureValue(
+          visual,
+          "common validation rules round-trip through visual conditions requires visual",
+        ),
+        types,
+      ),
+    ).toBe(when);
   }
 });
 

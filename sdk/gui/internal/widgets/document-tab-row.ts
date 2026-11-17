@@ -43,7 +43,7 @@ export interface DocumentTabRowOptions {
    *  Default true; a lone well is always strong. */
   readonly strong?: ReadSignal<boolean>;
   activate(): void;
-  close(): void;
+  close(this: void): void;
   /** Called after each title change: a live rename changes the row's width
    *  without resizing the strip, so its overflow must be re-measured. */
   titleChanged(): void;
@@ -114,7 +114,9 @@ export function documentTabRow(
       .hover(new Style().foreground(foregroundColor(0.85)).background(foregroundColor(0.05)))
       .bindSelected(options.active)
       .selectedStyle(new Style().foreground(foregroundColor(1)).background(inputColor()))
-      .onClick(() => options.activate()),
+      .onClick(() => {
+        options.activate();
+      }),
   )
     .onKeyEvent((event) => {
       if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;

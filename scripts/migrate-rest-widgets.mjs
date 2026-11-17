@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+/** @import { MigrationClass } from "./migrate-widgets-lib.mjs" */
 // Toolkit consolidation, PR 5: the rest of the duplicates. Each merge is a
 // spec for the shared engine (migrate-widgets-lib.mjs), run in turn:
 //   Dot → Badge `.dot(size)`; Img → Image `.lazy().fill().pixelated()`;
@@ -20,7 +21,11 @@ const WRENCH_SCOPE = [
   "sdk/wren/language/annotations.test.ts",
 ];
 
-const same = (file) => ({ file, rewrite: (args) => ({ args: args.join(", "), chain: "" }) });
+/** @param {string} file @returns {MigrationClass} */
+const same = (file) => ({
+  file,
+  rewrite: /** @param {string[]} args */ (args) => ({ args: args.join(", "), chain: "" }),
+});
 
 /** A Line's direction becomes a Shape's line figure. */
 export const LINE_FIGURE = new Map([
@@ -30,8 +35,10 @@ export const LINE_FIGURE = new Map([
   ["up", "diagonalUp"],
 ]);
 
+/** @param {string} text */
 const unquote = (text) => /^["'](.*)["']$/.exec(text.trim())?.[1] ?? null;
 
+/** @type {ReturnType<typeof createMigration>[]} */
 export const migrations = [
   createMigration({
     target: "Badge",
@@ -42,7 +49,7 @@ export const migrations = [
         "Dot",
         {
           file: "dot.ts",
-          rewrite: (args) =>
+          rewrite: /** @param {string[]} args */ (args) =>
             args.length > 1 ? null : { args: "", chain: `.dot(${args[0] ?? ""})` },
         },
       ],
@@ -60,7 +67,7 @@ export const migrations = [
         "Img",
         {
           file: "img.ts",
-          rewrite: (args) =>
+          rewrite: /** @param {string[]} args */ (args) =>
             args.length ? null : { args: "", chain: ".lazy().fill().pixelated()" },
         },
       ],
@@ -78,14 +85,15 @@ export const migrations = [
         "Tabs",
         {
           file: "tabs.ts",
-          rewrite: (args) => {
+          rewrite: /** @param {string[]} args */ (args) => {
             if (args.length === 0) return { args: '[], { variant: "strip" }', chain: "" };
-            if (args.length === 1) return { args: `${args[0]}, { variant: "strip" }`, chain: "" };
+            if (args.length === 1)
+              return { args: `${String(args[0])}, { variant: "strip" }`, chain: "" };
             const opts = args[1].replace(/\s+/g, " ").trim();
             if (/^\{ ?variant: "(subtle|strip)" ?\}$/.test(opts))
               return { args: args.join(", "), chain: "" };
             if (/^\{ ?subtle: true ?\}$/.test(opts))
-              return { args: `${args[0]}, { variant: "subtle" }`, chain: "" };
+              return { args: `${String(args[0])}, { variant: "subtle" }`, chain: "" };
             return null;
           },
         },
@@ -94,7 +102,7 @@ export const migrations = [
         "ViewToggle",
         {
           file: "view-toggle.ts",
-          rewrite: (args) =>
+          rewrite: /** @param {string[]} args */ (args) =>
             args.length > 1
               ? null
               : { args: `${args[0] ?? "undefined"}, { variant: "icons" }`, chain: "" },
@@ -120,8 +128,10 @@ export const migrations = [
         "ComboBox",
         {
           file: "combo-box.ts",
-          rewrite: (args) =>
-            args.length > 1 ? null : { args: "", chain: args.length ? `.options(${args[0]})` : "" },
+          rewrite: /** @param {string[]} args */ (args) =>
+            args.length > 1
+              ? null
+              : { args: "", chain: args.length ? `.options(${String(args[0])})` : "" },
         },
       ],
     ]),
@@ -141,7 +151,7 @@ export const migrations = [
         "Panel",
         {
           file: "panel.ts",
-          rewrite: (args) =>
+          rewrite: /** @param {string[]} args */ (args) =>
             args.length > 1 ? null : { args: args.join(", "), chain: '.look("panel")' },
         },
       ],
@@ -169,7 +179,7 @@ export const migrations = [
         "Line",
         {
           file: "line.ts",
-          rewrite: (args) => {
+          rewrite: /** @param {string[]} args */ (args) => {
             if (args.length === 0) return { args: '"horizontalLine"', chain: "" };
             const dir = args.length === 1 ? unquote(args[0]) : null;
             const figure = dir && LINE_FIGURE.get(dir);
@@ -203,6 +213,7 @@ const frameMigration = () => migrations[4];
 const shapeMigration = () => migrations[5];
 
 /** Runs every merge over one file, in turn. */
+/** @param {string} path @param {string} source */
 export function migrateFile(path, source) {
   let out = source;
   const notes = [];

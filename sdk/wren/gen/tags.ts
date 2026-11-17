@@ -1,3 +1,5 @@
+import { defined as checkedInvariant } from "../invariants.ts";
+import { propertyAt } from "../../std/record.ts";
 // The `@wren-*` JSDoc vocabulary (docs/superpowers/plans/2026-09-23-wren-
 // bindings-generation.md § 5.4, .claude/rules/wren.md § Bindings). A tag is
 // the ONLY way to settle what a declaration's types and names cannot: no
@@ -195,7 +197,7 @@ export function readTags(
   for (const { name, text: rawText } of raw) {
     if (!name.startsWith("wren-")) continue;
     const text = rawText.trim();
-    const spec = TAG_VOCABULARY[name];
+    const spec = propertyAt(TAG_VOCABULARY, name);
     const fail = (why: string) => errors.push(`${where}: @${name} ${why}`);
     if (!spec) {
       fail(`is not a @wren-* tag (see .claude/rules/wren.md § Bindings).`);
@@ -207,11 +209,11 @@ export function readTags(
     }
     const words = text ? text.split(/\s+/) : [];
     const word = () => {
-      if (words.length !== 1 || !IDENT.test(words[0]!)) {
+      if (words.length !== 1 || !IDENT.test(checkedInvariant(words[0], "required words[0]"))) {
         fail(`takes one name, got "${text}".`);
         return null;
       }
-      return words[0]!;
+      return checkedInvariant(words[0], "required words[0]");
     };
     switch (name) {
       case "wren-service":
@@ -228,19 +230,31 @@ export function readTags(
       case "wren-hidden":
         // One name on a function: that optional parameter. Anything else is
         // the reason, for the reader.
-        if (site === "member" && words.length === 1 && IDENT.test(words[0]!))
-          hiddenParams.add(words[0]!);
+        if (
+          site === "member" &&
+          words.length === 1 &&
+          IDENT.test(checkedInvariant(words[0], "required words[0]"))
+        )
+          hiddenParams.add(checkedInvariant(words[0], "required words[0]"));
         else t.hidden = true;
         break;
       case "wren-name":
-        if (words.length === 1 && IDENT.test(words[0]!)) t.name = words[0]!;
+        if (words.length === 1 && IDENT.test(checkedInvariant(words[0], "required words[0]")))
+          t.name = checkedInvariant(words[0], "required words[0]");
         else if (site === "member" && words.length === 2 && words.every((w) => IDENT.test(w)))
-          paramNames.set(words[0]!, words[1]!);
+          paramNames.set(
+            checkedInvariant(words[0], "required words[0]"),
+            checkedInvariant(words[1], "required words[1]"),
+          );
         else fail(`takes a Wren name, or a parameter's name and its Wren name.`);
         break;
       case "wren-type": {
         const eq = /^([A-Za-z_]\w*)\s*=\s*(.+)$/.exec(text);
-        if (eq && site === "member") paramTypes.set(eq[1]!, eq[2]!.trim());
+        if (eq && site === "member")
+          paramTypes.set(
+            checkedInvariant(eq[1], "required eq[1]"),
+            checkedInvariant(eq[2], "required eq[2]").trim(),
+          );
         else if (text) t.type = text;
         else fail(`needs a type in the annotation notation ("List(of Num)", "Printable or Null").`);
         break;
@@ -249,26 +263,43 @@ export function readTags(
       case "wren-text": {
         const params = name === "wren-int" ? intParams : textParams;
         if (!words.length) t[name === "wren-int" ? "int" : "text"] = true;
-        else if (site === "member" && words.length === 1 && IDENT.test(words[0]!))
-          params.add(words[0]!);
+        else if (
+          site === "member" &&
+          words.length === 1 &&
+          IDENT.test(checkedInvariant(words[0], "required words[0]"))
+        )
+          params.add(checkedInvariant(words[0], "required words[0]"));
         else fail(`takes nothing, or on a function one parameter's name.`);
         break;
       }
       case "wren-callback": {
-        if (words.length !== 2 || !IDENT.test(words[0]!) || !IDENT.test(words[1]!)) {
+        if (
+          words.length !== 2 ||
+          !IDENT.test(checkedInvariant(words[0], "required words[0]")) ||
+          !IDENT.test(checkedInvariant(words[1], "required words[1]"))
+        ) {
           fail(`takes a parameter's name and once | held | <member>, got "${text}".`);
           break;
         }
-        const life = words[1]!;
+        const life = checkedInvariant(words[1], "required words[1]");
         callbacks.set(
-          words[0]!,
+          checkedInvariant(words[0], "required words[0]"),
           life === "once" || life === "held" ? { kind: life } : { kind: "member", member: life },
         );
         break;
       }
       case "wren-slot": {
-        const keyed = words.length >= 2 ? /^([A-Za-z_]\w*)=([A-Za-z_]\w*)$/.exec(words[1]!) : null;
-        if (words.length < 2 || !IDENT.test(words[0]!) || (!keyed && !IDENT.test(words[1]!))) {
+        const keyed =
+          words.length >= 2
+            ? /^([A-Za-z_]\w*)=([A-Za-z_]\w*)$/.exec(
+                checkedInvariant(words[1], "required words[1]"),
+              )
+            : null;
+        if (
+          words.length < 2 ||
+          !IDENT.test(checkedInvariant(words[0], "required words[0]")) ||
+          (!keyed && !IDENT.test(checkedInvariant(words[1], "required words[1]")))
+        ) {
           fail(
             `takes a parameter's name, the slot's name (or key=listProperty) and a label, got "${text}".`,
           );
@@ -276,19 +307,24 @@ export function readTags(
         }
         if (keyed) {
           slots.push({
-            param: words[0]!,
+            param: checkedInvariant(words[0], "required words[0]"),
             name: "",
             label: words.slice(2).join(" ") || "Page",
-            keyed: { param: keyed[1]!, list: keyed[2]! },
+            keyed: {
+              param: checkedInvariant(keyed[1], "required keyed[1]"),
+              list: checkedInvariant(keyed[2], "required keyed[2]"),
+            },
           });
           break;
         }
-        const slotName = words[1]!;
+        const slotName = checkedInvariant(words[1], "required words[1]");
         if (slots.some((s) => s.name === slotName)) fail(`names the slot "${slotName}" twice.`);
         slots.push({
-          param: words[0]!,
+          param: checkedInvariant(words[0], "required words[0]"),
           name: slotName,
-          label: words.slice(2).join(" ") || slotName[0]!.toUpperCase() + slotName.slice(1),
+          label:
+            words.slice(2).join(" ") ||
+            checkedInvariant(slotName[0], "required slotName[0]").toUpperCase() + slotName.slice(1),
         });
         break;
       }
@@ -316,9 +352,13 @@ export function readTags(
         const rule: { -readonly [K in keyof EventCoalesceTag]: EventCoalesceTag[K] } = {};
         for (const w of words) {
           const eq = /^([A-Za-z_]\w*)=([A-Za-z_]\w*)$/.exec(w);
-          if (eq?.[1] === "per" && rule.per === undefined) rule.per = eq[2]!;
+          if (eq?.[1] === "per" && rule.per === undefined)
+            rule.per = checkedInvariant(eq[2], "required eq[2]");
           else if (eq && eq[1] !== "per" && rule.when === undefined)
-            rule.when = { field: eq[1]!, equals: eq[2]! };
+            rule.when = {
+              field: checkedInvariant(eq[1], "required eq[1]"),
+              equals: checkedInvariant(eq[2], "required eq[2]"),
+            };
           else {
             fail(
               `takes nothing, a sample field and the value that merges (state=over), and/or per=<field> (per=id), got "${text}".`,

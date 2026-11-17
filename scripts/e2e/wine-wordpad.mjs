@@ -17,7 +17,7 @@ async function ensureBins() {
     if (existsSync(path)) continue;
     const url = `https://pc-previews.eric-c6b.workers.dev/wine-assembly/binaries/win98-apps/${name}`;
     const resp = await fetch(url);
-    if (!resp.ok) throw new Error(`fetch ${name}: ${resp.status}`);
+    if (!resp.ok) throw new Error(`fetch ${name}: ${String(resp.status)}`);
     await writeFile(path, Buffer.from(await resp.arrayBuffer()));
   }
 }
@@ -39,6 +39,7 @@ const results = [];
     { id: "write", label: "Write", bytes: writeBytes, name: "write.exe" },
   ]) {
     const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+    /** @type {string[]} */
     const logs = [];
     page.on("console", (m) => {
       const t = m.text();
@@ -53,7 +54,7 @@ const results = [];
       timeout: 120000,
     });
     await page.waitForFunction(
-      () => !!document.querySelector("#yore-taskbar") && !!navigator.serviceWorker?.controller,
+      () => !!document.querySelector("#yore-taskbar") && !!navigator.serviceWorker.controller,
       null,
       { timeout: 90000 },
     );
@@ -62,7 +63,7 @@ const results = [];
     });
     await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
     await page.waitForFunction(
-      () => !!document.querySelector("#yore-taskbar") && !!navigator.serviceWorker?.controller,
+      () => !!document.querySelector("#yore-taskbar") && !!navigator.serviceWorker.controller,
       null,
       { timeout: 90000 },
     );
@@ -70,15 +71,14 @@ const results = [];
     // Install + launch via openExe (companions + bundled runtime DLLs).
     const launch = await page.evaluate(
       async ({ demoId }) => {
-        const { loadAppModule } = await import("/sdk/system/apps.ts");
+        const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
         const { installDemo, exePath, demoDlls } = await import("/apps/wine/demos-store.ts");
         const { WINE_DEMOS } = await import("/apps/wine/catalog.ts");
         const demo = WINE_DEMOS.find((d) => d.id === demoId);
         if (!demo) return { ok: false, err: "demo missing" };
         await installDemo(demo);
         const path = exePath(demo);
-        const wine = await loadAppModule("wine");
-        if (typeof wine?.openExe !== "function") return { ok: false, err: "no openExe" };
+        const wine = await loadWineApp();
         await wine.openExe(path, {
           args: demo.args,
           winver: demo.winver,

@@ -20,6 +20,7 @@ import type {
   SlideObj as ModelObject,
   SlideStack,
 } from "./slide-types.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 const DEFAULT_WIDTH = 640;
 const DEFAULT_HEIGHT = 400;
@@ -181,7 +182,7 @@ function mapCard(
   backgroundIds: ReadonlySet<string>,
   fallbackBackgroundId: string,
 ): RenderCard {
-  const id = string(card.id, `card-${index + 1}`);
+  const id = string(card.id, `card-${String(index + 1)}`);
   const backgroundId =
     typeof card.bgId === "string" && backgroundIds.has(card.bgId)
       ? card.bgId
@@ -201,7 +202,7 @@ export function mapSlideDocument(stack: SlideStack): SlideDocument {
     ? stack.backgrounds
     : [{ id: "bg-default", objects: [] }];
   const backgrounds = sourceBackgrounds.map((background, index) =>
-    mapBackground(background, `bg-${index + 1}`),
+    mapBackground(background, `bg-${String(index + 1)}`),
   );
   const backgroundIds = new Set(backgrounds.map((background) => background.id));
   const firstBackground = backgrounds[0];
@@ -244,7 +245,7 @@ export interface SlideObjectSurfaceRef {
 
 /** DesignSurface identity for one model object. Unique even when persisted ids collide. */
 export function slideObjectSurfaceId(layer: SlideLayer, index: number, objectId: string): string {
-  return `object:${layer}:${index}:${objectId}`;
+  return `object:${layer}:${String(index)}:${objectId}`;
 }
 
 export function parseSlideObjectSurfaceId(id: string): SlideObjectSurfaceRef | null {
@@ -316,7 +317,7 @@ export function createSlideItemsOf(): (
     const modelCard = stack.cards[cardIndex] ?? stack.cards[0];
     if (!modelCard) throw new Error("Slide stack requires a card");
     const modelBackground =
-      stack.backgrounds.find((candidate) => candidate.id === modelCard?.bgId) ??
+      stack.backgrounds.find((candidate) => candidate.id === modelCard.bgId) ??
       stack.backgrounds[0];
     if (!modelBackground) throw new Error("Slide stack requires a background");
     const items: SlideDesignItem[] = [];
@@ -339,7 +340,7 @@ export function createSlideItemsOf(): (
       );
       // Index into the persisted array, not the filtered render list, so a
       // duplicate or missing id still points at one model object.
-      model?.objects.forEach((candidate, index) => {
+      model.objects.forEach((candidate, index) => {
         const object = mapSlideObject(candidate);
         if (!object) return;
         items.push(
@@ -407,7 +408,7 @@ export function slideAuthorKeyCommand(event: SlideAuthorKey): SlideAuthorKeyComm
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (event.meta) return null;
   if (!mod && (key === "Delete" || key === "Backspace")) return { type: "delete" };
-  const arrow = ARROWS[key];
+  const arrow = propertyAt(ARROWS, key);
   if (arrow)
     return { type: "nudge", dx: arrow[0], dy: arrow[1], resize: event.shift, fine: event.ctrl };
   return null;

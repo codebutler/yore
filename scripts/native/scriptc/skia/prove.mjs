@@ -2,6 +2,7 @@
 // bun scripts/native/scriptc/skia/prove.mjs <scratch-dir>
 // SCRIPTC / SKIA_CACHE / SDL_SOURCE / SDL_SHARED / SKIA_FRAME_CACHE retain
 // the capability probe builder's meanings. No source/dependency downloads.
+import { jsonRecord, jsonArray, jsonStrings } from "../json-values.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
@@ -17,6 +18,8 @@ const scratch = resolve(scratchArg);
 if (scratch === repository || scratch.startsWith(repository + "/"))
   throw new Error("Native build output must be outside the checkout");
 mkdirSync(scratch, { recursive: true });
+/** @param {string} command @param {string[]} args
+ * @param {{env?:NodeJS.ProcessEnv,cwd?:string}} [options] */
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
     cwd: repository,
@@ -26,7 +29,9 @@ function run(command, args, options = {}) {
   });
   if (result.error) throw result.error;
   if (result.status !== 0)
-    throw new Error(`${command} failed (${result.status})\n${result.stdout}${result.stderr}`);
+    throw new Error(
+      `${command} failed (${String(result.status)})\n${result.stdout}${result.stderr}`,
+    );
   return result;
 }
 const scriptc = process.env.SCRIPTC || (await ensureScriptc()).cli;
@@ -60,13 +65,28 @@ const sources = [
   join(here, "probe.mm"),
   join(repository, "scripts/native/text-accessibility-probe.mm"),
 ];
-const objects = sources.map((_, index) => join(scratch, `shim-${index}.o`));
+const objects = sources.map((_, index) => join(scratch, `shim-${String(index)}.o`));
 for (let index = 0; index < sources.length; index++)
   run("xcrun", ["clang++", ...flags, "-c", sources[index], "-o", objects[index]]);
-const manifest = JSON.parse(readFileSync(join(base, "link/ffi.json"), "utf8"));
+const manifest = jsonRecord(
+  JSON.parse(readFileSync(join(base, "link/ffi.json"), "utf8")),
+  "Frame FFI manifest",
+);
 manifest.functions = [
-  ...JSON.parse(readFileSync(join(here, "symbols.ffi.json"), "utf8")).functions,
-  ...JSON.parse(readFileSync(join(here, "callbacks.ffi.json"), "utf8")).functions,
+  ...jsonArray(
+    jsonRecord(
+      JSON.parse(readFileSync(join(here, "symbols.ffi.json"), "utf8")),
+      "Skia FFI manifest",
+    ).functions,
+    "Skia FFI functions",
+  ),
+  ...jsonArray(
+    jsonRecord(
+      JSON.parse(readFileSync(join(here, "callbacks.ffi.json"), "utf8")),
+      "Callback FFI manifest",
+    ).functions,
+    "Callback FFI functions",
+  ),
   {
     name: "probeTreeFrame",
     symbol: "ysc_probe_tree_frame",
@@ -80,7 +100,12 @@ manifest.functions = [
     returns: "i32",
   },
 ];
-manifest.libraries = [...objects, ...manifest.libraries.map((path) => resolve(base, "link", path))];
+manifest.libraries = [
+  ...objects,
+  ...jsonStrings(manifest.libraries, "Frame FFI libraries").map((path) =>
+    resolve(base, "link", path),
+  ),
+];
 const ffi = join(scratch, "ffi.json");
 writeFileSync(ffi, JSON.stringify(manifest, null, 2) + "\n");
 const executable = join(scratch, "skia-static-api");

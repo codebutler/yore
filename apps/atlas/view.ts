@@ -367,18 +367,24 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       .icon("plus")
       .group("Map")
       .shortcut("+", "=")
-      .onRun(() => engine.zoomAt("in")),
+      .onRun(() => {
+        engine.zoomAt("in");
+      }),
     new Command("atlas.zoom-out", "Zoom Out")
       .icon("minus")
       .group("Map")
       .shortcut("-")
-      .onRun(() => engine.zoomAt("out")),
+      .onRun(() => {
+        engine.zoomAt("out");
+      }),
     new Command("atlas.fit-route", "Fit Route")
       .icon("target")
       .group("Map")
       .tooltip("Fit the route in the map")
       .bindEnabled(computed(() => (plan.get()?.itinerary.steps.length ?? 0) > 0))
-      .onRun(() => engine.fitRoute()),
+      .onRun(() => {
+        engine.fitRoute();
+      }),
     new Command("atlas.find", "Find…")
       .icon("search")
       .group("Edit")

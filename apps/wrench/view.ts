@@ -135,7 +135,7 @@ import {
 } from "../../sdk/wren/runtime/tray-model.ts";
 import { bindingMenuEntries, buildBindingEditor } from "./binding-editor.ts";
 import { bindingSources, type BindingContext } from "./binding-selector.ts";
-import { rowExpectation, type BindingExpectation } from "./binding-fit.ts";
+import { isCell, rowExpectation, type BindingExpectation } from "./binding-fit.ts";
 import { trayConnectMembers, trayFormulaRow, traySelectionMember } from "./tray-type.ts";
 import { buildBindingsPanel } from "./bindings-view.ts";
 import { bindingCycles, formulaUnitId } from "./formula-units.ts";
@@ -1434,8 +1434,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       // A new binding of a row that writes back starts linked.
       twoWay: was ? was.twoWay === true : target.expected?.kind === "cell",
       cell: computed(() => {
-        const t = typeOf.get();
-        return t?.kind === "class" && t.name === "Signal";
+        return isCell(typeOf.get() ?? null);
       }),
       onFormula: setDraft,
       submit: () => commit(),

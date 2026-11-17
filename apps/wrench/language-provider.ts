@@ -64,6 +64,7 @@ import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
 import { parseTypeText, recordLangClasses } from "../../sdk/wren/runtime/record-model.ts";
 import { trayItemType } from "./tray-type.ts";
+import { heldType, isCell } from "./cell-type.ts";
 import { TRAY_ITEM_SOURCES, trayRowText } from "../../sdk/wren/runtime/tray-model.ts";
 
 /** The classes whose rows are a member (`#items`): a Store, a Query. */
@@ -557,10 +558,7 @@ export function wrenchLanguageProvider(
         ?.expressionType(
           formulaUnitId({ formId: form.id, objectId: repeater, key: REPEATER_ITEMS_KEY }),
         );
-      const held =
-        items?.kind === "class" && (items.name === "Signal" || items.name === "Computed")
-          ? items.args?.[0]
-          : items;
+      const held = heldType(items ?? null) ?? items;
       if (held?.kind === "class" && held.name === "List" && held.args?.[0]) item = held.args[0];
       // A class whose rows are a member (#items: a Store, a Query over one)
       // holds its type argument.
@@ -837,8 +835,8 @@ export function rowType(types: ControlRegistry, control: ControlSpec, key: strin
  *  class, a cell or computed by what it holds; a union by any member. */
 export function fitsRow(type: Type, row: Type): boolean {
   if (type.kind === "any" || row.kind === "any") return true;
-  if (type.kind === "class" && (type.name === "Signal" || type.name === "Computed"))
-    return type.args?.[0] ? fitsRow(type.args[0], row) : true;
+  const held = heldType(type);
+  if (held) return fitsRow(held, row);
   if (type.kind === "union") return type.of.every((t) => fitsRow(t, row));
   if (row.kind === "union") return row.of.some((r) => fitsRow(type, r));
   if (row.kind === "literal")
@@ -905,7 +903,7 @@ export function formulaProblems(
       );
   const bind = control?.binds?.[ref.key];
   const type = service?.expressionType(unit) ?? null;
-  if (bind?.twoWay && type && !(type.kind === "class" && type.name === "Signal"))
+  if (bind?.twoWay && type && !isCell(type))
     out.push(
       whole(
         "not-linkable",

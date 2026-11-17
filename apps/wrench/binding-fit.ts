@@ -6,6 +6,7 @@ import type { Type } from "../../sdk/wren/language/types.ts";
 import type { PropSpec } from "../../sdk/wren/runtime/controls/types.ts";
 import { TRAY_ITEM_SOURCES } from "../../sdk/wren/runtime/tray-model.ts";
 import { fitsRow } from "./language-provider.ts";
+import { heldType, isCell } from "./cell-type.ts";
 
 /** What a formula row takes. `list`: a list of items (a List, a Store or
  *  Query, or a cell or block holding a list — what an Items row reads).
@@ -16,17 +17,7 @@ export type BindingExpectation =
   | { readonly kind: "cell"; readonly item: Type | null }
   | { readonly kind: "value"; readonly type: Type };
 
-/** What a cell (a Signal or Computed) holds; null for anything else. */
-export function heldType(type: Type | null): Type | null {
-  if (type?.kind === "class" && (type.name === "Signal" || type.name === "Computed"))
-    return type.args?.[0] ?? { kind: "any" };
-  return null;
-}
-
-/** A cell a row can write back to: a Signal. */
-export function isCell(type: Type | null): boolean {
-  return type?.kind === "class" && type.name === "Signal";
-}
+export { heldType, isCell };
 
 /** Readable as a cell (a Signal or a Computed). */
 export function isReadCell(type: Type | null): boolean {

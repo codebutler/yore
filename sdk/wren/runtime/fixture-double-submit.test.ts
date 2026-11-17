@@ -5,7 +5,7 @@ import { Rooms } from "../generated/net/rooms/Rooms.ts";
 import { Nostr } from "../generated/system/nostr/Nostr.ts";
 import { Mail } from "../generated/system/mail/Mail.ts";
 import type { ServiceBinding } from "../bindings/define.ts";
-import type { ListView } from "../../gui/lists.ts";
+import type { ListView, Select } from "../../gui/lists.ts";
 import { parseProject } from "./project-model.ts";
 import { createFakes } from "./testing/fakes.ts";
 import { startProgramHost } from "./testing/program-host.ts";
@@ -86,7 +86,13 @@ test("Chat Room ignores a second Connect while Rooms.join waits", async () => {
   });
   const run = await startProgramHost(fixture("chat-room"), { fakes });
   try {
-    run.type("transport", "selectedIndex", 1);
+    // The user picks the YoreNet channel: opens the drop-down, then clicks
+    // its row. (Setting selectedIndex is a pick made in code, which a
+    // Select, like a ListView, does not report, so the two-way Selected
+    // cell the sample reads at Connect would never hear it.)
+    await run.click("transport");
+    const yoreNet = (run.widget("transport") as Select).getRowWidgets()[1]!;
+    await run.click(yoreNet, true);
     const first = run.fire("connectButton", "Click");
     await entered(() => calls, 1);
     expect(run.get("connectButton", "enabled")).toBe(false);

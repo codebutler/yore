@@ -1124,14 +1124,18 @@ class Repeater is Widget {
   // the rows reorder, and clears when the row leaves. With keyed rows
   // (`rowKeys`) the pick is the key at that index and follows it; with only a
   // count (`rowCount`) the pick is a place: it clears only past a new count,
-  // and a program whose items move sets it again.
+  // and a program whose items move sets it again. A place the list does not
+  // have (past its rows, or any place before it has rows) is refused with an
+  // error; a pick made before its row arrives is `selectedKey`'s.
   selectedIndex as Num or Null
 
   // Picks the row at that index (null: none). The pick stays on the row when
   // the rows reorder, and clears when the row leaves. With keyed rows
   // (`rowKeys`) the pick is the key at that index and follows it; with only a
   // count (`rowCount`) the pick is a place: it clears only past a new count,
-  // and a program whose items move sets it again.
+  // and a program whose items move sets it again. A place the list does not
+  // have (past its rows, or any place before it has rows) is refused with an
+  // error; a pick made before its row arrives is `selectedKey`'s.
   selectedIndex=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))
 
   // Picks the row with that key (`rowKeys`; null: none). The pick stays on
@@ -1246,14 +1250,18 @@ class Repeater is Widget {
   // the rows reorder, and clears when the row leaves. With keyed rows
   // (`rowKeys`) the pick is the key at that index and follows it; with only a
   // count (`rowCount`) the pick is a place: it clears only past a new count,
-  // and a program whose items move sets it again.
+  // and a program whose items move sets it again. A place the list does not
+  // have (past its rows, or any place before it has rows) is refused with an
+  // error; a pick made before its row arrives is `selectedKey`'s.
   selectedIndex() as Repeater
 
   // Picks the row at that index (null: none). The pick stays on the row when
   // the rows reorder, and clears when the row leaves. With keyed rows
   // (`rowKeys`) the pick is the key at that index and follows it; with only a
   // count (`rowCount`) the pick is a place: it clears only past a new count,
-  // and a program whose items move sets it again.
+  // and a program whose items move sets it again. A place the list does not
+  // have (past its rows, or any place before it has rows) is refused with an
+  // error; a pick made before its row arrives is `selectedKey`'s.
   selectedIndex(index as Num) as Repeater
 
   // Its row widgets, in order: every one it holds, whether or not it is drawn

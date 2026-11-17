@@ -1481,12 +1481,24 @@ export class Repeater extends Widget {
    * when the rows reorder, and clears when the row leaves. With keyed rows
    * (`rowKeys`) the pick is the key at that index and follows it; with only
    * a count (`rowCount`) the pick is a place: it clears only past a new
-   * count, and a program whose items move sets it again.
+   * count, and a program whose items move sets it again. A place the list
+   * does not have (past its rows, or any place before it has rows) is
+   * refused with an error; a pick made before its row arrives is
+   * `selectedKey`'s.
    */
   selectedIndex(index: number | null): this {
     // A change, not a read: a caller building rows inside its own effect
     // must not come to depend on them.
-    untrack(() => this.#selectIndex(index));
+    untrack(() => {
+      if (index !== null) {
+        const count = this.#rowCount();
+        if (!Number.isInteger(index) || index < 0 || index >= count)
+          throw new RangeError(
+            `Repeater.selectedIndex: no row at ${index} (the list has ${count} rows).`,
+          );
+      }
+      this.#selectIndex(index);
+    });
     return this;
   }
 

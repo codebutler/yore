@@ -445,6 +445,33 @@ test("a pick whose key no row has yet waits for it", () => {
   mounted.dispose();
 });
 
+test("selectedIndex refuses a place the list does not have, and keeps its pick", () => {
+  // A place names a row that is there; a pick made before its row arrives
+  // is selectedKey's. Wrench warns about a stored index this refuses.
+  const { list } = keyedList();
+  const mounted = list.mount(new RecordingRenderer(), "index-refused");
+  // No rows yet: no place at all.
+  expect(() => list.selectedIndex(0)).toThrow(RangeError);
+  expect(() => list.selectedIndex(7)).toThrow(/7.*0 rows/);
+  list.rowKeys(["a", "b"]);
+  list.selectedIndex(1);
+  for (const bad of [2, -1, 0.5, Number.NaN])
+    expect(() => list.selectedIndex(bad)).toThrow(RangeError);
+  expect(list.getSelectedKey()).toBe("b");
+  // null clears; a count's places and rows of its own are refused alike.
+  list.selectedIndex(null);
+  expect(list.getSelectedIndex()).toBe(null);
+  list.rowCount(3);
+  expect(() => list.selectedIndex(3)).toThrow(/3.*3 rows/);
+  list.selectedIndex(2);
+  expect(list.getSelectedIndex()).toBe(2);
+  mounted.dispose();
+  const own = new Repeater().rowsSelectable(true).children([new Box(), new Box()]);
+  expect(() => own.selectedIndex(2)).toThrow(RangeError);
+  own.selectedIndex(1);
+  expect(own.getSelectedIndex()).toBe(1);
+});
+
 test("a double-click activates the keyed row it went down on, after the rows moved", () => {
   const { list, needed } = keyedList();
   const renderer = new RecordingRenderer();

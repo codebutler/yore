@@ -118,14 +118,13 @@ jobs:
           bun scripts/atlas/build-tiger-edition.mjs --year ${{ matrix.year }} --states "$STATES"
           echo "$(( $(date +%s) - start ))" > "$RUNNER_TEMP/build-seconds"
 
+      # The whole <iso>.json is ~1 MB nationally (per-key tallies); the summary
+      # gets its key fields (scripts/atlas/tiger/digest.ts), the log the same.
       - name: Report digest
         run: |
-          echo "### Atlas USA ${{ matrix.year }} disc built (states ${{ inputs.states }}, publish=${{ inputs.publish }}) — wall time $(cat "$RUNNER_TEMP/build-seconds")s" >> "$GITHUB_STEP_SUMMARY"
-          echo '```json' >> "$GITHUB_STEP_SUMMARY"
-          cat data/atlas/_dist/atlas-${{ matrix.year }}.iso.json >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          # Also in the log, where `gh run view --log` can read it.
-          cat data/atlas/_dist/atlas-${{ matrix.year }}.iso.json
+          echo "### Atlas USA ${{ matrix.year }} disc built (states ${{ inputs.states }}, publish=${{ inputs.publish }})" >> "$GITHUB_STEP_SUMMARY"
+          bun scripts/atlas/tiger/digest.ts data/atlas/_dist/atlas-${{ matrix.year }}.iso.json "$(cat "$RUNNER_TEMP/build-seconds")" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The national disc is multi-GB (1992 ≈ 2.2 GiB), which `wrangler r2 object
       # put` CANNOT upload — it has a hard 300 MiB single-file cap and does no

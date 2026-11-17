@@ -26,19 +26,26 @@ function literal(text: string): string | null {
 function parseOne(text: string): RecordCondition | null {
   const m = /^([a-z][A-Za-z0-9_]*)\.value(\.trim\(\))?\s*(==|!=)\s*(.+)$/.exec(text);
   if (m) {
-    const value = literal(m[4]!.trim());
+    const field = m[1];
+    const operator = m[3];
+    const rawValue = m[4];
+    if (field === undefined || operator === undefined || rawValue === undefined) return null;
+    const value = literal(rawValue.trim());
     if (value === null) return null;
-    if (value === "" && m[3] === "!=")
-      return { field: m[1]!, check: "not-empty", value: "", trim: !!m[2] };
-    if (value === "" && m[3] === "==")
-      return { field: m[1]!, check: "empty", value: "", trim: !!m[2] };
+    if (value === "" && operator === "!=")
+      return { field, check: "not-empty", value: "", trim: !!m[2] };
+    if (value === "" && operator === "==")
+      return { field, check: "empty", value: "", trim: !!m[2] };
     if (m[2]) return null;
-    return { field: m[1]!, check: m[3] === "==" ? "equals" : "not-equals", value };
+    return { field, check: operator === "==" ? "equals" : "not-equals", value };
   }
   const contains = /^([a-z][A-Za-z0-9_]*)\.value\.contains\(("(?:[^"\\]|\\.)*")\)$/.exec(text);
   if (contains) {
-    const value = literal(contains[2]!);
-    return value === null ? null : { field: contains[1]!, check: "contains", value };
+    const field = contains[1];
+    const literalValue = contains[2];
+    if (field === undefined || literalValue === undefined) return null;
+    const value = literal(literalValue);
+    return value === null ? null : { field, check: "contains", value };
   }
   return null;
 }

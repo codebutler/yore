@@ -100,14 +100,20 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   ): void {
     if (!pubkey) return;
     const items: Menu[] = [
-      new Menu("Browse Files").onClick(() => void openBrowse(pubkey)),
-      new Menu("Message in Buzz").onClick(() => void openImInBuzz(pubkey)),
+      new Menu("Browse Files").onClick(() => openBrowse(pubkey)),
+      new Menu("Message in Buzz").onClick(() => openImInBuzz(pubkey)),
       new Menu().separator(),
-      new Menu("Add to Hot List").onClick(() => store.addToHotList(pubkey, screenName)),
+      new Menu("Add to Hot List").onClick(() => {
+        store.addToHotList(pubkey, screenName);
+      }),
     ];
     if (filePath) {
       items.push(new Menu().separator());
-      items.push(new Menu("Copy Wire Link").onClick(() => store.copyWireLink(pubkey, filePath)));
+      items.push(
+        new Menu("Copy Wire Link").onClick(() => {
+          store.copyWireLink(pubkey, filePath);
+        }),
+      );
     }
     openMenu({ x, y, menu: new Menu().replaceItems(items) }, desktopEnvironment());
   }
@@ -116,17 +122,23 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   //  Search pane
   // =========================================================================
   const queryText = signal("");
+  // Input/Select notifications are synchronous; the view action owns search completion.
+  cx.action("search", () => store.runSearch(queryText.get()));
 
   const searchInput = new Input()
     .placeholder("Search for file name, title, or artist…")
     .autocomplete("off")
     .spellcheck(false)
-    .onInput((v) => queryText.set(v))
-    .onEnter(() => void store.runSearch(queryText.get()));
+    .onInput((v) => {
+      queryText.set(v);
+    })
+    .onEnter(() => {
+      cx.dispatch("search");
+    });
 
   const kindSelect = new Select(KIND_OPTIONS).onChange((v) => {
     store.searchKind.set(v);
-    if (store.searchActive()) void store.runSearch(queryText.get());
+    if (store.searchActive()) cx.dispatch("search");
   });
 
   const searchBar = new Box()
@@ -140,14 +152,16 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       new Button("Search")
         .minW(0)
         .padX(10)
-        .onClick(() => void store.runSearch(queryText.get())),
+        .onClick(() => store.runSearch(queryText.get())),
     )
     .child(
       new Button("Cancel")
         .minW(0)
         .padX(10)
         .bindEnabled(computed(() => store.searchActive()))
-        .onClick(() => store.cancelSearch()),
+        .onClick(() => {
+          store.cancelSearch();
+        }),
     );
 
   function userCell(r: SearchRow): Text {
@@ -158,7 +172,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     return span;
   }
 
-  const ping = (r: SearchRow) => (r.ping != null ? r.ping + " ms" : "—");
+  const ping = (r: SearchRow) => (r.ping != null ? String(r.ping) + " ms" : "—");
   const resultsTable = new DataTable()
     .bindData(
       computed(() => {
@@ -172,7 +186,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
                 r.artist,
                 r.album,
                 r.durationSec ? fmtTime(r.durationSec) : "",
-                r.bitrateKbps ? r.bitrateKbps + "k" : "",
+                r.bitrateKbps ? String(r.bitrateKbps) + "k" : "",
                 fmtBytes(r.size),
                 String(r.sources),
                 userCell(r),
@@ -197,7 +211,9 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       }),
     )
     .rowSelection()
-    .onRowClick(({ id, shift, ctrlOrMeta }) => store.toggleSelect(id, shift || ctrlOrMeta));
+    .onRowClick(({ id, shift, ctrlOrMeta }) => {
+      store.toggleSelect(id, shift || ctrlOrMeta);
+    });
 
   // Columns depend on the type filter (audio gets the tag columns).
   effect(() => {
@@ -265,7 +281,9 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   const wishOpen = signal(false);
   const wishQuery = signal("");
   const wishKindSig = signal("");
-  const wishKind = new Select(KIND_OPTIONS).onChange((v) => wishKindSig.set(v));
+  const wishKind = new Select(KIND_OPTIONS).onChange((v) => {
+    wishKindSig.set(v);
+  });
 
   function addWish(): void {
     store.addWishlist(wishQuery.get(), wishKindSig.get() || null);
@@ -274,7 +292,9 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   }
   const wishInput = new Input()
     .placeholder("Save a search…")
-    .onInput((v) => wishQuery.set(v))
+    .onInput((v) => {
+      wishQuery.set(v);
+    })
     .onEnter(addWish);
 
   const wishList = new Box()
@@ -299,7 +319,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
                 store.searchKind.set(w.kind || "");
                 kindSelect.value(w.kind || "");
                 store.clearWishHits(w.id);
-                void store.runSearch(w.query);
+                return store.runSearch(w.query);
               }),
           );
           if (w.hits > 0) {
@@ -318,7 +338,9 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
               .look("ghost")
               .foreground(fg(0.6))
               .tooltip("Remove")
-              .onClick(() => store.removeWishlist(w.id)),
+              .onClick(() => {
+                store.removeWishlist(w.id);
+              }),
           );
           return row;
         },
@@ -339,13 +361,15 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .gap(4)
         .cursor("pointer")
         .foreground(fg())
-        .onClick(() => wishOpen.set(!wishOpen.get()))
+        .onClick(() => {
+          wishOpen.set(!wishOpen.get());
+        })
         .child(new Text().style("inline").bindText(computed(() => (wishOpen.get() ? "▾" : "▸"))))
         .child(
           new Text().style("inline").bindText(
             computed(() => {
               const n = store.wishRows().length;
-              return "Wishlist" + (n ? ` (${n})` : "");
+              return "Wishlist" + (n ? ` (${String(n)})` : "");
             }),
           ),
         ),
@@ -405,7 +429,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           );
           row.child(new Text(c.name).style("inline").grow().foreground(fg()));
           row.child(
-            new Text(c.online ? `${c.libCount} files` : "offline")
+            new Text(c.online ? `${String(c.libCount)} files` : "offline")
               .style("inline")
               .foreground(fg(0.6))
               .size(13),
@@ -415,12 +439,14 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
               .look("ghost")
               .foreground(fg(0.6))
               .tooltip("Remove from Hot List")
-              .onClick(() => store.removeFromHotList(c.pubkey)),
+              .onClick(() => {
+                store.removeFromHotList(c.pubkey);
+              }),
           );
           row.onRightClick(({ x, y }) => {
             openPeerMenu(x, y, c.pubkey, c.name);
           });
-          row.onDoubleClick(() => void openBrowse(c.pubkey));
+          row.onDoubleClick(() => openBrowse(c.pubkey));
           return row;
         },
         new Box().flexCol(),
@@ -517,7 +543,10 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .style("inline")
         .weight(700)
         .bindText(
-          computed(() => `${store.libraryStats().tagged}/${store.libraryStats().taggedTotal}`),
+          computed(
+            () =>
+              `${String(store.libraryStats().tagged)}/${String(store.libraryStats().taggedTotal)}`,
+          ),
         ),
     );
   taggedRow.child(libProgress);
@@ -574,11 +603,13 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           new Button("Rescan")
             .minW(0)
             .padX(10)
-            .onClick(() => store.rescan()),
+            .onClick(() => {
+              store.rescan();
+            }),
         ),
     )
     .child(rootsTable)
-    .child(new Button("Add Folder…").onClick(() => void addFolder()));
+    .child(new Button("Add Folder…").onClick(() => addFolder()));
 
   // =========================================================================
   //  Transfer pane
@@ -615,17 +646,28 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   function transferActions(r: TransferRow, direction: "download" | "upload"): Box {
     const wrap = new Box().flexRow().justify("end").gap(4);
     if (r.status === "paused" && direction === "download") {
-      wrap.child(smallBtn("Resume", () => store.resumeDownload(r.reqId)));
+      wrap.child(
+        smallBtn("Resume", () => {
+          store.resumeDownload(r.reqId);
+        }),
+      );
     }
     if (r.status === "transferring" || r.status === "queued") {
       wrap.child(
-        smallBtn("Cancel", () =>
-          direction === "upload" ? store.cancelUpload(r.reqId) : store.cancelDownload(r.reqId),
-        ),
+        smallBtn("Cancel", () => {
+          if (direction === "upload") store.cancelUpload(r.reqId);
+          else store.cancelDownload(r.reqId);
+        }),
       );
     }
     if (r.status === "complete" && direction === "download" && r.savePath) {
-      wrap.child(smallBtn("Open", () => store.openSavedFile(r.savePath!)));
+      wrap.child(
+        smallBtn("Open", () => {
+          // The row can change between rendering the action and clicking it.
+          const path = r.savePath;
+          if (path !== null) store.openSavedFile(path);
+        }),
+      );
     }
     return wrap;
   }
@@ -672,7 +714,9 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           new Button("Clear Completed")
             .minW(0)
             .padX(10)
-            .onClick(() => store.clearCompleted()),
+            .onClick(() => {
+              store.clearCompleted();
+            }),
         ),
     );
 
@@ -803,9 +847,9 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .fill()
     .background(fg(0.04))
     .child(
-      new Segmented(TABS, { variant: "strip" })
-        .bindValue(store.activeTab)
-        .onChange((value) => store.activeTab.set(value)),
+      new Segmented(TABS, { variant: "strip" }).bindValue(store.activeTab).onChange((value) => {
+        store.activeTab.set(value);
+      }),
     )
     .child(body);
 
@@ -825,7 +869,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   return { root };
 }
 
-function smallBtn(label: string, onClick: () => void): Button {
+function smallBtn(label: string, onClick: () => void | Promise<void>): Button {
   return new Button()
     .text(label)
     .background(transparent())

@@ -97,7 +97,10 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
   });
   // The index may be missing because its first request failed.
   effect(() => {
-    if (query.get().trim() && !ctx.index.get()) untrack(() => ctx.ensureIndex());
+    if (query.get().trim() && !ctx.index.get())
+      untrack(() => {
+        ctx.ensureIndex();
+      });
   });
 
   const countText = computed(() => {
@@ -131,8 +134,12 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     magnifier: false,
   })
     .bindValue(query)
-    .onInput((v) => query.set(v))
-    .onEnter(() => run())
+    .onInput((v) => {
+      query.set(v);
+    })
+    .onEnter(() => {
+      run();
+    })
     .onKeys((k) => {
       if (k.kind !== "down") return;
       const dir = k.key === "ArrowDown" ? 1 : k.key === "ArrowUp" ? -1 : 0;
@@ -176,7 +183,9 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
 
   const goButton = new Button("Go To")
     .bindEnabled(computed(() => rows.get().some((r) => !r.header)))
-    .onClick(() => run());
+    .onClick(() => {
+      run();
+    });
 
   // ⌘F and bringing the tab to the front put the caret in the field.
   const focusField = (): void => {

@@ -30,7 +30,8 @@ test("no source hides a member from Wren", () => {
       readFileSync(file, "utf8")
         .split("\n")
         .forEach((line, index) => {
-          if (/^\s*(\/\*\*|\*).*@wren-hidden\b/.test(line)) found.push(`${rel}:${index + 1}`);
+          if (/^\s*(\/\*\*|\*).*@wren-hidden\b/.test(line))
+            found.push(`${rel}:${String(index + 1)}`);
         });
     }
   expect(found).toEqual([...APPROVED]);

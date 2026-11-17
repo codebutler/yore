@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { Color } from "../../std/color.ts";
 import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { glyphBadge } from "./glyph-layout.ts";
@@ -34,16 +36,18 @@ const readIcon = (source: string): Promise<Uint8Array> =>
   readFile(fileURLToPath(new URL(`../../../${source}`, import.meta.url)));
 // CanvasKit has no SVG decoder; the browser host supplies these pixels.
 // A distinctive sample exercises tint, luminance and image ownership here.
-const rasterizeSvg = async () => {
-  const data = new Uint8ClampedArray(48 * 48 * 4);
-  for (let y = 0; y < 48; y++)
-    for (let x = 0; x < 48; x++) {
-      const offset = (y * 48 + x) * 4;
-      const white = !(x === 24 && y === 24);
-      data[offset] = data[offset + 1] = data[offset + 2] = white ? 255 : 0;
-      data[offset + 3] = x === 32 && y === 14 ? 140 : 255;
-    }
-  return { width: 48, height: 48, data };
+const rasterizeSvg = () => {
+  return fixturePromise(() => {
+    const data = new Uint8ClampedArray(48 * 48 * 4);
+    for (let y = 0; y < 48; y++)
+      for (let x = 0; x < 48; x++) {
+        const offset = (y * 48 + x) * 4;
+        const white = !(x === 24 && y === 24);
+        data[offset] = data[offset + 1] = data[offset + 2] = white ? 255 : 0;
+        data[offset + 3] = x === 32 && y === 14 ? 140 : 255;
+      }
+    return { width: 48, height: 48, data };
+  });
 };
 const makeIcons = () => new SkiaIcons(kit, readIcon, undefined, { rasterizeSvg });
 const preload = (icons: SkiaIcons, ...names: string[]) =>
@@ -51,7 +55,10 @@ const preload = (icons: SkiaIcons, ...names: string[]) =>
 
 test("unknown icon leaves the frame paintable and warns once", () => {
   const icons = makeIcons();
-  const surface = kit.MakeSurface(48, 48)!;
+  const surface = requireFixture(
+    kit.MakeSurface(48, 48),
+    "skia-icons.test.ts:54: expected kit.MakeSurface(48, 48)",
+  );
   const warnings: string[] = [];
   const originalWarn = console.warn;
   console.warn = (...values: unknown[]) => warnings.push(values.join(" "));
@@ -69,8 +76,14 @@ test("unknown icon leaves the frame paintable and warns once", () => {
 test("a parsed path is released when native path setup fails", async () => {
   const icons = makeIcons();
   await preload(icons, "pin");
-  const surface = kit.MakeSurface(48, 48)!;
-  const sample = kit.Path.MakeFromSVGString("M0 0h1v1z")!;
+  const surface = requireFixture(
+    kit.MakeSurface(48, 48),
+    "skia-icons.test.ts:72: expected kit.MakeSurface(48, 48)",
+  );
+  const sample = requireFixture(
+    kit.Path.MakeFromSVGString("M0 0h1v1z"),
+    'skia-icons.test.ts:73: expected kit.Path.MakeFromSVGString("M0 0h1v1z")',
+  );
   const prototype = Object.getPrototypeOf(sample) as Pick<Path, "delete" | "setFillType">;
   sample.delete();
   const originalDelete = prototype.delete;
@@ -84,9 +97,9 @@ test("a parsed path is released when native path setup fails", async () => {
     throw new Error("injected path setup failure");
   };
   try {
-    expect(() => icons.draw(surface.getCanvas(), "pin", ICON_RECT, RED)).toThrow(
-      "injected path setup failure",
-    );
+    expect(() => {
+      icons.draw(surface.getCanvas(), "pin", ICON_RECT, RED);
+    }).toThrow("injected path setup failure");
     expect(deletes).toBe(1);
     expect(icons.resourceCount).toBe(1);
   } finally {
@@ -100,11 +113,16 @@ test("a parsed path is released when native path setup fails", async () => {
 test("tint is released when luminance filter acquisition fails", async () => {
   const icons = makeIcons();
   await preload(icons, "tic80");
-  const surface = kit.MakeSurface(48, 48)!;
+  const surface = requireFixture(
+    kit.MakeSurface(48, 48),
+    "skia-icons.test.ts:103: expected kit.MakeSurface(48, 48)",
+  );
   const sample = kit.ColorFilter.MakeBlend(kit.RED, kit.BlendMode.SrcIn);
   const prototype = Object.getPrototypeOf(sample) as Pick<ColorFilter, "delete">;
   sample.delete();
   const originalDelete = prototype.delete;
+  // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+  // oxlint-disable-next-line typescript/unbound-method
   const originalMakeLuma = kit.ColorFilter.MakeLuma;
   let deletes = 0;
   prototype.delete = function () {
@@ -115,9 +133,9 @@ test("tint is released when luminance filter acquisition fails", async () => {
     throw new Error("injected luminance filter failure");
   };
   try {
-    expect(() => icons.draw(surface.getCanvas(), "tic80", ICON_RECT, RED)).toThrow(
-      "injected luminance filter failure",
-    );
+    expect(() => {
+      icons.draw(surface.getCanvas(), "tic80", ICON_RECT, RED);
+    }).toThrow("injected luminance filter failure");
     expect(deletes).toBe(1);
   } finally {
     kit.ColorFilter.MakeLuma = originalMakeLuma;
@@ -130,7 +148,10 @@ test("tint is released when luminance filter acquisition fails", async () => {
 test("filters and layer paint are released when layer setup fails", async () => {
   const icons = makeIcons();
   await preload(icons, "tic80");
-  const surface = kit.MakeSurface(48, 48)!;
+  const surface = requireFixture(
+    kit.MakeSurface(48, 48),
+    "skia-icons.test.ts:133: expected kit.MakeSurface(48, 48)",
+  );
   const sampleFilter = kit.ColorFilter.MakeBlend(kit.RED, kit.BlendMode.SrcIn);
   const filterPrototype = Object.getPrototypeOf(sampleFilter) as Pick<ColorFilter, "delete">;
   sampleFilter.delete();
@@ -157,9 +178,9 @@ test("filters and layer paint are released when layer setup fails", async () => 
     throw new Error("injected layer setup failure");
   };
   try {
-    expect(() => icons.draw(surface.getCanvas(), "tic80", ICON_RECT, RED)).toThrow(
-      "injected layer setup failure",
-    );
+    expect(() => {
+      icons.draw(surface.getCanvas(), "tic80", ICON_RECT, RED);
+    }).toThrow("injected layer setup failure");
     expect(filterDeletes).toBe(3);
     expect(paintDeletes).toBe(1);
   } finally {
@@ -173,7 +194,10 @@ test("filters and layer paint are released when layer setup fails", async () => 
 
 test("every named icon paints and cached native paths are released", async () => {
   const icons = makeIcons(),
-    surface = kit.MakeSurface(48, 48)!;
+    surface = requireFixture(
+      kit.MakeSurface(48, 48),
+      "skia-icons.test.ts:176: expected kit.MakeSurface(48, 48)",
+    );
   try {
     await Promise.all([...new Set(Object.values(ICON_ASSETS))].map((asset) => icons.load(asset)));
     // First paints request size-specific atlas sprites. Verify after those
@@ -196,13 +220,16 @@ test("every named icon paints and cached native paths are released", async () =>
       );
       const image = surface.makeImageSnapshot();
       try {
-        const pixels = image.readPixels(0, 0, {
-          width: 48,
-          height: 48,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!;
+        const pixels = requireFixture(
+          image.readPixels(0, 0, {
+            width: 48,
+            height: 48,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-icons.test.ts:199: expected image.readPixels(0, 0, { width: 48, height: 48, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB",
+        );
         expect(
           Array.from(pixels).some((value, index) => index % 4 === 3 && value > 0),
           name,
@@ -221,7 +248,10 @@ test("every named icon paints and cached native paths are released", async () =>
 
 test("luminance icons preserve black cutouts and translucent white strokes and fills", async () => {
   const icons = makeIcons(),
-    surface = kit.MakeSurface(48, 48)!;
+    surface = requireFixture(
+      kit.MakeSurface(48, 48),
+      "skia-icons.test.ts:224: expected kit.MakeSurface(48, 48)",
+    );
   await preload(icons, "tic80", "wasm4");
   const draw = (name: string) => {
     surface.getCanvas().clear(kit.TRANSPARENT);
@@ -236,13 +266,16 @@ test("luminance icons preserve black cutouts and translucent white strokes and f
     const image = surface.makeImageSnapshot();
     try {
       return Array.from(
-        image.readPixels(x, y, {
-          width: 1,
-          height: 1,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          image.readPixels(x, y, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-icons.test.ts:239: expected image.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+        ),
       );
     } finally {
       image.delete();
@@ -263,7 +296,10 @@ test("luminance icons preserve black cutouts and translucent white strokes and f
 });
 
 test("mounted Icon uses em geometry, inherits tint, and updates its retained name", async () => {
-  const surface = kit.MakeSurface(48, 48)!;
+  const surface = requireFixture(
+    kit.MakeSurface(48, 48),
+    "skia-icons.test.ts:266: expected kit.MakeSurface(48, 48)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const reads: Promise<Uint8Array>[] = [];
@@ -308,13 +344,16 @@ test("mounted Icon uses em geometry, inherits tint, and updates its retained nam
     const image = surface.makeImageSnapshot();
     try {
       return Array.from(
-        image.readPixels(0, 0, {
-          width: 48,
-          height: 48,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          image.readPixels(0, 0, {
+            width: 48,
+            height: 48,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-icons.test.ts:311: expected image.readPixels(0, 0, { width: 48, height: 48, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB",
+        ),
       );
     } finally {
       image.delete();
@@ -352,7 +391,10 @@ test("mounted Icon uses em geometry, inherits tint, and updates its retained nam
 });
 
 test("composite Glyph lays out base, inside, and overlay using shared metrics", () => {
-  const surface = kit.MakeSurface(48, 48)!;
+  const surface = requireFixture(
+    kit.MakeSurface(48, 48),
+    "skia-icons.test.ts:355: expected kit.MakeSurface(48, 48)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const target = {
@@ -382,11 +424,17 @@ test("composite Glyph lays out base, inside, and overlay using shared metrics", 
     renderer.draw(tree);
     expect(tree.rect(glyph.id)).toMatchObject({ width: 28, height: 28 });
     const layers = glyphIconLayers(
-      glyph.state.content.glyph!,
+      requireFixture(
+        glyph.state.content.glyph,
+        "skia-icons.test.ts:385: expected glyph.state.content.glyph",
+      ),
       tree.layout.get(glyph.id).contentRect,
     );
     for (const expected of compositeGlyphGeometry) {
-      const layer = layers.find((layer) => layer.role === expected.role)!;
+      const layer = requireFixture(
+        layers.find((layer) => layer.role === expected.role),
+        "skia-icons.test.ts:389: expected layers.find((layer) => layer.role === expected.role)",
+      );
       for (const key of ["left", "top", "width", "height"] as const)
         expect(layer.rect[key]).toBeCloseTo(expected[key], 5);
     }
@@ -394,7 +442,10 @@ test("composite Glyph lays out base, inside, and overlay using shared metrics", 
     mounted.flush();
     renderer.draw(tree);
     const updated = glyphIconLayers(
-      glyph.state.content.glyph!,
+      requireFixture(
+        glyph.state.content.glyph,
+        "skia-icons.test.ts:397: expected glyph.state.content.glyph",
+      ),
       tree.layout.get(glyph.id).contentRect,
     );
     expect(tree.rect(glyph.id)).toMatchObject({ width: 40, height: 40 });
@@ -417,11 +468,14 @@ for (const { scale, size, scheme } of [
   { scale: 1, size: 16, scheme: "dark" as const },
   { scale: 2, size: 128, scheme: "dark" as const },
 ])
-  test(`bounded glyph filter inputs preserve ${size}px ${scheme} shadow and halo pixels at scale ${scale}`, async () => {
+  test(`bounded glyph filter inputs preserve ${String(size)}px ${scheme} shadow and halo pixels at scale ${String(scale)}`, async () => {
     const side = (scale < 0.25 ? 240 : 180) * scale;
     const originX = scale < 0.25 ? 100 : 35;
     const originY = scale < 0.25 ? 100 : 31.25;
-    const surface = kit.MakeSurface(side, side)!;
+    const surface = requireFixture(
+      kit.MakeSurface(side, side),
+      "skia-icons.test.ts:424: expected kit.MakeSurface(side, side)",
+    );
     const text = new SkiaText(kit, {});
     const renderer = new SkiaWidgetRenderer();
     const reads: Promise<Uint8Array>[] = [];
@@ -471,6 +525,8 @@ for (const { scale, size, scheme } of [
       const target = recorder
         ? recorder.beginRecording(kit.LTRBRect(-100, -100, 200, 200))
         : canvas;
+      // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+      // oxlint-disable-next-line typescript/unbound-method
       const saveLayer = target.saveLayer;
       let bounded = 0;
       target.saveLayer = function (paint, bounds, ...rest) {
@@ -489,9 +545,9 @@ for (const { scale, size, scheme } of [
       canvas.scale(scale, scale);
       canvas.translate(originX + offset, originY + offset);
       try {
-        tree.masks.cache.withoutAtlasChanges(() =>
-          tree.painter.paint(target, tree.scene, tree.layout),
-        );
+        tree.masks.cache.withoutAtlasChanges(() => {
+          tree.painter.paint(target, tree.scene, tree.layout);
+        });
         if (recorder) {
           const picture = recorder.finishRecordingAsPicture();
           try {
@@ -506,13 +562,16 @@ for (const { scale, size, scheme } of [
         canvas.restore();
       }
       surface.flush();
-      const pixels = canvas.readPixels(0, 0, {
-        width: side,
-        height: side,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        canvas.readPixels(0, 0, {
+          width: side,
+          height: side,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-icons.test.ts:509: expected canvas.readPixels(0, 0, { width: side, height: side, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace",
+      );
       return { bounded, pixels };
     };
     try {
@@ -558,7 +617,10 @@ for (const { scale, size, scheme } of [
               const item = tree.layout.get(glyph.id);
               const [a, b, c, d, e, f] = item.transform;
               const contentRects = glyphIconLayers(
-                glyph.state.content.glyph!,
+                requireFixture(
+                  glyph.state.content.glyph,
+                  "skia-icons.test.ts:561: expected glyph.state.content.glyph",
+                ),
                 item.contentRect,
               ).map((layer) => layer.rect);
               const insideContent = (x: number, y: number) => {
@@ -584,7 +646,7 @@ for (const { scale, size, scheme } of [
                 exteriorMaximum = 0,
                 painted = 0;
               for (let i = 0; i < result.pixels.length; i++) {
-                const delta = Math.abs(result.pixels[i]! - reference.pixels[i]!);
+                const delta = Math.abs(result.pixels[i] - reference.pixels[i]);
                 maximum = Math.max(maximum, delta);
                 if (!interior[Math.floor(i / 4)])
                   exteriorMaximum = Math.max(exteriorMaximum, delta);
@@ -600,7 +662,7 @@ for (const { scale, size, scheme } of [
               let plainMax = 0,
                 plainExterior = 0;
               for (let i = 0; i < plain.pixels.length; i++) {
-                const delta = Math.abs(plain.pixels[i]! - boundedPlain.pixels[i]!);
+                const delta = Math.abs(plain.pixels[i] - boundedPlain.pixels[i]);
                 plainMax = Math.max(plainMax, delta);
                 if (!interior[Math.floor(i / 4)]) plainExterior = Math.max(plainExterior, delta);
               }
@@ -619,21 +681,21 @@ for (const { scale, size, scheme } of [
               for (let x = 0; x < 8; x++)
                 for (let y = 0; y < 8; y++) if (x !== y || x > 4) shifts.push([x, y]);
               const safeShift = Math.floor((originY + offset - 4) * scale);
-              const safeShifts = shifts.filter(([x, y]) => x! < safeShift && y! < safeShift);
+              const safeShifts = shifts.filter(([x, y]) => x < safeShift && y < safeShift);
               for (const [index, [x, y]] of safeShifts.entries()) {
                 // Expand to independent phases when the quick diagonal sample
                 // does not cover this raster path's observed quantization.
                 if (index >= 4 && maximum <= Math.max(1, clipMaximum) && plainMax <= 1) break;
-                const shifted = draw(true, recorded, offset, x!, false, y!);
-                const shiftedPlain = draw(true, recorded, offset, x!, true, y!);
+                const shifted = draw(true, recorded, offset, x, false, y);
+                const shiftedPlain = draw(true, recorded, offset, x, true, y);
                 for (let i = 0; i < reference.pixels.length; i++) {
                   clipMaximum = Math.max(
                     clipMaximum,
-                    Math.abs(reference.pixels[i]! - shifted.pixels[i]!),
+                    Math.abs(reference.pixels[i] - shifted.pixels[i]),
                   );
                   plainClipMaximum = Math.max(
                     plainClipMaximum,
-                    Math.abs(plain.pixels[i]! - shiftedPlain.pixels[i]!),
+                    Math.abs(plain.pixels[i] - shiftedPlain.pixels[i]),
                   );
                 }
               }
@@ -659,7 +721,10 @@ for (const { scale, size, scheme } of [
 
 test("alias badge wins modifier precedence and retains theme-specific pixels", async () => {
   for (const scheme of ["light", "dark"] as const) {
-    const surface = kit.MakeSurface(48, 48)!;
+    const surface = requireFixture(
+      kit.MakeSurface(48, 48),
+      "skia-icons.test.ts:662: expected kit.MakeSurface(48, 48)",
+    );
     const text = new SkiaText(kit, {});
     const renderer = new SkiaWidgetRenderer();
     const reads: Promise<Uint8Array>[] = [];
@@ -709,19 +774,31 @@ test("alias badge wins modifier precedence and retains theme-specific pixels", a
       renderer.draw(tree);
       await Promise.all(reads);
       renderer.draw(tree);
-      const badge = glyphBadge(glyph.state.content.glyph!, tree.layout.get(glyph.id).contentRect)!;
+      const badge = requireFixture(
+        glyphBadge(
+          requireFixture(
+            glyph.state.content.glyph,
+            "skia-icons.test.ts:712: expected glyph.state.content.glyph",
+          ),
+          tree.layout.get(glyph.id).contentRect,
+        ),
+        "skia-icons.test.ts:712: expected glyphBadge(glyph.state.content.glyph!, tree.layout.get(glyph.id).contentRect)",
+      );
       expect(badge.kind).toBe("alias");
       expect(badge.box).toMatchObject({ left: -2, top: 19, width: 11, height: 11 });
       expect(badge.symbol).toMatchObject({ left: 0, top: 21, width: 7, height: 7 });
       const image = surface.makeImageSnapshot();
       try {
-        const rgba = image.readPixels(5, 26, {
-          width: 1,
-          height: 1,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!;
+        const rgba = requireFixture(
+          image.readPixels(5, 26, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-icons.test.ts:718: expected image.readPixels(5, 26, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB,",
+        );
         expect(Array.from(rgba)).toEqual([...themePalette(scheme).foreground.rgb, 255]);
       } finally {
         image.delete();
@@ -742,7 +819,10 @@ test("packed artwork snaps to device pixels, not canvas units, on a scaled canva
   // draw at the device size.
   const read = (scale: number, rasterScale: number) => {
     const icons = new SkiaIcons(kit, readIcon, undefined, { rasterizeSvg }, () => rasterScale),
-      surface = kit.MakeSurface(60, 60)!;
+      surface = requireFixture(
+        kit.MakeSurface(60, 60),
+        "skia-icons.test.ts:745: expected kit.MakeSurface(60, 60)",
+      );
     return preload(icons, "wrench").then(() => {
       try {
         const canvas = surface.getCanvas();
@@ -760,13 +840,16 @@ test("packed artwork snaps to device pixels, not canvas units, on a scaled canva
         const image = surface.makeImageSnapshot();
         try {
           return Array.from(
-            image.readPixels(0, 0, {
-              width: 60,
-              height: 60,
-              colorType: kit.ColorType.RGBA_8888,
-              alphaType: kit.AlphaType.Unpremul,
-              colorSpace: kit.ColorSpace.SRGB,
-            })!,
+            requireFixture(
+              image.readPixels(0, 0, {
+                width: 60,
+                height: 60,
+                colorType: kit.ColorType.RGBA_8888,
+                alphaType: kit.AlphaType.Unpremul,
+                colorSpace: kit.ColorSpace.SRGB,
+              }),
+              "skia-icons.test.ts:763: expected image.readPixels(0, 0, { width: 60, height: 60, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB",
+            ),
           ).filter((_, index) => index % 4 === 3);
         } finally {
           image.delete();

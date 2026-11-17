@@ -1,3 +1,4 @@
+import { itemAt } from "../../std/array.ts";
 import {
   RICH_PARAGRAPH_EXCERPT,
   richParagraphCapacityNotice,
@@ -86,7 +87,11 @@ export class SkiaRichParagraph {
   }
   #geometry<T>(read: () => T, replacement: (value: SkiaRichParagraph) => T): T {
     if (this.#replacement) return replacement(this.#replacement);
+    // Propagate the original asynchronous geometry failure identity to the matching caller.
+    // oxlint-disable-next-line typescript/only-throw-error
     if (this.#replacementError) throw this.#replacementError;
+    // The matching geometry/input catch recognizes this non-Error pending token and retries.
+    // oxlint-disable-next-line typescript/only-throw-error
     if (this.#replacing) throw this.#replacing;
     try {
       return read();
@@ -107,6 +112,8 @@ export class SkiaRichParagraph {
         },
       );
       this.#replacing = new EditingGeometryPending(ready);
+      // The matching geometry/input catch recognizes this non-Error pending token and retries.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw this.#replacing;
     }
   }
@@ -134,6 +141,7 @@ export class SkiaRichParagraph {
     bands: readonly WrapBand[] = [],
     outOfFlow: readonly number[] = [],
   ): Promise<SkiaRichParagraph> {
+    const isAborted = () => signal.aborted;
     if (signal.aborted) throw signal.reason;
     // Cheap lower bound; the worker charges the actual serialized style/run context.
     // Refuse only this paragraph; neighbouring blocks remain fully editable.
@@ -247,15 +255,11 @@ export class SkiaRichParagraph {
           from = end;
         }
       }
-      if (signal.aborted) throw signal.reason;
+      if (isAborted()) throw signal.reason;
     } catch (error) {
       const errors = release([error]);
       if (errors.length > 1) throw new AggregateError(errors, "Rich paragraph layout failed");
-      if (
-        !signal.aborted &&
-        error instanceof EditingUnavailable &&
-        source.length >= EDITOR_LINE_LIMIT
-      )
+      if (!isAborted() && error instanceof EditingUnavailable && source.length >= EDITOR_LINE_LIMIT)
         return this.#refused(
           text,
           source,
@@ -546,7 +550,6 @@ export class SkiaRichParagraph {
       0,
       "Rich paragraph line",
     );
-    if (!line) throw new Error("Rich paragraph has no line");
     return line.baseline;
   }
 
@@ -559,14 +562,13 @@ export class SkiaRichParagraph {
       0,
       "Rich paragraph line",
     );
-    if (!line) throw new Error("Rich paragraph has no line");
     return line.ascent;
   }
 
   /** Each line's top and bottom, from the paragraph's top (a float is placed
    * against the line its anchor is on). */
   lineBox(index: number): { readonly top: number; readonly bottom: number } {
-    const line = this.#lines()[index];
+    const line = itemAt(this.#lines(), index);
     if (!line) throw new RangeError("Invalid rich line");
     const top = line.baseline - line.ascent;
     return { top, bottom: top + line.height };
@@ -590,16 +592,14 @@ export class SkiaRichParagraph {
       );
     } catch (error) {
       if (signal.aborted || !(error instanceof EditingUnavailable)) throw error;
-      await awaitEditingGeometry(
-        () =>
-          this.#geometry(
-            () => {
-              throw error;
-            },
-            () => undefined,
-          ),
-        signal,
-      );
+      await awaitEditingGeometry(() => {
+        this.#geometry(
+          () => {
+            throw error;
+          },
+          () => undefined,
+        );
+      }, signal);
       this.#backgroundBoxes = [];
     }
   }
@@ -628,7 +628,10 @@ export class SkiaRichParagraph {
   }
 
   draw(canvas: SkiaCanvas, x: number, y: number): void {
-    if (this.#replacement) return this.#replacement.draw(canvas, x, y);
+    if (this.#replacement) {
+      this.#replacement.draw(canvas, x, y);
+      return;
+    }
     for (const segment of this.segments)
       segment.shape.draw(canvas, x + segment.left, y + segment.top);
   }
@@ -672,7 +675,8 @@ export class SkiaRichParagraphCache {
     const key = JSON.stringify([style, width, color, ranges, rest]);
     const hit = this.#entries.get(source)?.get(key);
     if (hit && !hit.unavailable) {
-      const entry = this.#lru.get(hit)!;
+      const entry = this.#lru.get(hit);
+      if (!entry) throw new Error("Rich paragraph cache lost its access-order entry");
       this.#lru.delete(hit);
       this.#lru.set(hit, entry);
       return hit.retain();
@@ -685,10 +689,16 @@ export class SkiaRichParagraphCache {
     while (
       this.#lru.size &&
       (this.#lru.size >= 512 || this.#units + cost > TEXT_RASTER_NATIVE_UNIT_LIMIT)
-    )
-      this.#remove(this.#lru.keys().next().value!);
+    ) {
+      const oldest = this.#lru.keys().next().value;
+      if (!oldest) throw new Error("Rich paragraph cache has no eviction candidate");
+      this.#remove(oldest);
+    }
     let entries = this.#entries.get(source);
-    if (!entries) this.#entries.set(source, (entries = new Map()));
+    if (!entries) {
+      entries = new Map();
+      this.#entries.set(source, entries);
+    }
     // Concurrent prepares may finish the same key; each caller keeps its lease.
     const previous = entries.get(key);
     if (previous) this.#remove(previous);
@@ -699,9 +709,11 @@ export class SkiaRichParagraphCache {
     return value;
   }
   #remove(value: SkiaRichParagraph): void {
-    const entry = this.#lru.get(value)!;
+    const entry = this.#lru.get(value);
+    if (!entry) throw new Error("Rich paragraph cache lost its access-order entry");
     this.#lru.delete(value);
-    const entries = this.#entries.get(entry.source)!;
+    const entries = this.#entries.get(entry.source);
+    if (!entries) throw new Error("Rich paragraph cache lost its source index");
     entries.delete(entry.key);
     if (!entries.size) this.#entries.delete(entry.source);
     this.#units -= entry.cost;

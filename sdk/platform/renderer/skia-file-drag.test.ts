@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -14,7 +16,10 @@ const kit = await init({
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 function fixture(blocked = false, scale = 1, ui?: UiEnvironment, prepare?: (target: Box) => void) {
-  const surface = kit.MakeSurface(300 * scale, 100 * scale)!;
+  const surface = requireFixture(
+    kit.MakeSurface(300 * scale, 100 * scale),
+    "skia-file-drag.test.ts:17: expected kit.MakeSurface(300 * scale, 100 * scale)",
+  );
   const text = new SkiaText(kit, {});
   const trees: SkiaTree[] = [];
   const renderer = new SkiaWidgetRenderer("direct", () => [...trees].reverse());
@@ -35,13 +40,17 @@ function fixture(blocked = false, scale = 1, ui?: UiEnvironment, prepare?: (targ
     accepts: (paths, itemId) => paths.length > 0 || itemId === "furniture",
     dropEffect: "move",
     onOver: (paths, point, itemId) => {
-      events.push(`over:${itemId}:${paths.join(",")}:${point.x},${point.y}`);
+      events.push(
+        `over:${String(itemId)}:${paths.join(",")}:${String(point.x)},${String(point.y)}`,
+      );
     },
     onLeave: () => {
       events.push("leave");
     },
     onDrop: (paths, point, itemId) => {
-      events.push(`drop:${itemId}:${paths.join(",")}:${point.x},${point.y}`);
+      events.push(
+        `drop:${String(itemId)}:${paths.join(",")}:${String(point.x)},${String(point.y)}`,
+      );
     },
   });
   prepare?.(target);
@@ -580,8 +589,12 @@ test("drag leave during source unmount cannot retire its replacement root", () =
     app.mounts[0].unmount();
     expect(original.stopped).toBe(true);
     expect(replacement).toBeDefined();
-    expect(app.renderer.tree(app.source.id)).toBe(replacement!);
-    expect(replacement!.stopped).toBe(false);
+    expect(app.renderer.tree(app.source.id)).toBe(
+      requireFixture(replacement, "skia-file-drag.test.ts:583: expected replacement"),
+    );
+    expect(
+      requireFixture(replacement, "skia-file-drag.test.ts:584: expected replacement").stopped,
+    ).toBe(false);
   } finally {
     if (replacement) app.renderer.unmount(replacement);
     app.dispose();
@@ -605,8 +618,10 @@ test("external host files reach the topmost target once with exact bytes and poi
     const files = [
       { name: "é.bin", mime: "application/octet-stream", bytes: new Uint8Array([0, 255, 1]) },
     ];
-    expect(accept!(files)).toBe(true);
-    expect(accept!(files)).toBe(false);
+    expect(requireFixture(accept, "skia-file-drag.test.ts:610: expected accept")(files)).toBe(true);
+    expect(requireFixture(accept, "skia-file-drag.test.ts:611: expected accept")(files)).toBe(
+      false,
+    );
     expect(received).toEqual([{ files, point: { x: 150, y: 20 } }]);
   } finally {
     app.dispose();
@@ -625,7 +640,10 @@ for (const invalidate of ["replacement", "unmount", "cancel", "next-drag"] as co
         },
       };
       app.target.fileDropTarget(target);
-      const accept = app.renderer.acceptExternalFileDrop(150, 20)!;
+      const accept = requireFixture(
+        app.renderer.acceptExternalFileDrop(150, 20),
+        "skia-file-drag.test.ts:628: expected app.renderer.acceptExternalFileDrop(150, 20)",
+      );
       expect(accept).not.toBeNull();
       if (invalidate === "replacement") app.target.fileDropTarget({ ...target });
       if (invalidate === "unmount") app.mounts[1].dispose();
@@ -663,7 +681,10 @@ test("external drop coordinates stay logical at doubled display scale", () => {
     const accept = app.renderer.acceptExternalFileDrop(150, 35);
     expect(accept).not.toBeNull();
     expect(
-      accept!([{ name: "empty", mime: "application/octet-stream", bytes: new Uint8Array() }]),
+      requireFixture(
+        accept,
+        "skia-file-drag.test.ts:668: expected accept",
+      )([{ name: "empty", mime: "application/octet-stream", bytes: new Uint8Array() }]),
     ).toBe(true);
     expect(point).toEqual({ x: 150, y: 35 });
   } finally {
@@ -685,7 +706,7 @@ test("only leaving the desktop exports the prepared snapshot, retiring the inter
     let ended = 0;
     app.source.fileDragSource({
       paths: () => ["/Home/empty", "/Home/Project"],
-      prepareExport: async () => ({ files: [file, folder], download: file }),
+      prepareExport: () => fixturePromise(() => ({ files: [file, folder], download: file })),
       onEnd() {
         ended++;
       },
@@ -718,7 +739,7 @@ test("a refused export is reported once, only when the drag leaves the desktop, 
     let ended = 0;
     app.source.fileDragSource({
       paths: () => ["/Home/Alias"],
-      prepareExport: async () => ({ refused: "Aliases can’t be exported." }),
+      prepareExport: () => fixturePromise(() => ({ refused: "Aliases can’t be exported." })),
       onExportError: (error) => errors.push((error as Error).message),
       onEnd() {
         ended++;
@@ -785,10 +806,12 @@ test("a widget that allows file drops takes OS files as the paths the desktop im
   const desktop = recordingEnvironment(320, true, {
     host: {
       externalFiles: {
-        import: async (files) => {
-          const paths = files.map((file) => `/Home/Desktop/${file.name}`);
-          imported.push(paths);
-          return paths;
+        import: (files) => {
+          return fixturePromise(() => {
+            const paths = files.map((file) => `/Home/Desktop/${file.name}`);
+            imported.push(paths);
+            return paths;
+          });
         },
         reportError() {},
       },
@@ -803,9 +826,12 @@ test("a widget that allows file drops takes OS files as the paths the desktop im
       .onDrop((e) => drops.push({ paths: e.paths, x: e.x, y: e.y }));
     const accept = app.renderer.acceptExternalFileDrop(150, 20);
     expect(accept).not.toBeNull();
-    expect(accept!([{ name: "a.txt", mime: "text/plain", bytes: new Uint8Array([97]) }])).toBe(
-      true,
-    );
+    expect(
+      requireFixture(
+        accept,
+        "skia-file-drag.test.ts:808: expected accept",
+      )([{ name: "a.txt", mime: "text/plain", bytes: new Uint8Array([97]) }]),
+    ).toBe(true);
     for (let tick = 0; tick < 10 && !drops.length; tick++) await Bun.sleep(1);
     expect(imported).toEqual([["/Home/Desktop/a.txt"]]);
     // Where it landed, in the widget's own pixels (it sits at x = 100).

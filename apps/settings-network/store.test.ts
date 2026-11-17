@@ -210,3 +210,34 @@ describe("service rows", () => {
     expect(yoreAddressFor({ ...b, dnsZone: undefined }, { yore: KEY }, "buttercup")).toBe("");
   });
 });
+
+test("legacy form normalizers retain native prefix coercion and checkbox truthiness", () => {
+  const hints: string[] = [];
+  const prefix = {
+    [Symbol.toPrimitive](hint: string) {
+      expect(this).toBe(prefix);
+      hints.push(hint);
+      return " 56 ";
+    },
+  };
+  const cfg = fieldsToConfig({
+    ...fields,
+    prefix6: prefix,
+    dhcpServerEnabled: 0,
+    routerAdvertisementsEnabled: "false",
+  });
+  expect(cfg.gatewayCidr6).toBe("fdcb:0:0:2::1/56");
+  expect(hints).toEqual(["string"]);
+  expect(cfg.dhcpServerEnabled).toBe(false);
+  expect(cfg.routerAdvertisementsEnabled).toBe(true);
+  expect(fieldsToConfig({ ...fields, prefix6: null }).gatewayCidr6).toBe("fdcb:0:0:2::1/64");
+});
+
+test("older stored configs retain omitted-toggle and DNS display defaults", () => {
+  const value = configToFields({ gatewayCidr: "10.0.2.1/24" });
+  expect(value.dhcpServerEnabled).toBe(true);
+  expect(value.routerAdvertisementsEnabled).toBe(true);
+  expect(value.preferredDns).toBe("0.0.0.0");
+  expect(value.alternateDns).toBe("");
+  expect(value.dnsRecordsText).toBe("");
+});

@@ -55,7 +55,8 @@ export class EditorSyntaxSession {
 
   ranges(text: string, language: CodeEditorLanguage) {
     if (this.#disposed) throw new Error("Editor syntax session is disposed");
-    if (!this.owner || language === null || text.length <= INLINE_SOURCE_LIMIT) {
+    const owner = this.owner;
+    if (!owner || language === null || text.length <= INLINE_SOURCE_LIMIT) {
       if (this.#request) {
         this.#request = null;
         this.#task?.cancel(new DOMException("Inline syntax superseded worker", "AbortError"));
@@ -80,19 +81,23 @@ export class EditorSyntaxSession {
           this.#display = { text, language, ranges: snapshot.ranges };
           this.pending = false;
           this.revision++;
-          this.owner!.changed();
+          owner.changed();
         },
-        (error) => {
+        (error: unknown) => {
           if (this.#disposed || this.#request !== request) return;
           this.pending = false;
           this.#failure = { error };
           this.revision++;
-          this.owner!.changed();
+          owner.changed();
         },
       );
       // A host callback failure belongs to the same awaited owner, not an
       // unhandled rejection detached from desktop teardown.
-      void settled.catch((error) => this.owner!.retire(Promise.reject(error)));
+      void settled.catch((error: unknown) => {
+        // Preserve the original callback failure identity for its retirement owner.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+        owner.retire(Promise.reject(error));
+      });
     }
     if (this.#failure) throw this.#failure.error;
     if (!this.pending) {
@@ -139,6 +144,10 @@ export class EditorSyntaxSession {
     this.#disposed = true;
     this.#request = null;
     this.pending = false;
-    if (this.#task) this.owner!.retire(this.#task.dispose());
+    if (this.#task) {
+      const owner = this.owner;
+      if (!owner) throw new Error("Editor syntax worker has no asynchronous owner");
+      owner.retire(this.#task.dispose());
+    }
   }
 }

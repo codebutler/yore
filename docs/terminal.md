@@ -1723,16 +1723,17 @@ the npm dependency, `build.json`, or dist patches. Upstream projects are
 read-only; all publishing stays in codebutler-owned repositories.
 
 `vendor/ghostty/build.sh` builds the actual **ghostty-org/ghostty** engine at
-`35a81a980bb9fce09a1ea762a68b55f8eb3477ed` (1.3.2-dev), with the small
-freestanding graphics change in `codebutler/ghostty` at
-`637f8efe3a25239a18d2c83f6db3fcfe2f999be5`. It uses Zig 0.16.0 and Bun;
+`108cacb17ed8990840cd14abfce43d8ed8503ca1` (libghostty-vt 1.0.1, the first
+stable C ABI line), with the small freestanding graphics change in
+`codebutler/ghostty` at `ae4156359f68d2f3d39fbc55de4bd6e0bc915b70`. It uses
+Zig 0.17.0 and Bun;
 **no Ghostty npm package or prebuilt upstream WASM is used**. The generated
 `ghostty.mjs` loads its neighboring `ghostty-vt.wasm` on the same origin, so
 both artifacts remain offline/COEP-safe. Full pins and rebuild instructions:
 `vendor/ghostty/SOURCE.md`.
 
 The browser bridge is pinned to `codebutler/ghostty-web` at
-`1b6e43d0817b2767d21eb22f740cad6e56b33e1e`, based on the native C API work in
+`eff0d930eeb42b2ae1c6cab56d29b045d7717986`, based on the native C API work in
 `diegosouzapw/ghostty-web`. It retains the xterm-like Terminal/FitAddon API,
 but consumes the real upstream constructor, aligned WASM allocator,
 render-state/grid APIs, and MODE get/set options. Callback trampolines route

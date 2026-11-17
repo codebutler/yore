@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 // A rich editor's Cut on the Skia renderer deletes only once the host's
 // clipboard has taken the content. The browser's clipboard confirms a write
 // later (a promise), so a menu Cut there used to be refused outright: the
@@ -33,7 +35,10 @@ async function cutWith(
   const text = new SkiaText(kit, singleFaceFontAssets({ ui: face, mono: face }));
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
-  const surface = kit.MakeSurface(320, 200)!;
+  const surface = requireFixture(
+    kit.MakeSurface(320, 200),
+    "skia-rich-clipboard.test.ts:36: expected kit.MakeSurface(320, 200)",
+  );
   const written: Array<[string, string]> = [];
   let emptySelections = 0;
   const host = await createSkiaDesktopEnvironment({
@@ -49,11 +54,23 @@ async function cutWith(
       textInput: () => {},
     },
     frame: {
-      surface: { ownership: "owned", value: surface, dispose: () => surface.dispose() },
+      surface: {
+        ownership: "owned",
+        value: surface,
+        dispose: () => {
+          surface.dispose();
+        },
+      },
       surfacePixels: { width: 320, height: 200 },
       geometry: { width: 320, height: 200, scale: 1 },
     },
-    text: { ownership: "owned", value: text, dispose: () => text.dispose() },
+    text: {
+      ownership: "owned",
+      value: text,
+      dispose: () => {
+        text.dispose();
+      },
+    },
     services: {
       ownership: "owned",
       value: {
@@ -67,7 +84,7 @@ async function cutWith(
         },
         scheduler,
         keyboard,
-        assets: { read: async () => new Uint8Array() },
+        assets: { read: () => fixturePromise(() => new Uint8Array()) },
         fonts: { ready: async () => {} },
       },
       dispose: () => {
@@ -99,9 +116,9 @@ async function cutWith(
 }
 
 test("a Cut the browser's clipboard confirms later deletes the selection", async () => {
-  const { html, written, inputs } = await cutWith(async () => true);
+  const { html, written, inputs } = await cutWith(() => fixturePromise(() => true));
   expect(written.map(([plain]) => plain)).toEqual(["gone"]);
-  expect(written[0]![1]).toContain("<b>");
+  expect(written[0][1]).toContain("<b>");
   expect(html).toContain("keep ");
   expect(html).not.toContain("gone");
   expect(inputs).toEqual(["deleteByCut"]);
@@ -115,7 +132,7 @@ test("an empty rich copy refuses the browser's pending write immediately", async
 });
 
 test("a Cut the clipboard refuses, now or later, keeps the selection", async () => {
-  for (const answer of [() => false, async () => false]) {
+  for (const answer of [() => false, () => fixturePromise(() => false)]) {
     const { html, inputs } = await cutWith(answer);
     expect(html).toBe("<p>keep <b>gone</b></p>");
     expect(inputs).toEqual([]);
@@ -134,7 +151,10 @@ async function pasteBy(route: "key" | "command") {
   });
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
-  const surface = kit.MakeSurface(320, 200)!;
+  const surface = requireFixture(
+    kit.MakeSurface(320, 200),
+    "skia-rich-clipboard.test.ts:137: expected kit.MakeSurface(320, 200)",
+  );
   const host = await createSkiaDesktopEnvironment({
     kit,
     editingHost: {
@@ -144,11 +164,23 @@ async function pasteBy(route: "key" | "command") {
       textInput: () => {},
     },
     frame: {
-      surface: { ownership: "owned", value: surface, dispose: () => surface.dispose() },
+      surface: {
+        ownership: "owned",
+        value: surface,
+        dispose: () => {
+          surface.dispose();
+        },
+      },
       surfacePixels: { width: 320, height: 200 },
       geometry: { width: 320, height: 200, scale: 1 },
     },
-    text: { ownership: "owned", value: text, dispose: () => text.dispose() },
+    text: {
+      ownership: "owned",
+      value: text,
+      dispose: () => {
+        text.dispose();
+      },
+    },
     services: {
       ownership: "owned",
       value: {
@@ -162,7 +194,7 @@ async function pasteBy(route: "key" | "command") {
         },
         scheduler,
         keyboard,
-        assets: { read: async () => new Uint8Array() },
+        assets: { read: () => fixturePromise(() => new Uint8Array()) },
         fonts: { ready: async () => {} },
       },
       dispose: () => {
@@ -172,11 +204,11 @@ async function pasteBy(route: "key" | "command") {
     },
   });
   const unbind = bindClipboardHost({
-    readText: async () => "A marked new word Term Def",
-    readRich: async () => ({ text: "A marked new word Term Def", html: FOREIGN }),
-    writeText: async () => false,
-    readImage: async () => null,
-    writeImage: async () => false,
+    readText: () => fixturePromise(() => "A marked new word Term Def"),
+    readRich: () => fixturePromise(() => ({ text: "A marked new word Term Def", html: FOREIGN })),
+    writeText: () => fixturePromise(() => false),
+    readImage: () => fixturePromise(() => null),
+    writeImage: () => fixturePromise(() => false),
   });
   const editor = new RichTextEditor("word-processor").grow().minH(0);
   const frame = new Window({

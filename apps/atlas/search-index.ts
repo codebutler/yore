@@ -16,6 +16,7 @@
 //   no populations: its towns rank by `weight` (their road chains), so
 //   "Boston" offers Boston, MA before the Boston townships of Arkansas.
 
+import { atIndex } from "./must.ts";
 import { fuzzyMatch } from "../../sdk/std/fuzzy.ts";
 import type { NetRoad } from "./network.ts";
 import type { HighwayRow } from "./tiger/format.ts";
@@ -114,7 +115,7 @@ export interface SearchIndex {
 export function formatPopulation(pop: number): string {
   if (!(pop > 0)) return "";
   if (pop >= 1_000_000) return `${(pop / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  if (pop >= 1000) return `${Math.round(pop / 1000)}k`;
+  if (pop >= 1000) return `${String(Math.round(pop / 1000))}k`;
   return String(pop);
 }
 
@@ -154,8 +155,8 @@ function boxStates(states: NonNullable<SearchSource["states"]>): Boxed[] {
 function inRing(ring: [number, number][], x: number, y: number): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i]!;
-    const [xj, yj] = ring[j]!;
+    const [xi, yi] = atIndex(ring, i);
+    const [xj, yj] = atIndex(ring, j);
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
@@ -222,7 +223,7 @@ function buildHighways(roads: NetRoad[], stateAt: (lon: number, lat: number) => 
     let curAbbr: string | undefined;
     let p!: Part;
     for (let i = 0; i < pts.length; i++) {
-      const [lon, lat] = pts[i]!;
+      const [lon, lat] = atIndex(pts, i);
       const abbr = stateAt(lon, lat);
       // One map lookup per change of state, not per vertex.
       if (abbr !== curAbbr) {
@@ -245,7 +246,7 @@ function buildHighways(roads: NetRoad[], stateAt: (lon: number, lat: number) => 
       if (lon > p.box[2]) p.box[2] = lon;
       if (lat > p.box[3]) p.box[3] = lat;
       if (i > 0) {
-        const [plon, plat] = pts[i - 1]!;
+        const [plon, plat] = atIndex(pts, i - 1);
         const dx = (lon - plon) * Math.cos(((lat + plat) / 2) * (Math.PI / 180));
         p.miles += (Math.hypot(dx, lat - plat) * 111_195) / MI;
       }
@@ -272,7 +273,7 @@ function buildHighways(roads: NetRoad[], stateAt: (lon: number, lat: number) => 
       out.push({
         id: `hwy:${p.label}|${p.abbr}`,
         label: p.label,
-        detail: p.abbr ? `${p.abbr} · ${miles} mi` : `${miles} mi`,
+        detail: p.abbr ? `${p.abbr} · ${String(miles)} mi` : `${String(miles)} mi`,
         miles: p.miles,
         lon,
         lat,
@@ -339,10 +340,10 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
 function matchClass(query: string, label: string, marks: readonly number[]): number {
   const q = query.replace(/\s+/g, "");
   if (label.toLowerCase() === q.toLowerCase()) return 5;
-  const run = marks.every((m, i) => i === 0 || m === marks[i - 1]! + 1);
+  const run = marks.every((m, i) => i === 0 || m === atIndex(marks, i - 1) + 1);
   const first = marks[0] ?? 0;
   if (run && first === 0) return 4;
-  const atWord = first === 0 || /[\s\-/]/.test(label[first - 1]!);
+  const atWord = first === 0 || /[\s\-/]/.test(atIndex(label, first - 1));
   if (run && atWord) return 3;
   if (run) return 2;
   return atWord ? 1 : 0;
@@ -423,7 +424,7 @@ export function search(index: SearchIndex, query: string, limit = 50): SearchRes
   add(
     "pins",
     rank(q, index.pins, (p) => p.label).map(({ item: p, marks }, i) => ({
-      id: `pin:${p.label}|${i}`,
+      id: `pin:${p.label}|${String(i)}`,
       label: p.label,
       detail: "Pushpin",
       marks,
@@ -442,7 +443,8 @@ export function candidates(index: SearchIndex, query: string, limit = 8): Candid
   for (const g of groups) {
     if (g.kind === "highways") continue;
     for (const h of g.items) {
-      const label = g.kind === "cities" ? `${h.label}, ${h.detail.split(" · ")[0]}` : h.label;
+      const label =
+        g.kind === "cities" ? `${h.label}, ${String(h.detail.split(" · ")[0])}` : h.label;
       out.push({ id: h.id, label, detail: h.detail, lon: h.lon, lat: h.lat });
     }
   }

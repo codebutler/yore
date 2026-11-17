@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   ADDRESS_NOTE_ID,
@@ -22,7 +23,7 @@ const result: SearchResult = {
 test("rows carry a header per group", () => {
   const rows = findRows(result);
   expect(rows.map((r) => r.id)).toEqual(["hdr:cities", "a", "b", "hdr:highways", "c"]);
-  expect(rows[0]!.label).toBe("Cities");
+  expect(requiredFixtureValue(rows[0], "expected rows[0]").label).toBe("Cities");
   expect(firstHit(rows)).toBe("a");
 });
 

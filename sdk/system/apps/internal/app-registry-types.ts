@@ -41,7 +41,7 @@ export interface AppCatalogContext {
 }
 
 export interface AppContentContext {
-  readText(path: string, signal?: AbortSignal): Promise<string>;
+  readText(this: void, path: string, signal?: AbortSignal): Promise<string>;
 }
 
 export type AppUrlIntentResult =
@@ -104,7 +104,7 @@ export interface AppInstance {
   hide?(): void;
   isVisible?(): boolean;
   start?(...args: unknown[]): unknown;
-  stop?(): void;
+  stop?(): void | Promise<void>;
   isActive?(): boolean;
   openFile?(entry: unknown): unknown;
   openUrl?(url: string | URL, params?: unknown): unknown;
@@ -114,7 +114,8 @@ export interface AppInstance {
   development?: {
     readonly instance: object;
     owns(win: Window): boolean;
-    release(win: Window): void;
+    /** The runtime awaits any returned completion before adopting the window. */
+    release(win: Window): unknown;
     adopt(win: Window): Promise<void>;
   };
   openIm?(...args: unknown[]): unknown;

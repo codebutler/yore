@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { singleFaceFontAssets } from "../../font-assets.ts";
@@ -23,7 +25,11 @@ async function mountEditor(
   framed = false,
   keyboardPlatform: "mac" | "other" = "other",
 ) {
-  const native = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const native = createNativeSkia(
+    requireFixture(library, "rich-text-editor-mount.test.ts:26: expected library"),
+    undefined,
+    { systemFontFallback: true },
+  );
   const { kit } = native;
   const face = new Uint8Array(
     readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
@@ -33,7 +39,10 @@ async function mountEditor(
   const listeners = new Set<() => void>();
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
-  const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
+  const surface = requireFixture(
+    kit.MakeSurface(WIDTH, HEIGHT),
+    "rich-text-editor-mount.test.ts:36: expected kit.MakeSurface(WIDTH, HEIGHT)",
+  );
   const clipboard = { text: "kept" as string | null, writes: 0, html: null as string | null };
   const host = await createSkiaDesktopEnvironment({
     kit,
@@ -56,11 +65,23 @@ async function mountEditor(
       textInput: () => {},
     },
     frame: {
-      surface: { ownership: "owned", value: surface, dispose: () => surface.dispose() },
+      surface: {
+        ownership: "owned",
+        value: surface,
+        dispose: () => {
+          surface.dispose();
+        },
+      },
       surfacePixels: { width: WIDTH, height: HEIGHT },
       geometry: { width: WIDTH, height: HEIGHT, scale: 1 },
     },
-    text: { ownership: "owned", value: text, dispose: () => text.dispose() },
+    text: {
+      ownership: "owned",
+      value: text,
+      dispose: () => {
+        text.dispose();
+      },
+    },
     services: {
       ownership: "owned",
       value: {
@@ -77,7 +98,7 @@ async function mountEditor(
         },
         scheduler,
         keyboard,
-        assets: { read: async () => new Uint8Array() },
+        assets: { read: () => fixturePromise(() => new Uint8Array()) },
         fonts: { ready: async () => {} },
       },
       dispose: () => {
@@ -112,13 +133,16 @@ async function mountEditor(
   /** Pixels in the editor's box differing from its input-colour background. */
   const ink = () => {
     draw();
-    const pixels = surface.getCanvas().readPixels(0, 0, {
-      width: WIDTH,
-      height: HEIGHT,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Unpremul,
-      colorSpace: kit.ColorSpace.SRGB,
-    })!;
+    const pixels = requireFixture(
+      surface.getCanvas().readPixels(0, 0, {
+        width: WIDTH,
+        height: HEIGHT,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "rich-text-editor-mount.test.ts:115: expected surface.getCanvas().readPixels(0, 0, { width: WIDTH, height: HEIGHT, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace",
+    );
     const background = themePalette("light").input.rgb;
     let red = 0,
       dark = 0,
@@ -254,14 +278,20 @@ nativeTest("a document the native profile cannot draw is refused visibly", async
     editor.onError((error) => errors.push(error));
     fixture.draw();
     await editor.loadHtml("<p>fine</p>");
-    await expect(editor.loadHtml("<p>some <code>code</code></p>")).rejects.toThrow(
-      "Native rich document layout is not implemented for CODE",
-    );
+    {
+      expect(editor.loadHtml("<p>some <code>code</code></p>")).rejects.toThrow(
+        "Native rich document layout is not implemented for CODE",
+      );
+      await Promise.resolve();
+    }
     // The refusal is painted in the danger colour where the document would be.
     expect(fixture.ink().red).toBeGreaterThan(50);
     // The latched owner keeps refusing; the document stays what was admitted.
     expect(editor.getHtml()).toBe("<p>fine</p>");
-    await expect(editor.loadHtml("<p>again</p>")).rejects.toThrow("CODE");
+    {
+      expect(editor.loadHtml("<p>again</p>")).rejects.toThrow("CODE");
+      await Promise.resolve();
+    }
     expect(errors.length).toBe(0);
   } finally {
     await fixture.dispose();
@@ -397,7 +427,17 @@ nativeTest("typing, IME, keyboard navigation and pointer selection edit natively
     // A double-click selects a word; a drag from it extends by the pointer.
     const caretOf = (offset: number) => {
       editor.select({ from: offset, to: offset });
-      return editor.checkpointHtml().then(() => host.renderer.editingTarget()!.caret!);
+      return editor
+        .checkpointHtml()
+        .then(() =>
+          requireFixture(
+            requireFixture(
+              host.renderer.editingTarget(),
+              "rich-text-editor-mount.test.ts:400: expected host.renderer.editingTarget()",
+            ).caret,
+            "rich-text-editor-mount.test.ts:400: expected host.renderer.editingTarget()!.caret",
+          ),
+        );
     };
     const at = await caretOf(2); // inside "first"
     const x = at.left + 1,
@@ -446,12 +486,20 @@ nativeTest("the wheel scrolls a long document and the caret stays in the editor"
   const { editor, host } = fixture;
   try {
     fixture.draw();
-    const paragraphs = Array.from({ length: 30 }, (_, n) => `<p>Paragraph ${n}</p>`).join("");
+    const paragraphs = Array.from({ length: 30 }, (_, n) => `<p>Paragraph ${String(n)}</p>`).join(
+      "",
+    );
     await editor.loadHtml(paragraphs);
     editor.focus();
     const tree = host.renderer.tree(fixture.rootId);
     const box = tree.rect(editor.id);
-    const before = host.renderer.editingTarget()!.caret!;
+    const before = requireFixture(
+      requireFixture(
+        host.renderer.editingTarget(),
+        "rich-text-editor-mount.test.ts:454: expected host.renderer.editingTarget()",
+      ).caret,
+      "rich-text-editor-mount.test.ts:454: expected host.renderer.editingTarget()!.caret",
+    );
     expect(before.top).toBeGreaterThanOrEqual(box.top);
     expect(before.bottom).toBeLessThanOrEqual(box.bottom);
     host.renderer.wheel(tree, {
@@ -462,7 +510,13 @@ nativeTest("the wheel scrolls a long document and the caret stays in the editor"
       unit: "line",
       lineStep: 16,
     });
-    const after = host.renderer.editingTarget()!.caret!;
+    const after = requireFixture(
+      requireFixture(
+        host.renderer.editingTarget(),
+        "rich-text-editor-mount.test.ts:465: expected host.renderer.editingTarget()",
+      ).caret,
+      "rich-text-editor-mount.test.ts:465: expected host.renderer.editingTarget()!.caret",
+    );
     expect(after.top).toBeCloseTo(before.top - 48, 3);
   } finally {
     await fixture.dispose();
@@ -510,7 +564,12 @@ nativeTest("Left and Right follow the paragraph's direction, as in Chromium", as
       for (let step = 0; step < steps; step++) {
         keyboard.dispatch({ kind: "down", ...keyInput(key, modifiers) });
         await editor.checkpointHtml();
-        seen.push(editor.selection()!.from);
+        seen.push(
+          requireFixture(
+            editor.selection(),
+            "rich-text-editor-mount.test.ts:513: expected editor.selection()",
+          ).from,
+        );
       }
       return seen;
     };
@@ -559,7 +618,13 @@ nativeTest("rich copy, rich paste, the context menu and find marks", async () =>
     const tree = host.renderer.tree(fixture.rootId);
     editor.select({ from: 10, to: 10 });
     await editor.checkpointHtml();
-    const caret = host.renderer.editingTarget()!.caret!;
+    const caret = requireFixture(
+      requireFixture(
+        host.renderer.editingTarget(),
+        "rich-text-editor-mount.test.ts:562: expected host.renderer.editingTarget()",
+      ).caret,
+      "rich-text-editor-mount.test.ts:562: expected host.renderer.editingTarget()!.caret",
+    );
     editor.select({ from: 0, to: 2 });
     await editor.checkpointHtml();
     host.renderer.pointer(tree, {
@@ -630,16 +695,23 @@ nativeTest("the current find match reads in the foreground, whatever its text co
     );
     const red = () => {
       fixture.draw();
-      const pixels = surface.getCanvas().readPixels(0, 0, {
-        width: WIDTH,
-        height: HEIGHT,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      const pixels = requireFixture(
+        surface.getCanvas().readPixels(0, 0, {
+          width: WIDTH,
+          height: HEIGHT,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "rich-text-editor-mount.test.ts:633: expected surface.getCanvas().readPixels(0, 0, { width: WIDTH, height: HEIGHT, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace",
+      );
       let count = 0;
       for (let at = 0; at < pixels.length; at += 4)
-        if (pixels[at] > pixels[at + 1] + 60 && pixels[at] > pixels[at + 2] + 30) count++;
+        if (
+          pixels[at] > requireFixture(pixels[at + 1], "Missing green channel") + 60 &&
+          pixels[at] > requireFixture(pixels[at + 2], "Missing blue channel") + 30
+        )
+          count++;
       return count;
     };
     const plain = red();

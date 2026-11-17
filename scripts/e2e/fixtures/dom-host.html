@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Isolated retained DOM fixture host</title>
+<script src="../../../sdk/platform/renderer/dom/boot-theme.js"></script>
+<script src="../../../sdk/platform/renderer/dom/theme-vars.js"></script>
+<link rel="stylesheet" href="../../../sdk/platform/renderer/dom/styles/fonts.css" />
+<script type="module">
+  import { startFixtureDomOwner } from "./dom-owner.ts";
+  const owner = startFixtureDomOwner();
+  await owner.environment.services.fonts.ready(["ui"]);
+  window.__fixtureDomReady = true;
+  addEventListener("pagehide", () => owner.dispose(), { once: true });
+</script>

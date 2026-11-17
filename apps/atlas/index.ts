@@ -33,7 +33,9 @@ export function create(context: AppFactoryContext) {
     },
     (window) => buildAtlasView(window),
     {
-      onQuit: (view) => view.onQuit(),
+      onQuit: (view) => {
+        view.onQuit();
+      },
     },
   );
 }

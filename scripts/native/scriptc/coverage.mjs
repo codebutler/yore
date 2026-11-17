@@ -17,6 +17,7 @@
 //
 // The default is the desktop/Calc slice. The full Bun graph remains available
 // explicitly, with its original independent baseline.
+import { z } from "zod";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -26,6 +27,7 @@ import { fileURLToPath } from "node:url";
 export const DEFAULT_ENTRY = "scripts/native/scriptc/slice-session.ts";
 export const PHASES = ["preflight", "compile", "complete"];
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+/** @param {string} entry */
 export function coverageBaselinePath(entry) {
   return fileURLToPath(
     new URL(
@@ -36,11 +38,32 @@ export function coverageBaselinePath(entry) {
 }
 
 /**
- * @typedef {{ file?: string, code: string, message: string }} ScriptcDiagnostic
+ * @typedef {{ file?: string|null, code: string, message: string }} ScriptcDiagnostic
  * @typedef {{ phase: string, diagnostics: ScriptcDiagnostic[] }} ScriptcDiagnostics
  * @typedef {{ phase: string, total: number, byCode: Record<string, number>,
  *   byMessage: Record<string, number>, byArea: Record<string, number> }} CoverageSummary
  */
+
+/** @typedef {{status:"ok"|"rise"|"recorded"|"regressed",rises:{key:string,baseline:number,current:number}[],baseline:Record<string,Record<string,CoverageSummary>>}} CoverageResult */
+const diagnosticsSchema = z.looseObject({
+  phase: z.string(),
+  diagnostics: z.array(
+    z.looseObject({
+      file: z.string().nullable().optional(),
+      code: z.string(),
+      message: z.string(),
+    }),
+  ),
+});
+const countsSchema = z.record(z.string(), z.number());
+const summarySchema = z.looseObject({
+  phase: z.string(),
+  total: z.number(),
+  byCode: countsSchema,
+  byMessage: countsSchema,
+  byArea: countsSchema,
+});
+const baselineSchema = z.record(z.string(), z.record(z.string(), summarySchema));
 
 /**
  * Group a `--print=diagnostics` envelope by code, normalized message and area
@@ -52,6 +75,7 @@ export function coverageBaselinePath(entry) {
  */
 export function summarizeCoverage(diagnostics, options = {}) {
   const root = options.root ?? REPO_ROOT;
+  /** @type {CoverageSummary} */
   const summary = { phase: diagnostics.phase, total: 0, byCode: {}, byMessage: {}, byArea: {} };
   for (const diagnostic of diagnostics.diagnostics) {
     summary.total += 1;
@@ -66,11 +90,13 @@ export function summarizeCoverage(diagnostics, options = {}) {
  * Keep the quoted name of `Cannot find name '…'`; replace every other quoted
  * span with '…', so a message counts once however many types it names.
  */
+/** @param {string} message */
 export function normalizeMessage(message) {
   const kept = /^Cannot find name '[^']*'/.exec(message)?.[0] ?? "";
   return kept + message.slice(kept.length).replace(/'[^']*'/g, "'…'");
 }
 
+/** @param {string|null|undefined} file @param {string} root */
 function areaOf(file, root) {
   if (!file) return "(no file)";
   const path = isAbsolute(file) ? relative(root, file) : file;
@@ -78,12 +104,17 @@ function areaOf(file, root) {
   return path.split(/[\\/]/).slice(0, 3).join("/");
 }
 
+/** @param {Record<string,number>} record @param {string} key */
 function bump(record, key) {
   record[key] = (record[key] ?? 0) + 1;
 }
 
 /**
  * Compare a summary with the baseline for `entry`.
+ * @param {Record<string,Record<string,CoverageSummary>>} baseline
+ * @param {string} entry
+ * @param {CoverageSummary} summary
+ * @param {{write?:boolean}} [options]
  *
  * @returns {{ status: "ok" | "rise" | "recorded" | "regressed",
  *   rises: { key: string, baseline: number, current: number }[],
@@ -94,6 +125,7 @@ export function applyCoverage(baseline, entry, summary, options = {}) {
   const phases = baseline[entry] ?? {};
   const rank = PHASES.indexOf(summary.phase);
   if (rank < 0) throw new Error(`unknown scriptc coverage phase: ${summary.phase}`);
+  /** @returns {CoverageResult} */
   const record = () => ({
     status: "recorded",
     rises: [],
@@ -104,10 +136,11 @@ export function applyCoverage(baseline, entry, summary, options = {}) {
   if (rank < reached) return { status: "regressed", rises: [], baseline };
   const previous = phases[summary.phase];
   if (previous === undefined) return record();
+  /** @type {{key:string,baseline:number,current:number}[]} */
   const rises = [];
   if (summary.total > previous.total)
     rises.push({ key: "total", baseline: previous.total, current: summary.total });
-  for (const field of ["byCode", "byMessage", "byArea"]) {
+  for (const field of /** @type {const} */ (["byCode", "byMessage", "byArea"])) {
     for (const [key, current] of Object.entries(summary[field])) {
       const before = previous[field][key] ?? 0;
       if (current > before) rises.push({ key: `${field}.${key}`, baseline: before, current });
@@ -116,7 +149,8 @@ export function applyCoverage(baseline, entry, summary, options = {}) {
   return { status: rises.length > 0 ? "rise" : "ok", rises, baseline };
 }
 
-/** Run scriptc's coverage over `entry` and return its diagnostics envelope. */
+/** Run scriptc's coverage over `entry` and return its diagnostics envelope.
+ * @param {string} cli @param {string} entry @returns {ScriptcDiagnostics} */
 export function runCoverage(cli, entry) {
   const result = spawnSync(cli, ["coverage", entry, "--print=diagnostics"], {
     cwd: REPO_ROOT,
@@ -126,14 +160,15 @@ export function runCoverage(cli, entry) {
   if (result.error) throw result.error;
   // A failing coverage still prints its envelope; only its absence is an error.
   try {
-    return JSON.parse(result.stdout);
+    return diagnosticsSchema.parse(JSON.parse(result.stdout));
   } catch {
     throw new Error(
-      `scriptc coverage printed no diagnostics (exit ${result.status}):\n${result.stderr}`,
+      `scriptc coverage printed no diagnostics (exit ${String(result.status)}):\n${result.stderr}`,
     );
   }
 }
 
+/** @param {string[]} argv */
 async function main(argv) {
   const write = argv.includes("--write-baseline");
   const entry = argv.find((arg) => !arg.startsWith("--")) ?? DEFAULT_ENTRY;
@@ -141,13 +176,15 @@ async function main(argv) {
   const { ensureScriptc } = await import("./toolchain.mjs");
   const { cli, ref } = await ensureScriptc();
   const summary = summarizeCoverage(runCoverage(cli, entry));
-  const baseline = existsSync(baselinePath) ? JSON.parse(await readFile(baselinePath, "utf8")) : {};
+  const baseline = existsSync(baselinePath)
+    ? baselineSchema.parse(JSON.parse(await readFile(baselinePath, "utf8")))
+    : {};
   const result = applyCoverage(baseline, entry, summary, { write });
   console.log(
-    `scriptc ${ref.slice(0, 12)} coverage of ${entry}: ${summary.phase}, ${summary.total}`,
+    `scriptc ${ref.slice(0, 12)} coverage of ${entry}: ${summary.phase}, ${String(summary.total)}`,
   );
   for (const [code, count] of Object.entries(summary.byCode).sort((a, b) => b[1] - a[1]))
-    console.log(`  ${code} ${count}`);
+    console.log(`  ${code} ${String(count)}`);
   if (result.status === "recorded") {
     await writeFile(baselinePath, `${JSON.stringify(result.baseline, null, 2)}\n`);
     console.log(`recorded the ${summary.phase} baseline in ${relative(REPO_ROOT, baselinePath)}`);
@@ -156,12 +193,14 @@ async function main(argv) {
     process.exitCode = 1;
   } else if (result.status === "rise") {
     for (const rise of result.rises)
-      console.error(`rise: ${rise.key} ${rise.baseline} -> ${rise.current}`);
+      console.error(`rise: ${rise.key} ${String(rise.baseline)} -> ${String(rise.current)}`);
     process.exitCode = 1;
   } else {
-    const before = baseline[entry][summary.phase].total;
+    const previous = baseline[entry]?.[summary.phase];
+    if (!previous) throw new Error("Recorded coverage phase is missing from its baseline");
+    const before = previous.total;
     if (summary.total < before)
-      console.log(`down from ${before}; run with --write-baseline to keep it`);
+      console.log(`down from ${String(before)}; run with --write-baseline to keep it`);
   }
 }
 

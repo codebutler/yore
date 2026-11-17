@@ -20,7 +20,7 @@ export interface UsageNode {
 
 export function formatBytes(n: number): string {
   if (!n) return "0 B";
-  if (n < 1024) return n + " B";
+  if (n < 1024) return String(n) + " B";
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
   if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
   return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB";
@@ -32,7 +32,7 @@ export function formatAge(ts: number | null, nowMs: number): string {
   const days = Math.floor((nowMs - ts) / 86400000);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
-  if (days < 60) return days + " days";
+  if (days < 60) return String(days) + " days";
   return new Date(ts).toLocaleDateString();
 }
 

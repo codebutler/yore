@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import type { Step } from "./itinerary.ts";
 import { createReader, spokenMiles, spokenStep, type SpeechVoice } from "./speak.ts";
@@ -49,10 +50,14 @@ describe("createReader", () => {
       },
       stop: () => {
         stops++;
-        resolvers.splice(0).forEach((r) => r(false));
+        resolvers.splice(0).forEach((r) => {
+          r(false);
+        });
       },
     };
-    const steps = Array.from({ length: n }, (_, i) => step("continue", { toward: `T${i}` }));
+    const steps = Array.from({ length: n }, (_, i) =>
+      step("continue", { toward: `T${String(i)}` }),
+    );
     const reader = createReader({
       steps: () => steps,
       voice: () => voice,
@@ -67,10 +72,10 @@ describe("createReader", () => {
     t.reader.start();
     expect(t.reader.reading.get()).toBe(true);
     expect(t.picks).toEqual([0]);
-    t.resolvers.shift()!(true);
+    requiredFixtureValue(t.resolvers.shift(), "expected t.resolvers.shift()")(true);
     await tick();
     expect(t.picks).toEqual([0, 1]);
-    t.resolvers.shift()!(true);
+    requiredFixtureValue(t.resolvers.shift(), "expected t.resolvers.shift()")(true);
     await tick();
     expect(t.reader.reading.get()).toBe(false);
   });

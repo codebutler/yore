@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { Color } from "../../std/color.ts";
 import { Style } from "../../gui/internal/style.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
@@ -24,7 +25,10 @@ function fixture(relativeWidth = false) {
       .h(100),
     child = new Box().flow("column").w(20).h(20);
   root.child(child);
-  const surface = kit.MakeSurface(100, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(100, 100),
+    "skia-pointer.test.ts:27: expected kit.MakeSurface(100, 100)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
@@ -57,13 +61,16 @@ function fixture(relativeWidth = false) {
       const image = surface.makeImageSnapshot();
       try {
         return Array.from(
-          image.readPixels(0, 0, {
-            width: 100,
-            height: 100,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Unpremul,
-            colorSpace: kit.ColorSpace.SRGB,
-          })!,
+          requireFixture(
+            image.readPixels(0, 0, {
+              width: 100,
+              height: 100,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "skia-pointer.test.ts:60: expected image.readPixels(0, 0, { width: 100, height: 100, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SR",
+          ),
         );
       } finally {
         image.delete();
@@ -1065,12 +1072,12 @@ test("hover boundaries enter ancestors first, leave descendants first and never 
   const changes: string[] = [];
   const samples: unknown[] = [];
   const sibling = new Box().flow("column").w(20).h(20);
-  app.root.onHoverChange((hovered) => changes.push(`root:${hovered}`));
+  app.root.onHoverChange((hovered) => changes.push(`root:${String(hovered)}`));
   app.child.onHoverChange((hovered, sample) => {
-    changes.push(`child:${hovered}`);
+    changes.push(`child:${String(hovered)}`);
     samples.push(sample);
   });
-  sibling.onHoverChange((hovered) => changes.push(`sibling:${hovered}`));
+  sibling.onHoverChange((hovered) => changes.push(`sibling:${String(hovered)}`));
   try {
     app.root.child(sibling).flush();
     app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5 });
@@ -1121,9 +1128,9 @@ test("reentrant hover moves supersede pending boundaries and the outer pointer d
     .flow("column")
     .w(20)
     .h(20)
-    .onHoverChange((hovered) => changes.push(`sibling:${hovered}`));
+    .onHoverChange((hovered) => changes.push(`sibling:${String(hovered)}`));
   app.child.onHoverChange((hovered) => {
-    changes.push(`child:${hovered}`);
+    changes.push(`child:${String(hovered)}`);
     if (hovered) app.renderer.pointer(app.tree, { type: "move", x: 5, y: 25, pointerId: 1 });
   });
   let downs = 0;

@@ -28,8 +28,8 @@ export interface ImagesViewHandle {
 }
 
 export interface ImagesViewOpts {
-  onRemove: (row: InstalledImageRow) => void;
-  onClose: () => void;
+  onRemove: (row: InstalledImageRow) => unknown;
+  onClose: () => unknown;
 }
 
 function imagesView(window: Window, opts: ImagesViewOpts): Omit<ImagesViewHandle, "dispose"> {

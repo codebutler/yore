@@ -1,3 +1,5 @@
+import { requiredProperty as requiredFixtureProperty } from "../../../std/testing/required.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // Every Toolbox control is its toolkit widget (G1.3c-2b): each type builds
 // from its defaults in both modes, every Properties row the widget answers
 // reads back what was stored, every event names a real hook, and a widget a
@@ -58,7 +60,7 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
     expect(CONTROL_TYPES.length).toBeGreaterThanOrEqual(19);
     for (const kind of CONTROL_TYPES) {
       const props = kind.defaultProps(
-        `${kind.namePrefix[0]!.toLowerCase()}${kind.namePrefix.slice(1)}1`,
+        `${kind.namePrefix[0].toLowerCase()}${kind.namePrefix.slice(1)}1`,
       );
       for (const mode of ["design", "run"] as const) {
         const instance = kind.build(mode, props);
@@ -102,23 +104,26 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
     expect(skipped.every((s) => !/\.(text|value|checked|enabled|tag)$/.test(s))).toBe(true);
   }, 15_000);
 
-  test("a Button has a Selected row (default off) that round-trips; other controls do not", () => {
-    const kind = BUILTIN_CONTROLS.type("Button");
-    const row = kind.props.find((spec) => spec.key === "selected");
-    expect(row).toMatchObject({ label: "Selected", kind: "boolean" });
-    expect(kind.defaultProps("button1").selected).toBe(false);
-    const button = kind.build("run", kind.defaultProps("button1"));
-    try {
-      expect(button.get("selected")).toBe(false);
-      button.set("selected", true);
-      expect(button.get("selected")).toBe(true);
-      expect(button.widget.isSelected()).toBe(true);
-      button.set("selected", false);
-      expect(button.get("selected")).toBe(false);
-    } finally {
-      button.dispose();
+  test("a Button and a Text have a Selected row (default off) that round-trips; others do not", () => {
+    // A Text's Selected row turns its Selected look on (Clock's today).
+    for (const type of ["Button", "Text"]) {
+      const kind = BUILTIN_CONTROLS.type(type);
+      const row = kind.props.find((spec) => spec.key === "selected");
+      expect(row).toMatchObject({ label: "Selected", kind: "boolean" });
+      expect(kind.defaultProps("control1").selected).toBe(false);
+      const control = kind.build("run", kind.defaultProps("control1"));
+      try {
+        expect(control.get("selected")).toBe(false);
+        control.set("selected", true);
+        expect(control.get("selected")).toBe(true);
+        expect(control.widget.isSelected()).toBe(true);
+        control.set("selected", false);
+        expect(control.get("selected")).toBe(false);
+      } finally {
+        control.dispose();
+      }
     }
-    for (const other of ["Text", "Checkbox", "Box"])
+    for (const other of ["Checkbox", "Box"])
       expect(BUILTIN_CONTROLS.type(other).props.some((spec) => spec.key === "selected")).toBe(
         false,
       );
@@ -149,7 +154,9 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
     for (const kind of CONTROL_TYPES) {
       const instance = kind.build("run", kind.defaultProps("x1"));
       for (const event of kind.events)
-        expect(() => instance.on(event.name, () => {})).not.toThrow();
+        expect(() => {
+          instance.on(event.name, () => {});
+        }).not.toThrow();
       instance.dispose();
     }
   });
@@ -255,14 +262,14 @@ describe("effective-value rows", () => {
     control.dispose();
   });
 
-  test("Corner Radius is a row on Box, Button and Text; padding rows on Button and Text only", () => {
+  test("Corner Radius and the padding rows are on Box, Button and Text", () => {
     const rows = (type: string) => BUILTIN_CONTROLS.type(type).props.map((p) => p.key);
-    for (const type of ["Box", "Button", "Text"]) expect(rows(type)).toContain("rounded");
-    for (const type of ["Button", "Text"]) {
+    for (const type of ["Box", "Button", "Text"]) {
+      expect(rows(type)).toContain("rounded");
       expect(rows(type)).toContain("padX");
       expect(rows(type)).toContain("padY");
     }
-    expect(rows("Box")).not.toContain("padX");
+    expect(rows("Input")).not.toContain("padX");
     expect(rows("Input")).not.toContain("rounded");
   });
 });
@@ -370,12 +377,34 @@ describe("Accessible Name", () => {
   test("the default shown is the name the widget gives itself", () => {
     const button = BUILTIN_CONTROLS.type("Button");
     const icon = { look: "icon", iconName: "close", text: "Save" };
-    expect(button.propDefaults!(icon, "b1").ariaLabel).toBe("Save");
-    expect(button.propDefaults!({ text: "Save" }, "b1").ariaLabel).toBe("");
-    expect(BUILTIN_CONTROLS.type("Frame").propDefaults!({ title: "Box" }, "f1").ariaLabel).toBe(
-      "Box",
-    );
-    expect(BUILTIN_CONTROLS.type("ToolPalette").propDefaults!({}, "t1").ariaLabel).toBe("Tools");
+    expect(
+      requiredFixtureProperty(
+        button,
+        "propDefaults",
+        "Missing test capability: propDefaults",
+      ).propDefaults(icon, "b1").ariaLabel,
+    ).toBe("Save");
+    expect(
+      requiredFixtureProperty(
+        button,
+        "propDefaults",
+        "Missing test capability: propDefaults",
+      ).propDefaults({ text: "Save" }, "b1").ariaLabel,
+    ).toBe("");
+    expect(
+      requiredFixtureProperty(
+        BUILTIN_CONTROLS.type("Frame"),
+        "propDefaults",
+        "Missing test capability: propDefaults",
+      ).propDefaults({ title: "Box" }, "f1").ariaLabel,
+    ).toBe("Box");
+    expect(
+      requiredFixtureProperty(
+        BUILTIN_CONTROLS.type("ToolPalette"),
+        "propDefaults",
+        "Missing test capability: propDefaults",
+      ).propDefaults({}, "t1").ariaLabel,
+    ).toBe("Tools");
     expect(label("ToolPalette", {})).toBe("Tools");
     expect(label("ToolPalette", { ariaLabel: "Toolbox" })).toBe("Toolbox");
     expect(label("ToolPalette", { ariaLabel: "" })).toBe("Tools");
@@ -435,12 +464,23 @@ describe("derived rows (@wren-default auto)", () => {
   });
 
   test("a derived default follows the look and glyph (tool + icon has no padding)", () => {
-    const at = (props: Record<string, string>) => kind.propDefaults!(props, "b");
+    const at = (props: Record<string, string>) =>
+      requiredFixtureProperty(
+        kind,
+        "propDefaults",
+        "Missing test capability: propDefaults",
+      ).propDefaults(props, "b");
     expect(at({})).toMatchObject({ font: "default 15px", padX: 16, padY: 3, rounded: 0 });
     expect(at({ look: "tool", iconName: "play" })).toMatchObject({ padX: 0, padY: 0 });
     expect(at({ look: "iconLabel" })).toMatchObject({ padX: 8, padY: 5, rounded: 4 });
     // The derived rows' own stored values never feed their default.
-    expect(kind.propDefaults!({ look: "tool", iconName: "play", padX: 12 }, "b").padX).toBe(0);
+    expect(
+      requiredFixtureProperty(
+        kind,
+        "propDefaults",
+        "Missing test capability: propDefaults",
+      ).propDefaults({ look: "tool", iconName: "play", padX: 12 }, "b").padX,
+    ).toBe(0);
   });
 
   test("an explicit value is applied whatever order the rows come in", () => {
@@ -471,7 +511,7 @@ describe("a stored value its setter refuses", () => {
         control.dispose();
       }
       expect(warn).toHaveBeenCalledTimes(1);
-      const text = warn.mock.calls[0]!.map(String).join(" ");
+      const text = warn.mock.calls[0].map(String).join(" ");
       expect(text).toContain("Box");
       expect(text).toContain("gridRowSizes");
       expect(text).toContain("no such rows");
@@ -484,7 +524,10 @@ describe("a stored value its setter refuses", () => {
 describe("slots (@wren-slot)", () => {
   test("split controls keep their pane layout when designer defaults are replayed", () => {
     for (const type of ["SplitView", "ListDetail"]) {
-      const kind = CONTROL_TYPES.find((k) => k.type === type)!;
+      const kind = requireFixture(
+        CONTROL_TYPES.find((k) => k.type === type),
+        "widget-control.test.ts:470: expected CONTROL_TYPES.find((k) => k.type === type)",
+      );
       const props = kind.defaultProps("split1");
       expect(props.flow).toBeUndefined();
       expect(props.gridColumns).toBeUndefined();
@@ -509,10 +552,13 @@ describe("slots (@wren-slot)", () => {
     for (const kind of slotted)
       for (const mode of ["design", "run"] as const) {
         const instance = kind.build(mode, kind.defaultProps("x"));
-        for (const { name } of kind.slots!) {
+        for (const { name } of requireFixture(
+          kind.slots,
+          "widget-control.test.ts:495: expected kind.slots",
+        )) {
           const box = instance.slot?.(name);
           expect(box, `${kind.type}.${name}`).toBeTruthy();
-          let up = box!.parent;
+          let up = requireFixture(box, "widget-control.test.ts:498: expected box").parent;
           while (up && up !== instance.widget) up = up.parent;
           expect(up, `${kind.type}.${name} is inside the widget`).toBe(instance.widget);
         }
@@ -524,10 +570,16 @@ describe("slots (@wren-slot)", () => {
   test("a setter's slot fills the box its widget sizes; a constructor's is its widget's part", async () => {
     const { RecordingRenderer } = await import("../../../gui/widget-kernel.ts");
     const layout = (type: string, slot: string) => {
-      const kind = CONTROL_TYPES.find((k) => k.type === type)!;
+      const kind = requireFixture(
+        CONTROL_TYPES.find((k) => k.type === type),
+        "widget-control.test.ts:510: expected CONTROL_TYPES.find((k) => k.type === type)",
+      );
       const instance = kind.build("run", kind.defaultProps("x"));
       instance.widget.mount(new RecordingRenderer(), "root");
-      return instance.slot!(slot)!.state.layout;
+      return requireFixture(
+        requiredFixtureProperty(instance, "slot", "Missing test capability: slot").slot(slot),
+        "widget-control.test.ts:513: expected instance.slot!(slot)",
+      ).state.layout;
     };
     // An Artboard's surface is a block box of the page's size (G7.6): its
     // slot fills it, or a Canvas placed there has no room and no hits.
@@ -540,12 +592,20 @@ describe("slots (@wren-slot)", () => {
   });
 
   test("a TabbedPane has one slot per tab: its Tabs row names them", () => {
-    const kind = CONTROL_TYPES.find((k) => k.type === "TabbedPane")!;
+    const kind = requireFixture(
+      CONTROL_TYPES.find((k) => k.type === "TabbedPane"),
+      'widget-control.test.ts:526: expected CONTROL_TYPES.find((k) => k.type === "TabbedPane")',
+    );
     expect(kind.slotList).toBe("tabLabels");
     expect(kind.container).toBe(true);
     const instance = kind.build("run", { ...kind.defaultProps("tabs1"), tabLabels: "A\nB" });
-    const page = instance.slot!("B")!;
-    expect(instance.slot!("B")).toBe(page);
+    const page = requireFixture(
+      requiredFixtureProperty(instance, "slot", "Missing test capability: slot").slot("B"),
+      'widget-control.test.ts:530: expected instance.slot!("B")',
+    );
+    expect(
+      requiredFixtureProperty(instance, "slot", "Missing test capability: slot").slot("B"),
+    ).toBe(page);
     let up = page.parent;
     while (up && up !== instance.widget) up = up.parent;
     expect(up).toBe(instance.widget);
@@ -556,7 +616,10 @@ describe("slots (@wren-slot)", () => {
     const own = CONTROL_TYPES.filter((k) => k.ownFlow).map((k) => k.type);
     expect(own.sort()).toEqual(["StatusBar", "Toolbar"]);
     for (const type of own) {
-      const kind = CONTROL_TYPES.find((k) => k.type === type)!;
+      const kind = requireFixture(
+        CONTROL_TYPES.find((k) => k.type === type),
+        "widget-control.test.ts:542: expected CONTROL_TYPES.find((k) => k.type === type)",
+      );
       expect(kind.flow).toBe("row");
       expect(kind.props.some((p) => p.key === "flow")).toBe(false);
       expect(kind.defaultProps("bar1")).not.toHaveProperty("flow");
@@ -615,7 +678,13 @@ describe("only Box lays out a box's children", () => {
 });
 
 describe("state looks on a control's widget", () => {
-  const accent = (opacity: number) => colorThemeValue(Color.parse(`accent@${opacity}`)!);
+  const accent = (opacity: number) =>
+    colorThemeValue(
+      requireFixture(
+        Color.parse(`accent@${String(opacity)}`),
+        "widget-control.test.ts:596: expected Color.parse(`accent@${String(opacity)}`)",
+      ),
+    );
   const hoverOf = (control: { widget: Widget }) => control.widget.state.paint.states?.hover;
   const iconButton = (mode: "design" | "run") =>
     BUILTIN_CONTROLS.type("Button").build(mode, { look: "icon", iconName: "close" });
@@ -627,7 +696,12 @@ describe("state looks on a control's widget", () => {
     control.setStates({ hover: { foreground: "accent" } });
     expect(hoverOf(control)).toEqual({
       ...own,
-      foreground: colorThemeValue(Color.parse("accent")!),
+      foreground: colorThemeValue(
+        requireFixture(
+          Color.parse("accent"),
+          'widget-control.test.ts:608: expected Color.parse("accent")',
+        ),
+      ),
     });
     control.setStates({});
     expect(hoverOf(control)).toEqual(own);
@@ -695,7 +769,12 @@ describe("state looks on a control's widget", () => {
     const face = iconButton("run");
     expect(hoverOf(control)).toEqual({
       ...hoverOf(face),
-      foreground: colorThemeValue(Color.parse("accent")!),
+      foreground: colorThemeValue(
+        requireFixture(
+          Color.parse("accent"),
+          'widget-control.test.ts:676: expected Color.parse("accent")',
+        ),
+      ),
     });
     // Back to a face with no states of its own: only the look is left, not a
     // stale copy of the icon face's wash.

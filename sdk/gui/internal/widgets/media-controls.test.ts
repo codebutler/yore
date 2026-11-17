@@ -1,3 +1,5 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../test-environment.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
@@ -30,7 +32,7 @@ function fixture() {
   const player = new VideoPlayer().source("test.mp4");
   const controls = new MediaControls(player);
   const root = new Box().children([player, controls]);
-  root.mount(renderer, "media-controls");
+  widgetKernel(root).mount(renderer, "media-controls");
   const [play, seek, clock, mute, volume] = controls.childNodes[0].childNodes;
   return { renderer, player, controls, root, play, seek, clock, mute, volume };
 }
@@ -62,15 +64,15 @@ test("unpaired controls disable seeking and skip Tab until a player is paired", 
     });
     return host.renderer.commands.at(-1);
   };
-  expect(seek.state.control.enabled).toBe(false);
-  expect(seek.state.semantics.tabIndex).toBe(-1);
+  expect(widgetKernel(seek).state.control.enabled).toBe(false);
+  expect(widgetKernel(seek).state.semantics.tabIndex).toBe(-1);
   expect(tabFrom(before.id)).toMatchObject({ type: "focus", id: after.id });
 
   const player = new VideoPlayer();
   root.child(player);
   controls.player(player);
-  expect(seek.state.control.enabled).toBe(true);
-  expect(seek.state.semantics.tabIndex).toBe(0);
+  expect(widgetKernel(seek).state.control.enabled).toBe(true);
+  expect(widgetKernel(seek).state.semantics.tabIndex).toBe(0);
   expect(tabFrom(play.id)).toMatchObject({ type: "focus", id: seek.id });
   host.renderer.emit({ type: "media-time", id: player.id, currentTime: 0, duration: 60 });
   key(host.renderer, seek.id, "ArrowRight");
@@ -82,9 +84,9 @@ test("controls follow the player's clock and playback; seeking clamps and Space 
   const { renderer, player, root, play, seek, clock } = fixture();
   renderer.emit({ type: "media-time", id: player.id, currentTime: 58, duration: 60 });
   renderer.emit({ type: "media-playing", id: player.id, playing: true });
-  expect(play.state.content.text).toBe("Pause");
-  expect(clock.state.content.text).toBe("0:58 / 1:00");
-  expect(seek.state.semantics).toMatchObject({
+  expect(widgetKernel(play).state.content.text).toBe("Pause");
+  expect(widgetKernel(clock).state.content.text).toBe("0:58 / 1:00");
+  expect(widgetKernel(seek).state.semantics).toMatchObject({
     valueNow: 58,
     valueMax: 60,
     valueText: "0:58 of 1:00",
@@ -101,18 +103,23 @@ test("controls follow the player's clock and playback; seeking clamps and Space 
   expect(renderer.commands.length).toBe(count);
   renderer.emit({ type: "media-playing", id: player.id, playing: false });
   key(renderer, seek.id, " ");
-  const request = renderer.commands.at(-1)!.action;
-  expect(request.type).toBe("play");
+  const request = requiredFixtureValue(
+    renderer.commands.at(-1),
+    "controls follow the player's clock and playback; seeking clamps and Space never repeats requires renderer.commands.at(-1)",
+  );
+  if (request.type !== "media-player") throw new Error("Expected media player command");
+  expect(request.action.type).toBe("play");
+  if (request.action.type !== "play") throw new Error("Expected media play request");
   renderer.emit({
     type: "media-play-result",
     id: player.id,
-    requestId: request.requestId,
+    requestId: request.action.requestId,
     error: "Unsupported media",
   });
   await Promise.resolve();
   const status = root.childNodes[1].childNodes[1];
-  expect(status.state.semantics.role).toBe("status");
-  expect(status.childNodes[0].state.content.text).toBe("Unsupported media");
+  expect(widgetKernel(status).state.semantics.role).toBe("status");
+  expect(widgetKernel(status.childNodes[0]).state.content.text).toBe("Unsupported media");
   root.dispose();
 });
 
@@ -127,10 +134,10 @@ test("the clock uses hours for both times when the duration reaches one hour", (
     [61, 120, "1:01 / 2:00"],
   ] as const) {
     renderer.emit({ type: "media-time", id: player.id, currentTime, duration });
-    expect(clock.state.content.text).toBe(expected);
-    expect(seek.state.semantics.valueText).toBe(expected.replace(" / ", " of "));
-    expect(seek.state.semantics.valueNow).toBe(currentTime);
-    expect(seek.state.semantics.valueMax).toBe(duration);
+    expect(widgetKernel(clock).state.content.text).toBe(expected);
+    expect(widgetKernel(seek).state.semantics.valueText).toBe(expected.replace(" / ", " of "));
+    expect(widgetKernel(seek).state.semantics.valueNow).toBe(currentTime);
+    expect(widgetKernel(seek).state.semantics.valueMax).toBe(duration);
   }
   root.dispose();
 });
@@ -139,11 +146,17 @@ test("playback failures belong to the current player, source, and attempt", asyn
   const { renderer, player, controls, root, play } = fixture();
   const status = controls.childNodes[1];
   const error = status.childNodes[0];
-  expect(status.state.semantics.role).toBe("status");
-  expect(status.state.layout.hidden).not.toBe(true);
+  expect(widgetKernel(status).state.semantics.role).toBe("status");
+  expect(widgetKernel(status).state.layout.hidden).not.toBe(true);
   const attempt = () => {
     press(renderer, play.id);
-    return renderer.commands.at(-1)!.action.requestId;
+    const command = requiredFixtureValue(
+      renderer.commands.at(-1),
+      "playback failures belong to the current player, source, and attempt requires renderer.commands.at(-1)",
+    );
+    if (command.type !== "media-player" || command.action.type !== "play")
+      throw new Error("Expected media play request");
+    return command.action.requestId;
   };
   const reject = async (requestId: number) => {
     renderer.emit({
@@ -155,54 +168,54 @@ test("playback failures belong to the current player, source, and attempt", asyn
     await Promise.resolve();
   };
   await reject(attempt());
-  expect(error.state.content.text).toBe("Unsupported media");
+  expect(widgetKernel(error).state.content.text).toBe("Unsupported media");
   player.source("next.mp4");
-  expect(error.state.content.text).toBe("");
+  expect(widgetKernel(error).state.content.text).toBe("");
 
   const previousSource = attempt();
   player.source("test.mp4");
   player.source("next.mp4");
   await reject(previousSource);
-  expect(error.state.content.text).toBe("");
+  expect(widgetKernel(error).state.content.text).toBe("");
 
   const previousAttempt = attempt();
   const currentAttempt = attempt();
   await reject(previousAttempt);
-  expect(error.state.content.text).toBe("");
+  expect(widgetKernel(error).state.content.text).toBe("");
   await reject(currentAttempt);
-  expect(error.state.content.text).toBe("Unsupported media");
+  expect(widgetKernel(error).state.content.text).toBe("Unsupported media");
 
   const previousPlayer = attempt();
   const replacement = new VideoPlayer().source("next.mp4");
   root.child(replacement);
   controls.player(replacement);
-  expect(error.state.content.text).toBe("");
+  expect(widgetKernel(error).state.content.text).toBe("");
   await reject(previousPlayer);
-  expect(error.state.content.text).toBe("");
+  expect(widgetKernel(error).state.content.text).toBe("");
   root.dispose();
 });
 
 test("volume is retained, clamped, and independently muted; source changes reset transport", () => {
   const { renderer, player, controls, root, seek, volume, mute, clock } = fixture();
   player.volume(0.4).muted(true);
-  expect(volume.state.control.value).toBe("40");
-  expect(mute.state.content.text).toBe("Unmute");
+  expect(widgetKernel(volume).state.control.value).toBe("40");
+  expect(widgetKernel(mute).state.content.text).toBe("Unmute");
   key(renderer, seek.id, "ArrowUp");
   expect(player.getVolume()).toBeCloseTo(0.45);
   expect(player.isMuted()).toBe(false);
   player.volume(2);
-  expect(player.state.content.mediaVolume).toBe(1);
+  expect(widgetKernel(player).state.content.mediaVolume).toBe(1);
   player.volume(-2);
-  expect(player.state.content.mediaVolume).toBe(0);
+  expect(widgetKernel(player).state.content.mediaVolume).toBe(0);
   renderer.emit({ type: "media-time", id: player.id, currentTime: 20, duration: 60 });
   renderer.emit({ type: "media-playing", id: player.id, playing: true });
   player.source(null);
   expect(player.isPlaying()).toBe(false);
-  expect(clock.state.content.text).toBe("0:00 / 0:00");
-  expect(seek.state.semantics.valueMax).toBe(0);
+  expect(widgetKernel(clock).state.content.text).toBe("0:00 / 0:00");
+  expect(widgetKernel(seek).state.semantics.valueMax).toBe(0);
   controls.dispose();
   player.volume(0.8);
-  expect(volume.state.control.value).toBe("0");
+  expect(widgetKernel(volume).state.control.value).toBe("0");
   root.dispose();
 });
 
@@ -215,8 +228,8 @@ test("speed choices follow the player and save is offered only with an app actio
   controls.onDownload(() => {});
   expect(save.isVisible()).toBe(true);
   player.playbackRate(1.5);
-  expect(player.state.content.mediaPlaybackRate).toBe(1.5);
-  expect(speed.state.content.text).toBe("1.5×");
+  expect(widgetKernel(player).state.content.mediaPlaybackRate).toBe(1.5);
+  expect(widgetKernel(speed).state.content.text).toBe("1.5×");
   expect(
     speed
       .getMenu()
@@ -234,18 +247,32 @@ test("fullscreen adopts the same player and Escape restores layout and releases 
   const controls = new MediaControls(player);
   const root = new Box().children([player, controls]);
   host.environment.mount(root);
-  const before = { ...player.state.layout };
-  const button = controls.childNodes[0].childNodes.at(-1)!;
+  const before = { ...widgetKernel(player).state.layout };
+  const button = requiredFixtureValue(
+    controls.childNodes[0].childNodes.at(-1),
+    "fullscreen adopts the same player and Escape restores layout and releases the overlay requires controls.childNodes[0].childNodes.at(-1)",
+  );
   press(host.renderer, button.id);
   expect(host.environment.mountedRoots).toBe(2);
   expect(player.parent).not.toBe(root);
-  expect(player.state.layout.maxWidth).toBeUndefined();
-  expect(player.state.layout.maxHeight).toBeUndefined();
-  const overlay = player.parent!.parent!;
-  const fullControls = overlay.childNodes[1];
-  expect(fullControls.childNodes[0].childNodes.at(-1)!.state.semantics.label).toBe(
-    "Exit fullscreen",
+  expect(widgetKernel(player).state.layout.maxWidth).toBeUndefined();
+  expect(widgetKernel(player).state.layout.maxHeight).toBeUndefined();
+  const overlay = requiredFixtureValue(
+    requiredFixtureValue(
+      player.parent,
+      "fullscreen adopts the same player and Escape restores layout and releases the overlay requires player.parent",
+    ).parent,
+    "fullscreen adopts the same player and Escape restores layout and releases the overlay requires player.parent!.parent",
   );
+  const fullControls = overlay.childNodes[1];
+  expect(
+    widgetKernel(
+      requiredFixtureValue(
+        fullControls.childNodes[0].childNodes.at(-1),
+        "fullscreen adopts the same player and Escape restores layout and releases the overlay requires fullControls.childNodes[0].childNodes.at(-1)",
+      ),
+    ).state.semantics.label,
+  ).toBe("Exit fullscreen");
   host.renderer.emit({ type: "media-time", id: player.id, currentTime: 8, duration: 12 });
   expect(player.currentTime()).toBe(8);
   host.keyboard.dispatch({
@@ -265,15 +292,27 @@ test("fullscreen adopts the same player and Escape restores layout and releases 
     consume() {},
   });
   expect(player.parent).toBe(root);
-  expect(player.state.layout).toEqual(before);
+  expect(widgetKernel(player).state.layout).toEqual(before);
   expect(root.childNodes).toEqual([player, controls]);
   expect(player.currentTime()).toBe(8);
   expect(host.environment.mountedRoots).toBe(1);
   expect(overlay.lifecycle).toBe("disposed");
   // A second presentation exits with its own toggle, rather than nesting.
   press(host.renderer, button.id, 0);
-  const second = player.parent!.parent!;
-  press(host.renderer, second.childNodes[1].childNodes[0].childNodes.at(-1)!.id);
+  const second = requiredFixtureValue(
+    requiredFixtureValue(
+      player.parent,
+      "fullscreen adopts the same player and Escape restores layout and releases the overlay requires player.parent",
+    ).parent,
+    "fullscreen adopts the same player and Escape restores layout and releases the overlay requires player.parent!.parent",
+  );
+  press(
+    host.renderer,
+    requiredFixtureValue(
+      second.childNodes[1].childNodes[0].childNodes.at(-1),
+      "fullscreen adopts the same player and Escape restores layout and releases the overlay requires second.childNodes[1].childNodes[0].childNodes.at(-1)",
+    ).id,
+  );
   expect(host.environment.mountedRoots).toBe(1);
   host.environment.dispose();
 });
@@ -284,7 +323,13 @@ test("disposing the inline owner while fullscreen releases player, controls, and
   const controls = new MediaControls(player);
   const root = new Box().children([player, controls]);
   host.environment.mount(root);
-  press(host.renderer, controls.childNodes[0].childNodes.at(-1)!.id);
+  press(
+    host.renderer,
+    requiredFixtureValue(
+      controls.childNodes[0].childNodes.at(-1),
+      "disposing the inline owner while fullscreen releases player, controls, and overlay requires controls.childNodes[0].childNodes.at(-1)",
+    ).id,
+  );
   root.dispose();
   expect(player.lifecycle).toBe("disposed");
   expect(host.environment.mountedRoots).toBe(0);

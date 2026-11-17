@@ -8,6 +8,7 @@
 // the steps whose box is near it. The projection is monotone in lon and lat,
 // so a box's two corners project to its screen box.
 
+import { atIndex } from "./must.ts";
 import type { Step } from "./itinerary.ts";
 
 export interface StepBox {
@@ -34,8 +35,8 @@ export function stepBoxes(steps: readonly Step[]): StepBox[] {
   const out: StepBox[] = [];
   steps.forEach((s, step) => {
     if (s.path.length < 2) return;
-    let [minLon, minLat] = s.path[0]!;
-    let [maxLon, maxLat] = s.path[0]!;
+    let [minLon, minLat] = atIndex(s.path, 0);
+    let [maxLon, maxLat] = atIndex(s.path, 0);
     for (const [lon, lat] of s.path) {
       if (lon < minLon) minLon = lon;
       if (lon > maxLon) maxLon = lon;
@@ -83,9 +84,9 @@ export function hitStep(
       y > Math.max(y0, y1) + tol
     )
       continue;
-    let [ax, ay] = project(b.path[0]![0], b.path[0]![1]);
+    let [ax, ay] = project(atIndex(b.path, 0)[0], atIndex(b.path, 0)[1]);
     for (let k = 1; k < b.path.length; k++) {
-      const [bx, by] = project(b.path[k]![0], b.path[k]![1]);
+      const [bx, by] = project(atIndex(b.path, k)[0], atIndex(b.path, k)[1]);
       const d = segmentDistance(x, y, ax, ay, bx, by);
       if (d <= bestD) {
         bestD = d;
@@ -108,7 +109,7 @@ export function stepTarget(
 ): { lon: number; lat: number; extent?: [number, number, number, number] } | null {
   if (!s.path.length) return null;
   const [box] = stepBoxes([s]);
-  if (!box) return { lon: s.path[0]![0], lat: s.path[0]![1] };
+  if (!box) return { lon: atIndex(s.path, 0)[0], lat: atIndex(s.path, 0)[1] };
   const lon = (box.minLon + box.maxLon) / 2;
   const lat = (box.minLat + box.maxLat) / 2;
   const w = Math.max(MIN_SPAN, box.maxLon - box.minLon) / 2;

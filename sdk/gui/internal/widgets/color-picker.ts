@@ -183,7 +183,9 @@ export class ColorPicker extends Button {
       handle.close();
       return;
     }
-    this.#close = () => handle.close();
+    this.#close = () => {
+      handle.close();
+    };
   }
 
   /** Settle an open gesture, then drop the popover. Cancel has to run while

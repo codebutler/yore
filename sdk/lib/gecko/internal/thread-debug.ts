@@ -22,15 +22,16 @@ function pthreadPreludeDetailed(name: string): void {
   let ptr: unknown = null;
   let compiles = 0;
   let lastReport = 0;
-  const report = (entry: Omit<ThreadReport, "name" | "ptr">) =>
+  const report = (entry: Omit<ThreadReport, "name" | "ptr">) => {
     self.postMessage({ ...entry, name, ptr });
+  };
   let pendingProbe: WebAssembly.Instance | null = null;
   // The engine's shared linear memory, from the first instance that imports
   // one: a death reports its size, to tell a full 4 GiB heap from corruption.
   let memory: WebAssembly.Memory | null = null;
   const reportProbe = () => {
     if (!pendingProbe) return;
-    const depth = Number((pendingProbe.exports.d as () => number)());
+    const depth = Number((pendingProbe.exports.d as () => unknown)());
     if (depth < 50) return;
     report({
       geckoThread: "probe",
@@ -39,9 +40,10 @@ function pthreadPreludeDetailed(name: string): void {
     });
     pendingProbe = null;
   };
-  self.addEventListener("message", (event: MessageEvent) => {
+  self.addEventListener("message", (event: MessageEvent<unknown>) => {
     const data = event.data;
-    if (data?.cmd !== 2) return;
+    if (!data || typeof data !== "object" || !("cmd" in data) || data.cmd !== 2) return;
+    if (!("pthread_ptr" in data) || !("start_routine" in data) || !("arg" in data)) return;
     ptr = data.pthread_ptr;
     report({ geckoThread: "run", start: data.start_routine, arg: data.arg });
   });
@@ -55,16 +57,19 @@ function pthreadPreludeDetailed(name: string): void {
       memBytes: memory ? memory.buffer.byteLength : undefined,
     });
   };
-  self.addEventListener("unhandledrejection", (event: PromiseRejectionEvent) =>
-    death(event.reason),
-  );
-  self.addEventListener("error", (event: ErrorEvent) => death(event.error || event.message));
+  self.addEventListener("unhandledrejection", (event: PromiseRejectionEvent) => {
+    death(event.reason);
+  });
+  self.addEventListener("error", (event: ErrorEvent) => {
+    death(event.error || event.message);
+  });
 
   const OriginalModule = WebAssembly.Module;
   WebAssembly.Module = new Proxy(OriginalModule, {
-    construct(target, args) {
+    construct(target, args: unknown[]) {
       reportProbe();
-      const module = Reflect.construct(target, args, target);
+      // Reflect constructs this exact native constructor; argument validation stays native.
+      const module = Reflect.construct(target, args, target) as WebAssembly.Module;
       compiles++;
       const now = performance.now();
       if (compiles === 1 || now - lastReport >= 2000) {
@@ -76,7 +81,7 @@ function pthreadPreludeDetailed(name: string): void {
   });
   const OriginalInstance = WebAssembly.Instance;
   WebAssembly.Instance = new Proxy(OriginalInstance, {
-    construct(target, args) {
+    construct(target, args: unknown[]) {
       reportProbe();
       if (!memory && args[1] && typeof args[1] === "object")
         scan: for (const ns of Object.values(args[1] as Record<string, unknown>))
@@ -85,8 +90,8 @@ function pthreadPreludeDetailed(name: string): void {
               memory = value;
               break scan;
             }
-      const instance = Reflect.construct(target, args, target);
-      const exports = instance.exports as Record<string, unknown>;
+      const instance = Reflect.construct(target, args, target) as WebAssembly.Instance;
+      const exports = instance.exports;
       if (typeof exports.r === "function" && typeof exports.d === "function")
         pendingProbe = instance;
       return instance;
@@ -117,7 +122,7 @@ function stackSummary(stack: string): string {
   }
   const head = frames.slice(0, 60);
   const tail = frames.length > 100 ? frames.slice(-40) : frames.slice(60);
-  return `frames=${frames.length} cycle=${cycle || "unknown"} repeated=${repeats}\n${head.join("\n")}${tail.length ? `\n...\n${tail.join("\n")}` : ""}`;
+  return `frames=${String(frames.length)} cycle=${String(cycle || "unknown")} repeated=${String(repeats)}\n${head.join("\n")}${tail.length ? `\n...\n${tail.join("\n")}` : ""}`;
 }
 
 export function installGeckoThreadDebug(
@@ -131,7 +136,7 @@ export function installGeckoThreadDebug(
     // that Blob so self.location and Emscripten's script URL stay intact.
     const BaseBlob = self.Blob;
     self.Blob = new Proxy(BaseBlob, {
-      construct(target, args) {
+      construct(target, args: unknown[]) {
         const [parts, options] = args;
         if (
           Array.isArray(parts) &&
@@ -141,14 +146,16 @@ export function installGeckoThreadDebug(
           parts[0].includes("onunhandledrejection")
         ) {
           const source = `if (self.name?.startsWith("em-pthread")) (${pthreadPreludeDetailed.toString()})(self.name);\n${parts[0]}`;
-          return Reflect.construct(target, [[source], options], target);
+          return Reflect.construct(target, [[source], options], target) as Blob;
         }
-        return Reflect.construct(target, args, target);
+        return Reflect.construct(target, args, target) as Blob;
       },
     });
   }
   const BaseWorker = self.Worker;
-  const log = (text: string) => self.postMessage({ type: "thread-log", text });
+  const log = (text: string) => {
+    self.postMessage({ type: "thread-log", text });
+  };
   const appThreads = new WeakSet<Worker>();
   let appThreadSeen = false;
   self.Worker = class extends BaseWorker {
@@ -160,12 +167,15 @@ export function installGeckoThreadDebug(
       message: unknown,
       options?: Transferable[] | StructuredSerializeOptions,
     ): void {
-      const data = message as {
-        cmd?: number;
-        pthread_ptr?: unknown;
-        start_routine?: unknown;
-        arg?: unknown;
-      };
+      const data = message as
+        | null
+        | undefined
+        | {
+            cmd?: number;
+            pthread_ptr?: unknown;
+            start_routine?: unknown;
+            arg?: unknown;
+          };
       if (this.threadName && data?.cmd === 2) {
         this.threadPtr = data.pthread_ptr;
         if (!appThreadSeen) {
@@ -187,7 +197,7 @@ export function installGeckoThreadDebug(
       super(url, options);
       if (!pthread) return;
       this.threadName = name;
-      if (enabled) log(`[gecko-thread] worker ${name} classic=${classic}`);
+      if (enabled) log(`[gecko-thread] worker ${name} classic=${String(classic)}`);
       let fatal = false;
       const stop = (detail: string) => {
         if (fatal) return;
@@ -202,34 +212,41 @@ export function installGeckoThreadDebug(
         }
         self.postMessage({ type: "fatal", text: detail });
       };
-      this.addEventListener("message", (event: MessageEvent<ThreadReport>) => {
-        const data = event.data;
-        if (!data || typeof data !== "object" || !data.geckoThread) return;
-        event.stopImmediatePropagation();
-        if (!enabled) return;
-        const prefix = `ptr=${String(data.ptr)} name=${data.name}`;
-        switch (data.geckoThread) {
-          case "run":
-            log(`[gecko-thread] run ${prefix} start=${String(data.start)} arg=${String(data.arg)}`);
-            break;
-          case "compiles":
-            log(`[gecko-thread] compiles ${prefix} n=${data.n} at=${data.at}`);
-            break;
-          case "probe":
-            log(`[gecko-thread] probe ${prefix} depth=${data.depth} limit=${data.limit}`);
-            break;
-          case "death":
-            log(
-              `[gecko-thread] DEATH ${prefix} ${data.message}` +
-                (data.memBytes === undefined ? "" : ` memBytes=${data.memBytes}`),
-            );
-            log(`[gecko-thread] STACK ${prefix}\n${stackSummary(data.stack || "")}`);
-            log(`[gecko-thread] RAW STACK ${prefix}\n${data.stack || "<empty>"}`);
-            if (appThreads.has(this))
-              stop(`pthread ${String(data.ptr)}: ${data.message || "worker error"}`);
-            break;
-        }
-      });
+      this.addEventListener(
+        "message",
+        (event: MessageEvent<Partial<ThreadReport> | null | undefined>) => {
+          const data = event.data;
+          if (!data || typeof data !== "object" || !data.geckoThread) return;
+          event.stopImmediatePropagation();
+          if (!enabled) return;
+          const prefix = `ptr=${String(data.ptr)} name=${String(data.name)}`;
+          switch (data.geckoThread) {
+            case "run":
+              log(
+                `[gecko-thread] run ${prefix} start=${String(data.start)} arg=${String(data.arg)}`,
+              );
+              break;
+            case "compiles":
+              log(`[gecko-thread] compiles ${prefix} n=${String(data.n)} at=${String(data.at)}`);
+              break;
+            case "probe":
+              log(
+                `[gecko-thread] probe ${prefix} depth=${String(data.depth)} limit=${String(data.limit)}`,
+              );
+              break;
+            case "death":
+              log(
+                `[gecko-thread] DEATH ${prefix} ${String(data.message)}` +
+                  (data.memBytes === undefined ? "" : ` memBytes=${String(data.memBytes)}`),
+              );
+              log(`[gecko-thread] STACK ${prefix}\n${stackSummary(data.stack || "")}`);
+              log(`[gecko-thread] RAW STACK ${prefix}\n${data.stack || "<empty>"}`);
+              if (appThreads.has(this))
+                stop(`pthread ${String(data.ptr)}: ${data.message || "worker error"}`);
+              break;
+          }
+        },
+      );
       this.addEventListener("error", (event) => {
         event.preventDefault();
         event.stopImmediatePropagation();

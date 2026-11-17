@@ -1,3 +1,7 @@
+import assert from "node:assert/strict";
+import { requiredProperty } from "../sdk/std/testing/required.ts";
+import { fixturePromise } from "../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../sdk/std/testing/required.ts";
 import { toExternalLink } from "../sdk/system/urls.ts";
 import { viewport, verticalScrollOffset } from "../sdk/platform/viewport.ts";
 import { workingArea } from "../sdk/system/windows/internal/index.ts";
@@ -62,29 +66,40 @@ test("common runtime owns the actual catalog/public bindings, and late shell own
     expect(verticalScrollOffset()).toBe(0);
     expect(desktopEnvironment()).toBe(f.host.environment);
     expect(desktopWindowSystem()).toBe(owner.windows);
-    owner.ownShell(() => {
-      calls.push("first");
-    });
-    owner.ownShell(() => {
-      calls.push("second");
-      reentrant = owner.dispose();
+    expect(
       owner.ownShell(() => {
-        calls.push("during");
-      });
-      throw new Error("shell release failed");
-    });
+        calls.push("first");
+      }),
+    ).toBeUndefined();
+    expect(
+      owner.ownShell(() => {
+        calls.push("second");
+        reentrant = owner.dispose();
+        expect(
+          owner.ownShell(() => {
+            calls.push("during");
+          }),
+        ).toBeUndefined();
+        throw new Error("shell release failed");
+      }),
+    ).toBeUndefined();
     const disposal = owner.dispose();
     expect(owner.dispose()).toBe(disposal);
-    owner.ownShell(() => {
-      calls.push("pending");
-    });
+    expect(
+      owner.ownShell(() => {
+        calls.push("pending");
+      }),
+    ).toBeUndefined();
     expect(calls).toEqual(["pending"]);
-    await expect(disposal).rejects.toThrow("shell release failed");
+    expect(disposal).rejects.toThrow("shell release failed");
+    await Promise.resolve();
     expect(reentrant).toBe(disposal);
     expect(calls).toEqual(["pending", "second", "during", "first"]);
-    owner.ownShell(() => {
-      calls.push("after");
-    });
+    expect(
+      owner.ownShell(() => {
+        calls.push("after");
+      }),
+    ).toBeUndefined();
     expect(calls.at(-1)).toBe("after");
     expect(() => listRunningProcesses()).toThrow("not been composed");
     expect(() => desktopWindowSystem()).toThrow("not initialized");
@@ -114,7 +129,8 @@ test("construction collision rolls back only its acquired environment and allows
   const existing = createDesktopWindowSystem(f.host.scheduler);
   const release = bindDesktopWindowSystem(existing);
   try {
-    await expect(createDesktopRuntime(f.options)).rejects.toThrow("already initialized");
+    expect(createDesktopRuntime(f.options)).rejects.toThrow("already initialized");
+    await Promise.resolve();
     expect(desktopWindowSystem()).toBe(existing);
     expect(existing.disposed).toBe(false);
     expect(() => desktopEnvironment()).toThrow("not been initialized");
@@ -137,19 +153,23 @@ test("async shell cleanup settles before public bindings retire and does not ski
     release = resolve;
   });
   const calls: string[] = [];
-  owner.ownShell(() => {
-    calls.push("earlier");
-    throw new Error("earlier failed");
-  });
-  owner.ownShell(async () => {
-    calls.push("pending");
-    await pending;
-    calls.push("settled");
-    throw new Error("async failed");
-  });
+  expect(
+    owner.ownShell(() => {
+      calls.push("earlier");
+      throw new Error("earlier failed");
+    }),
+  ).toBeUndefined();
+  expect(
+    owner.ownShell(async () => {
+      calls.push("pending");
+      await pending;
+      calls.push("settled");
+      throw new Error("async failed");
+    }),
+  ).toBeUndefined();
   try {
     const disposal = owner.dispose();
-    const result = disposal.catch((error: AggregateError) => error);
+    const result = disposal.catch((error: unknown) => error);
     await Promise.resolve();
     expect(calls).toEqual(["pending"]);
     expect(desktopWindowSystem()).toBe(owner.windows);
@@ -158,10 +178,14 @@ test("async shell cleanup settles before public bindings retire and does not ski
     release();
     const failure = await result;
     expect(failure).toBeInstanceOf(AggregateError);
-    expect((failure as AggregateError).errors.map((error: Error) => error.message)).toEqual([
-      "async failed",
-      "earlier failed",
-    ]);
+    assert(failure instanceof AggregateError);
+    const errors: unknown[] = failure.errors;
+    expect(
+      errors.map((error) => {
+        assert(error instanceof Error);
+        return error.message;
+      }),
+    ).toEqual(["async failed", "earlier failed"]);
     expect(calls).toEqual(["pending", "settled", "earlier"]);
     expect(() => desktopWindowSystem()).toThrow("not initialized");
     let late = false;
@@ -205,7 +229,9 @@ test("every host's runtime installs the boot policy from its platform values, an
     }
     expect(shortcutPlatform()).toBe("other");
     expect(host.listeners).toBe(0);
-    expect(() => openLink("not-a-url")).toThrow("Link opener is not bound");
+    expect(() => {
+      openLink("not-a-url");
+    }).toThrow("Link opener is not bound");
     expect(() => toExternalLink("help://wren")).toThrow("Portable link base is not bound");
   } finally {
     console.warn = warn;
@@ -221,11 +247,16 @@ test("the desktop attaches its host services to an environment that has none", a
   try {
     const services = hostServicesOf(f.host.environment);
     // Panels float while the desktop's window system is up.
-    expect(services.dockFloat!.available()).toBe(true);
+    expect(
+      requiredFixtureValue(
+        services.dockFloat,
+        "the desktop attaches its host services to an environment that has none requires services.dockFloat",
+      ).available(),
+    ).toBe(true);
     // A window built in code and shown in this environment goes on the
     // desktop, as a window of its program.
     const built = new Window().title("Built");
-    built.show(null, undefined, undefined, { app: "notes" }, f.host.environment);
+    await built.show(null, undefined, undefined, { app: "notes" }, f.host.environment);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(built.lifecycle).toBe("mounted");
     expect(built.app()).toBe("notes");
@@ -240,28 +271,90 @@ test("the desktop attaches its host services to an environment that has none", a
       "windows",
     ]);
     // Widget state is the page's storage, under the widgets' own keys.
-    expect(services.widgetState!.read("yore-splitter.mail")).toBe("240");
-    services.widgetState!.write("yore-dock.burst", "saved");
+    expect(
+      requiredFixtureValue(
+        services.widgetState,
+        "the desktop attaches its host services to an environment that has none requires services.widgetState",
+      ).read("yore-splitter.mail"),
+    ).toBe("240");
+    requiredFixtureValue(
+      services.widgetState,
+      "the desktop attaches its host services to an environment that has none requires services.widgetState",
+    ).write("yore-dock.burst", "saved");
     expect(values.get("yore-dock.burst")).toBe("saved");
-    services.widgetState!.write("yore-dock.burst", null);
+    requiredFixtureValue(
+      services.widgetState,
+      "the desktop attaches its host services to an environment that has none requires services.widgetState",
+    ).write("yore-dock.burst", null);
     expect(values.has("yore-dock.burst")).toBe(false);
     // The desktop's own engines; nothing else.
-    expect(services.sessions!.engine("doom")?.label).toBe("DOOM");
-    expect(services.sessions!.engine("classicube")?.label).toBe("ClassiCube");
-    expect(services.sessions!.engine("tuxracer")?.label).toBe("Tux Racer");
-    expect(services.sessions!.engine("gecko")?.label).toBe("Gecko");
-    expect(services.sessions!.engine("nonesuch")).toBeNull();
-    expect(services.sessions!.webContent()?.label).toBe("Gecko");
-    expect(services.sessions!.pdf()).toBeNull();
+    expect(
+      requiredFixtureValue(
+        services.sessions,
+        "the desktop attaches its host services to an environment that has none requires services.sessions",
+      ).engine("doom")?.label,
+    ).toBe("DOOM");
+    expect(
+      requiredFixtureValue(
+        services.sessions,
+        "the desktop attaches its host services to an environment that has none requires services.sessions",
+      ).engine("classicube")?.label,
+    ).toBe("ClassiCube");
+    expect(
+      requiredFixtureValue(
+        services.sessions,
+        "the desktop attaches its host services to an environment that has none requires services.sessions",
+      ).engine("tuxracer")?.label,
+    ).toBe("Tux Racer");
+    expect(
+      requiredFixtureValue(
+        services.sessions,
+        "the desktop attaches its host services to an environment that has none requires services.sessions",
+      ).engine("gecko")?.label,
+    ).toBe("Gecko");
+    expect(
+      requiredFixtureValue(
+        services.sessions,
+        "the desktop attaches its host services to an environment that has none requires services.sessions",
+      ).engine("nonesuch"),
+    ).toBeNull();
+    expect(
+      requiredFixtureValue(
+        services.sessions,
+        "the desktop attaches its host services to an environment that has none requires services.sessions",
+      ).webContent()?.label,
+    ).toBe("Gecko");
+    expect(
+      requiredFixtureValue(
+        services.sessions,
+        "the desktop attaches its host services to an environment that has none requires services.sessions",
+      ).pdf(),
+    ).toBeNull();
     // Files are the file system bound when they are asked (none: rejected).
-    await expect(services.files!.fileUrl("/Home/a.png")).rejects.toThrow("not bound");
+    expect(
+      requiredFixtureValue(
+        services.files,
+        "the desktop attaches its host services to an environment that has none requires services.files",
+      ).fileUrl("/Home/a.png"),
+    ).rejects.toThrow("not bound");
+    await Promise.resolve();
     const unbind = bindFileSystem({
-      list: async () => [{ name: "a.png", type: "image" }],
-      readURL: async (path: string) => `blob:${path}`,
+      list: () => fixturePromise(() => [{ name: "a.png", type: "image" }]),
+      readURL: (path: string) => fixturePromise(() => `blob:${path}`),
     } as unknown as FileSystemHost);
     try {
-      expect(await services.files!.fileUrl("/Home/a.png")).toBe("blob:/Home/a.png");
-      expect(await services.files!.listFolder("/Home")).toEqual([{ name: "a.png", type: "image" }]);
+      expect(
+        await requiredFixtureValue(
+          services.files,
+          "the desktop attaches its host services to an environment that has none requires services.files",
+        ).fileUrl("/Home/a.png"),
+      ).toBe("blob:/Home/a.png");
+      expect(
+        await requiredFixtureValue(
+          services.files,
+          "the desktop attaches its host services to an environment that has none requires services.files",
+        ).listFolder("/Home"),
+      ).toEqual([{ name: "a.png", type: "image" }]);
     } finally {
       unbind();
     }
@@ -272,20 +365,51 @@ test("the desktop attaches its host services to an environment that has none", a
   }
   // Storage gone: widget state reads nothing and drops writes, without throwing.
   const services = hostServicesOf(f.host.environment);
-  expect(services.widgetState!.read("yore-splitter.mail")).toBeNull();
-  expect(() => services.widgetState!.write("yore-splitter.mail", "1")).not.toThrow();
+  expect(
+    requiredFixtureValue(
+      services.widgetState,
+      "the desktop attaches its host services to an environment that has none requires services.widgetState",
+    ).read("yore-splitter.mail"),
+  ).toBeNull();
+  expect(() => {
+    requiredFixtureValue(
+      services.widgetState,
+      "the desktop attaches its host services to an environment that has none requires services.widgetState",
+    ).write("yore-splitter.mail", "1");
+  }).not.toThrow();
   // Windows go on the desktop the runtime composes; with the runtime gone
   // there is none, and presenting (or customizing a toolbar) says so.
   const win = new Window();
   expect(() =>
-    services.windows!.present(win, { owner: null, title: "x", bodySize: null, position: null }),
+    requiredFixtureValue(
+      services.windows,
+      "the desktop attaches its host services to an environment that has none requires services.windows",
+    ).present(win, { owner: null, title: "x", bodySize: null, position: null }),
   ).toThrow("there is no desktop");
   // Nor can it open a Customize Toolbar sheet.
-  await expect(services.windows!.customizeToolbar!(win)).rejects.toThrow("there is no desktop");
+  expect(
+    requiredProperty(
+      requiredFixtureValue(
+        services.windows,
+        "the desktop attaches its host services to an environment that has none requires services.windows",
+      ),
+      "customizeToolbar",
+      "the desktop attaches its host services to an environment that has none requires stable method customizeToolbar",
+    ).customizeToolbar(win),
+  ).rejects.toThrow("there is no desktop");
+  await Promise.resolve();
   // Nor can a panel float.
-  expect(services.dockFloat!.available()).toBe(false);
-  await expect(
-    services.dockFloat!.open({
+  expect(
+    requiredFixtureValue(
+      services.dockFloat,
+      "the desktop attaches its host services to an environment that has none requires services.dockFloat",
+    ).available(),
+  ).toBe(false);
+  expect(
+    requiredFixtureValue(
+      services.dockFloat,
+      "the desktop attaches its host services to an environment that has none requires services.dockFloat",
+    ).open({
       owner: win,
       panel: "p",
       title: "P",
@@ -293,6 +417,7 @@ test("the desktop attaches its host services to an environment that has none", a
       onClose: () => {},
     }),
   ).rejects.toThrow("there is no desktop");
+  await Promise.resolve();
   win.dispose();
 });
 

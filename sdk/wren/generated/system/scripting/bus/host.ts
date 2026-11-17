@@ -35,7 +35,9 @@ export const bindings: readonly ServiceBinding[] = [
         },
         { signal: c.signal },
       );
-      wrapSubscription.after(r, "cancel", () => a.handler.release());
+      wrapSubscription.after(r, "cancel", () => {
+        a.handler.release();
+      });
       return wrapSubscription.wrap(r);
     },
     onAny: (a, c) => {
@@ -45,7 +47,9 @@ export const bindings: readonly ServiceBinding[] = [
         },
         { signal: c.signal },
       );
-      wrapSubscription.after(r, "cancel", () => a.handler.release());
+      wrapSubscription.after(r, "cancel", () => {
+        a.handler.release();
+      });
       return wrapSubscription.wrap(r);
     },
     emit: (a, c) => {

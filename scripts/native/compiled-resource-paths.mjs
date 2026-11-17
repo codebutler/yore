@@ -1,3 +1,4 @@
+/** @import { BunPlugin } from "bun" */
 import ts from "typescript-api";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -5,11 +6,17 @@ import { extname, relative, sep } from "node:path";
 
 // Bundling changes import.meta.url to the bundle URL. Preserve each source
 // module's resource base without baking the build machine's checkout into it.
-export function rewriteResourcePaths(source, filename, relativePath) {
+/** @param {string} source @param {string} filename @param {string} relativePath */ export function rewriteResourcePaths(
+  source,
+  filename,
+  relativePath,
+) {
   if (!source.includes("import.meta")) return source;
   const tree = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true);
+  /** @type {[number,number,string][]} */
   const edits = [];
   const url = `new URL(${JSON.stringify(relativePath)}, globalThis[Symbol.for("yore.packaged.resources")])`;
+  /** @param {ts.Node} node */
   function visit(node) {
     if (
       ts.isPropertyAccessExpression(node) &&
@@ -39,6 +46,7 @@ export function rewriteResourcePaths(source, filename, relativePath) {
   return source;
 }
 
+/** @param {string} repository @returns {BunPlugin} */
 export function compiledResourcePaths(repository) {
   repository = realpathSync(repository);
   return {

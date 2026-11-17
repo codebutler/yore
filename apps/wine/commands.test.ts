@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
@@ -30,20 +31,46 @@ function build() {
     onOpen: () => calls.push("open"),
   });
   view.setRows(rows);
-  return { win, view, calls, done: () => (view.dispose(), host.environment.dispose()) };
+  return {
+    win,
+    view,
+    calls,
+    done: () => {
+      view.dispose();
+      host.environment.dispose();
+    },
+  };
 }
 
 test("the catalog declares its commands, an empty title list and the old toolbar", () => {
   const { win, done } = build();
-  const open = win.command("wine.open")!;
+  const open = requiredFixtureValue(
+    win.command("wine.open"),
+    'the catalog declares its commands, an empty title list and the old toolbar requires win.command("wine.open")',
+  );
   expect([open.getLabel(), open.getIcon(), open.getShortcuts()]).toEqual([
     "Open Windows Program…",
     "folder",
     ["mod+o"],
   ]);
-  expect(win.command("wine.run")!.getIcon()).toBe("play");
-  expect(win.command("wine.remove")!.getIcon()).toBe("trash");
-  expect(win.command("wine.category")!.getIcon()).toBe("filter");
+  expect(
+    requiredFixtureValue(
+      win.command("wine.run"),
+      'the catalog declares its commands, an empty title list and the old toolbar requires win.command("wine.run")',
+    ).getIcon(),
+  ).toBe("play");
+  expect(
+    requiredFixtureValue(
+      win.command("wine.remove"),
+      'the catalog declares its commands, an empty title list and the old toolbar requires win.command("wine.remove")',
+    ).getIcon(),
+  ).toBe("trash");
+  expect(
+    requiredFixtureValue(
+      win.command("wine.category"),
+      'the catalog declares its commands, an empty title list and the old toolbar requires win.command("wine.category")',
+    ).getIcon(),
+  ).toBe("filter");
   expect(win.getTitleCommands()).toEqual([]);
   expect(win.toolbarEntries()).toEqual([
     "wine.open",
@@ -66,14 +93,23 @@ test("the catalog declares its commands, an empty title list and the old toolbar
 
 test("Run and Remove name the selected program and follow its installed state", () => {
   const { win, view, calls, done } = build();
-  const run = win.command("wine.run")!;
-  const remove = win.command("wine.remove")!;
+  const run = requiredFixtureValue(
+    win.command("wine.run"),
+    'Run and Remove name the selected program and follow its installed state requires win.command("wine.run")',
+  );
+  const remove = requiredFixtureValue(
+    win.command("wine.remove"),
+    'Run and Remove name the selected program and follow its installed state requires win.command("wine.remove")',
+  );
   // The first row (an installed program) is selected once the rows land.
   expect([run.getLabel(), run.isEnabled()]).toEqual(["Run Notepad", true]);
   expect([remove.getLabel(), remove.isEnabled()]).toEqual(["Remove Notepad", true]);
   run.run();
   remove.run();
-  win.command("wine.open")!.run();
+  requiredFixtureValue(
+    win.command("wine.open"),
+    'Run and Remove name the selected program and follow its installed state requires win.command("wine.open")',
+  ).run();
   expect(calls).toEqual(["run:notepad", "remove:notepad", "open"]);
   expect(view.selectedDemo()?.id).toBe("notepad");
 
@@ -90,21 +126,32 @@ test("Run and Remove name the selected program and follow its installed state", 
 
 test("the category command is a radio submenu, checked once a category is chosen", async () => {
   const { win, done } = build();
-  const category = win.command("wine.category")!;
+  const category = requiredFixtureValue(
+    win.command("wine.category"),
+    'the category command is a radio submenu, checked once a category is chosen requires win.command("wine.category")',
+  );
   expect(category.isChecked()).toBe(false);
-  const menu = category.getSubmenu()!;
+  const menu = requiredFixtureValue(
+    category.getSubmenu(),
+    "the category command is a radio submenu, checked once a category is chosen requires category.getSubmenu()",
+  );
   await sourceRows(menu);
   let items = menu.items();
   expect(items.map((r) => r.getText())).toEqual(["All categories", "Classics", "Games"]);
   expect(items.map((r) => r.isChecked())).toEqual([true, false, false]);
-  items[2]!.click();
+  items[2].click();
   expect(category.isChecked()).toBe(true);
   await sourceRows(menu);
   items = menu.items();
   expect(items.map((r) => r.isChecked())).toEqual([false, false, true]);
   // The selected program (Notepad) is filtered out, so nothing is selected.
-  expect(win.command("wine.run")!.getLabel()).toBe("Run Program");
-  items[0]!.click();
+  expect(
+    requiredFixtureValue(
+      win.command("wine.run"),
+      'the category command is a radio submenu, checked once a category is chosen requires win.command("wine.run")',
+    ).getLabel(),
+  ).toBe("Run Program");
+  items[0].click();
   expect(category.isChecked()).toBe(false);
   done();
 });

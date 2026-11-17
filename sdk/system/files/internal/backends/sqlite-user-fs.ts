@@ -1,3 +1,4 @@
+import { promiseFrom } from "../../../../std/promise.ts";
 import { createSqliteOwner } from "./sqlite-owner.ts";
 import type { SqliteDatabase, SqliteFileHost, SqliteRow } from "./sqlite-host.ts";
 import type { LedgerStore } from "../version-ledger.ts";
@@ -247,8 +248,8 @@ function createSchema(database: SqliteDatabase) {
       "codec_version",
       String(NATIVE_SQLITE_USER_FS_CODEC_VERSION),
     );
-  database.exec(`PRAGMA application_id = ${APPLICATION_ID}`);
-  database.exec(`PRAGMA user_version = ${NATIVE_SQLITE_USER_FS_SCHEMA_VERSION}`);
+  database.exec(`PRAGMA application_id = ${String(APPLICATION_ID)}`);
+  database.exec(`PRAGMA user_version = ${String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION)}`);
 }
 
 function addHistorySchema(database: SqliteDatabase) {
@@ -325,7 +326,7 @@ function initializeOrVerifySchema(database: SqliteDatabase) {
       database
         .query("UPDATE metadata SET value = ? WHERE key = 'schema_version'")
         .run(String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION));
-      database.exec(`PRAGMA user_version = ${NATIVE_SQLITE_USER_FS_SCHEMA_VERSION}`);
+      database.exec(`PRAGMA user_version = ${String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION)}`);
       database.exec("COMMIT");
     } catch (error) {
       try {
@@ -448,13 +449,13 @@ export function createSqliteUserFsStorage({
       const result: unknown[] = [];
       for (let index = 0; index < value.length; index++) {
         const descriptor = Object.getOwnPropertyDescriptor(value, index);
-        if (!descriptor) unsupported(`${path}[${index}]`, "a sparse array");
-        if (!("value" in descriptor)) unsupported(`${path}[${index}]`, "an accessor");
-        result.push(capturePrepared(descriptor.value, `${path}[${index}]`, seen));
+        if (!descriptor) unsupported(`${path}[${String(index)}]`, "a sparse array");
+        if (!("value" in descriptor)) unsupported(`${path}[${String(index)}]`, "an accessor");
+        result.push(capturePrepared(descriptor.value, `${path}[${String(index)}]`, seen));
       }
       return result;
     }
-    const prototype = Object.getPrototypeOf(value);
+    const prototype: unknown = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) {
       unsupported(path, "a non-plain object");
     }
@@ -546,10 +547,12 @@ export function createSqliteUserFsStorage({
     if (Array.isArray(value)) {
       return [
         "array",
-        value.map((item, index) => encodeValue(item, `${path}[${index}]`, seen, referencedBlobs)),
+        value.map((item, index) =>
+          encodeValue(item, `${path}[${String(index)}]`, seen, referencedBlobs),
+        ),
       ];
     }
-    const prototype = Object.getPrototypeOf(value);
+    const prototype: unknown = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) {
       unsupported(path, Object.prototype.toString.call(value));
     }
@@ -576,7 +579,8 @@ export function createSqliteUserFsStorage({
     if (!Array.isArray(encoded) || typeof encoded[0] !== "string") {
       throw new Error(`Corrupt native SQLite userFS value at ${path}`);
     }
-    const [tag, payload] = encoded;
+    const parts: unknown[] = encoded;
+    const [tag, payload] = parts;
     if (tag === "null" && encoded.length === 1) return null;
     if (tag === "undefined" && encoded.length === 1) return undefined;
     if (tag === "boolean" && encoded.length === 2 && typeof payload === "boolean") return payload;
@@ -617,17 +621,20 @@ export function createSqliteUserFsStorage({
       return blob;
     }
     if (tag === "array" && encoded.length === 2 && Array.isArray(payload)) {
-      return payload.map((item, index) => decodeValue(sql, item, `${path}[${index}]`, loadedBlobs));
+      return payload.map((item, index) =>
+        decodeValue(sql, item, `${path}[${String(index)}]`, loadedBlobs),
+      );
     }
     if (tag === "object" && encoded.length === 2 && Array.isArray(payload)) {
       const result: Record<string, unknown> = {};
       const keys = new Set<string>();
       for (let index = 0; index < payload.length; index++) {
-        const entry = payload[index];
+        const entry: unknown = payload[index];
         if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string") {
-          throw new Error(`Corrupt native SQLite userFS object entry at ${path}[${index}]`);
+          throw new Error(`Corrupt native SQLite userFS object entry at ${path}[${String(index)}]`);
         }
-        const [key, child] = entry;
+        const key = entry[0];
+        const child: unknown = entry[1];
         if (keys.has(key)) throw new Error(`Duplicate native SQLite userFS key ${key} at ${path}`);
         keys.add(key);
         defineValue(result, key, decodeValue(sql, child, `${path}.${key}`, loadedBlobs));
@@ -661,17 +668,17 @@ export function createSqliteUserFsStorage({
   const decodeRecord = (sql: SqliteDatabase, row: SqliteRow): UserRecord => {
     const decoded = decodeValue(
       sql,
-      parseEncoded(row.payload, `record ${row.id}`),
-      `$record:${row.id}`,
+      parseEncoded(row.payload, `record ${String(row.id)}`),
+      `$record:${String(row.id)}`,
       new Map(),
     );
     if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) {
-      throw new Error(`Corrupt native SQLite userFS record payload ${row.id}`);
+      throw new Error(`Corrupt native SQLite userFS record payload ${String(row.id)}`);
     }
     const extras = decoded as Record<string, unknown>;
     for (const key of RECORD_INVARIANTS) {
       if (Object.hasOwn(extras, key)) {
-        throw new Error(`Corrupt native SQLite userFS invariant ${key} in ${row.id}`);
+        throw new Error(`Corrupt native SQLite userFS invariant ${key} in ${String(row.id)}`);
       }
     }
     return validateRecord({
@@ -693,25 +700,34 @@ export function createSqliteUserFsStorage({
 
   const decodeHistory = (encoded: unknown): Pick<VersionRow, "session" | "reason" | "label"> => {
     if (typeof encoded !== "string") throw new Error("Corrupt version history");
-    const row = JSON.parse(encoded) as Pick<VersionRow, "session" | "reason" | "label">;
-    if (!row || typeof row !== "object" || Array.isArray(row))
+    const raw: unknown = JSON.parse(encoded);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw))
       throw new Error("Corrupt version history");
-    for (const key of ["session", "label"] as const)
-      if (row[key] !== undefined && row[key] !== null) validateString(row[key], `version ${key}`);
+    const row = raw as Record<string, unknown>;
+    const session =
+      row.session === undefined || row.session === null
+        ? row.session
+        : validateString(row.session, "version session");
+    const label =
+      row.label === undefined || row.label === null
+        ? row.label
+        : validateString(row.label, "version label");
+    const reason = row.reason;
     if (
-      row.reason !== undefined &&
-      !["burst", "open", "close", "checkpoint", "rename", "restore", "legacy"].includes(row.reason)
+      reason !== undefined &&
+      (typeof reason !== "string" ||
+        !["burst", "open", "close", "checkpoint", "rename", "restore", "legacy"].includes(reason))
     )
       throw new Error("Corrupt version reason");
-    return { session: row.session, reason: row.reason, label: row.label };
+    return { session, reason, label };
   };
 
   const decodeVersion = (sql: SqliteDatabase, row: SqliteRow): VersionRow => {
     const snapshot = validateRecord(
       decodeValue(
         sql,
-        parseEncoded(row.snapshot, `version ${row.vid}`),
-        `$version:${row.vid}`,
+        parseEncoded(row.snapshot, `version ${String(row.vid)}`),
+        `$version:${String(row.vid)}`,
         new Map(),
       ),
     );
@@ -757,7 +773,7 @@ export function createSqliteUserFsStorage({
         if (
           !(bytes instanceof Uint8Array) ||
           bytes.byteLength !== provenance.bytes.byteLength ||
-          bytes.some((byte, index) => byte !== provenance.bytes?.[index])
+          bytes.some((byte, index) => byte !== provenance.bytes[index])
         ) {
           throw new Error(`Native SQLite userFS blob collision: ${provenance.id}`);
         }
@@ -789,71 +805,97 @@ export function createSqliteUserFsStorage({
       if (!persisted) throw new Error("Readonly transaction");
       return createWriteTransaction(sql, assertActive, persisted);
     };
-    const readJson = <T>(table: string, key: string, id: string): T | undefined => {
+    function readJson(
+      table: "version_state",
+      key: "record_id",
+      id: string,
+    ): RecordVersionState | undefined;
+    function readJson(table: "sessions", key: "sid", id: string): SessionRow | undefined;
+    function readJson(
+      table: "version_state" | "sessions",
+      key: "record_id" | "sid",
+      id: string,
+    ): RecordVersionState | SessionRow | undefined {
       assertActive();
       const row = sql.query(`SELECT payload FROM ${table} WHERE ${key} = ?`).get(id);
-      return row ? (parseEncoded(row.payload, `${table} ${id}`) as T) : undefined;
-    };
+      // These closed tables contain the exact models authored by putState and
+      // putSession below; retain the existing parse failure and metadata shape.
+      return row
+        ? (parseEncoded(row.payload, `${table} ${id}`) as RecordVersionState | SessionRow)
+        : undefined;
+    }
     return {
       newId: () => {
         assertActive();
         return crypto.randomUUID();
       },
-      getState: async (id) => readJson<RecordVersionState>("version_state", "record_id", id),
-      putState: async (row) => {
-        write();
-        sql
-          .query(
-            "INSERT INTO version_state(record_id,payload) VALUES (?,?) ON CONFLICT(record_id) DO UPDATE SET payload=excluded.payload",
-          )
-          .run(row.recordId, JSON.stringify(row));
+      getState: (id) => promiseFrom(() => readJson("version_state", "record_id", id)),
+      putState: (row) => {
+        return promiseFrom(() => {
+          write();
+          sql
+            .query(
+              "INSERT INTO version_state(record_id,payload) VALUES (?,?) ON CONFLICT(record_id) DO UPDATE SET payload=excluded.payload",
+            )
+            .run(row.recordId, JSON.stringify(row));
+        });
       },
       addVersion: (row) => write().addVersionSnapshot(row as Omit<VersionRow, "vid">),
       getVersion: async (vid) =>
         (await createReadTransaction(sql, assertActive).getVersion(vid)) ?? undefined,
-      putVersion: async (row) => {
-        write();
-        sql
-          .query("UPDATE versions SET history=? WHERE vid=?")
-          .run(
-            JSON.stringify({ session: row.session, reason: row.reason, label: row.label }),
-            row.vid,
-          );
+      putVersion: (row) => {
+        return promiseFrom(() => {
+          write();
+          sql
+            .query("UPDATE versions SET history=? WHERE vid=?")
+            .run(
+              JSON.stringify({ session: row.session, reason: row.reason, label: row.label }),
+              row.vid,
+            );
+        });
       },
       deleteVersion: (vid) => write().deleteVersion(vid),
-      versionMeta: async (id) => {
-        assertActive();
-        // Retention never needs snapshot payloads or Blob materialization.
-        const rows = sql
-          .query("SELECT vid,ts,size,history FROM versions WHERE record_id=? ORDER BY vid")
-          .all(id) as Pick<VersionSqlRow, "vid" | "ts" | "size" | "history">[];
-        return rows.map((row) => ({
-          vid: row.vid,
-          ts: row.ts,
-          size: row.size,
-          ...decodeHistory(row.history),
-        }));
+      versionMeta: (id) => {
+        return promiseFrom(() => {
+          assertActive();
+          // Retention never needs snapshot payloads or Blob materialization.
+          const rows = sql
+            .query("SELECT vid,ts,size,history FROM versions WHERE record_id=? ORDER BY vid")
+            .all(id) as Pick<VersionSqlRow, "vid" | "ts" | "size" | "history">[];
+          return rows.map((row) => ({
+            vid: row.vid,
+            ts: row.ts,
+            size: row.size,
+            ...decodeHistory(row.history),
+          }));
+        });
       },
-      getSession: async (sid) => readJson<SessionRow>("sessions", "sid", sid),
-      putSession: async (row) => {
-        write();
-        sql
-          .query(
-            "INSERT INTO sessions(sid,record_id,payload) VALUES (?,?,?) ON CONFLICT(sid) DO UPDATE SET payload=excluded.payload",
-          )
-          .run(row.sid, row.recordId, JSON.stringify(row));
+      getSession: (sid) => promiseFrom(() => readJson("sessions", "sid", sid)),
+      putSession: (row) => {
+        return promiseFrom(() => {
+          write();
+          sql
+            .query(
+              "INSERT INTO sessions(sid,record_id,payload) VALUES (?,?,?) ON CONFLICT(sid) DO UPDATE SET payload=excluded.payload",
+            )
+            .run(row.sid, row.recordId, JSON.stringify(row));
+        });
       },
-      deleteSession: async (sid) => {
-        write();
-        sql.query("DELETE FROM sessions WHERE sid=?").run(sid);
+      deleteSession: (sid) => {
+        return promiseFrom(() => {
+          write();
+          sql.query("DELETE FROM sessions WHERE sid=?").run(sid);
+        });
       },
-      sessionsOf: async (id) => {
-        assertActive();
-        return (
-          sql.query("SELECT payload FROM sessions WHERE record_id=?").all(id) as {
-            payload: string;
-          }[]
-        ).map((r) => JSON.parse(r.payload) as SessionRow);
+      sessionsOf: (id) => {
+        return promiseFrom(() => {
+          assertActive();
+          return (
+            sql.query("SELECT payload FROM sessions WHERE record_id=?").all(id) as {
+              payload: string;
+            }[]
+          ).map((r) => JSON.parse(r.payload) as SessionRow);
+        });
       },
     };
   };
@@ -864,87 +906,105 @@ export function createSqliteUserFsStorage({
     persisted?: Set<BlobProvenance>,
   ): UserFsReadTransaction => ({
     ledger: createLedger(sql, assertActive, persisted),
-    allRecordHeaders: async () => {
-      assertActive();
-      return (
-        sql
-          .query("SELECT id, parent_id, name, type, modified_at FROM records ORDER BY id")
-          .all() as {
-          id: string;
-          parent_id: string | null;
-          name: string;
-          type: string;
-          modified_at: number;
-        }[]
-      ).map((row) => ({
-        id: row.id,
-        parentId: row.parent_id,
-        name: row.name,
-        type: row.type,
-        modifiedAt: row.modified_at,
-      }));
+    allRecordHeaders: () => {
+      return promiseFrom(() => {
+        assertActive();
+        return (
+          sql
+            .query("SELECT id, parent_id, name, type, modified_at FROM records ORDER BY id")
+            .all() as {
+            id: string;
+            parent_id: string | null;
+            name: string;
+            type: string;
+            modified_at: number;
+          }[]
+        ).map((row) => ({
+          id: row.id,
+          parentId: row.parent_id,
+          name: row.name,
+          type: row.type,
+          modifiedAt: row.modified_at,
+        }));
+      });
     },
-    allVersionIds: async () => {
-      assertActive();
-      return (sql.query("SELECT vid FROM versions ORDER BY vid").all() as { vid: number }[]).map(
-        (row) => row.vid,
-      );
+    allVersionIds: () => {
+      return promiseFrom(() => {
+        assertActive();
+        return (sql.query("SELECT vid FROM versions ORDER BY vid").all() as { vid: number }[]).map(
+          (row) => row.vid,
+        );
+      });
     },
-    allVersionStates: async () => {
-      assertActive();
-      return (
-        sql.query("SELECT payload FROM version_state ORDER BY record_id").all() as {
-          payload: string;
-        }[]
-      ).map((row) => JSON.parse(row.payload) as RecordVersionState);
+    allVersionStates: () => {
+      return promiseFrom(() => {
+        assertActive();
+        return (
+          sql.query("SELECT payload FROM version_state ORDER BY record_id").all() as {
+            payload: string;
+          }[]
+        ).map((row) => JSON.parse(row.payload) as RecordVersionState);
+      });
     },
-    allSessions: async () => {
-      assertActive();
-      return (sql.query("SELECT payload FROM sessions").all() as { payload: string }[]).map(
-        (r) => JSON.parse(r.payload) as SessionRow,
-      );
+    allSessions: () => {
+      return promiseFrom(() => {
+        assertActive();
+        return (sql.query("SELECT payload FROM sessions").all() as { payload: string }[]).map(
+          (r) => JSON.parse(r.payload) as SessionRow,
+        );
+      });
     },
-    async getRecord(id) {
-      assertActive();
-      const row = readRecordRow(sql, id);
-      return row ? decodeRecord(sql, row) : null;
+    getRecord(id) {
+      return promiseFrom(() => {
+        assertActive();
+        const row = readRecordRow(sql, id);
+        return row ? decodeRecord(sql, row) : null;
+      });
     },
-    async getChild(parentId, name) {
-      assertActive();
-      const row = sql
-        .query(
-          `SELECT id, parent_id, name, type, modified_at, payload
+    getChild(parentId, name) {
+      return promiseFrom(() => {
+        assertActive();
+        const row = sql
+          .query(
+            `SELECT id, parent_id, name, type, modified_at, payload
            FROM records WHERE parent_id IS ? AND name = ? ORDER BY id LIMIT 1`,
-        )
-        .get(parentId, name);
-      return row ? decodeRecord(sql, row) : null;
+          )
+          .get(parentId, name);
+        return row ? decodeRecord(sql, row) : null;
+      });
     },
-    async listChildren(parentId) {
-      assertActive();
-      return sql
-        .query(
-          `SELECT id, parent_id, name, type, modified_at, payload
+    listChildren(parentId) {
+      return promiseFrom(() => {
+        assertActive();
+        return sql
+          .query(
+            `SELECT id, parent_id, name, type, modified_at, payload
              FROM records WHERE parent_id = ? ORDER BY id`,
-        )
-        .all(parentId)
-        .map((row) => decodeRecord(sql, row));
+          )
+          .all(parentId)
+          .map((row) => decodeRecord(sql, row));
+      });
     },
-    async getVersion(vid) {
-      assertActive();
-      const row = sql
-        .query("SELECT vid, record_id, ts, size, snapshot, history FROM versions WHERE vid = ?")
-        .get(vid);
-      return row ? decodeVersion(sql, row) : null;
+    getVersion(vid) {
+      return promiseFrom(() => {
+        assertActive();
+        const row = sql
+          .query("SELECT vid, record_id, ts, size, snapshot, history FROM versions WHERE vid = ?")
+          .get(vid);
+        return row ? decodeVersion(sql, row) : null;
+      });
     },
-    async listVersions(recordId) {
-      assertActive();
-      return sql
-        .query(
-          `SELECT vid, record_id, ts, size, snapshot, history
+    listVersions(recordId) {
+      return promiseFrom(() => {
+        assertActive();
+        return sql
+          .query(
+            `SELECT vid, record_id, ts, size, snapshot, history
              FROM versions WHERE record_id = ? ORDER BY vid`,
-        )
-        .all(recordId)
-        .map((row) => decodeVersion(sql, row));
+          )
+          .all(recordId)
+          .map((row) => decodeVersion(sql, row));
+      });
     },
   });
 
@@ -994,13 +1054,14 @@ export function createSqliteUserFsStorage({
     };
     return {
       ...read,
-      async putRecord(record) {
-        assertActive();
-        const encoded = encodeRecord(record);
-        storeBlobs(sql, encoded.blobs, persistedAfterCommit);
-        sql
-          .query(
-            `INSERT INTO records(id, parent_id, name, type, modified_at, payload)
+      putRecord(record) {
+        return promiseFrom(() => {
+          assertActive();
+          const encoded = encodeRecord(record);
+          storeBlobs(sql, encoded.blobs, persistedAfterCommit);
+          sql
+            .query(
+              `INSERT INTO records(id, parent_id, name, type, modified_at, payload)
              VALUES (?, ?, ?, ?, ?, ?)
              ON CONFLICT(id) DO UPDATE SET
                parent_id = excluded.parent_id,
@@ -1008,45 +1069,56 @@ export function createSqliteUserFsStorage({
                type = excluded.type,
                modified_at = excluded.modified_at,
                payload = excluded.payload`,
-          )
-          .run(
-            record.id,
-            record.parentId,
-            record.name,
-            record.type,
-            record.modifiedAt,
-            encoded.payload,
-          );
-        sql.query("DELETE FROM record_blobs WHERE record_id = ?").run(record.id);
-        const link = sql.query("INSERT INTO record_blobs(record_id, blob_id) VALUES (?, ?)");
-        for (const blobId of encoded.blobs.keys()) link.run(record.id, blobId);
-        collectUnreferencedBlobs(sql);
-        return record;
+            )
+            .run(
+              record.id,
+              record.parentId,
+              record.name,
+              record.type,
+              record.modifiedAt,
+              encoded.payload,
+            );
+          sql.query("DELETE FROM record_blobs WHERE record_id = ?").run(record.id);
+          const link = sql.query("INSERT INTO record_blobs(record_id, blob_id) VALUES (?, ?)");
+          for (const blobId of encoded.blobs.keys()) link.run(record.id, blobId);
+          collectUnreferencedBlobs(sql);
+          return record;
+        });
       },
-      async deleteRecord(id) {
-        assertActive();
-        sql.query("DELETE FROM records WHERE id = ?").run(id);
-        collectUnreferencedBlobs(sql);
+      deleteRecord(id) {
+        return promiseFrom(() => {
+          assertActive();
+          sql.query("DELETE FROM records WHERE id = ?").run(id);
+          collectUnreferencedBlobs(sql);
+        });
       },
-      async addVersionSnapshot(input) {
-        return writeVersion(input);
+      addVersionSnapshot(input) {
+        return promiseFrom(() => {
+          return writeVersion(input);
+        });
       },
-      async importVersionSnapshot(input) {
-        writeVersion(input, input.vid);
+      importVersionSnapshot(input) {
+        return promiseFrom(() => {
+          writeVersion(input, input.vid);
+        });
       },
-      async deleteVersion(vid) {
-        assertActive();
-        validateSafeNonnegativeInteger(vid, "version id");
-        sql.query("DELETE FROM versions WHERE vid = ?").run(vid);
-        collectUnreferencedBlobs(sql);
+      deleteVersion(vid) {
+        return promiseFrom(() => {
+          assertActive();
+          validateSafeNonnegativeInteger(vid, "version id");
+          sql.query("DELETE FROM versions WHERE vid = ?").run(vid);
+          collectUnreferencedBlobs(sql);
+        });
       },
-      async purgeVersions(recordId) {
-        assertActive();
-        validateString(recordId, "version record id", { empty: false });
-        sql.query("DELETE FROM versions WHERE record_id = ?").run(recordId);
-        sql.query("DELETE FROM sessions WHERE record_id = ?").run(recordId);
-        sql.query("DELETE FROM version_state WHERE record_id = ?").run(recordId);
-        collectUnreferencedBlobs(sql);
+      purgeVersions(recordId) {
+        return promiseFrom(() => {
+          assertActive();
+          validateString(recordId, "version record id", { empty: false });
+          sql.query("DELETE FROM versions WHERE record_id = ?").run(recordId);
+          sql.query("DELETE FROM sessions WHERE record_id = ?").run(recordId);
+          sql.query("DELETE FROM version_state WHERE record_id = ?").run(recordId);
+          collectUnreferencedBlobs(sql);
+        });
       },
     };
   };

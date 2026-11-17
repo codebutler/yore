@@ -1,3 +1,5 @@
+import { requiredItem } from "../../std/array.ts";
+
 // Pure FancyText scene recipes and SVG serialization. The closed scene holds
 // text layers, paint and baselines; no browser nodes are created or traversed.
 export interface FancyTextStyle {
@@ -101,12 +103,13 @@ function curvedAuto(
     layers: [{ x: 0, y: 0, size, fill, stroke, strokeWidth: 1.2, curve: pathBuilder(width) }],
   };
 }
-const archUpPath = (w: number) => `M 20 100 Q ${w / 2} -20, ${w - 20} 100`;
-const archDownPath = (w: number) => `M 20 20 Q ${w / 2} 140, ${w - 20} 20`;
-const wavePath = (w: number) => `M 20 60 Q ${w * 0.25} 10, ${w * 0.5} 60 T ${w - 20} 60`;
-const slantUpPath = (w: number) => `M 20 90 L ${w - 20} 30`;
-const slantDownPath = (w: number) => `M 20 30 L ${w - 20} 90`;
-const buttonPath = (w: number) => `M 20 80 Q ${w / 2} 20, ${w - 20} 80`;
+const archUpPath = (w: number) => `M 20 100 Q ${String(w / 2)} -20, ${String(w - 20)} 100`;
+const archDownPath = (w: number) => `M 20 20 Q ${String(w / 2)} 140, ${String(w - 20)} 20`;
+const wavePath = (w: number) =>
+  `M 20 60 Q ${String(w * 0.25)} 10, ${String(w * 0.5)} 60 T ${String(w - 20)} 60`;
+const slantUpPath = (w: number) => `M 20 90 L ${String(w - 20)} 30`;
+const slantDownPath = (w: number) => `M 20 30 L ${String(w - 20)} 90`;
+const buttonPath = (w: number) => `M 20 80 Q ${String(w / 2)} 20, ${String(w - 20)} 80`;
 type StyleRecipe = FancyTextStyle & { readonly render: (text: string) => FancyTextScene };
 const STYLE_RECIPES: readonly StyleRecipe[] = [
   {
@@ -365,7 +368,7 @@ let sequence = 0;
 function escape(value: string): string {
   return value.replace(
     /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
   );
 }
 function attributes(values: Record<string, string | number>): string {
@@ -374,36 +377,36 @@ function attributes(values: Record<string, string | number>): string {
     .join(" ");
 }
 function writeSvg(scene: FancyTextScene, text: string, styleId: number): string {
-  const prefix = `ft-${++sequence}-${Math.random().toString(36).slice(2, 8)}`;
+  const prefix = `ft-${String(++sequence)}-${Math.random().toString(36).slice(2, 8)}`;
   const defs: string[] = [];
   const layers = scene.layers.map((layer, i) => {
     let fill: string;
     if (typeof layer.fill === "string") fill = layer.fill;
     else {
-      const id = `${prefix}-g${i}`;
+      const id = `${prefix}-g${String(i)}`;
       const { direction, stops } = layer.fill;
       const tag = direction === "radial" ? "radialGradient" : "linearGradient";
       const coordinates =
         direction === "radial"
           ? 'cx="50%" cy="50%" r="50%"'
-          : `x1="0" y1="0" x2="${direction === "horizontal" || direction === "diagonal" ? 1 : 0}" y2="${direction === "horizontal" ? 0 : 1}"`;
+          : `x1="0" y1="0" x2="${String(direction === "horizontal" || direction === "diagonal" ? 1 : 0)}" y2="${String(direction === "horizontal" ? 0 : 1)}"`;
       defs.push(
-        `<${tag} id="${id}" ${coordinates}>${stops.map(([offset, color]) => `<stop offset="${escape(offset!)}" stop-color="${escape(color!)}"/>`).join("")}</${tag}>`,
+        `<${tag} id="${id}" ${coordinates}>${stops.map((stop) => `<stop offset="${escape(requiredItem(stop, 0))}" stop-color="${escape(requiredItem(stop, 1))}"/>`).join("")}</${tag}>`,
       );
       fill = `url(#${id})`;
     }
     let content = escape(text);
     if (layer.curve) {
-      const id = `${prefix}-p${i}`;
+      const id = `${prefix}-p${String(i)}`;
       defs.push(`<path id="${id}" d="${escape(layer.curve)}" fill="none"/>`);
       content = `<textPath href="#${id}" startOffset="50%" text-anchor="middle">${content}</textPath>`;
     }
-    return `<text${layer.curve ? "" : ` x="${layer.x}" y="${layer.y}" text-anchor="middle"`} font-family="${FAMILY}" font-size="${layer.size}" font-weight="900" fill="${escape(fill)}" stroke="${escape(layer.stroke || "none")}" stroke-width="${layer.strokeWidth || 0}" paint-order="stroke"${layer.rounded ? ' stroke-linejoin="round"' : ""}${layer.opacity === undefined ? "" : ` opacity="${layer.opacity}"`}>${content}</text>`;
+    return `<text${layer.curve ? "" : ` x="${String(layer.x)}" y="${String(layer.y)}" text-anchor="middle"`} font-family="${FAMILY}" font-size="${String(layer.size)}" font-weight="900" fill="${escape(fill)}" stroke="${escape(layer.stroke || "none")}" stroke-width="${String(layer.strokeWidth || 0)}" paint-order="stroke"${layer.rounded ? ' stroke-linejoin="round"' : ""}${layer.opacity === undefined ? "" : ` opacity="${String(layer.opacity)}"`}>${content}</text>`;
   });
   // Persisted Page document metadata belongs to the serialized artwork.
   const root = attributes({
     xmlns: "http://www.w3.org/2000/svg",
-    viewBox: `0 0 ${scene.width} ${scene.height}`,
+    viewBox: `0 0 ${String(scene.width)} ${String(scene.height)}`,
     width: scene.width,
     height: scene.height,
     class: "fancytext",

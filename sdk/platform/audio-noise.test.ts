@@ -19,8 +19,8 @@ function roughness(data: Float32Array): number {
   let steps = 0;
   let power = 0;
   for (let i = 1; i < data.length; i++) {
-    steps += (data[i]! - data[i - 1]!) ** 2;
-    power += data[i]! ** 2;
+    steps += (data[i] - data[i - 1]) ** 2;
+    power += data[i] ** 2;
   }
   return steps / power;
 }

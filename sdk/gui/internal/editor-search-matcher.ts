@@ -17,7 +17,8 @@ function substitution(template: string, match: RegExpExecArray, document: string
     const index = Number(key);
     if (index > 0 && index < match.length) return match[index] ?? "";
     const first = Number(key[0]);
-    if (key.length === 2 && first > 0 && first < match.length) return (match[first] ?? "") + key[1];
+    if (key.length === 2 && first > 0 && first < match.length)
+      return (match[first] ?? "") + key.charAt(1);
     return literal;
   });
 }

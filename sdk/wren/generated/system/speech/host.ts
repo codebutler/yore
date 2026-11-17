@@ -53,14 +53,7 @@ export const membersVoice = (o: M.Voice): ClassImpl<typeof D.Voice> => {
       },
       Start: (fire) => {
         o.onStart((p0) => {
-          fire({
-            e: {
-              duration: ((value) => {
-                if (value === undefined) throw new Error("Missing duration in onStart event");
-                return value;
-              })(p0),
-            },
-          });
+          fire({ e: { duration: p0 } });
         });
       },
       End: (fire) => {

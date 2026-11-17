@@ -72,7 +72,9 @@ export function fixedBacking(canvas: Canvas): { width: number; height: number } 
   return fixedBackingOf(canvas);
 }
 
-const dbg = (...values: unknown[]) => flagLog("yore.wrench.frameDebug", "wrench-frame", ...values);
+const dbg = (...values: unknown[]) => {
+  flagLog("yore.wrench.frameDebug", "wrench-frame", ...values);
+};
 
 export class CanvasPainting {
   readonly #canvas: Canvas;
@@ -159,7 +161,9 @@ export class CanvasPainting {
     if (this.#previewColorScheme === mode) return;
     this.#previewColorScheme = mode;
     if (this.#surface === null) return;
-    this.#thread!.appearance(this.#surface, this.#appearance());
+    const thread = this.#thread;
+    if (!thread) throw new TypeError("Canvas: a claimed surface needs a drawing thread");
+    thread.appearance(this.#surface, this.#appearance());
     this.#request("paint");
   }
 
@@ -190,8 +194,10 @@ export class CanvasPainting {
   #sendPicture(): void {
     if (this.#surface === null || !this.#picture) return;
     const frame = ++this.#frame;
-    this.#thread!.picture(this.#surface, frame, this.#picture);
-    dbg(`picture frame=${frame} (${this.#picture.length} steps)`);
+    const thread = this.#thread;
+    if (!thread) throw new TypeError("Canvas: a claimed picture needs a drawing thread");
+    thread.picture(this.#surface, frame, this.#picture);
+    dbg(`picture frame=${String(frame)} (${String(this.#picture.length)} steps)`);
   }
 
   /** The canvas's box changed (CSS pixels). */
@@ -213,7 +219,9 @@ export class CanvasPainting {
       this.#size.density === density;
     this.#size = next;
     if (!this.#claim() && this.#surface !== null && !same) {
-      this.#thread!.resize(this.#surface, next);
+      const thread = this.#thread;
+      if (!thread) throw new TypeError("Canvas: resizing a claimed surface needs a drawing thread");
+      thread.resize(this.#surface, next);
       this.#request("paint");
     }
   }
@@ -270,13 +278,17 @@ export class CanvasPainting {
       size,
       this.#appearance(),
       {
-        picture: (value) => canvasModes(this.#canvas).drawingPicture(value),
+        picture: (value) => {
+          canvasModes(this.#canvas).drawingPicture(value);
+        },
         committed: () => {
           this.#committed = true;
           // The browser presents a self-paced surface itself: nothing to report.
           if (this.#displayPaced) canvasModes(this.#canvas).workerFrameCommitted();
         },
-        idle: (timing) => this.#idle(timing),
+        idle: (timing) => {
+          this.#idle(timing);
+        },
       },
       { software },
     );
@@ -285,7 +297,9 @@ export class CanvasPainting {
       this.#cleanups.push(
         prefs.subscribe(() => {
           if (this.#surface === null) return;
-          this.#thread!.appearance(this.#surface, this.#appearance());
+          const thread = this.#thread;
+          if (!thread) throw new TypeError("Canvas: a claimed surface needs a drawing thread");
+          thread.appearance(this.#surface, this.#appearance());
           // A theme colour now paints differently: the same state, redrawn.
           this.#request("paint");
         }),
@@ -299,7 +313,7 @@ export class CanvasPainting {
       this.#cleanups.push(stop);
     }
     dbg(
-      `attach surface=${this.#surface} ${size.width}x${size.height}@${size.density} displayPaced=${this.#displayPaced}`,
+      `attach surface=${String(this.#surface)} ${String(size.width)}x${String(size.height)}@${String(size.density)} displayPaced=${String(this.#displayPaced)}`,
     );
     this.#request(this.#animate ? "update" : "paint");
     return true;
@@ -339,7 +353,7 @@ export class CanvasPainting {
         this.#nextAskedAt ??= performance.now();
         this.#skipped++;
       }
-      dbg(`skip ${want} (frame ${this.#frame} running)`);
+      dbg(`skip ${want} (frame ${String(this.#frame)} running)`);
       return;
     }
     this.#committed = false;
@@ -356,9 +370,13 @@ export class CanvasPainting {
       // changes land before the frame is drawn and one frame is in flight.
       this.#phase = "update";
       const e: CanvasUpdateEvent = { elapsed, now };
-      if (this.#remote) this.#thread!.frame!(this.#surface, { kind: "update", ...e });
-      else for (const fn of this.#updates) fn(e);
-      dbg(`update frame=${this.#frame}`);
+      if (this.#remote) {
+        const thread = this.#thread;
+        if (!thread?.frame)
+          throw new TypeError("Canvas: a remote drawing thread needs frame dispatch");
+        thread.frame(this.#surface, { kind: "update", ...e });
+      } else for (const fn of this.#updates) fn(e);
+      dbg(`update frame=${String(this.#frame)}`);
       return;
     }
     this.#paint();
@@ -367,21 +385,21 @@ export class CanvasPainting {
   #paint(): void {
     this.#phase = "paint";
     if (frameStatsEnabled()) this.#sentAt = performance.now();
-    const size = this.#size!;
+    const size = this.#size;
+    const surface = this.#surface;
+    if (!size || surface === null)
+      throw new TypeError("Canvas: painting requires a sized, claimed surface");
     if (this.#remote) {
-      this.#thread!.frame!(this.#surface!, { kind: "paint", frame: this.#frame, size });
+      const thread = this.#thread;
+      if (!thread?.frame)
+        throw new TypeError("Canvas: a remote drawing thread needs frame dispatch");
+      thread.frame(surface, { kind: "paint", frame: this.#frame, size });
     } else {
-      const painter = makePainter(
-        this.#surface!,
-        this.#frame,
-        size.width,
-        size.height,
-        size.density,
-      );
+      const painter = makePainter(surface, this.#frame, size.width, size.height, size.density);
       const e: CanvasPaintEvent = { painter };
       for (const fn of this.#paints) fn(e);
     }
-    dbg(`paint frame=${this.#frame}`);
+    dbg(`paint frame=${String(this.#frame)}`);
   }
 
   /** The thread finished a piece of work: Update's (paint next) or Paint's
@@ -410,7 +428,7 @@ export class CanvasPainting {
       });
     }
     this.#skipped = 0;
-    dbg(`done frame=${this.#frame} committed=${this.#committed}`);
+    dbg(`done frame=${String(this.#frame)} committed=${String(this.#committed)}`);
     if (this.#pending !== "none") {
       const want = this.#pending;
       this.#pending = "none";

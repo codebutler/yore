@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   bindLifecycleHost,
@@ -35,7 +36,7 @@ test("lifecycle and network observations require explicit hosts and preserve rej
       reason = value;
     });
     const failure = new Error("native rejection");
-    rejected!(failure);
+    requireFixture(rejected, "host-seams.test.ts:38: expected rejected")(failure);
     expect(reason).toBe(failure);
     stop();
     expect(rejected).toBeNull();

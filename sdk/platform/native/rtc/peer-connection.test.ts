@@ -1,8 +1,10 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // The native RTCPeerConnection over libdatachannel, in one process: two
 // connections on loopback, first through the plain W3C calls, then with
 // Trystero's own peer (the code YoreNet runs) on both ends. Needs the library
 // scripts/native/build-rtc.mjs builds: YORE_RTC_LIBRARY=<cache>/lib/libyore-rtc.dylib.
 import { expect, test } from "bun:test";
+import type { PeerHandle, BaseRoomConfig } from "@trystero-p2p/core";
 import { iceServerUrls, nativePeerConnectionClass } from "./peer-connection.ts";
 
 const library = process.env.YORE_RTC_LIBRARY;
@@ -35,7 +37,9 @@ test("ICE servers become libdatachannel's URLs, credentials encoded", () => {
 });
 
 native("two native connections negotiate and exchange data on loopback", async () => {
-  const PeerConnection = nativePeerConnectionClass(library!);
+  const PeerConnection = nativePeerConnectionClass(
+    requireFixture(library, "peer-connection.test.ts:38: expected library"),
+  );
   const a = new PeerConnection();
   const b = new PeerConnection();
   try {
@@ -43,23 +47,30 @@ native("two native connections negotiate and exchange data on loopback", async (
     b.onicecandidate = (e) => void a.addIceCandidate(e.candidate);
     const channel = a.createDataChannel("data");
     channel.binaryType = "arraybuffer";
-    let incoming: RTCDataChannel | null = null;
+    const receivedChannel: { current: RTCDataChannel | null } = { current: null };
     const received: unknown[] = [];
     b.ondatachannel = ({ channel: remote }) => {
-      incoming = remote;
+      receivedChannel.current = remote;
       remote.binaryType = "arraybuffer";
       remote.onmessage = (e) => received.push(e.data);
     };
     await a.setLocalDescription();
     expect(a.signalingState).toBe("have-local-offer");
     expect(a.localDescription?.type).toBe("offer");
-    await b.setRemoteDescription(a.localDescription!);
+    await b.setRemoteDescription(
+      requireFixture(a.localDescription, "peer-connection.test.ts:56: expected a.localDescription"),
+    );
     expect(b.signalingState).toBe("have-remote-offer");
     await b.setLocalDescription();
     expect(b.localDescription?.type).toBe("answer");
-    await a.setRemoteDescription(b.localDescription!);
+    await a.setRemoteDescription(
+      requireFixture(b.localDescription, "peer-connection.test.ts:60: expected b.localDescription"),
+    );
     expect(a.signalingState).toBe("stable");
-    await until("the channel to open", () => channel.readyState === "open" && incoming !== null);
+    await until(
+      "the channel to open",
+      () => channel.readyState === "open" && receivedChannel.current !== null,
+    );
     expect(a.connectionState).toBe("connected");
     channel.send(new Uint8Array([1, 2, 3]));
     channel.send("text");
@@ -68,11 +79,16 @@ native("two native connections negotiate and exchange data on loopback", async (
     expect(received[1]).toBe("text");
     const answered: unknown[] = [];
     channel.onmessage = (e) => answered.push(e.data);
-    incoming!.send(new Uint8Array(20_000).fill(7));
+    requireFixture(receivedChannel.current, "peer-connection.test.ts:71: expected incoming").send(
+      new Uint8Array(20_000).fill(7),
+    );
     await until("the reply", () => answered.length === 1);
     expect((answered[0] as ArrayBuffer).byteLength).toBe(20_000);
     let closed = false;
-    incoming!.onclose = () => (closed = true);
+    requireFixture(
+      receivedChannel.current,
+      "peer-connection.test.ts:75: expected incoming",
+    ).onclose = () => (closed = true);
     a.close();
     expect(a.connectionState).toBe("closed");
     expect(channel.readyState).not.toBe("open");
@@ -87,8 +103,17 @@ native("Trystero's own peer connects over the native class", async () => {
   // The exact peer logic YoreNet runs (perfect negotiation, trickled
   // candidates, rollback on glare), with the native class as its polyfill.
   const { default: makePeer } =
-    await import("../../../../node_modules/@trystero-p2p/core/dist/peer.mjs");
-  const rtcPolyfill = nativePeerConnectionClass(library!);
+    // This internal entry has no declaration file; its returned handle and options
+    // are the same published types used by the pinned package's room implementation.
+    (await import("../../../../node_modules/@trystero-p2p/core/dist/peer.mjs")) as {
+      default: (
+        initiator: boolean,
+        options: Pick<BaseRoomConfig, "rtcPolyfill" | "rtcConfig">,
+      ) => PeerHandle;
+    };
+  const rtcPolyfill = nativePeerConnectionClass(
+    requireFixture(library, "peer-connection.test.ts:91: expected library"),
+  );
   const options = { rtcPolyfill, rtcConfig: { iceServers: [] } };
   const host = makePeer(true, options);
   const guest = makePeer(false, options);
@@ -96,12 +121,12 @@ native("Trystero's own peer connects over the native class", async () => {
   const data: Uint8Array[] = [];
   try {
     host.setHandlers({
-      signal: (signal: unknown) => void guest.signal(signal),
+      signal: (signal) => void guest.signal(signal),
       connect: () => opened.push("host"),
       data: (bytes: ArrayBuffer) => data.push(new Uint8Array(bytes)),
     });
     guest.setHandlers({
-      signal: (signal: unknown) => void host.signal(signal),
+      signal: (signal) => void host.signal(signal),
       connect: () => opened.push("guest"),
     });
     const offer = await host.getOffer();

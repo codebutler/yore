@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createNativeTextAccessibility } from "./text-accessibility.ts";
 import { TextEditingSession } from "../../sdk/gui/internal/text-editing.ts";
@@ -50,15 +51,15 @@ test("native text publication leases reject stale revisions and focus epochs", (
     expect(writes).toHaveLength(1);
     bridge.update(true);
     expect(writes).toHaveLength(1);
-    const first = writes[0]!;
-    const query = geometry!;
+    const first = required(writes[0], "scripts/native/text-accessibility.test.ts:53");
+    const query = required(geometry, "scripts/native/text-accessibility.test.ts:54");
     expect(query(first.token, first.revision, 0, 1)).toBe(bounds);
     const select = new Float64Array([17, first.token, first.revision, 4, 7]);
     expect(bridge.event(select, "")).toBe(true);
     // Even before the next publication, the renderer rejects the stale revision.
     expect(bridge.event(new Float64Array([18, first.token, first.revision]), "stale")).toBe(false);
     bridge.update(true);
-    const selected = writes.at(-1)!;
+    const selected = required(writes.at(-1), "scripts/native/text-accessibility.test.ts:61");
     expect(query(first.token, first.revision, 0, 1)).toBeNull();
     expect(selected.token).toBe(first.token);
     expect(selected.revision).not.toBe(first.revision);
@@ -70,11 +71,20 @@ test("native text publication leases reject stale revisions and focus epochs", (
     expect(query(selected.token, selected.revision, 0, 1)).toBeNull();
     expect(writes.at(-1)).toBeNull();
     bridge.update(true);
-    expect(writes.at(-1)!.token).not.toBe(first.token);
+    expect(required(writes.at(-1), "scripts/native/text-accessibility.test.ts:73").token).not.toBe(
+      first.token,
+    );
     expect(bridge.event(select, "")).toBe(false);
     bridge.dispose();
     expect(geometry).toBeNull();
-    expect(query(writes[0]!.token, writes[0]!.revision, 0, 1)).toBeNull();
+    expect(
+      query(
+        required(writes[0], "scripts/native/text-accessibility.test.ts:77").token,
+        required(writes[0], "scripts/native/text-accessibility.test.ts:77").revision,
+        0,
+        1,
+      ),
+    ).toBeNull();
     const count = writes.length;
     bridge.update(true);
     bridge.dispose();

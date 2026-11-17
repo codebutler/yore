@@ -10,10 +10,13 @@ import {
 const at = (d: string) => new Date(d).getTime();
 const NOW = at("2026-09-25T15:00:00");
 const L = "en-US";
-const apps = (id: string) =>
-  ({ text: { name: "Text", icon: "note" }, wrench: { name: "Wrench", icon: "wrench" } })[
-    id as "text"
-  ] ?? null;
+const apps = (id: string) => {
+  const known: Record<string, { name: string; icon: string }> = {
+    text: { name: "Text", icon: "note" },
+    wrench: { name: "Wrench", icon: "wrench" },
+  };
+  return known[id] ?? null;
+};
 
 function session(p: Partial<SessionInput> & { sid: string; app: string }): SessionInput {
   return {

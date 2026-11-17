@@ -1,4 +1,10 @@
 #!/usr/bin/env bun
+import { environmentOf } from "../sdk/gui/environment.ts";
+import { promiseFrom } from "../sdk/std/promise.ts";
+import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
+/** @import {CanvasKit} from "../vendor/canvaskit/canvaskit.cjs" */
+/** @import {SkiaTarget} from "../sdk/platform/renderer/skia-renderer.ts" */
+/** @import {SceneNode} from "../sdk/platform/renderer/retained-scene.ts" */
 import {
   CORE_FONT_ASSETS,
   CORE_FONT_FACES,
@@ -33,6 +39,7 @@ assert.equal(typeof document, "undefined");
 // the child was killed and `status` came back null. One process keeps the
 // compiled kit and the font bytes, and copies the bytes per scenario because
 // the typeface provider takes ownership of the buffer it registers.
+/** @type {Promise<{kit:CanvasKit,faces:Record<string,ArrayBuffer>}>|undefined} */
 let hostPromise;
 /**
  * Compile CanvasKit and read the font bytes once for this process. Scenarios
@@ -47,15 +54,17 @@ export function loadCalculatorHost() {
     });
     const faces = Object.fromEntries(
       await Promise.all(
-        Object.values(CORE_FONT_FACES).map(async (asset) => {
-          const bytes = new Uint8Array(
-            await readFile(new URL(`../${asset.path}`, import.meta.url)),
-          );
-          return [
-            asset.id,
-            bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-          ];
-        }),
+        Object.values(CORE_FONT_FACES).map(
+          /** @returns {Promise<[string,ArrayBuffer]>} */ async (asset) => {
+            const bytes = new Uint8Array(
+              await readFile(new URL(`../${asset.path}`, import.meta.url)),
+            );
+            return [
+              asset.id,
+              bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+            ];
+          },
+        ),
       ),
     );
     return { kit, faces };
@@ -63,6 +72,7 @@ export function loadCalculatorHost() {
   return hostPromise;
 }
 
+/** @param {{out:string,scale?:number,scenario?:string,theme?:string,accent?:string}} options */
 export async function renderCalculatorScenario({
   out,
   scale = 1,
@@ -75,8 +85,9 @@ export async function renderCalculatorScenario({
     ["arithmetic", "keyboard", "initial", "frame", "operations"].includes(scenario),
     "scenario must be arithmetic, keyboard, initial, frame, or operations",
   );
-  assert.ok(["light", "dark"].includes(theme), "theme must be light or dark");
-  assert.ok(ACCENT_IDS.includes(accent), "unknown accent");
+  assert.ok(theme === "light" || theme === "dark", "theme must be light or dark");
+  const selectedAccent = ACCENT_IDS.find((id) => id === accent);
+  assert.ok(selectedAccent, "unknown accent");
   out = resolve(out);
   await mkdir(out, { recursive: true });
   const host = await loadCalculatorHost();
@@ -96,11 +107,12 @@ export async function renderCalculatorScenario({
     text.dispose();
     throw new Error("CPU surface unavailable");
   }
-  const palette = themePalette(theme, accent);
+  const palette = themePalette(theme, selectedAccent);
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({ frame: CALC_FRAME_OPTIONS });
   const scheduler = new ManualUiScheduler(),
     keyboard = new UiKeyboard();
+  /** @type {SkiaTarget} */
   const target = {
     kit,
     surface,
@@ -147,13 +159,19 @@ export async function renderCalculatorScenario({
           return new Uint8Array(await readFile(absolute, { signal }));
         },
       },
-      fonts: {
-        ready: async (families) => {
-          requireNativeFontRoles(fonts, families);
+      links: {
+        open() {
+          throw new Error("CPU Calculator link opening is unavailable");
         },
       },
+      fonts: {
+        ready: (families) =>
+          promiseFrom(() => {
+            requireNativeFontRoles(fonts, families);
+          }),
+      },
     },
-    (widget, owner) => widget.mount(renderer, target, owner),
+    (widget, owner) => widgetKernel(widget).mount(renderer, target, owner),
     () => {
       scheduler.dispose();
       keyboard.dispose();
@@ -163,9 +181,11 @@ export async function renderCalculatorScenario({
   );
   await environment.services.fonts.ready(["ui", "mono", "display"]);
   environment.mount(root);
-  assert.equal(root.environment, environment);
-  const trace = [],
-    frames = [];
+  assert.equal(environmentOf(root), environment);
+  /** @type {Record<string,unknown>[]} */
+  const trace = [];
+  /** @type {string[]} */
+  const frames = [];
   const policy = new SingleWindowPolicy(root, (intent) =>
     trace.push({ type: "frame-intent", intent }),
   );
@@ -176,6 +196,8 @@ export async function renderCalculatorScenario({
     windowSystem(root).selectInputLead(true);
     root.flush();
     const tree = renderer.tree(windowSystem(root).frameId());
+    assert.ok(tree, "Calculator renderer tree is absent");
+    /** @param {string} name */
     const capture = async (name) => {
       root.flush();
       renderer.draw(tree);
@@ -190,16 +212,20 @@ export async function renderCalculatorScenario({
       }
     };
     await capture("initial.png");
+    /** @param {(node:SceneNode)=>boolean} predicate */
     const clickNode = (predicate) => {
+      /** @type {SceneNode["id"]|undefined} */
       let id;
       tree.scene.walk((node) => {
         if (predicate(node)) id = node.id;
       });
-      assert.notEqual(id, undefined, "Missing click target");
+      assert.ok(id !== undefined, "Missing click target");
       const rect = tree.rect(id),
         x = (rect.left + rect.right) / 2,
         y = (rect.top + rect.bottom) / 2;
-      for (const type of ["move", "down", "up"]) {
+      /** @type {Array<"move"|"down"|"up">} */
+      const events = ["move", "down", "up"];
+      for (const type of events) {
         renderer.pointer(tree, { type, x, y });
         trace.push({ type, x, y });
       }
@@ -234,8 +260,10 @@ export async function renderCalculatorScenario({
         assert.equal(engine.display.get(), sample.expected);
         assert.equal(engine.pending.get(), sample.pending ?? null);
         await capture(`${sample.name}.png`);
-        const selected = [],
-          labels = [];
+        /** @type {(string|undefined)[]} */
+        const selected = [];
+        /** @type {(string|undefined)[]} */
+        const labels = [];
         tree.scene.walk((node) => {
           if (node.kind === "button" && node.state.semantics.selected)
             selected.push(node.state.content.text);
@@ -269,16 +297,20 @@ export async function renderCalculatorScenario({
       assert.equal(root.frame().left, 24);
       assert.equal(root.frame().top, 32);
       await root.moveTo(original.left, original.top);
-      for (const [control, name] of [
+      /** @type {Array<[SceneNode["kind"],"collapsed"|"expanded"|"minimized"|"closed"]>} */
+      const controls = [
         ["window-collapse", "collapsed"],
         ["window-collapse", "expanded"],
         ["window-minimize", "minimized"],
         ["window-close", "closed"],
-      ]) {
+      ];
+      for (const [control, name] of controls) {
+        /** @type {SceneNode["id"]|undefined} */
         let controlId;
         tree.scene.walk((node) => {
           if (node.kind === control) controlId = node.id;
         });
+        assert.ok(controlId !== undefined, "Missing frame control");
         const controlRect = tree.rect(controlId);
         renderer.pointer(tree, {
           type: "move",
@@ -312,10 +344,12 @@ export async function renderCalculatorScenario({
       }
     }
     await capture("result.png");
+    /** @type {Array<{id:SceneNode["id"],kind:SceneNode["kind"]}&Record<string,unknown>>} */
     const nodes = [];
-    tree.scene.walk((node) =>
-      nodes.push({ id: node.id, kind: node.kind, ...tree.layout.get(node.id) }),
-    );
+    tree.scene.walk((node) => {
+      const { id, ...layout } = tree.layout.get(node.id);
+      nodes.push({ id, kind: node.kind, ...layout });
+    });
     assert.equal(nodes.filter((node) => node.kind === "button").length, 19);
     const result = {
       scenario,
@@ -336,8 +370,8 @@ export async function renderCalculatorScenario({
       `<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Calculator renderer: ${scenario}</title>
 <style>body{font:16px system-ui;margin:24px;background:#f2f6fa;color:#283c78}main{display:flex;flex-wrap:wrap;gap:24px}figure{margin:0}img{width:320px;border:1px solid #bcc8d8}figcaption{padding:8px 0}</style>
-<h1>Calculator renderer: ${scenario}</h1><p>Scale ${scale}, ${theme} theme, ${accent} accent. Browser-free CPU rendering. <a href="result.json">Scenario results and input trace</a>.</p>
-<main>${frames.map((name) => `<figure><a href="${name}"><img src="${name}" alt="Calculator ${name.replace(".png", "")}"></a><figcaption>${name}</figcaption></figure>`).join("\n")}</main></html>\n`,
+<h1>Calculator renderer: ${scenario}</h1><p>Scale ${String(scale)}, ${theme} theme, ${accent} accent. Browser-free CPU rendering. <a href="result.json">Scenario results and input trace</a>.</p>
+<main>${frames.map(/** @param {string} name */ (name) => `<figure><a href="${name}"><img src="${name}" alt="Calculator ${name.replace(".png", "")}"></a><figcaption>${name}</figcaption></figure>`).join("\n")}</main></html>\n`,
     );
     return { out, scenario, display: result.display, frames, gallery: "index.html" };
   } finally {
@@ -349,6 +383,7 @@ export async function renderCalculatorScenario({
   }
 }
 
+/** @param {string[]} argv */
 function parseArgs(argv) {
   let out = "/tmp/yore-calc",
     scale = 1,
@@ -364,7 +399,7 @@ function parseArgs(argv) {
     else if (flag === "--scenario" && value) scenario = value;
     else if (flag === "--theme" && value) theme = value;
     else if (flag === "--accent" && value) accent = value;
-    else throw new Error(`Unknown or incomplete option ${flag}`);
+    else throw new Error(`Unknown or incomplete option ${String(flag)}`);
   }
   return { out, scale, scenario, theme, accent };
 }

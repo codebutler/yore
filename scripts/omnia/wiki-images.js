@@ -1,3 +1,4 @@
+/** @import { WikiNode } from "./wikitext-tokenizer.js" */
 // Pull [[File:…]] / [[Image:…]] plates out of EB1911 wikitext and turn them
 // into <figure>/<img> markup keyed by a stable, filesystem-safe name. Shared by
 // the encyclopedia ingest (which embeds the figures in article HTML and records
@@ -13,6 +14,10 @@
 // NOT an image is passed through byte-for-byte, so prose rendering is unchanged.
 
 import { tokenize } from "./wikitext-tokenizer.js";
+
+/**
+ * @typedef {(ref:{file:string,name:string})=>void} CollectImage
+ */
 
 // MediaWiki image option keywords (everything that is NOT the caption). The
 // caption is the last pipe-segment that matches none of these.
@@ -38,7 +43,7 @@ const FORMAT_KEYWORDS = new Set([
   "text-bottom",
 ]);
 
-function isOption(seg) {
+/** @param {string} seg */ function isOption(seg) {
   const s = seg.trim().toLowerCase();
   if (!s) return true;
   if (FORMAT_KEYWORDS.has(s)) return true;
@@ -54,7 +59,7 @@ function isOption(seg) {
 // Canonical MediaWiki filename: drop the File:/Image: prefix, trim, turn
 // spaces into underscores, upper-case the first character. This is what
 // Commons resolves (space and underscore are equivalent there).
-export function canonicalFile(target) {
+/** @param {string} target */ export function canonicalFile(target) {
   let f = target.replace(/^\s*(file|image)\s*:\s*/i, "").trim();
   f = f.replace(/\s+/g, "_");
   if (f) f = f[0].toUpperCase() + f.slice(1);
@@ -64,11 +69,11 @@ export function canonicalFile(target) {
 // Filesystem / ISO-safe name used both as the on-disc filename and the
 // data-omnia-img attribute. Keeps the extension; collapses every other
 // unsafe char to "_".
-export function safeName(canonical) {
+/** @param {string} canonical */ export function safeName(canonical) {
   return canonical.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/_+/g, "_");
 }
 
-function escapeHtml(t) {
+/** @param {string} t */ function escapeHtml(t) {
   return t
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -84,6 +89,7 @@ const DROP_TEMPLATES = /^(shy|--|spaces?|nbsp|clear|break|-)$/i;
 // Reduce caption wikitext to plain display text via the tokenizer (no regex
 // parsing): wikilinks → their label, formatting templates → their text, bold/
 // italic markers dropped. Used for both [[File:]] captions and template cap=.
+/** @param {WikiNode[]} nodes */
 function renderCaptionNodes(nodes) {
   let s = "";
   for (const n of nodes) {
@@ -91,7 +97,7 @@ function renderCaptionNodes(nodes) {
       s += n.value;
     } else if (n.type === "link") {
       if (isFileTarget(n.target)) continue; // a nested image in a caption: skip
-      s += n.args.length ? n.args[n.args.length - 1] : n.target;
+      s += n.args.length ? (n.args.at(-1) ?? "") : n.target;
     } else if (n.type === "template") {
       const name = n.name.toLowerCase();
       if (DROP_TEMPLATES.test(name)) continue;
@@ -103,6 +109,7 @@ function renderCaptionNodes(nodes) {
   return s;
 }
 
+/** @param {string} raw */
 function captionText(raw) {
   return renderCaptionNodes(tokenize(raw))
     .replace(/'''?/g, "")
@@ -112,6 +119,7 @@ function captionText(raw) {
     .trim();
 }
 
+/** @param {string} target */
 function isFileTarget(target) {
   return /^\s*(file|image)\s*:/i.test(target);
 }
@@ -126,7 +134,9 @@ const IMG_EXT = /\.(jpe?g|png|gif|svg|tiff?|webp|bmp)$/i;
 // Parse a template's already-top-level-split args into an ordered Map of named
 // parameters (key=value; the first "=" separates, so values may contain "=").
 // Positional args (no "=") are skipped — image templates name their file param.
+/** @param {string[]} args */
 function parseParams(args) {
+  /** @type {Map<string,string>} */
   const params = new Map();
   for (const arg of args) {
     const eq = arg.indexOf("=");
@@ -139,13 +149,14 @@ function parseParams(args) {
 
 // Caption for an image param: prefer a same-indexed cap/caption (image1 →
 // caption1), then a bare cap/caption/alt/title.
+/** @param {string} key */ /** @param {Map<string,string>} params @param {string} key */
 function captionForImageKey(params, key) {
   const idx = key.match(/\d+$/)?.[0] ?? "";
   for (const base of ["caption", "cap", "alt", "title"]) {
-    if (idx && params.has(base + idx)) return params.get(base + idx);
+    if (idx && params.has(base + idx)) return params.get(base + idx) ?? "";
   }
   for (const base of ["cap", "caption", "alt", "title"]) {
-    if (params.has(base)) return params.get(base);
+    if (params.has(base)) return params.get(base) ?? "";
   }
   return "";
 }
@@ -159,6 +170,7 @@ function captionForImageKey(params, key) {
 const SCAN_SOURCE_REF = /\.(djvu|pdf)(-\d+\.(png|jpe?g|gif))?$/i;
 
 // Build <figure> markup for a canonical file + caption, and record the ref.
+/** @param {string} canonical @param {string} caption @param {CollectImage | undefined} collect */
 function figureMarkup(canonical, caption, collect) {
   if (!canonical || SCAN_SOURCE_REF.test(canonical)) return "";
   const name = safeName(canonical);
@@ -169,6 +181,7 @@ function figureMarkup(canonical, caption, collect) {
 }
 
 // A [[File:…]] link node → figure markup. Caption = last non-option arg.
+/** @param {Extract<WikiNode,{type:"link"}>} node @param {CollectImage | undefined} collect */
 function figureFromLink(node, collect) {
   const canonical = canonicalFile(node.target);
   let caption = "";
@@ -182,6 +195,7 @@ function figureFromLink(node, collect) {
 }
 
 // A <gallery> entry → figure markup.
+/** @param {{file:string,caption:string}} entry @param {CollectImage | undefined} collect */
 function figureFromGallery(entry, collect) {
   return figureMarkup(canonicalFile(entry.file), captionText(entry.caption), collect);
 }
@@ -189,6 +203,7 @@ function figureFromGallery(entry, collect) {
 // Emit figure markup for every plate reachable from a template — both its
 // image PARAMETERS ({{Img float|file=…}}, {{multiple image|image1=…}}) and any
 // [[File:…]] / nested template / gallery in its body. Recurses through nesting.
+/** @param {Extract<WikiNode,{type:"template"}>} node @param {CollectImage | undefined} collect */
 function templateFigures(node, collect) {
   let out = "";
   const params = parseParams(node.args);
@@ -217,6 +232,7 @@ function templateFigures(node, collect) {
 // templates (param + body), tables, and galleries. Drops all non-image content
 // — the container is chrome we discard once its figures are lifted out. Returns
 // "" when nothing is found, so a caller can keep the container for downstream.
+/** @param {WikiNode[]} nodes @param {CollectImage | undefined} collect */
 function figuresFromNodes(nodes, collect) {
   let out = "";
   for (const n of nodes) {

@@ -1,3 +1,6 @@
+import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
+import { promiseFrom } from "../../../../std/promise.ts";
+import { propertyAt } from "../../../../std/record.ts";
 // app-worker-client.ts — main's side of an app that runs in a worker
 // (#1973 § 2.2, § 6, § 7). `spawnAppWorker` starts the worker, binds the
 // services it calls (windows, vfs, apps, storage…) to this process's
@@ -67,9 +70,18 @@ function sample(history: number[], value: number): void {
   if (history.length > SAMPLE_HISTORY) history.splice(0, history.length - SAMPLE_HISTORY);
 }
 
+// The RPC returns the actual host result. Its synchronous storage contract
+// ignores these values, but the transport must not erase an injected result.
+interface RpcStorage {
+  set(key: string, value: string): unknown;
+  delete(key: string): unknown;
+  clear(): unknown;
+}
+
 export interface AppWorkerApps {
   quitApp(id: string): Promise<void>;
-  killApp(id: string): void;
+  /** The RPC forwards the actual host result, including an awaitable completion. */
+  killApp(id: string): unknown;
   openApp(id: string, ...args: unknown[]): Promise<void>;
   isAppWindowVisible(id: string): boolean;
 }
@@ -158,10 +170,18 @@ interface Registry {
   dump(): Record<string, unknown>[];
 }
 
+declare global {
+  /** Optional diagnostics installed when the app-worker host is loaded. */
+  var yoreAppWorkers: Registry | undefined;
+}
+
 function quantile(values: readonly number[], q: number): number | null {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
+  return checkedInvariant(
+    sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))],
+    "required sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]",
+  );
 }
 
 const registry: Registry = {
@@ -199,7 +219,7 @@ const registry: Registry = {
     return rows;
   },
 };
-(globalThis as { yoreAppWorkers?: Registry }).yoreAppWorkers = registry;
+globalThis.yoreAppWorkers = registry;
 
 const SITE_ROOT = new URL("../../../../../", import.meta.url).href;
 
@@ -209,6 +229,16 @@ function sizeOf(message: unknown): number {
   } catch {
     return 0;
   }
+}
+
+// openUrl's params are dispatchUrl's parse, `{ scheme, url: URL, rest }`.
+// A URL object cannot be structured-cloned, so it crosses as its text, the
+// same as the url argument beside it.
+function cloneableUrlParams(params: unknown): unknown {
+  if (!params || typeof params !== "object") return params;
+  return Object.fromEntries(
+    Object.entries(params).map(([key, value]) => [key, value instanceof URL ? value.href : value]),
+  );
 }
 
 export function spawnAppWorker(
@@ -249,6 +279,9 @@ export function spawnAppWorker(
   const owned = spawn();
   let initializing = true;
   let worker: HostWorker<MainMessage, WorkerMessage> | null = owned.worker;
+  // Host subscriptions can synchronously end this owner; re-read after callbacks.
+  const hasWorker = () => worker !== null;
+  const isAborted = () => owned.signal.aborted;
   const subscriptions: Array<() => void> = [];
   let retirement: Promise<void> | null = null;
   // Cache before cleanup: host disposal may synchronously abort its lifetime.
@@ -372,12 +405,19 @@ export function spawnAppWorker(
 
   const rpc = <T>(method: string, args: readonly unknown[] = []): Promise<T> =>
     new Promise<T>((resolve, reject) => {
-      if (!worker) return reject(death);
+      if (!worker) {
+        // Preserve the exact host failure, which may be an arbitrary thrown value.
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+        reject(death);
+        return;
+      }
       post({ kind: "rpc", method, args }, (id) => {
         // Prior input flushes run before sequence allocation. They can kill
         // the owner; otherwise register before a host can reply or abort.
-        if (!worker) reject(death);
-        else pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
+        if (!worker) {
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve exact host death reason.
+          reject(death);
+        } else pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
       });
     });
 
@@ -391,7 +431,7 @@ export function spawnAppWorker(
     options.apps.killApp(app);
   };
   const frontWindow = (): Window | null =>
-    context.windows.frontmost() ?? context.windows.windows()[0] ?? null;
+    context.windows.frontmost() ?? context.windows.windows().at(0) ?? null;
   /** The window system's own question (#1986), asked over the app's
    *  frontmost window; Quit App ends the worker at once, since a hung
    *  program cannot answer onQuit. */
@@ -407,8 +447,14 @@ export function spawnAppWorker(
       if (!win || signal.aborted) return Promise.resolve(null);
       return messageDialog(message, { title, buttons, owner: win, modal: false, signal });
     },
-    quit: async () => quit(),
-    wait: () => armStall(),
+    quit: () => {
+      return promiseFrom(() => {
+        quit();
+      });
+    },
+    wait: () => {
+      armStall();
+    },
   });
   /** The typed Not Responding state on every window of the app. */
   const markWindows = (notResponding: boolean): void => {
@@ -422,16 +468,25 @@ export function spawnAppWorker(
   const offer = (): void => {
     if (!worker || !options.current()) return;
     if (options.onNotResponding) {
-      options.onNotResponding({ quit, wait: () => armStall() });
+      options.onNotResponding({
+        quit,
+        wait: () => {
+          armStall();
+        },
+      });
       return;
     }
     // Already flagged by the window's own budget detector: its prompt is
     // the one on screen.
     const win = frontWindow();
     if (win && windowSystem(win).frameState().notResponding && !stats.notResponding) return;
-    void prompt.offer().catch((error: unknown) => dbg("prompt failed", error));
+    void prompt.offer().catch((error: unknown) => {
+      dbg("prompt failed", error);
+    });
   };
-  const dismissPrompt = (): void => prompt.cancel();
+  const dismissPrompt = (): void => {
+    prompt.cancel();
+  };
   const stalled = (): void => {
     if (!stats.notResponding) {
       offer();
@@ -461,7 +516,8 @@ export function spawnAppWorker(
     post({ kind: "ping" }, (sequence) => {
       if (worker) awaitingPong = { seq: sequence, since: wallMs() };
     });
-    if (worker && awaitingPong) armStall();
+    const hasPongOutstanding = () => awaitingPong !== null;
+    if (hasWorker() && hasPongOutstanding()) armStall();
   };
   const startProbe = (): void => {
     if (pingTimer) return;
@@ -612,9 +668,10 @@ export function spawnAppWorker(
     "apps.killApp": (id) => options.apps.killApp(id as string),
     "apps.openApp": (id, ...args) => options.apps.openApp(id as string, ...args),
     "apps.isAppWindowVisible": (id) => options.apps.isAppWindowVisible(id as string),
-    "storage.set": (key, value) => storageHost().local.set(key as string, value as string),
-    "storage.delete": (key) => storageHost().local.delete(key as string),
-    "storage.clear": () => storageHost().local.clear(),
+    "storage.set": (key, value) =>
+      (storageHost().local as RpcStorage).set(key as string, value as string),
+    "storage.delete": (key) => (storageHost().local as RpcStorage).delete(key as string),
+    "storage.clear": () => (storageHost().local as RpcStorage).clear(),
   };
   // A frame-state change is also a roster change (activation moves the
   // frontmost): the roster rides right behind it.
@@ -624,32 +681,34 @@ export function spawnAppWorker(
     return id;
   };
 
-  const callService = async (
+  const callService = (
     service: string,
     method: string,
     args: readonly unknown[],
   ): Promise<unknown> => {
-    // The old worker may finish onQuit after the new tree is visible. Its
-    // cleanup may still ask to hide or close its former frame; those calls
-    // must not change the replacement generation's window.
-    if (retired && service === "windows") {
-      if (method === "close") return false;
-      if (["show", "hide", "onBeforeClose", "offBeforeClose"].includes(method)) return;
-      throw new Error(`${app}'s retired worker cannot call windows.${method}`);
-    }
-    if (service === "vfs") {
-      // Fenced by the process context itself (createProcessVfs).
-      const operation = (context.vfs as unknown as Record<string, unknown>)[method];
-      if (typeof operation !== "function") throw new Error(`vfs has no ${method}`);
-      return (operation as (...a: unknown[]) => unknown)(...args);
-    }
-    // `windows.*` is fenced by the context too (ownsWindow); everything that
-    // acts by app id or on the desktop is refused once the generation is gone.
-    if (service !== "windows" && !options.current())
-      throw new Error(`${app}'s process is retired: ${service}.${method} refused`);
-    const handler = services[`${service}.${method}`];
-    if (!handler) throw new Error(`${service}.${method} is not available to an app worker`);
-    return handler(...args);
+    return promiseFrom(() => {
+      // The old worker may finish onQuit after the new tree is visible. Its
+      // cleanup may still ask to hide or close its former frame; those calls
+      // must not change the replacement generation's window.
+      if (retired && service === "windows") {
+        if (method === "close") return false;
+        if (["show", "hide", "onBeforeClose", "offBeforeClose"].includes(method)) return;
+        throw new Error(`${app}'s retired worker cannot call windows.${method}`);
+      }
+      if (service === "vfs") {
+        // Fenced by the process context itself (createProcessVfs).
+        const operation = (context.vfs as unknown as Record<string, unknown>)[method];
+        if (typeof operation !== "function") throw new Error(`vfs has no ${method}`);
+        return (operation as (...a: unknown[]) => unknown)(...args);
+      }
+      // `windows.*` is fenced by the context too (ownsWindow); everything that
+      // acts by app id or on the desktop is refused once the generation is gone.
+      if (service !== "windows" && !options.current())
+        throw new Error(`${app}'s process is retired: ${service}.${method} refused`);
+      const handler = propertyAt(services, `${service}.${method}`);
+      if (!handler) throw new Error(`${service}.${method} is not available to an app worker`);
+      return handler(...args);
+    });
   };
 
   // ── Messages from the worker ──────────────────────────────────────
@@ -742,8 +801,11 @@ export function spawnAppWorker(
           // immediately so a synchronous worker read cannot stall the handoff.
           if (message.sync) answerSyncRectRead(message.sync, { type: "none" });
           else post({ kind: "result", to: message.seq, result: { type: "none" } });
-        } else if (staged.has(message.window)) staged.get(message.window)!.updates.push(message);
-        else applyWindowUpdate(message);
+        } else {
+          const pendingStage = staged.get(message.window);
+          if (pendingStage) pendingStage.updates.push(message);
+          else applyWindowUpdate(message);
+        }
         return;
       case "reply": {
         const waiting = pending.get(message.to);
@@ -763,7 +825,7 @@ export function spawnAppWorker(
             post({
               kind: "reply",
               to: message.seq,
-              error: String((error as Error)?.message ?? error),
+              error: String((error as { message?: unknown } | null | undefined)?.message ?? error),
             }),
         );
         return;
@@ -860,7 +922,10 @@ export function spawnAppWorker(
     const reported = error instanceof Error ? error : new Error(String(error), { cause: error });
     // The registry's callback closes over the handle returned by this function.
     // Setup-time host failure must not call it before that handle is assigned.
-    if (initializing) queueMicrotask(() => options.onDeath(reported));
+    if (initializing)
+      queueMicrotask(() => {
+        options.onDeath(reported);
+      });
     else options.onDeath(reported);
   };
 
@@ -869,12 +934,13 @@ export function spawnAppWorker(
     hide: () => void createdPromise.then(() => rpc("hide")),
     isVisible: () => options.apps.isAppWindowVisible(app),
     openFile: (entry) => createdPromise.then(() => rpc("openFile", [entry])),
-    openUrl: (url, params) => createdPromise.then(() => rpc("openUrl", [String(url), params])),
+    openUrl: (url, params) =>
+      createdPromise.then(() => rpc("openUrl", [String(url), cloneableUrlParams(params)])),
     onQuit: () => {
       if (death || !worker) return Promise.resolve();
       // Bounded: a hung worker never answers, and the sweep then terminates it.
       return Promise.race([
-        createdPromise.then(() => rpc<void>("onQuit")),
+        createdPromise.then(() => rpc<undefined>("onQuit")),
         new Promise<void>((resolve) => setTimeout(resolve, budget)),
       ]).catch(() => undefined);
     },
@@ -976,16 +1042,20 @@ export function spawnAppWorker(
   };
   if (!options.handoffWindow) registry.handles.set(app, handleObject);
   try {
-    if (owned.signal.aborted) throw owned.signal.reason;
+    if (isAborted()) throw owned.signal.reason;
     subscriptions.push(owned.worker.onMessage(deliver));
-    if (worker) subscriptions.push(owned.worker.onError(die));
-    if (worker) {
-      const aborted = () => die(owned.signal.reason);
+    if (hasWorker()) subscriptions.push(owned.worker.onError(die));
+    if (hasWorker()) {
+      const aborted = () => {
+        die(owned.signal.reason);
+      };
       owned.signal.addEventListener("abort", aborted, { once: true });
-      subscriptions.push(() => owned.signal.removeEventListener("abort", aborted));
-      if (owned.signal.aborted) throw owned.signal.reason;
+      subscriptions.push(() => {
+        owned.signal.removeEventListener("abort", aborted);
+      });
+      if (isAborted()) throw owned.signal.reason;
     }
-    if (worker) {
+    if (hasWorker()) {
       // ── Init and the proxy instance ───────────────────────────────────
 
       const vfsMethods = Object.keys(context.vfs as unknown as Record<string, unknown>);
@@ -1013,7 +1083,7 @@ export function spawnAppWorker(
       // The probe runs for the worker's whole life: the registry ends the worker
       // with the record, so an app with no window costs one ping per half budget
       // only until its sweep.
-      if (worker) startProbe();
+      if (hasWorker()) startProbe();
     }
   } catch (error) {
     die(error);

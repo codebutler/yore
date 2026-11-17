@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../std/record.ts";
 // In-repo catalog of installable disc packages (issue #288). Each entry
 // is the static truth about one package; ensureDisc(pkgId) consumes it.
 // Republishing a rebuilt .iso means bumping `version` + `sha256` here and
@@ -387,7 +388,7 @@ const PACKAGES: Record<string, PackageEntry> = {
 
 /** @param {string} pkgId */
 export function getPackage(pkgId: string) {
-  const entry = PACKAGES[pkgId];
+  const entry = propertyAt(PACKAGES, pkgId);
   if (!entry) throw new Error(`Unknown package: ${pkgId}`);
   return entry;
 }

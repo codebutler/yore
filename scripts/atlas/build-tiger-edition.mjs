@@ -55,7 +55,7 @@
 // @ts-nocheck — build-time CLI (curl / unzip / tippecanoe / xorriso shell-outs); the
 // typed stages it drives are in scripts/atlas/tiger/ (tsconfig.atlas-tiger.json).
 import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
-import { buildIsoFromDir } from "../../sdk/system/files/internal/iso-builder.ts";
+import { buildIsoFromDir } from "../lib/iso-builder.ts";
 import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
 import { TigerDiscBuild, cpuMs, discMeta, gzip, peakRssMb, sampleRss } from "./tiger/disc.ts";
@@ -103,6 +103,7 @@ const net = semaphore(NET);
 // Progress written synchronously to ATLAS_PROGRESS: bun block-buffers stdout
 // to a pipe, so a file append is the only live signal during a long build.
 const progressFile = process.env.ATLAS_PROGRESS;
+/** @param {string} msg */
 function logp(msg) {
   console.log(msg);
   if (progressFile) appendFileSync(progressFile, msg + "\n");
@@ -212,10 +213,19 @@ async function tippecanoe({ work, roads, places, out, maxZoom, name }) {
 
 async function main() {
   const argv = process.argv.slice(2);
-  const arg = (k, d) => {
+  /** @overload
+   * @param {string} k
+   * @param {string} d
+   * @returns {string} */
+  /** @overload
+   * @param {string} k
+   * @returns {string | undefined} */
+  /** @param {string} k
+   * @param {string} [d] */
+  function arg(k, d) {
     const i = argv.indexOf(k);
     return i !== -1 && argv[i + 1] ? argv[i + 1] : d;
-  };
+  }
   const year = Number(arg("--year"));
   const statesArg = arg("--states", "");
   if (!isSourceYear(year) || !statesArg) {
@@ -242,7 +252,7 @@ async function main() {
   const cache = arg("--cache", "");
   const out = arg(
     "--out",
-    fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${year}.iso`, import.meta.url)),
+    fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${String(year)}.iso`, import.meta.url)),
   );
   const work = resolve(arg("--work", "") || mkdtempSync(join(tmpdir(), `tiger-${year}-`)));
   const zipDir = (st) => (cache ? join(cache, String(year), st) : join(work, "zips", st));

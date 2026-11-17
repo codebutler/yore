@@ -29,7 +29,9 @@ export interface WindowHost {
   /** Put `win` on the desktop and show it. A host that mounts it later
    *  answers with a promise that settles once it has, or has failed to: the
    *  window is "opening" (window-presenter.ts) until then. */
-  present(win: Window, request: WindowShowRequest): void | Promise<unknown>;
+  present:
+    | ((win: Window, request: WindowShowRequest) => void)
+    | ((win: Window, request: WindowShowRequest) => Promise<unknown>);
   /** Take a shown window off the desktop the way a close looks there — a
    *  sheet or modal leaves through its presentation — and dispose it once
    *  it has gone. Absent: closing a window disposes it at once. */

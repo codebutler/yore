@@ -106,19 +106,22 @@ export function catenary(from: Point, to: Point, slack = 0.12, segments?: number
 export function polylineLength(points: readonly Point[]): number {
   let total = 0;
   for (let i = 1; i < points.length; i++)
-    total += Math.hypot(points[i]!.x - points[i - 1]!.x, points[i]!.y - points[i - 1]!.y);
+    total += Math.hypot(
+      cordValueAt(points, i).x - cordValueAt(points, i - 1).x,
+      cordValueAt(points, i).y - cordValueAt(points, i - 1).y,
+    );
   return total;
 }
 
 /** Where a cord's label rides (§ 8.1): the point half way along it. */
 export function labelPoint(points: readonly Point[]): Point {
   if (points.length === 0) return { x: 0, y: 0 };
-  if (points.length === 1) return points[0]!;
+  if (points.length === 1) return cordValueAt(points, 0);
   const half = polylineLength(points) / 2;
   let walked = 0;
   for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!;
-    const b = points[i]!;
+    const a = cordValueAt(points, i - 1);
+    const b = cordValueAt(points, i);
     const step = Math.hypot(b.x - a.x, b.y - a.y);
     if (walked + step >= half) {
       const t = step === 0 ? 0 : (half - walked) / step;
@@ -126,8 +129,15 @@ export function labelPoint(points: readonly Point[]): Point {
     }
     walked += step;
   }
-  return points[points.length - 1]!;
+  return cordValueAt(points, points.length - 1);
 }
 
 /** Past this many cords a form draws them for the selection only (§ 8.1). */
 export const CORD_CAP = 300;
+
+/** Cord point and coordinate tables are dense; preserve each indexed read once. */
+function cordValueAt<T>(values: ArrayLike<T>, index: number): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError("Cord table index is missing");
+  return value;
+}

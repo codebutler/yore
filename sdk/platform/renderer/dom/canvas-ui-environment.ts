@@ -12,6 +12,7 @@ import { interactionKeyIsLocal } from "../../local-keys.ts";
 import { printCanvasSnapshot } from "./print.ts";
 import { canvasPrintCrop } from "../canvas-print-crop.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "../skia-renderer.ts";
+import { promiseFrom } from "../../../std/promise.ts";
 
 export function requestCanvasPointerStreamCapture(
   canvas: Pick<HTMLCanvasElement, "setPointerCapture" | "hasPointerCapture">,
@@ -102,10 +103,12 @@ export function createCanvasUiEnvironment(
     browser = createBrowserUiServices(canvas, {
       keyboard,
       fonts: {
-        ready: async (families) => {
-          for (const family of families)
-            if (!options.fonts.stacks[family])
-              throw new Error(`Canvas font is unavailable: ${family}`);
+        ready: (families) => {
+          return promiseFrom(() => {
+            for (const family of families)
+              if (!options.fonts.stacks[family])
+                throw new Error(`Canvas font is unavailable: ${family}`);
+          });
         },
       },
     });
@@ -241,8 +244,8 @@ export function createCanvasUiEnvironment(
       const snapshot = canvas.ownerDocument.createElement("canvas");
       snapshot.width = sw;
       snapshot.height = sh;
-      snapshot.style.width = `${Math.max(1, Math.round(crop.cssWidth))}px`;
-      snapshot.style.height = `${Math.max(1, Math.round(crop.cssHeight))}px`;
+      snapshot.style.width = `${String(Math.max(1, Math.round(crop.cssWidth)))}px`;
+      snapshot.style.height = `${String(Math.max(1, Math.round(crop.cssHeight)))}px`;
       const context = snapshot.getContext("2d");
       if (!context) throw new Error("Canvas print requires a 2d context");
       context.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
@@ -381,7 +384,9 @@ export function createCanvasUiEnvironment(
     if (tree && !tree.stopped) renderer.observeHostBlur(tree);
     invalidate();
   };
-  const focus = () => invalidate();
+  const focus = () => {
+    invalidate();
+  };
   const release = () => {
     if (disposed) return;
     disposed = true;
@@ -404,11 +409,21 @@ export function createCanvasUiEnvironment(
       "pointercancel",
       "lostpointercapture",
     ] as const)
-      attempt(() => canvas.removeEventListener(type, pointer));
-    attempt(() => canvas.removeEventListener("pointerleave", pointerLeave));
-    attempt(() => canvas.removeEventListener("wheel", wheel));
-    attempt(() => canvas.removeEventListener("blur", blur));
-    attempt(() => canvas.removeEventListener("focus", focus));
+      attempt(() => {
+        canvas.removeEventListener(type, pointer);
+      });
+    attempt(() => {
+      canvas.removeEventListener("pointerleave", pointerLeave);
+    });
+    attempt(() => {
+      canvas.removeEventListener("wheel", wheel);
+    });
+    attempt(() => {
+      canvas.removeEventListener("blur", blur);
+    });
+    attempt(() => {
+      canvas.removeEventListener("focus", focus);
+    });
     for (const id of captures)
       attempt(() => {
         if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
@@ -419,10 +434,15 @@ export function createCanvasUiEnvironment(
     });
     const ownedPresentation = presentation;
     presentation = null;
-    if (ownedPresentation) attempt(() => ownedPresentation.dispose());
+    if (ownedPresentation)
+      attempt(() => {
+        ownedPresentation.dispose();
+      });
     surface = null;
-    attempt(() => text.dispose());
-    attempt(browser.dispose);
+    attempt(() => {
+      text.dispose();
+    });
+    attempt(browser.dispose.bind(browser));
     attempt(() => {
       if (previousTabIndex === null) canvas.removeAttribute("tabindex");
       else canvas.setAttribute("tabindex", previousTabIndex);

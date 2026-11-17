@@ -4,6 +4,7 @@ import { uniformWindow } from "./row-window.ts";
 import { untrack } from "../../std/signal.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Box } from "./widgets/box.ts";
+import { requiredItem } from "../../std/array.ts";
 import type { Widget } from "./widgets/widget.ts";
 
 export interface TileFrame<T> {
@@ -87,7 +88,9 @@ export class TileWindow<T> {
 
   render(): void {
     // A caller's reactive effect must not subscribe to the content factory.
-    untrack(() => this.#render());
+    untrack(() => {
+      this.#render();
+    });
   }
 
   #render(): void {
@@ -140,7 +143,7 @@ export class TileWindow<T> {
       indexes.sort((a, b) => Number(visible(b)) - Number(visible(a)) || a - b);
     }
     for (const index of indexes) {
-      const record = items[index]!;
+      const record = requiredItem(items, index);
       let entry = retained.get(index);
       if (!entry) {
         const content = this.make(record);

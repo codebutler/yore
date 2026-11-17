@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../../std/testing/promise.ts";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadBusybox, loadCoreutils, makeWorkerBinRunner } from "./coreutils.ts";
 import { MemVfs, toAsyncVfs } from "./sync-vfs.ts";
@@ -55,7 +56,7 @@ describe("shared WASI rename and sequential command execution", () => {
     };
     const info = await run(["busybox", "stat", "-c", "%s %Y", "old"], "", mem);
     expect(info.code).toBe(0);
-    expect(info.out).toBe(`3 ${Math.floor(times["/Home/old"] / 1000)}\n`);
+    expect(info.out).toBe(`3 ${String(Math.floor(times["/Home/old"] / 1000))}\n`);
     expect((await run(["find", ".", "-type", "f", "-mtime", "+1"], "", mem)).out).toBe("./old\n");
     expect((await run(["find", ".", "-type", "f", "-mmin", "-5"], "", mem)).out).toBe("./recent\n");
     expect((await run(["find", ".", "-type", "f", "-newer", "reference"], "", mem)).out).toBe(
@@ -217,7 +218,7 @@ describe("shared WASI rename and sequential command execution", () => {
       undefined,
       {},
       {
-        read: async () => (++reads === 1 ? enc.encode("K") : null),
+        read: () => fixturePromise(() => (++reads === 1 ? enc.encode("K") : null)),
         write: () => {},
       },
     );

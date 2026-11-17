@@ -4,6 +4,7 @@
 // with staged status beats) lives in index.ts, which drives this view's
 // setStatus/setError/setBusy handle.
 
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
@@ -19,7 +20,7 @@ import {
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
 export interface SignonOpts {
-  onSignOn: (name: string) => void;
+  onSignOn: (name: string) => unknown;
   initialName: string;
 }
 
@@ -52,13 +53,13 @@ export function buildSignonView(window: Window, opts: SignonOpts): SignonHandle 
 
 interface Internal {
   root: Window;
-  setStatus(text: string): void;
-  setError(text: string): void;
-  setBusy(busy: boolean): void;
-  getName(): string;
-  setName(name: string): void;
-  focus(): void;
-  reset(): void;
+  setStatus(this: void, text: string): void;
+  setError(this: void, text: string): void;
+  setBusy(this: void, busy: boolean): void;
+  getName(this: void): string;
+  setName(this: void, name: string): void;
+  focus(this: void): void;
+  reset(this: void): void;
 }
 
 function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
@@ -72,8 +73,27 @@ function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
     .wFull()
     .flexNone()
     .value(name.get())
-    .onInput((v) => name.set(v))
-    .onEnter(() => opts.onSignOn(name.get().trim()));
+    .onInput((v) => {
+      name.set(v);
+    })
+    .onEnter(() => {
+      // Input's Enter notification ignores returned work; the Button below
+      // already observes it. Keep the owner from before the callback runs.
+      const owner = mountedEnvironmentOf(window);
+      const completion = opts.onSignOn(name.get().trim());
+      if (completion instanceof Promise) {
+        if (owner) owner.retirement.own(completion);
+        else
+          void completion.catch(async (error: unknown) => {
+            const logger: { error(...args: unknown[]): unknown } = console;
+            try {
+              await logger.error("[buzz] sign-on failed:", error);
+            } catch {
+              /* diagnostic only */
+            }
+          });
+      }
+    });
   nameInput.bindEnabled(computed(() => !busy.get()));
 
   const logo = new Box()
@@ -162,9 +182,15 @@ function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
 
   return {
     root,
-    setStatus: (t) => status.set(t || ""),
-    setError: (t) => error.set(t || ""),
-    setBusy: (b) => busy.set(b),
+    setStatus: (t) => {
+      status.set(t || "");
+    },
+    setError: (t) => {
+      error.set(t || "");
+    },
+    setBusy: (b) => {
+      busy.set(b);
+    },
     getName: () => name.get(),
     setName: (n) => {
       name.set(n);

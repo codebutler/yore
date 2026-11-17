@@ -34,9 +34,10 @@ function fakeDacToneBus() {
   };
 }
 
-mock.module("../../../sdk/platform/audio.ts", () => ({
+const registration1 = mock.module("../../../sdk/platform/audio.ts", () => ({
   createDacToneBus: fakeDacToneBus,
 }));
+if (registration1) await registration1;
 
 const { createAudioBridge } = await import("./v86-audio-bridge.ts");
 

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Command } from "../../commands.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
@@ -34,9 +35,12 @@ function fixture(options: { coarse?: boolean; frame?: Record<string, unknown> } 
   const win = new Window({ frame: { name: "Notes", ...options.frame } });
   win.addCommand(new Command("window.close", "Close").group("Window"));
   const frame = windowFrameNode(win);
-  const title = find(frame, "window-title")!;
+  const title = requiredFixtureValue(
+    find(frame, "window-title"),
+    'sdk/gui/internal/widgets/window-title-palette.test.ts requires find(frame, "window-title")',
+  );
   host.environment.mount(win);
-  const tree = host.renderer.mounts[0]!;
+  const tree = host.renderer.mounts[0];
   const emit = (event: WidgetEvent) => host.renderer.emit(event, tree);
   const press = (clickCount: number) =>
     emit({
@@ -69,7 +73,10 @@ function fixture(options: { coarse?: boolean; frame?: Record<string, unknown> } 
     });
   // A plain title's chevron takes space only while shown.
   const chevronShown = () =>
-    widgetKernel(title).snapshot().children.at(-1)!.state.layout.hidden === false;
+    requiredFixtureValue(
+      widgetKernel(title).snapshot().children.at(-1),
+      "sdk/gui/internal/widgets/window-title-palette.test.ts requires widgetKernel(title).snapshot().children.at(-1)",
+    ).state.layout.hidden === false;
   // The pointer going down on the title: an open palette hears it as outside
   // unless the title is its trigger.
   let presses = 0;
@@ -103,9 +110,21 @@ test("pressing any window's title opens the palette anchored under it", () => {
     const palette = windowSystem(win).commandPalette();
     expect(palette).not.toBeNull();
     // Close is the window system's: it is behind the Window submenu.
-    expect(palette!.entries().map((entry) => entry.label)).toEqual(["Window"]);
+    expect(
+      requiredFixtureValue(
+        palette,
+        "pressing any window's title opens the palette anchored under it requires palette",
+      )
+        .entries()
+        .map((entry) => entry.label),
+    ).toEqual(["Window"]);
     // Hung just under the title.
-    const top = widgetKernel(palette!).snapshot().state.layout.top;
+    const top = widgetKernel(
+      requiredFixtureValue(
+        palette,
+        "pressing any window's title opens the palette anchored under it requires palette",
+      ),
+    ).snapshot().state.layout.top;
     expect(top).toEqual({ unit: "px", value: titleBox.bottom + 2 });
   } finally {
     host.environment.dispose();
@@ -169,7 +188,10 @@ test("an open palette keeps the arrow visible after hover ends", () => {
     // The shortcut takes the same opening path as a title click.
     win.openCommandPalette();
     expect(chevronShown()).toBe(true);
-    windowSystem(win).commandPalette()!.close();
+    requiredFixtureValue(
+      windowSystem(win).commandPalette(),
+      "an open palette keeps the arrow visible after hover ends requires windowSystem(win).commandPalette()",
+    ).close();
     expect(chevronShown()).toBe(false);
   } finally {
     host.environment.dispose();
@@ -197,7 +219,10 @@ test("a double-click closes the palette and leaves a plain window's frame alone"
   try {
     win.setVisibility(true).activate();
     press(1);
-    const palette = windowSystem(win).commandPalette()!;
+    const palette = requiredFixtureValue(
+      windowSystem(win).commandPalette(),
+      "a double-click closes the palette and leaves a plain window's frame alone requires windowSystem(win).commandPalette()",
+    );
     expect(palette.lifecycle).toBe("mounted");
     press(2);
     expect(palette.lifecycle).toBe("disposed");
@@ -230,7 +255,10 @@ test("pressing the title while its palette is open closes it", () => {
     win.setVisibility(true).activate();
     pointerDown();
     press(1);
-    const palette = windowSystem(win).commandPalette()!;
+    const palette = requiredFixtureValue(
+      windowSystem(win).commandPalette(),
+      "pressing the title while its palette is open closes it requires windowSystem(win).commandPalette()",
+    );
     expect(palette.lifecycle).toBe("mounted");
     // The title is the palette's trigger: going down on it is not outside.
     pointerDown();

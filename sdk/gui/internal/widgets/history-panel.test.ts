@@ -1,3 +1,6 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { optionalTestKernel } from "../test-widget-node.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import type { WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
 import type { HistoryTimeline } from "../history-timeline.ts";
@@ -84,39 +87,48 @@ function setup() {
     selectedSession,
     canRestore,
     onJump: (n) => {
-      log.push(`jump:${n}`);
+      log.push(`jump:${String(n)}`);
       timeline.set({ ...timeline.get(), position: n });
     },
     onSelectVersion: (id) => {
-      log.push(`select:${id}`);
+      log.push(`select:${String(id)}`);
       selectedVersion.set(id);
     },
     onSelectSession: (id) => {
-      log.push(`session:${id}`);
+      log.push(`session:${String(id)}`);
       selectedSession.set(id);
     },
-    onRestore: (id) => log.push(`restore:${id}`),
+    onRestore: (id) => log.push(`restore:${String(id)}`),
     onRevertSession: (id) => log.push(`revert-session:${id}`),
-    onNameVersion: (id) => log.push(`name:${id}`),
+    onNameVersion: (id) => log.push(`name:${String(id)}`),
     onNameCurrent: () => log.push("name-current"),
   });
   const renderer = new RecordingRenderer();
-  panel.mount(renderer, "root");
+  widgetKernel(panel).mount(renderer, "root");
   const lists = all(panel).filter((n): n is ListView<string> => n instanceof ListView);
   const [list, savedList] = lists as [ListView<string>, ListView<string>];
   const textOf = (row: WidgetNode) =>
-    all(row).find((n) => n.state.content.text !== undefined)?.state.content.text;
+    optionalTestKernel(all(row).find((n) => widgetKernel(n).state.content.text !== undefined))
+      ?.state.content.text;
   const rowText = () => list.childNodes.map(textOf);
   const savedText = () => savedList.childNodes.map(textOf);
-  const selected = () => list.childNodes.map((row) => row.state.semantics.selected);
-  const savedSelected = () => savedList.childNodes.map((row) => row.state.semantics.selected);
-  const opacity = () => list.childNodes.map((row) => row.state.paint.opacity);
+  const selected = () => list.childNodes.map((row) => widgetKernel(row).state.semantics.selected);
+  const savedSelected = () =>
+    savedList.childNodes.map((row) => widgetKernel(row).state.semantics.selected);
+  const opacity = () => list.childNodes.map((row) => widgetKernel(row).state.paint.opacity);
   const button = (label: string) =>
-    all(panel).find(
-      (n): n is Button => n instanceof Button && all(n).some((c) => c.state.content.text === label),
-    )!;
+    requiredFixtureValue(
+      all(panel).find(
+        (n): n is Button =>
+          n instanceof Button && all(n).some((c) => widgetKernel(c).state.content.text === label),
+      ),
+      "sdk/gui/internal/widgets/history-panel.test.ts requires all(panel).find( (n): n is Button => n instanceof Button && all(n).some((c) => widgetKernel(c).state",
+    );
   const text = (prefix: string) =>
-    all(panel).find((n) => n.state.content.text?.startsWith(prefix))!;
+    requiredFixtureValue(
+      all(panel).find((n) => widgetKernel(n).state.content.text?.startsWith(prefix)),
+      "sdk/gui/internal/widgets/history-panel.test.ts requires all(panel).find((n) => widgetKernel(n).state.content.text?.startsWith(prefix))",
+    );
   return {
     timeline,
     saved,
@@ -141,8 +153,8 @@ function setup() {
 test("two tiers: Now lists the start and every step; Saved lists named, sessions, older", () => {
   const { list, savedList, rowText, savedText, text } = setup();
   expect(rowText()).toEqual(["Open", "Fill", "Move Rectangle", "Delete"]);
-  expect(list.state.semantics.label).toBe("History");
-  expect(savedList.state.semantics.label).toBe("Saved versions");
+  expect(widgetKernel(list).state.semantics.label).toBe("History");
+  expect(widgetKernel(savedList).state.semantics.label).toBe("Saved versions");
   expect(text("Now")).toBeDefined();
   expect(text("Saved")).toBeDefined();
   // Collapsed: the session's start, its named version, its end.
@@ -176,10 +188,10 @@ test("rows keep their identity as the position moves", () => {
 
 test("clicking a step asks to jump there; the start is position 0", () => {
   const { list, renderer, log } = setup();
-  renderer.emit(press(list.childNodes[3]!.id));
-  renderer.emit(press(list.childNodes[0]!.id));
-  renderer.emit(press(list.childNodes[0]!.id)); // already there — no request
-  renderer.emit(press(list.childNodes[1]!.id));
+  renderer.emit(press(list.childNodes[3].id));
+  renderer.emit(press(list.childNodes[0].id));
+  renderer.emit(press(list.childNodes[0].id)); // already there — no request
+  renderer.emit(press(list.childNodes[1].id));
   expect(log).toEqual(["jump:3", "jump:0", "jump:1"]);
 });
 
@@ -211,12 +223,21 @@ test("a saved version selects the row picked, previews, reverts and names by id"
     selected,
   } = setup();
   const revert = button("Revert");
-  const details = revert.parent!.parent!.parent!;
-  expect(details.state.layout.hidden).toBe(true);
+  const details = requiredFixtureValue(
+    requiredFixtureValue(
+      requiredFixtureValue(
+        revert.parent,
+        "a saved version selects the row picked, previews, reverts and names by id requires revert.parent",
+      ).parent,
+      "a saved version selects the row picked, previews, reverts and names by id requires revert.parent!.parent",
+    ).parent,
+    "a saved version selects the row picked, previews, reverts and names by id requires revert.parent!.parent!.parent",
+  );
+  expect(widgetKernel(details).state.layout.hidden).toBe(true);
   // The named version's row inside the session, not the pinned one.
-  renderer.emit(press(savedList.childNodes[3]!.id));
+  renderer.emit(press(savedList.childNodes[3].id));
   expect(log).toEqual(["select:7"]);
-  expect(savedList.childNodes.map((r) => r.state.semantics.selected)).toEqual([
+  expect(savedList.childNodes.map((r) => widgetKernel(r).state.semantics.selected)).toEqual([
     false,
     false,
     false,
@@ -225,7 +246,7 @@ test("a saved version selects the row picked, previews, reverts and names by id"
     false,
   ]);
   expect(selected()).toEqual([false, false, false, false]);
-  expect(details.state.layout.hidden).toBe(false);
+  expect(widgetKernel(details).state.layout.hidden).toBe(false);
   panel.setPreview(new Text("preview of 7"));
   expect(text("preview of 7")).toBeDefined();
   renderer.emit(press(revert.id));
@@ -234,15 +255,15 @@ test("a saved version selects the row picked, previews, reverts and names by id"
   canRestore.set(false);
   expect(revert.isEnabled()).toBe(false);
   // Picking a step leaves the version; its preview goes with it.
-  renderer.emit(press(list.childNodes[1]!.id));
+  renderer.emit(press(list.childNodes[1].id));
   expect(log.slice(-2)).toEqual(["select:null", "jump:1"]);
   expect(selectedVersion.get()).toBeNull();
-  expect(all(panel).some((n) => n.state.content.text === "preview of 7")).toBe(false);
+  expect(all(panel).some((n) => widgetKernel(n).state.content.text === "preview of 7")).toBe(false);
 });
 
 test("a session offers Revert to Start and expands to all its versions", () => {
   const { savedList, savedText, renderer, button, log } = setup();
-  renderer.emit(press(savedList.childNodes[1]!.id));
+  renderer.emit(press(savedList.childNodes[1].id));
   expect(log).toEqual(["session:w"]);
   expect(text2(button("Show All (4)"))).toBe("Show All (4)");
   renderer.emit(press(button("Revert to Start").id));
@@ -261,7 +282,8 @@ test("a session offers Revert to Start and expands to all its versions", () => {
 });
 
 function text2(node: WidgetNode): string | undefined {
-  return all(node).find((n) => n.state.content.text !== undefined)?.state.content.text;
+  return optionalTestKernel(all(node).find((n) => widgetKernel(n).state.content.text !== undefined))
+    ?.state.content.text;
 }
 
 test("Name This Version… names the document as it is now", () => {
@@ -273,24 +295,24 @@ test("Name This Version… names the document as it is now", () => {
 test("history off (a share session): steps dim and refuse, versions still preview", () => {
   const { list, savedList, timeline, renderer, log, opacity, text } = setup();
   const notice = text("History is off");
-  expect(notice.state.layout.hidden).toBe(true);
+  expect(widgetKernel(notice).state.layout.hidden).toBe(true);
   timeline.set({ ...timeline.get(), enabled: false });
-  expect(notice.state.layout.hidden).toBe(false);
+  expect(widgetKernel(notice).state.layout.hidden).toBe(false);
   expect(opacity()).toEqual([0.45, 0.45, 0.45, 0.45]);
-  renderer.emit(press(list.childNodes[0]!.id));
+  renderer.emit(press(list.childNodes[0].id));
   expect(log).toEqual([]);
-  renderer.emit(press(savedList.childNodes[5]!.id));
+  renderer.emit(press(savedList.childNodes[5].id));
   expect(log).toEqual(["select:1"]);
 });
 
 test("a reset names where the history now starts; a limit reports drops; empty Saved says so", () => {
   const { timeline, rowText, text, saved } = setup();
   saved.set({ named: [], sessions: [], older: [] });
-  expect(text("No saved versions yet").state.layout.hidden).toBe(false);
-  expect(text("Earlier steps were cleared").state.layout.hidden).toBe(true);
+  expect(widgetKernel(text("No saved versions yet")).state.layout.hidden).toBe(false);
+  expect(widgetKernel(text("Earlier steps were cleared")).state.layout.hidden).toBe(true);
   timeline.set({ ...timelineOf([], 0), reset: { id: 99, label: "Resize canvas", icon: "resize" } });
   expect(rowText()).toEqual(["Resize canvas"]);
-  expect(text("Earlier steps were cleared").state.layout.hidden).toBe(false);
+  expect(widgetKernel(text("Earlier steps were cleared")).state.layout.hidden).toBe(false);
   timeline.set({ ...timelineOf(["Fill"], 1), dropped: 2 });
-  expect(text("2 older steps discarded.").state.layout.hidden).toBe(false);
+  expect(widgetKernel(text("2 older steps discarded.")).state.layout.hidden).toBe(false);
 });

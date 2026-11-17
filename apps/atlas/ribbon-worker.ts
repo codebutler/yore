@@ -12,6 +12,7 @@
 // Colours are theme tokens (the band is the warning amber; the Interstate
 // shield is shields.ts's sign blue), so a dark-mode or accent change repaints.
 
+import { atIndex, must } from "./must.ts";
 import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
 import { Dash, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
@@ -120,8 +121,8 @@ function draw(p: Painter, f: RibbonFrame): void {
   // The band, from the first stop to the last.
   const stops = items.filter((i) => i.kind === "stop");
   if (stops.length) {
-    const top = stops[0]!.y;
-    const bottom = stops.at(-1)!.y;
+    const top = atIndex(stops, 0).y;
+    const bottom = must(stops.at(-1), "stops.at(-1)").y;
     p.drawRect(BAND_X, top, BAND_W, bottom - top, fill(BAND));
     if (f.selection) {
       const t = Math.max(top, f.selection[0]);

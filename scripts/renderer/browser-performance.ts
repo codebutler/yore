@@ -55,14 +55,18 @@ export async function captureBrowserPerformance(
   try {
     document.addEventListener("visibilitychange", onVisibility);
     if (PerformanceObserver.supportedEntryTypes.includes("longtask")) {
-      observer = new PerformanceObserver((list) => recordTasks(list.getEntries()));
+      observer = new PerformanceObserver((list) => {
+        recordTasks(list.getEntries());
+      });
       observer.observe({ type: "longtask" });
       longTasksSupported = true;
     }
     skiaFrameProfiler.reset();
     skiaFrameProfiler.enabled = true;
     await new Promise<void>((resolve, reject) => {
-      timer = window.setTimeout(() => reject(new Error("Frame capture timed out")), 30000);
+      timer = window.setTimeout(() => {
+        reject(new Error("Frame capture timed out"));
+      }, 30000);
       let warmed = 0;
       const tick = (time: number) => {
         try {
@@ -94,7 +98,11 @@ export async function captureBrowserPerformance(
           updates.push(performance.now() - start);
           pending = requestAnimationFrame(tick);
         } catch (error) {
-          reject(error);
+          reject(
+            error instanceof Error
+              ? error
+              : new Error("Frame capture callback failed", { cause: error }),
+          );
         }
       };
       pending = requestAnimationFrame(tick);

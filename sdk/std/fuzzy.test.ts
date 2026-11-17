@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "./testing/required.ts";
 // Fuzzy matching (./fuzzy.ts): what matches, and in what order.
 
 import { describe, expect, test } from "bun:test";
@@ -12,16 +13,34 @@ describe("fuzzyMatch", () => {
   });
 
   test("word starts beat characters inside words", () => {
-    expect(fuzzyMatch("bc", "button_Click")!.marks).toEqual([0, 7]);
-    expect(fuzzyMatch("gtd", "getThemeData")!.marks).toEqual([0, 3, 8]);
+    expect(
+      requiredFixtureValue(
+        fuzzyMatch("bc", "button_Click"),
+        'word starts beat characters inside words requires fuzzyMatch("bc", "button_Click")',
+      ).marks,
+    ).toEqual([0, 7]);
+    expect(
+      requiredFixtureValue(
+        fuzzyMatch("gtd", "getThemeData"),
+        'word starts beat characters inside words requires fuzzyMatch("gtd", "getThemeData")',
+      ).marks,
+    ).toEqual([0, 3, 8]);
   });
 
   test("a query found as a run marks that run", () => {
-    expect(fuzzyMatch("dancer", "EoS+Phat Fractical_dancer_v2d")!.marks).toEqual([
-      19, 20, 21, 22, 23, 24,
-    ]);
+    expect(
+      requiredFixtureValue(
+        fuzzyMatch("dancer", "EoS+Phat Fractical_dancer_v2d"),
+        'a query found as a run marks that run requires fuzzyMatch("dancer", "EoS+Phat Fractical_dancer_v2d")',
+      ).marks,
+    ).toEqual([19, 20, 21, 22, 23, 24]);
     // The run at a word start, not an earlier one inside a word.
-    expect(fuzzyMatch("cat", "concatenate cat")!.marks).toEqual([12, 13, 14]);
+    expect(
+      requiredFixtureValue(
+        fuzzyMatch("cat", "concatenate cat"),
+        'a query found as a run marks that run requires fuzzyMatch("cat", "concatenate cat")',
+      ).marks,
+    ).toEqual([12, 13, 14]);
   });
 });
 
@@ -42,7 +61,7 @@ describe("fuzzyFilter", () => {
       "fiShbRaiN - witchcraft (ritual dance remix)",
       "EoS+Phat Fractical_dancer_v2d",
     ];
-    expect(fuzzyFilter("dancer", presets, (n) => n)[0]!.item).toBe("EoS+Phat Fractical_dancer_v2d");
+    expect(fuzzyFilter("dancer", presets, (n) => n)[0].item).toBe("EoS+Phat Fractical_dancer_v2d");
   });
 
   test("an empty query keeps every item in order", () => {

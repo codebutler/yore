@@ -1,4 +1,6 @@
-import { expect, test } from "bun:test";
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
+import { expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { Box, Window } from "../../sdk/gui/toolkit.ts";
 import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
@@ -32,6 +34,7 @@ function setup(calls: string[] = []) {
   win.setVisibility(true).activate();
   const remove = addEditCommands(win);
   return {
+    host,
     win,
     view,
     done: () => {
@@ -62,12 +65,18 @@ test("the page's context menu rows are the window's commands, in order", () => {
     const items = pageContextMenu(win, { onLink: false }).items();
     expect(items.length).toBe(ROWS.length);
     ROWS.forEach((id, index) => {
-      if (id === null) return expect(items[index]!.isSeparator()).toBe(true);
-      const command = win.command(id)!;
-      expect(items[index]!.getText()).toBe(command.getLabel());
-      expect(items[index]!.getIcon()).toBe(command.getIcon());
-      expect(items[index]!.isEnabled()).toBe(command.isEnabled());
-      expect(items[index]!.getShortcutHint()).toBe(command.shortcutHint());
+      if (id === null) {
+        expect(items[index].isSeparator()).toBe(true);
+        return;
+      }
+      const command = requiredFixtureValue(
+        win.command(id),
+        "the page's context menu rows are the window's commands, in order requires win.command(id)",
+      );
+      expect(items[index].getText()).toBe(command.getLabel());
+      expect(items[index].getIcon()).toBe(command.getIcon());
+      expect(items[index].isEnabled()).toBe(command.isEnabled());
+      expect(items[index].getShortcutHint()).toBe(command.shortcutHint());
     });
   } finally {
     done();
@@ -77,8 +86,8 @@ test("the page's context menu rows are the window's commands, in order", () => {
 test("a link under the pointer makes the Link row an Edit Link row", () => {
   const { win, done } = setup();
   try {
-    expect(pageContextMenu(win, { onLink: true }).items()[10]!.getText()).toBe("Edit Link…");
-    expect(pageContextMenu(win, { onLink: false }).items()[10]!.getText()).toBe("Insert Link…");
+    expect(pageContextMenu(win, { onLink: true }).items()[10].getText()).toBe("Edit Link…");
+    expect(pageContextMenu(win, { onLink: false }).items()[10].getText()).toBe("Insert Link…");
   } finally {
     done();
   }
@@ -89,9 +98,9 @@ test("choosing Bold, Italic or Link runs its command once", () => {
   const { win, done } = setup(calls);
   try {
     const items = pageContextMenu(win, { onLink: false }).items();
-    items[8]!.click();
-    items[9]!.click();
-    items[10]!.click();
+    items[8].click();
+    items[9].click();
+    items[10].click();
     expect(calls).toEqual(["cmd:bold", "cmd:italic", "link"]);
   } finally {
     done();
@@ -113,7 +122,10 @@ test("choosing an Edit row runs the focused surface's operation once", () => {
   win.setVisibility(true).activate();
   const remove = addEditCommands(win);
   try {
-    host.renderer.mounts.at(-1)!.inputs.observeFocus({ id: surface.id, focused: true });
+    requiredFixtureValue(
+      host.renderer.mounts.at(-1),
+      "choosing an Edit row runs the focused surface's operation once requires host.renderer.mounts.at(-1)",
+    ).inputs.observeFocus({ id: surface.id, focused: true });
     const items = pageContextMenu(win, { onLink: false }).items();
     // Cut is not declared, so its row is off; Copy and Select All are on.
     expect(items.map((i) => i.isEnabled())).toEqual([
@@ -126,8 +138,8 @@ test("choosing an Edit row runs the focused surface's operation once", () => {
       true,
       true,
     ]);
-    items[4]!.click();
-    items[6]!.click();
+    items[4].click();
+    items[6].click();
     expect(ran).toEqual(["copy", "select-all"]);
   } finally {
     remove();
@@ -140,16 +152,16 @@ test("a read-only page greys out the commands that change it, and so their rows"
   const { win, view, done } = setup(calls);
   try {
     const items = pageContextMenu(win, { onLink: false }).items();
-    expect(items[8]!.isEnabled()).toBe(true);
+    expect(items[8].isEnabled()).toBe(true);
     view.setEditable(false);
     // One setter: the editor and the commands follow the same answer.
     expect(view.editor.isEditable()).toBe(false);
-    expect([8, 9, 10].map((i) => items[i]!.isEnabled())).toEqual([false, false, false]);
-    items[8]!.click();
+    expect([8, 9, 10].map((i) => items[i].isEnabled())).toEqual([false, false, false]);
+    items[8].click();
     expect(calls).toEqual([]);
     view.setEditable(true);
     expect(view.editor.isEditable()).toBe(true);
-    expect(items[8]!.isEnabled()).toBe(true);
+    expect(items[8].isEnabled()).toBe(true);
   } finally {
     done();
   }
@@ -163,11 +175,23 @@ test("a connected peer's editor and its format commands share one editability", 
     view.setEditable(false);
     expect(view.editor.isEditable()).toBe(false);
     for (const id of ["page.bold", "page.link", "page.fancy-text", "page.clipart"])
-      expect([id, win.command(id)!.isEnabled()]).toEqual([id, false]);
+      expect([
+        id,
+        requiredFixtureValue(
+          win.command(id),
+          "a connected peer's editor and its format commands share one editability requires win.command(id)",
+        ).isEnabled(),
+      ]).toEqual([id, false]);
     view.setEditable(true);
     expect(view.editor.isEditable()).toBe(true);
     for (const id of ["page.bold", "page.link", "page.fancy-text", "page.clipart"])
-      expect([id, win.command(id)!.isEnabled()]).toEqual([id, true]);
+      expect([
+        id,
+        requiredFixtureValue(
+          win.command(id),
+          "a connected peer's editor and its format commands share one editability requires win.command(id)",
+        ).isEnabled(),
+      ]).toEqual([id, true]);
   } finally {
     done();
   }
@@ -221,8 +245,8 @@ test("a right-click in the page, through the driver, focuses the editor first", 
       shareInfo: null,
       unfollow: null,
       collabRead: () => "",
-      collabCheckpoint: async () => "",
-      collabCheckpointDocument: async () => ({ html: "", treeBody: "" }),
+      collabCheckpoint: () => fixturePromise(() => ""),
+      collabCheckpointDocument: () => fixturePromise(() => ({ html: "", treeBody: "" })),
       collabWrite: async () => {},
     } as unknown as PageEntry;
     const driver = createPageDriver(entry);
@@ -261,5 +285,76 @@ test("a right-click in the page, through the driver, focuses the editor first", 
   } finally {
     remove();
     host.environment.dispose();
+  }
+});
+
+test("embed failures retain the mounted owner and original error through reentrant disposal", async () => {
+  const { host, win, view, done } = setup();
+  const checkpoint = spyOn(view.editor, "checkpointHtml").mockImplementation(() =>
+    Promise.resolve(""),
+  );
+  const entry: PageEntry = {
+    win,
+    view,
+    driver: null,
+    id: null,
+    path: null,
+    surface: null,
+    history: null,
+    saveTimer: null,
+    writable: true,
+    isPeer: true,
+    shareMod: null,
+    shareInfo: null,
+    unfollow: null,
+    collabRead: () => "",
+    collabCheckpoint: () => Promise.reject(new Error("uninitialized checkpoint")),
+    collabCheckpointDocument: () => Promise.reject(new Error("uninitialized document checkpoint")),
+    collabWrite: () => Promise.reject(new Error("uninitialized writer")),
+  };
+  // Supply the semantic editor-query port; the real controller and event
+  // dispatch still run, while no rendering engine is needed for an empty peer.
+  const history = spyOn(view.editor, "history").mockReturnValue(null);
+  const html = spyOn(view.editor, "getHtml").mockReturnValue("");
+  const plain = spyOn(view.editor, "plainText").mockReturnValue("");
+  const format = spyOn(view.editor, "formatState").mockReturnValue({ active: [], block: "" });
+  const driver = createPageDriver(entry);
+  const failure = new Error("embed snapshot failed");
+  const own = spyOn(host.environment.retirement, "own");
+  try {
+    await driver.ready;
+    html.mockImplementation(function (this: typeof view.editor) {
+      expect(this).toBe(view.editor);
+      win.dispose();
+      throw failure;
+    });
+    host.renderer.emit({
+      type: "rich-text-embed",
+      id: view.editor.id,
+      embed: {
+        id: "fancy-1",
+        kind: "fancytext",
+        from: 0,
+        double: true,
+        rect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      },
+    });
+    expect(own).toHaveBeenCalledTimes(1);
+    const error = await host.environment.retirement.settled().then(
+      () => null,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBe(failure);
+    expect(entry.id).toBeNull();
+    expect(entry.path).toBeNull();
+  } finally {
+    html.mockRestore();
+    history.mockRestore();
+    plain.mockRestore();
+    format.mockRestore();
+    own.mockRestore();
+    checkpoint.mockRestore();
+    driver.cancelPendingUi();
+    done();
   }
 });

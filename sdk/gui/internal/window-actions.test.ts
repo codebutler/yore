@@ -2,6 +2,7 @@
 // nothing else took presses the first eligible button declaring it, with or
 // without a focused control. Both renderers share this policy.
 
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import type { KeyInput } from "../../platform/keyboard.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
@@ -54,8 +55,8 @@ function form() {
   const name = new Input();
   const root = new Box().flow("column").children([name, other, ok, cancel]);
   const r = renderer();
-  const mounted = root.mount(r, "form");
-  const inputs = r.mounts[0]!.inputs;
+  const mounted = widgetKernel(root).mount(r, "form");
+  const inputs = r.mounts[0].inputs;
   return { clicks, ok, cancel, other, name, inputs, mounted };
 }
 
@@ -115,7 +116,7 @@ test("Enter on a focused Link opens it instead of pressing Default", () => {
   const link = new Link("yore:help", "Help");
   const ok = new Button("OK").defaultButton(true).onClick(() => void clicks.push("ok"));
   environment.mount(new Box().children([link, ok]));
-  const inputs = renderer.mounts[0]!.inputs;
+  const inputs = renderer.mounts[0].inputs;
   inputs.observeFocus({ id: link.id, focused: true });
   inputs.key(key("Enter"));
   expect(links).toEqual(["yore:help"]);
@@ -129,8 +130,8 @@ test("CodeEditor and RichTextEditor keep Enter and Shift+Enter", () => {
     const ok = new Button("OK").defaultButton(true).onClick(() => void clicks.push("ok"));
     const root = new Box().children([editor, ok]);
     const r = renderer();
-    const mounted = root.mount(r, "form");
-    const inputs = r.mounts[0]!.inputs;
+    const mounted = widgetKernel(root).mount(r, "form");
+    const inputs = r.mounts[0].inputs;
     inputs.observeFocus({ id: editor.id, focused: true });
     inputs.key(key("Enter", { inText: true, inMultilineText: true }));
     inputs.key(key("Enter", { inText: true, inMultilineText: true, shift: true }));

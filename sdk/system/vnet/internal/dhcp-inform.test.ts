@@ -1,3 +1,5 @@
+import { loadTcpipTestModule, type TcpipTestModule } from "./tcpip-test.ts";
+import { fixturePromise } from "../../../std/testing/promise.ts";
 // Regression: @tcpip/dhcp must handle DHCPINFORM (and DHCPDECLINE) instead of
 // throwing "unsupported dhcp client message type: INFORM". Windows guests send
 // INFORM after they already have an IP to refresh DNS/router options
@@ -5,6 +7,7 @@
 
 import { test, expect, beforeAll } from "bun:test";
 import { dhcpServeOptions, DEFAULT_CONFIG } from "./config.ts";
+import { promiseFrom } from "../../../std/promise.ts";
 
 const DHCP_SERVER_PORT = 67;
 const DHCP_CLIENT_PORT = 68;
@@ -67,8 +70,10 @@ class TestUdpSocket {
     },
   });
   writable = new WritableStream<Datagram>({
-    write: async (datagram) => {
-      this.#outgoing.push(datagram);
+    write: (datagram) => {
+      return fixturePromise(() => {
+        this.#outgoing.push(datagram);
+      });
     },
   });
 
@@ -79,9 +84,13 @@ class TestUdpSocket {
   async nextReply(timeoutMs = 500): Promise<Datagram> {
     const result = await Promise.race([
       this.#outgoing.next(),
-      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), timeoutMs)),
+      new Promise<undefined>((resolve) =>
+        setTimeout(() => {
+          resolve(undefined);
+        }, timeoutMs),
+      ),
     ]);
-    if (!result || result.done || !result.value) {
+    if (!result || result.done) {
       throw new Error("expected dhcp udp reply");
     }
     return result.value;
@@ -90,7 +99,11 @@ class TestUdpSocket {
   async maybeNextReply(timeoutMs = 80): Promise<Datagram | undefined> {
     const result = await Promise.race([
       this.#outgoing.next(),
-      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), timeoutMs)),
+      new Promise<undefined>((resolve) =>
+        setTimeout(() => {
+          resolve(undefined);
+        }, timeoutMs),
+      ),
     ]);
     if (!result || result.done) return undefined;
     return result.value;
@@ -99,9 +112,11 @@ class TestUdpSocket {
 
 class TestDatagramTransport {
   socket = new TestUdpSocket();
-  async open(options: { port?: number } = {}) {
-    expect(options).toEqual({ port: DHCP_SERVER_PORT });
-    return this.socket;
+  open(options: { port?: number } = {}) {
+    return promiseFrom(() => {
+      expect(options).toEqual({ port: DHCP_SERVER_PORT });
+      return this.socket;
+    });
   }
 }
 
@@ -147,16 +162,17 @@ function parseMessageType(data: Uint8Array): number | undefined {
       continue;
     }
     const len = data[t + 1];
+    if (len === undefined) return undefined;
     if (code === OPT.MESSAGE_TYPE && len === 1) return data[t + 2];
     t += 2 + len;
   }
   return undefined;
 }
 
-let createDhcp: (t: unknown) => Promise<{ serve: (o: unknown) => Promise<unknown> }>;
+let createDhcp: TcpipTestModule["createDhcp"];
 
 beforeAll(async () => {
-  ({ createDhcp } = await import("../../../../vendor/tcpip/tcpip.mjs"));
+  ({ createDhcp } = await loadTcpipTestModule());
 });
 
 test("DHCP INFORM replies with ACK (no throw) and unicasts to ciaddr", async () => {

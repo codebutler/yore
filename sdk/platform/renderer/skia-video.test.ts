@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -24,7 +25,10 @@ test("video admission requires a bound host, including empty sources", () => {
 });
 
 test("video paints decoded pixels with contain, cover, fill and presentation callbacks", async () => {
-  const surface = kit.MakeSurface(8, 8)!;
+  const surface = requireFixture(
+    kit.MakeSurface(8, 8),
+    "skia-video.test.ts:27: expected kit.MakeSurface(8, 8)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   let presented = 0,
@@ -34,21 +38,24 @@ test("video paints decoded pixels with contain, cover, fill and presentation cal
   const videoMedia: SkiaVideoFactory = (id, emit) => {
     made++;
     // A wide red/blue frame: distinguish contain's letterbox from cover's crop.
-    const image = kit.MakeImage(
-      {
-        width: 4,
-        height: 2,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      },
-      new Uint8Array(
-        Array.from({ length: 8 }, (_, i) =>
-          i % 4 < 2 ? [255, 0, 0, 255] : [0, 0, 255, 255],
-        ).flat(),
+    const image = requireFixture(
+      kit.MakeImage(
+        {
+          width: 4,
+          height: 2,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        },
+        new Uint8Array(
+          Array.from({ length: 8 }, (_, i) =>
+            i % 4 < 2 ? [255, 0, 0, 255] : [0, 0, 255, 255],
+          ).flat(),
+        ),
+        16,
       ),
-      16,
-    )!;
+      "skia-video.test.ts:37: expected kit.MakeImage( { width: 4, height: 2, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, }, new U",
+    );
     return {
       sync: (c) => {
         sources.push(c.mediaSource);
@@ -101,13 +108,16 @@ test("video paints decoded pixels with contain, cover, fill and presentation cal
     const frame = surface.makeImageSnapshot();
     try {
       return Array.from(
-        frame.readPixels(x, y, {
-          width: 1,
-          height: 1,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          frame.readPixels(x, y, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-video.test.ts:104: expected frame.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+        ),
       );
     } finally {
       frame.delete();
@@ -207,7 +217,10 @@ test("the pinned CanvasKit lazy image does not close an ImageBitmap source", () 
 });
 
 test("CPU browser video is refused before initial or inserted scene ownership changes", () => {
-  const surface = kit.MakeSurface(8, 8)!;
+  const surface = requireFixture(
+    kit.MakeSurface(8, 8),
+    "skia-video.test.ts:210: expected kit.MakeSurface(8, 8)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const target: SkiaTarget = {

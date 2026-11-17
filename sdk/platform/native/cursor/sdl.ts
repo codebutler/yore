@@ -116,7 +116,7 @@ export function createSdlCursor(path: string, decode: CursorImageDecoder) {
     return cursor;
   };
   const imageCursor = (image: string, x: number, y: number): number => {
-    const key = `${x},${y} ${image}`;
+    const key = `${String(x)},${String(y)} ${image}`;
     const kept = images.get(key);
     if (kept) {
       images.delete(key);
@@ -134,7 +134,10 @@ export function createSdlCursor(path: string, decode: CursorImageDecoder) {
     ) {
       // Remember the refusal so a guest repeating it costs nothing.
       refused.add(key);
-      if (refused.size > IMAGES_KEPT) refused.delete(refused.values().next().value!);
+      if (refused.size > IMAGES_KEPT) {
+        const oldest = refused.values().next();
+        if (!oldest.done) refused.delete(oldest.value);
+      }
       return 0;
     }
     const pixels = new Uint8Array(decoded.data);
@@ -158,7 +161,9 @@ export function createSdlCursor(path: string, decode: CursorImageDecoder) {
     }
     images.set(key, { cursor, surface, pixels });
     while (images.size > IMAGES_KEPT) {
-      const [oldKey, old] = images.entries().next().value!;
+      const oldest = images.entries().next();
+      if (oldest.done) break;
+      const [oldKey, old] = oldest.value;
       images.delete(oldKey);
       s.SDL_DestroyCursor(old.cursor);
       s.SDL_DestroySurface(old.surface);
@@ -181,10 +186,13 @@ export function createSdlCursor(path: string, decode: CursorImageDecoder) {
           ? "default"
           : typeof value === "string"
             ? value
-            : `${value.hotspot[0]},${value.hotspot[1]} ${value.fallback} ${value.image}`;
+            : `${String(value.hotspot[0])},${String(value.hotspot[1])} ${value.fallback} ${value.image}`;
       if (key === current) return;
       current = key;
-      if (value === "none") return show(false);
+      if (value === "none") {
+        show(false);
+        return;
+      }
       show(true);
       let cursor = 0;
       if (value != null && typeof value !== "string") {

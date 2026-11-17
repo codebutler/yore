@@ -7,7 +7,9 @@ export function nativeExternalLinks(reportError: (error: unknown) => void) {
     platform: process.platform,
     reportError,
     launch(executable, args, complete) {
-      execFile(executable, [...args], (error) => complete(error));
+      execFile(executable, [...args], (error) => {
+        complete(error);
+      });
     },
   });
 }

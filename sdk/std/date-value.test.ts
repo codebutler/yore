@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "./testing/required.ts";
 import { expect, test } from "bun:test";
 import {
   committedDateInputValue,
@@ -19,11 +20,26 @@ test("HTML dates reject rollover and retain years before 100", () => {
   expect(parseDateValue("date", "2024-02-29")).not.toBeNull();
   expect(parseDateValue("date", "0000-01-01")).toBeNull();
   expect(parseDateValue("date", "2026-13-01")).toBeNull();
-  expect(dateString(new Date(parseDateValue("date", "0099-02-28")!))).toBe("0099-02-28");
+  expect(
+    dateString(
+      new Date(
+        requiredFixtureValue(
+          parseDateValue("date", "0099-02-28"),
+          'HTML dates reject rollover and retain years before 100 requires parseDateValue("date", "0099-02-28")',
+        ),
+      ),
+    ),
+  ).toBe("0099-02-28");
 });
 test("local date-time parsing does not pass through the host DST timezone", () => {
-  const before = parseDateValue("datetime-local", "2026-03-08T01:30")!;
-  const after = parseDateValue("datetime-local", "2026-03-08T02:30")!;
+  const before = requiredFixtureValue(
+    parseDateValue("datetime-local", "2026-03-08T01:30"),
+    'local date-time parsing does not pass through the host DST timezone requires parseDateValue("datetime-local", "2026-03-08T01:30")',
+  );
+  const after = requiredFixtureValue(
+    parseDateValue("datetime-local", "2026-03-08T02:30"),
+    'local date-time parsing does not pass through the host DST timezone requires parseDateValue("datetime-local", "2026-03-08T02:30")',
+  );
   expect(after - before).toBe(3600000);
   expect(parseDateValue("time", "23:59:59.125")).toBe(86399125);
   expect(parseDateValue("time", "24:00")).toBeNull();

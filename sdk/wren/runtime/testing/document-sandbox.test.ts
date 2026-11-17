@@ -1,3 +1,5 @@
+import { promiseFrom } from "../../../std/promise.ts";
+import { required as strictFixture } from "../../../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import { kind as desktopKind } from "../../../lib/documents.ts";
 import type { DocumentKindSpec } from "../../../lib/documents/internal/kind.ts";
@@ -41,7 +43,10 @@ const project = () => setModuleCode(codeOnlyProject(), "m_main", SOURCE);
 async function isolated(body: () => Promise<void>) {
   // Every real file/draft/network dependency of Documents.kind is behind
   // this factory. Any call is a failure before it can touch the desktop.
-  const binding = GENERATED_BINDINGS.find((b) => b.desc.name === "Documents")!;
+  const binding = strictFixture(
+    GENERATED_BINDINGS.find((b) => b.desc.name === "Documents"),
+    'expected GENERATED_BINDINGS.find((b) => b.desc.name === "Documents")',
+  );
   const impl = binding.impl as { kind: (...args: unknown[]) => unknown };
   const original = impl.kind;
   const calls: unknown[][] = [];
@@ -50,8 +55,10 @@ async function isolated(body: () => Promise<void>) {
     throw new Error("real Documents factory reached by sandbox");
   };
   // A real Session over the fake transport must not open desktop invite UI.
-  const invite = spyOn(Session.prototype, "showInvite").mockImplementation(async () => {
-    throw new Error("real invite UI reached by sandbox");
+  const invite = spyOn(Session.prototype, "showInvite").mockImplementation(() => {
+    return promiseFrom(() => {
+      throw new Error("real invite UI reached by sandbox");
+    });
   });
   try {
     await body();
@@ -69,12 +76,15 @@ for (const thread of ["main", "worker"] as const)
       const fakes = createFakes();
       const host = await startProgramHost(project(), { fakes, thread, refuseUnfaked: "desktop" });
       try {
-        const win = host.windows[0]!.window;
-        const doc = win.document!;
+        const win = strictFixture(host.windows[0], "expected host.windows[0]").window;
+        const doc = strictFixture(win.document, "expected win.document");
         expect(win.lifecycle).toBe("mounted");
         expect(doc.value).toBe("from Load");
         expect(doc.edited).toBe(false);
-        const id = fakes.documents.files.stat(doc.path)!.id;
+        const id = strictFixture(
+          fakes.documents.files.stat(doc.path),
+          "expected fakes.documents.files.stat(doc.path)",
+        ).id;
         doc.set("edited", "Typing");
         await doc.save();
         expect(fakes.documents.files.readById(id)?.body).toBe("edited");
@@ -104,10 +114,13 @@ test("an edited sandbox draft cancels or goes to Trash; an untouched draft disap
     const fakes = createFakes();
     const host = await startProgramHost(project(), { fakes, refuseUnfaked: "desktop" });
     try {
-      const win = host.windows[0]!.window;
-      const doc = win.document!;
+      const win = strictFixture(host.windows[0], "expected host.windows[0]").window;
+      const doc = strictFixture(win.document, "expected win.document");
       const path = doc.path;
-      const id = fakes.documents.files.stat(path)!.id;
+      const id = strictFixture(
+        fakes.documents.files.stat(path),
+        "expected fakes.documents.files.stat(path)",
+      ).id;
       doc.set("keep in Trash", "Typing");
       fakes.dialogs.answer("Delete this draft", "Cancel");
       await host.closeWindow(0);
@@ -126,7 +139,10 @@ test("an edited sandbox draft cancels or goes to Trash; an untouched draft disap
     const clean = createFakes();
     const next = await startProgramHost(project(), { fakes: clean, refuseUnfaked: "desktop" });
     try {
-      const path = next.windows[0]!.window.document!.path;
+      const path = strictFixture(
+        strictFixture(next.windows[0], "expected next.windows[0]").window.document,
+        "expected next.windows[0]!.window.document",
+      ).path;
       await next.closeWindow(0);
       await until(() => !clean.files.exists(path), "untouched draft removed");
       expect(clean.dialogs.shown()).toEqual([]);
@@ -144,7 +160,9 @@ for (const thread of ["main", "worker"] as const)
       try {
         expect(host.copies().filter((form) => form.shown)).toHaveLength(1);
         expect(host.document()?.value).toBe("");
-        expect(host.fakes.files.exists(host.document()!.path)).toBe(true);
+        expect(
+          host.fakes.files.exists(strictFixture(host.document(), "expected host.document()").path),
+        ).toBe(true);
         expect(host.vm.errors()).toEqual([]);
       } finally {
         await host.dispose();
@@ -256,7 +274,7 @@ for (const thread of ["main", "worker"] as const)
         ).not.toBe(0);
         expect(vm.errors()[0]?.message).toBe("Documents.kind is not available in a test run");
       } finally {
-        vm.dispose();
+        await vm.dispose();
       }
     });
   });
@@ -274,12 +292,17 @@ test("restored drafts keep their edited state and Cancel preserves their file", 
     const host = await startProgramHost(p, { fakes, refuseUnfaked: "desktop" });
     try {
       expect(host.windows).toHaveLength(1);
-      const doc = host.windows[0]!.window.document!;
+      const doc = strictFixture(
+        strictFixture(host.windows[0], "expected host.windows[0]").window.document,
+        "expected host.windows[0]!.window.document",
+      );
       expect(doc.value).toBe("saved work");
       expect(doc.edited).toBe(true);
       fakes.dialogs.answer("Delete this draft", "Cancel");
       await host.closeWindow(0);
-      expect(host.windows[0]!.window.isVisible()).toBe(true);
+      expect(strictFixture(host.windows[0], "expected host.windows[0]").window.isVisible()).toBe(
+        true,
+      );
       expect(fakes.files.read(path)).toBe("saved work");
     } finally {
       await host.dispose();
@@ -294,8 +317,14 @@ test("simultaneous document hosts and reset keep files, sessions and windows pri
     const first = await startProgramHost(project(), { fakes: a, refuseUnfaked: "desktop" });
     const second = await startProgramHost(project(), { fakes: b, refuseUnfaked: "desktop" });
     try {
-      const left = first.windows[0]!.window.document!;
-      const right = second.windows[0]!.window.document!;
+      const left = strictFixture(
+        strictFixture(first.windows[0], "expected first.windows[0]").window.document,
+        "expected first.windows[0]!.window.document",
+      );
+      const right = strictFixture(
+        strictFixture(second.windows[0], "expected second.windows[0]").window.document,
+        "expected second.windows[0]!.window.document",
+      );
       expect(left.path).toBe(right.path);
       left.set("first", "Typing");
       right.set("second", "Typing");
@@ -307,7 +336,9 @@ test("simultaneous document hosts and reset keep files, sessions and windows pri
       await first.dispose();
       expect(a.files.exists(left.path)).toBe(false);
       expect(b.files.read(right.path)).toBe("second");
-      expect(second.windows[0]!.window.isVisible()).toBe(true);
+      expect(
+        strictFixture(second.windows[0], "expected second.windows[0]").window.isVisible(),
+      ).toBe(true);
       right.set("still running", "Typing");
       await right.save();
       expect(b.files.read(right.path)).toBe("still running");

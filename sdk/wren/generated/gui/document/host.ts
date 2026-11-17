@@ -5,6 +5,7 @@ import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bi
 import { handleClass, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/document.ts";
 import * as D from "./index.ts";
+import type { DocumentShare as U_DocumentShare } from "../../../../gui/internal/document.ts";
 
 export const membersDocument = (o: M.WindowDocument): ClassImpl<typeof D.Document> => {
   return {
@@ -14,9 +15,7 @@ export const membersDocument = (o: M.WindowDocument): ClassImpl<typeof D.Documen
       isDraft: { get: () => o.isDraft },
       edited: { get: () => o.edited },
       value: { get: () => o.value },
-      shareState: {
-        get: () => (o.shareState == null ? o.shareState : out_DocumentShare(o.shareState)) as never,
-      },
+      shareState: { get: () => out_DocumentShare(o.shareState) as never },
       sharing: { get: () => o.sharing },
       editable: { get: () => o.editable },
     },
@@ -43,61 +42,24 @@ export const membersDocument = (o: M.WindowDocument): ClassImpl<typeof D.Documen
     events: {
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({
-            e: {
-              value: ((value) => {
-                if (value === undefined) throw new Error("Missing value in onChange event");
-                return value;
-              })(p0.value),
-              local: ((value) => {
-                if (value === undefined) throw new Error("Missing local in onChange event");
-                return value;
-              })(p0.local),
-            },
-          });
+          fire({ e: { value: p0.value, local: p0.local } });
         });
       },
       PathChange: (fire) => {
         o.onPathChange((p0) => {
-          fire({
-            e: {
-              path: ((value) => {
-                if (value === undefined) throw new Error("Missing path in onPathChange event");
-                return value;
-              })(p0.path),
-            },
-          });
+          fire({ e: { path: p0.path } });
         });
       },
       ShareChange: (fire) => {
         o.onShareChange((p0) => {
           fire({
             e: {
-              sharing: ((value) => {
-                if (value === undefined) throw new Error("Missing sharing in onShareChange event");
-                return value;
-              })(p0.sharing),
-              role: ((value) => {
-                if (value === undefined) throw new Error("Missing role in onShareChange event");
-                return value;
-              })(p0.role),
-              state: ((value) => {
-                if (value === undefined) throw new Error("Missing state in onShareChange event");
-                return value;
-              })(p0.state),
-              editable: ((value) => {
-                if (value === undefined) throw new Error("Missing editable in onShareChange event");
-                return value;
-              })(p0.editable),
-              hostName: ((value) => {
-                if (value === undefined) throw new Error("Missing hostName in onShareChange event");
-                return value;
-              })(p0.hostName),
-              memberCount: ((value) => {
-                if (value === undefined)
-                  throw new Error("Missing memberCount in onShareChange event");
-                return value;
-              })(p0.memberCount),
+              sharing: p0.sharing,
+              role: p0.role,
+              state: p0.state,
+              editable: p0.editable,
+              hostName: p0.hostName,
+              memberCount: p0.memberCount,
             },
           });
         });
@@ -107,7 +69,7 @@ export const membersDocument = (o: M.WindowDocument): ClassImpl<typeof D.Documen
 };
 export const wrapDocument = handleClass(D.Document, M.WindowDocument, membersDocument);
 function out_DocumentShare(v: unknown): unknown {
-  const r = v as Record<string, never>;
+  const r = v as U_DocumentShare & { source?: Parameters<typeof wrapDocument.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapDocument.wrap(r.source) };
 }
 

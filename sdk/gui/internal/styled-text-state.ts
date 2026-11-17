@@ -93,7 +93,8 @@ function colorOf(paint: ThemeColor): { color: Color; opacity: number } | null {
     `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
   if ("token" in paint) {
     const color = Color.parse(paint.token === "inherit" ? "foreground" : paint.token);
-    return color ? { color, opacity: "opacity" in paint ? (paint.opacity ?? 1) : 1 } : null;
+    const authored: { readonly token: string; readonly opacity?: number } = paint;
+    return color ? { color, opacity: "opacity" in paint ? (authored.opacity ?? 1) : 1 } : null;
   }
   if ("rgb" in paint) return { color: Color.hex(hex(paint.rgb)), opacity: paint.opacity };
   if ("light" in paint && "rgb" in paint.light && "rgb" in paint.dark)

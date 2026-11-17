@@ -71,19 +71,39 @@ function opClose(handleId: number): OpResult {
   return { result: null, transfer: [] };
 }
 
-self.onmessage = async (e) => {
+async function receive(e: MessageEvent<StuffitRequest>): Promise<void> {
   const request = e.data;
   const { reqId } = request;
   const op: string = request.op;
   try {
     const wasm = await ensureWasm();
     let out: OpResult;
-    if (request.op === "open") out = opOpen(wasm, request.buf);
-    else if (request.op === "fork") out = opFork(request.handleId, request.index, request.fork);
-    else if (request.op === "close") out = opClose(request.handleId);
-    else throw new Error(`unknown op ${op}`);
+    switch (request.op) {
+      case "open":
+        out = opOpen(wasm, request.buf);
+        break;
+      case "fork":
+        out = opFork(request.handleId, request.index, request.fork);
+        break;
+      case "close":
+        out = opClose(request.handleId);
+        break;
+      default:
+        throw new Error(`unknown op ${op}`);
+    }
     self.postMessage({ reqId, result: out.result }, out.transfer);
   } catch (err) {
-    self.postMessage({ reqId, error: String((err instanceof Error && err.message) || err) });
+    self.postMessage({
+      reqId,
+      error: String((err && typeof err === "object" && "message" in err && err.message) || err),
+    });
   }
+}
+self.onmessage = (event) => {
+  receive(event).catch((error: unknown) => {
+    // A response post can fail too; surface the exact failure on the worker error path.
+    queueMicrotask(() => {
+      throw error;
+    });
+  });
 };

@@ -15,11 +15,13 @@ const dec = new TextDecoder();
 const enc = new TextEncoder();
 
 let failures = 0;
+/** @param {string} name @param {boolean} ok @param {string} [detail] */
 const check = (name, ok, detail) => {
   console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` — ${detail}` : ""}`);
   if (!ok) failures++;
 };
 
+/** @param {string[]} args */
 function runTelnet(args) {
   const wasi = new WASI({
     version: "preview1",
@@ -27,13 +29,21 @@ function runTelnet(args) {
     env: { TERM: "xterm", USER: "eric", HOME: "/Home", COLUMNS: "80", LINES: "24" },
     returnOnExit: true,
   });
+  /** @type {Map<number,{rx:Uint8Array,pos:number,eof:boolean}>} */
   const conns = new Map();
+  /** @type {WebAssembly.Memory|undefined} */
   let memory;
-  const mem = () => new Uint8Array(memory.buffer);
+  const mem = () => {
+    if (!memory) throw new Error("WASI mock memory was not initialized");
+    return new Uint8Array(memory.buffer);
+  };
+  /** @param {number} p @param {number} l */
   const readStr = (p, l) => dec.decode(mem().slice(p, p + l));
   const banner = enc.encode("Welcome to mock telnetd\r\n");
+  /** @type {{resolve:number,connect:number,send:number,recv:number,close:number,hosts:{host:string,port:number,fd:number}[]}} */
   const log = { resolve: 0, connect: 0, send: 0, recv: 0, close: 0, hosts: [] };
 
+  /** @type {Record<string,(...args:number[])=>number>} */
   const yore = {
     run_command: () => -38,
     fd_path: () => -8,
@@ -89,12 +99,16 @@ function runTelnet(args) {
 
   const m = new WebAssembly.Module(readFileSync(BB));
   const inst = new WebAssembly.Instance(m, { ...wasi.getImportObject(), yore });
-  memory = inst.exports.memory;
+  const exportedMemory = inst.exports.memory;
+  if (!(exportedMemory instanceof WebAssembly.Memory))
+    throw new Error("WASI mock module has no memory export");
+  memory = exportedMemory;
   let code = 0;
   try {
     code = wasi.start(inst);
   } catch (e) {
-    code = e?.code ?? 1;
+    code =
+      e !== null && typeof e === "object" && "code" in e && typeof e.code === "number" ? e.code : 1;
   }
   return { code, log };
 }
@@ -109,12 +123,15 @@ check(
   `hosts=${JSON.stringify(named.log.hosts)}`,
 );
 check("reads the banner via yore.sock_recv", named.log.recv >= 1);
-check("socket fd is in the busybox SOCK_FD_BASE range (≥700)", named.log.hosts[0]?.fd >= 700);
+check(
+  "socket fd is in the busybox SOCK_FD_BASE range (≥700)",
+  (named.log.hosts.at(0)?.fd ?? -1) >= 700,
+);
 
 const ip = runTelnet(["10.0.2.2", "23"]);
 check("IP-literal skips resolve", ip.log.resolve === 0);
-check("IP-literal connects to port 23", ip.log.connect === 1 && ip.log.hosts[0]?.port === 23);
+check("IP-literal connects to port 23", ip.log.connect === 1 && ip.log.hosts.at(0)?.port === 23);
 check("IP-literal reads the banner", ip.log.recv >= 1);
 
-console.log(failures ? `\n${failures} check(s) failed.` : "\nAll checks passed.");
+console.log(failures ? `\n${String(failures)} check(s) failed.` : "\nAll checks passed.");
 process.exit(failures ? 1 : 0);

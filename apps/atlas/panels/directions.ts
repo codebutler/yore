@@ -67,8 +67,12 @@ export function directionsMenu(ctx: AtlasContext): Menu {
       .indicator("check")
       .bindChecked(ctx.reader.reading)
       .bindEnabled(computed(() => (ctx.plan.get()?.itinerary.steps.length ?? 0) > 0))
-      .onClick(() => ctx.reader.toggle()),
-    new Menu("Clear Route").onClick(() => ctx.directions.clearRoute()),
+      .onClick(() => {
+        ctx.reader.toggle();
+      }),
+    new Menu("Clear Route").onClick(() => {
+      ctx.directions.clearRoute();
+    }),
   ]);
 }
 
@@ -91,7 +95,13 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
     .gap(2)
     .reorderable({ axis: "y" })
     .onItemReorder(({ item, target, after }) => {
-      const next = applyReorder(untrack(ids.get), (x) => x, item, target, after);
+      const next = applyReorder(
+        untrack(() => ids.get()),
+        (x) => x,
+        item,
+        target,
+        after,
+      );
       stops.move(item, next.indexOf(item));
     });
 
@@ -102,11 +112,15 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
     .gap(4)
     .children([
       // A new stop goes before the destination, which keeps its red letter.
-      new Button("Add Stop").look("tool").onClick(() => focusRequest.set(stops.add())),
+      new Button("Add Stop").look("tool").onClick(() => {
+        focusRequest.set(stops.add());
+      }),
       new Button("Reverse")
         .look("tool")
         .bindEnabled(computed(() => stops.stops.get().length >= 2))
-        .onClick(() => stops.reverse()),
+        .onClick(() => {
+          stops.reverse();
+        }),
       new Button("Optimize")
         .look("tool")
         .tooltip("Reorder the stops between the start and the end for the quickest trip")
@@ -130,7 +144,9 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
           ])
             .grow()
             .bindValue(d.objective)
-            .onChange((v) => d.objective.set(v)),
+            .onChange((v) => {
+              d.objective.set(v);
+            }),
         ]),
       new Box()
         .flexRow()
@@ -175,7 +191,9 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
         return typedOver && counted >= 2;
       }),
     )
-    .onClick(() => d.getDirections());
+    .onClick(() => {
+      d.getDirections();
+    });
 
   return new Box()
     .flexCol()
@@ -194,7 +212,9 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
 }
 
 function check(label: string, value: { get(): boolean; set(v: boolean): void }): Checkbox {
-  return new Checkbox(label).bindChecked(value).onChange((on) => value.set(on));
+  return new Checkbox(label).bindChecked(value).onChange((on) => {
+    value.set(on);
+  });
 }
 
 /** One stop: grip, coloured letter, the place field, ×; under the field a
@@ -255,10 +275,15 @@ function stopRow(
   );
   effect(() => {
     const list = active.get();
-    untrack(() => selected.set(list[0]?.id ?? null));
+    untrack(() => {
+      selected.set(list[0]?.id ?? null);
+    });
   });
   effect(() => {
-    if (editing.get() && text.get().trim() && !ctx.index.get()) untrack(() => ctx.ensureIndex());
+    if (editing.get() && text.get().trim() && !ctx.index.get())
+      untrack(() => {
+        ctx.ensureIndex();
+      });
   });
   // Get Directions counts a row being typed in as a stop: pressing it ends
   // the typing (the field loses the caret first), which settles the row.
@@ -273,7 +298,7 @@ function stopRow(
     });
   });
   onCleanup(() => {
-    const set = new Set(untrack(pending.get));
+    const set = new Set(untrack(() => pending.get()));
     if (set.delete(id)) pending.set(set);
   });
 
@@ -282,9 +307,9 @@ function stopRow(
     stops.choose(id, c);
   };
   const commit = (): void => {
-    if (!untrack(editing.get)) return;
-    const value = untrack(text.get);
-    const s = untrack(stop.get);
+    if (!untrack(() => editing.get())) return;
+    const value = untrack(() => text.get());
+    const s = untrack(() => stop.get());
     editing.set(false);
     dismissed.set(false);
     // Typed and put back: the row stays as it was.
@@ -292,7 +317,7 @@ function stopRow(
     stops.setSource(id, { kind: "place", query: value });
   };
   const choose = (): void => {
-    const c = untrack(active.get).find((x) => x.id === untrack(selected.get));
+    const c = untrack(() => active.get()).find((x) => x.id === untrack(() => selected.get()));
     if (c) pick(c);
     else commit();
   };
@@ -307,15 +332,19 @@ function stopRow(
       editing.set(true);
       dismissed.set(false);
     })
-    .onEnter(() => choose())
-    .onEscape(() => dismissed.set(true))
+    .onEnter(() => {
+      choose();
+    })
+    .onEscape(() => {
+      dismissed.set(true);
+    })
     .onKeys((k) => {
       if (k.kind !== "down") return;
       const dir = k.key === "ArrowDown" ? 1 : k.key === "ArrowUp" ? -1 : 0;
-      const list = untrack(active.get);
+      const list = untrack(() => active.get());
       if (!dir || !list.length) return;
       k.preventDefault();
-      const at = list.findIndex((c) => c.id === untrack(selected.get));
+      const at = list.findIndex((c) => c.id === untrack(() => selected.get()));
       const next = Math.max(0, Math.min(list.length - 1, at + dir));
       selected.set(list[next]?.id ?? null);
     });
@@ -351,7 +380,9 @@ function stopRow(
     .icon("close")
     .tooltip("Remove stop")
     .noDrag()
-    .onClick(() => stops.remove(id));
+    .onClick(() => {
+      stops.remove(id);
+    });
 
   const noteText = computed(() => {
     const s = stop.get();
@@ -473,7 +504,7 @@ function placeList(
     )
     .bindValue(selected)
     .onChange((cid) => {
-      const c = untrack(places.get).find((x) => x.id === cid);
+      const c = untrack(() => places.get()).find((x) => x.id === cid);
       if (c) pick(c);
     });
   list.own(
@@ -494,8 +525,10 @@ function summaryBox(ctx: AtlasContext): Widget {
     return it && it.steps.length ? summaryLines(it) : null;
   });
   const status = computed(() => {
-    if (d.error.get()) return "Directions failed: " + d.error.get();
-    if (d.failure.get()) return d.failure.get()!;
+    const error = d.error.get();
+    if (error) return `Directions failed: ${error}`;
+    const failure = d.failure.get();
+    if (failure) return failure;
     const r = d.request.get();
     if (d.started.get() && r.kind === "blocked") return "Choose a place for every stop.";
     if (d.busy.get() && !lines.get()) return "Finding the route…";

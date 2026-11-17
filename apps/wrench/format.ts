@@ -210,7 +210,7 @@ function itemsFor(doc: FormDoc, ids: readonly string[]): DesignItem[] {
 function sharedParent(doc: FormDoc, ids: readonly string[]): string | null | undefined {
   const parents = parentMap(doc.controls);
   const homes = new Set(ids.filter((id) => parents.has(id)).map((id) => parents.get(id) ?? null));
-  return homes.size === 1 ? [...homes][0]! : homes.size === 0 ? null : undefined;
+  return homes.size === 1 ? homes.values().next().value : homes.size === 0 ? null : undefined;
 }
 
 /** Whether the command can do anything for this selection (toolbar/menu

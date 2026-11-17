@@ -77,7 +77,7 @@ export function buildVfsTab(): Box {
       { id: "backend", header: "Backend", sortable: true, width: 140 },
       { id: "writable", header: "Writable", sortable: true, width: 120 },
     ])
-    .data(mounts.map((r) => ({ id: r.path, cells: [r.path, r.backend, String(r.writable)] })));
+    .data(mounts.map((r) => ({ id: r.path, cells: [r.path, r.backend, r.writable] })));
 
   const footer = new StatusBar().tabularNums().text(vfsFooter(mounts));
 
@@ -98,7 +98,9 @@ export function buildVfsTab(): Box {
   }
   void refreshStorage();
   const tick = setInterval(() => void refreshStorage(), 5000);
-  root.own(() => clearInterval(tick));
+  root.own(() => {
+    clearInterval(tick);
+  });
 
   return root;
 }

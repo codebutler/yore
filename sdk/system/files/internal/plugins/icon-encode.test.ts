@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { PNG } from "pngjs";
 import { rgbaToDataUrl } from "./icon-encode.ts";
@@ -9,7 +10,15 @@ async function roundTrip(rgba: Uint8ClampedArray<ArrayBuffer>, width: number, he
   const original = rgba.slice();
   const url = await rgbaToDataUrl(rgba, width, height);
   expect(url).toStartWith("data:image/png;base64,");
-  const decoded = PNG.sync.read(Buffer.from(url!.split(",")[1]!, "base64"));
+  const decoded = PNG.sync.read(
+    Buffer.from(
+      requiredFixtureValue(
+        requiredFixtureValue(url, "Expected fixture value in icon-encode.test.ts").split(",")[1],
+        "Expected fixture value in icon-encode.test.ts",
+      ),
+      "base64",
+    ),
+  );
   expect([decoded.width, decoded.height]).toEqual([width, height]);
   expect(decoded.data).toEqual(Buffer.from(original));
   expect(rgba).toEqual(original);
@@ -18,13 +27,16 @@ async function roundTrip(rgba: Uint8ClampedArray<ArrayBuffer>, width: number, he
 test("real classic Mac icon decoder output retains its color and split transparency", async () => {
   const mask = new Uint8Array(256);
   mask.fill(255, 0, 192);
-  const icon = decodeIconFamily(
-    buildResourceFork([
-      { type: "ICN#", id: 128, bytes: mask },
-      { type: "icl8", id: 128, bytes: new Uint8Array(1024).fill(5) },
-    ]),
-    128,
-  )!;
+  const icon = requiredFixtureValue(
+    decodeIconFamily(
+      buildResourceFork([
+        { type: "ICN#", id: 128, bytes: mask },
+        { type: "icl8", id: 128, bytes: new Uint8Array(1024).fill(5) },
+      ]),
+      128,
+    ),
+    "Expected fixture value in icon-encode.test.ts",
+  );
   expect(icon.rgba[3]).toBe(255);
   expect(icon.rgba[31 * 32 * 4 + 3]).toBe(0);
   await roundTrip(icon.rgba, icon.size, icon.size);
@@ -41,7 +53,18 @@ test("real ICO decoder output retains partial alpha and exact straight RGBA", as
   view.setUint16(12, 1, true);
   view.setUint16(14, 32, true);
   for (let i = 0; i < width * height; i++)
-    dib.set([i % 256, 67, 219, [0, 1, 63, 127, 128, 192, 254, 255][i % 8]!], 40 + i * 4);
+    dib.set(
+      [
+        i % 256,
+        67,
+        219,
+        requiredFixtureValue(
+          [0, 1, 63, 127, 128, 192, 254, 255][i % 8],
+          "Expected fixture value in icon-encode.test.ts",
+        ),
+      ],
+      40 + i * 4,
+    );
   const decoded = decodeIconImage(dib);
   if (!decoded || !("image" in decoded)) throw new Error("Expected decoded ICO pixels");
   expect(

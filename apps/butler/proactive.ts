@@ -104,14 +104,19 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
 
   function recordModelCall(at: number): boolean {
     const cutoff = at - 60 * 60_000;
-    while (modelCalls.length && modelCalls[0]! < cutoff) modelCalls.shift();
+    while (modelCalls.length) {
+      const oldest = modelCalls[0];
+      if (oldest === undefined || oldest >= cutoff) break;
+      modelCalls.shift();
+    }
     if (modelCalls.length >= MODEL_BUDGET_PER_HOUR) return false;
     modelCalls.push(at);
     return true;
   }
 
   function tipCooldownMs(id: string): number {
-    if (tipCooldownFor.has(id)) return tipCooldownFor.get(id)!;
+    const configured = tipCooldownFor.get(id);
+    if (configured !== undefined) return configured;
     const canned = CANNED_TIPS.find((t) => t.id === id);
     if (id === "model-doc-suggest") return MODEL_COOLDOWN_MS;
     return canned?.cooldownMs ?? GLOBAL_COOLDOWN_MS;
@@ -137,7 +142,7 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
     });
     if (reason !== "ok") {
       // Deduplicate the idle/cooldown spam so the console is readable.
-      const sig = `${reason}:${mode}:${Math.floor(ctx.idleMs / 1000)}`;
+      const sig = `${reason}:${mode}:${String(Math.floor(ctx.idleMs / 1000))}`;
       if (sig !== lastGateLog) {
         lastGateLog = sig;
         deps.dbg("gate", reason, {
@@ -240,7 +245,7 @@ export function installProactive(deps: ProactiveDeps): ProactiveHandle {
           : coolLeft > 0
             ? "model-cooldown"
             : "no-match";
-    const noTipSig = `ok-no-tip:${why}:${coolLeft}:${ctx.document?.text.trim().length}`;
+    const noTipSig = `ok-no-tip:${why}:${String(coolLeft)}:${String(ctx.document?.text.trim().length)}`;
     if (noTipSig !== lastGateLog) {
       lastGateLog = noTipSig;
       deps.dbg("gate", "ok-no-tip", {

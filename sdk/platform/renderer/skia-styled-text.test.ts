@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -63,7 +64,10 @@ test("links hit-test by glyph; text outside a link is not a link", () => {
 
 test("an icon is a 1em inline box drawn through the paint service", () => {
   const { fonts, text } = makeText();
-  const surface = kit.MakeSurface(200, 60)!;
+  const surface = requireFixture(
+    kit.MakeSurface(200, 60),
+    "skia-styled-text.test.ts:66: expected kit.MakeSurface(200, 60)",
+  );
   try {
     const value = "\uFFFC ok";
     const styled = state(value, [{ start: 0, end: 1, format: {}, icon: "warning" }]);
@@ -136,8 +140,13 @@ test("the word under a point, and nothing past the line", () => {
 });
 
 /** Lit pixels (count, mask and rightmost column) of text drawn white on black. */
-function ink(draw: (canvas: ReturnType<ReturnType<typeof kit.MakeSurface>["getCanvas"]>) => void) {
-  const surface = kit.MakeSurface(120, 40)!;
+function ink(
+  draw: (canvas: ReturnType<NonNullable<ReturnType<typeof kit.MakeSurface>>["getCanvas"]>) => void,
+) {
+  const surface = requireFixture(
+    kit.MakeSurface(120, 40),
+    "skia-styled-text.test.ts:140: expected kit.MakeSurface(120, 40)",
+  );
   try {
     const canvas = surface.getCanvas();
     canvas.clear(kit.BLACK);
@@ -155,7 +164,7 @@ function ink(draw: (canvas: ReturnType<ReturnType<typeof kit.MakeSurface>["getCa
     let right = -1;
     const mask = new Uint8Array(120 * 40);
     for (let i = 0; i < pixels.length; i += 4)
-      if (pixels[i]! > 128) {
+      if (pixels[i] > 128) {
         lit++;
         right = Math.max(right, (i / 4) % 120);
         mask[i / 4] = 1;
@@ -200,7 +209,7 @@ test("bold in a face with no bold cut is faux bold: the glyph doubled one pixel 
 
 test("a badge is painted: its glyph through the paint service, its label inside it on top", () => {
   const { fonts, text } = makeText();
-  const surface = kit.MakeSurface(200, 60)!;
+  const surface = requireFixture(kit.MakeSurface(200, 60), "expected kit.MakeSurface(200, 60)");
   try {
     const value = "￼ ok";
     const styled = state(value, [
@@ -241,7 +250,7 @@ test("a badge is painted: its glyph through the paint service, its label inside 
     expect(icons.map((i) => [i.name, Math.round(i.width), Math.round(i.height)])).toEqual([
       ["shield-interstate", 28, 28],
     ]);
-    const icon = icons[0]!;
+    const icon = requireFixture(icons[0], "expected icons[0]");
     const pixels = canvas.readPixels(Math.round(icon.left), Math.round(icon.top), {
       width: 28,
       height: 28,
@@ -251,7 +260,11 @@ test("a badge is painted: its glyph through the paint service, its label inside 
     }) as Uint8Array;
     let white = 0;
     for (let i = 0; i < pixels.length; i += 4)
-      if (pixels[i + 1]! > 200 && pixels[i + 2]! > 200) white++;
+      if (
+        requireFixture(pixels[i + 1], "expected pixels[i + 1]") > 200 &&
+        requireFixture(pixels[i + 2], "expected pixels[i + 2]") > 200
+      )
+        white++;
     // The label's white glyphs sit over the red glyph box.
     expect(white).toBeGreaterThan(10);
     // Copying the badge copies its label.
@@ -265,7 +278,7 @@ test("a badge is painted: its glyph through the paint service, its label inside 
 
 test("a badge whose only change is its label draws the new label", () => {
   const { fonts, text } = makeText();
-  const surface = kit.MakeSurface(80, 40)!;
+  const surface = requireFixture(kit.MakeSurface(80, 40), "expected kit.MakeSurface(80, 40)");
   try {
     const draw = (label: string) => {
       const canvas = surface.getCanvas();

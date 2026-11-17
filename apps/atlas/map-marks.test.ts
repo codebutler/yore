@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import type { Itinerary, Step } from "./itinerary.ts";
 import { FLAG } from "./map-frame.ts";
@@ -70,7 +71,7 @@ test("a round trip's return is A again and stands for the start's row", () => {
   const m = stopMarkers(round);
   expect(m.map((x) => x.letter)).toEqual(["A", "B", "A"]);
   expect(m.map((x) => x.row)).toEqual([0, 1, 0]);
-  expect(m.at(-1)!.tone).toBe("end");
+  expect(requiredFixtureValue(m.at(-1), "expected m.at(-1)").tone).toBe("end");
 });
 
 const ident = (lon: number, lat: number): [number, number] => [lon, lat];

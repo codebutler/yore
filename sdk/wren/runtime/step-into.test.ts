@@ -64,7 +64,7 @@ describe("Step Into from design", () => {
       expect(stops).toHaveLength(3);
       expect(run.shown()).toEqual(["Book"]);
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 
@@ -91,7 +91,7 @@ describe("Step Into from design", () => {
       ]);
       expect(run.vm.output()).toBe("main\n");
     } finally {
-      run.vm.dispose();
+      await run.vm.dispose();
     }
   });
 });

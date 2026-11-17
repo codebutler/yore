@@ -10,7 +10,7 @@ function semanticFixture(onSize?: () => void) {
       return lifecycle;
     },
     setBodySize(width: number, height: number) {
-      calls.push(`${width}x${height}`);
+      calls.push(`${String(width)}x${String(height)}`);
       onSize?.();
       return window;
     },

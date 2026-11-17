@@ -1,6 +1,6 @@
 // Help view (sdk/gui toolkit, DOM-free) — the documentation/help center,
 // styled after the classic MSDN Library: a Back/Forward/Home toolbar with a
-// breadcrumb locator, dockable panels (the Contents tree, a keyword Index
+// Location field (the page's sections as crumbs; type a page's title to go there), dockable panels (the Contents tree, a keyword Index
 // with a filter field, and full-text Search), tabbed together left of the
 // article pane by default.
 //
@@ -29,6 +29,7 @@
 // TypeScript examples are embeds the view fills with read-only CodeEditors.
 
 import {
+  AddressField,
   Box,
   Button,
   CodeEditor,
@@ -54,7 +55,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, onCleanup, untrack } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { environmentOf } from "../../sdk/gui/environment.ts";
+import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS as APPS_RAW, loadAppModule } from "../../sdk/system/apps.ts";
@@ -69,7 +70,9 @@ import {
   loadSearchText,
   buildOutline,
   outlineToTreeNodes,
-  breadcrumb,
+  locationCrumbs,
+  locationSuggestions,
+  resolveLocation,
   createHelpHistory,
   createHelpSearch,
   buildIndexEntries,
@@ -126,11 +129,31 @@ function helpView(
   // checkout, and validates the native checkout boundary.
   const reference = createHelpReference(async (path) => {
     const bytes = await environmentOf(cx.window).services.assets.read(path);
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    const json: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    return json;
   });
   const helpHistory = createHelpHistory();
   let disposed = false;
   onCleanup(() => (disposed = true));
+  function ownCompletion(
+    completion: Promise<unknown>,
+    environment: ReturnType<typeof mountedEnvironmentOf>,
+  ): void {
+    if (environment) environment.retirement.own(completion);
+    else
+      completion.catch((error: unknown) => {
+        try {
+          console.error("[help] navigation failed:", error);
+        } catch {
+          /* A detached view's diagnostic must not create another rejection. */
+        }
+      });
+  }
+  function ownNavigation(run: () => unknown): void {
+    const environment = mountedEnvironmentOf(cx.window);
+    const completion = run();
+    if (completion instanceof Promise) ownCompletion(completion, environment);
+  }
   const wren = createWrenCatalog(APPS_RAW, readText);
 
   let outline: Outline = { nodes: [], labelOf: new Map(), parentOf: new Map(), leaves: [] };
@@ -148,7 +171,30 @@ function helpView(
   const currentSig = signal<string | null>(null); // mirrors helpHistory.current() for bindings
   const canBack = signal(false);
   const canForward = signal(false);
-  const locatorText = signal("");
+  // The Location field: the page's sections as crumbs, and a page's title
+  // typed (with suggestions) to go there.
+  const location = new AddressField({
+    label: "Location",
+    typeLabel: "Type a page title",
+    browseLabel: "Show the location",
+  })
+    .placeholder("Type a page title")
+    .h(TOOLBAR_FIELD_HEIGHT)
+    .onNavigate((page) => {
+      select(page);
+    })
+    .onInput((text) => location.completions(locationSuggestions(outline, text)))
+    .onSubmit((text) => {
+      const page = resolveLocation(outline, text);
+      if (page) select(page);
+      else location.edit(text);
+    });
+  function showLocation(value: string | null): void {
+    location
+      .value(value ?? "")
+      .crumbs(value ? locationCrumbs(outline, value) : [])
+      .editText(value ? (outline.labelOf.get(value) ?? "") : "");
+  }
   // The language switch changes only the Reference's pages.
   const onReferencePage = computed(() => isReferencePage(currentSig.get()));
   const indexEntries = signal<readonly IndexEntry[]>([]);
@@ -189,7 +235,7 @@ function helpView(
     if (href.startsWith("help://")) {
       select(href.slice("help://".length));
     } else if (/^https?:\/\//.test(href)) {
-      void loadAppModule("surf").then((m) => m?.openUrl?.(href) ?? m?.show?.());
+      ownNavigation(() => loadAppModule("surf").then((m) => m.openUrl?.(href) ?? m.show?.()));
     }
   });
   const articlePane = new Box()
@@ -213,14 +259,18 @@ function helpView(
         editor.setSelection({ line: place.line, col: place.col });
         editor.focus();
       },
-      openHelp: (help: HelpRef) => void openWrenHelp(help, "help"),
+      openHelp: (help: HelpRef) => {
+        ownNavigation(() => openWrenHelp(help, "help"));
+      },
     };
     const code = wireCodeLanguage(editor, {
       service,
       unit: EXAMPLE_UNIT,
       window: cx.window,
       readOnly: true,
-      goTo: (definition) => void goToDefinition(definition, navigation),
+      goTo: (definition) => {
+        ownNavigation(() => goToDefinition(definition, navigation));
+      },
       openHelp: navigation.openHelp,
     });
     editor.onKeyStroke((key) => {
@@ -279,15 +329,16 @@ function helpView(
     const label =
       own === "Overview" ? (outline.labelOf.get(outline.parentOf.get(value) ?? "") ?? own) : own;
     cx.window.title(label && value !== "welcome" ? `Help — ${label}` : TITLE);
-    locatorText.set(breadcrumb(outline.labelOf, outline.parentOf, value));
+    showLocation(value);
   }
 
   // Central navigation. `push` records history (off for back/forward replay).
   function select(value: string, push = true): void {
+    const environment = mountedEnvironmentOf(cx.window);
     if (!helpHistory.push(value, push)) return;
     syncSelection(value);
     updateNav();
-    void renderContent(value);
+    ownCompletion(renderContent(value), environment);
   }
 
   function updateNav(): void {
@@ -296,18 +347,20 @@ function helpView(
   }
 
   function goBack(): void {
+    const environment = mountedEnvironmentOf(cx.window);
     const next = helpHistory.goBack();
     if (next == null) return;
     syncSelection(next);
     updateNav();
-    void renderContent(next);
+    ownCompletion(renderContent(next), environment);
   }
   function goForward(): void {
+    const environment = mountedEnvironmentOf(cx.window);
     const next = helpHistory.goForward();
     if (next == null) return;
     syncSelection(next);
     updateNav();
-    void renderContent(next);
+    ownCompletion(renderContent(next), environment);
   }
 
   // ── Commands and the toolbar slot ───────────────────────────────────
@@ -337,7 +390,9 @@ function helpView(
       .icon("home")
       .group("Navigate")
       .shortcut("mod+shift+h")
-      .onRun(() => select("welcome")),
+      .onRun(() => {
+        select("welcome");
+      }),
   );
   /** The reader's own choice (a deep link changes it without storing it). */
   const chooseLanguage = (lang: ReferenceLanguage) => {
@@ -356,7 +411,9 @@ function helpView(
         .indicator("radio")
         .bindEnabled(onReferencePage)
         .bindChecked(computed(() => language.get() === lang))
-        .onRun(() => chooseLanguage(lang)),
+        .onRun(() => {
+          chooseLanguage(lang);
+        }),
     );
   win.titleCommands([]);
 
@@ -372,7 +429,11 @@ function helpView(
       .menu(
         new Menu().replaceItems([
           new Menu("Reference Language").header(),
-          ...languages.map(([, id]) => win.command(id)!.menuItem()),
+          ...languages.map(([, id]) => {
+            const command = win.command(id);
+            if (!command) throw new Error(`Missing Help language command ${id}`);
+            return command.menuItem();
+          }),
         ]),
       )
       .flexNone()
@@ -383,31 +444,8 @@ function helpView(
   win.addToolbarItem(
     new ToolbarItem("help.locator", "Location")
       .icon("book-open")
-      // Framed and filling the toolbar like Filer's path bar (its toolbar
-      // variant's crumb box) and Surf's address field.
-      .content(
-        new Box()
-          .grow()
-          .minW(0)
-          .h(TOOLBAR_FIELD_HEIGHT)
-          .flexRow()
-          .items("center")
-          .padX(6)
-          .padY(2)
-          .boxBorder()
-          .border(accent(0.35))
-          .background(accent(0.06))
-          .child(
-            new Text()
-              .size(13)
-              .foreground(fg(0.7))
-              .clip()
-              .nowrap()
-              .ellipsis()
-              .minW(0)
-              .bindText(locatorText),
-          ),
-      ),
+      // The same address field as Filer's path and Surf's address.
+      .content(new Box().grow().minW(0).flexRow().items("center").child(location)),
   );
   // The switch shows only on the Reference's pages. An item without content
   // takes no room on the toolbar, and a content it gives up is disposed, so
@@ -430,11 +468,12 @@ function helpView(
     if (lang === seenLanguage) return;
     seenLanguage = lang;
     outline = buildOutline(APPS, reference.catalog(), lang, wren);
+    showLocation(untrack(() => currentSig.get()));
     renderTree();
     const cur = helpHistory.current();
     if (cur != null) {
       syncSelection(cur);
-      if (isReferencePage(cur)) void renderContent(cur);
+      if (isReferencePage(cur)) ownNavigation(() => renderContent(cur));
     }
   });
 
@@ -472,7 +511,9 @@ function helpView(
     .child(
       new SearchField({ placeholder: "Type a keyword" })
         .bindValue(indexQuery)
-        .onInput((value) => indexQuery.set(value))
+        .onInput((value) => {
+          indexQuery.set(value);
+        })
         .flexNone()
         .borderBottom(accent(0.15)),
     )
@@ -495,16 +536,28 @@ function helpView(
       return;
     }
     const seq = ++searchSeq;
+    const environment = mountedEnvironmentOf(cx.window);
     searchTimer = setTimeout(() => {
+      if (disposed) return;
       searchStatus.set("Searching…");
-      void search.search(q).then((hits) => {
-        if (seq !== searchSeq) return;
-        searchResults.set(hits);
-        searchStatus.set(
-          hits.length ? `${hits.length} page${hits.length === 1 ? "" : "s"}` : "No pages match.",
-        );
-      });
+      ownCompletion(
+        search.search(q).then((hits) => {
+          if (disposed || seq !== searchSeq) return;
+          searchResults.set(hits);
+          searchStatus.set(
+            hits.length
+              ? `${String(hits.length)} page${hits.length === 1 ? "" : "s"}`
+              : "No pages match.",
+          );
+        }),
+        environment,
+      );
     }, 250);
+  });
+  onCleanup(() => {
+    searchSeq++;
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = null;
   });
   const searchPane = new Box()
     .flexCol()
@@ -513,7 +566,9 @@ function helpView(
     .child(
       new SearchField({ placeholder: "Search all pages" })
         .bindValue(searchQuery)
-        .onInput((value) => searchQuery.set(value))
+        .onInput((value) => {
+          searchQuery.set(value);
+        })
         .flexNone()
         .borderBottom(accent(0.15)),
     )
@@ -522,7 +577,9 @@ function helpView(
       new ListView<string>()
         .noBorder()
         .bindValue(computed(() => currentSig.get()))
-        .onChange((value) => select(value))
+        .onChange((value) => {
+          select(value);
+        })
         .onRowNeeded(({ index, row }) => {
           row.leading(new Icon(ICON_PAGE.replace(/^px-/, "")).w(14).h(14).opacity(0.7)).nowrap();
           row.child(
@@ -567,10 +624,12 @@ function helpView(
   async function load(): Promise<void> {
     if (loaded) return;
     await Promise.all([reference.ensureLoaded(), wren.ensureLoaded()]);
+    if (disposed) return;
     loaded = true;
     const catalog = reference.catalog();
-    refLinks = catalog ? referenceLinkMap(catalog) : new Map();
+    refLinks = catalog ? referenceLinkMap(catalog) : new Map<string, string>();
     outline = buildOutline(APPS, catalog, language.get(), wren);
+    showLocation(untrack(() => currentSig.get()));
     indexEntries.set(
       buildIndexEntries(outline, [
         ...wren.indexEntries(),
@@ -582,11 +641,13 @@ function helpView(
 
   async function navigate(value: string | null): Promise<void> {
     await load();
+    if (disposed) return;
     select(value || helpHistory.current() || "welcome");
   }
 
   async function navigateToClass(name: string): Promise<void> {
     await load();
+    if (disposed) return;
     const catalog = reference.catalog();
     const topic = wren.classTopic(name, (n) => (catalog ? referenceClassTopic(catalog, n) : null));
     // A Wren editor asked: show the Wren side, without storing it as the

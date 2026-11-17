@@ -59,6 +59,11 @@ export interface MacVfsApi extends VfsBackingApi {
   patch(path: string, fields: object): Promise<unknown>;
 }
 
+/** The sidecar reader also supports reading through EOF when length is omitted. */
+export interface MacVolumeBacking extends VfsSyncBacking {
+  read(path: string, offset: number, length?: number): Promise<Uint8Array>;
+}
+
 type SidecarKind = "rsrc" | "finf";
 
 // What a mount-relative guest path denotes.
@@ -117,7 +122,7 @@ async function rsrcBytes(rec: MacRecord): Promise<Uint8Array | null> {
  * mount maps to (Executor: "/mac" ↔ /Home/Library/Mac). Ordinary paths pass
  * through to a plain `vfsSyncBacking`; `.finf`/`.rsrc` paths are handled here.
  */
-export function macVolumeBacking(vfs: MacVfsApi, rootDir = "/mac"): VfsSyncBacking {
+export function macVolumeBacking(vfs: MacVfsApi, rootDir = "/mac"): MacVolumeBacking {
   const inner = vfsSyncBacking(vfs, rootDir);
   const root = rootDir === "/" ? "" : rootDir.replace(/\/+$/, "");
   const abs = (rel: string): string => {

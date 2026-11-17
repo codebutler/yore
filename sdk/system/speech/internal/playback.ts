@@ -6,6 +6,9 @@ export function createSpeechPlayback(
   synthesis: ReturnType<typeof createSynthesis>,
 ) {
   let disposed = false;
+  const isDisposed = () => disposed;
+  // Preserve a platform implementation's completion, even when its public callback result is ignored.
+  const retirement: { dispose(): unknown } = audio;
   let disposal: Promise<void> | null = null;
   let active: { finish(value: boolean, error?: { value: unknown }): void } | null = null;
   let playback: SpeechPlayback | null = null;
@@ -28,13 +31,14 @@ export function createSpeechPlayback(
       if (disposed) throw new Error("Voice disposed");
       stop();
       // An onEnd handler may itself start a replacement utterance.
-      if (active || disposed) return false;
+      if (active || isDisposed()) return false;
       return new Promise<boolean>((resolve, reject) => {
         let done = false;
+        const isDone = () => done;
         let owned: SpeechPlayback | null = null;
         const operation = {
           finish(value: boolean, failure?: { value: unknown }) {
-            if (done) return;
+            if (isDone()) return;
             done = true;
             if (active === operation) {
               active = null;
@@ -43,7 +47,9 @@ export function createSpeechPlayback(
             }
             const errors: unknown[] = failure ? [failure.value] : [];
             for (const clean of [
-              () => synthesis.cancel(),
+              () => {
+                synthesis.cancel();
+              },
               () => owned?.stop(),
               () => owned?.disconnect(),
               () => options.onEnd?.(),
@@ -55,6 +61,8 @@ export function createSpeechPlayback(
               }
             }
             if (errors.length)
+              // Propagate the original acquired failure; wrapping would change error identity.
+              // oxlint-disable-next-line typescript/prefer-promise-reject-errors
               reject(
                 errors.length === 1
                   ? errors[0]
@@ -67,25 +75,29 @@ export function createSpeechPlayback(
         void (async () => {
           try {
             options.onPrepare?.();
-            if (done) return;
+            if (isDone()) return;
             const samples = await synthesis.render(engine, text);
-            if (done) return;
+            if (isDone()) return;
             if (!samples) {
               operation.finish(false);
               return;
             }
             await audio.resume();
-            if (done) return;
+            if (isDone()) return;
             owned = audio.play(
               samples.pcm,
               samples.sampleRate,
               rate,
               samples.lowpass,
               () => {},
-              () => operation.finish(true),
-              (error) => operation.finish(false, { value: error }),
+              () => {
+                operation.finish(true);
+              },
+              (error) => {
+                operation.finish(false, { value: error });
+              },
             );
-            if (done) {
+            if (isDone()) {
               owned.stop();
               owned.disconnect();
               return;
@@ -125,11 +137,11 @@ export function createSpeechPlayback(
       disposal = Promise.resolve().then(async () => {
         const results = await Promise.allSettled([
           synthesis.dispose(),
-          Promise.resolve().then(() => audio.dispose()),
+          Promise.resolve().then(() => retirement.dispose()),
         ]);
         const failures = results
           .filter((result) => result.status === "rejected")
-          .map((result) => result.reason);
+          .map((result): unknown => result.reason);
         if (failures.length) throw new AggregateError(failures, "Voice disposal failed");
       });
       stop();

@@ -39,15 +39,15 @@ import {
 const MAIL_FOLDERS: readonly MailFolder[] = ["Inbox", "Outbox", "Sent", "Drafts"];
 
 export interface MailViewOpts {
-  onCompose: () => void;
-  onReply: () => void;
-  onForward: () => void;
-  onDelete: () => void;
-  onInspectSignature: () => void;
+  onCompose: () => unknown;
+  onReply: () => unknown;
+  onForward: () => unknown;
+  onDelete: () => unknown;
+  onInspectSignature: () => unknown;
   onSelectFolder: (folder: MailFolder) => void;
   onRowClick: (id: string) => void;
-  onFromClick: () => void;
-  onCopyAddress: () => void;
+  onFromClick: () => unknown;
+  onCopyAddress: () => unknown;
 }
 
 export interface MailViewHandle {
@@ -88,7 +88,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   // Backspace (Burst, Groove and Brush bind both). It is a plain-key command,
   // so it also runs from the folder rail; it moves the selected message to
   // the Trash, which is recoverable.
-  const messageCommands: Array<[string, string, string, string, string[], () => void]> = [
+  const messageCommands: Array<[string, string, string, string, string[], () => unknown]> = [
     ["mail.reply", "Reply", "undo", "Reply", ["mod+r"], opts.onReply],
     ["mail.forward", "Forward", "forward", "Forward", [], opts.onForward],
     ["mail.delete", "Delete", "delete", "Delete", ["delete", "backspace"], opts.onDelete],
@@ -109,7 +109,8 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
       .tooltip(tip)
       .bindEnabled(hasSelection)
       .onRun(() => run());
-    if (chords.length) command.shortcut(chords[0]!, ...chords.slice(1));
+    const firstChord = chords[0];
+    if (firstChord !== undefined) command.shortcut(firstChord, ...chords.slice(1));
     window.addCommand(command);
   }
   window.titleCommands([]);
@@ -137,7 +138,9 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   ];
   const folders = new Sidebar(folderGroups)
     .bindValue(folderSig)
-    .onChange((value) => folderSig.set(value))
+    .onChange((value) => {
+      folderSig.set(value);
+    })
     .onChange((v) => {
       const folder = MAIL_FOLDERS.find((f) => f === v);
       if (folder) opts.onSelectFolder(folder);
@@ -159,7 +162,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
       .items("center")
       .children([
         label,
-        new Text(attempts > 0 ? "attempts: " + attempts : "queued")
+        new Text(attempts > 0 ? "attempts: " + String(attempts) : "queued")
           .style("inline")
           .size(11)
           .foreground(fg(0.5)),
@@ -179,7 +182,9 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     .persist("mail.list")
     .bindData(tableRows)
     .rowSelection()
-    .onRowClick(({ id }) => opts.onRowClick(id));
+    .onRowClick(({ id }) => {
+      opts.onRowClick(id);
+    });
   const listEmpty = new EmptyState("No messages.", { overlay: true }).bindVisible(emptyShown);
   const listWrap = new Box().flexCol().grow().minH(0).relative().child(table);
   listWrap.child(listEmpty);

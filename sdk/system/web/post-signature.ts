@@ -98,13 +98,15 @@ export async function verifyPost(
   body: Record<string, string>,
   auth: PostSignature | undefined,
 ): Promise<PostSignature | null> {
+  const screenName: unknown = auth?.screenName;
   postDebug("verify-start", { site, path, query, fields: Object.keys(body), auth: !!auth });
   if (
     !auth ||
     !/^[a-f0-9]{64}$/i.test(auth.pubkey) ||
     !/^[a-f0-9]{128}$/i.test(auth.signature) ||
-    !auth.screenName?.trim() ||
-    auth.screenName.length > 80 ||
+    typeof screenName !== "string" ||
+    !screenName.trim() ||
+    screenName.length > 80 ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(auth.time) ||
     !Number.isFinite(Date.parse(auth.time)) ||
     Math.abs(Date.now() - Date.parse(auth.time)) > 7 * 24 * 60 * 60 * 1000

@@ -29,6 +29,7 @@
 import { collectEdges, runLedgerGate } from "./tree-imports.mjs";
 
 /** The tier of a virtual path, or null (vendor, docs, anything unmapped). */
+/** @param {string} path */
 export function tierOf(path) {
   const m = /^sdk\/(std|platform|gui|system|net|lib|wren)\//.exec(path);
   if (m) return m[1] === "net" || m[1] === "lib" ? m[1] : m[1];
@@ -38,6 +39,7 @@ export function tierOf(path) {
 }
 
 /** What each tier must not import. */
+/** @type {Record<string, string[] | undefined>} */
 const FORBIDDEN = {
   std: ["platform", "gui", "system", "net", "lib", "wren", "apps", "shell"],
   platform: ["system", "net", "lib", "wren", "apps", "shell"],
@@ -49,6 +51,7 @@ const FORBIDDEN = {
 };
 
 /** Why the edge breaks the ladder, or null. */
+/** @param {string} from @param {string} to @param {boolean} typeOnly */
 export function layerViolation(from, to, typeOnly) {
   const a = tierOf(from);
   const b = tierOf(to);
@@ -62,7 +65,7 @@ export function layerViolation(from, to, typeOnly) {
 
 if (import.meta.main) {
   const root = process.cwd();
-  const violations = collectEdges(root, (f) => f.startsWith("sdk/"))
+  const violations = collectEdges(root, /** @param {string} f */ (f) => f.startsWith("sdk/"))
     .map((e) => ({ ...e, why: layerViolation(e.from, e.to, e.typeOnly) }))
     .filter((e) => e.why);
   const ok = runLedgerGate({
@@ -73,7 +76,7 @@ if (import.meta.main) {
     explain:
       "an import points up the tier ladder (std → platform → gui → system → net/lib → wren → apps → shell). Invert it (a hook the higher tier registers) or move the shared piece down.",
     ok: (n) =>
-      `✓ layer-direction gate: every sdk/ import points down the tier ladder, apart from ${n} ledgered edges (delete-only).`,
+      `✓ layer-direction gate: every sdk/ import points down the tier ladder, apart from ${String(n)} ledgered edges (delete-only).`,
   });
   if (!ok) process.exit(1);
 }

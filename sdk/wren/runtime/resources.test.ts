@@ -18,7 +18,7 @@ ${load}
   }
 }
 `;
-  return wireByName(replaceForm(p, "f_1", setCode(p.forms[0]!.doc, code)));
+  return wireByName(replaceForm(p, "f_1", setCode(p.forms[0].doc, code)));
 }
 
 describe("Program.resource", () => {
@@ -31,7 +31,7 @@ describe("Program.resource", () => {
     );
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("5\n77\n");
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("reads embedded bytes without a project folder, ahead of sidecar files", async () => {
@@ -45,7 +45,7 @@ describe("Program.resource", () => {
     });
     expect(run.vm.output()).toBe("77\n");
     expect(run.vm.errors()).toEqual([]);
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("a name that is not there is NOT_FOUND", async () => {
@@ -56,7 +56,7 @@ describe("Program.resource", () => {
       { resources: new Map() },
     );
     expect(run.vm.output()).toContain("NOT_FOUND");
-    run.vm.dispose();
+    await run.vm.dispose();
   });
 
   test("a name must stay inside the project's folder", () => {

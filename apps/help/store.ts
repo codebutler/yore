@@ -23,7 +23,9 @@ import {
   referenceSearchText,
 } from "./reference.ts";
 import { buildMemoryIndex, searchMemoryIndex, type MemoryFtsIndex } from "../../sdk/std/fts.ts";
+import { fuzzyFilter } from "../../sdk/std/fuzzy.ts";
 import type { IndexEntry, WrenCatalog } from "./wren-store.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 export const TITLE = "Help";
 
@@ -99,8 +101,12 @@ export function appsByCategoryTree(apps: AppsMap): OutlineNode[] {
   const byCat = new Map<string, AppEntry[]>();
   for (const a of appsWithHelp(apps) as AppEntry[]) {
     const cat = a.category || a.kind || "app";
-    if (!byCat.has(cat)) byCat.set(cat, []);
-    byCat.get(cat)!.push(a);
+    let categoryApps = byCat.get(cat);
+    if (!categoryApps) {
+      categoryApps = [];
+      byCat.set(cat, categoryApps);
+    }
+    categoryApps.push(a);
   }
   const leafNodes = (list: AppEntry[]): OutlineNode[] =>
     [...list]
@@ -135,7 +141,7 @@ export function appsByCategoryTree(apps: AppsMap): OutlineNode[] {
 
 export async function fetchText(path: string): Promise<string> {
   const res = await fetch(path);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
   return res.text();
 }
 
@@ -220,11 +226,14 @@ export function linkifyInlineCode(md: string, map: Map<string, string>): string 
       }
       // A heading names what the page documents; it links nowhere.
       if (inFence || line.startsWith("#")) return line;
-      return line.replace(/(\[)?`([^`]+)`(\]\()?/g, (whole, open, tok, linkLabel) => {
-        if (open || linkLabel) return whole; // already a link's label
-        const value = map.get(tok);
-        return value ? `[\`${tok}\`](help://${value})` : whole;
-      });
+      return line.replace(
+        /(\[)?`([^`]+)`(\]\()?/g,
+        (whole: string, open: string | undefined, tok: string, linkLabel: string | undefined) => {
+          if (open || linkLabel) return whole; // already a link's label
+          const value = map.get(tok);
+          return value ? `[\`${tok}\`](help://${value})` : whole;
+        },
+      );
     })
     .join("\n");
 }
@@ -254,9 +263,9 @@ export function codeExamples(doc: StyledDocument): {
   const walk = (blocks: readonly Block[]): Block[] =>
     blocks.map((b): Block => {
       if (b.kind === "code") {
-        const language = EDITOR_LANGUAGES[b.language];
+        const language = propertyAt(EDITOR_LANGUAGES, b.language);
         if (!language) return b;
-        const key = `example:${examples.size}`;
+        const key = `example:${String(examples.size)}`;
         examples.set(key, { language, text: b.code.replace(/\n$/, "") });
         return { kind: "embed", key };
       }
@@ -512,15 +521,74 @@ export function ancestors(parentOf: Map<string, string>, value: string): string[
   return chain;
 }
 
-export function breadcrumb(
-  labelOf: Map<string, string>,
-  parentOf: Map<string, string>,
-  value: string,
-): string {
-  return [...ancestors(parentOf, value).reverse(), value]
-    .map((id) => labelOf.get(id))
-    .filter(Boolean)
-    .join(" › ");
+// ── Location field (crumbs + typing a topic) ────────────────────────────
+
+/** One crumb of the Location field (the address field's AddressCrumb). */
+export interface LocationCrumb {
+  readonly label: string;
+  /** The page a press opens; none for the page you are on. */
+  readonly address?: string;
+}
+
+/** A completion row of the Location field. */
+export interface LocationSuggestion {
+  readonly address: string;
+  readonly label: string;
+  readonly detail?: string;
+}
+
+/** The page a section opens: its own Overview, if it has one. A section
+ *  without one is not a page (the Contents tree only expands it), so its
+ *  crumb is not a link either. */
+export function sectionPage(outline: Outline, id: string): string | null {
+  const overview = outline.leaves.find(
+    (leaf) => outline.parentOf.get(leaf.id) === id && leaf.label === "Overview",
+  );
+  return overview?.id ?? null;
+}
+
+/** The Location field's crumbs for a page: its sections, then the page. */
+export function locationCrumbs(outline: Outline, value: string): LocationCrumb[] {
+  const chain = [...ancestors(outline.parentOf, value).reverse(), value];
+  return chain
+    .filter((id) => outline.labelOf.has(id))
+    .map((id) => {
+      const label = outline.labelOf.get(id);
+      if (label === undefined) throw new Error(`Missing outline label for ${id}`);
+      if (id === value) return { label };
+      const page = sectionPage(outline, id);
+      return page ? { label, address: page } : { label };
+    });
+}
+
+const MAX_LOCATION_SUGGESTIONS = 8;
+
+/** Pages whose title fits what is typed, best first, each with its sections. */
+export function locationSuggestions(outline: Outline, text: string): LocationSuggestion[] {
+  const query = text.trim();
+  if (!query) return [];
+  return fuzzyFilter(query, outline.leaves, (leaf) => leaf.label)
+    .slice(0, MAX_LOCATION_SUGGESTIONS)
+    .map(({ item }) => ({
+      address: item.id,
+      label: item.label,
+      detail: ancestors(outline.parentOf, item.id)
+        .reverse()
+        .map((id) => outline.labelOf.get(id))
+        .filter(Boolean)
+        .join(" / "),
+    }));
+}
+
+/** The page a typed location names: a page id, a title, or the best match. */
+export function resolveLocation(outline: Outline, text: string): string | null {
+  const query = text.trim();
+  if (!query) return null;
+  if (outline.leaves.some((leaf) => leaf.id === query)) return query;
+  const lower = query.toLowerCase();
+  const exact = outline.leaves.find((leaf) => leaf.label.toLowerCase() === lower);
+  if (exact) return exact.id;
+  return fuzzyFilter(query, outline.leaves, (leaf) => leaf.label)[0]?.item.id ?? null;
 }
 
 // ── Navigation history (back/forward + current topic) ───────────────────
@@ -566,14 +634,20 @@ export function createHelpHistory(): HelpHistory {
     },
     goBack(): string | null {
       if (!back.length) return null;
-      forward.push(current!);
-      current = back.pop()!;
+      if (current === null) throw new TypeError("Help back history has no current page");
+      forward.push(current);
+      const previous = back.pop();
+      if (previous === undefined) throw new TypeError("Help back history lost its page");
+      current = previous;
       return current;
     },
     goForward(): string | null {
       if (!forward.length) return null;
-      back.push(current!);
-      current = forward.pop()!;
+      if (current === null) throw new TypeError("Help forward history has no current page");
+      back.push(current);
+      const next = forward.pop();
+      if (next === undefined) throw new TypeError("Help forward history lost its page");
+      current = next;
       return current;
     },
   };

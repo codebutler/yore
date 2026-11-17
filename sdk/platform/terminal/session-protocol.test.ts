@@ -104,7 +104,9 @@ test("real Ghostty VT prompt positions are identical for batched and split write
         bell() {},
         prompt: () => ({ line: term.getCursor().y }),
       });
-      const write = createProtocolWriter((part) => term.write(part), protocol);
+      const write = createProtocolWriter((part) => {
+        term.write(part);
+      }, protocol);
       for (let i = 0; i < data.length; i += chunkSize) write(data.subarray(i, i + chunkSize));
       results.push(protocol.marks.list());
     } finally {

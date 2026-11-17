@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import type { PdfDocument, PdfDocumentId } from "../../sdk/platform/pdf.ts";
 import { recordingEnvironment, testSessionHost } from "../../sdk/gui/test-environment.ts";
@@ -11,13 +13,25 @@ test("Viewer rebuilds its lazy page strip when the document changes", async () =
     (pages, index): PdfDocument => ({
       id: (index + 1) as PdfDocumentId,
       pageSizes: Array.from({ length: pages }, () => ({ width: 612, height: 792 })),
-      outline: async () => [],
-      pageText: async () => "",
+      outline: () => fixturePromise(() => []),
+      pageText: () => fixturePromise(() => ""),
       close() {},
     }),
   );
   const host = recordingEnvironment(320, true, {
-    host: { sessions: testSessionHost({ pdf: { open: async () => documents.shift()! } }) },
+    host: {
+      sessions: testSessionHost({
+        pdf: {
+          open: () =>
+            fixturePromise(() =>
+              requiredFixtureValue(
+                documents.shift(),
+                "Viewer rebuilds its lazy page strip when the document changes requires documents.shift()",
+              ),
+            ),
+        },
+      }),
+    },
   });
   const pdf = new PdfPages();
   pdf.mount(host.renderer, "pdf", host.environment);
@@ -27,8 +41,8 @@ test("Viewer rebuilds its lazy page strip when the document changes", async () =
   pdf.open(new Uint8Array([1]));
   await settle();
   expect(thumbs.childNodes).toHaveLength(1);
-  const first = thumbs.childNodes[0]!;
-  expect(first.childNodes[0]!.childNodes).toHaveLength(0); // no raster until near the view
+  const first = thumbs.childNodes[0];
+  expect(first.childNodes[0].childNodes).toHaveLength(0); // no raster until near the view
 
   pdf.open(new Uint8Array([2]));
   await settle();
@@ -45,12 +59,12 @@ test("Enter on a thumbnail turns to its page, and the strip claims only Enter an
   const document: PdfDocument = {
     id: 1 as PdfDocumentId,
     pageSizes: [1, 2, 3].map(() => ({ width: 612, height: 792 })),
-    outline: async () => [],
-    pageText: async () => "",
+    outline: () => fixturePromise(() => []),
+    pageText: () => fixturePromise(() => ""),
     close() {},
   };
   const host = recordingEnvironment(320, true, {
-    host: { sessions: testSessionHost({ pdf: { open: async () => document } }) },
+    host: { sessions: testSessionHost({ pdf: { open: () => fixturePromise(() => document) } }) },
   });
   const pdf = new PdfPages();
   pdf.mount(host.renderer, "pdf", host.environment);
@@ -64,7 +78,7 @@ test("Enter on a thumbnail turns to its page, and the strip claims only Enter an
   for (const item of thumbs.childNodes) expect(item.state.interactions.keyboard).toBeUndefined();
   const response = renderer.emit({
     type: "key",
-    id: thumbs.childNodes[2]!.id,
+    id: thumbs.childNodes[2].id,
     kind: "down",
     inText: false,
     key: "Enter",

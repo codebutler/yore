@@ -44,7 +44,7 @@ export const bindings: readonly ServiceBinding[] = [
       const r = M.mountDesktopLayer(wrapWidget.unwrap(a.content), {
         ...((r) => ({
           ...compact(r),
-          background: r?.background == null ? undefined : revive(T_Color, r.background),
+          background: r.background == null ? undefined : revive(T_Color, r.background),
         }))(a.options),
         signal: c.signal,
         drawing: c.drawing,

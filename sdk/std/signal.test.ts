@@ -270,7 +270,7 @@ test("computed: a diamond recomputes once per change and never shows a mixed sta
   const right = computed(() => a.get() * 10);
   const seen: string[] = [];
   effect(() => {
-    seen.push(`${left.get()}/${right.get()}`);
+    seen.push(`${String(left.get())}/${String(right.get())}`);
   });
   a.set(2);
   expect(seen).toEqual(["2/10", "3/20"]);
@@ -297,7 +297,7 @@ test("effect: a nested effect is disposed and recreated when its parent re-runs"
   const dispose = effect(() => {
     const n = outer.get();
     effect(() => {
-      log.push(`${n}:${inner.get()}`);
+      log.push(`${String(n)}:${inner.get()}`);
     });
   });
   inner.set("b");
@@ -334,7 +334,7 @@ test("mapArray: a map that takes an index gets a live index signal", () => {
       () => list.get(),
       (item, index) => {
         maps++;
-        return () => `${item.id}${index()}`;
+        return () => `${item.id}${String(index())}`;
       },
     );
     return computed(() =>
@@ -349,10 +349,17 @@ test("mapArray: a map that takes an index gets a live index signal", () => {
   expect(maps).toBe(2);
 });
 
+function throwNonError(value: string): never {
+  // oxlint-disable-next-line typescript/only-throw-error -- the test covers normalization of a non-Error thrown value.
+  throw value;
+}
+
 test("errors: a thrown non-Error reaches the caller as an Error", () => {
   const s = signal(0);
   effect(() => {
-    if (s.get() === 1) throw "boom";
+    if (s.get() === 1) throwNonError("boom");
   });
-  expect(() => s.set(1)).toThrow("boom");
+  expect(() => {
+    s.set(1);
+  }).toThrow("boom");
 });

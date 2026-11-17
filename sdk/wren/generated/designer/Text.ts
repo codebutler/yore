@@ -136,6 +136,16 @@ export const TextDesign: DesignerControl = {
       default: "any",
     },
     {
+      key: "ellipsis",
+      label: "Ellipsis",
+      description:
+        "Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again).",
+      kind: "boolean",
+      setter: "ellipsis",
+      reader: "isEllipsis",
+      default: false,
+    },
+    {
       key: "enabled",
       label: "Enabled",
       description:
@@ -215,6 +225,16 @@ export const TextDesign: DesignerControl = {
       kind: "boolean",
       setter: "nowrap",
       reader: "isNowrap",
+      default: false,
+    },
+    {
+      key: "selected",
+      label: "Selected",
+      description:
+        "Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.",
+      kind: "boolean",
+      setter: "selected",
+      reader: "isSelected",
       default: false,
     },
     {

@@ -169,7 +169,7 @@ export async function unpackSnapshot(
 export async function sourceBytes(s: StreamSource): Promise<ArrayBuffer> {
   if (typeof s.value === "string") {
     const b = new TextEncoder().encode(s.value);
-    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   }
   return s.value.arrayBuffer();
 }
@@ -248,7 +248,8 @@ export async function commitPack(
     const had = rows.get(p.hash);
     if (had) await store.putChunk({ ...had, refs: p.refs });
     else {
-      const c = data.get(p.hash)!;
+      const c = data.get(p.hash);
+      if (!c) throw new Error("Missing encoded data for version chunk " + p.hash);
       await store.putChunk({ hash: p.hash, size: c.size, data: c.data, enc: c.enc, refs: p.refs });
     }
   }
@@ -275,6 +276,10 @@ export async function releaseChunks(store: PackStore, streams: readonly StreamRe
     }
   }
   const { put, drop } = applyRefDelta(current, delta);
-  for (const p of put) await store.putChunk({ ...rows.get(p.hash)!, refs: p.refs });
+  for (const p of put) {
+    const row = rows.get(p.hash);
+    if (!row) throw new Error("Missing retained version chunk " + p.hash);
+    await store.putChunk({ ...row, refs: p.refs });
+  }
   for (const hash of drop) await store.deleteChunk(hash);
 }

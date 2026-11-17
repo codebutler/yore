@@ -1,3 +1,4 @@
+import { decodeVfsStat, decodeVfsList } from "./internal/wasi/vfs-wire.ts";
 // futex.js — the lazy, live SyncVfs bridge (route B, §13.2/§13.5 of
 // docs/terminal.md). A wasm32-wasi program runs in a Worker where its syscalls
 // must return synchronously, but the real VFS is async. This bridges the two
@@ -29,7 +30,7 @@
 // touch the live transport. Runs headless under `bun test` (JSC has
 // Workers + SharedArrayBuffer + Atomics; no COOP/COEP needed).
 
-import { ERRNO, ERRNO_NAME, VfsError } from "./internal/wasi/sync-vfs.ts";
+import { ERRNO, ERRNO_NAME, VfsError, type VfsService } from "./internal/wasi/sync-vfs.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -56,13 +57,13 @@ const I_SIGNAL = 8; // pending-signal cell (#180): host stores a signo, guest po
 
 function control(v: { ctrl: Int32Array }, index: number): number {
   const value = v.ctrl[index];
-  if (value === undefined) throw new Error(`futex control slot ${index} is missing`);
+  if (value === undefined) throw new Error(`futex control slot ${String(index)} is missing`);
   return value;
 }
 
 function byteAt(bytes: Uint8Array, index: number): number {
   const value = bytes[index];
-  if (value === undefined) throw new RangeError(`futex payload byte ${index} is missing`);
+  if (value === undefined) throw new RangeError(`futex payload byte ${String(index)} is missing`);
   return value;
 }
 
@@ -702,14 +703,14 @@ export class SyncVfsClient {
     Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
     const res = decodeResponse(this._v);
     if (res.status !== 0) {
-      throw new VfsError((ERRNO_NAME[res.status] as keyof typeof ERRNO) ?? "EIO", path);
+      throw new VfsError((ERRNO_NAME[res.status] as keyof typeof ERRNO | undefined) ?? "EIO", path);
     }
     return res;
   }
 
   stat(path: string): { type: "file" | "dir"; size: number; modifiedAt?: number } | null {
     const { bytes } = this._round(OP.STAT, { path }, path);
-    return JSON.parse(dec.decode(bytes));
+    return decodeVfsStat(bytes);
   }
   sync() {
     this._round(OP.SYNC, {}, "");
@@ -717,7 +718,7 @@ export class SyncVfsClient {
 
   list(path: string): Array<{ name: string; type: "file" | "dir" }> {
     const { bytes } = this._round(OP.LIST, { path }, path);
-    return JSON.parse(dec.decode(bytes));
+    return decodeVfsList(bytes);
   }
 
   read(path: string, offset = 0, length = Infinity) {
@@ -1114,17 +1115,7 @@ export class SyncVfsClient {
  */
 export function createServicer(
   sab: SharedArrayBuffer,
-  vfs: {
-    stat: Function;
-    list: Function;
-    read: Function;
-    write: Function;
-    truncate: Function;
-    mkdir: Function;
-    remove: Function;
-    move?: Function; // present only for backings that support guest rename (#660)
-    sync?: Function;
-  },
+  vfs: VfsService,
   opts: {
     stdin?: () => Promise<Uint8Array | null>;
     terminal?: TerminalIO;
@@ -1288,6 +1279,7 @@ export function createServicer(
           result = { bytes: await vfs.read(req.path, req.offset, req.argLen) };
           break;
         case OP.WRITE:
+          if (req.writeData === null) throw new VfsError("EINVAL", req.path);
           result = { wrote: await vfs.write(req.path, req.offset, req.writeData) };
           break;
         case OP.TRUNCATE:

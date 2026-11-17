@@ -49,7 +49,8 @@ export function formatIrcLine(
   let out = prefix ? `:${prefix} ` : "";
   out += command;
   for (let i = 0; i < params.length; i++) {
-    const p = params[i]!;
+    const p = params[i];
+    if (p === undefined) throw new Error("IRC parameter is missing");
     if (
       i === params.length - 1 &&
       (forceTrailing || p.includes(" ") || p.startsWith(":") || p === "")

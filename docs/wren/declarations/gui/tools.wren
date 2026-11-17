@@ -137,6 +137,7 @@ record ToolPaletteItem {
   label as String
   shortcut as String or Null
   kind as "tool" or "action" or "toggle" or Null
+  drags as Bool or Null
 }
 
 record ToolPaletteOptions {
@@ -446,6 +447,16 @@ class ToolPalette is Widget {
   // Shows the palette's own tool `tool` pressed (null: none).
   value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
+  // Lets the user drag a tool out of the palette onto a widget that allows
+  // drops (a designer's surface). The drag is the toolkit's own, so its
+  // outline follows the pointer, and it carries `{"tool": id}` as its data.
+  dragTools as Bool
+
+  // Lets the user drag a tool out of the palette onto a widget that allows
+  // drops (a designer's surface). The drag is the toolkit's own, so its
+  // outline follows the pointer, and it carries `{"tool": id}` as its data.
+  dragTools=(value as Bool)
+
   // The tool the app keeps armed for repeated use (a designer's "sticky"
   // tool): its button gets a solid accent border. Null for none.
   locked as String or Null
@@ -485,6 +496,19 @@ class ToolPalette is Widget {
 
   // Follows a signal of the active tool (see `value`).
   bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as ToolPalette
+
+  // Lets the user drag a tool out of the palette onto a widget that allows
+  // drops (a designer's surface). The drag is the toolkit's own, so its
+  // outline follows the pointer, and it carries `{"tool": id}` as its data.
+  dragTools() as ToolPalette
+
+  // Lets the user drag a tool out of the palette onto a widget that allows
+  // drops (a designer's surface). The drag is the toolkit's own, so its
+  // outline follows the pointer, and it carries `{"tool": id}` as its data.
+  dragTools(on as Bool) as ToolPalette
+
+  // Whether the tools drag out (`dragTools`).
+  isDragTools() as Bool
 
   // The tool the app keeps armed for repeated use (a designer's "sticky"
   // tool): its button gets a solid accent border. Null for none.
@@ -544,9 +568,6 @@ class ToolPalette is Widget {
   // A tool was picked — by click or Enter/Space. Re-picking the active tool
   // reports it again; the app decides whether that means anything.
   onPick(fn as Fn(ToolPalettePickEvent))
-
-  // A tool was dragged out of the palette and released at a screen point.
-  onToolDrop(fn as Fn(ToolPaletteToolDropEvent))
 
   // A tool of the palette's own set was double-clicked: the app may keep it
   // armed (`locked`). Reported after the second click's `onPick`.
@@ -999,6 +1020,22 @@ class DesignSurface is Widget {
   // (`create`), or hand the pointer to one item's widget (`interact`).
   tool=(value as DesignTool or Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool))
 
+  // Shows where a tool held over the surface would land (a drag from a tool
+  // palette): a box of the given size at the place `createAt(token, x, y)`
+  // would put it — snapped, inside the container under the point and kept
+  // within it, or as an insertion line in a row or column. x and y are the
+  // point in the surface's own pixels (a DragOver sample's), width and height
+  // the size the new item will have; null clears it.
+  dropPreview as DesignRect
+
+  // Shows where a tool held over the surface would land (a drag from a tool
+  // palette): a box of the given size at the place `createAt(token, x, y)`
+  // would put it — snapped, inside the container under the point and kept
+  // within it, or as an insertion line in a row or column. x and y are the
+  // point in the surface's own pixels (a DragOver sample's), width and height
+  // the size the new item will have; null clears it.
+  dropPreview=(value as DesignRect)
+
   // The artboard's size, in pixels.
   surfaceSize(size as DesignSize) as DesignSurface
 
@@ -1083,8 +1120,21 @@ class DesignSurface is Widget {
   // Follows a signal of the tool (see `tool`).
   bindTool(signal as Signal(of DesignTool) or Computed(of DesignTool) or (Fn() as DesignTool)) as DesignSurface
 
-  // Place a Toolbox tool released over this surface at its default size.
-  createAt(token as String, clientX as Num, clientY as Num) as Bool
+  // Place a tool dropped on this surface at its default size: x and y are in
+  // the surface's own pixels (a Drop sample's). It lands where `dropPreview`
+  // showed it.
+  createAt(token as String, x as Num, y as Num) as Bool
+
+  // Shows where a tool held over the surface would land (a drag from a tool
+  // palette): a box of the given size at the place `createAt(token, x, y)`
+  // would put it — snapped, inside the container under the point and kept
+  // within it, or as an insertion line in a row or column. x and y are the
+  // point in the surface's own pixels (a DragOver sample's), width and height
+  // the size the new item will have; null clears it.
+  dropPreview(preview as DesignRect) as DesignSurface
+
+  // The drop being previewed (see `dropPreview`), or null.
+  getDropPreview() as DesignRect or Null
 
   // `placed()`, with a drag's preview applied: the items it moves or resizes
   // carry the rectangle they show at this moment.
@@ -1832,21 +1882,6 @@ class ToolPalettePickEvent(of T as ToolPalette) {
   // A tool was picked — by click or Enter/Space. Re-picking the active tool
   // reports it again; the app decides whether that means anything.
   tool as String
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a ToolPalette's ToolDrop event carries.
-class ToolPaletteToolDropEvent(of T as ToolPalette) {
-  // A tool was dragged out of the palette and released at a screen point.
-  tool as String
-
-  // A tool was dragged out of the palette and released at a screen point.
-  clientX as Num
-
-  // A tool was dragged out of the palette and released at a screen point.
-  clientY as Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

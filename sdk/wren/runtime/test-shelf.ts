@@ -1,3 +1,4 @@
+import { defined as checkedInvariant } from "../invariants.ts";
 // In-memory Packages and Sync for tests: a two-package catalog whose
 // installs and removals flip state (no downloads, no IndexedDB), and one
 // synced folder that pauses and has an invite. Not imported by app code.
@@ -66,7 +67,7 @@ export function createTestShelf(): TestShelf {
   };
   const set = (id: string, patch: Partial<PackageInfo>) => {
     const i = at(id);
-    packages[i] = { ...packages[i]!, ...patch };
+    packages[i] = { ...checkedInvariant(packages[i], "required packages[i]"), ...patch };
   };
   const shareAt = (id: string) => {
     const i = shares.findIndex((x) => x.id === id);
@@ -96,7 +97,7 @@ export function createTestShelf(): TestShelf {
       });
     },
     setPackageState(id, state) {
-      const p = packages[at(id)]!;
+      const p = checkedInvariant(packages[at(id)], "required packages[at(id)]");
       const installedVersion =
         state === "missing"
           ? null
@@ -110,7 +111,7 @@ export function createTestShelf(): TestShelf {
     createShare(name, folder) {
       shareSeq += 1;
       const made: SyncShare = {
-        id: `share-${shareSeq}`,
+        id: `share-${String(shareSeq)}`,
         name,
         localRoot: folder,
         paused: false,
@@ -122,7 +123,7 @@ export function createTestShelf(): TestShelf {
     },
     setSharePaused(id, paused) {
       const i = shareAt(id);
-      shares[i] = { ...shares[i]!, paused };
+      shares[i] = { ...checkedInvariant(shares[i], "required shares[i]"), paused };
     },
     reset() {
       shareSeq = seedShares.length;
@@ -133,11 +134,16 @@ export function createTestShelf(): TestShelf {
       stub(Packages, {
         packages: () => packages.map((p) => ({ ...p })),
         install: ({ id }) => {
-          set(id, { state: "current", installedVersion: packages[at(id)]!.version });
+          set(id, {
+            state: "current",
+            installedVersion: checkedInvariant(packages[at(id)], "required packages[at(id)]")
+              .version,
+          });
           return true;
         },
         remove: ({ id }) => {
-          if (packages[at(id)]!.state === "missing") return false;
+          if (checkedInvariant(packages[at(id)], "required packages[at(id)]").state === "missing")
+            return false;
           set(id, { state: "missing", installedVersion: null });
           return true;
         },
@@ -146,7 +152,7 @@ export function createTestShelf(): TestShelf {
         shares: () => shares.map((s) => ({ ...s })),
         setSharePaused: ({ id, paused }) => {
           const i = shares.findIndex((s) => s.id === id);
-          if (i >= 0) shares[i] = { ...shares[i]!, paused };
+          if (i >= 0) shares[i] = { ...checkedInvariant(shares[i], "required shares[i]"), paused };
         },
         invite: ({ id }) => `sync:join?s=secret-${id}&k=me`,
       }),

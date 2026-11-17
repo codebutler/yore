@@ -81,7 +81,7 @@ const rebuildSettled = new WeakMap<Window, { promise: Promise<void>; resolve: ()
 
 export interface ToolkitInstanceWindowOpts {
   app: string;
-  instanceKey: string | number;
+  instanceKey?: string | number;
   title: string;
   label?: string;
   width?: number;
@@ -357,7 +357,7 @@ export const floatDockPanel: Pick<DockFloatHost, "open" | "close"> = {
       {
         app: owner.app() ?? "dock",
         // The frame name must be unique per app; the visible label is the panel's.
-        title: `dock-float:${request.panel}:${++floatSerial}`,
+        title: `dock-float:${request.panel}:${String(++floatSerial)}`,
         label: request.title,
         utility: true,
         noMinimize: true,
@@ -369,7 +369,9 @@ export const floatDockPanel: Pick<DockFloatHost, "open" | "close"> = {
         height: rect.height,
         minWidth: 120,
         minHeight: 80,
-        onClose: () => request.onClose(),
+        onClose: () => {
+          request.onClose();
+        },
       },
       (tool) => tool,
     );
@@ -465,7 +467,7 @@ export function editorWindowTearOff<T extends DocumentLayoutTab>(
       {
         app: owner.app() ?? "editor",
         // The frame name must be unique per app; the visible label is the app's.
-        title: `editor-window:${++editorSerial}`,
+        title: `editor-window:${String(++editorSerial)}`,
         label: typeof label === "string" ? label : label && untrack(() => label.get()),
         minimized: true,
         isolated: true,
@@ -535,11 +537,19 @@ export function editorWindowTearOff<T extends DocumentLayoutTab>(
       teardown(true);
       if (win.lifecycle === "mounted") destroyWindowGroup(win);
     });
-    onWindowClose(win, () => teardown());
-    win.own(() => teardown());
+    onWindowClose(win, () => {
+      teardown();
+    });
+    win.own(() => {
+      teardown();
+    });
     const built = layout as DocumentLayout<T> | null;
     built?.onEmpty(() => {
-      if (win.lifecycle === "mounted") closeWindow(win);
+      if (win.lifecycle === "mounted") {
+        void closeWindow(win).catch((error: unknown) => {
+          console.error("[toolkit-app] closing an empty dock window failed:", error);
+        });
+      }
     });
     const restore = request.restore;
     if (restore) {

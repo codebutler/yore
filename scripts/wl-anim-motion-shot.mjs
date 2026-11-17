@@ -17,11 +17,18 @@ await page.waitForTimeout(2000);
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
-  const sess = await linux.openConsole();
+  const { admitLinuxProbeConsole } = await import("/scripts/linux-demo/probe-console.ts");
+  if (!linux.openConsole) throw new Error("Linux app has no openConsole intent");
+  const sess = admitLinuxProbeConsole(await linux.openConsole());
   window.__wlSess = sess;
 });
+/** @param {string} line @param {number} [waitMs] */
 async function sh(line, waitMs = 1100) {
-  await page.evaluate((l) => window.__wlSess.write(l + "\n"), line);
+  await page.evaluate((l) => {
+    const sess = window.__wlSess;
+    if (!sess) throw new Error("Linux console session is absent");
+    sess.write(l + "\n");
+  }, line);
   await page.waitForTimeout(waitMs);
 }
 await page.waitForTimeout(6000);

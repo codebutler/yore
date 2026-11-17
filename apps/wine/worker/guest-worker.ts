@@ -1,3 +1,4 @@
+import type { createGuestMain as guestMainFactory } from "./guest-main.ts";
 // guest-worker.js — bootstrap for the Wine guest worker (issue #594).
 //
 // This is a CLASSIC worker on purpose: the
@@ -22,18 +23,29 @@ export type {};
 // structural slice this file drives at runtime as a classic dedicated
 // worker (same reasoning/shape as guest-main.ts's own `WorkerScope` cast).
 interface WorkerScope {
-  onmessage: ((e: MessageEvent) => void) | null;
+  onmessage: ((e: MessageEvent<unknown>) => void) | null;
   onerror: ((e: ErrorEvent) => void) | null;
-  postMessage(msg: { type: "fatal"; message: string }): void;
-  location: { href: string };
+  postMessage(msg: { type: "fatal"; message: string }): unknown;
+  readonly location?: unknown;
 }
 
-const scope = self as unknown as WorkerScope;
+const rawScope: unknown = self;
+if (
+  rawScope === null ||
+  typeof rawScope !== "object" ||
+  !("postMessage" in rawScope) ||
+  typeof rawScope.postMessage !== "function"
+) {
+  throw new TypeError("Wine bootstrap requires a dedicated worker message transport");
+}
+// The entry script runs in the native worker. Only its verified transport and
+// the event slots assigned below are part of this private bootstrap ABI.
+const scope = rawScope as WorkerScope;
 
 let handler: ((data: unknown) => void) | null = null;
 const queue: unknown[] = [];
 
-scope.onmessage = (e: MessageEvent) => {
+scope.onmessage = (e: MessageEvent<unknown>) => {
   if (handler) handler(e.data);
   else queue.push(e.data);
 };
@@ -43,7 +55,8 @@ scope.onmessage = (e: MessageEvent) => {
 // instead of a silently dead worker.
 scope.onerror = (e: ErrorEvent) => {
   try {
-    scope.postMessage({ type: "fatal", message: String(e.message || e) });
+    const message: unknown = e.message || e;
+    scope.postMessage({ type: "fatal", message: String(message) });
   } catch {
     /* worker already torn down */
   }
@@ -52,14 +65,33 @@ scope.onerror = (e: ErrorEvent) => {
 // Bun workers do not expose WorkerGlobalScope.location. Their entrypoint is
 // available as Bun.main; keep the classic browser script free of import.meta
 // so it can still be parsed before the dynamic import below.
-const nativeMain = (globalThis as unknown as { Bun?: { main?: string } }).Bun?.main;
-const workerBase =
-  scope.location?.href ?? (nativeMain ? new URL("file://" + nativeMain).href : null);
+const bun: unknown = Reflect.get(globalThis, "Bun");
+const rawMain =
+  bun !== null && (typeof bun === "object" || typeof bun === "function") && "main" in bun
+    ? bun.main
+    : undefined;
+const nativeMain = typeof rawMain === "string" ? rawMain : undefined;
+const location = scope.location;
+const rawHref =
+  location !== null && typeof location === "object" && "href" in location
+    ? location.href
+    : undefined;
+const href = typeof rawHref === "string" ? rawHref : undefined;
+const workerBase = href ?? (nativeMain ? new URL("file://" + nativeMain).href : null);
 if (!workerBase) throw new Error("Wine worker has no script URL");
 
 import(new URL("./guest-main.ts", workerBase).href)
-  .then((mod) => {
-    const h = mod.createGuestMain(scope);
+  .then((namespace: unknown) => {
+    if (
+      namespace === null ||
+      typeof namespace !== "object" ||
+      !("createGuestMain" in namespace) ||
+      typeof namespace.createGuestMain !== "function"
+    ) {
+      throw new TypeError("Missing createGuestMain worker entry point");
+    }
+    const createGuestMain = namespace.createGuestMain as typeof guestMainFactory;
+    const h = createGuestMain(scope);
     handler = h;
     for (const d of queue.splice(0)) h(d);
   })

@@ -86,7 +86,7 @@ export async function hasMedia(hash: string) {
 // only if it's newer than what we already hold (latest-wins by ts — an old
 // profile arriving late on backfill must not clobber a fresher one). Returns
 // true if it was stored. Keyed by author pubkey so there's one row per author.
-export async function putProfile(event: ProfileEvent) {
+export async function putProfile(event: ProfileEvent | null | undefined) {
   if (!event || typeof event.author !== "string") return false;
   return db.transaction(["profiles"], "readwrite", async (tx) => {
     const existing = await tx.get<ProfileEvent>("profiles", event.author);

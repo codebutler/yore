@@ -4,6 +4,7 @@
 // one selected row, keyboard navigation, and virtualization for long lists.
 
 import { Style } from "../style.ts";
+import { requiredItem } from "../../../std/array.ts";
 import { run } from "../../styled-text.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import {
@@ -101,9 +102,9 @@ function labelRuns(label: string, marks: readonly number[]): { text: string; mar
   const runs: { text: string; marked: boolean }[] = [];
   for (let i = 0; i < label.length; i++) {
     const marked = set.has(i);
-    const last = runs[runs.length - 1];
-    if (last && last.marked === marked) last.text += label[i];
-    else runs.push({ text: label[i]!, marked });
+    const last = runs.at(-1);
+    if (last && last.marked === marked) last.text += label.charAt(i);
+    else runs.push({ text: label.charAt(i), marked });
   }
   return runs;
 }
@@ -221,11 +222,6 @@ type BuiltRow = {
   update: (next: unknown) => void;
   dispose: () => void;
 };
-
-/** An item's key: a ListViewItem's id, a string option's index. */
-function keyOf<K extends ListKey>(item: unknown, index: number): K {
-  return (isListItem(item) ? item.id : index) as K;
-}
 
 // A program's row shows what its item says, so a changed item asks for a
 // new one. The item is compared by what it says, not by object: a Wren
@@ -367,20 +363,15 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
         if (!key || !this.#picking) return;
         const values = this.#items.get();
         const current = this.#value.get();
-        const index = values.findIndex((item, i) => keyOf<K>(item, i) === current);
+        const index = values.findIndex((item, i) => this.#keyOf(item, i) === current);
         const page =
           key === "PageUp" || key === "PageDown"
-            ? listPageSize(
-                listViewportHeight(this),
-                this.#isVirtual()
-                  ? this.#virtual!.estimateSize
-                  : (this.childNodes[0]?.measure().height ?? 0),
-              )
+            ? listPageSize(listViewportHeight(this), this.#pageRowHeight())
             : 1;
         const next = listNavigationIndex(key, index, values.length, page);
         const item = values[next];
         if (item === undefined) return { type: "consume" };
-        if (next !== index) this.#pick(keyOf<K>(item, next));
+        if (next !== index) this.#pick(this.#keyOf(item, next));
         this.#reveal(next);
         return { type: "consume" };
       })
@@ -417,7 +408,11 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
       clearTimeout(this.#resizeTimer);
       this.#keyed.dispose();
     });
-    this.own(effect(() => this.#render()));
+    this.own(
+      effect(() => {
+        this.#render();
+      }),
+    );
     this.own(
       effect(() => {
         const current = this.#value.get();
@@ -498,18 +493,20 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     this.#keyed.dispose();
     this.#keyed = new KeyedChildren<ListRowEntry, K | string | typeof EMPTY_ROW>();
     this.#nodes.clear();
-    untrack(() => this.#render());
+    untrack(() => {
+      this.#render();
+    });
   }
 
   /** The key of the item at `index`. */
   keyAt(index: number): K | null {
     const item = this.#items.get()[index];
-    return item === undefined ? null : keyOf<K>(item, index);
+    return item === undefined ? null : this.#keyOf(item, index);
   }
 
   /** The index of the item with key `id`, or -1. */
   indexOfKey(id: K): number {
-    return this.#items.get().findIndex((item, i) => keyOf<K>(item, i) === id);
+    return this.#items.get().findIndex((item, i) => this.#keyOf(item, i) === id);
   }
 
   // ── Selection ────────────────────────────────────────────────────────────
@@ -625,7 +622,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     const rows = this.#items.get();
     const strings = rows.every((item) => typeof item === "string");
     const seeded = strings
-      ? replaceItems(EMPTY_STRING_LIST, rows as readonly string[], "ListView.options")
+      ? replaceItems(EMPTY_STRING_LIST, rows, "ListView.options")
       : EMPTY_STRING_LIST;
     const current = this.#value.get();
     return typeof current === "number" && strings
@@ -675,8 +672,8 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
   getOption(index: number): string {
     const items = this.#optionsNow().items;
     if (!Number.isInteger(index) || index < 0 || index >= items.length)
-      throw new RangeError(`ListView.getOption: no option at ${index}.`);
-    return items[index]!;
+      throw new RangeError(`ListView.getOption: no option at ${String(index)}.`);
+    return requiredItem(items, index);
   }
 
   /** The index of an option, or -1. */
@@ -756,12 +753,24 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
       measureRows: opts.measureRows ?? false,
     };
     this.#auto = false;
-    untrack(() => this.#render());
+    untrack(() => {
+      this.#render();
+    });
     return this;
   }
 
   #isVirtual(): boolean {
     return this.#virtual !== null;
+  }
+
+  /** The owning list supplies K for structured rows; its options face uses indices. */
+  #keyOf(item: unknown, index: number): K {
+    return (isListItem(item) ? item.id : index) as K;
+  }
+
+  #pageRowHeight(): number {
+    const virtual = this.#virtual;
+    return virtual ? virtual.estimateSize : (this.childNodes[0]?.measure().height ?? 0);
   }
 
   /** Scrolls the row at `index` into view on the owning clock, so a run of
@@ -813,10 +822,12 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
   restoreTop(index: number, heights: readonly number[]): void {
     const items = this.#items.get();
     if (!items.length || !this.#isVirtual()) return;
-    if (this.#virtual!.measureRows) {
+    const virtual = this.#virtual;
+    if (!virtual) throw new TypeError("ListView: restoring windowed rows requires virtual options");
+    if (virtual.measureRows) {
       for (let i = 0; i < items.length; i++) {
         const height = heights[i] ?? 0;
-        if (height > 0) this.#heights.set(keyOf<K>(items[i]!, i), height);
+        if (height > 0) this.#heights.set(this.#keyOf(items[i], i), height);
       }
       this.#rebuildOffsets();
     }
@@ -852,8 +863,8 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     const estimate = this.#virtual?.estimateSize ?? AUTO_ESTIMATE;
     this.#offsets = [0];
     for (let i = 0; i < items.length; i++) {
-      const height = this.#heights.get(keyOf<K>(items[i]!, i)) ?? estimate;
-      this.#offsets.push(this.#offsets[i]! + height);
+      const height = this.#heights.get(this.#keyOf(items[i], i)) ?? estimate;
+      this.#offsets.push(requiredItem(this.#offsets, i) + height);
     }
   }
 
@@ -891,7 +902,9 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
   /** A row for `item`: a ListViewRow the program fills, or the default
    *  label row. Wired for picking and double-clicks. */
   #buildRow(item: unknown, index: number, key: K): BuiltRow {
-    const pick = () => this.#pick(key);
+    const pick = () => {
+      this.#pick(key);
+    };
     const pickOnPress = () => this.#selectOnPress || this.isDraggable();
     const current = this.#value;
     const selected = computed(() => current.get() === key);
@@ -903,20 +916,21 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
       const row = makeListViewRow();
       // The program fills it in a reactive scope of its own, untracked: the
       // list's render must not come to depend on what the program reads.
-      untrack(() =>
+      untrack(() => {
         ownerRoot((end) => {
           dispose = end;
           handler({ key, index, row });
-        }),
-      );
+        });
+      });
       node = row;
     } else {
       const row = new ItemRow<K>(
         isListItem(item) ? (item as ListViewItem<K>) : { id: key, label: String(item) },
       );
       node = row;
-      update = (next) =>
+      update = (next) => {
         row.update(isListItem(next) ? (next as ListViewItem<K>) : { id: key, label: String(next) });
+      };
     }
     const widget = node as Widget;
     widgetKernel(widget).semantics({ role: "option", selected: selected.get() });
@@ -939,13 +953,19 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
           pick();
         }
       });
-    return { node, update, dispose: () => dispose() };
+    return {
+      node,
+      update,
+      dispose: () => {
+        dispose();
+      },
+    };
   }
 
   /** What the keyed rows are told apart by: the key, and for a program's
    *  row what its item says (a changed item is a new row). */
   #rowKey(item: unknown, index: number): K | string {
-    const key = keyOf<K>(item, index);
+    const key = this.#keyOf(item, index);
     return this.#rowNeeded ? `${String(key)}\u0000${itemSignature(item)}` : key;
   }
 
@@ -961,8 +981,11 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     if (this.#isVirtual()) {
       if (this.#spacer.parent !== this)
         this.replaceChildren([this.#spacer, ...this.#emptyNote.children]);
-      if (this.#virtual!.measureRows) {
-        const present = new Set(items.map((item, i) => keyOf<K>(item, i)));
+      const virtual = this.#virtual;
+      if (!virtual)
+        throw new TypeError("ListView: rendering windowed rows requires virtual options");
+      if (virtual.measureRows) {
+        const present = new Set(items.map((item, i) => this.#keyOf(item, i)));
         for (const key of this.#heights.keys()) if (!present.has(key)) this.#heights.delete(key);
         this.#rebuildOffsets();
       }
@@ -991,7 +1014,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
               },
             };
           }
-          const key = keyOf<K>(row.item, row.index);
+          const key = this.#keyOf(row.item, row.index);
           let built!: BuiltRow;
           let disposeScope!: () => void;
           ownerRoot((dispose) => {
@@ -1027,14 +1050,16 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
         this.#contentHeight = total;
         for (const handler of this.#heightHandlers) handler(total);
       }
-      const estimate = this.#virtual!.estimateSize;
+      const virtual = this.#virtual;
+      if (!virtual) throw new TypeError("ListView: a row window requires virtual options");
+      const estimate = virtual.estimateSize;
       const first = this.#indexAt(this.#scrollTop);
-      const visible = this.#virtual!.measureRows
+      const visible = virtual.measureRows
         ? Math.max(1, this.#indexAt(this.#scrollTop + this.#viewportHeight) - first + 1)
         : // A dozen rows until the viewport has been measured.
           Math.max(1, Math.ceil((this.#viewportHeight || estimate * 12) / estimate));
-      const start = Math.max(0, first - this.#virtual!.overscan);
-      const end = Math.min(items.length, first + visible + this.#virtual!.overscan);
+      const start = Math.max(0, first - virtual.overscan);
+      const end = Math.min(items.length, first + visible + virtual.overscan);
       this.#range = { start, end };
       const window: ListRowEntry[] = items.slice(start, end).map((item, offset) => ({
         item,
@@ -1046,23 +1071,29 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
           (entry) => ("empty" in entry ? EMPTY_ROW : this.#rowKey(entry.item, entry.index)),
           (entry) => {
             if ("empty" in entry) throw new Error("a windowed list has no empty row");
-            const key = keyOf<K>(entry.item, entry.index);
+            const key = this.#keyOf(entry.item, entry.index);
             let frame!: Box;
             let built!: BuiltRow;
             let disposeScope!: () => void;
             ownerRoot((dispose) => {
               disposeScope = dispose;
               frame = new Box().absolute().left(0).right(0).top(this.#offset(entry.index));
+              const rowVirtual = this.#virtual;
+              if (!rowVirtual)
+                throw new TypeError("ListView: building a windowed row requires virtual options");
               widgetKernel(frame).layout({
-                height: this.#virtual!.measureRows
+                height: rowVirtual.measureRows
                   ? undefined
-                  : { unit: "px", value: this.#virtual!.estimateSize },
+                  : { unit: "px", value: rowVirtual.estimateSize },
               });
               built = this.#buildRow(entry.item, entry.index, key);
               frame.child(built.node);
               this.#nodes.set(key, built.node);
             });
-            if (this.#virtual!.measureRows)
+            const currentVirtual = this.#virtual;
+            if (!currentVirtual)
+              throw new TypeError("ListView: measuring a windowed row requires virtual options");
+            if (currentVirtual.measureRows)
               frame.onResize(({ id, height }) => {
                 if (id !== frame.id) return;
                 if (height <= 0 || this.#heights.get(key) === height) return;

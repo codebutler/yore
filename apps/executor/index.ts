@@ -23,6 +23,7 @@ import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import { signal } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type * as VfsModule from "../../sdk/system/files.ts";
+import { writeImportedRecord } from "../../sdk/system/files/import.ts";
 import type { HubApp } from "./hub-view.ts";
 import { buildExecutorView } from "./view.ts";
 import { createExecutorDriver, type ExecutorInstance } from "./executor-window.ts";
@@ -59,7 +60,7 @@ import { readLocalStorageResult, writeLocalStorage } from "../../sdk/platform/st
 // opens it from the Browser.
 
 function isDiskImage(entry: { origName?: string; name?: string }): boolean {
-  return /\.(img|dsk|hfv)$/i.test(String(entry.origName || entry.name || ""));
+  return /\.(img|dsk|hfv)$/i.test(entry.origName || entry.name || "");
 }
 
 interface PlaceResult {
@@ -77,10 +78,7 @@ interface PlaceResult {
 // folding — a mounted ISO, a /Neighbors peer share, a terminal-written .bin —
 // where the record carries no Mac xattrs and a plain copy would land an
 // unrecognized, unlaunchable file.
-async function foldRawMacBinary(
-  vfs: typeof VfsModule,
-  path: string,
-): Promise<{ record: object } | null> {
+async function foldRawMacBinary(vfs: typeof VfsModule, path: string) {
   try {
     const blob = await vfs.readBlob(path);
     const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -92,14 +90,19 @@ async function foldRawMacBinary(
   }
 }
 
-async function bringFileToMac(entry: {
-  path?: string;
-  name?: string;
-  label?: string;
-  origName?: string;
-}): Promise<PlaceResult> {
-  const path = entry?.path;
-  if (!path) return { placed: true, startupApp: null }; // nothing to place — just boot
+async function bringFileToMac(
+  entry:
+    | {
+        path?: string;
+        name?: string;
+        label?: string;
+        origName?: string;
+      }
+    | null
+    | undefined,
+): Promise<PlaceResult> {
+  if (!entry?.path) return { placed: true, startupApp: null }; // nothing to place — just boot
+  const path = entry.path;
 
   const vfs = await import("../../sdk/system/files.ts");
   const diskImage = isDiskImage(entry);
@@ -141,10 +144,10 @@ async function bringFileToMac(entry: {
         ? null
         : await foldRawMacBinary(vfs, path);
     if (foldPlan) {
-      const folded = foldPlan.record as { origName?: string };
+      const folded = foldPlan.record;
       const finalName = await vfs.uniqueName(destDir, folded.origName || entry.name || "Untitled");
       dst = destDir + "/" + finalName;
-      await vfs.write(dst, foldPlan.record);
+      await writeImportedRecord(dst, foldPlan.record);
       // "Move" semantics from a writable source: retire the original container
       // now that its content lives as a folded Mac record.
       if (movable) await vfs.moveToTrash(path).catch(() => {});
@@ -192,7 +195,7 @@ async function switchDecorations(
   // quitApp resolves before the deferred teardown drops the record (it
   // waits out the window fade) — relaunching against the dying record
   // would just poke the old instance. Wait for the record to clear.
-  for (let i = 0; i < 50 && getProc("executor"); i++) {
+  for (let i = 0; i < 50 && Boolean(getProc("executor")); i++) {
     await new Promise((r) => setTimeout(r, 100));
   }
   void openApp("executor");
@@ -292,7 +295,9 @@ function createManager() {
       return;
     }
     const driver = createExecutorDriver(null, {
-      onGuestExit: () => onInstanceExit(key),
+      onGuestExit: () => {
+        onInstanceExit(key);
+      },
       startupApp: () => startupApp,
       appBpp: () => bundledAppBpp(startupApp),
       instanceKey: key,
@@ -313,6 +318,7 @@ function createManager() {
   // rootless). One instance; closing the window or a guest quit tears it down.
   async function mountFramedInstance(startupApp: string | null): Promise<void> {
     let driver: ExecutorInstance | null = null;
+    const readDriver = () => driver;
     const { win } = await mountToolkitWindow(
       {
         app: "executor",
@@ -328,7 +334,9 @@ function createManager() {
       (window) => {
         const view = buildExecutorView(window);
         driver = createExecutorDriver(view.host, {
-          onGuestExit: () => onInstanceExit(FRAMED_KEY),
+          onGuestExit: () => {
+            onInstanceExit(FRAMED_KEY);
+          },
           startupApp: () => startupApp,
           instanceKey: FRAMED_KEY,
           group: "executor-framed",
@@ -339,10 +347,13 @@ function createManager() {
         return null;
       },
     );
-    if (!driver) return;
-    instances.set(FRAMED_KEY, { driver });
-    onWindowClose(win, () => onInstanceExit(FRAMED_KEY));
-    void (driver as ExecutorInstance).boot().catch((err: unknown) => {
+    const readyDriver = readDriver();
+    if (!readyDriver) return;
+    instances.set(FRAMED_KEY, { driver: readyDriver });
+    onWindowClose(win, () => {
+      onInstanceExit(FRAMED_KEY);
+    });
+    void readyDriver.boot().catch((err: unknown) => {
       console.error("[executor] boot failed:", err);
       onInstanceExit(FRAMED_KEY);
     });
@@ -425,7 +436,7 @@ function createManager() {
   async function bundledRecord(app: BundledApp) {
     const url = new URL(`../../vendor/executor/apps/${app.bin}`, import.meta.url);
     const res = await fetch(url);
-    if (!res.ok) throw new Error(`fetch ${res.status}`);
+    if (!res.ok) throw new Error(`fetch ${String(res.status)}`);
     const bytes = new Uint8Array(await res.arrayBuffer());
     const { foldIngest } =
       await import("../../sdk/system/files/internal/plugins/classic-mac/index.ts");
@@ -451,11 +462,11 @@ function createManager() {
       if (existing && previousSeeded && app.upgradeFromRsrcSha256) {
         const fork = await vfs.readFork(dst, "rsrc");
         if (fork && app.upgradeFromRsrcSha256.includes(await blobSha256(fork))) {
-          await vfs.write(dst, await bundledRecord(app));
+          await writeImportedRecord(dst, await bundledRecord(app));
         }
       } else if (!existing && !previousSeeded) {
         for (const dir of ["/Home/Library", MAC_DIR]) await vfs.mkdir(dir).catch(() => {});
-        await vfs.write(dst, await bundledRecord(app));
+        await writeImportedRecord(dst, await bundledRecord(app));
       }
       writeLocalStorage(app.seedKey, "1");
     } catch (e) {
@@ -473,7 +484,7 @@ function createManager() {
     if (await vfs.stat(dst).catch(() => null))
       throw new Error(`${app.name} already exists in My Mac`);
     for (const dir of ["/Home/Library", MAC_DIR]) await vfs.mkdir(dir).catch(() => {});
-    await vfs.write(dst, await bundledRecord(app));
+    await writeImportedRecord(dst, await bundledRecord(app));
     writeLocalStorage(app.seedKey, "1");
   }
 
@@ -535,7 +546,9 @@ function createManager() {
     const getting = new Set<string>();
     // Keep the list live as Mac apps arrive/leave under /Home/Library/Mac.
     const macWatch = vfs.watch(MAC_DIR + "/", () => {
-      void scanApps(vfs).then((a) => apps.set(a));
+      void scanApps(vfs).then((a) => {
+        apps.set(a);
+      });
     });
     const { win } = await mountToolkitWindow(
       {
@@ -549,7 +562,9 @@ function createManager() {
       (window) =>
         buildExecutorHubView(window, {
           apps,
-          onLaunch: (a) => launch(a.key, a.startupApp, a.name, a.icon),
+          onLaunch: (a) => {
+            launch(a.key, a.startupApp, a.name, a.icon);
+          },
           onGet: (a) => {
             const bundled = BUNDLED_APPS.find(
               (candidate) => `${MAC_DIR}/${candidate.name}` === a.key,
@@ -557,7 +572,9 @@ function createManager() {
             if (!bundled || a.installed || getting.has(a.key)) return;
             getting.add(a.key);
             void getBundledApp(vfs, bundled)
-              .then(async () => apps.set(await scanApps(vfs)))
+              .then(async () => {
+                apps.set(await scanApps(vfs));
+              })
               .catch((err: unknown) => {
                 const reason = err instanceof Error ? err.message : String(err);
                 void alertDialog(`Couldn’t get “${a.name}” — ${reason}`, {
@@ -587,7 +604,9 @@ function createManager() {
   function openHub(): void {
     const cached = hubWin;
     if (cached) {
-      void cached.then(({ win }) => showWindowGroup(win));
+      void cached.then(({ win }) => {
+        showWindowGroup(win);
+      });
       return;
     }
     hubWin = mountHub().catch((err: unknown) => {
@@ -605,7 +624,7 @@ function createManager() {
     // images still take the organize-into-Mac path below, and "Move to Mac"
     // stays available as an explicit choice.)
     const e = entry as { path?: string; name?: string };
-    const path = e?.path;
+    const path = e.path;
     const inside = !path || path === MAC_DIR || path.startsWith(MAC_DIR + "/");
     if (path && !inside) {
       const vfs = await import("../../sdk/system/files.ts");

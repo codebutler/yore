@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // A window whose view declares its toolbar after the window system placed
 // it (setup runs after completeWindowMount) keeps a stable saved frame from
 // one launch to the next: the real placement (initializeWindowSize +
@@ -28,7 +29,9 @@ let release: () => void;
 beforeEach(() => {
   release = bindTestStorage(new Map());
 });
-afterEach(() => release());
+afterEach(() => {
+  release();
+});
 
 type Saved = { left: number; top: number; width: number; height: number };
 
@@ -38,7 +41,10 @@ function launch(
   saved: Map<string, Saved>,
   sizing: { contentWidth?: number; contentHeight?: number },
 ) {
-  const surface = kit.MakeSurface(800, 600)!;
+  const surface = requireFixture(
+    kit.MakeSurface(800, 600),
+    "window-toolbar-geometry.test.ts:41: expected kit.MakeSurface(800, 600)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face });
   const renderer = new SkiaWidgetRenderer();
   const win = new Window({ frame: { name: "toolbar-geometry" } });
@@ -124,7 +130,12 @@ test("a restored frame keeps its saved height across launches", () => {
   const saved = new Map<string, Saved>([["notes", { left: 40, top: 40, width: 400, height: 300 }]]);
   const heights = [1, 2, 3].map(() => launch(saved, {}).frame);
   expect(heights).toEqual([300, 300, 300]);
-  expect(saved.get("notes")!.height).toBe(300);
+  expect(
+    requireFixture(
+      saved.get("notes"),
+      'window-toolbar-geometry.test.ts:127: expected saved.get("notes")',
+    ).height,
+  ).toBe(300);
 });
 
 test("a content-sized window is exact on first launch and stable after", () => {

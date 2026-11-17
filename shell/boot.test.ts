@@ -38,7 +38,8 @@ module("shell/startup.ts", { runStartupItems: async () => {
   assert.ok(calls.includes("pins-ready"));
   calls.push("startup");
 } });
-module("sdk/system/apps.ts", { startAppProviders: async () => {} });
+// A started provider session always yields its async cleanup, even with no providers.
+module("sdk/system/apps.ts", { startAppProviders: async () => () => Promise.resolve() });
 module("sdk/system/screensaver/internal/policy.ts", { initScreensaver: install("saver") });
 module("shell/screensaver-runner.ts", {
   runSaver: () => {},
@@ -54,6 +55,7 @@ module("sdk/system/scripting/internal/system-events.ts", {
 });
 module("shell/tray/yorenet.ts", { initNetwork: install("yorenet") });
 module("shell/internet-toast.ts", { initInternetToast: install("internet-toast") });
+module("shell/appletalk-trigger.ts", { initAppleTalkTrigger: install("appletalk-trigger") });
 module("shell/system-defaults.ts", { seedSystemDefaults: async () => {} });
 module("shell/awareness.ts", { installAwareness: install("awareness") });
 let networkEnabled = true;
@@ -130,7 +132,7 @@ const localBoot = await startDesktop({ bootServices: [], environment: { services
 const localFailure = await localBoot.dispose().catch(error => error);
 assert.deepEqual(localFailure.errors.map(e => e.message), ["taskbar cleanup failed"]);
 assert.ok(calls.includes("desktop-ready") && calls.includes("startup"));
-for (const service of ["restore", "disable", "yorenet", "internet-toast", "awareness"]) assert.ok(!calls.includes(service), service);
+for (const service of ["restore", "disable", "yorenet", "internet-toast", "appletalk-trigger", "awareness"]) assert.ok(!calls.includes(service), service);
 calls.length = 0;
 let finishService;
 let reenteredDisposal;

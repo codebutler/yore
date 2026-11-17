@@ -301,6 +301,14 @@ class FileTile is Text {
   // The file's name, under its glyph.
   title=(value as String)
 
+  // The size of the file's picture, in pixels (24 by default): its glyph or
+  // thumbnail, and the room its name has under it.
+  iconSize as Num
+
+  // The size of the file's picture, in pixels (24 by default): its glyph or
+  // thumbnail, and the room its name has under it.
+  iconSize=(value as Num)
+
   // The file's name, under its glyph.
   title(text as String) as FileTile
 
@@ -312,6 +320,13 @@ class FileTile is Text {
 
   // A better glyph, once the file's content type is known.
   spec(value as String or GlyphComposite) as FileTile
+
+  // The size of the file's picture, in pixels (24 by default): its glyph or
+  // thumbnail, and the room its name has under it.
+  iconSize(px as Num) as FileTile
+
+  // The size of the file's picture, in pixels.
+  getIconSize() as Num
 
   // The syncing badge, and the tooltip naming its direction.
   syncing() as FileTile
@@ -1082,6 +1097,30 @@ class Repeater is Widget {
   // Makes an empty list.
   construct new()
 
+  // Builds its rows as they come into view: the list has `count` rows, and
+  // for each one it shows it hands the program an empty row to fill
+  // (`onRowNeeded`), which it gives back when the row leaves the view
+  // (`onRowReleased`). A long list costs only the rows on screen. A new count
+  // keeps the rows already shown below it; the program refills a row whose
+  // item changed. Picking, the keys and the empty note work as for any rows.
+  rowCount as Num
+
+  // Builds its rows as they come into view: the list has `count` rows, and
+  // for each one it shows it hands the program an empty row to fill
+  // (`onRowNeeded`), which it gives back when the row leaves the view
+  // (`onRowReleased`). A long list costs only the rows on screen. A new count
+  // keeps the rows already shown below it; the program refills a row whose
+  // item changed. Picking, the keys and the empty note work as for any rows.
+  rowCount=(value as Num)
+
+  // The size of a row not yet shown, in pixels (a column's row height, a
+  // row's row width): rows shown are measured. 24 by default.
+  estimatedRowSize as Num
+
+  // The size of a row not yet shown, in pixels (a column's row height, a
+  // row's row width): rows shown are measured. 24 by default.
+  estimatedRowSize=(value as Num)
+
   // Which way the rows stack: top to bottom ("column") or left to right
   // ("row").
   direction as "column" or "row"
@@ -1105,12 +1144,34 @@ class Repeater is Widget {
   rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves.
+  // the rows reorder, and clears when the row leaves. With rows on request
+  // (`rowCount`) the pick is a place: it clears only past a new count, and a
+  // program whose items move sets it again.
   selectedIndex as Num or Null
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves.
+  // the rows reorder, and clears when the row leaves. With rows on request
+  // (`rowCount`) the pick is a place: it clears only past a new count, and a
+  // program whose items move sets it again.
   selectedIndex=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))
+
+  // Builds its rows as they come into view: the list has `count` rows, and
+  // for each one it shows it hands the program an empty row to fill
+  // (`onRowNeeded`), which it gives back when the row leaves the view
+  // (`onRowReleased`). A long list costs only the rows on screen. A new count
+  // keeps the rows already shown below it; the program refills a row whose
+  // item changed. Picking, the keys and the empty note work as for any rows.
+  rowCount(count as Num) as Repeater
+
+  // How many rows it has (built or not).
+  getRowCount() as Num
+
+  // The size of a row not yet shown, in pixels (a column's row height, a
+  // row's row width): rows shown are measured. 24 by default.
+  estimatedRowSize(size as Num) as Repeater
+
+  // The size of a row not yet shown.
+  getEstimatedRowSize() as Num
 
   // Which way the rows stack: top to bottom ("column") or left to right
   // ("row").
@@ -1146,15 +1207,20 @@ class Repeater is Widget {
   bindRowsSelectable(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Repeater
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves.
+  // the rows reorder, and clears when the row leaves. With rows on request
+  // (`rowCount`) the pick is a place: it clears only past a new count, and a
+  // program whose items move sets it again.
   selectedIndex() as Repeater
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves.
+  // the rows reorder, and clears when the row leaves. With rows on request
+  // (`rowCount`) the pick is a place: it clears only past a new count, and a
+  // program whose items move sets it again.
   selectedIndex(index as Num) as Repeater
 
   // Its rows, in order: every one it holds, whether or not it is drawn now (a
-  // long list draws only the rows near the view).
+  // long list draws only the rows near the view). Rows on request
+  // (`rowCount`) are only the ones built now, near the view.
   getRows() as List(of WidgetNode)
 
   // The index of the picked row, or null.
@@ -1167,12 +1233,26 @@ class Repeater is Widget {
   // and its SelectionChange writes the cell.
   linkSelectedIndex(cell as Signal(of Num)) as Repeater
 
+  // A row is coming into view (`rowCount`): put its content in `e.row`.
+  onRowNeeded(fn as Fn(RepeaterRowRequest))
+
+  // A row left the view (or the list): `e.row` is the program's again, to
+  // dispose with whatever it built for it.
+  onRowReleased(fn as Fn(RepeaterRowRequest))
+
   // The user picked a row (a click, or a navigation key), or the picked row
   // left: its index, or null.
   onSelectionChange(fn as Fn(RepeaterSelectionChangeEvent))
 
   // The user activated a row: Enter on the picked row, or a double-click.
   onItemActivate(fn as Fn(RepeaterItemActivateEvent))
+}
+
+// One row of a Repeater whose rows are built as they come into view
+// (`rowCount` with `onRowNeeded`): an empty box the program fills. While the
+// list's rows may be picked it wears the desktop's hover and selected washes,
+// as a ListView's rows do.
+class RepeaterRow is Widget {
 }
 
 // A scrolling layout of fixed-size tiles, realized only near the viewport.
@@ -1547,6 +1627,19 @@ class TreeReorder(of T as Tree) {
 
   // The place among that parent's children, once the moving rows are out.
   index as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A row a Repeater asks its program to fill (`onRowNeeded`), or gives back
+// (`onRowReleased`).
+class RepeaterRowRequest(of T as Repeater) {
+  // Where the row is in the list.
+  index as Num
+
+  // The row: an empty box the program puts the row's content in (`child`).
+  row as RepeaterRow
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { describe, expect, test } from "bun:test";
 import { Window } from "../../../gui/toolkit.ts";
 import {
@@ -26,7 +27,7 @@ describe("window policy state", () => {
       redo: () => {},
     };
     const revert = { enabled: () => true };
-    const prompt = async () => true;
+    const prompt = () => fixturePromise(() => true);
 
     setWindowHistory(window, history);
     setWindowRevert(window, revert);
@@ -46,10 +47,10 @@ describe("window policy state", () => {
       redo: () => {},
     });
     setWindowRevert(window, { enabled: () => true });
-    setWindowClosePrompt(window, async () => true);
+    setWindowClosePrompt(window, () => fixturePromise(() => true));
     setWindowCloseAction(window, () => {});
     setWindowDocumentEdited(window, true);
-    setWindowDocumentDirtyApplier(window, async () => undefined);
+    setWindowDocumentDirtyApplier(window, () => fixturePromise(() => undefined));
     clearWindowPolicyState(window);
 
     expect(getWindowHistory(window)).toBeNull();
@@ -65,8 +66,10 @@ describe("window policy state", () => {
     let applied = 0;
 
     setWindowDocumentEdited(window, true);
-    setWindowDocumentDirtyApplier(window, async () => {
-      applied++;
+    setWindowDocumentDirtyApplier(window, () => {
+      return fixturePromise(() => {
+        applied++;
+      });
     });
 
     expect(isWindowDocumentEdited(window)).toBe(true);

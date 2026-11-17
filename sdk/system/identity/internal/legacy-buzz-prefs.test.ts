@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { migrateLegacyBuzzPrefs, type BuzzPrefsTarget } from "./legacy-buzz-prefs.ts";
@@ -43,7 +44,12 @@ describe("migrateLegacyBuzzPrefs", () => {
     const { target, values } = memoryPrefs();
     const first = migrateLegacyBuzzPrefs({ awayMessage: "brb", other: true }, target);
     expect(first).toEqual({ other: true });
-    expect(migrateLegacyBuzzPrefs(first!, target)).toBeNull();
+    expect(
+      migrateLegacyBuzzPrefs(
+        requireFixture(first, "legacy-buzz-prefs.test.ts:46: expected first"),
+        target,
+      ),
+    ).toBeNull();
     expect(migrateLegacyBuzzPrefs(undefined, target)).toBeNull();
     expect(values.get("buzz.awayMessage")).toBe("brb");
   });

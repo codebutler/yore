@@ -17,9 +17,9 @@ test("mounted windows share one ledger subscription and the last disposal releas
   try {
     expect(subscribe).toHaveBeenCalledTimes(1);
     expect(ledger.active).toBe(true);
-    stops[0]!();
+    stops[0]();
     expect(ledger.active).toBe(true);
-    stops[1]!();
+    stops[1]();
     expect(ledger.active).toBe(wasActive);
   } finally {
     for (const stop of stops) stop();

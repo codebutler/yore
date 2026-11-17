@@ -1,3 +1,4 @@
+import { defined } from "../../invariants.ts";
 import { BUILTIN_DESIGNS, OTHER_SHAPE } from "./catalog.ts";
 export { controlShape, type ControlShape } from "./catalog.ts";
 // Control registry — every control the Toolbox offers, as a generic control
@@ -34,7 +35,7 @@ const BUILTIN_TYPES: readonly ControlType[] = BUILTIN_DESIGNS.map(widgetControlT
 
 /** The controls offered for new placement in Wrench. */
 export const CONTROL_TYPES: readonly ControlType[] = BUILTIN_TYPES.filter(
-  (type) => type.design?.toolbox !== "hidden",
+  (type) => type.design.toolbox !== "hidden",
 );
 
 /** A Toolbox control, or null for any other type name. */
@@ -92,7 +93,7 @@ const placeholders = new Map<string, ControlType>();
 function placeholderType(type: string): ControlType {
   let found = placeholders.get(type);
   if (found) return found;
-  const box = builtinControlType("Box")!;
+  const box = defined(builtinControlType("Box"), 'builtinControlType("Box") must exist');
   const missing = () =>
     new Error(`${type} is not a control this project has: no UserControl or library provides it.`);
   found = {

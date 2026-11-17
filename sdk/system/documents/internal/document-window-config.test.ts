@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // A document window built in code (a Wrench made app's document form) is
 // mounted with its file: the chrome finds the draft through the window's
 // instance key, so closing an edited draft asks "Delete this draft?" as a
@@ -8,11 +10,13 @@ import { expect, mock, test } from "bun:test";
 
 const asked: string[] = [];
 const dialog = { ...(await import("../../dialog.ts")) };
-mock.module("../../dialog.ts", () => ({
+await mock.module("../../dialog.ts", () => ({
   ...dialog,
-  confirmDialog: async (message: string) => {
-    asked.push(message);
-    return false;
+  confirmDialog: (message: string) => {
+    return fixturePromise(() => {
+      asked.push(message);
+      return false;
+    });
   },
 }));
 
@@ -49,9 +53,9 @@ test("a built document window mounts with its file, so an edited draft asks befo
   const draft = "/Home/Library/Notes/Drafts/Untitled note.wrennote";
   const files = new Map([["ino-7", draft]]);
   const vfs = {
-    pathFor: async (id: string) => files.get(id) ?? null,
-    stat: async () => null,
-    statById: async () => null,
+    pathFor: (id: string) => fixturePromise(() => files.get(id) ?? null),
+    stat: () => fixturePromise(() => null),
+    statById: () => fixturePromise(() => null),
     watch: () => ({ cancel() {} }),
     isWritablePath: () => true,
   };
@@ -68,13 +72,21 @@ test("a built document window mounts with its file, so an edited draft asks befo
     expect(await currentPath(win, vfs)).toBe(draft);
     markDocumentEdited(win);
     // The user's close: the chrome asks, and Cancel keeps the window.
-    expect(await getWindowClosePrompt(win)!()).toBe(false);
+    expect(
+      await requireFixture(
+        getWindowClosePrompt(win),
+        "document-window-config.test.ts:73: expected getWindowClosePrompt(win)",
+      )(),
+    ).toBe(false);
     expect(asked).toEqual(["Delete this draft?"]);
     // Answered Delete, the window leaves and its draft goes to the Trash on
     // the way out. The chrome's path follower then re-marks the leaving
     // window: that must not supersede the close, or the window is never
     // disposed (it stayed closed and mounted).
-    const leaving = system.prepareDetach(win)!;
+    const leaving = requireFixture(
+      system.prepareDetach(win),
+      "document-window-config.test.ts:77: expected system.prepareDetach(win)",
+    );
     expect(leaving.current()).toBe(true);
     files.set("ino-7", "/Home/Trash/Untitled note.wrennote");
     setWindowDirty(win, false);

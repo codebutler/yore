@@ -31,6 +31,7 @@
 //   junction's label (same y); it carries no label column of its own.
 // So y is strictly increasing in item order and never decreasing in miles.
 
+import { atIndex, must } from "./must.ts";
 import type { Compass8, Itinerary, RoadRef, Step } from "./itinerary.ts";
 import { stopLetter } from "./directions-model.ts";
 import { roadLabel, shieldSpec } from "./shields.ts";
@@ -96,7 +97,7 @@ export function stepAtMiles(it: Itinerary, miles: number): number {
   const m = miles * MI;
   let last = 0;
   for (let i = 0; i < it.steps.length; i++) {
-    const s = it.steps[i]!;
+    const s = atIndex(it.steps, i);
     if (s.totalMeters > m + 1e-6) break;
     if (s.legMeters > 0 && m < s.totalMeters + s.legMeters) return i;
     last = i;
@@ -119,13 +120,13 @@ function candidates(it: Itinerary): Candidate[] {
   const letters = stopLetters(it);
   const stopRows = [...letters.keys()];
   stopRows.forEach((i, n) => {
-    const s = it.steps[i]!;
+    const s = atIndex(it.steps, i);
     out.push({
       kind: "stop",
       label: city(s.near),
       miles: s.totalMeters / MI,
       step: i,
-      letter: letters.get(i)!,
+      letter: must(letters.get(i), "letters.get(i)"),
       tone: n === 0 ? "start" : n === stopRows.length - 1 ? "end" : "mid",
     });
   });
@@ -176,13 +177,13 @@ function candidates(it: Itinerary): Candidate[] {
 export function layoutRibbon(it: Itinerary, height: number): RibbonItem[] {
   const all = candidates(it);
   if (!all.length) return [];
-  const total = Math.max(it.meters / MI, all.at(-1)!.miles, 1e-9);
+  const total = Math.max(it.meters / MI, must(all.at(-1), "all.at(-1)").miles, 1e-9);
   const scale = Math.max(MIN_SCALE, (height - 2 * PAD) / total);
   const out: RibbonItem[] = [];
   let prevMiles = 0;
   let prevY = PAD;
   for (let i = 0; i < all.length; i++) {
-    const c = all[i]!;
+    const c = atIndex(all, i);
     const last = out.at(-1);
     if (c.kind === "shield" && last?.kind === "junction" && last.miles === c.miles) {
       out.push({ ...c, y: last.y });
@@ -219,7 +220,7 @@ interface Anchor {
 function anchors(items: readonly RibbonItem[]): Anchor[] {
   const out: Anchor[] = [{ miles: 0, top: PAD, bottom: PAD }];
   for (const it of items) {
-    const a = out.at(-1)!;
+    const a = must(out.at(-1), "out.at(-1)");
     if (it.miles === a.miles) a.bottom = Math.max(a.bottom, it.y);
     else out.push({ miles: it.miles, top: it.y, bottom: it.y });
   }
@@ -229,31 +230,31 @@ function anchors(items: readonly RibbonItem[]): Anchor[] {
 /** Where `miles` sits on the ribbon: linear between the items around it. */
 export function milesToY(items: readonly RibbonItem[], miles: number): number {
   const as = anchors(items);
-  if (miles <= as[0]!.miles) return as[0]!.top;
+  if (miles <= atIndex(as, 0).miles) return atIndex(as, 0).top;
   for (let i = 1; i < as.length; i++) {
-    const a = as[i - 1]!;
-    const b = as[i]!;
+    const a = atIndex(as, i - 1);
+    const b = atIndex(as, i);
     if (miles <= b.miles) {
       if (miles === b.miles) return b.top;
       return a.bottom + ((miles - a.miles) / (b.miles - a.miles)) * (b.top - a.bottom);
     }
   }
-  return as.at(-1)!.bottom;
+  return must(as.at(-1), "as.at(-1)").bottom;
 }
 
 /** The mileage at ribbon height `y` (the inverse of milesToY). */
 export function yToMiles(items: readonly RibbonItem[], y: number): number {
   const as = anchors(items);
-  if (y <= as[0]!.top) return as[0]!.miles;
+  if (y <= atIndex(as, 0).top) return atIndex(as, 0).miles;
   for (let i = 0; i < as.length; i++) {
-    const b = as[i]!;
+    const b = atIndex(as, i);
     if (y <= b.bottom) {
       if (y >= b.top) return b.miles;
-      const a = as[i - 1]!;
+      const a = atIndex(as, i - 1);
       return a.miles + ((y - a.bottom) / (b.top - a.bottom)) * (b.miles - a.miles);
     }
   }
-  return as.at(-1)!.miles;
+  return must(as.at(-1), "as.at(-1)").miles;
 }
 
 /** The step a click at ribbon height `y` selects: the nearest item's within

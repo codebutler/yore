@@ -36,7 +36,9 @@ export const startMenuDependencies = {
   showLogOffDialog,
   openRunDialog,
   onMetaTap: (callback) => busOn(TOPIC_META_TAP, callback),
-  onOpened: () => busEmit(TOPIC_START_MENU_OPENED),
+  onOpened: () => {
+    busEmit(TOPIC_START_MENU_OPENED);
+  },
   isAppInputCaptured,
   onGlobalKeys,
   isMobile,

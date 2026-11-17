@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { required } from "../../../std/testing/required.ts";
+import { loadTcpipTestModule, type TcpipTestModule } from "./tcpip-test.ts";
 // Tests for the vnet host-services seam (sdk/system/vnet/internal/services.js) — the registry
 // mechanics against a fake stack, plus a REAL end-to-end pass over the
 // vendored tcpip.js lwIP stack: the /Ctl protocol (sdk/lib/emulator/internal/guest-ctl/tcp.js) and
@@ -29,13 +30,16 @@ const dec = new TextDecoder();
 // (its inlined readable-stream shim has a stub Readable.toWeb), so hide the
 // node version marker for the import: the bundle then takes its fetch() path,
 // and bun's fetch supports file:// URLs. Browser behavior is untouched.
-let createStack;
+let createStack: TcpipTestModule["createStack"];
 beforeAll(async () => {
-  ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
+  ({ createStack } = await loadTcpipTestModule());
 });
 
 /** Collect one reply (possibly chunked) from a reader until `pred` says done. */
-async function readUntil(reader, pred) {
+async function readUntil(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  pred: (bytes: Uint8Array) => boolean,
+) {
   let buf = new Uint8Array(0);
   for (;;) {
     const { value, done } = await reader.read();
@@ -117,7 +121,12 @@ describe("vnet services registry", () => {
 
   test("UDP service receives endpoint metadata and replies through lwIP", async () => {
     const stack = await createStack();
-    const seen = [];
+    const seen: {
+      host: string;
+      port: number;
+      local: { address: string; port: number } | undefined;
+      data: string;
+    }[] = [];
     const svc = registerUdpService({
       port: 7803,
       label: "UDP echo",
@@ -143,9 +152,13 @@ describe("vnet services registry", () => {
     });
     const reply = await Promise.race([
       client.readable.getReader().read(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("UDP reply timeout")), 1000)),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => {
+          reject(new Error("UDP reply timeout"));
+        }, 1000);
+      }),
     ]);
-    expect(dec.decode(reply.value.data)).toBe("udp-loopback");
+    expect(dec.decode(required(reply.value, "UDP response is present").data)).toBe("udp-loopback");
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({
       host: "::1",
@@ -173,7 +186,7 @@ describe("guest services over the real stack (loopback)", () => {
   test("/Ctl round-trip: CLIPSET, CLIPGET, OPEN, bad verb", async () => {
     const stack = await createStack();
     let clip = "";
-    const opened = [];
+    const opened: string[] = [];
     const svc = serveCtlTcp({
       openApp: (id) => opened.push(id),
       openPath: () => {},
@@ -193,7 +206,7 @@ describe("guest services over the real stack (loopback)", () => {
 
     // CLIPSET "hello\nguest" (binary-safe payload with a newline)
     const payload = "hello\nguest";
-    await w.write(enc.encode(`CLIPSET ${payload.length}\n${payload}`));
+    await w.write(enc.encode(`CLIPSET ${String(payload.length)}\n${payload}`));
     let reply = dec.decode(await readUntil(r, (b) => dec.decode(b).startsWith("OK")));
     expect(reply).toBe("OK 0\n");
     expect(clip).toBe(payload);
@@ -201,7 +214,7 @@ describe("guest services over the real stack (loopback)", () => {
     // CLIPGET returns it
     await w.write(enc.encode("CLIPGET 0\n"));
     reply = dec.decode(await readUntil(r, (b) => dec.decode(b).includes("\n" + payload)));
-    expect(reply).toBe(`OK ${payload.length}\n${payload}`);
+    expect(reply).toBe(`OK ${String(payload.length)}\n${payload}`);
 
     // OPEN calc
     await w.write(enc.encode("OPEN 4\ncalc"));
@@ -223,7 +236,7 @@ describe("guest services over the real stack (loopback)", () => {
     const stack = await createStack();
     const vfs = new MemVfs();
     await vfs.mkdir("/Docs");
-    await vfs.write("/Docs/hi.txt", { body: "hello 9p" });
+    await vfs.write("/Docs/hi.txt", { type: "file", body: "hello 9p" });
     const server = createNinePServer({ vfs, msize: 65536 });
     const svc = serveNinePTcp(server);
     expect(svc.port).toBe(NINEP_TCP_PORT);
@@ -234,7 +247,7 @@ describe("guest services over the real stack (loopback)", () => {
     const r = c.readable.getReader();
 
     // Frame builder: size[4] type[1] tag[2] + body
-    const msg = (type, tag, body) => {
+    const msg = (type: number, tag: number, body: Uint8Array) => {
       const f = new Uint8Array(7 + body.length);
       const dv = new DataView(f.buffer);
       dv.setUint32(0, f.length, true);
@@ -243,19 +256,19 @@ describe("guest services over the real stack (loopback)", () => {
       f.set(body, 7);
       return f;
     };
-    const str = (s) => {
+    const str = (s: string) => {
       const b = enc.encode(s);
       const out = new Uint8Array(2 + b.length);
       new DataView(out.buffer).setUint16(0, b.length, true);
       out.set(b, 2);
       return out;
     };
-    const u32 = (n) => {
+    const u32 = (n: number) => {
       const b = new Uint8Array(4);
       new DataView(b.buffer).setUint32(0, n >>> 0, true);
       return b;
     };
-    const cat = (...parts) => {
+    const cat = (...parts: Uint8Array[]) => {
       const len = parts.reduce((n, p) => n + p.length, 0);
       const out = new Uint8Array(len);
       let o = 0;
@@ -265,7 +278,7 @@ describe("guest services over the real stack (loopback)", () => {
       }
       return out;
     };
-    const wholeFrame = (b) =>
+    const wholeFrame = (b: Uint8Array) =>
       b.length >= 4 && b.length >= new DataView(b.buffer, b.byteOffset).getUint32(0, true);
 
     // Tversion(100): msize[4] version[s] → Rversion(101)
@@ -294,32 +307,32 @@ describe("guest services over the real stack (loopback)", () => {
 
 describe("connSurface", () => {
   test("adapts web streams to onData/write/onClose", async () => {
-    const toGuest = [];
-    let pushIn;
-    const readable = new ReadableStream({
+    const toGuest: Uint8Array[] = [];
+    let pushIn: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const readable = new ReadableStream<Uint8Array>({
       start(c) {
         pushIn = c;
       },
     });
-    const writable = new WritableStream({
+    const writable = new WritableStream<Uint8Array>({
       write(chunk) {
         toGuest.push(chunk);
       },
     });
     const surf = connSurface({ readable, writable });
-    const got = [];
+    const got: string[] = [];
     let closed = false;
     surf.onData((b) => got.push(dec.decode(b)));
     surf.onClose(() => {
       closed = true;
     });
-    pushIn.enqueue(enc.encode("abc"));
+    required(pushIn, "Readable stream starts synchronously").enqueue(enc.encode("abc"));
     await new Promise((r) => setTimeout(r, 10));
     expect(got).toEqual(["abc"]);
     surf.write(enc.encode("xyz"));
     await new Promise((r) => setTimeout(r, 10));
     expect(toGuest.length).toBe(1);
-    pushIn.close();
+    required(pushIn, "Readable stream starts synchronously").close();
     await new Promise((r) => setTimeout(r, 10));
     expect(closed).toBe(true);
   });

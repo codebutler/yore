@@ -1,3 +1,4 @@
+import { rejects } from "node:assert/strict";
 import { expect, test } from "bun:test";
 import { fetchAudioAssets } from "./fetch-audio-assets.ts";
 import { bindAudioAssets, readAudioAsset } from "./audio-assets.ts";
@@ -33,11 +34,14 @@ test("fetch audio reader preserves Request method, headers, body and URL", async
     expect(request.bodyUsed).toBe(true);
     for (const input of [server.url, server.url.href]) {
       const bytes = await readAudioAsset(input);
-      expect(JSON.parse(new TextDecoder().decode(bytes)).method).toBe("GET");
+      const record: unknown = JSON.parse(new TextDecoder().decode(bytes));
+      if (record === null || typeof record !== "object" || !("method" in record))
+        throw new Error("Expected audio response metadata");
+      expect(record.method).toBe("GET");
     }
   } finally {
     release();
-    server.stop(true);
+    await server.stop(true);
   }
 });
 
@@ -80,7 +84,7 @@ test("fetch audio reader retains inherited cancellation and explicit signal over
     expect(await ongoing).toBe(failure);
   } finally {
     finish(new Response());
-    server.stop(true);
+    await server.stop(true);
   }
 });
 
@@ -92,11 +96,14 @@ test("fetch audio reader retains data/blob bytes and HTTP failure context", asyn
       0, 128, 255,
     ]);
     expect([...(await fetchAudioAssets(blob))]).toEqual([0, 128, 255]);
-    await expect(fetchAudioAssets(server.url)).rejects.toThrow(
-      `Audio asset: HTTP 404: ${server.url}`,
-    );
+    await rejects(fetchAudioAssets(server.url), (actualFailure: unknown) => {
+      expect(actualFailure).toBeInstanceOf(Error);
+      if (!(actualFailure instanceof Error)) return false;
+      expect(actualFailure.message).toContain(`Audio asset: HTTP 404: ${server.url}`);
+      return true;
+    });
   } finally {
     URL.revokeObjectURL(blob);
-    server.stop(true);
+    await server.stop(true);
   }
 });

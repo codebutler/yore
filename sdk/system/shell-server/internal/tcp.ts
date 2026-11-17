@@ -24,12 +24,15 @@ function onTelnetConnection(conn: TcpConn): void {
   if (!getServingEnabledSync() || !active) {
     // Serving flipped off mid-flight — refuse.
     try {
-      conn.readable.cancel();
+      void conn.readable.cancel().catch(() => {});
     } catch {
       /* */
     }
     try {
-      conn.writable.getWriter().close();
+      void conn.writable
+        .getWriter()
+        .close()
+        .catch(() => {});
     } catch {
       /* */
     }
@@ -44,9 +47,9 @@ function onTelnetConnection(conn: TcpConn): void {
   acceptConnection({
     surface,
     transport: "telnet",
-    peer: `vnet:${port}`,
+    peer: `vnet:${String(port)}`,
     wrapSurface: (surf, session) => wrapTelnetSurface(surf, session),
-  }).catch((err) => {
+  }).catch((err: unknown) => {
     console.warn("[shell-server] telnet accept failed:", err);
     try {
       surface.close();

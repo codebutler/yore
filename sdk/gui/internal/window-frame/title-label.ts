@@ -50,10 +50,14 @@ export class WindowTitleLabel extends Widget {
       if (commit) opts.onCommit(value);
       else opts.onCancel();
     };
-    const cancel = () => finish(false);
+    const cancel = () => {
+      finish(false);
+    };
     this.#cancelEdit = cancel;
     input
-      .onEnter(() => finish(true))
+      .onEnter(() => {
+        finish(true);
+      })
       .onEscape(cancel)
       .onBlurValue(() => {
         finish(input.getValue().trim() !== opts.initial);

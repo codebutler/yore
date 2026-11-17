@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 // The designer metadata the generator wrote (sdk/wren/generated/designer/)
 // against the widgets and the generated Wren classes: every @wren-control
 // widget builds; each Properties row's setter takes its default and its
@@ -28,6 +29,7 @@ function live(kind: string, value: DesignValue): unknown {
 describe("designer metadata", () => {
   test("covers every control Wrench's Toolbox offers", () => {
     expect(DESIGNER_CONTROLS.map((c) => c.widget)).toEqual([
+      "AddressField",
       "Artboard",
       "AssistantCharacter",
       "AudioPlayer",
@@ -102,21 +104,24 @@ describe("designer metadata", () => {
 
   test("@wren-default auto marks a row derived: padding, radius and the accessible name, on the controls that list them", () => {
     const derived = (widget: string) =>
-      DESIGNER_CONTROLS.find((c) => c.widget === widget)!
+      requireFixture(
+        DESIGNER_CONTROLS.find((c) => c.widget === widget),
+        "designer.test.ts:105: expected DESIGNER_CONTROLS.find((c) => c.widget === widget)",
+      )
         .rows.filter((r) => r.derived)
         .map((r) => r.key)
         .sort();
     // Every control's Accessible Name is derived: its default is the name the widget gives itself.
     expect(derived("Button")).toEqual(["ariaLabel", "font", "padX", "padY", "rounded"]);
     expect(derived("Text")).toEqual(["ariaLabel", "padX", "padY", "rounded"]);
-    expect(derived("Box")).toEqual(["ariaLabel", "rounded"]);
+    expect(derived("Box")).toEqual(["ariaLabel", "padX", "padY", "rounded"]);
     expect(derived("Input")).toEqual(["ariaLabel"]);
   });
 
   // A tray kind (Timer) is made at run time from its rows, not built here.
   for (const control of DESIGNER_CONTROLS.filter((c) => !c.tray))
     test(`${control.widget}: builds, and every row round-trips its default`, () => {
-      const Widget = (Toolkit as unknown as Record<string, new () => AnyWidget>)[control.widget]!;
+      const Widget = (Toolkit as unknown as Record<string, new () => AnyWidget>)[control.widget];
       const widget = new Widget();
       for (const row of control.rows) {
         expect(typeof widget[row.setter]).toBe("function");
@@ -124,8 +129,8 @@ describe("designer metadata", () => {
         // A NAME default (`{ name: true }`) is the control's name.
         const stored =
           row.default !== null && typeof row.default === "object" ? "name1" : row.default;
-        widget[row.setter]!.call(widget, live(row.kind, stored as DesignValue));
-        expect([row.key, storedValue(widget[row.reader]!.call(widget))]).toEqual([row.key, stored]);
+        widget[row.setter].call(widget, live(row.kind, stored as DesignValue));
+        expect([row.key, storedValue(widget[row.reader].call(widget))]).toEqual([row.key, stored]);
       }
       widget.dispose();
     });
@@ -136,7 +141,7 @@ describe("designer metadata", () => {
         (d) => d.kind !== "topic" && d.name === control.widget,
       ) as ClassDesc;
       const props = new Set(lineage(desc).flatMap((c) => Object.keys(c.props)));
-      const events = new Set(lineage(desc).flatMap((c) => Object.keys(c.events ?? {})));
+      const events = new Set(lineage(desc).flatMap((c) => Object.keys(c.events)));
       for (const row of control.rows)
         expect([row.key, props.has(row.key)]).toEqual([row.key, true]);
       for (const event of control.events)

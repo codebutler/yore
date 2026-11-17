@@ -18,6 +18,7 @@ import {
   mkdir as vfsMkdir,
   isWritablePath,
 } from "../../sdk/system/files.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
@@ -39,7 +40,6 @@ import {
   type BurstEntry,
   type BurstWin,
   type BurstShareModule,
-  type BurstDoc,
   burstWindowInstanceKey,
 } from "./burst-window.ts";
 import type { BurstShareStatus, BurstShareEntry } from "./share.ts";
@@ -88,20 +88,25 @@ function isWinVisible(win: BurstWin): boolean {
   return !win.isMinimized() && !win.isClosed();
 }
 
-function pathLabel(path: string): string {
+function pathLabel(path: string | null | undefined): string {
+  if (path == null) throw new TypeError("Burst file metadata has no path");
   const base = path.slice(path.lastIndexOf("/") + 1);
   return base.replace(/\.[^.]+$/, "") || "Burst";
 }
 
-function newEntry(path: string | null, win: BurstWin, view: BurstViewHandle): BurstEntry {
+function newEntry(
+  path: string | null | undefined,
+  win: BurstWin,
+  view: BurstViewHandle,
+): BurstEntry {
   return {
     win,
     view,
     driver: null,
     path,
     id: null,
-    // Populated by the driver's loadDoc before any use (type-only cast).
-    doc: null as unknown as BurstDoc,
+    // The driver fills this after its asynchronous file read.
+    doc: null,
     panels: null,
     tool: "select",
     snap: true,
@@ -138,6 +143,25 @@ function attachDriver(entry: BurstEntry): Promise<void> {
     entry,
   );
   return entry.driver.ready;
+}
+
+function observeBurstFailure(completion: Promise<unknown>, label: string): void {
+  void completion.then(undefined, async (error: unknown) => {
+    const logger: { error(...args: unknown[]): unknown } = console;
+    try {
+      await logger.error(label, error);
+    } catch {
+      // A failed diagnostic sink must not create a detached rejection.
+    }
+  });
+}
+
+function flushEntry(entry: BurstEntry): void {
+  const owner = mountedEnvironmentOf(entry.win);
+  const saving = entry.driver?.flushSave();
+  if (!saving) return;
+  if (owner) owner.retirement.own(saving);
+  else observeBurstFailure(saving, "[burst] detached save failed:");
 }
 
 export function create() {
@@ -187,7 +211,8 @@ export function create() {
       onRedo: () => getEntry()?.driver?.redo(),
       onShare: () => {
         const entry = getEntry();
-        if (entry) void onShareClick(entry);
+        if (entry) return onShareClick(entry);
+        return;
       },
       canShare,
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
@@ -201,14 +226,18 @@ export function create() {
   // ── Collab ────────────────────────────────────────────────────────────────
   async function onShareClick(entry: BurstEntry): Promise<void> {
     if (entry.share) {
-      (await shareModule()).stopSharing(asShareEntry(entry));
+      await (await shareModule()).stopSharing(asShareEntry(entry));
       return;
     }
     const mod = await shareModule();
     entry.shareMod = asShareModule(mod);
     const link = await mod.startHost(asShareEntry(entry), {
-      onStatus: (s: BurstShareStatus) => onShareStatus(entry, s),
-      onStop: () => onShareStop(entry),
+      onStatus: (s: BurstShareStatus) => {
+        onShareStatus(entry, s);
+      },
+      onStop: () => {
+        onShareStop(entry);
+      },
     });
     entry.view.setSharing(!!entry.share);
     if (link) {
@@ -219,7 +248,7 @@ export function create() {
         parentWin: entry.win,
         onStop: () => entry.shareMod?.stopSharing(entry),
       });
-      entry.shareInfo.open();
+      await entry.shareInfo.open();
     }
   }
 
@@ -265,7 +294,7 @@ export function create() {
     const { win, value } = await mountToolkitWindow(
       {
         app: "burst",
-        title: "burst-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+        title: "burst-peer:" + (descriptor.hostPubkey.slice(0, 8) || "session"),
         label: "Connecting…",
         minimized: true,
         minWidth: 420,
@@ -274,7 +303,7 @@ export function create() {
         height: 560,
         isolated: true,
       },
-      (window) =>
+      (window): BurstViewHandle =>
         buildBurstView(
           window,
           burstViewOpts(() => entryRef, { canShare: false }),
@@ -304,12 +333,16 @@ export function create() {
           onStop: () => entry.shareMod?.stopSharing(entry),
         });
         await mod.startPeer(asShareEntry(entry), descriptor, {
-          onStatus: (s: BurstShareStatus) => onShareStatus(entry, s),
-          onStop: () => onShareStop(entry),
+          onStatus: (s: BurstShareStatus) => {
+            onShareStatus(entry, s);
+          },
+          onStop: () => {
+            onShareStop(entry);
+          },
           onDoc: (docStr: string) => entry.driver?.applyRemoteDoc(docStr),
         });
       })
-      .catch((e) => console.error("[burst] peer join failed:", e));
+      .catch((e: unknown) => console.error("[burst] peer join failed:", e));
     showWindowGroup(win);
   }
 
@@ -332,7 +365,7 @@ export function create() {
       const entry = getWindowInstance(win, burstWindowInstanceKey);
       if (!entry) return;
       if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
-      entry.driver?.flushSave();
+      flushEntry(entry);
       entry.unfollow?.();
       if (entry.saveTimer) {
         clearTimeout(entry.saveTimer);
@@ -340,8 +373,10 @@ export function create() {
       }
     });
     unbindPageHide = onPageHide(() => {
-      for (const win of liveBursts())
-        getWindowInstance(win, burstWindowInstanceKey)?.driver?.flushSave();
+      for (const win of liveBursts()) {
+        const entry = getWindowInstance(win, burstWindowInstanceKey);
+        if (entry) flushEntry(entry);
+      }
     });
   }
 
@@ -365,14 +400,14 @@ export function create() {
       await ensureParentFolders(target).catch(() => null);
       entryStat = await vfsWrite(target, { type: "burst", creator: "burst", body: "" });
     }
-    const id = entryStat.id!;
-    const startPath = entryStat.path!;
+    const id = entryStat.id;
+    const startPath = entryStat.path;
     let entryRef: BurstEntry | undefined;
-    const { win, value: view } = await mountToolkitInstanceWindow(
+    const { win, value: view } = await mountToolkitInstanceWindow<BurstViewHandle>(
       {
         app: "burst",
         instanceKey: id,
-        title: "burst:" + id,
+        title: "burst:" + String(id),
         label: pathLabel(startPath),
         document: burstDocumentCfg,
         minimized: true,
@@ -382,7 +417,7 @@ export function create() {
         height: 560,
         isolated: true,
       },
-      (window) =>
+      (window): BurstViewHandle =>
         buildBurstView(
           window,
           burstViewOpts(() => entryRef, { canShare: true }),
@@ -408,7 +443,7 @@ export function create() {
   function wireOwnerWindow(entry: BurstEntry): void {
     setWindowHistory(entry.win, entry.driver?.getHistory() ?? null);
     setWindowRevert(entry.win, {
-      enabled: () => !entry.share && isWritablePath(entry.path!),
+      enabled: () => !entry.share && entry.path != null && isWritablePath(entry.path),
       flush: () => entry.driver?.flushSave(),
       apply: () => entry.driver?.revertApply(),
     });
@@ -428,7 +463,8 @@ export function create() {
   function hide(): void {
     for (const win of liveBursts()) {
       if (isWinVisible(win)) {
-        getWindowInstance(win, burstWindowInstanceKey)?.driver?.flushSave();
+        const entry = getWindowInstance(win, burstWindowInstanceKey);
+        if (entry) flushEntry(entry);
         hideWindowGroup(win);
       }
     }
@@ -474,3 +510,9 @@ export function create() {
 }
 
 import * as browserVfs from "../../sdk/system/files.ts";
+
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "error"> & {
+  error(...args: unknown[]): unknown;
+};

@@ -32,6 +32,7 @@ const FROM = /^(sdk\/(system|net|lib)|shell)\//;
 const DOM_RENDERER = "sdk/platform/renderer/dom/";
 
 /** Why the edge breaks the rule, or null. */
+/** @param {string} from @param {string} to */
 export function rendererDomViolation(from, to) {
   if (!FROM.test(from) || !to.startsWith(DOM_RENDERER)) return null;
   return `${from
@@ -53,7 +54,7 @@ if (import.meta.main) {
     explain:
       "sdk/system, sdk/net, sdk/lib and shell must not import sdk/platform/renderer/dom/ (it binds shared code to the browser host). Read a renderer-neutral contract under sdk/platform/ instead, or have the DOM host bind a seam at boot.",
     ok: (n) =>
-      `✓ renderer-dom-imports gate: sdk/system|net|lib and shell avoid renderer/dom/, apart from ${n} ledgered edges (delete-only).`,
+      `✓ renderer-dom-imports gate: sdk/system|net|lib and shell avoid renderer/dom/, apart from ${String(n)} ledgered edges (delete-only).`,
   });
   if (!ok) process.exit(1);
 }

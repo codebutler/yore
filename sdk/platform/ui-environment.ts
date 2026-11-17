@@ -24,8 +24,8 @@ export interface UiEnvironmentServices {
   /** Host can edit and select text in ordinary toolkit input controls. */
   readonly textInput?: boolean;
   readonly geometry: {
-    read(): { readonly width: number; readonly height: number; readonly scale: number };
-    subscribe(listener: () => void): Dispose;
+    read(this: void): { readonly width: number; readonly height: number; readonly scale: number };
+    subscribe(this: void, listener: () => void): Dispose;
   };
   readonly preferences: {
     read(): {
@@ -68,10 +68,10 @@ export interface UiEnvironmentServices {
    *  default action before the next renderer event. */
   readonly pointerAction?: {
     subscribe(
-      listener: (sample: DesktopPointerSample) => "prevent-default" | "consume" | void,
+      listener: (sample: DesktopPointerSample) => "prevent-default" | "consume" | undefined,
       family?: "pointer" | "mouse",
     ): Dispose;
-    contextMenu(listener: (sample: DesktopRightClickSample) => "consume" | void): Dispose;
+    contextMenu(listener: (sample: DesktopRightClickSample) => "consume" | undefined): Dispose;
   };
 }
 
@@ -154,11 +154,17 @@ export class UiEnvironment {
       flush: () => {
         if (!closed) nativeMount.flush();
       },
-      unmount: () => finish(false),
-      dispose: () => finish(true),
+      unmount: () => {
+        finish(false);
+      },
+      dispose: () => {
+        finish(true);
+      },
     };
     this.#mounts.add(mount);
-    root.own(() => mount.unmount());
+    root.own(() => {
+      mount.unmount();
+    });
     return mount;
   }
 

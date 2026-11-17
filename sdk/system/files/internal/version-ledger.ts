@@ -364,7 +364,8 @@ export async function sweepSessions(
 ) {
   const ends = sessionsToSweep(sessions, opts.now, opts.aliveTabs);
   for (const e of ends) {
-    const row = sessions.find((s) => s.sid === e.sid)!;
+    const row = sessions.find((s) => s.sid === e.sid);
+    if (!row) throw new Error("Session sweep selected an unknown session");
     const live = row.implicit ? null : await opts.liveOf(row.recordId);
     await endSession(store, e.sid, live, {
       now: opts.now,

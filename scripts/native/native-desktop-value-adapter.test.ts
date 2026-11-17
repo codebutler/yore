@@ -1,3 +1,7 @@
+import { windowSystem } from "../../sdk/gui/internal/widgets/window.ts";
+import { FULL_DAMAGE } from "../../sdk/platform/renderer/output-damage.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { registerWindowSystemAdapter } from "../../sdk/gui/internal/window-system-adapters.ts";
 import { windowSystemDouble } from "../../sdk/gui/internal/testing/window-system-double.ts";
 import { afterEach, describe, expect, test } from "bun:test";
@@ -117,13 +121,13 @@ class Roots implements DesktopInputRoots {
           hit: (x: number, y: number) => x >= 0 && y >= 0 && x < 320 && y < 200,
           current: () => this.live,
         }),
-      pointer: (sample) => {
+      pointer: (sample: DesktopPointerSample) => {
         this.pointers.push(sample);
         this.onPointer?.(sample);
         return true;
       },
       pointerLeave: () => true,
-      wheel: (sample) => {
+      wheel: (sample: DesktopWheelSample) => {
         this.wheels.push(sample);
         return true;
       },
@@ -149,7 +153,7 @@ class Roots implements DesktopInputRoots {
   }
 }
 
-type FrameState = ReturnType<Window["frameState"]>;
+type FrameState = ReturnType<ReturnType<typeof windowSystem>["frameState"]>;
 
 const adapterReleases: Array<() => void> = [];
 afterEach(() => {
@@ -171,6 +175,7 @@ function semanticWindow(frameId: WidgetId): Window {
     taskButtonHidden: false,
     pinned: false,
     unsaved: false,
+    notResponding: false,
   };
   const facade = {
     frameId: () => frameId,
@@ -207,6 +212,7 @@ function frameReceipt(current: () => boolean = () => true): SkiaDesktopFrameRece
       geometry: Object.freeze({ width: 320, height: 200, scale: 2 }),
     }),
     current,
+    damage: FULL_DAMAGE,
   });
 }
 
@@ -214,7 +220,7 @@ function fixture(owned: Dispose[] = []) {
   const scheduler = new ManualUiScheduler();
   const order: string[] = [];
   const window = semanticWindow(41 as WidgetId);
-  const roots = new Roots(window.frameId(), order);
+  const roots = new Roots(windowSystem(window).frameId(), order);
   const windows = new DesktopWindowSystem(scheduler, {
     windowsChanged: () => {},
     windowOpened: () => {},
@@ -363,20 +369,34 @@ describe("native desktop value adapter", () => {
     const scheduler = new ManualUiScheduler();
     const keyboard = new UiKeyboard();
     const text = new SkiaText(canvasKit, {});
-    const initialSurface = canvasKit.MakeSurface(640, 400)!;
-    const nextSurface = canvasKit.MakeSurface(640, 400)!;
+    const initialSurface = required(
+      canvasKit.MakeSurface(640, 400),
+      "scripts/native/native-desktop-value-adapter.test.ts:357",
+    );
+    const nextSurface = required(
+      canvasKit.MakeSurface(640, 400),
+      "scripts/native/native-desktop-value-adapter.test.ts:358",
+    );
     const skia = await createSkiaDesktopEnvironment({
       kit: canvasKit,
       frame: {
         surface: {
           ownership: "owned",
           value: initialSurface,
-          dispose: () => initialSurface.dispose(),
+          dispose: () => {
+            initialSurface.dispose();
+          },
         },
         surfacePixels: { width: 640, height: 400 },
         geometry: { width: 320, height: 200, scale: 2 },
       },
-      text: { ownership: "owned", value: text, dispose: () => text.dispose() },
+      text: {
+        ownership: "owned",
+        value: text,
+        dispose: () => {
+          text.dispose();
+        },
+      },
       services: {
         ownership: "owned",
         value: {
@@ -390,7 +410,12 @@ describe("native desktop value adapter", () => {
           },
           scheduler,
           keyboard,
-          assets: { read: async () => new Uint8Array() },
+          links: {
+            open(href) {
+              throw new Error(`Native adapter fixture has no link navigation: ${href}`);
+            },
+          },
+          assets: { read: () => promiseFrom(() => new Uint8Array()) },
           fonts: { ready: async () => {} },
         },
         dispose: () => {
@@ -423,7 +448,9 @@ describe("native desktop value adapter", () => {
           surface: {
             ownership: "owned",
             value: nextSurface,
-            dispose: () => nextSurface.dispose(),
+            dispose: () => {
+              nextSurface.dispose();
+            },
           },
           surfacePixels: { width: 640, height: 400 },
           geometry: { width: 320, height: 200, scale: 2 },
@@ -515,7 +542,7 @@ describe("native desktop value adapter", () => {
     let recoveries = 0;
     const router = {
       pointer: (_sample: DesktopPointerSample, admission: { current(): boolean }) => {
-        capturedCurrent = admission.current;
+        capturedCurrent = admission.current.bind(admission);
         expect(admission.current()).toBe(true);
         try {
           adapter.consumeInputBatch(admitted({ kind: 6, focused: false }));
@@ -560,11 +587,14 @@ describe("native desktop value adapter", () => {
         sampleCount: 1,
       }),
     );
-    expect(capturedCurrent).not.toBeNull();
-    expect(capturedCurrent!()).toBe(false);
+    const readCapturedCurrent = (): (() => boolean) | null => capturedCurrent;
+    expect(readCapturedCurrent()).not.toBeNull();
+    expect(required(readCapturedCurrent(), "Native admission callback missing")()).toBe(false);
     expect((nestedFailure as Error).message).toContain("not reentrant");
     expect(recoveries).toBe(2); // geometry barrier, then focus-loss cancellation
-    expect(() => adapter.retryPendingCommands()).toThrow("disposed");
+    expect(() => {
+      adapter.retryPendingCommands();
+    }).toThrow("disposed");
     adapter.dispose();
   });
 
@@ -714,7 +744,9 @@ describe("native desktop value adapter", () => {
     expect(recoveries).toBe(2); // installation barrier, then terminal recovery
     expect(deactivations).toBe(1);
     expect(cleanups).toBe(1);
-    expect(() => adapter.retryPendingCommands()).toThrow("disposed");
+    expect(() => {
+      adapter.retryPendingCommands();
+    }).toThrow("disposed");
   });
 
   test("supersession drops stale activation and resync retry intents", () => {
@@ -756,14 +788,17 @@ describe("native desktop value adapter", () => {
     install(host.adapter, 1n, 1n, host.order);
     synchronize(host.adapter, 1n, 1n, 1n);
     const before = host.roots.cancelSessions;
-    const selected = host.windows.windows()[0]!;
+    const selected = required(
+      host.windows.windows()[0],
+      "scripts/native/native-desktop-value-adapter.test.ts:750",
+    );
     host.windows.bringToFront(selected);
-    expect(selected.frameState().active).toBe(true);
+    expect(windowSystem(selected).frameState().active).toBe(true);
     host.adapter.consumeInputBatch(
       admitted({ kind: 6, focused: false }, { kind: 8, reason: 2, previousEpoch: 1n, epoch: 2n }),
     );
     expect(host.roots.cancelSessions - before).toBe(1);
-    expect(selected.frameState().active).toBe(true);
+    expect(windowSystem(selected).frameState().active).toBe(true);
     host.adapter.handleEof();
     expect(host.roots.cancelSessions - before).toBe(1);
     expect(host.transport.acknowledgements).toHaveLength(1); // initial synchronization only
@@ -827,7 +862,9 @@ describe("native desktop value adapter", () => {
         () => {
           order.push("owned-second");
           adapter.handleEof();
-          expect(() => adapter.retryPendingCommands()).toThrow("disposed");
+          expect(() => {
+            adapter.retryPendingCommands();
+          }).toThrow("disposed");
           throw new Error("second disposer failed");
         },
       ],
@@ -847,11 +884,15 @@ describe("native desktop value adapter", () => {
       "first disposer failed",
     ]);
     expect(order).toEqual(["cancel", "deactivate", "owned-second", "owned-first"]);
-    expect(() => adapter.handleEof()).not.toThrow();
-    expect(() => adapter.dispose()).not.toThrow();
-    expect(() => adapter.consumeInputBatch(admitted({ kind: 6, focused: false }))).toThrow(
-      "disposed",
-    );
+    expect(() => {
+      adapter.handleEof();
+    }).not.toThrow();
+    expect(() => {
+      adapter.dispose();
+    }).not.toThrow();
+    expect(() => {
+      adapter.consumeInputBatch(admitted({ kind: 6, focused: false }));
+    }).toThrow("disposed");
   });
 
   test("terminally cleans transferred ownership when activation throws after installation", () => {
@@ -863,7 +904,9 @@ describe("native desktop value adapter", () => {
     };
     expect(() => install(host.adapter, 1n, 1n, host.order)).toThrow("activation transport failed");
     expect(cleanup).toEqual(["owned"]);
-    expect(() => host.adapter.retryPendingCommands()).toThrow("disposed");
+    expect(() => {
+      host.adapter.retryPendingCommands();
+    }).toThrow("disposed");
     host.dispose();
   });
 
@@ -897,7 +940,9 @@ describe("native desktop value adapter", () => {
     ).toThrow("superseded");
     expect(transport.activations).toHaveLength(0);
     expect(cleanup).toEqual(["owned"]);
-    expect(() => adapter.retryPendingCommands()).toThrow("disposed");
+    expect(() => {
+      adapter.retryPendingCommands();
+    }).toThrow("disposed");
   });
 
   test("cannot resurrect geometry after reentrant disposal during publication", () => {
@@ -929,7 +974,9 @@ describe("native desktop value adapter", () => {
     ).toThrow("disposed during installation");
     expect(transport.activations).toHaveLength(0);
     expect(cleanup).toEqual(["owned"]);
-    expect(() => adapter.dispose()).not.toThrow();
+    expect(() => {
+      adapter.dispose();
+    }).not.toThrow();
   });
 
   test("stops a leased batch when pointer delivery disposes reentrantly", () => {

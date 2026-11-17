@@ -21,7 +21,9 @@ page.on("console", (m) => {
     console.log("PAGE>", t.slice(0, 300));
   }
 });
-page.on("pageerror", (e) => console.log("PAGEERR>", e.message));
+page.on("pageerror", (e) => {
+  console.log("PAGEERR>", e.message);
+});
 
 await page.addInitScript(() => {
   window.__linuxWlDebug = true;
@@ -39,7 +41,9 @@ await page.evaluate(async () => {
   // This is EXACTLY what Terminal's "Linux" shell provider does:
   //   open: async () => (await loadAppModule("linux")).openConsole()
   // Phase 4d: openConsole() now also fires ensureWaylandProxy() automatically.
-  const sess = await linux.openConsole();
+  const { admitLinuxProbeConsole } = await import("/scripts/linux-demo/probe-console.ts");
+  if (!linux.openConsole) throw new Error("Linux app has no openConsole intent");
+  const sess = admitLinuxProbeConsole(await linux.openConsole());
   let buf = "";
   sess.onData((b) => {
     buf += typeof b === "string" ? b : new TextDecoder().decode(b);
@@ -75,7 +79,9 @@ for (let i = 0; i < 20; i++) {
   });
   const out = await page.evaluate(() => window.__wlOut || "");
   const hasShellPrompt = out.includes("# ");
-  console.log(`  [iter ${i}] comp module: ${compLoaded}, shell prompt: ${hasShellPrompt}`);
+  console.log(
+    `  [iter ${String(i)}] comp module: ${compLoaded}, shell prompt: ${String(hasShellPrompt)}`,
+  );
   if (hasShellPrompt) {
     // Shell is up; now wait a few more cycles for Greenfield + proxy to load
     if (i >= 6) {
@@ -89,7 +95,7 @@ for (let i = 0; i < 20; i++) {
 // The loop can also fall out having never seen a shell prompt, in which case
 // everything below runs against a guest that never came up. Report which it
 // was — the flag was being computed and then dropped on the floor.
-console.log(`Step 2 result: proxy/compositor ready = ${proxReady}`);
+console.log(`Step 2 result: proxy/compositor ready = ${String(proxReady)}`);
 if (!proxReady) console.log("  (never saw a shell prompt — later steps are expected to fail)");
 
 // Check shell output before sending wl-eyes
@@ -99,9 +105,11 @@ console.log("Shell output excerpt:", shellOut.slice(-300));
 // Verify env vars were auto-injected (look for the shell having processed the exports)
 // Note: exports don't produce visible output, so we check by having shell echo them
 console.log("Step 3: Verifying env vars were injected...");
-await page.evaluate(() =>
-  window.__wlSess.write("echo WLDISPLAY=$WAYLAND_DISPLAY XDG=$XDG_RUNTIME_DIR\n"),
-);
+await page.evaluate(() => {
+  const sess = window.__wlSess;
+  if (!sess) throw new Error("Linux console session is absent");
+  sess.write("echo WLDISPLAY=$WAYLAND_DISPLAY XDG=$XDG_RUNTIME_DIR\n");
+});
 await page.waitForTimeout(2000);
 const envCheck = await page.evaluate(() => window.__wlOut || "");
 console.log("Env check output (last 200):", envCheck.slice(-200));
@@ -110,7 +118,11 @@ console.log("Env vars auto-injected:", hasWaylandEnv);
 
 // NOW send ONLY `wl-eyes` — no manual exports, no manual waylandproxyd start
 console.log("Step 4: Sending ONLY `wl-eyes &` (no manual env exports or proxy start)");
-await page.evaluate(() => window.__wlSess.write("wl-eyes &\n"));
+await page.evaluate(() => {
+  const sess = window.__wlSess;
+  if (!sess) throw new Error("Linux console session is absent");
+  sess.write("wl-eyes &\n");
+});
 
 // Wait for wl-eyes window to appear; nudge the scheduler repeatedly
 console.log("Step 5: Waiting for wl-eyes yore-window to appear...");
@@ -134,12 +146,14 @@ for (let i = 0; i < 30; i++) {
     () => document.querySelectorAll('.yore-window[app="linux"]').length,
   );
   if (winCount > 0) {
-    console.log(`  [iter ${i}] yore-window[app=linux] count: ${winCount} — APPEARED!`);
+    console.log(
+      `  [iter ${String(i)}] yore-window[app=linux] count: ${String(winCount)} — APPEARED!`,
+    );
     winAppeared = true;
     break;
   }
   if (i % 5 === 0) {
-    console.log(`  [iter ${i}] yore-window[app=linux] count: 0 (still waiting...)`);
+    console.log(`  [iter ${String(i)}] yore-window[app=linux] count: 0 (still waiting...)`);
   }
 }
 
@@ -147,16 +161,35 @@ for (let i = 0; i < 30; i++) {
 const canvasInfo = await page.evaluate(() => {
   const wins = [...document.querySelectorAll('.yore-window[app="linux"]')];
   for (const w of wins) {
-    const root = w.$root || w.shadowRoot;
+    /** @type {unknown} */
+    const legacyRoot_root = Reflect.get(w, "$root");
+    if (
+      legacyRoot_root &&
+      !(legacyRoot_root instanceof Element) &&
+      !(legacyRoot_root instanceof DocumentFragment)
+    )
+      throw new TypeError("Diagnostic requires a DOM window root");
+    const root =
+      legacyRoot_root instanceof Element || legacyRoot_root instanceof DocumentFragment
+        ? legacyRoot_root
+        : w instanceof Element
+          ? w.shadowRoot
+          : null;
     const canvas = root && root.querySelector("canvas");
     if (!canvas || canvas.width <= 1) continue;
     const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Guest probe has no 2D canvas readback context");
     try {
       const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       let sum = 0,
         nz = 0;
       for (let j = 0; j < d.length; j += 4) {
-        sum += d[j] + d[j + 1] + d[j + 2];
+        const red = d[j],
+          green = d[j + 1],
+          blue = d[j + 2];
+        if (red === undefined || green === undefined || blue === undefined)
+          throw new Error("Incomplete pixel sample");
+        sum += red + green + blue;
         if (d[j] || d[j + 1] || d[j + 2]) nz++;
       }
       return { w: canvas.width, h: canvas.height, sum, nonzero: nz };
@@ -194,7 +227,7 @@ if (finalWinCount > 0) {
     await wlWin.screenshot({ path: winOut });
     console.log("window screenshot:", winOut);
   } catch (e) {
-    console.log("window screenshot failed:", e.message);
+    console.log("window screenshot failed:", String(e instanceof Error ? e.message : e));
   }
 }
 

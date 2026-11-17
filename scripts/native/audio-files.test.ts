@@ -1,3 +1,5 @@
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
@@ -7,14 +9,14 @@ import { dlopen, FFIType, ptr } from "bun:ffi";
 import { createNativeStorage, startNativeDesktop } from "./desktop.ts";
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 if (import.meta.main && process.argv[2] === "child") {
-  const profile = process.argv[3]!;
+  const profile = required(process.argv[3], "scripts/native/audio-files.test.ts:10");
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
   storage.local.set("yore-muted", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/audio-files.test.ts:17"),
     profile,
     bootUser: "Amp Test",
     width: 1280,
@@ -43,7 +45,7 @@ if (import.meta.main && process.argv[2] === "child") {
       ),
     });
     const app = await loadAppModule("amp");
-    assert.ok(app.openFile);
+    if (!app.openFile) throw new Error("Amp has no openFile handler");
     await app.openFile(entry);
     await until(
       () => desktop.audio.queuedBytes > 0,
@@ -56,7 +58,10 @@ if (import.meta.main && process.argv[2] === "child") {
       tree.scene.walk((node) => {
         if (node.state.content.text === "/ 0:15") {
           const item = tree.layout.get(node.id);
-          const natural = tree.target.text.measure(item.text!, item.paint.typography!);
+          const natural = tree.target.text.measure(
+            required(item.text, "scripts/native/audio-files.test.ts:59"),
+            required(item.paint.typography, "scripts/native/audio-files.test.ts:59"),
+          );
           assert.ok(
             item.rect.width + 0.001 >= natural.width,
             "Complete duration must fit on one line",
@@ -65,7 +70,15 @@ if (import.meta.main && process.argv[2] === "child") {
       });
     }
     const sdl = dlopen(
-      JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8")).sdl.path,
+      parseSdlBuildManifest(
+        await readFile(
+          join(
+            dirname(required(library, "scripts/native/audio-files.test.ts:68")),
+            "manifest.json",
+          ),
+          "utf8",
+        ),
+      ).sdl.path,
       { SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool } },
     );
     try {
@@ -124,7 +137,10 @@ if (import.meta.main && process.argv[2] === "child") {
         () => desktop.audio.queuedBytes > 0,
         "Playback must recover after an invalid file",
       );
-      await killApp("amp");
+      {
+        killApp("amp");
+        await Promise.resolve();
+      }
       assert.equal(desktop.audio.resources, 0);
     } finally {
       sdl.close();
@@ -158,16 +174,18 @@ if (import.meta.main && process.argv[2] === "child") {
     // Leave an opening decoder to the shared desktop session owner.
     const pending = createAudioMedia();
     pending.source("vendor/tuxracer/assets/music/winning.mp3");
-    const cancelled = pending.play().catch((error) => error);
+    const cancelled = pending.play().catch((error: unknown) => error);
     await desktop.dispose();
-    assert.equal((await cancelled).name, "AbortError");
+    const cancellation = await cancelled;
+    assert.ok(cancellation instanceof Error);
+    assert.equal(cancellation.name, "AbortError");
   } finally {
     await desktop.dispose();
   }
   assert.equal(desktop.audio.resources, 0);
   assert.equal(desktop.renderer.native.resources, 0);
   const restarted = await startNativeDesktop({
-    library: library!,
+    library: required(library, "scripts/native/audio-files.test.ts:170"),
     profile,
     bootUser: "Amp Test",
     width: 1280,

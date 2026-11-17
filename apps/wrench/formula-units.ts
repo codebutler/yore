@@ -1,5 +1,5 @@
 // Formula units (F16 § 11.1): every Properties formula — a control's bound
-// row, a tray Computed's Formula, a tray Signal's Value — is a unit of the
+// row or a command's, a tray Computed's Formula, a tray Signal's Value — is a unit of the
 // language service, `scratch` (it sees the program; the program does not
 // see it) and `formula` (indexed for references and rename, listed in
 // Problems). Its id names the form, the object and the row, so the view can
@@ -34,13 +34,16 @@ export function parseFormulaUnit(id: string): FormulaUnitRef | null {
 /** The label a hover says a formula is declared in: `Form1 ▸ status.Text`. */
 function unitLabel(form: FormDoc, object: ControlSpec | TrayItemSpec, key: string): string {
   const row =
-    key === "formula" || key === "value" ? "" : `.${key[0]!.toUpperCase()}${key.slice(1)}`;
+    key === "formula" || key === "value" ? "" : `.${key.charAt(0).toUpperCase()}${key.slice(1)}`;
   return `${form.form.name} ▸ ${object.name}${row}`;
 }
 
 /** Every formula of one form as units. */
-export function formFormulaUnits(formId: string, doc: FormDoc): SourceUnit[] {
-  const out: SourceUnit[] = [];
+export function formFormulaUnits(
+  formId: string,
+  doc: FormDoc,
+): Array<SourceUnit & { label: string }> {
+  const out: Array<SourceUnit & { label: string }> = [];
   for (const c of doc.controls) {
     for (const [key, bind] of Object.entries(c.binds ?? {}))
       out.push({
@@ -65,6 +68,15 @@ export function formFormulaUnits(formId: string, doc: FormDoc): SourceUnit[] {
               formula: true,
             });
   }
+  for (const c of doc.commands)
+    for (const [key, bind] of Object.entries(c.binds ?? {}))
+      out.push({
+        id: formulaUnitId({ formId, objectId: c.id, key }),
+        source: bind.formula,
+        label: `${doc.form.name} ▸ ${c.name}.${key.charAt(0).toUpperCase()}${key.slice(1)}`,
+        scratch: true,
+        formula: true,
+      });
   for (const t of doc.tray ?? []) {
     if (t.kind === "Computed")
       out.push({
@@ -178,42 +190,52 @@ export function bindingCycles(formId: string, doc: FormDoc): BindingCycle[] {
     (nodes.get(id)?.names ?? []).flatMap((name) => byName.get(name) ?? []).filter((x) => x !== id);
   // Tarjan.
   let index = 0;
-  const at = new Map<string, number>();
-  const low = new Map<string, number>();
-  const stack: string[] = [];
+  interface Visit {
+    readonly node: Node;
+    readonly at: number;
+    low: number;
+  }
+  const visits = new Map<string, Visit>();
+  const stack: Visit[] = [];
   const on = new Set<string>();
   const cycles: BindingCycle[] = [];
-  const visit = (v: string): void => {
-    at.set(v, index);
-    low.set(v, index);
+  const visit = (v: string): Visit => {
+    const node = nodes.get(v);
+    if (!node) throw new Error(`Binding graph refers to missing node ${v}`);
+    const current: Visit = { node, at: index, low: index };
+    visits.set(v, current);
     index++;
-    stack.push(v);
+    stack.push(current);
     on.add(v);
     for (const w of edges(v)) {
-      if (!at.has(w)) {
-        visit(w);
-        low.set(v, Math.min(low.get(v)!, low.get(w)!));
-      } else if (on.has(w)) low.set(v, Math.min(low.get(v)!, at.get(w)!));
+      const seen = visits.get(w);
+      if (!seen) {
+        const child = visit(w);
+        current.low = Math.min(current.low, child.low);
+      } else if (on.has(w)) current.low = Math.min(current.low, seen.at);
     }
-    if (low.get(v) === at.get(v)) {
-      const component: string[] = [];
-      let w: string;
+    if (current.low === current.at) {
+      const component: Node[] = [];
+      let popped: Visit;
       do {
-        w = stack.pop()!;
-        on.delete(w);
-        component.push(w);
-      } while (w !== v);
+        const top = stack.pop();
+        if (!top) throw new Error("Binding graph cycle stack ended before its root");
+        popped = top;
+        on.delete(popped.node.id);
+        component.push(popped.node);
+      } while (popped !== current);
       const self = component.length === 1 && edges(v).includes(v);
       if (component.length > 1 || self) {
         const ordered = component.reverse();
-        const names = ordered.map((id) => nodes.get(id)!.name);
+        const names = ordered.map((node) => node.name);
         cycles.push({
-          units: ordered.map((id) => nodes.get(id)!.unit).filter((u): u is string => u !== null),
-          path: [...names, names[0]!].join(" → "),
+          units: ordered.map((node) => node.unit).filter((u): u is string => u !== null),
+          path: [...names, names[0]].join(" → "),
         });
       }
     }
+    return current;
   };
-  for (const id of nodes.keys()) if (!at.has(id)) visit(id);
+  for (const id of nodes.keys()) if (!visits.has(id)) visit(id);
   return cycles;
 }

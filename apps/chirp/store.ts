@@ -67,10 +67,10 @@ export interface ChirpStore {
   knownEvents: Map<string, ChirpEvent>;
   me(): { pubkey: string; screenName?: string | null } | null;
 
-  ingestEvent(ev: ChirpEvent): void;
-  ingestProfile(ev: ProfileEvent): void;
+  ingestEvent(ev: ChirpEvent | null | undefined): void;
+  ingestProfile(ev: ProfileEvent | null | undefined): void;
   touchProfiles(): void;
-  setRoster(r: RosterEntry[]): void;
+  setRoster(r: RosterEntry[] | null | undefined): void;
   getRosterList(): RosterEntry[];
   profileFor(pk: string): ProfileEvent | undefined;
 
@@ -131,7 +131,9 @@ export function createChirpStore(): ChirpStore {
   const identiconCache = new Map<string, Promise<string>>();
   const avatarUrlCache = new Map<string, string>();
 
-  const bump = (s: Signal<number>) => s.set(s.get() + 1);
+  const bump = (s: Signal<number>) => {
+    s.set(s.get() + 1);
+  };
   const me = () => current();
 
   const allEvents = (): ChirpEvent[] => [...knownEvents.values()];
@@ -189,7 +191,7 @@ export function createChirpStore(): ChirpStore {
   function hashtagFeed(tag: string): ChirpEvent[] {
     eventsVersion.get();
     filtersVersion.get();
-    return (topLevelPosts(allEvents()) as ChirpEvent[])
+    return topLevelPosts(allEvents())
       .filter((e) => !feedHidden(e.author))
       .filter((e) =>
         parseHashtags(e.text || "")
@@ -210,7 +212,7 @@ export function createChirpStore(): ChirpStore {
   function listFeed(members: Set<string>): ChirpEvent[] {
     eventsVersion.get();
     filtersVersion.get();
-    return (topLevelPosts(allEvents()) as ChirpEvent[])
+    return topLevelPosts(allEvents())
       .filter((e) => members.has(e.author))
       .filter((e) => !feedHidden(e.author));
   }
@@ -247,7 +249,9 @@ export function createChirpStore(): ChirpStore {
       profiles.set(ev.author, ev);
       bump(profilesVersion);
     },
-    touchProfiles: () => bump(profilesVersion),
+    touchProfiles: () => {
+      bump(profilesVersion);
+    },
 
     setRoster(r) {
       roster = r || [];
@@ -344,7 +348,7 @@ export function createChirpStore(): ChirpStore {
     followedPubkeys: () => [...followSet],
 
     identiconDataUri(pk, size) {
-      const key = `${pk}|${size}`;
+      const key = `${pk}|${String(size)}`;
       let p = identiconCache.get(key);
       if (!p) {
         p = identiconSvg(pk, size).then(
@@ -379,15 +383,17 @@ export function createChirpStore(): ChirpStore {
       if (!ref || !ref.hash) return null;
       let url = avatarUrlCache.get(ref.hash);
       if (url) return url;
-      let rec = (await hasMedia(ref.hash)) ? await getMedia(ref.hash) : null;
+      let rec: Awaited<ReturnType<typeof netRequestMedia>> = (await hasMedia(ref.hash))
+        ? await getMedia(ref.hash)
+        : null;
       if (!rec) rec = await netRequestMedia(pk, ref.hash);
       if (!rec) return null;
-      if ((rec as unknown as { url?: string }).url) {
-        url = (rec as unknown as { url: string }).url;
+      if (rec.url) {
+        url = rec.url;
         avatarUrlCache.set(ref.hash, url);
         return url;
       }
-      if (!rec.blob || rec.blob.size === 0) return null;
+      if (rec.blob.size === 0) return null;
       url = avatarUrlCache.get(ref.hash);
       if (!url) {
         url = URL.createObjectURL(rec.blob);

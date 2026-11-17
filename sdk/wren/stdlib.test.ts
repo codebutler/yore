@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../std/testing/required.ts";
 // First executed tests for the Wren stdlib (sdk/wren/stdlib/). These
 // boot the REAL bootstrap — hostSource + json-parser.wren + ensure.wren + the rest,
 // and the generated modules a program imports — and stub only the host
@@ -32,7 +33,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(rc).toBe(0);
     expect(vm.errors()).toEqual([]);
     expect(vm.output()).toBe("pc\n42\ntrue\n3\nnull\n" + '[1,"two",false]\n');
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("JSON.parse handles nesting, escapes and whitespace", async () => {
@@ -44,7 +45,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     System.print(v["s"].count)
   `);
     expect(vm.output()).toBe("-2.5\n3\n");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("JSON.parse accepts and rejects exactly what JavaScript's JSON.parse does", async () => {
@@ -115,7 +116,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       expect(lines[i].startsWith("ok ")).toBe(true);
       expect([text, JSON.parse(lines[i].slice(3))]).toEqual([text, want]);
     });
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("JSON: lone surrogates decode to U+FFFD; nan and infinity write as null", async () => {
@@ -127,7 +128,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   `);
     expect(vm.errors()).toEqual([]);
     expect(vm.output()).toBe("true\n[null,null,null]\n");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("Host.callJSON encodes the arg and decodes the result", async () => {
@@ -137,14 +138,15 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       methods: {
         "test.echo": (json) => {
           seen.push(json);
-          return JSON.stringify({ got: JSON.parse(json) });
+          const got: unknown = JSON.parse(json);
+          return JSON.stringify({ got });
         },
       },
     });
     await vm.interpret('System.print(Host.callJSON("test.echo", [1, "two"])["got"][1])');
     expect(seen).toEqual(['[1,"two"]']);
     expect(vm.output()).toBe("two\n");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("a generated class is in scope only where the program imports it", async () => {
@@ -154,7 +156,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     vm.reset();
     expect(await vm.interpret('import "std/time" for Time\nSystem.print(Time)')).toBe(0);
     expect(vm.output()).toBe("Time\n");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("Time.now and Time.sleep go through their generated host methods", async () => {
@@ -176,7 +178,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(rc).toBe(0);
     expect(vm.output()).toBe("1700000000000\n");
     expect(slept).toEqual([25]);
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("Ensure aborts the fiber before a bad arg reaches the host", async () => {
@@ -207,8 +209,8 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       "std/time sleep(_)",
       "main (script)",
     ]);
-    expect(errs.at(-1)!.line).toBe(2);
-    vm.dispose();
+    expect(requireFixture(errs.at(-1), "stdlib.test.ts:209: expected errs.at(-1)").line).toBe(2);
+    await vm.dispose();
   });
 
   test("Clipboard reads and writes through the host", async () => {
@@ -235,7 +237,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     vm.reset();
     expect(await vm.interpret("Clipboard.write(7)")).toBe(2);
     expect(board).toBe("pasted");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("Runtime reports the embedder metadata scripts branch on", async () => {
@@ -248,16 +250,19 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     System.print(JSON.parse(JSON.stringify(Runtime.details))["wrenVersion"])
   `);
     expect(vm.output()).toBe("pc\ntrue\nfalse\n0.4.0\n");
-    vm.dispose();
+    await vm.dispose();
   });
 });
 
 describe("refuseUnfaked", () => {
   test("a binding whose impl IS the generated one has every member refused", async () => {
     const { GENERATED_BINDINGS } = await import("./generated/host.ts");
-    const generated = GENERATED_BINDINGS.find((b) => b.desc.name === "Appearance")!;
+    const generated = requireFixture(
+      GENERATED_BINDINGS.find((b) => b.desc.name === "Appearance"),
+      'stdlib.test.ts:257: expected GENERATED_BINDINGS.find((b) => b.desc.name === "Appearance")',
+    );
     const impl = generated.impl as Record<string, (...a: unknown[]) => unknown>;
-    const original = impl.setAccent!;
+    const original = impl.setAccent;
     const calls: unknown[] = [];
     impl.setAccent = (...a: unknown[]) => void calls.push(a);
     try {
@@ -273,7 +278,7 @@ describe("refuseUnfaked", () => {
         "Appearance.setAccent is not available in a design preview",
       );
       expect(calls).toEqual([]);
-      vm.dispose();
+      await vm.dispose();
     } finally {
       impl.setAccent = original;
     }
@@ -292,7 +297,7 @@ describe("refuseUnfaked", () => {
       await vm.interpret('import "system/clipboard" for Clipboard\nSystem.print(Clipboard.read())'),
     ).toBe(0);
     expect(vm.output()).toBe("x\n");
-    vm.dispose();
+    await vm.dispose();
   });
 });
 
@@ -318,7 +323,7 @@ describe('refuseUnfaked: "desktop" (the Tests panel)', () => {
     );
     expect(ok).toBe(0);
     expect(vm.output()).toBe("true\nx\ntrue\n");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("gui/ members are not refused; installing a disc is", async () => {
@@ -332,14 +337,17 @@ describe('refuseUnfaked: "desktop" (the Tests panel)', () => {
       await vm.interpret('import "system/program" for Program\nProgram.disc("sample")'),
     ).not.toBe(0);
     expect(vm.errors()[0]?.message).toBe("Program.disc is not available in a test run");
-    vm.dispose();
+    await vm.dispose();
   });
 
   test("a member a partial fake shares with the real service is refused", async () => {
     const { GENERATED_BINDINGS } = await import("./generated/host.ts");
-    const real = GENERATED_BINDINGS.find((b) => b.desc.name === "Clipboard")!;
+    const real = requireFixture(
+      GENERATED_BINDINGS.find((b) => b.desc.name === "Clipboard"),
+      'stdlib.test.ts:339: expected GENERATED_BINDINGS.find((b) => b.desc.name === "Clipboard")',
+    );
     const impl = real.impl as Record<string, (...a: unknown[]) => unknown>;
-    const original = impl.write!;
+    const original = impl.write;
     const calls: unknown[] = [];
     impl.write = (...a: unknown[]) => void calls.push(a);
     try {
@@ -355,7 +363,7 @@ describe('refuseUnfaked: "desktop" (the Tests panel)', () => {
       ).not.toBe(0);
       expect(vm.errors()[0]?.message).toBe("Clipboard.write is not available in a test run");
       expect(calls).toEqual([]);
-      vm.dispose();
+      await vm.dispose();
     } finally {
       impl.write = original;
     }
@@ -401,7 +409,7 @@ describe.each(["main", "worker"] as const)("%s member refusal", (thread) => {
       ).toBe(0);
       expect(vm.output()).toBe("#ff0000\n");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 
@@ -422,7 +430,7 @@ describe.each(["main", "worker"] as const)("%s member refusal", (thread) => {
       ).not.toBe(0);
       expect(vm.errors()[0]?.message).toBe("Clipboard.read is not available in a test run");
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });
@@ -454,7 +462,7 @@ describe.each(["main", "worker"] as const)("%s binary member refusal", (thread) 
       expect(vm.errors()[0]?.message).toBe("Files.writeBlob is refused by this embedder");
       expect(calls).toEqual([]);
     } finally {
-      vm.dispose();
+      await vm.dispose();
     }
   });
 });

@@ -147,7 +147,7 @@ function drop(record: TrayRecord): void {
 
 /** Put an icon in the tray, or replace the state of the one with this id
  *  (its handlers stay). Returns the icon. */
-export function putIcon(state: TrayIconState): TrayIcon {
+export function putIcon(state: TrayIconState | null | undefined): TrayIcon {
   if (!state || !state.id) throw new Error("tray.add: id required");
   const existing = records.get(state.id);
   if (existing) {
@@ -163,7 +163,9 @@ export function putIcon(state: TrayIconState): TrayIcon {
   };
   records.set(state.id, record);
   icons.set([...icons.get().filter((icon) => icon.id !== state.id), record]);
-  registerTrayIcon(record.id, record.token, () => drop(record));
+  registerTrayIcon(record.id, record.token, () => {
+    drop(record);
+  });
   return record;
 }
 
@@ -189,7 +191,7 @@ export function setHandler<K extends keyof TrayHandlers>(
   if (!record) return;
   const next = { ...untrack(() => record.handlers.get()) };
   if (handler) next[kind] = handler;
-  else delete next[kind];
+  else Reflect.deleteProperty(next, kind);
   record.handlers.set(next);
 }
 

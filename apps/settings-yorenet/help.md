@@ -57,6 +57,58 @@ are blocked if you try to add them. Only share folders you're comfortable
 letting other people see and write to. While off, peers can't browse your
 shared folders and you won't see yourself under Neighbors either.
 
+### Macs on the Yore LAN
+
+The same shared folders are offered to classic Macs running in Machines: this
+computer shows up in the Mac's **Chooser ▸ AppleShare** under its computer
+name, and each shared folder mounts on the Mac as a volume. The line under the
+folder list says whether that server is running. It starts by itself once a
+virtual machine joins the Yore LAN (and File Sharing is on with at least one
+shared folder), and stops when either goes away.
+
+A Mac connects as a **Guest**. It can open and copy everything in the shared
+folders, and it can drop new files directly into a shared folder, the same as
+YoreNet neighbors — it cannot change, rename or delete what is already there,
+or make folders. Files keep their Mac type, creator and resource fork, so a
+file copied in from a Mac and back again is unchanged.
+
+- **What a Mac may do:** read everything in a shared folder (and its
+  subfolders), and add new files at the top of a shared folder, up to 64 MB
+  per file. A file it is still copying in
+  stays its own to finish, rename or delete until the server stops.
+- **Names:** a Mac name is at most 31 characters of the Mac's own character
+  set. A longer name, or one with characters a Mac cannot show, appears
+  shortened, with a short code before the extension that keeps it apart
+  from its neighbors: `This is a very long fi#443F.txt`,
+  `rocket _#BCA5.txt`. Accented letters a Mac lacks lose their accent, and
+  other characters it cannot show become `_`. A `:` in a name shows as `/`,
+  and a Mac cannot open a file whose name has one yet (the server refuses
+  `/` in names).
+- **No Desktop file:** the Finder's desktop database (icons, which
+  application opens what, Get Info comments) is kept by the server while it
+  runs, so a Mac no longer makes a file named **Desktop** in your shared
+  folder. One made by an earlier version stays there until you delete it.
+- **Who is connected:** while Macs are connected, the line says how many,
+  and the line under it lists each one's AppleTalk address and when it
+  connected (a Mac sends no name of its own).
+- **Changes drop the Macs:** renaming this computer, sharing or unsharing a
+  folder, turning File Sharing off and turning the virtual network off end
+  every Mac's connection (the server restarts with the new names or
+  folders). Each connected Mac is warned first: it shows "The file server is
+  closing down in 1 minute(s)" with the reason, and a few seconds later
+  "The file server's connection has unexpectedly closed down"; a notice here
+  says which Macs were disconnected. If a Mac is copying a file to this
+  computer at that moment, Yore asks before going on: the copy stops, the
+  Mac reports that the file couldn't be written, and the unfinished file is
+  removed from the shared folder.
+- **After a Mac restarts** its volume is not mounted again by itself. In the
+  Chooser's list of volumes, tick a volume's box ("Checked items will be
+  opened at system startup time") to have the Mac mount it each time it
+  starts.
+- The Mac's window shows how much the shared folder holds ("in disk") and
+  how much one copy may use ("available": at most 64 MB, less when this
+  computer's storage is nearly full).
+
 ## Web Site
 
 Turn Serving on to publish this computer's site — authored in Spin under

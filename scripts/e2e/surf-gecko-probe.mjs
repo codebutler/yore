@@ -1,4 +1,15 @@
 #!/usr/bin/env node
+import { z } from "zod";
+import { unwrapAgentBrowserResponse } from "./lib/agent-browser-response.ts";
+import {
+  geckoPointerSchema,
+  geckoPointSchema,
+  geckoSizeSchema,
+  geckoRectSchema,
+  geckoDiscSchema,
+  geckoGuestSchema,
+  geckoEnvironmentSchema,
+} from "./lib/gecko-report-schemas.mjs";
 // Exact-disc verification inside Surf, driven only through agent-browser.
 // Usage: node scripts/e2e/surf-gecko-probe.mjs BASE POINTER_JSON OUT_DIR [CASE]
 // CASE: webgl-first, webgl2-first, webgl-first-nojit, webgl2-first-nojit
@@ -17,7 +28,7 @@ if (!base || !pointerPath || !outputPath || !/^(webgl|webgl2)-first(-nojit)?$/.t
 }
 const out = resolve(outputPath);
 mkdirSync(out, { recursive: true });
-const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
+const pointer = geckoPointerSchema.parse(JSON.parse(readFileSync(pointerPath, "utf8")));
 const fixture = readFileSync(new URL("./fixtures/gecko-probe.html", import.meta.url), "utf8");
 const cli = resolve("node_modules/.bin/agent-browser");
 const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix", "gecko-probe"], {
@@ -26,7 +37,8 @@ const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix"
 });
 if (scope.status !== 0)
   throw new Error(scope.stderr || "Could not determine browser session scope");
-const session = `${scope.stdout.trim()}-${scenario}-${process.pid}`;
+const session = `${scope.stdout.trim()}-${scenario}-${String(process.pid)}`;
+/** @type {Record<string,unknown>&{session:string,scenario:string,image:z.infer<typeof geckoPointerSchema>["image"],version:string|number,checks:{name:string,ok:boolean,detail?:unknown}[],errors:string[],upgradeFrom?:z.infer<typeof geckoDiscSchema>,environment?:z.infer<typeof geckoEnvironmentSchema>,guest?:z.infer<typeof geckoGuestSchema>}} */
 const report = {
   session,
   scenario,
@@ -35,6 +47,7 @@ const report = {
   checks: [],
   errors: [],
 };
+/** @param {string[]} args @param {string} [input] */
 function command(args, input) {
   const result = spawnSync(cli, ["--session", session, ...args], {
     input,
@@ -43,19 +56,16 @@ function command(args, input) {
     maxBuffer: 16 * 1024 * 1024,
   });
   if (result.status !== 0)
-    throw new Error(`${args[0]}: ${result.stderr || result.stdout || result.error}`);
+    throw new Error(
+      `${String(args[0])}: ${String(result.stderr || result.stdout || result.error)}`,
+    );
   return result.stdout.trim();
 }
+/** @param {string} source @returns {unknown} */
 function evaluate(source) {
-  let value = JSON.parse(command(["--json", "eval", "--stdin"], source));
-  if (value.success === false) throw new Error(JSON.stringify(value));
-  for (let i = 0; i < 4 && value && typeof value === "object"; i++) {
-    if (Object.hasOwn(value, "data")) value = value.data;
-    else if (Object.hasOwn(value, "result")) value = value.result;
-    else break;
-  }
-  return value;
+  return unwrapAgentBrowserResponse(command(["--json", "eval", "--stdin"], source));
 }
+/** @param {string} source @param {number} [timeout] */
 async function until(source, timeout = 60_000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
@@ -65,6 +75,7 @@ async function until(source, timeout = 60_000) {
   }
   throw new Error(`Timed out waiting for ${source}`);
 }
+/** @param {string} text @param {number} [timeout] */
 async function hostSnapshotContaining(text, timeout = 8000) {
   const end = Date.now() + timeout;
   do {
@@ -74,14 +85,17 @@ async function hostSnapshotContaining(text, timeout = 8000) {
   } while (Date.now() < end);
   return "";
 }
+/** @param {string} source */
 function guest(source) {
   return evaluate(
     `(async()=>JSON.parse(await geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify(${source})`)})))()`,
   );
 }
+/** @param {string} source */
 function guestPredicate(source) {
   return `(async()=>JSON.parse(await geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify(${source})`)})))()`;
 }
+/** @param {string} name @param {unknown} condition @param {unknown} [detail] */
 function check(name, condition, detail) {
   report.checks.push({ name, ok: !!condition, detail });
   if (!condition) report.errors.push(name);
@@ -96,17 +110,24 @@ async function waitForSurface() {
     45000,
   );
 }
+/** @param {{x:number,y:number}} point @param {number} deltaY */
 async function wheelAt(point, deltaY) {
   // agent-browser 0.36's CLI wheel command dispatches at (0,0), even after
   // mouse move. Its documented stream input accepts explicit coordinates.
   // Keep agent-browser as the sole driver and verify actual event delivery.
-  const stream = JSON.parse(command(["--json", "stream", "status"])).data;
+  const stream = z
+    .looseObject({
+      data: z.looseObject({ enabled: z.boolean(), port: z.number().nullable().optional() }),
+    })
+    .parse(JSON.parse(command(["--json", "stream", "status"]))).data;
   if (!stream.enabled) throw new Error("agent-browser input stream is not enabled");
-  const count = evaluate("geckoProbeWheels.length");
-  const socket = new WebSocket(`ws://127.0.0.1:${stream.port}/?pacing=ack&maxFps=1`);
+  const count = z.number().parse(evaluate("geckoProbeWheels.length"));
+  const socket = new WebSocket(`ws://127.0.0.1:${String(stream.port)}/?pacing=ack&maxFps=1`);
   try {
     await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error("Browser stream timeout")), 5000);
+      const timeout = setTimeout(() => {
+        reject(new Error("Browser stream timeout"));
+      }, 5000);
       socket.onopen = () => {
         clearTimeout(timeout);
         resolve();
@@ -125,11 +146,12 @@ async function wheelAt(point, deltaY) {
         deltaY,
       }),
     );
-    await until(`geckoProbeWheels.length > ${count}`, 5000);
+    await until(`geckoProbeWheels.length > ${String(count)}`, 5000);
   } finally {
     socket.close();
   }
 }
+/** @param {string} value @param {string} [name] */
 function fillHostTextbox(value, name) {
   const args = ["find", "role", "textbox", "click"];
   if (name !== undefined) args.push("--name", name, "--exact");
@@ -139,16 +161,19 @@ function fillHostTextbox(value, name) {
   command(["press", "Backspace"]);
   for (const key of value) command(["press", key === " " ? "Space" : key]);
 }
+/** @param {string} selector @param {string} [button] */
 function clickGuest(selector, button = "left") {
   // An inline link can wrap across two lines. Its bounding-box center can land
   // in empty space, so click the first visible fragment instead.
   const rectScript = `JSON.stringify(Array.from(document.querySelector(${JSON.stringify(selector)}).getClientRects()).find(r=>r.width>0&&r.height>0&&r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight)?.toJSON())`;
-  const point = evaluate(`(async()=>{
+  const point = geckoPointSchema.parse(
+    evaluate(`(async()=>{
     const engine = geckoProbeEngine;
     const rect = JSON.parse(await engine.evalChrome(${JSON.stringify(rectScript)}));
     const host = engine.canvas.getBoundingClientRect();
     return { x: host.x + rect.x + rect.width/2, y: host.y + rect.y + rect.height/2 };
-  })()`);
+  })()`),
+  );
   command(["mouse", "move", String(Math.round(point.x)), String(Math.round(point.y))]);
   command(["mouse", "down", button]);
   command(["mouse", "up", button]);
@@ -173,7 +198,9 @@ try {
     chromeTrace: process.env.GECKO_PROBE_CHROME_TRACE === "1",
   };
   if (process.env.GECKO_PROBE_UPGRADE_FROM) {
-    const previous = JSON.parse(readFileSync(process.env.GECKO_PROBE_UPGRADE_FROM, "utf8"));
+    const previous = geckoPointerSchema.parse(
+      JSON.parse(readFileSync(process.env.GECKO_PROBE_UPGRADE_FROM, "utf8")),
+    );
     evaluate(
       `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify({ ...config, pointer: previous, isoUrl: process.env.GECKO_PROBE_UPGRADE_ISO_URL })}))`,
     );
@@ -186,13 +213,15 @@ try {
       120_000,
     );
     await waitForSurface();
-    report.upgradeFrom = evaluate(`(async()=>{
+    report.upgradeFrom = geckoDiscSchema.parse(
+      evaluate(`(async()=>{
       globalThis.geckoProbePreviousEngine = geckoProbeEngine;
       const files = await import('/sdk/system/files.ts');
       const record = await files.stat('/Home/Library/Discs/gecko.iso');
       await (await import('/sdk/system/apps.ts')).killApp('surf');
       return {version:record.pkgVersion,size:record.size};
-    })()`);
+    })()`),
+    );
     await until("!geckoProbePreviousEngine.canvas.isConnected");
     check(
       "previous disc booted before update",
@@ -214,11 +243,13 @@ try {
   );
   await waitForSurface();
   if (report.upgradeFrom) {
-    const installed = evaluate(`(async()=>{
+    const installed = geckoDiscSchema.extend({ freshEngine: z.boolean() }).parse(
+      evaluate(`(async()=>{
       const files = await import('/sdk/system/files.ts');
       const record = await files.stat('/Home/Library/Discs/gecko.iso');
       return {version:record.pkgVersion,size:record.size,freshEngine:geckoProbeEngine !== geckoProbePreviousEngine};
-    })()`);
+    })()`),
+    );
     check(
       "installed disc replaced and new engine booted",
       installed.version === pointer.version &&
@@ -228,10 +259,12 @@ try {
     );
   }
   await until(guestPredicate("probe.network && !probe.network.pending"), 15000);
-  const network = guest("probe.network");
+  const network = z.looseObject({ ok: z.boolean() }).parse(guest("probe.network"));
   check("HTTP fetch through Surf TCP transport", network.ok, network);
-  report.environment = evaluate(
-    `({userAgent:navigator.userAgent,jitDisabled:!!geckoProbeEngine.opts.env.GECKO_NOWASMJIT,gpu:!!geckoProbeEngine.opts.env.GECKO_GPU})`,
+  report.environment = geckoEnvironmentSchema.parse(
+    evaluate(
+      `({userAgent:navigator.userAgent,jitDisabled:!!geckoProbeEngine.opts.env.GECKO_NOWASMJIT,gpu:!!geckoProbeEngine.opts.env.GECKO_GPU})`,
+    ),
   );
   check(
     "requested JIT mode applied",
@@ -240,13 +273,15 @@ try {
   );
   report.initMs = evaluate("globalThis.geckoProbeInitMs");
   report.firstSurfaceMs = evaluate("performance.now() - geckoProbeStart");
-  report.guest = guest("probe");
+  report.guest = geckoGuestSchema.parse(guest("probe"));
   for (const item of report.guest.checks) check(item.name, item.ok, item.detail || item.error);
-  const locations = evaluate(`(async()=>{
+  const locations = z.array(geckoPointSchema.extend({ id: z.string() })).parse(
+    evaluate(`(async()=>{
     const e=geckoProbeEngine; const host=e.canvas.getBoundingClientRect();
     const boxes=JSON.parse(await e.evalChrome('JSON.stringify(["webgl","webgl2"].map(id=>({id,box:document.getElementById(id).getBoundingClientRect().toJSON()})))'));
     return boxes.map(({id,box})=>({id,x:host.x+box.x+box.width/2,y:host.y+box.y+box.height/2}));
-  })()`);
+  })()`),
+  );
   const screenshot = join(out, `${scenario}.png`);
   command(["screenshot", screenshot]);
   const png = PNG.sync.read(readFileSync(screenshot));
@@ -259,8 +294,9 @@ try {
       pixel,
     );
   }
-  const sizeBefore = guest("({width:innerWidth,height:innerHeight})");
-  const resizePoint = evaluate(`(() => {
+  const sizeBefore = geckoSizeSchema.parse(guest("({width:innerWidth,height:innerHeight})"));
+  const resizePoint = geckoPointSchema.parse(
+    evaluate(`(() => {
     let node=geckoProbeEngine.canvas;
     while(node) {
       const window=node.closest?.('.yore-window[app="surf"]');
@@ -268,13 +304,16 @@ try {
       node=node.getRootNode().host;
     }
     throw new Error('Surf window not found');
-  })()`);
+  })()`),
+  );
   command(["mouse", "move", String(resizePoint.x), String(resizePoint.y)]);
   command(["mouse", "down"]);
   command(["mouse", "move", String(resizePoint.x + 120), String(resizePoint.y + 90)]);
   command(["mouse", "up"]);
   const resized = await until(
-    guestPredicate(`innerWidth > ${sizeBefore.width} && innerHeight > ${sizeBefore.height}`),
+    guestPredicate(
+      `innerWidth > ${String(sizeBefore.width)} && innerHeight > ${String(sizeBefore.height)}`,
+    ),
     8000,
   ).catch(() => false);
   check("window resize reaches Gecko", resized, {
@@ -286,7 +325,9 @@ try {
   command(["press", "Control+a"]);
   for (const key of ["S", "u", "r", "f", "4", "2"]) command(["press", key]);
   clickGuest("form button");
-  const interactions = guest("probe.interactions");
+  const interactions = z
+    .array(z.looseObject({ name: z.string(), value: z.unknown().optional() }))
+    .parse(guest("probe.interactions"));
   check(
     "keyboard and form submission",
     interactions.some((i) => i.name === "submit" && i.value === "Surf42"),
@@ -306,9 +347,9 @@ try {
     }
     return false;
   })()`;
-  const waitPopup = () => until(popupState, 8000);
+  const waitPopup = async () => geckoRectSchema.parse(await until(popupState, 8000));
   const waitPopupClosed = () => until(`!(${popupState})`, 8000);
-  const popup = await waitPopup().catch(() => false);
+  const popup = await waitPopup().catch(/** @returns {false} */ () => false);
   check("select popup pixels reach the host", !!popup, popup);
   command(["screenshot", join(out, `${scenario}-select-popup.png`)]);
   if (popup) {
@@ -342,15 +383,17 @@ try {
     const keyboardSelection = guest("document.querySelector('#choice').value");
     check("open popup keyboard selection", keyboardSelection === "Third", keyboardSelection);
 
-    const beforeCancel = guest("probe.selectEvents.length");
+    const beforeCancel = z.number().parse(guest("probe.selectEvents.length"));
     clickGuest("#choice");
     await waitPopup();
     command(["press", "ArrowUp"]);
     command(["press", "Escape"]);
     await waitPopupClosed();
-    const escaped = guest(
-      "({value:document.querySelector('#choice').value,events:probe.selectEvents.length})",
-    );
+    const escaped = z
+      .looseObject({ value: z.string(), events: z.number() })
+      .parse(
+        guest("({value:document.querySelector('#choice').value,events:probe.selectEvents.length})"),
+      );
     check(
       "Escape cancels popup without change events",
       escaped.value === "Third" && escaped.events === beforeCancel,
@@ -360,9 +403,11 @@ try {
     await waitPopup();
     clickGuest("#text");
     await waitPopupClosed();
-    const outside = guest(
-      "({value:document.querySelector('#choice').value,events:probe.selectEvents.length})",
-    );
+    const outside = z
+      .looseObject({ value: z.string(), events: z.number() })
+      .parse(
+        guest("({value:document.querySelector('#choice').value,events:probe.selectEvents.length})"),
+      );
     check(
       "outside click dismisses popup without changing selection",
       outside.value === "Third" && outside.events === beforeCancel,
@@ -375,9 +420,13 @@ try {
     command(["press", "ArrowDown"]);
     command(["press", "Enter"]);
     await waitPopupClosed();
-    const grouped = guest(
-      "({value:document.querySelector('#grouped').value,events:probe.selectEvents.filter(e=>e.id==='grouped')})",
-    );
+    const grouped = z
+      .looseObject({ value: z.string() })
+      .parse(
+        guest(
+          "({value:document.querySelector('#grouped').value,events:probe.selectEvents.filter(e=>e.id==='grouped')})",
+        ),
+      );
     check(
       "popup skips disabled options and disabled optgroups",
       grouped.value === "unicode",
@@ -389,7 +438,10 @@ try {
     guest(
       `(()=>{const o=document.createElement('option');o.text='Fourth';document.querySelector('#choice').append(o);return true;})()`,
     );
-    await until(`(()=>{const p=${popupState};return p && p.height > ${popup.height};})()`, 8000);
+    await until(
+      `(()=>{const p=${popupState};return p && p.height > ${String(popup.height)};})()`,
+      8000,
+    );
     command(["press", "End"]);
     command(["press", "Enter"]);
     await waitPopupClosed();
@@ -404,7 +456,7 @@ try {
     })()`);
     clickGuest("#choice");
     const longPopup = await waitPopup();
-    const viewport = evaluate("({width:innerWidth,height:innerHeight})");
+    const viewport = geckoSizeSchema.parse(evaluate("({width:innerWidth,height:innerHeight})"));
     check(
       "long popup stays inside the host viewport",
       longPopup.left >= 0 &&
@@ -423,7 +475,7 @@ try {
       return canvas?.toDataURL();
     })()`;
     const beforePixels = evaluate(popupPixels);
-    const pageScroll = guest("scrollY");
+    const pageScroll = z.number().parse(guest("scrollY"));
     const longPoint = {
       x: Math.round(longPopup.x + longPopup.width / 2),
       y: Math.round(longPopup.y + 80),
@@ -435,9 +487,9 @@ try {
     command(["mouse", "down", "left"]);
     command(["mouse", "up", "left"]);
     await waitPopupClosed();
-    const scrolledSelect = guest(
-      "({index:document.querySelector('#choice').selectedIndex,scroll:scrollY})",
-    );
+    const scrolledSelect = z
+      .looseObject({ index: z.number(), scroll: z.number() })
+      .parse(guest("({index:document.querySelector('#choice').selectedIndex,scroll:scrollY})"));
     check(
       "popup wheel scrolls options without scrolling the page",
       scrolledSelect.index > 4 && scrolledSelect.scroll === pageScroll,
@@ -466,14 +518,18 @@ try {
   }
   // Focusing the select may scroll the guest by itself, moving its heading
   // above the viewport. Place the pointer inside a visible body area instead.
-  const wheelPoint = evaluate(`(() => {
+  const wheelPoint = geckoPointSchema.parse(
+    evaluate(`(() => {
     const r = geckoProbeEngine.canvas.getBoundingClientRect();
     return {x:r.right-30,y:r.bottom-30};
-  })()`);
+  })()`),
+  );
   command(["mouse", "move", String(wheelPoint.x), String(wheelPoint.y)]);
-  const scrollBefore = guest("scrollY");
+  const scrollBefore = z.number().parse(guest("scrollY"));
   await wheelAt(wheelPoint, 400);
-  const scrollPosition = await until(guestPredicate(`scrollY > ${scrollBefore} && scrollY`), 8000);
+  const scrollPosition = z
+    .number()
+    .parse(await until(guestPredicate(`scrollY > ${String(scrollBefore)} && scrollY`), 8000));
   check("wheel scrolling", scrollPosition > scrollBefore, {
     before: scrollBefore,
     after: scrollPosition,
@@ -482,10 +538,10 @@ try {
   try {
     // Gecko caps a single wheel step to the viewport. Send repeated real input
     // until the root reaches the top; don't assume one large delta bypasses it.
-    for (let i = 0; i < 5 && guest("scrollY") > 0; i++) {
-      const before = guest("scrollY");
+    for (let i = 0; i < 5 && z.number().parse(guest("scrollY")) > 0; i++) {
+      const before = z.number().parse(guest("scrollY"));
       await wheelAt(wheelPoint, -400);
-      await until(guestPredicate(`scrollY < ${before}`), 8000);
+      await until(guestPredicate(`scrollY < ${String(before)}`), 8000);
     }
     await until(guestPredicate("scrollY === 0"), 8000);
     check("wheel scroll back to top", true);
@@ -595,7 +651,7 @@ try {
   evaluate("globalThis.geckoProbeParentEngine = geckoProbeEngine; true");
   clickGuest("#new");
   const opened = await until(
-    `document.querySelectorAll('.yore-window[app=surf]').length > ${windowsBefore}`,
+    `document.querySelectorAll('.yore-window[app=surf]').length > ${String(windowsBefore)}`,
     15000,
   ).catch(() => false);
   check("target blank opens a Surf window", opened);
@@ -626,13 +682,13 @@ try {
   try {
     writeFileSync(join(out, `${scenario}-console.txt`), command(["console"]));
   } catch (error) {
-    report.errors.push(`Console capture failed: ${error}`);
+    report.errors.push(`Console capture failed: ${String(error)}`);
   }
   if (process.env.GECKO_PROBE_KEEP_OPEN !== "1") {
     try {
       command(["close"]);
     } catch (error) {
-      report.errors.push(`Browser cleanup failed: ${error}`);
+      report.errors.push(`Browser cleanup failed: ${String(error)}`);
     }
   }
   writeFileSync(join(out, `${scenario}.json`), JSON.stringify(report, null, 2) + "\n");

@@ -71,7 +71,7 @@ export function playSynthTone(
     // full scale, and native PCM clamps before its consumption-time master gain.
     for (let i = 0; i < data.length; i++) {
       const sample = data[i];
-      if (sample === undefined) throw new RangeError(`Tone sample ${i} is missing`);
+      if (sample === undefined) throw new RangeError(`Tone sample ${String(i)} is missing`);
       data[i] = Math.max(-1, Math.min(1, sample * gain));
     }
     if (!data.length) return;

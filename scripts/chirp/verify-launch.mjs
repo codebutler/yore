@@ -3,6 +3,7 @@ const PORT = process.env.PORT || "8099";
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage();
 
+/** @type {Error[]} */
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e));
 

@@ -27,19 +27,32 @@ export function chirpAvatar(
     .bindFit(computed((): "cover" => "cover"))
     .bindSource(srcSig);
   let custom = false;
-  store.identiconDataUri(pk, size).then((uri) => {
-    if (!custom) srcSig.set(uri);
-  });
+  store
+    .identiconDataUri(pk, size)
+    .then((uri) => {
+      if (!custom) srcSig.set(uri);
+    })
+    .catch((error: unknown) => {
+      console.warn("[chirp] identicon failed:", error);
+    });
   const stopAvatar = effect(() => {
     store.profilesVersion.get();
-    store.customAvatarUrl(pk).then((url) => {
-      if (url) {
-        custom = true;
-        srcSig.set(url);
-      }
-    });
+    store
+      .customAvatarUrl(pk)
+      .then((url) => {
+        if (url) {
+          custom = true;
+          srcSig.set(url);
+        }
+      })
+      .catch((error: unknown) => {
+        console.warn("[chirp] avatar failed:", error);
+      });
   });
   onCleanup(stopAvatar);
-  if (onClick) img.cursor("pointer").onClick(() => onClick());
+  if (onClick)
+    img.cursor("pointer").onClick(() => {
+      onClick();
+    });
   return img;
 }

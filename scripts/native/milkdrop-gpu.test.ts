@@ -1,3 +1,7 @@
+function isReply(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createNativeSkia } from "../../sdk/platform/native/skia/ffi.ts";
 import { verifyAngleArtifacts } from "../../sdk/platform/native/webgl/artifacts.ts";
@@ -20,19 +24,35 @@ const FRAMES = 60;
 gpuTest(
   "projectM draws a preset on a native WebGL2 surface without a GL error",
   async () => {
-    const angleDirectory = await verifyAngleArtifacts(angleCache!);
-    const owner = createNativeSkia(library!);
-    const window = owner.createWindow(SIZE, SIZE);
-    const surfaces = createNativeWorkerSurfaces({ library: library!, angleDirectory, window });
-    const lease = surfaces.open(SIZE, SIZE, "webgl2");
-    const worker = new Worker(new URL("./fixtures/milkdrop-gpu-worker.ts", import.meta.url).href);
-    const exited = new Promise<void>((resolve) =>
-      worker.addEventListener("close", () => resolve()),
+    const angleDirectory = await verifyAngleArtifacts(
+      required(angleCache, "scripts/native/milkdrop-gpu.test.ts:23"),
     );
+    const owner = createNativeSkia(required(library, "scripts/native/milkdrop-gpu.test.ts:24"));
+    const window = owner.createWindow(SIZE, SIZE);
+    const surfaces = createNativeWorkerSurfaces({
+      library: required(library, "scripts/native/milkdrop-gpu.test.ts:26"),
+      angleDirectory,
+      window,
+    });
+    const lease = surfaces.open(SIZE, SIZE, "webgl2", () => {});
+    const worker = new Worker(new URL("./fixtures/milkdrop-gpu-worker.ts", import.meta.url).href);
+    const exited = new Promise<void>((resolve) => {
+      worker.addEventListener("close", () => {
+        resolve();
+      });
+    });
     try {
       const result = await new Promise<Record<string, unknown>>((resolve, reject) => {
-        worker.onmessage = ({ data }) => resolve(data);
-        worker.onerror = (event) => reject(new Error(event.message));
+        worker.onmessage = ({ data }: MessageEvent<unknown>) => {
+          if (!isReply(data)) {
+            reject(new TypeError("Native GL worker reply is not a record"));
+            return;
+          }
+          resolve(data);
+        };
+        worker.onerror = (event) => {
+          reject(new Error(event.message));
+        };
         postCanvasBindingsToWorker(
           worker,
           { width: SIZE, height: SIZE, frames: FRAMES, ...PRESET },
@@ -41,14 +61,14 @@ gpuTest(
       });
       if (typeof result.error === "string") throw new Error(result.error);
       if (process.env.YORE_FIXTURE_TRACE) console.error(JSON.stringify(result));
-      expect(result.events).toEqual([`loaded ${result.index}`]);
+      expect(result.events).toEqual([`loaded ${String(result.index)}`]);
       expect(result.committed).toBe(FRAMES);
       expect(result.pixels).toBe(SIZE * SIZE);
-      expect(result.lit as number).toBeGreaterThan(0);
+      expect(result.lit).toBeGreaterThan(0);
       expect(result.firstError).toBeNull();
       expect(result.glError).toBe(0);
       // More than one colour: the preset's own picture, not a flat clear.
-      expect(result.colors as number).toBeGreaterThan(1);
+      expect(result.colors).toBeGreaterThan(1);
       const frame = lease.take();
       expect(frame).not.toBeNull();
       frame?.delete();

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import type { Step } from "./itinerary.ts";
 import { readFileSync } from "node:fs";
@@ -8,7 +9,7 @@ import {
   NE_JOIN_METERS,
   NE_LINK_METERS,
 } from "./network.ts";
-import { planRoute } from "./route-plan.ts";
+import { planRoute, type PlanData } from "./route-plan.ts";
 import { routingRoads, type RoutingFile } from "./router.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 import { hitStep, routeLine, stepBoxes, stepTarget } from "./route-hit.ts";
@@ -51,15 +52,25 @@ test("the nearer of two lines wins", () => {
 });
 
 test("the zoom target: a padded extent for a line, the point for a point row", () => {
-  expect(stepTarget(steps[0]!)).toEqual({ lon: 5, lat: 0, extent: [0, -0.05, 10, 0.05] });
-  expect(stepTarget(steps[1]!)).toEqual({ lon: 5, lat: 0 });
+  expect(stepTarget(requiredFixtureValue(steps[0], "expected steps[0]"))).toEqual({
+    lon: 5,
+    lat: 0,
+    extent: [0, -0.05, 10, 0.05],
+  });
+  expect(stepTarget(requiredFixtureValue(steps[1], "expected steps[1]"))).toEqual({
+    lon: 5,
+    lat: 0,
+  });
   // A tiny stretch is padded out to at least 0.1° a side.
   const tiny = step("continue", [
     [1, 1],
     [1.01, 1],
   ]);
-  const t = stepTarget(tiny)!;
-  expect(t.extent![2] - t.extent![0]).toBeCloseTo(0.1, 6);
+  const t = requiredFixtureValue(stepTarget(tiny), "expected stepTarget(tiny)");
+  expect(
+    requiredFixtureValue(t.extent, "expected t.extent")[2] -
+      requiredFixtureValue(t.extent, "expected t.extent")[0],
+  ).toBeCloseTo(0.1, 6);
   expect(stepTarget(step("continue", []))).toBeNull();
 });
 
@@ -91,7 +102,10 @@ test("real cross-country routes draw no stroke longer than the longest road segm
   // across the lake (Wyoming back to the Nevada line and on again).
   const dir = new URL("./", import.meta.url);
   const file = JSON.parse(readFileSync(new URL("us-routing.json", dir), "utf8")) as RoutingFile;
-  const us = JSON.parse(readFileSync(new URL("us.json", dir), "utf8"));
+  const us = JSON.parse(readFileSync(new URL("us.json", dir), "utf8")) as {
+    states: PlanData["states"];
+    towns: PlanData["cities"];
+  };
   const net = buildNetwork(routingRoads(file), {
     joinMeters: NE_JOIN_METERS,
     bridgeMeters: NE_BRIDGE_METERS,
@@ -118,7 +132,7 @@ test("real cross-country routes draw no stroke longer than the longest road segm
       { states: us.states, cities: us.towns },
       {
         edition: "base",
-        stops: t.map(([lon, lat], i) => ({ lon, lat, label: `S${i}` })),
+        stops: t.map(([lon, lat], i) => ({ lon, lat, label: `S${String(i)}` })),
         options: { objective: "quickest", avoidTolls: false, avoidFerries: false },
         trip: DEFAULT_TRIP,
         roundTrip: false,
@@ -129,7 +143,10 @@ test("real cross-country routes draw no stroke longer than the longest road segm
     const line = routeLine(r.itinerary.steps);
     let worst = 0;
     for (let k = 1; k < line.length; k++) {
-      const [a, b] = [line[k - 1]!, line[k]!];
+      const [a, b] = [
+        requiredFixtureValue(line[k - 1], "expected line[k - 1]"),
+        requiredFixtureValue(line[k], "expected line[k]"),
+      ];
       worst = Math.max(worst, haversineMeters(a[0], a[1], b[0], b[1]));
     }
     // Natural Earth's longest straight stretch on these routes is ~54 km.

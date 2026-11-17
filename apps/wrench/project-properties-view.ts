@@ -174,25 +174,33 @@ export function projectPropertiesBody(
     .value(current.app.scheme)
     .placeholder("none")
     .ariaLabel("URL scheme");
-  scheme.onInput((raw) => setApp({ scheme: raw.trim().toLowerCase() }));
+  scheme.onInput((raw) => {
+    setApp({ scheme: raw.trim().toLowerCase() });
+  });
   const opens = new Input()
     .w(240)
     .value(joinList(current.app.opens))
     .placeholder("note, sticky")
     .ariaLabel("File types it opens");
-  opens.onInput((raw) => setApp({ opens: splitList(raw) }));
+  opens.onInput((raw) => {
+    setApp({ opens: splitList(raw) });
+  });
   const exts = new Input()
     .w(240)
     .value(joinList(current.app.openExts))
     .placeholder("txt, md")
     .ariaLabel("File extensions it opens");
-  exts.onInput((raw) => setApp({ openExts: splitExts(raw) }));
+  exts.onInput((raw) => {
+    setApp({ openExts: splitExts(raw) });
+  });
   const packages = new Input()
     .w(240)
     .value(joinList(current.app.packages))
     .placeholder("none")
     .ariaLabel("Disc packages it needs");
-  packages.onInput((raw) => setApp({ packages: splitList(raw) }));
+  packages.onInput((raw) => {
+    setApp({ packages: splitList(raw) });
+  });
 
   const launch = signal<string>(current.app.launch);
   const launchChoice = new Select()
@@ -212,7 +220,9 @@ export function projectPropertiesBody(
     current.app.closeToTray,
   )
     .m(0)
-    .onChange((on) => setApp({ closeToTray: on }));
+    .onChange((on) => {
+      setApp({ closeToTray: on });
+    });
 
   let nextEntryKey = 0;
   const entryRows = signal<readonly EntryRow[]>(
@@ -342,7 +352,9 @@ export function projectPropertiesBody(
         })),
       ),
     )
-    .onRowClick(({ id }) => selectedEntry.set(id))
+    .onRowClick(({ id }) => {
+      selectedEntry.set(id);
+    })
     .rowSelection()
     .empty("No run targets")
     .grow()
@@ -350,14 +362,14 @@ export function projectPropertiesBody(
   const addEntry = () => {
     const used = new Set(entryRows.get().map((entry) => entry.id));
     let number = 1;
-    while (used.has(`target-${number}`)) number++;
+    while (used.has(`target-${String(number)}`)) number++;
     const rowKey = String(++nextEntryKey);
     entryRows.set([
       ...entryRows.get(),
       {
         rowKey,
-        id: `target-${number}`,
-        label: `Target ${number}`,
+        id: `target-${String(number)}`,
+        label: `Target ${String(number)}`,
         kind: "wallpaper",
         category: "wallpaper",
         startup: current.startup,
@@ -403,10 +415,11 @@ export function projectPropertiesBody(
         : []),
     ]);
   const rows = signal<readonly CreateRow[]>(current.app.creates.map((c) => ({ ...c })));
-  const syncCreates = () =>
+  const syncCreates = () => {
     setApp({
       creates: rows.get().map((r): AppCreate => ({ ...r })),
     });
+  };
   const field = (
     r: CreateRow,
     key: keyof CreateRow,
@@ -650,9 +663,15 @@ export function projectPropertiesBody(
     .ariaLabel("Document form")
     .onChange((value) => {
       docFormChoice.set(value);
-      if (!value) return setApp({ document: null });
+      if (!value) {
+        setApp({ document: null });
+        return;
+      }
       const doc = app.get().document;
-      if (doc) return setDoc({ form: value });
+      if (doc) {
+        setDoc({ form: value });
+        return;
+      }
       const title = current.name || fileTitle;
       setApp({
         document: {
@@ -677,21 +696,27 @@ export function projectPropertiesBody(
     .value(current.app.document?.label ?? "")
     .ariaLabel("Documents folder name")
     .bindEnabled(hasDoc);
-  docLabel.onInput((raw) => setDoc({ label: raw.trim() }));
+  docLabel.onInput((raw) => {
+    setDoc({ label: raw.trim() });
+  });
   const docType = new Input()
     .w(240)
     .value(current.app.document?.type ?? "")
     .placeholder("jot")
     .ariaLabel("Document file type")
     .bindEnabled(hasDoc);
-  docType.onInput((raw) => setDoc({ type: raw.trim().toLowerCase() }));
+  docType.onInput((raw) => {
+    setDoc({ type: raw.trim().toLowerCase() });
+  });
   const docIcon = new Input()
     .w(240)
     .value(current.app.document?.icon ?? "")
     .placeholder("the app's")
     .ariaLabel("Document icon")
     .bindEnabled(hasDoc);
-  docIcon.onInput((raw) => setDoc({ icon: raw.trim().replace(/^px-/, "") }));
+  docIcon.onInput((raw) => {
+    setDoc({ icon: raw.trim().replace(/^px-/, "") });
+  });
   const docContent = signal<string>(current.app.document?.content ?? "text");
   const docContentChoice = new Select()
     .entries([
@@ -740,7 +765,9 @@ export function projectPropertiesBody(
   )
     .m(0)
     .bindEnabled(hasDoc)
-    .onChange((on) => setDoc({ share: on }));
+    .onChange((on) => {
+      setDoc({ share: on });
+    });
   const documentTab = new Box()
     .flexCol()
     .gap(10)
@@ -787,7 +814,9 @@ export function projectPropertiesBody(
     { variant: "connected" },
   )
     .bindValue(tab)
-    .onChange((value) => tab.set(value))
+    .onChange((value) => {
+      tab.set(value);
+    })
     .pane("general", general)
     .pane("run-targets", runTargetsTab)
     .pane("manifest", manifestTab)

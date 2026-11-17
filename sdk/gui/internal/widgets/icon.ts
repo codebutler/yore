@@ -3,7 +3,7 @@
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { Color } from "../../../std/color.ts";
-import type { GlyphSpec, GlyphState } from "../../../platform/renderer/types.ts";
+import type { GlyphSpec, GlyphState, GlyphComposite } from "../../../platform/renderer/types.ts";
 import { Widget, colorPaint } from "./widget.ts";
 
 export type {
@@ -59,7 +59,7 @@ export class Icon extends Widget {
   #glyph: GlyphState | null = null;
 
   /** A small named icon by default; `options` selects a composed picture. */
-  constructor(spec: IconSpec | string | null = "star", options?: IconOptions) {
+  constructor(spec: string | GlyphComposite | null = "star", options?: IconOptions) {
     super("icon");
     if (options || spec === null || typeof spec !== "string") {
       this.#glyph = {

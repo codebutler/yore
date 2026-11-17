@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 /** One native desktop process in the native↔native Remote Desktop journey. */
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -95,7 +96,13 @@ try {
       () => !!journey.find((content) => content.text === "Allow viewing")?.rect,
       30_000,
     );
-    const button = journey.find((content) => content.text === "Allow viewing")!.rect!;
+    const button = requiredFixtureValue(
+      requiredFixtureValue(
+        journey.find((content) => content.text === "Allow viewing"),
+        'Expected fixture value: journey.find((content) => content.text === "Allow viewing")',
+      ).rect,
+      'Expected fixture value: journey.find((content) => content.text === "Allow viewing")!.rect',
+    );
     const x = button.left + button.width / 2;
     const y = button.top + button.height / 2;
     for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, x, y);
@@ -113,7 +120,13 @@ try {
       () => !!journey.find((content) => content.text === "Allow control")?.rect,
       30_000,
     );
-    const control = journey.find((content) => content.text === "Allow control")!.rect!;
+    const control = requiredFixtureValue(
+      requiredFixtureValue(
+        journey.find((content) => content.text === "Allow control"),
+        'Expected fixture value: journey.find((content) => content.text === "Allow control")',
+      ).rect,
+      'Expected fixture value: journey.find((content) => content.text === "Allow control")!.rect',
+    );
     const controlX = control.left + control.width / 2;
     const controlY = control.top + control.height / 2;
     for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, controlX, controlY);
@@ -214,7 +227,7 @@ try {
         30_000,
       );
       if (bytes.join(",") !== "104,105,13,10")
-        throw new Error(`Remote DOSBox guest wrote unexpected bytes: ${bytes}`);
+        throw new Error(`Remote DOSBox guest wrote unexpected bytes: ${bytes.join(",")}`);
       await Bun.write(`${coordinateFile}.guest-done`, "1");
       console.log("CONTROLLED host DOSBox received remote pointer and physical keys");
     }
@@ -225,7 +238,13 @@ try {
         "native Remote Desktop Settings tab",
         () => !!journey.find((content) => content.text === "Remote Desktop")?.rect,
       );
-      const tab = journey.find((content) => content.text === "Remote Desktop")!.rect!;
+      const tab = requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.text === "Remote Desktop"),
+          'Expected fixture value: journey.find((content) => content.text === "Remote Desktop")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.text === "Remote Desktop")!.rect',
+      );
       await Bun.write(
         `${coordinateFile}.settings-tab`,
         JSON.stringify({ x: tab.left + tab.width / 2, y: tab.top + tab.height / 2 }),
@@ -234,7 +253,13 @@ try {
         "remote Settings tab selection",
         () => !!journey.find((content) => content.text === "Enabled")?.rect,
       );
-      const enabledControl = journey.find((content) => content.text === "Enabled")!.rect!;
+      const enabledControl = requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.text === "Enabled"),
+          'Expected fixture value: journey.find((content) => content.text === "Enabled")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.text === "Enabled")!.rect',
+      );
       await Bun.write(
         `${coordinateFile}.settings-enabled`,
         JSON.stringify({
@@ -315,7 +340,7 @@ try {
             await Bun.write(`${coordinateFile}.host-soak.json`, JSON.stringify(samples));
             console.log("SOAK host", JSON.stringify(sample));
             if (sample.rssMb > soakMaxRssMb)
-              throw new Error(`Native host soak exceeded ${soakMaxRssMb} MB RSS`);
+              throw new Error(`Native host soak exceeded ${String(soakMaxRssMb)} MB RSS`);
             nextSampleAt += soakSampleMs;
           }
           // Real SDL text ingress and undo animate the shared Page owner
@@ -362,7 +387,13 @@ try {
         () => !!journey.find((content) => content.text === "Allow viewing")?.rect,
         30_000,
       );
-      const again = journey.find((content) => content.text === "Allow viewing")!.rect!;
+      const again = requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.text === "Allow viewing"),
+          'Expected fixture value: journey.find((content) => content.text === "Allow viewing")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.text === "Allow viewing")!.rect',
+      );
       const againX = again.left + again.width / 2;
       const againY = again.top + again.height / 2;
       for (const type of [0x400, 0x401, 0x402] as const) journey.mouse(type, againX, againY);
@@ -399,6 +430,9 @@ try {
       pixels: { width: number; height: number; data: Uint8ClampedArray };
     } | null = null;
     let firstFrameAt: bigint | null = null;
+    const readClosedReason = (): string | null => closedReason;
+    const readLatestFrame = (): typeof latestFrame => latestFrame;
+    const readFirstFrameAt = (): bigint | null => firstFrameAt;
     const connection = await directory.connect(
       host,
       (value) => {
@@ -411,6 +445,7 @@ try {
         closedReason = reason;
       },
     );
+    const hasControl = (): boolean => connection.control;
     try {
       const received = await Promise.race([
         frame,
@@ -427,11 +462,15 @@ try {
         throw new Error("Native client received an invalid frame");
       if (process.env.YORE_RD_LATENCY_PROBE === "1") {
         const approvedAt = BigInt(await readFile(`${coordinateFile}.approved-ns`, "utf8"));
-        const delayMs = Number(firstFrameAt! - approvedAt) / 1_000_000;
+        const delayMs =
+          Number(
+            requiredFixtureValue(readFirstFrameAt(), "First native frame timestamp missing") -
+              approvedAt,
+          ) / 1_000_000;
         if (delayMs < 0) throw new Error("Native first frame preceded local viewing approval");
         console.log(`LATENCY approval-to-first-frame ${delayMs.toFixed(1)} ms`);
       }
-      console.log(`FRAME ${received.pixels.width}x${received.pixels.height}`);
+      console.log(`FRAME ${String(received.pixels.width)}x${String(received.pixels.height)}`);
       if (phaseFile) {
         await Bun.write(`${phaseFile}.frame`, "1");
         const outageDeadline = performance.now() + 30_000;
@@ -441,13 +480,13 @@ try {
           if (!paused) await Bun.sleep(50);
         }
         if (!paused) throw new Error("Signaling outage did not start");
-        if (closedReason)
-          throw new Error(`Viewing closed during signaling outage: ${closedReason}`);
+        if (readClosedReason())
+          throw new Error(`Viewing closed during signaling outage: ${String(readClosedReason())}`);
       }
       if (!connection.requestControl()) throw new Error("Native client could not request control");
       const controlDeadline = performance.now() + 30_000;
-      while (!connection.control && performance.now() < controlDeadline) await Bun.sleep(50);
-      if (!connection.control) throw new Error("Native client did not receive control grant");
+      while (!hasControl() && performance.now() < controlDeadline) await Bun.sleep(50);
+      if (!hasControl()) throw new Error("Native client did not receive control grant");
       let home: { x: number; y: number } | null = null;
       while (!home && performance.now() < controlDeadline) {
         try {
@@ -468,14 +507,13 @@ try {
       if (!readyForClick) throw new Error("Native host did not arm its Home launch check");
       let launched = false;
       for (let attempt = 0; attempt < 4 && !launched; attempt++) {
-        if (!connection.control)
-          throw new Error("Native control grant was lost before Home launch");
+        if (!hasControl()) throw new Error("Native control grant was lost before Home launch");
         for (let click = 0; click < 2; click++) {
           connection.pointer({ type: "down", x: home.x, y: home.y, button: 0, buttons: 1 });
           connection.pointer({ type: "up", x: home.x, y: home.y, button: 0, buttons: 0 });
           if (click === 0) await Bun.sleep(120);
         }
-        console.log(`CONTROL client Home double-click attempt ${attempt + 1}`);
+        console.log(`CONTROL client Home double-click attempt ${String(attempt + 1)}`);
         const attemptDeadline = performance.now() + 3_000;
         while (!launched && performance.now() < attemptDeadline) {
           launched = (await readFile(`${coordinateFile}.opened`, "utf8").catch(() => "")) === "1";
@@ -497,7 +535,7 @@ try {
       }
       if (!editor || !Number.isFinite(editor.x) || !Number.isFinite(editor.y))
         throw new Error("Native host did not share a valid editor coordinate");
-      if (!connection.control) throw new Error("Native control grant was lost before text input");
+      if (!hasControl()) throw new Error("Native control grant was lost before text input");
       connection.pointer({ type: "down", x: editor.x, y: editor.y, button: 0, buttons: 1 });
       connection.pointer({ type: "up", x: editor.x, y: editor.y, button: 0, buttons: 0 });
       connection.text("native 日本");
@@ -651,15 +689,19 @@ try {
             });
           await Bun.sleep(45);
         }
-        if (process.env.YORE_RD_GUEST_SHOT && latestFrame) {
+        if (process.env.YORE_RD_GUEST_SHOT && readLatestFrame()) {
           await Bun.sleep(1500);
+          const shotFrame = requiredFixtureValue(
+            readLatestFrame(),
+            "Native guest screenshot has no frame",
+          );
           const { compressedPngBytesFromRgba } = await import("../../sdk/platform/pixels-png.ts");
           await Bun.write(
             process.env.YORE_RD_GUEST_SHOT,
             await compressedPngBytesFromRgba(
-              latestFrame.pixels.width,
-              latestFrame.pixels.height,
-              latestFrame.pixels.data,
+              shotFrame.pixels.width,
+              shotFrame.pixels.height,
+              shotFrame.pixels.data,
             ),
           );
           console.log("GUEST client received frames", receivedFrames);
@@ -706,7 +748,7 @@ try {
             throw new Error("Native host did not verify protected controls");
           await Bun.sleep(50);
         }
-        if (!connection.control)
+        if (!hasControl())
           throw new Error("Native protected control attempt unexpectedly revoked viewing control");
         await Bun.write(`${coordinateFile}.protected-observed`, "1");
         console.log("PROTECTED client could not change host sharing controls");
@@ -719,10 +761,12 @@ try {
         if (!takeoverSent) await Bun.sleep(50);
       }
       if (!takeoverSent) throw new Error("Native host did not perform local takeover");
-      while (connection.control && performance.now() < takeoverDeadline) await Bun.sleep(50);
-      if (connection.control) throw new Error("Native viewer kept control after local takeover");
-      if (closedReason)
-        throw new Error(`Native viewing ended during local takeover: ${closedReason}`);
+      while (hasControl() && performance.now() < takeoverDeadline) await Bun.sleep(50);
+      if (hasControl()) throw new Error("Native viewer kept control after local takeover");
+      if (readClosedReason())
+        throw new Error(
+          `Native viewing ended during local takeover: ${String(readClosedReason())}`,
+        );
       await Bun.write(`${coordinateFile}.revocation-observed`, "1");
       if (phaseFile) await Bun.write(`${phaseFile}.action`, "1");
       if (soakMs) {
@@ -734,13 +778,16 @@ try {
         let sideSent = 0;
         let sidePongs = 0;
         side.channel("pong").onMessage(() => sidePongs++);
-        const ping = setInterval(() => side.channel("ping").send(++sideSent), 1000);
+        const ping = setInterval(() => {
+          side.channel("ping").send(++sideSent);
+        }, 1000);
         const startedAt = performance.now();
         let nextSampleAt = 0;
         const samples: ReturnType<typeof soakSample>[] = [];
         try {
           while (performance.now() - startedAt < soakMs) {
-            if (closedReason) throw new Error(`Native soak viewing closed: ${closedReason}`);
+            if (readClosedReason())
+              throw new Error(`Native soak viewing closed: ${String(readClosedReason())}`);
             const elapsedMs = Math.round(performance.now() - startedAt);
             if (elapsedMs >= nextSampleAt) {
               const sample = soakSample(elapsedMs, {
@@ -755,7 +802,7 @@ try {
               await Bun.write(`${coordinateFile}.client-soak.json`, JSON.stringify(samples));
               console.log("SOAK client", JSON.stringify(sample));
               if (sample.rssMb > soakMaxRssMb)
-                throw new Error(`Native client soak exceeded ${soakMaxRssMb} MB RSS`);
+                throw new Error(`Native client soak exceeded ${String(soakMaxRssMb)} MB RSS`);
               nextSampleAt += soakSampleMs;
             }
             await Bun.sleep(1000);
@@ -771,11 +818,14 @@ try {
             }),
           );
           await Bun.write(`${coordinateFile}.client-soak.json`, JSON.stringify(samples));
-          if (closedReason) throw new Error(`Native soak viewing closed: ${closedReason}`);
+          if (readClosedReason())
+            throw new Error(`Native soak viewing closed: ${String(readClosedReason())}`);
           if (receivedFrames <= Math.max(2, Math.floor(soakMs / 10_000)))
-            throw new Error(`Native soak received only ${receivedFrames} frames`);
+            throw new Error(`Native soak received only ${String(receivedFrames)} frames`);
           if (sidePongs < Math.floor(soakMs / 2000))
-            throw new Error(`Native soak received only ${sidePongs}/${sideSent} side-room pongs`);
+            throw new Error(
+              `Native soak received only ${String(sidePongs)}/${String(sideSent)} side-room pongs`,
+            );
           await Bun.write(`${coordinateFile}.client-soak-done`, "1");
         } finally {
           clearInterval(ping);
@@ -804,7 +854,9 @@ try {
       });
       const second = await directory.connect(
         currentHost,
-        () => acceptFrame(),
+        () => {
+          acceptFrame();
+        },
         () => {},
       );
       try {

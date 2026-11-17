@@ -1,16 +1,19 @@
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, mock, test } from "bun:test";
 import { parsePeerPolicy, peerPolicy } from "./peer-policy.ts";
 
 const asked: string[] = [];
 let answer: string | null = null;
-mock.module("../../dialog.ts", () => ({
-  messageDialog: async (message: string) => {
-    asked.push(message);
-    return answer;
+await mock.module("../../dialog.ts", () => ({
+  messageDialog: (message: string) => {
+    return fixturePromise(() => {
+      asked.push(message);
+      return answer;
+    });
   },
 }));
 const notified: string[] = [];
-mock.module("../../notify.ts", () => ({
+await mock.module("../../notify.ts", () => ({
   notify: (text: string) => {
     notified.push(text);
   },

@@ -1,3 +1,4 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import {
   installProjectMWorkerHost,
@@ -65,15 +66,17 @@ function fakeModule(rejected = new Set<string>()) {
   const module: ProjectMModule = {
     GL: {
       registerContext(_gl, attributes) {
-        calls.push(`register ${attributes.majorVersion}.${attributes.minorVersion}`);
+        calls.push(
+          `register ${String(attributes.majorVersion)}.${String(attributes.minorVersion)}`,
+        );
         return ++handles;
       },
       makeContextCurrent(handle) {
-        calls.push(`current ${handle}`);
+        calls.push(`current ${String(handle)}`);
         return true;
       },
       deleteContext(handle) {
-        calls.push(`delete ${handle}`);
+        calls.push(`delete ${String(handle)}`);
       },
     },
     get HEAPU8() {
@@ -103,31 +106,31 @@ function fakeModule(rejected = new Set<string>()) {
       strings.set(at, text);
     },
     _pm_create(width, height) {
-      calls.push(`create ${width}x${height}`);
+      calls.push(`create ${String(width)}x${String(height)}`);
       return 0;
     },
     _pm_destroy() {
       calls.push("destroy");
     },
     _pm_resize(width, height) {
-      calls.push(`resize ${width}x${height}`);
+      calls.push(`resize ${String(width)}x${String(height)}`);
     },
     _pm_load_preset(at, smooth) {
       const text = strings.get(at) ?? "";
-      calls.push(`load ${text} ${smooth}`);
+      calls.push(`load ${text} ${String(smooth)}`);
       return rejected.has(text) ? 1 : 0;
     },
     _pm_pcm_u8_mono(at, count) {
-      calls.push(`pcm ${count} ${heap[at]}`);
+      calls.push(`pcm ${String(count)} ${String(heap[at])}`);
     },
     _pm_render() {
       calls.push("render");
     },
     _pm_set_soft_cut(seconds) {
-      calls.push(`soft-cut ${seconds}`);
+      calls.push(`soft-cut ${String(seconds)}`);
     },
     _pm_set_texture_path(at) {
-      calls.push(`textures ${strings.get(at)}`);
+      calls.push(`textures ${String(strings.get(at))}`);
     },
   };
   return { module, calls, files };
@@ -149,11 +152,13 @@ async function install(rejected?: Set<string>) {
     onPresetLoaded: (index) => loaded.push(index),
     onPresetFailed: (index, reason) => failed.push([index, reason]),
     onFatal: (text) => fatal.push(text),
-    openWebGL: async (_surface, _attributes, webgl) => {
-      opened.push(webgl);
-      return gl.view;
+    openWebGL: (_surface, _attributes, webgl) => {
+      return fixturePromise(() => {
+        opened.push(webgl);
+        return gl.view;
+      });
     },
-    createModule: async () => pm.module,
+    createModule: () => fixturePromise(() => pm.module),
   };
   const surface = { fake: "offscreen" } as unknown as WorkerSurfaceValue;
   const host = await installProjectMWorkerHost(surface, options);
@@ -177,10 +182,13 @@ test("no WebGL2 is a readable refusal", async () => {
     onPresetLoaded() {},
     onPresetFailed() {},
     onFatal() {},
-    openWebGL: async () => null,
-    createModule: async () => pm.module,
+    openWebGL: () => fixturePromise(() => null),
+    createModule: () => fixturePromise(() => pm.module),
   });
-  await expect(refused).rejects.toThrow("MilkDrop needs WebGL2");
+  {
+    expect(refused).rejects.toThrow("MilkDrop needs WebGL2");
+    await Promise.resolve();
+  }
 });
 
 test("textures go into the module's file system and its search path", async () => {
@@ -275,11 +283,16 @@ test("an engine that fails to load releases the context it opened", async () => 
     onPresetLoaded() {},
     onPresetFailed() {},
     onFatal() {},
-    openWebGL: async () => gl.view,
-    createModule: async () => {
-      throw new Error("MilkDrop's engine did not load (404)");
+    openWebGL: () => fixturePromise(() => gl.view),
+    createModule: () => {
+      return fixturePromise(() => {
+        throw new Error("MilkDrop's engine did not load (404)");
+      });
     },
   });
-  await expect(failing).rejects.toThrow("did not load (404)");
+  {
+    expect(failing).rejects.toThrow("did not load (404)");
+    await Promise.resolve();
+  }
   expect(gl.state.disposed).toBe(true);
 });

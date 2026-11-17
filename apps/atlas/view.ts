@@ -126,13 +126,25 @@ export interface AtlasViewHandle {
 function spawnRouteWorker(): WorkerLike {
   const w = new Worker(new URL("./route-worker.ts", import.meta.url), { type: "module" });
   return {
-    postMessage: (m) => w.postMessage(m),
-    terminate: () => w.terminate(),
+    postMessage: (m) => {
+      w.postMessage(m);
+    },
+    terminate: () => {
+      w.terminate();
+    },
     set onmessage(fn: ((e: { data: unknown }) => void) | null) {
-      w.onmessage = fn && ((e) => fn({ data: e.data }));
+      w.onmessage =
+        fn &&
+        ((e) => {
+          fn({ data: e.data });
+        });
     },
     set onerror(fn: ((e: unknown) => void) | null) {
-      w.onerror = fn && ((e) => fn(e));
+      w.onerror =
+        fn &&
+        ((e) => {
+          fn(e);
+        });
     },
   };
 }
@@ -260,7 +272,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
 
   const tripStore: TripStore = {
     get: () => getAppValue("atlas", "trip"),
-    set: (v) => setAppValue("atlas", "trip", v),
+    set: (v) => {
+      setAppValue("atlas", "trip", v);
+    },
   };
   /** Matches a stop row's lookup sees (the index's own search is capped at 1000). */
   const STOP_LOOKUP_LIMIT = 1000;
@@ -297,7 +311,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     now,
     debug: storage.getBool("yore.atlas.routeDebug"),
   });
-  onCleanup(() => directions.dispose());
+  onCleanup(() => {
+    directions.dispose();
+  });
   // The itinerary row the user picked, linked between map, ribbon and table.
   const selectedStep = signal<number | null>(null);
   // The engine's draw reads its own signals (the scale); untracked, so only
@@ -311,10 +327,14 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   });
   effect(() => {
     const step = selectedStep.get();
-    untrack(() => engine.setSelectedStep(step));
+    untrack(() => {
+      engine.setSelectedStep(step);
+    });
   });
   // Hovering a stretch of the route on the map selects its row.
-  engine.onHoverStep((step) => selectedStep.set(step));
+  engine.onHoverStep((step) => {
+    selectedStep.set(step);
+  });
 
   // Read Directions Aloud: one Voice per window (the user's preferred voice and
   // rate), made on the first reading and let go on quit. Each step's row is
@@ -328,30 +348,44 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       return it ? itineraryRows(it)[i]?.facts : undefined;
     },
     voice: () => (voice ??= createVoice()),
-    select: (i) => selectedStep.set(i),
+    select: (i) => {
+      selectedStep.set(i);
+    },
     onStart: () => {
       voice?.unlock();
       dock.show("itinerary");
     },
-    debug: readerDebug ? (line) => console.debug("[atlas-route] read", line) : undefined,
+    debug: readerDebug
+      ? (line) => {
+          console.debug("[atlas-route] read", line);
+        }
+      : undefined,
   });
-  onCleanup(() => reader.dispose());
+  onCleanup(() => {
+    reader.dispose();
+  });
   effect(() => {
     plan.get();
-    untrack(() => reader.stop());
+    untrack(() => {
+      reader.stop();
+    });
   });
 
   // The Layers panel's switches, saved under prefs "atlas"/"layers"; the
   // engine redraws when one changes (reads tracked, the call untracked).
   const layerStore: LayerStore = {
     get: () => getAppValue("atlas", "layers"),
-    set: (v) => setAppValue("atlas", "layers", v),
+    set: (v) => {
+      setAppValue("atlas", "layers", v);
+    },
   };
   const layers = createLayerVisibility(layerStore);
   persistLayers(layers, layerStore);
   effect(() => {
     const v = layerValues(layers);
-    untrack(() => engine.setLayers(v));
+    untrack(() => {
+      engine.setLayers(v);
+    });
   });
 
   const dock = new DockLayout({ persistKey: "atlas.dock", defaultLayout: ATLAS_DEFAULT_LAYOUT })
@@ -379,7 +413,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     layerSupport: state.layerSupport,
     views: createViews({
       get: () => getAppValue("atlas", "views"),
-      set: (v) => setAppValue("atlas", "views", v),
+      set: (v) => {
+        setAppValue("atlas", "views", v);
+      },
     }),
     dock,
     findRequested: signal(0),
@@ -425,18 +461,24 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       .icon("plus")
       .group("Map")
       .shortcut("+", "=")
-      .onRun(() => engine.zoomAt("in")),
+      .onRun(() => {
+        engine.zoomAt("in");
+      }),
     new Command("atlas.zoom-out", "Zoom Out")
       .icon("minus")
       .group("Map")
       .shortcut("-")
-      .onRun(() => engine.zoomAt("out")),
+      .onRun(() => {
+        engine.zoomAt("out");
+      }),
     new Command("atlas.fit-route", "Fit Route")
       .icon("target")
       .group("Map")
       .tooltip("Fit the route in the map")
       .bindEnabled(computed(() => (plan.get()?.itinerary.steps.length ?? 0) > 0))
-      .onRun(() => engine.fitRoute()),
+      .onRun(() => {
+        engine.fitRoute();
+      }),
     new Command("atlas.find", "Find…")
       .icon("search")
       .group("Edit")

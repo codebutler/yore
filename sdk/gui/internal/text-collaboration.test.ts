@@ -1,6 +1,9 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
 import { createCodeEditorCollaboration } from "../../platform/code-editor-collaboration.ts";
+import { TextCollaboration } from "./text-collaboration.ts";
 import { CodeEditor } from "./widgets/code-editor.ts";
 import { TextEditingSession } from "./text-editing.ts";
 import type { EditingInput } from "../../platform/renderer/editing-contract.ts";
@@ -18,9 +21,12 @@ test("shared editors converge, map remote presence and undo only their local aut
       awareness.setLocalStateField("user", { name: index ? "Bob" : "Alice", color: "#336699" });
       const undoManager = new Y.UndoManager(text);
       const registration = await createCodeEditorCollaboration({ text, awareness, undoManager });
-      const code = new CodeEditor().doc(text.toString()).collaboration(registration.id).state
-        .content.codeEditor!;
-      const session = new TextEditingSession(text.toString());
+      const code = requiredFixtureValue(
+        widgetKernel(new CodeEditor().doc(text.toJSON()).collaboration(registration.id)).state
+          .content.codeEditor,
+        "shared editors converge, map remote presence and undo only their local author requires widgetKernel(new CodeEditor().doc(text.toJSON()).collaboration(registration.id)).state .content.co",
+      );
+      const session = new TextEditingSession(text.toJSON());
       const apply = (input: EditingInput) => session.apply({ input }, false, { codeState: code });
       apply({ type: "read" });
       apply({ type: "focus", focused: true });
@@ -86,7 +92,7 @@ test("shared editors converge, map remote presence and undo only their local aut
       },
     });
     Y.applyUpdate(b, Y.encodeStateAsUpdate(a), "network");
-    expect(alice.text.toString()).toBe("reset\r\n");
+    expect(alice.text.toJSON()).toBe("reset\r\n");
     expect(bob.apply({ type: "read" }).document).toBe("reset\r\n");
     expect(alice.apply({ type: "command", action: { type: "can-undo" } }).result).toEqual({
       type: "boolean",
@@ -104,5 +110,50 @@ test("shared editors converge, map remote presence and undo only their local aut
     }
     a.destroy();
     b.destroy();
+  }
+});
+
+test("malformed remote presence is ignored while valid relative positions and peer metadata survive", async () => {
+  const doc = new Y.Doc();
+  const text = doc.getText("text");
+  text.insert(0, "hello");
+  const awareness = new awarenessProtocol.Awareness(doc);
+  awareness.setLocalState({});
+  const undoManager = new Y.UndoManager(text);
+  const registration = await createCodeEditorCollaboration({ text, awareness, undoManager });
+  const binding = new TextCollaboration(
+    registration.id,
+    () => {},
+    () => {},
+  );
+  const anchor: unknown = Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, 1));
+  const head: unknown = Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, 4));
+  const client = awareness.clientID + 1;
+  try {
+    awareness.getStates().set(client, {
+      cursor: { anchor, head },
+      yoreSelections: {
+        version: 1,
+        ranges: [null, { anchor: { item: { client: "bad", clock: 0 } }, head }, { anchor, head }],
+      },
+      user: { name: "Peer", color: "#336699" },
+    });
+    expect(binding.selections()).toEqual([
+      { client, anchor: 1, focus: 4, name: "Peer", color: { rgb: [51, 102, 153], opacity: 1 } },
+    ]);
+    awareness
+      .getStates()
+      .set(client, { cursor: { anchor, head }, user: { name: 42, color: false } });
+    expect(binding.selections()).toEqual([
+      { client, anchor: 1, focus: 4, name: "Collaborator", color: { token: "share", opacity: 1 } },
+    ]);
+    awareness.getStates().set(client, { cursor: { anchor: { assoc: "bad" }, head } });
+    expect(binding.selections()).toEqual([]);
+  } finally {
+    binding.dispose();
+    registration.dispose();
+    awareness.destroy();
+    undoManager.destroy();
+    doc.destroy();
   }
 });

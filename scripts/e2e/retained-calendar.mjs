@@ -1,3 +1,5 @@
+/** @import {CalendarViewHandle} from "../../apps/calendar/view.ts" */
+/** @import {ViewName} from "../../apps/calendar/calendar-model.ts" */
 // Fresh-main parity and interaction proof for Calendar's retained root (#950).
 
 import assert from "node:assert/strict";
@@ -6,13 +8,14 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const baseline = process.env.YORE_E2E_BASELINE === "1";
+/** @type {string[]} */
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1180, height: 800 } });
 page.on("pageerror", (error) => {
-  const message = String(error?.stack || error?.message || error);
+  const message = String(error.stack || error.message || error);
   errors.push(message);
   console.error(`BROWSER ${message}`);
 });
@@ -71,8 +74,11 @@ try {
       },
     ];
     const noop = () => {};
+    /** @type {CalendarViewHandle|undefined} */
     let view;
+    /** @type {ViewName} */
     let activeView = "month";
+    /** @param {ViewName} name */
     const render = (name) => {
       activeView = name;
       if (!view) return;
@@ -88,33 +94,30 @@ try {
       );
     };
     const driverOpts = { onPickDay: noop, getFocus: () => focusDate };
-    let driver = createCalendarDriver.length === 1 ? createCalendarDriver(driverOpts) : null;
+    const driver = createCalendarDriver(driverOpts);
     const mounted = await mountToolkitWindow(
       { app: "calendar-proof", title: "Calendar", width: 820, height: 540 },
       (chrome) => {
         view = buildCalendarView(chrome, {
-          ...(driver ? { miniMonth: driver.root } : {}),
+          miniMonth: driver.root,
           onSelectView: render,
           onToday: noop,
           onNewEvent: noop,
           onFilterChange: noop,
         });
-        if (!driver && view.withMiniMonthHost) {
-          view.withMiniMonthHost((host) => {
-            driver = createCalendarDriver(host, driverOpts);
-          });
-        }
         render(activeView);
         return view;
       },
     );
-    mounted.win.setFrame?.({ left: 40, top: 50, width: 820, height: 540 });
+    mounted.win.move(40, 50, 820, 540);
     showWindowGroup(mounted.win);
   });
 
   const calendar = page.locator('.yore-window[app="calendar-proof"]');
   await calendar.waitFor({ state: "visible", timeout: 20_000 });
   await calendar.evaluate((element) => {
+    if (!(element instanceof HTMLElement))
+      throw new Error("Calendar window is not an HTML element");
     element.style.setProperty("left", "40px", "important");
     element.style.setProperty("top", "50px", "important");
   });
@@ -148,7 +151,7 @@ try {
       overrides: {},
       attendees: [],
     };
-    let editorDriver = createEditorDriver.length === 1 ? createEditorDriver(editorSeed) : null;
+    const editorDriver = createEditorDriver(editorSeed);
     const editorMounted = await mountToolkitWindow(
       {
         app: "calendar-editor-proof",
@@ -160,19 +163,14 @@ try {
       },
       (chrome) =>
         buildCalendarEditorView(chrome, {
-          ...(editorDriver ? { form: editorDriver.root } : {}),
+          form: editorDriver.root,
           isNew: false,
           onSave: noop,
           onCancel: noop,
           onDelete: noop,
         }),
     );
-    if (!editorDriver && editorMounted.value?.withFormHost) {
-      editorMounted.value.withFormHost((host) => {
-        editorDriver = createEditorDriver(host, editorSeed);
-      });
-    }
-    editorMounted.win.setFrame?.({ left: 620, top: 80, width: 520, height: 620 });
+    editorMounted.win.move(620, 80, 520, 620);
     showWindowGroup(editorMounted.win);
   });
 

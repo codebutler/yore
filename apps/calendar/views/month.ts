@@ -45,8 +45,8 @@ const MAX_CHIPS = 3;
 export interface MonthViewOpts {
   focusDate: Date;
   events: CalEvent[];
-  onCreate: (d: Date) => void;
-  onEdit: (e: CalEvent) => void;
+  onCreate: (d: Date) => unknown;
+  onEdit: (e: CalEvent) => unknown;
 }
 
 export function buildMonthView(opts: MonthViewOpts): Widget {
@@ -60,7 +60,7 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
   const events = expandEvents(rawEvents, {
     start: windowStart,
     end: windowEnd,
-  }) as CalEvent[];
+  });
 
   const grid = new Box()
     .grow()
@@ -139,7 +139,7 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
   return grid;
 }
 
-function makeChip(event: CalEvent, onEdit: (e: CalEvent) => void): Widget {
+function makeChip(event: CalEvent, onEdit: (e: CalEvent) => unknown): Widget {
   const color = categoryColor(event.category ?? "other");
   const label = event.allDay
     ? event.title || "(untitled)"
@@ -173,7 +173,7 @@ function makeChip(event: CalEvent, onEdit: (e: CalEvent) => void): Widget {
   return chip;
 }
 
-function makeMoreChip(count: number, extra: CalEvent, onEdit: (e: CalEvent) => void): Widget {
+function makeMoreChip(count: number, extra: CalEvent, onEdit: (e: CalEvent) => unknown): Widget {
   // Click "+ N more" → open the topmost overflow event for now. A proper
   // day-detail popover lands with the day view in Phase 2.
   return new Box()
@@ -183,7 +183,7 @@ function makeMoreChip(count: number, extra: CalEvent, onEdit: (e: CalEvent) => v
     .noDrag()
     .padL(2)
     .hover(new Style().foreground(fg()))
-    .text("+ " + count + " more")
+    .text("+ " + String(count) + " more")
     .onClick((event) => {
       event.consume();
       onEdit(extra);
@@ -191,7 +191,7 @@ function makeMoreChip(count: number, extra: CalEvent, onEdit: (e: CalEvent) => v
 }
 
 function dayKey(d: Date): string {
-  return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate();
+  return String(d.getFullYear()) + "-" + String(d.getMonth()) + "-" + String(d.getDate());
 }
 
 // Bucket events into per-day arrays. Phase-1 simplification: multi-day

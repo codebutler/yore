@@ -1,39 +1,52 @@
+import { TestWidgetNode } from "../../gui/internal/test-widget-node.ts";
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { WidgetNode } from "../../gui/widget-kernel.ts";
 import { SkiaImages } from "./skia-images.ts";
 
 const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
-const surface = kit.MakeSurface(3, 2)!;
+const surface = requireFixture(
+  kit.MakeSurface(3, 2),
+  "skia-images.test.ts:11: expected kit.MakeSurface(3, 2)",
+);
 surface.getCanvas().clear(kit.RED);
 const snapshot = surface.makeImageSnapshot();
-const bytes = snapshot.encodeToBytes()!;
+const bytes = requireFixture(
+  snapshot.encodeToBytes(),
+  "skia-images.test.ts:14: expected snapshot.encodeToBytes()",
+);
 snapshot.delete();
 surface.dispose();
 
 test("image ownership decodes real pixels, reuses unchanged sources and releases native images", async () => {
   let reads = 0;
-  const images = new SkiaImages(kit, async () => {
-    reads++;
-    return bytes;
+  const images = new SkiaImages(kit, () => {
+    return fixturePromise(() => {
+      reads++;
+      return bytes;
+    });
   });
-  const id = new WidgetNode("image").id;
+  const id = new TestWidgetNode("image").id;
   const first = images.set(id, "red.png");
   expect(images.set(id, "red.png")).toBe(first);
   expect(await first).toEqual({ state: "ready", width: 3, height: 2 });
   expect(reads).toBe(1);
-  const pixels = images.get(id)!.readPixels(0, 0, {
+  const pixels = requireFixture(
+    images.get(id),
+    "skia-images.test.ts:29: expected images.get(id)",
+  ).readPixels(0, 0, {
     width: 1,
     height: 1,
     colorType: kit.ColorType.RGBA_8888,
     alphaType: kit.AlphaType.Unpremul,
     colorSpace: kit.ColorSpace.SRGB,
   });
-  expect(Array.from(pixels!)).toEqual([255, 0, 0, 255]);
+  expect(Array.from(pixels)).toEqual([255, 0, 0, 255]);
   expect(images.nativeImages).toBe(1);
   images.delete(id);
   expect(images.nativeImages).toBe(0);
@@ -48,7 +61,7 @@ test("replacement and disposal settle waiters even when the host ignores abort",
     kit,
     (_source, signal) => new Promise((resolve) => requests.push({ resolve, signal })),
   );
-  const id = new WidgetNode("image").id;
+  const id = new TestWidgetNode("image").id;
   const old = images.set(id, "old.png");
   const current = images.set(id, "current.png");
   expect(await old).toEqual({ state: "cancelled" });
@@ -67,11 +80,13 @@ test("replacement and disposal settle waiters even when the host ignores abort",
 });
 
 test("read and decode failures are observable and a replacement can recover", async () => {
-  const images = new SkiaImages(kit, async (source) => {
-    if (source === "missing") throw new Error("Missing asset");
-    return source === "bad" ? new Uint8Array([1, 2, 3]) : bytes;
+  const images = new SkiaImages(kit, (source) => {
+    return fixturePromise(() => {
+      if (source === "missing") throw new Error("Missing asset");
+      return source === "bad" ? new Uint8Array([1, 2, 3]) : bytes;
+    });
   });
-  const id = new WidgetNode("image").id;
+  const id = new TestWidgetNode("image").id;
   expect((await images.set(id, "missing")).state).toBe("error");
   expect((await images.set(id, "bad")).state).toBe("error");
   expect(images.pending).toBe(0);
@@ -88,7 +103,7 @@ test("SVG images use host pixels at intrinsic size and release stale rasterizati
   let finish!: (pixels: { width: number; height: number; data: Uint8ClampedArray }) => void;
   const images = new SkiaImages(
     kit,
-    async () => svg,
+    () => fixturePromise(() => svg),
     undefined,
     async (_bytes, _signal, size) => {
       expect(size).toBe("intrinsic");
@@ -97,7 +112,7 @@ test("SVG images use host pixels at intrinsic size and release stale rasterizati
       });
     },
   );
-  const id = new WidgetNode("image").id;
+  const id = new TestWidgetNode("image").id;
   const old = images.set(id, "old.svg");
   await Promise.resolve();
   const next = images.set(id, "next.svg");

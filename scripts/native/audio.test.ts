@@ -1,3 +1,5 @@
+import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { readFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -10,7 +12,7 @@ import { createNativeStorage, startNativeDesktop } from "./desktop.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 if (import.meta.main && process.argv[2] === "child") {
-  const profile = process.argv[3]!;
+  const profile = required(process.argv[3], "scripts/native/audio.test.ts:13");
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
@@ -20,10 +22,11 @@ if (import.meta.main && process.argv[2] === "child") {
   let oldPlayer: { play(rate: number, channels: Float32Array<ArrayBuffer>[]): void } | undefined;
   for (let iteration = 0; iteration < 2; iteration++) {
     const desktop = await startNativeDesktop({
-      library: library!,
+      library: required(library, "scripts/native/audio.test.ts:23"),
       profile,
       bootUser: "Audio Test",
     });
+    const readGains = (): readonly number[] => desktop.audio.gains;
     try {
       await desktop.ready;
       const policy = await import("../../sdk/system/audio.ts");
@@ -31,7 +34,12 @@ if (import.meta.main && process.argv[2] === "child") {
         await import("../../sdk/platform/audio.ts");
       assert.equal(policy.isMuted(), true);
       assert.equal(policy.getMasterVolume(), iteration ? 0.15 : 0.2);
-      if (oldPlayer) assert.throws(() => oldPlayer!.play(48000, [new Float32Array([0])]));
+      if (oldPlayer)
+        assert.throws(() => {
+          required(oldPlayer, "scripts/native/audio.test.ts:34").play(48000, [
+            new Float32Array([0]),
+          ]);
+        });
       const a = createPcmPlayer(),
         b = createPcmStream();
       oldPlayer = a;
@@ -42,15 +50,15 @@ if (import.meta.main && process.argv[2] === "child") {
       a.play(48000, [pcm]);
       b.play(44100, [new Float32Array(44100)]);
       assert.ok(desktop.audio.queuedBytes > 0);
-      assert.ok(desktop.audio.gains.every((x) => x === 0));
+      assert.ok(readGains().every((x) => x === 0));
       policy.setMuted(false);
       policy.setMasterVolume(0.15);
-      assert.ok(desktop.audio.gains.every((x) => Math.abs(x - 0.15) < 0.00001));
+      assert.ok(readGains().every((x) => Math.abs(x - 0.15) < 0.00001));
       const before = desktop.audio.queuedBytes;
       await Bun.sleep(150);
       assert.ok(desktop.audio.queuedBytes < before, "actual output device must consume queued PCM");
       policy.setMuted(true);
-      assert.ok(desktop.audio.gains.every((x) => x === 0));
+      assert.ok(readGains().every((x) => x === 0));
       b.close();
       b.close();
       playSystemTone({
@@ -69,7 +77,12 @@ if (import.meta.main && process.argv[2] === "child") {
       );
       if (iteration === 0) {
         const sdl = dlopen(
-          JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8")).sdl.path,
+          parseSdlBuildManifest(
+            await readFile(
+              join(dirname(required(library, "scripts/native/audio.test.ts:72")), "manifest.json"),
+              "utf8",
+            ),
+          ).sdl.path,
           {
             SDL_PushEvent: { args: [FFIType.ptr], returns: FFIType.bool },
           },
@@ -112,18 +125,20 @@ if (import.meta.main && process.argv[2] === "child") {
             );
           click(volume, 3);
           await Bun.sleep(200);
-          let unmute: typeof volume;
+          let unmute: typeof volume | undefined;
           for (const root of desktop.renderer.host.inputRoots.snapshot().roots) {
             const tree = desktop.renderer.host.renderer.tree(root.rootId);
             tree.scene.walk((node) => {
               if (node.state.content.text === "Unmute") unmute = tree.rect(node.id);
             });
           }
-          assert.ok(unmute, "native volume menu exposes Unmute");
-          click(unmute);
+          const readUnmute = (): typeof volume | undefined => unmute;
+          const unmuteButton = readUnmute();
+          assert.ok(unmuteButton, "native volume menu exposes Unmute");
+          click(unmuteButton);
           await Bun.sleep(100);
           assert.equal(policy.isMuted(), false);
-          assert.ok(desktop.audio.gains.every((x) => Math.abs(x - 0.15) < 0.00001));
+          assert.ok(readGains().every((x) => Math.abs(x - 0.15) < 0.00001));
           policy.setMuted(true);
         } finally {
           sdl.close();
@@ -166,7 +181,12 @@ if (!(import.meta.main && process.argv[2] === "child"))
   test.skipIf(!library)(
     "SDL converts queued PCM with live gain and mute before consumption",
     async () => {
-      const manifest = JSON.parse(await readFile(join(dirname(library!), "manifest.json"), "utf8"));
+      const manifest = parseSdlBuildManifest(
+        await readFile(
+          join(dirname(required(library, "scripts/native/audio.test.ts:169")), "manifest.json"),
+          "utf8",
+        ),
+      );
       const sdl = dlopen(manifest.sdl.path, {
         SDL_CreateAudioStream: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.ptr },
         SDL_DestroyAudioStream: { args: [FFIType.ptr], returns: FFIType.void },

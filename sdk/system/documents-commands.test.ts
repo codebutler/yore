@@ -1,3 +1,5 @@
+import { fixturePromise } from "../std/testing/promise.ts";
+import { required as requireFixture } from "../std/testing/required.ts";
 // A document window's rows are `doc.*` commands: New, Open…, Recents, Save…,
 // Move…, Duplicate, Export, History, Revert to and Name This Version…, in the
 // File group; the window's history is the fallback target of Undo and Redo;
@@ -28,7 +30,9 @@ const host: StorageHost = {
     get: (key) => memory.get(key) ?? null,
     set: (key, value) => void memory.set(key, value),
     delete: (key) => void memory.delete(key),
-    clear: () => memory.clear(),
+    clear: () => {
+      memory.clear();
+    },
     entries: () => [...memory],
   },
   session: {
@@ -51,14 +55,15 @@ afterEach(() => {
 function fakeVfs(path: string, existing: readonly string[] = []) {
   const watchers = new Set<(event: object) => void>();
   const vfs = {
-    pathFor: async (id: string) => (id === "inode-1" ? path : null),
-    statById: async () => ({ id: "inode-1", path, modifiedAt: 1 }),
-    stat: async (at: string) => (existing.includes(at) ? { path: at } : null),
+    pathFor: (id: string) => fixturePromise(() => (id === "inode-1" ? path : null)),
+    statById: () => fixturePromise(() => ({ id: "inode-1", path, modifiedAt: 1 })),
+    stat: (at: string) => fixturePromise(() => (existing.includes(at) ? { path: at } : null)),
     isWritablePath: () => true,
-    listVersionsById: async () => [
-      { vid: 2, ts: 2000, size: 1, label: "Named" },
-      { vid: 1, ts: 1000, size: 1 },
-    ],
+    listVersionsById: () =>
+      fixturePromise(() => [
+        { vid: 2, ts: 2000, size: 1, label: "Named" },
+        { vid: 1, ts: 1000, size: 1 },
+      ]),
     watch: (_path: string, handler: (event: object) => void) => {
       watchers.add(handler);
       return { cancel: () => void watchers.delete(handler) };
@@ -89,7 +94,7 @@ function fixture(path: string, extra: Partial<DocumentCfg> = {}, existing: strin
     draftBody: { type: "txt", creator: "text", body: "" },
     open: () => {},
     vfs: files.vfs,
-    exporter: { formats: ["pdf", "txt"], build: async () => "" },
+    exporter: { formats: ["pdf", "txt"], build: () => fixturePromise(() => "") },
     ...extra,
   };
   return {
@@ -97,7 +102,7 @@ function fixture(path: string, extra: Partial<DocumentCfg> = {}, existing: strin
     win,
     cfg,
     files,
-    dispose() {
+    dispose(this: void) {
       removeEdit();
       env.environment.dispose();
     },
@@ -107,7 +112,11 @@ function fixture(path: string, extra: Partial<DocumentCfg> = {}, existing: strin
 function history(log: string[] = []): WindowHistory {
   let undone = false;
   const listeners = new Set<() => void>();
-  const changed = () => listeners.forEach((listener) => listener());
+  const changed = () => {
+    listeners.forEach((listener) => {
+      listener();
+    });
+  };
   return {
     canUndo: () => !undone,
     undo: () => {
@@ -169,9 +178,24 @@ test("the document commands come in order, in the File group", async () => {
       "Name This Version…",
     ]);
     // Submenus: Recents and Revert fill their Menu as they open; Export lists its formats.
-    expect(win.command("doc.recents")!.getSubmenu()).not.toBeNull();
-    expect(win.command("doc.revert")!.getSubmenu()).not.toBeNull();
-    expect(win.command("doc.export")!.getSubmenu()).not.toBeNull();
+    expect(
+      requireFixture(
+        win.command("doc.recents"),
+        'documents-commands.test.ts:172: expected win.command("doc.recents")',
+      ).getSubmenu(),
+    ).not.toBeNull();
+    expect(
+      requireFixture(
+        win.command("doc.revert"),
+        'documents-commands.test.ts:173: expected win.command("doc.revert")',
+      ).getSubmenu(),
+    ).not.toBeNull();
+    expect(
+      requireFixture(
+        win.command("doc.export"),
+        'documents-commands.test.ts:174: expected win.command("doc.export")',
+      ).getSubmenu(),
+    ).not.toBeNull();
     stop();
     expect(docIds(win)).toEqual([]);
   } finally {
@@ -184,11 +208,31 @@ test("enabled follows the file: a draft saves, a document moves", async () => {
   try {
     installDocumentCommands(saved.win, saved.cfg);
     await tick();
-    expect(saved.win.command("doc.save")!.isEnabled()).toBe(false);
-    expect(saved.win.command("doc.move")!.isEnabled()).toBe(true);
-    expect(saved.win.command("doc.duplicate")!.isEnabled()).toBe(true);
+    expect(
+      requireFixture(
+        saved.win.command("doc.save"),
+        'documents-commands.test.ts:187: expected saved.win.command("doc.save")',
+      ).isEnabled(),
+    ).toBe(false);
+    expect(
+      requireFixture(
+        saved.win.command("doc.move"),
+        'documents-commands.test.ts:188: expected saved.win.command("doc.move")',
+      ).isEnabled(),
+    ).toBe(true);
+    expect(
+      requireFixture(
+        saved.win.command("doc.duplicate"),
+        'documents-commands.test.ts:189: expected saved.win.command("doc.duplicate")',
+      ).isEnabled(),
+    ).toBe(true);
     // Nothing else was opened yet: Recents is greyed out.
-    expect(saved.win.command("doc.recents")!.isEnabled()).toBe(false);
+    expect(
+      requireFixture(
+        saved.win.command("doc.recents"),
+        'documents-commands.test.ts:191: expected saved.win.command("doc.recents")',
+      ).isEnabled(),
+    ).toBe(false);
   } finally {
     saved.dispose();
   }
@@ -196,8 +240,18 @@ test("enabled follows the file: a draft saves, a document moves", async () => {
   try {
     installDocumentCommands(draft.win, draft.cfg);
     await tick();
-    expect(draft.win.command("doc.save")!.isEnabled()).toBe(true);
-    expect(draft.win.command("doc.move")!.isEnabled()).toBe(false);
+    expect(
+      requireFixture(
+        draft.win.command("doc.save"),
+        'documents-commands.test.ts:199: expected draft.win.command("doc.save")',
+      ).isEnabled(),
+    ).toBe(true);
+    expect(
+      requireFixture(
+        draft.win.command("doc.move"),
+        'documents-commands.test.ts:200: expected draft.win.command("doc.move")',
+      ).isEnabled(),
+    ).toBe(false);
   } finally {
     draft.dispose();
   }
@@ -215,7 +269,10 @@ test("Recents lists the documents that still exist", async () => {
   try {
     installDocumentCommands(win, cfg);
     await tick();
-    const recents = win.command("doc.recents")!;
+    const recents = requireFixture(
+      win.command("doc.recents"),
+      'documents-commands.test.ts:218: expected win.command("doc.recents")',
+    );
     expect(recents.isEnabled()).toBe(true);
     const row = recents.menuItem();
     menuOpening(row);
@@ -290,8 +347,14 @@ test("with no field focused, Undo and Redo run the window's history", async () =
     setWindowHistory(win, history(log));
     installDocumentCommands(win, cfg);
     await tick();
-    const undo = win.command("edit.undo")!;
-    const redo = win.command("edit.redo")!;
+    const undo = requireFixture(
+      win.command("edit.undo"),
+      'documents-commands.test.ts:293: expected win.command("edit.undo")',
+    );
+    const redo = requireFixture(
+      win.command("edit.redo"),
+      'documents-commands.test.ts:294: expected win.command("edit.redo")',
+    );
     expect(undo.isEnabled()).toBe(true);
     expect(redo.isEnabled()).toBe(false);
     expect(undo.run()).toBe(true);
@@ -305,12 +368,20 @@ test("with no field focused, Undo and Redo run the window's history", async () =
     const second: string[] = [];
     setWindowHistory(win, history(second));
     await tick();
-    win.command("edit.undo")!.run();
+    requireFixture(
+      win.command("edit.undo"),
+      'documents-commands.test.ts:308: expected win.command("edit.undo")',
+    ).run();
     expect(second).toEqual(["undo"]);
     // And with none, there is nothing to undo.
     setWindowHistory(win, null);
     await tick();
-    expect(win.command("edit.undo")!.isEnabled()).toBe(false);
+    expect(
+      requireFixture(
+        win.command("edit.undo"),
+        'documents-commands.test.ts:313: expected win.command("edit.undo")',
+      ).isEnabled(),
+    ).toBe(false);
   } finally {
     dispose();
   }
@@ -348,7 +419,10 @@ test("a share that starts while the window stays active refuses Revert", async (
     });
     installDocumentCommands(win, cfg);
     await tick();
-    const revert = win.command("doc.revert")!;
+    const revert = requireFixture(
+      win.command("doc.revert"),
+      'documents-commands.test.ts:351: expected win.command("doc.revert")',
+    );
     expect(revert.isEnabled()).toBe(true);
 
     // A share begins; nothing told the commands. The shown state is stale,
@@ -357,7 +431,7 @@ test("a share that starts while the window stays active refuses Revert", async (
     expect(revert.isEnabled()).toBe(true);
     const row = revert.menuItem();
     menuOpening(row);
-    row.items()[0]!.click();
+    row.items()[0].click();
     await tick();
     expect(flushed).toEqual([]);
 
@@ -390,14 +464,27 @@ test("opening the palette re-reads a history that cannot say it changed", async 
     });
     installDocumentCommands(win, cfg);
     await tick();
-    expect(win.command("edit.undo")!.isEnabled()).toBe(false);
+    expect(
+      requireFixture(
+        win.command("edit.undo"),
+        'documents-commands.test.ts:393: expected win.command("edit.undo")',
+      ).isEnabled(),
+    ).toBe(false);
     undoable = true;
     windowSystem(win).openCommandPalette();
-    expect(win.command("edit.undo")!.isEnabled()).toBe(true);
+    expect(
+      requireFixture(
+        win.command("edit.undo"),
+        'documents-commands.test.ts:396: expected win.command("edit.undo")',
+      ).isEnabled(),
+    ).toBe(true);
     windowSystem(win).closeCommandPalette();
     // Running it asks the history once more.
     undoable = false;
-    win.command("edit.undo")!.run();
+    requireFixture(
+      win.command("edit.undo"),
+      'documents-commands.test.ts:400: expected win.command("edit.undo")',
+    ).run();
     expect(log).toEqual([]);
   } finally {
     dispose();

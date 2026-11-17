@@ -87,18 +87,32 @@ export function wireMapMenu(ctx: AtlasContext): void {
       new Menu(label).icon(icon).onClick(run);
     const menu = new Menu().replaceItems([
       new Menu(header).header(),
-      item("Route From Here", "flag", () => routeFrom(lon, lat)),
-      item("Route To Here", "target", () => routeTo(lon, lat)),
-      item("Add as Stop", "plus", () => addStop(lon, lat)),
+      item("Route From Here", "flag", () => {
+        routeFrom(lon, lat);
+      }),
+      item("Route To Here", "target", () => {
+        routeTo(lon, lat);
+      }),
+      item("Add as Stop", "plus", () => {
+        addStop(lon, lat);
+      }),
       new Menu().separator(),
       item("Drop Pushpin…", "map-pin", () => void dropPin(lon, lat)),
-      item("What's Here?", "info-box", () => engine.showCallout({ lon, lat })),
-      item("Measure From Here", "pencil-ruler", () => engine.measureStart(lon, lat)),
+      item("What's Here?", "info-box", () => {
+        engine.showCallout({ lon, lat });
+      }),
+      item("Measure From Here", "pencil-ruler", () => {
+        engine.measureStart(lon, lat);
+      }),
       item("Draw Radius…", "circle", () => void drawRadius(lon, lat)),
       item("Finish Measuring", "check", () => engine.measureFinish()).visible(measuring),
-      item("Clear Measurements", "close", () => engine.measureClear()).visible(any),
+      item("Clear Measurements", "close", () => {
+        engine.measureClear();
+      }).visible(any),
       new Menu().separator(),
-      item("Center Map Here", "gps", () => engine.centerOn(lon, lat, 0)),
+      item("Center Map Here", "gps", () => {
+        engine.centerOn(lon, lat, 0);
+      }),
     ]);
     openContextMenu(x, y, menu, environmentOf(ctx.window));
   };

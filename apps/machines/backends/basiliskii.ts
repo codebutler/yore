@@ -1,6 +1,8 @@
+import { promiseFrom } from "../../../sdk/std/promise.ts";
 // basiliskii.ts — Basilisk II (68k Mac II / Quadra) backend. Engine runs off
-// the main thread via js/wasm-worker/basilisk-*.ts. Persistence is disk-only
-// (CBHD dirty blocks); saveState() returns an empty Blob.
+// the main thread via sdk/lib/emulator/internal/basilisk-*.ts. Persistence is
+// the disk (CBHD dirty blocks) and parameter RAM (saveNvram); saveState()
+// returns an empty Blob.
 //
 // Wired: ethernet→vnet (SAB RX ring), ExtFS↔/Home/Documents (seed+flush),
 // audio (s16le via audio-bridge), CD-ROM insertCd/ejectCd, clipboard.
@@ -13,21 +15,39 @@ import type { Box } from "../../../sdk/gui/toolkit.ts";
 import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
-import { startBasiliskEngine } from "../../../sdk/lib/emulator/internal/basilisk-host.ts";
+import {
+  startBasiliskEngine,
+  type BasiliskExtfsFile,
+} from "../../../sdk/lib/emulator/internal/basilisk-host.ts";
 import { DISK_BLOCK_SIZE } from "../../../sdk/lib/emulator/internal/basilisk-protocol.ts";
-import { collectExtfsSeed } from "../../../sdk/lib/emulator/internal/basilisk-extfs-seed.ts";
+import {
+  EXTFS_HIDDEN_FOLDER,
+  collectExtfsSeed,
+  finderFields,
+  foldExtfsFiles,
+  foldExtfsFolders,
+  keepsFinderInfo,
+  mergeExtfsSeeds,
+  type MacFinderInfo,
+} from "../../../sdk/lib/emulator/internal/basilisk-extfs-seed.ts";
 import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten.ts";
 import { createActivityEmitter } from "./device-activity.ts";
-import { applyDiskOverlay, packDiskOverlay } from "../../../sdk/lib/emulator/disk-overlay.ts";
+import { bootDiskImage, packDiskOverlay } from "../../../sdk/lib/emulator/disk-overlay.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
 import { registerVmName } from "../../../sdk/system/vnet/internal/vm-names.ts";
 import {
+  exists as vfsExists,
   list as vfsList,
-  readBlob,
-  write as vfsWrite,
   mkdir as vfsMkdir,
+  patch as vfsPatch,
+  readBlob,
+  readFork,
+  remove as vfsRemove,
+  stat as vfsStat,
+  write as vfsWrite,
+  type FileRecord,
 } from "../../../sdk/system/files.ts";
 import { ensureAudio } from "../../../sdk/platform/audio.ts";
 import {
@@ -36,89 +56,173 @@ import {
 } from "../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 import { readCatalogAsset } from "./catalog-asset.ts";
+import { createBackendLifetime, runBackendCleanup } from "./backend-lifetime.ts";
+import {
+  machineAppleTalkNodeHint,
+  machineEthernetAddress,
+  parseEthernetAddress,
+} from "./ethernet-address.ts";
 
 const ENGINE_URL = new URL("../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href;
 const EXTFS_ROOT = "/Home/Documents";
 
-// Distinct tap-port MAC per booted Basilisk guest (52:54:00:cb:b2:NN).
-let nextMacByte = 0xb0;
-function nextPortMac(): string {
-  const n = nextMacByte++ & 0xff;
-  return `52:54:00:cb:b2:${n.toString(16).padStart(2, "0")}`;
-}
-
 interface BasiliskConfig {
   rom: string;
   disk: string;
+  /** CBHD of blocks a new machine (no saved overlay) boots on top of `disk`
+   *  (disk-overlay.ts bootDiskImage); the first save keeps them. */
+  diskLayer?: string;
   infiniteHd?: string;
   ramsize: number;
-  screen: [number, number];
+  screen?: [number, number];
 }
 
+/** Where the Mac's invisible files are kept between boots (a hidden folder:
+ *  out of Filer's and AppleShare's listings). basilisk-extfs-seed.ts. */
+const EXTFS_HIDDEN_ROOT = `${EXTFS_ROOT}/${EXTFS_HIDDEN_FOLDER}`;
+
+/** The Mac fields a listed record carries (FileEntry does not type them). */
+interface MacFields {
+  macType?: unknown;
+  macCreator?: unknown;
+  finderFlags?: unknown;
+}
+
+function finderOf(entry: MacFields): MacFinderInfo | null {
+  const { macType, macCreator, finderFlags } = entry;
+  if (typeof macType !== "string" && typeof finderFlags !== "number") return null;
+  return {
+    macType: typeof macType === "string" ? macType : "",
+    macCreator: typeof macCreator === "string" ? macCreator : "",
+    finderFlags: typeof finderFlags === "number" ? finderFlags : 0,
+  };
+}
+
+async function bytesOf(blob: Blob | null | undefined): Promise<Uint8Array | null> {
+  return blob instanceof Blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+}
+
+async function collectExtfsTree(root: string, skip?: (path: string) => boolean) {
+  return collectExtfsSeed(
+    root,
+    async (path) => {
+      const entries = await vfsList(path);
+      return entries.flatMap((e) => {
+        if (!e.path) return [];
+        return [
+          {
+            path: e.path,
+            type: e.type === "folder" ? ("folder" as const) : ("file" as const),
+            name: e.name ?? e.path.split("/").pop(),
+            finder: finderOf(e as MacFields),
+          },
+        ];
+      });
+    },
+    async (path) => {
+      try {
+        return await bytesOf(await readBlob(path));
+      } catch {
+        return null;
+      }
+    },
+    {
+      skip,
+      // Null for no fork; a fork that fails to read throws, leaving the file
+      // out (seeded bare, the next flush would drop its fork).
+      readRsrc: async (path) => bytesOf(await readFork(path, "rsrc")),
+    },
+  );
+}
+
+/** The volume's documents plus the Mac's invisible files, each back where
+ *  the Mac had it, with the .finf/.rsrc helpers the engine reads. */
 async function seedExtfsFromHome(): Promise<Array<{ relPath: string; bytes: Uint8Array }>> {
   try {
-    return await collectExtfsSeed(
-      EXTFS_ROOT,
-      async (path) => {
-        const entries = await vfsList(path);
-        return entries.flatMap((e) => {
-          if (!e.path) return [];
-          return [
-            {
-              path: e.path,
-              type: e.type === "folder" ? ("folder" as const) : ("file" as const),
-              name: e.name ?? e.path.split("/").pop(),
-            },
-          ];
-        });
-      },
-      async (path) => {
-        try {
-          const blob = await readBlob(path);
-          return new Uint8Array(await blob.arrayBuffer());
-        } catch {
-          return null;
-        }
-      },
-    );
+    const visible = await collectExtfsTree(EXTFS_ROOT, (path) => path === EXTFS_HIDDEN_ROOT);
+    const hidden = (await vfsExists(EXTFS_HIDDEN_ROOT))
+      ? await collectExtfsTree(EXTFS_HIDDEN_ROOT)
+      : [];
+    return mergeExtfsSeeds(visible, hidden);
   } catch (e) {
     console.warn("[machines] basiliskii ExtFS seed skipped:", e);
     return [];
   }
 }
 
-async function flushExtfsToHome(
-  files: Array<{ relPath: string; bytes: Uint8Array }>,
-): Promise<void> {
-  for (const f of files) {
-    const parts = f.relPath.split("/").filter(Boolean);
-    if (!parts.length) continue;
-    let dir = EXTFS_ROOT;
-    for (let i = 0; i < parts.length - 1; i++) {
-      dir = `${dir}/${parts[i]}`;
-      try {
-        await vfsMkdir(dir);
-      } catch {
-        /* exists */
-      }
+async function mkdirs(root: string, parts: string[]): Promise<void> {
+  let dir = root;
+  for (const part of parts) {
+    dir = `${dir}/${part}`;
+    try {
+      await vfsMkdir(dir);
+    } catch {
+      /* exists */
     }
-    const path = `${EXTFS_ROOT}/${f.relPath}`;
-    const copy = f.bytes.buffer.slice(
-      f.bytes.byteOffset,
-      f.bytes.byteOffset + f.bytes.byteLength,
-    ) as ArrayBuffer;
-    const blob = new Blob([copy]);
+  }
+}
+
+/** Folds what the engine left in /Shared into records: one per Mac file,
+ *  its forks and Finder info on the record, the Mac's invisible files in the
+ *  hidden folder. Nothing is deleted from the user's Documents. */
+async function flushExtfsToHome(files: BasiliskExtfsFile[]): Promise<void> {
+  const plain = files.filter((f) => !f.dir);
+  const dirs = files.filter((f) => f.dir).map((f) => f.relPath);
+  const docs = foldExtfsFiles(plain, dirs);
+  // Without the hidden folder the invisible files are not kept this time;
+  // the user's documents still are.
+  let hiddenReady = false;
+  if (docs.some((d) => d.invisible)) {
+    try {
+      if (!(await vfsExists(EXTFS_HIDDEN_ROOT))) await vfsMkdir(EXTFS_HIDDEN_ROOT);
+      await vfsPatch(EXTFS_HIDDEN_ROOT, { hidden: true });
+      hiddenReady = true;
+    } catch (e) {
+      console.warn("[machines] basiliskii ExtFS hidden folder:", e);
+    }
+  }
+  for (const doc of docs) {
+    const parts = doc.relPath.split("/").filter(Boolean);
+    if (!parts.length || (doc.invisible && !hiddenReady)) continue;
+    const root = doc.invisible ? EXTFS_HIDDEN_ROOT : EXTFS_ROOT;
+    await mkdirs(root, parts.slice(0, -1));
+    const path = `${root}/${doc.relPath}`;
+    const blob = new Blob([doc.data.slice()]);
+    const current = await vfsStat(path).catch(() => null);
+    const keepMac = keepsFinderInfo(doc, {
+      exists: !!current,
+      macFields: typeof (current as MacFields | null)?.macType === "string",
+    });
     try {
       await vfsWrite(path, {
         type: "file",
         blob,
-        mime: "application/octet-stream",
+        mime: current?.mime ?? "application/octet-stream",
         size: blob.size,
         origName: parts[parts.length - 1],
         versioning: false,
-      });
+        forks: doc.rsrc ? { rsrc: new Blob([doc.rsrc.slice()]) } : null,
+        ...(keepMac ? finderFields(doc.finder) : {}),
+      } as FileRecord);
+      // A file the Mac made visible again leaves the hidden folder (the
+      // hidden folder is ours; a visible file is never removed).
+      if (!doc.invisible) {
+        const stale = `${EXTFS_HIDDEN_ROOT}/${doc.relPath}`;
+        if (await vfsExists(stale)) await vfsRemove(stale);
+      }
     } catch (e) {
       console.warn("[machines] basiliskii ExtFS flush failed:", path, e);
+    }
+  }
+  // An invisible folder keeps its flag, so what is inside stays the Mac's.
+  if (!hiddenReady) return;
+  for (const folder of foldExtfsFolders(plain, dirs)) {
+    const path = `${EXTFS_HIDDEN_ROOT}/${folder.relPath}`;
+    try {
+      if (await vfsExists(path))
+        await vfsPatch(path, { finderFlags: folder.finderFlags } as FileRecord);
+    } catch (e) {
+      console.warn("[machines] basiliskii ExtFS folder flags:", path, e);
     }
   }
 }
@@ -130,31 +234,80 @@ export const basiliskiiBackend: Backend = {
   catalog(): Profile[] {
     return BASILISKII_PROFILES;
   },
-  async boot(container: Box, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(
+    container: Box,
+    profile,
+    savedState,
+    _onProgress,
+    diskOverlay,
+    nvram,
+    vmId,
+  ): Promise<VmHandle> {
     acquireSlot("basiliskii", "Basilisk II");
+    const lifetime = createBackendLifetime();
+    let mountedScreen: ReturnType<typeof mountGuestScreen> | null = null;
+    let engine: Awaited<ReturnType<typeof startBasiliskEngine>> | null = null;
+    let netPort: { id: string; detach(): void } | null = null;
+    let unregisterVmDns: (() => void) | null = null;
+    const cleanup = () =>
+      runBackendCleanup([
+        () => {
+          unregisterVmDns?.();
+          unregisterVmDns = null;
+        },
+        () => {
+          try {
+            netPort?.detach();
+          } finally {
+            netPort = null;
+          }
+        },
+        async () => {
+          let files: Awaited<ReturnType<NonNullable<typeof engine>["destroy"]>> = [];
+          try {
+            if (engine) files = await engine.destroy();
+          } finally {
+            engine = null;
+          }
+          if (files.length) await flushExtfsToHome(files);
+        },
+        () => {
+          mountedScreen?.dispose();
+        },
+        () => {
+          releaseSlot("basiliskii");
+        },
+      ]);
     try {
       const config = profile.config as unknown as BasiliskConfig;
       const [sw, sh] = config.screen ?? [640, 480];
 
-      const canvas = new Canvas().backing(sw, sh);
+      // A Tab stop, as v86 and QEMU's screens are: the host focuses the canvas
+      // on a press, and an unfocusable canvas left the keyboard on the page,
+      // so no key reached the guest.
+      const canvas = new Canvas().backing(sw, sh).tabIndex(0);
       const screen = mountGuestScreen(container, canvas, { width: sw, height: sh });
+      mountedScreen = screen;
 
       const romBytes = await readCatalogAsset(config.rom);
       let diskBytes: Uint8Array;
-      if (diskOverlay && diskOverlay.size > 0) {
-        const base = await readCatalogAsset(config.disk);
-        const overlayBytes = new Uint8Array(await diskOverlay.arrayBuffer());
-        try {
-          diskBytes = applyDiskOverlay(base, overlayBytes);
-        } catch (e) {
-          console.warn("[machines] basiliskii disk overlay ignored:", e);
-          diskBytes = base;
-        }
-      } else if (savedState && savedState.size > 0) {
+      let restoredBlocks: { indices: number[]; blockSize: number } | undefined;
+      const base = await readCatalogAsset(config.disk);
+      if (savedState && savedState.size > 0 && !(diskOverlay && diskOverlay.size > 0)) {
         // Legacy: treat a non-empty snapshot as a full disk image.
         diskBytes = new Uint8Array(await savedState.arrayBuffer());
       } else {
-        diskBytes = await readCatalogAsset(config.disk);
+        // Base + the machine's own overlay, or the profile's first-boot layer
+        // when it has none (disk-overlay.ts bootDiskImage). Either way the
+        // next save must still carry those blocks: it replaces the overlay.
+        const overlay =
+          diskOverlay && diskOverlay.size > 0
+            ? new Uint8Array(await diskOverlay.arrayBuffer())
+            : null;
+        const layer = config.diskLayer ? await readCatalogAsset(config.diskLayer) : null;
+        const boot = bootDiskImage(base, overlay, layer);
+        diskBytes = boot.disk;
+        if (boot.carry.length) restoredBlocks = { indices: boot.carry, blockSize: boot.blockSize };
       }
 
       const extraDisks: Array<{ name: string; bytes: Uint8Array }> = [];
@@ -166,7 +319,16 @@ export const basiliskiiBackend: Backend = {
       }
 
       const extfsSeed = await seedExtfsFromHome();
+      // Parameter RAM from the last session; the host ignores anything that
+      // is not a whole, signed XPRAM image (basilisk-xpram.ts).
+      const xpram = nvram && nvram.size > 0 ? new Uint8Array(await nvram.arrayBuffer()) : null;
       const activity = createActivityEmitter();
+      // The machine's own Ethernet address, the same every boot
+      // (ethernet-address.ts). It is both what the guest transmits from and
+      // the vnet port's label, so status, the reach policy and the guest's
+      // frames all name one address. A caller with no VM id gets a fresh one.
+      const machineId = vmId ?? crypto.randomUUID();
+      const etherMac = machineEthernetAddress(machineId);
 
       // vnet: guest→host frames arrive as onNetSend; host→guest goes into the
       // ether SAB ring via receiveEthernet (createNetBridge's postMessage RX
@@ -174,41 +336,52 @@ export const basiliskiiBackend: Backend = {
       const netBridge = createNetBridge(
         {
           postMessage: (m: unknown) => {
+            if (!lifetime.isActive()) return;
             const msg = m as { type?: string; frame?: Uint8Array };
             if (msg.type === "net-recv" && msg.frame) {
               engine?.receiveEthernet(msg.frame);
             }
           },
         },
-        () => activity.pulse("network"),
+        () => {
+          activity.pulse("network");
+        },
       );
 
-      let engine: Awaited<ReturnType<typeof startBasiliskEngine>> | null = null;
       engine = await startBasiliskEngine({
         engineUrl: ENGINE_URL,
         canvas,
         romBytes,
         diskBytes,
+        restoredBlocks,
         extraDisks,
         extfsSeed,
+        xpram,
+        // A machine with no saved PRAM starts AppleTalk at a node of its own
+        // rather than every clone's node 1 (ethernet-address.ts).
+        factoryNodeHint: machineAppleTalkNodeHint(machineId),
+        etherAddress: parseEthernetAddress(etherMac),
         ramsize: config.ramsize,
         screenW: sw,
         screenH: sh,
         onDiskActivity: (kind, id) => {
+          if (!lifetime.isActive()) return;
           if (kind === "cdrom") activity.pulse("cdrom", id ?? "cdrom0");
           else activity.pulse("hdd", id ?? "root");
         },
-        onNetSend: (frame) => netBridge.deliver(frame),
-        onAudioActivity: () => activity.pulse("audio"),
+        onNetSend: (frame) => {
+          if (lifetime.isActive()) netBridge.deliver(frame);
+        },
+        onAudioActivity: () => {
+          if (lifetime.isActive()) activity.pulse("audio");
+        },
       });
 
-      let netPort: { id: string; detach(): void } | null = null;
       let netMac: string | null = null;
-      let unregisterVmDns: (() => void) | null = null;
       try {
         const stream = createV86NetworkStream(netBridge.netShim);
         if (!vnet.isEnabled()) await vnet.enable({ persist: false });
-        netMac = nextPortMac();
+        netMac = etherMac;
         netPort = vnet.addPort(stream, { mac: netMac });
         // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
         // guest's learned address; unregistered at destroy().
@@ -226,24 +399,36 @@ export const basiliskiiBackend: Backend = {
       let lastClip = getPcClipboardText() || "";
       let audioUnlocked = false;
       const pushClip = (text: string) => {
-        if (!text || text === lastClip) return;
+        if (!lifetime.isActive() || !text || text === lastClip) return;
         lastClip = text;
         engine?.pushClipboard(text);
       };
       const refreshOsClipboard = () => {
-        readSystemClipboard().then((text) => pushClip(text || ""));
+        if (!lifetime.isActive()) return;
+        lifetime.own(
+          readSystemClipboard().then((text) => {
+            pushClip(text || "");
+          }),
+        );
       };
       const onCanvasGesture = () => {
+        if (!lifetime.isActive()) return;
         pushClip(getPcClipboardText() || "");
         if (!audioUnlocked) {
           audioUnlocked = true;
-          void (async () => {
-            await ensureAudio();
-            engine?.markAudioRunning();
-          })();
+          lifetime.own(
+            (async () => {
+              ensureAudio();
+              // The original await of this synchronous initializer yielded once.
+              await Promise.resolve();
+              if (lifetime.isActive()) engine?.markAudioRunning();
+            })(),
+          );
         }
       };
-      canvas.onPointerPress(() => onCanvasGesture());
+      canvas.onPointerPress(() => {
+        onCanvasGesture();
+      });
       canvas.onFocusChange((focused) => {
         if (focused) refreshOsClipboard();
       });
@@ -260,7 +445,14 @@ export const basiliskiiBackend: Backend = {
         devices,
         // vnet attachment for the manager's per-VM Network section (plan L9).
         net: netPort && netMac ? { portId: netPort.id, mac: netMac } : null,
-        onActivity: (cb) => activity.onActivity(cb),
+        onActivity: (cb) => {
+          activity.onActivity(cb);
+        },
+        onPowerOff(cb) {
+          engine?.onStopped(({ reason, failed }) => {
+            cb({ reason, error: failed });
+          });
+        },
         pause() {
           engine?.pause();
         },
@@ -271,33 +463,53 @@ export const basiliskiiBackend: Backend = {
           engine?.reset();
         },
         async insertCd(image) {
-          await engine!.insertCd(image);
+          const activeEngine = engine;
+          if (!lifetime.isActive() || !activeEngine)
+            throw new TypeError("Basilisk II engine has been destroyed");
+          await lifetime.returned(activeEngine.insertCd(image));
         },
         async ejectCd() {
-          await engine!.ejectCd();
+          const activeEngine = engine;
+          if (!lifetime.isActive() || !activeEngine)
+            throw new TypeError("Basilisk II engine has been destroyed");
+          await lifetime.returned(activeEngine.ejectCd());
         },
-        async saveState() {
-          return new Blob([]);
+        saveState() {
+          return promiseFrom(() => {
+            return new Blob([]);
+          });
         },
-        async saveDisk() {
-          const blocks = engine!.readDirtyBlocks();
-          if (!blocks.length) return new Blob([]);
-          const packed = packDiskOverlay(blocks, DISK_BLOCK_SIZE);
-          return new Blob([new Uint8Array(packed)]);
+        saveDisk() {
+          return promiseFrom(() => {
+            const activeEngine = engine;
+            if (!lifetime.isActive() || !activeEngine)
+              throw new TypeError("Basilisk II engine has been destroyed");
+            const blocks = activeEngine.readDirtyBlocks();
+            if (!blocks.length) return new Blob([]);
+            const packed = packDiskOverlay(blocks, DISK_BLOCK_SIZE);
+            return new Blob([new Uint8Array(packed)]);
+          });
         },
-        async destroy() {
-          unregisterVmDns?.();
-          netPort?.detach();
-          netPort = null;
-          const files = (await engine?.destroy()) ?? [];
-          engine = null;
-          if (files.length) await flushExtfsToHome(files);
-          screen.dispose();
-          releaseSlot("basiliskii");
+        saveNvram() {
+          return promiseFrom(() => {
+            const activeEngine = engine;
+            if (!lifetime.isActive() || !activeEngine)
+              throw new TypeError("Basilisk II engine has been destroyed");
+            const xp = activeEngine.readXpram();
+            return new Blob([new Uint8Array(xp)]);
+          });
+        },
+        destroy() {
+          return lifetime.close(cleanup);
         },
       };
     } catch (err) {
-      releaseSlot("basiliskii");
+      try {
+        await lifetime.close(cleanup);
+      } catch (failure) {
+        if (failure !== err)
+          throw new AggregateError([err, failure], "Basilisk II boot and cleanup failed");
+      }
       throw err;
     }
   },

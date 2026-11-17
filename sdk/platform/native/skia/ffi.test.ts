@@ -1,3 +1,5 @@
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { required as requireFixture, requiredProperty } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -23,7 +25,7 @@ const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test
 nativeTest(
   "native normal wrapping matches CanvasKit and browser-measured Unicode word breaks",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:26: expected library"));
     const web = await init({
       locateFile: (name) =>
         fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
@@ -90,7 +92,7 @@ const info = (kit: SkiaApi, width: number, height: number) => ({
 nativeTest(
   "native text executes shared paragraph caller with existing CSS, variation and supplied-font policy",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:93: expected library"));
     const web = await init({
       locateFile: (name) =>
         fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
@@ -103,7 +105,10 @@ nativeTest(
     const render = (kit: SkiaApi, weight: number) => {
       const fonts = new NativeFontCollection(kit, singleFaceFontAssets(faces));
       const text = new SkiaParagraphText(kit, fonts);
-      const surface = kit.MakeSurface(360, 100)!;
+      const surface = requireFixture(
+        kit.MakeSurface(360, 100),
+        "ffi.test.ts:106: expected kit.MakeSurface(360, 100)",
+      );
       try {
         surface.getCanvas().clear(kit.TRANSPARENT);
         const style = { family: "ui" as const, size: 20, lineHeight: 1.4, weight };
@@ -142,13 +147,16 @@ nativeTest(
 nativeTest(
   "native direct paints, clips, layers and paths match actual CanvasKit primitive raster",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:145: expected library"));
     const web = await init({
       locateFile: (name) =>
         fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
     });
     function draw(kit: SkiaApi) {
-      const surface = kit.MakeSurface(64, 64)!;
+      const surface = requireFixture(
+        kit.MakeSurface(64, 64),
+        "ffi.test.ts:151: expected kit.MakeSurface(64, 64)",
+      );
       const p = new kit.Paint();
       const c = surface.getCanvas();
       try {
@@ -162,7 +170,10 @@ nativeTest(
         c.translate(8, 8);
         c.drawCircle(32, 32, 12, p);
         c.restore();
-        const path = kit.Path.MakeFromSVGString("M 4 48 L 20 48 L 20 60 Z")!;
+        const path = requireFixture(
+          kit.Path.MakeFromSVGString("M 4 48 L 20 48 L 20 60 Z"),
+          'ffi.test.ts:165: expected kit.Path.MakeFromSVGString("M 4 48 L 20 48 L 20 60 Z")',
+        );
         c.drawPath(path, p);
         path.delete();
         const layer = new kit.Paint();
@@ -187,15 +198,21 @@ nativeTest(
 );
 
 nativeTest("native stroke miter matches CanvasKit acute joins at limits 2 and 10", async () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:190: expected library"));
   const web = await init({
     locateFile: (name) =>
       fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
   });
   function draw(kit: SkiaApi, limit: number) {
-    const surface = kit.MakeSurface(96, 96)!;
+    const surface = requireFixture(
+      kit.MakeSurface(96, 96),
+      "ffi.test.ts:196: expected kit.MakeSurface(96, 96)",
+    );
     const paint = new kit.Paint();
-    const path = kit.Path.MakeFromSVGString("M 30 80 L 48 32 L 66 80")!;
+    const path = requireFixture(
+      kit.Path.MakeFromSVGString("M 30 80 L 48 32 L 66 80"),
+      'ffi.test.ts:198: expected kit.Path.MakeFromSVGString("M 30 80 L 48 32 L 66 80")',
+    );
     try {
       paint.setColor(kit.BLACK);
       paint.setStyle(kit.PaintStyle.Stroke);
@@ -217,8 +234,12 @@ nativeTest("native stroke miter matches CanvasKit acute joins at limits 2 and 10
     expect(low).toEqual(draw(web, 2));
     expect(high).toEqual(draw(web, 10));
     const paint = new owner.kit.Paint();
-    expect(() => paint.setStrokeMiter(NaN)).toThrow("invalid stroke miter");
-    expect(() => paint.setStrokeMiter(-1)).toThrow("invalid stroke miter");
+    expect(() => {
+      paint.setStrokeMiter(NaN);
+    }).toThrow("invalid stroke miter");
+    expect(() => {
+      paint.setStrokeMiter(-1);
+    }).toThrow("invalid stroke miter");
     paint.delete();
   } finally {
     owner.dispose();
@@ -228,15 +249,18 @@ nativeTest("native stroke miter matches CanvasKit acute joins at limits 2 and 10
 nativeTest(
   "native wrappers reject foreign and disposed resources and retain paint dependencies",
   () => {
-    const a = createNativeSkia(library!),
-      b = createNativeSkia(library!);
+    const a = createNativeSkia(requireFixture(library, "ffi.test.ts:231: expected library")),
+      b = createNativeSkia(requireFixture(library, "ffi.test.ts:232: expected library"));
     const p = new a.kit.Paint(),
       foreign = new b.kit.Paint();
-    const surface = a.kit.MakeSurface(8, 8)!;
+    const surface = requireFixture(
+      a.kit.MakeSurface(8, 8),
+      "ffi.test.ts:235: expected a.kit.MakeSurface(8, 8)",
+    );
     try {
-      expect(() => surface.getCanvas().drawRect(a.kit.XYWHRect(0, 0, 8, 8), foreign)).toThrow(
-        "Foreign",
-      );
+      expect(() => {
+        surface.getCanvas().drawRect(a.kit.XYWHRect(0, 0, 8, 8), foreign);
+      }).toThrow("Foreign");
       const shader = a.kit.Shader.MakeLinearGradient(
         [0, 0],
         [8, 0],
@@ -249,10 +273,14 @@ nativeTest(
       surface.getCanvas().drawRect(a.kit.XYWHRect(0, 0, 8, 8), p);
       p.delete();
       p.delete();
-      expect(() => p.setAlphaf(0.5)).toThrow("disposed");
+      expect(() => {
+        p.setAlphaf(0.5);
+      }).toThrow("disposed");
       const canvas = surface.getCanvas();
       surface.dispose();
-      expect(() => canvas.clear(a.kit.WHITE)).toThrow("disposed");
+      expect(() => {
+        canvas.clear(a.kit.WHITE);
+      }).toThrow("disposed");
     } finally {
       a.dispose();
       b.dispose();
@@ -263,7 +291,7 @@ nativeTest(
 nativeTest(
   "native byte inputs retain offset views, sparse array conversion and encoded buffers",
   () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(requireFixture(library, "Native Skia library required"));
     const kit = owner.kit;
     try {
       const sparse: number[] = [];
@@ -276,15 +304,21 @@ nativeTest(
         new Uint8Array([9, 255, 0, 0, 255, 9]).subarray(1, 5),
         new Uint8ClampedArray([9, 255, 0, 0, 255, 9]).subarray(1, 5),
       ];
-      const surface = kit.MakeSurface(1, 1)!;
+      const surface = requireFixture(kit.MakeSurface(1, 1), "Expected 1x1 surface");
       for (const source of sources) {
-        const image = kit.MakeImage(info(kit, 1, 1), source, 4)!;
+        const image = requireFixture(
+          kit.MakeImage(info(kit, 1, 1), source, 4),
+          "Expected source image",
+        );
         surface.getCanvas().drawImage(image, 0, 0);
         expect(surface.getCanvas().readPixels(0, 0, info(kit, 1, 1))).toEqual(
           new Uint8Array([255, 0, 0, 255]),
         );
-        const encoded = image.encodeToBytes()!;
-        const decoded = kit.MakeImageFromEncoded(encoded.slice().buffer)!;
+        const encoded = requireFixture(image.encodeToBytes(), "Expected encoded image bytes");
+        const decoded = requireFixture(
+          kit.MakeImageFromEncoded(encoded.slice().buffer),
+          "Expected decoded image",
+        );
         expect(decoded.width()).toBe(1);
         decoded.delete();
         image.delete();
@@ -297,21 +331,27 @@ nativeTest(
 );
 
 nativeTest("lifted native resources keep private owner identity and per-owner constructors", () => {
-  const a = createNativeSkia(library!),
-    b = createNativeSkia(library!);
+  const a = createNativeSkia(requireFixture(library, "Native Skia library required")),
+    b = createNativeSkia(requireFixture(library, "Native Skia library required"));
   try {
     expect(a.kit.Paint).not.toBe(b.kit.Paint);
     expect(a.kit.PictureRecorder).not.toBe(b.kit.PictureRecorder);
     expect(a.kit.ParagraphStyle).not.toBe(b.kit.ParagraphStyle);
-    const surface = a.kit.MakeSurface(8, 8)!;
-    const foreignSurface = b.kit.MakeSurface(8, 8)!;
+    const surface = requireFixture(a.kit.MakeSurface(8, 8), "Expected owned surface");
+    const foreignSurface = requireFixture(b.kit.MakeSurface(8, 8), "Expected foreign surface");
     expect(() => a.effects.buffer(foreignSurface.getCanvas(), new Float32Array())).toThrow(
       "Foreign Skia resource",
     );
-    const recorder = new b.kit.PictureRecorder!();
+    const PictureRecorder = requireFixture(
+      b.kit.PictureRecorder,
+      "Expected PictureRecorder constructor",
+    );
+    const recorder = new PictureRecorder();
     recorder.beginRecording(b.kit.XYWHRect(0, 0, 8, 8));
     const picture = recorder.finishRecordingAsPicture();
-    expect(() => surface.getCanvas().drawPicture(picture)).toThrow("Foreign Skia picture");
+    expect(() => {
+      surface.getCanvas().drawPicture(picture);
+    }).toThrow("Foreign Skia picture");
     const fonts = b.kit.TypefaceFontProvider.Make();
     const builder = b.kit.ParagraphBuilder.MakeFromFontProvider(
       new b.kit.ParagraphStyle({}),
@@ -319,14 +359,14 @@ nativeTest("lifted native resources keep private owner identity and per-owner co
     );
     const paragraph = builder.build();
     paragraph.layout(8);
-    expect(() => surface.getCanvas().drawParagraph(paragraph, 0, 0)).toThrow(
-      "Foreign Skia resource",
-    );
+    expect(() => {
+      surface.getCanvas().drawParagraph(paragraph, 0, 0);
+    }).toThrow("Foreign Skia resource");
     // A public handle shadow cannot change the runtime-private owner brand.
     Object.defineProperty(paragraph, "handle", { value: 0 });
-    expect(() => surface.getCanvas().drawParagraph(paragraph, 0, 0)).toThrow(
-      "Foreign Skia resource",
-    );
+    expect(() => {
+      surface.getCanvas().drawParagraph(paragraph, 0, 0);
+    }).toThrow("Foreign Skia resource");
     expect(b.resourceKinds).toMatchObject({ Surface: 1, Paragraph: 1 });
     paragraph.delete();
     expect(() => paragraph.getHeight()).toThrow("disposed");
@@ -341,7 +381,7 @@ nativeTest("lifted native resources keep private owner identity and per-owner co
 gpuTest(
   "native Metal exact frame receipt handles failure, resize and dependent GPU resources",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:266: expected library"));
     try {
       for (const stage of [1, 2, 3, 4])
         expect(() => owner.createWindow(80, 80, stage)).toThrow("injected");
@@ -362,9 +402,12 @@ gpuTest(
         const frame = window.acquireFrame(geometry);
         try {
           frame.surface.getCanvas().clear(owner.kit.Color(20, 40, 60));
-          const display = frame.surface
-            .getCanvas()
-            .makeSurface({ ...info(owner.kit, 20, 20), alphaType: owner.kit.AlphaType.Premul })!;
+          const display = requireFixture(
+            frame.surface
+              .getCanvas()
+              .makeSurface({ ...info(owner.kit, 20, 20), alphaType: owner.kit.AlphaType.Premul }),
+            "ffi.test.ts:287: expected frame.surface .getCanvas() .makeSurface({ ...info(owner.kit, 20, 20), alphaType: owner.kit.AlphaType.Premul })",
+          );
           display.getCanvas().clear(owner.kit.WHITE);
           const image = display.makeImageSnapshot();
           display.dispose();
@@ -385,11 +428,17 @@ gpuTest(
       frame.surface.dispose = () => {
         throw new Error("injected release failure");
       };
-      expect(() => frame.release()).toThrow("injected release failure");
-      expect(() => window.dispose()).toThrow("active frame");
+      expect(() => {
+        frame.release();
+      }).toThrow("injected release failure");
+      expect(() => {
+        window.dispose();
+      }).toThrow("active frame");
       frame.surface.dispose = dispose;
       frame.release();
-      expect(() => c.clear(owner.kit.BLACK)).toThrow();
+      expect(() => {
+        c.clear(owner.kit.BLACK);
+      }).toThrow();
       const resized = window.acquireFrame(window.poll().geometry);
       window.resize(1000, 700);
       await Bun.sleep(30);
@@ -418,15 +467,22 @@ gpuTest(
 );
 
 nativeTest("CoreText fallback is opt-in and preserves supplied-font glyphs and ownership", () => {
-  const strict = createNativeSkia(library!);
-  const desktop = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const strict = createNativeSkia(requireFixture(library, "ffi.test.ts:343: expected library"));
+  const desktop = createNativeSkia(
+    requireFixture(library, "ffi.test.ts:344: expected library"),
+    undefined,
+    { systemFontFallback: true },
+  );
   const face = new Uint8Array(
     readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
   ).buffer;
   const inspect = (owner: ReturnType<typeof createNativeSkia>, system: boolean) => {
     const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ mono: face }));
     const text = new SkiaParagraphText(owner.kit, fonts);
-    const surface = owner.kit.MakeSurface(360, 64)!;
+    const surface = requireFixture(
+      owner.kit.MakeSurface(360, 64),
+      "ffi.test.ts:351: expected owner.kit.MakeSurface(360, 64)",
+    );
     const style = { family: "mono", size: 20, lineHeight: 1.4, nowrap: true } as const;
     try {
       surface.getCanvas().clear(owner.kit.TRANSPARENT);
@@ -479,7 +535,7 @@ nativeTest("CoreText fallback is opt-in and preserves supplied-font glyphs and o
 nativeTest(
   "native visual line metrics match CanvasKit UTF-16 boundaries and geometry",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:404: expected library"));
     const web = await init({
       locateFile: (name) =>
         fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
@@ -553,8 +609,12 @@ nativeTest(
 nativeTest(
   "named system families require opt-in and preserve styles under isolated aliases",
   () => {
-    const strict = createNativeSkia(library!);
-    const desktop = createNativeSkia(library!, undefined, { systemFontFallback: true });
+    const strict = createNativeSkia(requireFixture(library, "ffi.test.ts:478: expected library"));
+    const desktop = createNativeSkia(
+      requireFixture(library, "ffi.test.ts:479: expected library"),
+      undefined,
+      { systemFontFallback: true },
+    );
     const denied = strict.kit.TypefaceFontProvider.Make();
     const fonts = desktop.kit.TypefaceFontProvider.Make();
     const kit = desktop.kit;
@@ -587,18 +647,44 @@ nativeTest(
       }
     };
     try {
-      expect(() => denied.registerSystemFamily!("Times New Roman", "serif")).toThrow(
-        "requires opt-in",
-      );
+      expect(() =>
+        requiredProperty(
+          denied,
+          "registerSystemFamily",
+          "Native fixture requires registerSystemFamily",
+        ).registerSystemFamily("Times New Roman", "serif"),
+      ).toThrow("requires opt-in");
       expect(denied.countFamilies()).toBe(0);
-      expect(fonts.registerSystemFamily!("Yore Missing Font 73c34fa6", "missing")).toBe(false);
+      expect(
+        requiredProperty(
+          fonts,
+          "registerSystemFamily",
+          "Native fixture requires registerSystemFamily",
+        ).registerSystemFamily("Yore Missing Font 73c34fa6", "missing"),
+      ).toBe(false);
       expect(fonts.countFamilies()).toBe(0);
-      expect(() => fonts.registerSystemFamily!("Times New Roman", "bad\0alias")).toThrow("Invalid");
-      expect(fonts.registerSystemFamily!("Times New Roman", "document-serif")).toBe(true);
+      expect(() =>
+        requiredProperty(
+          fonts,
+          "registerSystemFamily",
+          "Native fixture requires registerSystemFamily",
+        ).registerSystemFamily("Times New Roman", "bad\0alias"),
+      ).toThrow("Invalid");
+      expect(
+        requiredProperty(
+          fonts,
+          "registerSystemFamily",
+          "Native fixture requires registerSystemFamily",
+        ).registerSystemFamily("Times New Roman", "document-serif"),
+      ).toBe(true);
       expect(fonts.countFamilies()).toBe(1);
-      expect(() => fonts.registerSystemFamily!("Arial", "document-serif")).toThrow(
-        "already registered",
-      );
+      expect(() =>
+        requiredProperty(
+          fonts,
+          "registerSystemFamily",
+          "Native fixture requires registerSystemFamily",
+        ).registerSystemFamily("Arial", "document-serif"),
+      ).toThrow("already registered");
       expect(fonts.countFamilies()).toBe(1);
       const widths: number[] = [];
       for (const [bold, italic] of [
@@ -607,8 +693,8 @@ nativeTest(
         [false, true],
         [true, true],
       ]) {
-        const width = measure("document-serif", bold!, italic!);
-        expect(width).toBe(measure("Times New Roman", bold!, italic!));
+        const width = measure("document-serif", bold, italic);
+        expect(width).toBe(measure("Times New Roman", bold, italic));
         widths.push(width);
       }
       expect(new Set(widths).size).toBe(4);
@@ -624,7 +710,7 @@ nativeTest(
 );
 
 nativeTest("native CSS colors resolve concrete values and reject unknown expressions", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:549: expected library"));
   try {
     for (const [value, channels] of [
       ["aliceblue", [240, 248, 255, 255]],
@@ -647,7 +733,7 @@ nativeTest("native CSS colors resolve concrete values and reject unknown express
 nativeTest(
   "native paragraph base direction matches CanvasKit punctuation ordering and carets",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:572: expected library"));
     const web = await init({
       locateFile: (name) =>
         fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
@@ -681,10 +767,10 @@ nativeTest(
       for (const direction of ["ltr", "rtl"] as const) {
         const reference = inspect(web, direction);
         expect(inspect(owner.kit, direction)).toEqual(reference);
-        expect(reference.punctuation[0]!.direction).toBe(direction === "rtl" ? 0 : 1);
+        expect(reference.punctuation[0].direction).toBe(direction === "rtl" ? 0 : 1);
         if (direction === "rtl")
-          expect(reference.punctuation[0]!.left).toBeLessThan(reference.carets[0]!.left);
-        else expect(reference.punctuation[0]!.left).toBeGreaterThan(reference.carets[0]!.left);
+          expect(reference.punctuation[0].left).toBeLessThan(reference.carets[0].left);
+        else expect(reference.punctuation[0].left).toBeGreaterThan(reference.carets[0].left);
       }
     } finally {
       owner.dispose();
@@ -700,12 +786,15 @@ const gf22 = () =>
   new Uint8Array(readFileSync(new URL("../../../../fonts/gf-22.woff2", import.meta.url))).buffer;
 
 pictureTest("a recorded picture replays pixel-identical to direct drawing", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:625: expected library"));
   const kit = owner.kit;
   const text = new SkiaText(kit, singleFaceFontAssets({ ui: gf22() }));
   const pixels = new Uint8Array(16 * 16 * 4);
   for (let i = 0; i < 16 * 16; i++) pixels.set([i % 256, (i * 7) % 256, 200, 255], i * 4);
-  const image = kit.MakeImage(info(kit, 16, 16), pixels, 16 * 4)!;
+  const image = requireFixture(
+    kit.MakeImage(info(kit, 16, 16), pixels, 16 * 4),
+    "ffi.test.ts:630: expected kit.MakeImage(info(kit, 16, 16), pixels, 16 * 4)",
+  );
   // Rects, a clip (Difference, as #drawAroundAnimating uses), an image, a
   // paragraph and a text shadow.
   const scene = (canvas: SkiaCanvas) => {
@@ -735,7 +824,7 @@ pictureTest("a recorded picture replays pixel-identical to direct drawing", () =
         {
           family: "ui",
           size: 18,
-          textShadow: { offsetX: 1, offsetY: 2, blur: 2, color: { token: "accent" } },
+          textShadow: { offsetX: 1, offsetY: 2, blur: 2, color: { token: "accent", opacity: 1 } },
           resolvedTextShadow: kit.Color(0, 0, 0, 0.5),
         },
         6,
@@ -748,7 +837,10 @@ pictureTest("a recorded picture replays pixel-identical to direct drawing", () =
     }
   };
   const read = (draw: (canvas: SkiaCanvas) => void) => {
-    const surface = kit.MakeSurface(160, 120)!;
+    const surface = requireFixture(
+      kit.MakeSurface(160, 120),
+      "ffi.test.ts:673: expected kit.MakeSurface(160, 120)",
+    );
     try {
       const canvas = surface.getCanvas();
       canvas.clear(kit.WHITE);
@@ -766,7 +858,10 @@ pictureTest("a recorded picture replays pixel-identical to direct drawing", () =
   };
   try {
     expect(kit.PictureRecorder).toBeDefined();
-    const recorder = new kit.PictureRecorder!();
+    const recorder = new (requireFixture(
+      kit.PictureRecorder,
+      "ffi.test.ts:691: expected kit.PictureRecorder",
+    ))();
     let recording: SkiaCanvas;
     let picture: SkiaPicture;
     try {
@@ -781,19 +876,35 @@ pictureTest("a recorded picture replays pixel-identical to direct drawing", () =
       expect(owner.resourceKinds).toMatchObject({ Picture: 1 });
       expect(owner.resourceKinds.Canvas).toBeUndefined();
       expect(owner.resourceKinds.PictureRecorder).toBeUndefined();
-      expect(() => recording.clear(kit.BLACK)).toThrow("disposed");
-      expect(picture.approximateBytesUsed!()).toBeGreaterThan(0);
-      const direct = read(scene)!;
+      expect(() => {
+        recording.clear(kit.BLACK);
+      }).toThrow("disposed");
+      expect(
+        requiredProperty(
+          picture,
+          "approximateBytesUsed",
+          "Native fixture requires approximateBytesUsed",
+        ).approximateBytesUsed(),
+      ).toBeGreaterThan(0);
+      const direct = requireFixture(read(scene), "ffi.test.ts:708: expected read(scene)");
       // The paragraphs really drew: dark ink in each text band.
       const ink = (top: number, bottom: number) => {
         let n = 0;
         for (let y = top; y < bottom; y++)
-          for (let x = 0; x < 160; x++) if (direct[(y * 160 + x) * 4]! < 128) n++;
+          for (let x = 0; x < 160; x++) if (direct[(y * 160 + x) * 4] < 128) n++;
         return n;
       };
       expect(ink(64, 88)).toBeGreaterThan(40);
       expect(ink(90, 118)).toBeGreaterThan(40);
-      expect(read((canvas) => canvas.drawPicture!(picture))).toEqual(direct);
+      expect(
+        read((canvas) => {
+          requiredProperty(
+            canvas,
+            "drawPicture",
+            "Native fixture requires drawPicture",
+          ).drawPicture(picture);
+        }),
+      ).toEqual(direct);
       // Replayed under a translate and a Difference clip, as a display list
       // drawn around an animating node is.
       const around = (canvas: SkiaCanvas, body: (canvas: SkiaCanvas) => void) => {
@@ -803,8 +914,18 @@ pictureTest("a recorded picture replays pixel-identical to direct drawing", () =
         body(canvas);
         canvas.restore();
       };
-      expect(read((canvas) => around(canvas, (c) => c.drawPicture!(picture)))).toEqual(
-        read((canvas) => around(canvas, scene)),
+      expect(
+        read((canvas) => {
+          around(canvas, (c) => {
+            requiredProperty(c, "drawPicture", "Native fixture requires drawPicture").drawPicture(
+              picture,
+            );
+          });
+        }),
+      ).toEqual(
+        read((canvas) => {
+          around(canvas, scene);
+        }),
       );
     } finally {
       picture.delete();
@@ -817,26 +938,56 @@ pictureTest("a recorded picture replays pixel-identical to direct drawing", () =
 });
 
 pictureTest("getTotalMatrix reflects translate and scale", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:742: expected library"));
   const kit = owner.kit;
-  const surface = kit.MakeSurface(8, 8)!;
+  const surface = requireFixture(
+    kit.MakeSurface(8, 8),
+    "ffi.test.ts:744: expected kit.MakeSurface(8, 8)",
+  );
   try {
     const canvas = surface.getCanvas();
-    expect(canvas.getTotalMatrix!()).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    expect(
+      requiredProperty(
+        canvas,
+        "getTotalMatrix",
+        "Native fixture requires getTotalMatrix",
+      ).getTotalMatrix(),
+    ).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
     canvas.save();
     canvas.translate(3, 4);
     canvas.scale(2, 2);
-    expect(canvas.getTotalMatrix!()).toEqual([2, 0, 3, 0, 2, 4, 0, 0, 1]);
+    expect(
+      requiredProperty(
+        canvas,
+        "getTotalMatrix",
+        "Native fixture requires getTotalMatrix",
+      ).getTotalMatrix(),
+    ).toEqual([2, 0, 3, 0, 2, 4, 0, 0, 1]);
     expect(glyphFilterBoundsSupported(canvas)).toBe(true);
     canvas.rotate(90, 0, 0);
     expect(glyphFilterBoundsSupported(canvas)).toBe(false);
     canvas.restore();
-    expect(canvas.getTotalMatrix!()).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    expect(
+      requiredProperty(
+        canvas,
+        "getTotalMatrix",
+        "Native fixture requires getTotalMatrix",
+      ).getTotalMatrix(),
+    ).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
     // A recording canvas reports its own matrix, from identity.
-    const recorder = new kit.PictureRecorder!();
+    const recorder = new (requireFixture(
+      kit.PictureRecorder,
+      "ffi.test.ts:758: expected kit.PictureRecorder",
+    ))();
     const recording = recorder.beginRecording(kit.LTRBRect(0, 0, 8, 8));
     recording.translate(5, 6);
-    expect(recording.getTotalMatrix!()).toEqual([1, 0, 5, 0, 1, 6, 0, 0, 1]);
+    expect(
+      requiredProperty(
+        recording,
+        "getTotalMatrix",
+        "Native fixture requires getTotalMatrix",
+      ).getTotalMatrix(),
+    ).toEqual([1, 0, 5, 0, 1, 6, 0, 0, 1]);
     recorder.finishRecordingAsPicture().delete();
     recorder.delete();
   } finally {
@@ -846,18 +997,23 @@ pictureTest("getTotalMatrix reflects translate and scale", () => {
 });
 
 pictureTest("picture delete is idempotent-safe and frees", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:771: expected library"));
   const kit = owner.kit;
   try {
     const before = owner.resources;
-    const recorder = new kit.PictureRecorder!();
+    const recorder = new (requireFixture(
+      kit.PictureRecorder,
+      "ffi.test.ts:775: expected kit.PictureRecorder",
+    ))();
     const first = recorder.beginRecording(kit.LTRBRect(0, 0, 10, 10));
     expect(owner.resourceKinds).toMatchObject({ PictureRecorder: 1, Canvas: 1 });
     first.clear(kit.WHITE);
     const a = recorder.finishRecordingAsPicture();
     // The recorder records again; its first canvas stays finished.
     const second = recorder.beginRecording(kit.LTRBRect(0, 0, 10, 10));
-    expect(() => first.clear(kit.BLACK)).toThrow();
+    expect(() => {
+      first.clear(kit.BLACK);
+    }).toThrow();
     second.clear(kit.BLACK);
     const b = recorder.finishRecordingAsPicture();
     expect(() => recorder.finishRecordingAsPicture()).toThrow("not begun");
@@ -865,13 +1021,32 @@ pictureTest("picture delete is idempotent-safe and frees", () => {
     expect(owner.resourceKinds.Canvas).toBeUndefined();
     a.delete();
     a.delete();
-    expect(() => a.approximateBytesUsed!()).toThrow("disposed");
+    expect(() =>
+      requiredProperty(
+        a,
+        "approximateBytesUsed",
+        "Native fixture requires approximateBytesUsed",
+      ).approximateBytesUsed(),
+    ).toThrow("disposed");
     // The other picture is untouched by its sibling's release.
-    expect(b.approximateBytesUsed!()).toBeGreaterThan(0);
+    expect(
+      requiredProperty(
+        b,
+        "approximateBytesUsed",
+        "Native fixture requires approximateBytesUsed",
+      ).approximateBytesUsed(),
+    ).toBeGreaterThan(0);
     expect(() => {
-      const surface = kit.MakeSurface(4, 4)!;
+      const surface = requireFixture(
+        kit.MakeSurface(4, 4),
+        "ffi.test.ts:794: expected kit.MakeSurface(4, 4)",
+      );
       try {
-        surface.getCanvas().drawPicture!(a);
+        requiredProperty(
+          surface.getCanvas(),
+          "drawPicture",
+          "Native fixture requires drawPicture",
+        ).drawPicture(a);
       } finally {
         surface.dispose();
       }
@@ -892,22 +1067,28 @@ pictureTest("picture delete is idempotent-safe and frees", () => {
 pictureTest("a display-list root is reused on its second frame through the native kit", () => {
   setPaintTraceEnabled(true);
   const traceGlobal = () =>
-    (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[]; reset(): void } })
-      .yoreSkiaPaint!;
+    requireFixture(
+      (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[]; reset(): void } })
+        .yoreSkiaPaint,
+      "ffi.test.ts:817: expected (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[]; reset(): void } }) .yoreSkiaPaint",
+    );
   traceGlobal().reset();
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:820: expected library"));
   const text = new SkiaText(owner.kit, singleFaceFontAssets({ ui: gf22() }));
   // The same tree painted by the native kit, and by the native kit with its
   // PictureRecorder hidden (the direct paint every native root used to take).
   const paint = (kit: SkiaApi, frames: number) => {
-    const surface = kit.MakeSurface(200, 80)!;
+    const surface = requireFixture(
+      kit.MakeSurface(200, 80),
+      "ffi.test.ts:825: expected kit.MakeSurface(200, 80)",
+    );
     const renderer = new SkiaWidgetRenderer();
     const root = new Box()
       .w(200)
       .h(80)
       .child(new Text("Native list"))
       .child(new Box().w(8).h(8).background(Color.accent));
-    const mounted = root.mount(renderer, {
+    const mounted = widgetKernel(root).mount(renderer, {
       kit,
       surface,
       text,
@@ -1006,17 +1187,17 @@ async function timedFrame(
     if (timing) return { status, timing };
     await Bun.sleep(2);
   }
-  throw new Error(`no GPU timing for frame ${id}`);
+  throw new Error(`no GPU timing for frame ${String(id)}`);
 }
 
 gpuTimeTest("native poll reports gpuFrameMs > 0 after a drawn frame", async () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:935: expected library"));
   try {
     const window = timedWindow(owner);
     try {
-      const { status, timing } = await timedFrame(window, (canvas) =>
-        canvas.clear(owner.kit.Color(20, 40, 60)),
-      );
+      const { status, timing } = await timedFrame(window, (canvas) => {
+        canvas.clear(owner.kit.Color(20, 40, 60));
+      });
       expect(status.gpuFrameMs).toBeGreaterThan(0);
       expect(timing.frameMs).toBeGreaterThan(0);
       // The GPU's own work fits inside the frame's span.
@@ -1034,7 +1215,7 @@ gpuTimeTest("native poll reports gpuFrameMs > 0 after a drawn frame", async () =
 });
 
 gpuTimeTest("gpuFrameMs of a heavier frame exceeds a trivial frame's", async () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:959: expected library"));
   const kit = owner.kit;
   try {
     const window = timedWindow(owner);
@@ -1080,7 +1261,7 @@ gpuTimeTest("gpuFrameMs of a heavier frame exceeds a trivial frame's", async () 
 gpuTimeTest(
   "a frame presented while the previous is still on the GPU counts only its own work",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:1005: expected library"));
     const kit = owner.kit;
     try {
       const window = timedWindow(owner);
@@ -1102,8 +1283,13 @@ gpuTimeTest(
             frame.release();
           }
         };
-        await timedFrame(window, (canvas) => canvas.clear(kit.WHITE)); // warm up
-        const results = new Map<number, { frameMs: number; busyMs: number }>();
+        await timedFrame(window, (canvas) => {
+          canvas.clear(kit.WHITE);
+        }); // warm up
+        const results = new Map<
+          number,
+          { frameMs: number; busyMs: number; buffers: number; lateSpans: number }
+        >();
         for (let attempt = 0; attempt < 3; attempt++) {
           const heavy = present(300);
           const light = present(0); // committed with `heavy` still on the GPU
@@ -1112,8 +1298,11 @@ gpuTimeTest(
             for (const f of window.poll().gpuFrames ?? []) results.set(f.frame, f);
             await Bun.sleep(2);
           }
-          const h = results.get(heavy)!,
-            l = results.get(light)!;
+          const h = requireFixture(
+              results.get(heavy),
+              "ffi.test.ts:1037: expected results.get(heavy)",
+            ),
+            l = requireFixture(results.get(light), "ffi.test.ts:1038: expected results.get(light)");
           // One flush per frame: one Skia buffer each, none moved to the other frame.
           expect([h.buffers, l.buffers, h.lateSpans, l.lateSpans]).toEqual([1, 1, 0, 0]);
           expect(h.busyMs).toBeGreaterThan(5);
@@ -1131,7 +1320,7 @@ gpuTimeTest(
 );
 
 gpuTimeTest("without YORE_SKIA_GPU_TIME the host measures no GPU time", async () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:1056: expected library"));
   const previous = process.env.YORE_SKIA_GPU_TIME;
   delete process.env.YORE_SKIA_GPU_TIME;
   try {
@@ -1159,10 +1348,12 @@ gpuTimeTest("without YORE_SKIA_GPU_TIME the host measures no GPU time", async ()
 
 // The attribution itself, over scripted arrivals (no window).
 gpuTimeTest("a span completing after its frame was measured is counted in the next frame", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:1084: expected library"));
   try {
     const ms = (x: number) => 1 + x / 1000; // host seconds
-    const near = (value: number, expected: number) => expect(value).toBeCloseTo(expected, 6);
+    const near = (value: number, expected: number) => {
+      expect(value).toBeCloseTo(expected, 6);
+    };
     const [first, second] = owner.gpuTimeReplay([
       // Frame 1 (present committed at 0.6) is measured before its Skia
       // buffer's completed handler ran.
@@ -1172,13 +1363,13 @@ gpuTimeTest("a span completing after its frame was measured is counted in the ne
       ["frame", 2, ms(11), ms(11), ms(13.5), ms(14), ms(10.5), ms(10.6)],
     ]);
     expect(first).toMatchObject({ frame: 1, buffers: 0, lateSpans: 0 });
-    near(first!.busyMs, 0.5); // its present buffer only
+    near(first.busyMs, 0.5); // its present buffer only
     expect(second).toMatchObject({ frame: 2, buffers: 1, lateSpans: 1 });
     // The window opens at frame 2's buffer (10.5), not its marker (11).
-    near(second!.frameMs, 3.5);
+    near(second.frameMs, 3.5);
     // Own buffer 2.5 + present 0.5 in the window, + frame 1's late 2 ms.
-    near(second!.busyMs, 5);
-    near(second!.idleGapMs, 0.5);
+    near(second.busyMs, 5);
+    near(second.idleGapMs, 0.5);
     // Two frames in flight: frame 4's drawing (created after frame 3's
     // present was committed) finishes before frame 3's present does. Each
     // frame keeps its own buffer, whatever order the GPU ends them in, and
@@ -1192,10 +1383,10 @@ gpuTimeTest("a span completing after its frame was measured is counted in the ne
       ["frame", 4, ms(6), ms(6), ms(9.5), ms(10), ms(5.8), ms(5.9)],
     ]);
     expect(third).toMatchObject({ frame: 3, buffers: 1, lateSpans: 0 });
-    near(third!.busyMs, 6.5);
+    near(third.busyMs, 6.5);
     expect(fourth).toMatchObject({ frame: 4, buffers: 1, lateSpans: 0 });
-    near(fourth!.busyMs, 0.5); // its present: its buffer ended inside frame 3's work
-    near(fourth!.frameMs, 0.5);
+    near(fourth.busyMs, 0.5); // its present: its buffer ended inside frame 3's work
+    near(fourth.frameMs, 0.5);
   } finally {
     owner.dispose();
   }
@@ -1225,7 +1416,7 @@ function outputWindow(
       ["YORE_METAL_OUTPUT_TEXTURE", saved.texture],
       ["YORE_SKIA_GPU_TIME", saved.gpu],
     ] as const)
-      if (value === undefined) delete process.env[key];
+      if (value === undefined) Reflect.deleteProperty(process.env, key);
       else process.env[key] = value;
   }
 }
@@ -1235,7 +1426,7 @@ function pixelAt(kit: SkiaApi, canvas: SkiaCanvas, x: number, y: number) {
 }
 
 gpuTimeTest("metal output texture: first frame age 0, then 1, resize 0", async () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:1160: expected library"));
   const kit = owner.kit;
   const paint = new kit.Paint();
   try {
@@ -1309,7 +1500,7 @@ gpuTimeTest("metal output texture: first frame age 0, then 1, resize 0", async (
 });
 
 gpuTimeTest("metal direct path: every frame is age 0 on a fresh surface", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:1234: expected library"));
   try {
     const window = outputWindow(owner, "0");
     try {
@@ -1350,7 +1541,7 @@ async function settled(window: ReturnType<ReturnType<typeof createNativeSkia>["c
 }
 
 gpuTimeTest("a host without the test stage has no test hooks", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "Native Skia library required"));
   try {
     const window = outputWindow(owner, "1");
     try {
@@ -1366,7 +1557,7 @@ gpuTimeTest("a host without the test stage has no test hooks", () => {
 gpuTimeTest(
   "a present with no drawable is skipped, keeps age 1, and the next shows it",
   async () => {
-    const owner = createNativeSkia(library!);
+    const owner = createNativeSkia(requireFixture(library, "Native Skia library required"));
     const kit = owner.kit;
     try {
       const { window, hooks } = hookedWindow(owner);
@@ -1406,7 +1597,7 @@ gpuTimeTest(
 );
 
 gpuTimeTest("a failed acquire releases the output handle it made", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "Native Skia library required"));
   const kit = owner.kit;
   try {
     const { window, hooks } = hookedWindow(owner);
@@ -1432,7 +1623,7 @@ gpuTimeTest("a failed acquire releases the output handle it made", () => {
 });
 
 gpuTimeTest("a failed first acquire leaves nothing holding the host", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "Native Skia library required"));
   try {
     const { window, hooks } = hookedWindow(owner);
     hooks.failNextAcquire();
@@ -1444,7 +1635,7 @@ gpuTimeTest("a failed first acquire leaves nothing holding the host", () => {
 });
 
 gpuTimeTest("a lost device makes frames unavailable, never age 1 on a dead texture", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "Native Skia library required"));
   const kit = owner.kit;
   try {
     const { window, hooks } = hookedWindow(owner);
@@ -1476,15 +1667,17 @@ gpuTimeTest("a lost device makes frames unavailable, never age 1 on a dead textu
 // so the frame's GPU time includes the copy (`gpuBusyMs`), and the marker is
 // still committed at acquire, before Skia records anything.
 gpuTimeTest("metal output texture frames are timed with their copy", async () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:1262: expected library"));
   try {
     const window = outputWindow(owner, "1", { gpuTime: true });
     try {
-      await timedFrame(window, (canvas) => canvas.clear(owner.kit.WHITE)); // warm up
+      await timedFrame(window, (canvas) => {
+        canvas.clear(owner.kit.WHITE);
+      }); // warm up
       for (let i = 0; i < 3; i++) {
-        const { timing } = await timedFrame(window, (canvas) =>
-          canvas.clear(owner.kit.Color(i * 40, 90, 200)),
-        );
+        const { timing } = await timedFrame(window, (canvas) => {
+          canvas.clear(owner.kit.Color(i * 40, 90, 200));
+        });
         expect(timing).toMatchObject({ buffers: 1, lateSpans: 0 });
         expect(timing.busyMs).toBeGreaterThan(0);
         expect(timing.busyMs).toBeLessThanOrEqual(timing.frameMs + 1e-6);
@@ -1508,7 +1701,9 @@ gpuTimeTest("metal output texture frames are timed with their copy", async () =>
     const emptyBusy = async (mode: "0" | "1") => {
       const probe = outputWindow(owner, mode, { gpuTime: true });
       try {
-        await timedFrame(probe, (canvas) => canvas.clear(owner.kit.WHITE)); // warm up
+        await timedFrame(probe, (canvas) => {
+          canvas.clear(owner.kit.WHITE);
+        }); // warm up
         await timedFrame(probe, () => {}); // settles a late warm-up span
         const samples: NativeGpuFrameTiming[] = [];
         for (let i = 0; i < 5; i++) samples.push((await timedFrame(probe, () => {})).timing);
@@ -1520,7 +1715,10 @@ gpuTimeTest("metal output texture frames are timed with their copy", async () =>
     const median = (samples: NativeGpuFrameTiming[]) => {
       const own = samples.filter((t) => t.lateSpans === 0);
       expect(own.length).toBeGreaterThanOrEqual(3);
-      return own.map((t) => t.busyMs).sort((a, b) => a - b)[Math.floor(own.length / 2)]!;
+      return requireFixture(
+        own.map((t) => t.busyMs).sort((a, b) => a - b)[Math.floor(own.length / 2)],
+        "Expected median sample",
+      );
     };
     const copies = await emptyBusy("1");
     for (const timing of copies) {
@@ -1541,7 +1739,7 @@ gpuTimeTest("metal output texture frames are timed with their copy", async () =>
 // lie before that frame's window opens (the previous frame's busy end), so
 // none of their time is in its `busyMs`, and they are not late spans.
 gpuTimeTest("a frame with no window passes its spans to the next frame", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "Native Skia library required"));
   try {
     const ms = (x: number) => 1 + x / 1000;
     const rows = owner.gpuTimeReplay([
@@ -1555,7 +1753,7 @@ gpuTimeTest("a frame with no window passes its spans to the next frame", () => {
     expect(rows[1]).toMatchObject({ frame: 3, buffers: 2, lateSpans: 0 });
     // Frame 3's own buffer (1 ms) and its present (0.5 ms); frame 2's span
     // (2–2.5) ended before frame 1's work did (4), so it adds nothing.
-    expect(rows[1]!.busyMs).toBeCloseTo(1.5, 6);
+    expect(requireFixture(rows[1], "Expected third replay row").busyMs).toBeCloseTo(1.5, 6);
   } finally {
     owner.dispose();
   }
@@ -1565,10 +1763,12 @@ gpuTimeTest("a frame with no window passes its spans to the next frame", () => {
 // frame is never measured, and its Skia buffer is counted in the next
 // measured frame (created after the previous measured present), not lost.
 gpuTimeTest("a skipped present's Skia buffer counts in the next measured frame", () => {
-  const owner = createNativeSkia(library!);
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts:1287: expected library"));
   try {
     const ms = (x: number) => 1 + x / 1000;
-    const near = (value: number, expected: number) => expect(value).toBeCloseTo(expected, 6);
+    const near = (value: number, expected: number) => {
+      expect(value).toBeCloseTo(expected, 6);
+    };
     const [, next] = owner.gpuTimeReplay([
       ["frame", 1, ms(0), ms(0), ms(1.5), ms(2), ms(0.5), ms(0.6)],
       ["span", ms(3), ms(4), ms(5)], // frame 2's, whose present was skipped
@@ -1578,7 +1778,7 @@ gpuTimeTest("a skipped present's Skia buffer counts in the next measured frame",
     ]);
     expect(next).toMatchObject({ frame: 3, buffers: 2, lateSpans: 0 });
     // Both buffers (1 + 1) and the copy (1.5).
-    near(next!.busyMs, 3.5);
+    near(next.busyMs, 3.5);
   } finally {
     owner.dispose();
   }

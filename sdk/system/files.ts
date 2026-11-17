@@ -72,7 +72,7 @@ export type { OpenWriteOpts, FileWriter } from "./files/internal/open-write.ts";
 // The value types the Files API hands out. Re-exported here so they stay
 // this module's (and, in Wren, this module's classes) once their files move
 // under internal/ (tree-reorg plan § 0).
-export type { FileEntry, FileIcon, FileRecord } from "./files/internal/entries.ts";
+export type { FileEntry, FileIcon, FileRecord, WriteRecord } from "./files/internal/entries.ts";
 
 export type {
   SessionInfo,
@@ -117,7 +117,7 @@ export interface FileChange {
  * Aborts with `EINVAL` when path is not an ejectable mount.
  */
 export function unmount(path: string) {
-  return fileOperation("unmount")(path);
+  fileOperation("unmount")(path);
 }
 
 /**
@@ -354,6 +354,7 @@ export async function read(path: string): Promise<FileEntry> {
  * System.print(e.path) //> /Home/Documents/n.txt
  * ```
  */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Preserve metadata extensions on record literals without imposing an index signature on callers.
 export async function write<R extends FileRecord>(
   path: string,
   record: R,
@@ -472,6 +473,7 @@ export async function mkdir(path: string, opts?: MkdirOptions): Promise<FileEntr
  * System.print(Files.readText(e.path)) //> Hello again
  * ```
  */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Preserve metadata extensions on record literals without imposing an index signature on callers.
 export async function patch<R extends FileRecord>(
   path: string,
   partial: R,
@@ -571,6 +573,34 @@ export async function readText(path: string): Promise<string> {
 }
 
 /**
+ * Reads several files as text at once, in the order given: null where there
+ * is no file (or it cannot be read).
+ *
+ * Use it to read a folder's worth of small files: the files are read
+ * together (in one storage transaction where they live in Home), where a
+ * readText per file pays for each lookup on its own.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * var paths as List(of String) = []
+ * for (e in Files.list("/Home/Documents")) if (e.path != null) paths.add(e.path)
+ * System.print(Files.readTexts(paths).count == paths.count) //> true
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { list, readTexts } from "../../sdk/system/files.ts";
+ * const entries = await list("/Home/Documents");
+ * const texts = await readTexts(entries.flatMap((e) => (e.path ? [e.path] : [])));
+ * console.log(texts.length === entries.length); // true
+ * ```
+ */
+export async function readTexts(paths: readonly string[]): Promise<(string | null)[]> {
+  return fileOperation("readTexts")(paths);
+}
+
+/**
  * Writes text to path as a text file and returns the file's entry.
  *
  * A file already there is replaced in place: it keeps its id, and the old
@@ -664,6 +694,7 @@ export async function readById(id: string): Promise<FileEntry> {
 }
 
 /** Replaces the entry with id (wherever it now is) with record; returns it. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Preserve metadata extensions on record literals without imposing an index signature on callers.
 export async function writeById<R extends FileRecord>(
   id: string,
   record: R,
@@ -673,6 +704,7 @@ export async function writeById<R extends FileRecord>(
 }
 
 /** Changes some fields of the entry with id; returns it. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Preserve metadata extensions on record literals without imposing an index signature on callers.
 export async function patchById<R extends FileRecord>(
   id: string,
   partial: R,
@@ -914,6 +946,7 @@ export async function pathFor(id: string): Promise<string | null> {
  * `extra` adds fields to the alias's record, such as its own icon:
  * `Files.mkAlias(path, target, {"icon": {"base": "px-star"}})`.
  */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- Preserve metadata extensions on record literals without imposing an index signature on callers.
 export async function mkAlias<R extends FileRecord>(
   path: string,
   target: string,

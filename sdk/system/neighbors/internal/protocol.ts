@@ -19,6 +19,17 @@ export const KIND_LIST = "list";
 export const KIND_STAT = "stat";
 export const KIND_READ = "read";
 export const KIND_WRITE = "write";
+/** Stop pushing change events for a folder and everything below it ("/":
+ *  every folder), sent when a share is unmounted or a host disconnected.
+ *  Added within protocol version 2 so mixed versions keep working: a host
+ *  that predates it answers EINVAL (an unknown kind) and keeps pushing until
+ *  the peer leaves, and the client drops events for what it has not mounted;
+ *  a client that predates it never sends it, and the host keeps a list's
+ *  watch until the peer leaves, as before. */
+export const KIND_UNWATCH = "unwatch";
+
+// Bus topic for roster changes. Subscribers re-query getRoster().
+export const TOPIC_ROSTER_CHANGED = "yore.netfs.roster-changed";
 
 export const MAX_BYTES = 1024 * 1024;
 export const REQ_TIMEOUT_MS = 8000;

@@ -72,16 +72,17 @@ export function visibleStatus(state: StatusState, at: number): { status: string;
   if (state.chosenStatus === "invisible") return { status: "invisible", awayMsg: "" };
   if (state.saver && (state.chosenStatus === "available" || state.chosenStatus === "idle"))
     return { status: "away", awayMsg: state.saverAwayMsg };
+  const meeting = state.meeting;
   const meetingActive =
     state.autoAway &&
     !state.meetingSuppressed &&
     (state.chosenStatus === "available" || state.chosenStatus === "idle") &&
-    !!state.meeting &&
-    state.meeting.until > at;
+    !!meeting &&
+    meeting.until > at;
   if (meetingActive)
     return {
       status: "away",
-      awayMsg: state.shareMeetings ? meetingAwayText(state.meeting!.label) : "",
+      awayMsg: state.shareMeetings ? meetingAwayText(meeting.label) : "",
     };
   if (state.idle && state.chosenStatus === "available") return { status: "idle", awayMsg: "" };
   return {

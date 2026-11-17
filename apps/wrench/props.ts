@@ -92,6 +92,8 @@ import {
   parseSlots,
   parseRaises,
 } from "../../sdk/wren/runtime/surface-model.ts";
+import { itemAt } from "../../sdk/std/array.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 
 export const MOBILE_PROPERTY_PREFIX = "mobile:";
 export const mobilePropertyKey = (key: string): string => `${MOBILE_PROPERTY_PREFIX}${key}`;
@@ -384,7 +386,9 @@ export function specsFor(
       ? [...USER_CONTROL_PROPS, ...eventRows(doc, USER_CONTROL_EVENTS)]
       : [...formSpecs(doc), ...eventRows(doc, FORM_EVENTS)];
   const kinds = [...new Set(controls.map((c) => c.type))];
-  let specs = types.type(kinds[0]!).props;
+  const firstKind = kinds[0];
+  if (firstKind === undefined) throw new Error("Selected controls have no types");
+  let specs = types.type(firstKind).props;
   for (const type of kinds.slice(1)) {
     const keys = new Set(types.type(type).props.map((p) => p.key));
     specs = specs.filter((p) => keys.has(p.key));
@@ -450,8 +454,9 @@ function eventSpecs(
   doc: FormDoc,
   controls: readonly ControlSpec[],
 ): PropSpec[] {
-  const [first, ...rest] = controls;
+  const first = itemAt(controls, 0);
   if (!first) return [];
+  const rest = controls.slice(1);
   const shared = types
     .type(first.type)
     .events.filter((e) =>
@@ -563,7 +568,10 @@ export function trayDefaultsFor(doc: FormDoc, item: TrayItemSpec): GridValues {
     if (eventOfKey(spec.key) !== null) out[spec.key] = "";
     else if (spec.key === "type" || spec.key === "value" || spec.key === "formula")
       out[spec.key] = "";
-    else if (spec.key in defaults) out[spec.key] = toGridValue(defaults[spec.key]!);
+    else if (spec.key in defaults) {
+      const value = defaults[spec.key];
+      if (value !== undefined) out[spec.key] = toGridValue(value);
+    }
   }
   return out;
 }
@@ -608,7 +616,7 @@ export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string 
   const mobile = [...mobileKeysFor(doc, ids)].sort().join(",");
   // The form's window switches decide which of its rows are read-only.
   if (!controls.length)
-    return `form|${doc.form.titlebar}|${doc.form.resizable}|${handlerChoices(doc).join(",")}${mobile ? `|${mobile}` : ""}`;
+    return `form|${String(doc.form.titlebar)}|${String(doc.form.resizable)}|${handlerChoices(doc).join(",")}${mobile ? `|${mobile}` : ""}`;
   // The Events rows offer the form's methods.
   const choices = handlerChoices(doc).join(",");
   const types = [...new Set(controls.map((c) => c.type))].sort();
@@ -646,7 +654,7 @@ function gridSpec(spec: PropSpec, keys: ReadonlySet<string>): GridSpec {
         description: `${spec.description} Beside it: Fixed keeps this number; Hug sizes the control to its content (a Row, Column or Frame to the controls in it); Fill takes its container's space.`,
       };
   }
-  const icons = ALIGN_ICONS[spec.key];
+  const icons = propertyAt(ALIGN_ICONS, spec.key);
   if (icons && spec.kind === "enum" && spec.options.every((o) => icons[o.value])) {
     // In the picker's reading order (left, centre, right), not the stored one.
     const order = Object.keys(icons);
@@ -655,7 +663,7 @@ function gridSpec(spec: PropSpec, keys: ReadonlySet<string>): GridSpec {
       kind: "segmented",
       options: [...spec.options]
         .sort((a, b) => order.indexOf(a.value) - order.indexOf(b.value))
-        .map((o) => ({ ...o, icon: icons[o.value]! })),
+        .map((o) => ({ ...o, icon: icons[o.value] })),
     };
   }
   switch (spec.kind) {
@@ -838,7 +846,7 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
   switch (key) {
     case "font": {
       // Stored as the Font's text (`serif 18px bold`); the grid edits a record.
-      const font = Font.parse(String(control.props.font ?? "")) ?? Font.parse("default 14px")!;
+      const font = Font.parse(String(control.props.font ?? "")) ?? Font.default();
       return formatPropertyFont({
         family: font.name,
         size: font.size,
@@ -923,7 +931,7 @@ export function valuesFor(
     return types.type(target.type).defaultProps(target.name)[key] ?? null;
   };
   for (const spec of specs) {
-    const first = read(targets[0]!, spec.key);
+    const first = read(targets[0] ?? null, spec.key);
     // A read-only switch reads like the editable one does (True/False).
     values[spec.key] =
       spec.kind === "readonly" && typeof first === "boolean"
@@ -967,7 +975,7 @@ export function defaultsFor(
   ids: readonly string[],
 ): GridValues {
   const specs = specsFor(types, doc, ids);
-  const control = selectedControls(doc, ids)[0];
+  const control = itemAt(selectedControls(doc, ids), 0);
   const mobileKeys = mobileKeysFor(doc, ids);
   const out: Record<string, GridValue> = {};
   if (!control) {
@@ -1051,9 +1059,9 @@ function coerce(spec: PropSpec, value: GridValue, clamp: boolean): PropValue {
       // grid echoes that floor back into the focused field.
       if (!clamp) {
         if (spec.min !== undefined && out < spec.min)
-          throw new PropertyEditError(`${spec.label} is below ${spec.min}.`);
+          throw new PropertyEditError(`${spec.label} is below ${String(spec.min)}.`);
         if (spec.max !== undefined && out > spec.max)
-          throw new PropertyEditError(`${spec.label} is above ${spec.max}.`);
+          throw new PropertyEditError(`${spec.label} is above ${String(spec.max)}.`);
         return out;
       }
       if (spec.min !== undefined) out = Math.max(spec.min, out);
@@ -1096,7 +1104,11 @@ function applyStateEdit(
   if (!sharedStates(doc, ids).includes(state)) return doc;
   let next: PropValue | undefined;
   if (value === "") next = undefined;
-  else next = coerce(stateFieldSpec(state, stateField(field)!), value, phase !== "preview");
+  else {
+    const descriptor = stateField(field);
+    if (!descriptor) throw new PropertyEditError(`Unknown state field: ${field}`);
+    next = coerce(stateFieldSpec(state, descriptor), value, phase !== "preview");
+  }
   let out = doc;
   try {
     for (const control of selectedControls(doc, ids))
@@ -1138,13 +1150,13 @@ export function applyPropertyEdit(
       elsewhere,
       laidOut,
     );
-    const id = selectedControls(doc, ids)[0]?.id ?? null;
+    const id = itemAt(selectedControls(doc, ids), 0)?.id ?? null;
     const control = id === null ? null : (controlById(edited, id) ?? null);
     let out = setMobileOverride(doc, id, mobileKey, storedMobileValue(edited, control, mobileKey));
     if (spec.exclusive && id !== null)
       for (const peer of edited.controls) {
         if (peer.id === id) continue;
-        const before = controlById(effective, peer.id)!;
+        const before = controlById(effective, peer.id) ?? null;
         if (readProp(effective, before, mobileKey) !== readProp(edited, peer, mobileKey))
           out = setMobileOverride(
             out,
@@ -1228,7 +1240,9 @@ export function applyPropertyEdit(
         const axis = key === "widthSizing" ? "width" : "height";
         if (next === "fixed" && axisMode(control.props, axis) !== "fixed") {
           const size = asLaidOut(control, laidOut)[axis];
-          out = resizeControl(out, control.id, { ...controlById(out, control.id)!, [axis]: size });
+          const current = controlById(out, control.id);
+          if (!current) throw new PropertyEditError(`Missing resized control: ${control.id}`);
+          out = resizeControl(out, control.id, { ...current, [axis]: size });
         }
         out = setProp(out, control.id, key, next);
         break;

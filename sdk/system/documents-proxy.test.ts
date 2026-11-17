@@ -1,3 +1,5 @@
+import { fixturePromise } from "../std/testing/promise.ts";
+import { required as requireFixture } from "../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Command } from "../gui/commands.ts";
 import { Window } from "../gui/toolkit.ts";
@@ -38,20 +40,22 @@ function fakeVfs(start: string) {
   const watchers = new Set<(event: object) => void>();
   const removed: string[] = [];
   const vfs = {
-    pathFor: async (id: string) => (id === "inode-1" ? path : null),
-    statById: async () => (path ? { id: "inode-1", path, modifiedAt } : null),
+    pathFor: (id: string) => fixturePromise(() => (id === "inode-1" ? path : null)),
+    statById: () => fixturePromise(() => (path ? { id: "inode-1", path, modifiedAt } : null)),
     isWritablePath: () => true,
     watch: (_path: string, handler: (event: object) => void) => {
       watchers.add(handler);
       return { cancel: () => void watchers.delete(handler) };
     },
-    move: async (from: string, to: string) => {
-      if (from !== path) throw new Error(`no file at ${from}`);
-      path = to;
-      for (const watcher of Array.from(watchers)) watcher({ kind: "move", id: "inode-1", to });
+    move: (from: string, to: string) => {
+      return fixturePromise(() => {
+        if (from !== path) throw new Error(`no file at ${from}`);
+        path = to;
+        for (const watcher of Array.from(watchers)) watcher({ kind: "move", id: "inode-1", to });
+      });
     },
-    remove: async (at: string) => void removed.push(at),
-    moveToTrash: async (at: string) => void removed.push(at),
+    remove: (at: string) => fixturePromise(() => void removed.push(at)),
+    moveToTrash: (at: string) => fixturePromise(() => void removed.push(at)),
   } as unknown as AppVfs;
   // A save: the watchers hear a write on the inode.
   const save = () => {
@@ -71,11 +75,14 @@ function fixture(start: string) {
     frame: { name: "notes.txt", document: true, documentIcon: "px-file-text" },
   });
   win.addCommand(new Command("window.close", "Close").group("Window"));
-  const icon = find(windowFrameNode(win), (node) => node instanceof WindowTitleIcon)!;
+  const icon = requireFixture(
+    find(windowFrameNode(win), (node) => node instanceof WindowTitleIcon),
+    "documents-proxy.test.ts:74: expected find(windowFrameNode(win), (node) => node instanceof WindowTitleIcon)",
+  );
   host.environment.mount(win);
   win.setVisibility(true).activate();
   windowSystem(win).configure({ app: "text", instanceKey: "inode-1" });
-  const tree = host.renderer.mounts[0]!;
+  const tree = host.renderer.mounts[0];
   const cfg: DocumentCfg = {
     appLabel: "Text",
     draftBody: { type: "txt", creator: "text", body: "" },
@@ -158,7 +165,10 @@ test("dropping a draft into Documents promotes it", async () => {
   try {
     // Still a draft: closing it removes it.
     installDocumentClose(before.win, before.cfg);
-    await getWindowCloseAction(before.win)!();
+    await requireFixture(
+      getWindowCloseAction(before.win),
+      "documents-proxy.test.ts:163: expected getWindowCloseAction(before.win)",
+    )();
     expect(before.files.removed).toEqual([draft]);
   } finally {
     before.host.environment.dispose();
@@ -173,7 +183,10 @@ test("dropping a draft into Documents promotes it", async () => {
     // and it is a document now — closing it keeps it.
     await files.vfs.move(draft, "/Home/Documents/Draft");
     expect(dragPaths()).toEqual(["/Home/Documents/Draft"]);
-    await getWindowCloseAction(win)!();
+    await requireFixture(
+      getWindowCloseAction(win),
+      "documents-proxy.test.ts:178: expected getWindowCloseAction(win)",
+    )();
     expect(files.removed).toEqual([]);
   } finally {
     host.environment.dispose();
@@ -208,21 +221,25 @@ test("a drag out of the browser exports the document as saved now", async () => 
     const order: string[] = [];
     // The editor's pending save is a real write: the watchers hear it.
     setWindowRevert(win, {
-      flush: async () => {
-        order.push("flush");
-        files.save();
+      flush: () => {
+        return fixturePromise(() => {
+          order.push("flush");
+          files.save();
+        });
       },
       apply: async () => {},
     });
     let snapshots = 0;
-    installDocumentProxy(win, cfg, async (paths) => {
-      order.push(`prepare ${paths.join()}`);
-      const name = `v${++snapshots}`;
-      const bytes = new Uint8Array([snapshots]);
-      return {
-        files: [{ name, mime: "text/plain", bytes }],
-        download: { name, mime: "text/plain", bytes },
-      };
+    installDocumentProxy(win, cfg, (paths) => {
+      return fixturePromise(() => {
+        order.push(`prepare ${paths.join()}`);
+        const name = `v${String(++snapshots)}`;
+        const bytes = new Uint8Array([snapshots]);
+        return {
+          files: [{ name, mime: "text/plain", bytes }],
+          download: { name, mime: "text/plain", bytes },
+        };
+      });
     });
     await tick();
     const dragExport = () => {

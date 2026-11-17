@@ -59,9 +59,13 @@ export class SkiaRichPresentation {
 
   prepare(value: RichTextTreePresentation, signal: AbortSignal): Promise<() => void> {
     if (this.#disposed) return Promise.reject(this.#retired);
+    // Preserve the original native cancellation or operation failure identity for the owner.
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     if (signal.aborted) return Promise.reject(signal.reason);
     const controller = new AbortController();
-    const cancel = () => controller.abort(signal.reason);
+    const cancel = () => {
+      controller.abort(signal.reason);
+    };
     signal.addEventListener("abort", cancel, { once: true });
     this.#controllers.add(controller);
     const selection = Object.freeze({
@@ -91,21 +95,23 @@ export class SkiaRichPresentation {
       }
     };
     controller.signal.addEventListener("abort", retire, { once: true });
+    const isAborted = () => controller.signal.aborted;
     const run = async () => {
       try {
-        if (controller.signal.aborted) throw controller.signal.reason;
-        layout = await this.prepareLayout(captured, controller.signal);
-        if (controller.signal.aborted) throw controller.signal.reason;
+        if (isAborted()) throw controller.signal.reason;
+        const preparedLayout = await this.prepareLayout(captured, controller.signal);
+        layout = preparedLayout;
+        if (isAborted()) throw controller.signal.reason;
         this.#checkRetirement();
         // Validate selection against the shaped tree before publishing any
         // geometry, so a malformed presentation cannot replace a valid view.
         await Promise.all([
-          awaitEditingGeometry(() => layout!.treeCaret(selection.focus), controller.signal),
+          awaitEditingGeometry(() => preparedLayout.treeCaret(selection.focus), controller.signal),
           awaitEditingGeometry(
-            () => layout!.treeCaret(selection.focus, 1, true),
+            () => preparedLayout.treeCaret(selection.focus, 1, true),
             controller.signal,
           ),
-          awaitEditingGeometry(() => layout!.treeRanges(selection), controller.signal),
+          awaitEditingGeometry(() => preparedLayout.treeRanges(selection), controller.signal),
         ]);
         installed = Object.freeze({ revision: captured.revision, selection, layout });
         return () => {
@@ -155,7 +161,9 @@ export class SkiaRichPresentation {
       release: () => {
         if (released) return;
         released = true;
-        const count = this.#leases.get(layout)! - 1;
+        const leases = this.#leases.get(layout);
+        if (leases === undefined) throw new Error("Rich presentation layout lease is missing");
+        const count = leases - 1;
         if (count > 0) {
           this.#leases.set(layout, count);
           return;

@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { bindWorkerHost } from "../worker-host.ts";
 import { nativeWorkerHost } from "../native/worker-host.ts";
 let releaseWorkers: (() => Promise<void>) | undefined;
@@ -93,7 +94,7 @@ test("renderer adoption retains the VT and retires only the final subscription",
 test("host shutdown retires the terminal worker and reports its loss once", async () => {
   const failures: string[] = [];
   const callbacks = events([]);
-  callbacks.onError = (message) => failures.push(message);
+  callbacks.onError = (message: string) => failures.push(message);
   const lease = acquireTerminalSession(
     Symbol(),
     { mode: "interactive" },
@@ -103,7 +104,7 @@ test("host shutdown retires the terminal worker and reports its loss once", asyn
   );
   try {
     await until(() => !!lease.session.grid);
-    await releaseWorkers!();
+    await requireFixture(releaseWorkers, "session.test.ts:106: expected releaseWorkers")();
     lease.session.send({ type: "write", bytes: new TextEncoder().encode("too late") });
     expect(failures).toEqual(["Terminal worker stopped"]);
   } finally {

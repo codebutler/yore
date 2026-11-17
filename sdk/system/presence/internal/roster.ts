@@ -119,7 +119,7 @@ export function markPrivateRoom(slug: string, isPrivate: boolean): void {
   else privateRooms.delete(slug);
   const wasPublished = myRooms.includes(slug);
   myRooms = myRooms.filter((room) => !privateRooms.has(room));
-  if (wasPublished && isPrivate) void broadcastPresence();
+  if (wasPublished && isPrivate) announcePresence();
 }
 export function publishedRoomListForTests(): string[] {
   return [...myRooms];
@@ -174,7 +174,7 @@ export function putRoster(
     status: inner.status,
     awayMsg: inner.awayMsg,
     profile: inner.profile,
-    rooms: inner.rooms || [],
+    rooms: inner.rooms,
     nowPlaying: trimActivity(inner.nowPlaying),
     playingGame: trimActivity(inner.playingGame),
     ...decodeMeeting(inner, Date.now()),
@@ -339,7 +339,13 @@ export function noteActivity(): void {
 /** Tells everyone which chat rooms this user is in. */
 export function setRoomList(rooms: string[]): void {
   myRooms = rooms.filter((room) => !privateRooms.has(room));
-  broadcastPresence();
+  announcePresence();
+}
+
+function announcePresence(): void {
+  void broadcastPresence().catch((error: unknown) => {
+    warn("presence announcement failed", error);
+  });
 }
 
 // Send our presence to everyone (target=undefined, default) or to a
@@ -385,7 +391,7 @@ export async function broadcastPresence(targetPeerId?: string): Promise<void> {
     "rooms=",
     myRooms,
   );
-  actions.sendPresence?.({ ...payload, sig }, targetPeerId);
+  await actions.sendPresence({ ...payload, sig }, targetPeerId);
 }
 
 async function handleIncomingPresence(payload: unknown, peerId: string): Promise<void> {
@@ -427,7 +433,9 @@ function handlePeerJoin(peerId: string): void {
   // of the retries below are safety nets for the rare case where the
   // data channel isn't fully settled at onPeerJoin time and the first
   // packet drops.
-  broadcastPresence(peerId).catch((e) => warn("targeted presence threw", e));
+  broadcastPresence(peerId).catch((e: unknown) => {
+    warn("targeted presence threw", e);
+  });
   // Proxy guest identities rebroadcast via chat-bridge on this topic.
   busEmit(TOPIC_PEER_JOINED, { peerId });
 
@@ -439,8 +447,8 @@ function handlePeerJoin(peerId: string): void {
   for (const delay of REBROADCAST_DELAYS_MS) {
     pendingRebroadcast.push(
       setTimeout(() => {
-        dbg("rebroadcasting presence after peer-join (+" + delay + "ms)");
-        broadcastPresence();
+        dbg("rebroadcasting presence after peer-join (+" + String(delay) + "ms)");
+        announcePresence();
       }, delay),
     );
   }
@@ -487,14 +495,14 @@ export function start(room: LobbyRoom): void {
     shareMeetings: meetingAway.shareMeetings,
   });
   const actions = getLobbyActions();
-  actions?.recvPresence?.(handleIncomingPresence);
+  actions?.recvPresence(handleIncomingPresence);
   room.onPeerJoin(handlePeerJoin);
   room.onPeerLeave(handlePeerLeave);
 
   // Mute the door sounds while the initial roster syncs in. Anyone who
   // was already online when we signed on shouldn't trigger a creak.
   suppressDoorUntil = Date.now() + DOOR_BOOT_SUPPRESS_MS;
-  heartbeatTimer = setInterval(() => broadcastPresence(), HEARTBEAT_MS);
+  heartbeatTimer = setInterval(announcePresence, HEARTBEAT_MS);
   idleTimer = setInterval(() => {
     if (statusState.chosenStatus !== "available") return;
     if (Date.now() - lastActivityTs > IDLE_MS) {
@@ -524,7 +532,7 @@ export function start(room: LobbyRoom): void {
     if (pendingActivityRebroadcast) return;
     pendingActivityRebroadcast = setTimeout(() => {
       pendingActivityRebroadcast = null;
-      broadcastPresence();
+      announcePresence();
     }, ACTIVITY_DEBOUNCE_MS);
   });
 

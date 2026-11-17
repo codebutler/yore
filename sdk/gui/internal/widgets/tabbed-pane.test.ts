@@ -1,3 +1,5 @@
+import { optionalTestKernel } from "../test-widget-node.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
@@ -17,18 +19,20 @@ test("TabbedPane binds pane visibility and activates tabs through retained event
     { variant: "subtle" },
   )
     .bindValue(current)
-    .onChange((value) => current.set(value))
+    .onChange((value) => {
+      current.set(value);
+    })
     .pane("pages", pages)
     .pane("find", find)
     .onChange((value) => changes.push(value));
 
-  expect(tabs.strip.state.paint.recipe).toBe("tabs-subtle");
-  expect(tabs.strip.state.semantics.role).toBe("tablist");
+  expect(widgetKernel(tabs.strip).state.paint.recipe).toBe("tabs-subtle");
+  expect(widgetKernel(tabs.strip).state.semantics.role).toBe("tablist");
   expect(pages.isHidden()).toBe(false);
   expect(find.isHidden()).toBe(true);
 
   const renderer = new RecordingRenderer();
-  const mounted = tabs.mount(renderer, "root");
+  const mounted = widgetKernel(tabs).mount(renderer, "root");
   const findTab = tabs.strip.childNodes[1];
   renderer.emit({
     type: "press",
@@ -57,29 +61,33 @@ test("TabbedPane is one widget: its strip, then its pages", () => {
     { value: "find", label: "Find" },
   ])
     .bindValue(current)
-    .onChange((value) => current.set(value))
+    .onChange((value) => {
+      current.set(value);
+    })
     .pane("pages", pages)
     .pane("find", find);
 
   expect(tabs.panes.childNodes).toEqual([pages, find]);
   expect(tabs.childNodes).toEqual([tabs.strip, tabs.panes]);
   expect(tabs.strip.childNodes).toHaveLength(2);
-  expect(tabs.panes.state.layout).toMatchObject({
+  expect(widgetKernel(tabs.panes).state.layout).toMatchObject({
     mode: "column",
     grow: 1,
     minHeight: { unit: "px", value: 0 },
   });
   // The host is an ordinary Box: a surface that wants another shape says so.
-  expect(tabs.panes.flexRow().state.layout.mode).toBe("row");
+  expect(widgetKernel(tabs.panes.flexRow()).state.layout.mode).toBe("row");
 });
 
 test("TabbedPane defaults to the flat strip; its panes are unframed", () => {
   const current = signal<"a" | "b">("a");
   const plain = new TabbedPane([{ value: "a", label: "A" }])
     .bindValue(current)
-    .onChange((value) => current.set(value));
-  expect(plain.strip.state.paint.recipe).toBe("tabs");
-  expect(plain.panes.state.paint.recipe).toBe("plain");
+    .onChange((value) => {
+      current.set(value);
+    });
+  expect(widgetKernel(plain.strip).state.paint.recipe).toBe("tabs");
+  expect(widgetKernel(plain.panes).state.paint.recipe).toBe("plain");
 });
 
 test("connected TabbedPane is opt-in; its panes carry the frame", () => {
@@ -92,30 +100,38 @@ test("connected TabbedPane is opt-in; its panes carry the frame", () => {
     { variant: "connected" },
   )
     .bindValue(current)
-    .onChange((value) => current.set(value));
-  expect(connected.strip.state.paint.recipe).toBe("tabs-connected");
-  expect(connected.strip.childNodes.map((tab) => tab.state.paint.recipe)).toEqual([
+    .onChange((value) => {
+      current.set(value);
+    });
+  expect(widgetKernel(connected.strip).state.paint.recipe).toBe("tabs-connected");
+  expect(connected.strip.childNodes.map((tab) => widgetKernel(tab).state.paint.recipe)).toEqual([
     "tab-connected",
     "tab-connected",
   ]);
-  expect(connected.panes.state.paint.recipe).toBe("tab-panel");
+  expect(widgetKernel(connected.panes).state.paint.recipe).toBe("tab-panel");
 
   const bottom = new TabbedPane([{ value: "a", label: "A" }], {
     variant: "connected-bottom",
   });
-  expect(bottom.strip.state.paint.recipe).toBe("tabs-connected-bottom");
-  expect(bottom.strip.childNodes[0]?.state.paint.recipe).toBe("tab-connected-bottom");
-  expect(bottom.panes.state.paint.recipe).toBe("tab-panel-bottom");
+  expect(widgetKernel(bottom.strip).state.paint.recipe).toBe("tabs-connected-bottom");
+  expect(optionalTestKernel(bottom.strip.childNodes[0])?.state.paint.recipe).toBe(
+    "tab-connected-bottom",
+  );
+  expect(widgetKernel(bottom.panes).state.paint.recipe).toBe("tab-panel-bottom");
 
   const subtle = new TabbedPane([{ value: "a", label: "A" }], { variant: "subtle" })
     .bindValue(current)
-    .onChange((value) => current.set(value));
-  expect(subtle.panes.state.paint.recipe).toBe("plain");
+    .onChange((value) => {
+      current.set(value);
+    });
+  expect(widgetKernel(subtle.panes).state.paint.recipe).toBe("plain");
   const strip = new TabbedPane([{ value: "a", label: "A" }], { variant: "strip" })
     .bindValue(current)
-    .onChange((value) => current.set(value));
-  expect(strip.strip.state.paint.recipe).toBe("tabs");
-  expect(strip.panes.state.paint.recipe).toBe("plain");
+    .onChange((value) => {
+      current.set(value);
+    });
+  expect(widgetKernel(strip.strip).state.paint.recipe).toBe("tabs");
+  expect(widgetKernel(strip.panes).state.paint.recipe).toBe("plain");
 });
 
 test("a tab strip is one Tab stop and the arrow keys move the selection", () => {
@@ -127,12 +143,15 @@ test("a tab strip is one Tab stop and the arrow keys move the selection", () => 
     { value: "c", label: "C" },
   ])
     .bindValue(current)
-    .onChange((value) => current.set(value))
+    .onChange((value) => {
+      current.set(value);
+    })
     .onChange((value) => changes.push(value));
   const renderer = new RecordingRenderer();
-  const mounted = tabs.mount(renderer, "root");
+  const mounted = widgetKernel(tabs).mount(renderer, "root");
   const [a, b, c] = tabs.strip.childNodes;
-  const stops = () => tabs.strip.childNodes.map((tab) => tab.state.semantics.tabIndex);
+  const stops = () =>
+    tabs.strip.childNodes.map((tab) => widgetKernel(tab).state.semantics.tabIndex);
   expect(stops()).toEqual([0, -1, -1]);
 
   const key = (id: typeof a.id, name: string) =>

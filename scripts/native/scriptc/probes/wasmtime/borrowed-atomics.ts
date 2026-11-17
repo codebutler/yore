@@ -13,7 +13,7 @@ declare function wtSharedData(): bigint;
 const ffi = createRequire(import.meta.url)("node:ffi") as {
   toArrayBuffer(p: bigint, n: number, copy: boolean): ArrayBuffer;
 };
-const handle = wtLoadWat(new Uint8Array(readFileSync(process.argv[2]!)));
+const handle = wtLoadWat(new Uint8Array(readFileSync(process.argv[2])));
 if (handle < 0) {
   const o = new Uint8Array(wtErrorLen());
   wtErrorCopy(o);

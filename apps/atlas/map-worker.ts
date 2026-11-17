@@ -6,6 +6,7 @@
 // Land, water, roads and ink are theme colours, so a dark-mode or accent
 // change repaints with no code here.
 
+import { atIndex } from "./must.ts";
 import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
 import { Dash, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
@@ -56,8 +57,15 @@ const stroke = (c: Color, width: number) =>
 
 function polyline(path: Path, pts: readonly number[], close: boolean): void {
   if (pts.length < 2) return;
-  path.moveTo(pts[0]!, pts[1]!);
-  for (let i = 2; i < pts.length; i += 2) path.lineTo(pts[i]!, pts[i + 1]!);
+  const firstX = pts[0];
+  const firstY = pts[1];
+  if (firstX === undefined || firstY === undefined) return;
+  path.moveTo(firstX, firstY);
+  for (let i = 2; i + 1 < pts.length; i += 2) {
+    const x = pts[i];
+    const y = pts[i + 1];
+    if (x !== undefined && y !== undefined) path.lineTo(x, y);
+  }
   if (close) path.close();
 }
 
@@ -233,8 +241,8 @@ canvas
             const cells = new Map<number, Path>();
             for (const line of step.lines) {
               if (line.length < 2) continue;
-              const cx = Math.floor(line[0]! / CELL);
-              const cy = Math.floor(line[1]! / CELL);
+              const cx = Math.floor(atIndex(line, 0) / CELL);
+              const cy = Math.floor(atIndex(line, 1) / CELL);
               const key = cx * 4096 + cy;
               let path = cells.get(key);
               if (!path) cells.set(key, (path = new Path()));

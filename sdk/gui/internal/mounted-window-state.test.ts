@@ -50,18 +50,18 @@ function fixture() {
     issueRevision: () => ++issuedRevision,
     acceptedProjectionRevision: () => acceptedRevision,
     prepare: ({ revision }) => {
-      trace.push(`prepare:${revision}`);
+      trace.push(`prepare:${String(revision)}`);
       return {
         commit: () => {
-          trace.push(`commit:${revision}`);
+          trace.push(`commit:${String(revision)}`);
           if (behavior.commitError) throw behavior.commitError;
         },
         rollback: () => {
-          trace.push(`rollback:${revision}`);
+          trace.push(`rollback:${String(revision)}`);
           if (behavior.rollbackError) throw behavior.rollbackError;
         },
         publish: () => {
-          trace.push(`publish:${revision}`);
+          trace.push(`publish:${String(revision)}`);
           if (behavior.publishError) throw behavior.publishError;
         },
       };
@@ -69,21 +69,21 @@ function fixture() {
     commitAccepted: (state, revision) => {
       accepted = state;
       acceptedRevision = revision;
-      trace.push(`semantic:${revision}`);
+      trace.push(`semantic:${String(revision)}`);
       if (behavior.commitAcceptedError) throw behavior.commitAcceptedError;
     },
     rollbackAccepted: (state, revision) => {
       accepted = state;
       acceptedRevision = revision;
-      trace.push(`semantic-rollback:${revision}`);
+      trace.push(`semantic-rollback:${String(revision)}`);
       if (behavior.rollbackAcceptedError) throw behavior.rollbackAcceptedError;
     },
     publishAccepted: (_, revision) => {
-      trace.push(`notify:${revision}`);
+      trace.push(`notify:${String(revision)}`);
       behavior.notify?.();
     },
     suspend: ({ revision }) => {
-      trace.push(`suspend:${revision}`);
+      trace.push(`suspend:${String(revision)}`);
       behavior.suspend?.();
     },
     retire: () => trace.push("retire"),
@@ -261,6 +261,8 @@ test("a null observer throw is preserved while cleanup completes", () => {
   value.controller.admit(initial());
   value.trace.length = 0;
   value.behavior.notify = () => {
+    // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+    // oxlint-disable-next-line typescript/only-throw-error
     throw null;
   };
   let thrown: unknown = "not thrown";
@@ -282,6 +284,8 @@ test("commit receipt throws preserve the value while current publication complet
   try {
     value.controller.revise({ minimized: true }, undefined, () => {
       value.trace.push("receipt:2");
+      // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw sentinel;
     });
   } catch (error) {

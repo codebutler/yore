@@ -1,4 +1,4 @@
-// @ts-nocheck
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { test, expect } from "bun:test";
 import {
   createPermissionGate,
@@ -7,17 +7,27 @@ import {
   programActionKey,
 } from "./permissions.ts";
 
-function makeGate({ saved = {}, answer } = {}) {
+type PermissionAnswer = "always" | "once" | "never" | false;
+interface GateFixtureOptions {
+  saved?: Record<string, PermissionAnswer>;
+  answer?: PermissionAnswer | ((appId: string) => PermissionAnswer);
+}
+
+function makeGate({ saved = {}, answer }: GateFixtureOptions = {}) {
   let store = { ...saved };
-  const asks = [];
+  const asks: string[] = [];
   const gate = createPermissionGate({
-    load: async () => store,
-    save: async (map) => {
-      store = map;
+    load: () => fixturePromise(() => store),
+    save: (map) => {
+      return fixturePromise(() => {
+        store = map;
+      });
     },
-    ask: async (appId, label) => {
-      asks.push([appId, label]);
-      return typeof answer === "function" ? answer(appId) : answer;
+    ask: (appId, label) => {
+      return fixturePromise(() => {
+        asks.push([appId, label]);
+        return typeof answer === "function" ? answer(appId) : answer;
+      });
     },
   });
   return { gate, asks, getStore: () => store };
@@ -35,7 +45,10 @@ test("persisted 'always' allows without prompting", async () => {
 
 test("persisted 'never' denies without prompting", async () => {
   const { gate, asks } = makeGate({ saved: { mail: "never" } });
-  await expect(gate.check("mail", "quit", "Mail")).rejects.toBeInstanceOf(PermissionError);
+  {
+    expect(gate.check("mail", "quit", "Mail")).rejects.toBeInstanceOf(PermissionError);
+    await Promise.resolve();
+  }
   expect(asks).toEqual([]);
 });
 
@@ -57,18 +70,30 @@ test("'once' answer allows for the gate lifetime but persists nothing", async ()
 
 test("'never' answer denies and persists", async () => {
   const { gate, getStore } = makeGate({ answer: "never" });
-  await expect(gate.check("mail", "quit", "Mail")).rejects.toBeInstanceOf(PermissionError);
+  {
+    expect(gate.check("mail", "quit", "Mail")).rejects.toBeInstanceOf(PermissionError);
+    await Promise.resolve();
+  }
   expect(getStore()).toEqual({ mail: "never" });
   // Next check denies from the store, no re-prompt.
-  await expect(gate.check("mail", "quit", "Mail")).rejects.toBeInstanceOf(PermissionError);
+  {
+    expect(gate.check("mail", "quit", "Mail")).rejects.toBeInstanceOf(PermissionError);
+    await Promise.resolve();
+  }
 });
 
 test("dismissal denies once without persisting", async () => {
   const { gate, asks, getStore } = makeGate({ answer: false });
-  await expect(gate.check("mail", "quit", "Mail")).rejects.toBeInstanceOf(PermissionError);
+  {
+    expect(gate.check("mail", "quit", "Mail")).rejects.toBeInstanceOf(PermissionError);
+    await Promise.resolve();
+  }
   expect(getStore()).toEqual({});
   // Asks again next time instead of remembering the dismissal.
-  await expect(gate.check("mail", "quit", "Mail")).rejects.toBeInstanceOf(PermissionError);
+  {
+    expect(gate.check("mail", "quit", "Mail")).rejects.toBeInstanceOf(PermissionError);
+    await Promise.resolve();
+  }
   expect(asks).toHaveLength(2);
 });
 
@@ -86,7 +111,7 @@ test("concurrent checks for the same app share one prompt", async () => {
   let resolveAsk;
   const asks = [];
   const gate = createPermissionGate({
-    load: async () => ({}),
+    load: () => fixturePromise(() => ({})),
     save: async () => {},
     ask: (appId) => {
       asks.push(appId);
@@ -105,20 +130,21 @@ test("concurrent checks for the same app share one prompt", async () => {
 
 test("denial carries the PERMISSION_DENIED code", async () => {
   const { gate } = makeGate({ answer: "never" });
-  const err = await gate.check("mail", "quit", "Mail").catch((e) => e);
+  const err = await gate.check("mail", "quit", "Mail").catch((e: unknown) => e);
   expect(err.code).toBe("PERMISSION_DENIED");
 });
 
 test("a gate's refusal can say what was refused (signing as the user)", async () => {
   const gate = createPermissionGate({
-    load: async () => ({
-      [programActionKey("sign", { title: "Chat", path: "/Home/Scripts" })]: "never",
-    }),
+    load: () =>
+      fixturePromise(() => ({
+        [programActionKey("sign", { title: "Chat", path: "/Home/Scripts" })]: "never",
+      })),
     save: async () => {},
     ask: () => "always",
     denied: (key) => `${key} may not sign`,
   });
-  const err = await gate.check("sign:/Home/Scripts/Chat", "sign", "Chat").catch((e) => e);
+  const err = await gate.check("sign:/Home/Scripts/Chat", "sign", "Chat").catch((e: unknown) => e);
   expect(err).toBeInstanceOf(PermissionError);
   expect(err.message).toBe("sign:/Home/Scripts/Chat may not sign");
 });

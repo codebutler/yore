@@ -67,15 +67,19 @@ export function createTerminalStore(uid: string): TerminalStore {
     tabs,
     activeId,
     nextNumber: () => ++counter,
-    mintId: (n) => `${uid}t${n}`,
+    mintId: (n) => `${uid}t${String(n)}`,
     reserveNumber: (n) => {
       if (n > counter) counter = n;
     },
-    addTab: (tab) => tabs.set([...tabs.get(), tab]),
+    addTab: (tab) => {
+      tabs.set([...tabs.get(), tab]);
+    },
     adoptTab: (tab) => {
       if (!tabs.get().some((t) => t.id === tab.id)) tabs.set([...tabs.get(), tab]);
     },
-    removeTab: (id) => tabs.set(tabs.get().filter((t) => t.id !== id)),
+    removeTab: (id) => {
+      tabs.set(tabs.get().filter((t) => t.id !== id));
+    },
     getTab: (id) => tabs.get().find((t) => t.id === id),
     count: () => tabs.get().length,
     ids: () => tabs.get().map((t) => t.id),

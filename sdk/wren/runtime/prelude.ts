@@ -1,3 +1,4 @@
+import { defined } from "../invariants.ts";
 import { FORM_RUN_MEMBERS } from "./form-members.ts";
 export { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./form-members.ts";
 export { wrenLiteral, wrenString };
@@ -103,6 +104,7 @@ import type {
   PopupSpec,
   RaisedEvent,
 } from "./form-model.ts";
+import { propertyAt } from "../../std/record.ts";
 import { recordSource, type RecordUnit } from "./record-model.ts";
 import {
   REPEATER_GHOST_ROWS,
@@ -189,7 +191,10 @@ function parsed(kind: string, expr: string): string {
 /** A Box's Visible, Enabled and Tag rows: what a UserControl's surface
  *  takes from the form that places it. */
 const SURFACE_ROWS = (() => {
-  const box = DESIGNER_CONTROLS.find((d) => d.widget === "Box")!;
+  const box = defined(
+    DESIGNER_CONTROLS.find((d) => d.widget === "Box"),
+    'DESIGNER_CONTROLS.find((d) => d.widget === "Box") must exist',
+  );
   return ["visible", "enabled", "tag"].map((key) => {
     const row = box.rows.find((r) => r.key === key);
     if (!row) throw new Error(`Box has no ${key} row.`);
@@ -325,6 +330,37 @@ export function formBindings(controls: readonly PreludeControl[]): BootBinding[]
   );
 }
 
+/** A form's commands' bound rows: `enabled`, `checked`, `text` (the
+ *  command's `label`) and `icon`, one way. While the formula gives null the
+ *  row shows the command's own designed value. */
+export function commandBindings(commands: readonly CommandSpec[]): BootBinding[] {
+  const out: BootBinding[] = [];
+  for (const c of commands) {
+    for (const [key, bind] of Object.entries(c.binds ?? {})) {
+      const setter = key === "text" ? "label" : key;
+      const fallback: PropValue =
+        key === "enabled"
+          ? c.enabled
+          : key === "checked"
+            ? c.checked
+            : key === "text"
+              ? c.text
+              : c.icon;
+      out.push({
+        id: c.id,
+        key,
+        control: c.name,
+        setter,
+        label: `${c.name}.${key.slice(0, 1).toUpperCase()}${key.slice(1)}`,
+        formula: bind.formula,
+        twoWay: false,
+        default: fallback,
+      });
+    }
+  }
+  return out;
+}
+
 /** What a bound row shows while its formula gives null (F16 § 5.3): the
  *  row's declared default, else the empty value of its kind. */
 function rowFallback(row: DesignRow): PropValue {
@@ -387,6 +423,9 @@ export interface BootRepeater {
   readonly selected: string | null;
   /** The template controls' bound rows, `control` their names in the row. */
   readonly rows: readonly BootBinding[];
+  /** A row's size along the list (its height; its width when the rows run
+   *  across), from the template: what a row not yet built is taken to be. */
+  readonly rowSize: number;
 }
 
 /** A form's Repeaters, from its controls. */
@@ -403,7 +442,19 @@ export function formRepeaters(controls: readonly PreludeControl[]): BootRepeater
         controls.filter((c) => under.get(c.id) === r.id),
         (c) => c.name,
       ).map((b) => ({ ...b, label: `${r.name}.${b.label}` })),
+      rowSize: rowSizeOf(controls, r),
     }));
+}
+
+/** A Repeater's row size along its list: the template's extent (its
+ *  direct controls' far edge), 24 when it has none. */
+function rowSizeOf(controls: readonly PreludeControl[], repeater: PreludeControl): number {
+  const across = repeater.props?.direction === "row";
+  let size = 0;
+  for (const c of controls)
+    if (c.parent === repeater.id)
+      size = Math.max(size, across ? (c.x ?? 0) + (c.width ?? 0) : (c.y ?? 0) + (c.height ?? 0));
+  return size > 0 ? size : 24;
 }
 
 export interface BootDataTable {
@@ -421,9 +472,9 @@ export function formDataTables(controls: readonly PreludeControl[]): BootDataTab
     .map((c) => ({
       id: c.id,
       name: c.name,
-      spec: c.table!,
-      items: c.binds?.items?.formula ?? null,
-      selected: c.binds?.selected?.formula ?? null,
+      spec: defined(c.table, "c.table must exist"),
+      items: (c.binds && propertyAt(c.binds, "items"))?.formula ?? null,
+      selected: (c.binds && propertyAt(c.binds, "selected"))?.formula ?? null,
     }));
 }
 
@@ -511,7 +562,7 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
             chrome: {
               label: f.doc.form.text,
               flags: formFrameFlags(f.doc.form),
-              allowDrop: f.doc.form.allowDrop === true,
+              allowDrop: f.doc.form.allowDrop,
               remember: f.doc.form.startPosition === "remember",
             },
           }),
@@ -787,7 +838,7 @@ class WrenchForms_ {
   // formula leaves the others.
   static preview_(form) {
     WrenchBind_.isolate_ = true
-    WrenchRepeat_.limit_ = ${REPEATER_GHOST_ROWS}
+    WrenchRepeat_.limit_ = ${String(REPEATER_GHOST_ROWS)}
     form.loaded_ = true
     form.commands_()
     form.build_()
@@ -904,6 +955,10 @@ class WrenchPlace_ {
   }
   // Controls in a slot not laid out yet sit at their rectangle from its
   // top-left; its first size is the frame they are anchored to from then on.
+  // A slot has no designed size, so a Fill axis does not keep whatever gap
+  // its rectangle happens to leave in that first size (it depends on the
+  // size the window opened at, and may be negative): it keeps its leading
+  // inset at the far edge too, so a control at the slot's origin fills it.
   static watchSlot_(slot, entries) {
     var done = false
     slot.onResize {|e|
@@ -917,8 +972,8 @@ class WrenchPlace_ {
     var rect = {"x": w.getLeft(), "y": w.getTop(), "width": w.getWidth().max(1), "height": w.getHeight().max(1)}
     w.widthSizing(sizing_(how[2], rect["width"], how[4]))
     w.heightSizing(sizing_(how[3], rect["height"], how[5]))
-    rect["frameWidth"] = frameWidth
-    rect["frameHeight"] = frameHeight
+    rect["frameWidth"] = how[2] == "fill" ? rect["x"] * 2 + rect["width"] : frameWidth
+    rect["frameHeight"] = how[3] == "fill" ? rect["y"] * 2 + rect["height"] : frameHeight
     rect["horizontal"] = how[0]
     rect["vertical"] = how[1]
     w.anchored(rect)
@@ -1246,38 +1301,88 @@ class WrenchRepeat_ {
   // The rows are each's over Items. The list each made them from is kept
   // (a Signal per Repeater): a row's handler finds its item's place in it,
   // and Selected follows it, without running the Items formula again.
-  static rows_(form, id, repeater, label, source, render) {
+  static rows_(form, id, repeater, label, source, render, rowSize) {
     var current = Signal.new([])
     items_(form)[id] = current
-    var items = Fn.new {
+    // The rows built now, by index: [item, row, dispose]. A row is built
+    // only while the list shows it (the Repeater asks, and gives it back
+    // as it leaves), so a list of thousands costs the rows on screen.
+    var shown = {}
+    var build = Fn.new {|index, row|
+      var list = Signal.untrack { current.value }
+      if (index >= list.count) return
+      var item = list[index]
+      var c = System.clock
+      Signal.root {|dispose|
+        var w = render.call(item, index)
+        // The row's content goes with its scope (rebuilt for another item,
+        // or given back), as each's rows do.
+        Signal.onCleanup { w.dispose() }
+        row.child(w)
+        shown[index] = [item, row, dispose]
+      }
+      if (WrenchRowsDebug_.on) System.print("[wrench-rows] %(id): row %(index) built in %(((System.clock - c) * 10000).round / 10) ms")
+    }
+    var drop = Fn.new {|index|
+      var entry = shown.remove(index)
+      if (entry != null) entry[2].call()
+    }
+    repeater.estimatedRowSize = rowSize
+    repeater.onRowNeeded {|e| build.call(e.index, e.row) }
+    repeater.onRowReleased {|e|
+      var entry = shown[e.index]
+      if (entry != null && Object.same(entry[1], e.row)) drop.call(e.index)
+      e.row.dispose()
+    }
+    Signal.effect(Fn.new {
+      var start = System.clock
       var list = list_(source.call(), label)
       if (__limit != null && list.count > __limit) list = list.take(__limit).toList
-      Signal.untrack { current.set(list) }
-      return list
+      Signal.untrack {
+        // The pick is a place to the Repeater; it belongs to an item. The
+        // item picked before the change is looked for in the new list, and
+        // the pick moves with it (or goes, when the item has).
+        var before = current.value
+        var at = repeater.selectedIndex
+        var picked = at != null && at < before.count ? before[at] : null
+        var now = picked == null ? null : indexOf_(list, picked)
+        // Moved first, where the old count allows: a shorter list would
+        // otherwise drop a pick past its end, and report it.
+        if (picked != null && now != at && (now == null || now < before.count)) {
+          repeater.selectedIndex = now
+        }
+        current.set(list)
+        repeater.rowCount = list.count
+        if (now != null && now != at) repeater.selectedIndex = now
+        // A row still shown whose place now holds another item is built
+        // again for it (its index and item are what its formulas read).
+        for (index in shown.keys.toList) {
+          var entry = shown[index]
+          if (index < list.count && !Object.same(entry[0], list[index])) {
+            var row = entry[1]
+            drop.call(index)
+            build.call(index, row)
+          }
+        }
+      }
+      if (WrenchRowsDebug_.on) {
+        var ms = ((System.clock - start) * 10000).round / 10
+        System.print("[wrench-rows] %(id): %(list.count) rows, %(shown.count) shown, update %(ms) ms")
+      }
+    }, label)
+    // The rows built when the form goes go with it.
+    Signal.onCleanup {
+      for (index in shown.keys.toList) drop.call(index)
     }
-    if (!WrenchRowsDebug_.on) return Signal.each_(repeater, items, Fn.new {|item, index| render.call(item, index) })
-    // Timed: an update starts when its items are read and ends once its
-    // rows are the Repeater's children.
-    var start = 0
-    var built = 0
-    var building = 0
-    var timedItems = Fn.new {
-      start = System.clock
-      built = 0
-      building = 0
-      return items.call()
+  }
+  // Where an item is in a list, by identity (null: not there).
+  static indexOf_(list, item) {
+    var i = 0
+    for (other in list) {
+      if (Object.same(other, item)) return i
+      i = i + 1
     }
-    var timed = Fn.new {|item, index|
-      var c = System.clock
-      var row = render.call(item, index)
-      building = building + System.clock - c
-      built = built + 1
-      return row
-    }
-    Signal.each_(repeater, timedItems, timed) {|count|
-      var ms = Fn.new {|t| (t * 10000).round / 10 }
-      System.print("[wrench-rows] %(id): %(count) rows, %(built) built in %(ms.call(building)) ms, update %(ms.call(System.clock - start)) ms")
-    }
+    return null
   }
   // Where an item's row is now (null once it has gone).
   static index_(form, id, item) {
@@ -1299,19 +1404,17 @@ class WrenchRepeat_ {
   // writes the row's item to the cell (null: no row).
   static selected_(form, id, widget, cell, label) {
     var current = items_(form)[id]
+    var previous = []
     Signal.effect(Fn.new {
       var item = cell.value
       // The rows' list, tracked: a pick follows the rows as they change.
       var list = current == null ? [] : current.value
-      var at = null
-      if (item != null) {
-        var i = 0
-        for (other in list) {
-          if (at == null && Object.same(other, item)) at = i
-          i = i + 1
-        }
-      }
+      var at = item == null ? null : indexOf_(list, item)
+      // The picked item left the list: the cell lets go of it too.
+      var left = at == null && item != null && indexOf_(previous, item) != null
+      previous = list
       widget.selectedIndex = at
+      if (left) Signal.untrack { cell.set(null) }
     }, label)
     widget.onSelectionChange(Fn.new {|e|
       var i = e.selectedIndex
@@ -1555,7 +1658,7 @@ export function preludeSource(
       : ["class WrenchCloseBox_ {", "  static toTray_ { false }", "}"]),
     chromeClass(forms, opts),
     "class DesignContext { static isDesignMode { false } }",
-    `class WrenchRowsDebug_ { static on { ${opts.rowsDebug === true} } }`,
+    `class WrenchRowsDebug_ { static on { ${String(opts.rowsDebug === true)} } }`,
     // `live { … }` on a form or a UserControl, a Record's cells and a bound
     // row's computed are std/signal values (F16 § 2.1, § 3, § 5); the
     // prelude's own WrenchBind_ names both classes, so the import is
@@ -1738,7 +1841,7 @@ export function bootFormParts(doc: {
   | "titleCommands"
   | "formWires"
 > {
-  const bindings = formBindings(doc.controls);
+  const bindings = [...formBindings(doc.controls), ...commandBindings(doc.commands ?? [])];
   const repeaters = formRepeaters(doc.controls);
   const tables = formDataTables(doc.controls);
   return {
@@ -1765,7 +1868,7 @@ function bindingLine(target: string, b: BootBinding): string {
   const pulse = `[${wrenString(b.id)}, ${wrenString(b.key)}]`;
   if (!b.twoWay)
     return `${target}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { ${b.formula} }, ${fallback}, ${label}, fid_, ${pulse}) }, ${label})`;
-  const stem = `${b.setter[0]!.toUpperCase()}${b.setter.slice(1)}`;
+  const stem = `${defined(b.setter[0], "required b.setter[0]").toUpperCase()}${b.setter.slice(1)}`;
   return `WrenchBind_.link_(${target}, ${wrenString(b.setter)}, ${label}, Fn.new { ${b.formula} }, Fn.new {|w, cell| w.link${stem}(cell) }, Fn.new {|w| w.${b.setter} = ${fallback} }, fid_, ${pulse})`;
 }
 
@@ -1773,11 +1876,11 @@ function bindingLine(target: string, b: BootBinding): string {
 function tableProjectionSource(table: BootDataTable): string {
   const lines = table.spec.columns.map((column, i) => {
     const cell = column.cell.trim() || '""';
-    return `var cell${i} = ${cell}`;
+    return `var cell${String(i)} = ${cell}`;
   });
-  const cells = table.spec.columns.map((_, i) => `cell${i}`).join(", ");
+  const cells = table.spec.columns.map((_, i) => `cell${String(i)}`).join(", ");
   const sorts = table.spec.columns
-    .map((column, i) => (column.sort?.trim() ? column.sort : `cell${i}`))
+    .map((column, i) => (column.sort?.trim() ? column.sort : `cell${String(i)}`))
     .join(", ");
   return `Fn.new {|item, index|\n        ${lines.join("\n        ")}\n        return [[${cells}], [${sorts}]]\n      }`;
 }
@@ -1874,7 +1977,12 @@ export function runClassName(formName: string): string {
 export function runnableFormCode(code: string, formName: string): string | null {
   const tokens = tokenize(code);
   for (let i = 0; i + 3 < tokens.length; i++) {
-    const [c, n, is, sup] = [tokens[i]!, tokens[i + 1]!, tokens[i + 2]!, tokens[i + 3]!];
+    const [c, n, is, sup] = [
+      defined(tokens[i], "required tokens[i]"),
+      defined(tokens[i + 1], "required tokens[i + 1]"),
+      defined(tokens[i + 2], "required tokens[i + 2]"),
+      defined(tokens[i + 3], "required tokens[i + 3]"),
+    ];
     if (c.text !== "class" || n.text !== formName || is.text !== "is") continue;
     if (sup.text !== "Form") return null;
     return code.slice(0, sup.start) + formBaseName(formName) + code.slice(sup.end);
@@ -1974,7 +2082,10 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
   // The form's handlers by name (the toolkit Form has none of its own).
   lines.push("  raise_(method, args) {");
   for (const h of form.handlers) {
-    const args = Array.from({ length: h.arity }, (_, i) => `args.count > ${i} ? args[${i}] : null`);
+    const args = Array.from(
+      { length: h.arity },
+      (_, i) => `args.count > ${String(i)} ? args[${String(i)}] : null`,
+    );
     // `this.` is required: a capitalised bare name (`Loaded`) is a
     // module variable.
     lines.push(
@@ -2055,7 +2166,7 @@ function boundRowsLines(
     ...(unit.repeaters ?? []).flatMap((r) => [
       ...(r.items !== null
         ? [
-            `      WrenchRepeat_.rows_(this, ${wrenString(r.id)}, this.${r.name}, ${wrenString(`${r.name}.Items`)}, Fn.new { ${r.items} }, Fn.new {|item, index| ${buildClassName(unit.name)}.${rowBuilderName(r.id)}(this, item, index) })`,
+            `      WrenchRepeat_.rows_(this, ${wrenString(r.id)}, this.${r.name}, ${wrenString(`${r.name}.Items`)}, Fn.new { ${r.items} }, Fn.new {|item, index| ${buildClassName(unit.name)}.${rowBuilderName(r.id)}(this, item, index) }, ${String(r.rowSize)})`,
           ]
         : []),
       ...(r.selected !== null
@@ -2126,14 +2237,14 @@ function formCommandLines(
   const varOf = new Map<string, string>();
   const build = (parent: string | null): string[] =>
     commandChildren(commands, parent).map((spec) => {
-      const v = `c${varOf.size}`;
+      const v = `c${String(varOf.size)}`;
       varOf.set(spec.name, v);
       const chain = [
         `WrenchCommand_.new(${wrenString(spec.name)}, ${wrenString(spec.text)})`,
         ...(spec.icon ? [`icon(${wrenString(spec.icon)})`] : []),
         `group(${wrenString(spec.group)})`,
-        `enabled(${spec.enabled})`,
-        ...(spec.toggle ? [`checked(${spec.checked})`] : []),
+        `enabled(${String(spec.enabled)})`,
+        ...(spec.toggle ? [`checked(${String(spec.checked)})`] : []),
         `tag(${wrenString(spec.tag)})`,
         ...(spec.shortcut ? [`shortcut(${wrenString(spec.shortcut)})`] : []),
       ];
@@ -2161,7 +2272,9 @@ function formCommandLines(
       (item) => item === "separator",
     );
     const rows = items.map((item) =>
-      item === "separator" ? "WrenchMenu_.new().separator()" : `${varOf.get(item)}.menuItem()`,
+      item === "separator"
+        ? "WrenchMenu_.new().separator()"
+        : `${String(varOf.get(item))}.menuItem()`,
     );
     body.push(
       `    _commands[${wrenString(popup.id)}] = WrenchMenu_.new().replaceItems([${rows.join(", ")}])`,
@@ -2206,7 +2319,12 @@ export function userControlBaseName(name: string): string {
 export function runnableUserControlCode(code: string, name: string): string | null {
   const tokens = tokenize(code);
   for (let i = 0; i + 3 < tokens.length; i++) {
-    const [c, n, is, sup] = [tokens[i]!, tokens[i + 1]!, tokens[i + 2]!, tokens[i + 3]!];
+    const [c, n, is, sup] = [
+      defined(tokens[i], "required tokens[i]"),
+      defined(tokens[i + 1], "required tokens[i + 1]"),
+      defined(tokens[i + 2], "required tokens[i + 2]"),
+      defined(tokens[i + 3], "required tokens[i + 3]"),
+    ];
     if (c.text !== "class" || n.text !== name || is.text !== "is") continue;
     if (sup.text !== "UserControl") return null;
     return code.slice(0, sup.start) + userControlBaseName(name) + code.slice(sup.end);
@@ -2323,7 +2441,10 @@ export function userControlBaseSource(
     "  raise_(method, args) {",
   ];
   for (const h of u.handlers) {
-    const args = Array.from({ length: h.arity }, (_, i) => `args.count > ${i} ? args[${i}] : null`);
+    const args = Array.from(
+      { length: h.arity },
+      (_, i) => `args.count > ${String(i)} ? args[${String(i)}] : null`,
+    );
     lines.push(
       `    if (method == ${wrenString(h.method)}) return this.${h.method}(${args.join(", ")})`,
     );

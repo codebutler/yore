@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
   buildNetwork,
@@ -99,12 +100,15 @@ describe("buildNetwork", () => {
     const whole = (0.2 * M_PER_DEG * Math.cos((LAT * Math.PI) / 180)) / 2;
     for (const m of half) expect(Math.abs(m - whole)).toBeLessThan(5);
     // The split piece's geometry ends exactly at the shared node.
-    const piece = edgesOf(net, 0)[0]!;
+    const piece = requiredFixtureValue(edgesOf(net, 0)[0], "expected edgesOf(net, 0)[0]");
     const geom = edgeGeometry(net, piece);
     const to = piece.to;
-    expect(geom[geom.length - 1]).toEqual([net.nodes[to * 2]!, net.nodes[to * 2 + 1]!]);
+    expect(geom[geom.length - 1]).toEqual([
+      requiredFixtureValue(net.nodes[to * 2], "expected net.nodes[to * 2]"),
+      requiredFixtureValue(net.nodes[to * 2 + 1], "expected net.nodes[to * 2 + 1]"),
+    ]);
     // The split point is a vertex of the network's copy of the road; segs are indices.
-    expect(net.roads[0]!.pts.length).toBe(3);
+    expect(requiredFixtureValue(net.roads[0], "expected net.roads[0]").pts.length).toBe(3);
     for (const e of net.edges) for (const i of e.seg) expect(Number.isInteger(i)).toBe(true);
   });
 
@@ -320,7 +324,12 @@ describe("buildNetwork", () => {
     expect(net.out.length).toBe(n + 1);
     expect(net.out[n]).toBe(net.edges.length);
     for (let v = 0; v < n; v++)
-      for (let i = net.out[v]!; i < net.out[v + 1]!; i++) expect(net.edges[i]!.from).toBe(v);
+      for (
+        let i = requiredFixtureValue(net.out[v], "expected net.out[v]");
+        i < requiredFixtureValue(net.out[v + 1], "expected net.out[v + 1]");
+        i++
+      )
+        expect(requiredFixtureValue(net.edges[i], "expected net.edges[i]").from).toBe(v);
     for (const e of net.edges)
       expect(net.edges.some((f) => f.from === e.to && f.to === e.from && f.road === e.road)).toBe(
         true,

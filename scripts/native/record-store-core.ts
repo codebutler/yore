@@ -150,7 +150,9 @@ export function createSqliteRecordStore<T>(
       try {
         live();
       } catch (error) {
-        return Promise.reject(error);
+        return new Promise<R>(() => {
+          throw error;
+        });
       }
       pending++;
       const work = queue.then(async () => {
@@ -185,7 +187,9 @@ export function createSqliteRecordStore<T>(
       if (closing) return closing;
       if (disposed) return Promise.resolve();
       disposed = true;
-      closing = queue.then(() => database.close());
+      closing = queue.then(() => {
+        database.close();
+      });
       return closing;
     },
   };

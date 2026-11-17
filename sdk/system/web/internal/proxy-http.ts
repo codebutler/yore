@@ -1,3 +1,4 @@
+import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // proxy-http.ts — minimal HTTP/1.1 request/response over a byte duplex.
 // Pure / headless-safe.
 
@@ -38,7 +39,7 @@ export async function readHttpRequest(
     while (headerEnd < 0) {
       const { value, done } = await reader.read();
       if (done) break;
-      if (!value?.length) continue;
+      if (!value.length) continue;
       chunks.push(value);
       total += value.length;
       if (total > maxHeader) throw new Error("HTTP headers too large");
@@ -53,8 +54,8 @@ export async function readHttpRequest(
     const requestLine = lines[0] || "";
     const m = /^([A-Z]+)\s+(\S+)\s+HTTP\/1\.[01]$/i.exec(requestLine);
     if (!m) throw new Error("bad request line");
-    const method = m[1]!.toUpperCase();
-    const rawUrl = m[2]!;
+    const method = checkedInvariant(m[1], "required m[1]").toUpperCase();
+    const rawUrl = checkedInvariant(m[2], "required m[2]");
     const headers: Record<string, string> = {};
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i];
@@ -75,7 +76,7 @@ export async function readHttpRequest(
     while (bodyLen < contentLength) {
       const { value, done } = await reader.read();
       if (done) break;
-      if (!value?.length) continue;
+      if (!value.length) continue;
       bodyChunks.push(value);
       bodyLen += value.length;
       if (bodyLen > maxBody) throw new Error("HTTP body too large");
@@ -109,7 +110,7 @@ export async function writeHttpResponse(
     headers["content-type"] = "text/html; charset=utf-8";
   }
   const statusText = res.statusText || statusTextFor(res.status);
-  let head = `HTTP/1.1 ${res.status} ${statusText}\r\n`;
+  let head = `HTTP/1.1 ${String(res.status)} ${statusText}\r\n`;
   for (const [k, v] of Object.entries(headers)) {
     head += `${k}: ${v}\r\n`;
   }

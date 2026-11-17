@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
@@ -12,13 +14,19 @@ const kit = await init({
 });
 
 // A 4×2 mask: opaque on the left half, clear on the right.
-const maskSurface = kit.MakeSurface(4, 2)!;
+const maskSurface = requireFixture(
+  kit.MakeSurface(4, 2),
+  "skia-mask.test.ts:15: expected kit.MakeSurface(4, 2)",
+);
 const ink = new kit.Paint();
 ink.setColor(kit.BLACK);
 maskSurface.getCanvas().clear(kit.TRANSPARENT);
 maskSurface.getCanvas().drawRect(kit.LTRBRect(0, 0, 2, 2), ink);
 const maskImage = maskSurface.makeImageSnapshot();
-const maskBytes = maskImage.encodeToBytes()!;
+const maskBytes = requireFixture(
+  maskImage.encodeToBytes(),
+  "skia-mask.test.ts:21: expected maskImage.encodeToBytes()",
+);
 maskImage.delete();
 ink.delete();
 maskSurface.dispose();
@@ -38,7 +46,10 @@ test("a mask paints the foreground where the image is opaque, contained in the b
     .h(4)
     .background(Color.rgb(255, 255, 255))
     .child(glyph);
-  const surface = kit.MakeSurface(8, 4)!;
+  const surface = requireFixture(
+    kit.MakeSurface(8, 4),
+    "skia-mask.test.ts:41: expected kit.MakeSurface(8, 4)",
+  );
   const renderer = new SkiaWidgetRenderer();
   let ready!: () => void;
   const invalidated = new Promise<void>((resolve) => (ready = resolve));
@@ -48,8 +59,10 @@ test("a mask paints the foreground where the image is opaque, contained in the b
     text: new SkiaText(kit, {}),
     palette: themePalette("light"),
     scale: 1,
-    assets: { read: async () => maskBytes },
-    invalidate: () => ready(),
+    assets: { read: () => fixturePromise(() => maskBytes) },
+    invalidate: () => {
+      ready();
+    },
     environment: {
       metrics: {
         viewportWidth: 8,
@@ -69,13 +82,16 @@ test("a mask paints the foreground where the image is opaque, contained in the b
     const image = surface.makeImageSnapshot();
     try {
       return Array.from(
-        image.readPixels(x, y, {
-          width: 1,
-          height: 1,
-          colorType: kit.ColorType.RGBA_8888,
-          alphaType: kit.AlphaType.Unpremul,
-          colorSpace: kit.ColorSpace.SRGB,
-        })!,
+        requireFixture(
+          image.readPixels(x, y, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "skia-mask.test.ts:72: expected image.readPixels(x, y, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit.ColorSpace.SRGB, ",
+        ),
       );
     } finally {
       image.delete();

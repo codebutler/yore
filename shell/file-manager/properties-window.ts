@@ -19,34 +19,19 @@ import { closeWindow } from "../../sdk/system/windows.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
+import {
+  formatPropertyValue,
+  isPropertiesEntry,
+  titleCase,
+  type PropertiesEntry,
+} from "./properties-metadata.ts";
 
 // mountWindow stamps setTitle on the renderer-owned frame; type it locally.
 type PropsWin = Window;
 
-// The slice of a VFS entry this window reads (structural — callers pass
-// desktop/Filer entries of varying shapes).
-type PropsEntry = {
-  id?: string;
-  type?: string;
-  path?: string;
-  label?: string;
-  name?: string;
-  size?: number;
-  body?: unknown;
-  _resolvedSize?: number;
-};
-
-// buildBody reads the core File fields plus a few extra named rows AND
-// iterates every remaining own field for the Metadata section, so it needs
-// an index signature on top of PropsEntry's shape.
-type BuildEntry = PropsEntry & {
-  target?: string;
-  appId?: string;
-  year?: string | number;
-  modifiedAt?: number;
-  originalPath?: string | null;
-  [key: string]: unknown;
-};
+type PropsEntry = PropertiesEntry;
+type RestoreOptions = { onRestore?: () => Promise<void> };
 
 type Toolkit = typeof ToolkitModule;
 type PropsBody = InstanceType<Toolkit["Box"]>;
@@ -57,7 +42,7 @@ function loadToolkit() {
 }
 
 const TRASH_PREFIX = "/Home/Trash/";
-function isInTrash(path: string) {
+function isInTrash(path: string | null | undefined) {
   return typeof path === "string" && path.startsWith(TRASH_PREFIX);
 }
 
@@ -98,7 +83,7 @@ const SYSTEM_FIELDS = new Set([
 
 function formatBytes(n: number) {
   if (!n) return "0 bytes";
-  if (n < 1024) return n + (n === 1 ? " byte" : " bytes");
+  if (n < 1024) return String(n) + (n === 1 ? " byte" : " bytes");
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
   if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
   return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB";
@@ -117,36 +102,25 @@ function entrySize(entry: PropsEntry) {
   return null;
 }
 
-function titleCase(key: string) {
-  // camelCase / snake_case / kebab-case → "Title Case". Single-letter
-  // keys (x, y, w, h) become "X", "Y", "W", "H".
-  const spaced = String(key)
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replace(/[_-]+/g, " ");
-  return spaced.replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function formatValue(v: unknown) {
-  if (v == null) return "";
-  if (typeof v === "boolean") return v ? "Yes" : "No";
-  if (typeof v === "number") return String(v);
-  if (typeof v === "string") return v;
-  // Objects / arrays — pretty print. Won't render giant blobs because
-  // the deny-list above already drops body / blob / file.
-  try {
-    return JSON.stringify(v, null, 2);
-  } catch {
-    return String(v);
-  }
-}
-
 // Appends one label/value pair as two grid items (`list` is a
 // `gridTracks([maxContentLength(), fr(1)])` Box — no row wrapper needed since the grid
 // itself places children two-per-row in document order, the toolkit
 // equivalent of the classic `.yore-props-row { display: contents }`).
-function addRow(tk: Toolkit, list: InstanceType<Toolkit["Box"]>, label: string, value: string) {
+function addRow(
+  tk: Toolkit,
+  list: InstanceType<Toolkit["Box"]>,
+  label: string,
+  value: string | undefined,
+) {
   list.child(new tk.Text().align("right").foreground(tk.foregroundColor(0.55)).text(label));
-  list.child(new tk.Text().wordBreak("break-all").foreground(tk.foregroundColor(0.9)).text(value));
+  const cell = new tk.Text().wordBreak("break-all").foreground(tk.foregroundColor(0.9));
+  if (value === undefined) {
+    // JSON.stringify(function/Symbol) historically reaches Text.text(undefined)
+    // and throws. Preserve that unsupported-value failure and the real receiver.
+    // oxlint-disable-next-line typescript/unbound-method -- Reflect.apply supplies this exact cell as the original receiver.
+    Reflect.apply(cell.text, cell, [value]);
+  } else cell.text(value);
+  list.child(cell);
 }
 
 function sectionHeading(tk: Toolkit, text: string) {
@@ -161,9 +135,10 @@ function sectionHeading(tk: Toolkit, text: string) {
 }
 
 async function buildBody(
-  entry: BuildEntry,
-  { onRestore }: { onRestore?: () => void } = {},
+  entry: PropsEntry,
+  { onRestore }: RestoreOptions = {},
   existing?: PropsBody,
+  canPublish: () => boolean = () => true,
 ) {
   const tk = await loadToolkit();
   const { Box, Text, Button, Icon } = tk;
@@ -182,6 +157,7 @@ async function buildBody(
 
   const root =
     existing ?? new Box().flexCol().gap(12).p(12).boxBorder().w("100%").h("100%").scrollY();
+  if (!canPublish()) return root;
   if (existing) root.clearChildren();
 
   const head = new Box()
@@ -198,12 +174,14 @@ async function buildBody(
     badge: 9,
     accent: 0.85,
     isAlias: entry.type === "alias" || entry.type === "shortcut",
-    isShared: entry.type === "folder" && isSharedPath(entry.path as string),
+    isShared: entry.type === "folder" && typeof entry.path === "string" && isSharedPath(entry.path),
   });
   // A plain file upgrades to its plugin/libmagic-detected icon; an alias
   // chases its target so an alias to a classic-Mac app / Windows executable
   // shows the target's real extracted icon (keeping the alias badge).
-  upgradeGlyphSpecWhenDetected(entry, (spec) => glyph.spec(spec));
+  upgradeGlyphSpecWhenDetected(entry, (spec) => {
+    if (canPublish() && glyph.lifecycle !== "disposed") glyph.spec(spec);
+  });
   head.child(glyph);
   head.child(
     new Text()
@@ -215,7 +193,7 @@ async function buildBody(
   );
   root.child(head);
 
-  const inTrash = isInTrash(entry.path as string);
+  const inTrash = isInTrash(entry.path);
 
   const list = new Box().gridTracks([tk.maxContentLength(), tk.fr(1)]).gaps(4, 12);
   if (inTrash && entry.originalPath) {
@@ -243,7 +221,7 @@ async function buildBody(
   // auto-Metadata block below doesn't duplicate them. Cached per record,
   // so the await is cheap on repaint.
   const covered = new Set(detSection?.covers || []);
-  if (detSection && Object.keys(detSection.fields || {}).length) {
+  if (detSection && Object.keys(detSection.fields).length) {
     root.child(sectionHeading(tk, detSection.title || "Details"));
     const sect = new Box().gridTracks([tk.maxContentLength(), tk.fr(1)]).gaps(4, 12);
     for (const [label, value] of Object.entries(detSection.fields)) {
@@ -263,7 +241,9 @@ async function buildBody(
     if (SYSTEM_FIELDS.has(key) || covered.has(key)) continue;
     const value = entry[key];
     if (value === undefined) continue;
-    metaEntries.push([titleCase(key), formatValue(value)]);
+    const formatted = formatPropertyValue(value);
+    if (formatted === undefined) continue;
+    metaEntries.push([titleCase(key), formatted]);
   }
   if (metaEntries.length) {
     root.child(sectionHeading(tk, "Metadata"));
@@ -300,21 +280,23 @@ function repaint(
   win: PropsWin,
   body: PropsBody,
   entry: PropsEntry,
-  opts: { onRestore?: () => void },
+  opts: RestoreOptions,
+  canPublish: () => boolean,
 ) {
-  void buildBody(entry, opts, body);
+  const completion = buildBody(entry, opts, body, canPublish);
   win.title((entry.label || entry.name || "Info").toUpperCase());
+  return completion;
 }
 
 // Read the entry's bytes to learn its size when no cheap field carries it.
 // Mutates `entry` in place (caches `_resolvedSize`) so subsequent repaints
 // reuse it. Returns true if a size was resolved (caller repaints).
-async function resolveSize(entry: PropsEntry) {
-  if (!entry || entry.type === "folder") return false;
+async function resolveSize(entry: PropsEntry, canPublish: () => boolean) {
+  if (entry.type === "folder" || typeof entry.path !== "string") return false;
   if (entrySize(entry) != null) return false;
   try {
-    const blob = await readBlob(entry.path as string);
-    if (blob && typeof blob.size === "number") {
+    const blob = await readBlob(entry.path);
+    if (canPublish()) {
       entry._resolvedSize = blob.size;
       return true;
     }
@@ -327,9 +309,11 @@ async function resolveSize(entry: PropsEntry) {
 export async function showProperties(entry: PropsEntry) {
   let currentEntry = entry;
   let bodyWidget: PropsBody | null = null;
+  const readBodyWidget = () => bodyWidget;
   const onRestore = async () => {
     try {
-      await restoreFromTrash(currentEntry.path as string);
+      const path = currentEntry.path;
+      if (typeof path === "string") await restoreFromTrash(path);
     } catch (err) {
       console.error("[properties] restore failed:", err);
     }
@@ -356,28 +340,64 @@ export async function showProperties(entry: PropsEntry) {
   });
 
   // mountWindow awaits the body builder before returning.
-  if (!bodyWidget) return;
-  const mountedBody = bodyWidget;
+  const mountedBody = readBodyWidget();
+  if (!mountedBody) return;
+
+  let live = true;
+  let revision = 0;
+  const isLive = () => live && win.lifecycle !== "disposed";
+  win.own(() => {
+    live = false;
+    revision++;
+  });
+  // Capture the real owner before eager callbacks can close/reparent the window.
+  const environment = mountedEnvironmentOf(win);
+  const ownAction = (start: () => unknown): void => {
+    const owner = environment;
+    const completion = start();
+    if (!(completion instanceof Promise)) return;
+    if (owner) owner.retirement.own(completion);
+    else
+      void completion.catch((error: unknown) => {
+        try {
+          console.error("[properties] update failed:", error);
+        } catch {
+          /* A diagnostic failure cannot create another failed action. */
+        }
+      });
+  };
 
   // Resolve the byte size for entries that don't carry it cheaply (static
   // file:-backed bundles), then repaint the now-known Size row.
-  if (await resolveSize(currentEntry)) repaint(win, mountedBody, currentEntry, { onRestore });
-
-  // Listing-mount entries (synthesized 'listing:' ids) don't change
-  // underneath us — no need to subscribe.
-  if (!entry.id || (typeof entry.id === "string" && entry.id.startsWith("listing:"))) {
-    return;
+  if (await resolveSize(currentEntry, isLive)) {
+    await repaint(win, mountedBody, currentEntry, { onRestore }, isLive);
   }
+  if (!isLive()) return;
+
+  // Listing-mount entries are synthesized and do not change underneath us.
+  if (!entry.id || entry.id.startsWith("listing:")) return;
 
   const unfollow = followById(browserVfs, entry.id, {
-    onChange: async (fresh: unknown) => {
-      if (!fresh) return;
-      const next = fresh as PropsEntry;
+    onChange: (fresh: unknown) => {
+      if (!isLive() || !isPropertiesEntry(fresh)) return;
+      const next = fresh;
       currentEntry = next;
-      repaint(win, mountedBody, next, { onRestore });
-      if (await resolveSize(next)) repaint(win, mountedBody, next, { onRestore });
+      const admittedRevision = ++revision;
+      const canPublish = () => isLive() && revision === admittedRevision;
+      ownAction(async () => {
+        // Keep the original eager repaint/title/size-read order. Both jobs
+        // start now; asynchronous publication requires this same revision.
+        const paint = repaint(win, mountedBody, next, { onRestore }, canPublish);
+        const size = resolveSize(next, canPublish);
+        await paint;
+        if (await size) await repaint(win, mountedBody, next, { onRestore }, canPublish);
+      });
     },
-    onGone: () => closeWindow(win),
+    onGone: () => {
+      if (!isLive()) return;
+      revision++;
+      ownAction(() => closeWindow(win));
+    },
   });
 
   // Drop the subscription when the window leaves the desktop.

@@ -15,7 +15,7 @@ test("a map frame is a list of steps", () => {
 });
 
 test("a city label's plate and outline are theme tokens, not a fixed white", () => {
-  const step: MapStep = {
+  const step: Extract<MapStep, { op: "cities" }> = {
     op: "cities",
     cities: [[10, 10, false, "Denver"]],
     budget: 10,
@@ -23,7 +23,6 @@ test("a city label's plate and outline are theme tokens, not a fixed white", () 
     plateBorder: "plateBorder",
   };
   expect(isMapFrame({ seq: 1, steps: [step] })).toBe(true);
-  if (step.op !== "cities") throw new Error("cities");
   const plate = INKS[step.plate];
   const border = INKS[step.plateBorder];
   expect(plate.isTheme && plate.token).toBe("window");

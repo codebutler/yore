@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Tests for OSC 133 prompt-mark bookkeeping (term-marks.js).
 // Leaf module — no DOM/IDB at import.
 import { test, expect } from "bun:test";

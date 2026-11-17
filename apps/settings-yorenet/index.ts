@@ -18,10 +18,17 @@ export function create(context: AppFactoryContext) {
       minWidth: 520,
       minHeight: 380,
     },
-    (window) => buildYoreNetSettingsView(window, { requestHide: () => app.hide() }),
+    (window) =>
+      buildYoreNetSettingsView(window, {
+        requestHide: () => {
+          app.hide();
+        },
+      }),
     {
       onShow: (view) => view.refresh(),
-      onQuit: (view) => view.dispose(),
+      onQuit: (view) => {
+        view.dispose();
+      },
     },
   );
   // settings-yorenet:<tab> opens on that tab (the Sharing tray menu's rows).

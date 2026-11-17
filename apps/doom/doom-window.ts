@@ -1,3 +1,5 @@
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
+import { promiseFrom } from "../../sdk/std/promise.ts";
 // doom-window.ts — the driver for DOOM. The toolkit view (view.ts) builds
 // the black stage Widget and hands it here; this file owns the
 // mode-picker overlay (Single Player / Multi Player / Host / Join / match
@@ -53,6 +55,21 @@ export interface DoomDriver {
 }
 
 export function createDoomDriver(container: Box): DoomDriver {
+  let disposed = false;
+  const isLive = () => !disposed;
+  const retirement = new AsyncRetirement();
+  const returnedJobs = new Set<Promise<unknown>>();
+  let teardownCompletion: Promise<void> | null = null;
+  const cleanupFailures: unknown[] = [];
+  let scanRevision = 0;
+  function returned<T>(completion: Promise<T>): Promise<T> {
+    returnedJobs.add(completion);
+    void completion.then(
+      () => returnedJobs.delete(completion),
+      () => returnedJobs.delete(completion),
+    );
+    return completion;
+  }
   const stage = new Box()
     .relative()
     .clip()
@@ -150,12 +167,15 @@ export function createDoomDriver(container: Box): DoomDriver {
 
   // Root mode buttons
   const rootButtons = modeButtons().children([
-    modeButton("Single Player", "primary").onClick(() => void singlePlayer()),
+    modeButton("Single Player", "primary").onClick(() => singlePlayer()),
     modeButton("Multi Player").onClick(() => {
+      if (!isLive()) return;
       setModesState("mp");
-      net.joinLobby?.()?.catch((err: unknown) => {
-        console.warn("[doom] lobby pre-warm failed:", err);
-      });
+      return returned(
+        net.joinLobby().catch((err: unknown) => {
+          console.warn("[doom] lobby pre-warm failed:", err);
+        }),
+      );
     }),
   ]);
 
@@ -163,12 +183,14 @@ export function createDoomDriver(container: Box): DoomDriver {
   const mpButtons = modeButtons()
     .display("none")
     .children([
-      modeButton("Host Game", "primary").onClick(() => void hostMatch()),
+      modeButton("Host Game", "primary").onClick(() => hostMatch()),
       modeButton("Join Game").onClick(() => {
         setModesState("join");
-        void startJoinScan();
+        return returned(startJoinScan());
       }),
-      modeButton("Back", "secondary").onClick(() => setModesState("root")),
+      modeButton("Back", "secondary").onClick(() => {
+        setModesState("root");
+      }),
     ]);
 
   // Join mode buttons
@@ -216,6 +238,7 @@ export function createDoomDriver(container: Box): DoomDriver {
   );
 
   function setModesState(modesState: string): void {
+    if (!isLive()) return;
     rootButtons.display(modesState === "root" ? "flex" : "none");
     mpButtons.display(modesState === "mp" ? "flex" : "none");
     joinButtons.display(modesState === "join" ? "flex" : "none");
@@ -223,7 +246,7 @@ export function createDoomDriver(container: Box): DoomDriver {
 
   // Reveal the picker on (re)show when nothing has booted yet.
   function showPicker(): void {
-    if (bootStarted) return;
+    if (!isLive() || bootStarted) return;
     engineCanvas?.display("none");
     placeholderEmpty.display("none");
     modesPlaceholder.display("flex");
@@ -236,84 +259,115 @@ export function createDoomDriver(container: Box): DoomDriver {
 
   // ── Netplay entry points ────────────────────────────────────────────────
 
-  async function singlePlayer(): Promise<void> {
-    if (bootStarted) {
-      console.warn("[doom] singlePlayer: engine already booted as", bootMode);
-      return;
-    }
-    startEngine("sp");
+  function singlePlayer(): Promise<void> {
+    return promiseFrom(() => {
+      if (!isLive()) return;
+      if (bootStarted) {
+        console.warn("[doom] singlePlayer: engine already booted as", bootMode);
+        return;
+      }
+      startEngine("sp");
+    });
   }
 
-  async function hostMatch(matchId: string = randomMatchId()): Promise<unknown> {
+  function hostMatch(matchId: string = randomMatchId()): Promise<unknown> {
+    if (!isLive()) return Promise.resolve(null);
+    return returned(host(matchId));
+  }
+  async function host(matchId: string): Promise<unknown> {
     if (bootStarted) {
       console.warn("[doom] hostMatch: engine already booted as", bootMode);
       return null;
     }
     const m = await net.hostMatch(matchId);
+    if (!isLive()) return m;
     startEngine("host");
     return m;
   }
 
-  async function joinMatch(matchId: string, routerPubkey?: string | null): Promise<unknown> {
+  function joinMatch(matchId: string, routerPubkey?: string | null): Promise<unknown> {
+    if (!isLive()) return Promise.resolve(null);
+    return returned(join(matchId, routerPubkey));
+  }
+  async function join(matchId: string, routerPubkey?: string | null): Promise<unknown> {
     if (bootStarted) {
       console.warn("[doom] joinMatch: engine already booted as", bootMode);
       return null;
     }
     if (!matchId) throw new Error("joinMatch: matchId required");
     const m = await net.joinMatch(matchId, routerPubkey);
+    if (!isLive()) return m;
     startEngine("join");
     return m;
   }
 
   function startEngine(mode: DoomMode): void {
+    if (!isLive() || bootStarted) return;
     const controller = new AbortController();
+    const isAborted = () => controller.signal.aborted;
     engineBoot = controller;
     const failed = (message: string) => {
-      if (controller.signal.aborted) return;
+      if (!isLive() || isAborted()) return;
       engineError.text(`Error: ${message}`).display("block");
       bootStarted = false;
       bootMode = null;
     };
-    void bootEngineWhenReady(mode)
-      .then(async (policy) => {
-        if (controller.signal.aborted || !policy) return;
-        if (engineCanvas) {
-          stage.remove(engineCanvas);
-          engineCanvas.dispose();
-        }
-        engineError.display("none");
-        // A canvas is a replaced element: insets alone leave it at its
-        // backing size, so give it the stage's box explicitly.
-        const canvas = new Canvas()
-          .absolute()
-          .inset(0)
-          .w(640)
-          .h(480)
-          .opaque()
-          .pixelated()
-          .tabIndex(0)
-          .capturesInput()
-          .keepFocused()
-          .noOutline()
-          .background(hex("#000"))
-          .onRightClick(() => {});
-        engineCanvas = canvas;
-        stage.child(canvas);
-        engineSession = await startDoom(canvas, {
-          arguments: policy.arguments,
-          files: policy.files,
-          socket: net.createGameSocket,
-          signal: controller.signal,
-          onFailure: failed,
-        });
-      })
-      .catch((error) => failed(error instanceof Error ? error.message : String(error)));
+    retirement.own(
+      bootEngineWhenReady(mode)
+        .then(async (policy) => {
+          if (!isLive() || isAborted() || !policy) return;
+          if (engineCanvas) {
+            stage.remove(engineCanvas);
+            engineCanvas.dispose();
+          }
+          engineError.display("none");
+          // A canvas is a replaced element: insets alone leave it at its
+          // backing size, so give it the stage's box explicitly.
+          const canvas = new Canvas()
+            .absolute()
+            .inset(0)
+            .w(640)
+            .h(480)
+            .opaque()
+            .pixelated()
+            .tabIndex(0)
+            .capturesInput()
+            .keepFocused()
+            .noOutline()
+            .background(hex("#000"))
+            .onRightClick(() => {});
+          engineCanvas = canvas;
+          stage.child(canvas);
+          const running = await startDoom(canvas, {
+            arguments: policy.arguments,
+            files: policy.files,
+            socket: net.createGameSocket,
+            signal: controller.signal,
+            onFailure: failed,
+          });
+          if (!isLive() || isAborted()) {
+            try {
+              retirement.own(running.dispose());
+            } catch (error) {
+              cleanupFailures.push(error);
+            }
+            return;
+          }
+          engineSession = running;
+        })
+        .catch((error: unknown) => {
+          failed(error instanceof Error ? error.message : String(error));
+        }),
+    );
   }
 
   // Begin live-listing matches while on the join sub-screen. The user can Back
   // out (stopJoinScan) without ever joining anything.
   async function startJoinScan(): Promise<void> {
+    if (!isLive()) return;
     stopJoinScan();
+    const revision = scanRevision;
+    const isCurrent = () => isLive() && revision === scanRevision;
 
     status.text("Connecting…").foreground(hex("#eee")).opacity(0.7);
 
@@ -321,6 +375,7 @@ export function createDoomDriver(container: Box): DoomDriver {
     try {
       lobbyState = (await net.joinLobby()) as { matches: Map<string, LobbyMatch> } | null;
     } catch (err) {
+      if (!isCurrent()) return;
       const e = err as { code?: string; message?: string } | null;
       status
         .text("Offline (" + (e?.code || e?.message || "error") + ")")
@@ -328,27 +383,31 @@ export function createDoomDriver(container: Box): DoomDriver {
       return;
     }
 
+    if (!isCurrent()) return;
     status.text("Online — scanning for matches").foreground(hex("#79c46a")).opacity(1);
 
     let lastKey = "";
     let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     joinScanStop = () => {
       alive = false;
+      clearTimeout(timer);
     };
     const tick = () => {
-      if (!alive || stage.lifecycle !== "mounted") return;
+      if (!alive || !isCurrent() || stage.lifecycle !== "mounted") return;
       const entries = lobbyState ? [...lobbyState.matches.values()] : [];
-      const key = entries.map((m) => m.matchId + ":" + m.hostPeerId).join("|");
+      const key = entries.map((m) => m.matchId + ":" + String(m.hostPeerId)).join("|");
       if (key !== lastKey) {
         lastKey = key;
         renderMatches(entries);
       }
-      setTimeout(tick, 500);
+      timer = setTimeout(tick, 500);
     };
     tick();
   }
 
   function stopJoinScan(): void {
+    scanRevision++;
     if (joinScanStop) {
       joinScanStop();
       joinScanStop = null;
@@ -375,7 +434,8 @@ export function createDoomDriver(container: Box): DoomDriver {
     for (const m of entries) {
       let text = m.label || "match " + m.matchId;
       if (m.currentPlayers != null) {
-        text += "  (" + m.currentPlayers + (m.maxPlayers ? "/" + m.maxPlayers : "") + ")";
+        text +=
+          "  (" + String(m.currentPlayers) + (m.maxPlayers ? "/" + String(m.maxPlayers) : "") + ")";
       }
       const row = new Box()
         .text(text)
@@ -384,7 +444,7 @@ export function createDoomDriver(container: Box): DoomDriver {
         .cursor("pointer")
         .align("left")
         .hover(new Style().background(rgb(216, 59, 44, 0.25)))
-        .onClick(() => void onJoinPick(m.matchId, m.hostPubkey ?? null));
+        .onClick(() => onJoinPick(m.matchId, m.hostPubkey ?? null));
       matchRows.push(row);
       matches.child(row);
     }
@@ -434,19 +494,72 @@ export function createDoomDriver(container: Box): DoomDriver {
     }
   }
 
-  async function teardown(): Promise<void> {
-    stopJoinScan();
-    // The platform owns native engine teardown and the emscripten slot; app
-    // policy only leaves the network session.
-    engineBoot?.abort();
-    await engineSession?.dispose();
+  function teardown(): Promise<void> {
+    if (teardownCompletion) return teardownCompletion;
+    const settle: { resolve?: () => void; reject?: (error: unknown) => void } = {};
+    const receipt = new Promise<void>((resolve, reject) => {
+      settle.resolve = resolve;
+      settle.reject = reject;
+    });
+    teardownCompletion = receipt;
+    const resolve = settle.resolve,
+      reject = settle.reject;
+    if (!resolve || !reject) throw new Error("DOOM teardown was not initialized");
+    disposed = true;
+    const failures: unknown[] = [];
+    try {
+      stopJoinScan();
+    } catch (error) {
+      failures.push(error);
+    }
+    const boot = engineBoot;
+    engineBoot = null;
+    try {
+      boot?.abort();
+    } catch (error) {
+      failures.push(error);
+    }
+    const previous = engineSession;
     engineSession = null;
-    engineCanvas?.dispose();
+    const canvas = engineCanvas;
     engineCanvas = null;
-    await net.leaveLobby?.();
-    await net.leaveMatch?.();
-    bootMode = null;
-    bootStarted = false;
+    const finish = async () => {
+      // Invoke the installed session immediately, preserving its receiver and
+      // the original engine → canvas → lobby → match release order.
+      try {
+        await previous?.dispose();
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        canvas?.dispose();
+      } catch (error) {
+        failures.push(error);
+      }
+      while (returnedJobs.size) await Promise.allSettled(returnedJobs);
+      try {
+        await retirement.settled();
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        await net.leaveLobby();
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        await net.leaveMatch();
+      } catch (error) {
+        failures.push(error);
+      }
+      bootMode = null;
+      bootStarted = false;
+      failures.push(...cleanupFailures);
+      if (failures.length === 1) throw failures[0];
+      if (failures.length) throw new AggregateError(failures, "DOOM teardown failed");
+    };
+    finish().then(resolve, reject);
+    return receipt;
   }
 
   return { showPicker, teardown };

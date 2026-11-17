@@ -1,3 +1,6 @@
+import { propertyAt } from "../sdk/std/record.ts";
+import { fixturePromise } from "../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -30,7 +33,7 @@ test("one discovery session registers native and Wrap files and rejects invalid 
         label: "Native Fixture",
         kind: "app",
         category: "app",
-        module: async () => ({}),
+        module: () => fixturePromise(() => ({})),
       },
     },
   });
@@ -53,8 +56,8 @@ test("one discovery session registers native and Wrap files and rejects invalid 
     await vfs.mkdir("/Home/Library/Installed Apps/Accessories");
     await vfs.write(backing, { type: "wap", body: source });
     stop = await startInstalledApps();
-    expect(APPS.nativeFixture?.label).toBe("Native Fixture");
-    expect(APPS.calc?.installedPath).toBe(path);
+    expect(propertyAt(APPS, "nativeFixture")?.label).toBe("Native Fixture");
+    expect(propertyAt(APPS, "calc")?.installedPath).toBe(path);
 
     await vfs.patch(backing, { body: "invalid: [" });
     await eventually(() => !APPS.calc);
@@ -69,7 +72,7 @@ test("one discovery session registers native and Wrap files and rejects invalid 
     await vfs.write("/Home/Library/Installed Apps/Duplicate.wap", { type: "wap", body: source });
     await eventually(async () => !!(await vfs.stat(duplicatePath))?.appError);
     expect(String((await vfs.stat(duplicatePath))?.appError)).toContain("Duplicate app id");
-    expect(APPS.calc?.installedPath).toBe(path);
+    expect(propertyAt(APPS, "calc")?.installedPath).toBe(path);
     await stop();
     stop = null;
     expect(APPS.calc).toBeUndefined();
@@ -86,8 +89,14 @@ test("one discovery session registers native and Wrap files and rejects invalid 
 
 test("native-style bundled and nested installed Waps both register", async () => {
   const directory = await mkdtemp(join(tmpdir(), "yore-installed-bundled-"));
-  const calc = SHIPPED_WRAP_PROJECTS.find((item) => item.path.endsWith("/Calc.wap"))!;
-  const game = SHIPPED_WRAP_PROJECTS.find((item) => item.path.startsWith("/Apps/Games/"))!;
+  const calc = requiredFixtureValue(
+    SHIPPED_WRAP_PROJECTS.find((item) => item.path.endsWith("/Calc.wap")),
+    'native-style bundled and nested installed Waps both register requires SHIPPED_WRAP_PROJECTS.find((item) => item.path.endsWith("/Calc.wap"))',
+  );
+  const game = requiredFixtureValue(
+    SHIPPED_WRAP_PROJECTS.find((item) => item.path.startsWith("/Apps/Games/")),
+    'native-style bundled and nested installed Waps both register requires SHIPPED_WRAP_PROJECTS.find((item) => item.path.startsWith("/Apps/Games/"))',
+  );
   const vfs = createNativeVfs({
     rootDirectory: directory,
     catalog: {},
@@ -118,7 +127,7 @@ test("native-style bundled and nested installed Waps both register", async () =>
       body: await readFile(fileURLToPath(game.url), "utf8"),
     });
     stop = await startInstalledApps();
-    expect(APPS.calc?.installedPath).toBe(calc.path);
+    expect(propertyAt(APPS, "calc")?.installedPath).toBe(calc.path);
     expect(Object.values(APPS).some((app) => app.installedPath === nestedPath)).toBe(true);
   } finally {
     await stop?.();

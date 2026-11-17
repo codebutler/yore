@@ -55,7 +55,9 @@ export function bridgeSession(
       finish();
     }
   });
-  surface.onClose(() => finish());
+  surface.onClose(() => {
+    finish();
+  });
 
   return { close: finish };
 }

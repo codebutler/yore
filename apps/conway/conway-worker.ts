@@ -63,7 +63,8 @@ function recomputeObstacles(obs: Uint8Array, c: Uint8Array) {
 function step(c: Uint8Array, n2: Uint8Array, obs: Uint8Array) {
   const cell = (cells: Uint8Array, index: number): number => {
     const value = cells[index];
-    if (value === undefined) throw new RangeError(`Conway cell index ${index} is out of range`);
+    if (value === undefined)
+      throw new RangeError(`Conway cell index ${String(index)} is out of range`);
     return value;
   };
   for (let y = 0; y < rows; y++) {

@@ -82,8 +82,14 @@ class TooltipController {
   #cancel: (() => void) | null = null;
   #mount: UiMount | null = null;
   constructor(readonly environment: UiEnvironment) {
-    environment.own(() => this.hide());
-    environment.own(environment.services.geometry.subscribe(() => this.hide()));
+    environment.own(() => {
+      this.hide();
+    });
+    environment.own(
+      environment.services.geometry.subscribe(() => {
+        this.hide();
+      }),
+    );
   }
   hide(): void {
     this.target = null;
@@ -109,11 +115,15 @@ class TooltipController {
         !current() ||
         !text ||
         this.environment.services.pointer?.coarse?.()
-      )
-        return this.hide();
+      ) {
+        this.hide();
+        return;
+      }
       const viewport = this.environment.services.geometry.read();
       const anchor = hint?.bounds ?? target.measure();
-      const surface = tooltipSurface(text, viewport.width, () => this.hide());
+      const surface = tooltipSurface(text, viewport.width, () => {
+        this.hide();
+      });
       const mount = this.environment.mount(surface);
       this.#mount = mount;
       try {

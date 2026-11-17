@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import ts from "typescript-api";
 import { cssViolations, DOM_BACKEND } from "./check-dom-css-boundary.mjs";
 
+/** @param {string} text @param {string} path */
 const check = (text, path = "apps/example/view.ts") =>
   cssViolations(path, ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true));
 

@@ -33,6 +33,12 @@ import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import { BootCancelledError, createBootGate, type BootAttempt } from "../../sdk/lib/emscripten.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 
+// Promise rejection handlers forward the logger's opaque completion; keep
+// runtime console member lookup, receiver and promise adoption unchanged.
+declare const console: Omit<typeof globalThis.console, "warn"> & {
+  warn(...args: unknown[]): unknown;
+};
+
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";
 const WORKER_URL = new URL("./dosbox-worker.ts", import.meta.url);
@@ -58,6 +64,7 @@ export interface EngineInstance {
 }
 
 let instance: EngineInstance | null = null; // resolved after bootEngine()
+const readInstance = () => instance;
 let bootPromise: Promise<EngineInstance> | null = null; // in-flight boot, dedup'd
 const bootGate = createBootGate("dosbox");
 
@@ -116,7 +123,9 @@ export async function bootEngine({
       const dosWatch = vfs.watch(DOS_DIR, (e) => {
         if (e.path) backing.invalidatePath(e.path);
       });
-      cleanups.push(() => dosWatch.cancel());
+      cleanups.push(() => {
+        dosWatch.cancel();
+      });
     }
 
     // One shared host-backed PCM scheduler handles browser Web Audio and the
@@ -138,7 +147,9 @@ export async function bootEngine({
     const ready = new Promise<void>((res, rej) => {
       bootResolve = res;
       bootReject = rej;
-      setTimeout(() => rej(new Error("dosbox: worker never became ready")), 60_000);
+      setTimeout(() => {
+        rej(new Error("dosbox: worker never became ready"));
+      }, 60_000);
     });
     token.abort = () => {
       bootReject(new BootCancelledError("dosbox"));
@@ -180,11 +191,15 @@ export async function bootEngine({
           if (m.text && onTitle) onTitle(m.text);
           break;
         case "exit":
-          setTimeout(async () => {
-            if (instance?.worker !== worker) return;
-            const { quitApp } = await import("../../sdk/system/apps.ts");
-            if (instance?.worker !== worker) return;
-            quitApp("dosbox");
+          setTimeout(() => {
+            (async () => {
+              if (readInstance()?.worker !== worker) return;
+              const { quitApp } = await import("../../sdk/system/apps.ts");
+              if (readInstance()?.worker !== worker) return;
+              return quitApp("dosbox");
+            })().catch((error: unknown) => {
+              console.warn("[dosbox] quit failed:", error);
+            });
           }, 0);
           break;
         case "err":
@@ -217,7 +232,9 @@ export async function bootEngine({
         release: "desktop",
         clickDetail: true,
         wheelDeltaMode: true,
-        onDesktopPointer: (handler, signal) => onPointer(handler, { signal }),
+        onDesktopPointer: (handler, signal) => {
+          onPointer(handler, { signal });
+        },
       }),
     );
 

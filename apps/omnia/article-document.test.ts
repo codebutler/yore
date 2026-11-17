@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Excerpts are real disc content (Omnia 1: EB1911, Bartlett, the Boston
 // Cooking-School Cook Book, Hone's Every-Day Book, the CIA Factbook).
 
@@ -30,22 +31,32 @@ describe("articleDocument", () => {
     expect(article.figureNoticeKey).toBe("figure-notice");
     expect(article.state.get("figure:0")).toEqual({ state: "loading" });
     expect(article.state.get("figure-notice")).toEqual({ state: "hidden" });
-    const image = article.document.blocks[3];
-    expect(image.kind === "image" && [image.source, image.alt, image.caption?.text]).toEqual([
+    const image = requiredFixtureValue(article.document.blocks[3], "EB1911 figure block");
+    if (image.kind !== "image") throw new Error("Expected the figure block to be an image");
+    expect([image.source, image.alt, image.caption?.text]).toEqual([
       "figure:0",
       "Fig. 1.—Roman Abacus.",
       "Fig. 1.—Roman Abacus.",
     ]);
-    const first = lowerStyledText(para(article.document.blocks[1]).text).styled!;
+    const first = requiredFixtureValue(
+      lowerStyledText(para(article.document.blocks[1]).text).styled,
+      "EB1911: a figure mid-paragraph splits it; the notice precedes the figure requires lowerStyledText(para(article.document.blocks[1]).text).styled",
+    );
     expect(
       first.ranges.slice(0, 2).map((r) => [first.text.slice(r.start, r.end), r.format]),
     ).toEqual([
       ["ABACUS", { weight: "bold" }],
       ["abaque", { italic: true }],
     ]);
-    const last = lowerStyledText(para(article.document.blocks[4]).text).styled!;
+    const last = requiredFixtureValue(
+      lowerStyledText(para(article.document.blocks[4]).text).styled,
+      "EB1911: a figure mid-paragraph splits it; the notice precedes the figure requires lowerStyledText(para(article.document.blocks[4]).text).styled",
+    );
     expect(last.links).toEqual([{ href: xrefHref("Capital") }]);
-    const xref = last.ranges.find((r) => r.link === 0)!;
+    const xref = requiredFixtureValue(
+      last.ranges.find((r) => r.link === 0),
+      "EB1911: a figure mid-paragraph splits it; the notice precedes the figure requires last.ranges.find((r) => r.link === 0)",
+    );
     expect(last.text.slice(xref.start, xref.end)).toBe("capital");
     expect(xref.format).toEqual({
       foreground: { token: "accent", opacity: 1 },
@@ -79,12 +90,14 @@ describe("articleDocument", () => {
       "A Full Course Dinner",
       '<ul class="omnia-ingredients"><li>FIRST COURSE</li><li>1 cup <em>flour</em></li></ul>\n<p>Little Neck Clams or Bluepoints, with brown-bread sandwiches.</p>',
     );
-    const [, callout, method] = article.document.blocks;
+    const callout = requiredFixtureValue(article.document.blocks[1], "Cookbook callout block");
+    const method = requiredFixtureValue(article.document.blocks[2], "Cookbook method block");
     expect(callout.kind).toBe("quote");
-    if (callout.kind !== "quote") return;
+    if (callout.kind !== "quote") throw new Error("Expected the callout block to be a quote");
     expect(callout.callout).toBe(true);
-    const list = callout.blocks[0];
-    expect(list.kind === "list" && [list.marker, list.items.length]).toEqual(["square", 2]);
+    const list = requiredFixtureValue(callout.blocks[0], "Cookbook ingredient list");
+    if (list.kind !== "list") throw new Error("Expected ingredient block to be a list");
+    expect([list.marker, list.items.length]).toEqual(["square", 2]);
     expect(documentText({ blocks: callout.blocks })).toBe("FIRST COURSE\n1 cup flour");
     expect(para(method).text.text).toBe(
       "Little Neck Clams or Bluepoints, with brown-bread sandwiches.",
@@ -98,7 +111,10 @@ describe("articleDocument", () => {
     );
     const [, head, body] = article.document.blocks;
     expect(para(head).spacing).toEqual({ before: 16, after: 4 });
-    const lowered = lowerStyledText(para(body).text).styled!;
+    const lowered = requiredFixtureValue(
+      lowerStyledText(para(body).text).styled,
+      "Chronicle: heads get their space; sup is raised and smaller requires lowerStyledText(para(body).text).styled",
+    );
     expect(lowered.ranges).toEqual([
       { start: 8, end: 9, format: { baseline: "super", scale: 0.83 } },
     ]);

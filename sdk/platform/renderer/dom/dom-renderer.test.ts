@@ -7,6 +7,7 @@ import {
   windowControlTag,
   windowFrameTag,
 } from "./dom-renderer.ts";
+import { hasVisibleEdgeStroke } from "./edge-strokes.ts";
 import { scrollbarWidthStyleValue } from "./style-declarations.ts";
 
 test("realizing a widget on its own tree cancels a pending preserve of that tree", () => {
@@ -61,4 +62,20 @@ test("a press keeps the focus when the nearest control declares pressFocus keep"
   // A field inside a keep-focus widget still takes the focus.
   expect(pathKeepsFocus([field, box])).toBe(false);
   expect(pathKeepsFocus([])).toBe(false);
+});
+
+test("edge-stroke projection preserves explicitly undefined optional paint edges", () => {
+  expect(hasVisibleEdgeStroke({ top: undefined, right: undefined })).toBe(false);
+  expect(
+    hasVisibleEdgeStroke({
+      top: undefined,
+      bottom: { width: 1, color: { token: "accent", alpha: 1 }, pattern: "solid" },
+    }),
+  ).toBe(true);
+  expect(
+    hasVisibleEdgeStroke({
+      left: undefined,
+      right: { width: 0, color: { token: "accent", alpha: 1 }, pattern: "solid" },
+    }),
+  ).toBe(false);
 });

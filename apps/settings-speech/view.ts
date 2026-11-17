@@ -62,7 +62,7 @@ export interface SpeechView {
 
 function speechView(
   cx: ViewCx,
-): { root: Window; disposeVoice(): void } & Omit<SpeechView, "dispose"> {
+): { root: Window; disposeVoice(this: void): void } & Omit<SpeechView, "dispose"> {
   // ── state (mirrors the tts prefs; refresh() re-reads them) ──
   const page = signal<"voice" | "alerts">("voice");
   const engineId = signal(preferredVoice());
@@ -82,7 +82,7 @@ function speechView(
     voice.voice = engineId.get();
     voice.rate = rate.get();
     voice.unlock(); // button click = user gesture
-    void voice.speak(text).catch((error) => {
+    void voice.speak(text).catch((error: unknown) => {
       console.error("[speech] playback failed", error);
       notify(String(error), { title: "Speech failed" });
     });
@@ -129,7 +129,9 @@ function speechView(
         engineId.set(id);
         setPreferredVoice(id);
       }),
-    speakerButton(() => testSpeak(demoFor(engineId.get()))),
+    speakerButton(() => {
+      testSpeak(demoFor(engineId.get()));
+    }),
   ]);
 
   // Log-scaled track so 1× sits exactly at the center, under the "Default"
@@ -188,7 +190,9 @@ function speechView(
       new Checkbox("Speak the phrase:")
         .flexNone()
         .bindChecked(computed(() => alerts.get().phraseOn))
-        .onChange((on) => patchAlerts({ phraseOn: on })),
+        .onChange((on) => {
+          patchAlerts({ phraseOn: on });
+        }),
     )
     .child(
       new Select([
@@ -197,12 +201,16 @@ function speechView(
       ])
         .grow()
         .bindValue(computed(() => alerts.get().phrase))
-        .onChange((v) => patchAlerts({ phrase: v })),
+        .onChange((v) => {
+          patchAlerts({ phrase: v });
+        }),
     );
 
   const textRow = new Checkbox("Speak the alert text")
     .bindChecked(computed(() => alerts.get().textOn))
-    .onChange((on) => patchAlerts({ textOn: on }));
+    .onChange((on) => {
+      patchAlerts({ textOn: on });
+    });
 
   // Delay slider snaps to the classic stops (0 2 5 10 30 60) by driving a
   // step INDEX; the tick row labels each stop.
@@ -214,7 +222,9 @@ function speechView(
   const delaySlider = new Slider({ min: 0, max: DELAY_STEPS.length - 1, step: 1 })
     .grow()
     .bindValue(delayIndex)
-    .onInput((i) => patchAlerts({ delaySeconds: DELAY_STEPS[i] ?? 0 }));
+    .onInput((i) => {
+      patchAlerts({ delaySeconds: DELAY_STEPS[i] ?? 0 });
+    });
 
   const delayTicks = new Box()
     .flexRow()
@@ -274,7 +284,9 @@ function speechView(
       ])
         .w(180)
         .bindValue(computed(() => page.get()))
-        .onChange((v) => page.set(v === "alerts" ? "alerts" : "voice")),
+        .onChange((v) => {
+          page.set(v === "alerts" ? "alerts" : "voice");
+        }),
     );
 
   voicePage.bindVisible(computed(() => page.get() === "voice"));

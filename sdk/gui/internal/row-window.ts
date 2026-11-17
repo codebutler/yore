@@ -16,8 +16,9 @@ const UNMEASURED_ROWS = 12;
 
 /** `localStorage["yore.toolkit.windowDebug"]="1"` logs each window change. */
 export const WINDOW_DEBUG = "yore.toolkit.windowDebug";
-export const windowDebug = (...values: unknown[]) =>
+export const windowDebug = (...values: unknown[]) => {
   flagLog(WINDOW_DEBUG, "toolkit-window", ...values);
+};
 
 /** The realized rows: `[start, end)`. */
 export interface RowWindow {
@@ -70,7 +71,7 @@ export function rowAt(offsets: readonly number[], y: number): number {
   let high = count;
   while (low < high) {
     const mid = (low + high) >> 1;
-    if (offsets[mid + 1]! <= y) low = mid + 1;
+    if (requiredItem(offsets, mid + 1) <= y) low = mid + 1;
     else high = mid;
   }
   return Math.min(low, Math.max(0, count - 1));
@@ -91,3 +92,4 @@ export function revealTop(
     return Math.max(0, top + height - viewportHeight);
   return scrollTop;
 }
+import { requiredItem } from "../../std/array.ts";

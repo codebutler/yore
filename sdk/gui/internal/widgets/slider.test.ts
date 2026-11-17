@@ -1,3 +1,6 @@
+import { objectContaining } from "../testing/matchers.test.ts";
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Box } from "./box.ts";
 import { Slider } from "./slider.ts";
@@ -5,18 +8,22 @@ import { RecordingRenderer } from "../../widget-kernel.ts";
 
 test("slider snapshots contain normalized range values before any renderer exists", () => {
   const slider = new Slider(500, 0, 1000, 25);
-  expect(slider.state.control.value).toBe("500");
+  expect(widgetKernel(slider).state.control.value).toBe("500");
   slider.value(513);
-  expect(slider.state.control.value).toBe("525");
+  expect(widgetKernel(slider).state.control.value).toBe("525");
   slider.control({ max: 510 });
-  expect(slider.state.control.value).toBe("500");
+  expect(widgetKernel(slider).state.control.value).toBe("500");
   slider.control({ min: 0.1, max: 0.3, step: 0.1, value: "0.3" });
-  expect(slider.state.control.value).toBe("0.3");
-  expect(slider.state.semantics).toMatchObject({ valueNow: 0.3, valueMin: 0.1, valueMax: 0.3 });
+  expect(widgetKernel(slider).state.control.value).toBe("0.3");
+  expect(widgetKernel(slider).state.semantics).toMatchObject({
+    valueNow: 0.3,
+    valueMin: 0.1,
+    valueMax: 0.3,
+  });
   slider.control({ min: 0, max: 2e15, step: 1, value: "1234567890123456" });
-  expect(slider.state.control.value).toBe("1234567890123456");
+  expect(widgetKernel(slider).state.control.value).toBe("1234567890123456");
   slider.control({ min: 0, max: 1e-20, step: 1e-22, value: "9.9e-21" });
-  expect(slider.state.control.value).toBe("9.9e-21");
+  expect(widgetKernel(slider).state.control.value).toBe("9.9e-21");
 });
 
 test("slider input synchronizes state and accessibility before capture handlers", () => {
@@ -26,12 +33,18 @@ test("slider input synchronizes state and accessibility before capture handlers"
   slider.onInput((value) => values.push(value));
   let observed: unknown;
   slider.onInputEvent(() => {
-    observed = [slider.state.control.value, slider.state.semantics.valueNow];
+    observed = [
+      widgetKernel(slider).state.control.value,
+      widgetKernel(slider).state.semantics.valueNow,
+    ];
     return { type: "stop-propagation" };
   }, "capture");
-  const mounted = slider.mount(renderer, null);
+  const mounted = widgetKernel(slider).mount(renderer, null);
   try {
-    const inputs = renderer.mounts.at(-1)!.inputs;
+    const inputs = requiredFixtureValue(
+      renderer.mounts.at(-1),
+      "slider input synchronizes state and accessibility before capture handlers requires renderer.mounts.at(-1)",
+    ).inputs;
     const operation = inputs.beginSliderOperation(slider.id, "assistive");
     const delivered = inputs.slider({
       type: "slider-native-input",
@@ -46,11 +59,11 @@ test("slider input synchronizes state and accessibility before capture handlers"
     expect(renderer.emit({ type: "input", id: slider.id, value: "575" })).toEqual({
       type: "ignored",
     });
-    expect(slider.state.control.value).toBe("550");
+    expect(widgetKernel(slider).state.control.value).toBe("550");
     slider.value(600);
     mounted.flush();
     expect(values).toEqual([]);
-    expect(slider.state.semantics.valueNow).toBe(600);
+    expect(widgetKernel(slider).state.semantics.valueNow).toBe(600);
   } finally {
     mounted.dispose();
   }
@@ -61,7 +74,7 @@ test("ordinary sibling reconciliation coalesces without bypassing slider admissi
   const slider = new Slider(20);
   const items = new Box();
   const root = new Box().children([slider, items]);
-  const mounted = root.mount(renderer, null);
+  const mounted = widgetKernel(root).mount(renderer, null);
   try {
     mounted.flush();
     const applications = renderer.batches.length;
@@ -70,13 +83,16 @@ test("ordinary sibling reconciliation coalesces without bypassing slider admissi
     expect(renderer.batches.length).toBe(applications);
     slider.value(35);
     mounted.flush();
-    expect(slider.state.control.value).toBe("35");
+    expect(widgetKernel(slider).state.control.value).toBe("35");
     expect(renderer.batches.length).toBeGreaterThan(applications);
     const beforeAdmission = renderer.batches.length;
     const added = new Slider(70);
     items.child(added);
     expect(renderer.batches.length).toBeGreaterThan(beforeAdmission);
-    const inputs = renderer.mounts.at(-1)!.inputs;
+    const inputs = requiredFixtureValue(
+      renderer.mounts.at(-1),
+      "ordinary sibling reconciliation coalesces without bypassing slider admission requires renderer.mounts.at(-1)",
+    ).inputs;
     const operation = inputs.beginSliderOperation(added.id, "assistive");
     inputs.slider({
       type: "slider-native-input",
@@ -85,7 +101,7 @@ test("ordinary sibling reconciliation coalesces without bypassing slider admissi
       cause: "assistive",
       observedValue: "80",
     });
-    expect(added.state.control.value).toBe("80");
+    expect(widgetKernel(added).state.control.value).toBe("80");
   } finally {
     mounted.dispose();
   }
@@ -93,37 +109,48 @@ test("ordinary sibling reconciliation coalesces without bypassing slider admissi
 
 test("orientation is declared control state and announced as aria-orientation", () => {
   const horizontal = new Slider(20);
-  expect(horizontal.state.control.orientation).toBeUndefined();
-  expect(horizontal.state.semantics.orientation).toBeUndefined();
+  expect(widgetKernel(horizontal).state.control.orientation).toBeUndefined();
+  expect(widgetKernel(horizontal).state.semantics.orientation).toBeUndefined();
 
   const renderer = new RecordingRenderer();
   const slider = new Slider(20).vertical();
-  expect(slider.state.control.orientation).toBe("vertical");
-  expect(slider.state.semantics.orientation).toBe("vertical");
-  const mounted = slider.mount(renderer, null);
+  expect(widgetKernel(slider).state.control.orientation).toBe("vertical");
+  expect(widgetKernel(slider).state.semantics.orientation).toBe("vertical");
+  const mounted = widgetKernel(slider).mount(renderer, null);
   try {
-    const snapshot = renderer.mounts.at(-1)!.root;
+    const snapshot = requiredFixtureValue(
+      renderer.mounts.at(-1),
+      "orientation is declared control state and announced as aria-orientation requires renderer.mounts.at(-1)",
+    ).root;
     expect(snapshot.state.control.orientation).toBe("vertical");
     expect(snapshot.state.semantics.orientation).toBe("vertical");
     slider.vertical(false);
     mounted.flush();
-    const patches = renderer.batches.at(-1)!;
+    const patches = requiredFixtureValue(
+      renderer.batches.at(-1),
+      "orientation is declared control state and announced as aria-orientation requires renderer.batches.at(-1)",
+    );
     expect(patches).toContainEqual(
-      expect.objectContaining({
+      objectContaining({
         type: "control",
         id: slider.id,
-        changes: expect.objectContaining({ orientation: "horizontal" }),
+        changes: objectContaining({ orientation: "horizontal" }),
       }),
     );
     expect(patches).toContainEqual(
-      expect.objectContaining({
+      objectContaining({
         type: "semantics",
         id: slider.id,
-        changes: expect.objectContaining({ orientation: "horizontal" }),
+        changes: objectContaining({ orientation: "horizontal" }),
       }),
     );
     // Standing it up touches neither the range nor the value.
-    expect(slider.state.control).toMatchObject({ value: "20", min: 0, max: 100, step: 1 });
+    expect(widgetKernel(slider).state.control).toMatchObject({
+      value: "20",
+      min: 0,
+      max: 100,
+      step: 1,
+    });
   } finally {
     mounted.dispose();
   }
@@ -137,8 +164,11 @@ test("a vertical slider's keys mean the same as a horizontal one's", () => {
     slider.onChangeEvent((event) => {
       changes.push(event.value);
     });
-    const mounted = slider.mount(renderer, null);
-    const inputs = renderer.mounts.at(-1)!.inputs;
+    const mounted = widgetKernel(slider).mount(renderer, null);
+    const inputs = requiredFixtureValue(
+      renderer.mounts.at(-1),
+      "a vertical slider's keys mean the same as a horizontal one's requires renderer.mounts.at(-1)",
+    ).inputs;
     inputs.observeFocus({ id: slider.id, focused: true });
     const press = (key: string) => {
       for (const kind of ["down", "up"] as const)

@@ -100,7 +100,7 @@ test("a failing worker termination still awaits the other owned threads", async 
       settled = true;
       return null;
     },
-    (error: AggregateError) => {
+    (error: unknown) => {
       settled = true;
       return error;
     },
@@ -108,7 +108,12 @@ test("a failing worker termination still awaits the other owned threads", async 
   for (let i = 0; i < 10; i++) await Promise.resolve();
   expect(settled).toBe(false);
   delayed.exit();
-  expect((await closing)?.errors[0].message).toBe("terminate failed");
+  const failure = await closing;
+  if (!(failure instanceof AggregateError)) throw new Error("Expected retirement AggregateError");
+  const errors: unknown[] = failure.errors;
+  const first = errors[0];
+  if (!(first instanceof Error)) throw new Error("Expected worker termination error");
+  expect(first.message).toBe("terminate failed");
   expect(service.bound()).toBe(false);
   expect(() => service.bind(() => delayed.worker)).toThrow("already bound");
 });

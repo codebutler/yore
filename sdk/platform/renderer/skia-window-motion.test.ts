@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -19,7 +20,10 @@ const uiFont = new Uint8Array(
 ).buffer;
 
 function fixture(titlebar = false, reducedMotion = false) {
-  const surface = kit.MakeSurface(300, 200)!;
+  const surface = requireFixture(
+    kit.MakeSurface(300, 200),
+    "skia-window-motion.test.ts:22: expected kit.MakeSurface(300, 200)",
+  );
   const text = new SkiaText(kit, titlebar ? { ui: uiFont, mono: uiFont } : {});
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({
@@ -143,28 +147,40 @@ test("a Skia window rolls up and down on host frames, cut at an eased edge", () 
     expect(height()).toBe(expanded);
     expect(tree.shadeHeight()).toBe(expanded);
     f.advance(75);
-    const midway = tree.shadeHeight()!;
+    const midway = requireFixture(
+      tree.shadeHeight(),
+      "skia-window-motion.test.ts:146: expected tree.shadeHeight()",
+    );
     expect(midway).toBeLessThan(expanded);
     expect(f.renderer.draw(tree)).toBeTrue();
     // Below the edge is the desktop: the frame's colour is not there.
     const below = Math.ceil(midway) + 6;
-    const pixels = f.surface.makeImageSnapshot().readPixels(40, below, {
-      width: 1,
-      height: 1,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Unpremul,
-      colorSpace: kit.ColorSpace.SRGB,
-    })!;
-    const inside = f.surface.makeImageSnapshot().readPixels(40, Math.floor(midway) - 20, {
-      width: 1,
-      height: 1,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Unpremul,
-      colorSpace: kit.ColorSpace.SRGB,
-    })!;
+    const pixels = requireFixture(
+      f.surface.makeImageSnapshot().readPixels(40, below, {
+        width: 1,
+        height: 1,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "skia-window-motion.test.ts:151: expected f.surface.makeImageSnapshot().readPixels(40, below, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colo",
+    );
+    const inside = requireFixture(
+      f.surface.makeImageSnapshot().readPixels(40, Math.floor(midway) - 20, {
+        width: 1,
+        height: 1,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "skia-window-motion.test.ts:158: expected f.surface.makeImageSnapshot().readPixels(40, Math.floor(midway) - 20, { width: 1, height: 1, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaT",
+    );
     expect([...pixels]).not.toEqual([...inside]);
     f.advance(149.9);
-    const last = tree.shadeHeight()!;
+    const last = requireFixture(
+      tree.shadeHeight(),
+      "skia-window-motion.test.ts:167: expected tree.shadeHeight()",
+    );
     f.advance(150);
     expect(tree.shade).toBeNull();
     const collapsed = height();
@@ -176,7 +192,10 @@ test("a Skia window rolls up and down on host frames, cut at an eased edge", () 
     f.root.applyFrameState({ collapsed: false });
     expect(tree.shadeHeight()).toBeCloseTo(collapsed, 5);
     f.advance(225);
-    const rising = tree.shadeHeight()!;
+    const rising = requireFixture(
+      tree.shadeHeight(),
+      "skia-window-motion.test.ts:179: expected tree.shadeHeight()",
+    );
     expect(rising).toBeGreaterThan(collapsed);
     expect(rising).toBeLessThan(expanded);
     // Flipped mid-motion, it goes back from where the edge is.

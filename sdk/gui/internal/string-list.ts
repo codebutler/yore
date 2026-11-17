@@ -24,7 +24,7 @@ export function itemText(value: unknown, what: string): string {
 export function itemIndex(value: unknown, count: number, what: string, end = count - 1): number {
   const n = typeof value === "number" ? value : Number.NaN;
   if (!Number.isInteger(n) || n < 0 || n > end)
-    throw new Error(`${what}: ${String(value)} is not an index of the list (0 to ${end}).`);
+    throw new Error(`${what}: ${String(value)} is not an index of the list (0 to ${String(end)}).`);
   return n;
 }
 

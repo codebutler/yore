@@ -19,14 +19,19 @@ test("browser-only platform capabilities degrade safely without browser globals"
   Reflect.deleteProperty(globalThis, "cancelAnimationFrame");
 
   try {
-    await expect(fontsReady()).rejects.toThrow("Font host is not bound");
+    {
+      expect(fontsReady()).rejects.toThrow("Font host is not bound");
+      await Promise.resolve();
+    }
     expect(hasOpenTransientWindow()).toBe(false);
     expect(heapStats()).toBeNull();
     expect(deviceMemory()).toBeNull();
     expect(isMobileUserAgent()).toBe(false);
     expect(isApplePlatform()).toBe(false);
 
-    await new Promise<void>((resolve) => scheduleIdle(resolve));
+    await new Promise<void>((resolve) => {
+      scheduleIdle(resolve);
+    });
   } finally {
     if (windowDescriptor) Object.defineProperty(globalThis, "window", windowDescriptor);
     if (documentDescriptor) Object.defineProperty(globalThis, "document", documentDescriptor);

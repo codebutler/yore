@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 /** Drive the real native viewer's SDL text input against a second native host. */
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -48,7 +49,15 @@ try {
       () => !!journey.find((content) => content.text === "Allow viewing")?.rect,
       30_000,
     );
-    click(journey.find((content) => content.text === "Allow viewing")!.rect!);
+    click(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.text === "Allow viewing"),
+          'Expected fixture value: journey.find((content) => content.text === "Allow viewing")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.text === "Allow viewing")!.rect',
+      ),
+    );
     await journey.openPage("/Home/Documents/Remote IME.page", "<p></p>");
     const caret = await journey.pointAt(0);
     const geometry = journey.desktop.renderer.window.poll().geometry;
@@ -68,7 +77,15 @@ try {
       () => !!journey.find((content) => content.text === "Allow control")?.rect,
       30_000,
     );
-    click(journey.find((content) => content.text === "Allow control")!.rect!);
+    click(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.text === "Allow control"),
+          'Expected fixture value: journey.find((content) => content.text === "Allow control")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.text === "Allow control")!.rect',
+      ),
+    );
     await journey.until(
       "viewer SDL preedit on host",
       () =>
@@ -114,7 +131,15 @@ try {
       () => !!journey.find((content) => content.text === "IME Host")?.rect,
       30_000,
     );
-    click(journey.find((content) => content.text === "IME Host")!.rect!);
+    click(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.text === "IME Host"),
+          'Expected fixture value: journey.find((content) => content.text === "IME Host")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.text === "IME Host")!.rect',
+      ),
+    );
     await journey.until(
       "native viewer receives host frame",
       () =>
@@ -133,7 +158,15 @@ try {
       () => !!journey.find((content) => content.tooltip === "Request control")?.rect,
       10_000,
     );
-    click(journey.find((content) => content.tooltip === "Request control")!.rect!);
+    click(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          journey.find((content) => content.tooltip === "Request control"),
+          'Expected fixture value: journey.find((content) => content.tooltip === "Request control")',
+        ).rect,
+        'Expected fixture value: journey.find((content) => content.tooltip === "Request control")!.rect',
+      ),
+    );
     await journey.until(
       "native viewer control grant",
       () => !!journey.find((content) => content.tooltip === "Release control")?.rect,

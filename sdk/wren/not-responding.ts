@@ -39,7 +39,12 @@ export function notRespondingSheet(opts: {
           signal: withdraw.signal,
         },
       );
-      const current = { dismiss: () => withdraw.abort(), dismissed: false };
+      const current = {
+        dismiss: () => {
+          withdraw.abort();
+        },
+        dismissed: false,
+      };
       open = current;
       void sheet.then((end) => {
         if (open === current) open = null;

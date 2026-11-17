@@ -36,14 +36,14 @@ test("blankPattern is one row per voice, all steps off", () => {
   expect(p.length).toBe(DRUM_ROWS);
   for (const row of p) {
     expect(row.length).toBe(STEP_COUNT);
-    expect(row.every((s) => s === false)).toBe(true);
+    expect(row.every((s: unknown) => s === false)).toBe(true);
   }
 });
 
 test("loadState returns a blank 120bpm pattern with nothing saved", () => {
   const state = loadState();
   expect(state.bpm).toBe(120);
-  expect(state.pattern.every((row) => row.every((s) => s === false))).toBe(true);
+  expect(state.pattern.every((row) => row.every((s: unknown) => s === false))).toBe(true);
 });
 
 test("saveState/loadState round-trips the pattern and bpm", () => {
@@ -56,7 +56,7 @@ test("saveState/loadState round-trips the pattern and bpm", () => {
   expect(loaded.bpm).toBe(90);
   expect(loaded.pattern[0][0]).toBe(true);
   expect(loaded.pattern[2][4]).toBe(true);
-  expect(loaded.pattern[1].every((s) => s === false)).toBe(true);
+  expect(loaded.pattern[1].every((s: unknown) => s === false)).toBe(true);
 });
 
 test("loadState tolerates a saved pattern narrower than the current voice/step count", () => {
@@ -67,4 +67,22 @@ test("loadState tolerates a saved pattern narrower than the current voice/step c
   expect(loaded.pattern[0][0]).toBe(true);
   expect(loaded.pattern[0][1]).toBe(true);
   expect(loaded.pattern[0][2]).toBe(false);
+});
+
+test("legacy JSON keeps truthy step normalization and ignores nonnumeric tempo", () => {
+  memStore.set(
+    STORAGE_KEY,
+    JSON.stringify({ pattern: [[0, 1, "", "on", null, {}, []], "bad row"], bpm: "90" }),
+  );
+  const loaded = loadState();
+  expect(loaded.bpm).toBe(120);
+  expect(loaded.pattern[0].slice(0, 7)).toEqual([false, true, false, true, false, true, true]);
+  expect(loaded.pattern[1].every((value: unknown) => value === false)).toBe(true);
+});
+
+test("nonobject stored JSON retains the blank default", () => {
+  for (const raw of ["null", "false", "0", '"legacy"']) {
+    memStore.set(STORAGE_KEY, raw);
+    expect(loadState()).toEqual({ pattern: blankPattern(), bpm: 120 });
+  }
 });

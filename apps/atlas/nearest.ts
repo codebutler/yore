@@ -8,6 +8,7 @@
 // than TOWN_MILES is not named: an atlas does not say "near Denver" in the
 // middle of Kansas.
 
+import { atIndex } from "./must.ts";
 import { STATE_ABBR } from "./states.ts";
 
 /** A road as us.json has it. */
@@ -16,7 +17,7 @@ export interface NearestRoadSource {
   /** "I" Interstate, "US", "S" state, "O" other, "F" ferry. */
   lvl?: string;
   type?: string;
-  pts: [number, number][];
+  pts: [number, number, ...number[]][];
 }
 
 /** A town as us.json `towns` has it (state is the full name). */
@@ -54,8 +55,8 @@ export function createNearest(src: {
   const grid = new Map<number, number[]>();
   roads.forEach((r, ri) => {
     for (let i = 1; i < r.pts.length; i++) {
-      const [ax, ay] = r.pts[i - 1]!;
-      const [bx, by] = r.pts[i]!;
+      const [ax, ay] = atIndex(r.pts, i - 1);
+      const [bx, by] = atIndex(r.pts, i);
       const seg = segRoad.length;
       segRoad.push(ri);
       segAt.push(i - 1);
@@ -108,10 +109,10 @@ export function createNearest(src: {
         const list = grid.get(cellKey(x, y));
         if (!list) continue;
         for (const seg of list) {
-          const r = roads[segRoad[seg]!]!;
-          const i = segAt[seg]!;
-          const [ax, ay] = r.pts[i]!;
-          const [bx, by] = r.pts[i + 1]!;
+          const r = atIndex(roads, atIndex(segRoad, seg));
+          const i = atIndex(segAt, seg);
+          const [ax, ay] = atIndex(r.pts, i);
+          const [bx, by] = atIndex(r.pts, i + 1);
           // point–segment distance in miles
           const px = (lon - ax) * kx;
           const py = (lat - ay) * ky;
@@ -124,13 +125,13 @@ export function createNearest(src: {
           const d = dx * dx + dy * dy;
           if (d < bestD) {
             bestD = d;
-            best = segRoad[seg]!;
+            best = atIndex(segRoad, seg);
           }
         }
       }
     const out: NearestPlace = {};
     if (best >= 0) {
-      const label = roadLabel(roads[best]!, town?.abbr ?? "");
+      const label = roadLabel(atIndex(roads, best), town?.abbr ?? "");
       if (label) out.road = label;
     }
     if (town) out.town = town.label;

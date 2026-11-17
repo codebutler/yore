@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../std/testing/promise.ts";
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -46,7 +48,10 @@ function fixture() {
     },
     () => {},
   );
-  const surface = kit.MakeSurface(200, 100)!,
+  const surface = requireFixture(
+      kit.MakeSurface(200, 100),
+      "skia-text-tiles.test.ts:49: expected kit.MakeSurface(200, 100)",
+    ),
     canvas = surface.getCanvas();
   let changed = 0,
     version = 0;
@@ -75,7 +80,10 @@ function fixture() {
   };
 }
 test("visible tiles follow clip and inverse transform, not full paragraph height", () => {
-  const surface = kit.MakeSurface(400, 600)!;
+  const surface = requireFixture(
+    kit.MakeSurface(400, 600),
+    "skia-text-tiles.test.ts:78: expected kit.MakeSurface(400, 600)",
+  );
   const canvas = surface.getCanvas();
   try {
     expect(visibleTextTiles(canvas, 0, 0, 350, metrics)?.map((t) => t.top)).toEqual([0, 512]);
@@ -93,7 +101,10 @@ test("tile completion invalidates its owner and repeat paints reuse the image", 
     f.draw();
     await Bun.sleep(0);
     expect(f.requests).toHaveLength(1);
-    f.pending.shift()!(result());
+    requireFixture(
+      f.pending.shift(),
+      "skia-text-tiles.test.ts:98: expected f.pending.shift()",
+    )(result());
     await Bun.sleep(0);
     expect(f.changed()).toBe(1);
     f.draw();
@@ -113,10 +124,16 @@ test("scroll supersedes queued tiles and discards the old viewport's late result
     f.draw();
     f.canvas.translate(0, -1024);
     f.draw();
-    f.pending.shift()!(result());
+    requireFixture(
+      f.pending.shift(),
+      "skia-text-tiles.test.ts:118: expected f.pending.shift()",
+    )(result());
     await Bun.sleep(0);
     expect(f.requests.map((t) => t.top)).toEqual([0, 2048]);
-    f.pending.shift()!(result());
+    requireFixture(
+      f.pending.shift(),
+      "skia-text-tiles.test.ts:121: expected f.pending.shift()",
+    )(result());
     await Bun.sleep(0);
     f.draw();
     await Bun.sleep(0);
@@ -126,7 +143,10 @@ test("scroll supersedes queued tiles and discards the old viewport's late result
   }
 });
 test("failed raster work retries a bounded number of times without throwing from draw", async () => {
-  const surface = kit.MakeSurface(200, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(200, 100),
+    "skia-text-tiles.test.ts:129: expected kit.MakeSurface(200, 100)",
+  );
   let calls = 0;
   const tiles = new SkiaTextTiles(
     kit,
@@ -153,13 +173,19 @@ test("disposed and edited owners do not receive obsolete raster completion", asy
   f.draw();
   await Bun.sleep(0);
   f.edit();
-  f.pending.shift()!(result());
+  requireFixture(
+    f.pending.shift(),
+    "skia-text-tiles.test.ts:158: expected f.pending.shift()",
+  )(result());
   await Bun.sleep(0);
   expect(f.changed()).toBe(0);
   f.draw();
   await Bun.sleep(0);
   f.dispose();
-  f.pending.shift()!(result());
+  requireFixture(
+    f.pending.shift(),
+    "skia-text-tiles.test.ts:164: expected f.pending.shift()",
+  )(result());
   await Bun.sleep(0);
   expect(f.changed()).toBe(0);
 });
@@ -169,7 +195,10 @@ test("large clips preserve full device resolution and complete coverage", () => 
     getTotalMatrix: () => [3, 0, 0, 0, 3, 0, 0, 0, 1],
     getDeviceClipBounds: () => new Int32Array([0, 0, 16000, 9000]),
   } as Parameters<typeof visibleTextTiles>[0];
-  const tiles = visibleTextTiles(canvas, 0, 0, 16000, { ...metrics, width: 16000, height: 9000 })!;
+  const tiles = requireFixture(
+    visibleTextTiles(canvas, 0, 0, 16000, { ...metrics, width: 16000, height: 9000 }),
+    "skia-text-tiles.test.ts:172: expected visibleTextTiles(canvas, 0, 0, 16000, { ...metrics, width: 16000, height: 9000 })",
+  );
   expect(tiles.every((tile) => tile.scale === 3)).toBe(true);
   expect(Math.max(...tiles.map((t) => t.left + t.width))).toBeGreaterThanOrEqual(16000 / 3);
   expect(Math.max(...tiles.map((t) => t.top + t.height))).toBeGreaterThanOrEqual(9000 / 3);
@@ -195,7 +224,10 @@ test("a full tile queue wakes waiting owners when admission becomes available", 
     await Bun.sleep(0);
     expect(f.requests).toHaveLength(1);
     expect(owners[65].count()).toBe(0);
-    f.pending.shift()!(result());
+    requireFixture(
+      f.pending.shift(),
+      "skia-text-tiles.test.ts:200: expected f.pending.shift()",
+    )(result());
     await Bun.sleep(0);
     expect(f.requests).toHaveLength(2);
     expect(owners[65].count()).toBeGreaterThan(0);
@@ -224,15 +256,24 @@ test("input-size eviction drops queued paragraphs and late running results", asy
     }
     await Bun.sleep(0);
     expect(f.requests).toHaveLength(1);
-    f.pending.shift()!(result());
+    requireFixture(
+      f.pending.shift(),
+      "skia-text-tiles.test.ts:229: expected f.pending.shift()",
+    )(result());
     await Bun.sleep(0);
     expect(f.requests).toHaveLength(2);
     // Evicted running output was not retained as a GPU image.
     expect(f.tiles.resourceCount).toBe(0);
-    f.pending.shift()!(result());
+    requireFixture(
+      f.pending.shift(),
+      "skia-text-tiles.test.ts:234: expected f.pending.shift()",
+    )(result());
     await Bun.sleep(0);
     expect(f.requests).toHaveLength(3);
-    f.pending.shift()!(result());
+    requireFixture(
+      f.pending.shift(),
+      "skia-text-tiles.test.ts:237: expected f.pending.shift()",
+    )(result());
     await Bun.sleep(0);
     expect(f.requests).toHaveLength(3);
     expect(f.textPrefixes).toEqual(["0", "2", "3"]);
@@ -286,7 +327,10 @@ test("selection and hover keep ready pixels; theme replacement keeps stale pixel
       ready.pixels[i] = 255;
       ready.pixels[i + 3] = 255;
     }
-    f.pending.shift()!(ready);
+    requireFixture(
+      f.pending.shift(),
+      "skia-text-tiles.test.ts:291: expected f.pending.shift()",
+    )(ready);
     await Bun.sleep(0);
     draw();
     const before = pixels(f.canvas);
@@ -308,16 +352,21 @@ test("selection and hover keep ready pixels; theme replacement keeps stale pixel
 });
 
 test("failed tiles use bounded fallback, and a successful respawn permits recovery", async () => {
-  const surface = kit.MakeSurface(200, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(200, 100),
+    "skia-text-tiles.test.ts:311: expected kit.MakeSurface(200, 100)",
+  );
   let fail = true,
     calls = 0,
     fallback = 0;
   const tiles = new SkiaTextTiles(
     kit,
-    async () => {
-      calls++;
-      if (fail) throw new Error("load failure");
-      return result();
+    () => {
+      return fixturePromise(() => {
+        calls++;
+        if (fail) throw new Error("load failure");
+        return result();
+      });
     },
     () => {},
   );
@@ -346,13 +395,18 @@ test("failed tiles use bounded fallback, and a successful respawn permits recove
 });
 
 test("GPU-bound image admission is limited to two MiB per frame", async () => {
-  const surface = kit.MakeSurface(200, 1200)!;
+  const surface = requireFixture(
+    kit.MakeSurface(200, 1200),
+    "skia-text-tiles.test.ts:349: expected kit.MakeSurface(200, 1200)",
+  );
   let ready = 0;
   const tiles = new SkiaTextTiles(
     kit,
-    async () => {
-      ready++;
-      return result();
+    () => {
+      return fixturePromise(() => {
+        ready++;
+        return result();
+      });
     },
     () => {},
   );
@@ -375,11 +429,14 @@ test("GPU-bound image admission is limited to two MiB per frame", async () => {
 });
 
 test("owner closure, edits and width changes send explicit worker drops", async () => {
-  const surface = kit.MakeSurface(200, 100)!;
+  const surface = requireFixture(
+    kit.MakeSurface(200, 100),
+    "skia-text-tiles.test.ts:378: expected kit.MakeSurface(200, 100)",
+  );
   const dropped: RasterParagraphInput[] = [];
   const tiles = new SkiaTextTiles(
     kit,
-    async () => result(),
+    () => fixturePromise(() => result()),
     () => {},
     (request) => dropped.push(request),
   );
@@ -427,7 +484,17 @@ test("icons replay under the tile image, so a badge's label in the image stays o
   try {
     draw();
     await Bun.sleep(0);
-    const ready = result();
+    const ready: TextRasterResult = {
+      ...result(),
+      icons: [
+        {
+          name: "shield-us",
+          rect: { left: 0, top: 0, width: 16, height: 16 },
+          color: [0, 0, 1, 1],
+          badge: true,
+        },
+      ],
+    };
     // The image is opaque red where the label would be: the top-left 8×8.
     for (let y = 0; y < 8; y++)
       for (let x = 0; x < 8; x++) {
@@ -435,13 +502,7 @@ test("icons replay under the tile image, so a badge's label in the image stays o
         ready.pixels[i] = 255;
         ready.pixels[i + 3] = 255;
       }
-    ready.icons.push({
-      name: "shield-us",
-      rect: { left: 0, top: 0, width: 16, height: 16 },
-      color: [0, 0, 1, 1],
-      badge: true,
-    } as never);
-    f.pending.shift()!(ready);
+    requireFixture(f.pending.shift(), "expected f.pending.shift()")(ready);
     await Bun.sleep(0);
     draw();
     const at = (x: number, y: number) => {
@@ -489,7 +550,16 @@ test("a plain icon still draws over the tile image (a highlight or chip under it
   try {
     draw();
     await Bun.sleep(0);
-    const ready = result();
+    const ready: TextRasterResult = {
+      ...result(),
+      icons: [
+        {
+          name: "shield-us",
+          rect: { left: 0, top: 0, width: 16, height: 16 },
+          color: [0, 0, 1, 1],
+        },
+      ],
+    };
     // The image is opaque red where the label would be: the top-left 8×8.
     for (let y = 0; y < 8; y++)
       for (let x = 0; x < 8; x++) {
@@ -497,12 +567,7 @@ test("a plain icon still draws over the tile image (a highlight or chip under it
         ready.pixels[i] = 255;
         ready.pixels[i + 3] = 255;
       }
-    ready.icons.push({
-      name: "shield-us",
-      rect: { left: 0, top: 0, width: 16, height: 16 },
-      color: [0, 0, 1, 1],
-    } as never);
-    f.pending.shift()!(ready);
+    requireFixture(f.pending.shift(), "expected f.pending.shift()")(ready);
     await Bun.sleep(0);
     draw();
     const at = (x: number, y: number) => {

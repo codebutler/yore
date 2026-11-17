@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { required } from "../std/testing/required.ts";
 import { bindAudioHost, type AudioHost, type PcmClip, type PcmOutput } from "./audio-host.ts";
 import {
   audioNow,
@@ -59,9 +60,7 @@ function graphFixture() {
       created++;
       return player;
     },
-    playEncoded: async () => {
-      throw new Error("not used");
-    },
+    playEncoded: () => Promise.reject(new Error("not used")),
     createMixBus: () => {
       throw new Error("not used");
     },
@@ -123,8 +122,9 @@ test("native output keeps precedence over a bound graph and receives remembered 
     expect(createPcmStream()).toBe(player);
     playSystemTone({ frequency: 440, duration: 0.01, volume: 0.2, waveform: "sine", decay: 0 });
     expect(nativeClips).toHaveLength(1);
-    expect(nativeClips[0]!.sampleRate).toBe(48000);
-    expect(nativeClips[0]!.data.some((value) => value !== 0)).toBe(true);
+    const nativeClip = required(nativeClips[0], "native audio clip");
+    expect(nativeClip.sampleRate).toBe(48000);
+    expect(nativeClip.data.some((value) => value !== 0)).toBe(true);
     expect(graph.clips).toHaveLength(0);
     setMasterGainValue(0.6);
     expect(nativeGain.at(-1)).toBe(0.6);
@@ -137,9 +137,13 @@ test("native output keeps precedence over a bound graph and receives remembered 
 });
 
 test("graph capability is explicit and an old receipt cannot release a later binding", () => {
-  expect(() => ensureAudio()).toThrow("Audio graph host is not bound");
+  expect(() => {
+    ensureAudio();
+  }).toThrow("Audio graph host is not bound");
   const dormant = createPcmPlayer();
-  expect(() => dormant.play(48000, [new Float32Array(1)])).toThrow("Audio graph host is not bound");
+  expect(() => {
+    dormant.play(48000, [new Float32Array(1)]);
+  }).toThrow("Audio graph host is not bound");
   dormant.close();
   const graph = graphFixture();
   const first = bindAudioGraphHost(graph.host);
@@ -157,7 +161,9 @@ test("graph capability is explicit and an old receipt cannot release a later bin
     second();
   }
   expect(audioState()).toBeNull();
-  expect(() => ensureAudio()).toThrow("Audio graph host is not bound");
+  expect(() => {
+    ensureAudio();
+  }).toThrow("Audio graph host is not bound");
 });
 
 test("a dormant PCM player acquires no graph and closing it cannot resurrect playback", () => {
@@ -166,7 +172,9 @@ test("a dormant PCM player acquires no graph and closing it cannot resurrect pla
   const graph = graphFixture();
   const release = bindAudioGraphHost(graph.host);
   try {
-    expect(() => dormant.play(48000, [new Float32Array(1)])).toThrow("closed");
+    expect(() => {
+      dormant.play(48000, [new Float32Array(1)]);
+    }).toThrow("closed");
     expect(graph.created()).toBe(0);
     const live = createPcmPlayer();
     expect(graph.created()).toBe(0);
@@ -177,7 +185,9 @@ test("a dormant PCM player acquires no graph and closing it cannot resurrect pla
     live.close();
     live.close();
     expect(graph.closed()).toBe(1);
-    expect(() => live.play(48000, [new Float32Array(1)])).toThrow("closed");
+    expect(() => {
+      live.play(48000, [new Float32Array(1)]);
+    }).toThrow("closed");
   } finally {
     release();
   }

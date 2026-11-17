@@ -1,5 +1,24 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { z } from "zod";
+const recordSchema = z.record(z.string(), z.unknown());
+/** @typedef {Record<string,unknown>} Evidence */
+/** @typedef {{name:string,evidence:string,processHandle:Bun.Subprocess<"ignore","pipe","pipe">,helperPid:number,childPid:number|null,stdout:ReturnType<typeof collect>,stderr:ReturnType<typeof collect>,exitPromise:Promise<number>,stageDeadline:number,lifetimeDeadline:number,cleaned:boolean}} Scenario */
+/** @param {unknown} error */
+function errorCode(error) {
+  return typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+}
+/** @param {unknown} error */
+function errorText(error) {
+  const stack =
+    typeof error === "object" && error !== null && "stack" in error ? error.stack : undefined;
+  return String(stack ?? error);
+}
+/** @param {unknown} value */
+function readEvidenceRecord(value) {
+  return recordSchema.parse(value);
+}
+
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
@@ -17,31 +36,36 @@ const helper =
 const expectedFailureExit = backend === "sdl" ? 1 : 2;
 const lifetimeMilliseconds = 10_000;
 const stageMilliseconds = 8_500;
+/** @type {Set<Scenario>} */
 const activeScenarios = new Set();
 
+/** @param {number} pid */
 function processAlive(pid) {
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    if (error.code === "ESRCH") return false;
+    if (errorCode(error) === "ESRCH") return false;
     throw error;
   }
 }
 
+/** @param {ReadableStream<Uint8Array>} stream */
 function collect(stream) {
+  /** @type {string[]} */
   const lines = [];
+  /** @type {ReadableStreamDefaultReader<Uint8Array> | undefined} */
   let reader;
   const completed = (async () => {
     reader = stream.getReader();
     const decoder = new TextDecoder();
     let remainder = "";
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       remainder += decoder.decode(value, { stream: true });
       const parts = remainder.split("\n");
-      remainder = parts.pop();
+      remainder = parts.pop() ?? "";
       lines.push(...parts);
     }
     remainder += decoder.decode();
@@ -50,11 +74,14 @@ function collect(stream) {
   return { lines, completed, cancel: () => reader?.cancel() };
 }
 
+/** @param {readonly string[]} lines
+ * @param {string} tag */
 function parseTagged(lines, tag) {
-  const line = lines.find((value) => value.startsWith(`${tag} `));
-  return line ? JSON.parse(line.slice(tag.length + 1)) : null;
+  const line = lines.find(/** @param {string} value */ (value) => value.startsWith(`${tag} `));
+  return line ? readEvidenceRecord(JSON.parse(line.slice(tag.length + 1))) : null;
 }
 
+/** @param {unknown} value */
 function exactTruncatedFrameStack(value) {
   if (typeof value !== "string") return false;
   const lines = value.split("\n");
@@ -64,8 +91,13 @@ function exactTruncatedFrameStack(value) {
   );
 }
 
-function classifyHelperCrashEvidence(value, childPid) {
-  if (!value || value.pid !== childPid) return null;
+/** @param {unknown} input
+ * @param {number | null} childPid */
+function classifyHelperCrashEvidence(input, childPid) {
+  const parsed = recordSchema.safeParse(input);
+  if (!parsed.success) return null;
+  const value = parsed.data;
+  if (value.pid !== childPid) return null;
   if (value.classification === "parent-eof") return "clean-eof";
   if (
     value.classification === "child-error" &&
@@ -111,6 +143,10 @@ assert.equal(
 );
 assert.equal(classifyHelperCrashEvidence({ pid: 4242, classification: "handshake" }, 4242), null);
 
+/** @template T
+ * @param {Scenario} scenario
+ * @param {T | PromiseLike<T>} promise
+ * @param {string} stage */
 async function bounded(scenario, promise, stage, cleanup = false) {
   const deadline = cleanup ? scenario.lifetimeDeadline : scenario.stageDeadline;
   const remaining = Math.max(0, deadline - performance.now());
@@ -119,10 +155,14 @@ async function bounded(scenario, promise, stage, cleanup = false) {
     Promise.resolve(promise).then((value) => ({ value })),
     Bun.sleep(remaining).then(() => ({ timeout: true })),
   ]);
-  if (result.timeout) throw new Error(`${scenario.name}: deadline at ${stage}`);
+  if ("timeout" in result) throw new Error(`${scenario.name}: deadline at ${stage}`);
   return result.value;
 }
 
+/** @template T
+ * @param {Scenario} scenario
+ * @param {()=>T | PromiseLike<T>} predicate
+ * @param {string} stage */
 async function waitFor(scenario, predicate, stage, cleanup = false) {
   const deadline = cleanup ? scenario.lifetimeDeadline : scenario.stageDeadline;
   while (performance.now() < deadline) {
@@ -138,6 +178,8 @@ async function waitFor(scenario, predicate, stage, cleanup = false) {
   throw new Error(`${scenario.name}: deadline at ${stage}`);
 }
 
+/** @param {Scenario} scenario
+ * @param {number} helperPid */
 async function directChildren(scenario, helperPid, cleanup = false) {
   const query = Bun.spawn(["/usr/bin/pgrep", "-P", String(helperPid)], {
     stdout: "pipe",
@@ -162,6 +204,10 @@ async function directChildren(scenario, helperPid, cleanup = false) {
     .filter((pid) => Number.isSafeInteger(pid) && pid > 1);
 }
 
+/** @param {string} name
+ * @param {string[]} [extraArguments]
+ * @param {Record<string,string>} [environment]
+ * @returns {Promise<Scenario>} */
 async function launch(name, extraArguments = [], environment = {}) {
   const evidence = resolve(outputDirectory, `${name}-child.json`);
   const processHandle = Bun.spawn(
@@ -182,6 +228,7 @@ async function launch(name, extraArguments = [], environment = {}) {
     },
   );
   const startedAt = performance.now();
+  /** @type {Scenario} */
   const scenario = {
     name,
     evidence,
@@ -202,34 +249,49 @@ async function launch(name, extraArguments = [], environment = {}) {
     "READY",
   );
   assert.equal(ready.helperPid, scenario.helperPid);
+  assert.ok(
+    typeof ready.childPid === "number" &&
+      Number.isSafeInteger(ready.childPid) &&
+      ready.childPid > 1,
+    "READY child PID is invalid",
+  );
+  const childPid = ready.childPid;
   const children = await waitFor(
     scenario,
     async () => {
       const values = await directChildren(scenario, scenario.helperPid);
-      return values.includes(ready.childPid) ? values : null;
+      return values.includes(childPid) ? values : null;
     },
     "direct child",
   );
   assert.equal(children.length, 1);
-  scenario.childPid = ready.childPid;
+  scenario.childPid = childPid;
   return scenario;
 }
 
+/** @param {Scenario} scenario
+ * @param {readonly (number | null)[]} pids */
 async function observeGone(scenario, pids, cleanup = false) {
-  await waitFor(scenario, () => pids.every((pid) => !processAlive(pid)), "process death", cleanup);
+  await waitFor(
+    scenario,
+    () => pids.every((pid) => pid === null || !processAlive(pid)),
+    "process death",
+    cleanup,
+  );
 }
 
+/** @param {Scenario | undefined} scenario */
 async function cleanup(scenario) {
   if (!scenario || scenario.cleaned) return;
   try {
     if (scenario.childPid && processAlive(scenario.childPid)) process.kill(scenario.childPid, 9);
   } catch (error) {
-    if (error.code !== "ESRCH") throw error;
+    if (errorCode(error) !== "ESRCH") throw error;
   }
   try {
     if (processAlive(scenario.helperPid)) scenario.processHandle.kill(9);
   } catch (error) {
-    if (error.code !== "ESRCH") throw error;
+    if (errorCode(error) !== "ESRCH") throw error;
   }
   await bounded(scenario, scenario.exitPromise, "cleanup helper exit", true).catch(() => {});
   await observeGone(scenario, [scenario.helperPid, scenario.childPid].filter(Boolean), true);
@@ -250,11 +312,13 @@ async function cleanup(scenario) {
   activeScenarios.delete(scenario);
 }
 
+/** @param {Scenario} scenario */
 async function finish(scenario) {
   let exitCode;
   try {
     exitCode = await bounded(scenario, scenario.exitPromise, "helper exit");
   } catch (error) {
+    /** @type {unknown} */
     let childEvidence = null;
     try {
       childEvidence = JSON.parse(await readFile(scenario.evidence, "utf8"));
@@ -266,7 +330,7 @@ async function finish(scenario) {
           schema: 1,
           name: scenario.name,
           incomplete: true,
-          error: String(error?.stack ?? error),
+          error: errorText(error),
           helperAlive: processAlive(scenario.helperPid),
           childAlive: scenario.childPid ? processAlive(scenario.childPid) : null,
           childEvidence,
@@ -286,8 +350,9 @@ async function finish(scenario) {
   );
   await observeGone(scenario, [scenario.helperPid, scenario.childPid]);
   const result = parseTagged(scenario.stdout.lines, "PHASE2_RESULT");
-  const child = JSON.parse(
-    await bounded(scenario, readFile(scenario.evidence, "utf8"), "evidence"),
+  assert.ok(result, "Helper result is absent");
+  const child = readEvidenceRecord(
+    JSON.parse(await bounded(scenario, readFile(scenario.evidence, "utf8"), "evidence")),
   );
   const finished = {
     exitCode,
@@ -300,6 +365,8 @@ async function finish(scenario) {
   return finished;
 }
 
+/** @param {string} name
+ * @param {{exitCode:number,result:Evidence|null,child:Evidence,stdout:readonly string[],stderr:readonly string[],helperCrashTermination?:string}} finished */
 async function persistHandoff(name, finished) {
   await writeFile(
     resolve(outputDirectory, `${name}-handoff.json`),
@@ -321,10 +388,13 @@ async function persistHandoff(name, finished) {
 }
 
 async function slotFiles() {
-  return (await readdir("/private/tmp")).filter((name) => name.startsWith("yore-native-pixel-"));
+  return (await readdir("/private/tmp")).filter(
+    /** @param {string} name */ (name) => name.startsWith("yore-native-pixel-"),
+  );
 }
 
 const slotsBefore = await slotFiles();
+/** @type {{normal:Awaited<ReturnType<typeof finish>>[],geometrySupersession:Record<string,Awaited<ReturnType<typeof finish>>>} & Record<string,unknown>} */
 const results = {
   normal: [],
   resultAllocationFault: null,
@@ -350,19 +420,24 @@ try {
       assert.equal(finished.exitCode, 0);
       assert.equal(finished.result.classification, "graceful-pattern-shutdown");
       assert.ok(
-        finished.result.resizeRequestAttempts >= 2 && finished.result.resizeRequestAttempts <= 3,
+        z.number().parse(finished.result.resizeRequestAttempts) >= 2 &&
+          z.number().parse(finished.result.resizeRequestAttempts) <= 3,
       );
       assert.ok(
-        finished.result.resizeRequestsSuperseded >= 1 &&
-          finished.result.resizeRequestsSuperseded < finished.result.resizeRequestAttempts,
+        z.number().parse(finished.result.resizeRequestsSuperseded) >= 1 &&
+          z.number().parse(finished.result.resizeRequestsSuperseded) <
+            z.number().parse(finished.result.resizeRequestAttempts),
       );
       assert.equal(finished.result.resizeCommandAccepted, true);
       assert.equal(finished.result.resizeGeometryObserved, true);
       assert.equal(finished.result.resizedLogicalWidth, 400);
       assert.equal(finished.result.geometryConsistencyCorrections, 0);
-      assert.ok(finished.result.geometryChanges >= 3 && finished.result.geometryChanges <= 5);
+      assert.ok(
+        z.number().parse(finished.result.geometryChanges) >= 3 &&
+          z.number().parse(finished.result.geometryChanges) <= 5,
+      );
       assert.equal(finished.result.surfaceRetirements, finished.result.surfaceOffers);
-      assert.equal(finished.child.finalStatus.mappedGenerations, 0);
+      assert.equal(readEvidenceRecord(finished.child.finalStatus).mappedGenerations, 0);
       results.resizeRequestSupersession = finished;
     } finally {
       await cleanup(scenario);
@@ -384,14 +459,14 @@ try {
       assert.equal(finished.result.initialLogicalWidth, 320);
       assert.equal(finished.result.resizedLogicalWidth, 464);
       assert.notEqual(finished.result.resizedLogicalWidth, 400);
-      assert.ok(finished.result.staleBeforeInstallDiscards >= 1);
-      assert.ok(finished.result.staleBeforeCopyDiscards >= 1);
-      assert.ok(finished.result.surfaceOffers >= 4);
+      assert.ok(z.number().parse(finished.result.staleBeforeInstallDiscards) >= 1);
+      assert.ok(z.number().parse(finished.result.staleBeforeCopyDiscards) >= 1);
+      assert.ok(z.number().parse(finished.result.surfaceOffers) >= 4);
       assert.equal(finished.result.surfaceRetirements, finished.result.surfaceOffers);
-      assert.ok(finished.result.peakMappedBytes <= 96 * 1024 * 1024);
+      assert.ok(z.number().parse(finished.result.peakMappedBytes) <= 96 * 1024 * 1024);
       assert.equal(finished.result.frameReleases, finished.result.verifiedFrames);
-      assert.equal(finished.child.finalStatus.mappedGenerations, 0);
-      assert.equal(finished.child.finalStatus.mappedBytes, "0");
+      assert.equal(readEvidenceRecord(finished.child.finalStatus).mappedGenerations, 0);
+      assert.equal(readEvidenceRecord(finished.child.finalStatus).mappedBytes, "0");
       assert.ok(
         finished.stderr.some((line) =>
           line.includes("source=differing-fixture-before-install logical=448.000x272.000"),
@@ -418,8 +493,8 @@ try {
       assert.equal(finished.result.resizeCommandQueued, true);
       assert.equal(finished.result.resizeCommandAccepted, true);
       assert.equal(finished.result.resizeGeometryObserved, true);
-      assert.ok(finished.result.resizeObservationPolls >= 1);
-      assert.ok(finished.result.resizeStableObservations >= 1);
+      assert.ok(z.number().parse(finished.result.resizeObservationPolls) >= 1);
+      assert.ok(z.number().parse(finished.result.resizeStableObservations) >= 1);
       assert.equal(finished.result.ignoredEmulatedMouseEvents, 4);
       assert.equal(finished.result.ignoredBackgroundActivations, 3);
       assert.equal(finished.result.legitimateButtonEvents, 4);
@@ -428,20 +503,25 @@ try {
       assert.equal(finished.result.finalUpReachedReleaseBoundary, true);
       assert.equal(finished.result.fixtureFinalButtonsReleased, true);
       assert.equal(finished.result.fixtureFinalCaptureReleased, true);
-      assert.ok(finished.result.fixtureCaptureConfirmed || finished.result.fixtureCaptureRefused);
+      assert.ok(
+        z.boolean().parse(finished.result.fixtureCaptureConfirmed) ||
+          z.boolean().parse(finished.result.fixtureCaptureRefused),
+      );
       assert.equal(finished.child.nativeInputFixture, true);
-      assert.equal(finished.child.input.setupFailureObserved, true);
-      assert.ok(finished.child.input.inputActivationCount >= 1);
-      assert.ok(finished.child.input.inputResyncCount >= 1);
-      assert.ok(finished.child.input.inputLiveCount >= 1);
-      assert.equal(finished.child.input.pointerObservations, 6);
-      assert.equal(finished.child.input.wheelObservations, 1);
-      assert.equal(finished.child.input.keyObservations, 2);
-      assert.ok(finished.child.input.focusObservations >= 2);
-      assert.ok(finished.child.input.lossObservations >= 1);
-      assert.equal(finished.child.input.separatedPhysicalAndLayoutKey, true);
-      assert.equal(finished.child.input.lateRetiringActivationRejected, true);
-      assert.equal(finished.child.input.supersededActivationRejected, true);
+      assert.equal(readEvidenceRecord(finished.child.input).setupFailureObserved, true);
+      assert.ok(
+        z.number().parse(readEvidenceRecord(finished.child.input).inputActivationCount) >= 1,
+      );
+      assert.ok(z.number().parse(readEvidenceRecord(finished.child.input).inputResyncCount) >= 1);
+      assert.ok(z.number().parse(readEvidenceRecord(finished.child.input).inputLiveCount) >= 1);
+      assert.equal(readEvidenceRecord(finished.child.input).pointerObservations, 6);
+      assert.equal(readEvidenceRecord(finished.child.input).wheelObservations, 1);
+      assert.equal(readEvidenceRecord(finished.child.input).keyObservations, 2);
+      assert.ok(z.number().parse(readEvidenceRecord(finished.child.input).focusObservations) >= 2);
+      assert.ok(z.number().parse(readEvidenceRecord(finished.child.input).lossObservations) >= 1);
+      assert.equal(readEvidenceRecord(finished.child.input).separatedPhysicalAndLayoutKey, true);
+      assert.equal(readEvidenceRecord(finished.child.input).lateRetiringActivationRejected, true);
+      assert.equal(readEvidenceRecord(finished.child.input).supersededActivationRejected, true);
       results.nativeInputFixture = finished;
     } finally {
       await cleanup(scenario);
@@ -473,16 +553,16 @@ try {
         assert.equal(finished.result.classification, "graceful-pattern-shutdown");
         assert.equal(finished.result.staleFrameDiscards, 1);
         assert.equal(finished.result[fixture.counter], 1);
-        assert.ok(finished.result.geometryChanges >= 3);
-        assert.ok(finished.result.surfaceOffers >= 3);
+        assert.ok(z.number().parse(finished.result.geometryChanges) >= 3);
+        assert.ok(z.number().parse(finished.result.surfaceOffers) >= 3);
         assert.equal(finished.result.surfaceRetirements, finished.result.surfaceOffers);
         assert.equal(finished.result.frameReleases, finished.result.verifiedFrames);
         assert.equal(finished.result.checksumMismatches, 0);
         assert.equal(finished.child.acceptedFrames, finished.child.releases);
         assert.equal(finished.child.retireRequests, finished.child.surfaceOffers);
         assert.equal(finished.child.retirements, finished.child.surfaceOffers);
-        assert.equal(finished.child.finalStatus.mappedGenerations, 0);
-        assert.equal(finished.child.finalStatus.mappedBytes, "0");
+        assert.equal(readEvidenceRecord(finished.child.finalStatus).mappedGenerations, 0);
+        assert.equal(readEvidenceRecord(finished.child.finalStatus).mappedBytes, "0");
         results.geometrySupersession[fixture.name] = finished;
       } finally {
         await cleanup(scenario);
@@ -491,48 +571,52 @@ try {
   }
 
   for (let iteration = 0; iteration < 3; iteration++) {
-    const scenario = await launch(`normal-${iteration}`);
+    const scenario = await launch(`normal-${String(iteration)}`);
     try {
       const finished = await finish(scenario);
       assert.equal(finished.exitCode, 0);
       assert.equal(finished.result.classification, "graceful-pattern-shutdown");
-      assert.ok(finished.result.verifiedFrames >= 8);
+      assert.ok(z.number().parse(finished.result.verifiedFrames) >= 8);
       assert.equal(finished.result.checksumMismatches, 0);
       assert.equal(finished.result.frameReleases, finished.result.verifiedFrames);
-      assert.ok(finished.result.surfaceOffers >= 2);
+      assert.ok(z.number().parse(finished.result.surfaceOffers) >= 2);
       assert.equal(finished.result.surfaceRetirements, finished.result.surfaceOffers);
       assert.equal(
         finished.result.verifiedFrames,
-        finished.result.framesPresented +
-          finished.result.supersededFrames +
-          finished.result.staleFrameDiscards,
+        z.number().parse(finished.result.framesPresented) +
+          z.number().parse(finished.result.supersededFrames) +
+          z.number().parse(finished.result.staleFrameDiscards),
       );
       assert.equal(finished.result.resizeCommandQueued, true);
       assert.equal(finished.result.resizeCommandAccepted, true);
       assert.equal(finished.result.resizeGeometryObserved, true);
-      assert.ok(finished.result.resizeObservationPolls >= 1);
-      assert.ok(finished.result.resizeStableObservations >= 1);
+      assert.ok(z.number().parse(finished.result.resizeObservationPolls) >= 1);
+      assert.ok(z.number().parse(finished.result.resizeStableObservations) >= 1);
       if (backend === "sdl") {
         assert.equal(finished.result.providerReleases, 0);
         assert.equal(finished.result.sharedReadCompletions, finished.result.framesPresented);
         assert.equal(finished.result.installationFailures, 0);
         assert.equal(finished.result.adapterOwnedBytes, 0);
-        assert.ok(finished.result.peakAdapterOwnedBytes > 0);
-        assert.ok(finished.result.peakAdapterOwnedBytes <= finished.result.adapterOwnedLimitBytes);
+        assert.ok(z.number().parse(finished.result.peakAdapterOwnedBytes) > 0);
+        assert.ok(
+          z.number().parse(finished.result.peakAdapterOwnedBytes) <=
+            z.number().parse(finished.result.adapterOwnedLimitBytes),
+        );
         assert.equal(finished.result.lockRequiredCopyExercised, true);
-        assert.ok(finished.result.maximumPresentationNanoseconds >= 0);
-        assert.match(finished.result.viewPngPath, /\.bmp$/);
+        assert.ok(z.number().parse(finished.result.maximumPresentationNanoseconds) >= 0);
+        assert.match(z.string().parse(finished.result.viewPngPath), /\.bmp$/);
       } else {
         assert.equal(finished.result.providerReleases, 8);
         assert.equal(finished.result.sharedReadCompletions, 0);
       }
       assert.equal(finished.child.backpressureAttempts, finished.result.surfaceOffers);
       assert.equal(
-        finished.child.retryAccepted + finished.child.retryCanceledOnRetire,
+        z.number().parse(finished.child.retryAccepted) +
+          z.number().parse(finished.child.retryCanceledOnRetire),
         finished.child.backpressureAttempts,
       );
-      assert.equal(finished.child.finalStatus.mappedGenerations, 0);
-      assert.equal(finished.child.finalStatus.mappedBytes, "0");
+      assert.equal(readEvidenceRecord(finished.child.finalStatus).mappedGenerations, 0);
+      assert.equal(readEvidenceRecord(finished.child.finalStatus).mappedBytes, "0");
       results.normal.push(finished);
     } finally {
       await cleanup(scenario);
@@ -553,8 +637,11 @@ try {
       assert.equal(finished.result.framesPresented, 0);
       assert.equal(finished.result.sharedReadCompletions, 1);
       assert.equal(finished.result.adapterOwnedBytes, 0);
-      assert.ok(finished.result.peakAdapterOwnedBytes > 0);
-      assert.ok(finished.result.peakAdapterOwnedBytes <= finished.result.adapterOwnedLimitBytes);
+      assert.ok(z.number().parse(finished.result.peakAdapterOwnedBytes) > 0);
+      assert.ok(
+        z.number().parse(finished.result.peakAdapterOwnedBytes) <=
+          z.number().parse(finished.result.adapterOwnedLimitBytes),
+      );
       results.surfaceQueryFailure = finished;
     } finally {
       await cleanup(scenario);
@@ -572,15 +659,21 @@ try {
       assert.equal(finished.result.providerReleases, 0);
       assert.equal(
         finished.result.sharedReadCompletions,
-        finished.result.framesPresented + finished.result.installationFailures,
+        z.number().parse(finished.result.framesPresented) +
+          z.number().parse(finished.result.installationFailures),
       );
       assert.ok(
-        finished.result.frameReleases >= finished.result.sharedReadCompletions &&
-          finished.result.frameReleases <= finished.result.verifiedFrames,
+        z.number().parse(finished.result.frameReleases) >=
+          z.number().parse(finished.result.sharedReadCompletions) &&
+          z.number().parse(finished.result.frameReleases) <=
+            z.number().parse(finished.result.verifiedFrames),
       );
       assert.equal(finished.result.framesPresented, 4);
       assert.equal(finished.result.adapterOwnedBytes, 0);
-      assert.ok(finished.result.peakAdapterOwnedBytes <= finished.result.adapterOwnedLimitBytes);
+      assert.ok(
+        z.number().parse(finished.result.peakAdapterOwnedBytes) <=
+          z.number().parse(finished.result.adapterOwnedLimitBytes),
+      );
       results.updateFailure = finished;
     } finally {
       await cleanup(scenario);
@@ -613,9 +706,12 @@ try {
         assert.equal(finished.result.stopEventInjected, true);
         assert.equal(finished.result.imagesCleared, true);
         assert.equal(finished.result.adapterOwnedBytes, 0);
-        assert.ok(finished.result.peakAdapterOwnedBytes <= finished.result.adapterOwnedLimitBytes);
-        assert.ok(finished.result.peakAdapterOwnedBytes > 1_048_576);
-        assert.ok(finished.result.elapsedMilliseconds < 3_500);
+        assert.ok(
+          z.number().parse(finished.result.peakAdapterOwnedBytes) <=
+            z.number().parse(finished.result.adapterOwnedLimitBytes),
+        );
+        assert.ok(z.number().parse(finished.result.peakAdapterOwnedBytes) > 1_048_576);
+        assert.ok(z.number().parse(finished.result.elapsedMilliseconds) < 3_500);
         assert.equal(finished.child.classification, "parent-eof");
         if (stop.reason === "sdl-window-close") {
           assert.equal(finished.result.framesPresented, 0);
@@ -639,12 +735,12 @@ try {
       const finished = await finish(scenario);
       assert.equal(finished.exitCode, 0);
       assert.equal(finished.result.classification, "graceful-pattern-shutdown");
-      assert.ok(finished.result.verifiedFrames >= 8);
+      assert.ok(z.number().parse(finished.result.verifiedFrames) >= 8);
       assert.equal(finished.result.checksumMismatches, 0);
       assert.equal(finished.child.acceptedFrames, finished.result.verifiedFrames);
       assert.equal(finished.child.commitFaultObserved, true);
       assert.equal(finished.child.commitFaultCode, "ERR_NATIVE_PATTERN_INJECTED_RESULT");
-      assert.equal(finished.child.finalStatus.mappedGenerations, 0);
+      assert.equal(readEvidenceRecord(finished.child.finalStatus).mappedGenerations, 0);
       results.resultAllocationFault = finished;
     } finally {
       await cleanup(scenario);
@@ -659,7 +755,7 @@ try {
       const finished = await finish(scenario);
       assert.equal(finished.exitCode, expectedFailureExit);
       assert.equal(finished.result.classification, "child-crash-or-eof");
-      assert.ok(finished.result.verifiedFrames <= 1);
+      assert.ok(z.number().parse(finished.result.verifiedFrames) <= 1);
       assert.equal(finished.child.classification, "commit-response-fault");
       assert.equal(finished.child.commitFaultObserved, true);
       assert.equal(finished.child.commitFaultCode, "ERR_NATIVE_PATTERN_INJECTED_RESPONSE");
@@ -691,17 +787,18 @@ try {
         scenario,
         async () => {
           try {
-            const value = JSON.parse(await readFile(scenario.evidence, "utf8"));
+            const value = readEvidenceRecord(JSON.parse(await readFile(scenario.evidence, "utf8")));
             return value.pid === scenario.childPid && value.classification === "handshake"
               ? value
               : null;
           } catch (error) {
-            if (error.code === "ENOENT") return null;
+            if (errorCode(error) === "ENOENT") return null;
             throw error;
           }
         },
         "child handshake evidence",
       );
+      assert.ok(scenario.childPid, "Validated child PID is absent");
       process.kill(scenario.childPid, 9);
       const exitCode = await bounded(scenario, scenario.exitPromise, "child crash helper exit");
       await bounded(
@@ -711,6 +808,7 @@ try {
       );
       await observeGone(scenario, [scenario.helperPid, scenario.childPid]);
       const result = parseTagged(scenario.stdout.lines, "PHASE2_RESULT");
+      assert.ok(result, "Helper result is absent");
       assert.equal(exitCode, expectedFailureExit);
       assert.equal(result.classification, "child-crash-or-eof");
       results.childCrash = { exitCode, result, stderr: scenario.stderr.lines };
@@ -728,12 +826,12 @@ try {
         scenario,
         async () => {
           try {
-            const value = JSON.parse(await readFile(scenario.evidence, "utf8"));
+            const value = readEvidenceRecord(JSON.parse(await readFile(scenario.evidence, "utf8")));
             return value.pid === scenario.childPid && value.classification === "handshake"
               ? value
               : null;
           } catch (error) {
-            if (error.code === "ENOENT") return null;
+            if (errorCode(error) === "ENOENT") return null;
             throw error;
           }
         },
@@ -745,12 +843,12 @@ try {
         scenario,
         async () => {
           try {
-            const value = JSON.parse(await readFile(scenario.evidence, "utf8"));
+            const value = readEvidenceRecord(JSON.parse(await readFile(scenario.evidence, "utf8")));
             return value.pid === scenario.childPid && value.classification !== "handshake"
               ? value
               : null;
           } catch (error) {
-            if (error.code === "ENOENT") return null;
+            if (errorCode(error) === "ENOENT") return null;
             throw error;
           }
         },
@@ -762,6 +860,7 @@ try {
         Promise.all([scenario.stdout.completed, scenario.stderr.completed]),
         "helper crash pipe EOF",
       );
+      /** @type {{exitCode:number,result:null,child:Evidence,stdout:string[],stderr:string[],helperCrashTermination?:string}} */
       const finished = {
         exitCode,
         result: null,

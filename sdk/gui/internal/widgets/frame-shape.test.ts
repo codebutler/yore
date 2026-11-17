@@ -2,6 +2,7 @@
 // in): a frame's title is made for its look, its children follow it, and
 // the readers answer what was set.
 
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Color } from "../../../std/color.ts";
 import { Button } from "./button.ts";
@@ -15,17 +16,17 @@ test("a Frame's children follow its face, and replacing them keeps the face", ()
   const ok = new Button("OK");
   const frame = new Frame("Options").child(ok);
   const [face] = frame.childNodes;
-  expect(frame.childNodes).toEqual([face!, ok]);
-  expect(face!.kind).toBe("box");
-  expect(textOf(face!.childNodes[0])).toBe("Options");
+  expect(frame.childNodes).toEqual([face, ok]);
+  expect(face.kind).toBe("box");
+  expect(textOf(face.childNodes[0])).toBe("Options");
   frame.replaceChildren([new Button("A"), new Button("B")]);
-  expect(frame.childNodes[0]).toBe(face!);
+  expect(frame.childNodes[0]).toBe(face);
   expect(frame.childNodes).toHaveLength(3);
   frame.clearChildren();
-  expect(frame.childNodes).toEqual([face!]);
+  expect(frame.childNodes).toEqual([face]);
   frame.title("Settings");
   expect(frame.getTitle()).toBe("Settings");
-  expect(frame.state.semantics.label).toBe("Settings");
+  expect(widgetKernel(frame).state.semantics.label).toBe("Settings");
   expect(frame.titleWidget?.getText()).toBe("Settings");
 });
 
@@ -34,7 +35,7 @@ test("a Frame's look draws its title: a legend, a caption, a section band", () =
   expect(frame.getLook()).toBe("group");
   frame.look("panel");
   expect(frame.titleWidget?.getStyle()).toBe("body");
-  expect(frame.childNodes[0]!.isHidden()).toBe(true);
+  expect(widgetKernel(frame.childNodes[0]).state.layout.hidden === true).toBe(true);
   frame.section("globe", "Storage");
   expect(frame.getLook()).toBe("section");
   expect(frame.titleWidget).toBeNull();
@@ -48,9 +49,9 @@ test("a Frame's look draws its title: a legend, a caption, a section band", () =
 test("a disabled Frame dims its border and title and is disabled itself", () => {
   const frame = new Frame("x").enabled(false);
   expect(frame.isEnabled()).toBe(false);
-  expect(frame.childNodes[0]!.state.paint.opacity).toBe(0.5);
+  expect(widgetKernel(frame.childNodes[0]).state.paint.opacity).toBe(0.5);
   frame.enabled(true);
-  expect(frame.childNodes[0]!.state.paint.opacity).toBe(1);
+  expect(widgetKernel(frame.childNodes[0]).state.paint.opacity).toBe(1);
 });
 
 test("a Shape answers what was set, a line figure included", () => {

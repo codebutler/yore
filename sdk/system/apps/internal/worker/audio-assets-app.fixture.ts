@@ -15,8 +15,8 @@ export function create() {
     bytes: async () => [
       ...new Uint8Array(await readAudioAsset("data:application/octet-stream;base64,AID/")),
     ],
-    request: async (url: string) =>
-      JSON.parse(
+    request: async (url: string) => {
+      const result: unknown = JSON.parse(
         new TextDecoder().decode(
           await readAudioAsset(
             new Request(url, {
@@ -26,7 +26,9 @@ export function create() {
             }),
           ),
         ),
-      ),
+      );
+      return result;
+    },
     refusal: async () => {
       try {
         await readAudioAsset("data:,closed");

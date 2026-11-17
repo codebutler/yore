@@ -1,3 +1,4 @@
+import { propertyAt } from "../../../../../std/record.ts";
 // Classic Mac icon-family decoding: ICN# (32×32 1-bit + mask), icl4 /
 // icl8 (4/8-bit indexed color, sharing ICN#'s mask), and the 16×16
 // small family ics#/ics4/ics8. Resolves an application's own icon via
@@ -43,13 +44,15 @@ const CLUT8 = buildClut8();
 
 function byteAt(bytes: Uint8Array, offset: number): number {
   const byte = bytes[offset];
-  if (byte === undefined) throw new RangeError(`Classic Mac icon byte ${offset} is missing`);
+  if (byte === undefined)
+    throw new RangeError(`Classic Mac icon byte ${String(offset)} is missing`);
   return byte;
 }
 
 function paletteColor(palette: readonly number[], index: number): number {
   const color = palette[index];
-  if (color === undefined) throw new RangeError(`Classic Mac palette entry ${index} is missing`);
+  if (color === undefined)
+    throw new RangeError(`Classic Mac palette entry ${String(index)} is missing`);
   return color;
 }
 
@@ -160,8 +163,8 @@ export function appIconFamilyId(fork: Uint8Array): number | null {
         }
         tables[type] = pairs;
       }
-      const frefs = tables["FREF"] || [];
-      const icons = tables["ICN#"] || [];
+      const frefs = propertyAt(tables, "FREF") || [];
+      const icons = propertyAt(tables, "ICN#") || [];
       for (const [, frefResId] of frefs) {
         const fref = getResource(fork, "FREF", asI16(frefResId));
         if (!fref || fref.length < 6) continue;

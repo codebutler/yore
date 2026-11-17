@@ -39,6 +39,43 @@ export interface AmpBackend {
   getCatChannels?(): number[];
 }
 
+const reportedAmpFailures = new WeakSet<Promise<unknown>>();
+
+/** Detached Amp work has no awaiting UI caller; report its original failure
+ * once, containing failures from the diagnostic sink itself. */
+export function observeAmpFailure(completion: Promise<unknown>, label: string): void {
+  if (reportedAmpFailures.has(completion)) return;
+  reportedAmpFailures.add(completion);
+  void completion.then(
+    () => {
+      reportedAmpFailures.delete(completion);
+    },
+    async (error: unknown) => {
+      const logger: { error(...args: unknown[]): unknown } = console;
+      try {
+        await Promise.resolve(logger.error(label, error));
+      } catch {
+        // Diagnostic failure cannot create a second detached rejection.
+      } finally {
+        reportedAmpFailures.delete(completion);
+      }
+    },
+  );
+}
+
+/** A scrub is synchronous; its resumed synth work reports through the current
+ * playback owner, with detached/reporting failures using the shared observer. */
+export function observeSeekCompletion(
+  backend: { onError?: (error: unknown) => unknown },
+  completion: Promise<unknown>,
+): void {
+  const reported = completion.catch((error: unknown) => {
+    if (backend.onError) return backend.onError(error);
+    throw error;
+  });
+  observeAmpFailure(reported, "[amp] seek failed:");
+}
+
 export async function createBackend(name: string): Promise<AmpBackend> {
   const soundfont = soundFontUrl();
   const selectedTask = createAudioTask(new URL("./backend-task.ts", import.meta.url).href, {
@@ -60,7 +97,9 @@ export async function createBackend(name: string): Promise<AmpBackend> {
     position = value.position;
     cat = value.cat;
   }
-  task.onSnapshot = (value) => snapshot(value as Snapshot);
+  task.onSnapshot = (value) => {
+    snapshot(value as Snapshot);
+  };
   task.onError = (error) => {
     failure = { error };
     playing = false;
@@ -77,7 +116,7 @@ export async function createBackend(name: string): Promise<AmpBackend> {
     if (!closed && generation === revision) snapshot(value);
   }
   function change(method: string, args: unknown[] = []) {
-    void call(method, args).catch((error) => {
+    void call(method, args).catch((error: unknown) => {
       failure = { error };
       playing = false;
       if (!closed) {
@@ -127,7 +166,7 @@ export async function createBackend(name: string): Promise<AmpBackend> {
           })),
         })),
       };
-      const override = file ? storage.getJson("yore-hybrid-channels:" + file, null) : null;
+      const override: unknown = file ? storage.getJson("yore-hybrid-channels:" + file, null) : null;
       await call("load", [data, bytes, file, override]);
     },
     isReady: () => {
@@ -166,7 +205,7 @@ export async function createBackend(name: string): Promise<AmpBackend> {
         .then(() => {
           if (!closed && generation === revision && resume && playing) task.setRunning(true);
         })
-        .catch((error) => {
+        .catch((error: unknown) => {
           failure = { error };
           playing = false;
           if (!closed) onError?.(error);
@@ -177,9 +216,13 @@ export async function createBackend(name: string): Promise<AmpBackend> {
       return Math.max(0, position - task.queuedSeconds);
     },
     getLatencySec: () => 0, // Position already follows consumed frames.
-    setChannelMuted: (channel, muted) => change("mute", [channel, muted]),
+    setChannelMuted: (channel, muted) => {
+      change("mute", [channel, muted]);
+    },
     getCatChannels: () => cat,
-    cancelPending: () => task.cancelPending(),
+    cancelPending: () => {
+      task.cancelPending();
+    },
     async dispose() {
       closed = true;
       revision++;

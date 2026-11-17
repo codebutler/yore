@@ -27,7 +27,9 @@ test("headless with an overlay reports age 0", () => {
   try {
     expect(frame(window)).toBe(0); // a new raster
     expect(frame(window)).toBe(1);
-    window.setOverlay((canvas) => canvas.clear(kit.Color(255, 0, 0)));
+    window.setOverlay((canvas) => {
+      canvas.clear(kit.Color(255, 0, 0));
+    });
     expect(frame(window)).toBe(0);
     expect(frame(window)).toBe(0);
     window.setOverlay(null);

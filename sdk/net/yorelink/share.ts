@@ -172,7 +172,9 @@ export function makeShareInfo({
         height: 260,
         // The × hides (like toggling the chip), it doesn't end the session —
         // reopen from the statusbar. Real teardown happens in close().
-        onClose: () => hide(),
+        onClose: () => {
+          hide();
+        },
       },
       (dialog) => {
         dialog.child(root);
@@ -188,13 +190,14 @@ export function makeShareInfo({
       });
     let copiedTimer: ReturnType<typeof setTimeout> | null = null;
     copyBtn.onClick(() => {
-      copyText(link);
+      const copied = copyText(link);
       copyBtn.text("Copied!");
       if (copiedTimer) clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => {
         copyBtn.text("Copy link");
         copiedTimer = null;
       }, 1200);
+      return copied;
     });
     stopBtn.onClick(() => {
       hide();
@@ -204,7 +207,7 @@ export function makeShareInfo({
         console.error("[share-info] onStop threw:", e);
       }
     });
-    win?.onKey((e) => {
+    win.onKey((e) => {
       if (e.key === "Escape") {
         hide();
         e.consume();

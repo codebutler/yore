@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
 import { windowSystem } from "../../gui/internal/window-system.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
 import { ownWindowWork } from "../window-work.ts";
@@ -20,7 +21,10 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
   .buffer;
 
 test("display lists replay only under positive scale and translation", () => {
-  const surface = kit.MakeSurface(80, 80)!;
+  const surface = requireFixture(
+    kit.MakeSurface(80, 80),
+    "skia-picture-cache.test.ts:23: expected kit.MakeSurface(80, 80)",
+  );
   const text = new SkiaText(kit, {});
   const renderer = new SkiaWidgetRenderer();
   const root = new Box()
@@ -48,12 +52,16 @@ test("display lists replay only under positive scale and translation", () => {
   });
   const tree = renderer.tree(root.id);
   const canvas = surface.getCanvas();
+  // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+  // oxlint-disable-next-line typescript/unbound-method
   const drawPicture = canvas.drawPicture;
+  // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+  // oxlint-disable-next-line typescript/unbound-method
   const getTotalMatrix = canvas.getTotalMatrix;
   let replays = 0;
   canvas.drawPicture = function (...args) {
     replays++;
-    return drawPicture.apply(this, args);
+    drawPicture.apply(this, args);
   };
   try {
     tree.flush();
@@ -88,7 +96,10 @@ test("display lists replay only under positive scale and translation", () => {
 
 test("window placement reuses local layout and pixel-aligned rasters", () => {
   for (const scale of [1, 1.5, 2]) {
-    const surface = kit.MakeSurface(600, 480)!;
+    const surface = requireFixture(
+      kit.MakeSurface(600, 480),
+      "skia-picture-cache.test.ts:91: expected kit.MakeSurface(600, 480)",
+    );
     const text = new SkiaText(kit, { ui: face, mono: face, code: face });
     const renderer = new SkiaWidgetRenderer();
     const child = new Box()
@@ -122,20 +133,26 @@ test("window placement reuses local layout and pixel-aligned rasters", () => {
     const flush = tree.layout.flush.bind(tree.layout);
     tree.layout.flush = (...args) => {
       layouts++;
-      return flush(...args);
+      {
+        flush(...args);
+        return;
+      }
     };
     const draw = () => {
       tree.flush();
       renderer.drawSurface(target, [tree]);
     };
     const pixels = () =>
-      surface.getCanvas().readPixels(0, 0, {
-        width: 600,
-        height: 480,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      })!;
+      requireFixture(
+        surface.getCanvas().readPixels(0, 0, {
+          width: 600,
+          height: 480,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "skia-picture-cache.test.ts:132: expected surface.getCanvas().readPixels(0, 0, { width: 600, height: 480, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit",
+      );
     try {
       root.setVisibility(true);
       root.setGeometry({ left: 10, top: 10 });
@@ -175,8 +192,10 @@ test("window placement reuses local layout and pixel-aligned rasters", () => {
       draw();
       expect(layouts).toBe(beforeFractional);
       const raster = pixels();
+      // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+      // oxlint-disable-next-line typescript/unbound-method
       const original = tree.blit;
-      tree.blit = (canvas) =>
+      tree.blit = (canvas) => {
         tree.painter.paint(
           canvas,
           tree.scene,
@@ -184,12 +203,13 @@ test("window placement reuses local layout and pixel-aligned rasters", () => {
           tree.pendingSliderProjections,
           tree.progressStarts,
         );
+      };
       try {
         draw();
         const direct = pixels();
         let error = 0;
         for (let i = 0; i < raster.length; i++)
-          error = Math.max(error, Math.abs(raster[i]! - direct[i]!));
+          error = Math.max(error, Math.abs(raster[i] - direct[i]));
         expect(error).toBeLessThanOrEqual(3);
       } finally {
         tree.blit = original;
@@ -213,7 +233,10 @@ test("window placement reuses local layout and pixel-aligned rasters", () => {
 });
 
 test("bulk picture culling matches direct paint through insertion, re-add, reorder and scroll", () => {
-  const surface = kit.MakeSurface(400, 320)!;
+  const surface = requireFixture(
+    kit.MakeSurface(400, 320),
+    "skia-picture-cache.test.ts:216: expected kit.MakeSurface(400, 320)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const scroller = new Box().w(180).h(100).scrollY().flexCol();
@@ -245,26 +268,34 @@ test("bulk picture culling matches direct paint through insertion, re-add, reord
   const paint = tree.painter.paint.bind(tree.painter);
   tree.painter.paint = (...args) => {
     if (args[5]) culls.push(args[5]);
-    return paint(...args);
+    {
+      paint(...args);
+      return;
+    }
   };
   const pixels = () => {
     tree.flush();
     surface.getCanvas().clear(kit.TRANSPARENT);
     renderer.draw(tree);
-    return surface.getCanvas().readPixels(0, 0, {
-      width: 400,
-      height: 320,
-      colorType: kit.ColorType.RGBA_8888,
-      alphaType: kit.AlphaType.Unpremul,
-      colorSpace: kit.ColorSpace.SRGB,
-    })!;
+    return requireFixture(
+      surface.getCanvas().readPixels(0, 0, {
+        width: 400,
+        height: 320,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "skia-picture-cache.test.ts:254: expected surface.getCanvas().readPixels(0, 0, { width: 400, height: 320, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit",
+    );
   };
   const compare = (bulk: boolean) => {
     culls.length = 0;
     const cached = pixels();
     expect(culls.some((cull) => cull.children === undefined)).toBe(bulk);
+    // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+    // oxlint-disable-next-line typescript/unbound-method
     const original = tree.blit;
-    tree.blit = (canvas) =>
+    tree.blit = (canvas) => {
       tree.painter.paint(
         canvas,
         tree.scene,
@@ -272,6 +303,7 @@ test("bulk picture culling matches direct paint through insertion, re-add, reord
         tree.pendingSliderProjections,
         tree.progressStarts,
       );
+    };
     let direct: Uint8Array;
     try {
       direct = pixels();
@@ -280,7 +312,7 @@ test("bulk picture culling matches direct paint through insertion, re-add, reord
     }
     let maximum = 0;
     for (let index = 0; index < cached.length; index++)
-      maximum = Math.max(maximum, Math.abs(cached[index]! - direct[index]!));
+      maximum = Math.max(maximum, Math.abs(cached[index] - direct[index]));
     expect(maximum).toBeLessThanOrEqual(3);
     // A stable frame resets the cache's consecutive-change bypass before
     // the next structural edit in this sequence.
@@ -341,7 +373,7 @@ test("bulk picture culling matches direct paint through insertion, re-add, reord
 
     const beforeTruncation = tree.scene.revision;
     for (let index = 0; index < 260; index++) {
-      rows[0]!.background(Color.rgb(index % 200, 60, 170));
+      rows[0].background(Color.rgb(index % 200, 60, 170));
       mounted.flush();
     }
     expect(tree.scene.changesSince(beforeTruncation)).toBeNull();
@@ -354,12 +386,16 @@ test("bulk picture culling matches direct paint through insertion, re-add, reord
 });
 
 test("unchanged window pixels are reused and invalidation replaces the owned raster", () => {
-  let surface = kit.MakeSurface(400, 240)!;
+  let surface = requireFixture(
+    kit.MakeSurface(400, 240),
+    "skia-picture-cache.test.ts:357: expected kit.MakeSurface(400, 240)",
+  );
   const text = new SkiaText(kit, { ui: face, mono: face });
   let measurementChanged: (() => void) | undefined;
   const measure = text.measure.bind(text);
   text.measure = (...args) => {
-    measurementChanged = args[5]?.changed;
+    const owner = args[5];
+    measurementChanged = owner?.changed.bind(owner);
     return measure(...args);
   };
   const renderer = new SkiaWidgetRenderer();
@@ -436,7 +472,10 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
     expect(walks).toBe(6);
     draw(); // settle the consecutive-miss bypass
     const old = tree.cachedPicture;
-    const replacement = kit.MakeSurface(400, 240)!;
+    const replacement = requireFixture(
+      kit.MakeSurface(400, 240),
+      "skia-picture-cache.test.ts:439: expected kit.MakeSurface(400, 240)",
+    );
     target.surface = replacement;
     surface.dispose();
     surface = replacement;
@@ -459,7 +498,7 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
     // A changing producer stops allocating/copying and settles back into the
     // cache on its first unchanged frame.
     for (let i = 0; i < 8; i++) {
-      caption.text(`Frame ${i}`);
+      caption.text(`Frame ${String(i)}`);
       mounted.flush();
       draw();
     }
@@ -470,9 +509,11 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
       target.scale = scale;
       root.move(17.3, 13.7);
       draw();
-      const cached = draw()!;
+      const cached = requireFixture(draw(), "skia-picture-cache.test.ts:473: expected draw()");
+      // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+      // oxlint-disable-next-line typescript/unbound-method
       const method = tree.blit;
-      tree.blit = (canvas) =>
+      tree.blit = (canvas) => {
         tree.painter.paint(
           canvas,
           tree.scene,
@@ -480,20 +521,23 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
           tree.pendingSliderProjections,
           tree.progressStarts,
         );
+      };
       let direct;
       try {
-        direct = draw()!;
+        direct = requireFixture(draw(), "skia-picture-cache.test.ts:485: expected draw()");
       } finally {
         tree.blit = method;
       }
       let maxDifference = 0;
       for (let i = 0; i < cached.length; i++)
-        maxDifference = Math.max(maxDifference, Math.abs(cached[i]! - direct[i]!));
+        maxDifference = Math.max(maxDifference, Math.abs(cached[i] - direct[i]));
       // RGBA8 intermediate premultiplication differs by up to three code
       // values; a half-pixel displacement produces much larger edge errors.
       expect(maxDifference).toBeLessThanOrEqual(3);
     }
     const canvas = surface.getCanvas();
+    // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+    // oxlint-disable-next-line typescript/unbound-method
     const allocate = canvas.makeSurface;
     tree.releasePicture();
     canvas.makeSurface = () => null;
@@ -510,7 +554,10 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
     expect(tree.cachedPicture).toBe(stable);
     expect(measurementChanged).toBeDefined();
     const beforeCompletion = walks;
-    measurementChanged!();
+    requireFixture(
+      measurementChanged,
+      "skia-picture-cache.test.ts:514: expected measurementChanged",
+    )();
     // Resource completion must dirty the picture even before the next layout.
     tree.paintCached(surface.getCanvas());
     expect(walks).toBe(beforeCompletion + 1);
@@ -555,7 +602,10 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
 
 test("deferred chrome uses compact title metrics and leaves titleless content free of a title band", () => {
   for (const noTitlebar of [false, true]) {
-    const surface = kit.MakeSurface(300, 180)!;
+    const surface = requireFixture(
+      kit.MakeSurface(300, 180),
+      "skia-picture-cache.test.ts:558: expected kit.MakeSurface(300, 180)",
+    );
     const text = new SkiaText(kit, { ui: face, mono: face });
     const root = new Window({
       frame: { name: "Compact", utility: true, noTitlebar, width: 220, height: 120 },

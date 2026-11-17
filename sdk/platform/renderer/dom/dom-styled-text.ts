@@ -42,7 +42,7 @@ export function rangeCss(format: TextRangeFormat): [string, string][] {
   }
   if (format.foreground) out.push(["color", cssColor(format.foreground)]);
   if (format.background) out.push(["background-color", cssColor(format.background)]);
-  if (format.scale !== undefined) out.push(["font-size", `${format.scale}em`]);
+  if (format.scale !== undefined) out.push(["font-size", `${String(format.scale)}em`]);
   if (format.family) {
     const family = domFontFamily(format.family);
     if (family) out.push(["font-family", family], ...fauxBoldFaceCss(format.family));
@@ -59,9 +59,9 @@ function paintBadgeBox(node: HTMLElement): void {
   const style = node.style;
   style.setProperty("display", "inline-block");
   style.setProperty("position", "relative");
-  style.setProperty("width", `${BADGE_EM}em`);
-  style.setProperty("height", `${BADGE_EM}em`);
-  style.setProperty("vertical-align", `-${BADGE_DROP_EM}em`);
+  style.setProperty("width", `${String(BADGE_EM)}em`);
+  style.setProperty("height", `${String(BADGE_EM)}em`);
+  style.setProperty("vertical-align", `-${String(BADGE_DROP_EM)}em`);
   style.setProperty("overflow", "hidden");
   style.setProperty("flex", "none");
   style.setProperty("text-decoration-line", "none");
@@ -114,7 +114,7 @@ function fitBadge(badge: HTMLElement): void {
   // Width is linear in size: measure at 100 px, in the label's own face.
   measuring.font = `${font.fontStyle} ${font.fontWeight} 100px ${font.fontFamily}`;
   const widthPerPx = measuring.measureText(label.textContent).width / 100;
-  label.style.setProperty("font-size", `${badgeLabelPx(fontPx * BADGE_EM, widthPerPx)}px`);
+  label.style.setProperty("font-size", `${String(badgeLabelPx(fontPx * BADGE_EM, widthPerPx))}px`);
 }
 
 function watchBadge(badge: HTMLElement): void {
@@ -134,7 +134,7 @@ function watchBadge(badge: HTMLElement): void {
       }
     });
     // A web font arriving changes every label's width.
-    badge.ownerDocument.fonts?.addEventListener("loadingdone", () => {
+    badge.ownerDocument.fonts.addEventListener("loadingdone", () => {
       for (const target of laidOutBadges)
         if (target.isConnected) fitBadge(target);
         else laidOutBadges.delete(target);
@@ -169,7 +169,7 @@ function badgeNode(document: Document, icon: string, badge: TextBadgeState): HTM
   style.setProperty("white-space", "nowrap");
   style.setProperty("line-height", "1");
   style.setProperty("letter-spacing", "0");
-  style.setProperty("font-size", `${BADGE_EM * (1 - 2 * BADGE_INSET_Y)}em`);
+  style.setProperty("font-size", `${String(BADGE_EM * (1 - 2 * BADGE_INSET_Y))}em`);
   if (badge.labelColor) style.setProperty("color", cssColor(badge.labelColor));
   node.append(glyph, label);
   watchBadge(node);
@@ -183,7 +183,7 @@ function linkAnchor(
   runs: LinkRun[],
 ): HTMLAnchorElement {
   const link = state.links[index];
-  if (!link) throw new RangeError(`Styled text link ${index} is out of range`);
+  if (!link) throw new RangeError(`Styled text link ${String(index)} is out of range`);
   const anchor = document.createElement("a");
   anchor.setAttribute("href", link.href);
   anchor.setAttribute("data-yore-run-link", String(index));
@@ -201,9 +201,15 @@ function linkAnchor(
     };
     // pointermove as well as pointerenter: Chromium sends no enter to an
     // anchor rebuilt under a resting pointer (interaction-events.ts).
-    anchor.addEventListener("pointerenter", () => show(true));
-    anchor.addEventListener("pointermove", () => show(true));
-    anchor.addEventListener("pointerleave", () => show(false));
+    anchor.addEventListener("pointerenter", () => {
+      show(true);
+    });
+    anchor.addEventListener("pointermove", () => {
+      show(true);
+    });
+    anchor.addEventListener("pointerleave", () => {
+      show(false);
+    });
   }
   return anchor;
 }

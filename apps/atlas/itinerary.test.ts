@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
@@ -89,10 +90,24 @@ function plan(
   }));
   const legs = [];
   for (let i = 0; i + 1 < stops.length; i++) {
-    const a = snap(net, stops[i]!.lon, stops[i]!.lat)!;
-    const b = snap(net, stops[i + 1]!.lon, stops[i + 1]!.lat)!;
+    const a = requiredFixtureValue(
+      snap(
+        net,
+        requiredFixtureValue(stops[i], "expected stops[i]").lon,
+        requiredFixtureValue(stops[i], "expected stops[i]").lat,
+      ),
+      'expected snap(net, requiredFixtureValue(stops[i], "expected stops[i]").lon, req',
+    );
+    const b = requiredFixtureValue(
+      snap(
+        net,
+        requiredFixtureValue(stops[i + 1], "expected stops[i + 1]").lon,
+        requiredFixtureValue(stops[i + 1], "expected stops[i + 1]").lat,
+      ),
+      'expected snap(net, requiredFixtureValue(stops[i + 1], "expected stops[i + 1]").',
+    );
     const r = route(net, a, b, QUICK);
-    if (!r) throw new Error(`no route for leg ${i}`);
+    if (!r) throw new Error(`no route for leg ${String(i)}`);
     legs.push(r);
   }
   const it = buildItinerary(net, legs, stops, {
@@ -152,8 +167,15 @@ describe("itinerary", () => {
       [dest(O, 90, 500), dest(O, 90, 29_500)],
     );
     expect(it.steps.map((s) => s.kind)).toEqual(["depart", "arrive"]);
-    expect(it.steps[0]!.road).toEqual({ kind: "I", number: "80", name: "80" });
-    expect(it.steps[0]!.legMeters).toBeCloseTo(29_000, -2);
+    expect(requiredFixtureValue(it.steps[0], "expected it.steps[0]").road).toEqual({
+      kind: "I",
+      number: "80",
+      name: "80",
+    });
+    expect(requiredFixtureValue(it.steps[0], "expected it.steps[0]").legMeters).toBeCloseTo(
+      29_000,
+      -2,
+    );
   });
 
   test("a hop under 2 km onto another road and back stays one step", () => {
@@ -165,12 +187,20 @@ describe("itinerary", () => {
         [dest(O, 90, 500), dest(q, 90, 19_500)],
       ).it;
     };
-    expect(instructions(hop(800)).map((s) => s.road!.name)).toEqual(["10"]);
-    expect(instructions(hop(1_900)).map((s) => s.road!.name)).toEqual(["10"]);
-    expect(instructions(hop(2_500)).map((s) => s.road!.name)).toEqual(["10", "20", "10"]);
+    expect(
+      instructions(hop(800)).map((s) => requiredFixtureValue(s.road, "expected s.road").name),
+    ).toEqual(["10"]);
+    expect(
+      instructions(hop(1_900)).map((s) => requiredFixtureValue(s.road, "expected s.road").name),
+    ).toEqual(["10"]);
+    expect(
+      instructions(hop(2_500)).map((s) => requiredFixtureValue(s.road, "expected s.road").name),
+    ).toEqual(["10", "20", "10"]);
     // Folding moves no distance.
     const folded = hop(1_900);
-    expect(instructions(folded)[0]!.legMeters).toBeCloseTo(folded.meters, 3);
+    expect(
+      requiredFixtureValue(instructions(folded)[0], "expected instructions(folded)[0]").legMeters,
+    ).toBeCloseTo(folded.meters, 3);
   });
 
   test("connectors are never named", () => {
@@ -193,9 +223,15 @@ describe("itinerary", () => {
       { joinMeters: 50, bridgeMeters: 1_000 },
     ).it;
     const ins = instructions(other);
-    expect(ins.map((s) => s.road!.name)).toEqual(["10", "20"]);
+    expect(ins.map((s) => requiredFixtureValue(s.road, "expected s.road").name)).toEqual([
+      "10",
+      "20",
+    ]);
     expect(ins[1]).toMatchObject({ kind: "turn", side: "right" });
-    expect(ins[0]!.legMeters + ins[1]!.legMeters).toBeCloseTo(other.meters, 3);
+    expect(
+      requiredFixtureValue(ins[0], "expected ins[0]").legMeters +
+        requiredFixtureValue(ins[1], "expected ins[1]").legMeters,
+    ).toBeCloseTo(other.meters, 3);
   });
 
   test("verb by angle", () => {
@@ -209,10 +245,16 @@ describe("itinerary", () => {
       [136, "sharp"],
     ];
     for (const [deg, kind] of cases) {
-      const right = instructions(turnFixture(deg).it)[1]!;
+      const right = requiredFixtureValue(
+        instructions(turnFixture(deg).it)[1],
+        "expected instructions(turnFixture(deg).it)[1]",
+      );
       expect([deg, right.kind]).toEqual([deg, kind]);
       expect(right.side).toBe(kind === "continue" ? undefined : "right");
-      const left = instructions(turnFixture(-deg).it)[1]!;
+      const left = requiredFixtureValue(
+        instructions(turnFixture(-deg).it)[1],
+        "expected instructions(turnFixture(-deg).it)[1]",
+      );
       expect([-deg, left.kind]).toEqual([-deg, kind]);
       expect(left.side).toBe(kind === "continue" ? undefined : "left");
     }
@@ -224,7 +266,10 @@ describe("itinerary", () => {
     // circle's by ~0.05° over the 2 km window, so 1° either side is used, as
     // in "verb by angle".)
     const verb = (out: number) => {
-      const st = instructions(turnFixture(out - 350, {}, {}, 350).it)[1]!;
+      const st = requiredFixtureValue(
+        instructions(turnFixture(out - 350, {}, {}, 350).it)[1],
+        "expected instructions(turnFixture(out - 350, {}, {}, 350).it)[1]",
+      );
       return [out, st.kind, st.side];
     };
     expect(verb(9)).toEqual([9, "continue", undefined]);
@@ -247,11 +292,26 @@ describe("itinerary", () => {
       side: "left",
     });
     // An expressway is limited access too; limited to limited is a plain verb.
-    expect(instructions(turnFixture(90, { expressway: true }, {}).it)[1]!.kind).toBe("exit");
-    expect(instructions(turnFixture(90, I, I).it)[1]!.kind).toBe("turn");
+    expect(
+      requiredFixtureValue(
+        instructions(turnFixture(90, { expressway: true }, {}).it)[1],
+        "expected instructions(turnFixture(90, { expressway: true }, {}).it)[1]",
+      ).kind,
+    ).toBe("exit");
+    expect(
+      requiredFixtureValue(
+        instructions(turnFixture(90, I, I).it)[1],
+        "expected instructions(turnFixture(90, I, I).it)[1]",
+      ).kind,
+    ).toBe("turn");
     // Straight on from limited access onto an ordinary road: exit, no side.
     expect(instructions(turnFixture(5, I, {}).it)[1]).toMatchObject({ kind: "exit" });
-    expect(instructions(turnFixture(5, I, {}).it)[1]!.side).toBeUndefined();
+    expect(
+      requiredFixtureValue(
+        instructions(turnFixture(5, I, {}).it)[1],
+        "expected instructions(turnFixture(5, I, {}).it)[1]",
+      ).side,
+    ).toBeUndefined();
   });
 
   test("heading 8 points", () => {
@@ -276,7 +336,7 @@ describe("itinerary", () => {
     // A step's heading is its overall bearing, start to end.
     const ne = dest(O, 45, 30_000);
     const { it } = plan([road([O, ne], "10")], [dest(O, 45, 500), dest(O, 45, 29_500)]);
-    expect(it.steps[0]!.heading).toBe("NE");
+    expect(requiredFixtureValue(it.steps[0], "expected it.steps[0]").heading).toBe("NE");
   });
 
   test("toward = next city ahead along route", () => {
@@ -294,20 +354,39 @@ describe("itinerary", () => {
       city("Aside", 60_000, 60_000), // too far off the road
     ];
     const { it } = plan(roads, pts, { cities });
-    expect(it.steps[0]!.toward).toBe("Next");
+    expect(requiredFixtureValue(it.steps[0], "expected it.steps[0]").toward).toBe("Next");
     // Leaving from inside a city's radius with its centre ahead still names it.
     const inside = city("Inside", 10_000, 3_000);
     expect(
-      plan(roads, [dest(O, 90, 2_000), pts[1]!], { cities: [inside] }).it.steps[0]!.toward,
+      requiredFixtureValue(
+        plan(roads, [dest(O, 90, 2_000), requiredFixtureValue(pts[1], "expected pts[1]")], {
+          cities: [inside],
+        }).it.steps[0],
+        'expected plan(roads, [dest(O, 90, 2_000), requiredFixtureValue(pts[1], "expecte',
+      ).toward,
     ).toBe("Inside");
     // Its centre behind the start: not ahead.
     expect(
-      plan(roads, [dest(O, 90, 15_000), pts[1]!], { cities: [inside] }).it.steps[0]!.toward,
+      requiredFixtureValue(
+        plan(roads, [dest(O, 90, 15_000), requiredFixtureValue(pts[1], "expected pts[1]")], {
+          cities: [inside],
+        }).it.steps[0],
+        'expected plan(roads, [dest(O, 90, 15_000), requiredFixtureValue(pts[1], "expect',
+      ).toward,
     ).toBe("B");
     // No city ahead: the leg's destination stop.
-    expect(plan(roads, pts, { cities: [cities[0]!] }).it.steps[0]!.toward).toBe("B");
+    expect(
+      requiredFixtureValue(
+        plan(roads, pts, { cities: [requiredFixtureValue(cities[0], "expected cities[0]")] }).it
+          .steps[0],
+        'expected plan(roads, pts, { cities: [requiredFixtureValue(cities[0], "expected ',
+      ).toward,
+    ).toBe("B");
     // The arrive row is near the nearest city to the end.
-    expect(it.steps.at(-1)!).toMatchObject({ kind: "arrive", near: "B" });
+    expect(requiredFixtureValue(it.steps.at(-1), "expected it.steps.at(-1)")).toMatchObject({
+      kind: "arrive",
+      near: "B",
+    });
   });
 
   test("toward is in front of the row, never beside it", () => {
@@ -346,8 +425,12 @@ describe("itinerary", () => {
     ]);
     // Metres from the route's start (the first stop, 500 m along the road).
     // (A great-circle offset north is not quite square to the road: ±500 m.)
-    expect(Math.abs(it.passes[0]!.meters - 79_500)).toBeLessThan(500);
-    expect(Math.abs(it.passes[1]!.meters - 149_500)).toBeLessThan(500);
+    expect(
+      Math.abs(requiredFixtureValue(it.passes[0], "expected it.passes[0]").meters - 79_500),
+    ).toBeLessThan(500);
+    expect(
+      Math.abs(requiredFixtureValue(it.passes[1], "expected it.passes[1]").meters - 149_500),
+    ).toBeLessThan(500);
   });
 
   test("state crossing row once at a vertex on the line", () => {
@@ -389,15 +472,29 @@ describe("itinerary", () => {
       { states },
     ).it;
     expect(rows(onVertex).map((s) => s.state)).toEqual(["East"]);
-    expect(rows(onVertex)[0]!.path[0]![0]).toBeCloseTo(-100, 4);
-    expect(rows(onVertex)[0]!.road!.name).toBe("10");
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(rows(onVertex)[0], "expected rows(onVertex)[0]").path[0],
+        'expected requiredFixtureValue(rows(onVertex)[0], "expected rows(onVertex)[0]").',
+      )[0],
+    ).toBeCloseTo(-100, 4);
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(rows(onVertex)[0], "expected rows(onVertex)[0]").road,
+        'expected requiredFixtureValue(rows(onVertex)[0], "expected rows(onVertex)[0]").',
+      ).name,
+    ).toBe("10");
     expect(onVertex.states).toEqual(["West", "East"]);
 
     // Along a border road that zig-zags across it every ~500 m, then into East: one row.
     const zig: [number, number][] = [];
     for (let k = 0; k <= 200; k++) zig.push([k % 2 ? -99.999 : -100.001, 39.5 + k * 0.005]);
     zig.push([-99.7, 40.5]);
-    const along = plan([road(zig, "10")], [zig[0]!, [-99.71, 40.5]], { states }).it;
+    const along = plan(
+      [road(zig, "10")],
+      [requiredFixtureValue(zig[0], "expected zig[0]"), [-99.71, 40.5]],
+      { states },
+    ).it;
     expect(rows(along).map((s) => s.state)).toEqual(["East"]);
     expect(along.states).toEqual(["West", "East"]);
 
@@ -437,17 +534,30 @@ describe("itinerary", () => {
   test("clock times from departure", () => {
     const { roads, pts } = zigzag();
     const { it, legSeconds } = plan(roads, pts);
-    expect(it.seconds).toBeCloseTo(legSeconds[0]!, 6);
+    expect(it.seconds).toBeCloseTo(
+      requiredFixtureValue(legSeconds[0], "expected legSeconds[0]"),
+      6,
+    );
     expect(it.days).toBe(1);
     const depart = dayClock(0);
-    expect(it.steps[0]!.clock).toBe(depart);
-    expect(it.steps.at(-1)!.clock).toBeCloseTo(depart + legSeconds[0]! * 1000, -1);
+    expect(requiredFixtureValue(it.steps[0], "expected it.steps[0]").clock).toBe(depart);
+    expect(requiredFixtureValue(it.steps.at(-1), "expected it.steps.at(-1)").clock).toBeCloseTo(
+      depart + requiredFixtureValue(legSeconds[0], "expected legSeconds[0]") * 1000,
+      -1,
+    );
     // Each row: departure + drive time to it (45 mph, plus the 2-minute change penalties).
     const mps = (45 * MI) / 3600;
     const ins = instructions(it);
-    expect(ins[1]!.clock).toBeCloseTo(depart + (ins[1]!.totalMeters / mps) * 1000, -1);
+    expect(requiredFixtureValue(ins[1], "expected ins[1]").clock).toBeCloseTo(
+      depart + (requiredFixtureValue(ins[1], "expected ins[1]").totalMeters / mps) * 1000,
+      -1,
+    );
     for (let k = 1; k < it.steps.length; k++)
-      expect(it.steps[k]!.clock).toBeGreaterThanOrEqual(it.steps[k - 1]!.clock);
+      expect(
+        requiredFixtureValue(it.steps[k], "expected it.steps[k]").clock,
+      ).toBeGreaterThanOrEqual(
+        requiredFixtureValue(it.steps[k - 1], "expected it.steps[k - 1]").clock,
+      );
   });
 
   test("overnight inserted when hours/day passes", () => {
@@ -475,15 +585,38 @@ describe("itinerary", () => {
     expect(hours[2]).toBeLessThan(1);
     // The split step continues next day from the overnight point, at the departure time.
     const [, turn20, night, cont20] = it.steps;
-    expect(night!.near).toBe("Midtown");
-    expect(cont20).toMatchObject({ kind: "depart", near: "Midtown", road: turn20!.road });
-    expect(cont20!.clock).toBe(dayClock(1, trip));
-    expect(cont20!.totalMeters).toBeCloseTo(night!.totalMeters, 6);
-    expect(turn20!.legMeters + cont20!.legMeters).toBeCloseTo(60_000, -2);
-    expect(turn20!.path.at(-1)).toEqual(cont20!.path[0]!);
-    expect(night!.path[0]).toEqual(cont20!.path[0]!);
+    expect(requiredFixtureValue(night, "expected night").near).toBe("Midtown");
+    expect(cont20).toMatchObject({
+      kind: "depart",
+      near: "Midtown",
+      road: requiredFixtureValue(turn20, "expected turn20").road,
+    });
+    expect(requiredFixtureValue(cont20, "expected cont20").clock).toBe(dayClock(1, trip));
+    expect(requiredFixtureValue(cont20, "expected cont20").totalMeters).toBeCloseTo(
+      requiredFixtureValue(night, "expected night").totalMeters,
+      6,
+    );
+    expect(
+      requiredFixtureValue(turn20, "expected turn20").legMeters +
+        requiredFixtureValue(cont20, "expected cont20").legMeters,
+    ).toBeCloseTo(60_000, -2);
+    expect(requiredFixtureValue(turn20, "expected turn20").path.at(-1)).toEqual(
+      requiredFixtureValue(
+        requiredFixtureValue(cont20, "expected cont20").path[0],
+        'expected requiredFixtureValue(cont20, "expected cont20").path[0]',
+      ),
+    );
+    expect(requiredFixtureValue(night, "expected night").path[0]).toEqual(
+      requiredFixtureValue(
+        requiredFixtureValue(cont20, "expected cont20").path[0],
+        'expected requiredFixtureValue(cont20, "expected cont20").path[0]',
+      ),
+    );
     // Overnights do not count as driving.
-    expect(it.seconds).toBeCloseTo(legSeconds[0]!, 6);
+    expect(it.seconds).toBeCloseTo(
+      requiredFixtureValue(legSeconds[0], "expected legSeconds[0]"),
+      6,
+    );
   });
 
   test("overnight at a stop, never at the final arrival", () => {
@@ -493,7 +626,10 @@ describe("itinerary", () => {
     const pts: [number, number][] = [dest(O, 90, 1), b, dest(c, 270, 1)];
     const first = plan(roads, pts);
     // A day exactly as long as the first leg ends at the stop.
-    const atStop = { ...DEFAULT_TRIP, hoursPerDay: first.legSeconds[0]! / 3600 };
+    const atStop = {
+      ...DEFAULT_TRIP,
+      hoursPerDay: requiredFixtureValue(first.legSeconds[0], "expected first.legSeconds[0]") / 3600,
+    };
     const { it } = plan(roads, pts, { trip: atStop });
     expect(it.steps.map((s) => s.kind)).toEqual([
       "depart",
@@ -503,8 +639,10 @@ describe("itinerary", () => {
       "arrive",
     ]);
     expect(it.days).toBe(2);
-    expect(it.steps[1]!.near).toBe("B");
-    expect(it.steps[3]!.clock).toBe(dayClock(1, atStop));
+    expect(requiredFixtureValue(it.steps[1], "expected it.steps[1]").near).toBe("B");
+    expect(requiredFixtureValue(it.steps[3], "expected it.steps[3]").clock).toBe(
+      dayClock(1, atStop),
+    );
     // A day exactly as long as the whole trip: no overnight at the arrival.
     const whole = { ...DEFAULT_TRIP, hoursPerDay: (first.it.seconds + 1e-6) / 3600 };
     expect(plan(roads, pts, { trip: whole }).it.steps.map((s) => s.kind)).toEqual([
@@ -558,15 +696,32 @@ describe("SF→Denver→Chicago", () => {
       towns: City[];
     };
     const at = (n: string): ResolvedStop => {
-      const c = us.cities.find((x) => x.name === n)!;
+      const c = requiredFixtureValue(
+        us.cities.find((x) => x.name === n),
+        "expected us.cities.find((x) => x.name === n)",
+      );
       return { lon: c.lon, lat: c.lat, label: n };
     };
     const stops = [at("San Francisco"), at("Denver"), at("Chicago")];
     const legs = [];
     for (let i = 0; i < 2; i++) {
-      const a = snap(net, stops[i]!.lon, stops[i]!.lat)!;
-      const b = snap(net, stops[i + 1]!.lon, stops[i + 1]!.lat)!;
-      legs.push(route(net, a, b, QUICK)!);
+      const a = requiredFixtureValue(
+        snap(
+          net,
+          requiredFixtureValue(stops[i], "expected stops[i]").lon,
+          requiredFixtureValue(stops[i], "expected stops[i]").lat,
+        ),
+        'expected snap(net, requiredFixtureValue(stops[i], "expected stops[i]").lon, req',
+      );
+      const b = requiredFixtureValue(
+        snap(
+          net,
+          requiredFixtureValue(stops[i + 1], "expected stops[i + 1]").lon,
+          requiredFixtureValue(stops[i + 1], "expected stops[i + 1]").lat,
+        ),
+        'expected snap(net, requiredFixtureValue(stops[i + 1], "expected stops[i + 1]").',
+      );
+      legs.push(requiredFixtureValue(route(net, a, b, QUICK), "expected route(net, a, b, QUICK)"));
     }
     legSeconds = legs.map((l) => l.seconds);
     it = buildItinerary(net, legs, stops, {
@@ -578,7 +733,8 @@ describe("SF→Denver→Chicago", () => {
   });
 
   test("road sequence, states, miles, days", () => {
-    const shield = (s: Step) => `${s.road!.kind === "I" ? "I-" : s.road!.kind}${s.road!.number}`;
+    const shield = (s: Step) =>
+      `${requiredFixtureValue(s.road, "expected s.road").kind === "I" ? "I-" : requiredFixtureValue(s.road, "expected s.road").kind}${String(requiredFixtureValue(s.road, "expected s.road").number)}`;
     // The roads driven for 50 miles or more, consecutive repeats folded.
     const main: string[] = [];
     for (const s of instructions(it))
@@ -601,14 +757,22 @@ describe("SF→Denver→Chicago", () => {
     // Directions mockup's 2,258 mi is within 0.2% of it.
     expect(Math.abs(it.meters / MI - 2_261) / 2_261).toBeLessThan(0.005);
     expect(Math.abs(it.meters / MI - 2_258) / 2_258).toBeLessThan(0.02);
-    expect(it.seconds).toBeCloseTo(legSeconds[0]! + legSeconds[1]!, 6);
+    expect(it.seconds).toBeCloseTo(
+      requiredFixtureValue(legSeconds[0], "expected legSeconds[0]") +
+        requiredFixtureValue(legSeconds[1], "expected legSeconds[1]"),
+      6,
+    );
     const driven = instructions(it).reduce((m, s) => m + s.legMeters, 0);
     expect(driven).toBeCloseTo(it.meters, 3);
     expect(it.steps.filter((s) => s.kind === "stop").map((s) => s.near)).toEqual(["Denver"]);
     // Natural Earth's "I-70" between York and Seward, NE is corrected to I-80 (ne-road-fixes.json).
-    expect(instructions(it).some((s) => s.road!.kind === "I" && s.road!.number === "70")).toBe(
-      false,
-    );
+    expect(
+      instructions(it).some(
+        (s) =>
+          requiredFixtureValue(s.road, "expected s.road").kind === "I" &&
+          requiredFixtureValue(s.road, "expected s.road").number === "70",
+      ),
+    ).toBe(false);
     expect(it.steps[0]).toMatchObject({ kind: "depart", near: "San Francisco" });
     expect(it.steps.at(-1)).toMatchObject({ kind: "arrive", near: "Chicago" });
     expect(it.days).toBe(it.steps.filter((s) => s.kind === "overnight").length + 1);
@@ -617,8 +781,16 @@ describe("SF→Denver→Chicago", () => {
     expect(hours.length).toBe(5);
     for (const h of hours) expect(h).toBeLessThanOrEqual(8 + 1e-9);
     for (let k = 1; k < it.steps.length; k++) {
-      expect(it.steps[k]!.totalMeters).toBeGreaterThanOrEqual(it.steps[k - 1]!.totalMeters - 1e-6);
-      expect(it.steps[k]!.clock).toBeGreaterThanOrEqual(it.steps[k - 1]!.clock);
+      expect(
+        requiredFixtureValue(it.steps[k], "expected it.steps[k]").totalMeters,
+      ).toBeGreaterThanOrEqual(
+        requiredFixtureValue(it.steps[k - 1], "expected it.steps[k - 1]").totalMeters - 1e-6,
+      );
+      expect(
+        requiredFixtureValue(it.steps[k], "expected it.steps[k]").clock,
+      ).toBeGreaterThanOrEqual(
+        requiredFixtureValue(it.steps[k - 1], "expected it.steps[k - 1]").clock,
+      );
     }
   });
 });

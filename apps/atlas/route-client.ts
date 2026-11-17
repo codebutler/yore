@@ -134,7 +134,7 @@ export function createRouteClient(
       dbg(
         "reply",
         m.id,
-        m.error ?? `${m.ms?.toFixed(1)} ms`,
+        m.error ?? `${String(m.ms?.toFixed(1))} ms`,
         m.buildMs ? `(network ${m.buildMs.toFixed(0)} ms)` : "",
         p ? "" : "(dropped: superseded)",
       );

@@ -1,3 +1,5 @@
+import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
@@ -45,17 +47,19 @@ beforeEach(() => {
   engine = { loads: [], calls: [], events: null };
   gecko = {
     label: "Gecko",
-    start: async (_canvas, load, events) => {
-      engine.loads.push({ url: load.url });
-      engine.events = events;
-      return {
-        dispose: async () => {},
-        load: (next) => void engine.loads.push({ url: next.url }),
-        back: () => void engine.calls.push("back"),
-        forward: () => void engine.calls.push("forward"),
-        park: (parked) => void engine.calls.push(parked ? "park" : "unpark"),
-        ownsStatus: true,
-      };
+    start: (_canvas, load, events) => {
+      return fixturePromise(() => {
+        engine.loads.push({ url: load.url });
+        engine.events = events;
+        return {
+          dispose: async () => {},
+          load: (next) => void engine.loads.push({ url: next.url }),
+          back: () => void engine.calls.push("back"),
+          forward: () => void engine.calls.push("forward"),
+          park: (parked) => void engine.calls.push(parked ? "park" : "unpark"),
+          ownsStatus: true,
+        };
+      });
     },
   };
 });
@@ -166,7 +170,10 @@ test("Gecko location updates preserve the peer key separately from the friendly 
   view.setShown(true);
   await view.navigate("https://example.test/");
   await settle();
-  const events = engine.events!;
+  const events = requiredFixtureValue(
+    engine.events,
+    "Gecko location updates preserve the peer key separately from the friendly address requires engine.events",
+  );
   const pubkey = "0123456789abcdef".repeat(4);
   for (const [change, path] of [
     ["seed", "/"],
@@ -193,7 +200,10 @@ test("a view-source address shows the given source; Back returns to the page wit
   view.setShown(true);
   await view.navigate("https://example.test/");
   await settle();
-  engine.events!.title("Example");
+  requiredFixtureValue(
+    engine.events,
+    "a view-source address shows the given source; Back returns to the page without a load requires engine.events",
+  ).title("Example");
   expect(view.hasPage.get()).toBe(true);
   expect(view.viewSourceAddress()).toBe("view-source:https://example.test/");
 
@@ -225,10 +235,13 @@ test("a view-source address shows the given source; Back returns to the page wit
 test("a typed view-source address fetches the source itself, and a refusal is a status screen", async () => {
   const realFetch = globalThis.fetch;
   const asked: string[] = [];
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    asked.push(String(input));
-    if (String(input).includes("closed")) throw new TypeError("Failed to fetch");
-    return new Response("<h1>Raw</h1>");
+  globalThis.fetch = ((input: RequestInfo | URL) => {
+    return fixturePromise(() => {
+      const address = input instanceof Request ? input.url : String(input);
+      asked.push(address);
+      if (address.includes("closed")) throw new TypeError("Failed to fetch");
+      return new Response("<h1>Raw</h1>");
+    });
   }) as typeof fetch;
   try {
     const { view } = tab();
@@ -248,8 +261,10 @@ test("a typed view-source address fetches the source itself, and a refusal is a 
 
 test("Back from a source that could not be fetched steps to the page, not a page under its address", async () => {
   const realFetch = globalThis.fetch;
-  globalThis.fetch = (async () => {
-    throw new TypeError("Failed to fetch");
+  globalThis.fetch = (() => {
+    return fixturePromise(() => {
+      throw new TypeError("Failed to fetch");
+    });
   }) as typeof fetch;
   try {
     const { view, renderer } = tab();
@@ -279,9 +294,143 @@ test("a page cannot open a view-source tab", async () => {
   view.setShown(true);
   await view.navigate("https://example.test/");
   await settle();
-  engine.events!.newWindow("view-source:file:///Home/Documents/secret.txt");
-  engine.events!.newWindow("https://example.test/next");
+  requiredFixtureValue(
+    engine.events,
+    "a page cannot open a view-source tab requires engine.events",
+  ).newWindow("view-source:file:///Home/Documents/secret.txt");
+  requiredFixtureValue(
+    engine.events,
+    "a page cannot open a view-source tab requires engine.events",
+  ).newWindow("https://example.test/next");
   await settle();
   expect(opened).toEqual(["https://example.test/next"]);
   view.dispose();
+});
+
+for (const fails of [false, true]) {
+  test(`a page's new-tab callback retains opaque completion through disposal (${fails ? "reject" : "resolve"})`, async () => {
+    const environment = hosted();
+    const { promise: completion, resolve, reject } = Promise.withResolvers<{ tab: string }>();
+    const admitted: Promise<unknown>[] = [];
+    const own = environment.retirement.own.bind(environment.retirement);
+    environment.retirement.own = (work) => {
+      admitted.push(work);
+      own(work);
+    };
+    const receivers: unknown[] = [];
+    const opened: string[] = [];
+    const options = {
+      name: "new-window-completion",
+      frames: () => Promise.resolve(),
+      openTab(this: unknown, url: string) {
+        receivers.push(this);
+        opened.push(url);
+        view.dispose();
+        return completion;
+      },
+    };
+    const view = createSurfTab(options);
+    view.pane.mount(new MeasuringRenderer(), "root", environment);
+    view.setShown(true);
+    await view.navigate("https://example.test/");
+    await settle();
+    admitted.length = 0;
+    requiredFixtureValue(engine.events, "The stand-in engine started").newWindow(
+      "https://example.test/next",
+    );
+    expect(opened).toEqual(["https://example.test/next"]);
+    expect(receivers).toEqual([options]);
+    expect(view.pane.lifecycle).toBe("disposed");
+    const adopted = requiredFixtureValue(
+      admitted.at(0),
+      "Surf admits the callback's adopting receipt",
+    );
+    let finished = false;
+    const settled = environment.retirement.settled().then(
+      () => {
+        finished = true;
+      },
+      (error: unknown) => {
+        finished = true;
+        return error;
+      },
+    );
+    await Promise.resolve();
+    expect(finished).toBe(false);
+    const result = { tab: "new-tab" };
+    const failure = new Error("new tab failed");
+    try {
+      if (fails) {
+        reject(failure);
+        expect(await settled).toBe(failure);
+      } else {
+        resolve(result);
+        expect(await adopted).toBe(result);
+        await settled;
+      }
+    } finally {
+      view.dispose();
+      environment.dispose();
+    }
+  });
+}
+
+async function sourceTab(evaluate: () => Promise<string>) {
+  gecko = {
+    label: "Gecko source stand-in",
+    start: () => Promise.resolve({ dispose: () => Promise.resolve(), evaluate }),
+  };
+  const view = createSurfTab({
+    name: "source-response",
+    openTab() {},
+    frames: () => Promise.resolve(),
+  });
+  const environment = hosted();
+  view.pane.mount(new MeasuringRenderer(), "root", environment);
+  view.setShown(true);
+  await view.navigate("https://example.test/");
+  await settle();
+  return { view, environment };
+}
+
+test("page source consumes text and remote errors while leaving unused fields opaque", async () => {
+  let answer = JSON.stringify({ text: "<p>source</p>", status: "unused" });
+  const { view, environment } = await sourceTab(() => Promise.resolve(answer));
+  try {
+    expect(await view.pageSource()).toBe("<p>source</p>");
+    answer = JSON.stringify({ error: "page fetch failed" });
+    expect(view.pageSource()).rejects.toThrow("page fetch failed");
+    await Promise.resolve();
+    answer = JSON.stringify({ text: 23 });
+    expect(view.pageSource()).rejects.toThrow("The page did not answer");
+    await Promise.resolve();
+  } finally {
+    view.dispose();
+    environment.dispose();
+  }
+});
+
+test("page source rejects malformed payloads without replacing engine failure identity", async () => {
+  let answer = "null";
+  const failure = new Error("native evaluation failed");
+  let fail = false;
+  const { view, environment } = await sourceTab(() =>
+    fail ? Promise.reject(failure) : Promise.resolve(answer),
+  );
+  try {
+    expect(view.pageSource()).rejects.toBeInstanceOf(TypeError);
+    await Promise.resolve();
+    answer = JSON.stringify({ error: { message: "not protocol text" } });
+    expect(view.pageSource()).rejects.toBeInstanceOf(TypeError);
+    await Promise.resolve();
+    answer = "{";
+    expect(view.pageSource()).rejects.toBeInstanceOf(SyntaxError);
+    await Promise.resolve();
+    fail = true;
+    expect(view.pageSource()).rejects.toBe(failure);
+    await Promise.resolve();
+  } finally {
+    view.dispose();
+    environment.dispose();
+  }
 });

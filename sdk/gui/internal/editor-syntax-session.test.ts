@@ -33,7 +33,9 @@ test("pending comment commands wait for current syntax and retain each undo step
       deliveries.push({ changed: result.changed, userEdit: result.userEdit });
     },
     undefined,
-    (work) => retirement.own(work),
+    (work) => {
+      retirement.own(work);
+    },
   );
   const apply = (input: EditingInput) => session.apply({ input }, false, constraints);
   try {
@@ -78,9 +80,9 @@ test("pending comment intent is canceled by new editing, focus, permission or la
     "remote",
   ] as const) {
     const retirement = new AsyncRetirement();
-    const session = new TextEditingSession(htmlSource, undefined, undefined, (work) =>
-      retirement.own(work),
-    );
+    const session = new TextEditingSession(htmlSource, undefined, undefined, (work) => {
+      retirement.own(work);
+    });
     const constraints = { code: true, language: "html" as "html" | "markdown" };
     const apply = (input: EditingInput, readOnly = false) =>
       session.apply({ input }, readOnly, constraints);
@@ -123,7 +125,9 @@ test("disposing a session retires a queued comment without publishing an edit", 
     htmlSource,
     (input) => received.push(input),
     undefined,
-    (work) => retirement.own(work),
+    (work) => {
+      retirement.own(work);
+    },
   );
   session.apply({ input: commentKey }, false, { code: true, language: "html" });
   session.dispose();
@@ -138,9 +142,9 @@ test("rapid Wren typing pairs delimiters from current bounded lexical evidence w
     ['"unterminated', "("],
   ] as const) {
     const retirement = new AsyncRetirement();
-    const session = new TextEditingSession("\n" + source, undefined, undefined, (work) =>
-      retirement.own(work),
-    );
+    const session = new TextEditingSession("\n" + source, undefined, undefined, (work) => {
+      retirement.own(work);
+    });
     const apply = (input: EditingInput) =>
       session.apply({ input }, false, { code: true, language: "wren" });
     try {
@@ -159,9 +163,9 @@ test("rapid Wren typing pairs delimiters from current bounded lexical evidence w
 
 test("pending syntax retains mapped colors through insertion and undo but not whole-document replacement", async () => {
   const retirement = new AsyncRetirement();
-  const session = new TextEditingSession(source, undefined, undefined, (work) =>
-    retirement.own(work),
-  );
+  const session = new TextEditingSession(source, undefined, undefined, (work) => {
+    retirement.own(work);
+  });
   const apply = (input: EditingInput) =>
     session.apply({ input }, false, { code: true, language: "wren" });
   try {
@@ -196,9 +200,9 @@ test("pending syntax retains mapped colors through insertion and undo but not wh
 
 test("a parsed preedit snapshot is never mapped as though it addressed committed text", async () => {
   const retirement = new AsyncRetirement();
-  const session = new TextEditingSession(source, undefined, undefined, (work) =>
-    retirement.own(work),
-  );
+  const session = new TextEditingSession(source, undefined, undefined, (work) => {
+    retirement.own(work);
+  });
   const apply = (input: EditingInput) =>
     session.apply({ input }, false, { code: true, language: "wren" });
   try {
@@ -224,7 +228,9 @@ test("large syntax is asynchronous, current-source only, and supplies lexical kn
   let changes = 0;
   const syntax = new EditorSyntaxSession({
     changed: () => changes++,
-    retire: (work) => retirement.own(work),
+    retire: (work) => {
+      retirement.own(work);
+    },
   });
   try {
     expect(syntax.ranges(source, "wren")).toEqual([]);
@@ -248,7 +254,9 @@ test("switching to a small document invalidates an outstanding parse", async () 
   let changes = 0;
   const syntax = new EditorSyntaxSession({
     changed: () => changes++,
-    retire: (work) => retirement.own(work),
+    retire: (work) => {
+      retirement.own(work);
+    },
   });
   syntax.ranges(source, "wren");
   expect(syntax.ranges("plain", null)).toEqual([]);
@@ -263,7 +271,9 @@ test("a language change on the same large source cannot accept the previous lang
   let changes = 0;
   const syntax = new EditorSyntaxSession({
     changed: () => changes++,
-    retire: (work) => retirement.own(work),
+    retire: (work) => {
+      retirement.own(work);
+    },
   });
   try {
     syntax.ranges(source, "wren");
@@ -284,9 +294,13 @@ test("a readiness callback failure is retained by the awaited owner with its ide
   const syntax = new EditorSyntaxSession({
     changed: () => {
       called = true;
+      // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+      // oxlint-disable-next-line typescript/only-throw-error
       throw failure;
     },
-    retire: (work) => retirement.own(work),
+    retire: (work) => {
+      retirement.own(work);
+    },
   });
   syntax.ranges(source, "wren");
   await settled(() => called);
@@ -301,7 +315,9 @@ test("mounted syntax readiness changes presentation without editing bytes, selec
     source,
     undefined,
     () => notifications++,
-    (work) => retirement.own(work),
+    (work) => {
+      retirement.own(work);
+    },
   );
   const read = () =>
     session.apply({ input: { type: "read" } }, false, { code: true, language: "wren" });
@@ -331,7 +347,12 @@ test("mounted syntax readiness changes presentation without editing bytes, selec
 
 test("accepted worker syntax expands structural selections without reparsing on the host", async () => {
   const retirement = new AsyncRetirement();
-  const syntax = new EditorSyntaxSession({ changed() {}, retire: (work) => retirement.own(work) });
+  const syntax = new EditorSyntaxSession({
+    changed() {},
+    retire: (work) => {
+      retirement.own(work);
+    },
+  });
   const document = "[" + Array(5000).fill('{"a":1}').join(",") + "]";
   try {
     expect(syntax.parentSelection(document, "json", 6, 6)).toBeNull();
@@ -356,7 +377,9 @@ test("pending structural commands retain order and execute read-only after synta
         session.apply({ input }, true, constraints);
       },
       undefined,
-      (work) => retirement.own(work),
+      (work) => {
+        retirement.own(work);
+      },
     );
     const apply = (input: EditingInput) => session.apply({ input }, true, constraints);
     const key: EditingInput = {
@@ -403,7 +426,9 @@ test("new selection, typing and focus cancel pending structural navigation", asy
         session.apply({ input: ready }, false, constraints);
       },
       undefined,
-      (work) => retirement.own(work),
+      (work) => {
+        retirement.own(work);
+      },
     );
     const apply = (value: EditingInput) => session.apply({ input: value }, false, constraints);
     try {
@@ -437,7 +462,9 @@ test("syntax arrows queued during parsing preserve direction and selection exten
       apply(input);
     },
     undefined,
-    (work) => retirement.own(work),
+    (work) => {
+      retirement.own(work);
+    },
   );
   const apply = (input: EditingInput) =>
     session.apply({ input }, true, { code: true, language: "json" });

@@ -1,3 +1,4 @@
+import { z } from "zod";
 // Run identical harnesses in two prepared worktrees, never concurrently.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -22,7 +23,7 @@ if (!values.before || !values.out || ![runs, samples].every((n) => Number.isInte
   throw new Error(
     "Usage: bun scripts/renderer/compare-performance.ts --before WORKTREE --after WORKTREE --out /tmp/results [--runs 3] [--samples 120] [--scenario scroll]",
   );
-const directories = { before: resolve(values.before), after: resolve(values.after!) };
+const directories = { before: resolve(values.before), after: resolve(values.after) };
 for (const file of ["benchmark.ts", "performance-stats.ts"]) {
   const hash = (dir: string) =>
     createHash("sha256")
@@ -33,22 +34,27 @@ for (const file of ["benchmark.ts", "performance-stats.ts"]) {
 }
 const out = resolve(values.out);
 mkdirSync(out, { recursive: true });
-interface Report {
-  workload: string;
-  schema: number;
-  environment: { [key: string]: unknown };
-  results: Array<{
-    name: string;
-    metrics: { total: { min: number; median: number; p95: number } };
-  }>;
-}
+const reportSchema = z.looseObject({
+  workload: z.string(),
+  schema: z.number(),
+  environment: z.record(z.string(), z.unknown()),
+  results: z.array(
+    z.looseObject({
+      name: z.string(),
+      metrics: z.looseObject({
+        total: z.looseObject({ min: z.number(), median: z.number(), p95: z.number() }),
+      }),
+    }),
+  ),
+});
+type Report = z.infer<typeof reportSchema>;
 const reports: Record<"before" | "after", Report[]> = { before: [], after: [] };
 for (let run = 0; run < runs; run++) {
   // AB, BA, AB reduces monotonic thermal/load drift bias.
   const order = run % 2 ? (["after", "before"] as const) : (["before", "after"] as const);
   for (const side of order) {
-    const output = join(out, `${side}-${run + 1}.json`);
-    console.error(`Run ${run + 1}/${runs}: ${side}`);
+    const output = join(out, `${side}-${String(run + 1)}.json`);
+    console.error(`Run ${String(run + 1)}/${String(runs)}: ${side}`);
     const args = [
       process.execPath,
       "scripts/renderer/benchmark.ts",
@@ -61,11 +67,12 @@ for (let run = 0; run < runs; run++) {
     if (values.inactive) args.push("--inactive");
     const child = Bun.spawn(args, { cwd: directories[side], stdout: "inherit", stderr: "inherit" });
     const code = await child.exited;
-    if (code !== 0) throw new Error(`${side} benchmark failed (${code})`);
-    reports[side].push(JSON.parse(readFileSync(output, "utf8")));
+    if (code !== 0) throw new Error(`${side} benchmark failed (${String(code)})`);
+    const parsed: unknown = JSON.parse(readFileSync(output, "utf8"));
+    reports[side].push(reportSchema.parse(parsed));
   }
 }
-const first = reports.before[0]!;
+const first = reports.before[0];
 const comparable = [
   "backend",
   "bun",

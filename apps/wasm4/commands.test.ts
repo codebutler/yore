@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
@@ -10,7 +11,9 @@ function build() {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "wasm4-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, "wasm4-commands");
-  root.own(() => mounted.unmount());
+  root.own(() => {
+    mounted.unmount();
+  });
   windowSystem(root).reveal(false);
   const view = buildWasm4View(root);
   createWasm4Driver(view, root);
@@ -32,7 +35,10 @@ test("WASM-4 declares its commands, the title list and the toolbar default", () 
     ["wasm4.clear-disk", "Clear Disk…", null, [], "Disk"],
   ];
   for (const [id, label, icon, chords, group] of spec) {
-    const command = win.command(id)!;
+    const command = requiredFixtureValue(
+      win.command(id),
+      "WASM-4 declares its commands, the title list and the toolbar default requires win.command(id)",
+    );
     expect([
       id,
       command.getLabel(),
@@ -88,7 +94,10 @@ test("only Open is available until a cartridge is playing", () => {
 
 test("a key the game maps never reaches the plain-key commands", () => {
   const { win, view, renderer } = build();
-  const load = win.command("wasm4.load-state")!;
+  const load = requiredFixtureValue(
+    win.command("wasm4.load-state"),
+    'a key the game maps never reaches the plain-key commands requires win.command("wasm4.load-state")',
+  );
   load.enabled(true);
   let runs = 0;
   load.onRun(() => void runs++);

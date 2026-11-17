@@ -75,8 +75,9 @@ export function serveRichEditing(
             data.operation.readOnly,
           ).selectionFragment;
       }
-      debug(data, "mutated", { revision: owner!.snapshot().state.revision });
-      const value = owner!.snapshot();
+      const currentOwner = owner;
+      debug(data, "mutated", { revision: currentOwner.snapshot().state.revision });
+      const value = currentOwner.snapshot();
       debug(data, "snapshot", {
         revision: value.state.revision,
         textLength: value.state.text.length,

@@ -8,6 +8,7 @@
 // map selects the row here, and the table scrolls it into view; Enter or a
 // double-click zooms the map to the row's stretch (route-hit.ts stepTarget).
 
+import { atIndex } from "../must.ts";
 import {
   Box,
   DataTable,
@@ -85,13 +86,13 @@ function buildTable(ctx: AtlasContext): Widget {
   let rows: ItineraryRow[] = [];
   let cells: DataTableCell[][] = [];
   let serial = 0;
-  const idOf = (i: number) => `${serial}:${i}`;
+  const idOf = (i: number) => `${String(serial)}:${String(i)}`;
   const indexOf = (id: string) => Number(id.slice(id.indexOf(":") + 1));
 
   const show = (selected: number | null) => {
     const data: DataTableRow[] = rows.map((row, i) => ({
       id: idOf(i),
-      cells: cells[i]!,
+      cells: atIndex(cells, i),
       selected: i === selected,
       muted: row.muted,
     }));
@@ -114,10 +115,12 @@ function buildTable(ctx: AtlasContext): Widget {
         ]);
         // "San Francisco → Denver → Chicago · 31 steps" (driving rows).
         const places = it
-          ? [...stopLetters(it).keys()].map((i) => (it.steps[i]!.near ?? "").replace(/,.*$/, ""))
+          ? [...stopLetters(it).keys()].map((i) =>
+              (atIndex(it.steps, i).near ?? "").replace(/,.*$/, ""),
+            )
           : [];
         const steps = rows.filter((r) => r.head !== "").length;
-        header.text(places.length ? `${places.join(" → ")} · ${steps} steps` : "");
+        header.text(places.length ? `${places.join(" → ")} · ${String(steps)} steps` : "");
         show(ctx.selectedStep.get());
       });
     }),
@@ -132,7 +135,9 @@ function buildTable(ctx: AtlasContext): Widget {
     }),
   );
 
-  table.onRowClick(({ id }) => ctx.selectedStep.set(indexOf(id)));
+  table.onRowClick(({ id }) => {
+    ctx.selectedStep.set(indexOf(id));
+  });
   table.onRowDblClick((id) => {
     const i = indexOf(id);
     ctx.selectedStep.set(i);

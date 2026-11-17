@@ -18,7 +18,7 @@ export function buildBindingEditor(opts: {
   readonly customEditor: CodeEditor;
   readonly preferCustom?: boolean;
   onFormula(formula: string): void;
-  submit(): void;
+  submit(this: void): void;
 }) {
   const picked = selectedBinding(opts.initial, opts.sources);
   const mode = signal(
@@ -34,7 +34,9 @@ export function buildBindingEditor(opts: {
     return selected ? transformedBinding(selected, transformOn.get() ? transform.get() : "") : "";
   });
   const custom = signal(opts.initial);
-  opts.customEditor.onChange((text) => custom.set(text));
+  opts.customEditor.onChange((text) => {
+    custom.set(text);
+  });
   const expression = computed(() => (mode.get() === "source" ? formula.get() : custom.get()));
   const objectPicker = new Select()
     .ariaLabel("Source object")
@@ -62,7 +64,9 @@ export function buildBindingEditor(opts: {
     )
     .bindValue(sourceId)
     .bindEnabled(computed(() => !!object.get()))
-    .onChange((value) => sourceId.set(value));
+    .onChange((value) => {
+      sourceId.set(value);
+    });
   const transformEditor = new CodeEditor()
     .language("wren")
     .commandLine()
@@ -70,7 +74,9 @@ export function buildBindingEditor(opts: {
     .placeholder('For example: value * 2 or "%(value) items"')
     .doc(transform.get())
     .minH(28)
-    .onChange((text) => transform.set(text))
+    .onChange((text) => {
+      transform.set(text);
+    })
     .onSubmit(opts.submit);
   const root = new Box()
     .flexCol()
@@ -112,7 +118,9 @@ export function buildBindingEditor(opts: {
           new Checkbox("Transform value")
             .ariaLabel("Transform value")
             .bindChecked(transformOn)
-            .onChange((on) => transformOn.set(on)),
+            .onChange((on) => {
+              transformOn.set(on);
+            }),
           new Box()
             .flexCol()
             .gap(4)
@@ -129,7 +137,11 @@ export function buildBindingEditor(opts: {
         .bindVisible(computed(() => mode.get() === "custom"))
         .child(opts.customEditor),
     ]);
-  root.own(effect(() => opts.onFormula(expression.get())));
+  root.own(
+    effect(() => {
+      opts.onFormula(expression.get());
+    }),
+  );
   return {
     root,
     expression,

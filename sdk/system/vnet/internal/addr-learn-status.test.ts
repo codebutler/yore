@@ -1,3 +1,4 @@
+import { required as requireFixture } from "../../../std/testing/required.ts";
 // addr-learn-status.test.ts — L5 wiring: a guest frame written into an attached
 // port is tee'd through the per-port learner, and the learned addresses surface
 // on getStatus().ports[].addrs (link-local omitted there, available via
@@ -43,7 +44,9 @@ test("guest frames populate getStatus().ports[].addrs; link-local via getPortAdd
   const stream = {
     readable: new ReadableStream<Uint8Array>({
       start(controller) {
-        emit = (f) => controller.enqueue(f);
+        emit = (f) => {
+          controller.enqueue(f);
+        };
       },
     }),
     writable: new WritableStream<Uint8Array>({ write() {} }),
@@ -52,21 +55,29 @@ test("guest frames populate getStatus().ports[].addrs; link-local via getPortAdd
 
   const ula = "fdcb:0:0:2:1111::7";
   const linkLocal = "fe80::5054:ff:fecb:101";
-  emit!(frameFrom(ula));
-  emit!(frameFrom(linkLocal));
+  requireFixture(emit, "addr-learn-status.test.ts:56: expected emit")(frameFrom(ula));
+  requireFixture(emit, "addr-learn-status.test.ts:57: expected emit")(frameFrom(linkLocal));
   await sleep(50); // let the tee + tap pump drain
 
   const port = vnet.getStatus().ports.find((p) => p.id === handle.id);
   expect(port).toBeDefined();
-  expect(port!.addrs.ip6).toEqual([formatIp(ip6(ula))]);
-  expect(port!.addrs.ip4).toEqual([]);
+  expect(requireFixture(port, "addr-learn-status.test.ts:61: expected port").addrs.ip6).toEqual([
+    formatIp(ip6(ula)),
+  ]);
+  expect(requireFixture(port, "addr-learn-status.test.ts:62: expected port").addrs.ip4).toEqual([]);
   // Link-local is deliberately absent from the status shape…
-  expect(JSON.stringify(port!.addrs)).not.toContain("fe80");
+  expect(
+    JSON.stringify(requireFixture(port, "addr-learn-status.test.ts:64: expected port").addrs),
+  ).not.toContain("fe80");
   // …but the full per-MAC snapshot carries it.
   const full = vnet.getPortAddrs(handle.id);
   expect(full).not.toBeNull();
-  expect(full![0].mac).toBe("52:54:00:cb:01:01");
-  expect(full![0].ip6LinkLocal).toEqual([formatIp(ip6(linkLocal))]);
+  expect(requireFixture(full, "addr-learn-status.test.ts:68: expected full")[0].mac).toBe(
+    "52:54:00:cb:01:01",
+  );
+  expect(
+    requireFixture(full, "addr-learn-status.test.ts:69: expected full")[0].ip6LinkLocal,
+  ).toEqual([formatIp(ip6(linkLocal))]);
 
   handle.detach();
   expect(vnet.getPortAddrs(handle.id)).toBeNull();

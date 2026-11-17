@@ -42,15 +42,15 @@ for (const [name, create] of [
     };
     try {
       const bytes = new ArrayBuffer(4);
-      expect(() =>
+      expect(() => {
         worker.postMessage(
           {
             ...attach,
             target: { type: "canvas-worker-transfer", width: 40, height: 30, displayPaced: true },
           },
           [bytes],
-        ),
-      ).toThrow("Canvas worker transfer is no longer available");
+        );
+      }).toThrow("Canvas worker transfer is no longer available");
       expect(bytes.byteLength).toBe(4);
       worker.postMessage(attach);
       worker.postMessage({ type: "surface", op: "resize", surface: 1, size: attach.size });
@@ -84,7 +84,9 @@ for (const [name, create] of [
       ]);
       const closing = worker.terminate();
       expect(worker.terminate()).toBe(closing);
-      expect(() => worker.postMessage(attach)).toThrow("exited");
+      expect(() => {
+        worker.postMessage(attach);
+      }).toThrow("exited");
       await closing;
     } finally {
       await worker.terminate();

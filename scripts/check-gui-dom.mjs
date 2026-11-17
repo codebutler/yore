@@ -13,7 +13,9 @@ const LEGACY_IDENTIFIERS = new Set(["El", "ElRoot", "createEl", "wrapEl"]);
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".mjs"]);
 const root = process.cwd();
 
+/** @param {string} directory @returns {string[]} */
 function collectSourceFiles(directory) {
+  /** @type {string[]} */
   const files = [];
   for (const name of readdirSync(directory)) {
     const path = join(directory, name);
@@ -31,6 +33,7 @@ const files = ["sdk", "shell", "apps"]
   .map((dir) => join(root, dir))
   .filter((dir) => existsSync(dir))
   .flatMap(collectSourceFiles);
+/** @type {string[]} */
 const findings = [];
 
 for (const file of files) {
@@ -43,10 +46,13 @@ for (const file of files) {
     file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
 
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (ts.isIdentifier(node) && LEGACY_IDENTIFIERS.has(node.text)) {
       const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source));
-      findings.push(`${rel}:${line + 1}:${character + 1}: legacy \`${node.text}\` identifier`);
+      findings.push(
+        `${rel}:${String(line + 1)}:${String(character + 1)}: legacy \`${node.text}\` identifier`,
+      );
     }
     ts.forEachChild(node, visit);
   };
@@ -63,6 +69,6 @@ if (findings.length > 0) {
 }
 
 console.log(
-  `✓ legacy element-wrapper gate: ${files.length} js/sdk source files contain no ` +
+  `✓ legacy element-wrapper gate: ${String(files.length)} js/sdk source files contain no ` +
     "El, ElRoot, createEl, or wrapEl identifiers.",
 );

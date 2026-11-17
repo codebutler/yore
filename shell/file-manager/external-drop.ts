@@ -34,7 +34,7 @@ import type { ExternalDropFile } from "../../sdk/gui/toolkit.ts";
 // fallback for the catch-all `file` type where there's no per-type
 // curated glyph. Image/audio/video/note get their glyphs from
 // icon-glyph.js based on `type`.
-const KIND_ICONS: Record<string, string> = {
+const KIND_ICONS: Partial<Record<string, string>> = {
   audio: "px-volume-1",
   video: "px-video",
   image: "px-image",
@@ -114,8 +114,10 @@ async function tryPluginFold(file: File) {
   for (const p of claimants) {
     try {
       const mod = await loadPlugin(p);
-      const plan = await mod.foldIngest?.(name, bytes);
-      if (plan) return plan;
+      const plan = mod.foldIngest?.(name, bytes);
+      // Pinned fold plugins are synchronous; retain the original await's yield.
+      await Promise.resolve();
+      if (plan) return await plan;
     } catch (err) {
       console.warn("[external-drop] plugin fold failed:", p.id, name, err);
     }
@@ -240,7 +242,7 @@ function createImportSession() {
     dispose(): Promise<void> {
       return (closing ??= Promise.resolve().then(async () => {
         const results = await Promise.allSettled(imports);
-        const failures = results.flatMap((result) =>
+        const failures = results.flatMap((result): unknown[] =>
           result.status === "rejected" ? [result.reason] : [],
         );
         if (failures.length === 1) throw failures[0];
@@ -266,7 +268,7 @@ function createImportSession() {
               : file,
           ),
         );
-        const failures = snapshots.flatMap((result) =>
+        const failures = snapshots.flatMap((result): unknown[] =>
           result.status === "rejected" ? [result.reason] : [],
         );
         if (failures.length === 1) throw failures[0];
@@ -316,7 +318,7 @@ export function importOutsideDrop(files: readonly ExternalDropFile[]): Promise<s
 /** A drop that arrived after the desktop ended: said in the console always,
  *  and as a notification where one can still be shown. */
 function reportEndedDrop(count: number): void {
-  const message = `the desktop has ended: ${count} dropped file${count === 1 ? " was" : "s were"} not imported`;
+  const message = `the desktop has ended: ${String(count)} dropped file${count === 1 ? " was" : "s were"} not imported`;
   console.warn(`[external-drop] ${message}`);
   try {
     reportOutsideDropError(new Error(message));
@@ -376,12 +378,14 @@ async function importFiles(
         );
         const written = await files.write(path, built.record);
         if (path === staging) ownedId = written.id;
-        return String(built.nameHint);
+        return built.nameHint;
       }
       const preferred = await writeEntry(entry, staging);
       const name = await files.uniqueName(destination, preferred);
-      const published = await files.renameById(ownedId!, { name, overwrite: false });
-      paths.push(published.path!);
+      if (ownedId === undefined) throw new Error("Imported staging entry has no file id");
+      const published = await files.renameById(ownedId, { name, overwrite: false });
+      if (published.path == null) throw new Error("Imported file has no published path");
+      paths.push(published.path);
     } catch (error) {
       try {
         if (ownedId && (await files.pathFor(ownedId)) === staging) await files.remove(staging);

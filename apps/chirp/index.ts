@@ -12,6 +12,7 @@ import {
 } from "../../sdk/system/windows/toolkit-app.ts";
 import { closeWindow, showWindowGroup } from "../../sdk/system/windows.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import * as tray from "../../sdk/system/tray.ts";
@@ -31,27 +32,32 @@ const APP_ID = "chirp";
 const TRAY_ID = "chirp";
 
 export function create(context: AppFactoryContext) {
+  const retirement = new AsyncRetirement();
+  let quitting = false;
+  const isLive = (): boolean => !quitting;
   const store = createChirpStore();
   const cleanups: Array<() => void> = [];
   let netStarted = false;
   let hydrated = false;
   let subscribed = false;
 
-  function ensureTray(show: () => void): void {
+  function ensureTray(show: () => Promise<unknown>): void {
     if (tray.has(TRAY_ID)) return;
     tray.add({
       id: TRAY_ID,
       label: "Chirp",
       icon: "px-twitter",
     });
-    tray.onClick(TRAY_ID, show);
+    tray.onClick(TRAY_ID, () => {
+      if (isLive()) retirement.own(show());
+    });
   }
 
   function updateTrayBadge(): void {
     const n = store.unread();
     if (tray.has(TRAY_ID)) {
       try {
-        tray.update(TRAY_ID, { attention: n > 0, label: n > 0 ? `Chirp (${n})` : "Chirp" });
+        tray.update(TRAY_ID, { attention: n > 0, label: n > 0 ? `Chirp (${String(n)})` : "Chirp" });
       } catch {
         /* */
       }
@@ -61,27 +67,57 @@ export function create(context: AppFactoryContext) {
   function subscribeBus(view: ChirpViewHandle): void {
     if (subscribed) return;
     subscribed = true;
-    cleanups.push(busOn(TOPIC_FOLLOWS_CHANGED, () => store.refreshFollows()));
-    cleanups.push(busOn(TOPIC_BLOCKS_CHANGED, () => store.refreshBlocks()));
-    cleanups.push(busOn(TOPIC_MUTES_CHANGED, () => store.refreshMutes()));
-    cleanups.push(busOn(TOPIC_LISTS_CHANGED, () => view.refreshLists()));
+    cleanups.push(
+      busOn(TOPIC_FOLLOWS_CHANGED, () => {
+        if (isLive()) retirement.own(store.refreshFollows());
+      }),
+    );
+    cleanups.push(
+      busOn(TOPIC_BLOCKS_CHANGED, () => {
+        if (isLive()) retirement.own(store.refreshBlocks());
+      }),
+    );
+    cleanups.push(
+      busOn(TOPIC_MUTES_CHANGED, () => {
+        if (isLive()) retirement.own(store.refreshMutes());
+      }),
+    );
+    cleanups.push(
+      busOn(TOPIC_LISTS_CHANGED, () => {
+        if (isLive()) view.refreshLists();
+      }),
+    );
     const dms = watchDms(() => {
+      if (!isLive()) return;
       updateTrayBadge();
       view.bumpStatus();
     });
-    cleanups.push(() => void dms.then((sub) => sub.cancel()));
+    retirement.own(dms);
+    cleanups.push(() => {
+      // Acquisition failure belongs to the original receipt above; this
+      // release receipt owns cancellation failure without duplicating it.
+      retirement.own(
+        dms.then(
+          (sub) => {
+            sub.cancel();
+          },
+          () => {},
+        ),
+      );
+    });
   }
 
   // Posting, replying and quoting each pop out a small window of their own,
   // the way an IM opens one. They belong to the app, so quitting sweeps them.
   let composeSeq = 0;
   async function openCompose(request: ComposeRequest): Promise<void> {
+    if (!isLive()) return;
     const seq = ++composeSeq;
     let winRef: Window | null = null;
     const { win, value } = await mountToolkitWindow(
       {
         app: APP_ID,
-        title: "chirp:compose:" + seq,
+        title: "chirp:compose:" + String(seq),
         label: composeLabel(store, request),
         minimized: true,
         isolated: true,
@@ -95,14 +131,25 @@ export function create(context: AppFactoryContext) {
           store,
           request,
           onDone: () => {
-            if (winRef) void closeWindow(winRef);
+            if (winRef) return closeWindow(winRef);
+            return;
           },
         }),
     );
     winRef = win;
+    if (!isLive()) {
+      value?.dispose();
+      await closeWindow(win);
+      return;
+    }
     onWindowClose(win, () => value?.dispose());
     showWindowGroup(win);
-    setTimeout(() => value?.focus(), 80);
+    const focusTimer = setTimeout(() => {
+      if (isLive() && win.lifecycle === "mounted") value?.focus();
+    }, 80);
+    win.own(() => {
+      clearTimeout(focusTimer);
+    });
   }
 
   const app = toolkitApp<ChirpViewHandle>(
@@ -122,65 +169,106 @@ export function create(context: AppFactoryContext) {
       minWidth: 400,
       minHeight: 420,
     },
-    (window) => buildChirpView(window, { store, compose: (request) => void openCompose(request) }),
+    (window) =>
+      buildChirpView(window, {
+        store,
+        compose: (request) => {
+          const completion = openCompose(request);
+          retirement.own(completion);
+          return completion;
+        },
+      }),
     {
       async onShow(view) {
-        ensureTray(() => {
-          void toggleAppVisibility(APP_ID).then(() => {
-            if (app.isVisible()) app.active()?.openNotifications();
-          });
-        });
+        if (!isLive()) return;
+        ensureTray(() =>
+          toggleAppVisibility(APP_ID).then(() => {
+            if (isLive() && app.isVisible()) app.active()?.openNotifications();
+          }),
+        );
         subscribeBus(view);
         if (!hydrated) {
           hydrated = true;
-          await store.hydrate();
+          const hydration = store.hydrate();
+          retirement.own(hydration);
+          await hydration;
         }
+        if (!isLive()) return;
         view.bumpStatus();
         if (!netStarted) {
           netStarted = true;
-          await netStart({
+          const startup = netStart({
             onEvent: (ev) => {
+              if (!isLive()) return;
               store.ingestEvent(ev);
               updateTrayBadge();
               app.active()?.bumpStatus();
             },
-            onProfile: (ev) => store.ingestProfile(ev),
+            onProfile: (ev) => {
+              if (isLive()) store.ingestProfile(ev);
+            },
             onRoster: (r) => {
+              if (!isLive()) return;
               store.setRoster(r);
               app.active()?.bumpStatus();
             },
           });
-          view.bumpStatus();
+          retirement.own(startup);
+          await startup;
+          if (isLive()) view.bumpStatus();
         }
       },
-      onQuit(view) {
-        view.dispose();
-        tray.remove(TRAY_ID);
-        for (const fn of cleanups) {
-          try {
-            fn();
-          } catch {}
+      async onQuit(view) {
+        quitting = true;
+        let failed = false;
+        let primary: unknown;
+        try {
+          view.dispose();
+          tray.remove(TRAY_ID);
+          for (const fn of cleanups) {
+            try {
+              fn();
+            } catch {}
+          }
+          cleanups.length = 0;
+          netStop();
+          store.revokeAvatarUrls();
+          netStarted = false;
+          hydrated = false;
+          subscribed = false;
+        } catch (error) {
+          failed = true;
+          primary = error;
         }
-        cleanups.length = 0;
-        netStop();
-        store.revokeAvatarUrls();
-        netStarted = false;
-        hydrated = false;
-        subscribed = false;
+        try {
+          await retirement.settled();
+        } catch (cleanup) {
+          if (failed && cleanup !== primary)
+            throw new AggregateError(
+              [primary, cleanup],
+              "Chirp shutdown and resource retirement failed",
+            );
+          throw cleanup;
+        }
+        if (failed) throw primary;
       },
     },
   );
 
   return {
     ...app,
-    async openUrl(url: string) {
+    async openUrl(url: unknown) {
+      if (!isLive()) return;
       await app.show();
+      if (!isLive()) return;
+      // Foreign deep-link callers retain native String normalization and coercion errors.
+      // oxlint-disable-next-line typescript/no-base-to-string
       const u = String(url || "");
       // NIP-21 nostr:… / bare bech32
       if (/^nostr:/i.test(u) || /^(npub|note|nevent|nprofile)1/i.test(u)) {
         const parsed = parseNostrUri(u);
         if (parsed?.noteId) {
-          app.active()?.openThread?.(parsed.noteId);
+          app.active()?.openThread(parsed.noteId);
           return;
         }
         if (parsed?.pubkey) {
@@ -193,15 +281,15 @@ export function create(context: AppFactoryContext) {
       if (/^chirp:dm/i.test(u) || /[?&]dm=1/.test(u)) {
         const value = dm?.[1];
         const pk = value === undefined ? null : decodeNpubOrHex(value);
-        if (pk) app.active()?.openMessages?.(pk);
-        else app.active()?.openMessages?.();
+        if (pk) app.active()?.openMessages(pk);
+        else app.active()?.openMessages();
         return;
       }
       // chirp:note?id=
       const note = /[?&](?:id|note)=([0-9a-fA-F]{64})/.exec(u);
       if (note) {
         const id = note[1];
-        if (id) app.active()?.openThread?.(id);
+        if (id) app.active()?.openThread(id);
         return;
       }
       // chirp:user?pk= / npub=
@@ -215,8 +303,10 @@ export function create(context: AppFactoryContext) {
       }
     },
     async openDm(pubkey: string) {
+      if (!isLive()) return;
       await app.show();
-      app.active()?.openMessages?.(pubkey);
+      if (!isLive()) return;
+      app.active()?.openMessages(pubkey);
     },
   };
 }

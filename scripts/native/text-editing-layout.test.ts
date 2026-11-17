@@ -1,3 +1,4 @@
+import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test, spyOn } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { createNativeRenderer } from "./desktop.ts";
@@ -12,7 +13,10 @@ for (const wrapped of [false, true])
     `large ${wrapped ? "wrapped" : "unwrapped"} native editor shapes visible blocks and edits a distant line with exact geometry`,
     async () => {
       const host = await createNativeRenderer({
-        library: process.env.YORE_SKIA_FFI_LIBRARY!,
+        library: required(
+          process.env.YORE_SKIA_FFI_LIBRARY,
+          "scripts/native/text-editing-layout.test.ts:15",
+        ),
         repository: fileURLToPath(new URL("../../", import.meta.url)),
         preferences: {
           read: () => ({
@@ -89,7 +93,7 @@ for (const wrapped of [false, true])
         const source = Array.from(
           { length: 10000 },
           (_, i) =>
-            `line ${i + 1}: ${i % 101 ? "unique text" : "café e\u0301 😀"}${wrapped ? " long wrapped words".repeat(8) : ""}`,
+            `line ${String(i + 1)}: ${i % 101 ? "unique text" : "café e\u0301 😀"}${wrapped ? " long wrapped words".repeat(8) : ""}`,
         ).join("\n");
         try {
           editor.doc(source).setSelection({ line: 1, col: 1 });
@@ -104,7 +108,7 @@ for (const wrapped of [false, true])
             await ready();
             await Bun.write(
               `${process.env.YORE_TEXT_SCREENSHOT}.${wrapped ? "wrapped" : "unwrapped"}.large-first.png`,
-              await host.screenshot(),
+              await Promise.resolve(host.screenshot()),
             );
           }
           // Cross into an unmeasured predecessor without landing in its middle.
@@ -119,7 +123,10 @@ for (const wrapped of [false, true])
           editor.setSelection({ line: 9999, col: 9 });
           await tick();
           expect(calls.length).toBeLessThanOrEqual(3);
-          const caret = editor.caretBounds()!,
+          const caret = required(
+              editor.caretBounds(),
+              "scripts/native/text-editing-layout.test.ts:122",
+            ),
             box = editor.measure();
           expect(caret.top).toBeGreaterThanOrEqual(box.top);
           expect(caret.bottom).toBeLessThanOrEqual(box.bottom);
@@ -132,7 +139,10 @@ for (const wrapped of [false, true])
           editor.undo();
           expect(editor.getValue()).toBe(source);
           await tick();
-          const restored = editor.caretBounds()!;
+          const restored = required(
+            editor.caretBounds(),
+            "scripts/native/text-editing-layout.test.ts:135",
+          );
           expect(restored).toEqual(caret);
           const root = host.host.inputRoots.snapshot().roots[0];
           const point = {
@@ -148,14 +158,17 @@ for (const wrapped of [false, true])
             await ready();
             await Bun.write(
               `${process.env.YORE_TEXT_SCREENSHOT}.${wrapped ? "wrapped" : "unwrapped"}.large-last.png`,
-              await host.screenshot(),
+              await Promise.resolve(host.screenshot()),
             );
           }
           for (let line = 1; line <= 10000; line += 128) {
             editor.setSelection({ line, col: 1 });
             await tick();
             expect(retainedShapes).toBeLessThanOrEqual(16);
-            const visibleCaret = editor.caretBounds()!;
+            const visibleCaret = required(
+              editor.caretBounds(),
+              "scripts/native/text-editing-layout.test.ts:158",
+            );
             expect(visibleCaret.top).toBeGreaterThanOrEqual(editor.measure().top);
             expect(visibleCaret.bottom).toBeLessThanOrEqual(editor.measure().bottom);
           }
@@ -168,7 +181,7 @@ for (const wrapped of [false, true])
             await ready();
             await Bun.write(
               `${process.env.YORE_TEXT_SCREENSHOT}.${wrapped ? "wrapped" : "unwrapped"}.revisited.png`,
-              await host.screenshot(),
+              await Promise.resolve(host.screenshot()),
             );
           }
         } finally {
@@ -188,7 +201,10 @@ gpuTest(
   "native renderer close awaits an in-flight text layout and its owner retirement",
   async () => {
     const host = await createNativeRenderer({
-      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      library: required(
+        process.env.YORE_SKIA_FFI_LIBRARY,
+        "scripts/native/text-editing-layout.test.ts:191",
+      ),
       repository: fileURLToPath(new URL("../../", import.meta.url)),
       preferences: {
         read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
@@ -232,7 +248,10 @@ gpuTest(
   "native editor defers a giant paragraph draw and retires a superseded surface job",
   async () => {
     const host = await createNativeRenderer({
-      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      library: required(
+        process.env.YORE_SKIA_FFI_LIBRARY,
+        "scripts/native/text-editing-layout.test.ts:235",
+      ),
       repository: fileURLToPath(new URL("../../", import.meta.url)),
       preferences: {
         read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
@@ -263,7 +282,10 @@ gpuTest(
       host.scheduler.advance(16);
       expect(surface.caret).toBeNull();
       expect(editor.getValue()).toBe(source);
-      const inputTarget = host.host.renderer.editingTarget()!;
+      const inputTarget = required(
+        host.host.renderer.editingTarget(),
+        "scripts/native/text-editing-layout.test.ts:266",
+      );
       expect(inputTarget.caret).toBeNull();
       host.window.textInput(inputTarget.caret, true);
       expect(host.window.textInputActive()).toBe(true);
@@ -279,7 +301,10 @@ gpuTest(
         return synchronousLayout(...args);
       });
       try {
-        const snapshot = host.host.renderer.editingAccessibility()!;
+        const snapshot = required(
+          host.host.renderer.editingAccessibility(),
+          "scripts/native/text-editing-layout.test.ts:282",
+        );
         expect(snapshot.lines).toBeNull();
         expect(snapshot.caret).toBeNull();
         expect(host.host.renderer.editingAccessibilityFrame(snapshot, 0, 4)).toBeNull();
@@ -349,7 +374,10 @@ gpuTest(
 
 gpuTest("pending native navigation preserves typing and clipboard dispatch order", async () => {
   const host = await createNativeRenderer({
-    library: process.env.YORE_SKIA_FFI_LIBRARY!,
+    library: required(
+      process.env.YORE_SKIA_FFI_LIBRARY,
+      "scripts/native/text-editing-layout.test.ts:352",
+    ),
     repository: fileURLToPath(new URL("../../", import.meta.url)),
     preferences: {
       read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
@@ -474,7 +502,10 @@ gpuTest(
   "native page navigation defers an uncached block beyond the prepared viewport",
   async () => {
     const host = await createNativeRenderer({
-      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      library: required(
+        process.env.YORE_SKIA_FFI_LIBRARY,
+        "scripts/native/text-editing-layout.test.ts:477",
+      ),
       repository: fileURLToPath(new URL("../../", import.meta.url)),
       preferences: {
         read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
@@ -492,7 +523,7 @@ gpuTest(
       win.applyFrameState({ active: true });
       editor.focus();
       const source = Array.from({ length: 300 }, (_, index) =>
-        index < 128 ? `line ${index}` : "long line ".repeat(40),
+        index < 128 ? `line ${String(index)}` : "long line ".repeat(40),
       ).join("\n");
       editor.doc(source).language(null).setSelection({ line: 125, col: 1 });
       host.scheduler.advance(16);
@@ -530,7 +561,12 @@ gpuTest(
         expect(selection.line).toBeGreaterThan(128);
         expect(selection.col).toBe(2);
         expect(editor.getValue().replace("!", "")).toBe(source);
-        expect(editor.getValue().split("\n")[selection.line - 1]!.startsWith("!")).toBe(true);
+        expect(
+          required(
+            editor.getValue().split("\n")[selection.line - 1],
+            "scripts/native/text-editing-layout.test.ts:533",
+          ).startsWith("!"),
+        ).toBe(true);
       } finally {
         guard.mockRestore();
       }
@@ -543,7 +579,10 @@ gpuTest(
 
 gpuTest("native multi-cursor navigation progresses beyond the sixteen-owner cache", async () => {
   const host = await createNativeRenderer({
-    library: process.env.YORE_SKIA_FFI_LIBRARY!,
+    library: required(
+      process.env.YORE_SKIA_FFI_LIBRARY,
+      "scripts/native/text-editing-layout.test.ts:546",
+    ),
     repository: fileURLToPath(new URL("../../", import.meta.url)),
     preferences: {
       read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
@@ -562,7 +601,7 @@ gpuTest("native multi-cursor navigation progresses beyond the sixteen-owner cach
     editor.focus();
     const surface = host.host.renderer.tree(win.frameId()).editor(editor.id);
     const pieces = Array.from({ length: 20 }, (_, block) =>
-      Array.from({ length: 128 }, () => `block ${block}: ${"x".repeat(140)}`).join("\n"),
+      Array.from({ length: 128 }, () => `block ${String(block)}: ${"x".repeat(140)}`).join("\n"),
     );
     const source = pieces.join("\n");
     const ranges: { anchor: number; focus: number }[] = [];
@@ -612,7 +651,7 @@ gpuTest("native multi-cursor navigation progresses beyond the sixteen-owner cach
       expect(editor.getValue()).toBe(source);
       await surface.layoutsSettled();
       expect(editor.getValue()).toBe(
-        pieces.map((piece) => piece[0] + "!" + piece.slice(1)).join("\n"),
+        pieces.map((piece) => piece.charAt(0) + "!" + piece.slice(1)).join("\n"),
       );
       editor.undo();
       expect(editor.getValue()).toBe(source);

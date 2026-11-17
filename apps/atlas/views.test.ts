@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { SCALE_BAR_MAX_PX, createViews, loadViews, scaleBar, type ViewStore } from "./views.ts";
@@ -52,7 +53,7 @@ describe("saved views", () => {
 describe("scale bar", () => {
   test("picks 1/2/5×10ⁿ miles ≤ 120 px", () => {
     for (const scale of [2, 7, 30, 85, 220, 1000, 5000, 60000]) {
-      const bar = scaleBar(scale)!;
+      const bar = requiredFixtureValue(scaleBar(scale), "expected scaleBar(scale)");
       expect(bar.px).toBeLessThanOrEqual(SCALE_BAR_MAX_PX + 1e-9);
       // It is the largest such length: the next one up does not fit.
       const pxPerMile = bar.px / bar.miles;
@@ -68,7 +69,10 @@ describe("scale bar", () => {
   test("known values and labels", () => {
     // 69.09 px per degree = 1 px per mile: 120 px fits 100 mi.
     expect(scaleBar(69.09)).toMatchObject({ miles: 100, label: "100 mi" });
-    expect(scaleBar(69.09)!.px).toBeCloseTo(100, 6);
+    expect(requiredFixtureValue(scaleBar(69.09), "expected scaleBar(69.09)").px).toBeCloseTo(
+      100,
+      6,
+    );
     expect(scaleBar(69.09 * 6)).toMatchObject({ miles: 20, label: "20 mi" });
     expect(scaleBar(69.09 * 500)).toMatchObject({ miles: 0.2, label: "0.2 mi" });
     expect(scaleBar(0)).toBeNull();

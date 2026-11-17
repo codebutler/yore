@@ -44,7 +44,7 @@ export const storage = {
     return v === null ? defaultValue : v;
   },
   set(key: string, value: string) {
-    safeSet(key, String(value));
+    safeSet(key, value);
   },
   remove(key: string) {
     safeRemove(key);
@@ -73,11 +73,12 @@ export const storage = {
   },
 
   // JSON — defaults if absent or malformed.
-  getJson(key: string, defaultValue = null) {
+  getJson(key: string, defaultValue: unknown = null): unknown {
     const v = safeGet(key);
     if (v === null) return defaultValue;
     try {
-      return JSON.parse(v);
+      const parsed: unknown = JSON.parse(v);
+      return parsed;
     } catch {
       return defaultValue;
     }

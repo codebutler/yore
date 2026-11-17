@@ -25,7 +25,7 @@ const EMDASH = "—";
 // A category header starts with "<num>[a-z]. " and contains an em dash that
 // separates the concept name from the "N." synonym list. Section/class
 // headers ("3. PARTIAL RELATION", "CLASS I.") lack the em dash → skipped.
-function parseHeader(line) {
+/** @param {string} line */ function parseHeader(line) {
   const m = line.match(/^(\d+[a-z]?)\.\s+(.+)$/);
   if (!m || !m[2].includes(EMDASH)) return null;
   let name = m[2].slice(0, m[2].indexOf(EMDASH)).trim();
@@ -34,22 +34,24 @@ function parseHeader(line) {
   return { num: m[1], name, rest: m[2].slice(m[2].indexOf(EMDASH) + 1).trim() };
 }
 
-function esc(t) {
+/** @param {string} t */ function esc(t) {
   return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+/** @param {string[]} buf */
 function bodyHtml(buf) {
   // Group into paragraphs on blank lines; keep the POS markers as-is.
   return buf
     .join("\n")
     .split(/\n{2,}/)
-    .map((p) => p.replace(/\n/g, " ").replace(/\s+/g, " ").trim())
+    .map(/** @param {string} p */ (p) => p.replace(/\n/g, " ").replace(/\s+/g, " ").trim())
     .filter(Boolean)
     .map((p) => `<p>${esc(p)}</p>`)
     .join("\n");
 }
 
 const cats = [];
+/** @type {{num:string,name:string,buf:string[]} | null} */
 let cur = null;
 for (const line of lines) {
   const h = parseHeader(line);
@@ -62,17 +64,19 @@ for (const line of lines) {
 }
 if (cur) cats.push(cur);
 
-function slug(t) {
+/** @param {string} t */ function slug(t) {
   return t
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 }
+/** @param {string} t */
 function bucketOf(t) {
-  const c = t[0]?.toLowerCase() ?? "_";
+  const c = t.at(0)?.toLowerCase() ?? "_";
   return c >= "a" && c <= "z" ? c : "_misc";
 }
 
+/** @type {Map<string,{id:string,title:string,html:string}[]>} */
 const buckets = new Map();
 const index = [];
 const seen = new Set();
@@ -84,8 +88,9 @@ for (const c of cats) {
   if (seen.has(id)) id = `${id}-${c.num}`;
   seen.add(id);
   const bucket = bucketOf(c.name);
-  if (!buckets.has(bucket)) buckets.set(bucket, []);
-  buckets.get(bucket).push({ id, title: c.name, html });
+  const articles = buckets.get(bucket) ?? [];
+  articles.push({ id, title: c.name, html });
+  buckets.set(bucket, articles);
   index.push({ id, title: c.name, bucket });
 }
 
@@ -95,4 +100,6 @@ for (const [bucket, arr] of buckets) {
 }
 index.sort((a, b) => a.title.localeCompare(b.title));
 writeFileSync(`${OUT}/index.json`, JSON.stringify(index));
-console.log(`Roget: ${index.length} categories across ${buckets.size} buckets → ${OUT}`);
+console.log(
+  `Roget: ${String(index.length)} categories across ${String(buckets.size)} buckets → ${OUT}`,
+);

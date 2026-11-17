@@ -10,7 +10,14 @@ import {
   type TripModels,
 } from "./trip-doc.ts";
 import type { AddressAnswer } from "./address-answer.ts";
-import { encodeTrip, emptyTrip, type Measure, type Trip, type TripPin } from "./trip-file.ts";
+import {
+  encodeTrip,
+  emptyTrip,
+  type Annotation,
+  type Measure,
+  type Trip,
+  type TripPin,
+} from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 import type { RouteOptions } from "./router.ts";
 import { createViews } from "./views.ts";
@@ -64,6 +71,7 @@ function fakeModels(
   const views = createViews({ newId: () => `view-new-${++n}` });
   const pinFns: ((p: TripPin[], l: string) => void)[] = [];
   const measureFns: ((m: Measure[], l: string) => void)[] = [];
+  const noteFns: ((a: Annotation[], l: string) => void)[] = [];
   const edition = signal(start);
   const calls = {
     shown: [] as string[],
@@ -72,11 +80,21 @@ function fakeModels(
     restored: [] as ViewPlace[],
     pins: [] as TripPin[],
     measures: [] as Measure[],
+    annotations: [] as Annotation[],
+    annotationSets: 0,
   };
   const engine = {
     setPins: (p: readonly TripPin[]) => void (calls.pins = p.slice()),
     onPinsEdit: (fn: (p: TripPin[], l: string) => void) => {
       pinFns.push(fn);
+      return () => {};
+    },
+    setAnnotations: (a: readonly Annotation[]) => {
+      calls.annotations = a.slice();
+      calls.annotationSets++;
+    },
+    onAnnotationsEdit: (fn: (a: Annotation[], l: string) => void) => {
+      noteFns.push(fn);
       return () => {};
     },
     setMeasures: (m: readonly Measure[]) => void (calls.measures = m.slice()),
@@ -116,6 +134,10 @@ function fakeModels(
       calls.measures = measures;
       for (const fn of measureFns) fn(measures, "Measure 1.0 mi");
     },
+    annotate(annotations: Annotation[], label: string) {
+      calls.annotations = annotations;
+      for (const fn of noteFns) fn(annotations, label);
+    },
   };
 }
 
@@ -146,6 +168,15 @@ function tripValue(patch: Partial<Trip> = {}): JsonValue {
 }
 
 const pin = (id: string, n: number): TripPin => ({ id, lon: -90, lat: 40, label: id, n });
+const line = (id: string, n: number): Annotation => ({
+  id,
+  kind: "line",
+  points: [
+    [-90, 40],
+    [-89, 41],
+  ],
+  n,
+});
 const measure = (id: string, n: number): Measure => ({
   id,
   kind: "radius",
@@ -578,5 +609,106 @@ describe("fix round 1", () => {
     const binding = bindTrip(doc, fakeModels().models, env());
     binding.dispose();
     binding.dispose();
+  });
+});
+
+describe("annotations", () => {
+  const keysOf = (v: JsonValue) => v as Record<string, JsonValue>;
+  const diff = (a: JsonValue, b: JsonValue) => {
+    const ao = keysOf(a);
+    const bo = keysOf(b);
+    return [...new Set([...Object.keys(ao), ...Object.keys(bo)])]
+      .filter((k) => JSON.stringify(ao[k]) !== JSON.stringify(bo[k]))
+      .sort();
+  };
+
+  test("an annotation edit writes only its note key and view; a delete removes it", async () => {
+    const opened = tripValue();
+    const { doc, sets } = fakeDoc(opened);
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    f.annotate([line("n1", 1)], "Draw Line");
+    expect(sets.at(-1)!.label).toBe("Draw Line");
+    expect(diff(opened, sets[0]!.value)).toEqual(["note:n1", "view"]);
+    expect(keysOf(sets[0]!.value)["note:n1"]).toEqual({
+      kind: "line",
+      points: [
+        [-90, 40],
+        [-89, 41],
+      ],
+      n: 1,
+    });
+    f.annotate([], "Delete Annotation");
+    expect(diff(opened, sets[1]!.value)).toEqual(["view"]);
+  });
+
+  test("opening and incoming values load annotations without writing", async () => {
+    const opened = {
+      ...keysOf(tripValue()),
+      "note:n1": { kind: "text", at: [1, 2], text: "x", n: 1 },
+    };
+    const { doc, sets } = fakeDoc(opened);
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    expect(f.calls.annotations.map((a) => a.id)).toEqual(["n1"]);
+    const before = f.calls.annotationSets;
+    // A value that leaves the notes alone does not reload them.
+    doc.remote({ ...opened, roundTrip: true });
+    expect(f.calls.annotationSets).toBe(before);
+    doc.remote({
+      ...opened,
+      "note:n2": {
+        kind: "line",
+        points: [
+          [0, 0],
+          [1, 1],
+        ],
+        n: 2,
+      },
+    });
+    expect(f.calls.annotations.map((a) => a.id)).toEqual(["n1", "n2"]);
+    expect(sets.length).toBe(0);
+  });
+
+  test("stop, pin, line, then Undo ×3 reverses one thing each", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    const v0 = doc.value;
+    f.models.stops.add();
+    const v1 = doc.value;
+    f.dropPin([pin("p1", 1)]);
+    const v2 = doc.value;
+    f.annotate([line("n1", 1)], "Draw Line");
+    const v3 = doc.value;
+    expect(sets.map((s) => s.label)).toEqual(["Add Stop", "Drop Pushpin", "Draw Line"]);
+
+    doc.remote(v2);
+    expect(f.calls.annotations).toEqual([]);
+    expect(f.calls.pins.map((p) => p.id)).toEqual(["p1"]);
+    doc.remote(v1);
+    expect(f.calls.pins).toEqual([]);
+    expect(f.models.stops.stops.get().length).toBe(3);
+    doc.remote(v0);
+    expect(f.models.stops.stops.get().length).toBe(2);
+    // Redo all three.
+    doc.remote(v1);
+    doc.remote(v2);
+    doc.remote(v3);
+    expect(f.calls.annotations.map((a) => a.id)).toEqual(["n1"]);
+    await settle();
+    expect(sets.length).toBe(3);
+  });
+
+  test("a read-only trip writes no annotation edit", async () => {
+    const { doc, sets } = fakeDoc(tripValue(), false);
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    f.annotate([line("n1", 1)], "Draw Line");
+    expect(sets.length).toBe(0);
   });
 });

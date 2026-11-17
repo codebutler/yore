@@ -1,6 +1,6 @@
 // The binding between one trip document and one Atlas window's models.
 //
-// A user edit (a stop, a pin, a measurement, a saved view, the route options,
+// A user edit (a stop, a pin, an annotation, a measurement, a saved view, the route options,
 // Trip Settings, the edition) is one labelled `set` that replaces only the
 // keys it owns (plus `view`); everything else goes out as it came in. A value
 // that comes from elsewhere — the file as it opens, Undo, Revert, a peer — is
@@ -10,6 +10,7 @@
 
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
+import { copyAnnotation } from "./annotations.ts";
 import type { AtlasEngine } from "./map-canvas.ts";
 import type { RouteOptions } from "./router.ts";
 import { editionMapName, type StopsModel } from "./stops.ts";
@@ -17,6 +18,7 @@ import {
   decodeTrip,
   emptyTrip,
   encodeTrip,
+  type Annotation,
   type Measure,
   type Trip,
   type TripPin,
@@ -37,11 +39,12 @@ export interface TripDoc {
 export interface TripModels {
   stops: StopsModel;
   views: ViewsModel;
-  // setAnnotations / onAnnotationsEdit join this list with annotations.
   engine: Pick<
     AtlasEngine,
     | "setPins"
     | "onPinsEdit"
+    | "setAnnotations"
+    | "onAnnotationsEdit"
     | "setMeasures"
     | "onMeasuresEdit"
     | "currentView"
@@ -99,7 +102,15 @@ function changedKeys(a: TripObject, b: TripObject): string[] {
 }
 
 /** Which keys an edit owns: the rest of the trip goes out as it came in. */
-export type TripPart = "stops" | "options" | "settings" | "edition" | "views" | "pins" | "measures";
+export type TripPart =
+  | "stops"
+  | "options"
+  | "settings"
+  | "edition"
+  | "views"
+  | "pins"
+  | "annotations"
+  | "measures";
 
 const PART_KEYS: Record<TripPart, readonly string[] | { prefix: string }> = {
   stops: ["stops", "roundTrip"],
@@ -108,6 +119,7 @@ const PART_KEYS: Record<TripPart, readonly string[] | { prefix: string }> = {
   edition: ["edition"],
   views: ["views"],
   pins: { prefix: "pin:" },
+  annotations: { prefix: "note:" },
   measures: { prefix: "measure:" },
 };
 
@@ -125,6 +137,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
    *  keys in it, and an incoming value applies only the keys it changes. */
   let base: TripObject = {};
   let pins: TripPin[] = [];
+  let annotations: Annotation[] = [];
   let measures: Measure[] = [];
   /** The edition the trip names (kept when another is shown). */
   let tripEdition = env.defaults().edition;
@@ -146,7 +159,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       view: engine.currentView(),
       views: views.list(),
       pins,
-      annotations: [],
+      annotations,
       measures,
     });
     const next: TripObject = { ...base };
@@ -203,6 +216,10 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       if (hasPrefix("pin:")) {
         pins = trip.pins.map((p) => ({ ...p }));
         engine.setPins(pins);
+      }
+      if (hasPrefix("note:")) {
+        annotations = trip.annotations.map(copyAnnotation);
+        engine.setAnnotations(annotations);
       }
       if (hasPrefix("measure:")) {
         measures = trip.measures.map((m) => ({ ...m }));
@@ -262,6 +279,10 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     engine.onPinsEdit((next, label) => {
       pins = next.map((p) => ({ ...p }));
       write(label, "pins");
+    }),
+    engine.onAnnotationsEdit((next, label) => {
+      annotations = next.map(copyAnnotation);
+      write(label, "annotations");
     }),
     engine.onMeasuresEdit((next, label) => {
       measures = next.map((m) => ({ ...m }));

@@ -80,11 +80,42 @@ export function wireMapMenu(ctx: AtlasContext): void {
     engine.measureRadius(lon, lat, miles);
   };
 
+  const addText = async (lon: number, lat: number): Promise<void> => {
+    const text = await promptDialog("Text to put on the map:", {
+      title: "Add Text",
+      okLabel: "Add",
+      parent: ctx.window,
+    });
+    // Empty or cancelled adds nothing; the engine trims and caps it (and
+    // refuses it if the trip turned read-only while the prompt was up).
+    if (text !== null) engine.annotateText(lon, lat, text);
+  };
+
   const open = ({ x, y, lon, lat }: MapPress): void => {
     const header = describePlace(engine.nearestRoadAndTown(lon, lat)) || formatCoords(lon, lat);
     const { measuring, any } = engine.measureState();
+    const notes = engine.annotationState();
+    // A read-only trip (a peer before its host) offers nothing that edits it.
+    const editable = untrack(() => ctx.trip.editable.get());
+    const hit = editable ? engine.annotationAt(lon, lat) : null;
     const item = (label: string, icon: string, run: () => void) =>
       new Menu(label).icon(icon).onClick(run);
+    const annotate = new Menu("Annotate")
+      .icon("pen-square")
+      .replaceItems([
+        item("Line", "paint-line", () => engine.annotateStart("line", lon, lat)),
+        item("Highlighter", "paint-brush", () => engine.annotateStart("highlight", lon, lat)),
+        item("Text…", "text-box", () => void addText(lon, lat)),
+        // Hidden by the menu when nothing follows it.
+        new Menu().separator(),
+        item("Delete This Annotation", "trash-filled", () => {
+          if (hit) engine.removeAnnotation(hit);
+        }).visible(hit !== null),
+        item("Clear Annotations", "paint-eraser", () => engine.clearAnnotations()).visible(
+          notes.any,
+        ),
+      ])
+      .visible(editable);
     const menu = new Menu().replaceItems([
       new Menu(header).header(),
       item("Route From Here", "flag", () => routeFrom(lon, lat)),
@@ -93,9 +124,13 @@ export function wireMapMenu(ctx: AtlasContext): void {
       new Menu().separator(),
       item("Drop Pushpin…", "map-pin", () => void dropPin(lon, lat)),
       item("What's Here?", "info-box", () => engine.showCallout({ lon, lat })),
-      item("Measure From Here", "pencil-ruler", () => engine.measureStart(lon, lat)),
-      item("Draw Radius…", "circle", () => void drawRadius(lon, lat)),
+      item("Measure From Here", "pencil-ruler", () => engine.measureStart(lon, lat)).visible(
+        editable,
+      ),
+      item("Draw Radius…", "circle", () => void drawRadius(lon, lat)).visible(editable),
+      annotate,
       item("Finish Measuring", "check", () => engine.measureFinish()).visible(measuring),
+      item("Finish Line", "check", () => engine.annotateFinish()).visible(notes.drawing),
       item("Clear Measurements", "close", () => engine.measureClear()).visible(any),
       new Menu().separator(),
       item("Center Map Here", "gps", () => engine.centerOn(lon, lat, 0)),

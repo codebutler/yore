@@ -13,9 +13,11 @@ import { Font } from "../../sdk/std/font.ts";
 import {
   boxesOverlap,
   FLAG,
+  HIGHLIGHTER_WIDTH,
   isMapFrame,
   isMapOverlay,
   isMapShift,
+  NOTE_WIDTH,
   type FlagTone,
   type MapFrame,
   type MapStep,
@@ -169,9 +171,38 @@ function scaleBar(p: Painter, px: number, label: string): void {
   p.drawText("N", ax - nw / 2, middle(y + h - 9, LETTER), fill(INKS.ink), LETTER);
 }
 
+/** The trip's annotations: highlighter strokes first (each one path, so a
+ *  stroke crossing itself is inked once), then lines, then text on the
+ *  label plate. Adds each text's measured width to `widths`. */
+function annotations(
+  p: Painter,
+  step: Extract<MapStep, { op: "annotations" }>,
+  widths: Record<string, number>,
+): void {
+  const hl = stroke(INKS.highlighter, HIGHLIGHTER_WIDTH);
+  for (const pts of step.highlights) {
+    const path = new Path();
+    polyline(path, pts, false);
+    p.drawPath(path, hl);
+  }
+  if (step.lines.length) {
+    const path = new Path();
+    for (const pts of step.lines) polyline(path, pts, false);
+    p.drawPath(path, stroke(INKS.note, NOTE_WIDTH));
+  }
+  for (const { x, y, text } of step.texts) {
+    widths[text] ??= p.measureText(text, LABEL);
+    plateText(p, text, x, y);
+  }
+}
+
 /** A drag's preview: dashed lines and flags, built fresh (a few points). */
-function drawOverlay(p: Painter): void {
+function drawOverlay(p: Painter, widths: Record<string, number>): void {
   for (const step of overlay) {
+    if (step.op === "annotations") {
+      annotations(p, step, widths);
+      continue;
+    }
     if (step.op === "line") {
       const path = new Path();
       for (const line of step.lines) polyline(path, line, false);
@@ -204,6 +235,8 @@ canvas
     if (!frame) return;
     // Where the recording goes, per step kind (ms), for `[atlas-perf] paint`.
     const ops: Record<string, number> = {};
+    // Each annotation text's measured width, for the page's hit test.
+    const textWidths: Record<string, number> = {};
     p.save();
     p.translate(offset[0], offset[1]);
     frame.steps.forEach((step, i) => {
@@ -287,11 +320,14 @@ canvas
         case "callout":
           callout(p, step.x, step.y, step.title, step.detail);
           break;
+        case "annotations":
+          annotations(p, step, textWidths);
+          break;
       }
       ops[step.op] = (ops[step.op] ?? 0) + performance.now() - opStarted;
     });
     p.restore();
-    drawOverlay(p);
+    drawOverlay(p, textWidths);
     // Recording the commands is what runs here; the flush follows the callback.
-    canvas.post({ paintMs: performance.now() - started, ops, seq });
+    canvas.post({ paintMs: performance.now() - started, ops, seq, textWidths });
   });

@@ -45,8 +45,10 @@ export interface OracleOptions {
   /** Default: the app's, `ROUTE_BYTE_BUDGET` compressed local.bin bytes (a number is tiles). */
   budget?: RouteBudget | number;
   /**
-   * Called every 10 pairs ("near 40/150"): a long run prints as it goes, so a
-   * test runner's idle watchdog sees it working.
+   * Called every 10 pairs ("near 40/150"), to show how far a long run got.
+   * Not a keep-alive: under `bun test --parallel` a test's output reaches
+   * the runner only when the test ends, so these lines never reset an idle
+   * watchdog.
    */
   progress?: (msg: string) => void;
 }

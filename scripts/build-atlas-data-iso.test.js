@@ -110,7 +110,15 @@ test("optional layers are omitted when absent", () => {
   expect(files["/geometry/states.json"]).toBeInstanceOf(Uint8Array);
 });
 
-const gunzipJson = (u8) => JSON.parse(gunzipSync(Buffer.from(u8)).toString("utf8"));
+/** @param {Uint8Array | undefined} u8
+ * @returns {unknown} */
+const gunzipJson = (u8) => {
+  if (!u8) throw new Error("missing shard");
+  return JSON.parse(gunzipSync(Buffer.from(u8)).toString("utf8"));
+};
+/** @typedef {{routing?: number, layers: Record<string, number>}} DiscMeta */
+/** @param {Uint8Array | undefined} u8 */
+const gunzipMeta = (u8) => /** @type {DiscMeta} */ (gunzipJson(u8));
 
 // The road attributes routing needs (scripts/build-mapdata.mjs roadAttributes).
 const ROUTING_ROADS = [
@@ -144,11 +152,13 @@ test("a disc with routing roads carries them whole and says so in meta.routing",
     ...DATASET,
     routing: { roads: ROUTING_ROADS, states, towns },
   });
-  const routing = gunzipJson(files["/roads/routing.json"]);
+  const routing = /** @type {{roads: unknown[], states: unknown[], towns: unknown[]}} */ (
+    gunzipJson(files["/roads/routing.json"])
+  );
   expect(routing.roads).toEqual(ROUTING_ROADS);
   expect(routing.states).toEqual(states);
   expect(routing.towns).toEqual(towns);
-  const meta = gunzipJson(files["/meta.json"]);
+  const meta = gunzipMeta(files["/meta.json"]);
   expect(meta.routing).toBe(1);
   expect(meta.layers.routing).toBe(2);
 });
@@ -156,7 +166,7 @@ test("a disc with routing roads carries them whole and says so in meta.routing",
 test("a disc without routing roads has no routing marker", () => {
   const files = buildAtlasDiscFiles(DATASET);
   expect(files["/roads/routing.json"]).toBeUndefined();
-  expect(gunzipJson(files["/meta.json"]).routing).toBeUndefined();
+  expect(gunzipMeta(files["/meta.json"]).routing).toBeUndefined();
 });
 
 test("drawn roads keep their attributes", () => {
@@ -175,6 +185,7 @@ test("drawn roads keep their attributes", () => {
 
 test("the source build keeps Natural Earth's road fields and corrections", () => {
   const dir = mkdtempSync(join(tmpdir(), "atlas-src-"));
+  /** @param {unknown[]} features */
   const fc = (features) => JSON.stringify({ type: "FeatureCollection", features });
   const ring = [
     [-150, 60],
@@ -234,6 +245,9 @@ test("the source build keeps Natural Earth's road fields and corrections", () =>
       },
     ]),
   );
+  /** @param {number} uident
+   * @param {Record<string, unknown>} props
+   * @param {[number, number][]} coordinates */
   const road = (uident, props, coordinates) => ({
     type: "Feature",
     properties: { sov_a3: "USA", uident, ...props },
@@ -241,9 +255,10 @@ test("the source build keeps Natural Earth's road fields and corrections", () =>
   });
   // The reviewed corrections must each match one feature, so the fixture
   // carries the feature each fix names.
-  const { fixes } = JSON.parse(
-    readFileSync(new URL("./atlas/ne-road-fixes.json", import.meta.url)),
-  );
+  const { fixes } =
+    /** @type {{fixes: {uident: number, match: Record<string, unknown>, set: Record<string, unknown>}[]}} */ (
+      JSON.parse(readFileSync(new URL("./atlas/ne-road-fixes.json", import.meta.url), "utf8"))
+    );
   const fixed = fixes.map((fx) =>
     road(fx.uident, { type: "Major Highway", ...fx.match }, [
       [-97, 40.8],
@@ -294,7 +309,7 @@ test("the source build keeps Natural Earth's road fields and corrections", () =>
     ],
   });
   // Each corrected feature carries its corrected name (I-80, not I-70).
-  const corrected = ds.routing.roads.filter((x) => x.pts[0][0] === -97).map((x) => x.name);
+  const corrected = ds.routing.roads.filter((x) => x.pts[0]?.[0] === -97).map((x) => x.name);
   expect(corrected).toEqual(fixes.map((fx) => fx.set.name ?? fx.match.name));
   const drawn = ds.roads.find((r) => r.name === "1");
   expect(drawn).toMatchObject({ type: "Major Highway", lvl: "US", toll: 1, xw: 1, alt: "Alt" });

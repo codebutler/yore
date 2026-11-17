@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import { convertRoads, convertTowns, routingRoads } from "./build-mapdata.mjs";
 
-const line = (coordinates) => ({ type: "LineString", coordinates });
+/** @typedef {[number, number, ...number[]]} Position */
+/** @param {Position[]} coordinates */
+const line = (coordinates) => ({ type: /** @type {const} */ ("LineString"), coordinates });
+/** @param {Record<string, unknown> & {type: string}} properties
+ * @param {Position[]} coordinates */
 const feat = (properties, coordinates) => ({
   properties: { sov_a3: "USA", ...properties },
   geometry: line(coordinates),
@@ -140,11 +144,13 @@ test("routing roads keep every vertex at 5 decimals and MultiLineString parts ap
 test("road fixes match one feature by uident and properties", async () => {
   const { applyRoadFixes } = await import("./build-mapdata.mjs");
   const { readFileSync } = await import("node:fs");
-  const { fixes } = JSON.parse(
-    readFileSync(new URL("./atlas/ne-road-fixes.json", import.meta.url), "utf8"),
-  );
+  const { fixes } =
+    /** @type {{fixes: {uident: number, match: Record<string, unknown>, set: Record<string, unknown>}[]}} */ (
+      JSON.parse(readFileSync(new URL("./atlas/ne-road-fixes.json", import.meta.url), "utf8"))
+    );
   const york = fixes.find((f) => f.uident === 110805);
-  expect(york.set).toEqual({ name: "80" });
+  expect(york?.set).toEqual({ name: "80" });
+  /** @type {Position[]} */
   const coords = [
     [-97.594896, 40.820865],
     [-97.044396, 40.822602],
@@ -165,9 +171,11 @@ test("road fixes match one feature by uident and properties", async () => {
 });
 
 test("convertTowns keeps US places inside the box with state, population and rank", () => {
+  /** @param {Record<string, unknown> & {NAME: string}} props
+   * @param {Position} coordinates */
   const pt = (props, coordinates) => ({
     properties: { ADM0_A3: "USA", ...props },
-    geometry: { type: "Point", coordinates },
+    geometry: { type: /** @type {const} */ ("Point"), coordinates },
   });
   const out = convertTowns([
     pt(

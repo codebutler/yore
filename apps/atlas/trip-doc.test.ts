@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { createStops } from "./stops.ts";
-import { bindTrip, legacyItems, type TripDoc, type TripModels } from "./trip-doc.ts";
+import {
+  bindTrip,
+  legacyItems,
+  withLegacyItems,
+  type TripDoc,
+  type TripModels,
+} from "./trip-doc.ts";
+import type { AddressAnswer } from "./address-answer.ts";
 import { encodeTrip, emptyTrip, type Measure, type Trip, type TripPin } from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 import type { RouteOptions } from "./router.ts";
@@ -38,9 +45,14 @@ function fakeDoc(value: JsonValue, editable = true) {
   return { doc: doc as TripDoc & typeof doc, sets };
 }
 
-function fakeModels(start = "base", lookups = { count: 0 }) {
+function fakeModels(
+  start = "base",
+  lookups = { count: 0 },
+  lookupAddress?: (q: string, lane: string) => Promise<AddressAnswer | null>,
+) {
   let n = 0;
   const stops = createStops({
+    ...(lookupAddress ? { lookupAddress } : {}),
     lookup: (q) => {
       lookups.count++;
       return q.toLowerCase().startsWith("hart")
@@ -232,7 +244,7 @@ describe("bindTrip", () => {
     const binding = bindTrip(doc, f.models, env());
     await settle();
     f.models.options.set({ objective: "shortest", avoidTolls: true, avoidFerries: false });
-    binding.edited("Route Options");
+    binding.edited("Route Options", "options");
     expect(sets.map((s) => s.label)).toEqual(["Route Options"]);
     expect((sets[0]!.value as { options: RouteOptions }).options.objective).toBe("shortest");
   });
@@ -329,7 +341,7 @@ describe("bindTrip", () => {
     const binding = bindTrip(doc, f.models, env(["base", "atlas-data"]));
     await settle();
     f.models.edition.set("atlas-data");
-    binding.edited("Edition → Detailed");
+    binding.edited("Edition → Detailed", "edition");
     expect((sets[0]!.value as { edition: string }).edition).toBe("atlas-data");
   });
 });
@@ -343,4 +355,155 @@ test("legacy pushpins and views become trip items", () => {
   );
   expect(out.pins).toEqual([{ id: "id1", lon: -90, lat: 40, label: "Home", n: 1 }]);
   expect(out.views).toEqual([{ id: "id2", name: "Chicago", cx: 1, cy: 2, scale: 3 }]);
+});
+
+describe("edits write only their own keys", () => {
+  const keysOf = (v: JsonValue) => v as Record<string, JsonValue>;
+  const diff = (a: JsonValue, b: JsonValue) => {
+    const ao = keysOf(a);
+    const bo = keysOf(b);
+    return [...new Set([...Object.keys(ao), ...Object.keys(bo)])]
+      .filter((k) => JSON.stringify(ao[k]) !== JSON.stringify(bo[k]))
+      .sort();
+  };
+  const fallbackTrip = (): JsonValue => {
+    // As a hand-written trip: no settings, planned on 1992, a place row.
+    const v = { ...keysOf(tripValue({ edition: "atlas-1992" })) };
+    delete v.settings;
+    v.stops = [
+      {
+        id: "a",
+        source: { kind: "place", query: "Hartford" },
+        resolved: { lon: -72.6, lat: 41.7, label: "Hartford" },
+        resolvedOn: "atlas-1992",
+      },
+      {
+        id: "b",
+        source: { kind: "point", lon: -105, lat: 39.7, label: "Denver" },
+        resolved: { lon: -105, lat: 39.7, label: "Denver" },
+        resolvedOn: "atlas-1992",
+      },
+    ];
+    return v;
+  };
+
+  test("on the 1992 fallback, a radius changes only measure keys and view", async () => {
+    const opened = fallbackTrip();
+    const { doc, sets } = fakeDoc(opened);
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    // The re-resolve on the built-in map ran and wrote nothing.
+    expect(f.models.stops.snapshot()[0]!.resolvedOn).toBe("base");
+    f.measure([measure("m1", 1)]);
+    expect(sets.length).toBe(1);
+    expect(diff(opened, sets[0]!.value)).toEqual(["measure:m1", "view"]);
+  });
+
+  test("a peer-style re-resolve then a pin drop sends no stops change", async () => {
+    const opened = tripValue();
+    const { doc, sets } = fakeDoc(opened);
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    f.models.stops.reresolve("atlas-data");
+    f.dropPin([pin("p1", 1)]);
+    expect(diff(opened, sets[0]!.value)).toEqual(["pin:p1", "view"]);
+    // A removed pin's key goes.
+    f.dropPin([]);
+    expect(diff(opened, sets[1]!.value)).toEqual(["view"]);
+  });
+
+  test("a new draft's first edit says what it is", async () => {
+    const { doc, sets } = fakeDoc({});
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    f.models.stops.add();
+    expect(Object.keys(keysOf(sets[0]!.value)).sort()).toEqual(
+      ["edition", "format", "roundTrip", "stops", "version", "view"].sort(),
+    );
+  });
+
+  test("an incoming value keeps note keys it does not touch, and edits keep them too", async () => {
+    const opened = {
+      ...keysOf(tripValue()),
+      "note:n1": { kind: "text", at: [1, 2], text: "x", n: 1 },
+    };
+    const { doc, sets } = fakeDoc(opened);
+    const f = fakeModels();
+    bindTrip(doc, f.models, env());
+    await settle();
+    f.dropPin([pin("p1", 1)]);
+    expect(keysOf(sets[0]!.value)["note:n1"]).toEqual(opened["note:n1"]!);
+  });
+});
+
+describe("incoming values apply only what changed", () => {
+  const ADDR = "199 Cow Hill Rd, Clinton, CT";
+  const answers = () => {
+    const calls: { answer(a: AddressAnswer | null): void }[] = [];
+    return {
+      calls,
+      lookupAddress: () =>
+        new Promise<AddressAnswer | null>((resolve) => calls.push({ answer: resolve })),
+    };
+  };
+  const cow = {
+    id: "addr:1",
+    label: "199 Cow Hill Rd",
+    detail: "Clinton, CT 06413",
+    marks: [],
+    lon: -72.55,
+    lat: 41.32,
+  };
+
+  test("undo of a pin while an address lookup is pending keeps the stop edit", async () => {
+    const a = answers();
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels("base", { count: 0 }, a.lookupAddress);
+    bindTrip(doc, f.models, env());
+    await settle();
+    const before = doc.value;
+    f.dropPin([pin("p1", 1)]);
+    f.models.stops.setSource("a", { kind: "place", query: ADDR });
+    expect(f.models.stops.pendingEdits()).toBe(true);
+    doc.remote(before); // Undo the pin
+    expect(f.calls.pins).toEqual([]);
+    expect(f.models.stops.pendingEdits()).toBe(true);
+    a.calls[0]!.answer({ kind: "hits", hits: [cow] } as never);
+    await settle();
+    expect(sets.map((s) => s.label)).toEqual(["Drop Pushpin", "Change Stop A"]);
+    const last = sets[1]!.value as Record<string, JsonValue>;
+    expect(Object.keys(last).some((k) => k.startsWith("pin:"))).toBe(false);
+    expect((last.stops as { source: { query?: string } }[])[0]!.source.query).toBe(ADDR);
+  });
+
+  test("a peer value that changes the stops discards a waiting stop edit", async () => {
+    const a = answers();
+    const lines: unknown[][] = [];
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels("base", { count: 0 }, a.lookupAddress);
+    bindTrip(doc, f.models, { ...env(), debug: (...l: unknown[]) => void lines.push(l) });
+    await settle();
+    f.models.stops.setSource("a", { kind: "place", query: ADDR });
+    const t = emptyTrip(DEFAULT_TRIP, "base");
+    doc.remote(encodeTrip(t));
+    expect(f.models.stops.pendingEdits()).toBe(false);
+    a.calls[0]!.answer({ kind: "hits", hits: [cow] } as never);
+    await settle();
+    expect(sets.length).toBe(0);
+    expect(lines.some((l) => l[0] === "skipped write")).toBe(true);
+  });
+});
+
+test("the legacy import adds pins, views and view and nothing else", () => {
+  const v = withLegacyItems(
+    { format: "yore.atlas.trip", version: 1, stops: [] },
+    { pins: [pin("p1", 1)], views: [] },
+    { cx: 1, cy: 2, scale: 3 },
+  ) as Record<string, JsonValue>;
+  expect(Object.keys(v).sort()).toEqual(
+    ["format", "pin:p1", "stops", "version", "view", "views"].sort(),
+  );
 });

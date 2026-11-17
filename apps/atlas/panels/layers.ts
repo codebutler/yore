@@ -107,7 +107,8 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     const before = untrack(() => ctx.edition.get());
     await ctx.engine.selectEdition(id);
     const after = untrack(() => ctx.edition.get());
-    if (after === id && after !== before) ctx.trip.edited(`Edition → ${editionMapName(id)}`);
+    if (after === id && after !== before)
+      ctx.trip.edited(`Edition → ${editionMapName(id)}`, "edition");
   };
   const radios: { id: string; radio: Radio }[] = [];
   const resyncRadios = (): void => {

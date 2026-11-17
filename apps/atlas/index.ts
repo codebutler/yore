@@ -19,12 +19,11 @@ import { kind } from "../../sdk/lib/documents.ts";
 import { readBlob } from "../../sdk/system/files.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { parseSchemeUrl } from "../../sdk/system/urls.ts";
-import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
 import { currentEditions, getActiveEditionId } from "./data-source.ts";
 import { loadTrip } from "./stops.ts";
-import { decodeTrip, encodeTrip, tripId } from "./trip-file.ts";
-import { legacyItems } from "./trip-doc.ts";
+import { decodeTrip, tripId } from "./trip-file.ts";
+import { legacyItems, withLegacyItems } from "./trip-doc.ts";
 
 /** Where the pushpins lived before they belonged to trips. */
 const LEGACY_PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
@@ -106,11 +105,12 @@ export function create(context: AppFactoryContext) {
     if (!legacy.pins.length && !legacy.views.length) return;
     const trip = decodeTrip(document.value, tripDefaults());
     if (trip.pins.length || trip.views.length || !document.editable) return;
-    trip.pins = legacy.pins;
-    trip.views = legacy.views;
-    trip.view = view.context.engine.currentView();
-    // Applied to the window as any value is (the binding writes nothing).
-    document.set(encodeTrip(trip) as JsonValue, "Import Pushpins");
+    // Only the pins, views and view are added; the binding applies them
+    // as any incoming value (writing nothing itself).
+    document.set(
+      withLegacyItems(document.value, legacy, view.context.engine.currentView()),
+      "Import Pushpins",
+    );
   }
 
   const open = tripOpener({

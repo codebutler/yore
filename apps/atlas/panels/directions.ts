@@ -133,7 +133,7 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
             .onChange((v) => {
               if (v === untrack(() => d.objective.get())) return;
               d.objective.set(v);
-              ctx.trip.edited("Route Options");
+              ctx.trip.edited("Route Options", "options");
             }),
         ]),
       new Box()
@@ -212,7 +212,7 @@ function routeOption(ctx: AtlasContext, value: Signal<boolean>): Signal<boolean>
     set: (on) => {
       if (on === untrack(() => value.get())) return;
       value.set(on);
-      ctx.trip.edited("Route Options");
+      ctx.trip.edited("Route Options", "options");
     },
   };
 }

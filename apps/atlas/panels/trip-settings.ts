@@ -73,5 +73,5 @@ export async function openTripSettings(ctx: AtlasContext): Promise<void> {
   const before = ctx.directions.trip.get();
   // Saved as the user's default for new trips too.
   ctx.directions.setTrip(trip);
-  if (JSON.stringify(before) !== JSON.stringify(trip)) ctx.trip.edited("Trip Settings");
+  if (JSON.stringify(before) !== JSON.stringify(trip)) ctx.trip.edited("Trip Settings", "settings");
 }

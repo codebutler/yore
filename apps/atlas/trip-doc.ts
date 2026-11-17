@@ -1,7 +1,8 @@
 // The binding between one trip document and one Atlas window's models.
 //
 // A user edit (a stop, a pin, a measurement, a saved view, the route options,
-// Trip Settings, the edition) is one labelled `set` of the whole trip. A value
+// Trip Settings, the edition) is one labelled `set` that replaces only the
+// keys it owns (plus `view`); everything else goes out as it came in. A value
 // that comes from elsewhere — the file as it opens, Undo, Revert, a peer — is
 // applied to the models with no `set` at all: pan and zoom, re-resolving
 // stops and plan results never write. Pure apart from signals, so it is
@@ -14,14 +15,14 @@ import type { RouteOptions } from "./router.ts";
 import { editionMapName, type StopsModel } from "./stops.ts";
 import {
   decodeTrip,
+  emptyTrip,
   encodeTrip,
-  type Annotation,
   type Measure,
   type Trip,
   type TripPin,
 } from "./trip-file.ts";
-import type { TripSettings } from "./trip.ts";
-import type { SavedView, ViewsModel } from "./views.ts";
+import { DEFAULT_TRIP, type TripSettings } from "./trip.ts";
+import type { SavedView, ViewPlace, ViewsModel } from "./views.ts";
 
 /** What the binding needs of a window's document (a WindowDocument fits). */
 export interface TripDoc {
@@ -69,9 +70,10 @@ export interface TripBinding {
   /** "Planned on the 1992 map — shown on the built-in map.", or null. */
   editionNote: ReadSignal<string | null>;
   /** A user edit the models do not report themselves (route options, Trip
-   *  Settings, the edition): writes the whole trip as one step. */
-  edited(label: string): void;
-  /** Reports an edit still waiting on a lookup now (before a close). */
+   *  Settings, the edition): writes its part of the trip as one step. */
+  edited(label: string, part: "options" | "settings" | "edition"): void;
+  /** Reports an edit still waiting on a lookup now (before a close or a
+   *  save; never before an incoming value). */
   flush(): void;
   dispose(): void;
 }
@@ -80,6 +82,30 @@ export interface TripBinding {
 export function editionNoteText(planned: string, shown: string): string {
   return `Planned on the ${editionMapName(planned)} map — shown on the ${editionMapName(shown)} map.`;
 }
+
+type TripObject = Record<string, JsonValue>;
+
+const asObject = (v: JsonValue): TripObject =>
+  v && typeof v === "object" && !Array.isArray(v) ? { ...(v as TripObject) } : {};
+
+/** The keys of `a` and `b` whose values differ. */
+function changedKeys(a: TripObject, b: TripObject): string[] {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+}
+
+/** Which keys an edit owns: the rest of the trip goes out as it came in. */
+export type TripPart = "stops" | "options" | "settings" | "edition" | "views" | "pins" | "measures";
+
+const PART_KEYS: Record<TripPart, readonly string[] | { prefix: string }> = {
+  stops: ["stops", "roundTrip"],
+  options: ["options"],
+  settings: ["settings"],
+  edition: ["edition"],
+  views: ["views"],
+  pins: { prefix: "pin:" },
+  measures: { prefix: "measure:" },
+};
 
 export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBinding {
   const { stops, views, engine } = models;
@@ -91,57 +117,54 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
   let disposed = false;
   /** The value this binding last wrote: its own change, not one to apply. */
   let lastSet: JsonValue | undefined;
-  /** The last value written or applied, for the debug's changed keys. */
-  let lastValue: JsonValue = doc.value;
+  /** The trip as last applied or written: an edit replaces only its own
+   *  keys in it, and an incoming value applies only the keys it changes. */
+  let base: TripObject = {};
   let pins: TripPin[] = [];
   let measures: Measure[] = [];
-  let annotations: Annotation[] = [];
   /** The edition the trip names (kept when another is shown). */
   let tripEdition = env.defaults().edition;
-  /** Applies whose edition is still being shown. */
-  let showing = 0;
-  /** The edition the last apply put on the map (null until it is shown). */
-  let placed: string | null = null;
   let ticket = 0;
   let first = true;
 
-  const changedKeys = (a: JsonValue, b: JsonValue): string[] => {
-    const ao = (a && typeof a === "object" && !Array.isArray(a) ? a : {}) as Record<
-      string,
-      JsonValue
-    >;
-    const bo = (b && typeof b === "object" && !Array.isArray(b) ? b : {}) as Record<
-      string,
-      JsonValue
-    >;
-    const keys = new Set([...Object.keys(ao), ...Object.keys(bo)]);
-    return [...keys].filter((k) => JSON.stringify(ao[k]) !== JSON.stringify(bo[k]));
-  };
-
-  const current = (): Trip => ({
-    edition: tripEdition,
-    stops: stops.snapshot(),
-    roundTrip: untrack(() => stops.roundTrip.get()),
-    options: { ...untrack(() => models.options.get()) },
-    settings: { ...untrack(() => models.settings.get()) },
-    view: engine.currentView(),
-    views: views.list(),
-    pins: pins.map((p) => ({ ...p })),
-    annotations: annotations.map((a) => ({ ...a })),
-    measures: measures.map((m) => ({ ...m })),
-  });
-
-  const write = (label: string): void => {
+  const write = (label: string, part: TripPart): void => {
     if (applying || disposed) return;
     if (!doc.editable) {
       dbg("skipped write (read only)", label);
       return;
     }
-    const value = encodeTrip(current());
-    dbg("set", label, changedKeys(lastValue, value));
-    lastSet = value;
-    lastValue = value;
-    doc.set(value, label);
+    const encoded = encodeTrip({
+      edition: tripEdition,
+      stops: stops.snapshot(),
+      roundTrip: untrack(() => stops.roundTrip.get()),
+      options: { ...untrack(() => models.options.get()) },
+      settings: { ...untrack(() => models.settings.get()) },
+      view: engine.currentView(),
+      views: views.list(),
+      pins,
+      annotations: [],
+      measures,
+    });
+    const next: TripObject = { ...base };
+    // A new trip says what it is, and which map it is planned on, once.
+    if (!("format" in next)) {
+      next.format = encoded.format!;
+      next.version = encoded.version!;
+      if (!("edition" in next)) next.edition = encoded.edition!;
+    }
+    const keys = PART_KEYS[part];
+    if (Array.isArray(keys)) for (const k of keys) next[k] = encoded[k]!;
+    else {
+      const { prefix } = keys as { prefix: string };
+      for (const k of Object.keys(next)) if (k.startsWith(prefix)) delete next[k];
+      for (const k of Object.keys(encoded)) if (k.startsWith(prefix)) next[k] = encoded[k]!;
+    }
+    // Where the map was goes out with each real edit (ruling 4).
+    next.view = encoded.view!;
+    dbg("set", label, changedKeys(base, next));
+    base = next;
+    lastSet = next;
+    doc.set(next, label);
   };
 
   const apply = (value: JsonValue): void => {
@@ -153,29 +176,58 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       console.warn("atlas: a trip value could not be applied", err);
       return;
     }
-    dbg(first ? "open" : "apply", changedKeys(lastValue, value));
-    lastValue = value;
+    const incoming = asObject(value);
+    const changed = first ? null : new Set(changedKeys(base, incoming));
+    const has = (k: string): boolean => changed === null || changed.has(k);
+    const hasPrefix = (p: string): boolean =>
+      changed === null || [...changed].some((k) => k.startsWith(p));
+    dbg(first ? "open" : "apply", changed ? [...changed] : Object.keys(incoming));
     const restore = first ? trip.view : null;
+    const opening = first;
     first = false;
+    base = incoming;
+    let stopsLoaded = false;
     applying = true;
     try {
-      stops.load(trip.stops, trip.roundTrip);
-      views.load(trip.views);
-      pins = trip.pins.map((p) => ({ ...p }));
-      engine.setPins(pins);
-      measures = trip.measures.map((m) => ({ ...m }));
-      engine.setMeasures(measures);
-      annotations = trip.annotations;
-      models.options.set({ ...trip.options });
-      models.settings.set({ ...trip.settings });
+      if (has("stops") || has("roundTrip")) {
+        if (!opening && stops.pendingEdits())
+          dbg("skipped write", "a stop edit waiting on its lookup: the incoming stops replace it");
+        stops.load(trip.stops, trip.roundTrip);
+        stopsLoaded = true;
+      }
+      if (has("views")) views.load(trip.views);
+      if (hasPrefix("pin:")) {
+        pins = trip.pins.map((p) => ({ ...p }));
+        engine.setPins(pins);
+      }
+      if (hasPrefix("measure:")) {
+        measures = trip.measures.map((m) => ({ ...m }));
+        engine.setMeasures(measures);
+      }
+      if (has("options")) models.options.set({ ...trip.options });
+      if (has("settings")) models.settings.set({ ...trip.settings });
     } finally {
       applying = false;
     }
-    showTripEdition(trip, restore);
+    if (opening || has("edition")) showTripEdition(trip, restore);
+    else if (stopsLoaded) reresolveStale(untrack(() => models.edition.get()));
   };
 
-  /** Shows the trip's edition when its disc is here, else the fallback (never
-   *  installing), then re-resolves the stops planned on another edition. */
+  /** Looks up again every typed place found on another edition, or never
+   *  (a row saved while its lookup was still out). Writes nothing. */
+  const reresolveStale = (onMap: string): void => {
+    const stale = stops
+      .snapshot()
+      .some(
+        (s) => s.source.kind === "place" && s.source.query.trim() !== "" && s.resolvedOn !== onMap,
+      );
+    if (!stale) return;
+    dbg("re-resolve", "→", onMap);
+    stops.reresolve(onMap);
+  };
+
+  /** Shows the trip's edition when its disc is here, else the fallback
+   *  (never installing), then re-resolves the stops planned on another. */
   const showTripEdition = (trip: Trip, restore: Trip["view"]): void => {
     tripEdition = trip.edition;
     const active = env.activeEdition();
@@ -185,53 +237,37 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         ? active
         : "base";
     const mine = ++ticket;
-    showing++;
     engine
       .showEdition(shown)
       .catch(() => false)
       .then((ok) => {
-        showing--;
         if (disposed || mine !== ticket) return;
         if (ok && untrack(() => models.edition.get()) !== shown) models.edition.set(shown);
         const onMap = untrack(() => models.edition.get());
-        placed = onMap;
         editionNote.set(onMap === tripEdition ? null : editionNoteText(tripEdition, onMap));
         if (onMap !== trip.edition) dbg("edition", trip.edition, "→", onMap);
         if (restore) engine.restoreView(restore);
-        // A typed place looked up on another edition, or never (a row
-        // saved while its lookup was still out): look it up on this one.
-        const stale = stops
-          .snapshot()
-          .some(
-            (s) =>
-              s.source.kind === "place" && s.source.query.trim() !== "" && s.resolvedOn !== onMap,
-          );
-        if (stale) {
-          dbg("re-resolve", "→", onMap);
-          stops.reresolve(onMap);
-        }
+        reresolveStale(onMap);
       });
   };
 
   const unsubs: (() => void)[] = [
-    stops.onEdit((label) => write(label)),
-    views.onEdit((label) => write(label)),
+    stops.onEdit((label) => write(label, "stops")),
+    views.onEdit((label) => write(label, "views")),
     engine.onPinsEdit((next, label) => {
       pins = next.map((p) => ({ ...p }));
-      write(label);
+      write(label, "pins");
     }),
     engine.onMeasuresEdit((next, label) => {
       measures = next.map((m) => ({ ...m }));
-      write(label);
+      write(label, "measures");
     }),
   ];
 
+  // Undo, Redo, Revert or a peer: applied as it comes. A stop edit still
+  // waiting on its lookup survives a value that leaves the stops alone.
   doc.onChange(() => {
     if (disposed || doc.value === lastSet) return;
-    // An edit waiting on a lookup is reported first, so it is neither lost
-    // by the load nor landed on top of what comes in.
-    stops.flushPending();
-    if (doc.value === lastSet) return;
     apply(doc.value);
   });
   doc.onShareChange(() => {
@@ -246,15 +282,15 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
   return {
     editable,
     editionNote,
-    edited(label) {
+    edited(label, part) {
       if (applying || disposed) return;
-      // The user put another edition on the map (Layers): it is the trip's now.
-      const onMap = untrack(() => models.edition.get());
-      if (showing === 0 && placed !== null && onMap !== placed) {
-        tripEdition = placed = onMap;
+      if (part === "edition") {
+        // The user put another edition on the map (Layers): it is the trip's.
+        ticket++;
+        tripEdition = untrack(() => models.edition.get());
         editionNote.set(null);
       }
-      write(label);
+      write(label, part);
     },
     flush() {
       if (!disposed) stops.flushPending();
@@ -299,4 +335,28 @@ export function legacyItems(
       views.push({ id: newId(), name, cx, cy, scale });
     }
   return { pins, views };
+}
+
+/** `value` with legacy pins and saved views added (and `view`): the
+ *  "Import Pushpins" edit. Nothing else in the trip changes. */
+export function withLegacyItems(
+  value: JsonValue,
+  legacy: { pins: TripPin[]; views: SavedView[] },
+  view: ViewPlace,
+): JsonValue {
+  const next = asObject(value);
+  const encoded = encodeTrip({
+    ...emptyTrip(DEFAULT_TRIP, ""),
+    pins: legacy.pins,
+    views: legacy.views,
+    view,
+  });
+  if (!("format" in next)) {
+    next.format = encoded.format!;
+    next.version = encoded.version!;
+  }
+  for (const k of Object.keys(encoded)) if (k.startsWith("pin:")) next[k] = encoded[k]!;
+  next.views = encoded.views!;
+  next.view = encoded.view!;
+  return next;
 }

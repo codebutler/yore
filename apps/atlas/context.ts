@@ -56,7 +56,7 @@ export interface AtlasContext {
   /** Bumped by the Find command (⌘F) after it brings the Find panel to the
    *  front: the panel puts the caret in its field when it changes. */
   findRequested: Signal<number>;
-  /** The window's trip document: `edited(label)` writes a user edit the
+  /** The window's trip document: `edited(label, part)` writes a user edit the
    *  models do not report themselves (route options, Trip Settings, the
    *  edition); `editionNote` says when the map is not the trip's own. */
   trip: TripBinding;

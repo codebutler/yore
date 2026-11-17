@@ -82,7 +82,6 @@ import {
   registerSurface,
   unregisterSurface,
   replayPicture,
-  type PictureCommand,
 } from "../../../platform/drawing/surfaces.ts";
 import {
   RecordingSurface,
@@ -223,10 +222,6 @@ export interface TestRun {
   /** A tray Store's history as its form's window shows it (F16 § 10.5,
    *  its UndoHistory's timeline): null until the form has one. */
   storeHistory(formId: string): unknown;
-  /** A control's retained picture as it last committed it (the
-   *  PictureCommand[] a Shape's canvas shows), by control name: a picture is
-   *  committed a moment after it changes, so this waits for it. */
-  picture(name: string): Promise<readonly PictureCommand[]>;
   /** One frame of a Canvas, by control name: its form's Paint handler runs
    *  with a Painter that records instead of drawing, and what it drew comes
    *  back, one value per Painter call. The painter's size is the canvas's
@@ -2140,30 +2135,6 @@ export async function startProgramHost(
     tones: fakes.audio.played(),
     audio: fakes.audio,
     printedForms: () => formPrints.slice(),
-    async picture(name) {
-      const widget = all.get(idOf(name))!.instance.widget;
-      const find = (node: WidgetNode): readonly PictureCommand[] | null => {
-        if (node instanceof Canvas) {
-          const picture = canvasPainting(node).shownPicture();
-          if (picture) return picture;
-        }
-        for (const child of node.childNodes) {
-          const found = find(child);
-          if (found) return found;
-        }
-        return null;
-      };
-      // The box commits its drawing a moment after the last draw call (and
-      // within 100 ms of the first): wait until what it shows stops changing.
-      let last: readonly PictureCommand[] | null = null;
-      for (let waited = 0; waited < 3000; waited += 25) {
-        await new Promise((resolve) => setTimeout(resolve, 25));
-        const now = find(widget);
-        if (now !== null && now === last) return now;
-        last = now;
-      }
-      return last ?? [];
-    },
     paint: async (name, size) => (await paintFrame(name, size)).commands,
     paintSized: (name) => paintFrame(name),
     formSnapshot,

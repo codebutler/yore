@@ -111,7 +111,7 @@ export function parseManifest(text: string, year: SourceYear): SourceManifest {
       typeof f.path !== "string" ||
       typeof f.bytes !== "number" ||
       !/^[0-9a-f]{64}$/.test(f.sha256) ||
-      (f.source !== "census" && f.source !== "wayback") ||
+      ((f.source as string) !== "census" && f.source !== "wayback") ||
       (f.source === "wayback" && !/^\d{14}$/.test(f.capture ?? ""))
     )
       throw new Error(`manifest entry ${JSON.stringify(f)} is malformed`);
@@ -220,12 +220,12 @@ export async function fetchWithFallback(
       f.log?.(`${url}: Wayback capture ${ts} is not a valid archive; trying an older one`);
     } catch (e) {
       f.log?.(
-        `${url}: Wayback capture ${ts} failed (${String((e as Error).message).slice(0, 120)})`,
+        `${url}: Wayback capture ${ts} failed (${(e instanceof Error ? e.message : String(e)).slice(0, 120)})`,
       );
     }
     f.drop();
   }
   throw new Error(
-    `${url}: Census failed (${String((censusError as Error)?.message ?? censusError).slice(0, 200)}) and no Wayback capture of ${String(captures.length)} is valid`,
+    `${url}: Census failed (${(censusError instanceof Error ? censusError.message : String(censusError)).slice(0, 200)}) and no Wayback capture of ${String(captures.length)} is valid`,
   );
 }

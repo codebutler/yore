@@ -77,7 +77,7 @@ describe("disc build stages", () => {
     const kinds = rows.map((x) =>
       x.label.startsWith("I-") ? 0 : x.label.startsWith("US") ? 1 : 2,
     );
-    expect(kinds).toEqual([...kinds].sort());
+    expect(kinds).toEqual([...kinds].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
     for (const x of rows) {
       expect(x.lon).toBeGreaterThanOrEqual(x.extent[0]);
       expect(x.lon).toBeLessThanOrEqual(x.extent[2]);

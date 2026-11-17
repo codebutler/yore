@@ -91,7 +91,7 @@ describe("limited-access rule, 2006 Middlesex", () => {
     const nodes = nodesAt(2006, p);
     expect(nodes.length).toBe(2);
     const { keys, net } = county(2006).net;
-    expect(nodes.map((n) => keys.layer[n]).sort()).toEqual([0, 1]);
+    expect(nodes.map((n) => keys.layer[n]).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([0, 1]);
     // No edge joins the two: every edge out of the street node is a street.
     const street = requiredFixtureValue(
       nodes.find((n) => keys.layer[n] === 0),

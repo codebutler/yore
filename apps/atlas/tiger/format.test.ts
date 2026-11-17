@@ -254,7 +254,7 @@ describe("tiles", () => {
     const cut = await tileReader(new Blob([bytes.subarray(0, bytes.length - 4)]));
     const last = await cut.tile(-1450, 826).then(
       () => "read",
-      (e: Error) => e.message,
+      (e: unknown) => (e instanceof Error ? e.message : String(e)),
     );
     expect(last).toContain("outside");
   });
@@ -309,7 +309,7 @@ describe("address shard", () => {
     view.setUint32(12, view.getUint32(12, true) + 1, true);
     const err = await addressShardReader(new Blob([loose])).then(
       () => "read",
-      (e: Error) => e.message,
+      (e: unknown) => (e instanceof Error ? e.message : String(e)),
     );
     expect(err).toContain("left in the directory");
     expect(await shard.lookup("")).toEqual([]);

@@ -16,6 +16,11 @@ import {
 import type { AddressEntry } from "./format.ts";
 import { streetParts } from "./names.ts";
 
+/** Every one of `want` is in `got`. */
+function expectContains(got: readonly string[], want: readonly string[]): void {
+  for (const w of want) expect(got).toContain(w);
+}
+
 // Each vintage is assembled once; the shared runner's timeout is 15 s a test.
 const memo = new Map<Vintage, TigerChain[]>();
 function chain(vintage: Vintage, tlid: number): TigerChain {
@@ -358,14 +363,15 @@ describe("address", () => {
     // a county files it as, after the typed one.
     const cores = (text: string) => queries(text).map((q) => q.core);
     for (const typed of ["US 1", "US Hwy 1", "United States Highway 1", "U.S. Route 1", "US-1"])
-      expect(cores(`105 ${typed}, Clinton`)).toEqual(
-        expect.arrayContaining(["US HWY 1", "UNITED STATES HIGHWAY 1"]),
-      );
+      expectContains(cores(`105 ${typed}, Clinton`), ["US HWY 1", "UNITED STATES HIGHWAY 1"]);
     for (const typed of ["CT 9", "Route 9", "State Highway 9", "St Rte 9", "Rte 9"])
-      expect(cores(`5 ${typed}, Middletown`)).toEqual(
-        expect.arrayContaining(["STATE HWY 9", "STATE HIGHWAY 9", "ROUTE 9", "ST RTE 9"]),
-      );
-    expect(cores("5 I-95, Clinton")).toEqual(expect.arrayContaining(["I- 95", "INTERSTATE 95"]));
+      expectContains(cores(`5 ${typed}, Middletown`), [
+        "STATE HWY 9",
+        "STATE HIGHWAY 9",
+        "ROUTE 9",
+        "ST RTE 9",
+      ]);
+    expectContains(cores("5 I-95, Clinton"), ["I- 95", "INTERSTATE 95"]);
     // The typed spelling first, never twice.
     const q = cores("5 State Hwy 9, Middletown");
     expect(q[0]).toBe("STATE HWY 9");
@@ -374,9 +380,7 @@ describe("address", () => {
     expect(cores("5 Route 9, Middletown")).toContain("US HWY 9");
     expect(cores("5 CT 9, Middletown")).not.toContain("US HWY 9");
     // An alternate route: only its "(ALT)" filings, never the route itself.
-    expect(cores("5 CT 14 Alt, Clinton")).toEqual(
-      expect.arrayContaining(["STATE HIGHWAY 14 (ALT)", "STATE HWY 14 (ALT)"]),
-    );
+    expectContains(cores("5 CT 14 Alt, Clinton"), ["STATE HIGHWAY 14 (ALT)", "STATE HWY 14 (ALT)"]);
     expect(cores("5 Route 14 Alt, Clinton")).toContain("STATE HIGHWAY 14 (ALT)");
     expect(cores("5 State Highway 14 (Alt), Clinton")).toContain("STATE HWY 14 (ALT)");
     // The route's own spellings only with the ALT type kept (filed "State Hwy
@@ -385,20 +389,17 @@ describe("address", () => {
     expect(altQs.length).toBeGreaterThan(0);
     for (const x of altQs) expect(x.type).toBe("ALT");
     // Business, bypass and scenic routes: every filed form of the variant.
-    expect(cores("5 US 1 Bus, Clinton")).toEqual(
-      expect.arrayContaining(["US HWY 1 (BUS)", "UNITED STATES HIGHWAY 1 BUSINESS"]),
-    );
-    expect(cores("5 US 30 Bypass, Clinton")).toEqual(
-      expect.arrayContaining(["US HWY 30 BYP", "US HWY 30 (BYPASS)"]),
-    );
+    expectContains(cores("5 US 1 Bus, Clinton"), [
+      "US HWY 1 (BUS)",
+      "UNITED STATES HIGHWAY 1 BUSINESS",
+    ]);
+    expectContains(cores("5 US 30 Bypass, Clinton"), ["US HWY 30 BYP", "US HWY 30 (BYPASS)"]);
     expect(cores("5 CT 9 Scenic, Clinton")).toContain("STATE HIGHWAY 9 (SCENIC)");
     expect(
       queries("5 US 30 Byp, Clinton").some((x) => x.core === "US HWY 30" && x.type === "BYP"),
     ).toBe(true);
     // A state route filed under its state's name or code ("Illinois Route 4").
-    expect(cores("5 IL 4, Springfield")).toEqual(
-      expect.arrayContaining(["ILLINOIS ROUTE 4", "IL ROUTE 4"]),
-    );
+    expectContains(cores("5 IL 4, Springfield"), ["ILLINOIS ROUTE 4", "IL ROUTE 4"]);
     expect(cores("5 Route 4, Springfield, IL")).toContain("ILLINOIS ROUTE 4");
     expect(cores("5 IL Route 4, Springfield")).toContain("STATE HWY 4");
     expect(cores("5 Vt Rte 9, Bennington")).toContain("VERMONT ROUTE 9");
@@ -407,9 +408,7 @@ describe("address", () => {
     expect(cores("5 SC S-10-123, Columbia")).toContain("STATE HWY S-10-123");
     expect(cores("5 State Hwy S-10-123, Columbia")).toContain("ST HWY S-10-123");
     // Filed (or typed) without the space before the number.
-    expect(cores("5 St Hwy106, Clinton")).toEqual(
-      expect.arrayContaining(["STATE HWY 106", "ST HWY106"]),
-    );
+    expectContains(cores("5 St Hwy106, Clinton"), ["STATE HWY 106", "ST HWY106"]);
     expect(cores("5 Route 106, Clinton")).toContain("ST HWY106");
     // Other streets are left alone.
     expect(routeAliases("MAIN")).toEqual([]);

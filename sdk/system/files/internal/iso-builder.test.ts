@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { chownSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildIsoFromDir } from "./iso-builder.ts";
+import { buildIsoFromDir } from "../../../../scripts/lib/iso-builder.ts";
 
 // Rock Ridge records owners: an image must not depend on the group of the
 // directory it was laid out in (the national Atlas discs did).

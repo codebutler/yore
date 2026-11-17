@@ -82,7 +82,7 @@ const RT2: Layout = {
     TLID: f(6, 15, "int"),
     RTSQ: f(16, 18, "int"),
     ...Object.fromEntries(
-      Array.from({ length: RT2_POINTS }, (_, i) => {
+      Array.from({ length: RT2_POINTS }, (_, i): [string, Field][] => {
         const at = RT2_FIRST_POINT + i * 19;
         return [
           [`LONG${String(i + 1)}`, f(at, at + 9, "coord")],

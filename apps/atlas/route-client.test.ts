@@ -441,9 +441,9 @@ describe("route client: an edition's roads", () => {
     const c = createRouteClient(
       () => w,
       false,
-      async (e) => {
+      (e) => {
         asked.push(e);
-        return { kind: "tiger", files };
+        return Promise.resolve({ kind: "tiger" as const, files });
       },
     );
     const TIGER = { ...REQ, edition: "atlas-1992" };
@@ -501,9 +501,9 @@ describe("route client: an edition's roads", () => {
     const c = createRouteClient(
       () => w,
       false,
-      async (e) => {
+      (e) => {
         asked.push(e);
-        return null;
+        return Promise.resolve(null);
       },
     );
     void c.address("atlas-data", "1 Main St, Clinton");

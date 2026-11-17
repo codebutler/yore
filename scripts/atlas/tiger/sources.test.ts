@@ -18,6 +18,16 @@ import {
   type ManifestFile,
 } from "./sources.ts";
 
+/** The message a promise is rejected with (fails if it resolves). */
+function rejectionOf(p: Promise<unknown>): Promise<string> {
+  return p.then(
+    () => {
+      throw new Error("expected a rejection");
+    },
+    (e: unknown) => (e instanceof Error ? e.message : String(e)),
+  );
+}
+
 const sha = (c: string): string => c.repeat(64);
 const file = (path: string, s = "a"): ManifestFile => ({
   path,
@@ -120,17 +130,19 @@ describe("TIGER sources", () => {
       return {
         calls,
         f: {
-          census: async () => {
+          census: () => {
             calls.push("census");
-            if (opts.census === "fail") throw new Error("Request Rejected");
+            if (opts.census === "fail") return Promise.reject(new Error("Request Rejected"));
             held = opts.census === "ok" ? "zip" : "html";
+            return Promise.resolve();
           },
-          text: async () => "20200101000000 10\n20250101000000 10\n20210101000000 10\n",
-          file: async (u: string) => {
+          text: () => Promise.resolve("20200101000000 10\n20250101000000 10\n20210101000000 10\n"),
+          file: (u: string) => {
             calls.push(u.replace(/^.*web\/(\d+)id_.*$/, "$1"));
             held = opts.good.some((g) => u.includes(g)) ? "zip" : "html";
+            return Promise.resolve();
           },
-          valid: async () => held === "zip",
+          valid: () => Promise.resolve(held === "zip"),
           drop: () => {
             held = "";
           },
@@ -158,6 +170,6 @@ describe("TIGER sources", () => {
     expect(older.calls).toEqual(["census", "20250101000000", "20210101000000"]);
 
     const none = make({ census: "fail", good: [] });
-    await expect(fetchWithFallback(url, none.f)).rejects.toThrow(/no Wayback capture of 3/);
+    expect(await rejectionOf(fetchWithFallback(url, none.f))).toMatch(/no Wayback capture of 3/);
   });
 });

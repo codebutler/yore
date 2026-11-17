@@ -186,7 +186,7 @@ export function assembleCounty(
   stats: CountyStats;
 } {
   const fileName = (t: RecordType): string => recordFileName(t, vintage, state, county);
-  const read = <T extends RecordType>(t: T): string => files[t] ?? "";
+  const read = (t: RecordType): string => files[t] ?? "";
   const rt1 = readRecords(
     required(files, "1", vintage, state, county),
     "1",

@@ -147,7 +147,12 @@ describe("bucketed routing build", () => {
   test("county pass is deterministic", () => {
     const run = (): string => {
       const p = countyPass(assembleCounty(ctFiles(1992), 1992, "09", "007"), "09", "007", OPTS);
-      return JSON.stringify([p.roads, p.places, [...p.buckets].sort(), p.bbox]);
+      return JSON.stringify([
+        p.roads,
+        p.places,
+        [...p.buckets].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+        p.bbox,
+      ]);
     };
     const a = run();
     expect(a.length).toBeGreaterThan(1_000_000);

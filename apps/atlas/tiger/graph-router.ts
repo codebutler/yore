@@ -600,7 +600,7 @@ export async function stopWindow(
   let w: StopWindow | null = null;
   for (let r = WINDOW_RADIUS; r <= MAX_WINDOW_RADIUS; r++) {
     const tiles = windowTiles(tx, ty, r);
-    const lists = await Promise.all(tiles.map(([x, y]) => load(x, y)));
+    const lists = await Promise.all(tiles.map(([x, y]) => Promise.resolve(load(x, y))));
     const chains = uniqueChains(lists);
     const local = localNet(chains);
     // A window's network is let go once it is made (`StopWindow`), so its
@@ -655,7 +655,7 @@ export interface RouteBudget {
   /** The most the tiles a leg loads may cost together. */
   limit: number;
   /** A tile's cost, more than 0 (a search must end over empty tiles too). */
-  cost(tx: number, ty: number): number;
+  cost: (tx: number, ty: number) => number;
 }
 
 /** A budget of `n` tiles, each costing 1 (tests, and data with no directory). */
@@ -915,7 +915,7 @@ async function exactLeg(
 ): Promise<LegRoute> {
   let cost = 0;
   for (const [x, y] of tiles) cost += budget.cost(x, y);
-  const lists = await Promise.all(tiles.map(([x, y]) => load(x, y)));
+  const lists = await Promise.all(tiles.map(([x, y]) => Promise.resolve(load(x, y))));
   const big = localNet(uniqueChains([wa.chains, wb.chains, ...lists]));
   const ea = must(placeSnap(wa, big.net), "placeSnap(wa, big.net)");
   const eb = must(placeSnap(wb, big.net), "placeSnap(wb, big.net)");
@@ -972,7 +972,9 @@ async function ringSearch(
     for (const [x, y] of tiles.values()) spent += budget.cost(x, y);
     if (spent > budget.limit)
       return { noRoute: "budget", searchedMeters: (was + 0.5) * deg * RAD * R_M };
-    chains = uniqueChains(await Promise.all([...tiles.values()].map(([x, y]) => load(x, y))));
+    chains = uniqueChains(
+      await Promise.all([...tiles.values()].map(([x, y]) => Promise.resolve(load(x, y)))),
+    );
     local = localNet(chains);
     a = must(placeSnap(wa, local.net), "placeSnap(wa, local.net)");
     b = must(placeSnap(wb, local.net), "placeSnap(wb, local.net)");

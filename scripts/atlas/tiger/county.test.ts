@@ -1,6 +1,6 @@
 import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
-import { chainRoute } from "../../../apps/atlas/tiger/names.ts";
+import { chainRoute, type Feature } from "../../../apps/atlas/tiger/names.ts";
 import {
   assembleCounty,
   mergeDuplicate,
@@ -404,9 +404,9 @@ describe("assembleCounty over Middlesex County, CT", () => {
         side: "L",
         from: 272,
         to: 398,
-        imputed: expect.any(Boolean),
-        zip: expect.any(String),
-        place: expect.any(String),
+        imputed: expect.any(Boolean) as unknown,
+        zip: expect.any(String) as unknown,
+        place: expect.any(String) as unknown,
         cousub: "61800",
       },
     ]);
@@ -438,7 +438,7 @@ describe("assembleCounty over Middlesex County, CT", () => {
     const base = files(1992);
     const pad = (l: string, n: number): string => l.padEnd(n, " ") + "\r";
     // TGR92S55.NAM opens with a one-character line; it holds no record.
-    const stray = assembleCounty({ ...base, NAM: "c\r\n" + base.NAM }, 1992, "09", "007");
+    const stray = assembleCounty({ ...base, NAM: "c\r\n" + (base.NAM ?? "") }, 1992, "09", "007");
     expect(stray.chains).toEqual(county(1992).chains);
     // A continuation RT4 with a blank RTSQ (FL TGR12039.F54) comes after the TLID's others.
     const line4 = (seq: string, feat: number): string =>

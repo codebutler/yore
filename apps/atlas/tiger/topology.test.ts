@@ -145,7 +145,7 @@ describe("buildTigerNetwork", () => {
 
   test("two nodes at the overpass coordinate, one per layer", () => {
     const at = [...keys.lon.keys()].filter((v) => keys.lon[v] === 0 && keys.lat[v] === 0);
-    expect(at.map((v) => keys.layer[v]).sort()).toEqual([0, 1]);
+    expect(at.map((v) => keys.layer[v]).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([0, 1]);
     expect(net.nodes.length).toBe(2 * keys.lon.length);
     expect(Array.from(chainOfRoad)).toEqual([0, 1, 2, 3]);
   });

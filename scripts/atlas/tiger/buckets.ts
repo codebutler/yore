@@ -303,8 +303,8 @@ export function topoOf(c: TigerChain): Omit<TopoChain, "ends"> {
 
 export interface BucketSource {
   /** Every bucket with a chain. */
-  keys(): string[];
-  read(key: string): BucketRecord[];
+  keys: () => string[];
+  read: (key: string) => BucketRecord[];
 }
 
 export interface BucketSink {

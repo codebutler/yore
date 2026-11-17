@@ -386,7 +386,7 @@ describe("addresses and edition switches", () => {
     ).toBeUndefined();
   });
 
-  test("a pin named like an address is the pin", async () => {
+  test("a pin named like an address is the pin", () => {
     const a = answers();
     const pin = cand("42 Elm St");
     const m = createStops({ lookup: () => [pin], lookupAddress: a.lookupAddress });
@@ -439,7 +439,7 @@ describe("addresses and edition switches", () => {
     expect(m.waitingForIndex()).toBe(false);
   });
 
-  test("the index landing re-runs only the rows waiting for it", async () => {
+  test("the index landing re-runs only the rows waiting for it", () => {
     const a = answers();
     let ready = false;
     const m = createStops({

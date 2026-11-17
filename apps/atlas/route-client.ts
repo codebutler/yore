@@ -39,7 +39,7 @@ export interface WorkerLike {
 
 export const SUPERSEDED: Superseded = { superseded: true };
 
-export function isSuperseded<T extends object>(r: T | Superseded): r is Superseded {
+export function isSuperseded(r: object): r is Superseded {
   return "superseded" in r;
 }
 

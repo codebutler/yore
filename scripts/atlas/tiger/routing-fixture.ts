@@ -41,7 +41,7 @@ export interface RoutingFixture {
   lines: Map<number, [number, number][]>;
   /** Decoded tiles by `tileKey`. */
   tiles: Map<string, TileChain[]>;
-  load(tx: number, ty: number): TileChain[];
+  load: (tx: number, ty: number) => TileChain[];
   /** Every decoded routable chain, each once, in tile order. */
   all: TileChain[];
   /** The exhaustive network: every decoded chain. */

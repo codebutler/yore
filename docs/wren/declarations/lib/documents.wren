@@ -11,6 +11,7 @@ record DocumentKindSpec {
   exports as List(of String) or Null
   share as Bool or Null
   scheme as String or Null
+  coalesce as Bool or Null
 }
 
 record DocumentStartOptions {

@@ -9,6 +9,7 @@
 // bun-tested with fakes.
 
 import type { JsonValue } from "../../sdk/std/json-value.ts";
+import type { DocumentKindSpec } from "../../sdk/lib/documents.ts";
 import { signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { copyAnnotation } from "./annotations.ts";
 import type { AtlasEngine } from "./map-canvas.ts";
@@ -25,6 +26,19 @@ import {
 } from "./trip-file.ts";
 import { DEFAULT_TRIP, type TripSettings } from "./trip.ts";
 import type { SavedView, ViewPlace, ViewsModel } from "./views.ts";
+
+/** Atlas's trip documents. YoreLink… shares a trip live; invites open as
+ *  atlas:join?…. Every edit is its own Undo step (one action, one step),
+ *  however quickly the same kind of edit follows. */
+export const TRIP_KIND: DocumentKindSpec = {
+  type: "trip",
+  label: "Trips",
+  icon: "earth",
+  content: "json",
+  share: true,
+  scheme: "atlas",
+  coalesce: false,
+};
 
 /** What the binding needs of a window's document (a WindowDocument fits). */
 export interface TripDoc {

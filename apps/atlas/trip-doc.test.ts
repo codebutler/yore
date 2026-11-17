@@ -5,6 +5,7 @@ import { createStops } from "./stops.ts";
 import {
   bindTrip,
   legacyItems,
+  TRIP_KIND,
   withLegacyItems,
   type TripDoc,
   type TripModels,
@@ -21,6 +22,7 @@ import {
 import { DEFAULT_TRIP } from "./trip.ts";
 import type { RouteOptions } from "./router.ts";
 import { createViews } from "./views.ts";
+import { openDocumentFile } from "../../sdk/lib/documents/internal/value-document.ts";
 import type { ViewPlace } from "./views.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -740,4 +742,39 @@ describe("annotations", () => {
     f.annotate([line("n1", 1)], "Draw Line");
     expect(sets.length).toBe(0);
   });
+});
+
+test("two quick Drop Pushpin edits are two Undo steps (the trip kind's own spec)", async () => {
+  const files = {
+    body: JSON.stringify(tripValue()),
+  };
+  const open = await openDocumentFile(
+    {
+      readById: async () => ({ body: files.body }),
+      writeById: async () => {},
+      pathFor: async () => "/Home/Documents/Trips/Road.trip",
+      follow: () => () => {},
+      isDraftPath: () => false,
+      isWritable: () => true,
+      markEdited: () => {},
+      isEdited: () => false,
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+    },
+    { type: TRIP_KIND.type, content: "json", coalesce: TRIP_KIND.coalesce !== false },
+    "app:atlas",
+    "9",
+    () => null,
+  );
+  const f = fakeModels();
+  bindTrip(open.document, f.models, env());
+  await settle();
+  f.dropPin([pin("p1", 1)]);
+  f.dropPin([pin("p1", 1), pin("p2", 2)]);
+  const labels = open.history.timeline().steps.map((s) => s.label);
+  expect(labels).toEqual(["Drop Pushpin", "Drop Pushpin"]);
+  expect(open.history.undo()).toBe(true);
+  expect(f.calls.pins.map((p) => p.id)).toEqual(["p1"]);
+  expect(open.history.undo()).toBe(true);
+  expect(f.calls.pins).toEqual([]);
 });

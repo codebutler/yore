@@ -25,7 +25,7 @@ import { loadTrip } from "./stops.ts";
 import { parseAtlasLink } from "./links.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { decodeTrip, tripId } from "./trip-file.ts";
-import { legacyItems, withLegacyItems } from "./trip-doc.ts";
+import { legacyItems, TRIP_KIND, withLegacyItems } from "./trip-doc.ts";
 import { DIRECTIONS_KIND } from "./share-out.ts";
 import {
   createAtlasService,
@@ -89,12 +89,7 @@ export function tripOpener(deps: TripOpenDeps) {
 
 export function create(context: AppFactoryContext) {
   const life = new AbortController();
-  const trips = kind(
-    context.program,
-    // YoreLink… shares a trip live; invites open as atlas:join?….
-    { type: "trip", label: "Trips", icon: "earth", content: "json", share: true, scheme: "atlas" },
-    life.signal,
-  );
+  const trips = kind(context.program, TRIP_KIND, life.signal);
   const views = new Map<Window, AtlasViewHandle>();
   let importChecked = false;
   /** Each window's view by its document, so a draft's own opened callback finds its view. */

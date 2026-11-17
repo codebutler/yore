@@ -65,6 +65,8 @@ export interface DocumentKindSpec {
   readonly share?: boolean | null;
   /** The URL scheme its invites open with (the program's app's). */
   readonly scheme?: string | null;
+  /** Whether quick `set`s with one label merge into one Undo step, as typing does (true, the default). False: every `set` is its own step. */
+  readonly coalesce?: boolean | null;
 }
 
 /** How the launch opens documents (`DocumentKind.start`). */
@@ -499,7 +501,11 @@ export class DocumentKind {
             if (this.#deps.onDesktop(win)) this.#deps.markEdited(win);
           },
         },
-        { type: this.#spec.type, content: this.#content() },
+        {
+          type: this.#spec.type,
+          content: this.#content(),
+          coalesce: this.#spec.coalesce !== false,
+        },
         this.#creator(),
         inode,
         () => (shown?.win && !shown.win.isClosed() ? shown.win : null),

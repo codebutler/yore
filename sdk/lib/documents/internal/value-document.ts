@@ -33,6 +33,8 @@ export interface ValueDocumentSpec {
   /** The file type its records are written with. */
   readonly type: string;
   readonly content: DocumentContent;
+  /** Whether quick sets with one label merge into one Undo step (true when absent). */
+  readonly coalesce?: boolean;
 }
 
 /** What a window made to show a document needs of it, and hears. */
@@ -233,7 +235,7 @@ export async function openDocumentFile(
       scheduleSave();
     },
     equals: (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b),
-    coalesceMs: DOCUMENT_STEP_MS,
+    coalesceMs: spec.coalesce === false ? 0 : DOCUMENT_STEP_MS,
     // Off while shared: restoring a whole value would undo the others' work.
     enabled: () => !sharing.session(),
   });

@@ -131,6 +131,25 @@ test("history: typing is one step, a new label another; Undo puts the value back
   expect(labels()).toEqual(["Typing", "Uppercase"]);
 });
 
+test("coalesce false: every set is its own step, even one label within a second", async () => {
+  for (const coalesce of [true, false]) {
+    const files = fakeFiles("a");
+    const open = await openDocumentFile(
+      files.deps,
+      { ...SPEC, coalesce },
+      "droplet:Jotter",
+      "7",
+      () => null,
+    );
+    open.document.set("ab", "Drop Pushpin");
+    open.document.set("abc", "Drop Pushpin");
+    const labels = open.history.timeline().steps.map((s) => s.label);
+    expect(labels).toEqual(coalesce ? ["Drop Pushpin"] : ["Drop Pushpin", "Drop Pushpin"]);
+    expect(open.history.undo()).toBe(true);
+    expect(open.document.value).toBe(coalesce ? "a" : "ab");
+  }
+});
+
 test("a JSON document's steps compare by content", async () => {
   const files = fakeFiles('{"n":1}');
   const open = await openDocumentFile(

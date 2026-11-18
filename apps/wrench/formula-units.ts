@@ -9,7 +9,7 @@ import { specFormulas, specsOf } from "../../sdk/wren/runtime/spec-model.ts";
 import type { SourceUnit } from "../../sdk/wren/language/types.ts";
 import type { ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
 import type { ControlSpec, FormDoc } from "../../sdk/wren/runtime/form-model.ts";
-import { trayKind, trayRowValue } from "../../sdk/wren/runtime/tray-model.ts";
+import { isTrayFieldKey, trayKind, trayRowValue } from "../../sdk/wren/runtime/tray-model.ts";
 
 export const FORMULA_PREFIX = "formula:";
 
@@ -34,8 +34,9 @@ export function parseFormulaUnit(id: string): FormulaUnitRef | null {
 
 /** The label a hover says a formula is declared in: `Form1 ▸ status.Text`. */
 function unitLabel(form: FormDoc, object: ControlSpec, key: string): string {
-  const row =
-    key === "formula" || key === "value" ? "" : `.${key.charAt(0).toUpperCase()}${key.slice(1)}`;
+  // A tray item's own value or formula is the item itself; any other key is
+  // one of its rows.
+  const row = isTrayFieldKey(key) ? "" : `.${key.charAt(0).toUpperCase()}${key.slice(1)}`;
   return `${form.form.name} ▸ ${object.name}${row}`;
 }
 

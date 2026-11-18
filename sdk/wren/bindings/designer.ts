@@ -18,6 +18,9 @@ export type DesignRowKind =
   | "dockLayout"
   | "readonly";
 
+/** What a text row's text is (`DesignRow.format`). */
+export type DesignTextFormat = "icon" | "tracks";
+
 /** A value a row stores (a `.wrench` file's scalar). */
 export type DesignValue = string | number | boolean | null;
 
@@ -37,6 +40,10 @@ export interface DesignRow {
   readonly step?: number;
   /** A colour row whose value may be null: the theme's default. */
   readonly theme?: boolean;
+  /** What a text row's text is (`@wren-design format=`): a pixel icon's name
+   *  (`icon`: the grid offers the icons), or a grid's track shares
+   *  (`tracks`, `"1 1 2"`: text the widget would refuse is never stored). */
+  readonly format?: DesignTextFormat;
   /** Only one control holds it true: on the whole form, or in its container. */
   readonly exclusive?: "form" | "container";
   /** The value a new control starts with. For a `derived` row it is what
@@ -94,14 +101,30 @@ export interface DesignFlowKind {
   readonly own: boolean;
 }
 
+/** `@wren-container flow=… columns=… rowSizes=…`: a placed container that
+ *  flows when its own `direction` row says "row", "column" or "grid" (a
+ *  Box). `columns` is the row with a grid's column count, `rowSizes` the
+ *  row with its rows' shares. */
+export interface DesignFlowRows {
+  readonly direction: string;
+  readonly columns?: string;
+  readonly rowSizes?: string;
+}
+
 /** `@wren-template`: a designer's row template fills the control's rows.
  *  `items` and `selected` name the generated members the run drives (one
  *  row per item; the picked row's item), `default` the member whose rows
- *  show when no template is given. A subclass inherits it. */
+ *  show when no template is given. `across` is the row (and the value of
+ *  it) that lays the rows out across — each row one template wide, the
+ *  list's height tall — instead of down; `picks` the boolean row saying
+ *  the user may pick a row (absent from a control's rows: its widget's own
+ *  answer). A subclass inherits each field it does not give itself. */
 export interface DesignTemplate {
   readonly items: string;
   readonly selected: string;
   readonly default?: string;
+  readonly across?: { readonly key: string; readonly value: string };
+  readonly picks?: string;
 }
 
 /** `@wren-rows`: the control's rows are values a list's items give, each
@@ -189,6 +212,8 @@ export interface DesignerControl {
   readonly container: "place" | "flow" | null;
   /** A flow container's direction and who lays it out; null otherwise. */
   readonly flow: DesignFlowKind | null;
+  /** The rows that make a placed container flow (a Box's Flow). */
+  readonly flowBy?: DesignFlowRows;
   /** Its named child containers, in declaration order (none: the control
    *  itself is the one container, when it is one). */
   readonly slots: readonly DesignSlot[];

@@ -249,6 +249,11 @@ export const ListViewDesign: DesignerControl = {
     items: "items",
     selected: "selectedItem",
     default: "defaultRow",
+    across: {
+      key: "direction",
+      value: "row",
+    },
+    picks: "rowsSelectable",
   },
   order: 100,
 };

@@ -124,8 +124,9 @@ export function slotOf(
  *  a placed container and any other control. */
 export function flowOfControl(control: ControlSpec | undefined): FlowProps | null {
   if (!control) return null;
-  const direction = controlShape(control.type).flow ?? flowDirection(control.props);
-  return direction ? flowOf(direction, control.props) : null;
+  const shape = controlShape(control.type);
+  const direction = shape.flow ?? flowDirection(control.props, shape.flowBy);
+  return direction ? flowOf(direction, control.props, shape.flowBy) : null;
 }
 
 /** A UserControl's `exposed`, `raises` and `icon` off its spec's record. */

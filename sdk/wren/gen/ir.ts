@@ -312,13 +312,26 @@ export interface ClassIR extends DocIR {
      *  the widget lays its children out itself (a Toolbar) rather than by
      *  Row/Column properties the designer edits. */
     readonly flow?: { readonly direction: "row" | "column"; readonly own: boolean };
+    /** `@wren-container flow=<row> [columns=<row>] [rowSizes=<row>]`: a
+     *  placed container its own rows can make flow (a Box). */
+    readonly flowBy?: {
+      readonly direction: string;
+      readonly columns?: string;
+      readonly rowSizes?: string;
+    };
     /** `@wren-slot`s: named child containers, in declaration order. */
     readonly slots?: readonly SlotIR[];
   };
   /** `@wren-template` on the hook that asks for rows: a designer's row
    *  template fills the rows (`default`: the member whose rows show with no
-   *  template). A subclass inherits it. */
-  readonly template?: { readonly default?: string };
+   *  template; `across`: the enum setter and value that lay the rows out
+   *  across; `picks`: the boolean setter saying a row may be picked). A
+   *  subclass inherits each field it does not give itself. */
+  readonly template?: {
+    readonly default?: string;
+    readonly across?: { readonly key: string; readonly value: string };
+    readonly picks?: string;
+  };
   /** `@wren-exclusive-group <setter>`: the fluent one-string member that
    *  names the set of exclusive options a control is in. A subclass
    *  inherits it. */

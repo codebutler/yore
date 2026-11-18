@@ -27,7 +27,14 @@
 //   from vendor/: Yjs's `Y.Text` is not the Text widget);
 // - an identifier `Wrench<Name>…_` (a per-widget bridge class);
 // - inside string and template text (the Wren the runtime emits): Wren's
-//   `is <Name>`, `== "<Name>"` / `!= "<Name>"`, and `Wrench<Name>…_`.
+//   `is <Name>`, `== "<Name>"` / `!= "<Name>"`, and `Wrench<Name>…_`;
+// - one widget's OWN member read by name off a control: `x.props.direction`,
+//   `x.binds?.rowsSelectable`, `props["flow"]`, or a row key compared with
+//   one (`key === "gridRowSizes"`, `row.key !== "rowsSelectable"`).
+//   The member names are every designer row key that is not a member of the
+//   generated `Widget` class (what every control has: `font`, `gap`,
+//   `enabled`): a key only some widgets have is a capability, so the class
+//   declares which member plays the part and the runtime reads the declaration.
 //
 // What it does NOT flag, on purpose: a name as a property VALUE or a call
 // ARGUMENT (`label: "Text"`, `type: "TextArea"` in a template's seed data,
@@ -35,8 +42,10 @@
 // flagging them would bury the gate in markers. The blind spots this leaves:
 // a table built of objects keyed by a property value
 // (`[{ widget: "Repeater", … }]`), registration calls
-// (`register("Repeater", …)`), and a name assembled at run time
-// (`"Re" + "peater"`). Review those shapes by eye.
+// (`register("Repeater", …)`), a name assembled at run time
+// (`"Re" + "peater"`), and a member read through a getter taking its name
+// (`instance.get("rowsSelectable")`: `.get` is every Map's too). Review those
+// shapes by eye.
 //
 // A use that is not per-widget handling — the reactive core's own class
 // names, a reserved Wren global — carries `// wren-name-ok: <why>` on its
@@ -89,6 +98,43 @@ export async function runtimeNames() {
     if (!names.has(known))
       throw new Error(`widget-name gate: the generated catalogs no longer name ${known}`);
   return names;
+}
+
+/**
+ * The designer row keys that are one widget's own members: every row key of a
+ * generated control that the base `Widget` class does not have.
+ * @returns {Promise<Set<string>>}
+ */
+export async function memberNames() {
+  const { DESIGNER_CONTROLS } = await import("../sdk/wren/generated/designer/index.ts");
+  const { Widget: WidgetDesc } = await import("../sdk/wren/generated/gui/toolkit/Widget.ts");
+  const base = new Set([...Object.keys(WidgetDesc.props), ...Object.keys(WidgetDesc.methods)]);
+  /** @type {Set<string>} */
+  const keys = new Set();
+  for (const c of DESIGNER_CONTROLS) for (const r of c.rows) if (!base.has(r.key)) keys.add(r.key);
+  for (const known of ["direction", "rowsSelectable", "flow"])
+    if (!keys.has(known))
+      throw new Error(
+        `widget-name gate: the generated catalogs no longer name the member ${known}`,
+      );
+  return keys;
+}
+
+/** @param {ts.Expression} expr @returns {boolean} a control's `props`/`binds` record */
+function isRecordOfRows(expr) {
+  const name = ts.isPropertyAccessExpression(expr)
+    ? expr.name.text
+    : ts.isIdentifier(expr)
+      ? expr.text
+      : null;
+  return name === "props" || name === "binds";
+}
+
+/** @param {ts.Expression} expr @returns {boolean} a designer row's key (`key`, `row.key`) */
+function isRowKey(expr) {
+  return ts.isIdentifier(expr)
+    ? expr.text === "key"
+    : ts.isPropertyAccessExpression(expr) && expr.name.text === "key";
 }
 
 /**
@@ -146,9 +192,10 @@ function wrenPatterns(names) {
  * @param {string} source
  * @param {Set<string>} names
  * @param {string} [fileName]
+ * @param {Set<string>} [members] one widget's own member names (`memberNames`)
  * @returns {{ line: number; message: string }[]}
  */
-export function findWidgetNames(source, names, fileName = "x.ts") {
+export function findWidgetNames(source, names, fileName = "x.ts", members = new Set()) {
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.ES2022, true);
   const bridge = new RegExp(`^Wrench(${[...names].join("|")})\\w*_$`);
   const wren = wrenPatterns(names);
@@ -195,12 +242,34 @@ export function findWidgetNames(source, names, fileName = "x.ts") {
         const role = literalRole(node);
         if (role) add(lineAt(node.getStart(file)), `"${node.text}" as ${role}`);
       }
+      const parent = node.parent;
+      if (members.has(node.text)) {
+        if (
+          ts.isElementAccessExpression(parent) &&
+          parent.argumentExpression === node &&
+          isRecordOfRows(parent.expression)
+        )
+          add(lineAt(node.getStart(file)), `the member ${node.text} read by name`);
+        else if (
+          ts.isBinaryExpression(parent) &&
+          COMPARE.has(parent.operatorToken.kind) &&
+          isRowKey(parent.left === node ? parent.right : parent.left)
+        )
+          add(lineAt(node.getStart(file)), `the member "${node.text}" compared with a row key`);
+      }
       scanText(node, node.text, 1);
     } else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
       scanText(node, node.text, 1);
     } else if (ts.isIdentifier(node)) {
       const parent = node.parent;
-      if (bridge.test(node.text)) add(lineAt(node.getStart(file)), `bridge ${node.text}`);
+      if (
+        members.has(node.text) &&
+        ts.isPropertyAccessExpression(parent) &&
+        parent.name === node &&
+        isRecordOfRows(parent.expression)
+      )
+        add(lineAt(node.getStart(file)), `the member ${node.text} read by name`);
+      else if (bridge.test(node.text)) add(lineAt(node.getStart(file)), `bridge ${node.text}`);
       else if (
         names.has(node.text) &&
         (ts.isPropertyAssignment(parent) ||
@@ -270,12 +339,13 @@ function sources(dir) {
 
 if (import.meta.main) {
   const names = await runtimeNames();
+  const members = await memberNames();
   const offenders = [];
   for (const root of SCAN_ROOTS) {
     const files = sources(join(ROOT, root));
     if (!files.length) throw new Error(`widget-name gate: ${root} has no sources to scan`);
     for (const file of files)
-      for (const hit of findWidgetNames(readFileSync(file, "utf8"), names, file))
+      for (const hit of findWidgetNames(readFileSync(file, "utf8"), names, file, members))
         offenders.push(`${relative(ROOT, file)}:${String(hit.line)}: ${hit.message}`);
   }
   if (offenders.length) {
@@ -284,6 +354,6 @@ if (import.meta.main) {
     process.exit(1);
   }
   console.log(
-    `✓ widget-name gate: no runtime branch names any of ${String(names.size)} widgets/kinds.`,
+    `✓ widget-name gate: no runtime branch names any of ${String(names.size)} widgets/kinds or ${String(members.size)} widget members.`,
   );
 }

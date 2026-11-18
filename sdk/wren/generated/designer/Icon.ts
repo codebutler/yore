@@ -122,6 +122,7 @@ export const IconDesign: DesignerControl = {
       label: "Icon",
       description: "The named icon in either look (setting it replaces a composite picture).",
       kind: "text",
+      format: "icon",
       setter: "iconName",
       reader: "getIconName",
       default: "star",

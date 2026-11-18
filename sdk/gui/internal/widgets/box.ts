@@ -30,7 +30,7 @@ export type BoxFlow = "free" | "row" | "column" | "grid";
  *
  * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,padX:Horizontal_Padding,padY:Vertical_Padding,rounded:Corner_Radius,justify,items:Align,bordered,opacity:Opacity omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click order=170
  * @wren-category Layout
- * @wren-container
+ * @wren-container flow=flow columns=gridColumns rowSizes=gridRowSizes
  * @wren-role container
  * @wren-design-outline isBordered
  */
@@ -93,7 +93,7 @@ export class Box extends Widget {
    * content. A grid's rows only; kept, and unused, while the flow is
    * something else.
    *
-   * @wren-design
+   * @wren-design format=tracks
    * @wren-default ""
    */
   gridRowSizes(value: string): this {

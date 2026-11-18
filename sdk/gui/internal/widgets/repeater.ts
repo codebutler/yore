@@ -1217,7 +1217,7 @@ export class Repeater extends Widget {
   /**
    * A row is coming into view (`rowCount`): put its content in `e.row`.
    *
-   * @wren-template
+   * @wren-template across=direction:row picks=rowsSelectable
    */
   onRowNeeded(handler: (request: RepeaterRowRequest) => void): this {
     this.#rowNeeded.push(handler);

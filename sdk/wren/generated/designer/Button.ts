@@ -178,6 +178,7 @@ export const ButtonDesign: DesignerControl = {
       description:
         'The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph\'s own looks; a `standard` button shows it before its caption.',
       kind: "text",
+      format: "icon",
       setter: "iconName",
       reader: "getIconName",
       default: "",

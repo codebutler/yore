@@ -19,6 +19,7 @@ import { defined as checkedInvariant } from "../invariants.ts";
 // is the designer's model edit, the same rule applied to stored rectangles.
 
 import type { PropValue } from "./controls/types.ts";
+import type { DesignFlowRows } from "../bindings/designer.ts";
 import { validFrTracks } from "../../gui/internal/grid-tracks.ts";
 
 import { Sizing, type AxisSizing } from "../../gui/sizing.ts";
@@ -71,21 +72,30 @@ function count(value: PropValue, fallback: number): number {
   return Number.isFinite(n) ? Math.max(0, n) : fallback;
 }
 
-/** The flow a Box's own `flow` prop names, or null for a free (placed) box. */
-export function flowDirection(props: Readonly<Record<string, PropValue>>): FlowDirection | null {
-  const value = props.flow ?? null;
+/** The flow a placed container's own rows name (`@wren-container flow=`, a
+ *  Box's Flow), or null for one that stays placed. */
+export function flowDirection(
+  props: Readonly<Record<string, PropValue>>,
+  by: DesignFlowRows | undefined,
+): FlowDirection | null {
+  const value = by ? (props[by.direction] ?? null) : null;
   return value === "row" || value === "column" || value === "grid" ? value : null;
 }
 
-/** A flowing Box's layout from its props. */
+/** A flowing container's layout from its props (`by`: the rows its
+ *  `@wren-container` names for a grid's columns and row shares). */
 export function flowOf(
   direction: FlowDirection,
   props: Readonly<Record<string, PropValue>>,
+  by?: DesignFlowRows,
 ): FlowProps {
-  const rowSizes = props.gridRowSizes;
+  const rowSizes = by?.rowSizes !== undefined ? props[by.rowSizes] : undefined;
   return {
     direction,
-    columns: Math.max(1, Math.floor(count(props.gridColumns ?? null, 1))),
+    columns: Math.max(
+      1,
+      Math.floor(count(by?.columns !== undefined ? (props[by.columns] ?? null) : null, 1)),
+    ),
     // Only a grid has rows to size; a value the Box refuses is not carried.
     ...(direction === "grid" &&
     typeof rowSizes === "string" &&

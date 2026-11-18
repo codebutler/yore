@@ -269,6 +269,8 @@ export function controlMetadata(design: DesignerControl): ControlMetadata {
         return { ...base, kind: "enum", options: row.options ?? [] };
       case "color":
         return { ...base, kind: "color", theme: row.theme === true };
+      case "text":
+        return { ...base, kind: "text", ...(row.format ? { format: row.format } : {}) };
       default:
         return { ...base, kind: row.kind };
     }

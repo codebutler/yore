@@ -121,6 +121,7 @@ import {
   ROW_ITEM,
   repeaterItemType,
   templateMap,
+  rowsRunAcross,
   templateOf,
 } from "./repeater-model.ts";
 import {
@@ -351,7 +352,8 @@ export function commandBindings(commands: readonly CommandSpec[]): BootBinding[]
       const fallback: PropValue =
         key === "enabled"
           ? c.enabled
-          : key === "checked"
+          : // wren-name-ok: a command's own Checked field (CommandSpec), not a control's member
+            key === "checked"
             ? c.checked
             : key === "text"
               ? c.text
@@ -473,7 +475,7 @@ export function formRepeaters(controls: readonly PreludeControl[]): BootRepeater
 /** A Repeater's row size along its list: the template's extent (its
  *  direct controls' far edge), 24 when it has none. */
 function rowSizeOf(controls: readonly PreludeControl[], repeater: PreludeControl): number {
-  const across = repeater.props?.direction === "row";
+  const across = rowsRunAcross(repeater);
   let size = 0;
   for (const c of controls)
     if (c.parent === repeater.id)

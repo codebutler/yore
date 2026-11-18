@@ -1,10 +1,18 @@
 // scripts/atlas/tiger/layouts.ts
-// TIGER/Line record layouts for the three editions Atlas reads, as tables:
-// each field is [begin, end] in 1-based inclusive columns, exactly as the
-// Census data dictionaries print them (1992 TIGER/Line Chapter 6; TIGER/Line
-// 2000 and 2006 Second Edition Chapter 6), checked against the Middlesex
-// County, CT files under test-fixtures/tiger/. Record lengths exclude the CRLF
-// that ends every line.
+// TIGER/Line record layouts, as tables: each field is [begin, end] in 1-based
+// inclusive columns, exactly as the Census data dictionaries print them (1992
+// TIGER/Line Chapter 6; TIGER/Line 2000 and 2006 Second Edition Chapter 6),
+// checked against the Middlesex County, CT files under test-fixtures/tiger/.
+// Record lengths exclude the CRLF that ends every line.
+//
+// Releases share layouts in FAMILIES (F92: 1992; L99: 1999 and 2000; L02:
+// 2002 through 2006). A family's table holds the layouts as its transcribed
+// releases print them; a release that prints a record differently gets a
+// per-release override, never a family edit. A release reads only the record
+// types listed in RELEASE_TYPES, which lists a release once its own data
+// dictionary has been read and checked against its layouts (dictionaries/);
+// until then every lookup for it throws, so no column is ever taken from a
+// record length or from another release's dictionary.
 //
 // Field kinds say how reader.ts validates a field:
 //   int     — required unsigned integer (leading blanks allowed)
@@ -16,7 +24,8 @@
 //   text    — free text, trimmed
 //   raw     — free text, trimmed, not validated (address numbers may be "10-01")
 
-export type Vintage = 1992 | 2000 | 2006;
+export type Vintage = 1992 | 1999 | 2000 | 2002 | 2003 | 2005 | 2006;
+export type LayoutFamily = "F92" | "L99" | "L02";
 export type RecordType = "1" | "2" | "4" | "5" | "6" | "7" | "C" | "NAM";
 
 export type FieldKind = "int" | "int?" | "digits" | "coord" | "coord?" | "flag" | "text" | "raw";
@@ -192,25 +201,56 @@ const NAM_1992: Layout = {
   },
 };
 
+/** The layout family each release belongs to. */
+export const FAMILY: Record<Vintage, LayoutFamily> = {
+  1992: "F92",
+  1999: "L99",
+  2000: "L99",
+  2002: "L02",
+  2003: "L02",
+  2005: "L02",
+  2006: "L02",
+};
+
+/**
+ * Each family's layouts, as its transcribed releases print them: F92 from the
+ * 1992 dictionary, L99 from 2000's, L02 from 2006's. 1992 files its entity
+ * names in the state's NAM file; the later families in RTC.
+ */
+const FAMILY_LAYOUTS: Record<LayoutFamily, Partial<Record<RecordType, Layout>>> = {
+  F92: { "1": RT1, "2": RT2, "4": RT4, "5": RT5_1992_2000, "6": RT6, "7": RT7, NAM: NAM_1992 },
+  L99: { "1": RT1, "2": RT2, "4": RT4, "5": RT5_1992_2000, "6": RT6, "7": RT7, C: rtc(112, 53) },
+  L02: { "1": RT1, "2": RT2, "4": RT4, "5": RT5_2006, "6": RT6, "7": RT7, C: rtc(122, 63) },
+};
+
+/** Layouts a release prints differently from its family's table. None yet. */
+const RELEASE_OVERRIDES: Partial<Record<Vintage, Partial<Record<RecordType, Layout>>>> = {};
+
+/**
+ * The record types read from each release whose dictionary has been read.
+ * 1992's NAM is the state's name file (`TGR92Sss.NAM`); every other type is
+ * one per county.
+ */
+export const RELEASE_TYPES: Partial<Record<Vintage, readonly RecordType[]>> = {
+  1992: ["1", "2", "4", "5", "6", "7", "NAM"],
+  2000: ["1", "2", "4", "5", "6", "7", "C"],
+  2006: ["1", "2", "4", "5", "6", "7", "C"],
+};
+
+/** "RT1", "RTC", or "NAM": how the dictionaries name a record type. */
+export function recordTypeLabel(type: RecordType): string {
+  return type === "NAM" ? "NAM" : `RT${type}`;
+}
+
+/** A release's layout for one record type: its override, else its family's. */
 export function layoutFor(type: RecordType, vintage: Vintage): Layout {
-  switch (type) {
-    case "1":
-      return RT1;
-    case "2":
-      return RT2;
-    case "4":
-      return RT4;
-    case "5":
-      return vintage === 2006 ? RT5_2006 : RT5_1992_2000;
-    case "6":
-      return RT6;
-    case "7":
-      return RT7;
-    case "C":
-      if (vintage === 1992) throw new Error("TIGER/Line 1992 has no record type C");
-      return vintage === 2006 ? rtc(122, 63) : rtc(112, 53);
-    case "NAM":
-      if (vintage !== 1992) throw new Error(`TIGER/Line ${String(vintage)} has no NAM file`);
-      return NAM_1992;
+  const layout = RELEASE_TYPES[vintage]?.includes(type)
+    ? (RELEASE_OVERRIDES[vintage]?.[type] ?? FAMILY_LAYOUTS[FAMILY[vintage]][type])
+    : undefined;
+  if (!layout) {
+    throw new Error(
+      `TIGER/Line ${String(vintage)} has no transcribed layout for ${recordTypeLabel(type)}`,
+    );
   }
+  return layout;
 }

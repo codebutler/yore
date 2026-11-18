@@ -4,32 +4,22 @@ import { chainRoute, type Feature } from "../../../apps/atlas/tiger/names.ts";
 import {
   assembleCounty,
   mergeDuplicate,
+  RELEASE_RULES,
+  rulesFor,
   sameClassCode,
   stripLsad,
   type TigerChain,
 } from "./county.ts";
 import { nad27ToNad83 } from "./datum.ts";
-import { ctRecords } from "./fixture.ts";
-import { readRecords, type RecordType, type RT1, type Vintage } from "./reader.ts";
-
-const TYPES: Record<Vintage, RecordType[]> = {
-  1992: ["1", "2", "4", "5", "6", "7", "NAM"],
-  2000: ["1", "2", "4", "5", "6", "7", "C"],
-  2006: ["1", "2", "4", "5", "6", "7", "C"],
-};
-
-function files(vintage: Vintage): Partial<Record<RecordType, string>> {
-  const out: Partial<Record<RecordType, string>> = {};
-  for (const t of TYPES[vintage]) out[t] = ctRecords(vintage, t);
-  return out;
-}
+import { ctFiles, ctRecords } from "./fixture.ts";
+import { readRecords, type RT1, type Vintage } from "./reader.ts";
 
 // Each vintage is assembled once; the shared runner's timeout is 15 s a test.
 const memo = new Map<Vintage, ReturnType<typeof assembleCounty>>();
 function county(vintage: Vintage): ReturnType<typeof assembleCounty> {
   let c = memo.get(vintage);
   if (!c) {
-    c = assembleCounty(files(vintage), vintage, "09", "007");
+    c = assembleCounty(ctFiles(vintage), vintage, "09", "007");
     memo.set(vintage, c);
   }
   return c;
@@ -195,7 +185,7 @@ describe("assembleCounty over Middlesex County, CT", () => {
     );
     // FRIADDL is column 103.
     const flagged = `${base.slice(0, 102)}2${base.slice(103)}`;
-    const f = files(2006);
+    const f = ctFiles(2006);
     f["1"] = `${flagged}\r\n`;
     f["2"] = "";
     f["4"] = "";
@@ -206,7 +196,7 @@ describe("assembleCounty over Middlesex County, CT", () => {
       requiredFixtureValue(out.chains[0], "expected out.chains[0]").ranges.map((x) => x.side),
     ).toEqual(["R"]);
     // The same flag in 1992 is a source code: the side is kept.
-    const g = files(1992);
+    const g = ctFiles(1992);
     const l92 = requiredFixtureValue(
       ctRecords(1992, "1")
         .split("\r\n")
@@ -244,7 +234,7 @@ describe("assembleCounty over Middlesex County, CT", () => {
         }),
       'expected ctRecords(2000, "1") .split("\\r\\n") .find((l) => { const r = readRecor',
     );
-    const f = files(2000);
+    const f = ctFiles(2000);
     f["2"] = "";
     f["4"] = "";
     f["6"] = "";
@@ -281,7 +271,7 @@ describe("assembleCounty over Middlesex County, CT", () => {
     // COUNTYL is columns 135–137, COUSUBL 141–145, PLACEL 161–165.
     const edit = (countyL: string): string =>
       `${base.slice(0, 134)}${countyL}${base.slice(137, 140)}99999${base.slice(145, 160)}99999${base.slice(165)}\r\n`;
-    const f = files(2006);
+    const f = ctFiles(2006);
     f["2"] = "";
     f["4"] = "";
     f["6"] = "";
@@ -435,7 +425,7 @@ describe("assembleCounty over Middlesex County, CT", () => {
   });
 
   test("1992 records the national build met: stray line, blank RTSQ, a code named twice", () => {
-    const base = files(1992);
+    const base = ctFiles(1992);
     const pad = (l: string, n: number): string => l.padEnd(n, " ") + "\r";
     // TGR92S55.NAM opens with a one-character line; it holds no record.
     const stray = assembleCounty({ ...base, NAM: "c\r\n" + (base.NAM ?? "") }, 1992, "09", "007");
@@ -541,21 +531,33 @@ describe("assembleCounty over Middlesex County, CT", () => {
     expect(stripLsad("Middletown")).toBe("Middletown");
   });
 
+  test("release rules: the existing releases as before, none for the new years yet", () => {
+    expect(RELEASE_RULES).toEqual({
+      1992: { names: "NAM", imputeFlags: null, excludeFlag: null },
+      2000: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
+      2006: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
+    });
+    for (const v of [1999, 2002, 2003, 2005] as const) {
+      expect(() => rulesFor(v)).toThrow(`TIGER/Line ${String(v)} has no release rules`);
+      expect(() => assembleCounty({ "1": "" }, v, "09", "007")).toThrow(/no release rules/);
+    }
+  });
+
   test("missing required files throw", () => {
-    const f = files(2006);
+    const f = ctFiles(2006);
     delete f.C;
     expect(() => assembleCounty(f, 2006, "09", "007")).toThrow(/RTC/);
-    const g = files(1992);
+    const g = ctFiles(1992);
     delete g.NAM;
     expect(() => assembleCounty(g, 1992, "09", "007")).toThrow(/NAM/);
-    const h = files(2000);
+    const h = ctFiles(2000);
     delete h["1"];
     expect(() => assembleCounty(h, 2000, "09", "007")).toThrow(/RT1/);
   });
 
   test("unknown CFCCs throw, or are all collected when asked", () => {
     // CFCC is RT1 columns 56–58; give two records codes no edition documents.
-    const f = files(2006);
+    const f = ctFiles(2006);
     const lines = requiredFixtureValue(f["1"], 'expected f["1"]').split("\n");
     const recode = (i: number, code: string): void => {
       lines[i] =
@@ -576,7 +578,7 @@ describe("assembleCounty over Middlesex County, CT", () => {
   });
 
   test("dangling links throw", () => {
-    const f = files(2006);
+    const f = ctFiles(2006);
     f["5"] = "";
     expect(() => assembleCounty(f, 2006, "09", "007")).toThrow(/FEAT/);
   });

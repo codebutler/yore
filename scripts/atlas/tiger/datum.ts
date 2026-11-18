@@ -10,10 +10,11 @@ import { atIndex, must } from "../../../apps/atlas/must.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
-import type { Vintage } from "./layouts.ts";
+import { FAMILY, type Vintage } from "./layouts.ts";
 
+/** 1992 (family F92) is filed in NAD27; every later release in NAD83. */
 export function datumFor(vintage: Vintage): "NAD27" | "NAD83" {
-  return vintage === 1992 ? "NAD27" : "NAD83";
+  return FAMILY[vintage] === "F92" ? "NAD27" : "NAD83";
 }
 
 interface Grid {

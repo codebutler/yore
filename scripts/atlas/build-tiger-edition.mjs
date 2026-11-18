@@ -55,12 +55,13 @@
 
 // A build-time CLI (curl / unzip / tippecanoe / xorriso shell-outs); the
 // typed stages it drives are in scripts/atlas/tiger/ (tsconfig.atlas-tiger.json).
-/** @import {RecordType} from "./tiger/reader.ts" */
+/** @import {RecordType, Vintage} from "./tiger/reader.ts" */
 import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
 import { buildIsoFromDir } from "../lib/iso-builder.ts";
 import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
 import { TigerDiscBuild, cpuMs, discMeta, gzip, peakRssMb, sampleRss } from "./tiger/disc.ts";
+import { RELEASE_TYPES } from "./tiger/layouts.ts";
 import { recordFileName } from "./tiger/reader.ts";
 import { ALL_STATES, stateName } from "./tiger/states.ts";
 import {
@@ -121,12 +122,16 @@ function logp(msg) {
 /** @param {number} n */
 const mb = (n) => `${String(Math.round(n / 1048576))} MB`;
 
-/** @type {Record<1992 | 2000 | 2006, RecordType[]>} */
-const TYPES = {
-  1992: ["1", "2", "4", "5", "6", "7"],
-  2000: ["1", "2", "4", "5", "6", "7", "C"],
-  2006: ["1", "2", "4", "5", "6", "7", "C"],
-};
+/**
+ * The record types read from each county's zip: the release's types, less
+ * 1992's NAM, which is one file per state (read from OtherFiles.zip).
+ * @param {Vintage} year
+ * @returns {RecordType[]} */
+function countyTypes(year) {
+  const types = RELEASE_TYPES[year];
+  if (!types) throw new Error(`TIGER/Line ${String(year)} has no transcribed layouts`);
+  return types.filter((t) => t !== "NAM");
+}
 
 /** A value with every object's keys sorted, so `<iso>.json` does not depend on county order.
  * @param {unknown} v
@@ -343,7 +348,7 @@ async function main() {
       );
       /** @type {Partial<Record<RecordType, string>>} */
       const files = {};
-      for (const t of TYPES[year]) {
+      for (const t of countyTypes(year)) {
         const text = await member(zip, recordFileName(t, year, st, c.slice(2)));
         if (text !== undefined) files[t] = text;
         else if (t !== "1" && t !== "C")

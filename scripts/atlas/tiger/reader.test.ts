@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ctRecords } from "./fixture.ts";
+import { FAMILY, layoutFor, RELEASE_TYPES } from "./layouts.ts";
 import {
   readRecords,
   recordFileName,
@@ -205,5 +206,47 @@ describe("TIGER/Line reader over Middlesex County, CT", () => {
     expect(recordFileName("NAM", 1992, "09", "007")).toBe("TGR92S09.NAM");
     expect(recordFileName("C", 2006, "09", "007")).toBe("TGR09007.RTC");
     expect(() => recordFileName("C", 1992, "09", "007")).toThrow();
+  });
+});
+
+describe("layout families", () => {
+  test("each release belongs to its family", () => {
+    expect(FAMILY).toEqual({
+      1992: "F92",
+      1999: "L99",
+      2000: "L99",
+      2002: "L02",
+      2003: "L02",
+      2005: "L02",
+      2006: "L02",
+    });
+  });
+
+  test("a release with no transcribed layout throws on lookup", () => {
+    expect(() => layoutFor("1", 2002)).toThrow(/no transcribed layout/);
+    for (const v of [1999, 2002, 2003, 2005] as const) {
+      expect(RELEASE_TYPES[v]).toBeUndefined();
+      expect(() => layoutFor("1", v)).toThrow(
+        `TIGER/Line ${String(v)} has no transcribed layout for RT1`,
+      );
+    }
+  });
+
+  test("a record type a release does not file throws on lookup", () => {
+    expect(() => layoutFor("C", 1992)).toThrow(/no transcribed layout for RTC/);
+    expect(() => layoutFor("NAM", 2000)).toThrow(/no transcribed layout for NAM/);
+    expect(() => layoutFor("NAM", 2006)).toThrow(/no transcribed layout for NAM/);
+  });
+
+  test("the existing releases read the record types they read before", () => {
+    expect(RELEASE_TYPES[1992]).toEqual(["1", "2", "4", "5", "6", "7", "NAM"]);
+    expect(RELEASE_TYPES[2000]).toEqual(["1", "2", "4", "5", "6", "7", "C"]);
+    expect(RELEASE_TYPES[2006]).toEqual(["1", "2", "4", "5", "6", "7", "C"]);
+    expect(layoutFor("5", 1992).length).toBe(52);
+    expect(layoutFor("5", 2000).length).toBe(52);
+    expect(layoutFor("5", 2006).length).toBe(56);
+    expect(layoutFor("C", 2000).length).toBe(112);
+    expect(layoutFor("C", 2006).length).toBe(122);
+    expect(layoutFor("NAM", 1992).length).toBe(80);
   });
 });

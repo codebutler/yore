@@ -9,6 +9,7 @@
 // are not parsed here).
 
 import {
+  FAMILY,
   type Field,
   type Layout,
   layoutFor,
@@ -354,6 +355,11 @@ export function recordFileName(
   county: string,
 ): string {
   layoutFor(type, vintage); // throws for a type the edition does not have
-  if (type === "NAM") return `TGR92S${state}.NAM`;
-  return vintage === 1992 ? `TGR${state}${county}.F5${type}` : `TGR${state}${county}.RT${type}`;
+  switch (FAMILY[vintage]) {
+    case "F92":
+      return type === "NAM" ? `TGR92S${state}.NAM` : `TGR${state}${county}.F5${type}`;
+    case "L99":
+    case "L02":
+      return `TGR${state}${county}.RT${type}`;
+  }
 }

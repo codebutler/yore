@@ -131,16 +131,40 @@ export function stripLsad(name: string): string {
 }
 
 const DIGITS = /^\d+$/;
+
+/** How one release's records are read into chains, beyond their layouts. */
+export interface ReleaseRules {
+  /** Where entity names are filed: the state's NAM file (1992), or the county's RTC. */
+  readonly names: "NAM" | "C";
+  /**
+   * The impute flag codes the release's doc defines; any other flag is
+   * counted in `undocumentedFlags`, not read. A `1` at either end marks a
+   * range approximate. Null when the flags are not impute flags at all.
+   */
+  readonly imputeFlags: readonly string[] | null;
+  /** The flag code that drops a range side ("exclude from geocoding"), or null. */
+  readonly excludeFlag: string | null;
+}
+
 /**
- * Impute flag codes by vintage: the 2000 doc (Census 2000 TIGER/Line, p. 3-22)
- * lists blank, 0 (not imputed) and 1 (imputed); the 2006 doc §3 adds 2,
- * "exclude from geocoding". Any other flag is counted, not read. 1992's flags
- * are source codes (ruling 2) and are not read.
+ * Rules per release whose dictionary has been read. 1992's flags are source
+ * codes (ruling 2 of the TIGER plan) and mean neither imputed nor excluded.
+ * The 2000 doc (Census 2000 TIGER/Line, p. 3-22) lists blank, 0 (not
+ * imputed) and 1 (imputed). The 2006 doc §3 adds 2, "exclude from
+ * geocoding".
  */
-const IMPUTE_FLAGS: Record<2000 | 2006, string[]> = {
-  2000: ["", "0", "1"],
-  2006: ["", "0", "1", "2"],
+export const RELEASE_RULES: Partial<Record<Vintage, ReleaseRules>> = {
+  1992: { names: "NAM", imputeFlags: null, excludeFlag: null },
+  2000: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
+  2006: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
 };
+
+/** A release's rules; throws for one whose dictionary has not been read. */
+export function rulesFor(vintage: Vintage): ReleaseRules {
+  const rules = RELEASE_RULES[vintage];
+  if (!rules) throw new Error(`TIGER/Line ${String(vintage)} has no release rules`);
+  return rules;
+}
 const ROUTE_WORD = /\b(?:Hwy|Highway|Rte|Route)\b/i;
 
 function feature(f: { dirp: string; name: string; type: string; dirs: string }): Feature {
@@ -185,6 +209,7 @@ export function assembleCounty(
   counties: Record<string, string>;
   stats: CountyStats;
 } {
+  const rules = rulesFor(vintage);
   const fileName = (t: RecordType): string => recordFileName(t, vintage, state, county);
   const read = (t: RecordType): string => files[t] ?? "";
   const rt1 = readRecords(
@@ -194,10 +219,10 @@ export function assembleCounty(
     fileName("1"),
   );
   const names = readRecords(
-    required(files, vintage === 1992 ? "NAM" : "C", vintage, state, county),
-    vintage === 1992 ? "NAM" : "C",
+    required(files, rules.names, vintage, state, county),
+    rules.names,
     vintage,
-    fileName(vintage === 1992 ? "NAM" : "C"),
+    fileName(rules.names),
   );
   const rt2 = readRecords(read("2"), "2", vintage, fileName("2"));
   const rt4 = readRecords(read("4"), "4", vintage, fileName("4"));
@@ -301,13 +326,12 @@ export function assembleCounty(
     let skipped = 0;
     const side = (raw: RangeRaw, s: "L" | "R", zip: string): void => {
       if (raw.from === "" && raw.to === "") return;
-      if (
-        vintage !== 1992 &&
-        [raw.impFrom, raw.impTo].some((f) => !IMPUTE_FLAGS[vintage].includes(f))
-      )
+      const flags = rules.imputeFlags;
+      if (flags !== null && [raw.impFrom, raw.impTo].some((f) => !flags.includes(f)))
         stats.undocumentedFlags[`${raw.impFrom}${raw.impTo}`] =
           (stats.undocumentedFlags[`${raw.impFrom}${raw.impTo}`] ?? 0) + 1;
-      if (vintage === 2006 && (raw.impFrom === "2" || raw.impTo === "2")) {
+      const exclude = rules.excludeFlag;
+      if (exclude !== null && (raw.impFrom === exclude || raw.impTo === exclude)) {
         stats.excludedSides++;
         return;
       }
@@ -319,7 +343,7 @@ export function assembleCounty(
         side: s,
         from: Number(raw.from),
         to: Number(raw.to),
-        imputed: vintage !== 1992 && (raw.impFrom === "1" || raw.impTo === "1"),
+        imputed: flags !== null && (raw.impFrom === "1" || raw.impTo === "1"),
         zip,
         place: s === "L" ? r.placeL : r.placeR,
         cousub: s === "L" ? r.cousubL : r.cousubR,
@@ -357,7 +381,7 @@ export function assembleCounty(
     return { ...l, lon, lat };
   });
 
-  const { places, cousubs, counties, conflicts } = entityNames(names, vintage, state, county);
+  const { places, cousubs, counties, conflicts } = entityNames(names, rules, state, county);
   for (const c of conflicts) stats.nameConflicts[c] = (stats.nameConflicts[c] ?? 0) + 1;
   const localities = placeLocalities(chains, byTlid, places, cousubs, state, county, stats);
   return { chains, landmarks, localities, counties, stats };
@@ -371,7 +395,7 @@ export function assembleCounty(
  */
 function entityNames(
   rows: EntityName[],
-  vintage: Vintage,
+  rules: ReleaseRules,
   state: string,
   county: string,
 ): {
@@ -387,8 +411,8 @@ function entityNames(
   const years = new Map<string, string>();
   for (const r of rows) {
     if (r.kind === null || r.state !== state) continue;
-    if (vintage !== 1992 && !rtcYearUsed(r.dataYear)) continue;
-    const name = vintage === 1992 && r.kind !== "county" ? stripLsad(r.name) : r.name;
+    if (rules.names === "C" && !rtcYearUsed(r.dataYear)) continue;
+    const name = rules.names === "NAM" && r.kind !== "county" ? stripLsad(r.name) : r.name;
     let key: string;
     if (r.kind === "county") key = `C${String(r.county)}`;
     else if (r.kind === "cousub") {

@@ -6,7 +6,7 @@
 
 import type { SliderMark, SliderSegment } from "../../sdk/gui/values.ts";
 import { EDITIONS, MISSING_EDITIONS, type EditionSpec } from "./catalog.ts";
-import { editionInEffect, type MapChoice } from "./map-choice.ts";
+import { editionInEffect, shownEdition, type MapChoice } from "./map-choice.ts";
 import { discPublished, formatBytes, type DiscStatus } from "./layers.ts";
 
 /** The axis: 1790 to 2025, split at 1980. Before the split one linear piece
@@ -19,13 +19,12 @@ export const PRE_SHARE = 0.2;
 /** The timeline's width on the Layers panel's 290 px column. */
 export const LAYERS_TRACK_PX = 254;
 
-/** The years labelled under the track (tone "none" marks). 1900 and 1950
- *  are left out: at PRE_SHARE 0.20 on the Layers track, a label there comes
- *  within the Slider's label spacing of 1980, and the first-drawn-wins rule
- *  would drop 1980 (measured: 1900's label ends 1.2 px too close). */
-export const LABEL_YEARS: readonly number[] = Object.freeze([
-  1790, 1850, 1980, 1990, 2000, 2010, 2020,
-]);
+/** The years labelled under the track (tone "none" marks): only those the
+ *  Slider draws on the Layers track. At PRE_SHARE 0.20 there is room for one
+ *  label before 1980, and 1990 is one slot after it; measured in the UI face
+ *  (timeline.test.ts), 1850 and 1990 were always skipped and 1900 or 1950
+ *  would make the first-drawn-wins rule drop 1980. */
+export const LABEL_YEARS: readonly number[] = Object.freeze([1790, 1980, 2000, 2010, 2020]);
 
 /** The slot years: the split, every edition or missing year at or after it,
  *  and the end of the axis — sorted and unique. A year with no slot (1993)
@@ -95,6 +94,9 @@ export interface EditionCard {
   action: "Install" | "Update" | null;
   unavailable: string | null;
   note: string | null;
+  /** "On the map: the 2000 Edition." when an older installed edition is
+   *  drawn in place of the edition in effect; else null. */
+  onMap: string | null;
 }
 
 /** What an edition's map can do, in one line. `directions` false means an
@@ -152,6 +154,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
       action: null,
       unavailable: null,
       note: null,
+      onMap: null,
     };
   if (c.map === "detailed") {
     const st = status("atlas-data");
@@ -163,6 +166,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
       action: actionOf(st),
       unavailable: unavailableOf(st),
       note: null,
+      onMap: null,
     };
   }
 
@@ -188,9 +192,12 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
       action: null,
       unavailable: exactUnpublished ? NOT_PUBLISHED : null,
       note: exact && missing ? missing.reason : null,
+      onMap: null,
     };
   }
 
+  const shown = shownEdition(c, (id) => status(id)?.state === "current", published);
+  const shownSpec = shown === spec.id ? null : (EDITIONS.find((e) => e.id === shown) ?? null);
   const st = status(spec.id);
   const directions =
     st && (st.state === "current" || st.state === "stale") ? st.directions : undefined;
@@ -202,5 +209,6 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
     action: actionOf(st),
     unavailable: unavailableOf(st),
     note: exact && missing ? missing.reason : spec.note,
+    onMap: shownSpec ? `On the map: the ${shownSpec.label}.` : null,
   };
 }

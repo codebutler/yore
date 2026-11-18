@@ -171,10 +171,30 @@ test("base and Detailed cards", () => {
     action: null,
     unavailable: null,
     note: null,
+    onMap: null,
   });
   expect(
     editionCard({ map: "detailed", year: 1993 }, () => ({ state: "missing", bytes: 41 * 2 ** 20 })),
   ).toMatchObject({ heading: "Detailed — Natural Earth", size: "41 MB", action: "Install" });
+});
+
+test("the card names the older installed edition the map draws", () => {
+  // 2006 selected, only the 1992 disc installed and current.
+  const st = (id: string): DiscStatus =>
+    id === "atlas-1992" ? { state: "current", bytes: 1 } : missingAll();
+  expect(editionCard({ map: "year", year: 2010 }, st)).toMatchObject({
+    heading: "2006 Edition — TIGER/Line 2006 Second Edition (Census)",
+    action: "Install",
+    onMap: "On the map: the 1992 Edition.",
+  });
+  // The edition in effect is itself drawn: no line.
+  expect(editionCard({ map: "year", year: 1993 }, st).onMap).toBeNull();
+  // Nothing installed: the map is road-less, the card's Install says enough.
+  expect(editionCard({ map: "year", year: 2010 }, missingAll).onMap).toBeNull();
+  // A stale disc is not drawn (it would open Setup), so it is not named.
+  const stale = (id: string): DiscStatus =>
+    id === "atlas-1992" ? { state: "stale", bytes: 1 } : missingAll();
+  expect(editionCard({ map: "year", year: 2010 }, stale).onMap).toBeNull();
 });
 
 test("supports lines", () => {
@@ -251,7 +271,8 @@ function drawnLabels(slots: readonly number[]): string[] {
 }
 
 test("1980 is drawn on the Layers track (phase 0 and the full catalog)", () => {
-  // 1850 sits too close to 1790, 1990 to 1980 — skipped by the shared rule.
+  // Phase 0: 2020 shares the 2006–2025 gap with 2010, so the shared rule
+  // skips it; the full catalog spreads them apart.
   expect(drawnLabels(timelineSlots(EDITIONS, MISSING_EDITIONS))).toEqual([
     "1790",
     "1980",

@@ -6,7 +6,12 @@
 // injected seams, so it loads headless.
 
 import { NO_ROADS } from "./catalog.ts";
-import { editionInEffect, shownEdition, type MapChoice } from "./map-choice.ts";
+import {
+  editionInEffect,
+  shownEdition,
+  type MapChoice,
+  type PublishedLookup,
+} from "./map-choice.ts";
 
 export interface ShowEditionSeams<T> {
   /** Whether the edition's disc is installed and current (a stale disc
@@ -36,10 +41,11 @@ export type ChoiceStep =
 export function choiceStep(
   c: MapChoice,
   current: (id: string) => boolean,
+  published: PublishedLookup,
   install: boolean,
 ): ChoiceStep {
-  const inEffect = editionInEffect(c);
+  const inEffect = editionInEffect(c, published);
   if (install && inEffect !== null && inEffect !== "base" && !current(inEffect))
     return { kind: "install", edition: inEffect };
-  return { kind: "show", edition: shownEdition(c, current) };
+  return { kind: "show", edition: shownEdition(c, current, published) };
 }

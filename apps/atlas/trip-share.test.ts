@@ -18,6 +18,9 @@ import { choiceFromEdition } from "./map-choice.ts";
 import type { RouteOptions } from "./router.ts";
 import { createViews, type ViewPlace } from "./views.ts";
 
+/** Every catalog edition counts as published. */
+const ALL = (): boolean => true;
+
 /** The map choice an edition id stands for. */
 const on = (edition: string) => choiceFromEdition(edition, 2006);
 
@@ -172,8 +175,9 @@ function fakeModels(start = "base", lookups = { count: 0 }, held?: (() => void)[
   };
 }
 
-const env = (installed: string[] = ["base"]) => ({
+const env = (installed: string[] = ["base"], published: (e: string) => boolean = ALL) => ({
   installed: (e: string) => installed.includes(e),
+  published,
   defaults: () => ({ settings: { ...DEFAULT_TRIP }, map: on("base") }),
 });
 
@@ -194,7 +198,7 @@ function tripValue(patch: Partial<Trip> = {}): JsonValue {
     },
   ];
   t.view = { cx: 10, cy: 20, scale: 30 };
-  return encodeTrip({ ...t, ...patch });
+  return encodeTrip({ ...t, ...patch }, ALL);
 }
 
 const pin = (id: string, n: number): TripPin => ({ id, lon: -90, lat: 40, label: id, n });

@@ -23,7 +23,7 @@ function opener() {
       return Promise.reject(new Error("no desktop here"));
     },
     show: () => {},
-    installed: () => Promise.resolve(new Set(["base"])),
+    ready: () => Promise.resolve(),
     build: () => {
       calls.build++;
       throw new Error("no view here");
@@ -47,4 +47,34 @@ test("a file that is not a trip opens no window", async () => {
   const err = await open({ document: docOf({ hello: "world" }) }).catch((e: unknown) => e);
   expect(err).toBeInstanceOf(TripFormatError);
   expect(calls.mount).toBe(0);
+});
+
+test("a trip window is built only once the disc catalog has been read", async () => {
+  let ready: () => void = () => {};
+  const order: string[] = [];
+  const open = tripOpener({
+    mount: () => {
+      order.push("mount");
+      return Promise.reject(new Error("no desktop here"));
+    },
+    show: () => {},
+    ready: () =>
+      new Promise<void>((r) => {
+        ready = () => {
+          order.push("ready");
+          r();
+        };
+      }),
+    build: () => {
+      throw new Error("no view here");
+    },
+  });
+  const opening = open({ document: docOf({ format: "yore.atlas.trip", version: 1 }) }).catch(
+    () => {},
+  );
+  await Promise.resolve();
+  expect(order).toEqual([]);
+  ready();
+  await opening;
+  expect(order).toEqual(["ready", "mount"]);
 });

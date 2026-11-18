@@ -1,0 +1,91 @@
+import { expect, test } from "bun:test";
+import { createDiscStatuses, type CatalogRow } from "./disc-status.ts";
+import { encodeMap } from "./trip-file.ts";
+
+const row = (id: string, state: string, bytes = 100): CatalogRow => ({
+  id,
+  state,
+  bytes,
+  unavailableReason: null,
+});
+
+const IDS = ["atlas-data", "atlas-1992", "atlas-2000", "atlas-2006"];
+
+test("before the catalog is read: shown as published, written as unpublished", async () => {
+  let resolve: (rows: readonly CatalogRow[]) => void = () => {};
+  const discs = createDiscStatuses({
+    ids: IDS,
+    list: () =>
+      new Promise((r) => {
+        resolve = r;
+      }),
+  });
+  expect(discs.statuses.get()).toBeNull();
+  expect(discs.published("atlas-2006")).toBe(true);
+  expect(discs.publishedForWrite("atlas-2006")).toBe(false);
+  // A trip written now falls back to the built-in map's id, never a disc's.
+  expect(encodeMap({ map: "year", year: 2006 }, discs.publishedForWrite).edition).toBe("base");
+  resolve([
+    row("atlas-1992", "current"),
+    row("atlas-2000", "missing"),
+    row("atlas-2006", "missing", 0),
+  ]);
+  await discs.loaded;
+  expect(discs.current("atlas-1992")).toBe(true);
+  expect(discs.current("atlas-2000")).toBe(false);
+  expect(discs.published("atlas-2006")).toBe(false);
+  expect(discs.publishedForWrite("atlas-2006")).toBe(false);
+  expect(discs.publishedForWrite("atlas-2000")).toBe(true);
+  expect(encodeMap({ map: "year", year: 2010 }, discs.publishedForWrite).edition).toBe(
+    "atlas-2000",
+  );
+  expect(discs.status("atlas-2000")).toEqual({
+    state: "missing",
+    bytes: 100,
+    unavailableReason: null,
+  });
+});
+
+test("a catalog that cannot be read: writes treat every disc as unpublished, warned once", async () => {
+  const warnings: string[] = [];
+  const discs = createDiscStatuses({
+    ids: IDS,
+    list: () => Promise.reject(new Error("offline")),
+    warn: (m) => warnings.push(m),
+  });
+  await discs.loaded;
+  await discs.refresh();
+  expect(warnings).toEqual(["atlas: the package catalog could not be read"]);
+  expect(discs.publishedForWrite("atlas-1992")).toBe(false);
+  expect(encodeMap({ map: "year", year: 2006 }, discs.publishedForWrite).edition).toBe("base");
+  // What is shown is unchanged: unknown counts as published.
+  expect(discs.published("atlas-1992")).toBe(true);
+});
+
+test("a later failed read fails writes closed again", async () => {
+  let fail = false;
+  const discs = createDiscStatuses({
+    ids: IDS,
+    list: () =>
+      fail ? Promise.reject(new Error("x")) : Promise.resolve([row("atlas-1992", "current")]),
+    warn: () => {},
+  });
+  await discs.loaded;
+  expect(discs.publishedForWrite("atlas-1992")).toBe(true);
+  fail = true;
+  await discs.refresh();
+  expect(discs.publishedForWrite("atlas-1992")).toBe(false);
+});
+
+test("a current disc's meta says whether it has routing data; other ids are ignored", async () => {
+  const discs = createDiscStatuses({
+    ids: IDS,
+    list: () => Promise.resolve([row("atlas-2000", "current"), row("omnia", "current")]),
+    meta: () => Promise.resolve({ routing: 1 }),
+  });
+  await discs.loaded;
+  await Promise.resolve();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(discs.status("atlas-2000")?.directions).toBe(true);
+  expect(discs.status("omnia")).toBeNull();
+});

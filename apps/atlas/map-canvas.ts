@@ -48,7 +48,7 @@ import {
 import { choiceStep, loadShownEdition } from "./map-editions.ts";
 import { untrack } from "../../sdk/std/signal.ts";
 import { NO_ROADS } from "./catalog.ts";
-import type { MapChoice } from "./map-choice.ts";
+import type { MapChoice, PublishedLookup } from "./map-choice.ts";
 import {
   MAX_ANNOTATIONS,
   MAX_POINTS,
@@ -341,15 +341,19 @@ export interface AtlasEngine {
 export interface EngineOptions {
   /** Names a new pushpin or measurement (default `tripId`). */
   newId?: () => string;
+  /** Which catalog editions are published (disc-status.ts `published`):
+   *  an unpublished one never takes effect or shows. */
+  published: PublishedLookup;
 }
 
 export function mountAtlasEngine(
   host: Box,
   state: AtlasState,
-  window?: Window,
-  options: EngineOptions = {},
+  window: Window | undefined,
+  options: EngineOptions,
 ): AtlasEngine {
   const newId = options.newId ?? tripId;
+  const published = options.published;
   const canvasEl = new Canvas().wFull().hFull().cursor("grab").ownsTouch().ariaLabel("Map");
   // The map takes the keyboard on a press: arrows pan, + and - zoom.
   canvasEl.takeFocusOnPress();
@@ -1733,7 +1737,7 @@ export function mountAtlasEngine(
     try {
       const current = await currentEditions();
       if (superseded()) return false;
-      const step = choiceStep(c, (id) => current.has(id), opts.install);
+      const step = choiceStep(c, (id) => current.has(id), published, opts.install);
       let ds: AtlasData;
       if (step.kind === "install") {
         // The edition in effect is not here (or is stale): the user asked
@@ -1976,7 +1980,7 @@ export function mountAtlasEngine(
   });
 
   // `showEdition` waits for the first map, so the boot's never wins over it.
-  const booted: Promise<void> = loadActive()
+  const booted: Promise<void> = loadActive(published)
     .then((d) => {
       if (isDisposed()) return;
       adoptData(d);

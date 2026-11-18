@@ -14,6 +14,9 @@ import {
 } from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 
+/** Every catalog edition counts as published. */
+const ALL = (): boolean => true;
+
 const d = { settings: DEFAULT_TRIP, map: { map: "base", year: 2006 } as const };
 const X = { map: "base", year: 2006 } as const;
 
@@ -75,7 +78,7 @@ function full(): Trip {
 describe("trip file", () => {
   test("round-trips a full trip", () => {
     const t = full();
-    const written = JSON.parse(JSON.stringify(encodeTrip(t))) as JsonValue;
+    const written = JSON.parse(JSON.stringify(encodeTrip(t, ALL))) as JsonValue;
     expect(decodeTrip(written, d)).toEqual(t);
   });
 
@@ -117,7 +120,7 @@ describe("trip file", () => {
       d,
     );
     expect(t.map).toEqual({ map: "year", year: 1992 });
-    expect(encodeTrip(t)).toMatchObject({
+    expect(encodeTrip(t, ALL)).toMatchObject({
       map: "year",
       year: 1992,
       edition: "atlas-1992",
@@ -153,7 +156,7 @@ describe("trip file", () => {
       d,
     );
     expect(t.map).toEqual({ map: "year", year: 1850 });
-    expect(encodeTrip(emptyTrip(DEFAULT_TRIP, { map: "year", year: 1850 }))).toMatchObject({
+    expect(encodeTrip(emptyTrip(DEFAULT_TRIP, { map: "year", year: 1850 }), ALL)).toMatchObject({
       year: 1850,
       edition: "base",
       mapEdition: "base",
@@ -194,7 +197,7 @@ describe("trip file", () => {
   });
 
   test("items are separate keys", () => {
-    const keys = Object.keys(encodeTrip(full()));
+    const keys = Object.keys(encodeTrip(full(), ALL));
     expect(keys.filter((k) => k === "pin:p1").length).toBe(1);
     expect(keys).toContain("pin:p2");
     expect(keys).toContain("note:n3");
@@ -203,7 +206,7 @@ describe("trip file", () => {
   });
 
   test("damaged items are dropped, the rest kept", () => {
-    const e = encodeTrip(full());
+    const e = encodeTrip(full(), ALL);
     e["pin:p1"] = { lon: "a", lat: 1, label: "x", n: 1 };
     e["note:n1"] = { kind: "line", points: [], n: 1 };
     e["note:n2"] = { kind: "zigzag", points: [[1, 1]], n: 2 };
@@ -214,7 +217,7 @@ describe("trip file", () => {
   });
 
   test("order follows n then id", () => {
-    const e = encodeTrip(emptyTrip(DEFAULT_TRIP, X));
+    const e = encodeTrip(emptyTrip(DEFAULT_TRIP, X), ALL);
     e["pin:b"] = { lon: 1, lat: 1, label: "", n: 2 };
     e["pin:z"] = { lon: 1, lat: 1, label: "", n: 1 };
     e["pin:a"] = { lon: 1, lat: 1, label: "", n: 2 };
@@ -247,7 +250,7 @@ describe("trip file", () => {
   });
 
   test("caps drop the excess and truncate strings", () => {
-    const e = encodeTrip(emptyTrip(DEFAULT_TRIP, X));
+    const e = encodeTrip(emptyTrip(DEFAULT_TRIP, X), ALL);
     for (let i = 0; i < MAX_PINS + 10; i++) {
       e[`pin:${String(i).padStart(6, "0")}`] = { lon: 1, lat: 1, label: "L".repeat(5000), n: i };
     }
@@ -258,7 +261,7 @@ describe("trip file", () => {
   });
 
   test("out-of-range settings fall back to the default", () => {
-    const e = { ...encodeTrip(full()), settings: { mpg: -5, fuelPrice: 3, hoursPerDay: 99 } };
+    const e = { ...encodeTrip(full(), ALL), settings: { mpg: -5, fuelPrice: 3, hoursPerDay: 99 } };
     const t = decodeTrip(e, d);
     expect(t.settings.mpg).toBe(DEFAULT_TRIP.mpg);
     expect(t.settings.fuelPrice).toBe(3);
@@ -275,7 +278,7 @@ describe("trip file", () => {
   });
 
   test("a duplicate stop id drops the second", () => {
-    const e = encodeTrip(full());
+    const e = encodeTrip(full(), ALL);
     e.stops = [
       { id: "a", source: { kind: "place", query: "One" }, resolved: null, resolvedOn: null },
       { id: "a", source: { kind: "place", query: "Two" }, resolved: null, resolvedOn: null },

@@ -31,6 +31,9 @@ import type { Itinerary } from "./itinerary.ts";
 import { createStops, type Candidate, type Stop } from "./stops.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 
+/** Every catalog edition counts as published. */
+const ALL = (): boolean => true;
+
 const BASE_CHOICE = { map: "base", year: 2006 } as const;
 
 const OPTS: DirectionsOptions = { objective: "quickest", avoidTolls: false, avoidFerries: true };
@@ -692,10 +695,10 @@ describe("createDirections edge cases", () => {
 
 describe("the edition's data-limits line", () => {
   test("the Natural Earth editions name Natural Earth", () => {
-    expect(dataLimitsLine("base", null, BASE_CHOICE)).toBe(DATA_LIMITS_NE);
-    expect(dataLimitsLine("atlas-data", true, BASE_CHOICE)).toBe(DATA_LIMITS_NE);
+    expect(dataLimitsLine("base", null, BASE_CHOICE, ALL)).toBe(DATA_LIMITS_NE);
+    expect(dataLimitsLine("atlas-data", true, BASE_CHOICE, ALL)).toBe(DATA_LIMITS_NE);
     // Not read yet: the disc is assumed to have its roads.
-    expect(dataLimitsLine("atlas-data", null, BASE_CHOICE)).toBe(DATA_LIMITS_NE);
+    expect(dataLimitsLine("atlas-data", null, BASE_CHOICE, ALL)).toBe(DATA_LIMITS_NE);
   });
   test("the disc's roads are read again only when a known marker changes", () => {
     expect(routingChanged(null, true)).toBe(false);
@@ -706,20 +709,20 @@ describe("the edition's data-limits line", () => {
   });
 
   test("a Detailed disc built before directions names the built-in highways", () => {
-    expect(dataLimitsLine("atlas-data", false, BASE_CHOICE)).toBe(
+    expect(dataLimitsLine("atlas-data", false, BASE_CHOICE, ALL)).toBe(
       "Detailed map shown; directions use the built-in highways until the Detailed disc is updated.",
     );
   });
   test("TIGER line", () => {
-    expect(dataLimitsLine("atlas-1992", true, { map: "year", year: 1992 })).toBe(
+    expect(dataLimitsLine("atlas-1992", true, { map: "year", year: 1992 }, ALL)).toBe(
       "1992 map: no one-way or turn data; times are estimates.",
     );
-    expect(dataLimitsLine("atlas-2000", null, { map: "year", year: 2000 })).toBe(
+    expect(dataLimitsLine("atlas-2000", null, { map: "year", year: 2000 }, ALL)).toBe(
       "2000 map: no one-way or turn data; times are estimates.",
     );
   });
   test("old TIGER disc", () => {
-    expect(dataLimitsLine("atlas-2006", false, { map: "year", year: 2006 })).toBe(
+    expect(dataLimitsLine("atlas-2006", false, { map: "year", year: 2006 }, ALL)).toBe(
       "2006 map shown; directions use the built-in highways.",
     );
     expect(routingEdition("atlas-2006", false)).toBe("base");
@@ -731,12 +734,14 @@ describe("the road-less map", () => {
     expect(routingEdition("none", null)).toBeNull();
     expect(hasTollData(routingEdition("none", null))).toBe(false);
     expect(hasFerryData(routingEdition("none", null))).toBe(false);
-    expect(dataLimitsLine("none", null, { map: "year", year: 1850 })).toBe("No road map for 1850.");
-    expect(dataLimitsLine("none", null, { map: "year", year: 2003 })).toBe(
+    expect(dataLimitsLine("none", null, { map: "year", year: 1850 }, ALL)).toBe(
+      "No road map for 1850.",
+    );
+    expect(dataLimitsLine("none", null, { map: "year", year: 2003 }, ALL)).toBe(
       "The 2000 Edition is not installed. Install it from Layers to get directions.",
     );
     // Ruling 117 unchanged.
-    expect(dataLimitsLine("atlas-1992", false, { map: "year", year: 1992 })).toBe(
+    expect(dataLimitsLine("atlas-1992", false, { map: "year", year: 1992 }, ALL)).toBe(
       "1992 map shown; directions use the built-in highways.",
     );
   });

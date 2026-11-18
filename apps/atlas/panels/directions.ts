@@ -195,13 +195,17 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
             .w(130)
             .bindEnabled(editable),
         ]),
-      new Text()
-        .style("caption")
-        .bindText(
-          computed(() =>
-            dataLimitsLine(ctx.edition.get(), ctx.editionRouting.get(), ctx.mapChoice.get()),
-          ),
-        ),
+      new Text().style("caption").bindText(
+        computed(() => {
+          ctx.discs.statuses.get(); // follows the catalog
+          return dataLimitsLine(
+            ctx.edition.get(),
+            ctx.editionRouting.get(),
+            ctx.mapChoice.get(),
+            ctx.discs.published,
+          );
+        }),
+      ),
       // The trip was planned on a map this desktop does not have.
       new Text()
         .style("caption")

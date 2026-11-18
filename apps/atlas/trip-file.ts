@@ -331,7 +331,7 @@ function withoutId(item: { readonly id: string }): JsonValue {
  *  an unpublished edition is never written as the one in effect. */
 export function encodeMap(
   map: MapChoice,
-  published?: PublishedLookup,
+  published: PublishedLookup,
 ): {
   map: string;
   year: number;
@@ -344,7 +344,7 @@ export function encodeMap(
 
 /** The trip as the flat object that is written to disk (`published` as for
  *  `encodeMap`). */
-export function encodeTrip(trip: Trip, published?: PublishedLookup): { [key: string]: JsonValue } {
+export function encodeTrip(trip: Trip, published: PublishedLookup): { [key: string]: JsonValue } {
   const out: { [key: string]: JsonValue } = {
     format: TRIP_FORMAT,
     version: TRIP_VERSION,

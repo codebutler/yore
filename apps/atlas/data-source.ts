@@ -34,6 +34,7 @@ import {
   parseChoice,
   shownEdition,
   type MapChoice,
+  type PublishedLookup,
 } from "./map-choice.ts";
 import type { EditionData } from "./route-client.ts";
 import { parse } from "../../sdk/std/json.ts";
@@ -413,12 +414,12 @@ export function disableOverlay(id: string) {
  * when there is none), else the base map. A corrupt/unreadable disc also falls back.
  * The terrain overlay is attached if the user previously enabled it.
  */
-export async function loadActive() {
+export async function loadActive(published: PublishedLookup) {
   // The amended rule: the latest installed, current edition at or before the
   // year (a stale disc would open Setup on mount), else no roads.
   const current = await currentEditions();
   const choice = getMapChoice();
-  const id = shownEdition(choice, (e) => current.has(e));
+  const id = shownEdition(choice, (e) => current.has(e), published);
   // A year never falls back to the built-in highways: a disc that cannot be
   // read leaves it road-less (Detailed falls back to the built-in map).
   const fallback = () => (choice.map === "year" ? loadRoadless() : loadBase());

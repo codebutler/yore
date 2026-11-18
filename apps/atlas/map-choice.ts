@@ -25,10 +25,10 @@ export const YEAR_MAX = 2025;
 
 const DETAILED = "atlas-data";
 
-/** Whether a catalog edition may take effect: an unpublished one never does.
- *  The default treats every row as published. */
+/** Whether a catalog edition may take effect: an unpublished one never does
+ *  (layers.ts `discPublished`, disc-status.ts's holder). Required everywhere,
+ *  so no caller can forget it. */
 export type PublishedLookup = (id: string) => boolean;
-const allPublished: PublishedLookup = () => true;
 
 /** The latest catalog edition's year (the default year). */
 function latestYear(): number {
@@ -56,10 +56,7 @@ function latestAtOrBefore(year: number, ok: (id: string) => boolean): string | n
  * a year the latest published catalog edition at or before it — null when
  * there is none (a year before the first edition).
  */
-export function editionInEffect(
-  c: MapChoice,
-  published: PublishedLookup = allPublished,
-): string | null {
+export function editionInEffect(c: MapChoice, published: PublishedLookup): string | null {
   if (c.map === "base") return "base";
   if (c.map === "detailed") return DETAILED;
   return latestAtOrBefore(c.year, published);
@@ -76,7 +73,7 @@ export function editionInEffect(
 export function shownEdition(
   c: MapChoice,
   current: (id: string) => boolean,
-  published: PublishedLookup = allPublished,
+  published: PublishedLookup,
 ): string {
   if (c.map === "base") return "base";
   if (c.map === "detailed") return current(DETAILED) ? DETAILED : "base";
@@ -122,11 +119,11 @@ export function choiceLabel(prev: MapChoice, next: MapChoice): string {
 const editionLabel = (id: string): string => editionById(id)?.label ?? id;
 
 /** The status bar's edition line for a choice and the edition shown. */
-export function statusText(c: MapChoice, shown: string): string {
+export function statusText(c: MapChoice, shown: string, published: PublishedLookup): string {
   if (c.map === "base") return "Edition: Built-in";
   if (c.map === "detailed")
     return shown === DETAILED ? "Edition: Detailed" : "Edition: Detailed (not installed)";
-  const inEffect = editionInEffect(c);
+  const inEffect = editionInEffect(c, published);
   if (inEffect === null) return `Edition: no road map (${String(c.year)})`;
   if (shown === NO_ROADS) return `Edition: ${editionLabel(inEffect)} (not installed)`;
   if (shown === inEffect) return `Edition: ${editionLabel(shown)}`;

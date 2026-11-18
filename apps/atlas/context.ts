@@ -5,6 +5,7 @@
 import type { DockLayout, Signal, Window } from "../../sdk/gui/toolkit.ts";
 import type { ReadSignal } from "../../sdk/std/signal.ts";
 import type { Directions } from "./directions-model.ts";
+import type { DiscStatuses } from "./disc-status.ts";
 import type { LayerVisibility } from "./layers.ts";
 import type { MapChoice } from "./map-choice.ts";
 import type { AtlasEngine } from "./map-canvas.ts";
@@ -46,6 +47,8 @@ export interface AtlasContext {
   editionRouting: ReadSignal<boolean | null>;
   /** Reads the shown disc's routing marker again (after an install or update). */
   recheckEditionRouting(): void;
+  /** The Atlas instance's disc statuses: installed, published, sizes. */
+  discs: DiscStatuses;
   /** Which map layers show (layers.ts), saved under prefs "atlas"/"layers". */
   layers: LayerVisibility;
   /** The pushpins on the map (the engine owns them). */

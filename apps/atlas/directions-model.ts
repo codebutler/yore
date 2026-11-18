@@ -19,7 +19,7 @@ import {
 } from "../../sdk/std/signal.ts";
 import { NO_ROADS, editionById } from "./catalog.ts";
 import { isTigerEdition, tigerEditionYear } from "./editions.ts";
-import { editionInEffect, type MapChoice } from "./map-choice.ts";
+import { editionInEffect, type MapChoice, type PublishedLookup } from "./map-choice.ts";
 import type { Itinerary } from "./itinerary.ts";
 import { STOP_INKS } from "./map-inks.ts";
 import type { RouteClient } from "./route-client.ts";
@@ -82,9 +82,10 @@ export function dataLimitsLine(
   shown: string,
   discRouting: boolean | null,
   choice: MapChoice,
+  published: PublishedLookup,
 ): string {
   if (shown === NO_ROADS) {
-    const inEffect = editionInEffect(choice);
+    const inEffect = editionInEffect(choice, published);
     const spec = inEffect === null ? null : editionById(inEffect);
     return spec
       ? `The ${spec.label} is not installed. Install it from Layers to get directions.`

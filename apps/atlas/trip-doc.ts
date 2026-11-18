@@ -86,6 +86,11 @@ export interface TripModels {
 export interface TripEnv {
   /** Whether an edition's disc is installed and current ("base" always is). */
   installed(edition: string): boolean;
+  /** Whether a catalog edition is published, for what the trip WRITES and
+   *  the edition it is planned on (disc-status.ts `publishedForWrite`: fails
+   *  closed until the catalog has been read). An unpublished edition never
+   *  takes effect, so it is never written as a trip's `edition`. */
+  published: (edition: string) => boolean;
   /** What a key the trip lacks reads as. */
   defaults(): { settings: TripSettings; map: MapChoice };
   /** An incoming value (Undo, Redo, Revert, a peer — not the open)
@@ -215,7 +220,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
   /** The map the trip names (kept when another is shown). */
   let tripMap: MapChoice = env.defaults().map;
   /** The edition the trip is planned on: its map's edition in effect. */
-  const plannedEdition = (): string => editionInEffect(tripMap) ?? "base";
+  const plannedEdition = (): string => editionInEffect(tripMap, env.published) ?? "base";
   let ticket = 0;
   let first = true;
   let markOpened: () => void = () => {};
@@ -237,18 +242,21 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       dbg("skipped write (read only)", label);
       return;
     }
-    const encoded = encodeTrip({
-      map: tripMap,
-      stops: stops.snapshot(),
-      roundTrip: untrack(() => stops.roundTrip.get()),
-      options: { ...untrack(() => models.options.get()) },
-      settings: { ...untrack(() => models.settings.get()) },
-      view: engine.currentView(),
-      views: views.list(),
-      pins,
-      annotations,
-      measures,
-    });
+    const encoded = encodeTrip(
+      {
+        map: tripMap,
+        stops: stops.snapshot(),
+        roundTrip: untrack(() => stops.roundTrip.get()),
+        options: { ...untrack(() => models.options.get()) },
+        settings: { ...untrack(() => models.settings.get()) },
+        view: engine.currentView(),
+        views: views.list(),
+        pins,
+        annotations,
+        measures,
+      },
+      env.published,
+    );
     let next: TripObject = { ...base };
     // A new trip says what it is, and which map it is planned on, once.
     if (!("format" in next)) {
@@ -361,7 +369,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     if (JSON.stringify(untrack(() => models.mapChoice.get())) !== JSON.stringify(trip.map))
       models.mapChoice.set({ ...trip.map });
     const planned = plannedEdition();
-    const shown = shownEdition(trip.map, (id) => env.installed(id));
+    const shown = shownEdition(trip.map, (id) => env.installed(id), env.published);
     const mine = ++ticket;
     /** The map that was put up: `shown`, or — a year whose disc cannot be
      *  read — the road-less map, never the map shown before (the boot's,
@@ -555,12 +563,18 @@ export function withLegacyItems(
   view: ViewPlace,
 ): JsonValue {
   const next = asObject(value);
-  const encoded = encodeTrip({
-    ...emptyTrip(DEFAULT_TRIP, defaultChoice()),
-    pins: legacy.pins,
-    views: legacy.views,
-    view,
-  });
+  // Only the pins, views and view are taken from it (never a map key), so
+  // no edition counts as published here: nothing it encodes for the map
+  // could be written.
+  const encoded = encodeTrip(
+    {
+      ...emptyTrip(DEFAULT_TRIP, defaultChoice()),
+      pins: legacy.pins,
+      views: legacy.views,
+      view,
+    },
+    () => false,
+  );
   if (!("format" in next)) {
     next.format = encodedField(encoded, "format");
     next.version = encodedField(encoded, "version");

@@ -81,6 +81,7 @@ import { now } from "../../sdk/std/time.ts";
 import { buildPinsPanel, pinsMenu } from "./panels/pins.ts";
 import { createViews } from "./views.ts";
 import { buildLayersPanel } from "./panels/layers.ts";
+import type { DiscStatuses } from "./disc-status.ts";
 import { buildItineraryPanel } from "./panels/itinerary.ts";
 import { buildOverviewPanel } from "./panels/overview.ts";
 
@@ -141,9 +142,10 @@ export interface AtlasViewDeps {
   /** The trip the window shows (a document kind's); none: an empty trip
    *  kept in memory. */
   document?: WindowDocument;
-  /** The editions installed at their current version when the trip opened
-   *  ("base" always is). */
-  installed?: ReadonlySet<string>;
+  /** The Atlas instance's disc statuses (disc-status.ts): what is installed
+   *  and what is published. index.ts reads the catalog once before a window
+   *  is built. */
+  discs: DiscStatuses;
 }
 
 export interface AtlasViewHandle {
@@ -208,7 +210,11 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   const state = createAtlasState();
 
   const stage = new Box().grow().minH(0).minW(0).relative().clip();
-  const engine = mountAtlasEngine(stage, state, window, { newId: tripId });
+  const discs = deps.discs;
+  const engine = mountAtlasEngine(stage, state, window, {
+    newId: tripId,
+    published: discs.published,
+  });
 
   // The routing worker plans routes and builds Find's index; the index comes
   // back once as plain data and every query is answered here, synchronously.
@@ -532,7 +538,6 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       });
     },
   };
-  const installed = deps.installed ?? new Set(["base"]);
   /** The map the trip is planned on (the trip's `map`/`year`); a new trip
    *  starts on the user's own choice. */
   const mapChoice: Signal<MapChoice> = signal(getMapChoice());
@@ -550,7 +555,11 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     },
     {
       // What is on the map now is installed too (a disc Layers installed).
-      installed: (id) => installed.has(id) || id === untrack(() => state.edition.get()),
+      installed: (id) =>
+        id === "base" || discs.current(id) || id === untrack(() => state.edition.get()),
+      // Writes fail closed: an edition counts as published only once the
+      // catalog says so.
+      published: discs.publishedForWrite,
       defaults: () => ({ settings: loadTrip(tripStore), map: getMapChoice() }),
       stopsApplied: () => {
         showStopsRoute();
@@ -625,6 +634,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     mapChoice,
     editionRouting,
     recheckEditionRouting,
+    discs,
     layers,
     pins: state.pins,
     layerSupport: state.layerSupport,
@@ -843,7 +853,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     if (nearestTimer) clearTimeout(nearestTimer);
   });
   // What the map shows for the trip's choice (map-choice.ts statusText).
-  const editionText = computed(() => statusText(mapChoice.get(), state.edition.get()));
+  const editionText = computed(() => {
+    discs.statuses.get(); // follows the catalog
+    return statusText(mapChoice.get(), state.edition.get(), discs.published);
+  });
 
   const status = new StatusBar()
     .gap(12)
@@ -908,7 +921,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   };
 }
 
-export function buildAtlasView(window: Window, deps: AtlasViewDeps = {}): AtlasViewHandle {
+export function buildAtlasView(window: Window, deps: AtlasViewDeps): AtlasViewHandle {
   const view = mountView(window, (cx) => atlasView(cx, deps));
   let quit = false;
   return {

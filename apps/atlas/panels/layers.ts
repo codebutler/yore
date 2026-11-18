@@ -26,25 +26,17 @@ import {
   type Signal,
 } from "../../../sdk/std/signal.ts";
 import { BORDER, INKS, PIN_FLAG, SAMPLE_WIDTH } from "../map-inks.ts";
-import { install, packages } from "../../../sdk/system/packages.ts";
+import { install } from "../../../sdk/system/packages.ts";
 import type { AtlasContext } from "../context.ts";
 import {
   OVERLAY_SOURCES,
   ROAD_SOURCES,
   disableOverlay,
-  discMeta,
   overlayEnabled,
   setMapChoice,
 } from "../data-source.ts";
 import { choiceFromEdition, choiceLabel } from "../map-choice.ts";
-import {
-  asksDirections,
-  editionLine,
-  hasDirectionsData,
-  type CityLabels,
-  type DiscStatus,
-} from "../layers.ts";
-import type { JsonValue } from "../../../sdk/std/json-value.ts";
+import { editionLine, type CityLabels, type DiscStatus } from "../layers.ts";
 
 interface SourceRow {
   id: string;
@@ -57,49 +49,15 @@ interface SourceRow {
 const EDITION_GROUP = "atlas-edition";
 
 export function buildLayersPanel(ctx: AtlasContext): Widget {
-  const statuses = signal<ReadonlyMap<string, DiscStatus> | null>(null);
-  let refreshing = 0;
-
-  /** Asks the catalog what is installed, then reads each current disc's
-   *  meta for routing data. Only a disc whose version is current is
-   *  mounted: a stale one would open the Setup wizard. */
-  const refresh = async (): Promise<void> => {
-    const ticket = ++refreshing;
-    const ids = new Set([...ROAD_SOURCES, ...OVERLAY_SOURCES].map((s) => s.id));
-    let rows;
-    try {
-      rows = await packages();
-    } catch (err) {
-      console.warn("atlas: the package catalog could not be read", err);
-      return;
-    }
-    if (ticket !== refreshing) return;
-    const next = new Map<string, DiscStatus>();
-    for (const p of rows)
-      if (ids.has(p.id))
-        next.set(p.id, { state: p.state, bytes: p.bytes, unavailableReason: p.unavailableReason });
-    statuses.set(next);
-    for (const s of ROAD_SOURCES as SourceRow[]) {
-      const st = next.get(s.id);
-      if (!st || st.state !== "current" || !asksDirections(s.id)) continue;
-      try {
-        const meta = (await discMeta(s.id)) as JsonValue;
-        if (ticket !== refreshing) return;
-        const updated = new Map(untrack(() => statuses.get()) ?? next);
-        updated.set(s.id, { ...st, directions: hasDirectionsData(meta) });
-        statuses.set(updated);
-      } catch (err) {
-        console.warn(`atlas: ${s.id} meta could not be read`, err);
-      }
-    }
-  };
-  void refresh();
+  // The Atlas instance's disc statuses (disc-status.ts): the catalog's
+  // state and size of every row, and each current disc's routing marker.
+  const discs = ctx.discs;
   const settled = (): void => {
-    void refresh();
+    void discs.refresh();
     ctx.recheckEditionRouting();
   };
 
-  const statusOf = (id: string) => computed(() => statuses.get()?.get(id) ?? null);
+  const statusOf = (id: string) => computed(() => discs.status(id));
   const isInstalled = (st: DiscStatus | null) =>
     st !== null && (st.state === "current" || st.state === "stale");
 

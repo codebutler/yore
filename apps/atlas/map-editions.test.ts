@@ -4,6 +4,9 @@ import { NO_ROADS } from "./catalog.ts";
 import { loadBase, loadEdition, loadInstalledEdition } from "./data-source.ts";
 import { choiceStep, loadShownEdition } from "./map-editions.ts";
 
+/** Every catalog edition counts as published. */
+const ALL = (): boolean => true;
+
 describe("showing an edition", () => {
   test("showEdition never installs", async () => {
     let ensureDisc = 0;
@@ -75,33 +78,33 @@ describe("showing a map choice", () => {
       { map: "detailed" as const, year: 2006 },
     ])
       for (const current of [only(), only("atlas-1992"), only("atlas-1992", "atlas-2006")])
-        expect(choiceStep(c, current, false).kind).toBe("show");
-    expect(choiceStep(year(2003), only("atlas-1992"), false)).toEqual({
+        expect(choiceStep(c, current, ALL, false).kind).toBe("show");
+    expect(choiceStep(year(2003), only("atlas-1992"), ALL, false)).toEqual({
       kind: "show",
       edition: "atlas-1992",
     });
-    expect(choiceStep(year(1992), only("atlas-2006"), false)).toEqual({
+    expect(choiceStep(year(1992), only("atlas-2006"), ALL, false)).toEqual({
       kind: "show",
       edition: "none",
     });
   });
 
   test("with install, only the edition in effect that is not here", () => {
-    expect(choiceStep(year(2003), only("atlas-1992"), true)).toEqual({
+    expect(choiceStep(year(2003), only("atlas-1992"), ALL, true)).toEqual({
       kind: "install",
       edition: "atlas-2000",
     });
-    expect(choiceStep(year(2000), only("atlas-2000"), true)).toEqual({
+    expect(choiceStep(year(2000), only("atlas-2000"), ALL, true)).toEqual({
       kind: "show",
       edition: "atlas-2000",
     });
     // Nothing to install before the first edition, or for the built-in map.
-    expect(choiceStep(year(1850), only(), true)).toEqual({ kind: "show", edition: "none" });
-    expect(choiceStep({ map: "base", year: 2006 }, only(), true)).toEqual({
+    expect(choiceStep(year(1850), only(), ALL, true)).toEqual({ kind: "show", edition: "none" });
+    expect(choiceStep({ map: "base", year: 2006 }, only(), ALL, true)).toEqual({
       kind: "show",
       edition: "base",
     });
-    expect(choiceStep({ map: "detailed", year: 2006 }, only(), true)).toEqual({
+    expect(choiceStep({ map: "detailed", year: 2006 }, only(), ALL, true)).toEqual({
       kind: "install",
       edition: "atlas-data",
     });

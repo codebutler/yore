@@ -401,6 +401,8 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
   });
   let duplicates = 0;
   let chains = 0;
+  // Buckets with a routable chain (a bucket of drawn-only chains is not the legacy pass's).
+  let filled = 0;
   const issues: MergeIssues = {
     conflicts: new Set(),
     resolved: new Map(),
@@ -419,6 +421,7 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
         : { conflicts: new Set(), resolved: new Map(), provisional: new Set(), classes: new Map() },
     );
     if (count) {
+      if (records.length > 0) filled++;
       duplicates += records.length - merged.length;
       for (const r of merged) if (pointBucket(atIndex(r.chain.pts, 0), o.bucketDeg) === k) chains++;
     }
@@ -478,7 +481,7 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
       `${String(issues.conflicts.size)} chains' copies disagree:\n  ${[...issues.conflicts].sort().join("\n  ")}`,
     );
   return {
-    buckets: keys.length,
+    buckets: filled,
     chains,
     duplicates,
     spanning: seams.size,

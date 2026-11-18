@@ -72,6 +72,21 @@ function recorder(): { sink: StreetSink; calls: unknown[] } {
   };
 }
 
+/** The StreetsWriter's part of a sink. */
+function writerSink(w: StreetsWriter): Pick<StreetSink, "tile" | "names" | "visitor"> {
+  return {
+    tile(...a) {
+      w.tile(...a);
+    },
+    names(...a) {
+      w.names(...a);
+    },
+    visitor(k, id) {
+      w.visitor(k, id);
+    },
+  };
+}
+
 /** A synthetic source: each record filed in every bucket its bbox touches. */
 function sourceOf(records: BucketRecord[], bucketDeg: number): BucketSource {
   const by = new Map<string, BucketRecord[]>();
@@ -214,52 +229,132 @@ describe("street bucket pass", () => {
   }, 120_000);
 
   test("a chain spanning three tiles is a visitor of the third", async () => {
-    // Tiles -1450, -1449, -1448 at row 836 (41.8°N); a short chain homed in -1450 too.
+    // Tiles -1451, -1450, -1449 at row 836 (41.8°N): the chain crosses the
+    // 0.5° bucket (and names bucket) edge at -72.5°. A short chain with a
+    // range shares its home; a graph chain is homed in the third tile.
     const long = chain({
       tlid: 7,
       pts: [
-        [-72_490_000, 41_810_000],
-        [-72_420_000, 41_815_000],
-        [-72_380_000, 41_812_000],
+        [-72_540_000, 41_810_000],
+        [-72_470_000, 41_815_000],
+        [-72_430_000, 41_812_000],
       ],
     });
     const short = chain({
       tlid: 8,
       primary: { dirp: "", name: "Short", type: "St", dirs: "" },
       pts: [
-        [-72_480_000, 41_820_000],
-        [-72_470_000, 41_821_000],
+        [-72_530_000, 41_820_000],
+        [-72_520_000, 41_821_000],
+      ],
+      ranges: [
+        {
+          side: "L",
+          from: 1,
+          to: 9,
+          imputed: false,
+          zip: "06457",
+          place: "",
+          cousub: "",
+        },
       ],
     });
-    const records = [long, short].map((c) => ({ county: "09007", chain: c }));
+    const highway = chain({
+      tlid: 9,
+      cfcc: "A21",
+      cls: "A2",
+      primary: { dirp: "", name: "State Route 9", type: "", dirs: "" },
+      pts: [
+        [-72_440_000, 41_830_000],
+        [-72_435_000, 41_835_000],
+      ],
+    });
+    const records = [long, short, highway].map((c) => ({ county: "09007", chain: c }));
+    const dir = mkdtempSync(join(tmpdir(), "street-pass-"));
+    try {
+      const build = (bucketDeg: number) => {
+        const w = new StreetsWriter(join(dir, `spool-${String(bucketDeg)}.bin`));
+        const graph: number[] = [];
+        let postings = 0;
+        const stats = runStreetBuckets(
+          sourceOf(records, bucketDeg),
+          { bucketDeg, tileDeg: 0.05, classes: new Map(), keepTlids: true },
+          {
+            ...writerSink(w),
+            graphChain: (c) => graph.push(c.tlid),
+            posting: (_st, p) => (postings += p.L.length + p.R.length),
+          },
+        );
+        const path = join(dir, `streets-${String(bucketDeg)}.bin`);
+        w.finish(path, deflateRaw9);
+        return { stats, graph, postings, bytes: new Uint8Array(readFileSync(path)) };
+      };
+      const fine = build(0.1);
+      const shipped = build(0.5);
+      expect(fine.bytes).toEqual(shipped.bytes);
+      expect(fine.graph).toEqual(shipped.graph);
+      const { stats, graph, postings, bytes } = shipped;
+      expect(graph.length).toBe(1);
+      expect(postings).toBe(1);
+      const store = await openStreetStore(blobOf(bytes), [
+        ["A21", "A2"],
+        ["A41", "A4"],
+      ]);
+      const tlids = must(stats.tlidOfChain, "tlids");
+      expect(tlids.get(atIndex(graph, 0))).toBe(9);
+      expect(stats.visitors).toBe(1);
+      const home = store.find(-1451, 836);
+      const third = store.find(-1449, 836);
+      expect(home).toBeGreaterThanOrEqual(0);
+      expect(third).toBeGreaterThanOrEqual(0);
+      // The third tile is the highway's home; the long chain's second tile
+      // is reached through its home's reach, so it is not listed.
+      expect(store.find(-1450, 836)).toBe(-1);
+      expect(store.entry(home).reachE).toBe(2);
+      expect(store.entry(home).chains).toBe(2);
+      expect(store.entry(third).chains).toBe(1);
+      const ids = store.visitors(third);
+      expect(ids.length).toBe(1);
+      expect(tlids.get(atIndex(ids, 0))).toBe(7);
+      expect(store.homeTile(atIndex(ids, 0))).toEqual([-1451, 836]);
+      expect((await store.names(home)).primary.length).toBe(2);
+      expect((await store.names(third)).primary.length).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a tile only visited gets an empty directory entry", async () => {
+    const long = chain({
+      tlid: 7,
+      pts: [
+        [-72_540_000, 41_810_000],
+        [-72_430_000, 41_812_000],
+      ],
+    });
     const dir = mkdtempSync(join(tmpdir(), "street-pass-"));
     try {
       const w = new StreetsWriter(join(dir, "spool.bin"));
-      const classes = new Map<string, number>();
       const stats = runStreetBuckets(
-        sourceOf(records, 0.5),
-        { ...OPTS, classes, keepTlids: true },
-        w,
+        sourceOf([{ county: "09007", chain: long }], 0.5),
+        { ...OPTS, classes: new Map(), keepTlids: true },
+        {
+          ...writerSink(w),
+          graphChain: () => {},
+          posting: () => {},
+        },
       );
       w.finish(join(dir, "streets.bin"), deflateRaw9);
       const store = await openStreetStore(
         blobOf(new Uint8Array(readFileSync(join(dir, "streets.bin")))),
         [["A41", "A4"]],
       );
-      expect(stats.visitors).toBe(1);
-      const home = store.find(-1450, 836);
-      const third = store.find(-1448, 836);
-      expect(home).toBeGreaterThanOrEqual(0);
-      expect(third).toBeGreaterThanOrEqual(0);
-      // The second tile is reached through the home's reach, not listed.
-      expect(store.find(-1449, 836)).toBe(-1);
-      expect(store.entry(home).reachE).toBe(2);
+      expect(stats.tiles).toBe(2);
+      const third = store.find(-1449, 836);
       expect(store.entry(third).chains).toBe(0);
-      const ids = store.visitors(third);
-      expect(ids.length).toBe(1);
-      expect(must(stats.tlidOfChain, "tlids").get(atIndex(ids, 0))).toBe(7);
-      expect(store.homeTile(atIndex(ids, 0))).toEqual([-1450, 836]);
+      expect((await store.geometry(third)).starts.length).toBe(1);
       expect((await store.names(third)).primary).toEqual([]);
+      expect(store.visitors(third).length).toBe(1);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

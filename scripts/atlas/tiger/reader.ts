@@ -1,0 +1,359 @@
+// scripts/atlas/tiger/reader.ts
+// Strict TIGER/Line record reader: one record file's text in, typed records
+// out. Every line must have the layout's exact length and the right record
+// tag, and every numeric field must be a number — anything else throws a
+// TigerFormatError naming the file and line, so a bad download fails the build
+// instead of drawing a road in the wrong place. Values are kept as filed:
+// coordinates are integer microdegrees in the edition's own datum, names and
+// address numbers are trimmed raw text (address ranges may be "10-01", so they
+// are not parsed here).
+
+import {
+  type Field,
+  type Layout,
+  layoutFor,
+  RT2_POINTS,
+  type RecordType,
+  type Vintage,
+} from "./layouts.ts";
+
+export type { RecordType, Vintage } from "./layouts.ts";
+
+export class TigerFormatError extends Error {
+  readonly file: string;
+  readonly line: number;
+  readonly reason: string;
+  constructor(file: string, line: number, reason: string) {
+    super(`${file}:${String(line)}: ${reason}`);
+    this.name = "TigerFormatError";
+    this.file = file;
+    this.line = line;
+    this.reason = reason;
+  }
+}
+
+/** One side's address range, trimmed raw, with its two impute/source flags. */
+export interface RangeRaw {
+  from: string;
+  to: string;
+  impFrom: string;
+  impTo: string;
+}
+
+export interface RT1 {
+  tlid: number;
+  side1: boolean;
+  dirp: string;
+  name: string;
+  type: string;
+  dirs: string;
+  cfcc: string;
+  left: RangeRaw;
+  right: RangeRaw;
+  zipL: string;
+  zipR: string;
+  stateL: string;
+  stateR: string;
+  countyL: string;
+  countyR: string;
+  cousubL: string;
+  cousubR: string;
+  placeL: string;
+  placeR: string;
+  /** Integer microdegrees [lon, lat], as filed. */
+  from: [number, number];
+  to: [number, number];
+}
+/** Shape points; the `+000000000+00000000` fill is dropped. */
+export interface RT2 {
+  tlid: number;
+  seq: number;
+  pts: [number, number][];
+}
+export interface RT4 {
+  tlid: number;
+  /** NaN when blank: the record comes after the TLID's earlier ones. */
+  seq: number;
+  feats: number[];
+}
+export interface RT5 {
+  feat: number;
+  dirp: string;
+  name: string;
+  type: string;
+  dirs: string;
+}
+export interface RT6 {
+  tlid: number;
+  seq: number;
+  left: RangeRaw;
+  right: RangeRaw;
+  zipL: string;
+  zipR: string;
+}
+export interface RT7 {
+  land: number;
+  cfcc: string;
+  name: string;
+  lon?: number;
+  lat?: number;
+}
+/**
+ * A geographic entity's name from RTC (2000, 2006) or the 1992 NAM file.
+ * Every record is returned so counts match the file; `kind` is null for the
+ * entity types Atlas does not name (urban areas, tracts, school districts…).
+ * `dataYear` is RTC's DATAYR (blank for current codes in 2006) and "" for NAM.
+ */
+export interface EntityName {
+  kind: "place" | "cousub" | "county" | null;
+  /** The raw type code: RTC's ENTITY letter, or NAM's two-digit RT. */
+  entity: string;
+  state: string;
+  county?: string;
+  code: string;
+  name: string;
+  dataYear: string;
+}
+
+const RTC_KINDS: Record<string, EntityName["kind"]> = { P: "place", M: "cousub", C: "county" };
+const NAM_KINDS: Record<string, EntityName["kind"]> = {
+  "02": "county",
+  "03": "cousub",
+  "05": "place",
+};
+
+type Row = (key: string) => string;
+type Num = (key: string) => number;
+
+class LineReader {
+  constructor(
+    readonly layout: Layout,
+    readonly file: string,
+    public lineNo = 0,
+    public text = "",
+  ) {}
+  fail(reason: string): never {
+    throw new TigerFormatError(this.file, this.lineNo, reason);
+  }
+  field(key: string): Field {
+    const fd = this.layout.fields[key];
+    if (!fd) throw new Error(`layout has no field ${key}`);
+    return fd;
+  }
+  slice(fd: Field): string {
+    return this.text.slice(fd.begin - 1, fd.end);
+  }
+  /** Validated, trimmed text of a string-kind field. */
+  str: Row = (key) => {
+    const fd = this.field(key);
+    const s = this.slice(fd).trim();
+    switch (fd.kind) {
+      case "digits":
+        if (s !== "" && !/^\d+$/.test(s)) this.fail(`${key} is not numeric: "${s}"`);
+        return s;
+      case "flag":
+        if (s !== "" && !/^\d$/.test(s)) this.fail(`${key} is not a digit: "${s}"`);
+        return s;
+      case "text":
+      case "raw":
+        return s;
+      default:
+        throw new Error(`${key} is a ${fd.kind} field, not a string`);
+    }
+  };
+  /** A required number; `NaN` for a blank optional one. */
+  num: Num = (key) => {
+    const fd = this.field(key);
+    const s = this.slice(fd).trim();
+    const optional = fd.kind === "int?" || fd.kind === "coord?";
+    if (s === "" && optional) return Number.NaN;
+    const ok = fd.kind === "int" || fd.kind === "int?" ? /^\d+$/.test(s) : /^[+-]?\d+$/.test(s);
+    if (!ok) this.fail(`${key} is not numeric: "${s}"`);
+    return Number.parseInt(s, 10);
+  };
+}
+
+function range(r: Row, side: "L" | "R"): RangeRaw {
+  return {
+    from: r(`FRADD${side}`),
+    to: r(`TOADD${side}`),
+    impFrom: r(`FRIADD${side}`),
+    impTo: r(`TOIADD${side}`),
+  };
+}
+
+function parseLine(type: RecordType, s: Row, n: Num): unknown {
+  switch (type) {
+    case "1": {
+      const side1 = s("SIDE1");
+      return {
+        tlid: n("TLID"),
+        side1: side1 === "1",
+        dirp: s("FEDIRP"),
+        name: s("FENAME"),
+        type: s("FETYPE"),
+        dirs: s("FEDIRS"),
+        cfcc: s("CFCC"),
+        left: range(s, "L"),
+        right: range(s, "R"),
+        zipL: s("ZIPL"),
+        zipR: s("ZIPR"),
+        stateL: s("STATEL"),
+        stateR: s("STATER"),
+        countyL: s("COUNTYL"),
+        countyR: s("COUNTYR"),
+        cousubL: s("COUSUBL"),
+        cousubR: s("COUSUBR"),
+        placeL: s("PLACEL"),
+        placeR: s("PLACER"),
+        from: [n("FRLONG"), n("FRLAT")],
+        to: [n("TOLONG"), n("TOLAT")],
+      } satisfies RT1;
+    }
+    case "2": {
+      const pts: [number, number][] = [];
+      for (let i = 1; i <= RT2_POINTS; i++) {
+        const lon = n(`LONG${String(i)}`);
+        const lat = n(`LAT${String(i)}`);
+        if (lon !== 0 || lat !== 0) pts.push([lon, lat]);
+      }
+      return { tlid: n("TLID"), seq: n("RTSQ"), pts } satisfies RT2;
+    }
+    case "4": {
+      const feats: number[] = [];
+      for (let i = 1; i <= 5; i++) {
+        const feat = n(`FEAT${String(i)}`);
+        if (!Number.isNaN(feat)) feats.push(feat);
+      }
+      return { tlid: n("TLID"), seq: n("RTSQ"), feats } satisfies RT4;
+    }
+    case "5":
+      return {
+        feat: n("FEAT"),
+        dirp: s("FEDIRP"),
+        name: s("FENAME"),
+        type: s("FETYPE"),
+        dirs: s("FEDIRS"),
+      } satisfies RT5;
+    case "6":
+      return {
+        tlid: n("TLID"),
+        seq: n("RTSQ"),
+        left: range(s, "L"),
+        right: range(s, "R"),
+        zipL: s("ZIPL"),
+        zipR: s("ZIPR"),
+      } satisfies RT6;
+    case "7": {
+      const rec: RT7 = { land: n("LAND"), cfcc: s("CFCC"), name: s("LANAME") };
+      const lon = n("LALONG");
+      const lat = n("LALAT");
+      if (!Number.isNaN(lon)) rec.lon = lon;
+      if (!Number.isNaN(lat)) rec.lat = lat;
+      return rec;
+    }
+    case "C": {
+      const entity = s("ENTITY");
+      const dataYear = s("DATAYR");
+      // A row for another census year is never named from (`rtcYearUsed`), so
+      // only its year is read: NE 2000 TGR31161.RTC line 47, a 1990 row, has
+      // 0xFF bytes in its codes.
+      if (!rtcYearUsed(dataYear))
+        return { kind: null, entity, state: "", code: "", name: "", dataYear } satisfies EntityName;
+      const county = s("COUNTY");
+      const rec: EntityName = {
+        kind: RTC_KINDS[entity] ?? null,
+        entity,
+        state: s("STATE"),
+        code: s("FIPS"),
+        name: s("NAME"),
+        dataYear,
+      };
+      if (county !== "") rec.county = county;
+      return rec;
+    }
+    case "NAM": {
+      const entity = String(n("RT")).padStart(2, "0");
+      const county = s("COUNTY");
+      const rec: EntityName = {
+        kind: NAM_KINDS[entity] ?? null,
+        entity,
+        state: s("STATE"),
+        code: s("FIPS55"),
+        name: s("NAME"),
+        dataYear: "",
+      };
+      if (county !== "") rec.county = county;
+      return rec;
+    }
+  }
+}
+
+/** Whether an RTC row's DATAYR is one Atlas names from: 2000's codes, or blank (current, 2006). */
+export function rtcYearUsed(dataYear: string): boolean {
+  return dataYear === "2000" || dataYear === "";
+}
+
+export function readRecords(text: string, type: "1", vintage: Vintage, file: string): RT1[];
+export function readRecords(text: string, type: "2", vintage: Vintage, file: string): RT2[];
+export function readRecords(text: string, type: "4", vintage: Vintage, file: string): RT4[];
+export function readRecords(text: string, type: "5", vintage: Vintage, file: string): RT5[];
+export function readRecords(text: string, type: "6", vintage: Vintage, file: string): RT6[];
+export function readRecords(text: string, type: "7", vintage: Vintage, file: string): RT7[];
+export function readRecords(
+  text: string,
+  type: "C" | "NAM",
+  vintage: Vintage,
+  file: string,
+): EntityName[];
+export function readRecords(
+  text: string,
+  type: RecordType,
+  vintage: Vintage,
+  file: string,
+): unknown[];
+export function readRecords(
+  text: string,
+  type: RecordType,
+  vintage: Vintage,
+  file: string,
+): unknown[] {
+  const layout = layoutFor(type, vintage);
+  const lines = text.split("\n");
+  // A file ends with its last line's CRLF, which leaves one empty piece.
+  if (lines.at(-1) === "") lines.pop();
+  const reader = new LineReader(layout, file);
+  const out: unknown[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i] as string;
+    if (line.endsWith("\r")) line = line.slice(0, -1);
+    // A line of one character holds no record (WI 1992's TGR92S55.NAM opens
+    // with a stray "c"); every record is at least 52 characters.
+    if (line.length <= 1) continue;
+    reader.lineNo = i + 1;
+    reader.text = line;
+    if (line.length !== layout.length) {
+      reader.fail(`record is ${String(line.length)} characters, expected ${String(layout.length)}`);
+    }
+    // The contract is latin-1 text: a replacement character means the bytes
+    // were decoded as UTF-8 and a name has already been mangled.
+    if (line.includes("\uFFFD")) reader.fail("record contains U+FFFD (decode files as latin-1)");
+    if (layout.tag !== null && line[0] !== layout.tag) {
+      reader.fail(`record type is "${String(line[0])}", expected "${layout.tag}"`);
+    }
+    out.push(parseLine(type, reader.str, reader.num));
+  }
+  return out;
+}
+
+/** The file a record type lives in: `TGR09007.F51`, `TGR09007.RT1`, `TGR92S09.NAM`. */
+export function recordFileName(
+  type: RecordType,
+  vintage: Vintage,
+  state: string,
+  county: string,
+): string {
+  layoutFor(type, vintage); // throws for a type the edition does not have
+  if (type === "NAM") return `TGR92S${state}.NAM`;
+  return vintage === 1992 ? `TGR${state}${county}.F5${type}` : `TGR${state}${county}.RT${type}`;
+}

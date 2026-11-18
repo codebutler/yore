@@ -1,0 +1,440 @@
+// Atlas's routing worker: loads us-routing.json and us.json itself, builds the
+// network once per edition (Detailed's from its disc), and answers `plan`, `optimize`, `index`
+// and `address` (route-client.ts
+// is the main-thread side; route-plan.ts the logic). Network build, A* and
+// the Find index build are tens of ms to seconds of CPU, so none of it may
+// run on the page's thread (.claude/rules/workers.md).
+//
+// Protocol: { id, type: "plan", req, lane? } | { type: "cancel", lane } | { id, type: "optimize", stops } |
+// { id, type: "index" } | { id, type: "address", edition, query, lane, debug }
+// → { id, result, ms, buildMs?, trace?, addressTrace? } | { id, error };
+// and, unanswered, { type: "roads", edition, data }: an edition's
+// `EditionData` — the Detailed disc's gzipped /roads/routing.json as a Blob,
+// a TIGER disc's routing, place and address files as Blobs (tiger/plan.ts
+// reads only the slices a route needs), or null when the disc has none. A
+// plan routes on its edition's data once it is here, on the built-in
+// highways otherwise, and says which (`editionUsed`). The index needs only
+// the fetched files, never the network build. Plans queue up while the
+// worker is busy, so only the newest is run when it frees: older ones
+// answer Superseded. `trace` is a TIGER plan's `[atlas-route]` line (graph
+// load, windows, tiles read, search ms, nodes settled), which the client
+// logs under `yore.atlas.routeDebug`. An address query (address-search.ts)
+// reads the edition's address shards here; queued ones of the same `lane`
+// are superseded by the newest like plans, and `addressTrace` carries its
+// `[atlas-address]` lines when `debug` is set.
+import { buildNetwork, NE_BRIDGE_METERS, NE_JOIN_METERS, NE_LINK_METERS } from "./network.ts";
+import type { Network } from "./network.ts";
+import { routingRoads, type RoutingFile } from "./router.ts";
+import {
+  editionFor,
+  NO_AVOID,
+  planRoute,
+  timeMatrix,
+  type AvoidOptions,
+  type PlanData,
+  type PlanRequest,
+} from "./route-plan.ts";
+import { optimizeOrder } from "./stops.ts";
+import { buildSearchIndex, type SearchIndex } from "./search-index.ts";
+import type { EditionData } from "./route-client.ts";
+import { searchAddress } from "./address-search.ts";
+import { addressShardReader, type AddressShard } from "./tiger/format.ts";
+import {
+  openTigerSource,
+  planTiger,
+  tigerTimeMatrix,
+  tigerTowns,
+  traceLine,
+  type TigerSource,
+  type TigerTrace,
+} from "./tiger/plan.ts";
+
+type Request =
+  | { id: number; type: "plan"; req: PlanRequest; lane?: string }
+  | {
+      id: number;
+      type: "optimize";
+      stops: { lon: number; lat: number }[];
+      edition?: string;
+      avoid?: AvoidOptions;
+    }
+  | { id: number; type: "index"; edition?: string }
+  | { id: number; type: "address"; edition: string; query: string; lane: string; debug?: boolean }
+  | { type: "roads"; edition: string; data: EditionData };
+
+/** What arrives: a request, or a script lane's cancel (its program ended). */
+type Message = Request | { type: "cancel"; lane: string };
+
+const scope = self as unknown as {
+  onmessage: ((e: MessageEvent<Request>) => void) | null;
+  postMessage(message: unknown): void;
+};
+
+interface UsFile extends PlanData {
+  towns?: (PlanData["cities"][number] & { pop?: number })[];
+}
+interface Files {
+  routing: RoutingFile;
+  us: UsFile;
+}
+interface Loaded {
+  net: Network;
+  data: PlanData;
+}
+let files: Promise<Files> | null = null;
+/** One network per edition, built on first use. */
+const loaded = new Map<string, Promise<Loaded>>();
+/** Editions' data as sent ("roads"); base's roads are fetched. */
+const editionData = new Map<string, NonNullable<EditionData>>();
+/** The TIGER editions' opened discs. */
+const tigerSources = new Map<string, Promise<TigerSource>>();
+const indexes = new Map<string, Promise<SearchIndex>>();
+/** Address shard readers by edition, then state FIPS (each reads its directory once). */
+const shardReaders = new Map<string, Map<string, Promise<AddressShard>>>();
+/** How long each edition's network build took, reported with its answers. */
+const buildMs = new Map<string, number>();
+
+function loadFiles(): Promise<Files> {
+  return (files ||= (async () => {
+    const [routing, us] = await Promise.all([
+      fetch(new URL("./us-routing.json", import.meta.url)).then((r) => {
+        if (!r.ok) throw new Error(`us-routing.json: HTTP ${String(r.status)}`);
+        return r.json() as Promise<RoutingFile>;
+      }),
+      fetch(new URL("./us.json", import.meta.url)).then((r) => {
+        if (!r.ok) throw new Error(`us.json: HTTP ${String(r.status)}`);
+        return r.json() as Promise<UsFile>;
+      }),
+    ]);
+    return { routing, us };
+  })().catch((err: unknown) => {
+    files = null;
+    throw err;
+  }));
+}
+
+/** A routing shard Blob as a RoutingFile (gzip detected by its magic bytes). */
+async function parseRoads(blob: Blob): Promise<RoutingFile> {
+  const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+  const gz = head[0] === 0x1f && head[1] === 0x8b;
+  const stream = gz ? blob.stream().pipeThrough(new DecompressionStream("gzip")) : blob.stream();
+  return JSON.parse(await new Response(stream).text()) as RoutingFile;
+}
+
+/** What an edition routes and searches on: its roads, states and towns
+ *  (Detailed's own reach Alaska and Hawaii; the built-in map's otherwise). */
+interface EditionFile {
+  roads: ReturnType<typeof routingRoads>;
+  data: PlanData;
+}
+const editionFiles = new Map<string, Promise<EditionFile>>();
+
+function editionFile(edition: string): Promise<EditionFile> {
+  let p = editionFiles.get(edition);
+  if (!p) {
+    p = (async () => {
+      const { routing, us } = await loadFiles();
+      const d = editionData.get(edition);
+      if (d?.kind === "tiger") throw new Error(`${edition} is a TIGER edition`);
+      const file = d ? await parseRoads(d.roads) : routing;
+      return {
+        roads: routingRoads(file),
+        data: { states: file.states ?? us.states, cities: file.towns ?? us.towns ?? us.cities },
+      };
+    })().catch((err: unknown) => {
+      editionFiles.delete(edition);
+      throw err;
+    });
+    editionFiles.set(edition, p);
+  }
+  return p;
+}
+
+/** The network for `edition` ("base" or one whose roads were sent). */
+function load(edition: string): Promise<Loaded> {
+  let p = loaded.get(edition);
+  if (!p) {
+    p = (async () => {
+      const { roads, data } = await editionFile(edition);
+      const t0 = performance.now();
+      const net = buildNetwork(roads, {
+        joinMeters: NE_JOIN_METERS,
+        bridgeMeters: NE_BRIDGE_METERS,
+        linkMeters: NE_LINK_METERS,
+      });
+      buildMs.set(edition, performance.now() - t0);
+      return { net, data };
+    })().catch((err: unknown) => {
+      loaded.delete(edition);
+      throw err;
+    });
+    loaded.set(edition, p);
+  }
+  return p;
+}
+
+/** A TIGER edition's opened disc (its files were sent). */
+function tigerSource(edition: string): Promise<TigerSource> {
+  let p = tigerSources.get(edition);
+  if (!p) {
+    const d = editionData.get(edition);
+    if (d?.kind !== "tiger") return Promise.reject(new Error(`${edition}: no TIGER files`));
+    // Keep one TIGER disc open: a graph, a tile cache and its places are
+    // resident for as long as the source is, so switching editions lets the
+    // previous one go.
+    for (const other of tigerSources.keys()) {
+      tigerSources.delete(other);
+      indexes.delete(other);
+      shardReaders.delete(other);
+    }
+    p = openTigerSource(d.files).catch((err: unknown) => {
+      tigerSources.delete(edition);
+      throw err;
+    });
+    tigerSources.set(edition, p);
+  }
+  return p;
+}
+
+const isTiger = (edition: string): boolean => editionData.get(edition)?.kind === "tiger";
+
+/** A TIGER edition's address shard for one state (rejects when the disc has none). */
+function addressShard(edition: string, state: string): Promise<AddressShard> {
+  let byState = shardReaders.get(edition);
+  if (!byState) shardReaders.set(edition, (byState = new Map<string, Promise<AddressShard>>()));
+  let p = byState.get(state);
+  if (!p) {
+    const d = editionData.get(edition);
+    const blob = d?.kind === "tiger" ? d.files.address[state] : undefined;
+    if (!blob) return Promise.reject(new Error(`${edition}: no address shard for state ${state}`));
+    p = addressShardReader(blob).catch((err: unknown) => {
+      byState.delete(state);
+      throw err;
+    });
+    byState.set(state, p);
+  }
+  return p;
+}
+
+/** Find's index over an edition's towns and highways (no pins): a TIGER
+ *  edition's from its disc's places and prebuilt highway rows. */
+function searchIndex(edition: string): Promise<SearchIndex> {
+  let p = indexes.get(edition);
+  if (!p) {
+    p = (
+      isTiger(edition)
+        ? tigerSource(edition).then((src) =>
+            buildSearchIndex({
+              cities: tigerTowns(src.places),
+              roads: [],
+              pins: [],
+              highways: src.highways,
+            }),
+          )
+        : editionFile(edition).then(({ roads, data }) =>
+            buildSearchIndex({ cities: data.cities, roads, pins: [], states: data.states }),
+          )
+    ).catch((err: unknown) => {
+      indexes.delete(edition);
+      throw err;
+    });
+    indexes.set(edition, p);
+  }
+  return p;
+}
+
+/** The edition a request runs on: its own roads once they are here, else base. */
+function editionOf(m: Request): string {
+  if (m.type === "plan") return editionFor(m.req.edition, (e) => editionData.has(e));
+  if (m.type === "optimize" || m.type === "index")
+    return editionFor(m.edition ?? "base", (e) => editionData.has(e));
+  return "base";
+}
+
+/** Runs `fn` on the request's edition, on base if its roads cannot be read. */
+async function onEdition<T>(
+  edition: string,
+  fn: (edition: string) => Promise<T>,
+): Promise<[T, string]> {
+  try {
+    return [await fn(edition), edition];
+  } catch (err) {
+    if (edition === "base") throw err;
+    console.warn(`atlas route worker: ${edition} roads could not be read`, err);
+    editionData.delete(edition);
+    editionFiles.delete(edition);
+    tigerSources.delete(edition);
+    return [await fn("base"), "base"];
+  }
+}
+
+async function answer(m: Request): Promise<void> {
+  try {
+    if (m.type === "roads") {
+      // New roads for an edition replace its old ones (an updated disc).
+      loaded.delete(m.edition);
+      editionFiles.delete(m.edition);
+      indexes.delete(m.edition);
+      tigerSources.delete(m.edition);
+      shardReaders.delete(m.edition);
+      if (m.data) editionData.set(m.edition, m.data);
+      else editionData.delete(m.edition);
+      return;
+    }
+    if (m.type === "address") {
+      // Never on the built-in highways: an edition without address data says so.
+      const t0 = performance.now();
+      const lines: string[] = [];
+      const trace = m.debug ? (line: string) => lines.push(line) : undefined;
+      let src: TigerSource | null = null;
+      if (isTiger(m.edition)) {
+        try {
+          src = await tigerSource(m.edition);
+        } catch (err) {
+          trace?.(
+            `${m.edition} could not be read: ${String(err instanceof Error ? err.message : err)}`,
+          );
+        }
+      }
+      const result = await searchAddress(
+        src,
+        (state) => addressShard(m.edition, state),
+        m.edition,
+        m.query,
+        trace,
+      );
+      scope.postMessage({
+        id: m.id,
+        result,
+        ms: performance.now() - t0,
+        ...(m.debug ? { addressTrace: lines } : {}),
+      });
+      return;
+    }
+    if (m.type === "index") {
+      const t0 = performance.now();
+      const [result] = await onEdition(editionOf(m), searchIndex);
+      scope.postMessage({ id: m.id, result, ms: performance.now() - t0 });
+      return;
+    }
+    const edition = editionOf(m);
+    if (isTiger(edition)) {
+      // A TIGER disc that cannot be read routes on the built-in highways.
+      const t0 = performance.now();
+      let src: TigerSource | null = null;
+      try {
+        src = await tigerSource(edition);
+      } catch (err) {
+        console.warn(`atlas route worker: ${edition} could not be read`, err);
+        editionData.delete(edition);
+        tigerSources.delete(edition);
+      }
+      if (src) {
+        const { us } = await loadFiles();
+        const buildMs = performance.now() - t0;
+        const t1 = performance.now();
+        if (m.type === "plan") {
+          const trace: TigerTrace = {
+            windows: 0,
+            tilesRead: 0,
+            bytesRead: 0,
+            searchMs: 0,
+            settled: 0,
+            legs: 0,
+            approximate: 0,
+            ellipseBytes: 0,
+          };
+          const result = await planTiger(src, { states: us.states, cities: [] }, m.req, {
+            trace,
+          });
+          scope.postMessage({
+            id: m.id,
+            result,
+            ms: performance.now() - t1,
+            buildMs,
+            trace: traceLine(src, trace),
+          });
+        } else {
+          const order = optimizeOrder(
+            await tigerTimeMatrix(src, m.stops, m.avoid ?? NO_AVOID),
+            m.stops.length,
+          );
+          scope.postMessage({ id: m.id, result: order, ms: performance.now() - t1, buildMs });
+        }
+        return;
+      }
+    }
+    // Unreadable edition roads: route on the built-in highways, and say so.
+    const [{ net, data }, used] = await onEdition(editionOf(m), load);
+    const t0 = performance.now();
+    const ms = buildMs.get(used);
+    if (m.type === "plan") {
+      const result = planRoute(net, data, m.req, used);
+      scope.postMessage({ id: m.id, result, ms: performance.now() - t0, buildMs: ms });
+    } else {
+      const order = optimizeOrder(timeMatrix(net, m.stops, m.avoid ?? NO_AVOID), m.stops.length);
+      scope.postMessage({ id: m.id, result: order, ms: performance.now() - t0, buildMs: ms });
+    }
+  } catch (err) {
+    if (m.type === "roads") return;
+    scope.postMessage({ id: m.id, error: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+// Messages that arrive while a request runs wait in the queue; drain it on a
+// macrotask so every plan queued behind the one that ran is seen together.
+let queue: Message[] = [];
+let draining = false;
+let chain: Promise<void> = Promise.resolve();
+/** Script lanes with a plan waiting in `chain`, and those of them cancelled
+ *  (their program ended): a cancelled plan answers Superseded unrun. */
+const chainedLanes = new Set<string>();
+const cancelledLanes = new Set<string>();
+
+function drain(): void {
+  draining = false;
+  const all = queue;
+  queue = [];
+  // A cancel drops its lane's plan, whether it is in this batch or waiting.
+  const cancels = new Set(all.flatMap((m) => (m.type === "cancel" ? [m.lane] : [])));
+  for (const lane of cancels) if (chainedLanes.has(lane)) cancelledLanes.add(lane);
+  const batch = all.filter((m): m is Request => m.type !== "cancel");
+  // The newest plan of each lane (the window's, a script's) and the newest
+  // address query of each lane run; older ones answer Superseded.
+  const lastPlan = new Map<string, number>();
+  const lastAddress = new Map<string, number>();
+  batch.forEach((m, i) => {
+    if (m.type === "plan") lastPlan.set(m.lane ?? "plan", i);
+    if (m.type === "address") lastAddress.set(m.lane, i);
+  });
+  batch.forEach((m, i) => {
+    if (
+      (m.type === "plan" &&
+        (lastPlan.get(m.lane ?? "plan") !== i || (m.lane && cancels.has(m.lane)))) ||
+      (m.type === "address" && lastAddress.get(m.lane) !== i)
+    ) {
+      scope.postMessage({ id: m.id, result: { superseded: true } });
+    } else if (m.type === "plan" && m.lane && m.lane !== "plan") {
+      const lane = m.lane;
+      chainedLanes.add(lane);
+      chain = chain.then(() => {
+        chainedLanes.delete(lane);
+        if (cancelledLanes.delete(lane)) {
+          scope.postMessage({ id: m.id, result: { superseded: true } });
+          return;
+        }
+        return answer(m);
+      });
+    } else {
+      chain = chain.then(() => answer(m));
+    }
+  });
+}
+
+scope.onmessage = (e) => {
+  queue.push(e.data);
+  if (!draining) {
+    draining = true;
+    setTimeout(drain, 0);
+  }
+};

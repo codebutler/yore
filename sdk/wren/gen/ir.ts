@@ -403,6 +403,10 @@ export interface ServicePropIR extends DocIR {
   readonly name: string;
   readonly tsName: string;
   readonly type: TypeIR;
+  /** An app service's bus property: its topic and initial value (JSON), as
+   *  its declaration `property(topic, initial)` writes them. The adapter
+   *  reads the topic's cell itself, so reading it never loads the app. */
+  readonly bus?: { readonly topic: string; readonly initial: string };
 }
 
 /** One tagged TypeScript module and what it generates. */
@@ -415,6 +419,10 @@ export interface ModuleIR {
   readonly service: ServiceIR | null;
   /** `@wren-thread vm`: the host side runs in the VM's own thread. */
   readonly thread?: "vm";
+  /** An app's own service (`apps/<id>/wren.ts`): the app id. Its host
+   *  adapter reaches the app at run time through the app's instance
+   *  (`wrenService`), never by importing it. */
+  readonly app?: string;
   /** Classes declared in this module (exported, or reached through a type). */
   readonly classes: readonly ClassIR[];
 }

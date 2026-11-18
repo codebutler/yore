@@ -1,36 +1,356 @@
 # Atlas
 
-A road atlas of the continental US with pushpins and a highway route
-planner.
+A road atlas of the United States: find places, plan a trip with any number
+of stops, read it as a strip map and a table of steps, and mark the map with
+pushpins, measurements, annotations and saved views. Each window is a
+**trip**: a document that keeps all of that, which you can save, print, mail
+and share (see Trips, below).
 
-## Getting around
+## The window
 
-- **Pan & zoom** mode lets you drag the map and use the zoom buttons (or
-  zoom in and out) to change scale.
-- Type a city name into the **search** box to find and jump to a place.
+The map fills the middle. Around it are panels:
 
-## Pushpins
+- **Find**, **Directions** and **Pins** share a tab group at the top left.
+- **Layers** sits below them; **Overview** opens as its tab-mate.
+- **Itinerary** opens under the map with the first route.
 
-- Switch to **pushpin** mode and click the map to drop a pin.
+Drag a panel's header to move it, dock it beside another or tab it with one,
+pin it to an edge (the pushpin) so it slides out when you point at it, or
+float it in a window of its own. A panel's **⋯** button holds its own
+commands. **Panels▾** at the end of the status bar reopens a closed panel
+and resets the layout.
 
-## Routes
+The toolbar has **Zoom In**, **Zoom Out** and **Fit Route** (which frames the
+whole route). Click the window's title for every other command: **Print
+Trip…**, **Add to Calendar…**, **Mail Directions…** and **YoreLink…** first,
+then the trip's File page (New, Open…, Recents, Save…, History) and the rest.
 
-- Switch to **route** mode to plan a trip between points on the map. Atlas
-  follows highways and reports the mileage.
+The status bar shows the point under the pointer, the nearest road and town
+("I-25 near Pueblo, CO"), the map scale and the edition on the map.
 
-## Clearing
+## Moving around the map
 
-- The **trash** button removes all pushpins and the current route.
+- Drag to pan; scroll, the toolbar or the **+** and **−** keys zoom.
+- Click the map, then use the **arrow keys** to pan. **Tab** moves on to the
+  panels.
+- The **Overview** panel shows the whole country with the view as a
+  rectangle: click or drag in it to move the map there.
+- A scale bar and north arrow sit in the map's lower-left corner (switch
+  them off in Layers).
+
+## Find
+
+Press **⌘F** (Ctrl+F) or open the **Find** tab and type. Results are grouped:
+**Addresses** (on a TIGER edition, below), **Cities**, **Highways** (going to
+one fits it in the map) and your **Pins**.
+Type a latitude and longitude ("41.3, -105.6") to go to a point. **Enter**,
+a double-click or **Go To** goes to the chosen result; the map centres it and
+shows a callout with its name, population, nearest highway and coordinates.
+**Escape** closes the callout.
+
+Find (and each stop field in Directions) searches the places and highways
+of the edition on the map: on **Detailed** that includes Alaska, Hawaii and
+Puerto Rico (Anchorage, Honolulu, San Juan). On the **1992, 2000 and 2006
+editions** Cities are that year's Census towns, each with its county
+(Clinton, CT reads "CT · Middlesex County"), and Highways are its numbered routes
+("CT 9", "I-95"), including routes filed only under another street name.
+
+### Street addresses
+
+On a 1992, 2000 or 2006 edition, type a house number, a street and a town or
+ZIP code:
+
+- "181 Cow Hill Rd, Clinton" or "181 Cow Hill Rd, Clinton, CT"
+- "181 Cow Hill Rd 06413"
+- "181 Cow Hill, Clinton": the street type (Rd, St, Ave…) may be left out.
+- A numbered route matches however it is spelled: "100 Route 81, Clinton",
+  "100 CT 81, Clinton" and "100 State Highway 81, Clinton" find the same
+  house; so do "US 1", "US Hwy 1" and "United States Highway 1".
+
+A town is a city, village or (in New England and some other states) a
+township, so "Clinton" finds addresses in the town of Clinton, CT. A state
+alone is not enough: "123 Main St" or "1 Main St, CT" asks you to "Add a town
+or ZIP code to find a street address." An address the year's ranges cannot
+place reads "Not found in the 2006 map"; on the built-in or Detailed map,
+street addresses need a TIGER edition.
+
+The point is placed along the block from the Census address range, so it is
+near, not on, the house. **approx.** after a 2000 or 2006 match means the
+Census filled that range in itself (an imputed range), so the number may be
+further off. The 1992 files do not record which ranges were filled in, so a
+1992 match never says approx. Ranges the 2006 files mark "exclude from
+geocoding" are left out.
+
+## Directions
+
+1. **Stops.** Type a place in each lettered row (A is the start, the last
+   letter the destination) and pick from the list under the field, or fill a
+   row from the map (below). On a TIGER edition a row also takes a street
+   address, written as in Find. **Add Stop** adds one before the destination,
+   **Reverse** turns the trip around, and **Optimize** reorders the stops
+   between the start and the destination for the quickest trip. Drag a row
+   by its grip to reorder; **×** removes it.
+2. **Route.** **Quickest** or **Shortest**; **Avoid tolls**, **Avoid
+   ferries**, and **Round trip** (back to A at the end).
+3. **Get Directions.** After the first route, any change re-plans by itself,
+   including choosing another edition in Layers: each stop is looked up
+   again in that edition, and a stop it does not have reads "Not in the 1992
+   map" (the route then ends at the stop before it until you fix the row).
+4. **Summary.** Miles and estimated drive time, arrival time and driving
+   days, gallons, fuel cost and states crossed. This is the one place route
+   totals appear.
+
+The **⋯** menu has **Trip Settings…** (departure time, miles per gallon, fuel
+price, driving hours per day), **Read Directions Aloud** and **Clear Route**.
+
+### What directions cannot know
+
+The line under the route options says what the roads behind the route
+cannot tell. No edition's data has one-way streets, turn restrictions or
+speed limits, so a route follows the roads as drawn, not the road signs.
+
+On the **built-in** and **Detailed** maps (Natural Earth highways, which have
+no ramps either) drive times are estimates from each road's class:
+
+| Road | Speed (est.) |
+|---|---|
+| Interstate or expressway | 65 mph |
+| Other major highway, beltway | 55 mph |
+| Secondary highway | 45 mph |
+| Other road | 35 mph |
+| Ferry | 10 mph |
+
+On the **1992, 2000 and 2006 editions** (TIGER/Line streets; the line reads
+"2006 map: no one-way or turn data; times are estimates.") they come from
+the Census feature class of each street:
+
+| TIGER class | Speed (est.) |
+|---|---|
+| A1 limited-access highway (interstates, expressways) | 60 mph |
+| A2 primary highway (US routes, major state routes) | 50 mph |
+| A3 secondary road (state and county routes) | 40 mph |
+| A4 local street | 25 mph |
+| A63 ramp | 30 mph |
+| A60–A62, A64 and 2006's A67 (unspecified, cul-de-sac, traffic circle, service drive, toll booth) | 15 mph |
+| A65 ferry | 10 mph |
+
+1992's "major and minor unknown" roads (A0x) count as A2 when they carry an
+interstate or US route, A3 for a state route and A4 otherwise. Trails,
+walkways, gated barriers and railroads are never routed.
+
+A ferry crossing is a step of its own ("Take the Glastonbury-Rocky Hill
+Ferry toward Marlborough"). **Avoid ferries** skips the crossings the Census
+filed as ferries (A65). Some
+ferries are filed as part of their road instead (the Chester–Hadlyme ferry
+is simply CT 148 in the 2006 files), and a route crosses those either way.
+
+**Limited-access roads.** TIGER draws an overpass as a crossing, so a route
+may join or leave an A1 road only by a ramp or where the A1 road itself
+ends, never at a street that merely crosses it. The data cannot tell an
+at-grade intersection on an A1 road (a signal on an expressway) from an
+overpass, so turns at such intersections may be missing and a route reaches
+that road only by its ramps. Ramps fold into the step, which reads "Take the
+exit" off an A1 road and "Merge onto" onto one.
+
+A change of road adds about two minutes, so a route does not zig-zag between
+parallel highways.
+
+**Long trips.** A route is exact wherever the area it could take fits in
+what the edition can load at once. When it does not, the trip is planned by
+main roads only and the summary says so: "Quickest by main roads (long
+trip)" or "Shortest by main roads (long trip)". Such a route may be a little
+longer or slower than the best one. When even that finds no way, the leg
+reads "No route found within N mi" (N is the miles searched), not "No route
+between B and C", which means this map has no way between them at all (an
+island with no ferry, Avoid ferries, or a road the data gives no legal way
+onto).
+
+Directions use the edition on the map where it has directions data:
+
+- **Built-in highways** and **Detailed** route on Natural Earth's highways.
+  Detailed also reaches Alaska, Hawaii and Puerto Rico, though not between
+  them and the lower 48 (it has no roads through Canada).
+- A **Detailed disc installed before directions** draws as before, but
+  routes on the built-in highways until the disc is updated; Layers says
+  "Directions use the built-in highways" under it, and so does the
+  Directions panel.
+- The **1992, 2000 and 2006 editions** route on that year's own streets
+  (above). Avoid tolls is not offered there: TIGER marks toll booths, not
+  toll roads. A TIGER disc built before routing shows its map and plans on
+  the built-in highways ("1992 map shown; directions use the built-in
+  highways."), and Find says "The installed 1992 disc has no street
+  addresses."
+
+## Itinerary
+
+The **Itinerary** panel reads the route two ways, side by side:
+
+- The **strip map** straightens the route into a ribbon, top to bottom: the
+  lettered stops, towns passed, state lines, highway shields where the road
+  changes and junctions branching off, with miles down the left.
+- The **table** lists each step with its highway shields, compass heading,
+  leg and total miles and clock time, plus rows for stops, state lines and
+  each day's end ("Day 1 ends near Elko — 8 h driven").
+
+Pick a row to light that stretch on the map and the strip map; click the
+strip map to pick its row; **Enter** or a double-click zooms the map to it;
+point at the route on the map to pick its row.
+
+**Read Directions Aloud** (Directions ⋯) speaks each step in turn, picking
+its row as it goes; choose it again to stop.
+
+## The map's right-click menu
+
+Right-click the map for:
+
+- **Route From Here**, **Route To Here** (fill the start or the
+  destination) and **Add as Stop** (before the destination).
+- **Drop Pushpin…** and **What's Here?** (the callout for that spot).
+- **Measure From Here**: click to add points; each segment's distance and
+  bearing and the total show on the map. **Escape** or **Finish Measuring**
+  ends it, **Clear Measurements** removes it.
+- **Draw Radius…** draws a circle of the distance you give.
+- **Annotate ▸**: **Line** (click to add points; **Escape** or **Finish
+  Line** ends it), **Highlighter** (drag a translucent stroke across the
+  map), **Text…** (a note at that spot), **Delete This Annotation** (when you
+  right-click one) and **Clear Annotations**.
+- **Center Map Here.**
+
+Measurements, radii and annotations are part of the trip: they are saved
+with it, each one is a step you can undo, and Print Trip… draws the ones
+that fall inside its map of the route.
+
+Drag a stop's flag to move the stop; drag the route itself to add a stop
+where you let go.
+
+## Pins and saved views
+
+The **Pins** panel lists the trip's pushpins and saved views (each trip has
+its own; pushpins from before trips were moved into your first trip). Click one to go
+there, **F2** renames it, **Delete** removes it. Its **⋯** menu has **Save
+Current View…** and **Clear Pushpins**.
+
+## Trips
+
+A new Atlas window is a draft trip. Everything you do in it is saved as you
+go: the stops and their route options, Trip Settings, the edition, pushpins,
+saved views, measurements, annotations and where the map was. Name it
+(**Save…** in the title's File page, or double-click the title) and it moves to
+Documents ▸ Trips; until then it waits among the drafts and comes back the
+next time you open Atlas. **Open…** and **Recents** reopen a trip, and
+double-clicking a trip in Filer opens it. Every change is one step in **Undo**
+and in **History**, which also keeps the trip's saved versions.
+
+A reopened trip shows its route again at once. Each stop is looked up again
+in the edition the trip was planned on.
+
+**On another computer.** If that edition is not installed, the trip opens on
+the edition you have (the built-in map if nothing else) and nothing is
+installed for you. A line under the route options says so — "Planned on the
+1992 map — shown on the built-in map." — and each stop is looked up again
+there. The trip keeps its own edition until you choose another one in Layers.
+
+### Printing
+
+**Print Trip…** (⌘P, Ctrl+P) prints a booklet: a first page with the trip's
+name, its totals, the lettered stops and the map of the whole route, then one
+page per stretch of the trip with the strip map beside its steps. It always
+prints in the light colours, whatever the desktop's theme.
+
+### Calendar and Mail
+
+**Add to Calendar…** adds one Travel event to Calendar for each driving day
+("Drive: Elko → Salt Lake City (Day 1 of 3)"), with that day's steps and a
+link back to the trip.
+
+**Mail Directions…** opens a new letter in Mail holding the totals, the stops,
+the numbered steps (the same numbers as the Itinerary) and a link. Whoever
+receives it sees a card in Mail with the totals, a small strip map and **Open
+in Atlas**, which plans the same trip. The card's strip map shows only the
+lettered stops and the miles (a tick for each step), not the towns, shields
+or roads: those come from the map when the trip is opened.
+
+Both need a planned route with at least two stops found on the map.
+
+### Links
+
+Atlas answers two kinds of `atlas:` link:
+
+- `atlas:route?from=Denver,+CO&via=Cheyenne,+WY&to=Billings,+MT` opens a new
+  trip with those stops and plans it. A stop may be a place, an address or a
+  latitude and longitude ("39.74,-104.99"); `via` repeats.
+- `atlas:find?q=Elko` searches Find for it.
+
+A link that cannot be read, or one longer than 8192 characters or with more
+than 200 stops, does nothing.
+
+### Sharing live
+
+**YoreLink…** shares the trip live: copy the invite and send it. Whoever opens
+it gets a window on the same trip, and every stop, option, pushpin,
+measurement and annotation either of you changes shows up in the other's.
+Opening the same invite again brings that window forward.
+
+A guest's trip is **read-only until the host is verified** (and again if the
+host leaves or stops sharing): the stop fields, route options, Trip Settings,
+Clear Route and the edition choices are dimmed, and the map's right-click menu
+keeps only **What's Here?** and **Center Map Here**. A guest's window has no
+file of its own; it ends when the guest closes it.
+
+### Scripting
+
+A Wren program (Scribe, Wrench, a droplet) can use Atlas through
+`import "atlas" for Atlas`:
+
+```wren
+import "atlas" for Atlas
+var trip = Atlas.route(["Denver, CO", "Cheyenne, WY"])
+System.print("%(trip.miles) mi in %(trip.minutes) min")
+for (step in trip.steps) System.print(step.text)
+```
+
+`Atlas.find(query)` lists places as Find does,
+`Atlas.route(stops, options)` plans a route without changing the trip, `Atlas.pins()`,
+`Atlas.addPin(lon, lat, label)` and `Atlas.removePin(id)` work on the trip's
+pushpins (each an edit you can undo in the window), `Atlas.edition()` names
+the map's edition, and `Atlas.shownRoute` (with `Atlas.onShownRouteChange`)
+is the route the window shows. They act on the trip window you used last,
+opening one if there is none. The first call asks "Allow scripts to control
+Atlas?"
+
+A call that fails stops the program with a code: `NOT_FOUND` (a stop that
+names no one place, or a pushpin id the trip lacks), `NO_ROUTE` (no road
+between two stops), `INVALID_ARGUMENT` (fewer than two stops, more than 200,
+text over 1000 characters, a place off the globe, or more than 5000
+pushpins), `READ_ONLY` (a trip shared with you read-only) and `CANCELLED`
+(the program ended first).
+
+## Layers
+
+- **Edition**: which roads the map draws (see below), each with its source
+  and size or install state, and **Install** or **Update** beside it.
+- **Overlays**: detailed terrain and US hydrography, installed the same way.
+- **Show**: switch map layers on and off. Each has a sample of its line, so
+  the list is also the map's legend: Interstates, Highways, Ferries, State
+  lines, Lakes & rivers, City labels (Major or All), Pushpins, Route and the
+  scale bar.
+- **Terrain opacity** for the terrain overlay.
 
 ## Map editions (optional)
 
-- The **database** button opens the **edition** menu. Beyond the built-in
-  base map you can install optional edition discs:
-  - **Detailed** (Natural Earth) — every US state and territory, far more
-    lakes, a denser road network, and many more towns.
-  - **Vintage TIGER/Line years — 1992, 2000, 2006** — a throwback to the
-    annual road-atlas CD-ROMs, built from that year's US Census road data.
-    Pick a year to see the road network as it was mapped then.
-- Each edition downloads once and then works offline. Switch editions any
-  time from the menu; remove ones you don't want from Packages
-  in Settings.
+Beyond the built-in map you can install edition discs from **Layers**:
+
+- **Detailed** (Natural Earth): every US state and territory, far more
+  lakes, finer road shapes and many more towns.
+- **1992, 2000 and 2006 Editions** (TIGER/Line): a throwback to the annual
+  road-atlas CD-ROMs, built from that year's US Census road data.
+
+Directions and street addresses work on the TIGER editions (see Directions
+and Find). Every edition is drawn on the NAD83 datum. The 1992 Census files
+used the older NAD27 datum, so the 1992 disc is shifted to NAD83 with the
+NOAA NADCON grids (about 40 m in Connecticut) and lines up with 2000 and
+2006. Hawaii's 1992 datum is not recorded, so Hawaii on the 1992 disc is left
+as filed and may sit a little off.
+
+Each disc downloads once and then works offline. Remove ones you don't want
+from Packages in Settings.

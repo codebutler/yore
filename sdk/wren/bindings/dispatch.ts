@@ -12,6 +12,7 @@ import { propertyAt } from "../../std/record.ts";
 // subscriptions, callbacks into the VM) is per `bindHost` call; one call per
 // VM, disposed with it.
 
+import { YoreError } from "../../std/errors.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { typeMatches, validateArgs } from "../../system/scripting/dictionary.ts";
 import { makeProgram, programSpec, type Program } from "../../system/program/internal/program.ts";
@@ -236,7 +237,10 @@ export interface HostBindings {
 
 type ErasedMethod = (args: Record<string, unknown>, caller: Caller) => unknown;
 type ErasedInstance = {
-  readonly props: Record<string, { get(): unknown; set?(value: unknown): unknown }>;
+  readonly props: Record<
+    string,
+    { get(caller?: Caller): unknown; set?(value: unknown, caller?: Caller): unknown }
+  >;
   readonly methods: Record<string, ErasedMethod>;
   readonly wire?: (
     fire: Record<string, (args: Record<string, unknown>) => void | Promise<void>>,
@@ -299,6 +303,14 @@ export function textBytes(text: string): Uint8Array {
   return out;
 }
 
+/** Throws for a trusted Program: scripts never run with an app's own trust. */
+function refuseTrusted(program: Program | undefined): void {
+  if (program && programSpec(program).trusted)
+    throw new Error(
+      "A script cannot run as a trusted program: give it its own Program (ProgramSession does).",
+    );
+}
+
 export function bindHost(services: readonly ServiceBinding[], ctx: BindContext = {}): HostBindings {
   const methods: Record<string, JsonMethod> = {};
   const slotArgs: Record<string, (slots: readonly WireSlot[]) => Record<string, unknown>> = {};
@@ -336,6 +348,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // The default caller's lifetime: the VM's.
   const lifetime = new AbortController();
   // What the embedder does not say defaults to: no window, the VM's lifetime.
+  // A script never acts with the desktop's own trust: a trusted Program (an
+  // app factory's) skips every "may this program act as you?" question, so
+  // an embedder that handed one to its scripts would let them act unasked.
+  refuseTrusted(ctx.program);
   const program =
     ctx.program ??
     makeProgram({
@@ -419,6 +435,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   const caller = (): Caller => {
     const supplied = suppliedCaller();
+    refuseTrusted(supplied?.program);
     return {
       window: null,
       signal: lifetime.signal,
@@ -525,7 +542,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const awaited = awaitedRuns.get(run);
     if (!awaited) return;
     awaitedRuns.delete(run);
-    if (failed) awaited.reject(new Error(`${awaited.label} failed`));
+    // The block's own error has been reported by its run (the error hook):
+    // BLOCK_FAILED tells a host not to report it again. An awaited event's
+    // host must wrap it: one that let it propagate would hand a script a
+    // bare `BLOCK_FAILED: <label> failed` (a future awaited event that
+    // does not wrap it would leak exactly that).
+    if (failed) awaited.reject(new YoreError(`${awaited.label} failed`, "BLOCK_FAILED"));
     else awaited.resolve();
   }
   function runDropped(run: number): void {
@@ -1522,11 +1544,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         if (!p.readOnly) omit(`${wire}=`, { value: p.type }, { type: "void" });
         continue;
       }
-      register(wire, {}, p.type, () => accessor.get());
+      register(wire, {}, p.type, () => accessor.get(caller()));
       if (!p.readOnly)
         register(`${wire}=`, { value: p.type }, { type: "void" }, async (_raw, a) => {
           if (!accessor.set) throw new Error(`wren bindings: ${wire} has no setter.`);
-          await accessor.set(a.value);
+          await accessor.set(a.value, caller());
         });
     }
   }

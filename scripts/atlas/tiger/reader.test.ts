@@ -1,0 +1,209 @@
+import { describe, expect, test } from "bun:test";
+import { ctRecords } from "./fixture.ts";
+import {
+  readRecords,
+  recordFileName,
+  TigerFormatError,
+  type EntityName,
+  type RecordType,
+  type RT1,
+  type RT2,
+  type RT4,
+  type RT5,
+  type Vintage,
+} from "./reader.ts";
+
+const VINTAGES: Vintage[] = [1992, 2000, 2006];
+// Typed per record type like readRecords itself, so the tests typecheck.
+function read(vintage: Vintage, type: "1"): RT1[];
+function read(vintage: Vintage, type: "2"): RT2[];
+function read(vintage: Vintage, type: "4"): RT4[];
+function read(vintage: Vintage, type: "5"): RT5[];
+function read(vintage: Vintage, type: "C" | "NAM"): EntityName[];
+function read(vintage: Vintage, type: RecordType): unknown[];
+function read(vintage: Vintage, type: RecordType): unknown[] {
+  return readRecords(
+    ctRecords(vintage, type),
+    type,
+    vintage,
+    recordFileName(type, vintage, "09", "007"),
+  );
+}
+
+describe("TIGER/Line reader over Middlesex County, CT", () => {
+  test("record counts per vintage", () => {
+    const counts: Record<string, (number | null)[]> = {
+      "1": [16544, 19435, 18888],
+      "2": [11570, 13410, 13234],
+      "4": [2283, 2429, 2423],
+      "5": [2834, 3336, 3367],
+      "6": [24, 1595, 1481],
+      "7": [228, 254, 266],
+      C: [null, 156, 151],
+    };
+    for (const [type, want] of Object.entries(counts)) {
+      VINTAGES.forEach((vintage, i) => {
+        if (want[i] === null) return;
+        expect({ type, vintage, n: read(vintage, type as RecordType).length }).toEqual({
+          type,
+          vintage,
+          n: want[i] as number,
+        });
+      });
+    }
+    expect(read(1992, "NAM").length).toBe(1090);
+  });
+
+  test("Cow Hill Rd TLID 113891510 per vintage", () => {
+    const r92 = readRecords(ctRecords(1992, "1"), "1", 1992, "F51").find(
+      (r) => r.tlid === 113891510,
+    );
+    expect(r92).toMatchObject({
+      name: "Cow Hill",
+      cfcc: "A40",
+      type: "Road",
+      left: { from: "195", to: "203", impFrom: "1", impTo: "1" },
+      right: { from: "226", to: "240", impFrom: "1", impTo: "1" },
+      zipL: "06413",
+      cousubL: "15350",
+      from: [-72553934, 41317214],
+      to: [-72556144, 41319122],
+    });
+    const r06 = readRecords(ctRecords(2006, "1"), "1", 2006, "RT1").find(
+      (r) => r.tlid === 113891510,
+    );
+    expect(r06).toMatchObject({
+      name: "Cow Hill",
+      cfcc: "A41",
+      type: "Rd",
+      left: { from: "175", to: "187", impFrom: "1", impTo: "1" },
+      right: { from: "210", to: "212", impFrom: "0", impTo: "1" },
+      from: [-72553469, 41317313],
+      to: [-72555679, 41319220],
+    });
+  });
+
+  test("RT2 first shape point", () => {
+    for (const [vintage, first] of [
+      [1992, [-72554100, 41317600]],
+      [2006, [-72553635, 41317699]],
+    ] as const) {
+      const rec = read(vintage, "2").find((r) => r.tlid === 113891510 && r.seq === 1);
+      expect(rec?.pts[0]).toEqual([...first]);
+      expect(rec?.pts.length).toBe(2);
+    }
+  });
+
+  test("RT5 layout differs in 2006", () => {
+    expect(read(1992, "5").find((r) => r.feat === 1)).toMatchObject({
+      name: "Cow Hill",
+      type: "Road",
+    });
+    for (const vintage of [2000, 2006] as const) {
+      expect(read(vintage, "5").find((r) => r.feat === 1)).toMatchObject({
+        name: "Deep River",
+        type: "",
+      });
+    }
+  });
+
+  test("RT4 links", () => {
+    expect(read(1992, "4").find((r) => r.tlid === 113875860 && r.seq === 1)?.feats).toEqual([12]);
+  });
+
+  test("names", () => {
+    const c06 = read(2006, "C");
+    expect(c06.find((r) => r.kind === "cousub" && r.code === "15350")).toMatchObject({
+      name: "Clinton",
+    });
+    expect(c06.find((r) => r.kind === "place" && r.code === "47290")).toMatchObject({
+      name: "Middletown",
+    });
+    expect(
+      read(2000, "C").find(
+        (r) => r.kind === "place" && r.code === "47290" && r.dataYear === "2000",
+      ),
+    ).toMatchObject({ name: "Middletown" });
+    const nam = read(1992, "NAM");
+    expect(nam.find((r) => r.kind === "place" && r.code === "47290")).toMatchObject({
+      name: "Middletown city",
+    });
+    expect(nam.find((r) => r.kind === "cousub" && r.code === "47360")).toMatchObject({
+      county: "007",
+      name: "Middletown town",
+    });
+  });
+
+  test("records the national surveys met", () => {
+    // An RTC row of another census year is read for its year only (NE 2000
+    // TGR31161.RTC line 47 is a 1990 row with 0xFF bytes in its codes).
+    const rtc = ctRecords(2000, "C").split("\r\n")[0] as string;
+    const bad = rtc.slice(0, 10) + "1990" + "\xff".repeat(5) + rtc.slice(19);
+    const [row] = readRecords(`${bad}\r\n`, "C", 2000, "X.RTC");
+    expect(row).toMatchObject({ kind: null, dataYear: "1990", code: "" });
+    expect(() =>
+      readRecords(
+        `${rtc.slice(0, 10)}2000${"\xff".repeat(5)}${rtc.slice(19)}\r\n`,
+        "C",
+        2000,
+        "X.RTC",
+      ),
+    ).toThrow(/FIPS/);
+    // A one-character line holds no record (WI 1992's NAM opens with "c").
+    const nam = ctRecords(1992, "NAM");
+    expect(readRecords(`c\r\n${nam}`, "NAM", 1992, "X.NAM")).toEqual(
+      readRecords(nam, "NAM", 1992, "X.NAM"),
+    );
+    // A blank RTSQ on an RT4 is read as NaN (FL 1992 TGR12039.F54).
+    const rt4 = ctRecords(1992, "4").split("\r\n")[0] as string;
+    const [r4] = readRecords(`${rt4.slice(0, 15)}   ${rt4.slice(18)}\r\n`, "4", 1992, "X.F54");
+    expect(Number.isNaN((r4 as RT4).seq)).toBe(true);
+  });
+
+  test("strict", () => {
+    const line = ctRecords(2006, "1").split("\r\n")[0] as string;
+    expect(line.length).toBe(228);
+    const ok = `${line}\r\n${line}\r\n`;
+    expect(readRecords(ok, "1", 2006, "X.RT1").length).toBe(2);
+
+    const short = `${line}\r\n${line.slice(0, 227)}\r\n`;
+    expect(() => readRecords(short, "1", 2006, "X.RT1")).toThrow(TigerFormatError);
+    try {
+      readRecords(short, "1", 2006, "X.RT1");
+    } catch (e) {
+      expect(e).toBeInstanceOf(TigerFormatError);
+      const err = e as TigerFormatError;
+      expect(err.file).toBe("X.RT1");
+      expect(err.line).toBe(2);
+      expect(err.message).toContain("X.RT1:2");
+    }
+
+    // "A4X" over the start of FRLONG (191–200).
+    const badCoord = `${line.slice(0, 190)}   A4X${line.slice(196)}`;
+    expect(badCoord.length).toBe(228);
+    expect(() => readRecords(badCoord, "1", 2006, "X.RT1")).toThrow(TigerFormatError);
+
+    const badTlid = `${line.slice(0, 5)}  A4X12345${line.slice(15)}`;
+    expect(badTlid.length).toBe(228);
+    expect(() => readRecords(badTlid, "1", 2006, "X.RT1")).toThrow(/TLID/);
+
+    // An RT2 line handed to the RT1 reader, length aside: the tag is checked.
+    const wrongTag = `2${line.slice(1)}`;
+    expect(() => readRecords(wrongTag, "1", 2006, "X.RT1")).toThrow(/record type is "2"/);
+    const rt5 = ctRecords(2006, "5").split("\r\n")[0] as string;
+    expect(() => readRecords(`4${rt5.slice(1)}`, "5", 2006, "X.RT5")).toThrow(/expected "5"/);
+
+    // Files are decoded as latin-1, which never yields U+FFFD; a UTF-8 decode
+    // of a latin-1 byte does, and must not slip a mangled name through.
+    const mangled = `${line.slice(0, 20)}\uFFFD${line.slice(21)}`;
+    expect(mangled.length).toBe(228);
+    expect(() => readRecords(mangled, "1", 2006, "X.RT1")).toThrow(/U\+FFFD/);
+  });
+
+  test("record file names", () => {
+    expect(recordFileName("5", 1992, "09", "007")).toBe("TGR09007.F55");
+    expect(recordFileName("NAM", 1992, "09", "007")).toBe("TGR92S09.NAM");
+    expect(recordFileName("C", 2006, "09", "007")).toBe("TGR09007.RTC");
+    expect(() => recordFileName("C", 1992, "09", "007")).toThrow();
+  });
+});

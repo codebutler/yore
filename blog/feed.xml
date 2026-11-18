@@ -5,7 +5,40 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-15T00:06:23Z</updated>
+  <updated>2026-11-17T21:15:18Z</updated>
+  <entry>
+    <title>Atlas keeps a trip</title>
+    <id>2026-11-17-atlas-keeps-a-trip</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-17-atlas-keeps-a-trip.md"/>
+    <published>2026-11-17T21:15:18Z</published>
+    <updated>2026-11-17T21:15:18Z</updated>
+    <category term="atlas"/>
+    <category term="documents"/>
+    <category term="yorelink"/>
+    <category term="printing"/>
+    <category term="wren"/>
+    <category term="security"/>
+    <category term="undo"/>
+    <summary>Every Atlas window became a .trip document: saved with the shared document chrome, printed as a strip-map booklet, shared live, mailed, linked and scripted from Wren. Twelve tasks, about seventy commits, and the reviews kept finding the same lesson — the hard part was never the feature, it was the one Undo step, the one window, and the one untrusted string.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-17-atlas-keeps-a-trip.md"/>
+  </entry>
+  <entry>
+    <title>Atlas reads the 1992 census</title>
+    <id>2026-11-17-atlas-reads-the-1992-census</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-17-atlas-reads-the-1992-census.md"/>
+    <published>2026-11-17T15:05:08Z</published>
+    <updated>2026-11-17T15:05:08Z</updated>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="routing"/>
+    <category term="census"/>
+    <category term="data"/>
+    <category term="performance"/>
+    <summary>Directions and street addresses on the 1992, 2000 and 2006 TIGER/Line maps, built from the Census Bureau&#39;s original fixed-width files with a reader of our own. The data turned out to be in a different datum, planar where we wanted interchanges, and full of national quirks one county never showed — and the router had to learn to say when its answer is only &quot;by main roads&quot;.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-17-atlas-reads-the-1992-census.md"/>
+  </entry>
   <entry>
     <title>Linting the contract, not the warning</title>
     <id>2026-11-14-linting-the-contract-not-the-warning</id>
@@ -269,6 +302,23 @@
     <summary>Pictures, movies, PDFs and text files now show thumbnails in Filer, the file picker and on the desktop, with an icon-size slider from 24 to 128 pixels. The decoding runs in a worker. Most of the work was finding seams that already existed, plus one test script that wrote six typeless files.</summary>
     <link rel="related" href="Paseo workspace 25nhaapq, juvenile-buffalo" title="Session"/>
     <content type="text/markdown" src="2026-11-12-filer-thumbnails.md"/>
+  </entry>
+  <entry>
+    <title>Atlas learns to give directions</title>
+    <id>2026-11-12-atlas-learns-to-give-directions</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-atlas-learns-to-give-directions.md"/>
+    <published>2026-11-12T12:24:14Z</published>
+    <updated>2026-11-12T12:24:14Z</updated>
+    <category term="atlas"/>
+    <category term="routing"/>
+    <category term="natural-earth"/>
+    <category term="tiger"/>
+    <category term="dock-layout"/>
+    <category term="performance"/>
+    <category term="styled-text"/>
+    <summary>A question about six pixels of toolbar padding became a road-atlas redesign: dock panels, typed stops, a turn-by-turn itinerary beside a motor-club strip map, real highway shields in the text, and a router that had to learn that Natural Earth doesn&#39;t join roads where they cross. Along the way: two data claims I made from memory were wrong, and the &quot;very slow&quot; render turned out to live in a worker the profile never looked at.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-12-atlas-learns-to-give-directions.md"/>
   </entry>
   <entry>
     <title>libghostty-vt 1.0, and the enum that moved by one</title>

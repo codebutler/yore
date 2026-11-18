@@ -70,6 +70,8 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.terminal.json"]),
   // Strict indexed reads across the native audio pipeline and its imports.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.audio.json"]),
+  // The Atlas TIGER disc build (scripts/atlas/tiger) and the shared formats it imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.atlas-tiger.json"]),
 ];
 
 /** @type {[string,string[]][]} */

@@ -474,7 +474,7 @@ menu is `dock.viewMenu()` — one checkable item per registered panel
 toggle button per panel. It is `dock.panelsButton(shortcut?)` (the standard
 icon menu button with the caret; pass the hint if the app binds a key), and it
 is the LAST child of the app's status bar, at its trailing edge — never on a
-toolbar, which carries the app's tools. Burst, Wrench, Viewer, Filer and Beacon place it there.
+toolbar, which carries the app's tools. Burst, Wrench, Viewer, Filer, Beacon and Atlas place it there.
 
 **Overflow.** `Toolbar` handles a narrow window itself: trailing buttons move
 into a » menu button (the caret standard) and come back when there is room.
@@ -851,7 +851,8 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   reserved for IDE-class tool apps where rearranging panels is part of the
   work — today that is Burst, Wrench, and, at Eric's direction, Viewer
   (Pages/Contents/Find), Filer (Places/Preview), Beacon (Feeds, beside a
-  plain list/reader `SplitView`) and Help (Contents/Index/Search), and
+  plain list/reader `SplitView`), Help (Contents/Index/Search) and Atlas
+  (Find/Directions/Pins/Layers/Itinerary/Overview around the map), and
   nothing else.** A sidebar,
   a rail, master/detail, an editor with a console or preview: all `SplitView`.
   Do not reach for `DockLayout` to build a sidebar. `DockLayout`
@@ -1764,8 +1765,11 @@ leaves the browser's own default. Tasks' titlebar Print… row and Page's
   in a host of its own — a 0×0, clipped, inert box (`PrintHost`, internal) —
   so on screen nothing shows; when printed the host is an ancestor of the
   target, so the shared sheet un-clamps it and the content flows at page
-  width. The last content stays until the next print (the hold flag needs
-  it). Start a later page with `widget.pageBreakBefore()` (a layout
+  width. The content is disposed once the print ends (its painter workers
+  and canvas contexts too), or held until `yorePrint.release()` under the
+  hold flag; a renderer that cannot report the end (browser Skia's
+  `printWidget`) keeps it until the next print. Printed content paints in the
+  light colour scheme, worker-drawn canvases included. Start a later page with `widget.pageBreakBefore()` (a layout
   fragmentation hint, `break-before: page`; nothing changes on screen) — on a
   child in BLOCK flow, not a flex item. A monospace listing is
   `new Text(text).style("codeBlock").codeFont().preWrap()` (a `<pre>` that

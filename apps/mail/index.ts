@@ -59,6 +59,7 @@ function currentIdentity(): PublicIdentity {
 }
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import { createMailTray } from "./tray.ts";
+import { composeDraft } from "./compose-draft.ts";
 import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
 import { buildComposeView, type ComposeViewHandle } from "./compose-view.ts";
 import { createMailPreview, pubkeyDialog, newCardDialog, type MailPreview } from "./mail-window.ts";
@@ -368,6 +369,8 @@ export function create(context: AppFactoryContext) {
     sent: boolean;
     discarded: boolean;
     rosterUnsub: (() => void) | null;
+    /** The letter's program kind (openCompose's `kind`, or the reopened draft's). */
+    kind: string | null;
   }
   const composeWindows = new Map<string, ComposeEntry>();
   let counter = 0;
@@ -382,11 +385,14 @@ export function create(context: AppFactoryContext) {
       subject?: string;
       body?: string;
       draftId?: string;
+      /** What the letter is, for the program that will read it (Atlas's
+       *  "atlas-directions"): kept with the draft and sent with the letter. */
+      kind?: string;
     } = {},
   ): Promise<void> {
     await loadIdentity();
     if (isRetiring()) return;
-    const { to, toName, subject, body, draftId } = optsIn;
+    const { to, toName, subject, body, draftId, kind } = optsIn;
     if (draftId) {
       for (const entry of composeWindows.values()) {
         if (entry.draftId === draftId) {
@@ -440,6 +446,7 @@ export function create(context: AppFactoryContext) {
       sent: false,
       discarded: false,
       rosterUnsub: null,
+      kind: kind || null,
     };
     composeWindows.set(sessionId, entry);
     entryRef = entry;
@@ -585,13 +592,14 @@ export function create(context: AppFactoryContext) {
     }, AUTOSAVE_MS);
   }
 
-  function composeDraft(entry: ComposeEntry): MailDraft {
-    return {
+  function draftOf(entry: ComposeEntry): MailDraft {
+    return composeDraft({
       msgId: entry.msgId,
-      to: entry.toValue || "",
-      subject: entry.cview.getSubject() || "",
-      body: entry.cview.getBody() || "",
-    };
+      to: entry.toValue,
+      subject: entry.cview.getSubject(),
+      body: entry.cview.getBody(),
+      kind: entry.kind,
+    });
   }
 
   async function flushDraft(entry: ComposeEntry, quiet = false): Promise<void> {
@@ -600,7 +608,7 @@ export function create(context: AppFactoryContext) {
       entry.saveTimer = null;
     }
     if (entry.sent || entry.discarded || !entry.dirty) return;
-    entry.draftId = await saveDraft(composeDraft(entry), entry.draftId ?? undefined);
+    entry.draftId = await saveDraft(draftOf(entry), entry.draftId ?? undefined);
     entry.dirty = false;
     if (!quiet) entry.cview.setStatus("draft saved " + new Date().toLocaleTimeString());
   }
@@ -609,6 +617,7 @@ export function create(context: AppFactoryContext) {
     const env = (await readMessage(draftId))?.envelope;
     if (!env) return;
     entry.msgId = env.msgId || entry.msgId;
+    entry.kind = env.kind || entry.kind;
     entry.cview.setSubject(env.subject || "");
     entry.cview.setBody(env.body || "");
     if (env.to) {
@@ -642,7 +651,7 @@ export function create(context: AppFactoryContext) {
     entry.cview.setStatus("queueing…");
     await flushDraft(entry);
     try {
-      await sendMail({ ...composeDraft(entry), to }, { draftId: entry.draftId ?? undefined });
+      await sendMail({ ...draftOf(entry), to }, { draftId: entry.draftId ?? undefined });
     } catch (e) {
       entry.sending = false;
       entry.cview.setSending(false);

@@ -56,6 +56,7 @@ import type {
 } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
+import { makeProgram } from "../../../program/internal/program.ts";
 import { deliverWorkerInput } from "./app-worker-input.ts";
 import {
   attachFramePatchMailbox,
@@ -195,6 +196,10 @@ function remoteWindowContext(appId: string): AppWindowContext {
     async mount(manifest: WindowManifest) {
       if (manifest.app !== appId)
         throw new Error(`Window app ${manifest.app} does not match ${appId}`);
+      // A document window's chrome (a DocumentCfg or a document kind's
+      // WindowDocument) is not proxied to a worker: refuse it, never drop it.
+      if (manifest.document != null)
+        throw new Error(`Document windows are not supported in an app worker yet (${appId})`);
       // Only values cross: the callables and the toolkit objects stay here.
       const plain: Record<string, unknown> = { ...manifest };
       for (const key of ["setup", "onClose", "body", "sheet", "document"])
@@ -295,6 +300,18 @@ function remoteContext(appId: string, vfsMethods: readonly string[]): AppFactory
   }
   return Object.freeze({
     appId,
+    // The app as a program; its end is the page's quit of this app. The
+    // worker has no manifest label, so its title is the app id.
+    program: makeProgram({
+      title: appId,
+      path: "",
+      app: appId,
+      end: () => {
+        void call("apps", "quitApp", [appId]).catch((error: unknown) => {
+          console.error("[app-worker] Program.end quit failed:", appId, error);
+        });
+      },
+    }),
     windows: remoteWindowContext(appId),
     vfs: Object.freeze(vfs) as unknown as AppVfs,
     catalog: Object.freeze({

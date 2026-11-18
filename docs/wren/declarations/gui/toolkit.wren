@@ -3042,12 +3042,14 @@ class Window is Widget {
 
   // Prints `content` without ever showing it — a report, a listing, pages
   // composed only for paper — on this window's page setup. The window must be
-  // showing. It keeps the content until the next print.
+  // showing. The content is released (disposed) once the print has ended, or
+  // at the next print on a renderer that cannot tell when it ends.
   printContent(content as WidgetNode) as Window
 
   // Prints `content` without ever showing it — a report, a listing, pages
   // composed only for paper — on this window's page setup. The window must be
-  // showing. It keeps the content until the next print.
+  // showing. The content is released (disposed) once the print has ended, or
+  // at the next print on a renderer that cannot tell when it ends.
   printContent(content as WidgetNode, options as PrintOptions) as Window
 
   // Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels

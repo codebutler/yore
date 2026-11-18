@@ -6,6 +6,67 @@ when it is stale. Change the TypeScript, then regenerate — never this file. Ea
 line is the canonical Wren signature, the host method it reaches (`(Wren)`:
 answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 
+## Atlas (service, import "atlas")
+
+Atlas, from a script: find places, plan routes, keep pushpins, and follow the route Atlas is showing.
+
+- `static shownRoute` → `atlas.Atlas.shownRoute` — `shownRoute as AtlasRoute or Null (read-only)`. The route the trip window you worked in last is showing, or null when it shows none (or no Atlas window is open). Reading it never opens Atlas.
+- `static find(_)` → `atlas.Atlas.find` — `find(query as String) as List(of AtlasPlace)`. The places Find lists for `query`, best first: towns, highways, pushpins and coordinates on the map shown, and street addresses on a TIGER map.
+- `static route(_)` → `atlas.Atlas.route` — `route(stops as List(of String)) as AtlasRoute`. Plans a route through `stops`, each written as you would type it in a Directions stop row ("Denver, CO", an address, a pushpin's label, "39.74, -104.99"). The trip in the window is left as it is.
+- `static route(_,_)` → `atlas.Atlas.route` — `route(stops as List(of String), options as AtlasRouteOptions) as AtlasRoute`. Plans a route through `stops`, each written as you would type it in a Directions stop row ("Denver, CO", an address, a pushpin's label, "39.74, -104.99"). The trip in the window is left as it is.
+- `static pins()` → `atlas.Atlas.pins` — `pins() as List(of AtlasPin)`. The trip's pushpins, in the order they were dropped.
+- `static addPin(_,_,_)` → `atlas.Atlas.addPin` — `addPin(lon as Num, lat as Num, label as String) as AtlasPin`. Drops a pushpin on the trip's map, as Drop Pushpin… does (one edit, undoable in the window). A trip shared with you read-only refuses it with `READ_ONLY: this trip is shared read-only`. The label is at most 1000 characters, the place a longitude and latitude on the globe, and a trip holds at most 5000 pushpins (`INVALID_ARGUMENT` otherwise).
+- `static removePin(_)` → `atlas.Atlas.removePin` — `removePin(id as String)`. Removes the pushpin with `id` from the trip (one edit, undoable in the window). An id the trip does not have aborts with `NOT_FOUND: <id>`; a read-only trip with `READ_ONLY`.
+- `static edition()` → `atlas.Atlas.edition` — `edition() as String`. The edition on the trip's map: "base" for the built-in map, "atlas-data" for Detailed, or a TIGER year's ("atlas-1992").
+- `static onShownRouteChange(_)` → `atlas.Atlas.onShownRouteChange` — `onShownRouteChange(fn as Fn(ShownRouteChangeEvent))`. Fires each time shownRoute changes, for as long as the program runs.
+
+## AtlasPlace (value, import "atlas")
+
+A place Find knows: a town, a highway, a street address, a pushpin or a coordinate pair.
+
+- `name` — `name as String`. Its name as Find lists it ("Denver", "I-25", "42 Elm St").
+- `detail` — `detail as String`. The dim line beside it: the state, population or kind of place.
+- `lon` — `lon as Num`. Longitude, in degrees east.
+- `lat` — `lat as Num`. Latitude, in degrees north.
+- `kind` — `kind as "city" or "highway" or "address" or "pin" or "coordinates"`. Which of Find's groups it is in.
+
+## AtlasRoute (value, import "atlas")
+
+A planned route: its stops, totals and directions.
+
+- `stops` — `stops as List(of String)`. The stops, in order.
+- `edition` — `edition as String`. The edition whose roads it was planned on ("base" is the built-in map).
+- `miles` — `miles as Num`. Its length in miles, to a tenth.
+- `minutes` — `minutes as Num`. Its driving time in minutes, rounded.
+- `approximate` — `approximate as Bool`. Whether some legs were planned on main roads only (a long trip on a TIGER map).
+- `steps` — `steps as List(of AtlasStep)`. The directions, row by row.
+
+## AtlasPin (value, import "atlas")
+
+A pushpin on the trip's map.
+
+- `id` — `id as String`. Its id, which `removePin` takes.
+- `label` — `label as String`. Its label.
+- `lon` — `lon as Num`. Longitude, in degrees east.
+- `lat` — `lat as Num`. Latitude, in degrees north.
+
+## AtlasStep (value, import "atlas")
+
+One row of a route's directions.
+
+- `text` — `text as String`. The instruction, as the Itinerary reads it aloud ("Turn left onto Interstate 25").
+- `heading` — `heading as String`. The compass heading it sets off on ("N", "SE"), or "" for a stop or a state line.
+- `miles` — `miles as Num`. Miles driven after this step until the next instruction, to a tenth (0 for a stop, a state line or the arrival).
+- `totalMiles` — `totalMiles as Num`. Miles from the start of the route to where this step is, to a tenth.
+- `clock` — `clock as String`. The local time the step starts ("8:00 AM", with the day when it changes: "Tue 8:00 AM").
+
+## ShownRouteChangeEvent (value, import "atlas")
+
+What a change of Atlas.shownRoute carries.
+
+- `value` — `value as AtlasRoute or Null`. The new value.
+- `previous` — `previous as AtlasRoute or Null`. The value before the change.
+
 ## AddressField (class is Widget, import "gui/address-field")
 
 An address bar: an address as clickable breadcrumbs that turn into a text field to type another, with completions under it.
@@ -2535,6 +2596,7 @@ A surface a program draws on, one frame at a time.
 - `animate(_)` → `gui/pictures.Canvas.animate` — `animate(on as Bool)`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
 - `getAnimate()` → `gui/pictures.Canvas.getAnimate` — `getAnimate() as Bool`. Whether the canvas asks for a frame every display frame.
 - `refresh()` → `gui/pictures.Canvas.refresh` — `refresh()`. Asks for the picture again (a Paint, with no Update).
+- `whenPainted()` → `gui/pictures.Canvas.whenPainted` — `whenPainted()`. Resolves once the canvas is shown and has drawn the picture last asked for: every `refresh` (and resize) so far has been answered by a finished Paint, and that frame is on screen.
 - `backing(_,_)` → `gui/pictures.Canvas.backing` — `backing(width as Num, height as Num)`. Draws at a fixed `width`×`height` pixels, scaled to the canvas's laid-out size (pixel art: pair it with `pixelated`). Without it the picture is as big as the canvas, at the screen's resolution.
 - `opaque()` → `gui/pictures.Canvas.opaque` — `opaque()`. Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.
 - `opaque(_)` → `gui/pictures.Canvas.opaque` — `opaque(value as Bool)`. Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.
@@ -3008,11 +3070,13 @@ An image beside the text on the right: its width, and at most this tall.
 
 Styled text: runs of text with their own weight, style, colour and size, inline icons and links — composed like widgets and shown by any text widget (`label.text = [...]`).
 
-- `static ICON_CHARACTER` (Wren) — `ICON_CHARACTER = "￼"`. The character an inline icon occupies in a run's text.
+- `static ICON_CHARACTER` (Wren) — `ICON_CHARACTER = "￼"`. The character an inline icon (or badge) occupies in a run's text.
 - `static run()` → `gui/styled-text.StyledText.run` — `run() as Run`. A run of text and nested runs: `run("very ", run("big").bold(), " deal")`, the same as `Run.new(...)`.
 - `static run(_)` → `gui/styled-text.StyledText.run` — `run(parts as String or Run or List(of String or Run)) as Run`. A run of text and nested runs: `run("very ", run("big").bold(), " deal")`, the same as `Run.new(...)`.
 - `static icon(_)` → `gui/styled-text.StyledText.icon` — `icon(name as String) as Run`. A pixel icon inline in the text, sized to it and wrapping with it. Names are the desktop's icon names, never emoji.
-- `static plainText(_)` → `gui/styled-text.StyledText.plainText` — `plainText(content as String or Run or List(of String or Run)) as String`. The plain text of some content, icons left out.
+- `static badge(_,_)` → `gui/styled-text.StyledText.badge` — `badge(icon as String, label as String) as Run`. An icon with a short label set inside it — a road shield with its number, a numbered marker — inline in the text. The icon is as tall as the line and tinted with the run's colour; the label is set in the run's font at the size that fits inside the icon (never below 8 pixels). A screen reader says `spoken`, or the label; the plain text is the label.
+- `static badge(_,_,_)` → `gui/styled-text.StyledText.badge` — `badge(icon as String, label as String, options as BadgeOptions) as Run`. An icon with a short label set inside it — a road shield with its number, a numbered marker — inline in the text. The icon is as tall as the line and tinted with the run's colour; the label is set in the run's font at the size that fits inside the icon (never below 8 pixels). A screen reader says `spoken`, or the label; the plain text is the label.
+- `static plainText(_)` → `gui/styled-text.StyledText.plainText` — `plainText(content as String or Run or List(of String or Run)) as String`. The plain text of some content, icons left out and badges as their labels.
 - `static markdown(_)` → `gui/styled-text.StyledText.markdown` — `markdown(source as String) as Run`. Markdown's inline formatting as runs: `**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, `[links](url)`. Paragraphs join with a line break; block structure (headings, lists, tables) is a document's, not a run's.
 
 ## Run (class, import "gui/styled-text")
@@ -3021,7 +3085,7 @@ A piece of styled text: immutable, composed like a widget.
 
 - `static new()` (Wren) — `new()`. A run of text and nested runs, in order: `Run.new("very ", Run.new("big").bold())`.
 - `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. A run of text and nested runs, in order: `Run.new("very ", Run.new("big").bold())`.
-- `toString` → `gui/styled-text.Run.toString` — `toString as String (read-only)`. The run's text; icons read as their names in brackets.
+- `toString` → `gui/styled-text.Run.toString` — `toString as String (read-only)`. The run's text; icons read as their names in brackets, badges as their labels.
 - `text` → `gui/styled-text.Run.text` — `text as String (read-only)`. The run's text, with U+FFFC where an icon sits.
 - `bold()` → `gui/styled-text.Run.bold` — `bold() as Run`. Bold type.
 - `normal()` → `gui/styled-text.Run.normal` — `normal() as Run`. Regular weight, undoing a bold run around it.
@@ -3059,6 +3123,7 @@ One range of styled text. `start`/`end` are UTF-16 offsets into `StyledTextState
 - `format` — `format as TextRangeFormat`. How the range differs from the widget's own typography.
 - `link` — `link as Num or Null`. The link the range belongs to: an index into `links`.
 - `icon` — `icon as String or Null`. The pixel icon the range draws in place of its one U+FFFC.
+- `badge` — `badge as TextBadgeState or Null`. A label set inside the icon (a badge run): the icon sized to the line, the label fitted inside it.
 
 ## TextLinkState (value, import "gui/styled-text")
 
@@ -3084,6 +3149,14 @@ How one range of a widget's styled text differs from the widget's own typography
 - `family` — `family as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose" or Null`. The range's typeface role.
 - `opacity` — `opacity as Num or Null`. How opaque the range is, 0 to 1.
 - `baseline` — `baseline as "super" or "sub" or Null`. The range is raised ("super") or lowered ("sub").
+
+## TextBadgeState (value, import "gui/styled-text")
+
+A badge's label: what it shows inside its icon, what it reads as aloud, and its colour (the range's foreground when absent).
+
+- `label` — `label as String`. The short text set inside the icon.
+- `spoken` — `spoken as String`. What the badge reads as aloud.
+- `labelColor` — `labelColor as ThemeColor or Null`. The label's colour; the range's foreground when absent.
 
 ## ToolbarItem (class, import "gui/toolbar-item")
 
@@ -3965,8 +4038,8 @@ The semantic application window: the program-facing content root, plus the typed
 - `getTitle()` → `gui/toolkit.Window.getTitle` — `getTitle() as String`. The title in the window's titlebar.
 - `pageSetup(_)` → `gui/toolkit.Window.pageSetup` — `pageSetup(setup as PageSetup)`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
 - `getPageSetup()` → `gui/toolkit.Window.getPageSetup` — `getPageSetup() as PageSetup`. The page prints from this window start from (pageSetup's).
-- `printContent(_)` → `gui/toolkit.Window.printContent` — `printContent(content as WidgetNode)`. Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. It keeps the content until the next print.
-- `printContent(_,_)` → `gui/toolkit.Window.printContent` — `printContent(content as WidgetNode, options as PrintOptions)`. Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. It keeps the content until the next print.
+- `printContent(_)` → `gui/toolkit.Window.printContent` — `printContent(content as WidgetNode)`. Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. The content is released (disposed) once the print has ended, or at the next print on a renderer that cannot tell when it ends.
+- `printContent(_,_)` → `gui/toolkit.Window.printContent` — `printContent(content as WidgetNode, options as PrintOptions)`. Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. The content is released (disposed) once the print has ended, or at the next print on a renderer that cannot tell when it ends.
 - `popupMenu(_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu as Menu)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu as Menu, x as Num)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu as Menu, x as Num, y as Num)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
@@ -5990,8 +6063,8 @@ The root of every widget: a node of the retained tree the renderer draws. Its ow
 - `contains(_)` → `gui/widget-kernel.WidgetNode.contains` — `contains(candidate as WidgetNode) as Bool`. Whether a widget is this one or inside it.
 - `own(_)` → `gui/widget-kernel.WidgetNode.own` — `own(dispose as Fn())`. Runs `dispose` when the widget is disposed: a cleanup that lives as long as the widget.
 - `flush()` → `gui/widget-kernel.WidgetNode.flush` — `flush()`. Applies pending changes to the screen now instead of at the next frame.
-- `focus()` → `gui/widget-kernel.WidgetNode.focus` — `focus()`. Gives the widget the keyboard focus (it must be on screen).
-- `focus(_)` → `gui/widget-kernel.WidgetNode.focus` — `focus(preventScroll as Bool)`. Gives the widget the keyboard focus (it must be on screen).
+- `focus()` → `gui/widget-kernel.WidgetNode.focus` — `focus()`. Gives the widget the keyboard focus. A widget not mounted yet (a dialog's field asked for before its sheet is on screen) takes it once it mounts; one disposed first never does.
+- `focus(_)` → `gui/widget-kernel.WidgetNode.focus` — `focus(preventScroll as Bool)`. Gives the widget the keyboard focus. A widget not mounted yet (a dialog's field asked for before its sheet is on screen) takes it once it mounts; one disposed first never does.
 - `blur()` → `gui/widget-kernel.WidgetNode.blur` — `blur()`. Takes the keyboard focus away from the widget.
 - `activate()` → `gui/widget-kernel.WidgetNode.activate` — `activate()`. Makes the widget the active one in its window (a window: brings it to the front).
 - `pressAccessKey(_)` → `gui/widget-kernel.WidgetNode.pressAccessKey` — `pressAccessKey(key as String) as Bool`. Presses an access key (the letter or digit of an `&x` caption) in the widget's window, as Alt+that key does when nothing handles it — for a host that held the key while its own handler decided. True when a control answered it.
@@ -6061,7 +6134,9 @@ A kind of document a program shows: one window per file, with drafts, Save…, r
 - `type` → `lib/documents.DocumentKind.type` — `type as String (read-only)`. The type its files are written with.
 - `label` → `lib/documents.DocumentKind.label` — `label as String (read-only)`. Its folders' name.
 - `open(_)` → `lib/documents.DocumentKind.open` — `open(path as String) as Bool`. Shows the file at `path`: raises the window that shows it already, else opens it and asks `onOpen` for a window. False when it could not open the file or no window showed it; fails with the `onOpen` handler's error when that failed.
-- `join(_)` → `lib/documents.DocumentKind.join` — `join(invite as String) as Bool`. Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. False when it could not; fails with the `onOpen` handler's error when that failed.
+- `create()` → `lib/documents.DocumentKind.create` — `create() as Bool`. Makes a new draft and asks `onOpen` for a window for it — what the document chrome's New does, for a program's own "new document" action. False when the kind has ended or no window showed the draft; fails with the `onOpen` handler's error when that failed. Needs an `onOpen` handler. `opened`, when given, runs once with the draft's own event after its `onOpen` handler finished and a window showed it (never for another document, so a program can finish setting up the draft it made). Not called when no window showed it.
+- `create(_)` → `lib/documents.DocumentKind.create` — `create(opened as Fn(DocumentOpen)) as Bool`. Makes a new draft and asks `onOpen` for a window for it — what the document chrome's New does, for a program's own "new document" action. False when the kind has ended or no window showed the draft; fails with the `onOpen` handler's error when that failed. Needs an `onOpen` handler. `opened`, when given, runs once with the draft's own event after its `onOpen` handler finished and a window showed it (never for another document, so a program can finish setting up the draft it made). Not called when no window showed it.
+- `join(_)` → `lib/documents.DocumentKind.join` — `join(invite as String) as Bool`. Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. A session already showing in a window is brought forward instead (one whose session died is joined afresh in a new window). False when it could not; fails with the `onOpen` handler's error when that failed.
 - `start()` → `lib/documents.DocumentKind.start` — `start()`. The launch: opens the files the program was launched with (and the invites), else — unless `options.drafts` is false — the drafts it left, else a new draft. From then on the kind takes its files and invites the desktop asks the program to open (`Program.openFile` included), and opens them at once; before, they wait. Needs an `onOpen` handler.
 - `start(_)` → `lib/documents.DocumentKind.start` — `start(options as DocumentStartOptions)`. The launch: opens the files the program was launched with (and the invites), else — unless `options.drafts` is false — the drafts it left, else a new draft. From then on the kind takes its files and invites the desktop asks the program to open (`Program.openFile` included), and opens them at once; before, they wait. Needs an `onOpen` handler.
 - `onOpen(_)` → `lib/documents.DocumentKind.onOpen` — `onOpen(fn as Fn(DocumentOpen))`. The kind wants a window for `e.document`: a file to show, or a peer's copy of a shared document. Make a window with the document in its options (`{"document": e.document}`) and show it. The handler may be async; a handler that fails, or shows no window, closes the document. The latest handler is the one asked. A document shows in one window: a second window made with it, or one made once it has closed, is refused.

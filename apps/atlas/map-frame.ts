@@ -7,39 +7,135 @@
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 
 /** The map's inks, theme colours the worker resolves. */
-export type MapInk = "land" | "water" | "road" | "ink" | "route";
+export type MapInk =
+  | "land"
+  | "water"
+  | "road"
+  | "ink"
+  | "route"
+  | "casing"
+  | "highlight"
+  | "ferry"
+  | "plate"
+  | "plateBorder"
+  /** Measuring: the path, the radius circle and their dots and readouts. */
+  | "measure"
+  /** An annotation's drawn line. */
+  | "note"
+  /** An annotation's highlighter stroke (translucent, wide). */
+  | "highlighter";
+
+/** A stop flag's colour: the start, a stop between, the end. */
+export type FlagTone = "start" | "mid" | "end";
+
+/** A stop flag's shape, in pixels from the stop's point: a pole up from it
+ *  and a lettered flag off the pole's top, to the right. */
+export const FLAG = { pole: 24, width: 16, height: 13 } as const;
+
+/** A highlighter stroke's width, px. */
+export const HIGHLIGHTER_WIDTH = 14;
+/** An annotation line's width, px. */
+export const NOTE_WIDTH = 2.5;
+
+/** How near (px) a press must be to a flag's head or foot to take it. */
+export const FLAG_HIT = 10;
 
 /** One step of a map draw. Points are flat x, y lists in screen pixels. */
 export type MapStep =
   /** The whole canvas, filled. */
   | { readonly op: "fill"; readonly ink: MapInk }
-  /** Polygons (even-odd), outlined in the border ink and filled when `fill` is given. */
+  /** Polygons (even-odd), filled when `fill` is given and outlined in the
+   *  border ink `width` wide unless `width` is 0 (no outline at all).
+   *  `alpha` (0 to 1, default 1) fades fill and outline (the terrain
+   *  overlay's opacity). */
   | {
       readonly op: "rings";
       readonly rings: number[][];
       readonly fill: MapInk | null;
       readonly width: number;
+      readonly alpha?: number;
     }
-  /** A polyline, round caps and joins; a road's pieces are separate lines. */
+  /** A polyline, round caps and joins; a road's pieces are separate lines.
+   *  `dash` is on/off lengths in pixels (a ferry); `alpha` as for rings. */
   | {
       readonly op: "line";
       readonly lines: number[][];
       readonly ink: MapInk;
       readonly width: number;
+      readonly dash?: number[];
+      readonly alpha?: number;
     }
   /** Cities in view, biggest first: x, y, capital, name. The worker labels
-   *  as many as fit, up to `budget`, without overlap. */
+   *  as many as fit, up to `budget`, without overlap, each on a `plate`
+   *  with a 1 px `plateBorder` outline. */
   | {
       readonly op: "cities";
       readonly cities: [number, number, boolean, string][];
       readonly budget: number;
+      readonly plate: MapInk;
+      readonly plateBorder: MapInk;
     }
-  /** Pushpins: x, y, label. */
+  /** Pushpins: x, y, label (on the label plate). */
   | { readonly op: "pins"; readonly pins: [number, number, string][] }
-  /** The route's start (A) and end (B), x y each. */
-  | { readonly op: "endpoints"; readonly points: [number, number][] };
+  /** The stops' lettered flags on their poles: x, y (the pole's foot),
+   *  letter, tone. */
+  | { readonly op: "flags"; readonly flags: [number, number, string, FlagTone][] }
+  /** Round dots (x, y) in an ink, `radius` px. */
+  | {
+      readonly op: "dots";
+      readonly dots: [number, number][];
+      readonly ink: MapInk;
+      readonly radius: number;
+    }
+  /** Text on a label plate: x, y is the text's left end and middle. */
+  | { readonly op: "tags"; readonly tags: [number, number, string][] }
+  /** The trip's annotations: lines in the note ink, highlighter strokes
+   *  (`HIGHLIGHTER_WIDTH` px, translucent) under them, and text on the label
+   *  plate (x, y is the text's left end and middle, as for tags). Points are
+   *  flat x, y lists. */
+  | {
+      readonly op: "annotations";
+      readonly lines: number[][];
+      readonly highlights: number[][];
+      readonly texts: { x: number; y: number; text: string }[];
+    }
+  /** The scale bar and north arrow on a plate in the lower-left corner: a
+   *  bar `px` pixels long labelled `label`. */
+  | { readonly op: "scale"; readonly px: number; readonly label: string }
+  /** A place's callout: a box near (x, y) with a title and a detail line,
+   *  and a ring on the point. */
+  | {
+      readonly op: "callout";
+      readonly x: number;
+      readonly y: number;
+      readonly title: string;
+      readonly detail: string;
+    };
 
-export type MapFrame = { readonly steps: MapStep[] };
+/** One draw; `seq` counts the page's draws, and the worker answers each paint
+ *  with the `seq` it drew. */
+export type MapFrame = { readonly seq: number; readonly steps: MapStep[] };
+
+/** A pan of the last `MapFrame`: the same steps moved by `offset` (x, y
+ *  screen pixels), drawn from the worker's built paths. */
+export type MapShift = { readonly seq: number; readonly offset: [number, number] };
+
+/** Drawn over the last frame, in screen pixels, until the next overlay (an
+ *  empty list clears it): a drag's preview. Pans do not move it. */
+export type MapOverlay = { readonly overlay: MapStep[] };
+
+/** Whether a message is a `MapOverlay`. */
+export function isMapOverlay(data: JsonValue): data is MapOverlay {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
+  return Array.isArray((data as { readonly [key: string]: JsonValue })["overlay"]);
+}
+
+/** Whether a message is a `MapShift`. */
+export function isMapShift(data: JsonValue): data is MapShift {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
+  const offset = (data as { readonly [key: string]: JsonValue })["offset"];
+  return Array.isArray(offset) && offset.length === 2 && offset.every((v) => typeof v === "number");
+}
 
 /** Whether a message is a `MapFrame`. */
 export function isMapFrame(data: JsonValue): data is MapFrame {

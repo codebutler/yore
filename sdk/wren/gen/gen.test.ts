@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
 // The binding generator's own gates: the path → module and basename →
 // class rules, the tag vocabulary, generation refusing what it cannot
@@ -28,7 +29,7 @@ import { classSource } from "../language/declaration-source.ts";
 import { bindingLangClass, loadWrenLibrary } from "../language/library.ts";
 import { createWrenLanguageService } from "../language/service.ts";
 import { createTestVM } from "../test-vm.ts";
-import { wrenModulePath, wrenServiceName } from "./module-path.ts";
+import { appOfServiceFile, wrenModulePath, wrenServiceName } from "./module-path.ts";
 import { checkDesigners, designerFacts, probeDesigner } from "./designer.ts";
 import { emitProgram } from "./emit-ts.ts";
 import { GenerationError, findTaggedModules, readProgram } from "./program.ts";
@@ -2555,5 +2556,314 @@ export class Journal extends Ledger {}
     expect<unknown[]>(
       wrong(ledger("@wren-rows", "@wren-spec layout\n   * @wren-editor Ledger_Layout")),
     ).toEqual([expect.stringContaining("takes an editor id")]);
+  });
+});
+
+describe("app services (apps/<id>/wren.ts)", () => {
+  /** The committed fixture app, as `apps/demo/` of a fixture tree. */
+  const demoApp = (): Record<string, string> => {
+    const dir = join(import.meta.dir, "fixtures/apps/demo");
+    return {
+      "apps/demo/wren.ts": readFileSync(join(dir, "wren.ts"), "utf8"),
+      "apps/demo/index.ts": readFileSync(join(dir, "index.ts"), "utf8"),
+    };
+  };
+
+  test("an app service's module is its app id", () => {
+    expect(wrenModulePath("apps/atlas/wren.ts")).toBe("atlas");
+    expect(wrenServiceName("apps/atlas/wren.ts")).toBe("Atlas");
+    expect(wrenModulePath("apps/settings-packages/wren.ts")).toBe("settings-packages");
+    expect(appOfServiceFile("apps/atlas/wren.ts")).toBe("atlas");
+    expect(appOfServiceFile("sdk/system/files.ts")).toBeNull();
+    // No other file under apps/ names a module.
+    expect(() => wrenModulePath("apps/atlas/view.ts")).toThrow("apps/<id>/wren.ts");
+  });
+
+  test("generation of a fixture app service", () => {
+    const root = fixture(demoApp());
+    expect(findTaggedModules(root)).toEqual(["apps/demo/wren.ts"]);
+    const ir = readProgram(root, findTaggedModules(root));
+    const m = requiredFixtureValue(
+      ir.modules.find((x) => x.file === "apps/demo/wren.ts"),
+      'ir.modules.find((x) => x.file === "apps/demo/wren.ts")',
+    );
+    expect(m.module).toBe("demo");
+    expect(m.app).toBe("demo");
+    expect(requiredFixtureValue(m.service, "m.service").name).toBe("Demo");
+    expect(requiredFixtureValue(m.service, "m.service").functions.map((f) => f.name)).toEqual([
+      "echo",
+      "place",
+    ]);
+    expect(m.classes.map((c) => [c.name, c.kind])).toEqual([["DemoPlace", "value"]]);
+
+    const files = emitProgram(ir);
+    const dir = "sdk/wren/generated/apps/demo";
+    expect([...files.keys()].filter((f) => f.startsWith(dir)).sort()).toEqual([
+      `${dir}/Demo.ts`,
+      `${dir}/DemoPlace.ts`,
+      `${dir}/host.ts`,
+      `${dir}/index.ts`,
+    ]);
+    expect(files.get(`${dir}/index.ts`)).toContain('path: "demo"');
+    const host = requiredFixtureValue(files.get(`${dir}/host.ts`), "files.get(`${dir}/host.ts`)");
+    // Reached at run time through the app, on the caller's behalf; the app
+    // itself is never imported.
+    expect(host).not.toMatch(/from "[^"]*apps\/demo\//);
+    expect(host).toContain('appWrenService<Service>("demo", "echo", c.signal)');
+    expect(host).toContain("readonly echo:");
+    expect(files.get("sdk/wren/generated/index.ts")).toContain('from "./apps/demo/index.ts"');
+    expect(files.get("sdk/wren/generated/host.ts")).toContain('from "./apps/demo/host.ts"');
+  });
+
+  test("the app's create() must publish a matching wrenService", () => {
+    const { "apps/demo/wren.ts": wren } = demoApp();
+    const missing = problems({
+      "apps/demo/wren.ts": requiredFixtureValue(wren, "wren"),
+      "apps/demo/index.ts": "export function create() { return {}; }\n",
+    });
+    expect(missing.join("\n")).toContain("create()'s instance has no wrenService");
+    const partial = problems({
+      "apps/demo/wren.ts": requiredFixtureValue(wren, "wren"),
+      "apps/demo/index.ts": `export function create() {
+  return { wrenService: { echo: (n: number) => String(n) } };
+}
+`,
+    });
+    expect(partial.join("\n")).toContain("wrenService has no place");
+    expect(partial.join("\n")).toContain("wrenService.echo is");
+    expect(
+      problems({ "apps/demo/wren.ts": requiredFixtureValue(wren, "wren") }).join("\n"),
+    ).toContain("apps/demo/index.ts must export create()");
+  });
+
+  test("an app service crosses data only, under a free name, beside no hand-written module", () => {
+    const { "apps/demo/index.ts": index } = demoApp();
+    const classy = problems({
+      "apps/demo/wren.ts": service(`/** A thing. */
+export class Thing {
+  /** Makes one. */
+  constructor() {}
+  /** Its name. */
+  name(): string { return ""; }
+}
+/** Makes a thing. */
+export function make(): Thing { return new Thing(); }`),
+      "apps/demo/index.ts": `export function create() {
+  return { wrenService: { make: () => ({}) as never } };
+}
+`,
+    });
+    expect(classy.join("\n")).toContain("an app's Wren service crosses data only");
+    const reserved = problems({
+      "apps/random/wren.ts": requiredFixtureValue(
+        demoApp()["apps/demo/wren.ts"],
+        'demoApp()["apps/demo/wren.ts"]',
+      ),
+      "apps/random/index.ts": requiredFixtureValue(index, "index"),
+    });
+    expect(reserved.join("\n")).toContain('the Wren module "random" is reserved');
+    const taken = problems({
+      ...demoApp(),
+      "sdk/demo.ts": service(`/** Says hi. */
+export function hi(): string { return "hi"; }`),
+    });
+    expect(taken.join("\n")).toContain(`the Wren module "demo" is sdk/demo.ts's`);
+    const handWritten = problems({
+      ...demoApp(),
+      "apps/demo/manifest.ts": "export default { wrenModule: async () => '' };\n",
+    });
+    expect(handWritten.join("\n")).toContain("hand-written wrenModule");
+  });
+
+  const fakeBus = {
+    "sdk/system/bus.ts": `export interface BusProperty<T> {
+  get(): T;
+  set(next: T): void;
+  on(fn: (next: T, prev: T) => void): () => boolean;
+}
+export function property<T>(topic: string, initial: T): BusProperty<T> {
+  let v = initial;
+  void topic;
+  return { get: () => v, set: (n) => void (v = n), on: () => () => true };
+}`,
+  };
+
+  test("an app service's bus property is its topic's cell, read for the reader", () => {
+    const root = fixture({
+      "sdk/system/bus.ts": `export interface BusProperty<T> {
+  get(): T;
+  set(next: T): void;
+  on(fn: (next: T, prev: T) => void): () => boolean;
+}
+export function property<T>(topic: string, initial: T): BusProperty<T> {
+  let v = initial;
+  void topic;
+  return { get: () => v, set: (n) => void (v = n), on: () => () => true };
+}`,
+      "apps/demo/wren.ts": service(`import { property } from "../../sdk/system/bus.ts";
+/** The demo's mood. */
+export const mood = property<string>("t.mood", "calm");`),
+      "apps/demo/index.ts": `import { mood } from "./wren.ts";
+export function create() {
+  return { wrenService: { mood } };
+}
+`,
+    });
+    const ir = readProgram(root, findTaggedModules(root));
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(
+          requiredFixtureValue(
+            ir.modules.find((m) => m.app),
+            "ir.modules.find((m) => m.app)",
+          ).service,
+          'requiredFixtureValue(ir.modules.find((m) => m.app), "ir.modules.find((m) => m.app)").service',
+        ).props[0],
+        'requiredFixtureValue(requiredFixtureValue(ir.modules.find((m) => m.app), "ir.modules.find((m) => m.app)").service, "requiredFixtureValue(ir.modules.find((m) => m.app), \\"ir.modules.find((m) => m.app)\\").service").props[0]',
+      ).bus,
+    ).toEqual({
+      topic: "t.mood",
+      initial: '"calm"',
+    });
+    const files = emitProgram(ir);
+    const host = requiredFixtureValue(
+      files.get("sdk/wren/generated/apps/demo/host.ts"),
+      'files.get("sdk/wren/generated/apps/demo/host.ts")',
+    );
+    // Never through the app (its instance would be created): the topic's
+    // own cell, after the reader's permission.
+    expect(host).not.toContain("appWrenService");
+    expect(host).toContain("property<");
+    expect(host).toContain('("t.mood", "calm")');
+    expect(host).toContain(
+      'await appAccess("demo", "mood", c.signal); const r = cell_mood().get()',
+    );
+    expect(host).toContain("cell_mood().on(");
+    // A caller that ended while it was asked subscribes nothing; each change
+    // is delivered only while the caller is still allowed.
+    expect(host.indexOf("if (c.signal.aborted)")).toBeLessThan(host.indexOf("cell_mood().on("));
+    expect(host).toContain('appStillAllowed("demo", c.signal)');
+  });
+
+  test("an app service's bus property names its topic and initial value literally", () => {
+    const found = problems({
+      ...fakeBus,
+      "apps/demo/wren.ts": service(`import { property } from "../../sdk/system/bus.ts";
+const TOPIC = "t." + "mood";
+/** The demo's mood. */
+export const mood = property<string>(TOPIC, "calm");`),
+      "apps/demo/index.ts": "export function create() { return { wrenService: {} }; }\n",
+    });
+    expect(found.join("\n")).toContain('is `property("<topic>", <literal>)`');
+  });
+
+  test("an app service's bus property is sdk/system/bus.ts's property, however it is imported", () => {
+    // Renamed on import: still the bus's property, so it is accepted.
+    const renamed = problems({
+      ...fakeBus,
+      "apps/demo/wren.ts": service(`import { property as cell } from "../../sdk/system/bus.ts";
+/** The demo's mood. */
+export const mood = cell<string>("t.mood", "calm");`),
+      "apps/demo/index.ts": "export function create() { return { wrenService: {} }; }\n",
+    });
+    expect(renamed).toEqual([]);
+    // A function of the same name from anywhere else is refused: the
+    // adapter would open a bus cell the app never writes.
+    const lookalike = problems({
+      ...fakeBus,
+      "apps/demo/cells.ts": `import type { BusProperty } from "../../sdk/system/bus.ts";
+export function property<T>(topic: string, initial: T): BusProperty<T> {
+  void topic;
+  let v = initial;
+  return { get: () => v, set: (n) => void (v = n), on: () => () => true };
+}`,
+      "apps/demo/wren.ts": service(`import { property } from "./cells.ts";
+/** The demo's mood. */
+export const mood = property<string>("t.mood", "calm");`),
+      "apps/demo/index.ts": "export function create() { return { wrenService: {} }; }\n",
+    });
+    expect(lookalike.join("\n")).toContain("from sdk/system/bus.ts");
+  });
+
+  test("an app service never hands a script a handle", () => {
+    const found = problems({
+      "sdk/rooms.ts": service(`/** A room.
+ * @wren-handle
+ */
+export class Room {
+  /** Makes one. */
+  constructor() {}
+  /** Leaves. */
+  leave(): void {}
+}
+/** Joins one. */
+export function join(): Room { return new Room(); }`),
+      "apps/demo/wren.ts": service(`import { Room } from "../../sdk/rooms.ts";
+/** The app's room. */
+export function room(): Room { return new Room(); }`),
+      "apps/demo/index.ts": `import { room } from "./wren.ts";
+export function create() { return { wrenService: { room } }; }
+`,
+    });
+    expect(found.join("\n")).toContain("room passes Room; an app's service crosses data only");
+  });
+
+  test("a worker app cannot publish a Wren service", () => {
+    const found = problems({
+      ...demoApp(),
+      "apps/demo/manifest.ts": 'export default { worker: "./worker.ts" };\n',
+    });
+    expect(found.join("\n")).toContain("runs the app in a worker");
+  });
+
+  test("an app service whose adapter would import the app fails", () => {
+    const root = fixture({
+      "apps/demo/wren.ts": service(`/** A length: pixels or automatic. */
+export type Size = { readonly unit: "px"; readonly value: number } | { readonly unit: "auto" };
+/** Sizes something. */
+export function size(s: Size): string { return s.unit; }`),
+      "apps/demo/index.ts": `import { size } from "./wren.ts";
+export function create() {
+  return { wrenService: { size } };
+}
+`,
+    });
+    const ir = readProgram(root, findTaggedModules(root));
+    expect(() => emitProgram(ir)).toThrow("would import the app for Size");
+  });
+
+  test("reading an app service leaves an SDK enum's order alone", () => {
+    const sdk = {
+      "sdk/greeter.ts": service(`/** Picks a side. */
+export function pick(side: "left" | "right"): string { return side; }`),
+    };
+    const alone = readProgram(fixture(sdk), ["sdk/greeter.ts"]);
+    const files = {
+      ...sdk,
+      "apps/demo/wren.ts": service(`/** Picks a side. */
+export function side(s: "right" | "left"): string { return s; }`),
+      "apps/demo/index.ts": `export function create() {
+  return { wrenService: { side: (s: "right" | "left") => s } };
+}
+`,
+    };
+    const root = fixture(files);
+    const both = readProgram(root, findTaggedModules(root));
+    const params = (ir: typeof alone) =>
+      requiredFixtureValue(
+        requiredFixtureValue(
+          requiredFixtureValue(
+            requiredFixtureValue(
+              ir.modules.find((m) => m.file === "sdk/greeter.ts"),
+              'ir.modules.find((m) => m.file === "sdk/greeter.ts")',
+            ).service,
+            'requiredFixtureValue(ir.modules.find((m) => m.file === "sdk/greeter.ts"), "ir.modules.find((m) => m.file === \\"sdk/greeter.ts\\")").service',
+          ).functions[0],
+          'requiredFixtureValue(requiredFixtureValue(ir.modules.find((m) => m.file === "sdk/greeter.ts"), "ir.modules.find((m) => m.file === \\"sdk/greeter.ts\\")").service, "requiredFixtureValue(ir.modules.find((m) => m.file === \\"sdk/greeter.ts\\"), \\"ir.modules.find((m) => m.file === \\\\\\"sdk/greeter.ts\\\\\\")\\").service").functions[0]',
+        ).params[0],
+        'requiredFixtureValue(requiredFixtureValue(requiredFixtureValue(ir.modules.find((m) => m.file === "sdk/greeter.ts"), "ir.modules.find((m) => m.file === \\"sdk/greeter.ts\\")").service, "requiredFixtureValue(ir.modules.find((m) => m.file === \\"sdk/greeter.ts\\"), \\"ir.modules.find((m) => m.file === \\\\\\"sdk/greeter.ts\\\\\\")\\").service").functions[0], "requiredFixtureValue(requiredFixtureValue(ir.modules.find((m) => m.file === \\"sdk/greeter.ts\\"), \\"ir.modules.find((m) => m.file === \\\\\\"sdk/greeter.ts\\\\\\")\\").service, \\"requiredFixtureValue(ir.modules.find((m) => m.file === \\\\\\"sdk/greeter.ts\\\\\\"), \\\\\\"ir.modules.find((m) => m.file === \\\\\\\\\\\\\\"sdk/greeter.ts\\\\\\\\\\\\\\")\\\\\\").service\\").functions[0]").params[0]',
+      ).type;
+    expect(params(both)).toEqual(params(alone));
+    expect(params(both)).toEqual({ k: "enum", options: ["left", "right"] });
   });
 });

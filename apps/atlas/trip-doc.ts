@@ -1,0 +1,512 @@
+// The binding between one trip document and one Atlas window's models.
+//
+// A user edit (a stop, a pin, an annotation, a measurement, a saved view, the route options,
+// Trip Settings, the edition) is one labelled `set` that replaces only the
+// keys it owns (plus `view`); everything else goes out as it came in. A value
+// that comes from elsewhere — the file as it opens, Undo, Revert, a peer — is
+// applied to the models with no `set` at all: pan and zoom, re-resolving
+// stops and plan results never write. Pure apart from signals, so it is
+// bun-tested with fakes.
+
+import type { JsonValue } from "../../sdk/std/json-value.ts";
+import type { DocumentKindSpec } from "../../sdk/lib/documents.ts";
+import { computed, signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
+import { copyAnnotation } from "./annotations.ts";
+import type { AtlasEngine } from "./map-canvas.ts";
+import type { RouteOptions } from "./router.ts";
+import { editionMapName, type StopSource, type StopsModel } from "./stops.ts";
+import {
+  decodePin,
+  decodeTrip,
+  decodeViews,
+  TripFormatError,
+  emptyTrip,
+  MAX_PINS,
+  encodeTrip,
+  type Annotation,
+  type Measure,
+  type Trip,
+  type TripPin,
+} from "./trip-file.ts";
+import { DEFAULT_TRIP, type TripSettings } from "./trip.ts";
+import type { SavedView, ViewPlace, ViewsModel } from "./views.ts";
+
+/** Atlas's trip documents. YoreLink… shares a trip live; invites open as
+ *  atlas:join?…. Every edit is its own Undo step (one action, one step),
+ *  however quickly the same kind of edit follows. */
+export const TRIP_KIND: DocumentKindSpec = {
+  type: "trip",
+  label: "Trips",
+  icon: "earth",
+  content: "json",
+  share: true,
+  scheme: "atlas",
+  coalesce: false,
+};
+
+/** What the binding needs of a window's document (a WindowDocument fits). */
+export interface TripDoc {
+  readonly value: JsonValue;
+  /** The file's name, without its folder (a trip with no file: none). */
+  readonly name?: string;
+  set(value: JsonValue, label: string): void;
+  /** `local`: this program's own `set`; false for Undo, Redo, Revert, a peer. */
+  onChange(fn: (e: { readonly local: boolean }) => void): void;
+  readonly editable: boolean;
+  onShareChange(fn: () => void): void;
+}
+
+export interface TripModels {
+  stops: StopsModel;
+  views: ViewsModel;
+  engine: Pick<
+    AtlasEngine,
+    | "setPins"
+    | "onPinsEdit"
+    | "setAnnotations"
+    | "onAnnotationsEdit"
+    | "setMeasures"
+    | "onMeasuresEdit"
+    | "currentView"
+    | "restoreView"
+    | "setEditable"
+    | "showEdition"
+  >;
+  options: Signal<RouteOptions>;
+  settings: Signal<TripSettings>;
+  edition: Signal<string>;
+}
+
+export interface TripEnv {
+  /** Whether an edition's disc is installed and current ("base" always is). */
+  installed(edition: string): boolean;
+  /** The user's own edition (their last pick in Layers). */
+  activeEdition(): string;
+  /** What a key the trip lacks reads as. */
+  defaults(): { settings: TripSettings; edition: string };
+  /** An incoming value (Undo, Redo, Revert, a peer — not the open)
+   *  replaced the stops: the window shows their route, or none. */
+  stopsApplied?(): void;
+  /** `[atlas-trip]` tracing (`yore.atlas.tripDebug`). */
+  debug?: (...args: unknown[]) => void;
+}
+
+export interface TripBinding {
+  /** Whether the user may edit the trip now (a peer waits for the host). */
+  editable: ReadSignal<boolean>;
+  /** "Planned on the 1992 map — shown on the built-in map.", or null. */
+  editionNote: ReadSignal<string | null>;
+  /** A user edit the models do not report themselves (route options, Trip
+   *  Settings, the edition): writes its part of the trip as one step. */
+  edited(label: string, part: "options" | "settings" | "edition"): void;
+  /** Replaces the stops with a link's (round trip off) as ONE "Route from
+   *  Link" edit, then looks the places up; false when the trip is read only.
+   *  The window plans the route (a plan never writes). */
+  seedRoute(sources: readonly StopSource[]): boolean;
+  /** Reports an edit still waiting on a lookup now (before a close or a
+   *  save; never before an incoming value). */
+  flush(): void;
+  dispose(): void;
+}
+
+/** The note when an incoming trip value (a host's) cannot be applied. */
+export function incomingRefusal(err: unknown): string {
+  const why =
+    err instanceof TripFormatError ? err.message : "This trip’s latest change could not be read.";
+  return `${why} This window shows the trip as it was before.`;
+}
+
+/** The note when the trip's edition is not the one shown. */
+export function editionNoteText(planned: string, shown: string): string {
+  return `Planned on the ${editionMapName(planned)} map — shown on the ${editionMapName(shown)} map.`;
+}
+
+type TripObject = Record<string, JsonValue>;
+
+/** A key `encodeTrip` always writes (null is a value, not an absence). */
+function encodedField(encoded: TripObject, key: string): JsonValue {
+  const value = encoded[key];
+  if (value === undefined) throw new Error(`Atlas: an encoded trip has no ${key}`);
+  return value;
+}
+
+const asObject = (v: JsonValue): TripObject =>
+  v && typeof v === "object" && !Array.isArray(v) ? { ...(v as TripObject) } : {};
+
+/** The keys of `a` and `b` whose values differ. */
+function changedKeys(a: TripObject, b: TripObject): string[] {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+}
+
+/** Which keys an edit owns: the rest of the trip goes out as it came in. */
+export type TripPart =
+  | "stops"
+  | "options"
+  | "settings"
+  | "edition"
+  | "views"
+  | "pins"
+  | "annotations"
+  | "measures";
+
+const PART_KEYS: Record<TripPart, readonly string[] | { prefix: string }> = {
+  stops: ["stops", "roundTrip"],
+  options: ["options"],
+  settings: ["settings"],
+  edition: ["edition"],
+  views: ["views"],
+  pins: { prefix: "pin:" },
+  annotations: { prefix: "note:" },
+  measures: { prefix: "measure:" },
+};
+
+export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBinding {
+  const { stops, views, engine } = models;
+  const dbg = (...a: unknown[]): void => env.debug?.(...a);
+  const editable = signal(doc.editable);
+  const editionNote = signal<string | null>(null);
+  /** Why the last incoming value was not applied (a host on a newer Atlas):
+   *  shown over the edition note until a value applies again. */
+  const refusal = signal<string | null>(null);
+  /** A trip edits only while the document does and its last incoming value
+   *  was readable: a peer that could not read its host's newer trip would
+   *  otherwise write an older one over it. */
+  const canEdit = (): boolean => doc.editable && untrack(() => refusal.get()) === null;
+  const syncEditable = (): void => {
+    const on = canEdit();
+    editable.set(on);
+    engine.setEditable(on);
+  };
+
+  let applying = false;
+  let disposed = false;
+  /** The value this binding last wrote: its own change, not one to apply. */
+  let lastSet: JsonValue | undefined;
+  /** The trip as last applied or written: an edit replaces only its own
+   *  keys in it, and an incoming value applies only the keys it changes. */
+  let base: TripObject = {};
+  let pins: TripPin[] = [];
+  let annotations: Annotation[] = [];
+  let measures: Measure[] = [];
+  /** The edition the trip names (kept when another is shown). */
+  let tripEdition = env.defaults().edition;
+  let ticket = 0;
+  let first = true;
+  /** An incoming value replaced the stops and the window has not heard it
+   *  yet (stopsApplied waits for the re-resolve). */
+  let owedStops = false;
+  const payStops = (): void => {
+    if (!owedStops) return;
+    owedStops = false;
+    env.stopsApplied?.();
+  };
+
+  const write = (label: string, part: TripPart): void => {
+    if (applying || disposed) return;
+    if (!canEdit()) {
+      dbg("skipped write (read only)", label);
+      return;
+    }
+    const encoded = encodeTrip({
+      edition: tripEdition,
+      stops: stops.snapshot(),
+      roundTrip: untrack(() => stops.roundTrip.get()),
+      options: { ...untrack(() => models.options.get()) },
+      settings: { ...untrack(() => models.settings.get()) },
+      view: engine.currentView(),
+      views: views.list(),
+      pins,
+      annotations,
+      measures,
+    });
+    let next: TripObject = { ...base };
+    // A new trip says what it is, and which map it is planned on, once.
+    if (!("format" in next)) {
+      next.format = encodedField(encoded, "format");
+      next.version = encodedField(encoded, "version");
+      if (!("edition" in next)) next.edition = encodedField(encoded, "edition");
+    }
+    const keys = PART_KEYS[part];
+    if ("prefix" in keys) {
+      const { prefix } = keys;
+      next = Object.fromEntries(Object.entries(next).filter(([k]) => !k.startsWith(prefix)));
+      for (const k of Object.keys(encoded))
+        if (k.startsWith(prefix)) next[k] = encodedField(encoded, k);
+    } else for (const k of keys) next[k] = encodedField(encoded, k);
+    // Where the map was goes out with each real edit (ruling 4).
+    next.view = encodedField(encoded, "view");
+    dbg("set", label, changedKeys(base, next));
+    base = next;
+    lastSet = next;
+    doc.set(next, label);
+  };
+
+  const apply = (value: JsonValue): void => {
+    let trip: Trip;
+    try {
+      trip = decodeTrip(value, env.defaults());
+    } catch (err) {
+      // Open refused this before any window; a later bad value (a host on a
+      // newer Atlas) is not applied, and the note line says why the trip
+      // stopped following it. Work the last good value started (an edition
+      // switch, its stops) still finishes.
+      console.warn("atlas: a trip value could not be applied", err);
+      refusal.set(incomingRefusal(err));
+      syncEditable();
+      return;
+    }
+    const wasRefused = untrack(() => refusal.get()) !== null;
+    refusal.set(null);
+    if (wasRefused) syncEditable();
+    const incoming = asObject(value);
+    const changed = first ? null : new Set(changedKeys(base, incoming));
+    const has = (k: string): boolean => changed === null || changed.has(k);
+    const hasPrefix = (p: string): boolean =>
+      changed === null || [...changed].some((k) => k.startsWith(p));
+    dbg(first ? "open" : "apply", changed ? [...changed] : Object.keys(incoming));
+    const restore = first ? trip.view : null;
+    const opening = first;
+    first = false;
+    base = incoming;
+    let stopsLoaded = false;
+    applying = true;
+    try {
+      if (has("stops") || has("roundTrip")) {
+        if (!opening && stops.pendingEdits())
+          dbg("skipped write", "a stop edit waiting on its lookup: the incoming stops replace it");
+        stops.load(trip.stops, trip.roundTrip);
+        stopsLoaded = true;
+      }
+      if (has("views")) views.load(trip.views);
+      if (hasPrefix("pin:")) {
+        pins = trip.pins.map((p) => ({ ...p }));
+        engine.setPins(pins);
+      }
+      if (hasPrefix("note:")) {
+        annotations = trip.annotations.map(copyAnnotation);
+        engine.setAnnotations(annotations);
+      }
+      if (hasPrefix("measure:")) {
+        measures = trip.measures.map((m) => ({ ...m }));
+        engine.setMeasures(measures);
+      }
+      if (has("options")) models.options.set({ ...trip.options });
+      if (has("settings")) models.settings.set({ ...trip.settings });
+    } finally {
+      applying = false;
+    }
+    // stopsApplied follows the re-resolve, so rows still being looked up
+    // read as pending (the window plans once they settle). It is owed until
+    // then, even past a newer edition change that supersedes this one.
+    if (stopsLoaded && !opening) owedStops = true;
+    if (opening || has("edition")) showTripEdition(trip, restore);
+    else {
+      if (stopsLoaded) reresolveStale(untrack(() => models.edition.get()));
+      payStops();
+    }
+  };
+
+  /** Looks up again every typed place found on another edition, or never
+   *  (a row saved while its lookup was still out). Writes nothing. */
+  const reresolveStale = (onMap: string): void => {
+    const stale = stops
+      .snapshot()
+      .some(
+        (s) => s.source.kind === "place" && s.source.query.trim() !== "" && s.resolvedOn !== onMap,
+      );
+    if (!stale) return;
+    dbg("re-resolve", "→", onMap);
+    stops.reresolve(onMap);
+  };
+
+  /** Shows the trip's edition when its disc is here, else the fallback
+   *  (never installing), then re-resolves the stops planned on another. */
+  const showTripEdition = (trip: Trip, restore: Trip["view"]): void => {
+    tripEdition = trip.edition;
+    const active = env.activeEdition();
+    const shown = env.installed(trip.edition)
+      ? trip.edition
+      : env.installed(active)
+        ? active
+        : "base";
+    const mine = ++ticket;
+    void engine
+      .showEdition(shown)
+      .catch(() => false)
+      .then((ok) => {
+        if (disposed || mine !== ticket) return;
+        if (ok && untrack(() => models.edition.get()) !== shown) models.edition.set(shown);
+        const onMap = untrack(() => models.edition.get());
+        editionNote.set(onMap === tripEdition ? null : editionNoteText(tripEdition, onMap));
+        if (onMap !== trip.edition) dbg("edition", trip.edition, "→", onMap);
+        if (restore) engine.restoreView(restore);
+        reresolveStale(onMap);
+        payStops();
+      })
+      .catch((error: unknown) => {
+        console.warn("atlas: showing the trip's edition failed", error);
+      });
+  };
+
+  const unsubs: (() => void)[] = [
+    stops.onEdit((label) => {
+      write(label, "stops");
+    }),
+    views.onEdit((label) => {
+      write(label, "views");
+    }),
+    engine.onPinsEdit((next, label) => {
+      pins = next.map((p) => ({ ...p }));
+      write(label, "pins");
+    }),
+    engine.onAnnotationsEdit((next, label) => {
+      annotations = next.map(copyAnnotation);
+      write(label, "annotations");
+    }),
+    engine.onMeasuresEdit((next, label) => {
+      measures = next.map((m) => ({ ...m }));
+      write(label, "measures");
+    }),
+  ];
+
+  // Undo, Redo, Revert or a peer: applied as it comes. A stop edit still
+  // waiting on its lookup survives a value that leaves the stops alone.
+  // Only the echo of this binding's own set is skipped: Redo of the newest
+  // step restores that very object, from elsewhere (`local` false).
+  doc.onChange((e) => {
+    if (disposed || (e.local && doc.value === lastSet)) return;
+    apply(doc.value);
+  });
+  doc.onShareChange(() => {
+    if (disposed) return;
+    const was = untrack(() => editable.get());
+    syncEditable();
+    // Turned read only (the host left) with a stop edit still waiting on its
+    // lookup: it can no longer be written, so the stops go back to the trip.
+    if (was && !canEdit() && stops.pendingEdits()) {
+      dbg("skipped write (read only)", "a stop edit waiting on its lookup: the stops go back");
+      const trip = decodeTrip(base, env.defaults());
+      applying = true;
+      try {
+        stops.load(trip.stops, trip.roundTrip);
+      } finally {
+        applying = false;
+      }
+      reresolveStale(untrack(() => models.edition.get()));
+      owedStops = true;
+      payStops();
+    }
+  });
+
+  engine.setEditable(canEdit());
+  apply(doc.value);
+
+  return {
+    editable,
+    editionNote: computed(() => refusal.get() ?? editionNote.get()),
+    edited(label, part) {
+      if (applying || disposed) return;
+      // Read only (a peer before its host): nothing is written, and the
+      // trip's own edition and note stay what the document says.
+      if (!canEdit()) {
+        dbg("skipped write (read only)", label);
+        return;
+      }
+      if (part === "edition") {
+        // The user put another edition on the map (Layers): it is the trip's.
+        ticket++;
+        tripEdition = untrack(() => models.edition.get());
+        editionNote.set(null);
+        // A superseded incoming value's stops are still owed to the window.
+        payStops();
+      }
+      write(label, part);
+    },
+    seedRoute(sources) {
+      if (disposed || !canEdit()) return false;
+      stops.flushPending();
+      applying = true;
+      try {
+        stops.load(
+          sources.map((source, i) => ({
+            id: `stop-${String(i + 1)}`,
+            source,
+            resolved:
+              source.kind === "point"
+                ? { lon: source.lon, lat: source.lat, label: source.label }
+                : null,
+            resolvedOn: null,
+          })),
+          false,
+        );
+      } finally {
+        applying = false;
+      }
+      write("Route from Link", "stops");
+      reresolveStale(untrack(() => models.edition.get()));
+      return true;
+    },
+    flush() {
+      if (!disposed) stops.flushPending();
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const u of unsubs) u();
+    },
+  };
+}
+
+/** Legacy per-user pushpins (`/Home/Documents/Atlas Pushpins.json`, an array
+ *  of `{ lon, lat, label }`) and saved views (prefs "atlas"/"views"), as a
+ *  trip's items. Damaged entries are dropped. */
+export function legacyItems(
+  pinsJson: unknown,
+  viewsValue: unknown,
+  newId: () => string,
+): { pins: TripPin[]; views: SavedView[] } {
+  // The trip file's own decoders and caps: a legacy file is as untrusted as a trip.
+  const pins: TripPin[] = [];
+  if (Array.isArray(pinsJson))
+    for (const p of pinsJson) {
+      if (pins.length >= MAX_PINS) break;
+      if (!p || typeof p !== "object" || Array.isArray(p)) continue;
+      const pin = decodePin("", { ...p, n: pins.length + 1 });
+      if (pin) pins.push({ ...pin, id: newId() });
+    }
+  // Each entry gets a stand-in id to be decoded with; the kept ones get new ids.
+  const views = decodeViews(
+    Array.isArray(viewsValue)
+      ? viewsValue.map((v: unknown, i) =>
+          v && typeof v === "object" && !Array.isArray(v) ? { ...v, id: String(i) } : v,
+        )
+      : [],
+  ).map((v) => ({ ...v, id: newId() }));
+  return { pins, views };
+}
+
+/** `value` with legacy pins and saved views added (and `view`): the
+ *  "Import Pushpins" edit. Nothing else in the trip changes. */
+export function withLegacyItems(
+  value: JsonValue,
+  legacy: { pins: TripPin[]; views: SavedView[] },
+  view: ViewPlace,
+): JsonValue {
+  const next = asObject(value);
+  const encoded = encodeTrip({
+    ...emptyTrip(DEFAULT_TRIP, ""),
+    pins: legacy.pins,
+    views: legacy.views,
+    view,
+  });
+  if (!("format" in next)) {
+    next.format = encodedField(encoded, "format");
+    next.version = encodedField(encoded, "version");
+  }
+  for (const k of Object.keys(encoded))
+    if (k.startsWith("pin:")) next[k] = encodedField(encoded, k);
+  next.views = encodedField(encoded, "views");
+  next.view = encodedField(encoded, "view");
+  return next;
+}

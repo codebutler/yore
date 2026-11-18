@@ -5,6 +5,7 @@ import type { ProxyManifest } from "../../vnet/internal/proxy/types.ts";
 import type { WindowManifest } from "../../windows/internal/window-mount-contract.ts";
 import type { AppVfs } from "../../files/internal/vfs-instance.ts";
 import type { ToolkitAppContext, ToolkitAppWindowContext } from "../../windows/toolkit-context.ts";
+import type { Program } from "../../program/internal/program.ts";
 
 /** Finite window lifecycle bound to one exact process record. */
 export interface AppWindowContext extends ToolkitAppWindowContext {
@@ -68,6 +69,10 @@ export interface AppLifecycleContext {
  * fallback is installed here. */
 export interface AppFactoryContext extends ToolkitAppContext {
   readonly appId: string;
+  /** The running app as a program (`sdk/system/program.ts`): its title is the
+   * manifest's label, `app(program)` is its id and `end(program)` quits it.
+   * One per process record — every `create` of the record gets this object. */
+  readonly program: Program;
   readonly windows: AppWindowContext;
   /** Existing VFS operations scoped to this exact process record. Runtime
    * initialization and desktop-owned disposal are physically absent. */
@@ -120,9 +125,14 @@ export interface AppInstance {
   };
   openIm?(...args: unknown[]): unknown;
   openCompose?(...args: unknown[]): unknown;
+  addEvent?(...args: unknown[]): unknown;
   openConsole?(...args: unknown[]): unknown;
   openWith?(...args: unknown[]): unknown;
   runFileAction?(id: string, ctx: { entry: unknown }): unknown;
+  /** The app's Wren service (`apps/<id>/wren.ts`, `import "<id>" for …`):
+   *  the members that file exports. The generator checks them; the generated
+   *  bindings call them on a program's behalf, after its permission. */
+  wrenService?: object;
 }
 
 // A manifest thunk resolves to either a modern create() factory module or a

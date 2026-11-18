@@ -1,64 +1,748 @@
-// view.ts — Atlas's commands/search/statusbar CHROME (sdk/gui toolkit). The
-// map itself — canvas drawing, pan/zoom pointer handling, tiled-data
-// streaming, pushpins, and the edition/layers menu — is DOM-owning engine
-// machinery that stays in map-canvas.ts (the routing graph search itself is
-// pure and lives in store.ts). This file owns only the toolbar/search/
-// statusbar widgets, wires their clicks straight to the engine's plain
-// methods, and hands map-canvas.ts the retained stage Box it composes into.
+// view.ts — Atlas's window: the dock layout (Find, Directions, Pins, Layers,
+// Itinerary and Overview panels around the map), the three-tool toolbar and
+// its commands, and the status bar. The map itself — canvas drawing, pan/zoom
+// pointer handling, tiled-data streaming, pushpins — is the engine in
+// map-canvas.ts; routing and the Find index run in the routing worker
+// (route-worker.ts, reached through route-client.ts). Each panel is built by
+// its module under panels/ from one AtlasContext (context.ts).
 
+import { must } from "./must.ts";
 import {
   Box,
   Command,
-  SearchField,
-  ToolbarItem,
+  type Menu,
+  DockLayout,
   StatusBar,
-  each,
-  effect,
-  computed,
-  accentColor as accent,
-  windowColor as bgWindow,
-  percent,
-  type Window,
-  Style,
   Text,
+  closePanel,
+  computed,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
+  effect,
+  signal,
+  untrack,
+  type Widget,
+  type Window,
 } from "../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { createAtlasState, type AtlasMode, type CitySuggestion } from "./store.ts";
+import { ShareStatus } from "../../sdk/gui/status.ts";
+import type { WindowDocument } from "../../sdk/gui/document.ts";
+import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { createAtlasState, formatCoords, formatScale } from "./store.ts";
 import { mountAtlasEngine } from "./map-canvas.ts";
+import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client.ts";
+import type { PlanResult } from "./route-plan.ts";
+import { shownRouteValue, windowScriptTarget, type AtlasScriptTarget } from "./script-service.ts";
+import type { AtlasRoute } from "./wren.ts";
+import { candidates, type SearchIndex } from "./search-index.ts";
+import { createStops, loadTrip, type Stop, type StopSource, type TripStore } from "./stops.ts";
+import { tripId } from "./trip-file.ts";
+import { bindTrip, type TripBinding, type TripDoc } from "./trip-doc.ts";
+import { printTrip } from "./print.ts";
+import {
+  calendarDays,
+  DIRECTIONS_KIND,
+  directionsMail,
+  directionsMailBody,
+  stopNames,
+} from "./share-out.ts";
+import { routeLink } from "./links.ts";
+import type { Itinerary } from "./itinerary.ts";
+import { loadAppModule } from "../../sdk/system/apps.ts";
+import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
+import type { RouteOptions } from "./router.ts";
+import { describePlace } from "./nearest.ts";
+import { ROAD_SOURCES, discMeta, editionData, getActiveEditionId } from "./data-source.ts";
+import { batch, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
+import { wireMapMenu } from "./map-menu.ts";
+import type { AtlasContext } from "./context.ts";
+import {
+  asksDirections,
+  createLayerVisibility,
+  hasDirectionsData,
+  layerValues,
+  persistLayers,
+  type LayerStore,
+} from "./layers.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
+import { tigerMeta } from "./editions.ts";
+import { buildFindPanel } from "./panels/find.ts";
+import { createVoice } from "../../sdk/system/speech.ts";
+import { createReader } from "./speak.ts";
+import { itineraryRows } from "./instructions.ts";
+import { buildDirectionsPanel, directionsMenu } from "./panels/directions.ts";
+import { createDirections, routingChanged, rowState } from "./directions-model.ts";
+import { now } from "../../sdk/std/time.ts";
+import { buildPinsPanel, pinsMenu } from "./panels/pins.ts";
+import { createViews } from "./views.ts";
+import { buildLayersPanel } from "./panels/layers.ts";
+import { buildItineraryPanel } from "./panels/itinerary.ts";
+import { buildOverviewPanel } from "./panels/overview.ts";
 
-type AtlasEngine = ReturnType<typeof mountAtlasEngine>;
+/** Find, Directions and Pins tabbed at the top of a 290px left column, Layers
+ *  (with Overview) below them; Itinerary 250px under the map. Itinerary and
+ *  Overview start closed: Show puts them back here. */
+const ATLAS_DEFAULT_LAYOUT = ["itinerary", "overview"].reduce(
+  closePanel,
+  dockLayout(
+    dockSplit(
+      "x",
+      [
+        dockSplit(
+          "y",
+          [
+            dockTabs(["find", "directions", "pins"], "directions"),
+            dockTabs(["layers", "overview"], "layers"),
+          ],
+          // Weights (this split holds no center): Layers about 40% of the
+          // column, so Find and Directions keep the room they need.
+          [3, 2],
+        ),
+        dockSplit("y", [dockCenter(), dockTabs(["itinerary"])], [1, 250]),
+      ],
+      [290, 1],
+    ),
+  ),
+);
+
+const PANELS: {
+  id: string;
+  title: string;
+  icon: string;
+  build(ctx: AtlasContext): Widget;
+  /** The panel's ⋯ menu. */
+  menu?(ctx: AtlasContext): Menu;
+}[] = [
+  { id: "find", title: "Find", icon: "search", build: buildFindPanel },
+  {
+    id: "directions",
+    title: "Directions",
+    icon: "directions",
+    build: buildDirectionsPanel,
+    menu: directionsMenu,
+  },
+  { id: "pins", title: "Pins", icon: "map-pin", build: buildPinsPanel, menu: pinsMenu },
+  { id: "layers", title: "Layers", icon: "database", build: buildLayersPanel },
+  { id: "itinerary", title: "Itinerary", icon: "list-box", build: buildItineraryPanel },
+  { id: "overview", title: "Overview", icon: "map", build: buildOverviewPanel },
+];
+
+/** The nearest road and town are asked at most this often (ms). */
+const NEAREST_INTERVAL_MS = 100;
+
+export interface AtlasViewDeps {
+  /** Starts the routing worker (a test gives a fake). */
+  spawnRouteWorker?: () => WorkerLike;
+  /** The trip the window shows (a document kind's); none: an empty trip
+   *  kept in memory. */
+  document?: WindowDocument;
+  /** The editions installed at their current version when the trip opened
+   *  ("base" always is). */
+  installed?: ReadonlySet<string>;
+}
 
 export interface AtlasViewHandle {
   root: Window;
+  context: AtlasContext;
+  /** Reports an edit still waiting on a lookup (before the window closes). */
+  flush(): void;
+  /** An `atlas:route` link: its stops as one "Route from Link" edit, then
+   *  Get Directions once the places are found. */
+  seedRoute(sources: readonly StopSource[]): boolean;
+  /** What a script's `import "atlas" for Atlas` acts on in this window. */
+  scriptTarget: AtlasScriptTarget;
+  /** The route this window shows, as `Atlas.shownRoute` publishes it. */
+  shownRoute: ReadSignal<AtlasRoute | null>;
   onQuit(): void;
 }
 
-function atlasView(cx: ViewCx): AtlasViewHandle {
+/** A trip with no file (a headless view): edits stay in memory. */
+function memoryTrip(): TripDoc {
+  let value: JsonValue = {};
+  return {
+    get value() {
+      return value;
+    },
+    set(v) {
+      value = v;
+    },
+    onChange() {},
+    editable: true,
+    onShareChange() {},
+  };
+}
+
+function spawnRouteWorker(): WorkerLike {
+  const w = new Worker(new URL("./route-worker.ts", import.meta.url), { type: "module" });
+  return {
+    postMessage: (m) => {
+      w.postMessage(m);
+    },
+    terminate: () => {
+      w.terminate();
+    },
+    set onmessage(fn: ((e: { data: unknown }) => void) | null) {
+      w.onmessage =
+        fn &&
+        ((e) => {
+          fn({ data: e.data });
+        });
+    },
+    set onerror(fn: ((e: unknown) => void) | null) {
+      w.onerror =
+        fn &&
+        ((e) => {
+          fn(e);
+        });
+    },
+  };
+}
+
+function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
+  const window = cx.window;
   const state = createAtlasState();
 
-  const stage = new Box().grow().minH(0).relative().clip();
-  const engine: AtlasEngine = mountAtlasEngine(stage, state, cx.window);
+  const stage = new Box().grow().minH(0).minW(0).relative().clip();
+  const engine = mountAtlasEngine(stage, state, window, { newId: tripId });
+
+  // The routing worker plans routes and builds Find's index; the index comes
+  // back once as plain data and every query is answered here, synchronously.
+  // Detailed and the TIGER editions route on their discs' own data (read here,
+  // parsed in the worker).
+  const routeClient = createRouteClient(
+    deps.spawnRouteWorker ?? spawnRouteWorker,
+    storage.getBool("yore.atlas.routeDebug"),
+    editionData,
+    storage.getBool("yore.atlas.addressDebug"),
+  );
+  // Whether the Detailed or TIGER disc on the map has routing roads (null:
+  // not read, or another edition). Read again after Layers installs or updates a disc.
+  const editionRouting = signal<boolean | null>(null);
+  let routingTicket = 0;
+  const recheckEditionRouting = (): void => {
+    const ticket = ++routingTicket;
+    const edition = untrack(() => state.edition.get());
+    if (!asksDirections(edition)) {
+      editionRouting.set(null);
+      return;
+    }
+    discMeta(edition)
+      .then((meta) => {
+        if (ticket !== routingTicket) return;
+        let has = hasDirectionsData(meta as JsonValue);
+        try {
+          tigerMeta(meta as JsonValue);
+        } catch (err) {
+          // A TIGER disc this Atlas cannot route on (another tile size, a
+          // malformed member): say so, and route on the built-in highways.
+          console.warn(`atlas: ${edition}'s routing data cannot be used`, err);
+          has = false;
+        }
+        // A disc updated in the session: the worker reads its roads again.
+        // From null (first read after a switch) the switch already forgot them.
+        if (
+          routingChanged(
+            untrack(() => editionRouting.get()),
+            has,
+          )
+        )
+          routeClient.forgetEdition(edition);
+        editionRouting.set(has);
+      })
+      .catch((err: unknown) => {
+        console.warn(`atlas: ${edition}'s meta could not be read`, err);
+      });
+  };
+  let quitting = false;
+  const workerIndex = signal<SearchIndex | null>(null);
+  let indexFailed = false;
+  let indexRetried = false;
+  let indexTicket = 0;
+  // Find and the stop fields search the shown edition's places: Detailed's
+  // own (Anchorage, Honolulu, San Juan) once its roads are in the worker.
+  // The last index stays until the new edition's lands.
+  let editionShown = false;
+  /** The edition `workerIndex` is for. */
+  let indexEdition: string | null = null;
+  const requestIndex = (): void => {
+    const ticket = ++indexTicket;
+    const edition = untrack(() => state.edition.get());
+    routeClient
+      .index(edition)
+      .then((idx) => {
+        if (quitting || ticket !== indexTicket) return;
+        indexEdition = edition;
+        workerIndex.set(idx);
+        // The stop rows waiting for this edition's index are looked up on it
+        // (address rows were looked up at the switch).
+        stops.indexLanded(edition);
+      })
+      .catch((err: unknown) => {
+        if (quitting || ticket !== indexTicket) return;
+        indexFailed = true;
+        console.warn("atlas: the Find index could not be built", err);
+        // Rows waiting for it ask once more; after that they settle.
+        if (indexRetried) {
+          stops.indexUnavailable();
+          indexGaveUp();
+        } else if (stops.waitingForIndex() || indexWaiters.length) ensureIndex();
+      });
+  };
+  effect(() => {
+    const edition = state.edition.get();
+    untrack(() => {
+      // Read the disc's roads afresh on every switch to it: the plan the
+      // switch runs must not use roads read off a disc since replaced.
+      if (edition !== "base") routeClient.forgetEdition(edition);
+      recheckEditionRouting();
+      // A new edition's index gets its own retry.
+      indexFailed = false;
+      indexRetried = false;
+      requestIndex();
+      // On a switch, addresses are looked up again at once; places wait for
+      // the index. (The first run, at build, has no stops yet.)
+      if (editionShown) stops.reresolve(edition);
+      editionShown = true;
+    });
+  });
+  // Find and the stop rows ask again, once, when the shown edition's index
+  // request died (with the worker, or reading the disc).
+  const ensureIndex = (): void => {
+    const have =
+      untrack(() => workerIndex.get()) && indexEdition === untrack(() => state.edition.get());
+    if (!indexFailed || indexRetried || have) return;
+    indexRetried = true;
+    indexFailed = false;
+    requestIndex();
+  };
+  // The worker has no pushpins; the page's are added to its index.
+  const index = signal<SearchIndex | null>(null);
+  /** Scripts waiting for the shown edition's index (a cold Atlas has none yet). */
+  let indexWaiters: { resolve(idx: SearchIndex): void; reject(err: Error): void }[] = [];
+  const shownIndex = (): SearchIndex | null => {
+    const idx = untrack(() => index.get());
+    return idx && indexEdition === untrack(() => state.edition.get()) ? idx : null;
+  };
+  effect(() => {
+    const idx = workerIndex.get();
+    const pins = state.pins.get();
+    index.set(idx && { ...idx, pins: pins.slice() });
+    const ready = untrack(shownIndex);
+    if (ready && indexWaiters.length) {
+      const waiting = indexWaiters;
+      indexWaiters = [];
+      for (const w of waiting) w.resolve(ready);
+    }
+  });
+  /** The shown edition's index once it is here (pins included). A waiter
+   *  whose caller ended (`signal`) leaves the list and rejects. */
+  const whenIndex = (signal?: AbortSignal): Promise<SearchIndex> => {
+    const ready = shownIndex();
+    if (ready) return Promise.resolve(ready);
+    if (signal?.aborted) return Promise.reject(new Error("the program ended"));
+    ensureIndex();
+    return new Promise((resolve, reject) => {
+      const waiter = {
+        resolve: (idx: SearchIndex) => {
+          signal?.removeEventListener("abort", ended);
+          resolve(idx);
+        },
+        reject: (err: Error) => {
+          signal?.removeEventListener("abort", ended);
+          reject(err);
+        },
+      };
+      function ended(): void {
+        indexWaiters = indexWaiters.filter((w) => w !== waiter);
+        reject(new Error("the program ended"));
+      }
+      signal?.addEventListener("abort", ended, { once: true });
+      indexWaiters.push(waiter);
+    });
+  };
+  /** The index could not be built (its retry failed too): scripts waiting hear why. */
+  const indexGaveUp = (): void => {
+    const waiting = indexWaiters;
+    indexWaiters = [];
+    for (const w of waiting) w.reject(new Error("the map's places could not be loaded"));
+  };
+
+  const tripStore: TripStore = {
+    get: () => getAppValue("atlas", "trip"),
+    set: (v) => {
+      setAppValue("atlas", "trip", v);
+    },
+  };
+  /** Matches a stop row's lookup sees (the index's own search is capped at 1000). */
+  const STOP_LOOKUP_LIMIT = 1000;
+  const stops = createStops({
+    newId: tripId,
+    edition: () => untrack(() => state.edition.get()),
+    lookup: (q) => {
+      const idx = untrack(() => index.get());
+      // The shown edition's index is on its way: the row waits for it.
+      if (indexEdition !== untrack(() => state.edition.get())) return null;
+      // Every match: a row finds the place it had among all of them.
+      return idx ? candidates(idx, q, STOP_LOOKUP_LIMIT) : [];
+    },
+    lookupAddress: (q, lane) =>
+      routeClient
+        .address(
+          untrack(() => state.edition.get()),
+          q,
+          lane,
+        )
+        .then((a) => (isSuperseded(a) ? null : a)),
+    // A row found the index missing: ask again, or settle when that failed too.
+    onIndexNeeded: () => {
+      if (!indexFailed) return;
+      if (indexRetried)
+        queueMicrotask(() => {
+          stops.indexUnavailable();
+        });
+      else ensureIndex();
+    },
+  });
+  const plan = signal<PlanResult | null>(null);
+  let tripRef: TripBinding | null = null;
+  const directions = createDirections({
+    stops,
+    routeClient,
+    plan,
+    tripStore,
+    edition: state.edition,
+    now,
+    debug: storage.getBool("yore.atlas.routeDebug"),
+    // The trip binding is made below; until then the trip is editable.
+    editable: () => (tripRef ? untrack(() => must(tripRef, "tripRef").editable.get()) : true),
+  });
+  onCleanup(() => {
+    directions.dispose();
+  });
+  // The itinerary row the user picked, linked between map, ribbon and table.
+  const selectedStep = signal<number | null>(null);
+  // The engine's draw reads its own signals (the scale); untracked, so only
+  // a new plan repaints the route. A new plan drops the selection.
+  effect(() => {
+    const p = plan.get();
+    untrack(() => {
+      engine.setPlan(p);
+      selectedStep.set(null);
+    });
+  });
+  effect(() => {
+    const step = selectedStep.get();
+    untrack(() => {
+      engine.setSelectedStep(step);
+    });
+  });
+  // Hovering a stretch of the route on the map selects its row.
+  engine.onHoverStep((step) => {
+    selectedStep.set(step);
+  });
+
+  // Read Directions Aloud: one Voice per window (the user's preferred voice and
+  // rate), made on the first reading and let go on quit. Each step's row is
+  // selected as it starts; a new plan or Clear Route stops it.
+  const readerDebug = storage.getBool("yore.atlas.routeDebug");
+  let voice: ReturnType<typeof createVoice> | null = null;
+  const reader = createReader({
+    steps: () => plan.get()?.itinerary.steps ?? [],
+    facts: (i) => {
+      const it = plan.get()?.itinerary;
+      return it ? itineraryRows(it)[i]?.facts : undefined;
+    },
+    voice: () => (voice ??= createVoice()),
+    select: (i) => {
+      selectedStep.set(i);
+    },
+    onStart: () => {
+      voice?.unlock();
+      dock.show("itinerary");
+    },
+    debug: readerDebug
+      ? (line) => {
+          console.debug("[atlas-route] read", line);
+        }
+      : undefined,
+  });
+  onCleanup(() => {
+    reader.dispose();
+  });
+  effect(() => {
+    plan.get();
+    untrack(() => {
+      reader.stop();
+    });
+  });
+
+  // The Layers panel's switches, saved under prefs "atlas"/"layers"; the
+  // engine redraws when one changes (reads tracked, the call untracked).
+  const layerStore: LayerStore = {
+    get: () => getAppValue("atlas", "layers"),
+    set: (v) => {
+      setAppValue("atlas", "layers", v);
+    },
+  };
+  const layers = createLayerVisibility(layerStore);
+  persistLayers(layers, layerStore);
+  effect(() => {
+    const v = layerValues(layers);
+    untrack(() => {
+      engine.setLayers(v);
+    });
+  });
+
+  const dock = new DockLayout({ persistKey: "atlas.dock", defaultLayout: ATLAS_DEFAULT_LAYOUT })
+    .floating()
+    .center(stage)
+    .grow()
+    .minW(0)
+    .minH(0);
+  // The trip document: opening, Undo, Revert and a peer's change load the
+  // models; each user edit writes the trip as one step (trip-doc.ts).
+  const views = createViews({ newId: tripId });
+  const options: Signal<RouteOptions> = {
+    get: () => ({
+      objective: directions.objective.get(),
+      avoidTolls: directions.avoidTolls.get(),
+      avoidFerries: directions.avoidFerries.get(),
+    }),
+    set: (o) => {
+      batch(() => {
+        directions.objective.set(o.objective);
+        directions.avoidTolls.set(o.avoidTolls);
+        directions.avoidFerries.set(o.avoidFerries);
+      });
+    },
+  };
+  const installed = deps.installed ?? new Set(["base"]);
+  const tripDebug = storage.getBool("yore.atlas.tripDebug");
+  const trip: TripBinding = (tripRef = bindTrip(
+    deps.document ?? memoryTrip(),
+    {
+      stops,
+      views,
+      engine,
+      options,
+      settings: directions.trip,
+      edition: state.edition,
+    },
+    {
+      // What is on the map now is installed too (a disc Layers installed).
+      installed: (id) => installed.has(id) || id === untrack(() => state.edition.get()),
+      activeEdition: getActiveEditionId,
+      defaults: () => ({ settings: loadTrip(tripStore), edition: getActiveEditionId() }),
+      stopsApplied: () => {
+        showStopsRoute();
+      },
+      debug: tripDebug
+        ? (...a) => {
+            console.debug("[atlas-trip]", ...a);
+          }
+        : undefined,
+    },
+  ));
+  onCleanup(() => {
+    trip.dispose();
+  });
+  // A trip that opens with a route (two places or more) shows it again, and
+  // so does Undo, Redo, Revert or a peer's value that brings the stops back
+  // (trip-doc's stopsApplied, below): the directions start once the places
+  // are ready (a plan never writes). Any stops edit first hands the button
+  // back.
+  let disarmResume = (): void => {};
+  function showStopsRoute(): void {
+    disarmResume();
+    const rows = untrack(() => stops.stops.get());
+    if (rows.filter((r) => r.resolved).length < 2) {
+      directions.stopRoute();
+      // Places still being looked up (a peer's or Undo's stops, re-resolved
+      // on this map): the route is planned once they settle with two.
+      if (!rows.some((r) => rowState(r) === "pending")) return;
+    }
+    let unsubscribe = (): void => {};
+    const resume = effect(() => {
+      if (directions.request.get().kind !== "ready") return;
+      untrack(() => {
+        if (!directions.started.get()) directions.getDirections();
+      });
+      queueMicrotask(() => {
+        stopResume();
+      });
+    });
+    const stopResume = (): void => {
+      resume();
+      unsubscribe();
+    };
+    unsubscribe = stops.onEdit(() => {
+      stopResume();
+    });
+    disarmResume = stopResume;
+  }
+  if (untrack(() => stops.stops.get()).filter((r) => r.resolved).length >= 2) showStopsRoute();
+  onCleanup(() => {
+    disarmResume();
+  });
+  const context: AtlasContext = {
+    window,
+    engine,
+    stops,
+    routeClient,
+    tripStore,
+    directions,
+    plan,
+    selectedStep,
+    index,
+    ensureIndex,
+    edition: state.edition,
+    editionRouting,
+    recheckEditionRouting,
+    layers,
+    pins: state.pins,
+    layerSupport: state.layerSupport,
+    views,
+    dock,
+    findRequested: signal(0),
+    findQuery: signal(""),
+    reader,
+    trip,
+  };
+  for (const p of PANELS)
+    dock.panel({
+      id: p.id,
+      title: p.title,
+      icon: p.icon,
+      minWidth: 150,
+      ...(p.menu ? { menu: p.menu(context) } : {}),
+    });
+  wireMapMenu(context);
+  // Panels are built the first time they show.
+  dock.onPanelNeeded((id) => {
+    const p = PANELS.find((x) => x.id === id);
+    if (p) dock.panelContent(id, p.build(context));
+  });
+  // The Itinerary opens with the first plan that has steps; after that it
+  // stays as the user leaves it. It opens in a task of its own: building the
+  // panel (table, ribbon canvas) in the task that applies the plan made one
+  // main-thread task of 57–90 ms on the first route (profiled in TIGER Task 16:
+  // the plan's own application is about 15 ms, the panel's first build about 30).
+  let itineraryShown = false;
+  effect(() => {
+    const steps = plan.get()?.itinerary.steps.length ?? 0;
+    if (itineraryShown || !steps) return;
+    itineraryShown = true;
+    // A quit before the task runs leaves the disposed dock alone.
+    setTimeout(() => {
+      if (!quitting) dock.show("itinerary");
+    }, 0);
+  });
 
   // ── Commands ─────────────────────────────────────────────────────
-  // The old toolbar's buttons. Atlas has no titlebar commands (its title
-  // list is empty); the toolbar below is where they live.
-  const modeCommand = (mode: AtlasMode, label: string, icon: string) =>
-    new Command(`atlas.mode-${mode}`, label)
-      .icon(icon)
-      .group("Map")
-      .bindChecked(computed(() => state.mode.get() === mode))
-      .onRun(() => {
-        engine.setMode(mode);
-      });
-  const layersCommand = new Command("atlas.layers", "Map Layers")
-    .icon("database")
-    .group("Map")
-    .submenu(engine.layersMenu())
-    .bindChecked(state.editionActive);
+  // Three tools on the toolbar; Find is ⌘F and the palette. Print Trip… is
+  // first in the title list.
+  const tripTitle = (): string => {
+    const name = deps.document?.name;
+    return name ? name.replace(/\.trip$/i, "") : window.getTitle() || "Trip";
+  };
+  const hasSteps = computed(() => (plan.get()?.itinerary.steps.length ?? 0) > 0);
+  /** The link that plans this trip again: the stops as typed (places stay
+   *  queries), else as map points; a round trip ends back at the start.
+   *  Null with fewer than two resolved stops (or over the link's caps). */
+  const tripLinkFor = (it: Itinerary, rows: readonly Stop[]): string | null => {
+    const resolved = rows.filter((r) => r.resolved);
+    const back = <T>(xs: T[]): T[] =>
+      it.roundTrip && xs.length ? [...xs, must(xs[0], "xs[0]")] : xs;
+    const points = resolved.map(
+      (r): StopSource => ({
+        kind: "point",
+        lon: must(r.resolved, "r.resolved").lon,
+        lat: must(r.resolved, "r.resolved").lat,
+        label: must(r.resolved, "r.resolved").label,
+      }),
+    );
+    return routeLink(back(resolved.map((r) => r.source))) ?? routeLink(back(points));
+  };
+  /** The planned trip and its link, when both exist: what the Trip commands share. */
+  const shareable = computed(() => {
+    const it = plan.get()?.itinerary;
+    if (!it?.steps.length) return null;
+    const link = tripLinkFor(it, stops.stops.get());
+    return link ? { it, link } : null;
+  });
+  const canShare = computed(() => shareable.get() !== null);
+  /** Add to Calendar…: one Travel event per driving day, once confirmed. */
+  async function addToCalendar(): Promise<void> {
+    const trip = untrack(() => shareable.get());
+    if (!trip) return;
+    const { it, link } = trip;
+    const days = calendarDays(it, stopNames(it), must(it.steps[0], "it.steps[0]").clock, link);
+    const n = days.length;
+    const ok = await confirmDialog(
+      `Add ${String(n)} driving ${n === 1 ? "day" : "days"} to Calendar?`,
+      {
+        parent: window,
+        okLabel: "Add",
+      },
+    );
+    if (!ok) return;
+    let added = 0;
+    try {
+      const calendar = await loadAppModule("calendar");
+      if (!calendar.addEvent) {
+        await alertDialog("Calendar isn’t available, so the trip was not added.", {
+          parent: window,
+        });
+        return;
+      }
+      for (const day of days) {
+        await calendar.addEvent({ ...day, category: "travel" });
+        added++;
+      }
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      await alertDialog(
+        added
+          ? `Added ${String(added)} of ${String(n)} driving days to Calendar; the rest could not be added: ${why}`
+          : `The trip could not be added to Calendar: ${why}`,
+        { parent: window },
+      );
+    }
+  }
+  /** Mail Directions…: a new letter holding the directions and a route link. */
+  async function mailDirections(): Promise<void> {
+    const trip = untrack(() => shareable.get());
+    if (!trip) return;
+    const m = directionsMail(trip.it, stopNames(trip.it), trip.link);
+    const mail = await loadAppModule("mail");
+    await mail.openCompose?.({
+      subject: m.title,
+      body: directionsMailBody(m),
+      kind: DIRECTIONS_KIND,
+    });
+  }
   for (const command of [
-    modeCommand("pan", "Pan & Zoom", "globe"),
-    modeCommand("pin", "Drop Pushpin", "flag"),
-    modeCommand("route", "Plan Route", "target"),
+    new Command("atlas.print", "Print Trip…")
+      .icon("printer")
+      .group("Trip")
+      .shortcut("mod+p")
+      .bindEnabled(hasSteps)
+      .onRun(() => {
+        printTrip(context, tripTitle());
+      }),
+    new Command("atlas.add-to-calendar", "Add to Calendar…")
+      .icon("calendar")
+      .group("Trip")
+      .bindEnabled(canShare)
+      .onRun(() => void addToCalendar()),
+    new Command("atlas.mail-directions", "Mail Directions…")
+      .icon("mail")
+      .group("Trip")
+      .bindEnabled(canShare)
+      .onRun(() => void mailDirections()),
     // Plain + and - (= is + without Shift), as in Viewer; the browser's own
     // ⌘+/⌘- page zoom is left alone.
     new Command("atlas.zoom-in", "Zoom In")
@@ -75,115 +759,152 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
       .onRun(() => {
         engine.zoomAt("out");
       }),
-    new Command("atlas.clear", "Clear Pins & Route")
-      .icon("trash")
+    new Command("atlas.fit-route", "Fit Route")
+      .icon("target")
       .group("Map")
+      .tooltip("Fit the route in the map")
+      .bindEnabled(computed(() => (plan.get()?.itinerary.steps.length ?? 0) > 0))
       .onRun(() => {
-        engine.clearAll();
+        engine.fitRoute();
       }),
-    layersCommand,
+    new Command("atlas.find", "Find…")
+      .icon("search")
+      .group("Edit")
+      .shortcut("mod+f")
+      .onRun(() => {
+        dock.show("find");
+        dock.activatePanel("find");
+        context.findRequested.set(untrack(() => context.findRequested.get()) + 1);
+      }),
   ])
-    cx.window.addCommand(command);
-  cx.window.titleCommands([]);
+    window.addCommand(command);
+  // YoreLink… is the trip kind's own command (document.share): a window
+  // with no file (a peer's) has none, and the palette skips the id.
+  window.titleCommands([
+    "atlas.print",
+    "atlas.add-to-calendar",
+    "atlas.mail-directions",
+    "separator",
+    "document.share",
+  ]);
+  window.toolbar(["atlas.zoom-in", "atlas.zoom-out", "atlas.fit-route"], { id: "main" });
 
-  const suggestRow = (c: CitySuggestion) =>
-    new Box()
-      .padX(8)
-      .padY(3)
-      .nowrap()
-      .cursor("pointer")
-      .hover(new Style().background(accent(0.25)))
-      .onClick(() => {
-        state.query.set(c.name);
-        engine.goToCity(c);
-      })
-      .child(new Text().style("inline").text(c.state ? `${c.name}, ${c.state}` : c.name));
-
-  const suggestList = each(state.suggestions, suggestRow)
-    .absolute()
-    .top(percent(100))
-    .right(0)
-    .z(20)
-    .minW(170)
-    .maxH(240)
-    .scrollY()
-    .background(bgWindow())
-    .border(accent(0.3))
-    .shadow(accent(0.2), 2, 2, 0)
-    .bindVisible(computed(() => state.suggestions.get().length > 0));
-
-  const search = new SearchField({ placeholder: "Find a city…" })
-    .bindValue(state.query)
-    .onInput((value) => {
-      state.query.set(value);
-    })
-    .w(190)
-    .relative()
-    .onEnter((v) => {
-      engine.searchEnter(v);
-    })
-    .onEscape(() => {
-      state.suggestions.set([]);
-    })
-    .onBlur(() =>
-      setTimeout(() => {
-        state.suggestions.set([]);
-      }, 150),
+  // ── Status bar ───────────────────────────────────────────────────
+  // Cursor lat/lon · nearest road and town · scale · edition · Panels▾, with
+  // a place for a transient message ("Loading roads…").
+  const coordsText = computed(() => {
+    const p = state.pointer.get();
+    return p ? formatCoords(p.lon, p.lat) : "";
+  });
+  const nearestText = signal("");
+  let nearestTimer: ReturnType<typeof setTimeout> | null = null;
+  let nearestAt = 0;
+  const nearestDebug = storage.getBool("yore.atlas.perfDebug");
+  const askNearest = (): void => {
+    nearestTimer = null;
+    nearestAt = performance.now();
+    const p = untrack(() => state.pointer.get());
+    if (!p) return;
+    const t0 = performance.now();
+    nearestText.set(describePlace(engine.nearestRoadAndTown(p.lon, p.lat)));
+    if (nearestDebug)
+      console.debug("[atlas-perf] nearest", (performance.now() - t0).toFixed(3), "ms");
+  };
+  effect(() => {
+    if (!state.pointer.get() || nearestTimer) return;
+    const wait = NEAREST_INTERVAL_MS - (performance.now() - nearestAt);
+    nearestTimer = setTimeout(askNearest, Math.max(0, wait));
+  });
+  onCleanup(() => {
+    if (nearestTimer) clearTimeout(nearestTimer);
+  });
+  const editionText = computed(() => {
+    const id = state.edition.get();
+    const row = (ROAD_SOURCES as { id: string; label: string; builtin?: boolean }[]).find(
+      (s) => s.id === id,
     );
-  // The field's own two-way Signal already keeps state.query current on
-  // every keystroke; drive the engine's live suggestion search off it.
-  search.own(
-    effect(() => {
-      engine.searchCities(state.query.get());
-    }),
-  );
+    return `Edition: ${row ? (row.builtin ? "Built-in" : row.label) : id}`;
+  });
 
-  const searchWrap = new Box().relative();
-  searchWrap.children([search, suggestList]);
+  const status = new StatusBar()
+    .gap(12)
+    .child(new Text().tabularNums().nowrap().bindText(coordsText))
+    .child(new Text().ellipsis().grow().minW(0).bindText(nearestText))
+    .child(
+      new Text()
+        .ellipsis()
+        .opacity(0.9)
+        .bindText(state.message)
+        .bindVisible(computed(() => state.message.get() !== "")),
+    )
+    .child(new Text().nowrap().bindText(computed(() => formatScale(state.scale.get()))))
+    .child(new Text().nowrap().bindText(editionText));
+  // The trip's YoreLink chip (shown while it is shared; a click opens the
+  // share sheet), before Panels▾.
+  if (deps.document) status.child(new ShareStatus().document(deps.document));
+  status.child(dock.panelsButton());
 
-  // The city search with its suggestion popup is a toolbar item, pinned at
-  // the end after the arrangement's flexible space.
-  cx.window.addToolbarItem(
-    new ToolbarItem("atlas.search", "Search").icon("search").content(searchWrap),
-  );
-  cx.window.toolbar(
-    [
-      "atlas.mode-pan",
-      "atlas.mode-pin",
-      "atlas.mode-route",
-      "atlas.zoom-in",
-      "atlas.zoom-out",
-      "atlas.clear",
-      "atlas.layers",
-      "flexible-space",
-      "atlas.search",
-    ],
-    { id: "main" },
-  );
+  window.fill().minH(0).children([dock, status]);
 
-  const coords = new Text().style("inline").opacity(0.8);
-  const msg = new Text().style("inline").opacity(0.9).ellipsis();
-  coords.bindText(state.coords);
-  msg.bindText(state.message);
-  const status = new StatusBar().flexRow().justify("between").gap(12);
-  status.children([coords, msg]);
-
-  const root = cx.window;
-  root.fill().minH(0).children([stage, status]);
+  const scriptTarget = windowScriptTarget({
+    edition: () => untrack(() => state.edition.get()),
+    editable: () => untrack(() => trip.editable.get()),
+    index: whenIndex,
+    routeClient,
+    trip: () => untrack(() => directions.trip.get()),
+    now,
+    pins: () => untrack(() => state.pins.get()),
+    addPin: (lon, lat, label) => {
+      engine.addPin(lon, lat, label);
+    },
+    removePin: (id) => {
+      engine.removePin(id);
+    },
+  });
+  const shownRoute = computed(() => shownRouteValue(plan.get()));
 
   return {
-    root,
+    root: window,
+    context,
+    scriptTarget,
+    shownRoute,
+    flush: () => {
+      trip.flush();
+    },
+    seedRoute: (sources) => {
+      if (!trip.seedRoute(sources)) return false;
+      showStopsRoute();
+      return true;
+    },
     onQuit: () => {
+      quitting = true;
+      indexGaveUp();
+      trip.dispose();
+      reader.dispose();
+      voice?.dispose();
+      voice = null;
+      routeClient.dispose();
       engine.onQuit();
     },
   };
 }
 
-export function buildAtlasView(window: Window): AtlasViewHandle {
-  const view = mountView(window, atlasView);
+export function buildAtlasView(window: Window, deps: AtlasViewDeps = {}): AtlasViewHandle {
+  const view = mountView(window, (cx) => atlasView(cx, deps));
+  let quit = false;
   return {
     root: view.root,
+    context: view.context,
+    flush: () => {
+      view.flush();
+    },
+    seedRoute: (sources) => view.seedRoute(sources),
+    scriptTarget: view.scriptTarget,
+    shownRoute: view.shownRoute,
+    // Once: the window's teardown and the app's quit may both ask.
     onQuit: () => {
+      if (quit) return;
+      quit = true;
       view.onQuit();
       view.dispose();
     },

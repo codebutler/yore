@@ -3,9 +3,11 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
-import { sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
 import { providePainterWorkers } from "../../sdk/gui/internal/painter-workers.ts";
 import { buildAtlasView } from "./view.ts";
+import { bookletContent } from "./print.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+import type { WorkerLike } from "./route-client.ts";
 
 // The map draws in a painter worker the desktop starts; a headless view gets a
 // worker that never paints, which is all the commands need.
@@ -22,6 +24,14 @@ afterAll(() => {
   providePainterWorkers(null);
 });
 
+/** A routing worker that never answers (the Find index never arrives). */
+const silentWorker = (): WorkerLike => ({
+  postMessage() {},
+  terminate() {},
+  set onmessage(_fn: ((e: { data: unknown }) => void) | null) {},
+  set onerror(_fn: ((e: unknown) => void) | null) {},
+});
+
 function recordingWindow(renderer = new RecordingRenderer()): Window {
   const root = new Window({ frame: { name: "atlas-commands", noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, "atlas-commands");
@@ -32,17 +42,21 @@ function recordingWindow(renderer = new RecordingRenderer()): Window {
   return root;
 }
 
-test("Atlas declares its commands, an empty title list and the old toolbar as default", () => {
-  const view = buildAtlasView(recordingWindow());
+function build(renderer?: RecordingRenderer) {
+  return buildAtlasView(recordingWindow(renderer), { spawnRouteWorker: silentWorker });
+}
+
+test("the toolbar holds exactly Zoom In, Zoom Out and Fit Route; Print Trip… leads the title list", () => {
+  const view = build();
   const win = view.root;
   const spec: Array<[string, string, string]> = [
-    ["atlas.mode-pan", "Pan & Zoom", "globe"],
-    ["atlas.mode-pin", "Drop Pushpin", "flag"],
-    ["atlas.mode-route", "Plan Route", "target"],
     ["atlas.zoom-in", "Zoom In", "plus"],
     ["atlas.zoom-out", "Zoom Out", "minus"],
-    ["atlas.clear", "Clear Pins & Route", "trash"],
-    ["atlas.layers", "Map Layers", "database"],
+    ["atlas.fit-route", "Fit Route", "target"],
+    ["atlas.find", "Find…", "search"],
+    ["atlas.print", "Print Trip…", "printer"],
+    ["atlas.add-to-calendar", "Add to Calendar…", "calendar"],
+    ["atlas.mail-directions", "Mail Directions…", "mail"],
   ];
   for (const [id, label, icon] of spec) {
     const command = requiredFixtureValue(
@@ -51,56 +65,124 @@ test("Atlas declares its commands, an empty title list and the old toolbar as de
     );
     expect([command.getLabel(), command.getIcon()]).toEqual([label, icon]);
   }
-  expect(win.getTitleCommands()).toEqual([]);
-  expect(win.toolbarEntries()).toEqual([
-    "atlas.mode-pan",
-    "atlas.mode-pin",
-    "atlas.mode-route",
-    "atlas.zoom-in",
-    "atlas.zoom-out",
-    "atlas.clear",
-    "atlas.layers",
-    "flexible-space",
-    "atlas.search",
+  expect(win.getTitleCommands()).toEqual([
+    "atlas.print",
+    "atlas.add-to-calendar",
+    "atlas.mail-directions",
+    "separator",
+    "document.share",
   ]);
-  expect(win.toolbarItems().map((i) => i.id)).toEqual(["atlas.search"]);
+  for (const id of ["atlas.print", "atlas.add-to-calendar", "atlas.mail-directions"])
+    expect(requiredFixtureValue(win.command(id), "win.command(id)").getGroup()).toBe("Trip");
+  expect(
+    requiredFixtureValue(win.command("atlas.print"), 'win.command("atlas.print")').getShortcuts(),
+  ).toEqual(["mod+p"]);
+  expect(win.toolbarEntries()).toEqual(["atlas.zoom-in", "atlas.zoom-out", "atlas.fit-route"]);
+  expect(win.toolbarItems()).toEqual([]);
   view.onQuit();
 });
 
-test("the mode commands are toggles that follow and set the map's mode", () => {
-  const view = buildAtlasView(recordingWindow());
-  const win = view.root;
-  const [pan, pin, route] = ["pan", "pin", "route"].map((m) =>
-    requiredFixtureValue(
-      win.command(`atlas.mode-${m}`),
-      "the mode commands are toggles that follow and set the map's mode requires win.command(`atlas.mode-${m}`)",
-    ),
-  );
-  expect([pan.isChecked(), pin.isChecked(), route.isChecked()]).toEqual([true, false, false]);
-  pin.run();
-  expect([pan.isChecked(), pin.isChecked(), route.isChecked()]).toEqual([false, true, false]);
-  route.run();
-  expect([pan.isChecked(), pin.isChecked(), route.isChecked()]).toEqual([false, false, true]);
+test("there are no mode commands, no search item and no layers menu", () => {
+  const view = build();
+  const ids = view.root.commands().map((c) => c.id);
+  expect(ids.filter((id) => id.startsWith("atlas.mode-"))).toEqual([]);
+  for (const gone of ["atlas.search", "atlas.layers", "atlas.clear"])
+    expect(ids).not.toContain(gone);
   view.onQuit();
 });
 
-test("Map Layers is a submenu whose Roads radios and Overlays checks fill as it opens", async () => {
-  const view = buildAtlasView(recordingWindow());
-  const layers = requiredFixtureValue(
-    view.root.command("atlas.layers"),
-    'Map Layers is a submenu whose Roads radios and Overlays checks fill as it opens requires view.root.command("atlas.layers")',
+test("Fit Route and the Trip commands are disabled until there is a route", () => {
+  const view = build();
+  const fit = requiredFixtureValue(
+    view.root.command("atlas.fit-route"),
+    "Fit Route is disabled until there is a route requires the Fit Route command",
   );
-  const menu = requiredFixtureValue(
-    layers.getSubmenu(),
-    "Map Layers is a submenu whose Roads radios and Overlays checks fill as it opens requires layers.getSubmenu()",
+  // Print Trip… follows the same rule: a plan with steps.
+  const print = requiredFixtureValue(view.root.command("atlas.print"), "the Print Trip command");
+  const calendar = requiredFixtureValue(
+    view.root.command("atlas.add-to-calendar"),
+    "the Add to Calendar command",
   );
-  expect(menu.items()).toHaveLength(0);
-  await sourceRows(menu);
-  const rows = menu.items();
-  expect(rows[0].getText()).toBe("Roads");
-  // One road source is the active radio; overlays are checks.
-  expect(rows.filter((r) => r.getIndicator() === "radio" && r.isChecked())).toHaveLength(1);
-  expect(rows.some((r) => r.getIndicator() === "check")).toBe(true);
+  const mail = requiredFixtureValue(
+    view.root.command("atlas.mail-directions"),
+    "the Mail Directions command",
+  );
+  expect(fit.isEnabled()).toBe(false);
+  expect([calendar.isEnabled(), mail.isEnabled()]).toEqual([false, false]);
+  expect(print.isEnabled()).toBe(false);
+  const itinerary = {
+    passes: [],
+    meters: 1,
+    seconds: 1,
+    days: 0,
+    states: [],
+    gallons: 0,
+    fuelCost: 0,
+  };
+  // A plan whose first leg failed has no route to fit.
+  view.context.plan.set({
+    itinerary: { ...itinerary, steps: [] },
+    failedLeg: 0,
+    editionUsed: "base",
+  });
+  expect(fit.isEnabled()).toBe(false);
+  const step = {
+    kind: "depart" as const,
+    heading: "E" as const,
+    legMeters: 1,
+    totalMeters: 1,
+    clock: 0,
+    path: [
+      [-105, 41],
+      [-104, 41],
+    ] as [number, number][],
+  };
+  view.context.plan.set({ itinerary: { ...itinerary, steps: [step] }, editionUsed: "base" });
+  expect(fit.isEnabled()).toBe(true);
+  expect(print.isEnabled()).toBe(true);
+  // Add to Calendar… and Mail Directions… also need the trip's link: two
+  // resolved stops (a letter never carries an empty link).
+  expect([calendar.isEnabled(), mail.isEnabled()]).toEqual([false, false]);
+  const at = (id: string, lon: number, label: string) => ({
+    id,
+    source: { kind: "point" as const, lon, lat: 41, label },
+    resolved: { lon, lat: 41, label },
+    resolvedOn: "base",
+  });
+  view.context.stops.load([at("a", -105, "Here"), at("b", -104, "There")], false);
+  expect([calendar.isEnabled(), mail.isEnabled()]).toEqual([true, true]);
+  view.context.plan.set(null);
+  expect(fit.isEnabled()).toBe(false);
+  expect(print.isEnabled()).toBe(false);
+  expect([calendar.isEnabled(), mail.isEnabled()]).toEqual([false, false]);
+  view.onQuit();
+});
+
+test("Find is ⌘F and shows the Find panel in front, asking it for the caret", () => {
+  const view = build();
+  const find = requiredFixtureValue(
+    view.root.command("atlas.find"),
+    "Find requires the Find command",
+  );
+  expect(find.getShortcuts()).toEqual(["mod+f"]);
+  const dock = view.context.dock;
+  // Directions is the group's active tab by default.
+  dock.close("find");
+  expect(dock.isPanelVisible("find")).toBe(false);
+  const asked = view.context.findRequested.get();
+  find.run();
+  expect(dock.isPanelVisible("find")).toBe(true);
+  expect(view.context.findRequested.get()).toBe(asked + 1);
+  view.onQuit();
+});
+
+test("the dock declares every panel; Itinerary and Overview start closed", () => {
+  const view = build();
+  const dock = view.context.dock;
+  for (const id of ["find", "directions", "pins", "layers"])
+    expect([id, dock.isPanelVisible(id)]).toEqual([id, true]);
+  for (const id of ["itinerary", "overview"])
+    expect([id, dock.isPanelVisible(id)]).toEqual([id, false]);
   view.onQuit();
 });
 
@@ -124,9 +206,9 @@ function press(
   });
 }
 
-test("+ (or =) and - zoom the map; typed into the search field they stay text", () => {
+test("+ (or =) and - zoom the map; typed into a field they stay text", () => {
   const renderer = new RecordingRenderer();
-  const view = buildAtlasView(recordingWindow(renderer));
+  const view = build(renderer);
   const win = view.root;
   expect(
     requiredFixtureValue(
@@ -164,5 +246,53 @@ test("+ (or =) and - zoom the map; typed into the search field they stay text", 
       expect([chord, seen.get(chord)]).toEqual([chord, undefined]);
       seen.set(chord, command.id);
     }
+  view.onQuit();
+});
+
+test("the perf dump global is set with its flag and goes on quit", () => {
+  const g = globalThis as typeof globalThis & { yoreAtlasPerf?: unknown };
+  const release = bindTestStorage(new Map([["yore.atlas.perfDebug", "1"]]));
+  try {
+    const view = build();
+    expect(g.yoreAtlasPerf).toBeDefined();
+    view.onQuit();
+    expect(g.yoreAtlasPerf).toBeUndefined();
+  } finally {
+    release();
+  }
+});
+
+test("the booklet is page 1 and one strip page per 16 steps, each after a page break", () => {
+  const view = build();
+  expect(bookletContent(view.context, "Trip")).toBeNull();
+  const steps = Array.from({ length: 40 }, (_, i) => ({
+    kind: i === 0 ? ("depart" as const) : i === 39 ? ("arrive" as const) : ("continue" as const),
+    heading: "E" as const,
+    legMeters: i === 39 ? 0 : 1609.344,
+    totalMeters: i * 1609.344,
+    clock: 0,
+    near: i === 0 ? "Alpha" : i === 39 ? "Beta" : undefined,
+    road: i === 39 ? undefined : { kind: "I" as const, number: "80", name: "80" },
+    path: [] as [number, number][],
+  }));
+  view.context.plan.set({
+    itinerary: {
+      steps,
+      passes: [],
+      meters: 39 * 1609.344,
+      seconds: 3600,
+      days: 1,
+      states: ["Nevada"],
+      gallons: 1,
+      fuelCost: 4,
+    },
+    editionUsed: "base",
+  });
+  const content = requiredFixtureValue(
+    bookletContent(view.context, "Reno Run"),
+    'bookletContent(view.context, "Reno Run")',
+  );
+  const pages = content.childNodes;
+  expect(pages.length).toBe(1 + 3);
   view.onQuit();
 });

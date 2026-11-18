@@ -13,8 +13,11 @@
 // archive is not on the Census archive (1999 Nebraska, 31137–31185: the
 // release's own counts31.txt lists them, but the Census and UChicago
 // listings stop at 31135, and so do the Wayback Machine's captures of
-// www2.census.gov's TIGER1999/NE/) is NOT a change and is not listed: it is
-// a hole in the source, and the guard reports it.
+// www2.census.gov's TIGER1999/NE/) is NOT a change: it is a hole in the
+// source. Such holes are listed apart, in `ARCHIVE_GAPS`, each with its
+// reason; the guard lets exactly those counties be missing and still fails
+// on any other, and a build records the gap it shipped with (`<iso>.json`
+// `counts.archiveGaps`).
 
 import type { SourceYear } from "./sources.ts";
 
@@ -141,6 +144,33 @@ export const COUNTY_CHANGES: Record<SourceYear, readonly CountyChange[]> = {
   2006: [],
 };
 
+/** Counties a release had that no surviving copy of it holds, so its disc ships without them. */
+export interface ArchiveGap {
+  year: SourceYear;
+  state: string;
+  /** Five-digit FIPS, sorted. */
+  counties: readonly string[];
+  why: string;
+}
+
+/** Every known archive gap. Only the owner rules one in; never a guess. */
+export const ARCHIVE_GAPS: readonly ArchiveGap[] = [
+  {
+    year: 1999,
+    state: "31",
+    // 31137–31185, every odd code: western and southern Nebraska.
+    counties: Array.from({ length: 25 }, (_, i) => `31${String(137 + 2 * i)}`),
+    why: "Missing from every surviving copy of the 1999 release (Census, UChicago, Wayback); the release's counts31.txt lists them.",
+  },
+];
+
+/** The counties of state `st` a release may lack (its archive gap), sorted. */
+export function archiveGap(year: SourceYear, st: string): string[] {
+  return ARCHIVE_GAPS.filter((g) => g.year === year && g.state === st)
+    .flatMap((g) => g.counties)
+    .sort();
+}
+
 /** The counties (five-digit FIPS, sorted) a release must hold for state `st`. */
 export function expectedCounties(year: SourceYear, st: string): string[] {
   const base = BASELINE[st];
@@ -157,8 +187,9 @@ export function expectedCounties(year: SourceYear, st: string): string[] {
 /**
  * Throws unless `found` (a state's county archives as listed, five-digit
  * FIPS) is exactly the release's expected set for that state: an empty or
- * short state names each missing county; a county the table does not know
- * names itself, so the table is reasoned about, never guessed.
+ * short state names each missing county (a county in the release's
+ * `ARCHIVE_GAPS` may be missing, and no other); a county the table does not
+ * know names itself, so the table is reasoned about, never guessed.
  */
 export function checkStateCounties(
   year: SourceYear,
@@ -168,11 +199,12 @@ export function checkStateCounties(
 ): void {
   const want = expectedCounties(year, st);
   const have = new Set(found);
-  const missing = want.filter((c) => !have.has(c));
+  const gap = new Set(archiveGap(year, st));
+  const missing = want.filter((c) => !have.has(c) && !gap.has(c));
   const unknown = [...have].filter((c) => !want.includes(c)).sort();
   if (!missing.length && !unknown.length) return;
   const parts = [
-    `${String(year)} ${st}: ${where} has ${String(have.size)} of ${String(want.length)} county archives`,
+    `${String(year)} ${st}: ${where} has ${String(have.size)} of ${String(want.length)} county archives${gap.size ? ` (${String(gap.size)} a known archive gap)` : ""}`,
   ];
   if (missing.length) parts.push(`missing ${missing.join(", ")}`);
   if (unknown.length) parts.push(`not expected in this release: ${unknown.join(", ")}`);

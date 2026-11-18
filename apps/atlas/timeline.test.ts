@@ -109,6 +109,12 @@ test("cards at the edges and holes", () => {
     cursor: null,
     note: null,
   });
+  // 1999's archive gap is its card's note.
+  expect(editionCard({ map: "year", year: 1999 }, missingAll)).toMatchObject({
+    heading: "1999 Edition — TIGER/Line 1999 (Census)",
+    cursor: null,
+    note: "Western Nebraska (25 counties) is missing from every surviving copy of this release.",
+  });
 });
 
 test("nothing published: no edition takes effect and the card says so", () => {

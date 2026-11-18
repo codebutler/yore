@@ -81,6 +81,7 @@ import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
 import { buildIsoFromDir } from "../lib/iso-builder.ts";
 import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
+import { archiveGap } from "./tiger/expected-counties.ts";
 import { TigerDiscBuild, cpuMs, discMeta, gzip, peakRssMb, sampleRss } from "./tiger/disc.ts";
 import { RELEASE_TYPES } from "./tiger/layouts.ts";
 import { recordFileName } from "./tiger/reader.ts";
@@ -454,6 +455,15 @@ async function main() {
   // Accepted dictionary quirks (`CountyStats.quirks`), listed only when a
   // county had one, so the record of a release without them is unchanged.
   const { quirks, ...totals } = build.totals;
+  // The known archive gaps this disc shipped with (expected-counties.ts),
+  // by state, listed only when there is one, so other records are unchanged.
+  /** @type {Record<string, string[]>} */
+  const archiveGaps = {};
+  const built = new Set(tasks.map((t) => t.c));
+  for (const st of states) {
+    const lacking = archiveGap(year, st).filter((c) => !built.has(c));
+    if (lacking.length) archiveGaps[st] = lacking;
+  }
   const record = {
     year,
     source: source.kind,
@@ -474,6 +484,7 @@ async function main() {
       counties: tasks.length,
       ...totals,
       ...(Object.keys(quirks).length ? { quirks } : {}),
+      ...(Object.keys(archiveGaps).length ? { archiveGaps } : {}),
       routableChains: routing.buckets.chains,
       duplicatesMerged: routing.buckets.duplicates,
       provisionalMerged: routing.buckets.provisionalMerged,

@@ -88,7 +88,15 @@ export const EDITIONS: readonly EditionSpec[] = Object.freeze([
   tigerRt(1992, "TIGER/Line 1992", "NAD27", "Hawaii is drawn as filed and may sit a little off."),
   // `released` is each release's documentation, verbatim
   // (scripts/atlas/tiger/dictionaries/<year>.json `source.released`).
-  tigerRt(1999, "TIGER/Line 1999", "NAD83", null, "Issued June 2000"),
+  // 1999's Nebraska 31137–31185 survive nowhere (scripts/atlas/tiger/
+  // expected-counties.ts ARCHIVE_GAPS); Help carries this note verbatim.
+  tigerRt(
+    1999,
+    "TIGER/Line 1999",
+    "NAD83",
+    "Western Nebraska (25 counties) is missing from every surviving copy of this release.",
+    "Issued June 2000",
+  ),
   tigerRt(2000, "TIGER/Line 2000", "NAD83", null),
   tigerRt(2002, "TIGER/Line 2002", "NAD83", null, "Issued January 2003"),
   tigerRt(2003, "TIGER/Line 2003", "NAD83", null, "Issued March 2004"),

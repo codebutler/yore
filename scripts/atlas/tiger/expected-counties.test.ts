@@ -3,7 +3,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openArchive, semaphore } from "./archive.mjs";
-import { COUNTY_CHANGES, checkStateCounties, expectedCounties } from "./expected-counties.ts";
+import {
+  ARCHIVE_GAPS,
+  COUNTY_CHANGES,
+  archiveGap,
+  checkStateCounties,
+  expectedCounties,
+} from "./expected-counties.ts";
 import { RELEASE_ROOT, mergeManifest, type ManifestFile, type SourceYear } from "./sources.ts";
 import { ALL_STATES } from "./states.ts";
 
@@ -45,6 +51,16 @@ describe("expectedCounties", () => {
   test("1999 Nebraska expects every county (its archive gap is not a change)", () => {
     expect(expectedCounties(1999, "31")).toHaveLength(93);
   });
+
+  test("the 1999 Nebraska archive gap is 31137–31185, with its reason", () => {
+    const gap = archiveGap(1999, "31");
+    expect(gap).toHaveLength(25);
+    expect(gap[0]).toBe("31137");
+    expect(gap.at(-1)).toBe("31185");
+    expect(archiveGap(2002, "31")).toEqual([]);
+    expect(archiveGap(1999, "09")).toEqual([]);
+    for (const g of ARCHIVE_GAPS) expect(g.why.length).toBeGreaterThan(0);
+  });
 });
 
 describe("checkStateCounties", () => {
@@ -74,6 +90,28 @@ describe("checkStateCounties", () => {
     expect(() => {
       checkStateCounties(2002, "08", co, "the listing");
     }).not.toThrow();
+  });
+
+  test("an archive gap may be missing, and nothing else", () => {
+    const gap = new Set(archiveGap(1999, "31"));
+    const ne = expectedCounties(1999, "31");
+    const surviving = ne.filter((c) => !gap.has(c));
+    expect(surviving).toHaveLength(68);
+    expect(() => {
+      checkStateCounties(1999, "31", surviving, "the listing");
+    }).not.toThrow();
+    expect(() => {
+      checkStateCounties(1999, "31", ne, "the listing");
+    }).not.toThrow();
+    expect(() => {
+      checkStateCounties(1999, "31", surviving.slice(1), "the listing");
+    }).toThrow(
+      "1999 31: the listing has 67 of 93 county archives (25 a known archive gap); missing 31001",
+    );
+    // The gap is 1999's alone.
+    expect(() => {
+      checkStateCounties(2002, "31", surviving, "the listing");
+    }).toThrow(/missing 31137, /);
   });
 
   test("an exception lets a release lack a county the baseline has", () => {

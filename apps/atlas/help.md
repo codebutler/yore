@@ -394,6 +394,9 @@ NOAA NADCON grids (about 40 m in Connecticut) and lines up with the later
 editions, which were filed in NAD83. Hawaii's 1992 datum is not recorded, so Hawaii on the 1992 disc is left
 as filed and may sit a little off.
 
+The 1999 Edition has no roads in western Nebraska. Western Nebraska (25 counties) is missing from every surviving copy of this release. Atlas leaves it out
+rather than fill it in from another year.
+
 Each disc downloads once and then works offline. Remove ones you don't want
 from Packages in Settings.
 

@@ -35,6 +35,13 @@ describe("the edition catalog", () => {
       expect(manifest.packages).toContainEqual({ id: e.id, optional: true });
   });
 
+  test("every edition's note but 1992's is in Help verbatim", () => {
+    // 1992's Hawaii note is Help's datum paragraph, reworded.
+    const help = readFileSync(join(import.meta.dir, "help.md"), "utf8");
+    for (const e of EDITIONS) if (e.note && e.year !== 1992) expect(help).toContain(e.note);
+    expect(editionById("atlas-1999")?.note).toContain("Western Nebraska");
+  });
+
   test("every missing year's reason is in Help verbatim", () => {
     const help = readFileSync(join(import.meta.dir, "help.md"), "utf8");
     for (const m of MISSING_EDITIONS) {
@@ -111,6 +118,9 @@ describe("the edition catalog", () => {
       [2003, "TIGER/Line 2003", "Issued March 2004"],
       [2005, "TIGER/Line 2005 Second Edition", "Issued May 2006"],
     ];
+    const notes: Partial<Record<number, string>> = {
+      1999: "Western Nebraska (25 counties) is missing from every surviving copy of this release.",
+    };
     for (const [year, source, released] of rows) {
       expect(editionById(`atlas-${String(year)}`)).toEqual({
         id: `atlas-${String(year)}`,
@@ -125,7 +135,7 @@ describe("the edition catalog", () => {
         addresses: true,
         detail: "streets",
         coverage: "Every county",
-        note: null,
+        note: notes[year] ?? null,
       });
       const dictionary = JSON.parse(
         readFileSync(

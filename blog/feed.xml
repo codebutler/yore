@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-18T13:38:50Z</updated>
+  <updated>2026-11-18T20:59:16Z</updated>
+  <entry>
+    <title>A street atlas that fits on a CD</title>
+    <id>2026-11-18-atlas-fits-on-a-cd</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-18-atlas-fits-on-a-cd.md"/>
+    <published>2026-11-18T20:59:16Z</published>
+    <updated>2026-11-18T20:59:16Z</updated>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="compression"/>
+    <category term="worker"/>
+    <category term="routing"/>
+    <category term="ci"/>
+    <summary>Atlas&#39;s national TIGER discs were 4.5 to 6 GB. The CD-ROM atlases of the 1990s fit the whole country on 650 MB. A new disc format stores each road once and draws, routes and finds addresses from that one copy. Connecticut 1992 went from 21.8 MB to 3.9 MB, and the measurements say 1992 and 2000 fit on one CD.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-18-atlas-fits-on-a-cd.md"/>
+  </entry>
   <entry>
     <title>Atlas reads four more years</title>
     <id>2026-11-18-atlas-reads-four-more-years</id>

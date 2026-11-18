@@ -397,7 +397,18 @@ export class MountedSliderInputCoordinator {
       // The hold takes over from the native peer's first press: end that
       // press's native correlation, as its key-up would have.
       const first = this.#keys.get(route);
-      if (first !== undefined) hooks.prepareKey(id, first, input.key, "up");
+      if (first !== undefined)
+        try {
+          hooks.prepareKey(id, first, input.key, "up");
+        } catch (error) {
+          this.cancelKey(id, input.key, first);
+          try {
+            hooks.target(id)?.controller.cancelOperation(first);
+          } catch {
+            // Preserve the host key-correlation failure.
+          }
+          throw error;
+        }
     }
     const operation = this.beginKey(id, input.key);
     try {

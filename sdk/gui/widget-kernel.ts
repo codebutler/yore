@@ -4058,7 +4058,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   }
 
   /** A held slider key cut off (focus lost, disabled, hidden, suspended)
-   *  settles its moved value once, as its key-up would have. */
+   *  settles its moved value once, as its key-up would have. Every caller
+   *  must run it BEFORE the controller's suspend()/cancel()/cancelKeyboard():
+   *  it runs the app's onChange through the hold's live operation, and once
+   *  that operation is retired the settle is silently skipped. */
   #settleSliderHolds(id: WidgetId): void {
     if (this.#sliderInput.heldKeyCount === 0) return;
     this.#sliderInput.settleHeldKeys(id, this.#sliderInputHooks());

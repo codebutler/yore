@@ -653,6 +653,22 @@ describe("bindTrip", () => {
     expect(f.models.edition.get()).toBe("none");
   });
 
+  test("a settle from a road-less year onto an installed one never says the disc could not be read", async () => {
+    const { doc } = fakeDoc(tripValue({ map: { map: "year", year: 1985 } }));
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"]));
+    await settle();
+    expect(f.models.edition.get()).toBe("none");
+    // The Layers timeline settles on 1992: the edit lands before the show.
+    f.models.mapChoice.set({ map: "year", year: 1992 });
+    binding.edited("Year", "map");
+    expect(binding.editionNote.get()).not.toContain("could not be read");
+    // The show resolves: the 1992 map is the trip's own.
+    f.models.edition.set("atlas-1992");
+    binding.mapShown();
+    expect(binding.editionNote.get()).toBeNull();
+  });
+
   test("a year before every edition shows no roads, with no note", async () => {
     const { doc, sets } = fakeDoc(tripValue({ map: { map: "year", year: 1850 } }));
     const f = fakeModels();

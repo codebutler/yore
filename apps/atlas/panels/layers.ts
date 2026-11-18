@@ -301,11 +301,6 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
     return c.map === "year" ? { map: "year", year: cursor.year.get() } : c;
   });
   const card = computed(() => editionCard(shown.get(), (id) => discs.status(id)));
-  /** The disc the card's Install or Update acts on. */
-  const cardDisc = computed((): string | null => {
-    const c = shown.get();
-    return c.map === "base" ? null : editionInEffect(c, discs.published);
-  });
   const line = (text: ReadSignal<string | null>, dim = 0.6): Text =>
     new Text()
       .size(13)
@@ -324,8 +319,10 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
     .bindEnabled(editable)
     .onClick(() => {
       const action = untrack(() => card.get().action);
-      const id = untrack(() => cardDisc.get());
       const c = untrack(() => shown.get());
+      // The disc the card describes, looked up now (the catalog may have
+      // landed since the card was drawn).
+      const id = c.map === "base" ? null : editionInEffect(c, discs.published);
       if (action === null || id === null) return;
       void runInstall(action, id, c);
     });
@@ -337,14 +334,16 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
       if (action === "Update" && !(await install(id))) return;
       if (!(await ctx.engine.showChoice(c, { install: true }))) return;
       const prev = untrack(() => ctx.mapChoice.get());
-      if (prev.map === c.map && prev.year === c.year) ctx.trip.mapShown();
-      else {
+      if (prev.map !== c.map || prev.year !== c.year) {
         if (c.map === "year") cursor.reset(c.year);
         commit(c);
       }
     } catch (err: unknown) {
       console.warn(`atlas: ${id} install failed`, err);
     } finally {
+      // The note follows whatever the map now shows (a failed read leaves
+      // a year road-less).
+      ctx.trip.mapShown();
       settled();
     }
   };

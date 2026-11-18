@@ -234,12 +234,14 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
   let tripMap: MapChoice = env.defaults().map;
   /** The edition the trip is planned on: its map's edition in effect. */
   const plannedEdition = (): string => editionInEffect(tripMap, env.published) ?? "base";
-  /** The note for the map now shown. A road-less map where an installed
-   *  disc should be (shownEdition over what is installed) means that disc
-   *  could not be read, which the note says rather than "not installed". */
-  const noteFor = (onMap: string): string | null => {
+  /** The note for the map now shown. Once a show has resolved (`shown`), a
+   *  road-less map where an installed disc should be (shownEdition over what
+   *  is installed) means that disc could not be read, which the note says
+   *  rather than "not installed". Before it (a map edit, whose show is still
+   *  on its way) nothing is inferred. */
+  const noteFor = (onMap: string, shown = true): string | null => {
     const expected = shownEdition(tripMap, (id) => env.installed(id), env.published);
-    const unreadable = onMap === NO_ROADS && expected !== NO_ROADS ? expected : null;
+    const unreadable = shown && onMap === NO_ROADS && expected !== NO_ROADS ? expected : null;
     return editionNoteText(plannedEdition(), onMap, unreadable);
   };
   let ticket = 0;
@@ -492,7 +494,12 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         // The user chose another map (Layers): it is the trip's.
         ticket++;
         tripMap = { ...untrack(() => models.mapChoice.get()) };
-        editionNote.set(noteFor(untrack(() => models.edition.get())));
+        editionNote.set(
+          noteFor(
+            untrack(() => models.edition.get()),
+            false,
+          ),
+        );
         // A superseded incoming value's stops are still owed to the window.
         payStops();
       }

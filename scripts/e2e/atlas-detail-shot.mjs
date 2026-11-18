@@ -104,7 +104,7 @@ const installed = await page.evaluate(async (base) => {
 }, BASE);
 
 // Layers reads the package catalog when it opens, so relaunch Atlas: the
-// fixture installed behind its back then shows as installed (radio enabled).
+// fixture installed behind its back then shows as installed.
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   await reg.quitApp("atlas");
@@ -113,10 +113,10 @@ await page.evaluate(async () => {
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
-// 3. Pick "Detailed" in the Layers panel — the genuine user flow: its radio
-//    mounts the installed disc and reloads the dataset
+// 3. Pick "Detailed" in the Layers panel — the genuine user flow: the map
+//    kind mounts the installed disc and reloads the dataset
 //    (apps/atlas/map-canvas.ts showChoice → "<label> loaded.").
-await win.getByRole("radio", { name: "Detailed", exact: true }).click({ timeout: 10000 });
+await win.getByRole("button", { name: "Detailed", exact: true }).click({ timeout: 10000 });
 await win.getByText("Detailed loaded").waitFor({ timeout: 20000 });
 await page.waitForTimeout(400);
 const isDetailed = await page.evaluate(() =>

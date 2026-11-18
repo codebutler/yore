@@ -357,7 +357,7 @@ export class Button extends Widget {
    * borderless icon face; `icon` and `iconLabel` are the glyph's own looks;
    * a `standard` button shows it before its caption.
    *
-   * @wren-design label=Icon
+   * @wren-design label=Icon format=icon
    */
   iconName(name: string): this {
     this.#iconName = name || null;

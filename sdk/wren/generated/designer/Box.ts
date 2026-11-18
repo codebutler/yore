@@ -19,6 +19,11 @@ export const BoxDesign: DesignerControl = {
   },
   container: "place",
   flow: null,
+  flowBy: {
+    direction: "flow",
+    columns: "gridColumns",
+    rowSizes: "gridRowSizes",
+  },
   slots: [],
   rows: [
     {
@@ -261,6 +266,7 @@ export const BoxDesign: DesignerControl = {
       description:
         "The heights of a grid box's rows, as relative shares: \"1 1 2\" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.",
       kind: "text",
+      format: "tracks",
       setter: "gridRowSizes",
       reader: "getGridRowSizes",
       default: "",

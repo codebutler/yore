@@ -631,7 +631,7 @@ function gridSpec(spec: PropSpec, keys: ReadonlySet<string>): GridSpec {
     label: spec.label,
     description: spec.description,
   };
-  if (spec.key === "iconName" && spec.kind === "text")
+  if (spec.kind === "text" && spec.format === "icon")
     return { ...base, kind: "icon", icons: ICON_NAMES };
   if (spec.key === "icon" && spec.kind === "enum")
     return { ...base, kind: "icon", icons: spec.options.map((option) => option.value) };
@@ -1185,7 +1185,12 @@ export function applyPropertyEdit(
   const controls = selectedControls(doc, ids);
   // A grid's Row Sizes are shares: text the Box would refuse is never stored
   // (a half-typed preview is just not applied).
-  if (key === "gridRowSizes" && controls.length && typeof next === "string") {
+  if (
+    spec.kind === "text" &&
+    spec.format === "tracks" &&
+    controls.length &&
+    typeof next === "string"
+  ) {
     try {
       parseFrTracks(next);
       // Stored single-spaced, as the Box keeps it ("1  2 " is "1 2").

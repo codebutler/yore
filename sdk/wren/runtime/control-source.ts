@@ -39,6 +39,7 @@ import {
   templateControls,
   templateExtent,
   templateMap,
+  rowsRunAcross,
   templateOf,
 } from "./repeater-model.ts";
 import { STATE_NAMES, lowerStateLook, stateField } from "./state-looks.ts";
@@ -57,24 +58,37 @@ export const CONTAINER_CLASS = widgetClass(CONTAINER_DESIGN.widget);
  *  (`@wren-exclusive-group`, a Radio) in its set, `name` (one per form and
  *  container); none for any other control. */
 
-/** Each control type's own Selectable value: what a widget of it built from
- *  nothing reads (`isRowsSelectable`), whether or not the type has the row. */
+/** Each control type's own answer to its template's `picks` row: what a
+ *  widget of it built from nothing reads, whether or not the type shows the
+ *  row (a ListView picks unless told otherwise, with no Selectable row). */
 const PICKS_BY_DEFAULT = new Map<string, boolean>();
-function picksByDefault(type: string): boolean {
+function picksByDefault(type: string, picks: string): boolean {
   const known = PICKS_BY_DEFAULT.get(type);
   if (known !== undefined) return known;
   const kind = builtinControlType(type);
-  let picks = false;
+  let answer = false;
   if (kind) {
     const probe = kind.build("run", {});
     try {
-      picks = probe.get("rowsSelectable") === true;
+      answer = probe.get(picks) === true;
     } finally {
       probe.dispose();
     }
   }
-  PICKS_BY_DEFAULT.set(type, picks);
-  return picks;
+  PICKS_BY_DEFAULT.set(type, answer);
+  return answer;
+}
+
+/** Whether a template control's rows may be picked (its template's `picks`
+ *  row): bound, stored, or its widget's own answer. No `picks`: never. */
+function rowsPicked(spec: ControlSpec): boolean {
+  const picks = templateOf(spec.type)?.picks;
+  if (picks === undefined) return false;
+  if (spec.binds?.[picks] !== undefined) return true;
+  const stored = spec.props[picks];
+  return stored !== undefined && stored !== null
+    ? stored === true
+    : picksByDefault(spec.type, picks);
 }
 
 export function exclusiveGroupCalls(design: DesignerControl, name: string): string[] {
@@ -228,8 +242,9 @@ function flowCalls(flow: FlowProps): string {
 
 /** A container's own flow, or null (it places its children). */
 function ownFlowOf(spec: ControlSpec): FlowProps | null {
-  const direction = controlShape(spec.type).flow ?? flowDirection(spec.props);
-  return direction ? flowOf(direction, spec.props) : null;
+  const shape = controlShape(spec.type);
+  const direction = shape.flow ?? flowDirection(spec.props, shape.flowBy);
+  return direction ? flowOf(direction, spec.props, shape.flowBy) : null;
 }
 
 /** The source of one scope: `lines` makes and places every control, and
@@ -491,7 +506,7 @@ export function rowControls(
   const templates = templateControls([...controls], repeater.id);
   const ids = new Set(templates.map((c) => c.id));
   const extent = templateExtent([...controls], repeater);
-  const across = repeater.props.direction === "row";
+  const across = rowsRunAcross(repeater);
   const size = across
     ? { width: extent.width, height: repeater.height }
     : { width: repeater.width, height: extent.height };
@@ -590,17 +605,13 @@ export function buildClassSource(unit: BuildUnit): string {
     // block-less `items`), so there is no row to build.
     if (!row.controls.length && templateOf(repeater.type)?.default !== undefined) continue;
     const { width, height } = row.size;
-    const across = repeater.props.direction === "row";
+    const across = rowsRunAcross(repeater);
     // A list whose rows may be picked shows the pick and the pointer the
     // way every list does (ListViewRow's washes): the Repeater marks the
-    // picked row selected, and this row box draws it. Picking is the
-    // control's own value: stored, bound, or its widget's (a ListView picks
-    // unless told otherwise, with no Selectable row).
-    const picking =
-      repeater.binds?.rowsSelectable !== undefined ||
-      (repeater.props.rowsSelectable ?? picksByDefault(repeater.type)) === true
-        ? `.hover(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.1"))).selectedStyle(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.2")))`
-        : "";
+    // picked row selected, and this row box draws it.
+    const picking = rowsPicked(repeater)
+      ? `.hover(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.1"))).selectedStyle(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.2")))`
+      : "";
     lines.push(
       `  static ${rowBuilderName(repeater.id)}(${self}, item, index) {`,
       "    var built = System.clock",

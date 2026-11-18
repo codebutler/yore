@@ -2,7 +2,7 @@
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { controlMetadata, type ControlMetadata } from "./metadata.ts";
 import type { ControlSlot } from "./types.ts";
-import type { DesignerControl } from "../../bindings/designer.ts";
+import type { DesignerControl, DesignFlowRows } from "../../bindings/designer.ts";
 
 /** The one control a designer makes when it needs a plain container (a
  *  slot's box, a stand-in for a control no one provides, Wrap in Box, a
@@ -81,6 +81,8 @@ export interface ControlShape {
   readonly flow?: "row" | "column";
   /** It lays its flowed children out itself (a Toolbar). */
   readonly ownFlow?: boolean;
+  /** The rows that make it flow when it is placed (a Box's Flow). */
+  readonly flowBy?: DesignFlowRows;
   /** Its named child containers, in order (none: it is the one container). */
   readonly slots: readonly ControlSlot[];
   /** One slot per value of this list property (a TabbedPane's tabs). */
@@ -112,6 +114,7 @@ export function controlShape(type: string): ControlShape {
     container: builtin.container === true,
     ...(builtin.flow ? { flow: builtin.flow } : {}),
     ...(builtin.ownFlow ? { ownFlow: true } : {}),
+    ...(builtin.design.flowBy ? { flowBy: builtin.design.flowBy } : {}),
     slots: builtin.slots ?? [],
     ...(builtin.slotList ? { slotList: builtin.slotList } : {}),
     ...(builtin.repeats ? { repeats: true } : {}),

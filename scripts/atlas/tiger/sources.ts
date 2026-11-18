@@ -85,10 +85,6 @@ export function isConstructedYear(y: number): y is ConstructedYear {
   return y === 1992 || y === 2000 || y === 2006;
 }
 
-export function isListedYear(y: SourceYear): boolean {
-  return LISTED_YEARS.includes(y);
-}
-
 /**
  * The state directories of a release root's listing, by state FIPS: names
  * as listed, with their trailing slash. "09_ct/" and "09_CT/" are state 09,

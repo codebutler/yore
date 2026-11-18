@@ -687,3 +687,21 @@ zoom.
    is simpler and costs 24–95 MB on 1992.
 6. **For the shapefile years (2007+)**, use a harder generalization (CD-era
    atlases did generalize), or accept a second disc for those years?
+
+## Rulings (2026-11-18)
+
+Made by the controller so the work can proceed. Each can be changed later.
+
+1. **Target stays 650 MB for every year.** The 2006 levers (zstd with a
+   trained dictionary, DP 8 m, alternate-name references) are chosen in
+   Phase 4, from the national build's measured parts, in that order of
+   preference: alternate-name references first (no quality cost), then
+   zstd, then DP 8 m.
+2. **DP 4 m.**
+3. **No zoom cap.** The deepest zoom stays where it is today.
+4. **Street lettering is out of scope.** It is a later project.
+5. **Stitch route lines from the store.** Phase 2 times it on CT and
+   Wyoming. The line column is the fallback only if stitching misses the
+   current directions timing.
+6. **Shapefile years (2007+) are decided in their own phase**, from their
+   own measurements.

@@ -12,6 +12,7 @@ import {
   listPrefix,
   parseHtmlListing,
   parseListing,
+  mirrorExit,
   stopLine,
   type CensusSample,
   type FetchedBody,
@@ -349,6 +350,41 @@ describe("the Census oracle", () => {
       mismatched: [],
       unchecked: false,
       at: "2026-11-20",
+    });
+  });
+});
+
+describe("mirror.mjs exit codes", () => {
+  const mismatch = {
+    path: "TIGER2002/09_ct/tgr09007.zip",
+    uchicago: "a".repeat(64),
+    census: "c".repeat(64),
+  };
+  test("0 ok, 1 mismatch (STOP), 3 unchecked, 1 unmounted root", () => {
+    expect(mirrorExit({ kind: "ran", year: 2002, mismatched: [], unchecked: [] })).toEqual({
+      code: 0,
+      lines: [],
+    });
+    const stop = mirrorExit({ kind: "ran", year: 2002, mismatched: [mismatch], unchecked: [] });
+    expect(stop.code).toBe(1);
+    expect(stop.lines).toEqual([stopLine(2002, mismatch)]);
+    const un = mirrorExit({
+      kind: "ran",
+      year: 2002,
+      mismatched: [],
+      unchecked: ["x.zip", "y.zip"],
+    });
+    expect(un.code).toBe(3);
+    expect(un.lines).toEqual([
+      "UNCHECKED: Census served no ZIP for x.zip, y.zip; run again with --oracle later.",
+    ]);
+    // A standing mismatch wins over this run's unchecked samples.
+    expect(
+      mirrorExit({ kind: "ran", year: 2002, mismatched: [mismatch], unchecked: ["x.zip"] }).code,
+    ).toBe(1);
+    expect(mirrorExit({ kind: "unmounted", message: "/Volumes/mediaz/x: not mounted" })).toEqual({
+      code: 1,
+      lines: ["/Volumes/mediaz/x: not mounted"],
     });
   });
 });

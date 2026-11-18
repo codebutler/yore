@@ -321,6 +321,17 @@ export function parseSource(arg: string, home = ""): Source {
   throw new Error(`--source must be uchicago, census or dir:<path>, not ${JSON.stringify(arg)}`);
 }
 
+/**
+ * A build's source from its flags: `--mirror <root>` is `--source
+ * dir:<root>` (the two together are refused); neither is the Census archive.
+ */
+export function sourceFromArgs(args: { source?: string; mirror?: string }, home = ""): Source {
+  if (args.mirror !== undefined && args.source !== undefined)
+    throw new Error("--mirror and --source both name a source; pass one");
+  if (args.mirror !== undefined) return parseSource(`dir:${args.mirror}`, home);
+  return parseSource(args.source ?? "census", home);
+}
+
 // ------------------------------------------------------------ Wayback fallback
 
 /** The Wayback CDX query for every 200 capture of a URL. */
@@ -399,6 +410,34 @@ export async function fetchWithFallback(
   );
 }
 
+/** Whole-file UChicago failures in a row after which a run stops asking it. */
+export const UCHICAGO_BREAKER_LIMIT = 3;
+
+/**
+ * Stops a run asking UChicago once it has failed `limit` whole files in a
+ * row (each after its own retries: ~8 minutes of backoff when r2.dev
+ * throttles), so the rest of the run goes straight to Census. A success
+ * resets the count; once open it stays open for the run.
+ */
+export class UchicagoBreaker {
+  #fails = 0;
+  #open = false;
+  constructor(readonly limit = UCHICAGO_BREAKER_LIMIT) {}
+  get open(): boolean {
+    return this.#open;
+  }
+  success(): void {
+    if (!this.#open) this.#fails = 0;
+  }
+  /** Records a whole-file failure; true for the one that opens the breaker. */
+  failure(): boolean {
+    if (this.#open) return false;
+    if (++this.#fails < this.limit) return false;
+    this.#open = true;
+    return true;
+  }
+}
+
 export interface UchicagoFirstFetch extends FallbackFetch {
   /** Fetches from the UChicago mirror into the file, with its own retries; throws when they run out. */
   uchicago(): Promise<void>;
@@ -407,24 +446,32 @@ export interface UchicagoFirstFetch extends FallbackFetch {
 /**
  * UChicago first; a file it fails (after its retries) comes from Census,
  * then the Wayback Machine (`fetchWithFallback`), and says where it really
- * came from.
+ * came from. With a `breaker`, every file after it opens skips UChicago.
  */
 export async function fetchUchicagoFirst(
   ucUrl: string,
   url: string,
   f: UchicagoFirstFetch,
+  breaker?: UchicagoBreaker,
 ): Promise<
   | { source: "uchicago" | "census"; url: string }
   | { source: "wayback"; url: string; capture: string }
 > {
-  try {
-    await f.uchicago();
-    return { source: "uchicago", url: ucUrl };
-  } catch (e) {
-    f.drop();
-    f.log?.(
-      `${ucUrl}: UChicago failed (${(e instanceof Error ? e.message : String(e)).slice(0, 200)}); trying Census`,
-    );
+  if (!breaker?.open) {
+    try {
+      await f.uchicago();
+      breaker?.success();
+      return { source: "uchicago", url: ucUrl };
+    } catch (e) {
+      f.drop();
+      f.log?.(
+        `${ucUrl}: UChicago failed (${(e instanceof Error ? e.message : String(e)).slice(0, 200)}); trying Census`,
+      );
+      if (breaker?.failure())
+        f.log?.(
+          `UChicago failed ${String(breaker.limit)} files in a row; the rest of this run comes from Census`,
+        );
+    }
   }
   return fetchWithFallback(url, f);
 }

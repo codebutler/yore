@@ -287,3 +287,34 @@ export async function censusOracle(m: SourceManifest, o: OracleOptions): Promise
 export function stopLine(year: number, d: OracleMismatch): string {
   return `STOP: ${d.path} differs from Census (uchicago ${d.uchicago}, census ${d.census}); ${String(year)} is unchecked until a human looks.`;
 }
+
+/** What a mirror run ended with: a refused root, or the year's oracle standing. */
+export type MirrorOutcome =
+  | { kind: "unmounted"; message: string }
+  | {
+      kind: "ran";
+      year: number;
+      /** Every mismatch the manifest records (they stand until a human looks). */
+      mismatched: readonly OracleMismatch[];
+      /** This run's samples Census served no ZIP for. */
+      unchecked: readonly string[];
+    };
+
+/**
+ * mirror.mjs's exit code and the lines it prints to stderr: 1 for a
+ * refused (unmounted) root, 1 with a STOP line per recorded mismatch (it
+ * wins over unchecked samples), 3 when this run left samples unchecked,
+ * 0 otherwise.
+ */
+export function mirrorExit(o: MirrorOutcome): { code: 0 | 1 | 3; lines: string[] } {
+  if (o.kind === "unmounted") return { code: 1, lines: [o.message] };
+  if (o.mismatched.length) return { code: 1, lines: o.mismatched.map((d) => stopLine(o.year, d)) };
+  if (o.unchecked.length)
+    return {
+      code: 3,
+      lines: [
+        `UNCHECKED: Census served no ZIP for ${o.unchecked.join(", ")}; run again with --oracle later.`,
+      ],
+    };
+  return { code: 0, lines: [] };
+}

@@ -42,6 +42,11 @@
 // stands (the build refuses the year too); samples Census never served
 // leave the run exiting 3 (unchecked, not different).
 //
+// After UCHICAGO_BREAKER_LIMIT (3) whole-file UChicago failures in a row
+// the rest of the run goes straight to Census, and says so once. Exit codes
+// (`mirrorExit`, uchicago.ts): 0 ok, 1 a recorded mismatch (STOP) or an
+// unmounted root, 3 samples left unchecked.
+//
 // --seed copies files from a build's `--cache` layout
 // (<cache>/<year>/<ss>/<ssccc>.zip, OtherFiles.zip) before fetching.
 //
@@ -50,6 +55,7 @@
 
 // A build-time CLI (curl / unzip shell-outs).
 /** @import {ManifestFile, UchicagoFirstFetch} from "./sources.ts" */
+/** @import {MirrorOutcome} from "./uchicago.ts" */
 import {
   copyFileSync,
   existsSync,
@@ -74,6 +80,7 @@ import {
   checkMirrorRoot,
   fetchUchicagoFirst,
   fetchWithFallback,
+  UchicagoBreaker,
   isConstructedYear,
   isSourceYear,
   manifestKey,
@@ -83,7 +90,7 @@ import {
   parseManifest,
 } from "./sources.ts";
 import { ALL_STATES, stateName } from "./states.ts";
-import { UCHICAGO_FILES, USER_AGENT, censusOracle, stopLine } from "./uchicago.ts";
+import { UCHICAGO_FILES, USER_AGENT, censusOracle, mirrorExit } from "./uchicago.ts";
 
 const POLITE = [
   "-fsSL",
@@ -98,6 +105,15 @@ const POLITE = [
 ];
 
 export const DEFAULT_ROOT = join(homedir(), "Library", "Caches", "pc", "tiger-sources");
+
+/** Prints the outcome's lines to stderr and exits with its code (`mirrorExit`).
+ * @param {MirrorOutcome} o
+ * @returns {never} */
+function exit(o) {
+  const { code, lines } = mirrorExit(o);
+  for (const line of lines) console.error(line);
+  process.exit(code);
+}
 
 async function main() {
   const argv = process.argv.slice(2);
@@ -128,8 +144,7 @@ async function main() {
   try {
     checkMirrorRoot(root, (p) => (existsSync(p) ? statSync(p).dev : null));
   } catch (e) {
-    console.error(e instanceof Error ? e.message : String(e));
-    process.exit(1);
+    exit({ kind: "unmounted", message: e instanceof Error ? e.message : String(e) });
   }
   const seed = arg("--seed", "");
   /** @param {string} m */
@@ -183,6 +198,9 @@ async function main() {
   // archive.org: at most two requests at a time; curl's --retry backs off on
   // 429 and 503 (and other transient answers).
   const wayback = semaphore(2);
+  // After UCHICAGO_BREAKER_LIMIT whole-file UChicago failures in a row the
+  // rest of the run asks Census directly (logged once).
+  const breaker = new UchicagoBreaker();
   let added = 0;
   let fetched = 0;
   /** @type {ManifestFile[]} */
@@ -253,7 +271,7 @@ async function main() {
         };
         origin =
           from === "uchicago"
-            ? await fetchUchicagoFirst(UCHICAGO_FILES + f.path, censusUrl(f.path), chain)
+            ? await fetchUchicagoFirst(UCHICAGO_FILES + f.path, censusUrl(f.path), chain, breaker)
             : await fetchWithFallback(censusUrl(f.path), chain);
         fetched++;
         if (origin.source === "wayback") fromWayback++;
@@ -283,6 +301,8 @@ async function main() {
     `[${String(year)}] mirror ${root}/${String(year)}: ${String(verified)} verified, ${String(added)} added (${String(fetched)} fetched: ${String(fromUchicago)} from UChicago, ${String(fetched - fromUchicago - fromWayback)} from Census, ${String(fromWayback)} from the Wayback Machine); manifest lists ${String(manifest.files.length)} files`,
   );
 
+  /** @type {string[]} */
+  let unchecked = [];
   if (fromUchicago > 0 || argv.includes("--oracle")) {
     // The Census oracle: a sample of the UChicago files, fetched from Census
     // one at a time into a scratch directory (never the mirror). Its verdict
@@ -309,19 +329,11 @@ async function main() {
     log(
       `[${String(year)}] oracle: ${String(result.checked)} matched Census this run; ${String(manifest.oracle?.checked ?? 0)} checked in all; ${String(result.unchecked.length)} unchecked`,
     );
-    if (result.unchecked.length && !manifest.oracle?.mismatched.length) {
-      console.error(
-        `UNCHECKED: Census served no ZIP for ${result.unchecked.join(", ")}; run again with --oracle later.`,
-      );
-      process.exit(3);
-    }
+    unchecked = result.unchecked;
   }
-  // A recorded mismatch fails every run until a human resolves it.
-  const mismatched = manifest.oracle?.mismatched ?? [];
-  if (mismatched.length) {
-    for (const d of mismatched) console.error(stopLine(year, d));
-    process.exit(1);
-  }
+  // A recorded mismatch fails every run until a human resolves it (1);
+  // samples Census never served leave the run unchecked (3).
+  exit({ kind: "ran", year, mismatched: manifest.oracle?.mismatched ?? [], unchecked });
 }
 
 if (import.meta.main) await main();

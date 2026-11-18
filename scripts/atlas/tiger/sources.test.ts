@@ -31,6 +31,9 @@ import {
   namArchive,
   parseManifest,
   parseSource,
+  sourceFromArgs,
+  UCHICAGO_BREAKER_LIMIT,
+  UchicagoBreaker,
   type ManifestFile,
 } from "./sources.ts";
 
@@ -367,5 +370,77 @@ describe("listed years (UChicago-first)", () => {
     const w = await run({ uc: false, census: false, wayback: true });
     expect(w.got.source).toBe("wayback");
     expect(w.seen).toEqual(["uchicago", "drop", "census", "drop", "wayback"]);
+  });
+});
+
+describe("build sources (Task 16)", () => {
+  test("--mirror <root> is --source dir:<root>; --source uchicago reads R2", () => {
+    expect(parseSource("uchicago")).toEqual({ kind: "uchicago" });
+    expect(sourceFromArgs({ mirror: NAS_MIRROR })).toEqual({ kind: "dir", path: NAS_MIRROR });
+    expect(sourceFromArgs({ mirror: "~/m" }, "/Users/x")).toEqual({
+      kind: "dir",
+      path: "/Users/x/m",
+    });
+    expect(sourceFromArgs({ source: "uchicago" })).toEqual({ kind: "uchicago" });
+    expect(sourceFromArgs({})).toEqual({ kind: "census" });
+    expect(() => sourceFromArgs({ source: "census", mirror: NAS_MIRROR })).toThrow(
+      /--mirror and --source/,
+    );
+  });
+
+  test("the UChicago breaker opens after N consecutive whole-file failures", () => {
+    const b = new UchicagoBreaker(3);
+    expect(b.open).toBe(false);
+    expect(b.failure()).toBe(false);
+    expect(b.failure()).toBe(false);
+    b.success(); // a success resets the run
+    expect(b.failure()).toBe(false);
+    expect(b.failure()).toBe(false);
+    expect(b.failure()).toBe(true); // the third in a row trips it, once
+    expect(b.open).toBe(true);
+    expect(b.failure()).toBe(false);
+    b.success(); // a late success does not close it
+    expect(b.open).toBe(true);
+    expect(UCHICAGO_BREAKER_LIMIT).toBeGreaterThan(1);
+  });
+
+  test("after the breaker trips, files go straight to Census, and the trip is logged once", async () => {
+    const breaker = new UchicagoBreaker(2);
+    const calls: string[] = [];
+    const logs: string[] = [];
+    const fetchOne = (name: string) =>
+      fetchUchicagoFirst(
+        `https://uc/${name}`,
+        `https://census/${name}`,
+        {
+          uchicago: async () => {
+            await Promise.resolve();
+            calls.push(`uchicago ${name}`);
+            throw new Error(`${name}: still throttled after 6 tries`);
+          },
+          census: async () => {
+            await Promise.resolve();
+            calls.push(`census ${name}`);
+          },
+          text: () => Promise.resolve(""),
+          file: () => Promise.resolve(),
+          valid: () => Promise.resolve(true),
+          drop: () => {},
+          log: (m) => logs.push(m),
+        },
+        breaker,
+      );
+    for (const n of ["a", "b", "c", "d"]) expect((await fetchOne(n)).source).toBe("census");
+    expect(calls).toEqual([
+      "uchicago a",
+      "census a",
+      "uchicago b",
+      "census b",
+      "census c",
+      "census d",
+    ]);
+    expect(logs.filter((l) => /in a row/.test(l))).toEqual([
+      "UChicago failed 2 files in a row; the rest of this run comes from Census",
+    ]);
   });
 });

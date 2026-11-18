@@ -20,6 +20,7 @@ describe("comparePin", () => {
       peakRssMb: 1,
       tools: { tippecanoe: "9" },
       pool: 6,
+      source: "uchicago",
       stages: { sha256: { wallMs: 99 } },
     };
     expect(comparePin(built, pin)).toEqual([]);

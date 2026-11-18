@@ -5,6 +5,7 @@ import { signal } from "../../sdk/std/signal.ts";
 import { createStops } from "./stops.ts";
 import {
   bindTrip,
+  editionNoteText,
   legacyItems,
   TRIP_KIND,
   withLegacyItems,
@@ -24,10 +25,17 @@ import {
   type TripPin,
 } from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
+import { choiceFromEdition } from "./map-choice.ts";
 import type { RouteOptions } from "./router.ts";
 import { createViews } from "./views.ts";
 import { openDocumentFile } from "../../sdk/lib/documents/internal/value-document.ts";
 import type { ViewPlace } from "./views.ts";
+
+/** Every catalog edition counts as published. */
+const ALL = (): boolean => true;
+
+/** The map choice an edition id stands for. */
+const on = (edition: string) => choiceFromEdition(edition, 2006);
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -81,7 +89,6 @@ function fakeModels(
   const edition = signal(start);
   const calls = {
     shown: [] as string[],
-    selected: 0,
     editable: [] as boolean[],
     restored: [] as ViewPlace[],
     pins: [] as TripPin[],
@@ -115,10 +122,6 @@ function fakeModels(
       calls.shown.push(id);
       return Promise.resolve(true);
     },
-    selectEdition: () => {
-      calls.selected++;
-      return Promise.resolve();
-    },
   };
   const models: TripModels = {
     stops,
@@ -131,6 +134,7 @@ function fakeModels(
     }),
     settings: signal({ ...DEFAULT_TRIP }),
     edition,
+    mapChoice: signal(on(start)),
   };
   return {
     models,
@@ -150,14 +154,19 @@ function fakeModels(
   };
 }
 
-const env = (installed: string[] = ["base"], active = "base") => ({
+const env = (
+  installed: string[] = ["base"],
+  publishedForWrite: (e: string) => boolean = ALL,
+  published: (e: string) => boolean = ALL,
+) => ({
   installed: (e: string) => installed.includes(e),
-  activeEdition: () => active,
-  defaults: () => ({ settings: { ...DEFAULT_TRIP }, edition: "base" }),
+  published,
+  publishedForWrite,
+  defaults: () => ({ settings: { ...DEFAULT_TRIP }, map: on("base") }),
 });
 
 function tripValue(patch: Partial<Trip> = {}): JsonValue {
-  const t = emptyTrip(DEFAULT_TRIP, "base");
+  const t = emptyTrip(DEFAULT_TRIP, on("base"));
   t.stops = [
     {
       id: "a",
@@ -173,8 +182,18 @@ function tripValue(patch: Partial<Trip> = {}): JsonValue {
     },
   ];
   t.view = { cx: 10, cy: 20, scale: 30 };
-  return encodeTrip({ ...t, ...patch });
+  return encodeTrip({ ...t, ...patch }, ALL);
 }
+
+const asKeys = (v: JsonValue) => v as Record<string, JsonValue>;
+/** The keys whose values differ between two trip values. */
+const keyDiff = (a: JsonValue, b: JsonValue) => {
+  const ao = asKeys(a);
+  const bo = asKeys(b);
+  return [...new Set([...Object.keys(ao), ...Object.keys(bo)])]
+    .filter((k) => JSON.stringify(ao[k]) !== JSON.stringify(bo[k]))
+    .sort();
+};
 
 const pin = (id: string, n: number): TripPin => ({ id, lon: -90, lat: 40, label: id, n });
 const line = (id: string, n: number): Annotation => ({
@@ -205,10 +224,10 @@ describe("bindTrip", () => {
     expect(sets.length).toBe(0);
   });
 
-  test("opening on a missing edition falls back and notes it", async () => {
+  test("a 1992 trip on a desktop without the 1992 disc shows no roads, unedited", async () => {
     const { doc, sets } = fakeDoc(
       tripValue({
-        edition: "atlas-1992",
+        map: on("atlas-1992"),
         stops: [
           {
             id: "a",
@@ -226,12 +245,16 @@ describe("bindTrip", () => {
       }),
     );
     const f = fakeModels("atlas-2000");
-    const binding = bindTrip(doc, f.models, env(["base"], "base"));
+    // Supersedes the Trips plan's fallback: never the built-in highways or the
+    // user's edition under a year (ruling 1, amended); a newer disc is no stand-in.
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-2006"]));
     await settle();
-    expect(f.models.edition.get()).toBe("base");
-    expect(binding.editionNote.get()).toBe("Planned on the 1992 map — shown on the built-in map.");
-    expect(f.calls.shown).toEqual(["base"]);
-    expect(f.calls.selected).toBe(0);
+    expect(f.calls.shown).toEqual(["none"]);
+    expect(f.models.edition.get()).toBe("none");
+    expect(binding.editionNote.get()).toBe(
+      "Planned on the 1992 map — that disc is not installed here.",
+    );
+    expect(f.models.mapChoice.get()).toEqual({ map: "year", year: 1992 });
     expect(sets.length).toBe(0);
     // A later edit keeps the trip's own edition.
     f.models.stops.add();
@@ -298,7 +321,7 @@ describe("bindTrip", () => {
   });
 
   test("a link's route is one Route from Link edit that touches only stops", async () => {
-    const { doc, sets } = fakeDoc(tripValue({ edition: "base" }));
+    const { doc, sets } = fakeDoc(tripValue({ map: on("base") }));
     const f = fakeModels();
     const binding = bindTrip(doc, f.models, env());
     await settle();
@@ -337,7 +360,7 @@ describe("bindTrip", () => {
     const f = fakeModels();
     bindTrip(doc, f.models, env());
     await settle();
-    const t = emptyTrip(DEFAULT_TRIP, "base");
+    const t = emptyTrip(DEFAULT_TRIP, on("base"));
     t.stops = [
       ...t.stops,
       {
@@ -348,7 +371,7 @@ describe("bindTrip", () => {
       },
     ];
     t.pins = [pin("p1", 1)];
-    doc.remote(encodeTrip(t));
+    doc.remote(encodeTrip(t, ALL));
     await settle();
     expect(f.models.stops.stops.get().map((s) => s.id)).toEqual(["s1", "s2", "c"]);
     expect(f.calls.pins.map((p) => p.id)).toEqual(["p1"]);
@@ -418,16 +441,253 @@ describe("bindTrip", () => {
     expect(binding.editable.get()).toBe(true);
   });
 
-  test("a user's edition pick becomes the trip's", async () => {
-    const { doc, sets } = fakeDoc(tripValue());
+  test("a user's map pick becomes the trip's, all four map keys in one edit", async () => {
+    const opened = tripValue();
+    const { doc, sets } = fakeDoc(opened);
     const f = fakeModels();
     const binding = bindTrip(doc, f.models, env(["base", "atlas-data"]));
     await settle();
     f.models.edition.set("atlas-data");
-    binding.edited("Edition → Detailed", "edition");
-    expect((requiredFixtureValue(sets[0], "sets[0]").value as { edition: string }).edition).toBe(
-      "atlas-data",
+    f.models.mapChoice.set(on("atlas-data"));
+    binding.edited("Map", "map");
+    expect(sets.length).toBe(1);
+    const set = requiredFixtureValue(sets[0], "sets[0]");
+    expect(set.label).toBe("Map");
+    expect(set.value).toMatchObject({
+      map: "detailed",
+      year: 2006,
+      edition: "atlas-data",
+      mapEdition: "atlas-data",
+    });
+    expect(keyDiff(opened, set.value)).toEqual(["edition", "map", "mapEdition", "view"]);
+    expect(binding.editionNote.get()).toBeNull();
+  });
+
+  test("a year with an older edition on the map writes the year's edition, noted", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"]));
+    await settle();
+    f.models.edition.set("atlas-1992");
+    f.models.mapChoice.set({ map: "year", year: 2003 });
+    binding.edited("Year", "map");
+    expect(requiredFixtureValue(sets[0], "sets[0]").value).toMatchObject({
+      map: "year",
+      year: 2003,
+      edition: "atlas-2000",
+      mapEdition: "atlas-2000",
+    });
+    expect(binding.editionNote.get()).toBe("Planned on the 2000 map — shown on the 1992 map.");
+  });
+
+  test("an unpublished edition is never written as the trip's edition", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    const not2006 = (e: string): boolean => e !== "atlas-2006";
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"], not2006, not2006));
+    await settle();
+    f.models.edition.set("atlas-1992");
+    f.models.mapChoice.set({ map: "year", year: 2010 });
+    binding.edited("Year", "map");
+    expect(requiredFixtureValue(sets[0], "sets[0]").value).toMatchObject({
+      map: "year",
+      year: 2010,
+      edition: "atlas-2000",
+      mapEdition: "atlas-2000",
+    });
+    expect(binding.editionNote.get()).toBe("Planned on the 2000 map — shown on the 1992 map.");
+  });
+
+  test("after a failed catalog read the trip still shows its installed roads; writes record base", async () => {
+    const { doc, sets } = fakeDoc(tripValue({ map: { map: "year", year: 2003 } }));
+    const f = fakeModels();
+    // The read failed: display counts the unknown as published, writes do not.
+    const binding = bindTrip(
+      doc,
+      f.models,
+      env(["base", "atlas-2000"], () => false, ALL),
     );
+    await settle();
+    expect(f.calls.shown).toEqual(["atlas-2000"]);
+    expect(binding.editionNote.get()).toBeNull();
+    f.models.edition.set("atlas-2000");
+    f.models.mapChoice.set({ map: "year", year: 2004 });
+    binding.edited("Year", "map");
+    expect(requiredFixtureValue(sets[0], "sets[0]").value).toMatchObject({
+      map: "year",
+      year: 2004,
+      edition: "base",
+      mapEdition: "base",
+    });
+  });
+
+  test("before the catalog is read, writes fail closed (no disc edition published)", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    const binding = bindTrip(
+      doc,
+      f.models,
+      env(["base"], () => false),
+    );
+    await settle();
+    f.models.mapChoice.set({ map: "year", year: 2003 });
+    binding.edited("Year", "map");
+    expect(requiredFixtureValue(sets[0], "sets[0]").value).toMatchObject({
+      map: "year",
+      year: 2003,
+      edition: "base",
+      mapEdition: "base",
+    });
+  });
+
+  test("an older Atlas's remote write of only edition moves the shown map", async () => {
+    const opened = tripValue({ map: on("atlas-2006") });
+    const { doc, sets } = fakeDoc(opened);
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992", "atlas-2006"]));
+    await settle();
+    expect(f.calls.shown).toEqual(["atlas-2006"]);
+    // An older Atlas rewrites `edition` and leaves map, year and mapEdition.
+    doc.remote({ ...asKeys(opened), edition: "atlas-1992" });
+    await settle();
+    expect(f.calls.shown).toEqual(["atlas-2006", "atlas-1992"]);
+    expect(f.models.edition.get()).toBe("atlas-1992");
+    expect(f.models.mapChoice.get()).toEqual({ map: "year", year: 1992 });
+    expect(binding.editionNote.get()).toBeNull();
+    expect(sets.length).toBe(0);
+    // An unrelated edit writes only its own keys: the four keys are left as found.
+    f.dropPin([pin("p1", 1)]);
+    expect(requiredFixtureValue(sets[0], "sets[0]").value).toMatchObject({
+      year: 2006,
+      edition: "atlas-1992",
+      mapEdition: "atlas-2006",
+    });
+    // A map edit makes all four agree.
+    f.models.mapChoice.set({ map: "year", year: 1993 });
+    binding.edited("Year", "map");
+    expect(requiredFixtureValue(sets[1], "sets[1]").value).toMatchObject({
+      map: "year",
+      year: 1993,
+      edition: "atlas-1992",
+      mapEdition: "atlas-1992",
+    });
+  });
+
+  test("installing the trip's own missing disc clears the note and writes nothing", async () => {
+    const { doc, sets } = fakeDoc(tripValue({ map: on("atlas-1992") }));
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base"]));
+    await settle();
+    expect(binding.editionNote.get()).toBe(
+      "Planned on the 1992 map — that disc is not installed here.",
+    );
+    // Layers installs 1992 and shows it; the choice is unchanged.
+    f.models.edition.set("atlas-1992");
+    binding.mapShown();
+    expect(binding.editionNote.get()).toBeNull();
+    expect(f.models.mapChoice.get()).toEqual({ map: "year", year: 1992 });
+    expect(sets.length).toBe(0);
+  });
+
+  test("a 2006 trip on a desktop with only the 1992 disc shows 1992 with the note, unedited", async () => {
+    const { doc, sets } = fakeDoc(tripValue({ map: on("atlas-2006") }));
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"]));
+    await settle();
+    expect(f.calls.shown).toEqual(["atlas-1992"]);
+    expect(f.models.edition.get()).toBe("atlas-1992");
+    expect(binding.editionNote.get()).toBe("Planned on the 2006 map — shown on the 1992 map.");
+    expect(f.models.mapChoice.get()).toEqual({ map: "year", year: 2006 });
+    expect(sets.length).toBe(0);
+  });
+
+  test("a year trip whose disc cannot be read shows no roads, never the map before it", async () => {
+    const { doc, sets } = fakeDoc(tripValue({ map: on("atlas-1992") }));
+    // The window opened on the user's built-in map.
+    const f = fakeModels("base");
+    f.models.engine.showEdition = (id: string) => {
+      f.calls.shown.push(id);
+      return id === "atlas-1992" ? Promise.reject(new Error("unreadable")) : Promise.resolve(true);
+    };
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"]));
+    await settle();
+    expect(f.calls.shown).toEqual(["atlas-1992", "none"]);
+    expect(f.models.edition.get()).toBe("none");
+    // The disc is installed: the note says it could not be read.
+    expect(binding.editionNote.get()).toBe(
+      "Planned on the 1992 map — that disc could not be read.",
+    );
+    expect(sets.length).toBe(0);
+  });
+
+  test("Detailed whose disc cannot be read keeps the map it has", async () => {
+    const { doc } = fakeDoc(tripValue({ map: on("atlas-data") }));
+    const f = fakeModels("base");
+    f.models.engine.showEdition = (id: string) => {
+      f.calls.shown.push(id);
+      return Promise.resolve(id !== "atlas-data");
+    };
+    bindTrip(doc, f.models, env(["base", "atlas-data"]));
+    await settle();
+    expect(f.calls.shown).toEqual(["atlas-data"]);
+    expect(f.models.edition.get()).toBe("base");
+  });
+
+  test("opened settles only once the trip's own map is shown", async () => {
+    const { doc } = fakeDoc(tripValue({ map: { map: "year", year: 1850 } }));
+    const f = fakeModels();
+    let release: (ok: boolean) => void = () => {};
+    f.models.engine.showEdition = (id: string) => {
+      f.calls.shown.push(id);
+      return new Promise<boolean>((r) => (release = r));
+    };
+    const binding = bindTrip(doc, f.models, env(["base"]));
+    let settled = false;
+    void binding.opened.then(() => (settled = true));
+    await settle();
+    expect(f.calls.shown).toEqual(["none"]);
+    expect(settled).toBe(false);
+    release(true);
+    await settle();
+    expect(settled).toBe(true);
+    expect(f.models.edition.get()).toBe("none");
+  });
+
+  test("a settle from a road-less year onto an installed one never says the disc could not be read", async () => {
+    const { doc } = fakeDoc(tripValue({ map: { map: "year", year: 1985 } }));
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"]));
+    await settle();
+    expect(f.models.edition.get()).toBe("none");
+    // The Layers timeline settles on 1992: the edit lands before the show.
+    f.models.mapChoice.set({ map: "year", year: 1992 });
+    binding.edited("Year", "map");
+    expect(binding.editionNote.get()).not.toContain("could not be read");
+    // The show resolves: the 1992 map is the trip's own.
+    f.models.edition.set("atlas-1992");
+    binding.mapShown();
+    expect(binding.editionNote.get()).toBeNull();
+  });
+
+  test("a year before every edition shows no roads, with no note", async () => {
+    const { doc, sets } = fakeDoc(tripValue({ map: { map: "year", year: 1850 } }));
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"]));
+    await settle();
+    expect(f.calls.shown).toEqual(["none"]);
+    expect(binding.editionNote.get()).toBeNull();
+    expect(sets.length).toBe(0);
+  });
+
+  test("a trip on a year shows the latest installed edition at or before it", async () => {
+    const { doc, sets } = fakeDoc(tripValue({ map: { map: "year", year: 2003 } }));
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992", "atlas-2006"]));
+    await settle();
+    expect(f.calls.shown).toEqual(["atlas-1992"]);
+    expect(binding.editionNote.get()).toBe("Planned on the 2000 map — shown on the 1992 map.");
+    expect(f.models.mapChoice.get()).toEqual({ map: "year", year: 2003 });
+    expect(sets.length).toBe(0);
   });
 });
 
@@ -473,7 +733,7 @@ describe("edits write only their own keys", () => {
   };
   const fallbackTrip = (): JsonValue => {
     // As a hand-written trip: no settings, planned on 1992, a place row.
-    const v = { ...keysOf(tripValue({ edition: "atlas-1992" })) };
+    const v = { ...keysOf(tripValue({ map: on("atlas-1992") })) };
     delete v.settings;
     v.stops = [
       {
@@ -492,16 +752,16 @@ describe("edits write only their own keys", () => {
     return v;
   };
 
-  test("on the 1992 fallback, a radius changes only measure keys and view", async () => {
+  test("on the 1992 trip without its disc, a radius changes only measure keys and view", async () => {
     const opened = fallbackTrip();
     const { doc, sets } = fakeDoc(opened);
     const f = fakeModels();
     bindTrip(doc, f.models, env());
     await settle();
-    // The re-resolve on the built-in map ran and wrote nothing.
+    // The re-resolve on the road-less map (the built-in places) ran and wrote nothing.
     expect(
       requiredFixtureValue(f.models.stops.snapshot()[0], "f.models.stops.snapshot()[0]").resolvedOn,
-    ).toBe("base");
+    ).toBe("none");
     f.measure([measure("m1", 1)]);
     expect(sets.length).toBe(1);
     expect(diff(opened, requiredFixtureValue(sets[0], "sets[0]").value)).toEqual([
@@ -534,7 +794,17 @@ describe("edits write only their own keys", () => {
     await settle();
     f.models.stops.add();
     expect(Object.keys(keysOf(requiredFixtureValue(sets[0], "sets[0]").value)).sort()).toEqual(
-      ["edition", "format", "roundTrip", "stops", "version", "view"].sort(),
+      [
+        "edition",
+        "format",
+        "map",
+        "mapEdition",
+        "roundTrip",
+        "stops",
+        "version",
+        "view",
+        "year",
+      ].sort(),
     );
   });
 
@@ -607,8 +877,8 @@ describe("incoming values apply only what changed", () => {
     bindTrip(doc, f.models, { ...env(), debug: (...l: unknown[]) => void lines.push(l) });
     await settle();
     f.models.stops.setSource("a", { kind: "place", query: ADDR });
-    const t = emptyTrip(DEFAULT_TRIP, "base");
-    doc.remote(encodeTrip(t));
+    const t = emptyTrip(DEFAULT_TRIP, on("base"));
+    doc.remote(encodeTrip(t, ALL));
     expect(f.models.stops.pendingEdits()).toBe(false);
     requiredFixtureValue(a.calls[0], "a.calls[0]").answer({ kind: "hits", hits: [cow] } as never);
     await settle();
@@ -681,14 +951,15 @@ describe("fix round 1", () => {
   });
 
   test("an edition pick on a read-only trip changes nothing", async () => {
-    const { doc, sets } = fakeDoc(tripValue({ edition: "atlas-1992" }), false);
+    const { doc, sets } = fakeDoc(tripValue({ map: on("atlas-1992") }), false);
     const f = fakeModels();
     const binding = bindTrip(doc, f.models, env());
     await settle();
     const note = binding.editionNote.get();
     expect(note).not.toBeNull();
     f.models.edition.set("atlas-data");
-    binding.edited("Edition → Detailed", "edition");
+    f.models.mapChoice.set(on("atlas-data"));
+    binding.edited("Map", "map");
     expect(binding.editionNote.get()).toBe(note);
     doc.share(true);
     f.dropPin([pin("p1", 1)]);
@@ -896,7 +1167,7 @@ test("a bad value right after a good one: the good one still lands, the note say
   const f = fakeModels();
   const binding = bindTrip(doc, f.models, env(["base", "atlas-data"]));
   await settle();
-  const t = tripValue({ edition: "atlas-data" }) as Record<string, JsonValue>;
+  const t = tripValue({ map: on("atlas-data") }) as Record<string, JsonValue>;
   const stops = t.stops as JsonValue[];
   doc.remote({
     ...t,
@@ -917,7 +1188,22 @@ test("a bad value right after a good one: the good one still lands, the note say
   expect(f.models.stops.stops.get().length).toBe(3);
   expect(binding.editionNote.get()).toContain("newer Atlas (version 2)");
   // A value that applies again clears it.
-  doc.remote(tripValue({ edition: "atlas-data" }));
+  doc.remote(tripValue({ map: on("atlas-data") }));
   await settle();
   expect(binding.editionNote.get()).toBeNull();
+});
+
+test("the edition note tells an unreadable disc from a missing one", () => {
+  expect(editionNoteText("atlas-1992", "none")).toBe(
+    "Planned on the 1992 map — that disc is not installed here.",
+  );
+  expect(editionNoteText("atlas-1992", "none", "atlas-1992")).toBe(
+    "Planned on the 1992 map — that disc could not be read.",
+  );
+  expect(editionNoteText("atlas-2000", "none", "atlas-1992")).toBe(
+    "Planned on the 2000 map — the 1992 disc could not be read.",
+  );
+  expect(editionNoteText("atlas-2000", "atlas-1992")).toBe(
+    "Planned on the 2000 map — shown on the 1992 map.",
+  );
 });

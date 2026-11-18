@@ -131,6 +131,22 @@ class Slider is Widget {
   // Moves the thumb to a value.
   value=(value as Num or Signal(of Num) or Computed(of Num) or (Fn() as Num))
 
+  // Draws marks on the track at given values, each optionally labelled under
+  // it.
+  marks as List(of SliderMark)
+
+  // Draws marks on the track at given values, each optionally labelled under
+  // it.
+  marks=(value as List(of SliderMark) or Signal(of List(of SliderMark)) or Computed(of List(of SliderMark)) or (Fn() as List(of SliderMark)))
+
+  // Maps values to the track piecewise: each segment's values take its share
+  // of the track.
+  valueScale as List(of SliderSegment)
+
+  // Maps values to the track piecewise: each segment's values take its share
+  // of the track.
+  valueScale=(value as List(of SliderSegment))
+
   // Stand the slider up: the track runs bottom (min) to top (max). The
   // declared axis is shared state — renderers realize genuinely vertical
   // geometry, hit testing and focus from it — and it is announced as
@@ -184,6 +200,23 @@ class Slider is Widget {
   // The value the slider shows.
   getValue() as Num
 
+  // Draws marks on the track at given values, each optionally labelled under
+  // it.
+  marks(marks as List(of SliderMark)) as Slider
+
+  // Follows a signal with the slider's marks.
+  bindMarks(signal as Signal(of List(of SliderMark)) or Computed(of List(of SliderMark)) or (Fn() as List(of SliderMark))) as Slider
+
+  // The marks drawn on the track (empty when there are none).
+  getMarks() as List(of SliderMark)
+
+  // Maps values to the track piecewise: each segment's values take its share
+  // of the track.
+  valueScale(segments as List(of SliderSegment)) as Slider
+
+  // The piecewise scale from values to the track (empty when linear).
+  getValueScale() as List(of SliderSegment)
+
   // Follows a signal with the slider's value.
   bindValue(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num)) as Slider
 
@@ -191,8 +224,14 @@ class Slider is Widget {
   // Input writes the cell.
   linkValue(cell as Signal(of Num)) as Slider
 
-  // The user moved the thumb: the new value.
+  // The user moved the thumb: the new value, and what moved it ("pointer" for
+  // a drag or a track click, "key" for a key or an assistive step).
   onInput(fn as Fn(SliderInputEvent))
+
+  // The user settled the thumb: the value, once they let go of it, press a
+  // key, or release a held key (its repeats move the value live, through
+  // `onInput`, and settle once), and what settled it ("pointer" or "key").
+  onChange(fn as Fn(SliderChangeEvent))
 }
 
 // The trigger: a swatch button that opens a `ColorPickerPanel` beneath
@@ -296,6 +335,34 @@ class ColorPickerPanel is Widget {
   onChange(fn as Fn(ColorChange))
 }
 
+// A mark on a slider's track at one value, optionally labelled under it.
+class SliderMark {
+  // The value the mark stands at.
+  value as Num
+
+  // How it is drawn: "solid" (the default), "hollow", "hatched" or "none".
+  tone as "solid" or "hollow" or "hatched" or "none" or Null
+
+  // Text drawn under the track, centred on the mark.
+  label as String or Null
+
+  // Whether PageUp/PageDown stop at it (true when left out).
+  pageStop as Bool or Null
+}
+
+// One piece of a slider's piecewise scale: the values from `from` to `to`
+// take `share` of the track (shares are relative to their sum).
+class SliderSegment {
+  // The value the piece starts at.
+  from as Num
+
+  // The value the piece ends at.
+  to as Num
+
+  // How much of the track it takes, relative to the other pieces.
+  share as Num
+}
+
 // One immutable colour report.
 class ColorChange(of T as Widget) {
   // The colour.
@@ -311,8 +378,29 @@ class ColorChange(of T as Widget) {
 
 // What a Slider's Input event carries.
 class SliderInputEvent(of T as Slider) {
-  // The user moved the thumb: the new value.
+  // The user moved the thumb: the new value, and what moved it ("pointer" for
+  // a drag or a track click, "key" for a key or an assistive step).
   value as Num
+
+  // The user moved the thumb: the new value, and what moved it ("pointer" for
+  // a drag or a track click, "key" for a key or an assistive step).
+  cause as "pointer" or "key" or "program"
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Slider's Change event carries.
+class SliderChangeEvent(of T as Slider) {
+  // The user settled the thumb: the value, once they let go of it, press a
+  // key, or release a held key (its repeats move the value live, through
+  // `onInput`, and settle once), and what settled it ("pointer" or "key").
+  value as Num
+
+  // The user settled the thumb: the value, once they let go of it, press a
+  // key, or release a held key (its repeats move the value live, through
+  // `onInput`, and settle once), and what settled it ("pointer" or "key").
+  cause as "pointer" or "key" or "program"
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

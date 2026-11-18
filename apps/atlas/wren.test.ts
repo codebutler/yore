@@ -79,6 +79,8 @@ function fakeWindow(
     /** Addresses come back superseded (a newer query in the lane). */
     dropAddresses?: boolean;
     pins?: TripPin[];
+    /** The edition on the map (default "base"); a function reads it live. */
+    edition?: string | (() => string);
   } = {},
 ) {
   const sent: { req: PlanRequest; lane: string | undefined }[] = [];
@@ -97,7 +99,7 @@ function fakeWindow(
         )
       : Promise.resolve(value);
   const deps: WindowTargetDeps = {
-    edition: () => "base",
+    edition: () => (typeof opts.edition === "function" ? opts.edition() : (opts.edition ?? "base")),
     editable: () => editable,
     index: () => Promise.resolve({ ...index, pins: pins.slice() }),
     routeClient: {
@@ -315,6 +317,30 @@ describe("the Atlas Wren service", () => {
     const w = fakeWindow({ plan: { ...PLAN, failedLeg: 0 } });
     const err = await w.service.route(["Denver", "Cheyenne"]).catch((e: unknown) => e);
     expect(err).toMatchObject({ code: "NO_ROUTE", message: "No route between A and B" });
+  });
+
+  test("a route on the road-less map is NO_ROUTE, and nothing is planned", async () => {
+    const w = fakeWindow({ edition: "none" });
+    const err = await w.service.route(["Denver", "Cheyenne"]).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "NO_ROUTE", message: "the map shows no roads to plan on" });
+    expect(w.sent).toEqual([]);
+    expect(await w.service.edition()).toBe("none");
+  });
+
+  test("a map that turns road-less while the stops are looked up plans nothing", async () => {
+    const seen: string[] = [];
+    const w = fakeWindow({
+      // Base for the up-front check and both stop lookups; road-less after.
+      edition: () => {
+        const e = seen.length < 3 ? "base" : "none";
+        seen.push(e);
+        return e;
+      },
+    });
+    const err = await w.service.route(["Denver", "Cheyenne"]).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "NO_ROUTE", message: "the map shows no roads to plan on" });
+    expect(seen).toEqual(["base", "base", "base", "none"]);
+    expect(w.sent).toEqual([]);
   });
 
   test("addPin on a read-only trip is refused", async () => {

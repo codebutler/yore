@@ -202,6 +202,7 @@ function bootScript(scenario) {
       set("yore.canvas.frameStats", "1");
       set("yore.boot.mobileWarningDismissed", "1");
       set("yore.atlas.edition", ${JSON.stringify(scenario.edition ?? "base")});
+      localStorage.removeItem("yore.atlas.map"); // the edition above is read only when no map choice is stored
       for (const id of ["atlas-terrain", "atlas-hydro"])
         set("yore.atlas.overlay." + id, ${JSON.stringify(scenario.overlays ?? [])}.includes(id) ? "1" : "0");
       set("yore.colorScheme", "automatic");

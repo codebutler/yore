@@ -46,7 +46,7 @@ await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
 // Pre-install the fixture under the edition's real package identity so the
-// Layers radio mounts it offline (the channel fetch fails fast via the shim).
+// Layers timeline mounts it offline (the channel fetch fails fast via the shim).
 const info = await page.evaluate(
   async ({ base, fix, edition, label }) => {
     const { installCore } = await import("/sdk/system/packages/internal/install.ts");
@@ -106,7 +106,7 @@ const info = await page.evaluate(
 );
 
 // Layers reads the package catalog when it opens, so relaunch Atlas: the
-// fixture installed behind its back then shows as installed (radio enabled).
+// fixture installed behind its back then shows as installed (a solid tick).
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   await reg.quitApp("atlas");
@@ -115,8 +115,13 @@ await page.evaluate(async () => {
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
-// Pick the edition's radio in the Layers panel — selectEdition emits "<label> loaded.".
-await win.getByRole("radio", { name: LABEL, exact: true }).click({ timeout: 10000 });
+// Pick the edition's year on the Layers timeline — By year, Home (1790),
+// then PageUp once per edition up to it (editions are the page stops);
+// showChoice emits "<label> loaded." when the cursor settles there.
+await win.getByRole("button", { name: "By year", exact: true }).click({ timeout: 10000 });
+const year = win.getByRole("slider", { name: "Year", exact: true });
+await year.press("Home");
+for (let i = 0; i <= Object.keys(LABELS).indexOf(EDITION); i++) await year.press("PageUp");
 // The status message is a plain toolkit Span now; match its text in the window.
 await win.getByText(`${LABEL} loaded`).waitFor({ timeout: 20000 });
 await page.waitForTimeout(500);

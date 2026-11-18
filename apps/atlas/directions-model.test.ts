@@ -31,6 +31,11 @@ import type { Itinerary } from "./itinerary.ts";
 import { createStops, type Candidate, type Stop } from "./stops.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 
+/** Every catalog edition counts as published. */
+const ALL = (): boolean => true;
+
+const BASE_CHOICE = { map: "base", year: 2006 } as const;
+
 const OPTS: DirectionsOptions = { objective: "quickest", avoidTolls: false, avoidFerries: true };
 
 const place = (id: string, label: string, lon = 0, lat = 0): Stop => ({
@@ -445,6 +450,40 @@ describe("createDirections", () => {
     expect(requiredFixtureValue(h.sent[1], "expected h.sent[1]").req.options.avoidTolls).toBe(true);
   });
 
+  test("never plans on the road-less map; the route goes and comes back with the roads", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
+    h.edition.set("none");
+    h.d.getDirections();
+    expect(h.sent).toHaveLength(0);
+    expect(h.d.started.get()).toBe(false);
+    expect(h.d.canOptimize.get()).toBe(false);
+    h.edition.set("base");
+    h.d.getDirections();
+    expect(h.sent).toHaveLength(1);
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(100));
+    await flush();
+    expect(h.plan.get()?.itinerary.meters).toBe(100);
+    // A year with no installed edition: the route leaves the map, unplanned.
+    h.edition.set("none");
+    h.fire();
+    expect(h.plan.get()).toBeNull();
+    expect(h.sent).toHaveLength(1);
+    // Its roads back: the route comes back (the plan made for them before).
+    h.edition.set("base");
+    h.fire();
+    expect(h.sent).toHaveLength(1);
+    expect(h.plan.get()?.itinerary.meters).toBe(100);
+    // Planned again once the cache is gone (a disc installed meanwhile).
+    h.edition.set("none");
+    h.d.clearPlanCache();
+    h.edition.set("base");
+    h.fire();
+    expect(h.sent).toHaveLength(2);
+  });
+
   test("only the latest plan shows", async () => {
     const h = harness();
     const [a, b] = h.stops.stops.get();
@@ -597,6 +636,108 @@ describe("createDirections", () => {
     h.fire();
     expect(requiredFixtureValue(h.sent.at(-1), "expected h.sent.at(-1)").req.trip.mpg).toBe(30);
   });
+
+  test("a plan made before for the same stops and edition shows at once (Play)", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
+    h.d.getDirections();
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(100));
+    await flush();
+    expect(h.d.answered.get()).toBe(h.d.requestKey.get());
+    // Another edition: planned by the worker after the debounce.
+    h.edition.set("atlas-2006");
+    expect(h.d.answered.get()).not.toBe(h.d.requestKey.get());
+    h.fire();
+    expect(h.sent).toHaveLength(2);
+    requiredFixtureValue(h.sent[1], "expected h.sent[1]").resolve(result(200));
+    await flush();
+    expect(h.plan.get()?.itinerary.meters).toBe(200);
+    // Back to the first: no worker, no debounce.
+    h.edition.set("base");
+    expect(h.sent).toHaveLength(2);
+    expect(h.plan.get()?.itinerary.meters).toBe(100);
+    expect(h.d.answered.get()).toBe(h.d.requestKey.get());
+    h.edition.set("atlas-2006");
+    expect(h.plan.get()?.itinerary.meters).toBe(200);
+    expect(h.sent).toHaveLength(2);
+  });
+
+  test("a late plan is cached under the edition it was asked for, not the one shown", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
+    h.d.getDirections();
+    // The 1992 answer is still on its way when the map moves on.
+    h.edition.set("atlas-2006");
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(100));
+    await flush();
+    h.fire();
+    expect(h.sent).toHaveLength(2);
+    expect(requiredFixtureValue(h.sent[1], "expected h.sent[1]").req.edition).toBe("atlas-2006");
+  });
+
+  test("an edit of the stops, the options or Trip Settings empties the plan cache", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
+    h.d.getDirections();
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(100));
+    await flush();
+    // Tolls on and off again: the same request, planned afresh.
+    h.d.avoidTolls.set(true);
+    h.fire();
+    requiredFixtureValue(h.sent[1], "expected h.sent[1]").resolve(result(150));
+    await flush();
+    h.d.avoidTolls.set(false);
+    h.fire();
+    expect(h.sent).toHaveLength(3);
+    requiredFixtureValue(h.sent[2], "expected h.sent[2]").resolve(result(100));
+    await flush();
+    h.d.clearPlanCache();
+    h.edition.set("atlas-2006");
+    h.fire();
+    requiredFixtureValue(h.sent[3], "expected h.sent[3]").resolve(result(200));
+    await flush();
+    h.edition.set("base");
+    h.fire();
+    expect(h.sent).toHaveLength(5);
+  });
+
+  test("a plan in flight when the cache is cleared is not cached", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
+    h.d.getDirections();
+    // A disc is updated while its plan is on its way.
+    h.d.clearPlanCache();
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(100));
+    await flush();
+    expect(h.plan.get()?.itinerary.meters).toBe(100);
+    h.edition.set("atlas-2006");
+    h.fire();
+    requiredFixtureValue(h.sent[1], "expected h.sent[1]").resolve(result(200));
+    await flush();
+    // Back: planned again on the new roads, not the old plan.
+    h.edition.set("base");
+    h.fire();
+    expect(h.sent).toHaveLength(3);
+  });
+
+  test("a failed plan answers its request too", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
+    h.d.getDirections();
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(100, 0));
+    await flush();
+    expect(h.d.answered.get()).toBe(h.d.requestKey.get());
+  });
 });
 
 describe("createDirections edge cases", () => {
@@ -663,10 +804,10 @@ describe("createDirections edge cases", () => {
 
 describe("the edition's data-limits line", () => {
   test("the Natural Earth editions name Natural Earth", () => {
-    expect(dataLimitsLine("base", null)).toBe(DATA_LIMITS_NE);
-    expect(dataLimitsLine("atlas-data", true)).toBe(DATA_LIMITS_NE);
+    expect(dataLimitsLine("base", null, BASE_CHOICE, ALL)).toBe(DATA_LIMITS_NE);
+    expect(dataLimitsLine("atlas-data", true, BASE_CHOICE, ALL)).toBe(DATA_LIMITS_NE);
     // Not read yet: the disc is assumed to have its roads.
-    expect(dataLimitsLine("atlas-data", null)).toBe(DATA_LIMITS_NE);
+    expect(dataLimitsLine("atlas-data", null, BASE_CHOICE, ALL)).toBe(DATA_LIMITS_NE);
   });
   test("the disc's roads are read again only when a known marker changes", () => {
     expect(routingChanged(null, true)).toBe(false);
@@ -677,23 +818,53 @@ describe("the edition's data-limits line", () => {
   });
 
   test("a Detailed disc built before directions names the built-in highways", () => {
-    expect(dataLimitsLine("atlas-data", false)).toBe(
+    expect(dataLimitsLine("atlas-data", false, BASE_CHOICE, ALL)).toBe(
       "Detailed map shown; directions use the built-in highways until the Detailed disc is updated.",
     );
   });
   test("TIGER line", () => {
-    expect(dataLimitsLine("atlas-1992", true)).toBe(
+    expect(dataLimitsLine("atlas-1992", true, { map: "year", year: 1992 }, ALL)).toBe(
       "1992 map: no one-way or turn data; times are estimates.",
     );
-    expect(dataLimitsLine("atlas-2000", null)).toBe(
+    expect(dataLimitsLine("atlas-2000", null, { map: "year", year: 2000 }, ALL)).toBe(
       "2000 map: no one-way or turn data; times are estimates.",
     );
   });
   test("old TIGER disc", () => {
-    expect(dataLimitsLine("atlas-2006", false)).toBe(
+    expect(dataLimitsLine("atlas-2006", false, { map: "year", year: 2006 }, ALL)).toBe(
       "2006 map shown; directions use the built-in highways.",
     );
     expect(routingEdition("atlas-2006", false)).toBe("base");
+  });
+});
+
+describe("the road-less map", () => {
+  test("nothing routes on it, and the line says why", () => {
+    expect(routingEdition("none", null)).toBeNull();
+    expect(hasTollData(routingEdition("none", null))).toBe(false);
+    expect(hasFerryData(routingEdition("none", null))).toBe(false);
+    expect(dataLimitsLine("none", null, { map: "year", year: 1850 }, ALL)).toBe(
+      "No road map for 1850.",
+    );
+    expect(dataLimitsLine("none", null, { map: "year", year: 2003 }, ALL)).toBe(
+      "The 2000 Edition is not installed. Install it from Layers to get directions.",
+    );
+    // Ruling 117 unchanged.
+    expect(dataLimitsLine("atlas-1992", false, { map: "year", year: 1992 }, ALL)).toBe(
+      "1992 map shown; directions use the built-in highways.",
+    );
+  });
+
+  test("the rows ask for no plan on it", () => {
+    const plan = buildPlanRequest({
+      rows: [place("a", "A", 1), place("b", "B", 2)],
+      roundTrip: false,
+      options: OPTS,
+      trip: DEFAULT_TRIP,
+      edition: "none",
+      departDate: 0,
+    });
+    expect(plan).toEqual({ kind: "noRoads" });
   });
 });
 

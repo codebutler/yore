@@ -126,7 +126,7 @@ function rng(seed: number): () => number {
 }
 
 /** The point halfway along a chain, degrees. */
-function midpoint(c: TileChain): [number, number] {
+export function midpoint(c: TileChain): [number, number] {
   const pts = c.pts.map((p): [number, number] => [p[0] / 1e6, p[1] / 1e6]);
   let total = 0;
   for (let k = 1; k < pts.length; k++)
@@ -150,14 +150,28 @@ function midpoint(c: TileChain): [number, number] {
   return atIndex(pts, 0);
 }
 
-/**
- * Runs the oracle. Stops are chain midpoints, picked from the chains in TLID
- * order, so a seed picks the same far pairs at every tile size; near pairs
- * (Chebyshev tile distance ≤ 1) and far pairs draw from separate streams.
- */
-export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promise<Tally> {
-  const seed = opts.seed ?? 1992;
-  const budget = opts.budget ?? fixtureByteBudget(fx);
+/** One candidate pair of stops: chain midpoints, degrees. */
+export interface StopPair {
+  near: boolean;
+  /** The stops' chains (indices into the fixture's chains in TLID order). */
+  i: number;
+  j: number;
+  /** Their TLIDs (chain ids on a street fixture). */
+  tlids: [number, number];
+  a: [number, number];
+  b: [number, number];
+}
+
+/** The stops a fixture's pairs draw from: its chains in TLID order, their midpoints and tiles. */
+interface PairSource {
+  stops: TileChain[];
+  mids: [number, number][];
+  tiles: [number, number][];
+  cheb: (i: number, j: number) => number;
+  isFar: (i: number, j: number) => boolean;
+}
+
+function pairSource(fx: RoutingFixture, farMeters: number | undefined): PairSource {
   const stops = [...fx.all].sort((a, b) => a.tlid - b.tlid);
   const mids = stops.map(midpoint);
   const tiles = mids.map((m) => tileOf(m[0], m[1], fx.deg));
@@ -167,14 +181,74 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
       Math.abs(atIndex(tiles, i)[1] - atIndex(tiles, j)[1]),
     );
   const isFar = (i: number, j: number) =>
-    opts.farMeters === undefined
+    farMeters === undefined
       ? cheb(i, j) > 1
       : haversineMeters(
           atIndex(mids, i)[0],
           atIndex(mids, i)[1],
           atIndex(mids, j)[0],
           atIndex(mids, j)[1],
-        ) > opts.farMeters;
+        ) > farMeters;
+  return { stops, mids, tiles, cheb, isFar };
+}
+
+/**
+ * The endless stream of one kind's candidate pairs (near: Chebyshev tile
+ * distance ≤ 1; far: `isFar`), each draw from its own mulberry32 stream:
+ * near from `seed`, far from `seed + 1`.
+ */
+function* pairStream(src: PairSource, near: boolean, seed: number): Generator<StopPair> {
+  const rand = rng(near ? seed : seed + 1);
+  const pick = () => Math.floor(rand() * src.stops.length);
+  for (;;) {
+    const i = pick();
+    let j = pick();
+    for (let k = 0; near ? src.cheb(i, j) > 1 : !src.isFar(i, j); k++) {
+      if (k > 100_000) throw new Error("no partner stop");
+      j = pick();
+    }
+    yield {
+      near,
+      i,
+      j,
+      tlids: [atIndex(src.stops, i).tlid, atIndex(src.stops, j).tlid],
+      a: atIndex(src.mids, i),
+      b: atIndex(src.mids, j),
+    };
+  }
+}
+
+/**
+ * The oracle's candidate pairs, routable or not: the first `pairs` near
+ * pairs then the first `pairs` far ones `runOracle` would draw with this
+ * seed (it skips no candidate; it stops each kind once enough route). Stops
+ * are chain midpoints in degrees, so another fixture of the same ground can
+ * route the same points (format-parity.test.ts).
+ */
+export function samplePairs(
+  fx: RoutingFixture,
+  opts: { pairs: number; seed: number; farMeters?: number },
+): StopPair[] {
+  const src = pairSource(fx, opts.farMeters);
+  const out: StopPair[] = [];
+  for (const near of [true, false]) {
+    const it = pairStream(src, near, opts.seed);
+    for (let n = 0; n < opts.pairs; n++) out.push(it.next().value as StopPair);
+  }
+  return out;
+}
+
+/**
+ * Runs the oracle. Stops are chain midpoints, picked from the chains in TLID
+ * order, so a seed picks the same far pairs at every tile size; near pairs
+ * (Chebyshev tile distance ≤ 1) and far pairs draw from separate streams
+ * (`pairStream`).
+ */
+export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promise<Tally> {
+  const seed = opts.seed ?? 1992;
+  const budget = opts.budget ?? fixtureByteBudget(fx);
+  const src = pairSource(fx, opts.farMeters);
+  const { stops, mids, tiles } = src;
   const t: Tally = {
     near: 0,
     far: 0,
@@ -210,19 +284,13 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
   };
   let pair = 0;
   for (const near of [true, false]) {
-    const rand = rng(near ? seed : seed + 1);
-    const pick = () => Math.floor(rand() * stops.length);
+    const candidates = pairStream(src, near, seed);
     for (
       let attempt = 0;
       (near ? t.near : t.far) < opts.pairs && attempt < 4 * opts.pairs;
       attempt++
     ) {
-      const i = pick();
-      let j = pick();
-      for (let k = 0; near ? cheb(i, j) > 1 : !isFar(i, j); k++) {
-        if (k > 100_000) throw new Error("no partner stop");
-        j = pick();
-      }
+      const { i, j } = candidates.next().value as StopPair;
       const id = pair++;
       if (opts.progress && id % 10 === 0)
         opts.progress(

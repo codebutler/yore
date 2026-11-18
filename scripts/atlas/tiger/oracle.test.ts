@@ -10,6 +10,7 @@ import { chainCm, NO_IDENTITY } from "../../../apps/atlas/tiger/format.ts";
 import { oracleFailures, reportLines, runOracle, STATEWIDE } from "./oracle.ts";
 import { parseOracleArgs } from "./oracle-iso.ts";
 import { routingFixture, routingFixtureFromIso } from "./routing-fixture.ts";
+import { streetRoutingFixture } from "./street-fixture.ts";
 
 const PAIRS = 150;
 
@@ -24,6 +25,25 @@ describe("composite router oracle, Middlesex", () => {
         },
       });
       for (const l of reportLines(String(v), t)) console.log(l);
+      expect(t.near).toBeGreaterThanOrEqual(PAIRS);
+      expect(t.far).toBeGreaterThanOrEqual(PAIRS);
+      expect(t.mixed).toEqual([]);
+      expect(t.misses).toEqual([]);
+      expect(t.noRouteBudget).toEqual([]);
+    }, 240_000);
+
+  // The same county through the street store: tiles from streets.bin, the
+  // budget `streetTileCost` of its geometry blocks and chains, the bar unchanged.
+  for (const v of [1992, 2006] as const)
+    test(`oracle ${String(v)} street`, async () => {
+      const t = await runOracle(await streetRoutingFixture(v), {
+        pairs: PAIRS,
+        approximateIsMiss: true,
+        progress: (m) => {
+          console.log(`oracle ${String(v)} street: ${m}`);
+        },
+      });
+      for (const l of reportLines(`${String(v)} street`, t)) console.log(l);
       expect(t.near).toBeGreaterThanOrEqual(PAIRS);
       expect(t.far).toBeGreaterThanOrEqual(PAIRS);
       expect(t.mixed).toEqual([]);

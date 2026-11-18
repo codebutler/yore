@@ -69,12 +69,15 @@ import { hitMarker, stopMarkers, type StopMarker } from "./map-marks.ts";
 import { createNearest, describePlace, type NearestPlace } from "./nearest.ts";
 import type { Hit } from "./search-index.ts";
 import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
-import { canReuse, createDrawQueue, type BuiltView } from "./draw-queue.ts";
+import { createDrawQueue, planDraw, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { hitStep, routeLine, stepBoxes, type StepBox } from "./route-hit.ts";
 import { DEFAULT_LAYERS, townRankLimit, type LayerValues } from "./layers.ts";
 import { FERRY_DASH } from "./map-inks.ts";
+import type { LineBatch } from "./tiger/lines.ts";
+import { appendBatchPieces } from "./street-draw.ts";
+import { createSourceOwner } from "./source-owner.ts";
 import { scaleBar, type ViewPlace } from "./views.ts";
 
 /** How far past the edges (a fraction of the size, each way) a build reaches,
@@ -126,11 +129,24 @@ interface TiledCityFeature extends Omit<CityFeature, "name"> {
   name: unknown;
 }
 interface TiledSource {
-  refresh(w: number, h: number, unproject: (sx: number, sy: number) => [number, number]): void;
+  /** `margin`: how far past each edge (a fraction of the size) the builds reach. */
+  refresh(
+    w: number,
+    h: number,
+    unproject: (sx: number, sy: number) => [number, number],
+    margin?: number,
+  ): void;
   onLoad?: () => void;
   signature: string;
   roads: RoadFeature[];
   cities: TiledCityFeature[];
+  /** A street disc's roads (street-source.ts): µdeg lines by draw class. */
+  batches?: readonly LineBatch[];
+  /** Ends what the source holds (a street disc's worker); the engine calls it when it stops showing the dataset. */
+  dispose?(): void;
+  /** Shows an answer the source held back (street-source.ts); the engine calls it before a
+   *  rebuild it makes anyway. True when `signature` changed. */
+  adoptHeld?(): boolean;
 }
 interface OverlaySrc {
   refresh(w: number, h: number, unproject: (sx: number, sy: number) => [number, number]): void;
@@ -403,9 +419,12 @@ export function mountAtlasEngine(
   let fitPending = false;
   let disposed = false;
   const isDisposed = (): boolean => disposed;
+  // Ends each dataset's streamed source when the map stops showing it.
+  const sources = createSourceOwner<TiledSource>();
   let cancelDraw: (() => void) | null = null;
   canvasEl.own(() => {
     disposed = true;
+    sources.end();
     cancelDraw?.();
     cancelDraw = null;
     if (stuck) clearTimeout(stuck);
@@ -529,6 +548,9 @@ export function mountAtlasEngine(
   // Adopt a freshly-loaded dataset and wire tile streaming → redraw.
   function adoptData(ds: AtlasData): void {
     data = ds;
+    // The engine owns its dataset's source: one no longer shown is ended
+    // (a street disc's worker), unless the new dataset shows the same one.
+    sources.show(ds.tiled);
     // The towns "All" adds, once per dataset: those not already a city,
     // biggest rank first.
     const seen = new Set(ds.cities.map((c) => `${c.name}|${c.state ?? ""}`));
@@ -606,6 +628,8 @@ export function mountAtlasEngine(
   // other build (zoom, resize, data) only the screen, since a zoom rebuilds
   // anyway and the first pan after it builds the margin.
   let margin = 0;
+  // The streamed source's signature the current build drew (perf reasons only).
+  let builtTiled = "";
   // Everything a build drew besides the view: the edition, the loaded
   // tiles of each source, the pins and the route. A change to any of them
   // means the built paths are stale, whatever the trigger says.
@@ -645,7 +669,7 @@ export function mountAtlasEngine(
     // Tiled editions (PMTiles): refresh the visible-tile set for this view —
     // collects loaded tiles into data.tiled.roads/.cities and lazy-loads the
     // rest (which trigger a redraw as they arrive).
-    if (d.tiled) d.tiled.refresh(W, H, unproject);
+    if (d.tiled) d.tiled.refresh(W, H, unproject, MARGIN);
     // Streamed overlays (terrain, hydro, future datasets): refresh each for
     // this view. `provider(layer)` picks the FINEST overlay (overlays are in
     // catalog coarse→fine order) that provides the layer AND has tiles loaded —
@@ -655,16 +679,33 @@ export function mountAtlasEngine(
 
     span.mark("tiles");
 
-    const signature = contentSignature(d);
-    const offset = canReuse(trigger, built, view, W, H, signature);
-    if (offset) {
-      post({ seq: queue.posted(), offset }, asked);
+    // A rebuild first shows what a street source held back (draw-queue.ts
+    // `planDraw`), so the streamed signature is read before it may change.
+    const tiledBefore = d.tiled?.signature ?? "";
+    const tiled = d.tiled;
+    const plan = planDraw(
+      trigger,
+      built,
+      view,
+      W,
+      H,
+      () => contentSignature(d),
+      tiled?.adoptHeld ? () => tiled.adoptHeld?.() ?? false : undefined,
+    );
+    if (plan.kind === "reuse") {
+      post({ seq: queue.posted(), offset: plan.offset }, asked);
       span.mark("post");
       span.end({ vertices: 0, bytes: 16 });
       return;
     }
+    // Why this draw rebuilds (`[atlas-perf]` and the perf record): "content"
+    // says whether the streamed source's answer was the change.
+    let reason: string = plan.reason;
+    if (reason === "content" && builtTiled !== tiledBefore) reason = "content:tiled";
+    const signature = plan.signature;
     margin = trigger === "pan" ? MARGIN : 0;
     built = { scale: view.scale, cx: view.cx, cy: view.cy, W, H, signature, margin };
+    builtTiled = d.tiled?.signature ?? "";
     composeSteps(d, (name) => {
       span.mark(name);
     });
@@ -676,11 +717,11 @@ export function mountAtlasEngine(
     post({ seq: queue.posted(), steps }, asked);
     span.mark("post");
     const extra = frameSize(steps);
-    span.end(extra);
+    span.end({ ...extra, reason });
     if (perfDebug) {
       const r = must(perf.records().at(-1), "perf.records().at(-1)");
       console.debug(
-        `[atlas-perf] ${r.trigger} main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${String(r.vertices)} vtx ${String(r.bytes)} B`,
+        `[atlas-perf] ${r.trigger} (${reason}) main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${String(r.vertices)} vtx ${String(r.bytes)} B`,
       );
     }
   }
@@ -789,10 +830,17 @@ export function mountAtlasEngine(
         groups[roadClass].push(r);
       }
       const WMUL: Record<RoadClass, number> = { O: 0.5, L: 0.65, A: 0.9, _: 1, S: 1.4, P: 2 };
+      // A street disc's roads come as batches (street-source.ts), stroked
+      // with the same widths, order and switches.
+      const batches = d.tiled.batches;
       for (const c of ["O", "L", "A", "_", "S", "P"] as const) {
         const group = groups[c];
         const shown = c === "P" ? layers.interstates : layers.highways;
         if (group.length && shown) strokeRoads(group, WMUL[c]);
+        if (!batches || !shown) continue;
+        const lines: number[][] = [];
+        for (const b of batches) if (b.cls === c) batchPieces(b, W, H, lines);
+        if (lines.length) steps.push({ op: "line", lines, ink: "road", width: baseW * WMUL[c] });
       }
     } else {
       const interstates: RoadFeature[] = [];
@@ -954,6 +1002,12 @@ export function mountAtlasEngine(
       piece.push(x, y);
     }
     return pieces;
+  }
+
+  // A batch's lines (µdeg) as the pieces that are on (or near) the screen,
+  // appended to `out` (street-draw.ts appendBatchPieces), as roadPieces cuts a road.
+  function batchPieces(b: LineBatch, W: number, H: number, out: number[][]): void {
+    appendBatchPieces(b, project, W, H, W * margin + 50, H * margin + 50, out);
   }
 
   function drawCities(dataset: AtlasData): void {
@@ -1713,6 +1767,11 @@ export function mountAtlasEngine(
     if (timelineDebug) console.debug("[atlas-timeline]", ...a);
   };
 
+  /** Ends a loaded dataset's source that is never shown (its load was superseded). */
+  function discard(ds: AtlasData): void {
+    sources.discard(ds.tiled);
+  }
+
   /** Puts a dataset on the map where the view already is (no fit). */
   function adoptShown(ds: AtlasData): void {
     adoptData(ds);
@@ -1757,7 +1816,11 @@ export function mountAtlasEngine(
         load: async (id) => (await loadInstalledEdition(id)) as AtlasData,
         cancelled: (err) => err instanceof CancelError,
       });
-      if (isDisposed() || superseded()) return false;
+      if (isDisposed() || superseded()) {
+        if (loaded.kind === "shown") discard(loaded.data);
+        if (loaded.kind === "failed" && loaded.fallback) discard(loaded.fallback);
+        return false;
+      }
       if (loaded.kind === "cancelled") {
         state.message.set("");
         return false;
@@ -1797,7 +1860,10 @@ export function mountAtlasEngine(
         installed: editionCurrent,
         load: loadInstalledEdition,
       })) as AtlasData | null;
-      if (!latest()) return false;
+      if (!latest()) {
+        if (ds) discard(ds);
+        return false;
+      }
       clearLoading();
       if (!ds) return false;
       // No fit: the trip's own view is restored by whoever opened it.
@@ -1992,7 +2058,10 @@ export function mountAtlasEngine(
   // `showEdition` waits for the first map, so the boot's never wins over it.
   const booted: Promise<void> = loadActive(published)
     .then((d) => {
-      if (isDisposed()) return;
+      if (isDisposed()) {
+        discard(d as AtlasData);
+        return;
+      }
       adoptData(d);
       fitPending = true;
       resize();

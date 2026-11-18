@@ -185,8 +185,13 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   `tiger/build-oracle.mjs` over the build's `<iso>.sources.json`: a sample of
   its UChicago archives (Middlesex CT first, the rest spread across states)
   is compared with Census by sha256, and a disagreement or no sample checked
-  fails the job. `inputs.*` reach `run:` lines only through `env:`. No GDAL; tippecanoe
-  is still built from source.
+  fails the job. `inputs.*` reach `run:` lines only through `env:`. No GDAL.
+  Input `format` (default `street`, or `pmtiles`) is passed to the build as
+  `--format` through `env:`: `street` is the compact layout with no tippecanoe
+  (streets.bin, graph.bin v3, lines.bin, v3 address; CT 1992 is 3.9 MB vs
+  21.8 MB as pmtiles, aimed at a 650 MiB CD per year); `pmtiles` is the legacy
+  layout installed discs still read, and only then is tippecanoe built from
+  source at the `scripts/atlas/tippecanoe.ref` pin.
 
 No pin needed (no ambient-node step):
 - `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test;
@@ -340,7 +345,7 @@ a tool to an `apt-get install` line, confirm jammy actually ships it — a newer
 local Ubuntu having the package proves nothing. **`tippecanoe` is NOT in apt at
 all** (no official deb/PPA; Mapbox/Felt ship it source-only), so `apt-get install
 tippecanoe` fails with `E: Unable to locate package tippecanoe`. `atlas-vintage-disc.yml`
-builds it from source instead (`git clone felt/tippecanoe && make && make install`,
+builds it from source instead, for its `pmtiles` format only (`git clone felt/tippecanoe && make && make install`,
 deps `build-essential libsqlite3-dev zlib1g-dev`). Apt-shipped tools used elsewhere
 (`gdal-bin`, `xorriso`, `unzip`) are fine on jammy.
 

@@ -570,6 +570,34 @@ describe("itinerary", () => {
       );
   });
 
+  test("a turn row's clock is the arrival at the turn, whatever the float sums do", () => {
+    // "10" → "20" drawn as three pieces → "30". The row for "30" stands where
+    // its piece starts; the stretches' metres summed per stretch (A + (a + b +
+    // c)) land 1 ulp past the pieces' (((A + a) + b) + c) at these lengths,
+    // which once charged "30"'s change penalty to the row before the turn.
+    const p = dest(O, 0, 1007.3);
+    const q = dest(p, 0, 1503.1);
+    const r = dest(q, 0, 911.7);
+    const { it } = plan(
+      [
+        road([dest(O, 270, 3000), O], "10"),
+        road([O, p], "20"),
+        road([p, q], "20"),
+        road([q, r], "20"),
+        road([r, dest(r, 90, 5000)], "30"),
+      ],
+      [dest(O, 270, 2000.37), dest(r, 90, 4000)],
+    );
+    const row = requiredFixtureValue(
+      it.steps.find((s) => s.road?.name === "30"),
+      "expected a row for 30",
+    );
+    const arrive = requiredFixtureValue(it.steps.at(-1), "expected it.steps.at(-1)");
+    // From the turn to the end: the 2-minute change penalty, then 4 km at 45 mph.
+    const mps = (45 * MI) / 3600;
+    expect((arrive.clock - row.clock) / 1000).toBeCloseTo(120 + 4000 / mps, 0);
+  });
+
   test("overnight inserted when hours/day passes", () => {
     const { roads, pts } = zigzag();
     const trip = { ...DEFAULT_TRIP, hoursPerDay: 1, departHour: 9, departMinute: 30 };

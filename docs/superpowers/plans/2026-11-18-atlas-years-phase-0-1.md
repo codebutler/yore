@@ -287,7 +287,7 @@ test("a 1992 trip on a desktop without the 1992 disc shows no roads, unedited", 
   export interface SliderMark { readonly value: number; readonly tone?: SliderMarkTone; readonly label?: string; readonly pageStop?: boolean }
   export interface SliderSegment { readonly from: number; readonly to: number; readonly share: number }
   marks(marks: readonly SliderMark[]): this;   bindMarks(marks: ReadSignal<readonly SliderMark[]>): this;   getMarks(): readonly SliderMark[];
-  scale(segments: readonly SliderSegment[]): this;   getScale(): readonly SliderSegment[];
+  valueScale(segments: readonly SliderSegment[]): this;   getValueScale(): readonly SliderSegment[]; // named valueScale: Widget.scale is the draw transform
   ```
   `scale([])` is linear. A non-empty scale must start at `min`, end at `max` and be contiguous (`to === next.from`), with `from < to` and `share > 0`. Shares are normalized by their sum. Anything else throws `Slider.scale: <reason>` at the call.
 - Produces (`slider-scale.ts`, used by the GUI and both renderers):
@@ -315,7 +315,7 @@ expect(placeLabels([{ at: 0, width: 20 }, { at: 22, width: 20 }, { at: 30, width
 // mounted-slider-controller.test.ts
 test("page keys step between page-stop marks, skipping the rest", ...); // marks 1992,2000(hatched,pageStop:false),2006; PageUp from 1992 → 2006
 test("a drag fraction maps through the scale and snaps to step", ...);
-test("an invalid scale throws naming the gap", () => expect(() => new Slider(0, 0, 10).scale([{ from: 0, to: 4, share: 1 }, { from: 5, to: 10, share: 1 }])).toThrow(/contiguous/));
+test("an invalid scale throws naming the gap", () => expect(() => new Slider(0, 0, 10).valueScale([{ from: 0, to: 4, share: 1 }, { from: 5, to: 10, share: 1 }])).toThrow(/contiguous/));
 // RecordingRenderer (sdk/gui/widget-kernel.ts)
 test("marks and scale reach the renderer as control state", ...);
 // skia-slider.test.ts

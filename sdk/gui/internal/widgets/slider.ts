@@ -217,7 +217,7 @@ export class Slider extends Widget {
    */
   valueScale(segments: readonly SliderSegment[]): this {
     const problem = sliderScaleProblem(segments, this.getMin(), this.getMax());
-    if (problem !== null) throw new Error(`Slider.scale: ${problem}`);
+    if (problem !== null) throw new Error(`Slider.valueScale: ${problem}`);
     return this.control({ scale: [...segments] });
   }
 

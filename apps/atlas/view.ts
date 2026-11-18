@@ -56,8 +56,9 @@ import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import type { RouteOptions } from "./router.ts";
 import { describePlace } from "./nearest.ts";
 import { discMeta, editionData, getMapChoice } from "./data-source.ts";
-import { NO_ROADS } from "./catalog.ts";
-import { statusText, type MapChoice } from "./map-choice.ts";
+import { NO_ROADS, editionById, type EditionDetail } from "./catalog.ts";
+import { editionInEffect, statusText, type MapChoice } from "./map-choice.ts";
+import { createPlayback, playYears, playableYears } from "./play.ts";
 import { batch, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
@@ -135,6 +136,8 @@ const PANELS: {
 
 /** The nearest road and town are asked at most this often (ms). */
 const NEAREST_INTERVAL_MS = 100;
+/** The longest Play waits for one year's route before it moves on (ms). */
+const PLAY_STEP_LIMIT_MS = 20000;
 
 export interface AtlasViewDeps {
   /** Starts the routing worker (a test gives a fake). */
@@ -256,8 +259,11 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
             untrack(() => editionRouting.get()),
             has,
           )
-        )
+        ) {
           routeClient.forgetEdition(edition);
+          // Plans made on the roads read before are no longer the disc's.
+          directions.clearPlanCache();
+        }
         editionRouting.set(has);
       })
       .catch((err: unknown) => {
@@ -620,6 +626,136 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   onCleanup(() => {
     disarmResume();
   });
+
+  // ── Play (plan ruling 6) ────────────────────────────────────────
+  // The timeline's Play steps the map through the installed years and
+  // re-routes each. A view, not an edit: the trip's choice, the pref and the
+  // trip document are never touched, nothing is installed, and the map goes
+  // back to the trip's year when it stops. The edition effect above releases
+  // every disc edition but the one shown, so the worker holds one at a time.
+  const playable = (id: string): boolean =>
+    discs.status(id)?.state === "current" &&
+    discs.published(id) &&
+    discs.status(id)?.directions !== false;
+  /** What Play compares: the shown edition's detail (streets or major). */
+  const playDetail = (): EditionDetail =>
+    editionById(state.edition.get())?.detail ??
+    editionById(editionInEffect(mapChoice.get(), discs.published) ?? "")?.detail ??
+    "streets";
+  /** Resolves once the route for what the map shows now has landed or
+   *  failed, or there is nothing to plan (no roads, a row missing on this
+   *  edition), or `signal` aborts — at the latest after PLAY_STEP_LIMIT_MS. */
+  const routeLanded = (signal: AbortSignal): Promise<void> =>
+    new Promise((resolve) => {
+      let finished = false;
+      let stop = (): void => {};
+      const done = (): void => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(limit);
+        signal.removeEventListener("abort", done);
+        queueMicrotask(() => {
+          stop();
+        });
+        resolve();
+      };
+      const limit = setTimeout(() => {
+        if (timelineDebug) console.debug("[atlas-timeline] play step timed out");
+        done();
+      }, PLAY_STEP_LIMIT_MS);
+      signal.addEventListener("abort", done, { once: true });
+      stop = effect(() => {
+        const r = directions.request.get();
+        const key = directions.requestKey.get();
+        const answered = directions.answered.get();
+        const rows = stops.stops.get();
+        if (!directions.started.get()) done();
+        else if (r.kind === "ready") {
+          if (answered === key) done();
+        } else if (!rows.some((row) => rowState(row) === "pending")) done();
+      });
+    });
+  const playback = createPlayback({
+    steps: () => untrack(() => playYears(playable, playDetail(), mapChoice.get().year)),
+    go: async (year, signal) => {
+      await engine.showChoice({ map: "year", year }, { install: false });
+      if (signal.aborted || quitting) return;
+      // The note says which map is shown; nothing is written.
+      trip.mapShown();
+      await routeLanded(signal);
+    },
+    restore: () => {
+      if (quitting) return;
+      const c = untrack(() => mapChoice.get());
+      void engine.showChoice(c, { install: false }).finally(() => {
+        if (!quitting) trip.mapShown();
+      });
+    },
+    log: timelineDebug
+      ? (...a) => {
+          console.debug("[atlas-timeline]", ...a);
+        }
+      : undefined,
+  });
+  /** Why Play cannot start now, or null when it can. */
+  const playBlocked = computed((): string | null => {
+    if (mapChoice.get().map !== "year") return "Choose By year first";
+    if (!trip.editable.get()) return "This trip is read-only";
+    if (!directions.started.get() || directions.request.get().kind !== "ready")
+      return "Get directions first";
+    if (playableYears(playable, playDetail()).length < 2) return "Install a second edition first";
+    return null;
+  });
+  // Play stops at once when the user acts: a map change (the Map pick, a
+  // settle, Undo, a peer, a trip opening — each puts up its own map), an
+  // edit of the stops (the user's, or an incoming value's), the route
+  // options or Trip Settings, Clear Route, or the trip turning read-only.
+  // The cursor's own input stops it in the Layers panel.
+  const stopsKey = computed(() =>
+    JSON.stringify([
+      stops.stops.get().map((r) => [r.id, r.source]),
+      stops.roundTrip.get(),
+      directions.objective.get(),
+      directions.avoidTolls.get(),
+      directions.avoidFerries.get(),
+      directions.trip.get(),
+    ]),
+  );
+  let playWatchArmed = false;
+  effect(() => {
+    mapChoice.get();
+    if (playWatchArmed)
+      untrack(() => {
+        playback.stop("choice");
+      });
+  });
+  effect(() => {
+    stopsKey.get();
+    if (playWatchArmed)
+      untrack(() => {
+        playback.stop("edit");
+      });
+  });
+  effect(() => {
+    if (!trip.editable.get())
+      untrack(() => {
+        playback.stop("readOnly");
+      });
+  });
+  effect(() => {
+    if (!directions.started.get())
+      untrack(() => {
+        playback.stop("edit");
+      });
+  });
+  playWatchArmed = true;
+  const offPlayEdit = stops.onEdit(() => {
+    playback.stop("edit");
+  });
+  onCleanup(() => {
+    offPlayEdit();
+    playback.stop("quit");
+  });
   const context: AtlasContext = {
     window,
     engine,
@@ -645,6 +781,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     findQuery: signal(""),
     reader,
     trip,
+    play: playback,
+    playBlocked,
   };
   for (const p of PANELS)
     dock.panel({
@@ -911,6 +1049,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     },
     onQuit: () => {
       quitting = true;
+      playback.stop("quit");
       indexGaveUp();
       trip.dispose();
       reader.dispose();

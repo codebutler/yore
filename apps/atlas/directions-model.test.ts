@@ -471,7 +471,14 @@ describe("createDirections", () => {
     h.fire();
     expect(h.plan.get()).toBeNull();
     expect(h.sent).toHaveLength(1);
-    // Its roads back: planned again.
+    // Its roads back: the route comes back (the plan made for them before).
+    h.edition.set("base");
+    h.fire();
+    expect(h.sent).toHaveLength(1);
+    expect(h.plan.get()?.itinerary.meters).toBe(100);
+    // Planned again once the cache is gone (a disc installed meanwhile).
+    h.edition.set("none");
+    h.d.clearPlanCache();
     h.edition.set("base");
     h.fire();
     expect(h.sent).toHaveLength(2);
@@ -628,6 +635,87 @@ describe("createDirections", () => {
     expect(h.saved()).toEqual(trip);
     h.fire();
     expect(requiredFixtureValue(h.sent.at(-1), "expected h.sent.at(-1)").req.trip.mpg).toBe(30);
+  });
+
+  test("a plan made before for the same stops and edition shows at once (Play)", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
+    h.d.getDirections();
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(100));
+    await flush();
+    expect(h.d.answered.get()).toBe(h.d.requestKey.get());
+    // Another edition: planned by the worker after the debounce.
+    h.edition.set("atlas-2006");
+    expect(h.d.answered.get()).not.toBe(h.d.requestKey.get());
+    h.fire();
+    expect(h.sent).toHaveLength(2);
+    requiredFixtureValue(h.sent[1], "expected h.sent[1]").resolve(result(200));
+    await flush();
+    expect(h.plan.get()?.itinerary.meters).toBe(200);
+    // Back to the first: no worker, no debounce.
+    h.edition.set("base");
+    expect(h.sent).toHaveLength(2);
+    expect(h.plan.get()?.itinerary.meters).toBe(100);
+    expect(h.d.answered.get()).toBe(h.d.requestKey.get());
+    h.edition.set("atlas-2006");
+    expect(h.plan.get()?.itinerary.meters).toBe(200);
+    expect(h.sent).toHaveLength(2);
+  });
+
+  test("a late plan is cached under the edition it was asked for, not the one shown", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
+    h.d.getDirections();
+    // The 1992 answer is still on its way when the map moves on.
+    h.edition.set("atlas-2006");
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(100));
+    await flush();
+    h.fire();
+    expect(h.sent).toHaveLength(2);
+    expect(requiredFixtureValue(h.sent[1], "expected h.sent[1]").req.edition).toBe("atlas-2006");
+  });
+
+  test("an edit of the stops, the options or Trip Settings empties the plan cache", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
+    h.d.getDirections();
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(100));
+    await flush();
+    // Tolls on and off again: the same request, planned afresh.
+    h.d.avoidTolls.set(true);
+    h.fire();
+    requiredFixtureValue(h.sent[1], "expected h.sent[1]").resolve(result(150));
+    await flush();
+    h.d.avoidTolls.set(false);
+    h.fire();
+    expect(h.sent).toHaveLength(3);
+    requiredFixtureValue(h.sent[2], "expected h.sent[2]").resolve(result(100));
+    await flush();
+    h.d.clearPlanCache();
+    h.edition.set("atlas-2006");
+    h.fire();
+    requiredFixtureValue(h.sent[3], "expected h.sent[3]").resolve(result(200));
+    await flush();
+    h.edition.set("base");
+    h.fire();
+    expect(h.sent).toHaveLength(5);
+  });
+
+  test("a failed plan answers its request too", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
+    h.d.getDirections();
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(100, 0));
+    await flush();
+    expect(h.d.answered.get()).toBe(h.d.requestKey.get());
   });
 });
 

@@ -18,6 +18,7 @@ import type { StopsModel, TripStore } from "./stops.ts";
 import type { TripPin } from "./trip-file.ts";
 import type { TripBinding } from "./trip-doc.ts";
 import type { ViewsModel } from "./views.ts";
+import type { Playback } from "./play.ts";
 
 export interface AtlasContext {
   window: Window;
@@ -71,4 +72,9 @@ export interface AtlasContext {
    *  models do not report themselves (route options, Trip Settings, the
    *  map choice); `editionNote` says when the map is not the trip's own. */
   trip: TripBinding;
+  /** Play on the timeline (play.ts): steps the map through the installed
+   *  years without writing to the trip; `year` is the one it shows. */
+  play: Playback;
+  /** Why Play cannot start now ("Get directions first"…), or null. */
+  playBlocked: ReadSignal<string | null>;
 }

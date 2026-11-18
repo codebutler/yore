@@ -331,6 +331,20 @@ export function validateTrip(f: TripFields): { trip?: TripSettings; error?: stri
   };
 }
 
+/**
+ * The plan cache's key for a request: its edition, then the stops' places,
+ * round trip, route options and Trip Settings (the departure day is left
+ * out: a new day re-plans only with the next change anyway).
+ */
+export function planCacheKey(req: PlanRequest): string {
+  return `${req.edition}\u0000${JSON.stringify({
+    stops: req.stops.map((s) => [s.lon, s.lat]),
+    roundTrip: req.roundTrip,
+    options: req.options,
+    trip: req.trip,
+  })}`;
+}
+
 // ── The controller ──────────────────────────────────────────────────
 
 export interface DirectionsDeps {
@@ -369,6 +383,14 @@ export interface Directions {
   error: ReadSignal<string | null>;
   /** A plan is on its way. */
   busy: ReadSignal<boolean>;
+  /** The request the rows make now, as a string ("ready" requests by their
+   *  content, the rest by kind). */
+  requestKey: ReadSignal<string>;
+  /** The `requestKey` the route on the map (or its failure) answers; null
+   *  before one. Play waits for it to catch up with `requestKey`. */
+  answered: ReadSignal<string | null>;
+  /** Forgets every cached plan (a disc was installed or updated). */
+  clearPlanCache(): void;
   canOptimize: ReadSignal<boolean>;
   /** Plans now, and from then on after every change. */
   getDirections(): void;
@@ -427,6 +449,27 @@ export function createDirections(deps: DirectionsDeps): Directions {
     const r = request.get();
     return r.kind === "ready" ? JSON.stringify(r.req) : r.kind;
   });
+  const answered = signal<string | null>(null);
+
+  // Plans already made for these stops, per edition: Play's second pass, or
+  // its return to the trip's own year, shows them without asking the worker.
+  // Keyed on the request (planCacheKey), never on what is shown when the plan
+  // lands, so a late plan cannot be filed under the edition shown since.
+  // Any edit of the stops, the options or Trip Settings empties it.
+  const cache = new Map<string, PlanResult>();
+  const offEdit = stops.onEdit(() => {
+    cache.clear();
+  });
+  const cacheEffect = effect(() => {
+    stops.roundTrip.get();
+    objective.get();
+    avoidTolls.get();
+    avoidFerries.get();
+    trip.get();
+    untrack(() => {
+      cache.clear();
+    });
+  });
 
   let generation = 0;
   let timer: unknown = null;
@@ -436,11 +479,33 @@ export function createDirections(deps: DirectionsDeps): Directions {
     timer = null;
   };
 
+  /** Shows the cached plan for the current request, if there is one. */
+  function fromCache(): boolean {
+    const r = untrack(() => request.get());
+    if (r.kind !== "ready") return false;
+    const res = cache.get(planCacheKey(r.req));
+    if (!res) return false;
+    cancelTimer();
+    generation++;
+    const k = untrack(() => key.get());
+    lastKey = k;
+    dbg("plan cached", r.letters.join(""), r.req.edition);
+    busy.set(false);
+    error.set(null);
+    failure.set(failureText(res, r.letters));
+    deps.plan.set(res);
+    answered.set(k);
+    return true;
+  }
+
   function run(): void {
     cancelTimer();
     const r = untrack(() => request.get());
     if (r.kind !== "ready") return;
-    lastKey = untrack(() => key.get());
+    if (fromCache()) return;
+    const k = untrack(() => key.get());
+    lastKey = k;
+    const cacheKey = planCacheKey(r.req);
     const gen = ++generation;
     busy.set(true);
     dbg("plan", gen, r.letters.join(""));
@@ -451,17 +516,21 @@ export function createDirections(deps: DirectionsDeps): Directions {
         if ("superseded" in res) {
           busy.set(false);
           lastKey = null;
+          answered.set(k);
           return;
         }
+        cache.set(cacheKey, res);
         busy.set(false);
         error.set(null);
         failure.set(failureText(res, r.letters));
         deps.plan.set(res);
+        answered.set(k);
       },
       (err: unknown) => {
         if (gen !== generation) return;
         busy.set(false);
         lastKey = null;
+        answered.set(k);
         error.set(err instanceof Error ? err.message : String(err));
         dbg("plan failed", gen, err);
       },
@@ -486,6 +555,8 @@ export function createDirections(deps: DirectionsDeps): Directions {
       // A change and its undo inside the debounce: nothing left to plan.
       cancelTimer();
       if (k === lastKey) return;
+      // A plan made before for exactly this (another edition, Play): at once.
+      if (fromCache()) return;
       timer = setTimer(run, REPLAN_DEBOUNCE_MS);
     });
   });
@@ -510,6 +581,11 @@ export function createDirections(deps: DirectionsDeps): Directions {
     failure,
     error,
     busy,
+    requestKey: key,
+    answered,
+    clearPlanCache() {
+      cache.clear();
+    },
     canOptimize,
     getDirections() {
       // Fewer than two places, or no roads to plan on: nothing to start yet.
@@ -574,6 +650,9 @@ export function createDirections(deps: DirectionsDeps): Directions {
       cancelTimer();
       generation++;
       stopEffect();
+      cacheEffect();
+      offEdit();
+      cache.clear();
     },
   };
 }

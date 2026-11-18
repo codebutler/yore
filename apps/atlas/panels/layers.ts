@@ -68,6 +68,8 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
   const settled = (): void => {
     void discs.refresh();
     ctx.recheckEditionRouting();
+    // A disc installed or updated: plans made on what was there are stale.
+    ctx.directions.clearPlanCache();
   };
 
   const statusOf = (id: string) => computed(() => discs.status(id));
@@ -259,14 +261,52 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
       commit({ map, year: untrack(() => ctx.mapChoice.get()).year });
     });
 
+  // While Play runs, the cursor shows the year it plays (nothing written);
+  // when it stops, the cursor is back on its own year.
+  const play = ctx.play;
+  const cursorYear = computed(() => play.year.get() ?? cursor.year.get());
+  /** The user moved the thumb: Play stops first (its restore is superseded
+   *  by the user's settle), unless this is Play's own move echoing back. */
+  const userMoved = (y: number): boolean => {
+    if (!untrack(() => play.playing.get())) return true;
+    if (y === untrack(() => play.year.get())) return false;
+    play.stop("cursor");
+    return true;
+  };
+
   const yearLabel = new Text()
     .style("heading3")
     .tabularNums()
     .grow()
     .minW(0)
-    .bindText(computed(() => String(cursor.year.get())));
-  // Play (Task 8) goes at the end of this row.
-  const yearRow = new Box().flexRow().items("center").gap(6).bindVisible(byYear).child(yearLabel);
+    .bindText(computed(() => String(cursorYear.get())));
+  // Play: steps the map through the installed years, re-routing each; a
+  // view, not an edit (play.ts). One control, at the end of the year row.
+  const playButton = new Button()
+    .look("tool")
+    .icon("play")
+    .ariaLabel("Drive the year")
+    .bindTooltip(
+      computed(() => {
+        if (play.playing.get()) return "Stop driving the year";
+        const why = ctx.playBlocked.get();
+        return why === null ? "Drive the year" : `Drive the year — ${why}`;
+      }),
+    )
+    .bindEnabled(computed(() => play.playing.get() || ctx.playBlocked.get() === null))
+    .onClick(() => {
+      if (untrack(() => play.playing.get())) play.stop("button");
+      else play.start();
+    });
+  effect(() => {
+    playButton.icon(play.playing.get() ? "pause" : "play");
+  });
+  const yearRow = new Box()
+    .flexRow()
+    .items("center")
+    .gap(6)
+    .bindVisible(byYear)
+    .children([yearLabel, playButton]);
 
   const marks = computed(() =>
     timelineMarks((id) => {
@@ -287,20 +327,20 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
     // measured on (timeline.test.ts).
     .widthSizing(Sizing.fill({ min: LAYERS_TRACK_PX }))
     .bindMarks(marks)
-    .bindValue(cursor.year)
+    .bindValue(cursorYear)
     .bindVisible(byYear)
     .bindEnabled(editable)
     .onInput((y) => {
-      cursor.input(y);
+      if (userMoved(y)) cursor.input(y);
     })
     .onChange((y) => {
-      cursor.settle(y);
+      if (userMoved(y)) cursor.settle(y);
     });
 
   // ── The card: what the cursor's year means ──
   const shown = computed((): MapChoice => {
     const c = ctx.mapChoice.get();
-    return c.map === "year" ? { map: "year", year: cursor.year.get() } : c;
+    return c.map === "year" ? { map: "year", year: cursorYear.get() } : c;
   });
   const card = computed(() => editionCard(shown.get(), (id) => discs.status(id)));
   const line = (text: ReadSignal<string | null>, dim = 0.6): Text =>

@@ -20,6 +20,7 @@ import { Command } from "../../../gui/commands.ts";
 import type { DocumentCfg } from "../../../system/documents/model.ts";
 import type { SessionParticipant } from "../../../system/files.ts";
 import type { Session } from "../../../net/yorelink.ts";
+import { parseJoinParams } from "../../../net/yorelink/invite.ts";
 import { YoreError } from "../../../std/errors.ts";
 import {
   claimIntents,
@@ -65,6 +66,8 @@ export interface DocumentKindSpec {
   readonly share?: boolean | null;
   /** The URL scheme its invites open with (the program's app's). */
   readonly scheme?: string | null;
+  /** Whether quick `set`s with one label merge into one Undo step, as typing does (true, the default). False: every `set` is its own step. */
+  readonly coalesce?: boolean | null;
 }
 
 /** How the launch opens documents (`DocumentKind.start`). */
@@ -124,7 +127,7 @@ export interface KindDeps extends Omit<DocumentFileDeps, "isDraftPath"> {
   pdf(text: string): Promise<unknown>;
   /** Tell the user something went wrong (`win`: where it happened). The
    *  message is for people; the error behind it goes to the console. */
-  report(message: string, win: Window | null): void;
+  report(message: string, win: Window | null, title?: string): void;
 }
 
 /** A window's title for a document: its file's name, without the extension. */
@@ -183,16 +186,42 @@ interface Opened {
 
 /** An open's answer for its caller: a caller that asked (open(), join())
  *  hears the handler's failure; the system's own opens (intents, the
- *  launch, the Open dialog) log it — the program reports its own handler's
- *  errors (a Wren block's are the run's). */
-async function settle(opened: Promise<Opened | boolean>, rethrow: boolean): Promise<boolean> {
+ *  launch, Recents, the Open dialog) log it and, given `refused`, tell the
+ *  user why the file did not open — as the desktop's file opener does for
+ *  an `open()` that fails. */
+async function settle(
+  opened: Promise<Opened | boolean>,
+  rethrow: boolean,
+  refused?: (error: unknown) => void,
+): Promise<boolean> {
   const result = await opened;
   if (typeof result === "boolean") return result;
   if (result.failure) {
-    if (rethrow) throw result.failure.error;
-    logFailure("onOpen", result.failure.error);
+    const { error } = result.failure;
+    if (rethrow) throw error;
+    logFailure("onOpen", error);
+    // Told once: not over a window that did open, and not again when a
+    // program's block already reported its own error (BLOCK_FAILED).
+    if (!result.shown && !(error instanceof YoreError && error.code === "BLOCK_FAILED"))
+      refused?.(error);
   }
   return result.shown;
+}
+
+/** What the user reads when a file is refused: the file opener's words. */
+export function refusalMessage(path: string, error: unknown): string {
+  const reason = error instanceof Error ? error.message : String(error);
+  return `Can’t open “${fileName(path)}” — ${reason}`;
+}
+
+/** The session an invite (`<scheme>:join?s=…&k=…`) is for: its secret, or
+ *  null when it is not one. */
+function inviteSecret(invite: string): string | null {
+  try {
+    return parseJoinParams(new URL(invite))?.secret ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** One open document and the window showing it. */
@@ -236,10 +265,14 @@ export class DocumentKind {
   readonly #signal: AbortSignal;
   readonly #deps: KindDeps;
   readonly #cfg: DocumentCfg;
+  #drafting: Promise<void> = Promise.resolve();
   #onOpen: ((e: DocumentOpen) => void | Promise<void>) | null = null;
   readonly #shown = new Set<Shown>();
-  /** Opens of one file under way, by inode: a second ask shares the first. */
-  readonly #opening = new Map<string, Promise<Opened>>();
+  /** Opens of one file under way, by inode: a second ask shares the first.
+   *  `told`: a system open among them tells the user of a refusal (once). */
+  readonly #opening = new Map<string, { work: Promise<Opened>; told: boolean }>();
+  /** Joins of one session under way, by its secret: a second ask shares the first. */
+  readonly #joining = new Map<string, Promise<Opened>>();
   /** Whether `start` has run: only then does the kind take the program's
    *  intents (the ones that waited for it, then each as it comes). */
   #started = false;
@@ -309,7 +342,40 @@ export class DocumentKind {
     return this.#openFile(path, true);
   }
 
-  /** Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. False when it could not; fails with the `onOpen` handler's error when that failed. */
+  /**
+   * Makes a new draft and asks `onOpen` for a window for it — what the
+   * document chrome's New does, for a program's own "new document" action.
+   * False when the kind has ended or no window showed the draft; fails with
+   * the `onOpen` handler's error when that failed. Needs an `onOpen` handler.
+   * `opened`, when given, runs once with the draft's own event after its
+   * `onOpen` handler finished and a window showed it (never for another
+   * document, so a program can finish setting up the draft it made). Not
+   * called when no window showed it.
+   * @wren-callback opened once
+   */
+  async create(opened?: (e: DocumentOpen) => void): Promise<boolean> {
+    if (!this.#onOpen)
+      throw new YoreError(
+        "Give the document kind an onOpen handler before create(): it makes each document's window.",
+        "NO_HANDLER",
+      );
+    if (this.#signal.aborted) return false;
+    // One draft at a time: two overlapping creates pick the same free name
+    // and would show one document twice.
+    const turn = this.#drafting;
+    let done = (): void => {};
+    this.#drafting = new Promise<void>((r) => (done = r));
+    let path: string;
+    try {
+      await turn;
+      path = await this.#deps.createDraft(this.#cfg);
+    } finally {
+      done();
+    }
+    return this.#openFile(path, true, opened);
+  }
+
+  /** Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. A session already showing in a window is brought forward instead (one whose session died is joined afresh in a new window). False when it could not; fails with the `onOpen` handler's error when that failed. */
   join(invite: string): Promise<boolean> {
     return this.#join(invite, true);
   }
@@ -401,7 +467,11 @@ export class DocumentKind {
 
   /** Show the file at `path`. `rethrow`: the caller (open()) hears the
    *  onOpen handler's failure; the system's own opens log it. */
-  async #openFile(path: string, rethrow = false): Promise<boolean> {
+  async #openFile(
+    path: string,
+    rethrow = false,
+    opened?: (e: DocumentOpen) => void,
+  ): Promise<boolean> {
     if (this.#signal.aborted) return false;
     const inode = await this.#deps.inodeOf(path).catch(() => null);
     if (!inode) return false;
@@ -410,14 +480,28 @@ export class DocumentKind {
       this.#deps.reshow(showing.win);
       return true;
     }
+    const refused = (error: unknown) => {
+      this.#deps.report(refusalMessage(path, error), null, "Can’t open");
+    };
+    // A refusal is told once however many system opens share it: the first
+    // that may tell does, the rest only wait (a program's open() hears it
+    // as its error instead).
+    const tells = (entry: { told: boolean }) => {
+      if (rethrow || entry.told) return undefined;
+      entry.told = true;
+      return refused;
+    };
     const under = this.#opening.get(inode);
-    if (under) return settle(under, rethrow);
-    const opened = this.#openNow(path, inode).finally(() => this.#opening.delete(inode));
-    this.#opening.set(inode, opened);
-    return settle(opened, rethrow);
+    if (under) return settle(under.work, rethrow, tells(under));
+    const entry = {
+      work: this.#openNow(path, inode, opened).finally(() => this.#opening.delete(inode)),
+      told: false,
+    };
+    this.#opening.set(inode, entry);
+    return settle(entry.work, rethrow, tells(entry));
   }
 
-  async #openNow(path: string, inode: string): Promise<Opened> {
+  async #openNow(path: string, inode: string, after?: (e: DocumentOpen) => void): Promise<Opened> {
     let shown: Shown | null = null;
     let open: OpenDocument;
     try {
@@ -433,7 +517,11 @@ export class DocumentKind {
             if (this.#deps.onDesktop(win)) this.#deps.markEdited(win);
           },
         },
-        { type: this.#spec.type, content: this.#content() },
+        {
+          type: this.#spec.type,
+          content: this.#content(),
+          coalesce: this.#spec.coalesce !== false,
+        },
         this.#creator(),
         inode,
         () => (shown?.win && !shown.win.isClosed() ? shown.win : null),
@@ -466,18 +554,54 @@ export class DocumentKind {
       return { shown: false };
     }
     shown = { open, inode, win: null, userClose: false };
-    return this.#show(shown);
+    return this.#show(shown, after);
   }
 
+  /** Open `invite` in a window, or bring forward the window already in its
+   *  session. One session, one window: a second Session on the same room in
+   *  one page shares the transport's room (Trystero hands back the joined
+   *  room), and its handlers replace the first's, so the first window stops
+   *  hearing the session. */
   async #join(invite: string, rethrow = false): Promise<boolean> {
     if (!this.#spec.share || this.#signal.aborted) return false;
+    const key = inviteSecret(invite);
+    if (key !== null) {
+      const showing = [...this.#shown].find(
+        (s) =>
+          s.win &&
+          !s.win.isClosed() &&
+          s.open.session()?.state !== "left" &&
+          inviteSecret(s.open.session()?.invite ?? "") === key,
+      );
+      if (showing?.win) {
+        const state = showing.open.session()?.state;
+        if (showing.inode !== null || state === "connected" || state === "connecting") {
+          this.#deps.reshow(showing.win);
+          return true;
+        }
+        // A peer's copy whose session died (the host gone, the link lost):
+        // the invite joins afresh. The old session is left first, so the
+        // new one gets a room of its own, and its window closes.
+        await showing.open.detachSession();
+        this.#deps.pressCloseBox(showing.win);
+      }
+      const under = this.#joining.get(key);
+      if (under) return settle(under, rethrow);
+      const joined = this.#joinNow(invite).finally(() => this.#joining.delete(key));
+      this.#joining.set(key, joined);
+      return settle(joined, rethrow);
+    }
+    return settle(this.#joinNow(invite), rethrow);
+  }
+
+  async #joinNow(invite: string): Promise<Opened> {
     let session: Session;
     try {
       session = await this.#deps.join(invite, this.#sessionOptions());
     } catch (error) {
       logFailure(`joining ${invite}`, error);
       this.#deps.report("The invite could not be opened.", null);
-      return false;
+      return { shown: false };
     }
     let shown: Shown | null = null;
     const open = openSharedDocument({ type: this.#spec.type, content: this.#content() }, session, {
@@ -504,13 +628,13 @@ export class DocumentKind {
       const win = shown.win;
       if (win && !win.isClosed()) win.title(documentTitle(open.document.path) || "Connecting…");
     });
-    return settle(this.#show(shown), rethrow);
+    return this.#show(shown);
   }
 
   /** Ask the program for a window for `shown`'s document: whether one
    *  showed it. A handler that failed or made none leaves nothing open; a
    *  failure is the result's (`settle` decides who hears it). */
-  async #show(shown: Shown): Promise<Opened> {
+  async #show(shown: Shown, after?: (e: DocumentOpen) => void): Promise<Opened> {
     this.#shown.add(shown);
     const handler = this.#onOpen;
     let failure: { error: unknown } | null = null;
@@ -520,6 +644,15 @@ export class DocumentKind {
       await handler({ document: shown.open.document });
     } catch (error) {
       failure = { error };
+    }
+    // The window is already shown: a callback that throws is logged, and
+    // does not turn a shown document into a failed create().
+    if (!failure && after && shown.win && !shown.win.isClosed()) {
+      try {
+        after({ document: shown.open.document });
+      } catch (error) {
+        logFailure("create callback", error);
+      }
     }
     const win = shown.win;
     if (win && !win.isClosed()) return failure ? { shown: true, failure } : { shown: true };

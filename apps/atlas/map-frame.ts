@@ -19,7 +19,11 @@ export type MapInk =
   | "plate"
   | "plateBorder"
   /** Measuring: the path, the radius circle and their dots and readouts. */
-  | "measure";
+  | "measure"
+  /** An annotation's drawn line. */
+  | "note"
+  /** An annotation's highlighter stroke (translucent, wide). */
+  | "highlighter";
 
 /** A stop flag's colour: the start, a stop between, the end. */
 export type FlagTone = "start" | "mid" | "end";
@@ -27,6 +31,11 @@ export type FlagTone = "start" | "mid" | "end";
 /** A stop flag's shape, in pixels from the stop's point: a pole up from it
  *  and a lettered flag off the pole's top, to the right. */
 export const FLAG = { pole: 24, width: 16, height: 13 } as const;
+
+/** A highlighter stroke's width, px. */
+export const HIGHLIGHTER_WIDTH = 14;
+/** An annotation line's width, px. */
+export const NOTE_WIDTH = 2.5;
 
 /** How near (px) a press must be to a flag's head or foot to take it. */
 export const FLAG_HIT = 10;
@@ -80,6 +89,16 @@ export type MapStep =
     }
   /** Text on a label plate: x, y is the text's left end and middle. */
   | { readonly op: "tags"; readonly tags: [number, number, string][] }
+  /** The trip's annotations: lines in the note ink, highlighter strokes
+   *  (`HIGHLIGHTER_WIDTH` px, translucent) under them, and text on the label
+   *  plate (x, y is the text's left end and middle, as for tags). Points are
+   *  flat x, y lists. */
+  | {
+      readonly op: "annotations";
+      readonly lines: number[][];
+      readonly highlights: number[][];
+      readonly texts: { x: number; y: number; text: string }[];
+    }
   /** The scale bar and north arrow on a plate in the lower-left corner: a
    *  bar `px` pixels long labelled `label`. */
   | { readonly op: "scale"; readonly px: number; readonly label: string }

@@ -807,10 +807,33 @@ export type PropsImpl<P> = { readonly [K in HostKeys<P>]: PropImpl<P[K]> };
 /** The host members of one record of methods. */
 export type MethodsImpl<M> = { readonly [K in HostKeys<M>]: MethodImpl<M[K]> };
 
+/** A service's static prop: like a class's, and told who reads it (an
+ *  app's service asks the reader's permission). */
+type ServicePropImpl<D> =
+  D extends PropDesc<infer T, infer RO>
+    ? RO extends true
+      ? { readonly get: (caller: Caller) => Awaitable<HostOf<T>>; readonly set?: never }
+      : {
+          readonly get: (caller: Caller) => Awaitable<HostOf<T>>;
+          readonly set: (value: HostOf<T>, caller: Caller) => Awaitable<void>;
+        }
+    : never;
+
 /** A service's host implementation: one function per host method, and a
  *  getter (and setter) per host static prop. */
 export type ServiceImpl<S extends ServiceDesc> = MethodsImpl<S["methods"]> &
-  ([HostKeys<S["props"]>] extends [never] ? NoMembers : { readonly props: PropsImpl<S["props"]> });
+  ([HostKeys<S["props"]>] extends [never]
+    ? NoMembers
+    : { readonly props: { readonly [K in HostKeys<S["props"]>]: ServicePropImpl<S["props"][K]> } });
+
+/** What an app's service member returns, as its generated adapter reads it
+ *  from the app's `wrenService` (the generator checked the app's type). */
+export type AppServiceReturn<M> =
+  M extends MethodDesc<infer _P, infer R> ? Awaitable<ReturnOf<R>> : never;
+
+/** An app's service bus property's value, as its adapter reads the
+ *  topic's cell (sdk/system/bus.ts) without loading the app. */
+export type AppServicePropertyValue<P> = P extends PropDesc<infer T, infer _RO> ? HostOf<T> : never;
 
 /** A value's fields as the host sees them. */
 export type FieldsOf<V extends ValueDesc> = ArgsOf<V["allFields"]>;

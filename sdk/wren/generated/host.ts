@@ -4,6 +4,7 @@
 // Every generated module's host bindings. Imports the TypeScript modules
 // themselves (the DOM, the VFS): load it lazily, on the page thread.
 import type { ServiceBinding } from "../bindings/define.ts";
+import { bindings as m_atlas } from "./apps/atlas/host.ts";
 import { bindings as m_gui_address_field } from "./gui/address-field/host.ts";
 import { bindings as m_gui_bars } from "./gui/bars/host.ts";
 import { bindings as m_gui_commands } from "./gui/commands/host.ts";
@@ -71,6 +72,7 @@ import { bindings as m_system_wallpaper } from "./system/wallpaper/host.ts";
 import { bindings as m_system_yorenet } from "./system/yorenet/host.ts";
 
 export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
+  ...m_atlas,
   ...m_gui_address_field,
   ...m_gui_bars,
   ...m_gui_commands,

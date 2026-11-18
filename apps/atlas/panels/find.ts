@@ -34,7 +34,7 @@ import { looksLikeAddress } from "../tiger/address.ts";
 const HINT = "Type a city, a highway, an address, or lat, lon.";
 
 export function buildFindPanel(ctx: AtlasContext): Widget {
-  const query = signal("");
+  const query = ctx.findQuery;
   const selected = signal<string | null>(null);
 
   // null while the index has not arrived and there is something to look for.

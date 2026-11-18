@@ -8,6 +8,16 @@ import { TILE_DEG } from "./tiger/format.ts";
 /** The TIGER editions, by edition id. */
 export const TIGER_EDITIONS: readonly string[] = ["atlas-1992", "atlas-2000", "atlas-2006"];
 
+/** Every road edition Atlas knows, by id: the built-in highways, Detailed
+ *  and the TIGER editions (data-source.ts's road rows; a test keeps the two
+ *  in step). */
+export const ROAD_EDITIONS: readonly string[] = ["base", "atlas-data", ...TIGER_EDITIONS];
+
+/** Whether an edition id names a road edition Atlas knows. */
+export function isRoadEdition(edition: string): boolean {
+  return ROAD_EDITIONS.includes(edition);
+}
+
 /** Whether an edition id names a TIGER edition. */
 export function isTigerEdition(edition: string): boolean {
   return TIGER_EDITIONS.includes(edition);

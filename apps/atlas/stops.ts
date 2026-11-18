@@ -2,12 +2,24 @@
 // routing worker where it needs the network.
 
 import { atIndex, must } from "./must.ts";
-import { type ReadSignal, type Signal, computed, signal } from "../../sdk/std/signal.ts";
+import { type ReadSignal, computed, signal, untrack } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { addressNote, type AddressAnswer } from "./address-answer.ts";
 import { tigerEditionYear } from "./editions.ts";
 import { looksLikeAddress } from "./tiger/address.ts";
+import type { TripStop } from "./trip-file.ts";
 import { DEFAULT_TRIP, type ResolvedStop, type TripSettings } from "./trip.ts";
+
+/** A, B, C … Z, AA, AB … */
+export function stopLetter(index: number): string {
+  let n = index;
+  let out = "";
+  do {
+    out = String.fromCharCode(65 + (n % 26)) + out;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return out;
+}
 
 /**
  * A good visiting order for `n` stops from a pairwise cost matrix
@@ -87,6 +99,8 @@ export interface Stop {
   id: string;
   source: StopSource;
   resolved: ResolvedStop | null;
+  /** The edition `resolved` was found on (absent while unresolved). */
+  resolvedOn?: string;
   /** What the typed query matched, when it matched more than one place. */
   candidates: Candidate[];
   /** A street address (or a place, while the edition's index is on its
@@ -101,15 +115,43 @@ export interface Stop {
   note?: string;
 }
 
+/**
+ * The stop list. Every user operation reports exactly one labelled edit
+ * through `onEdit` ("Add Stop", "Change Stop B" …); loading a trip and
+ * re-resolving rows report nothing. An operation whose row waits on a lookup
+ * (an address, or a place while the edition's index loads) is reported once
+ * the lookup settles, so the edit carries what it found; another user
+ * operation, or `flushPending`, reports it first, as it stands.
+ */
 export interface StopsModel {
-  stops: Signal<Stop[]>;
-  roundTrip: Signal<boolean>;
+  stops: ReadSignal<Stop[]>;
+  roundTrip: ReadSignal<boolean>;
   /** The resolved stops in order, the first appended again on a round trip. */
   points: ReadSignal<ResolvedStop[]>;
-  add(at?: number): string;
+  /** Replaces the rows with a trip's, keeping each stored place as it is
+   *  (nothing is looked up; `reresolve` does that). */
+  load(stops: readonly TripStop[], roundTrip: boolean): void;
+  /** The rows as a trip stores them. */
+  snapshot(): TripStop[];
+  /** Hears each user edit's label; returns the unsubscribe. */
+  onEdit(fn: (label: string) => void): () => void;
+  /** Adds a row before `at` (default: before the last), with `source`
+   *  when given: one "Add Stop". */
+  add(at?: number, source?: StopSource): string;
+  /** Empties the list to two blank rows and turns round trip off: one
+   *  "Clear Route". */
+  clear(): void;
+  /** Whether an edit is waiting for its row's lookup to settle. */
+  pendingEdits(): boolean;
+  /** Reports every waiting edit now, its row as it stands (unresolved). */
+  flushPending(): void;
   remove(id: string): void;
   move(id: string, index: number): void;
   reverse(): void;
+  setRoundTrip(on: boolean): void;
+  /** Puts the rows in this order (Optimize Stops); rows not named keep
+   *  their order after the named ones. */
+  applyOrder(ids: readonly string[]): void;
   setSource(id: string, source: StopSource): void;
   resolve(id: string, index: number): void;
   /** Settles a row on a place picked from its suggestion list. */
@@ -180,19 +222,72 @@ export interface StopsOptions {
   /** A lookup found the shown edition's index missing (`lookup` gave
    *  null): the caller asks for it again if its request failed. */
   onIndexNeeded?(): void;
+  /** Names a new row (default `stop-N`, counting on from the rows held). */
+  newId?(): string;
+  /** The edition the map shows now: a row resolved by the user records it
+   *  (default: the last edition given to `reresolve`/`indexLanded`). */
+  edition?(): string;
 }
 
 /** The stop list: two empty stops to begin with, ids never reused. */
 export function createStops(opts: StopsOptions): StopsModel {
   let counter = 0;
-  const fresh = (): Stop => ({
-    id: `stop-${String(++counter)}`,
-    source: { kind: "place", query: "" },
-    resolved: null,
-    candidates: [],
-  });
-  const stops = signal<Stop[]>([fresh(), fresh()]);
+  const counted = (): string => `stop-${String(++counter)}`;
+  const stops = signal<Stop[]>([]);
+  const fresh = (): Stop => {
+    const taken = new Set(untrack(() => stops.get()).map((s) => s.id));
+    let id = opts.newId ? opts.newId() : counted();
+    // A generator may repeat (a loaded row already has the id): try again.
+    for (let tries = 0; taken.has(id); tries++) {
+      if (tries >= 100) throw new Error(`atlas: no free stop id (${id} is taken)`);
+      id = opts.newId ? opts.newId() : counted();
+    }
+    return { id, source: { kind: "place", query: "" }, resolved: null, candidates: [] };
+  };
+  // One at a time, so the second sees the first's id.
+  stops.set([fresh()]);
+  stops.set([...stops.get(), fresh()]);
   const roundTrip = signal(false);
+  const editListeners = new Set<(label: string) => void>();
+  const emit = (label: string): void => {
+    for (const fn of editListeners) fn(label);
+  };
+  /** Edits waiting for their row's lookup, in the order they were made. */
+  const deferred = new Map<string, string>();
+  const flushPending = (): void => {
+    const labels = [...deferred.values()];
+    deferred.clear();
+    for (const label of labels) emit(label);
+  };
+  /** A user edit: any waiting edit is reported first, so order holds. */
+  const edited = (label: string): void => {
+    flushPending();
+    emit(label);
+  };
+  /** A user edit of one row: reported now, or once the row's lookup settles. */
+  const editedRow = (id: string, label: string): void => {
+    flushPending();
+    if (untrack(() => stops.get()).find((s) => s.id === id)?.pending) deferred.set(id, label);
+    else emit(label);
+  };
+  /** Reports the waiting edits whose rows have settled. */
+  const settlePending = (): void => {
+    if (!deferred.size) return;
+    const rows = untrack(() => stops.get());
+    for (const [id, label] of deferred) {
+      if (rows.find((s) => s.id === id)?.pending) continue;
+      deferred.delete(id);
+      emit(label);
+    }
+  };
+  /** "Change Stop B": the row's letter where it stands now. */
+  const changeLabel = (id: string): string =>
+    `Change Stop ${stopLetter(
+      Math.max(
+        0,
+        stops.get().findIndex((s) => s.id === id),
+      ),
+    )}`;
   const points = computed(() => {
     const out = stops
       .get()
@@ -221,9 +316,16 @@ export function createStops(opts: StopsOptions): StopsModel {
   };
   /** The place each row stands for once resolved, kept while it is missing
    *  or waiting on another edition, so switching back finds it again. */
-  const had = new Map<string, ResolvedStop>();
+  const had = new Map<string, { place: ResolvedStop; on: string | null }>();
   /** The edition rows were last re-resolved on (`missingOn` names it). */
   let shown = "base";
+  /** A row settles on a place found on the edition shown now. */
+  const keep = (id: string, resolved: ResolvedStop): Pick<Stop, "resolved" | "resolvedOn"> => {
+    const on = opts.edition?.() ?? shown;
+    had.set(id, { place: resolved, on });
+    return { resolved, resolvedOn: on };
+  };
+  const hadPlace = (id: string): ResolvedStop | null => had.get(id)?.place ?? null;
 
   /** A row's state from what its query found. `before` is the place it
    *  stood for (a re-resolve): when it is not among `found`, the row is
@@ -238,11 +340,7 @@ export function createStops(opts: StopsOptions): StopsModel {
     const same = before ? found.find((c) => c.label === before.label) : undefined;
     const exact = found.find((c) => c.label.toLowerCase() === query.toLowerCase());
     const one = same ?? (found.length === 1 ? found[0] : exact);
-    if (one) {
-      const resolved = asResolved(one);
-      had.set(s.id, resolved);
-      return { ...bare(s), resolved };
-    }
+    if (one) return { ...bare(s), ...keep(s.id, asResolved(one)) };
     if (found.length) return { ...bare(s), candidates: found.slice(0, ROW_CHOICES) };
     if (before) {
       const out: Stop = { ...bare(s), missingOn: editionMapName(shown) };
@@ -293,11 +391,13 @@ export function createStops(opts: StopsOptions): StopsModel {
           if (!a || tickets.get(id) !== ticket) return;
           const found = a.kind === "hits" ? a.hits.map(addressCandidate) : [];
           patch(id, (s) => settle(s, query, found, before, addressNote(a)));
+          settlePending();
         },
         (err: unknown) => {
           if (tickets.get(id) !== ticket) return;
           console.warn("atlas: address lookup failed", err);
           patch(id, (s) => ({ ...bare(s), note: "The address could not be looked up" }));
+          settlePending();
         },
       );
       return;
@@ -314,81 +414,192 @@ export function createStops(opts: StopsOptions): StopsModel {
     }
   };
 
+  /** Gives a row a new source: a point settles it, a place is looked up. */
+  const place = (id: string, source: StopSource): void => {
+    had.delete(id);
+    if (source.kind === "point") {
+      nextTicket(id);
+      waiting.delete(id);
+      patch(id, (s) => ({
+        ...bare(s, source),
+        ...keep(id, { lon: source.lon, lat: source.lat, label: source.label }),
+      }));
+    } else {
+      patch(id, (s) => bare(s, source));
+      run(id, source.query.trim(), null);
+    }
+  };
+
   return {
     stops,
     roundTrip,
     points,
-    add(at) {
-      const list = stops.get().slice();
+    load(rows, round) {
+      // Answers still on their way belong to the rows being replaced.
+      for (const s of stops.get()) nextTicket(s.id);
+      for (const s of rows) nextTicket(s.id);
+      waiting.clear();
+      had.clear();
+      // Edits waiting on the replaced rows go with them.
+      deferred.clear();
+      const next: Stop[] = rows.map((r) => {
+        const row: Stop = { id: r.id, source: r.source, resolved: r.resolved, candidates: [] };
+        if (r.resolved) {
+          // No edition recorded stays unknown (a re-resolve decides).
+          if (r.resolvedOn !== null) row.resolvedOn = r.resolvedOn;
+          had.set(r.id, { place: r.resolved, on: r.resolvedOn });
+        }
+        return row;
+      });
+      // The default names count on from the loaded ones ("stop-3" → "stop-4").
+      for (const r of rows) {
+        const m = /^stop-(\d+)$/.exec(r.id);
+        if (m) counter = Math.max(counter, Number(m[1]));
+      }
+      stops.set(next);
+      // The list always has at least two rows.
+      while (stops.get().length < 2) stops.set([...stops.get(), fresh()]);
+      roundTrip.set(round);
+    },
+    snapshot() {
+      // A row missing on the shown edition (or waiting for a lookup) keeps
+      // the place it stood for, so the trip still has it on that edition.
+      return stops.get().map((s) => {
+        const held = s.resolved ? null : had.get(s.id);
+        const resolved = s.resolved ?? held?.place ?? null;
+        const resolvedOn = s.resolved ? (s.resolvedOn ?? null) : (held?.on ?? null);
+        return {
+          id: s.id,
+          source: { ...s.source },
+          resolved: resolved && { ...resolved },
+          resolvedOn: resolved ? resolvedOn : null,
+        };
+      });
+    },
+    onEdit(fn) {
+      editListeners.add(fn);
+      return () => editListeners.delete(fn);
+    },
+    add(at, source) {
+      flushPending();
+      // Not a read: an add from inside an effect does not follow the list.
+      const list = untrack(() => stops.get()).slice();
       const s = fresh();
       const i = Math.max(0, Math.min(at ?? list.length - 1, list.length));
       list.splice(i, 0, s);
       stops.set(list);
+      if (source) place(s.id, source);
+      editedRow(s.id, "Add Stop");
       return s.id;
     },
+    clear() {
+      flushPending();
+      const list = stops.get();
+      const keep2 = list.slice(-2);
+      const blank = (s: Stop) =>
+        s.source.kind === "place" && s.source.query === "" && !s.resolved && !s.pending;
+      if (list.length === 2 && list.every(blank) && !roundTrip.get()) return;
+      for (const s of list) nextTicket(s.id);
+      waiting.clear();
+      had.clear();
+      stops.set(keep2.map((s) => bare(s, { kind: "place", query: "" })));
+      roundTrip.set(false);
+      edited("Clear Route");
+    },
+    pendingEdits: () => deferred.size > 0,
+    flushPending,
     remove(id) {
       const list = stops.get();
+      const row = list.find((s) => s.id === id);
+      if (!row) return;
+      // Emptying a row that is already empty changes nothing.
+      const empty =
+        row.source.kind === "place" && row.source.query === "" && !row.resolved && !row.pending;
+      if (list.length <= 2 && empty) return;
+      flushPending();
       nextTicket(id);
       waiting.delete(id);
       had.delete(id);
-      if (list.length <= 2) {
-        patch(id, (s) => bare(s, { kind: "place", query: "" }));
-        return;
-      }
-      stops.set(list.filter((s) => s.id !== id));
+      if (list.length <= 2) patch(id, (s) => bare(s, { kind: "place", query: "" }));
+      else stops.set(list.filter((s) => s.id !== id));
+      edited("Remove Stop");
     },
     move(id, index) {
       const list = stops.get().slice();
       const from = list.findIndex((s) => s.id === id);
       if (from < 0) return;
       const [s] = list.splice(from, 1);
-      list.splice(Math.max(0, Math.min(index, list.length)), 0, must(s, "s"));
+      const to = Math.max(0, Math.min(index, list.length));
+      if (to === from) return;
+      flushPending();
+      list.splice(to, 0, must(s, "s"));
       stops.set(list);
+      edited("Move Stop");
     },
     reverse() {
+      if (stops.get().length < 2) return;
+      flushPending();
       stops.set(stops.get().slice().reverse());
+      edited("Reverse Stops");
+    },
+    setRoundTrip(on) {
+      if (roundTrip.get() === on) return;
+      flushPending();
+      roundTrip.set(on);
+      edited("Round Trip");
+    },
+    applyOrder(order) {
+      const list = stops.get();
+      const byId = new Map(list.map((s) => [s.id, s]));
+      const named = order.map((id) => byId.get(id)).filter((s): s is Stop => !!s);
+      const picked = new Set(named);
+      const next = [...named, ...list.filter((s) => !picked.has(s))];
+      if (next.every((s, i) => s === list[i])) return;
+      flushPending();
+      stops.set(next);
+      edited("Optimize Stops");
     },
     setSource(id, source) {
-      had.delete(id);
-      if (source.kind === "point") {
-        nextTicket(id);
-        waiting.delete(id);
-        patch(id, (s) => ({
-          ...bare(s, source),
-          resolved: { lon: source.lon, lat: source.lat, label: source.label },
-        }));
-        return;
-      }
-      patch(id, (s) => bare(s, source));
-      run(id, source.query.trim(), null);
+      const row = stops.get().find((s) => s.id === id);
+      // The same source again changes nothing (the held place stays).
+      if (!row || JSON.stringify(row.source) === JSON.stringify(source)) return;
+      flushPending();
+      const label = changeLabel(id);
+      place(id, source);
+      editedRow(id, label);
     },
     choose(id, c) {
+      if (!stops.get().some((s) => s.id === id)) return;
+      flushPending();
       nextTicket(id);
       waiting.delete(id);
       const resolved = asResolved(c);
-      had.set(id, resolved);
-      patch(id, (s) => ({ ...bare(s, { kind: "place", query: c.label }), resolved }));
+      patch(id, (s) => ({ ...bare(s, { kind: "place", query: c.label }), ...keep(id, resolved) }));
+      edited(changeLabel(id));
     },
     resolve(id, index) {
       const c = stops.get().find((s) => s.id === id)?.candidates[index];
       if (!c) return;
+      flushPending();
       const resolved = asResolved(c);
-      had.set(id, resolved);
-      patch(id, (s) => ({ ...bare(s), resolved }));
+      patch(id, (s) => ({ ...bare(s), ...keep(id, resolved) }));
+      edited(changeLabel(id));
     },
     reresolve(edition) {
       shown = edition;
       for (const s of stops.get()) {
         if (s.source.kind !== "place") continue;
-        run(s.id, s.source.query.trim(), s.resolved ?? had.get(s.id) ?? null);
+        run(s.id, s.source.query.trim(), s.resolved ?? hadPlace(s.id));
       }
+      settlePending();
     },
     indexLanded(edition) {
       shown = edition;
       for (const s of stops.get()) {
         if (!waiting.has(s.id) || s.source.kind !== "place") continue;
-        run(s.id, s.source.query.trim(), had.get(s.id) ?? null);
+        run(s.id, s.source.query.trim(), hadPlace(s.id));
       }
+      settlePending();
     },
     waitingForIndex() {
       return stops.get().some((s) => waiting.has(s.id));
@@ -401,6 +612,7 @@ export function createStops(opts: StopsOptions): StopsModel {
         // Not found, with the row's usual copy: the user can type again.
         patch(s.id, (x) => bare(x));
       }
+      settlePending();
     },
   };
 }

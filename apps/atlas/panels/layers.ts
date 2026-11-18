@@ -43,6 +43,7 @@ import {
   type DiscStatus,
 } from "../layers.ts";
 import type { JsonValue } from "../../../sdk/std/json-value.ts";
+import { editionMapName } from "../stops.ts";
 
 interface SourceRow {
   id: string;
@@ -100,6 +101,15 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     st !== null && (st.state === "current" || st.state === "stale");
 
   // ── Edition ──────────────────────────────────────────────────────
+  // A user's pick may install the disc; once it is on the map it is the
+  // trip's edition (one "Edition → 1992" edit) and their default.
+  const pickEdition = async (id: string): Promise<void> => {
+    const before = untrack(() => ctx.edition.get());
+    await ctx.engine.selectEdition(id);
+    const after = untrack(() => ctx.edition.get());
+    if (after === id && after !== before)
+      ctx.trip.edited(`Edition → ${editionMapName(id)}`, "edition");
+  };
   const radios: { id: string; radio: Radio }[] = [];
   const resyncRadios = (): void => {
     const on = untrack(() => ctx.edition.get());
@@ -115,10 +125,13 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
       .bindChecked(computed(() => ctx.edition.get() === s.id))
       // An edition that is not installed is installed with its Install
       // button, never by picking the radio.
-      .bindEnabled(computed(() => !!s.builtin || isInstalled(status.get())))
+      // A read-only trip (a peer before its host) keeps the map it was given.
+      .bindEnabled(
+        computed(() => ctx.trip.editable.get() && (!!s.builtin || isInstalled(status.get()))),
+      )
       .onChange((on) => {
         if (!on) return;
-        void ctx.engine.selectEdition(s.id).finally(resyncRadios);
+        void pickEdition(s.id).finally(resyncRadios);
       });
     radios.push({ id: s.id, radio });
     const action = computed(() => {
@@ -130,6 +143,8 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     });
     const button = new Button()
       .look("ghost")
+      // Install and Update put the edition on the map: not on a read-only trip.
+      .bindEnabled(ctx.trip.editable)
       .bindText(computed(() => action.get() ?? ""))
       .bindVisible(computed(() => action.get() !== null))
       .onClick(() => {
@@ -138,8 +153,8 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
         // reinstalls and shows it.
         const run =
           kind === "Update"
-            ? install(s.id).then((ok) => (ok ? ctx.engine.selectEdition(s.id) : undefined))
-            : ctx.engine.selectEdition(s.id);
+            ? install(s.id).then((ok) => (ok ? pickEdition(s.id) : undefined))
+            : pickEdition(s.id);
         void run
           .catch((err: unknown) => {
             console.warn(`atlas: ${s.id} install failed`, err);

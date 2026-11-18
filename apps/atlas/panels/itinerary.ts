@@ -30,7 +30,8 @@ import { buildRibbon } from "./ribbon.ts";
  *  so rows with and without one line up and the table never jitters. */
 const ROW_TEXT_HEIGHT = 20;
 
-const COLUMNS = [
+/** The Itinerary table's columns (the printed booklet's too). */
+export const ITINERARY_COLUMNS = [
   { id: "mark", header: "#", width: 40, align: "center" as const },
   { id: "instruction", header: "Instruction", width: 380 },
   { id: "head", header: "Head", width: 52, align: "center" as const },
@@ -39,8 +40,9 @@ const COLUMNS = [
   { id: "time", header: "Time", width: 110, align: "right" as const },
 ];
 
-/** A row's # cell: its number, its stop letter, or the moon on a night. */
-function markCell(row: ItineraryRow): DataTableCell {
+/** A row's # cell: its number, its stop letter, or the moon on a night (the
+ *  printed booklet's table too). */
+export function markCell(row: ItineraryRow): DataTableCell {
   const mark = row.mark;
   if (!mark) return "";
   if ("night" in mark) return new Text(icon("moon")).minH(ROW_TEXT_HEIGHT);
@@ -85,7 +87,7 @@ export function buildItineraryPanel(ctx: AtlasContext): Widget {
 /** The header and the step table, linked to the plan and the selected step. */
 function buildTable(ctx: AtlasContext): Widget {
   const header = new Text("").padX(10).padY(4).ellipsis().flexNone();
-  const table = new DataTable().columns(COLUMNS).rowSelection().empty("No route yet");
+  const table = new DataTable().columns(ITINERARY_COLUMNS).rowSelection().empty("No route yet");
   // The current plan's rows and their widgets, made once per plan so a new
   // selection only re-marks rows (the table keeps the same widgets).
   let rows: ItineraryRow[] = [];
@@ -125,7 +127,11 @@ function buildTable(ctx: AtlasContext): Widget {
             )
           : [];
         const steps = rows.filter((r) => r.head !== "").length;
-        header.text(places.length ? `${places.join(" → ")} · ${String(steps)} steps` : "");
+        header.text(
+          places.length
+            ? `${places.join(" → ")} · ${String(steps)} ${steps === 1 ? "step" : "steps"}`
+            : "",
+        );
         show(ctx.selectedStep.get());
       });
     }),

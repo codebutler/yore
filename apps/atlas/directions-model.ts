@@ -24,8 +24,15 @@ import type { RouteClient } from "./route-client.ts";
 import type { PlanRequest, PlanResult } from "./route-plan.ts";
 import type { Objective, RouteOptions } from "./router.ts";
 import { looksLikeAddress } from "./tiger/address.ts";
-import { loadTrip, saveTrip, type Stop, type StopsModel, type TripStore } from "./stops.ts";
-import type { TripSettings } from "./trip.ts";
+import {
+  loadTrip,
+  saveTrip,
+  stopLetter,
+  type Stop,
+  type StopsModel,
+  type TripStore,
+} from "./stops.ts";
+import { TRIP_RANGES, type TripSettings } from "./trip.ts";
 
 /** The line every Directions panel on the Natural Earth map shows. */
 export const DATA_LIMITS_NE = "Natural Earth map: no one-way or turn data; times are estimates.";
@@ -84,16 +91,7 @@ export const OPTIMIZE_MIN_STOPS = 4;
 
 export type DirectionsOptions = RouteOptions;
 
-/** A, B, C … Z, AA, AB … */
-export function stopLetter(index: number): string {
-  let n = index;
-  let out = "";
-  do {
-    out = String.fromCharCode(65 + (n % 26)) + out;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
-  return out;
-}
+export { stopLetter };
 
 /** The start is green, the end red, the stops between amber (theme tokens). */
 export function stopColor(index: number, count: number): Color {
@@ -290,11 +288,14 @@ export function validateTrip(f: TripFields): { trip?: TripSettings; error?: stri
   if (!clock) return { error: "Departure time must be a time of day, like 08:00." };
   const num = (s: string): number => (s.trim() === "" ? NaN : Number(s));
   const mpg = num(f.mpg);
-  if (!(mpg >= 1 && mpg <= 150)) return { error: "Fuel economy must be 1 to 150 mpg." };
+  if (!(mpg >= TRIP_RANGES.mpg.min && mpg <= TRIP_RANGES.mpg.max))
+    return { error: "Fuel economy must be 1 to 150 mpg." };
   const price = num(f.price);
-  if (!(price >= 0 && price <= 20)) return { error: "Fuel price must be $0 to $20." };
+  if (!(price >= TRIP_RANGES.fuelPrice.min && price <= TRIP_RANGES.fuelPrice.max))
+    return { error: "Fuel price must be $0 to $20." };
   const hours = num(f.hours);
-  if (!(hours >= 1 && hours <= 24)) return { error: "Driving hours must be 1 to 24 a day." };
+  if (!(hours >= TRIP_RANGES.hoursPerDay.min && hours <= TRIP_RANGES.hoursPerDay.max))
+    return { error: "Driving hours must be 1 to 24 a day." };
   return {
     trip: {
       departHour: clock.hour,
@@ -321,10 +322,15 @@ export interface DirectionsDeps {
   clearTimer?: (handle: unknown) => void;
   /** `[atlas-route]` tracing (`yore.atlas.routeDebug`). */
   debug?: boolean;
+  /** Whether the trip may be edited now (a shared trip's peer waits for
+   *  its host): an answer that edits the stops (Optimize's order) that
+   *  comes back when it may not is dropped. Absent: always. */
+  editable?(): boolean;
 }
 
 export interface Directions {
-  trip: ReadSignal<TripSettings>;
+  /** The trip's settings (a trip opening sets them; `setTrip` is the user's). */
+  trip: Signal<TripSettings>;
   objective: Signal<Objective>;
   avoidTolls: Signal<boolean>;
   avoidFerries: Signal<boolean>;
@@ -342,10 +348,14 @@ export interface Directions {
   canOptimize: ReadSignal<boolean>;
   /** Plans now, and from then on after every change. */
   getDirections(): void;
-  /** Saves new Trip Settings (a running route re-plans). */
+  /** The user's new Trip Settings: also their default for new trips (a
+   *  running route re-plans). */
   setTrip(trip: TripSettings): void;
   /** Two empty stops, no plan, the button back. */
   clearRoute(): void;
+  /** No plan and the button back, the stops left as they are (an incoming
+   *  trip value with fewer than two places). */
+  stopRoute(): void;
   /** Reorders the stops between the ends for the quickest visit. */
   optimize(): Promise<void>;
   dispose(): void;
@@ -485,6 +495,16 @@ export function createDirections(deps: DirectionsDeps): Directions {
       saveTrip(deps.tripStore, next);
       trip.set(next);
     },
+    stopRoute() {
+      cancelTimer();
+      generation++;
+      lastKey = null;
+      started.set(false);
+      busy.set(false);
+      failure.set(null);
+      error.set(null);
+      deps.plan.set(null);
+    },
     clearRoute() {
       cancelTimer();
       generation++;
@@ -493,10 +513,8 @@ export function createDirections(deps: DirectionsDeps): Directions {
       busy.set(false);
       failure.set(null);
       error.set(null);
-      stops.roundTrip.set(false);
-      const ids = untrack(() => stops.stops.get()).map((s) => s.id);
-      // remove() empties a row once only two are left.
-      for (const id of ids) stops.remove(id);
+      // One edit: the rows and round trip together.
+      stops.clear();
       deps.plan.set(null);
     },
     async optimize() {
@@ -519,11 +537,11 @@ export function createDirections(deps: DirectionsDeps): Directions {
         error.set(err instanceof Error ? err.message : String(err));
         return;
       }
-      // The rows changed while the worker thought: leave them be.
+      // The rows changed while the worker thought, or the trip turned read
+      // only (a peer whose host left): leave them be.
       if (untrack(() => stops.stops.get()) !== rows) return;
-      optimizedIds(rows, order).forEach((id, i) => {
-        stops.move(id, i);
-      });
+      if (deps.editable && !deps.editable()) return;
+      stops.applyOrder(optimizedIds(rows, order));
     },
     dispose() {
       cancelTimer();

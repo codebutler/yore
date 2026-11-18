@@ -92,6 +92,13 @@ export interface CanvasModes {
     maxHeight: number,
   ): { width: number; height: number } | null;
   stopMirror(): void;
+  /** Draw the canvas's painted picture in software from its next attach: no
+   *  WebGL context of its own (DrawingSurfaceOptions.software). For content
+   *  that is only for paper, which may hold many canvases at once and must
+   *  not take the browser's few contexts from the canvases on screen. */
+  drawInSoftware(): void;
+  /** Whether `drawInSoftware` was asked for. */
+  drawsInSoftware(): boolean;
 }
 
 let modesOf: (canvas: Canvas) => CanvasModes;
@@ -154,6 +161,7 @@ export class Canvas extends Widget {
   #pointerLocked = false;
   #workerTransfer: "available" | "transferring" | "transferred" | "terminal-failure" = "available";
   #painting: CanvasPainting | null = null;
+  #software = false;
 
   static {
     paintingOf = (canvas) => canvas.#paintingOf();
@@ -182,6 +190,8 @@ export class Canvas extends Widget {
       claimDrawing: () => canvas.#claim("drawing"),
       drawingAction: (action) => canvas.#write(action),
       size: () => ({ width: canvas.#width, height: canvas.#height }),
+      drawInSoftware: () => void (canvas.#software = true),
+      drawsInSoftware: () => canvas.#software,
       whenReady: () => canvas.whenReady(),
       mirrorWindow: (frameId, maxWidth, maxHeight) =>
         canvas.#mirrorWindow(frameId, maxWidth, maxHeight),
@@ -258,6 +268,45 @@ export class Canvas extends Widget {
   refresh(): this {
     this.#painting?.refresh();
     return this;
+  }
+
+  /**
+   * Resolves once the canvas is shown and has drawn the picture last asked for: every `refresh` (and resize) so far has been answered by a finished Paint, and that frame is on screen.
+   *
+   * A painter worker's message is not an ask: post, then `refresh()`. A
+   * canvas with no Paint handler resolves at once. A painting canvas that is
+   * never shown never resolves (until it is disposed), so do not wait on
+   * one you have not put in a shown window. Printing waits on it, so
+   * pictures drawn in a worker reach the paper.
+   *
+   * @example
+   * ```wren
+   * import "gui/pictures" for Canvas
+   * import "std/color" for Color
+   * var level = 0
+   * var gauge = Canvas.new()
+   * gauge.onPaint {|e| e.painter.clear(level > 50 ? Color.warning : Color.success) }
+   * // In a shown window: change what it shows, wait for it, then print it.
+   * var update = Fn.new {|value|
+   *   level = value
+   *   gauge.refresh()
+   *   gauge.whenPainted()
+   *   gauge.print()
+   * }
+   * System.print(update.arity) //> 1
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Canvas } from "../../sdk/gui/toolkit.ts";
+   * declare const canvas: Canvas;
+   * canvas.refresh();
+   * await canvas.whenPainted(); // on screen now
+   * canvas.print();
+   * ```
+   */
+  whenPainted(): Promise<void> {
+    return this.#painting?.whenPainted() ?? Promise.resolve();
   }
 
   #paintingOf(): CanvasPainting {

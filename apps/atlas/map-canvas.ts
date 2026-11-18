@@ -1,8 +1,10 @@
 import { atIndex, must } from "./must.ts";
-import { nextFrame, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
+import { nextFrame } from "../../sdk/gui/environment.ts";
 // map-canvas.ts — Atlas's map engine: the canvas, pan/zoom pointer handling
 // (panning is the only pointer behaviour), the road/tile/overlay renderer,
-// pushpin persistence, and the edition/overlay switching the Layers panel
+// the trip's pushpins, annotations and measurements (loaded with
+// setPins/setAnnotations/setMeasures,
+// each user edit reported with a label), and the edition/overlay switching the Layers panel
 // drives. The chrome (dock panels, toolbar commands, status bar) lives in
 // view.ts and panels/, and drives/reads this engine only through the plain
 // functions below plus the reactive `AtlasState` signals it writes into
@@ -15,13 +17,15 @@ import { nextFrame, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 // Canvas capability, never a named DOM type. The dataset shapes from
 // data-source.js (checkJs:false) are typed structurally at the seam below.
 
-import * as vfs from "../../sdk/system/files.ts";
 import { Box, Canvas, type Window } from "../../sdk/gui/toolkit.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
 import { formatCoords, worldX, worldY, type AtlasState } from "./store.ts";
 import {
   loadActive,
   loadEdition,
+  loadInstalledEdition,
+  editionCurrent,
   ROAD_SOURCES,
   OVERLAY_SOURCES,
   overlayEnabled,
@@ -31,8 +35,32 @@ import {
   loadBase,
 } from "./data-source.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
-import type { MapInk, MapOverlay, MapStep } from "./map-frame.ts";
-import { circlePoints, formatMiles, readoutText, type LonLat } from "./measure.ts";
+import { FLAG, type MapFrame, type MapInk, type MapOverlay, type MapStep } from "./map-frame.ts";
+import {
+  circlePoints,
+  formatMiles,
+  measurePathLabel,
+  radiusLabel,
+  readoutText,
+  type LonLat,
+} from "./measure.ts";
+import { loadShownEdition } from "./map-editions.ts";
+import {
+  MAX_ANNOTATIONS,
+  MAX_POINTS,
+  MAX_STRING,
+  tripId,
+  type Annotation,
+  type Measure,
+  type TripPin,
+} from "./trip-file.ts";
+import {
+  annotationLabel,
+  copyAnnotation,
+  hitAnnotation,
+  simplifyStroke,
+  type TextBox,
+} from "./annotations.ts";
 import { hitMarker, stopMarkers, type StopMarker } from "./map-marks.ts";
 import { createNearest, describePlace, type NearestPlace } from "./nearest.ts";
 import type { Hit } from "./search-index.ts";
@@ -45,10 +73,13 @@ import { DEFAULT_LAYERS, townRankLimit, type LayerValues } from "./layers.ts";
 import { FERRY_DASH } from "./map-inks.ts";
 import { scaleBar, type ViewPlace } from "./views.ts";
 
-const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 /** How far past the edges (a fraction of the size, each way) a build reaches,
  *  so pans up to that far reuse it. */
 const MARGIN = 0.5;
+/** The space a printed map leaves around the route, px. */
+const PRINT_MARGIN = 24;
+/** Room a printed map leaves to the right of the route for a town's label. */
+const PRINT_LABEL_ROOM = 90;
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
@@ -141,28 +172,6 @@ interface SourceRow {
   builtin?: boolean;
 }
 
-interface Pin {
-  lon: number;
-  lat: number;
-  label: string;
-}
-/** Admit persisted pushpins without copying valid records or their metadata. */
-export function persistedPins(value: unknown): Pin[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const entries: unknown[] = value;
-  return entries.filter(
-    (entry): entry is Pin =>
-      entry !== null &&
-      typeof entry === "object" &&
-      "lon" in entry &&
-      typeof entry.lon === "number" &&
-      "lat" in entry &&
-      typeof entry.lat === "number" &&
-      "label" in entry &&
-      typeof entry.label === "string",
-  );
-}
-
 interface RoutePath {
   coords: [number, number][];
   miles?: number;
@@ -206,17 +215,59 @@ export interface AtlasEngine {
    *  A town farther than `townMiles` (default nearest.ts TOWN_MILES) is not
    *  named; Infinity names the nearest however far. */
   nearestRoadAndTown(lon: number, lat: number, townMiles?: number): NearestPlace;
-  /** Adds a pushpin and saves the pushpins. */
+  /** Drops a pushpin ("Drop Pushpin"). */
   addPin(lon: number, lat: number, label: string): void;
+  /** Replaces the pushpins with a trip's (no edit is reported). */
+  setPins(pins: readonly TripPin[]): void;
+  /** Hears each pushpin edit: the pushpins after it and its label ("Drop
+   *  Pushpin", "Rename Pushpin", "Remove Pushpin", "Clear Pushpins").
+   *  Returns the unsubscribe. */
+  onPinsEdit(fn: (pins: TripPin[], label: string) => void): () => void;
   /** Starts a measured path at a point; each click on the map then adds one
-   *  (Escape or measureFinish ends it, leaving the path shown). */
+   *  (Escape or measureFinish ends it, leaving the path shown). An open path
+   *  is not reported; finishing it is ("Measure 412 mi"). */
   measureStart(lon: number, lat: number): void;
-  /** Draws a circle of `miles` around a point, until measureClear. */
+  /** Draws a circle of `miles` around a point ("Radius 50.0 mi"). */
   measureRadius(lon: number, lat: number, miles: number): void;
   /** Ends measuring, leaving the path; true when it was measuring. */
   measureFinish(): boolean;
-  /** Removes every measured path and circle. */
+  /** Removes every measured path and circle ("Clear Measurements"). */
   measureClear(): void;
+  /** Replaces the finished measurements with a trip's (no edit is
+   *  reported; a path being measured stays open). */
+  setMeasures(measures: readonly Measure[]): void;
+  /** Hears each measurement edit: the measurements after it and its label.
+   *  Returns the unsubscribe. */
+  onMeasuresEdit(fn: (measures: Measure[], label: string) => void): () => void;
+  /** Starts an annotation at a point. A line takes this point and then one
+   *  per click on the map, until Escape or `annotateFinish` ("Draw Line"); a
+   *  highlighter draws freehand from the next press to its release
+   *  ("Highlight"). Nothing while the trip is read-only. */
+  annotateStart(kind: "line" | "highlight", lon: number, lat: number): void;
+  /** Ends the annotation being drawn (a line of two points or more is kept;
+   *  an armed highlighter is put away); true when one was. */
+  annotateFinish(): boolean;
+  /** Adds a text at a point ("Add Text"); empty text adds nothing. */
+  annotateText(lon: number, lat: number, text: string): void;
+  /** Replaces the annotations with a trip's (no edit is reported; a line
+   *  being drawn stays open). */
+  setAnnotations(list: readonly Annotation[]): void;
+  /** Hears each annotation edit: the annotations after it and its label
+   *  ("Draw Line", "Highlight", "Add Text", "Delete Annotation", "Clear
+   *  Annotations"). Returns the unsubscribe. */
+  onAnnotationsEdit(fn: (list: Annotation[], label: string) => void): () => void;
+  /** Removes an annotation by id ("Delete Annotation"). */
+  removeAnnotation(id: string): void;
+  /** Removes every annotation ("Clear Annotations"). */
+  clearAnnotations(): void;
+  /** The annotation at a point (topmost first), or null. */
+  annotationAt(lon: number, lat: number): string | null;
+  /** Whether a line is being drawn, and whether any annotation shows. */
+  annotationState(): { drawing: boolean; any: boolean };
+  /** While false, stop flags and the route line cannot be dragged (a press
+   *  on them pans the map), and annotations cannot be drawn (one being drawn
+   *  is dropped). */
+  setEditable(on: boolean): void;
   /** Whether a path is being measured, and whether any measurement shows. */
   measureState(): { measuring: boolean; any: boolean };
   /** Runs on a right-click on the map. */
@@ -239,22 +290,32 @@ export interface AtlasEngine {
   onHoverStep(fn: (step: number) => void): void;
   /** Fits the view to the plan's route; nothing without one. */
   fitRoute(): void;
+  /** A draw of the map for paper, `width` × `height` px, for the map
+   *  worker: the route fitted with a 24 px margin, more above for the stop
+   *  flags and to the right for town labels (the whole map when there is no
+   *  route), the shown layers, and no callout, measure preview or
+   *  selection. The window's own map is left as it is. */
+  printFrame(width: number, height: number): MapFrame;
   /** Where the map is now: restore it exactly with `restoreView`. */
   currentView(): ViewPlace;
   /** Goes to a view `currentView` gave. */
   restoreView(view: ViewPlace): void;
-  /** Renames the pushpin at this index of the pushpin list. */
-  renamePin(index: number, label: string): void;
-  /** Removes the pushpin at this index. */
-  removePin(index: number): void;
+  /** Renames a pushpin by id ("Rename Pushpin"). */
+  renamePin(id: string, label: string): void;
+  /** Removes a pushpin by id ("Remove Pushpin"). */
+  removePin(id: string): void;
   /** Removes every pushpin (the route stays). */
   clearPins(): void;
   /** Draws the whole map small on a canvas (the Overview panel) with a
    *  rectangle for the view; a press or drag there moves the map. The
    *  returned function stops it. */
   mountOverview(canvas: Canvas): () => void;
-  /** Switches the road edition (installs its disc on first pick). */
+  /** Switches the road edition (installs its disc on first pick): the
+   *  user's own pick in Layers, remembered as their edition. */
   selectEdition(id: string): Promise<void>;
+  /** Shows an edition only when its disc is installed and current (or it is
+   *  "base"), never installing and never remembering it; false otherwise. */
+  showEdition(id: string): Promise<boolean>;
   /** Turns a streamed overlay on or off (installs its disc on first pick). */
   toggleOverlay(id: string): Promise<void>;
   /** Shows and hides layer groups (the Layers panel's switches). */
@@ -267,7 +328,18 @@ export interface AtlasEngine {
  * `state` (store.ts's AtlasState signals). Returns the plain-function handle
  * the chrome drives.
  */
-export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window): AtlasEngine {
+export interface EngineOptions {
+  /** Names a new pushpin or measurement (default `tripId`). */
+  newId?: () => string;
+}
+
+export function mountAtlasEngine(
+  host: Box,
+  state: AtlasState,
+  window?: Window,
+  options: EngineOptions = {},
+): AtlasEngine {
+  const newId = options.newId ?? tripId;
   const canvasEl = new Canvas().wFull().hFull().cursor("grab").ownsTouch().ariaLabel("Map");
   // The map takes the keyboard on a press: arrows pan, + and - zoom.
   canvasEl.takeFocusOnPress();
@@ -290,6 +362,13 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
   if (perfDump) perfGlobal.yoreAtlasPerf = perfDump;
   // The worker reports how long each paint took.
   painter.onMessage((m) => {
+    const widths =
+      m && typeof m === "object" && !Array.isArray(m)
+        ? (m as { readonly [key: string]: unknown })["textWidths"]
+        : null;
+    if (widths && typeof widths === "object")
+      for (const [text, w] of Object.entries(widths))
+        if (typeof w === "number") textWidths.set(text, w);
     const ms =
       m && typeof m === "object" && !Array.isArray(m)
         ? (m as { readonly [key: string]: unknown })["paintMs"]
@@ -319,7 +398,12 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
   });
 
   const view = { scale: 1, cx: 0, cy: 0 }; // cx/cy = world coords at canvas center
-  let pins: Pin[] = [];
+  let pins: TripPin[] = [];
+  const pinListeners = new Set<(pins: TripPin[], label: string) => void>();
+  // Flag and route drags edit the trip: off while it is read-only.
+  let editable = true;
+  // Set by wirePointer: ends a flag or route drag in progress.
+  let cancelEditDrag: () => void = () => {};
   // The plan's stop flags (none at overnight restarts).
   let markers: StopMarker[] = [];
   let routePath: RoutePath | null = null;
@@ -341,20 +425,36 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
   // the callout share it.
   let nearest: ((lon: number, lat: number, townMiles?: number) => NearestPlace) | null = null;
   let quitting = false;
+  // Read after an await: the window may have quit meanwhile.
+  const hasQuit = (): boolean => quitting;
   void loadBase()
     .then((b) => {
       if (quitting) return;
       nearest = createNearest({ roads: b.roads, towns: b.towns ?? [] });
     })
     .catch(() => {});
-  // Measuring (measure.ts): paths of points, the last one open while
-  // `measuring`, and radius circles. Temporary: nothing is saved.
-  let measurePaths: LonLat[][] = [];
-  let measureCircles: { centre: LonLat; miles: number }[] = [];
+  // Measuring (measure.ts): the trip's finished paths and radius circles,
+  // and the path being measured (open while `measuring`, not yet the trip's).
+  let measures: Measure[] = [];
+  let openPath: LonLat[] | null = null;
+  const measureListeners = new Set<(measures: Measure[], label: string) => void>();
   let measuring = false;
   let measureKeys: (() => void) | null = null;
   // The pointer, for the dashed preview line from the last point.
   let measureHover: [number, number] | null = null;
+  // Annotations (annotations.ts): the trip's lines, highlights and text, and
+  // the tool in hand. A line takes a point per click (`points` so far); an
+  // armed highlighter draws from the next press (`points` while pressed).
+  let annotations: Annotation[] = [];
+  // Bumped on every change: the frame signature then rebuilds the paths.
+  let annotationsVersion = 0;
+  const annotationListeners = new Set<(list: Annotation[], label: string) => void>();
+  let tool:
+    | { kind: "line"; points: [number, number][] }
+    | { kind: "highlight"; points: [number, number][] | null }
+    | null = null;
+  // Each annotation text's width as the worker last measured it (hit test).
+  const textWidths = new Map<string, number>();
   let contextMenu: ((at: MapPress) => void) | null = null;
   let flagDrag: ((drag: FlagDrag) => void) | null = null;
   let routeDrag: ((drag: RouteDrag) => void) | null = null;
@@ -458,7 +558,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     // pan-dismiss anchor: the pan is measured from where it is now.
     if (callout && trigger !== "pan") calloutAt = project(callout.lon, callout.lat);
     // The preview line starts at a point that moves with the view.
-    if (measuring) measurePreview();
+    if (measuring || tool) toolPreview();
     syncOverviews();
     const next = queue.ask(trigger, performance.now());
     if (next) drawNow(next.trigger, next.askedAt);
@@ -500,6 +600,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       d.tiled?.signature ?? "",
       (d.overlays ?? []).map((o) => `${o.id}:${o.src.signature}`),
       pins,
+      annotationsVersion,
       markers,
       callout,
       routePath?.coords.length ?? 0,
@@ -534,17 +635,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     // this view. `provider(layer)` picks the FINEST overlay (overlays are in
     // catalog coarse→fine order) that provides the layer AND has tiles loaded —
     // falling back to the coarse world.json backdrop otherwise, so streaming-in
-    // never flashes empty ocean.
-    const overlays = d.overlays || [];
-    for (const o of overlays) o.src.refresh(W, H, unproject);
-    const provider = (layer: "land" | "rivers") => {
-      for (let i = overlays.length - 1; i >= 0; i--) {
-        const o = requiredAt(overlays, i, "Atlas overlay");
-        const arr = layer === "land" ? o.src.land : o.src.rivers;
-        if (o.provides.includes(layer) && arr.length) return o.src;
-      }
-      return null;
-    };
+    // never flashes empty ocean (composeSteps).
+    for (const o of d.overlays || []) o.src.refresh(W, H, unproject);
 
     span.mark("tiles");
 
@@ -558,6 +650,40 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     }
     margin = trigger === "pan" ? MARGIN : 0;
     built = { scale: view.scale, cx: view.cx, cy: view.cy, W, H, signature, margin };
+    composeSteps(d, (name) => {
+      span.mark(name);
+    });
+    if (callout) {
+      const [x, y] = project(callout.lon, callout.lat);
+      steps.push({ op: "callout", x, y, title: callout.title, detail: callout.detail });
+    }
+    span.mark("steps");
+    post({ seq: queue.posted(), steps }, asked);
+    span.mark("post");
+    const extra = frameSize(steps);
+    span.end(extra);
+    if (perfDebug) {
+      const r = must(perf.records().at(-1), "perf.records().at(-1)");
+      console.debug(
+        `[atlas-perf] ${r.trigger} main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${String(r.vertices)} vtx ${String(r.bytes)} B`,
+      );
+    }
+  }
+
+  /** Builds a draw of the map at the current view and size into `steps`:
+   *  the backdrop through the annotations (no callout). drawNow posts it;
+   *  printFrame builds one for paper. */
+  function composeSteps(d: AtlasData, mark: (name: "project") => void): void {
+    const { width: W, height: H } = size;
+    const overlays = d.overlays || [];
+    const provider = (layer: "land" | "rivers") => {
+      for (let i = overlays.length - 1; i >= 0; i--) {
+        const o = requiredAt(overlays, i, "Atlas overlay");
+        const arr = layer === "land" ? o.src.land : o.src.rivers;
+        if (o.provides.includes(layer) && arr.length) return o.src;
+      }
+      return null;
+    };
     steps = [];
 
     // water backdrop
@@ -621,7 +747,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       }
     }
 
-    span.mark("project");
+    mark("project");
 
     // highways — tiled editions carry a CFCC class per road (P primary / S
     // secondary / A arterial / L local / O other); draw the hierarchy minor-first
@@ -708,20 +834,70 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       if (bar) steps.push({ op: "scale", px: bar.px, label: bar.label });
     }
     steps.push(...measureSteps());
-    if (callout) {
-      const [x, y] = project(callout.lon, callout.lat);
-      steps.push({ op: "callout", x, y, title: callout.title, detail: callout.detail });
-    }
-    span.mark("steps");
-    post({ seq: queue.posted(), steps }, asked);
-    span.mark("post");
-    const extra = frameSize(steps);
-    span.end(extra);
-    if (perfDebug) {
-      const r = must(perf.records().at(-1), "perf.records().at(-1)");
-      console.debug(
-        `[atlas-perf] ${r.trigger} main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${String(r.vertices)} vtx ${String(r.bytes)} B`,
-      );
+    const notes = annotationStep();
+    if (notes) steps.push(notes);
+  }
+
+  /** A draw of the whole route for paper (see AtlasEngine.printFrame). */
+  function printFrame(width: number, height: number): MapFrame {
+    if (!data) return { seq: 1, steps: [] };
+    const saved = {
+      size: { ...size },
+      view: { ...view },
+      steps,
+      margin,
+      selectedStep,
+      callout,
+      openPath,
+    };
+    try {
+      size.width = width;
+      size.height = height;
+      margin = 0;
+      selectedStep = null;
+      callout = null;
+      // A path still being measured is a preview, not the trip's.
+      openPath = null;
+      const coords = routePath?.coords;
+      if (coords?.length) {
+        let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (const [lon, lat] of coords) {
+          const x = worldX(lon);
+          const y = worldY(lat);
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+        const w = Math.max(1e-3, maxX - minX);
+        const h = Math.max(1e-3, maxY - minY);
+        // Room past the route for what is drawn beside its ends: a flag
+        // stands up and to the right of its stop, and a town's label runs
+        // to the right of its dot.
+        const left = PRINT_MARGIN;
+        const right = PRINT_MARGIN + PRINT_LABEL_ROOM;
+        const top = PRINT_MARGIN + FLAG.pole + FLAG.height / 2;
+        const bottom = PRINT_MARGIN;
+        view.scale = Math.max(
+          2,
+          Math.min(60000, Math.min((width - left - right) / w, (height - top - bottom) / h)),
+        );
+        view.cx = (minX + maxX) / 2 + (right - left) / (2 * view.scale);
+        view.cy = (minY + maxY) / 2 + (bottom - top) / (2 * view.scale);
+      } else fitView(data);
+      // The tiles of a streamed edition are the ones loaded for the window's
+      // map: a print never asks for tiles of its own.
+      composeSteps(data, () => {});
+      return { seq: 1, steps };
+    } finally {
+      size.width = saved.size.width;
+      size.height = saved.size.height;
+      Object.assign(view, saved.view);
+      steps = saved.steps;
+      margin = saved.margin;
+      selectedStep = saved.selectedStep;
+      callout = saved.callout;
+      openPath = saved.openPath;
     }
   }
 
@@ -832,44 +1008,6 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     draw("zoom");
   }
 
-  // ---- pushpins persistence -------------------------------------------------
-  async function loadPins(): Promise<void> {
-    try {
-      const blob = await vfs.readBlob(PINS_PATH);
-      const txt = await blob.text();
-      const raw: unknown = JSON.parse(txt);
-      const admitted = persistedPins(raw);
-      if (isDisposed() || !admitted) return;
-      pins = admitted;
-      state.pins.set(pins.slice());
-    } catch {
-      /* no pins file yet */
-    }
-  }
-  function ownAction(start: () => Promise<void>): void {
-    const environment = mountedEnvironmentOf(canvasEl);
-    const completion = start();
-    if (environment) environment.retirement.own(completion);
-    else
-      void completion.catch((error: unknown) => {
-        try {
-          console.warn("atlas: map action failed", error);
-        } catch {
-          /* Headless diagnostics must not create another rejected action. */
-        }
-      });
-  }
-  function savePins(): void {
-    ownAction(writePins);
-  }
-  async function writePins(): Promise<void> {
-    try {
-      await vfs.write(PINS_PATH, { type: "note", body: JSON.stringify(pins), creator: "atlas" });
-    } catch (err) {
-      console.warn("atlas: could not save pushpins", err);
-    }
-  }
-
   function zoomAt(sx: number, sy: number, factor: number): void {
     const [lon, lat] = unproject(sx, sy);
     view.scale *= factor;
@@ -899,7 +1037,11 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     const out: MapStep[] = [];
     const tags: [number, number, string][] = [];
     const dots: [number, number][] = [];
-    for (const path of measurePaths) {
+    const paths: (readonly LonLat[])[] = measures.flatMap((m) =>
+      m.kind === "path" ? [m.points] : [],
+    );
+    if (openPath) paths.push(openPath);
+    for (const path of paths) {
       if (path.length > 1) {
         const line = [flat(path)];
         out.push({ op: "line", lines: line, ink: "casing", width: 4 });
@@ -915,7 +1057,9 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
         tags.push([x + 10, y - 14, text]);
       }
     }
-    for (const { centre, miles } of measureCircles) {
+    for (const m of measures) {
+      if (m.kind !== "radius") continue;
+      const { centre, miles } = m;
       const ring = circlePoints(centre, miles);
       const pts = flat(ring);
       pts.push(atIndex(pts, 0), atIndex(pts, 1));
@@ -929,34 +1073,53 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     if (tags.length) out.push({ op: "tags", tags });
     return out;
   }
-  // Where the preview line from the last point to the pointer goes.
-  function measurePreview(): void {
-    const last = measuring ? measurePaths.at(-1)?.at(-1) : undefined;
+  // The tool's preview, over the frame: the dashed line from a measured
+  // path's or a drawn line's last point to the pointer, the line drawn so
+  // far, and a highlighter stroke while it is pressed.
+  function toolPreview(): void {
+    const overlay: MapStep[] = [];
     const at = measureHover;
-    painter.post({
-      overlay:
-        last && at
-          ? [
-              {
-                op: "line",
-                lines: [[...project(last[0], last[1]), at[0], at[1]]],
-                ink: "measure",
-                width: 2,
-                dash: [6, 4],
-              },
-            ]
-          : [],
-    } satisfies MapOverlay);
+    const dashTo = (last: LonLat | undefined, ink: MapInk): void => {
+      if (last && at)
+        overlay.push({
+          op: "line",
+          lines: [[...project(last[0], last[1]), at[0], at[1]]],
+          ink,
+          width: 2,
+          dash: [6, 4],
+        });
+    };
+    if (measuring) dashTo(openPath?.at(-1), "measure");
+    if (tool?.kind === "line") {
+      if (tool.points.length > 1)
+        overlay.push({ op: "annotations", lines: [flat(tool.points)], highlights: [], texts: [] });
+      dashTo(tool.points.at(-1), "note");
+    } else if (tool?.kind === "highlight" && tool.points && tool.points.length > 1) {
+      overlay.push({ op: "annotations", lines: [], highlights: [flat(tool.points)], texts: [] });
+    }
+    painter.post({ overlay } satisfies MapOverlay);
     canvasEl.refresh();
   }
-  const measureAny = () => measurePaths.some((p) => p.length > 0) || measureCircles.length > 0;
-  // Escape: the callout first, then ending measuring, then clearing.
+  const measureAny = () => measures.length > 0 || (openPath?.length ?? 0) > 0;
+  const nextN = (items: readonly { n: number }[]): number =>
+    items.reduce((max, item) => Math.max(max, item.n), 0) + 1;
+  function measuresEdited(label: string): void {
+    const copy = measures.map(copyMeasure);
+    for (const fn of measureListeners) fn(copy, label);
+  }
+  // Escape: the callout first, then ending the annotation being drawn, then
+  // ending measuring, then clearing measurements. A read-only trip's
+  // measurements are not the user's to clear, and finished annotations are
+  // never cleared by it, so otherwise the key is left to whatever else
+  // hears it.
   function syncMeasureKeys(): void {
-    if (measuring || measureAny()) {
+    if (measuring || tool || (editable && measureAny())) {
       measureKeys ??= pushHandler("atlas-measure", (e) => {
         if (e.key !== "Escape" || (window && !window.isActive())) return false;
         if (closeCallout()) return true;
+        if (tool) return annotateFinish();
         if (measuring) return measureFinish();
+        if (!editable) return false;
         measureClear();
         return true;
       });
@@ -966,41 +1129,172 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     }
   }
   function measureStart(lon: number, lat: number): void {
+    // A read-only trip's measurements are not the user's to add (setEditable).
+    if (!editable) return;
     // An open path ends first (a lone point is dropped), so there is never a
-    // stray point or an empty path left behind.
+    // stray point or an empty path left behind; so does a line being drawn
+    // (both take a point per click).
     if (measuring) measureFinish();
-    measurePaths.push([[lon, lat]]);
+    if (tool) annotateFinish();
+    openPath = [[lon, lat]];
     measuring = true;
     syncMeasureKeys();
     draw("other");
   }
   function measureAdd(lon: number, lat: number): void {
-    measurePaths.at(-1)?.push([lon, lat]);
+    openPath?.push([lon, lat]);
     draw("other");
-    measurePreview();
+    toolPreview();
   }
   function measureFinish(): boolean {
     if (!measuring) return false;
     measuring = false;
+    const path = openPath;
+    openPath = null;
     // A path of one point is nothing to keep.
-    if (measurePaths.at(-1)?.length === 1) measurePaths.pop();
+    if (path && path.length > 1) {
+      const points = path.map(([lon, lat]): [number, number] => [lon, lat]);
+      measures = [...measures, { id: newId(), kind: "path", points, n: nextN(measures) }];
+      measuresEdited(measurePathLabel(points));
+    }
     syncMeasureKeys();
-    measurePreview();
+    toolPreview();
     draw("other");
     return true;
   }
   function measureClear(): void {
-    measurePaths = [];
-    measureCircles = [];
+    if (!editable) return;
+    const had = measures.length > 0;
+    measures = [];
+    openPath = null;
     measuring = false;
     syncMeasureKeys();
-    measurePreview();
+    toolPreview();
     draw("other");
+    if (had) measuresEdited("Clear Measurements");
   }
   function measureRadius(lon: number, lat: number, miles: number): void {
-    measureCircles.push({ centre: [lon, lat], miles });
+    if (!editable) return;
+    measures = [
+      ...measures,
+      { id: newId(), kind: "radius", centre: [lon, lat], miles, n: nextN(measures) },
+    ];
     syncMeasureKeys();
     draw("other");
+    measuresEdited(radiusLabel(miles));
+  }
+  function setMeasures(next: readonly Measure[]): void {
+    measures = next.map(copyMeasure);
+    syncMeasureKeys();
+    draw("other");
+  }
+
+  // ---- annotations ----------------------------------------------------------
+  function annotationStep(): MapStep | null {
+    if (!annotations.length) return null;
+    const lines: number[][] = [];
+    const highlights: number[][] = [];
+    const texts: { x: number; y: number; text: string }[] = [];
+    for (const a of annotations) {
+      if (a.kind === "text") {
+        const [x, y] = project(a.at[0], a.at[1]);
+        texts.push({ x, y, text: a.text });
+      } else (a.kind === "line" ? lines : highlights).push(flat(a.points));
+    }
+    return { op: "annotations", lines, highlights, texts };
+  }
+  function annotationsChanged(label: string | null): void {
+    annotationsVersion++;
+    draw("other");
+    if (label === null) return;
+    const copy = annotations.map(copyAnnotation);
+    for (const fn of annotationListeners) fn(copy, label);
+  }
+  function addAnnotation(a: Annotation): void {
+    if (annotations.length >= MAX_ANNOTATIONS) {
+      // The drawing is not kept: say so rather than drop it unseen.
+      void alertDialog(
+        `This trip already has the most annotations it can hold (${String(MAX_ANNOTATIONS)}).`,
+        { title: "Annotate", parent: window },
+      );
+      return;
+    }
+    annotations = [...annotations, a];
+    annotationsChanged(annotationLabel(a));
+  }
+  function annotateStart(kind: "line" | "highlight", lon: number, lat: number): void {
+    if (!editable) return;
+    // Both a measured path and a line take a point per click: one at a time.
+    if (measuring) measureFinish();
+    if (tool) annotateFinish();
+    tool = kind === "line" ? { kind, points: [[lon, lat]] } : { kind, points: null };
+    // No dash to wherever the pointer was in an earlier session.
+    measureHover = null;
+    if (kind === "highlight") canvasEl.cursor("crosshair");
+    syncMeasureKeys();
+    toolPreview();
+  }
+  // Puts the tool away. `keep`: a line of two points or more is the trip's.
+  function endTool(keep: boolean): boolean {
+    const t = tool;
+    if (!t) return false;
+    tool = null;
+    canvasEl.cursor("grab");
+    if (keep && t.kind === "line" && t.points.length > 1)
+      addAnnotation({
+        id: newId(),
+        kind: "line",
+        points: t.points.map(([lon, lat]): [number, number] => [lon, lat]),
+        n: nextN(annotations),
+      });
+    syncMeasureKeys();
+    toolPreview();
+    return true;
+  }
+  const annotateFinish = (): boolean => endTool(true);
+  /** Drops the tool and anything drawn with it, reporting nothing. */
+  const annotateCancel = (): boolean => endTool(false);
+  function annotateAdd(lon: number, lat: number): void {
+    if (tool?.kind !== "line" || tool.points.length >= MAX_POINTS) return;
+    tool.points.push([lon, lat]);
+    toolPreview();
+  }
+  // A highlighter stroke released: simplified at 2 px, then the trip's. A
+  // press that never moved 2 px (one point) is no stroke: nothing is reported.
+  function highlightFinish(): void {
+    if (tool?.kind !== "highlight") return;
+    const points = tool.points ? simplifyStroke(tool.points, 2, view.scale) : [];
+    tool = null;
+    canvasEl.cursor("grab");
+    syncMeasureKeys();
+    toolPreview();
+    if (points.length > 1)
+      addAnnotation({ id: newId(), kind: "highlight", points, n: nextN(annotations) });
+  }
+  function annotateText(lon: number, lat: number, text: string): void {
+    if (!editable) return;
+    const t = text.trim().slice(0, MAX_STRING);
+    if (!t) return;
+    addAnnotation({ id: newId(), kind: "text", at: [lon, lat], text: t, n: nextN(annotations) });
+  }
+  function setAnnotations(list: readonly Annotation[]): void {
+    annotations = list.map(copyAnnotation);
+    annotationsChanged(null);
+  }
+  function removeAnnotation(id: string): void {
+    if (!editable || !annotations.some((a) => a.id === id)) return;
+    annotations = annotations.filter((a) => a.id !== id);
+    annotationsChanged("Delete Annotation");
+  }
+  function clearAnnotations(): void {
+    if (!editable || !annotations.length) return;
+    annotations = [];
+    annotationsChanged("Clear Annotations");
+  }
+  function annotationAt(lon: number, lat: number): string | null {
+    const boxes = new Map<string, TextBox>();
+    for (const [text, w] of textWidths) boxes.set(text, { w, h: 14 });
+    return hitAnnotation(annotations, lon, lat, view.scale, boxes);
   }
 
   // ---- the callout ----------------------------------------------------------
@@ -1053,31 +1347,40 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     return nearest ? nearest(lon, lat, townMiles) : {};
   }
 
-  function pinsChanged(): void {
+  function pinsChanged(label: string | null): void {
     state.pins.set(pins.slice());
-    savePins();
     draw("other");
+    if (label === null) return;
+    const copy = pins.map((p) => ({ ...p }));
+    for (const fn of pinListeners) fn(copy, label);
   }
   function addPin(lon: number, lat: number, label: string): void {
-    pins = [...pins, { lon, lat, label }];
-    pinsChanged();
+    // Pins are the trip's: a read-only trip refuses them (setEditable).
+    if (!editable) return;
+    pins = [...pins, { id: newId(), lon, lat, label, n: nextN(pins) }];
+    pinsChanged("Drop Pushpin");
   }
-  function renamePin(index: number, label: string): void {
-    if (!pins[index]) return;
-    pins = pins.map((p, i) => (i === index ? { ...p, label } : p));
-    pinsChanged();
+  function setPins(next: readonly TripPin[]): void {
+    pins = next.map((p) => ({ ...p }));
+    pinsChanged(null);
   }
-  function removePin(index: number): void {
-    if (!pins[index]) return;
-    pins = pins.filter((_, i) => i !== index);
+  function renamePin(id: string, label: string): void {
+    const pin = pins.find((p) => p.id === id);
+    if (!editable || !pin || pin.label === label) return;
+    pins = pins.map((p) => (p.id === id ? { ...p, label } : p));
+    pinsChanged("Rename Pushpin");
+  }
+  function removePin(id: string): void {
+    if (!editable || !pins.some((p) => p.id === id)) return;
+    pins = pins.filter((p) => p.id !== id);
     closeCallout();
-    pinsChanged();
+    pinsChanged("Remove Pushpin");
   }
   function clearPins(): void {
-    if (!pins.length) return;
+    if (!editable || !pins.length) return;
     pins = [];
     closeCallout();
-    pinsChanged();
+    pinsChanged("Clear Pushpins");
   }
 
   function wirePointer(): void {
@@ -1088,8 +1391,23 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       | { kind: "none" }
       | { kind: "pan"; moved: boolean }
       | { kind: "flag"; marker: number }
+      /** A highlighter stroke being drawn (the armed tool's points grow). */
+      | { kind: "highlight"; x: number; y: number }
       | { kind: "route-press" | "route"; step: number; startX: number; startY: number };
     let gesture: Gesture = { kind: "none" };
+    // A trip turning read-only mid-drag drops the drag: nothing is reported.
+    cancelEditDrag = () => {
+      if (gesture.kind === "highlight") {
+        gesture = { kind: "none" };
+        return;
+      }
+      if (gesture.kind !== "flag" && gesture.kind !== "route" && gesture.kind !== "route-press")
+        return;
+      gesture = { kind: "none" };
+      canvasEl.cursor("grab");
+      preview([]);
+      toolPreview();
+    };
     let lastX = 0;
     let lastY = 0;
     // Hovering the route: the latest pointer position, hit-tested once a frame.
@@ -1137,9 +1455,18 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
         lastX = p.clientX;
         lastY = p.clientY;
         const [x, y] = local(p.clientX, p.clientY);
-        const flag = data && layers.route ? hitMarker(markers, project, x, y) : null;
+        // An armed highlighter draws from here, whatever is under the press.
+        if (editable && tool?.kind === "highlight") {
+          // A press elsewhere closes the callout, as with every other tool.
+          closeCallout();
+          tool.points = [unproject(x, y)];
+          gesture = { kind: "highlight", x, y };
+          return;
+        }
+        // A read-only trip's flags and route pan the map like the rest of it.
+        const flag = editable && data && layers.route ? hitMarker(markers, project, x, y) : null;
         const step =
-          flag === null && data && layers.route && routePath && planBoxes.length
+          editable && flag === null && data && layers.route && routePath && planBoxes.length
             ? hitStep(planBoxes, project, x, y, 6)
             : null;
         if (flag !== null) {
@@ -1156,9 +1483,27 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
           const [x, y] = local(p.clientX, p.clientY);
           const [lon, lat] = unproject(x, y);
           state.pointer.set({ lon, lat });
-          if (measuring && gesture.kind !== "flag" && gesture.kind !== "route") {
+          if (gesture.kind === "highlight") {
+            // A point every 2 px or more of movement, up to the cap.
+            if (
+              tool?.kind === "highlight" &&
+              tool.points &&
+              tool.points.length < MAX_POINTS &&
+              Math.hypot(x - gesture.x, y - gesture.y) >= 2
+            ) {
+              tool.points.push([lon, lat]);
+              gesture = { kind: "highlight", x, y };
+              toolPreview();
+            }
+            return;
+          }
+          if (
+            (measuring || tool?.kind === "line") &&
+            gesture.kind !== "flag" &&
+            gesture.kind !== "route"
+          ) {
             measureHover = [x, y];
-            measurePreview();
+            toolPreview();
           }
           if (gesture.kind === "none" && planBoxes.length && routePath) {
             if (!hoverAt) nextFrame(canvasEl, hitTest);
@@ -1207,9 +1552,10 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
         const g = gesture;
         gesture = { kind: "none" };
         canvasEl.cursor("grab");
+        if (g.kind === "highlight") annotateCancel();
         if (g.kind === "flag" || g.kind === "route") {
           preview([]);
-          measurePreview();
+          toolPreview();
         }
       } else if (p.phase === "up") {
         const g = gesture;
@@ -1219,9 +1565,14 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
         const [lon, lat] = unproject(x, y);
         if (g.kind === "flag" || g.kind === "route") {
           preview([]);
-          measurePreview();
+          toolPreview();
         }
-        if (g.kind === "flag") {
+        if (g.kind === "highlight") {
+          // The release point counts only if it moved 2 px from the last.
+          if (tool?.kind === "highlight" && tool.points && Math.hypot(x - g.x, y - g.y) >= 2)
+            tool.points.push([lon, lat]);
+          highlightFinish();
+        } else if (g.kind === "flag") {
           const marker = markers[g.marker];
           if (marker) flagDrag?.({ marker, lon, lat });
         } else if (g.kind === "route") {
@@ -1231,6 +1582,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
           // adds a point.
           closeCallout();
           if (measuring) measureAdd(lon, lat);
+          else if (tool?.kind === "line") annotateAdd(lon, lat);
         }
       }
     });
@@ -1361,6 +1713,29 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       }
       console.warn("atlas: edition load failed", err);
       state.message.set("Could not load that edition.");
+    }
+  }
+
+  async function showEdition(id: string): Promise<boolean> {
+    await booted;
+    // No map at all (the boot load failed): nothing is shown.
+    if (quitting || !data) return false;
+    if (id === (data.edition || "base")) return true;
+    try {
+      const ds = (await loadShownEdition(id, {
+        installed: editionCurrent,
+        load: loadInstalledEdition,
+      })) as AtlasData | null;
+      if (!ds || hasQuit()) return false;
+      adoptData(ds);
+      routePath = null;
+      // No fit: the trip's own view is restored by whoever opened it.
+      draw("other");
+      state.edition.set(ds.edition || "base");
+      return true;
+    } catch (err) {
+      console.warn("atlas: edition show failed", err);
+      return false;
     }
   }
 
@@ -1543,12 +1918,11 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     resize();
   });
 
-  loadActive()
-    .then(async (d) => {
+  // `showEdition` waits for the first map, so the boot's never wins over it.
+  const booted: Promise<void> = loadActive()
+    .then((d) => {
       if (isDisposed()) return;
       adoptData(d);
-      await loadPins();
-      if (isDisposed()) return;
       fitPending = true;
       resize();
       state.edition.set((d as AtlasData).edition || "base");
@@ -1581,8 +1955,46 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     measureFinish,
     measureClear,
     measureState: () => ({ measuring, any: measureAny() }),
+    setMeasures,
+    onMeasuresEdit: (fn) => {
+      measureListeners.add(fn);
+      return () => measureListeners.delete(fn);
+    },
+    annotateStart,
+    annotateFinish,
+    annotateText,
+    setAnnotations,
+    onAnnotationsEdit: (fn) => {
+      annotationListeners.add(fn);
+      return () => annotationListeners.delete(fn);
+    },
+    removeAnnotation,
+    clearAnnotations,
+    annotationAt,
+    annotationState: () => ({ drawing: tool?.kind === "line", any: annotations.length > 0 }),
+    setEditable: (on) => {
+      if (editable === on) return;
+      editable = on;
+      if (!on) {
+        cancelEditDrag();
+        annotateCancel();
+        // An open measuring path is dropped, not finished: nothing is written.
+        if (measuring) {
+          measuring = false;
+          openPath = null;
+          toolPreview();
+          draw("other");
+        }
+      }
+      syncMeasureKeys();
+    },
     nearestRoadAndTown: nearestPlace,
     addPin,
+    setPins,
+    onPinsEdit: (fn) => {
+      pinListeners.add(fn);
+      return () => pinListeners.delete(fn);
+    },
     onContextMenu: (fn) => {
       contextMenu = fn;
     },
@@ -1600,6 +2012,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
       hoverStep = fn;
     },
     fitRoute,
+    printFrame,
     currentView,
     restoreView,
     renamePin,
@@ -1607,6 +2020,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, window?: Window):
     clearPins,
     mountOverview,
     selectEdition,
+    showEdition,
     toggleOverlay,
     setLayers: (values: LayerValues) => {
       layers = values;
@@ -1635,6 +2049,14 @@ function frameSize(steps: readonly MapStep[]): { vertices: number; bytes: number
     else if (st.op === "cities") nums += st.cities.length * 3;
     else if (st.op === "pins") nums += st.pins.length * 3;
     else if (st.op === "flags") nums += st.flags.length * 2;
+    else if (st.op === "annotations")
+      for (const l of [...st.lines, ...st.highlights]) nums += l.length;
   }
   return { vertices: nums / 2, bytes: nums * 8 };
+}
+
+function copyMeasure(m: Measure): Measure {
+  return m.kind === "path"
+    ? { ...m, points: m.points.map(([lon, lat]): [number, number] => [lon, lat]) }
+    : { ...m, centre: [m.centre[0], m.centre[1]] };
 }

@@ -63,7 +63,7 @@ import type {
   ServicePropIR,
   TypeIR,
 } from "./ir.ts";
-import { wrenModulePath, wrenServiceName } from "./module-path.ts";
+import { appOfServiceFile, wrenModulePath, wrenServiceName } from "./module-path.ts";
 import { RESERVED_TYPE_NAMES, type Type } from "../typing/model.ts";
 import { parseType } from "../typing/parse.ts";
 import { readTags, type RawTag, type TagSite, type Tags } from "./tags.ts";
@@ -78,7 +78,10 @@ export class GenerationError extends Error {
 const ROOTS = ["js", "sdk"];
 /** A JSDoc line carrying the tag (` * @wren-service Name`). */
 const TAG_LINE = /^\s*\*\s*@wren-service\b/m;
-const SKIP_DIR = /(^|\/)(node_modules|vendor|generated|internal)(\/|$)/;
+const SKIP_DIR = /(^|\/)(node_modules|vendor|generated|internal|fixtures)(\/|$)/;
+/** Module names an app's service may not take: the "apps" verb classes,
+ *  "main", and the VM's own optional modules. */
+const RESERVED_MODULES = new Set(["apps", "main", "meta", "random"]);
 
 const join = (...parts: string[]) => parts.join("/").replace(/\/+/g, "/");
 const relative = (root: string, file: string) =>
@@ -104,6 +107,12 @@ export function findTaggedModules(root: string): string[] {
       if (SKIP_DIR.test(rel) || /\.test\.tsx?$/.test(rel) || rel.endsWith(".d.ts")) continue;
       if (TAG_LINE.test(ts.sys.readFile(full) ?? "")) out.push(rel);
     }
+  }
+  // An app's own service: apps/<id>/wren.ts (module-path.ts), nothing else
+  // under apps/.
+  for (const id of ts.sys.getDirectories(join(root, "apps"))) {
+    const rel = `apps/${id}/wren.ts`;
+    if (TAG_LINE.test(ts.sys.readFile(join(root, rel)) ?? "")) out.push(rel);
   }
   return out.sort();
 }
@@ -173,8 +182,16 @@ export function readProgram(
 ): ProgramIR {
   const config = ts.readConfigFile(join(root, "tsconfig.json"), ts.sys.readFile.bind(ts.sys));
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
+  // An app's service is checked against what its create() publishes
+  // (wrenService), so the app's entry module is read too.
+  const appEntries = files.flatMap((f) => {
+    const id = appOfServiceFile(f);
+    return id && ts.sys.fileExists(join(root, `apps/${id}/index.ts`))
+      ? [`apps/${id}/index.ts`]
+      : [];
+  });
   const program = ts.createProgram(
-    files.map((f) => join(root, f)),
+    [...files, ...appEntries].map((f) => join(root, f)),
     { ...parsed.options, noEmit: true },
   );
   const checker = program.getTypeChecker();
@@ -193,7 +210,14 @@ export function readProgram(
       const files = program
         .getSourceFiles()
         .filter((f) => !f.isDeclarationFile && !f.fileName.includes("/node_modules/"))
-        .sort((a, b) => (a.fileName < b.fileName ? -1 : a.fileName > b.fileName ? 1 : 0));
+        // An app's files come after the SDK's: reading an app service
+        // must not reorder an SDK module's enum.
+        .map((f) => ({
+          f,
+          key: `${relative(root, f.fileName).startsWith("apps/") ? "1" : "0"}${f.fileName}`,
+        }))
+        .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+        .map(({ f }) => f);
       const visit = (node: ts.Node): void => {
         if (ts.isUnionTypeNode(node)) {
           const written: string[] = [];
@@ -1159,6 +1183,12 @@ export function readProgram(
     const tsName = (decl as ts.NamedDeclaration).name?.getText() ?? "";
     const where = `${file}: ${tsName}`;
     const home = homes.get(decl) ?? file;
+    if (home.startsWith("apps/") && (ts.isClassDeclaration(decl) || !appOfServiceFile(home))) {
+      problems.push(
+        `${where}: an app's Wren service crosses data only; declare it as an interface or type alias in apps/<id>/wren.ts (a class needs the app's module, which the generated bindings never import).`,
+      );
+      return null;
+    }
     if (isInternal(decl) && !homes.has(decl)) {
       problems.push(
         `${where}: a member's type reaches this class under internal/, and no public module re-exports it; export it from the area's public file.`,
@@ -2300,8 +2330,142 @@ export function readProgram(
 
   const modules = new Map<
     string,
-    { file: string; service: ServiceIR | null; sf: ts.SourceFile; thread?: "vm" }
+    { file: string; service: ServiceIR | null; sf: ts.SourceFile; thread?: "vm"; app?: string }
   >();
+
+  /** An app service's bus property, `property("topic", initial)` with
+   *  literals: the adapter opens the topic's cell itself, so a program
+   *  reading it never loads the app (sdk/system/bus.ts: first caller wins). */
+  function appBusLiteral(
+    decl: ts.VariableDeclaration,
+    where: string,
+  ): { topic: string; initial: string } | undefined {
+    const call = decl.initializer;
+    const busCall = call && ts.isCallExpression(call) ? call : undefined;
+    const [topic, initial] = busCall ? busCall.arguments : [];
+    const value = initial && literalValue(initial);
+    if (
+      !topic ||
+      !ts.isStringLiteralLike(topic) ||
+      !value ||
+      !busCall ||
+      !callsBusProperty(busCall)
+    ) {
+      problems.push(
+        `${where}: an app service's bus property is \`property("<topic>", <literal>)\` from sdk/system/bus.ts, so a program can read it without loading the app.`,
+      );
+      return undefined;
+    }
+    return { topic: topic.text, initial: JSON.stringify(value.v) };
+  }
+
+  /** Whether a call is sdk/system/bus.ts's `property`, resolved through
+   *  imports and aliases (a same-named function elsewhere is not: the
+   *  adapter opens the topic with the real one). */
+  function callsBusProperty(call: ts.Expression): boolean {
+    if (!ts.isCallExpression(call)) return false;
+    let sym = checker.getSymbolAtLocation(call.expression);
+    if (sym && sym.flags & ts.SymbolFlags.Alias) sym = checker.getAliasedSymbol(sym);
+    const fn = sym?.declarations?.find(ts.isFunctionDeclaration);
+    return fn?.name?.text === "property" && rel(fn.getSourceFile()) === "sdk/system/bus.ts";
+  }
+
+  /** A literal expression's value (`null`, a string, number or boolean, or
+   *  arrays and objects of them), or null when it is not one. */
+  function literalValue(e: ts.Expression): { v: unknown } | null {
+    while (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e))
+      e = e.expression;
+    if (e.kind === ts.SyntaxKind.NullKeyword) return { v: null };
+    if (e.kind === ts.SyntaxKind.TrueKeyword) return { v: true };
+    if (e.kind === ts.SyntaxKind.FalseKeyword) return { v: false };
+    if (ts.isStringLiteralLike(e)) return { v: e.text };
+    if (ts.isNumericLiteral(e)) return { v: Number(e.text) };
+    if (
+      ts.isPrefixUnaryExpression(e) &&
+      e.operator === ts.SyntaxKind.MinusToken &&
+      ts.isNumericLiteral(e.operand)
+    )
+      return { v: -Number(e.operand.text) };
+    if (ts.isArrayLiteralExpression(e)) {
+      const out: unknown[] = [];
+      for (const x of e.elements) {
+        const v = literalValue(x);
+        if (!v) return null;
+        out.push(v.v);
+      }
+      return { v: out };
+    }
+    if (ts.isObjectLiteralExpression(e)) {
+      const out: Record<string, unknown> = {};
+      for (const p of e.properties) {
+        if (!ts.isPropertyAssignment(p) || !(ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)))
+          return null;
+        const v = literalValue(p.initializer);
+        if (!v) return null;
+        out[p.name.text] = v.v;
+      }
+      return { v: out };
+    }
+    return null;
+  }
+
+  /** An app's service (`apps/<id>/wren.ts`) is reached at run time through
+   *  the app's instance: `create()` must publish a `wrenService` whose
+   *  members are what the service file exports (the generated adapter calls
+   *  them as if they were the exports). The generator is that type check:
+   *  the adapter cannot import the app. */
+  function checkAppService(
+    app: string,
+    file: string,
+    sf: ts.SourceFile,
+    moduleSym: ts.Symbol,
+    service: ServiceIR,
+  ): void {
+    const entryFile = `apps/${app}/index.ts`;
+    const entry = program.getSourceFile(join(root, entryFile));
+    const entrySym = entry && checker.getSymbolAtLocation(entry);
+    const aliased = (s: ts.Symbol) =>
+      s.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s) : s;
+    const create =
+      entrySym && checker.getExportsOfModule(entrySym).find((e) => e.name === "create");
+    if (!entry || !create) {
+      problems.push(
+        `${file}: ${entryFile} must export create(), whose instance publishes wrenService (the members ${file} exports).`,
+      );
+      return;
+    }
+    const sig = checker.getTypeOfSymbolAtLocation(aliased(create), entry).getCallSignatures()[0];
+    const instance = sig?.getReturnType();
+    const prop = instance?.getProperty("wrenService");
+    if (!instance || !prop || prop.flags & ts.SymbolFlags.Optional) {
+      problems.push(
+        `${entryFile}: create()'s instance has no wrenService for ${file}; return it (and let create() return its own type, not AppInstance, which hides it).`,
+      );
+      return;
+    }
+    const published = checker.getTypeOfSymbolAtLocation(prop, entry);
+    const exported = new Map(
+      checker.getExportsOfModule(moduleSym).map((e) => [e.name, aliased(e)]),
+    );
+    // Functions only: a bus property is read from its topic's cell, never
+    // through the app (so reading it never loads the app).
+    const names = new Set(service.functions.filter((f) => !f.busChange).map((f) => f.tsName));
+    for (const name of names) {
+      const want = exported.get(name);
+      const have = published.getProperty(name);
+      if (!want) continue;
+      const wantType = checker.getTypeOfSymbolAtLocation(want, sf);
+      if (!have) {
+        problems.push(`${entryFile}: wrenService has no ${name}, which ${file} exports.`);
+        continue;
+      }
+      const haveType = checker.getTypeOfSymbolAtLocation(have, entry);
+      if (!checker.isTypeAssignableTo(haveType, wantType))
+        problems.push(
+          `${entryFile}: wrenService.${name} is ${checker.typeToString(haveType)}, which is not ${file}'s ${name} (${checker.typeToString(wantType)}).`,
+        );
+    }
+  }
 
   /** Whether `exp` reaches `sf` through another PUBLIC module (`export *
    *  from "./lists.ts"`, or `export { X } from` one): then it is that
@@ -2467,7 +2631,8 @@ export function readProgram(
           claimName(sample, `${file} (${name})`);
           synthetic.push(cls);
           classHome.set(cls, file);
-          props.push({ name, tsName: exp.name, type, ...doc });
+          const cell = appOfServiceFile(file) ? appBusLiteral(decl, where) : undefined;
+          props.push({ name, tsName: exp.name, type, ...doc, ...(cell ? { bus: cell } : {}) });
           functions.push({
             name: `on${stem}Change`,
             tsName: exp.name,
@@ -2527,7 +2692,30 @@ export function readProgram(
         ...documented(docOf([mdoc]), `${file} (module JSDoc)`),
       };
     }
-    modules.set(file, { file, service, sf, ...(mtags.thread ? { thread: mtags.thread } : {}) });
+    const app = appOfServiceFile(file);
+    if (app) {
+      if (mtags.thread)
+        problems.push(
+          `${file}: an app's service runs on the page, through the app; @wren-thread vm cannot apply.`,
+        );
+      const manifest = ts.sys.readFile(join(root, `apps/${app}/manifest.ts`)) ?? "";
+      if (/\bwrenModule\s*[:(]/.test(manifest))
+        problems.push(
+          `${file}: apps/${app}/manifest.ts already has a hand-written wrenModule named "${app}"; an app has one or the other.`,
+        );
+      if (/\bworker\s*:/.test(manifest))
+        problems.push(
+          `${file}: apps/${app}/manifest.ts runs the app in a worker, whose instance (and wrenService) the page cannot reach; a worker app cannot publish a Wren service yet.`,
+        );
+      if (service && moduleSym) checkAppService(app, file, sf, moduleSym, service);
+    }
+    modules.set(file, {
+      file,
+      service,
+      sf,
+      ...(mtags.thread ? { thread: mtags.thread } : {}),
+      ...(app ? { app } : {}),
+    });
   }
   for (let pending = pendingClasses.shift(); pending; pending = pendingClasses.shift()) pending();
 
@@ -2657,12 +2845,20 @@ export function readProgram(
       service: ServiceIR | null;
       classes: ClassBuilder[];
       thread?: "vm";
+      app?: string;
     }
   >();
   const moduleFor = (file: string) => {
     let m = out.get(file);
     if (!m) {
-      m = { file, module: wrenModulePath(file), service: null, classes: [] };
+      const app = appOfServiceFile(file);
+      m = {
+        file,
+        module: wrenModulePath(file),
+        service: null,
+        classes: [],
+        ...(app ? { app } : {}),
+      };
       out.set(file, m);
     }
     return m;
@@ -2777,6 +2973,69 @@ export function readProgram(
     for (const v of Object.values(node)) visit(v);
   };
   visit([...out.values()]);
+  // An app's service is named after the app; that name must be free. And it
+  // crosses data only: a handle (a Room, a Session, a Window, a Widget) the
+  // app made with its own trust would be the program's to use ungated.
+  const allClasses = new Map([...classes.values(), ...synthetic].map((c) => [c.name, c] as const));
+  const handlesIn = (t: TypeIR, seen: Set<string>): string[] => {
+    switch (t.k) {
+      case "handle":
+        return [t.cls];
+      case "value": {
+        if (seen.has(t.cls)) return [];
+        seen.add(t.cls);
+        const c = allClasses.get(t.cls);
+        if (!c) return [];
+        // A value class is a value of its fields; one with host members of
+        // its own (a TypeScript class) is refused by classFor already.
+        return c.fields.flatMap((f) => handlesIn(f.type, seen));
+      }
+      case "list":
+      case "map":
+        return handlesIn(t.of, seen);
+      case "oneOf":
+        return t.of.flatMap((x) => handlesIn(x, seen));
+      case "record":
+        return t.fields.flatMap((f) => handlesIn(f.type, seen));
+      case "fn":
+        return t.params.flatMap((p) => handlesIn(p.type, seen));
+      default:
+        return [];
+    }
+  };
+  for (const m of out.values()) {
+    if (!m.app || !m.service) continue;
+    for (const f of m.service.functions) {
+      const found = [
+        ...f.params.flatMap((p) => handlesIn(p.type, new Set())),
+        ...handlesIn(f.returns, new Set()),
+      ];
+      const contexts = f.params.filter((p) => p.context && p.context !== "signal");
+      if (found.length)
+        problems.push(
+          `${m.file}: ${f.tsName} passes ${[...new Set(found)].join(", ")}; an app's service crosses data only (values, records, scalars, lists and maps of them, blocks), never a handle the app could make with its own trust.`,
+        );
+      if (contexts.length)
+        problems.push(
+          `${m.file}: ${f.tsName} takes the caller's ${contexts.map((p) => p.context).join(", ")}; an app's service is given only the caller's lifetime (an AbortSignal).`,
+        );
+    }
+    for (const p of m.service.props) {
+      const found = handlesIn(p.type, new Set());
+      if (found.length)
+        problems.push(
+          `${m.file}: ${p.tsName} holds ${[...new Set(found)].join(", ")}; an app's service crosses data only, never a handle.`,
+        );
+    }
+  }
+  for (const m of out.values()) {
+    if (!m.app) continue;
+    const other = [...out.values()].find((o) => o !== m && o.module === m.module);
+    if (RESERVED_MODULES.has(m.module) || other)
+      problems.push(
+        `${m.file}: the Wren module "${m.module}" is ${other ? `${other.file}'s` : "reserved"}; an app's service cannot take it.`,
+      );
+  }
   for (const d of deferred)
     if (!d.used)
       problems.push(`not-generated.ts: "${d.entry}" matches nothing any more; delete the entry.`);

@@ -33,6 +33,8 @@ export class TabStripFill<T extends string> {
   readonly #version = signal(0);
   #options: readonly TabOption<T>[] = [];
   #tabs: Tab<T>[] = [];
+  /** Whether the strip is enabled: its tabs follow, rebuilt ones too. */
+  #enabled = true;
   readonly #effects: (() => void)[] = [];
 
   constructor(
@@ -106,6 +108,12 @@ export class TabStripFill<T extends string> {
     return this.#options;
   }
 
+  /** Enables or disables every tab (a disabled one dims and takes no press). */
+  enabled(on: boolean): void {
+    this.#enabled = on;
+    for (const tab of this.#tabs) tab.enabled(on);
+  }
+
   /** Replaces the tabs (in front of the strip's other children). */
   set(options: readonly TabOption<T>[]): void {
     for (const tab of this.#tabs) tab.dispose();
@@ -113,6 +121,7 @@ export class TabStripFill<T extends string> {
     this.#tabs = options.map(
       (option) => new Tab(option, this.#current, this.#variant, this.#onActivate, this.#compact),
     );
+    if (!this.#enabled) for (const tab of this.#tabs) tab.enabled(false);
     this.#tabs.forEach((tab, index) => {
       widgetKernel(tab).onKeyEvent((event) => {
         if (event.kind !== "down" || event.composing) return;

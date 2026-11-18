@@ -81,6 +81,12 @@ export interface TigerGraph {
   geomOffset: Float64Array;
   tlidFirst: Uint32Array;
   tlids: Float64Array;
+  /**
+   * Graph.bin v3 only: per member (parallel to `tlids`), 1 when the edge's
+   * A → B line runs along that chain from its end to its start. A loop
+   * chain's direction cannot be read from its end points, so it is stored.
+   */
+  memberReversed?: Uint8Array;
   roads: GraphRoad[];
 }
 
@@ -220,7 +226,7 @@ export async function inflate(blob: Blob): Promise<string> {
 const GRAPH_HEADER = 32; // magic, version, nodes, edges, adjacency, tlids, roads bytes, 0
 
 /** Fixed key order, defined keys only: the roads' JSON is deterministic. */
-function roadJson(r: GraphRoad): GraphRoad {
+export function roadJson(r: GraphRoad): GraphRoad {
   return {
     cls: r.cls,
     identity: r.identity,

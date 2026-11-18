@@ -57,7 +57,7 @@ import {
   type BucketStats,
 } from "./buckets.ts";
 import { assembleCounty, type CountyStats } from "./county.ts";
-import { countyDisplayName, highwayRows, placesFile } from "./find.ts";
+import { countyDisplayName, geomLines, highwayRows, placesFile } from "./find.ts";
 import {
   buildGraphFrom,
   graphRoadKey,
@@ -680,7 +680,9 @@ export class TigerDiscBuild {
       gzip(utf8.encode(JSON.stringify(placesFile(this.#localities, this.#counties, this.#zips)))),
     );
     writeFileSync(join(disc, "places.json.gz"), places);
-    const rows = this.clock.time("places + highways", () => highwayRows(built.graph, built.geom));
+    const rows = this.clock.time("places + highways", () =>
+      highwayRows(built.graph, geomLines(built.graph, built.geom)),
+    );
     const highways = this.clock.time("places + highways", () =>
       gzip(utf8.encode(JSON.stringify(rows))),
     );

@@ -213,6 +213,10 @@ export interface PropIR extends DocIR {
     readonly tag: string;
     readonly default?: string;
   };
+  /** What reading the property gives back, when narrower than what its
+   *  setter takes (`type`): a sugar property's reader's result (a Label's
+   *  text takes runs and reads back a String). */
+  readonly reads?: TypeIR;
   readonly sugar?: {
     readonly get: string;
     readonly set: string | null;

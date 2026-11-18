@@ -54,6 +54,7 @@ export const Select = defineClass("Select", {
       {
         wren: { get: "return this.isCaretVisible()", set: "this.caretVisible(value)" },
         bind: "bindCaretVisible",
+        reads: t.bool,
       },
     ),
     entries: prop(
@@ -73,6 +74,7 @@ export const Select = defineClass("Select", {
       {
         wren: { get: "return this.getEntries()", set: "this.entries(value)" },
         bind: "bindEntries",
+        reads: t.list(t.value(SelectEntry)),
       },
     ),
     value: prop(t.string, "Picks the entry with this value.", {
@@ -81,12 +83,14 @@ export const Select = defineClass("Select", {
         set: "this.value(value)",
       },
       bind: "bindValue",
+      reads: t.string,
     }),
     rowKeys: prop(
       t.list(t.oneOf(t.string, t.num)),
       "Fills the list with one row per key, as a ListView's rows on request: the program fills each row it is asked for (`onRowNeeded`), the closed list shows the picked key's row, and the pick follows its key and clears when the key leaves. Each key appears once.",
       {
         wren: { get: "return this.getRowKeys()", set: "this.rowKeys(value)" },
+        reads: t.list(t.oneOf(t.string, t.num)),
         docs: '```wren\nimport "gui/lists" for Select\nimport "gui/toolkit" for Text\nvar size = Select.new()\nsize.onRowNeeded {|e| e.row.child(Text.new("Size %(e.key)")) }\nsize.rowKeys = ["s", "m", "l"]\nSystem.print(size.rowKeys.count) //> 3\n```',
       },
     ),
@@ -108,7 +112,10 @@ export const Select = defineClass("Select", {
     estimatedRowSize: prop(
       t.num,
       "The height of a row of the open list not yet shown, in pixels: a long list shows only the rows near the view, and measures those. 24 by default.",
-      { wren: { get: "return this.getEstimatedRowSize()", set: "this.estimatedRowSize(value)" } },
+      {
+        wren: { get: "return this.getEstimatedRowSize()", set: "this.estimatedRowSize(value)" },
+        reads: t.num,
+      },
     ),
   },
   methods: {

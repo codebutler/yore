@@ -29,11 +29,12 @@ export const EngineSurface = defineClass("EngineSurface", {
     engine: prop(
       t.string,
       "The registered engine identity. It can change only until the first `load`.",
-      { wren: { get: "return this.getEngine()", set: "this.engine(value)" } },
+      { wren: { get: "return this.getEngine()", set: "this.engine(value)" }, reads: t.string },
     ),
     empty: prop(t.string, 'The note shown while it has no program ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
   },
   methods: {

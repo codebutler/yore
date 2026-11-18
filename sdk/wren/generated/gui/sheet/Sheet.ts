@@ -113,7 +113,10 @@ export const Sheet = defineClass("Sheet", {
         "SheetDocument",
       ),
       "Shows a document: its cells, column widths, row heights and images.",
-      { wren: { get: "return this.getDocument()", set: "this.document(value)" } },
+      {
+        wren: { get: "return this.getDocument()", set: "this.document(value)" },
+        reads: t.value(SheetDocument),
+      },
     ),
     activeCell: prop(
       t.record(
@@ -121,7 +124,10 @@ export const Sheet = defineClass("Sheet", {
         "SheetPosition",
       ),
       "Moves the active cell.",
-      { wren: { get: "return this.getActiveCell()", set: "this.activeCell(value)" } },
+      {
+        wren: { get: "return this.getActiveCell()", set: "this.activeCell(value)" },
+        reads: t.value(SheetPosition),
+      },
     ),
     selection: prop(
       t.record(
@@ -138,7 +144,10 @@ export const Sheet = defineClass("Sheet", {
         "SheetSelection",
       ),
       "Selects a block of cells (null: just the active cell).",
-      { wren: { get: "return this.getSelection()", set: "this.selection(value)" } },
+      {
+        wren: { get: "return this.getSelection()", set: "this.selection(value)" },
+        reads: t.optional(t.value(SheetSelection)),
+      },
     ),
     selectedImage: prop(t.optional(t.string), "Selects an image by id (null: none).", {
       wren: { get: "return this.getSelectedImage()", set: "this.selectedImage(value)" },
@@ -146,7 +155,7 @@ export const Sheet = defineClass("Sheet", {
     editable: prop(
       t.bool,
       "Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.",
-      { wren: { get: "return this.isEditable()", set: "this.editable(value)" } },
+      { wren: { get: "return this.isEditable()", set: "this.editable(value)" }, reads: t.bool },
     ),
   },
   methods: {

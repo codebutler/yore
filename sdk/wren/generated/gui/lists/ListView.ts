@@ -58,7 +58,11 @@ export const ListView = defineClass("ListView", {
         ),
       ),
       "Replaces the rows: items the default row draws.",
-      { wren: { get: "return this.getRows()", set: "this.rows(value)" }, bind: "bindRows" },
+      {
+        wren: { get: "return this.getRows()", set: "this.rows(value)" },
+        bind: "bindRows",
+        reads: t.list(t.value(ListViewItem)),
+      },
     ),
     value: prop(
       t.optional(t.oneOf(t.string, t.num)),
@@ -74,7 +78,7 @@ export const ListView = defineClass("ListView", {
     bordered: prop(
       t.bool,
       "Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.",
-      { wren: { get: "return this.isBordered()", set: "this.bordered(value)" } },
+      { wren: { get: "return this.isBordered()", set: "this.bordered(value)" }, reads: t.bool },
     ),
   },
   methods: {

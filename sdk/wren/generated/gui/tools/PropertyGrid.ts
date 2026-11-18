@@ -29,6 +29,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
     empty: prop(t.string, 'The note shown while it has no properties ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
     selectedKey: prop(
       t.optional(t.string),

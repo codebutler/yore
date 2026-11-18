@@ -144,6 +144,9 @@ export interface PropDesc<
    *  Computed or Fn binds it, so the setter also takes those (its typed
    *  head says so). */
   readonly bind?: string;
+  /** What reading the property gives back, when narrower than `type` (what
+   *  the setter takes): the reader's result. A read is typed by it. */
+  readonly reads?: WrenType;
 }
 
 export interface MethodDesc<
@@ -248,6 +251,7 @@ type PropOptions = {
   readonly internal?: boolean;
   readonly docs?: string;
   readonly bind?: string;
+  readonly reads?: WrenType;
 };
 
 type PropWhere<O> = O extends { readonly wren: VmProp }
@@ -273,6 +277,7 @@ export function prop<T extends WrenType, const O extends PropOptions = NoMembers
     ...(options?.internal ? { internal: true } : {}),
     ...(options?.docs ? { docs: options.docs } : {}),
     ...(options?.bind ? { bind: options.bind } : {}),
+    ...(options?.reads ? { reads: options.reads } : {}),
   };
 }
 

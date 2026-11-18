@@ -33,6 +33,7 @@ export const Repeater = defineClass("Repeater", {
       "Builds its rows as they come into view: the list has `count` rows, and for each one it shows it hands the program an empty row to fill (`onRowNeeded`), which it gives back when the row leaves the view (`onRowReleased`). A long list costs only the rows on screen. A new count keeps the rows already shown below it; the program refills a row whose item changed. Picking, the keys and the empty note work as for any rows.",
       {
         wren: { get: "return this.getRowCount()", set: "this.rowCount(value)" },
+        reads: t.num,
         docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Row %(e.index)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowCount = 5000\nSystem.print(list.rowCount) //> 5000\n```',
       },
     ),
@@ -41,13 +42,17 @@ export const Repeater = defineClass("Repeater", {
       "Builds its rows as they come into view, one for each key (`rowCount` with a key per row): the program keys its items, and a row stands for its key, not its place. When the keys change, a row whose key is still there moves with it and is not asked for again; a row whose key left goes back to the program (`onRowReleased`). The pick follows its key, and clears when the key leaves. Each key appears once.",
       {
         wren: { get: "return this.getRowKeys()", set: "this.rowKeys(value)" },
+        reads: t.list(t.oneOf(t.string, t.num)),
         docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Item %(e.key)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowKeys = ["ada", "grace"]\nlist.rowKeys = ["alan", "ada", "grace"]\nSystem.print(list.rowCount) //> 3\n```',
       },
     ),
     estimatedRowSize: prop(
       t.num,
       "The size of a row not yet shown, in pixels (a column's row height, a row's row width): rows shown are measured. 24 by default.",
-      { wren: { get: "return this.getEstimatedRowSize()", set: "this.estimatedRowSize(value)" } },
+      {
+        wren: { get: "return this.getEstimatedRowSize()", set: "this.estimatedRowSize(value)" },
+        reads: t.num,
+      },
     ),
     direction: prop(
       t.enum(["column", "row"]),
@@ -55,11 +60,13 @@ export const Repeater = defineClass("Repeater", {
       {
         wren: { get: "return this.getDirection()", set: "this.direction(value)" },
         bind: "bindDirection",
+        reads: t.enum(["column", "row"]),
       },
     ),
     empty: prop(t.string, "Sets the note shown while there are no rows.", {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
     rowsSelectable: prop(
       t.bool,
@@ -67,6 +74,7 @@ export const Repeater = defineClass("Repeater", {
       {
         wren: { get: "return this.isRowsSelectable()", set: "this.rowsSelectable(value)" },
         bind: "bindRowsSelectable",
+        reads: t.bool,
       },
     ),
     selectedIndex: prop(

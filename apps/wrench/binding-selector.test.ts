@@ -287,3 +287,20 @@ test("a template's controls are a row's, not the form's: never offered as object
   expect(objects.has("nameText")).toBe(false);
   expect(objects.has("checklist")).toBe(true);
 });
+
+test("a control's text is a String to a String row: typed by what it reads back, not what its setter takes", () => {
+  // `text` takes a String, a Run or a list of them, and reads back a String.
+  const context = listContext("c_nameInput/value", {
+    kind: "value",
+    type: { kind: "class", name: "String" },
+  });
+  const all = bindingSources(context);
+  const text = all.find((s) => s.expression === "people.text");
+  expect(text?.fits).toBe(true);
+  expect(
+    listsService.resolve(`formula:${listsForm.id}/c_nameInput/value`, "people.text", {
+      line: 1,
+      col: 1,
+    })?.type,
+  ).toEqual({ kind: "class", name: "String" });
+});

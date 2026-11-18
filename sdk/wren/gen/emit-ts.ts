@@ -327,6 +327,7 @@ function propCode(p: PropIR, refs: Refs): string {
     );
     if (bind) extra.push(`bind: ${str(bind)}`);
   }
+  if (p.reads) extra.push(`reads: ${typeCode(p.reads, refs)}`);
   return `prop(${typeCode(p.type, refs)}, ${str(p.description)}${docsOpt(p.docs, extra)})`;
 }
 

@@ -38,21 +38,28 @@ export const DockLayout = defineClass("DockLayout", {
     panelNames: prop(
       t.list(t.string),
       "Declares simple named panels for form designers. Programs may refine their titles and icons with `configurePanel` after loading the form.",
-      { wren: { get: "return this.getPanelNames()", set: "this.panelNames(value)" } },
+      {
+        wren: { get: "return this.getPanelNames()", set: "this.panelNames(value)" },
+        reads: t.list(t.string),
+      },
     ),
     startupLayout: prop(
       t.string,
       "A serialized default arrangement for form-designed layouts. The Panels row declares its ids first; the designer can then show this arrangement without running the form's program.",
-      { wren: { get: "return this.getStartupLayout()", set: "this.startupLayout(value)" } },
+      {
+        wren: { get: "return this.getStartupLayout()", set: "this.startupLayout(value)" },
+        reads: t.string,
+      },
     ),
     empty: prop(t.string, 'The note shown while it has no panels ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
     mode: prop(
       t.string,
       "Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.",
-      { wren: { get: "return this.getMode()", set: "this.mode(value)" } },
+      { wren: { get: "return this.getMode()", set: "this.mode(value)" }, reads: t.string },
     ),
   },
   methods: {

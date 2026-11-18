@@ -20,6 +20,7 @@ export const Throbber = defineClass("Throbber", {
     loading: prop(t.bool, "Marks it busy (loading) or idle.", {
       wren: { get: "return this.isLoading()", set: "this.loading(value)" },
       bind: "bindLoading",
+      reads: t.bool,
     }),
   },
   methods: {

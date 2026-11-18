@@ -1029,7 +1029,7 @@ class DesignSurface is Widget {
   // within it, or as an insertion line in a row or column. x and y are the
   // point in the surface's own pixels (a DragOver sample's), width and height
   // the size the new item will have; null clears it.
-  dropPreview as DesignRect
+  dropPreview as DesignRect or Null
 
   // Shows where a tool held over the surface would land (a drag from a tool
   // palette): a box of the given size at the place `createAt(token, x, y)`

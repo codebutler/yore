@@ -22,7 +22,7 @@ class Progress is Widget {
   construct new(value as Num, max as Num)
 
   // Sets how much is done, between min and max (null: unknown, animated).
-  value as Num or Null
+  value as Num
 
   // Sets how much is done, between min and max (null: unknown, animated).
   value=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))

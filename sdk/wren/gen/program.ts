@@ -1832,6 +1832,10 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         // What the setter takes (a Label's text: a String or a List of
         // strings, later runs), which may be wider than what reads back.
         type,
+        // What the reader gives back, when it differs: a read is typed by it.
+        ...(JSON.stringify(reader.returns) !== JSON.stringify(type)
+          ? { reads: reader.returns }
+          : {}),
         readOnly: false,
         sugar: {
           get: reader.name,

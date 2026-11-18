@@ -30,12 +30,6 @@ const nk = (p: [number, number], l: number) => `${String(p[0])},${String(p[1])},
 
 describe("douglasPeucker", () => {
   test("keeps both ends, and keeps a 5 m bump while dropping a 3 m one", () => {
-    const line = (bump: number): [number, number][] => [
-      [LON, LAT],
-      [LON + 100, LAT + bump * M],
-      [LON + 200, LAT],
-    ];
-    // 100 µdeg of lon at 41.5N is ~8.3 m; use a long baseline so the bump is the offset.
     const long = (bump: number): [number, number][] => [
       [LON, LAT],
       [LON + 1000, LAT + bump * M],
@@ -47,7 +41,8 @@ describe("douglasPeucker", () => {
       [LON, LAT],
       [LON + 2000, LAT],
     ]);
-    expect(douglasPeucker(line(5), 4)[0]).toEqual([LON, LAT]);
+    expect(douglasPeucker(long(5), 4)[0]).toEqual([LON, LAT]);
+    expect(douglasPeucker(long(5), 4)[2]).toEqual([LON + 2000, LAT]);
   });
 
   test("a loop chain (start = end) keeps start and end and stays a loop", () => {
@@ -118,12 +113,66 @@ describe("planNudges", () => {
   });
 
   test("planNudges is the same for the ends given in any order", () => {
+    const byKey = (x: [string, unknown], y: [string, unknown]) => x[0].localeCompare(y[0]);
+    // Colliding set with a min-TLID tie: both ends of chain 7 share a cell.
+    const set: NodeEnd[] = [
+      { point: [1000, 1000], layer: 0, tlid: 7 },
+      { point: [1003, 1000], layer: 0, tlid: 7 },
+      { point: [1006, 1001], layer: 0, tlid: 8 },
+      { point: [1009, 1002], layer: 0, tlid: 3 },
+      { point: [1020, 1000], layer: 0, tlid: 2 },
+      { point: [1000, 1000], layer: 1, tlid: 7 },
+      { point: [1005, 1005], layer: 1, tlid: 9 },
+    ];
+    const want = planNudges(set);
+    expect(want.count).toBeGreaterThan(0);
+    let seed = 12345;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    for (let r = 0; r < 20; r++) {
+      const shuffled = [...set];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(rnd() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j] as NodeEnd, shuffled[i] as NodeEnd];
+      }
+      const got = planNudges(shuffled);
+      expect([...got.moves].sort(byKey)).toEqual([...want.moves].sort(byKey));
+    }
     const ends = endsOf(chainsOf(1992));
     const fwd = planNudges(ends);
+    expect(fwd.count).toBeGreaterThan(0);
     const rev = planNudges([...ends].reverse());
-    const byKey = (x: [string, unknown], y: [string, unknown]) => x[0].localeCompare(y[0]);
     expect([...rev.moves].sort(byKey)).toEqual([...fwd.moves].sort(byKey));
     expect(rev.count).toBe(fwd.count);
+  });
+
+  test("a chain's two ends, distinct points on different layers in one cell, are separated", () => {
+    const p: NodeEnd = { point: [1000, 1000], layer: 0, tlid: 5 };
+    const q: NodeEnd = { point: [1003, 1000], layer: 1, tlid: 5 };
+    const { moves, count } = planNudges([p, q]);
+    expect(count).toBe(1);
+    expect(moves.get(nk(q.point, 1))).toEqual([quantCell(1003) + 1, quantCell(1000)]);
+    const fin = finalPoints([p.point, q.point], [0, 1], moves);
+    expect(fin[0]).not.toEqual(fin[1] as [number, number]);
+  });
+
+  test("a node at the west/south tile edge cannot move W or S", () => {
+    // Cell (0,0) of tile (0,0); E and N are taken, W and S leave the tile: goes NE.
+    const ends: NodeEnd[] = [
+      { point: [10, 10], layer: 0, tlid: 1 },
+      { point: [13, 12], layer: 0, tlid: 2 },
+      { point: [30, 10], layer: 0, tlid: 3 },
+      { point: [10, 30], layer: 0, tlid: 4 },
+    ];
+    expect(planNudges(ends).moves.get(nk([13, 12], 0))).toEqual([1, 1]);
+  });
+
+  test("a node in a negative tile's east column goes N", () => {
+    // lon -5 and -8 are cell -1, the last cell of tile -1; E would be tile 0.
+    const ends: NodeEnd[] = [
+      { point: [-5, 1000], layer: 0, tlid: 1 },
+      { point: [-8, 1000], layer: 0, tlid: 2 },
+    ];
+    expect(planNudges(ends).moves.get(nk([-8, 1000], 0))).toEqual([-1, 51]);
   });
 
   test("it throws when no cell is free", () => {
@@ -172,8 +221,14 @@ describe.each([1992, 2006] as const)("Middlesex %i", (v) => {
       union(parentE, ea, eb);
       union(parentQ, qa, qb);
       // two distinct nodes must stay distinct
-      if (ea !== eb) expect(qa).not.toBe(qb);
-      else expect(qa).toBe(qb);
+      const pa = c.pts[0] as [number, number];
+      const pb = c.pts[c.pts.length - 1] as [number, number];
+      const same = pa[0] === pb[0] && pa[1] === pb[1];
+      const fa = f[0] as [number, number];
+      const fb = f[f.length - 1] as [number, number];
+      const fsame = fa[0] === fb[0] && fa[1] === fb[1];
+      // distinct end points stay distinct points (layers ignored); a loop stays one
+      expect(fsame).toBe(same);
     });
     expect(quant.size).toBe(exact.size);
     const degrees = (m: Map<string, number>) => [...m.values()].sort((x, y) => x - y);
@@ -214,6 +269,27 @@ describe.each([1992, 2006] as const)("Middlesex %i", (v) => {
       expect([tx, ty]).toEqual([sx, sy]);
     }
   });
+});
+
+test("homeTile is the tile of the SW corner of a bbox spanning tile boundaries", () => {
+  expect(
+    homeTile(
+      [
+        [49_990, 49_990],
+        [50_010, 50_010],
+      ],
+      TILE_DEG,
+    ),
+  ).toEqual([0, 0]);
+  expect(
+    homeTile(
+      [
+        [-10, 10],
+        [30, 60_000],
+      ],
+      TILE_DEG,
+    ),
+  ).toEqual([-1, 0]);
 });
 
 test("streetCm within 0.01% of chainCm on every Middlesex 1992 routable chain", () => {

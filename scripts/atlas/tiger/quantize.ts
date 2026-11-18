@@ -121,10 +121,14 @@ const OFFSETS: [number, number][] = [
 ];
 
 /**
- * The cells distinct nodes must move to so no two distinct exact points of
- * one layer share a cell. In a shared cell the node with the smallest minimum
- * TLID stays; the rest move in ascending minimum-TLID order to the first free
- * same-layer cell of their tile. Independent of the order of `ends`.
+ * The cells distinct nodes must move to so that (1) no two distinct exact
+ * points of one layer share a cell, and (2) the two ends of one chain (the
+ * ends sharing a TLID), when distinct points on any layers, do not share a
+ * cell. In a shared cell the node with the smallest minimum TLID stays (for
+ * (2), the larger one moves); movers go in ascending minimum-TLID order to
+ * the first free same-layer cell of their tile. Independent of the order of
+ * `ends`, but only for the set it is given: call it ONCE over every end at a
+ * point (the whole build), never per bucket, or the stayer may differ.
  */
 export function planNudges(ends: NodeEnd[]): {
   moves: Map<string, [number, number]>;
@@ -165,7 +169,9 @@ export function planNudges(ends: NodeEnd[]): {
     if (list) list.push(n);
     else byCell.set(k, [n]);
   }
-  // A moving node's own cell stays held by the node that stays.
+  // Every cell holding a node of that layer is taken for the whole run (a
+  // mover's old cell still holds the node that stays); destinations join it.
+  // A destination may equal some other chain's interior cell: harmless.
   const occupied = new Set(byCell.keys());
   const movers: Node[] = [];
   for (const list of byCell.values()) {
@@ -175,26 +181,64 @@ export function planNudges(ends: NodeEnd[]): {
   }
   movers.sort(order);
   const moves = new Map<string, [number, number]>();
-  for (const n of movers) {
-    const tx = Math.floor(n.cell[0] / CELLS_PER_TILE);
-    const ty = Math.floor(n.cell[1] / CELLS_PER_TILE);
-    let placed = false;
+  const cellOf = (n: Node): [number, number] => moves.get(n.key) ?? n.cell;
+  const place = (n: Node, avoid: [number, number][]): void => {
+    const from = cellOf(n);
+    const tx = Math.floor(from[0] / CELLS_PER_TILE);
+    const ty = Math.floor(from[1] / CELLS_PER_TILE);
     for (const [dx, dy] of OFFSETS) {
-      const cx = n.cell[0] + dx;
-      const cy = n.cell[1] + dy;
+      const cx = from[0] + dx;
+      const cy = from[1] + dy;
       if (Math.floor(cx / CELLS_PER_TILE) !== tx || Math.floor(cy / CELLS_PER_TILE) !== ty)
         continue;
+      if (avoid.some((a) => a[0] === cx && a[1] === cy)) continue;
       const k = cellKey(n.layer, cx, cy);
       if (occupied.has(k)) continue;
       occupied.add(k);
       moves.set(n.key, [cx, cy]);
-      placed = true;
-      break;
+      return;
     }
-    if (!placed)
-      throw new Error(
-        `nudge: no free cell within 2 of node ${String(n.lon)},${String(n.lat)} layer ${String(n.layer)} in tile ${String(tx)},${String(ty)}`,
-      );
+    throw new Error(
+      `nudge: no free cell within 2 of node ${String(n.lon)},${String(n.lat)} layer ${String(n.layer)} in tile ${String(tx)},${String(ty)}`,
+    );
+  };
+  for (const n of movers) place(n, []);
+
+  // Phase 2: the two ends of one chain, distinct points, must not share a cell.
+  const partners = new Map<string, Set<Node>>();
+  const byTlid = new Map<number, Node[]>();
+  for (const e of ends) {
+    const node = nodes.get(nodeKey(e.point, e.layer));
+    if (!node) continue;
+    const list = byTlid.get(e.tlid);
+    if (list) {
+      if (!list.includes(node)) list.push(node);
+    } else byTlid.set(e.tlid, [node]);
+  }
+  for (const list of byTlid.values())
+    for (const a of list)
+      for (const b of list)
+        if (a !== b && (a.lon !== b.lon || a.lat !== b.lat)) {
+          const set = partners.get(a.key);
+          if (set) set.add(b);
+          else partners.set(a.key, new Set([b]));
+        }
+  const conflicted: Node[] = [];
+  for (const [key, set] of partners) {
+    const a = nodes.get(key) as Node;
+    for (const b of set) {
+      const ca = cellOf(a);
+      const cb = cellOf(b);
+      if (ca[0] === cb[0] && ca[1] === cb[1] && order(a, b) > 0) conflicted.push(a);
+    }
+  }
+  conflicted.sort(order);
+  for (const n of new Set(conflicted)) {
+    const mine = cellOf(n);
+    const others = [...(partners.get(n.key) ?? [])].map(cellOf);
+    // Still colliding after earlier moves? Skip if already apart.
+    if (!others.some((c) => c[0] === mine[0] && c[1] === mine[1])) continue;
+    place(n, others);
   }
   return { moves, count: moves.size };
 }

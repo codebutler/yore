@@ -67,6 +67,21 @@ long-hold heavy jobs can never block the PR path:
 (`namespace-profile-xl` — 32 / 64 — exists as headroom for a future very heavy
 build; nothing routes to it yet.)
 
+**The lima pool has two kinds of runner (2026-11-18).** The `gha` VM
+(8 CPUs, 14 GiB) runs `/usr/local/bin/gha-scheduler`, configured in
+`/etc/gha-runners/env`: at most `MAX_RUNNERS=2` **general** runners and, in a
+separate pool, at most `MAX_HEAVY=1` **heavy** runner. A job whose `runs-on`
+includes `heavy` gets only a heavy runner, so a multi-hour disc build or
+crawl never holds a slot the PR checks need. (A general job may still take an
+idle heavy runner.) Before this, `MAX_RUNNERS=1` let one Omnia rebuild queue
+every PR's checks for hours. **Any job that can run longer than ~15 minutes
+goes on `[self-hosted, linux, ARM64, lima, heavy]`**: today the disc
+workflows (`omnia-disc`, `atlas-*-disc`, `gecko-disc`,
+`machines-tools-discs`, `mirror-winxp-disc`) and `busybox-rebuild`. Each
+runner container keeps `RUNNER_MEMORY=4500m`, so three at once fit in the
+VM. The scheduler's source of record is that file in the VM (a copy sits
+at `/opt/gha-runners/build/gha-scheduler.py`); it is not in this repo.
+
 **Correction (measured 2026-09-24, #1098):** `ci.yml`'s check job now runs
 on the self-hosted lima pool (`runs-on: [self-hosted, linux, ARM64,
 lima]`), not Namespace. The `xs` in `check (checks, xs)` is only a name.

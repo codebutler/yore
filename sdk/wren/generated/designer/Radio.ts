@@ -267,4 +267,7 @@ export const RadioDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  exclusiveGroup: "group",
+  placed: [["overflow", "hidden"], ["nowrap"]],
+  order: 80,
 };

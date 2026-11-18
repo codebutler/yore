@@ -14,7 +14,7 @@ import { propertyAt } from "../../std/record.ts";
 
 import { YoreError } from "../../std/errors.ts";
 import { promiseFrom } from "../../std/promise.ts";
-import { validateArgs } from "../../system/scripting/dictionary.ts";
+import { typeMatches, validateArgs } from "../../system/scripting/dictionary.ts";
 import { makeProgram, programSpec, type Program } from "../../system/program/internal/program.ts";
 import { desktopEnvironment } from "../../system/environment.ts";
 import {
@@ -268,14 +268,11 @@ export function subscribeHostEvent(
   return true;
 }
 
-/** Whether a value passes a type's wire check. */
+/** Whether a value passes a type's wire check. Asked of every alternative
+ *  of a oneOf, so it must not throw for a miss: a rowKeys of 5,000 numbers
+ *  against `String or Num` built 5,000 errors (about 28 ms an update). */
 function validates(ty: WrenType, value: unknown): boolean {
-  try {
-    validateArgs({ args: { v: ty } }, { v: value });
-    return true;
-  } catch {
-    return false;
-  }
+  return typeMatches(ty, value);
 }
 
 /** A string as a Wren string literal (Wren interpolates `%(`, so escape `%`). */

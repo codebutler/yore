@@ -349,4 +349,7 @@ export const BoxDesign: DesignerControl = {
       sample: "MouseSample",
     },
   ],
+  designOutline: "isBordered",
+  role: "container",
+  order: 170,
 };

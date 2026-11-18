@@ -474,6 +474,7 @@ describe("F3 property kinds", () => {
     d = addControl(d, "Radio", { rect: { x: 200, y: 0 }, id: "r1" }).doc;
     d = addControl(d, "Radio", { rect: { x: 200, y: 40 }, id: "r2" }).doc;
     d = addControl(d, "Input", { rect: { x: 200, y: 100 }, id: "t" }).doc;
+    d = addControl(d, "Segmented", { rect: { x: 200, y: 160 }, id: "s" }).doc;
     return d;
   };
 
@@ -504,9 +505,9 @@ describe("F3 property kinds", () => {
     const d = withKinds();
     expect(
       requiredFixtureValue(
-        controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["l"], "options", "b\na"), "l"),
-        'list and path rows store their scalar text; the path is trimmed requires controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["l"], "options", "b\\na"), "l")',
-      ).props.options,
+        controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["s"], "segmentLabels", "b\na"), "s"),
+        'props.test.ts:507: expected controlById(applyPropertyEdit(BUILTIN_CONTROLS, d, ["s"], "segmentLabels", "b\\na"), "s")',
+      ).props.segmentLabels,
     ).toBe("b\na");
     expect(
       requiredFixtureValue(
@@ -1137,4 +1138,23 @@ describe("state look sections", () => {
       applyPropertyEdit(BUILTIN_CONTROLS, d, ["c_a"], "mobile:state:selected:background", "danger"),
     ).toBe(d);
   });
+});
+
+test("a single selection's value rows are bindable; names, events, mobile children and read-only rows are not", () => {
+  const withText = setMobileOverride(doc(), "c_a", "text", "Phone");
+  const keys = mobileKeysFor(withText, ["c_a"]);
+  const specs = specsFor(BUILTIN_CONTROLS, withText, ["c_a"]);
+  const all = sectionsFor(specs, keys, [], true).flatMap((s) => s.specs ?? []);
+  const bindable = (key: string) => all.find((row) => row.key === key)?.bindable === true;
+  expect(bindable("text")).toBe(true);
+  expect(bindable("mobile:text")).toBe(false);
+  expect(bindable("name")).toBe(false);
+  for (const row of all)
+    if (row.kind === "readonly" || row.key.startsWith("on")) expect(row.bindable).not.toBe(true);
+  // Off unless asked (a multi-selection or a tray item).
+  expect(
+    sectionsFor(specs, keys)
+      .flatMap((s) => s.specs ?? [])
+      .some((row) => row.bindable),
+  ).toBe(false);
 });

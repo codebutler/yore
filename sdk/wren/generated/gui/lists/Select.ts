@@ -3,16 +3,19 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { RepeaterRowRequest } from "./RepeaterRowRequest.ts";
 import { SelectChangeEvent } from "./SelectChangeEvent.ts";
 import { SelectEntry } from "../toolkit/SelectEntry.ts";
+import { SelectSelectionChangeEvent } from "./SelectSelectionChangeEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
+import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 
 export const Select = defineClass("Select", {
   module: "gui/lists",
   wire: "gui/lists.Select",
   description:
-    "A drop-down list: the user picks one of its entries. Its entries are values with labels (`entries`), or one-line texts through the classic options face (`options`, `addOption`, `sorted`, `selectedIndex`, …), whose values are their indexes.",
-  docs: '```wren\nimport "gui/lists" for Select\nvar size = Select.new().options(["Small", "Medium", "Large"])\nsize.selectedIndex = 2\nSystem.print(size.selectedOption) //> Large\nvar unit = Select.new([{"value": "mm", "label": "Millimetres"}, {"value": "in", "label": "Inches"}])\nSystem.print(unit.value) //> mm\n```',
+    "A drop-down list: the user picks one of its items. In Wren it is filled from any items with `items(source)`, as a ListView is: each row shows the item's text (or is the row a block makes), the picked item is `selectedItem`, and the closed list shows the picked item's row. A TypeScript caller may give it entries instead (`entries`: values with labels, and headers), whose pick is `value`.",
+  docs: '```wren\nimport "gui/lists" for Select\nvar size = Select.new().items(["Small", "Medium", "Large"])\nsize.selectedItem = "Large"\nSystem.print(size.selectedItem) //> Large\nSystem.print(size.selectedIndex) //> 2\nvar unit = Select.new([{"value": "mm", "label": "Millimetres"}, {"value": "in", "label": "Inches"}])\nSystem.print(unit.value) //> mm\n```',
   extends: Widget,
   constructors: {
     new: ctor(
@@ -24,6 +27,7 @@ export const Select = defineClass("Select", {
                 value: t.optional(t.string),
                 label: t.optional(t.string),
                 trailingIcon: t.optional(t.string),
+                muted: t.optional(t.bool),
                 header: t.optional(t.string),
               },
               "SelectEntry",
@@ -31,17 +35,26 @@ export const Select = defineClass("Select", {
           ),
         ),
       },
-      "Makes a drop-down list of options.",
+      "Makes a drop-down list of entries.",
       { host: true },
     ),
   },
   props: {
+    selectedItem: prop(
+      t.optional(t.any),
+      "The item whose row is picked (null: none), of the rows `items` keeps; setting it picks the row holding that item.",
+      {
+        wren: { get: "return Signal.pick_(this)", set: "Signal.pick_(this, value)" },
+        bind: "bindSelectedItem",
+      },
+    ),
     caretVisible: prop(
       t.bool,
       "Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.",
       {
         wren: { get: "return this.isCaretVisible()", set: "this.caretVisible(value)" },
         bind: "bindCaretVisible",
+        reads: t.bool,
       },
     ),
     entries: prop(
@@ -51,6 +64,7 @@ export const Select = defineClass("Select", {
             value: t.optional(t.string),
             label: t.optional(t.string),
             trailingIcon: t.optional(t.string),
+            muted: t.optional(t.bool),
             header: t.optional(t.string),
           },
           "SelectEntry",
@@ -60,29 +74,49 @@ export const Select = defineClass("Select", {
       {
         wren: { get: "return this.getEntries()", set: "this.entries(value)" },
         bind: "bindEntries",
+        reads: t.list(t.value(SelectEntry)),
       },
     ),
-    value: prop(t.string, "Picks the option with this value.", {
+    value: prop(t.string, "Picks the entry with this value.", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
         set: "this.value(value)",
       },
       bind: "bindValue",
+      reads: t.string,
     }),
-    options: prop(
-      t.list(t.string),
-      "Replaces the options with one-line texts (the selection is cleared); an option's value is its index.",
-      { wren: { get: "return this.getOptions()", set: "this.options(value)" } },
+    rowKeys: prop(
+      t.list(t.oneOf(t.string, t.num)),
+      "Fills the list with one row per key, as a ListView's rows on request: the program fills each row it is asked for (`onRowNeeded`), the closed list shows the picked key's row, and the pick follows its key and clears when the key leaves. Each key appears once. A list bound to Items (`items(source)`) owns its keys: keys given here (or entries) replace them until the items next change, when the list sends its own again.",
+      {
+        wren: { get: "return this.getRowKeys()", set: "this.rowKeys(value)" },
+        reads: t.list(t.oneOf(t.string, t.num)),
+        docs: '```wren\nimport "gui/lists" for Select\nimport "gui/toolkit" for Text\nvar size = Select.new()\nsize.onRowNeeded {|e| e.row.child(Text.new("Size %(e.key)")) }\nsize.rowKeys = ["s", "m", "l"]\nSystem.print(size.rowKeys.count) //> 3\n```',
+      },
     ),
-    sorted: prop(t.bool, "Shows the options in alphabetical order.", {
-      wren: { get: "return this.isSorted()", set: "this.sorted(value)" },
-    }),
-    selectedIndex: prop(t.optional(t.num), "Selects the option at an index (null for none).", {
-      wren: { get: "return this.getSelectedIndex()", set: "this.selectedIndex(value)" },
-    }),
-    selectedOption: prop(t.optional(t.string), "Selects an option by its text (null for none).", {
-      wren: { get: "return this.getSelectedOption()", set: "this.selectedOption(value)" },
-    }),
+    selectedKey: prop(
+      t.optional(t.oneOf(t.string, t.num)),
+      "Picks the row with that key (null: none). A key no row has yet waits for it, and a change of keys without it clears it silently. A pick made in code is not reported.",
+      { wren: { get: "return this.getSelectedKey()", set: "this.selectedKey(value)" } },
+    ),
+    selectedIndex: prop(
+      t.optional(t.num),
+      "Picks the row at that index (null: none). A pick made in code is not reported. A place the list does not have (past its rows, or any place before it has rows) is refused with an error; a pick made before its row arrives is `selectedKey`'s.",
+      {
+        wren: {
+          get: 'Signal.live_(this, "selectedIndex") {|fn| this.onSelectionChange(fn) }\nreturn this.getSelectedIndex()',
+          set: "this.selectedIndex(value)",
+        },
+      },
+    ),
+    estimatedRowSize: prop(
+      t.num,
+      "The height of a row of the open list not yet shown, in pixels: a long list shows only the rows near the view, and measures those. 24 by default.",
+      {
+        wren: { get: "return this.getEstimatedRowSize()", set: "this.estimatedRowSize(value)" },
+        reads: t.num,
+      },
+    ),
   },
   methods: {
     subtleCaret: method(
@@ -121,6 +155,7 @@ export const Select = defineClass("Select", {
               value: t.optional(t.string),
               label: t.optional(t.string),
               trailingIcon: t.optional(t.string),
+              muted: t.optional(t.bool),
               header: t.optional(t.string),
             },
             "SelectEntry",
@@ -129,7 +164,7 @@ export const Select = defineClass("Select", {
       },
       t.void,
       "Sets the entries the list offers: options (a value and its label) and headers.",
-      { fluent: true, nowait: true },
+      { fluent: true, nowait: true, after: "Signal.keysSet_(this)" },
     ),
     getEntries: method({}, t.list(t.value(SelectEntry)), "The entries the list offers."),
     bindEntries: method(
@@ -141,6 +176,7 @@ export const Select = defineClass("Select", {
                 value: t.optional(t.string),
                 label: t.optional(t.string),
                 trailingIcon: t.optional(t.string),
+                muted: t.optional(t.bool),
                 header: t.optional(t.string),
               },
               "SelectEntry",
@@ -155,74 +191,112 @@ export const Select = defineClass("Select", {
         fluent: true,
       },
     ),
-    value: method({ value: t.string }, t.void, "Picks the option with this value.", {
+    value: method({ value: t.string }, t.void, "Picks the entry with this value.", {
       fluent: true,
       nowait: true,
     }),
     bindValue: method(
       { signal: t.follows(t.string) },
       t.void,
-      "Follows a signal with the picked option.",
+      "Follows a signal with the picked entry.",
       {
         wren: 'Signal.bind_(this, "value", signal) {|v| this.value(v) }\nreturn this',
         fluent: true,
       },
     ),
-    getValue: method({}, t.string, "The picked option's value."),
-    options: method(
-      { options: t.list(t.string) },
+    getValue: method({}, t.string, "The picked entry's value."),
+    rowKeys: method(
+      { keys: t.list(t.oneOf(t.string, t.num)) },
       t.void,
-      "Replaces the options with one-line texts (the selection is cleared); an option's value is its index.",
-      { fluent: true, nowait: true },
+      "Fills the list with one row per key, as a ListView's rows on request: the program fills each row it is asked for (`onRowNeeded`), the closed list shows the picked key's row, and the pick follows its key and clears when the key leaves. Each key appears once. A list bound to Items (`items(source)`) owns its keys: keys given here (or entries) replace them until the items next change, when the list sends its own again.",
+      {
+        fluent: true,
+        nowait: true,
+        after: "Signal.keysSet_(this)",
+        docs: '```wren\nimport "gui/lists" for Select\nimport "gui/toolkit" for Text\nvar size = Select.new()\nsize.onRowNeeded {|e| e.row.child(Text.new("Size %(e.key)")) }\nsize.rowKeys = ["s", "m", "l"]\nSystem.print(size.rowKeys.count) //> 3\n```',
+      },
     ),
-    getOptions: method({}, t.list(t.string), "The options, in the order shown."),
-    getOptionCount: method({}, t.num, "How many options there are."),
-    getOption: method({ index: t.num }, t.string, "The option at an index."),
-    indexOfOption: method({ option: t.string }, t.num, "The index of an option, or -1."),
-    addOption: method(
-      { option: t.string },
+    spliceRowKeys: method(
+      { at: t.num, removed: t.num, keys: t.list(t.oneOf(t.string, t.num)), expected: t.num },
       t.void,
-      "Adds an option at the end (in order, when sorted).",
-      { fluent: true, nowait: true },
+      "Changes the keys in one place: the `removed` keys from `at` go and `keys` take their place, as `rowKeys` with the whole list would. The list must have keys already (`rowKeys`), and `expected` is how many the caller last gave it: a list whose keys someone else changed since (another `rowKeys`, or entries) refuses the splice rather than splicing keys it does not hold. A list bound to Items (`items(source)`) owns its keys and splices them itself.",
+      {
+        fluent: true,
+        nowait: true,
+        after: "Signal.keysSet_(this)",
+        docs: '```wren\nimport "gui/lists" for Select\nvar size = Select.new()\nsize.rowKeys = ["s", "l"]\nsize.spliceRowKeys(1, 0, ["m"], 2)\nSystem.print(size.rowKeys) //> [s, m, l]\n```',
+      },
     ),
-    insertOption: method(
-      { index: t.num, option: t.string },
+    getRowKeys: method(
+      {},
+      t.list(t.oneOf(t.string, t.num)),
+      "The key of each row, in order (none while it is filled by entries).",
+    ),
+    getRowCount: method({}, t.num, "How many rows it has."),
+    selectedKey: method(
+      { key: t.optional(t.oneOf(t.string, t.num)) },
       t.void,
-      "Adds an option at an index.",
-      { fluent: true, nowait: true },
+      "Picks the row with that key (null: none). A key no row has yet waits for it, and a change of keys without it clears it silently. A pick made in code is not reported.",
+      { fluent: true, nowait: true, after: "Signal.codePick_(this, key)" },
     ),
-    setOption: method(
-      { index: t.num, option: t.string },
-      t.void,
-      "Changes the option at an index.",
-      { fluent: true, nowait: true },
+    getSelectedKey: method(
+      {},
+      t.optional(t.oneOf(t.string, t.num)),
+      "The key of the picked row (or of a pick waiting for its row), or null.",
     ),
-    removeOptionAt: method({ index: t.num }, t.void, "Removes the option at an index.", {
-      fluent: true,
-      nowait: true,
-    }),
-    clearOptions: method({}, t.void, "Removes every option.", { fluent: true, nowait: true }),
-    sorted: method(
-      { value: t.optional(t.bool) },
-      t.void,
-      "Shows the options in alphabetical order.",
-      { fluent: true, nowait: true },
-    ),
-    isSorted: method({}, t.bool, "Whether the options are shown sorted."),
     selectedIndex: method(
       { index: t.optional(t.num) },
       t.void,
-      "Selects the option at an index (null for none).",
-      { fluent: true, nowait: true },
+      "Picks the row at that index (null: none). A pick made in code is not reported. A place the list does not have (past its rows, or any place before it has rows) is refused with an error; a pick made before its row arrives is `selectedKey`'s.",
+      { fluent: true, nowait: true, after: "Signal.codePickAt_(this, index)" },
     ),
-    getSelectedIndex: method({}, t.optional(t.num), "The selected option's index, or null."),
-    selectedOption: method(
-      { option: t.optional(t.string) },
+    getSelectedIndex: method({}, t.optional(t.num), "The index of the picked row, or null."),
+    estimatedRowSize: method(
+      { size: t.num },
       t.void,
-      "Selects an option by its text (null for none).",
+      "The height of a row of the open list not yet shown, in pixels: a long list shows only the rows near the view, and measures those. 24 by default.",
       { fluent: true, nowait: true },
     ),
-    getSelectedOption: method({}, t.optional(t.string), "The selected option's text, or null."),
+    getEstimatedRowSize: method({}, t.num, "The height of a row of the open list not yet shown."),
+    getRowWidgets: method(
+      {},
+      t.list(t.handle(WidgetNode)),
+      "The rows the open list shows now (none while it is closed).",
+    ),
+    defaultRow: method(
+      { label: t.string },
+      t.handle(Widget),
+      "The row a list shows for an item when it is given no row of its own: the item's text, as a ListView's default row draws a label.",
+      {
+        docs: '```wren\nimport "gui/lists" for Select\nSystem.print(Select.new().defaultRow("Ada").text) //> Ada\n```',
+      },
+    ),
+    items: method(
+      {
+        source: t.follows(t.list(t.typeParam("T", t.any)), { orValue: true }),
+        render: t.optional(t.fn({ item: t.typeParam("T", t.any), index: t.num })),
+      },
+      t.void,
+      "Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render makes an item's row, built only while the list shows it, and an item kept by identity keeps its row wherever it moves. With no block each row is the one defaultRow makes from the item's text.",
+      {
+        wren: "if (source is String && render == null) return super.items(source)\nreturn Signal.rows_(this, source, render == null ? Fn.new {|item, index| defaultRow(item.toString).bindText(Fn.new { item.toString }) } : render)",
+        fluent: true,
+        typeParams: [{ name: "T" }],
+        docs: 'render gets the item and, when it takes two parameters, its place when the row was built: a row kept as items move is not built again, so that index is not kept up to date.\n\n```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Repeater.new().items(names) {|name| Text.new(name) }\nnames.value = ["Hedy"] + names.value\n```\n\nA String with no block is still the alignment of the children (`items("center")`).',
+      },
+    ),
+    linkSelectedItem: method(
+      { cell: t.cell(t.any) },
+      t.void,
+      "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick (the user's, or one made in code with selectedIndex or selectedKey) writes the row's item, and an item that leaves the list clears the cell.",
+      { wren: "Signal.pickLink_(this, cell)\nreturn this", fluent: true },
+    ),
+    bindSelectedItem: method(
+      { source: t.follows(t.any) },
+      t.void,
+      "Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).",
+      { wren: "Signal.pickBind_(this, source)\nreturn this", fluent: true },
+    ),
     linkValue: method(
       { cell: t.cell(t.string) },
       t.void,
@@ -234,7 +308,23 @@ export const Select = defineClass("Select", {
     ),
   },
   events: {
-    Change: event({ e: t.value(SelectChangeEvent) }, "The user picked an option: its value."),
+    Change: event(
+      { e: t.value(SelectChangeEvent) },
+      "The user picked an item: an entry's value, or (rows by key) the picked key's text.",
+    ),
+    RowNeeded: event(
+      { e: t.value(RepeaterRowRequest) },
+      "A row is needed: the closed list's face for the picked key, or a row of the open list. Put its content in `e.row`; the row is the program's until `onRowReleased` gives it back.",
+    ),
+    RowReleased: event(
+      { e: t.value(RepeaterRowRequest) },
+      "A row the program filled is no longer shown: the program disposes it.",
+    ),
+    SelectionChange: event(
+      { e: t.value(SelectSelectionChangeEvent) },
+      "The user picked a row (or the picked row's key left): its index, or null.",
+    ),
   },
+  wren: "rowsState_ { _rowsState }\nrowsState_=(value) { _rowsState = value }",
   wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

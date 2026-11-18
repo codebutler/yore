@@ -230,7 +230,9 @@ function typeCode(t: TypeIR, refs: Refs): string {
         return `t.oneOf(${t.of.map((x) => typeCode(x, refs)).join(", ")})`;
       case "any":
         if (t.cell) return `t.cell(${typeCode(t.cell, refs)})`;
-        return t.follows ? `t.follows(${typeCode(t.follows, refs)})` : "t.any";
+        return t.follows
+          ? `t.follows(${typeCode(t.follows, refs)}${t.orValue ? ", { orValue: true }" : ""})`
+          : "t.any";
       default:
         return `t.${t.k}`;
     }
@@ -255,6 +257,13 @@ function docsOpt(docs: string, extra: string[] = []): string {
   return parts.length ? `, { ${parts.join(", ")} }` : "";
 }
 
+/** The block that renders an item given no row of its own. The label
+ *  follows the item: a Record's fields are cells, so a changed field
+ *  changes its row's text without building the row again. */
+function defaultRender(render: string): string {
+  return `Fn.new {|item, index| ${render}(item.toString).bindText(Fn.new { item.toString }) }`;
+}
+
 /** A VM member's Wren body (std/signal's machinery, no host call). */
 function vmBody(fn: MethodIR): string | null {
   if (fn.vm?.kind === "bind") {
@@ -262,6 +271,24 @@ function vmBody(fn: MethodIR): string | null {
     return `Signal.bind_(this, ${JSON.stringify(fn.vm.setter)}, signal) {|v| this.${fn.vm.setter}(${v}) }\nreturn this`;
   }
   if (fn.vm?.kind === "each") return "return Signal.each_(this, items, render)";
+  if (fn.vm?.kind === "items") {
+    if (fn.vm.values)
+      return `return Signal.valueRows_(this, source, render) {|rows| this.${fn.vm.values}(rows) }`;
+    const fallback = fn.vm.default;
+    if (!fallback) return "return Signal.rows_(this, source, render)";
+    const rows = `return Signal.rows_(this, source, render == null ? ${defaultRender(fallback.render)} : render)`;
+    return fallback.alignment
+      ? `if (source is String && render == null) return super.items(source)\n${rows}`
+      : rows;
+  }
+  if (fn.vm?.kind === "itemsDefault") {
+    const rows = `return Signal.rows_(this, source, ${defaultRender(fn.vm.render)})`;
+    return fn.vm.alignment ? `if (source is String) return super.items(source)\n${rows}` : rows;
+  }
+  if (fn.vm?.kind === "selectedItem")
+    return fn.vm.mode === "link"
+      ? "Signal.pickLink_(this, cell)\nreturn this"
+      : "Signal.pickBind_(this, source)\nreturn this";
   if (fn.vm?.kind === "link")
     return `Signal.link_(this, ${JSON.stringify(fn.vm.setter)}, cell, Fn.new {|v| this.${fn.vm.setter}(v) }, Fn.new { this.${fn.vm.getter}() }) {|fn| this.on${fn.vm.live}(fn) }\nreturn this`;
   return null;
@@ -269,11 +296,12 @@ function vmBody(fn: MethodIR): string | null {
 
 function methodCode(fn: MethodIR, refs: Refs): string {
   const body = vmBody(fn);
-  if (body) refs.signal = true;
+  if (body || fn.after) refs.signal = true;
   const opts = [
     ...(body ? [`wren: ${str(body)}`] : []),
     ...(fn.fluent ? ["fluent: true"] : []),
     ...(fn.nowait ? ["nowait: true"] : []),
+    ...(fn.after ? [`after: ${str(fn.after)}`] : []),
     ...(fn.typeParams?.length ? [`typeParams: ${JSON.stringify(fn.typeParams)}`] : []),
   ];
   return `method(${paramsCode(fn.params, refs)}, ${typeCode(fn.returns, refs)}, ${str(fn.description)}${docsOpt(fn.docs, opts)})`;
@@ -281,6 +309,15 @@ function methodCode(fn: MethodIR, refs: Refs): string {
 
 function propCode(p: PropIR, refs: Refs): string {
   const extra = p.readOnly ? ["readOnly: true"] : [];
+  // The picked item of a list's rows: std/signal's pick_, a Signal,
+  // Computed or Fn assigned to it binds.
+  if (p.vm?.kind === "selectedItem") {
+    refs.signal = true;
+    extra.push(
+      `wren: { get: ${str("return Signal.pick_(this)")}, set: ${str("Signal.pick_(this, value)")} }`,
+      `bind: ${str("bindSelectedItem")}`,
+    );
+  }
   // Sugar over the class's own methods: answered in the VM.
   if (p.sugar) {
     // A live property registers the read with std/signal first, so a
@@ -300,6 +337,7 @@ function propCode(p: PropIR, refs: Refs): string {
     );
     if (bind) extra.push(`bind: ${str(bind)}`);
   }
+  if (p.reads) extra.push(`reads: ${typeCode(p.reads, refs)}`);
   return `prop(${typeCode(p.type, refs)}, ${str(p.description)}${docsOpt(p.docs, extra)})`;
 }
 
@@ -484,6 +522,11 @@ function classFileCode(
       props.length ? `props: ${members(props, (p) => propCode(p, refs))},` : "",
       c.methods.length ? `methods: ${members(c.methods, (f) => methodCode(f, refs))},` : "",
       c.events.length ? `events: ${members(c.events, (e) => eventCode(e, refs))},` : "",
+      // A list with the on-request rows API keeps std/signal's rows_ state
+      // on itself (Rows_.of): it lives exactly as long as the widget.
+      c.methods.some((f) => f.vm?.kind === "items")
+        ? `wren: ${str("rowsState_ { _rowsState }\nrowsState_=(value) { _rowsState = value }")},`
+        : "",
       `});`,
     );
     if (refs.signal) {
@@ -1272,7 +1315,7 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
           (f) => `${str(f.name)}: { get: () => ${toHost(`o.${f.tsName}`, f.type, cx)} }`,
         ),
         ...c.props
-          .filter((p) => !p.sugar)
+          .filter((p) => !p.sugar && !p.vm)
           .map((p) =>
             p.readOnly
               ? `${str(p.name)}: { get: () => ${toHost(p.viaMethod ? `o.${p.tsName}()` : `o.${p.tsName}`, p.type, cx)} }`
@@ -1319,13 +1362,17 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
         ...c.fields.map(
           (f) => `${str(f.name)}: { get: () => ${toHost(`o.${f.tsName}`, f.type, cx)} }`,
         ),
-        ...c.props.map((p) =>
-          p.readOnly
-            ? `${str(p.name)}: { get: () => ${toHost(p.viaMethod ? `o.${p.tsName}()` : `o.${p.tsName}`, p.type, cx)} }`
-            : `${str(p.name)}: { get: () => ${toHost(`o.${p.tsName}`, p.type, cx)}, set: (v) => { o.${p.tsName} = ${toTs("v", p.type, cx)}; } }`,
-        ),
+        ...c.props
+          .filter((p) => !p.vm)
+          .map((p) =>
+            p.readOnly
+              ? `${str(p.name)}: { get: () => ${toHost(p.viaMethod ? `o.${p.tsName}()` : `o.${p.tsName}`, p.type, cx)} }`
+              : `${str(p.name)}: { get: () => ${toHost(`o.${p.tsName}`, p.type, cx)}, set: (v) => { o.${p.tsName} = ${toTs("v", p.type, cx)}; } }`,
+          ),
       ];
-      const methods = c.methods.map((f) => `${str(f.name)}: ${implFn(f, `o.${f.tsName}`, cx)}`);
+      const methods = c.methods
+        .filter((f) => !f.vm)
+        .map((f) => `${str(f.name)}: ${implFn(f, `o.${f.tsName}`, cx)}`);
       wrappers.push(
         `export const ${wrapperName(c.name)} = handleWrapper(D.${c.name}, (o: M.${c.tsName}) => ({ props: { ${props.join(",\n")} }, methods: { ${methods.join(",\n")} } }));`,
       );

@@ -1,38 +1,163 @@
-// The not-generated lists' own rules. Generation already fails on an entry
-// that matches nothing (program.ts) and on any public member it cannot
-// generate, so a public member is either in Wren or named here with a
-// reason. This holds the lists' shape and pins their contents: adding a
-// TypeScript-only toolkit member is a review question.
+// What the bindings leave out of Wren, read from the declarations' own tags
+// (`@wren-ts-only <reason>`, `@wren-after-release <reason>`, the tag table in
+// .claude/rules/wren.md). Generation already fails on any public member it
+// cannot generate, so a public member is either in Wren or tagged here with
+// a reason Help shows. This pins the tagged set: adding a TypeScript-only
+// member, or moving one into Wren, is a review question.
 
 import { expect, test } from "bun:test";
-import { AFTER_RELEASE, NOT_GENERATED, TS_ONLY } from "./not-generated.ts";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { findTaggedModules, readProgram } from "./program.ts";
 
-const ENTRY = /^[A-Za-z_$*][\w$*]*(\.[A-Za-z_$*][\w$*]*)?$/;
+const ROOT = join(import.meta.dir, "../../..");
+const ir = readProgram(ROOT, findTaggedModules(ROOT));
 
-test("every entry is `Name` or `Class.member` (with `*`), listed once, with a reason", () => {
-  expect(NOT_GENERATED.filter((e) => !ENTRY.test(e))).toEqual([]);
-  expect(new Set(NOT_GENERATED).size).toBe(NOT_GENERATED.length);
-  for (const x of [...AFTER_RELEASE, ...TS_ONLY])
-    expect([x.entry, /^[A-Z].*\.$/.test(x.reason)]).toEqual([x.entry, true]);
+test("each left-out declaration is named once, in its file, with a sentence for Help", () => {
+  const keys = ir.leftOut.map((x) => x.key);
+  expect(new Set(keys).size).toBe(keys.length);
+  for (const x of ir.leftOut) {
+    expect([x.key, /^[A-Z].*\.$/.test(x.reason)]).toEqual([x.key, true]);
+    expect([x.key, /^sdk\/.+\.ts$/.test(x.file)]).toEqual([x.key, true]);
+  }
 });
 
-test("the lists hold exactly what was ruled out of Wren, and nothing more", () => {
-  expect(AFTER_RELEASE.map((x) => x.entry)).toEqual(["SlideObjectView", "SlidePaintLayer"]);
-  expect(TS_ONLY.map((x) => x.entry)).toEqual([
-    "canonicalBytes",
-    "IconGrid.data",
-    "IconGrid.visibleTileWidget",
-    "IconGrid.holdTile",
-    "Repeater.data",
-    "GlyphComposite.pixels",
-    "WindowFrameAppearance.iconPixels",
-    "Window.setIconPixels",
-    "RichTextEditor.onPaste",
-    "RichTextEditor.onLinkClick",
-    "RichTextEditor.onCustomLinkPolicy",
-    "RichTextEditor.loadTree",
-    "RichTextEditor.receiveTree",
-    "CodeEditor.collaboration",
-    "WebView.postMessageWithTransfer",
+test("the tags hold exactly what was ruled out of Wren, and nothing more", () => {
+  const of = (kind: string) =>
+    ir.leftOut
+      .filter((x) => x.kind === kind)
+      .map(({ key, file, reason }) => ({ key, file, reason }));
+  expect(of("after-release")).toEqual([
+    {
+      key: "SlideObjectView",
+      file: "sdk/gui/internal/widgets/slide-object-view.ts",
+      reason:
+        "Slide's authoring surface (an object on a card in the designer) comes to Wren after the release.",
+    },
+    {
+      key: "SlidePaintLayer",
+      file: "sdk/gui/internal/widgets/slide-paint-layer.ts",
+      reason:
+        "Slide's authoring surface (a card's paint layer in the designer) comes to Wren after the release.",
+    },
   ]);
+  expect(of("ts-only")).toEqual([
+    {
+      key: "CodeEditor.collaboration",
+      file: "sdk/gui/internal/widgets/code-editor.ts",
+      reason:
+        "It binds the editor to a live shared-editing document (a Yjs text). A Wren program shares a document through YoreLink's Session instead; sharing a CodeEditor that way comes with G7.3's document sharing.",
+    },
+    {
+      key: "GlyphComposite.pixels",
+      file: "sdk/platform/renderer/glyph-contract.ts",
+      reason:
+        "An icon given as raw pixels is for programs that produce pixels themselves (an emulator's guest windows); a Wren program names its glyph.",
+    },
+    {
+      key: "IconGrid.data",
+      file: "sdk/gui/internal/widgets/icon-grid.ts",
+      reason:
+        "The renderer needs a widget synchronously as an item enters view; a Wren worker cannot answer a widget factory during that render. Wren uses the existing tile methods.",
+    },
+    {
+      key: "IconGrid.holdTile",
+      file: "sdk/gui/internal/widgets/icon-grid.ts",
+      reason:
+        "A native file drag must retain its source until the browser reports drop; Wren programs do not own that host lifecycle.",
+    },
+    {
+      key: "IconGrid.visibleTileWidget",
+      file: "sdk/gui/internal/widgets/icon-grid.ts",
+      reason:
+        "This is a synchronous lookup for a native file drag; Wren programs use tileWidget and revealTile.",
+    },
+    {
+      key: "Repeater.data",
+      file: "sdk/gui/internal/widgets/repeater.ts",
+      reason:
+        "The renderer needs a row widget synchronously as it enters view; a Wren worker cannot answer a widget factory during that render. Wren uses the existing child methods.",
+    },
+    {
+      key: "RichTextEditor.loadTree",
+      file: "sdk/gui/internal/widgets/rich-text-editor.ts",
+      reason:
+        "An admitted document tree is a recursive worker data structure; Wren loads Page content through HTML until its value format can represent that tree.",
+    },
+    {
+      key: "RichTextEditor.onCustomLinkPolicy",
+      file: "sdk/gui/internal/widgets/rich-text-editor.ts",
+      reason:
+        "The editor asks whether a link is allowed while it is still inserting it; a script's block answers too late.",
+    },
+    {
+      key: "RichTextEditor.onLinkClick",
+      file: "sdk/gui/internal/widgets/rich-text-editor.ts",
+      reason:
+        "Whether the click was handled must be answered before the editor follows the link; a script's block answers too late.",
+    },
+    {
+      key: "RichTextEditor.onPaste",
+      file: "sdk/gui/internal/widgets/rich-text-editor.ts",
+      reason:
+        "The paste verdict must be answered while the browser's paste is still happening; a script's block runs on the program's own thread and answers too late.",
+    },
+    {
+      key: "RichTextEditor.receiveTree",
+      file: "sdk/gui/internal/widgets/rich-text-editor.ts",
+      reason:
+        "A remote document tree is a recursive worker data structure; Wren receives Page collaboration through HTML until its value format can represent that tree.",
+    },
+    {
+      key: "WebView.postMessageWithTransfer",
+      file: "sdk/gui/internal/widgets/web-view.ts",
+      reason:
+        "It hands binary buffers to the page without copying them; a script's values cross as JSON, so Wren uses postMessage.",
+    },
+    {
+      key: "Window.setIconPixels",
+      file: "sdk/gui/internal/widgets/window.ts",
+      reason:
+        "A window icon as raw pixels is for programs that produce pixels themselves (an emulator's guest windows); a Wren program names its icon with setIcon.",
+    },
+    {
+      key: "WindowFrameAppearance.iconPixels",
+      file: "sdk/platform/renderer/window-frame-contract.ts",
+      reason:
+        "A window icon as raw pixels is for programs that produce pixels themselves (an emulator's guest windows); a Wren program names its icon with setIcon.",
+    },
+    {
+      key: "canonicalBytes",
+      file: "sdk/std/canonical.ts",
+      reason:
+        "Wren signs the UTF-8 bytes of Canonical.json directly; TypeScript needs a byte array helper.",
+    },
+  ]);
+});
+
+test("every @wren-ts-only and @wren-after-release tag is one the generator read", () => {
+  // A tag on a declaration the generator never visits (a module that is not
+  // a service, a private member) would be silently ignored: count the tags
+  // as written, per file, against the declarations left out.
+  const written = new Map<string, number>();
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (rel !== "sdk/wren/generated" && rel !== "sdk/wren/gen") walk(rel);
+      } else if (rel.endsWith(".ts") && !rel.endsWith(".test.ts")) {
+        const tags = readFileSync(join(ROOT, rel), "utf8").match(
+          /(?:^\s*\*|\/\*\*)\s*@wren-(?:ts-only|after-release)\b/gm,
+        );
+        if (tags) written.set(rel, tags.length);
+      }
+    }
+  };
+  walk("sdk");
+  const read = new Map<string, number>();
+  for (const x of ir.leftOut) read.set(x.file, (read.get(x.file) ?? 0) + 1);
+  const byFile = ([a]: [string, number], [b]: [string, number]) => a.localeCompare(b);
+  expect(Object.fromEntries([...written].sort(byFile))).toEqual(
+    Object.fromEntries([...read].sort(byFile)),
+  );
 });

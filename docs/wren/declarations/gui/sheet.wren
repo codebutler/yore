@@ -26,7 +26,7 @@ class Sheet is Widget {
   activeCell=(value as SheetPosition)
 
   // Selects a block of cells (null: just the active cell).
-  selection as SheetSelection
+  selection as SheetSelection or Null
 
   // Selects a block of cells (null: just the active cell).
   selection=(value as SheetSelection)

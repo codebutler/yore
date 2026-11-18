@@ -27,8 +27,9 @@ export interface NumericBounds {
 /**
  * A one-line text field.
  *
- * @wren-control icon=text-box size=120x26 min=20x18 rows=textAlign:Alignment event=Input
+ * @wren-control icon=text-box size=120x26 min=20x18 rows=textAlign:Alignment event=Input order=30
  * @wren-category Common
+ * @wren-placed minW=0
  */
 export class Input extends TextControl {
   #typePlaceholder: string | undefined;

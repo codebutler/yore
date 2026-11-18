@@ -41,7 +41,7 @@ export type FrameLook = "group" | "panel" | "section" | "plain";
  * const storage = new Frame().look("panel").title("Storage");
  * ```
  *
- * @wren-control icon=wrench-groupbox size=160x100 min=30x30 omit=KeyDown,KeyUp,Focus,Blur event=Click
+ * @wren-control icon=wrench-groupbox size=160x100 min=30x30 omit=KeyDown,KeyUp,Focus,Blur event=Click order=50
  * @wren-category Layout
  * @wren-container
  */

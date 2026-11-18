@@ -5,7 +5,6 @@ import {
   REPEATER_ITEMS_KEY,
   REPEATER_ROWS_KEY,
   REPEATER_SELECTED_KEY,
-  REPEATER_TYPE,
 } from "../repeater-model.ts";
 import type { ControlType, PropSpec, PropValue } from "./types.ts";
 
@@ -133,16 +132,19 @@ const INTERACTIVE: readonly WrenchRow[] = [
  *  not make a control one the user works with the keyboard. */
 const DRAG_EVENTS: ReadonlySet<string> = new Set(["DragStart", "DragOver", "Drop", "DragEnd"]);
 
-/** A Repeater's own rows (F16 § 6.1): what its template repeats over, the
- *  item the picked row stands for, and how many rows the designer sketches. */
-const REPEATER: readonly WrenchRow[] = [
+/** The rows of a control whose rows come from a row template (its widget
+ *  declares `@wren-template`, F16 § 6.1): what the template repeats over,
+ *  the item the picked row stands for, and how many rows the designer
+ *  sketches. */
+const TEMPLATE: readonly WrenchRow[] = [
   {
     spec: {
       key: REPEATER_ITEMS_KEY,
       label: "Items",
       kind: "formula",
+      expects: "list",
       description:
-        "A formula giving the items, one row each: a List, or a Signal, Computed or Fn holding one (a tray Signal of List(of Todo)). Rows are kept by item identity, so a changed field never rebuilds its row.",
+        "A formula giving the items, one row each: a List, or a Signal, Computed or Fn holding one (a tray Store, or a Signal of List(of Todo)). Rows are kept by item identity, so a changed field never rebuilds its row. With no row template, a list that has a default row shows each item's text.",
     },
     default: "",
   },
@@ -152,8 +154,9 @@ const REPEATER: readonly WrenchRow[] = [
       label: "Selected",
       kind: "formula",
       linkable: true,
+      expects: "cell",
       description:
-        "A cell (a tray Signal) holding the item whose row is picked, two ways: picking a row sets it, setting it picks the row. Needs Selectable.",
+        "A cell (a tray Signal, or a Store's selection) holding the item whose row is picked, two ways: picking a row sets it, setting it picks the row. A list whose rows are not picked (a Repeater that is not Selectable) never sets it.",
     },
     default: "",
   },
@@ -165,31 +168,36 @@ const REPEATER: readonly WrenchRow[] = [
       min: 1,
       max: 20,
       description:
-        "Design time only: how many rows the designer draws (the template, then faded copies) so the layout is judged with several.",
+        "Design time only: how many rows the designer draws so the layout is judged with several: the template, then faded copies, or with no template the list's own rows (Item 1, Item 2…).",
     },
     default: REPEATER_GHOST_ROWS,
   },
 ];
 
-/** The table's row source and selected record are Wrench formulas, not
- *  scalar widget setters. Its columns and static rows live in ControlSpec. */
-const DATA_TABLE: readonly WrenchRow[] = [
+/** The rows of a control whose rows are values its Items give (its widget
+ *  declares `@wren-rows`): what they follow and the item the picked row
+ *  stands for. Its specs' formulas make each row (`item`, `index`). */
+const VALUE_ROWS: readonly WrenchRow[] = [
   {
     spec: {
-      key: "items",
+      key: REPEATER_ITEMS_KEY,
       label: "Items",
       kind: "formula",
-      description: "A Store, Query, Signal or List of records to show when Source is Items.",
+      expects: "list",
+      description:
+        "A formula giving the items, one row each: a List, or a Signal, Computed or Fn holding one (a tray Store, or a Signal of List(of Contact)). Rows are kept by item identity; each row's values are its formulas over item.",
     },
     default: "",
   },
   {
     spec: {
-      key: "selected",
+      key: REPEATER_SELECTED_KEY,
       label: "Selected",
       kind: "formula",
       linkable: true,
-      description: "A cell holding the selected record, linked two ways to the highlighted row.",
+      expects: "cell",
+      description:
+        "A cell (a tray Signal, or a Store's selection) holding the item whose row is picked, two ways: picking a row sets it, setting it picks the row.",
     },
     default: "",
   },
@@ -208,8 +216,7 @@ export function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
     }),
     // Every widget can be dragged; one with other events takes the focus.
     ...(design.events.some((e) => !DRAG_EVENTS.has(e.name)) ? INTERACTIVE : []),
-    ...(design.widget === REPEATER_TYPE ? REPEATER : []),
-    ...(design.widget === "DataTable" ? DATA_TABLE : []),
+    ...(design.template ? TEMPLATE : design.rowValues ? VALUE_ROWS : []),
   ];
 }
 
@@ -296,7 +303,7 @@ export function controlMetadata(design: DesignerControl): ControlMetadata {
         }
       : {}),
     ...(keyedVia ? { slotList: keyedVia.list } : {}),
-    ...(design.widget === REPEATER_TYPE ? { repeats: true as const } : {}),
+    ...(design.template ? { repeats: true as const } : {}),
     defaultProps,
   };
 }

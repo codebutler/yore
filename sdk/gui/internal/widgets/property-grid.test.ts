@@ -1263,3 +1263,49 @@ test("a bound row whose last read failed is dimmed and names the reason in its t
   expect(widgetKernel(cellOf("Data.boom")).state.content.tooltip ?? "").toBe("");
   mounted.dispose();
 });
+
+test("a bindable row shows a link button that asks to edit its formula, filled while bound", () => {
+  const grid = new PropertyGrid().h(200).sections([
+    {
+      id: "s",
+      label: "S",
+      specs: [
+        { key: "text", label: "Text", kind: "text", bindable: true },
+        { key: "tag", label: "Tag", kind: "text" },
+      ],
+    },
+  ]);
+  const renderer = new RecordingRenderer();
+  const original = renderer.command.bind(renderer);
+  const rect = { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 };
+  renderer.command = (tree, command) =>
+    command.type === "measure" ? { type: "rect", rect } : original(tree, command);
+  const mounted = grid.mount(renderer, "bind-button");
+  const requests: string[] = [];
+  grid.onEditFormula((request) => requests.push(request.key));
+  const tooltipOf = (label: string) =>
+    walk(
+      requiredFixtureValue(
+        row(grid, label),
+        "property-grid.test.ts:1287: expected row(grid, label)",
+      ),
+    ).find(
+      (n) => n.state.content.tooltip === "Bind to…" || n.state.content.tooltip === "Edit binding",
+    );
+  expect(tooltipOf("Tag")).toBeUndefined();
+  const button = requiredFixtureValue(
+    tooltipOf("Text"),
+    'property-grid.test.ts:1291: expected tooltipOf("Text")',
+  );
+  expect(button.state.content.tooltip).toBe("Bind to…");
+  press(renderer, button.id);
+  expect(requests).toEqual(["text"]);
+  grid.bound([{ key: "text", formula: "Data.x" }]);
+  expect(
+    requiredFixtureValue(
+      tooltipOf("Text"),
+      'property-grid.test.ts:1296: expected tooltipOf("Text")',
+    ).state.content.tooltip,
+  ).toBe("Edit binding");
+  mounted.dispose();
+});

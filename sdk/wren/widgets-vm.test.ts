@@ -19,6 +19,7 @@ import { t } from "./bindings/types.ts";
 import { Widget as WidgetDesc } from "./generated/gui/toolkit/index.ts";
 import { wrapWidget } from "./generated/gui/toolkit/host.ts";
 import { createTestVM, tick, type TestVM } from "./test-vm.ts";
+import { recordingEnvironment } from "../gui/test-environment.ts";
 
 const Probe = defineService("Probe", {
   description: "Test hooks.",
@@ -85,6 +86,12 @@ const run = async (source: string) => {
   const errors = v.errors().map((e) => `${String(e.line)}: ${e.message}`);
   return { rc, out: v.output(), errors };
 };
+
+/** A row's first child's text, or "" while the row has no child (or no text). */
+function firstCellText(row: WidgetNode): string {
+  const cell = row.childNodes[0];
+  return cell ? ((cell as unknown as { getText?(): string }).getText?.() ?? "") : "";
+}
 
 async function until(ready: () => boolean): Promise<void> {
   const deadline = performance.now() + 2000;
@@ -1057,4 +1064,548 @@ field.onKeyDown {|e|
     await tick();
     expect(field.getValue()).toBe("a");
     expect(requireFixture(vm, "widgets-vm.test.ts:975: expected vm").errors()).toEqual([]);
+  });
+
+for (const thread of ["main", "worker"] as const)
+  test(`a Repeater's items(source) keeps a row per item and selectedItem picks by item (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for Repeater
+import "gui/toolkit" for Text
+import "std/signal" for Signal
+var names = Signal.new(["Ada", "Grace"])
+var list = Repeater.new().items(names) {|name, index| Text.new(name) }
+list.rowsSelectable = true
+Probe.keep(list)
+// The widget's own items(value) (its children's cross alignment) is still there.
+list.items("center")
+System.print(list.items)
+`);
+    expect(r.errors).toEqual([]);
+    expect(r.out).toBe("center\n");
+    const list = kept[0] as unknown as WidgetNode & {
+      getRowWidgets(): readonly WidgetNode[];
+      getSelectedIndex(): number | null;
+    };
+    const renderer = new RecordingRenderer();
+    const mounted = list.mount(renderer, "items-vm");
+    renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+    const texts = () => list.getRowWidgets().map(firstCellText);
+    await until(() => texts().join() === "Ada,Grace");
+    expect(texts()).toEqual(["Ada", "Grace"]);
+    const ada = list.getRowWidgets()[0];
+    await run(`names.value = ["Hedy"] + names.value`);
+    await until(() => texts().join() === "Hedy,Ada,Grace");
+    expect(texts()).toEqual(["Hedy", "Ada", "Grace"]);
+    // Ada's row moved down one; it was not built again.
+    expect(list.getRowWidgets()[1]).toBe(ada);
+    const picked = await run(`list.selectedItem = "Grace"\nSystem.print(list.selectedItem)`);
+    expect(picked.errors).toEqual([]);
+    expect(picked.out).toBe("Grace\n");
+    await until(() => list.getSelectedIndex() === 2);
+    expect(list.getSelectedIndex()).toBe(2);
+    // The user's own pick (a press on Hedy's row) reaches selectedItem
+    // through the key the list holds, not the index the event carries.
+    const hedy = list.getRowWidgets()[0] as WidgetNode;
+    renderer.emit({
+      type: "pointer",
+      id: hedy.id,
+      phase: "down",
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 1,
+      clientY: 1,
+      pressure: 0.5,
+      bounds: { left: 0, top: 0, right: 320, bottom: 24, width: 320, height: 24 },
+      modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+    });
+    await until(() => list.getSelectedIndex() === 0);
+    expect(list.getSelectedIndex()).toBe(0);
+    let shown = "";
+    for (let i = 0; i < 20 && shown !== "Hedy\n"; i++) {
+      shown = (await run(`System.print(list.selectedItem)`)).out;
+      await tick();
+    }
+    expect(shown).toBe("Hedy\n");
+    mounted.dispose();
+  });
+
+for (const thread of ["main", "worker"] as const)
+  test(`keys a program gives a Repeater bound to items go whole when the items next change (${thread})`, async () => {
+    // A list bound to Items owns its keys. The program's own rowKeys (here
+    // a different count, and then the same count) put the widget's keys out
+    // of step; the next change of items sends the items' keys whole rather
+    // than a splice the widget would refuse (or apply to the wrong keys).
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for Repeater
+import "gui/toolkit" for Text
+import "std/signal" for Signal
+var names = Signal.new(["Ada", "Grace"])
+var list = Repeater.new().items(names) {|name, index| Text.new(name) }
+Probe.keep(list)
+`);
+    expect(r.errors).toEqual([]);
+    const list = kept[0] as unknown as WidgetNode & {
+      getRowWidgets(): readonly WidgetNode[];
+      getRowKeys(): readonly (string | number)[];
+    };
+    const renderer = new RecordingRenderer();
+    const mounted = list.mount(renderer, "items-own-keys");
+    renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+    const texts = () => list.getRowWidgets().map(firstCellText);
+    await until(() => texts().join() === "Ada,Grace");
+    const drift = await run(`list.rowKeys = ["x", "y", "z"]\nnames.value = names.value + ["Hedy"]`);
+    expect(drift.errors).toEqual([]);
+    await until(() => texts().join() === "Ada,Grace,Hedy");
+    expect(texts()).toEqual(["Ada", "Grace", "Hedy"]);
+    expect(list.getRowKeys()).not.toContain("x");
+    const same = await run(`list.rowKeys = ["p", "q", "r"]\nnames.value = ["Alan"] + names.value`);
+    expect(same.errors).toEqual([]);
+    await until(() => texts().join() === "Alan,Ada,Grace,Hedy");
+    expect(texts()).toEqual(["Alan", "Ada", "Grace", "Hedy"]);
+    // In step again: the next change splices.
+    const appended = await run(`names.value = names.value + ["Linus"]`);
+    expect(appended.errors).toEqual([]);
+    await until(() => texts().join() === "Alan,Ada,Grace,Hedy,Linus");
+    mounted.dispose();
+  });
+
+for (const thread of ["main", "worker"] as const)
+  test(`a ListView's items(source) shows the default row, or the block's, and picks by item (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for ListView
+import "gui/toolkit" for Text
+import "std/signal" for Signal
+var names = Signal.new(["Ada", "Grace"])
+var plain = ListView.new().items(names)
+var custom = ListView.new().items(names) {|name| Text.new("<%(name)>") }
+var many = ListView.new().items(Signal.new((0...1000).toList))
+Probe.keep(plain)
+Probe.keep(custom)
+Probe.keep(many)
+// Widget's own items(value) (the cross alignment) still takes a String.
+plain.items("center")
+System.print(plain.items)
+`);
+    expect(r.errors).toEqual([]);
+    expect(r.out).toBe("center\n");
+    type Rows = WidgetNode & {
+      getRowWidgets(): readonly WidgetNode[];
+      getSelectedIndex(): number | null;
+      getValue(): unknown;
+    };
+    const [plain, custom, many] = kept as unknown as [Rows, Rows, Rows];
+    const renderer = new RecordingRenderer();
+    const mounted = [plain, custom, many].map((list, i) => {
+      const m = list.mount(renderer, `listview-vm-${String(i)}`);
+      renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+      return m;
+    });
+    const texts = (list: Rows) => list.getRowWidgets().map(firstCellText);
+    await until(
+      () => texts(plain).join() === "Ada,Grace" && texts(custom).join() === "<Ada>,<Grace>",
+    );
+    expect(texts(plain)).toEqual(["Ada", "Grace"]);
+    expect(texts(custom)).toEqual(["<Ada>", "<Grace>"]);
+    const picked = await run(`plain.selectedItem = "Grace"\nSystem.print(plain.selectedItem)`);
+    expect(picked.errors).toEqual([]);
+    expect(picked.out).toBe("Grace\n");
+    await until(() => plain.getSelectedIndex() === 1);
+    expect(plain.getSelectedIndex()).toBe(1);
+    // A long list windows its rows: scrolling hands rows back to the
+    // program, which builds others, with no error.
+    await until(() => texts(many).length > 0);
+    expect(texts(many)[0]).toBe("0");
+    for (let i = 1; i <= 5; i++) {
+      renderer.emit({
+        type: "scroll",
+        id: many.id,
+        left: 0,
+        top: i * 4000,
+        width: 320,
+        height: 200,
+      });
+      await tick();
+    }
+    await until(() => texts(many).includes("800") || texts(many).includes("820"));
+    expect(texts(many)).not.toContain("0");
+    expect(requireFixture(vm, "widgets-vm.test.ts:1196: expected vm").errors()).toEqual([]);
+    for (const m of mounted) m.dispose();
+  });
+
+for (const thread of ["main", "worker"] as const)
+  test(`a ListView filled from a list literal of strings shows each, picks by value, and keeps two equal strings as two rows (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for ListView
+var list = ListView.new().items(["Ada", "Grace", "Ada"])
+Probe.keep(list)
+list.selectedItem = "Grace"
+System.print(list.selectedItem)
+`);
+    expect(r.errors).toEqual([]);
+    expect(r.out).toBe("Grace\n");
+    type Rows = WidgetNode & {
+      getRowWidgets(): readonly WidgetNode[];
+      getSelectedIndex(): number | null;
+    };
+    const [list] = kept as unknown as [Rows];
+    const renderer = new RecordingRenderer();
+    const mounted = list.mount(renderer, "listview-vm-literal");
+    renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+    const texts = () => list.getRowWidgets().map(firstCellText);
+    await until(() => texts().join() === "Ada,Grace,Ada");
+    expect(texts()).toEqual(["Ada", "Grace", "Ada"]);
+    await until(() => list.getSelectedIndex() === 1);
+    expect(list.getSelectedIndex()).toBe(1);
+    // The second "Ada" is a row of its own: the user's press picks it, not the first.
+    renderer.emit({
+      type: "press",
+      id: list.getRowWidgets()[2].id,
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 320, bottom: 24, width: 320, height: 24 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    let shown = "";
+    for (let i = 0; i < 20 && shown !== "Ada 2\n"; i++) {
+      shown = (await run(`System.print("%(list.selectedItem) %(list.selectedIndex)")`)).out;
+      await tick();
+    }
+    expect(shown).toBe("Ada 2\n");
+    expect(list.getSelectedIndex()).toBe(2);
+    expect(requireFixture(vm, "widgets-vm.test.ts:1246: expected vm").errors()).toEqual([]);
+    mounted.dispose();
+  });
+
+/** A Select's open list and closed face, as the host has them. */
+type SelectNode = WidgetNode & {
+  getRowWidgets(): readonly WidgetNode[];
+  getSelectedIndex(): number | null;
+};
+
+/** The first text under a widget, depth first (what a row or face shows). */
+function firstText(node: WidgetNode): string | null {
+  const text = (node as unknown as { getText?(): string }).getText?.();
+  if (typeof text === "string" && text !== "") return text;
+  for (const child of node.childNodes) {
+    const found = firstText(child);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+/** Mounts a Select on a desktop, opens it with a click, and plays a user's
+ *  click on the row at `index` of its open list. */
+async function pickInSelect(select: SelectNode, index: number): Promise<string[]> {
+  const { environment, renderer } = recordingEnvironment(400);
+  environment.mount(select);
+  const bounds = { left: 0, top: 0, right: 120, bottom: 26, width: 120, height: 26 };
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  // The size the open list measures at (the recording renderer lays nothing out).
+  renderer.commandResults.push({ type: "rect", rect: { ...bounds, bottom: 90, height: 90 } });
+  renderer.emit({
+    type: "press",
+    id: select.id,
+    button: 0,
+    clientX: 5,
+    clientY: 5,
+    clickCount: 1,
+    bounds,
+    modifiers,
+  });
+  await until(
+    () =>
+      select.getRowWidgets().length > 0 &&
+      select.getRowWidgets().every((r) => firstText(r) !== null),
+  );
+  const shown = select.getRowWidgets().map((row) => firstText(row) ?? "");
+  const row = select.getRowWidgets()[index];
+  // As a browser reports a click: the pointer goes down on the row, and the
+  // press names the list (its press target).
+  renderer.emit({
+    type: "pointer",
+    id: row.id,
+    phase: "down",
+    pointerId: 1,
+    pointerType: "mouse",
+    primary: true,
+    button: 0,
+    buttons: 1,
+    clientX: 5,
+    clientY: 5,
+    movementX: 0,
+    movementY: 0,
+    pressure: 0.5,
+    bounds,
+    modifiers,
+  });
+  renderer.emit({
+    type: "press",
+    id: requireFixture(row.parent, "widgets-vm.test.ts:1314: expected row.parent").id,
+    button: 0,
+    clientX: 5,
+    clientY: 5,
+    clickCount: 1,
+    bounds,
+    modifiers,
+  });
+  return shown;
+}
+
+for (const thread of ["main", "worker"] as const)
+  test(`a Select filled by items shows the picked item's label and picks by item (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for Select
+var size = Select.new().items(["Small", "Medium", "Large"])
+Probe.keep(size)
+size.selectedItem = "Large"
+System.print([size.selectedItem, size.selectedIndex])
+`);
+    expect(r.errors).toEqual([]);
+    expect(r.out).toBe("[Large, 2]\n");
+    const [select] = kept as unknown as [SelectNode];
+    // The closed list shows the picked item's row: its text.
+    await until(() => firstText(select) === "Large");
+    expect(firstText(select)).toBe("Large");
+    // The user opens it and picks Small: the program sees the item.
+    expect(await pickInSelect(select, 0)).toEqual(["Small", "Medium", "Large"]);
+    let shown = "";
+    for (let i = 0; i < 40 && shown !== "Small 0\n"; i++) {
+      shown = (await run(`System.print("%(size.selectedItem) %(size.selectedIndex)")`)).out;
+      await tick();
+    }
+    expect(shown).toBe("Small 0\n");
+    await until(() => firstText(select) === "Small");
+    expect(firstText(select)).toBe("Small");
+    expect(select.getRowWidgets()).toEqual([]);
+    expect(requireFixture(vm, "widgets-vm.test.ts:1352: expected vm").errors()).toEqual([]);
+  });
+
+for (const thread of ["main", "worker"] as const)
+  test(`a Select's open list gives its rows back to the program when it closes (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for Select
+import "gui/toolkit" for Text
+import "std/signal" for Signal
+var built = 0
+var ended = 0
+var pick = Select.new().items(["a", "b", "c"]) {|item|
+  built = built + 1
+  Signal.onCleanup { ended = ended + 1 }
+  return Text.new(item)
+}
+Probe.keep(pick)
+`);
+    expect(r.errors).toEqual([]);
+    const [select] = kept as unknown as [SelectNode];
+    await pickInSelect(select, 1);
+    // Built: the three open rows and the new face; ended: the open rows.
+    let shown = "";
+    for (let i = 0; i < 40 && shown !== "4 3 b\n"; i++) {
+      shown = (await run(`System.print("%(built) %(ended) %(pick.selectedItem)")`)).out;
+      await tick();
+    }
+    expect(shown).toBe("4 3 b\n");
+    expect(requireFixture(vm, "widgets-vm.test.ts:1381: expected vm").errors()).toEqual([]);
+  });
+
+for (const thread of ["main", "worker"] as const)
+  test(`two equal strings are two entries (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for Select
+var who = Select.new().items(["Ada", "Grace", "Ada"])
+Probe.keep(who)
+System.print(who.rowKeys.count)
+`);
+    expect(r.errors).toEqual([]);
+    expect(r.out).toBe("3\n");
+    const [select] = kept as unknown as [SelectNode];
+    // The second "Ada" is an entry of its own: the user's click picks it.
+    expect(await pickInSelect(select, 2)).toEqual(["Ada", "Grace", "Ada"]);
+    let shown = "";
+    for (let i = 0; i < 40 && shown !== "Ada 2\n"; i++) {
+      shown = (await run(`System.print("%(who.selectedItem) %(who.selectedIndex)")`)).out;
+      await tick();
+    }
+    expect(shown).toBe("Ada 2\n");
+    expect(select.getSelectedIndex()).toBe(2);
+    expect(requireFixture(vm, "widgets-vm.test.ts:1405: expected vm").errors()).toEqual([]);
+  });
+
+for (const thread of ["main", "worker"] as const)
+  test(`a pick made in code with selectedIndex is the selectedItem at once (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for ListView
+import "std/signal" for Signal
+var list = ListView.new().items(["a", "b", "c"])
+var picked = Signal.computed { list.selectedItem }
+System.print(list.selectedItem)
+list.selectedIndex = 1
+System.print([list.selectedIndex, list.selectedItem, picked.value])
+list.selectedIndex = null
+System.print(list.selectedItem)
+`);
+    expect(r.errors).toEqual([]);
+    expect(r.out).toBe("null\n[1, b, b]\nnull\n");
+  });
+
+for (const kind of ["ListView", "Repeater", "Select"] as const)
+  for (const thread of ["main", "worker"] as const)
+    test(`a ${kind}'s pick made in code reaches its linked cell and what reads selectedItem, unreported (${thread})`, async () => {
+      // A pick is a pick, made by the user or in code: a two-way linked cell
+      // (a no-code form's Selected) and a Computed over selectedItem follow
+      // both. Only the user's is reported (SelectionChange).
+      await boot(thread);
+      const r = await run(`
+import "gui/lists" for ${kind}
+import "gui/toolkit" for Text
+import "std/signal" for Signal
+var xs = ["a", "b", "c"]
+var list = ${kind}.new().items(xs) {|x| Text.new(x) }
+var cell = Signal.new(null)
+list.linkSelectedItem(cell)
+var reported = 0
+list.onSelectionChange {|e| reported = reported + 1 }
+var runs = 0
+var shown = Signal.computed {
+  runs = runs + 1
+  return list.selectedItem
+}
+var seen = Signal.effect { shown.value }
+var before = runs
+list.selectedIndex = 1
+System.print([cell.value, shown.value, runs > before])
+list.selectedKey(list.getRowKeys()[2])
+System.print([cell.value, shown.value])
+list.selectedIndex(0)
+System.print(cell.value)
+list.selectedIndex = null
+System.print([cell.value, shown.value])
+list.selectedIndex = 2
+list.selectedKey(null)
+System.print([cell.value, list.selectedItem])
+System.print(reported)
+`);
+      expect(r.errors).toEqual([]);
+      expect(r.out).toBe("[b, b, true]\n[c, c]\na\n[null, null]\n[null, null]\n0\n");
+    });
+
+for (const thread of ["main", "worker"] as const)
+  test(`a refused selectedIndex leaves the linked cell where it was (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for ListView
+import "std/signal" for Signal
+var list = ListView.new().items(["a", "b"])
+var cell = Signal.new(null)
+list.linkSelectedItem(cell)
+list.selectedIndex = 1
+list.selectedIndex = 5
+System.print([cell.value, list.selectedItem])
+`);
+    // The page refuses the place (a post's failure, reported by member);
+    // the VM's pick never moved.
+    expect(r.out).toBe("[b, b]\n");
+    expect(r.errors.join("\n")).toContain("no row at 5");
+  });
+
+for (const thread of ["main", "worker"] as const)
+  test(`a ListView's default row follows its item's cells without being built again (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for ListView
+import "std/signal" for Signal
+class Person {
+  construct new(name) { _name = Signal.new(name) }
+  name { _name }
+  toString { _name.value }
+}
+var ada = Person.new("Ada")
+var people = Signal.new([ada, Person.new("Grace")])
+var list = ListView.new().items(people)
+Probe.keep(list)
+`);
+    expect(r.errors).toEqual([]);
+    type Rows = WidgetNode & { getRowWidgets(): readonly WidgetNode[] };
+    const [list] = kept as unknown as [Rows];
+    const renderer = new RecordingRenderer();
+    const mounted = list.mount(renderer, "listview-vm-follow");
+    renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+    const texts = () => list.getRowWidgets().map(firstCellText);
+    await until(() => texts().join() === "Ada,Grace");
+    const before = list.getRowWidgets();
+    const renamed = await run(`ada.name.set("Augusta")`);
+    expect(renamed.errors).toEqual([]);
+    await until(() => texts().join() === "Augusta,Grace");
+    expect(texts()).toEqual(["Augusta", "Grace"]);
+    // The same rows: the label followed the cell.
+    expect(list.getRowWidgets()).toEqual(before);
+    expect(list.getRowWidgets()[0]).toBe(before[0]);
+    expect(requireFixture(vm, "widgets-vm.test.ts:1521: expected vm").errors()).toEqual([]);
+    mounted.dispose();
+  });
+
+for (const thread of ["main", "worker"] as const)
+  test(`a ListView's items(source) rows look exactly like its ListViewItem rows (${thread})`, async () => {
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for ListView
+import "std/signal" for Signal
+var fromItems = ListView.new().items(Signal.new(["Ada", "Grace"]))
+var fromRows = ListView.new([{"id": "Ada", "label": "Ada"}, {"id": "Grace", "label": "Grace"}])
+Probe.keep(fromItems)
+Probe.keep(fromRows)
+fromItems.selectedItem = "Grace"
+fromRows.value = "Grace"
+`);
+    expect(r.errors).toEqual([]);
+    type Rows = WidgetNode & { getRowWidgets(): readonly WidgetNode[] };
+    const [fromItems, fromRows] = kept as unknown as [Rows, Rows];
+    const renderer = new RecordingRenderer();
+    const mounted = [fromItems, fromRows].map((list, i) => {
+      const m = list.mount(renderer, `looks-${String(i)}`);
+      renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+      return m;
+    });
+    const label = (list: Rows, i: number) => {
+      const row = list.getRowWidgets()[i];
+      return row ? firstCellText(row) : undefined;
+    };
+    await until(
+      () =>
+        label(fromItems, 1) === "Grace" &&
+        fromItems.getRowWidgets()[1].state.semantics.selected === true,
+    );
+    // What a renderer draws: the list's type, each row's box and paint
+    // (padding, foreground, the hover and selected washes), its label's.
+    const look = (list: Rows) => ({
+      list: list.state.paint.typography,
+      rows: list.getRowWidgets().map((row) => ({
+        layout: row.state.layout,
+        paint: row.state.paint,
+        selected: row.state.semantics.selected,
+        role: row.state.semantics.role,
+        label: {
+          layout: row.childNodes[0].state.layout,
+          paint: row.childNodes[0].state.paint,
+          text: row.childNodes[0].state.content.text,
+        },
+      })),
+    });
+    expect(look(fromItems)).toEqual(look(fromRows));
+    expect(look(fromItems).rows[1].selected).toBe(true);
+    expect(requireFixture(vm, "widgets-vm.test.ts:1574: expected vm").errors()).toEqual([]);
+    for (const m of mounted) m.dispose();
   });

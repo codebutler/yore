@@ -56,6 +56,7 @@ import type {
   EventIR,
   FieldIR,
   FunctionIR,
+  LeftOutIR,
   MethodIR,
   ParamIR,
   ProgramIR,
@@ -153,6 +154,13 @@ type ClassBuilder = {
   -readonly [K in keyof ClassIR]: ClassIR[K] extends readonly (infer E)[] ? E[] : ClassIR[K];
 };
 
+/** The class-level designer facts a subclass inherits (designer.ts reads
+ *  them up the lineage), so a private ancestor's fold into its subclass:
+ *  `@wren-exclusive-group`, `@wren-placed`, `@wren-design-outline`,
+ *  `@wren-paint-surface`. Own-only facts (`@wren-role`, `@wren-control
+ *  order=`) are not here. */
+const FOLDED_CLASS_FACTS = ["exclusiveGroup", "placed", "designOutline", "paintSurface"] as const;
+
 interface Ctx {
   readonly where: string;
   /** The name the declaration wrote for the type (`sample: ResizeSample`),
@@ -164,22 +172,8 @@ interface Ctx {
   readonly typeExpr?: string;
 }
 
-export interface ReadOptions {
-  /** Exports and members left out (sdk/wren/gen/not-generated.ts: after
-   *  the release, or TypeScript only by design): `Name` (an export of a
-   *  tagged module), `Class.member` (a member TS declares on class `Class`,
-   *  or a field of a value interface), with `*` matching any run of
-   *  characters. An entry that matches nothing is a generation error, so
-   *  the lists cannot outlive their reasons. */
-  readonly notGenerated?: readonly string[];
-}
-
 /** Read `files` (repo-relative) into the IR. Throws GenerationError. */
-export function readProgram(
-  root: string,
-  files: readonly string[],
-  options: ReadOptions = {},
-): ProgramIR {
+export function readProgram(root: string, files: readonly string[]): ProgramIR {
   const config = ts.readConfigFile(join(root, "tsconfig.json"), ts.sys.readFile.bind(ts.sys));
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
   // An app's service is checked against what its create() publishes
@@ -239,23 +233,16 @@ export function readProgram(
     }
     return literalOrders.get(literalKey(values)) ?? [...values];
   }
-  const deferred = (options.notGenerated ?? []).map((entry) => ({
-    entry,
-    re: new RegExp(`^${entry.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`),
-    used: false,
-  }));
-  /** Is `key` (`Name` or `Class.member`) deferred? Marks the entry used. */
-  function isDeferred(key: string): boolean {
-    let hit = false;
-    for (const d of deferred)
-      if (d.re.test(key)) {
-        d.used = true;
-        hit = true;
-      }
-    return hit;
+  /** Declarations `@wren-ts-only` / `@wren-after-release` leave out, by
+   *  key (a member a private ancestor folds into several classes is one). */
+  const leftOut = new Map<string, LeftOutIR>();
+  /** Does `tags` leave the declaration out of Wren? Records it under `key`. */
+  function isLeftOut(tags: Tags | undefined, key: string, node: ts.Node): boolean {
+    if (!tags?.notInWren) return false;
+    if (!leftOut.has(key))
+      leftOut.set(key, { key, ...tags.notInWren, file: rel(node.getSourceFile()) });
+    return true;
   }
-  /** Is `name` deferred? (No bookkeeping: a check, not a use.) */
-  const deferredName = (name: string) => deferred.some((d) => d.re.test(name));
   /** Classes a tagged module exports (declared there, or re-exported). */
   const exportedClasses = new Set<ts.ClassDeclaration>();
   const wrenParams = (params: readonly ParamIR[]) => params.filter((p) => !p.context && !p.hidden);
@@ -321,6 +308,18 @@ export function readProgram(
   function tagsOf(node: ts.Node, site: TagSite, where: string): Tags {
     const { tags, errors } = readTags(rawTags(jsDocs(node)), site, where);
     problems.push(...errors);
+    return tags;
+  }
+
+  /** A private (folded) ancestor's class tags, read once per declaration
+   *  however many subclasses fold it, so its errors are reported once. */
+  const foldedTags = new Map<ts.ClassDeclaration, Tags>();
+  function foldedClassTags(base: ts.ClassDeclaration): Tags {
+    let tags = foldedTags.get(base);
+    if (!tags) {
+      tags = tagsOf(base, "class", `${rel(base.getSourceFile())}: ${String(base.name?.getText())}`);
+      foldedTags.set(base, tags);
+    }
     return tags;
   }
 
@@ -863,18 +862,27 @@ export function readProgram(
     }
     if (bools.length) parts.push({ k: "bool" });
     // Arrays and classes are alternatives of their own (`string | Run |
-    // (string | Run)[]`); a class not generated (not-generated.ts) drops
-    // out, so the union widens when its class lands.
-    const isClassType = (t: ts.Type) =>
-      (t.getSymbol()?.declarations ?? []).some((d) => ts.isClassDeclaration(d));
-    for (const t of objects.filter((o) => checker.isArrayType(o) || isClassType(o))) {
-      const symbol = t.getSymbol();
-      if (isClassType(t) && symbol && isDeferred(symbol.name)) continue;
+    // (string | Run)[]`); a class left out of Wren (`@wren-ts-only`,
+    // `@wren-after-release`) drops out, so the union widens when its class
+    // lands.
+    const classDeclOf = (t: ts.Type) =>
+      (t.getSymbol()?.declarations ?? []).find((d) => ts.isClassDeclaration(d));
+    for (const t of objects.filter((o) => checker.isArrayType(o) || classDeclOf(o))) {
+      const cls = classDeclOf(t);
+      if (
+        cls &&
+        isLeftOut(
+          foldedClassTags(cls),
+          checkedInvariant(t.getSymbol(), "required t.getSymbol()").name,
+          cls,
+        )
+      )
+        continue;
       const one = mapType(t, ctx, depth + 1);
       if (!one) return null;
       parts.push(one);
     }
-    const shaped = objects.filter((o) => !checker.isArrayType(o) && !isClassType(o));
+    const shaped = objects.filter((o) => !checker.isArrayType(o) && !classDeclOf(o));
     if (shaped.length === 1) {
       const one = mapType(checkedInvariant(shaped[0], "required shaped[0]"), ctx, depth + 1);
       if (!one) return null;
@@ -1063,7 +1071,8 @@ export function readProgram(
       const tags = decl ? tagsOf(decl, "field", where) : undefined;
       if (tags?.hidden || prop.name.startsWith("_")) continue;
       const holderName = decl ? holderOf(decl) : undefined;
-      if (holderName && isDeferred(`${holderName}.${prop.name}`)) continue;
+      if (decl && isLeftOut(tags, holderName ? `${holderName}.${prop.name}` : prop.name, decl))
+        continue;
       const pt = checker.getTypeOfSymbol(prop);
       // A `@wren-local` no-argument method (an event's preventDefault()):
       // recorded in the VM, read by the embedder after the handler.
@@ -1113,11 +1122,18 @@ export function readProgram(
         continue;
       }
       const optional = (prop.flags & ts.SymbolFlags.Optional) !== 0;
+      if (tags?.formula && mapped.k !== "string") {
+        problems.push(`${where}: @wren-formula is for a String field (the formula's text).`);
+        ok = false;
+        continue;
+      }
       fields.push({
         name: tags?.name ?? prop.name,
         tsName: prop.name,
         type: optional && !mapped.optional ? { ...mapped, optional: true } : mapped,
         description: decl ? docOf(jsDocs(decl)).description : "",
+        ...(tags?.formula ? { formula: tags.formula } : {}),
+        ...(tags?.rowsFrom ? { rowsFrom: tags.rowsFrom } : {}),
       });
     }
     return ok ? { fields, context, flags } : null;
@@ -1202,9 +1218,9 @@ export function readProgram(
       );
       return null;
     }
-    if (isDeferred(tsName)) {
+    if (tags.notInWren) {
       problems.push(
-        `${where}: a member's type reaches this class that is not generated (not-generated.ts); list the member too.`,
+        `${where}: a member's type reaches this @wren-${tags.notInWren.kind} class; leave the member out too (@wren-ts-only or @wren-after-release, with why).`,
       );
       return null;
     }
@@ -1266,6 +1282,12 @@ export function readProgram(
     const ir: ClassBuilder = {
       ...(control ? { control } : {}),
       ...(tags.tray !== undefined ? { tray: { spec: tags.tray.trim() } } : {}),
+      ...(tags.exclusiveGroup !== undefined ? { exclusiveGroup: tags.exclusiveGroup } : {}),
+      ...(tags.placed !== undefined ? { placed: tags.placed } : {}),
+      ...(tags.designOutline !== undefined ? { designOutline: tags.designOutline } : {}),
+      ...(tags.role !== undefined ? { role: tags.role } : {}),
+      ...(tags.paintSurface !== undefined ? { paintSurface: tags.paintSurface } : {}),
+      ...(tags.trayDispose !== undefined ? { trayDispose: tags.trayDispose } : {}),
       name: tags.name ?? tsName,
       tsName,
       kind,
@@ -1408,7 +1430,7 @@ export function readProgram(
       // file (the kernel's WidgetNode); a private one (internal/, platform)
       // folds into its subclass.
       const basePublic = !isInternal(base);
-      if ((exportedClasses.has(base) || basePublic) && !deferredName(base.name?.getText() ?? "")) {
+      if ((exportedClasses.has(base) || basePublic) && !foldedClassTags(base).notInWren) {
         const parent = classFor(base);
         if (parent) ir.extends = parent.name;
         // Members an ancestor declares are the superclass's to generate.
@@ -1429,6 +1451,15 @@ export function readProgram(
               "member",
               `${checkedInvariant(sources[i], "required sources[i]").file}: ${ir.name}.${n}`,
             );
+            // So does `@wren-template` (a subclass's own default row, on
+            // the hook it overrides).
+            if (t.template) {
+              if (ir.template)
+                problems.push(
+                  `${checkedInvariant(sources[i], "required sources[i]").file}: @wren-template is given twice in ${ir.name}.`,
+                );
+              else ir.template = t.template;
+            }
             if (t.design !== undefined || t.default !== undefined) {
               const overrides = new Map(ir.designOverrides ?? []);
               overrides.set(n, {
@@ -1443,6 +1474,15 @@ export function readProgram(
         }
         break;
       }
+      // A private ancestor folds into its subclass, its class-level
+      // designer facts included: each inherited one (FOLDED_CLASS_FACTS)
+      // the class does not declare itself is the nearest folded ancestor's
+      // (a Shape paints itself through Drawn). Own-only facts (`role`,
+      // `@wren-control order=`) never fold.
+      const folded = foldedClassTags(base);
+      for (const key of FOLDED_CLASS_FACTS)
+        if (ir[key] === undefined && folded[key] !== undefined)
+          (ir as Record<typeof key, unknown>)[key] = folded[key];
       take(base, false);
     }
     /** One-parameter fluent methods and zero-parameter readers, by name:
@@ -1549,7 +1589,7 @@ export function readProgram(
         const where = `${ir.file}: ${owner} constructor`;
         if (refuseOperator(m, where, "a constructor")) continue;
         const tags = tagsOf(m, "member", where);
-        if (tags.hidden || isDeferred(`${declOwner}.constructor`)) continue;
+        if (tags.hidden || isLeftOut(tags, `${declOwner}.constructor`, m)) continue;
         const fn = readFunction(m, "new", where, tags);
         if (fn) ir.constructor = fn;
         addSlots(m, tags, where, null);
@@ -1558,7 +1598,7 @@ export function readProgram(
       if (!isPublic(m)) continue;
       const tsName = m.name.getText();
       const where = `${declFile}: ${declOwner}.${tsName}`;
-      if (isDeferred(`${declOwner}.${tsName}`)) continue;
+      if (isLeftOut(tagsOf(m, "member", where), `${declOwner}.${tsName}`, m)) continue;
       if (ts.isGetAccessorDeclaration(m) || ts.isSetAccessorDeclaration(m)) {
         // Accessors are read after the methods; refuse a subscript on
         // either half here, where each half is seen.
@@ -1578,6 +1618,39 @@ export function readProgram(
         continue;
       }
       if (ts.isMethodDeclaration(m)) addSlots(m, tags, where, tsName);
+      // `@wren-template` declares that a designer's row template fills the
+      // class's rows; whether the class has the rows API is checked once
+      // every member is read.
+      if (tags.template) {
+        if (ir.template) problems.push(`${where}: @wren-template is given twice in ${owner}.`);
+        else ir.template = tags.template;
+      }
+      // `@wren-spec`/`@wren-editor` and `@wren-rows` declare designer
+      // capabilities of a member; their shapes are checked once every
+      // member is read.
+      if (tags.spec) {
+        const specs = ir.specs ?? [];
+        if (specs.some((s) => s.key === tags.spec))
+          problems.push(`${where}: @wren-spec ${tags.spec} is given twice in ${owner}.`);
+        else
+          ir.specs = [
+            ...specs,
+            {
+              key: tags.spec,
+              member: tags.name ?? tsName,
+              ...(tags.editor ? { editor: tags.editor } : {}),
+              ...(tags.default !== undefined ? { default: tags.default.trim() } : {}),
+            },
+          ];
+      } else if (tags.editor)
+        problems.push(`${where}: @wren-editor names the editor of a @wren-spec.`);
+      if (tags.rows) {
+        if (ir.rowsSetter) problems.push(`${where}: @wren-rows is given twice in ${owner}.`);
+        else {
+          ir.rowsSetter = tags.name ?? tsName;
+          if (tags.rows.dim !== undefined) ir.rowsDim = tags.rows.dim;
+        }
+      }
       const hook =
         ts.isMethodDeclaration(m) && !isStatic && ir.kind === "handle" && /^on[A-Z]/.test(tsName);
       if (tags.borrowed && !hook) {
@@ -1749,6 +1822,22 @@ export function readProgram(
           "Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.",
         docs: '```wren\nimport "gui/toolkit" for Box, Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Box.new().flow("column").each(names) {|n| Text.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
       });
+    // A list with the on-request rows API (fluent `rowKeys(list)`,
+    // `spliceRowKeys(at, removed, list, expected)` and `selectedKey(key)`, and the RowNeeded, RowReleased and SelectionChange
+    // events) follows a list with `items(source) {|item, index| … }`, one
+    // row per item kept by identity, and picks by item with `selectedItem`.
+    // By the API's shape, never by a class name: a subclass inherits both.
+    const rowsApi =
+      ir.kind === "handle" &&
+      ["rowKeys", "spliceRowKeys", "selectedKey"].every((n) =>
+        ir.methods.some((m) => m.name === n && m.fluent),
+      ) &&
+      ["RowNeeded", "RowReleased", "SelectionChange"].every((n) =>
+        ir.events.some((e) => e.name === n),
+      );
+    if (rowsApi) pushRowsMembers(ir);
+    // `@wren-rows`: a setter that takes the rows whole, and the keyed pick.
+    if (ir.rowsSetter && rowValuesShape(ir, problems)) pushRowsMembers(ir, ir.rowsSetter);
     // A one-parameter fluent method with a reader (`text()`, `isText()`,
     // `getText()`) is also a property: `w.text = "OK"` and `w.text` are
     // sugar over the two methods, so Wrench's assignments and a chain are
@@ -1775,6 +1864,10 @@ export function readProgram(
         // What the setter takes (a Label's text: a String or a List of
         // strings, later runs), which may be wider than what reads back.
         type,
+        // What the reader gives back, when it differs: a read is typed by it.
+        ...(JSON.stringify(reader.returns) !== JSON.stringify(type)
+          ? { reads: reader.returns }
+          : {}),
         readOnly: false,
         sugar: {
           get: reader.name,
@@ -2102,6 +2195,7 @@ export function readProgram(
     if (!first || !ts.isIdentifier(first.name)) return undefined;
     const sym = checker.getNonNullableType(checker.getTypeAtLocation(first));
     const symName = sym.getSymbol()?.name ?? sym.aliasSymbol?.name;
+    // wren-name-ok: sdk/std/signal.ts's types, which a bind<Stem> parameter takes
     if (symName !== "ReadSignal" && symName !== "Signal") return undefined;
     const param = first.name.text;
     const found: { setter: string | null; negate: boolean } = { setter: null, negate: false };
@@ -2552,8 +2646,7 @@ export function readProgram(
       const tagNode = ts.isVariableDeclaration(decl) ? decl.parent.parent : decl;
       const tags = tagsOf(tagNode, site, where);
       if (tags.hidden || exp.name.startsWith("_")) continue;
-      const declName = (decl as ts.NamedDeclaration).name?.getText();
-      if (isDeferred(exp.name) || (declName && isDeferred(declName))) continue;
+      if (isLeftOut(tags, exp.name, tagNode)) continue;
       if (ts.isClassDeclaration(decl)) {
         classFor(decl);
         continue;
@@ -2763,6 +2856,228 @@ export function readProgram(
         type: { k: "handle", cls: common, byName: true, optional: true, param: "T" },
         description: "The object the event happened to: the one whose handler or block it is.",
       });
+    }
+  }
+
+  // `@wren-template` needs the on-request rows API, on the class or an
+  // ancestor (a subclass inherits `items`). `default=<member>` names a
+  // member of the lineage that makes an item's row from its text, and the
+  // class gets `items(source)` with no block, rendering each item with it.
+  {
+    const byName = new Map([...classes.values()].map((c) => [c.name, c]));
+    const lineageOf = (c: ClassBuilder): ClassBuilder[] => {
+      const out: ClassBuilder[] = [];
+      for (
+        let at: ClassBuilder | undefined = c;
+        at;
+        at = at.extends ? byName.get(at.extends) : undefined
+      )
+        out.push(at);
+      return out;
+    };
+    for (const c of byName.values()) {
+      if (!c.template) continue;
+      const chain = lineageOf(c);
+      if (!chain.some((k) => k.methods.some((m) => m.vm?.kind === "items"))) {
+        problems.push(
+          `${c.file}: ${c.name}: @wren-template needs the on-request rows API (fluent rowKeys and selectedKey, onRowNeeded, onRowReleased, onSelectionChange).`,
+        );
+        continue;
+      }
+      const render = c.template.default;
+      if (render === undefined) continue;
+      const maker = chain
+        .flatMap((k) => k.methods)
+        .find((m) => m.name === render && !m.vm && wrenParamCount(m) === 1);
+      if (!maker) {
+        problems.push(
+          `${c.file}: ${c.name}: @wren-template default=${render} names no method of one parameter (an item's text) that makes its row.`,
+        );
+        continue;
+      }
+      // An ancestor's own one-argument `items` (Widget's alignment setter)
+      // keeps taking a String; anything else is the rows' source.
+      const alignment = chain.some((k) =>
+        k.methods.some((m) => m.name === "items" && !m.vm && wrenParamCount(m) === 1),
+      );
+      // A class that declares the rows API itself already has `items(source,
+      // render)`: a descriptor holds one member per name, so its block
+      // becomes optional and that one member renders the default row.
+      const own = c.methods.findIndex((m) => m.vm?.kind === "items");
+      if (own >= 0) {
+        const rows = checkedInvariant(c.methods[own], "required c.methods[own]");
+        const [source, block] = rows.params as [ParamIR, ParamIR];
+        c.methods[own] = {
+          ...rows,
+          params: [source, { ...block, type: { ...block.type, optional: true } }],
+          vm: { kind: "items", default: { render, alignment } },
+          description: `Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render makes an item's row, built only while the list shows it, and an item kept by identity keeps its row wherever it moves. With no block each row is the one ${render} makes from the item's text.`,
+          docs: alignment
+            ? `${rows.docs}\n\nA String with no block is still the alignment of the children (\`items("center")\`).`
+            : rows.docs,
+        };
+        continue;
+      }
+      c.methods.push({
+        name: "items",
+        tsName: "items",
+        params: [
+          {
+            name: "source",
+            tsName: "source",
+            type: { k: "any", follows: { k: "list", of: { k: "any" } }, orValue: true },
+          },
+        ],
+        returns: { k: "void" },
+        async: false,
+        fluent: true,
+        vm: { kind: "itemsDefault", render, alignment },
+        description: `Keeps one row per item of a List (or a Signal, Computed or Fn holding one), each the row ${render} makes from the item's text: items with a block gives the rows of your own.`,
+        docs: alignment
+          ? 'A String is still the alignment of the children (`items("center")`).'
+          : "",
+      });
+    }
+  }
+
+  // The designer capabilities a control class declares name members of its
+  // lineage, checked here as `default=` is: `@wren-exclusive-group` a
+  // fluent method of one String parameter, each `@wren-placed` call a fluent
+  // method taking that many arguments, `@wren-design-outline` a reader.
+  {
+    const byName = new Map([...classes.values()].map((c) => [c.name, c]));
+    const lineageMethods = (c: ClassBuilder): MethodIR[] => {
+      const out: MethodIR[] = [];
+      for (
+        let at: ClassBuilder | undefined = c;
+        at;
+        at = at.extends ? byName.get(at.extends) : undefined
+      )
+        out.push(...at.methods);
+      return out;
+    };
+    for (const c of byName.values()) {
+      const setter = c.exclusiveGroup;
+      if (setter === undefined) continue;
+      const fits = lineageMethods(c).some(
+        (m) =>
+          m.name === setter &&
+          m.fluent &&
+          !m.vm &&
+          wrenParamCount(m) === 1 &&
+          checkedInvariant(
+            m.params.find((p) => !p.context && !p.hidden),
+            "required m.params.find((p) => !p.context && !p.hidden)",
+          ).type.k === "string",
+      );
+      if (!fits)
+        problems.push(
+          `${c.file}: ${c.name}: @wren-exclusive-group ${setter} names no fluent method of one String (the set's name).`,
+        );
+    }
+    for (const c of byName.values())
+      for (const [member, ...args] of c.placed ?? []) {
+        const takes = (m: MethodIR) => {
+          const params = m.params.filter((p) => !p.context && !p.hidden);
+          const required = params.filter((p) => !p.type.optional).length;
+          return args.length >= required && args.length <= params.length;
+        };
+        if (!lineageMethods(c).some((m) => m.name === member && m.fluent && !m.vm && takes(m)))
+          problems.push(
+            `${c.file}: ${c.name}: @wren-placed ${member} names no fluent method taking ${String(args.length)} argument${args.length === 1 ? "" : "s"}.`,
+          );
+      }
+    for (const c of byName.values()) {
+      const reader = c.designOutline;
+      if (reader === undefined) continue;
+      let found = false;
+      for (
+        let at: ClassBuilder | undefined = c;
+        at && !found;
+        at = at.extends ? byName.get(at.extends) : undefined
+      )
+        found =
+          at.props.some((p) => p.sugar?.get === reader || (p.viaMethod && p.tsName === reader)) ||
+          at.methods.some((m) => m.name === reader && !m.fluent && wrenParamCount(m) === 0);
+      if (!found)
+        problems.push(
+          `${c.file}: ${c.name}: @wren-design-outline ${reader} names no reader (a method of no arguments).`,
+        );
+    }
+    // `@wren-tray-dispose <member>`: a tray class's own declaration, naming
+    // an instance method of its lineage that a Wren caller calls with
+    // nothing.
+    for (const c of byName.values()) {
+      if (c.trayDispose === undefined) continue;
+      const where = `${c.file}: ${c.name}`;
+      if (!c.tray) {
+        problems.push(
+          `${where}: @wren-tray-dispose is for a @wren-tray class (what lets its item go at unload).`,
+        );
+        continue;
+      }
+      const lineage: ClassBuilder[] = [];
+      for (
+        let at: ClassBuilder | undefined = c;
+        at;
+        at = at.extends ? byName.get(at.extends) : undefined
+      )
+        lineage.push(at);
+      if (
+        !lineage.some((k) =>
+          k.methods.some((m) => m.name === c.trayDispose && wrenParamCount(m) === 0),
+        )
+      )
+        problems.push(
+          `${where}: @wren-tray-dispose ${c.trayDispose} names no instance method of the class that takes nothing.`,
+        );
+    }
+    // `@wren-paint-surface event=… painter=… update=…`: events of the
+    // lineage; the painter an object field of the paint event's sample, the
+    // frame event's sample its seconds since the last (`elapsed`) and clock
+    // (`now`).
+    const lineageEvents = (c: ClassBuilder): EventIR[] => {
+      const out: EventIR[] = [];
+      for (
+        let at: ClassBuilder | undefined = c;
+        at;
+        at = at.extends ? byName.get(at.extends) : undefined
+      )
+        out.push(...at.events);
+      return out;
+    };
+    for (const c of byName.values()) {
+      const surface = c.paintSurface;
+      if (surface?.event === undefined) continue;
+      const events = lineageEvents(c);
+      const sampleOf = (name: string) => {
+        const e = events.find((x) => x.name === name);
+        return e ? byName.get(e.sample) : undefined;
+      };
+      const paint = events.find((e) => e.name === surface.event);
+      if (!paint) {
+        problems.push(
+          `${c.file}: ${c.name}: @wren-paint-surface event=${surface.event} names no event of the class (an on${surface.event} hook).`,
+        );
+        continue;
+      }
+      const sample = sampleOf(surface.event);
+      if (
+        !sample?.fields.some(
+          (f) => f.name === surface.painter && (f.type.k === "handle" || f.type.k === "value"),
+        )
+      )
+        problems.push(
+          `${c.file}: ${c.name}: @wren-paint-surface painter=${String(surface.painter)}: ${paint.sample} has no field ${String(surface.painter)} holding an object (what the program draws with).`,
+        );
+      if (surface.update === undefined) continue;
+      const tick = sampleOf(surface.update);
+      const numeric = (name: string) =>
+        tick?.fields.some((f) => f.name === name && (f.type.k === "num" || f.type.k === "int"));
+      if (!numeric("elapsed") || !numeric("now"))
+        problems.push(
+          `${c.file}: ${c.name}: @wren-paint-surface update=${surface.update} names no event whose sample has the numbers elapsed and now.`,
+        );
     }
   }
 
@@ -3036,11 +3351,161 @@ export function readProgram(
         `${m.file}: the Wren module "${m.module}" is ${other ? `${other.file}'s` : "reserved"}; an app's service cannot take it.`,
       );
   }
-  for (const d of deferred)
-    if (!d.used)
-      problems.push(`not-generated.ts: "${d.entry}" matches nothing any more; delete the entry.`);
   if (problems.length) throw new GenerationError([...new Set(problems)]);
   return {
     modules: [...out.values()].sort((a, b) => a.module.localeCompare(b.module)),
+    leftOut: [...leftOut.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
   };
+}
+
+/** How many parameters a method takes from a Wren caller. */
+/** Whether a `@wren-rows` class has what its rows and pick need: the
+ *  setter (fluent, one List of records with an `id`), and the keyed pick
+ *  (fluent `selectedKey`, `getSelectedKey`, the SelectionChange event). */
+function rowValuesShape(ir: ClassBuilder, problems: string[]): boolean {
+  const where = `${ir.file}: ${ir.name}: @wren-rows`;
+  const setter = ir.methods.find((m) => m.name === ir.rowsSetter);
+  const param =
+    setter?.params.length === 1
+      ? checkedInvariant(setter.params[0], "required setter.params[0]").type
+      : undefined;
+  if (
+    !setter?.fluent ||
+    param?.k !== "list" ||
+    param.of.k !== "record" ||
+    !param.of.fields.some((f) => f.name === "id")
+  ) {
+    problems.push(
+      `${where} is for a fluent setter of one List of records with an id field (the rows).`,
+    );
+    return false;
+  }
+  if (
+    ir.rowsDim !== undefined &&
+    param.of.fields.find((f) => f.name === ir.rowsDim)?.type.k !== "bool"
+  ) {
+    problems.push(`${where} dim=${ir.rowsDim} is no boolean field of the row.`);
+    return false;
+  }
+  const pick =
+    ir.methods.some((m) => m.name === "selectedKey" && m.fluent && m.params.length === 1) &&
+    ir.methods.some((m) => m.name === "getSelectedKey" && !m.fluent && m.params.length === 0) &&
+    ir.events.some((e) => e.name === "SelectionChange");
+  if (!pick) {
+    problems.push(
+      `${where} needs the keyed pick: fluent selectedKey(key), getSelectedKey() and onSelectionChange.`,
+    );
+    return false;
+  }
+  return true;
+}
+
+function wrenParamCount(m: MethodIR): number {
+  return m.params.filter((p) => !p.context && !p.hidden).length;
+}
+
+/** The VM members a list with the on-request rows API gets (the shape
+ *  rule in the class walk): `items`, `selectedItem` with its link and
+ *  bind, and the VM half of its own picks made in code. */
+function pushRowsMembers(ir: ClassBuilder, values?: string): void {
+  // A pick made in code (`selectedKey(key)`, `selectedIndex(index)` and the
+  // properties over them) is not reported, yet it is a pick: after the post
+  // the VM's own pick follows it, as a user's does, so a linked cell and
+  // what reads selectedItem see it (std/signal's Rows_).
+  const follows: Record<string, string> = {
+    selectedKey: "Signal.codePick_",
+    selectedIndex: "Signal.codePickAt_",
+  };
+  // Keys set in code (`rowKeys`, `spliceRowKeys`, `rowCount`, `entries`)
+  // replace the keys a list bound to Items sent: after the post, the VM's
+  // rows send their own whole on the next change of items instead of
+  // splicing keys the host no longer holds (std/signal's Rows_).
+  const setsKeys = new Set(["rowKeys", "spliceRowKeys", "rowCount", "entries"]);
+  ir.methods = ir.methods.map((m) => {
+    if (!m.fluent || m.vm) return m;
+    if (setsKeys.has(m.name)) return { ...m, after: "Signal.keysSet_(this)" };
+    const follow = follows[m.name];
+    if (!follow || m.params.length !== 1) return m;
+    return {
+      ...m,
+      after: `${follow}(this, ${checkedInvariant(m.params[0], "required m.params[0]").name})`,
+    };
+  });
+  // The members a pick in code goes through, as this class has them.
+  const codePicks = ["selectedIndex", "selectedKey"]
+    .filter((n) => ir.methods.some((m) => m.name === n && m.fluent))
+    .join(" or ");
+  const item = { k: "any", param: "T" } as const;
+  ir.methods.push(
+    {
+      name: "items",
+      tsName: "items",
+      params: [
+        {
+          name: "source",
+          tsName: "source",
+          type: { k: "any", follows: { k: "list", of: item }, orValue: true },
+        },
+        {
+          name: "render",
+          tsName: "render",
+          type: {
+            k: "fn",
+            params: [
+              { name: "item", tsName: "item", type: item },
+              { name: "index", tsName: "index", type: { k: "num" } },
+            ],
+          },
+        },
+      ],
+      returns: { k: "void" },
+      async: false,
+      fluent: true,
+      vm: values ? { kind: "items", values } : { kind: "items" },
+      typeParams: [{ name: "T" }],
+      ...(values
+        ? {
+            description: `Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render gives an item's row as a value (a Map of the row's fields), and every row goes to ${values} with the item's key as its id, kept as long as the item is (by identity) wherever it moves.`,
+            docs: `render runs again for every item when the list changes or anything it read changes, so a changed field shows at once; the row's id stays the item's.`,
+          }
+        : {
+            description:
+              "Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render makes an item's row, built only while the list shows it, and an item kept by identity keeps its row wherever it moves.",
+            docs: 'render gets the item and, when it takes two parameters, its place when the row was built: a row kept as items move is not built again, so that index is not kept up to date.\n\n```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Repeater.new().items(names) {|name| Text.new(name) }\nnames.value = ["Hedy"] + names.value\n```',
+          }),
+    },
+    {
+      name: "linkSelectedItem",
+      tsName: "linkSelectedItem",
+      params: [{ name: "cell", tsName: "cell", type: { k: "any", cell: { k: "any" } } }],
+      returns: { k: "void" },
+      async: false,
+      fluent: true,
+      vm: { kind: "selectedItem", mode: "link" },
+      description: `Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick (the user's, or one made in code with ${codePicks}) writes the row's item, and an item that leaves the list clears the cell.`,
+      docs: "",
+    },
+    {
+      name: "bindSelectedItem",
+      tsName: "bindSelectedItem",
+      params: [{ name: "source", tsName: "source", type: { k: "any", follows: { k: "any" } } }],
+      returns: { k: "void" },
+      async: false,
+      fluent: true,
+      vm: { kind: "selectedItem", mode: "bind" },
+      description:
+        "Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).",
+      docs: "",
+    },
+  );
+  ir.props.push({
+    name: "selectedItem",
+    tsName: "selectedItem",
+    type: { k: "any", optional: true },
+    readOnly: false,
+    vm: { kind: "selectedItem" },
+    description:
+      "The item whose row is picked (null: none), of the rows `items` keeps; setting it picks the row holding that item.",
+    docs: "",
+  });
 }

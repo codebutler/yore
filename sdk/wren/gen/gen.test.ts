@@ -30,6 +30,7 @@ import { bindingLangClass, loadWrenLibrary } from "../language/library.ts";
 import { createWrenLanguageService } from "../language/service.ts";
 import { createTestVM } from "../test-vm.ts";
 import { appOfServiceFile, wrenModulePath, wrenServiceName } from "./module-path.ts";
+import { checkDesigners, designerFacts, probeDesigner } from "./designer.ts";
 import { emitProgram } from "./emit-ts.ts";
 import { GenerationError, findTaggedModules, readProgram } from "./program.ts";
 import { readTags } from "./tags.ts";
@@ -837,16 +838,863 @@ export class Base {
     });
   });
 
-  test("a member on the not-generated list is left out; a stale entry is an error", () => {
-    const ir = readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.children"] });
-    const base = requireFixture(
-      ir.modules[0].classes.find((c) => c.name === "Base"),
-      'gen.test.ts:770: expected ir.modules[0].classes.find((c) => c.name === "Base")',
+  // A declaration is left out of Wren by its own tag, with the reason Help
+  // shows: no name list, so the class and member names are the fixture's.
+  const leaving = (tag: string, reason = "It reads too late for a script.") => ({
+    ...files,
+    "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"].replace(
+      "  /** Puts children inside. */",
+      `  /** Puts children inside.\n   * @${tag} ${reason}\n   */`,
+    ),
+  });
+
+  test("@wren-ts-only and @wren-after-release leave a member out, with the reason, on the IR", () => {
+    for (const [tag, kind] of [
+      ["wren-ts-only", "ts-only"],
+      ["wren-after-release", "after-release"],
+    ] as const) {
+      const ir = readProgram(fixture(leaving(tag)), ["sdk/ui.ts"]);
+      const base = requireFixture(
+        ir.modules[0].classes.find((c) => c.name === "Base"),
+        'gen.test.ts:856: expected ir.modules[0]!.classes.find((c) => c.name === "Base")',
+      );
+      expect(base.methods.map((m) => m.name)).not.toContain("children");
+      expect(ir.leftOut).toEqual([
+        {
+          key: "Base.children",
+          kind,
+          reason: "It reads too late for a script.",
+          file: "sdk/ui/internal/widgets.ts",
+        },
+      ]);
+    }
+    expect(readProgram(fixture(files), ["sdk/ui.ts"]).leftOut).toEqual([]);
+  });
+
+  test("a left-out class drops out of Wren; a member whose type reaches it must be left out too", () => {
+    const withPanel = (panelTag: string, memberTag: string) => ({
+      "sdk/ui.ts": `/**
+ * A fixture toolkit.
+ *
+ * @wren-service
+ */
+export { Shelf, Panel } from "./ui/internal/shelf.ts";
+`,
+      "sdk/ui/internal/shelf.ts": `/** A panel.
+ * ${panelTag}
+ */
+export class Panel {
+  /** Makes one. */
+  constructor() {}
+}
+/** A shelf. */
+export class Shelf {
+  /** Makes one. */
+  constructor() {}
+  /** Its panel.${memberTag ? `\n   * ${memberTag}` : ""}
+   */
+  panel(): Panel { return new Panel(); }
+}
+`,
+    });
+    const ir = readProgram(
+      fixture(
+        withPanel(
+          "@wren-after-release Panels come later.",
+          "@wren-after-release Panels come later.",
+        ),
+      ),
+      ["sdk/ui.ts"],
     );
-    expect(base.methods.map((m) => m.name)).not.toContain("children");
-    expect(() =>
-      readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.gone"] }),
-    ).toThrow('"Base.gone" matches nothing any more');
+    expect(ir.modules[0].classes.map((c) => c.name)).toEqual(["Shelf"]);
+    expect(ir.leftOut.map((x) => x.key)).toEqual(["Panel", "Shelf.panel"]);
+    expect<unknown[]>(problems(withPanel("@wren-after-release Panels come later.", ""))).toEqual([
+      expect.stringContaining(
+        "a member's type reaches this @wren-after-release class; leave the member out too",
+      ),
+    ]);
+  });
+
+  test("the reason is a sentence, and a declaration is left out for one reason", () => {
+    expect<unknown[]>(problems(leaving("wren-ts-only", ""))).toEqual([
+      expect.stringContaining("@wren-ts-only takes the reason Wren does not have it"),
+    ]);
+    expect<unknown[]>(problems(leaving("wren-ts-only", "too late"))).toEqual([
+      expect.stringContaining("@wren-ts-only takes the reason Wren does not have it"),
+    ]);
+    expect<unknown[]>(
+      problems(leaving("wren-ts-only", "It is late.\n   * @wren-after-release It is later.")),
+    ).toEqual([expect.stringContaining("@wren-after-release contradicts @wren-ts-only")]);
+    expect<unknown[]>(
+      problems(leaving("wren-ts-only", "It is late.\n   * @wren-hidden it is gone")),
+    ).toEqual([expect.stringContaining("@wren-ts-only and @wren-hidden contradict")]);
+  });
+});
+
+describe("on-request lists: items and selectedItem by shape, @wren-template", () => {
+  /** A list class (not named Repeater) with the on-request rows API. */
+  const feed = (template: string) => ({
+    "sdk/feed.ts": `/**
+ * A fixture list.
+ *
+ * @wren-service
+ */
+export { Feed, Story, Slot, type SlotRequest } from "./feed/internal/feed.ts";
+`,
+    "sdk/feed/internal/feed.ts": `/** A row the program fills. */
+export class Slot {
+  protected constructor() {}
+  /** Puts a child in. */
+  child(w: Slot): this {
+    void w;
+    return this;
+  }
+}
+/** A row request. */
+export interface SlotRequest {
+  /** Where. */
+  readonly index: number;
+  /** Its key. */
+  readonly key: string | number;
+  /** The row. */
+  readonly row: Slot;
+}
+/** A list of rows on request. */
+export class Feed {
+  /** Makes one. */
+  constructor() {}
+  /** Gives the rows their keys. */
+  rowKeys(keys: readonly (string | number)[]): this {
+    void keys;
+    return this;
+  }
+  /** Changes the keys in one place. */
+  spliceRowKeys(
+    at: number,
+    removed: number,
+    keys: readonly (string | number)[],
+    expected: number,
+  ): this {
+    void at;
+    void removed;
+    void keys;
+    void expected;
+    return this;
+  }
+  /** Picks the row with that key. */
+  selectedKey(key: string | number | null): this {
+    void key;
+    return this;
+  }
+  /** The picked key. */
+  getSelectedKey(): string | number | null {
+    return null;
+  }
+  /**
+   * A row is needed.${template}
+   */
+  onRowNeeded(handler: (request: SlotRequest) => void): this {
+    void handler;
+    return this;
+  }
+  /** A row went back. */
+  onRowReleased(handler: (request: SlotRequest) => void): this {
+    void handler;
+    return this;
+  }
+  /** The pick changed. */
+  onSelectionChange(handler: (selectedIndex: number | null) => void): this {
+    void handler;
+    return this;
+  }
+}
+/** A feed of stories, with no members of its own. */
+export class Story extends Feed {}
+`,
+  });
+
+  test("a class with the on-request rows API gets items and selectedItem by shape", () => {
+    const ir = readProgram(fixture(feed("")), ["sdk/feed.ts"]);
+    const cls = requireFixture(
+      ir.modules[0].classes.find((c) => c.name === "Feed"),
+      'gen.test.ts:1001: expected ir.modules[0]!.classes.find((c) => c.name === "Feed")',
+    );
+    expect(cls.methods.find((m) => m.name === "items")?.vm).toEqual({ kind: "items" });
+    expect(cls.methods.find((m) => m.name === "items")?.fluent).toBe(true);
+    expect(cls.props.find((p) => p.name === "selectedItem")?.vm).toEqual({
+      kind: "selectedItem",
+    });
+    expect(cls.methods.find((m) => m.name === "linkSelectedItem")?.vm).toEqual({
+      kind: "selectedItem",
+      mode: "link",
+    });
+    expect(cls.methods.find((m) => m.name === "bindSelectedItem")?.vm).toEqual({
+      kind: "selectedItem",
+      mode: "bind",
+    });
+    // Its own pick made in code is followed in the VM after the post.
+    expect(cls.methods.find((m) => m.name === "selectedKey")?.after).toBe(
+      "Signal.codePick_(this, key)",
+    );
+    // A subclass inherits them through Wren's own inheritance.
+    const story = requireFixture(
+      ir.modules[0].classes.find((c) => c.name === "Story"),
+      'gen.test.ts:1020: expected ir.modules[0]!.classes.find((c) => c.name === "Story")',
+    );
+    expect(story.extends).toBe("Feed");
+    expect(story.methods.map((m) => m.name)).not.toContain("items");
+    // Without @wren-template the class declares no row template.
+    expect(cls.template).toBeUndefined();
+    // And the Repeater the toolkit ships has them too.
+    const generated = readFileSync(join(REPO, "sdk/wren/generated/gui/lists/Repeater.ts"), "utf8");
+    expect(generated).toContain("return Signal.rows_(this, source, render)");
+    expect(generated).toContain("Signal.pickLink_(this, cell)");
+  });
+
+  /** The feed with a member that makes a row from an item's text. */
+  const withDefaultRow = (files: Record<string, string>) => ({
+    ...files,
+    "sdk/feed/internal/feed.ts": files["sdk/feed/internal/feed.ts"].replace(
+      "  /** A row went back. */",
+      "  /** The row an item gets with no row of its own. */\n  defaultRow(label: string): Slot {\n    void label;\n    return new Slot();\n  }\n  /** A row went back. */",
+    ),
+  });
+
+  test("@wren-template records the template in designer metadata", async () => {
+    const ir = readProgram(
+      fixture(withDefaultRow(feed("\n   *\n   * @wren-template default=defaultRow"))),
+      ["sdk/feed.ts"],
+    );
+    const cls = requireFixture(
+      ir.modules[0].classes.find((c) => c.name === "Feed"),
+      'gen.test.ts:1045: expected ir.modules[0]!.classes.find((c) => c.name === "Feed")',
+    );
+    expect(cls.template).toEqual({ default: "defaultRow" });
+    // default= gives items(source) with no block, rendering the item's text:
+    // on a class that declares the rows API itself, as one member whose
+    // block is optional (a descriptor holds one member per name).
+    const items = cls.methods.filter((m) => m.name === "items");
+    expect(items).toHaveLength(1);
+    expect(items[0].vm).toEqual({
+      kind: "items",
+      default: { render: "defaultRow", alignment: false },
+    });
+    expect(items[0].params.map((p) => [p.name, p.type.optional ?? false])).toEqual([
+      ["source", false],
+      ["render", true],
+    ]);
+    // The shipped Select is such a class: one items, with or without a block.
+    const select = readFileSync(join(REPO, "sdk/wren/generated/gui/lists/Select.ts"), "utf8");
+    expect(select.match(/^    items: method\(/gm)).toHaveLength(1);
+    expect(select).toContain("render == null ? Fn.new {|item, index| defaultRow(item.toString)");
+    // A default= naming nothing that makes a row is an error.
+    expect<unknown[]>(problems(feed("\n   *\n   * @wren-template default=defaultRow"))).toEqual([
+      expect.stringContaining("default=defaultRow names no method"),
+    ]);
+    const { RepeaterDesign } = await import("../generated/designer/Repeater.ts");
+    expect(RepeaterDesign.template).toEqual({ items: "items", selected: "selectedItem" });
+    // On a class without the rows API it is an error.
+    expect<unknown[]>(
+      problems({
+        ...feed(""),
+        "sdk/feed/internal/feed.ts": feed("")
+          ["sdk/feed/internal/feed.ts"].replace(
+            "  /** A row went back. */",
+            "  /**\n   * Something.\n   *\n   * @wren-template\n   */\n  onOther(handler: () => void): this {\n    void handler;\n    return this;\n  }\n  /** A row went back. */",
+          )
+          .replace(/  \/\*\* Gives the rows their keys\. \*\/\n  rowKeys[^}]*}\n/, ""),
+      }),
+    ).toEqual([expect.stringContaining("@wren-template")]);
+  });
+
+  test("a subclass declares its own default row on the hook it overrides", () => {
+    const files = withDefaultRow(feed(""));
+    files["sdk/feed/internal/feed.ts"] = files["sdk/feed/internal/feed.ts"].replace(
+      "/** A feed of stories, with no members of its own. */\nexport class Story extends Feed {}",
+      "/** A feed of stories, with a default row. */\nexport class Story extends Feed {\n  /**\n   * A row is needed.\n   *\n   * @wren-template default=defaultRow\n   */\n  override onRowNeeded(handler: (request: SlotRequest) => void): this {\n    return super.onRowNeeded(handler);\n  }\n}",
+    );
+    const ir = readProgram(fixture(files), ["sdk/feed.ts"]);
+    const story = requireFixture(
+      ir.modules[0].classes.find((c) => c.name === "Story"),
+      'gen.test.ts:1091: expected ir.modules[0]!.classes.find((c) => c.name === "Story")',
+    );
+    expect(story.template).toEqual({ default: "defaultRow" });
+    expect(story.methods.map((m) => m.name)).toEqual(["items"]);
+    expect(story.methods[0].vm).toEqual({
+      kind: "itemsDefault",
+      render: "defaultRow",
+      alignment: false,
+    });
+    // The shipped ListView renders an item's text by default, and still
+    // takes Widget's alignment as a String.
+    const generated = readFileSync(join(REPO, "sdk/wren/generated/gui/lists/ListView.ts"), "utf8");
+    expect(generated).toContain("if (source is String) return super.items(source)");
+    expect(generated).toContain("defaultRow(item.toString).bindText(Fn.new { item.toString })");
+  });
+});
+
+describe("a tray item's disposal is the @wren-tray-dispose declaration", () => {
+  /** A tray class under another name, whose own member lets it go. */
+  const ticker = (tags: string, members = "") => ({
+    "sdk/ticker.ts": service(`/** What a Ticker is made with. */
+export interface TickerRows {
+  /** Whether it counts. Default true. */
+  readonly on?: boolean;
+}
+
+/**
+ * Counts on a schedule.
+ *
+ * ${tags}
+ */
+export class Ticker {
+  #on = true;
+  /** Makes one from its rows. */
+  constructor(rows: TickerRows = {}) {
+    this.#on = rows.on !== false;
+  }
+  /** Whether it counts. */
+  get on(): boolean {
+    return this.#on;
+  }
+  set on(value: boolean) {
+    this.#on = value;
+  }
+  /** Stops it for good. */
+  halt(): void {
+    this.#on = false;
+  }
+${members}
+}`),
+  });
+
+  test("the declared member reaches the IR and the tray kind's designer record", async () => {
+    const ir = readProgram(fixture(ticker("@wren-tray icon=clock\n * @wren-tray-dispose halt")), [
+      "sdk/ticker.ts",
+    ]);
+    const cls = requireFixture(
+      ir.modules[0].classes.find((c) => c.name === "Ticker"),
+      'gen.test.ts:1146: expected ir.modules[0]!.classes.find((c) => c.name === "Ticker")',
+    );
+    expect(cls.trayDispose).toBe("halt");
+    const { controls, problems: found } = await probeDesigner(ir, () => Promise.resolve({}));
+    expect(found).toEqual([]);
+    expect(controls.find((c) => c.widget === "Ticker")).toMatchObject({
+      tray: true,
+      trayDispose: "halt",
+    });
+    // Recorded only when declared.
+    const bare = readProgram(fixture(ticker("@wren-tray icon=clock")), ["sdk/ticker.ts"]);
+    const { controls: plain } = await probeDesigner(bare, () => Promise.resolve({}));
+    expect(plain.find((c) => c.widget === "Ticker")).not.toHaveProperty("trayDispose");
+  });
+
+  test("it needs @wren-tray and an instance method of the class that takes nothing", () => {
+    expect<unknown[]>(problems(ticker("@wren-tray-dispose halt"))).toEqual([
+      expect.stringContaining("@wren-tray-dispose is for a @wren-tray class"),
+    ]);
+    expect<unknown[]>(
+      problems(ticker("@wren-tray icon=clock\n * @wren-tray-dispose stop")),
+    ).toEqual([
+      expect.stringContaining(
+        "@wren-tray-dispose stop names no instance method of the class that takes nothing",
+      ),
+    ]);
+    expect<unknown[]>(
+      problems(
+        ticker(
+          "@wren-tray icon=clock\n * @wren-tray-dispose pause",
+          "  /** Pauses it for ms. */\n  pause(ms: number): void {\n    void ms;\n  }",
+        ),
+      ),
+    ).toEqual([
+      expect.stringContaining(
+        "@wren-tray-dispose pause names no instance method of the class that takes nothing",
+      ),
+    ]);
+    expect<unknown[]>(
+      problems(ticker("@wren-tray icon=clock\n * @wren-tray-dispose halt now")),
+    ).toEqual([expect.stringContaining("@wren-tray-dispose takes one name")]);
+  });
+});
+
+describe("designer capabilities are declarations, not names", () => {
+  /** A fixture toolkit whose controls are named like none of the toolkit's:
+   *  `Choice` (tagged with `choiceTags`), `Fancy` (a Choice with nothing of
+   *  its own) and `Crate` (tagged with `crateTags`). */
+  const kit = (choiceTags: string, crateTags = "") => ({
+    "sdk/kit.ts": `/**
+ * A fixture toolkit.
+ *
+ * @wren-service
+ */
+export { Widget, Choice, Fancy, Crate } from "./kit/internal/widgets.ts";
+`,
+    "sdk/kit/internal/widgets.ts": `/** The root. */
+export class Widget {
+  protected constructor() {}
+  /** Clips what overflows. */
+  overflow(value: string): this {
+    void value;
+    return this;
+  }
+  /** The least width. */
+  minW(value: number): this {
+    void value;
+    return this;
+  }
+  /** Keeps the text on one line. */
+  nowrap(): this {
+    return this;
+  }
+}
+/**
+ * One of a set of choices.
+ *
+ * @wren-control icon=square size=10x10
+ * ${choiceTags}
+ */
+export class Choice extends Widget {
+  #lit = false;
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+  /** Names its set. */
+  join(name: string): this {
+    void name;
+    return this;
+  }
+  /** How many. */
+  count(n: number): this {
+    void n;
+    return this;
+  }
+  /** Lights it. */
+  lit(value: boolean): this {
+    this.#lit = value;
+    return this;
+  }
+  /** Whether it is lit. */
+  isLit(): boolean {
+    return this.#lit;
+  }
+}
+/** A fancy choice, with nothing of its own. */
+export class Fancy extends Choice {
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+}
+/**
+ * A crate.
+ *
+ * @wren-control icon=square size=10x10
+ * @wren-container
+ * ${crateTags}
+ */
+export class Crate extends Widget {
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+}
+`,
+  });
+  const facts = (files: Record<string, string>) => {
+    const ir = readProgram(fixture(files), ["sdk/kit.ts"]);
+    const classes = new Map(ir.modules.flatMap((m) => m.classes.map((c) => [c.name, c] as const)));
+    return (name: string) =>
+      designerFacts(
+        requireFixture(classes.get(name), "gen.test.ts:1274: expected classes.get(name)"),
+        classes,
+      );
+  };
+
+  test("@wren-exclusive-group names the member that sets a control's set; a subclass inherits it", async () => {
+    const of = facts(kit("@wren-exclusive-group join"));
+    expect(of("Choice").exclusiveGroup).toBe("join");
+    expect(of("Fancy").exclusiveGroup).toBe("join");
+    expect(of("Crate").exclusiveGroup).toBeUndefined();
+    // The member must be a fluent method of one String.
+    expect<unknown[]>(problems(kit("@wren-exclusive-group count"))).toEqual([
+      expect.stringContaining("@wren-exclusive-group count names no fluent method of one String"),
+    ]);
+    expect<unknown[]>(problems(kit("@wren-exclusive-group nothing"))).toEqual([
+      expect.stringContaining("@wren-exclusive-group nothing"),
+    ]);
+    // The toolkit's Radio declares it; nothing else does.
+    const { RadioDesign } = await import("../generated/designer/Radio.ts");
+    expect(RadioDesign.exclusiveGroup).toBe("group");
+    const { DESIGNER_CONTROLS } = await import("../generated/designer/index.ts");
+    expect(DESIGNER_CONTROLS.filter((d) => d.exclusiveGroup).map((d) => d.widget)).toEqual([
+      "Radio",
+    ]);
+  });
+
+  test("@wren-placed lists the fluent calls a control gets in a fixed box; a subclass inherits them", async () => {
+    const of = facts(kit("@wren-placed overflow=hidden minW=0 nowrap count=1.5"));
+    const calls = [["overflow", "hidden"], ["minW", 0], ["nowrap"], ["count", 1.5]];
+    expect(of("Choice").placed).toEqual(calls);
+    expect(of("Fancy").placed).toEqual(calls);
+    expect(of("Crate").placed).toBeUndefined();
+    // A subclass's own list replaces its ancestor's.
+    const files = kit("@wren-placed overflow=hidden");
+    files["sdk/kit/internal/widgets.ts"] = files["sdk/kit/internal/widgets.ts"].replace(
+      "/** A fancy choice, with nothing of its own. */",
+      "/**\n * A fancy choice.\n *\n * @wren-placed nowrap\n */",
+    );
+    expect(facts(files)("Fancy").placed).toEqual([["nowrap"]]);
+    // Each call names a fluent method of the lineage.
+    expect<unknown[]>(problems(kit("@wren-placed overflow=hidden glow"))).toEqual([
+      expect.stringContaining("@wren-placed glow names no fluent method"),
+    ]);
+    expect<unknown[]>(
+      readTags([{ name: "wren-placed", text: "a=b=c" }], "class", "x").errors,
+    ).toEqual([expect.stringContaining("@wren-placed")]);
+    // The toolkit's own: a Button, the check controls, a Text, the fields;
+    // the Buttons and the Text under other names inherit theirs.
+    const { DESIGNER_CONTROLS } = await import("../generated/designer/index.ts");
+    const placed = (w: string) =>
+      requireFixture(
+        DESIGNER_CONTROLS.find((d) => d.widget === w),
+        "gen.test.ts:1321: expected DESIGNER_CONTROLS.find((d) => d.widget === w)",
+      ).placed;
+    const button = [["minW", 0], ["minH", 0], ["overflow", "hidden"], ["nowrap"]];
+    const text = [["overflow", "hidden"], ["preWrap"], ["lineHeight", 1.2]];
+    expect(placed("Button")).toEqual(button);
+    expect(placed("ColorPicker")).toEqual(button);
+    expect(placed("StatusToggle")).toEqual(button);
+    expect(placed("Checkbox")).toEqual([["overflow", "hidden"], ["nowrap"]]);
+    expect(placed("Radio")).toEqual([["overflow", "hidden"], ["nowrap"]]);
+    expect(placed("Text")).toEqual(text);
+    expect(placed("EmptyState")).toEqual(text);
+    expect(placed("Select")).toEqual([["minW", 0]]);
+    expect(placed("Input")).toEqual([["minW", 0]]);
+    expect(placed("TextArea")).toEqual([
+      ["minH", 0],
+      ["resizable", "none"],
+    ]);
+    expect(DESIGNER_CONTROLS.filter((d) => d.placed).length).toBe(10);
+  });
+
+  test("@wren-design-outline names the reader that says a control shows itself; a subclass inherits it", async () => {
+    const of = facts(kit("@wren-design-outline isLit"));
+    expect(of("Choice").designOutline).toBe("isLit");
+    expect(of("Fancy").designOutline).toBe("isLit");
+    expect(of("Crate").designOutline).toBeUndefined();
+    expect<unknown[]>(problems(kit("@wren-design-outline lit"))).toEqual([
+      expect.stringContaining("@wren-design-outline lit names no reader"),
+    ]);
+    const { DESIGNER_CONTROLS } = await import("../generated/designer/index.ts");
+    expect(
+      DESIGNER_CONTROLS.filter((d) => d.designOutline).map((d) => [d.widget, d.designOutline]),
+    ).toEqual([
+      ["Box", "isBordered"],
+      ["Image", "getFile"],
+    ]);
+  });
+
+  test("@wren-role container marks the one plain container; it is not inherited", async () => {
+    const of = facts(kit("@wren-role container"));
+    expect(of("Choice").role).toBe("container");
+    // A subclass is not the container too.
+    expect(of("Fancy").role).toBeUndefined();
+    expect<unknown[]>(readTags([{ name: "wren-role", text: "box" }], "class", "x").errors).toEqual([
+      expect.stringContaining('@wren-role takes "container"'),
+    ]);
+    // Exactly one control holds it, and it takes placed controls itself.
+    const { DESIGNER_CONTROLS } = await import("../generated/designer/index.ts");
+    expect(DESIGNER_CONTROLS.filter((d) => d.role).map((d) => [d.widget, d.role])).toEqual([
+      ["Box", "container"],
+    ]);
+    expect(checkDesigners(DESIGNER_CONTROLS)).toEqual([]);
+    const { order: _order, ...frame } = requireFixture(
+      DESIGNER_CONTROLS.find((d) => d.widget === "Frame"),
+      'gen.test.ts:1371: expected DESIGNER_CONTROLS.find((d) => d.widget === "Frame")',
+    );
+    const crate = { ...frame, widget: "Crate" };
+    const none = DESIGNER_CONTROLS.map(({ role: _, ...d }) => d);
+    expect<unknown[]>(checkDesigners(none)).toEqual([
+      expect.stringContaining("@wren-role container"),
+    ]);
+    expect<unknown[]>(
+      checkDesigners([...DESIGNER_CONTROLS, { ...crate, role: "container" }]),
+    ).toEqual([expect.stringContaining("Box, Crate")]);
+    const split = requireFixture(
+      DESIGNER_CONTROLS.find((d) => d.widget === "SplitView"),
+      'gen.test.ts:1378: expected DESIGNER_CONTROLS.find((d) => d.widget === "SplitView")',
+    );
+    expect<unknown[]>(checkDesigners([...none, { ...split, role: "container" }])).toEqual([
+      expect.stringContaining("SplitView"),
+    ]);
+  });
+
+  test("@wren-control order=<n> places a control in the Toolbox; it is not inherited, and two may not share one", async () => {
+    const files = kit("");
+    files["sdk/kit/internal/widgets.ts"] = files["sdk/kit/internal/widgets.ts"].replace(
+      "One of a set of choices.\n *\n * @wren-control icon=square size=10x10",
+      "One of a set of choices.\n *\n * @wren-control icon=square size=10x10 order=30",
+    );
+    const of = facts(files);
+    expect(of("Choice").order).toBe(30);
+    expect(of("Fancy").order).toBeUndefined();
+    expect(of("Crate").order).toBeUndefined();
+    const { DESIGNER_CONTROLS } = await import("../generated/designer/index.ts");
+    const ordered = DESIGNER_CONTROLS.filter((d) => d.order !== undefined)
+      .sort(
+        (a, b) =>
+          requireFixture(a.order, "gen.test.ts:1396: expected a.order") -
+          requireFixture(b.order, "gen.test.ts:1396: expected b.order"),
+      )
+      .map((d) => d.widget);
+    expect(ordered).toEqual([
+      "Canvas",
+      "Text",
+      "Input",
+      "TextArea",
+      "Frame",
+      "Button",
+      "Checkbox",
+      "Radio",
+      "Select",
+      "ListView",
+      "Slider",
+      "Image",
+      "Progress",
+      "FolderList",
+      "FileList",
+      "Shape",
+      "Box",
+    ]);
+    const text = requireFixture(
+      DESIGNER_CONTROLS.find((d) => d.widget === "Text"),
+      'gen.test.ts:1417: expected DESIGNER_CONTROLS.find((d) => d.widget === "Text")',
+    );
+    expect<unknown[]>(
+      checkDesigners([...DESIGNER_CONTROLS, { ...text, widget: "Caption" }]),
+    ).toEqual([expect.stringContaining("order=20")]);
+  });
+
+  describe("@wren-paint-surface", () => {
+    /** A fixture whose paint surfaces are named like none of the toolkit's:
+     *  `Easel` (tagged with `easelTags`) and `Mural` (an Easel with nothing
+     *  of its own) are painted by a program; `Splat` paints itself, through
+     *  a private ancestor `Blot` (tagged with `blotTags`) that folds into it. */
+    const easels = (easelTags: string, blotTags = "@wren-paint-surface") => ({
+      "sdk/paint.ts": `/**
+ * A fixture toolkit.
+ *
+ * @wren-service
+ */
+export { Widget, Brush, Easel, Mural, Splat, Splotch } from "./paint/internal/widgets.ts";
+export type { EaselStroke, EaselTick } from "./paint/internal/widgets.ts";
+`,
+      "sdk/paint/internal/widgets.ts": `/** The root. */
+export class Widget {
+  protected constructor() {}
+  /** Clips what overflows. */
+  overflow(value: string): this {
+    void value;
+    return this;
+  }
+}
+/** What draws. */
+export class Brush {
+  private constructor() {}
+  /** Draws a dot. */
+  dot(x: number, y: number): this {
+    void x;
+    void y;
+    return this;
+  }
+}
+/** The easel needs its picture. */
+export interface EaselStroke {
+  /** What draws it. */
+  readonly brush: Brush;
+  /** How wide it is. */
+  readonly width: number;
+}
+/** A frame is starting. */
+export interface EaselTick {
+  /** Seconds since the last. */
+  readonly elapsed: number;
+  /** The clock. */
+  readonly now: number;
+}
+/**
+ * A surface a program paints.
+ *
+ * @wren-control icon=square size=10x10
+ * ${easelTags}
+ */
+export class Easel extends Widget {
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+  /** The easel needs its picture. */
+  onStroke(handler: (e: EaselStroke) => void): this {
+    void handler;
+    return this;
+  }
+  /** A frame is starting. */
+  onTick(handler: (e: EaselTick) => void): this {
+    void handler;
+    return this;
+  }
+}
+/** A mural, with nothing of its own. */
+export class Mural extends Easel {
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+}
+/**
+ * A widget that paints itself.
+ *
+ * ${blotTags}
+ */
+export abstract class Blot extends Widget {
+  protected constructor() {
+    super();
+  }
+}
+/**
+ * A splat.
+ *
+ * @wren-control icon=square size=10x10
+ */
+export class Splat extends Blot {
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+}
+/**
+ * Another splat.
+ *
+ * @wren-control icon=square size=10x10
+ */
+export class Splotch extends Blot {
+  /** Makes one. */
+  constructor() {
+    super();
+  }
+}
+`,
+    });
+    const of = (files: Record<string, string>) => {
+      const ir = readProgram(fixture(files), ["sdk/paint.ts"]);
+      const classes = new Map(
+        ir.modules.flatMap((m) => m.classes.map((c) => [c.name, c] as const)),
+      );
+      return (name: string) =>
+        designerFacts(
+          requireFixture(classes.get(name), "gen.test.ts:1538: expected classes.get(name)"),
+          classes,
+        ).paintSurface;
+    };
+    const factsOf = (files: Record<string, string>) => {
+      const ir = readProgram(fixture(files), ["sdk/paint.ts"]);
+      const classes = new Map(
+        ir.modules.flatMap((m) => m.classes.map((c) => [c.name, c] as const)),
+      );
+      return (name: string) =>
+        designerFacts(
+          requireFixture(classes.get(name), "gen.test.ts:1545: expected classes.get(name)"),
+          classes,
+        );
+    };
+
+    test("names the event a program paints it in, the painter field and the frame event; a subclass inherits it", () => {
+      const surface = of(easels("@wren-paint-surface event=Stroke painter=brush update=Tick"));
+      expect(surface("Easel")).toEqual({ event: "Stroke", painter: "brush", update: "Tick" });
+      expect(surface("Mural")).toEqual({ event: "Stroke", painter: "brush", update: "Tick" });
+      // Bare on a private ancestor: the control paints itself.
+      expect(surface("Splat")).toEqual({});
+      // Without the declaration, nothing.
+      const plain = of(easels("", ""));
+      expect(plain("Easel")).toBeUndefined();
+      expect(plain("Splat")).toBeUndefined();
+    });
+
+    test("a private ancestor folds every inherited designer fact into its subclasses, never an own-only one", () => {
+      const of = factsOf(
+        easels(
+          "",
+          "@wren-paint-surface\n * @wren-placed overflow=hidden\n * @wren-exclusive-group overflow\n * @wren-role container",
+        ),
+      );
+      for (const name of ["Splat", "Splotch"]) {
+        expect(of(name).paintSurface).toEqual({});
+        expect(of(name).placed).toEqual([["overflow", "hidden"]]);
+        expect(of(name).exclusiveGroup).toBe("overflow");
+        // `@wren-role` is the class's own: it does not fold.
+        expect(of(name).role).toBeUndefined();
+      }
+      // `@wren-control order=` on a private ancestor does not fold either.
+      const ordered = easels("", "@wren-control icon=square size=10x10 order=7");
+      expect(factsOf(ordered)("Splat").order).toBeUndefined();
+      // A subclass's own declaration wins over the folded one.
+      const own = easels("", "@wren-placed overflow=hidden");
+      own["sdk/paint/internal/widgets.ts"] = own["sdk/paint/internal/widgets.ts"].replace(
+        " * A splat.\n *\n * @wren-control icon=square size=10x10",
+        " * A splat.\n *\n * @wren-control icon=square size=10x10\n * @wren-placed overflow=clip",
+      );
+      expect(factsOf(own)("Splat").placed).toEqual([["overflow", "clip"]]);
+      expect(factsOf(own)("Splotch").placed).toEqual([["overflow", "hidden"]]);
+    });
+
+    test("a private ancestor's tag error is reported once, however many subclasses fold it", () => {
+      const found = problems(easels("", "@wren-placed a=b=c"));
+      expect<unknown[]>(found.filter((p) => p.includes("@wren-placed"))).toEqual([
+        expect.stringContaining("Blot: @wren-placed"),
+      ]);
+    });
+
+    test("an event, painter or frame event the class does not have is an error", () => {
+      expect<unknown[]>(problems(easels("@wren-paint-surface event=Paint painter=brush"))).toEqual([
+        expect.stringContaining("@wren-paint-surface event=Paint names no event"),
+      ]);
+      expect<unknown[]>(problems(easels("@wren-paint-surface event=Stroke painter=pen"))).toEqual([
+        expect.stringContaining(
+          "@wren-paint-surface painter=pen: EaselStroke has no field pen holding an object",
+        ),
+      ]);
+      expect<unknown[]>(problems(easels("@wren-paint-surface event=Stroke painter=width"))).toEqual(
+        [
+          expect.stringContaining(
+            "@wren-paint-surface painter=width: EaselStroke has no field width holding an object",
+          ),
+        ],
+      );
+      expect<unknown[]>(
+        problems(easels("@wren-paint-surface event=Stroke painter=brush update=Stroke")),
+      ).toEqual([expect.stringContaining("@wren-paint-surface update=Stroke")]);
+      expect<unknown[]>(
+        readTags([{ name: "wren-paint-surface", text: "painter=brush" }], "class", "x").errors,
+      ).toEqual([expect.stringContaining("@wren-paint-surface")]);
+      expect<unknown[]>(
+        readTags([{ name: "wren-paint-surface", text: "event=Stroke" }], "class", "x").errors,
+      ).toEqual([expect.stringContaining("@wren-paint-surface")]);
+      expect<unknown[]>(
+        readTags([{ name: "wren-paint-surface", text: "colour=red" }], "class", "x").errors,
+      ).toEqual([expect.stringContaining("@wren-paint-surface")]);
+    });
+
+    test("the toolkit's: a Canvas is painted in Paint, a Shape paints itself", async () => {
+      const { DESIGNER_CONTROLS } = await import("../generated/designer/index.ts");
+      expect(
+        DESIGNER_CONTROLS.filter((d) => d.paintSurface).map((d) => [d.widget, d.paintSurface]),
+      ).toEqual([
+        ["Canvas", { event: "Paint", painter: "painter", update: "Update" }],
+        ["Shape", {}],
+      ]);
+    });
   });
 });
 
@@ -1483,6 +2331,232 @@ System.print(shelf.book("Emma") is Book)`);
     },
     60_000,
   );
+});
+
+describe("value rows and structured design properties are declarations, not names", () => {
+  /** A fixture table named like none of the toolkit's: `Ledger` takes its
+   *  rows as values (`@wren-rows` on `entries`) and its layout as a spec
+   *  (`@wren-spec` on `layout`); `Journal` is a Ledger with nothing of its
+   *  own. `rowsTag`, `specTags` and `formulaTag` vary per test. */
+  const ledger = (
+    rowsTag = "@wren-rows",
+    specTags = '@wren-spec layout\n   * @wren-editor ledger-layout\n   * @wren-default {"lines": []}',
+    formulaTag = "@wren-formula values",
+    fromTag = "@wren-rows-from fed",
+  ) => ({
+    "sdk/ledger.ts": `/**
+ * A fixture toolkit.
+ *
+ * @wren-service
+ */
+export { Ledger, Journal } from "./ledger/internal/ledger.ts";
+export type { LedgerEntry, LedgerLine, LedgerLayout } from "./ledger/internal/ledger.ts";
+`,
+    "sdk/ledger/internal/ledger.ts": `/** One row. */
+export interface LedgerEntry {
+  /** Its id. */
+  readonly id: string;
+  /** Its values. */
+  readonly values: readonly (string | number)[];
+}
+/** One line of a layout. */
+export interface LedgerLine {
+  /** Its id. */
+  readonly id: string;
+  /**
+   * What it shows for an item.
+   *
+   * ${formulaTag}
+   */
+  readonly show: string;
+  /** How wide it is. */
+  readonly width: number;
+}
+/** A layout. */
+export interface LedgerLayout {
+  /**
+   * Where its rows come from.
+   *
+   * ${fromTag}
+   */
+  readonly mode?: "own" | "fed";
+  /** Its lines. */
+  readonly lines: readonly LedgerLine[];
+}
+/** A fixture table. */
+export class Ledger {
+  /** Makes one. */
+  constructor() {}
+  /**
+   * Sets the rows.
+   *
+   * ${rowsTag}
+   */
+  entries(rows: readonly LedgerEntry[]): this {
+    void rows;
+    return this;
+  }
+  /**
+   * Lays it out.
+   *
+   * ${specTags}
+   */
+  layout(spec: LedgerLayout): this {
+    void spec;
+    return this;
+  }
+  /** Picks a row. */
+  selectedKey(key: string | null): this {
+    void key;
+    return this;
+  }
+  /** The picked row. */
+  getSelectedKey(): string | null {
+    return null;
+  }
+  /** The pick changed. */
+  onSelectionChange(handler: (key: string | null) => void): this {
+    void handler;
+    return this;
+  }
+}
+/** A journal, with nothing of its own. */
+export class Journal extends Ledger {}
+`,
+  });
+  const read = (files: Record<string, string>) => {
+    const ir = readProgram(fixture(files), ["sdk/ledger.ts"]);
+    const classes = new Map(ir.modules.flatMap((m) => m.classes.map((c) => [c.name, c] as const)));
+    return {
+      classes,
+      facts: (name: string) =>
+        designerFacts(
+          requireFixture(classes.get(name), "gen.test.ts:2363: expected classes.get(name)"),
+          classes,
+        ),
+    };
+  };
+
+  test("@wren-rows gives items (rows handed to the setter) and selectedItem; a subclass inherits them", () => {
+    const { classes, facts } = read(ledger());
+    const cls = requireFixture(
+      classes.get("Ledger"),
+      'gen.test.ts:2368: expected classes.get("Ledger")',
+    );
+    expect(cls.methods.find((m) => m.name === "items")?.vm).toEqual({
+      kind: "items",
+      values: "entries",
+    });
+    expect(cls.props.find((p) => p.name === "selectedItem")?.vm).toEqual({ kind: "selectedItem" });
+    expect(cls.methods.find((m) => m.name === "selectedKey")?.after).toBe(
+      "Signal.codePick_(this, key)",
+    );
+    // Its link's words name only the code picks it has.
+    const link = requireFixture(
+      cls.methods.find((m) => m.name === "linkSelectedItem"),
+      'gen.test.ts:2378: expected cls.methods.find((m) => m.name === "linkSelectedItem")',
+    ).description;
+    expect(link).toContain("made in code with selectedKey)");
+    expect(link).not.toContain("selectedIndex");
+    expect(facts("Ledger").rowValues).toEqual({
+      items: "items",
+      selected: "selectedItem",
+      setter: "entries",
+    });
+    expect(facts("Journal").rowValues).toEqual(facts("Ledger").rowValues);
+    // The toolkit's DataTable declares it, and its items hands rows to data.
+    const generated = readFileSync(join(REPO, "sdk/wren/generated/gui/lists/DataTable.ts"), "utf8");
+    expect(generated).toContain(
+      "return Signal.valueRows_(this, source, render) {|rows| this.data(rows) }",
+    );
+    // Without the declaration, nothing.
+    expect(read(ledger("")).facts("Ledger").rowValues).toBeUndefined();
+  });
+
+  test("@wren-spec, @wren-editor and @wren-formula record the spec's schema, default, editor and formulas", () => {
+    const { facts } = read(ledger());
+    const [spec] = requireFixture(
+      facts("Ledger").specs,
+      'gen.test.ts:2398: expected facts("Ledger").specs',
+    );
+    expect(spec).toMatchObject({
+      key: "layout",
+      label: "Layout",
+      member: "layout",
+      editor: "ledger-layout",
+      default: { lines: [] },
+      formulas: [{ path: ["lines"], field: "show", target: "values" }],
+      rowsFrom: { field: "mode", value: "fed" },
+    });
+    expect(requireFixture(spec, "gen.test.ts:2408: expected spec").schema).toEqual({
+      k: "record",
+      fields: [
+        { name: "mode", schema: { k: "enum", options: ["own", "fed"] }, optional: true },
+        {
+          name: "lines",
+          schema: {
+            k: "list",
+            of: {
+              k: "record",
+              fields: [
+                { name: "id", schema: { k: "string" } },
+                { name: "show", schema: { k: "string" } },
+                { name: "width", schema: { k: "number" } },
+              ],
+            },
+          },
+        },
+      ],
+    });
+    expect(facts("Journal").specs).toEqual(facts("Ledger").specs);
+  });
+
+  /** What generation and the Ledger's designer metadata report wrong. */
+  const wrong = (files: Record<string, string>): string[] => {
+    const found = problems(files);
+    if (found.length) return found;
+    const { classes } = read(files);
+    const out: string[] = [];
+    designerFacts(
+      requireFixture(classes.get("Ledger"), 'gen.test.ts:2437: expected classes.get("Ledger")'),
+      classes,
+      out,
+    );
+    return out;
+  };
+
+  test("each declaration's shape is checked", () => {
+    // A default that does not fit the schema.
+    expect<unknown[]>(
+      wrong(ledger("@wren-rows", '@wren-spec layout\n   * @wren-default {"lines": 3}')),
+    ).toEqual([expect.stringContaining("its @wren-default.lines must be a list.")]);
+    // A formula target that is no list field of the row.
+    expect<unknown[]>(wrong(ledger("@wren-rows", undefined, "@wren-formula id"))).toEqual([
+      expect.stringContaining("id is no list field of the row entries takes"),
+    ]);
+    // A formula target with no rows to fill.
+    expect<unknown[]>(wrong(ledger(""))).toEqual([
+      expect.stringContaining("a target needs @wren-rows on the class"),
+      expect.stringContaining("@wren-rows-from on mode needs @wren-rows on the class"),
+    ]);
+    // A @wren-rows-from value the field never holds.
+    expect<unknown[]>(
+      wrong(ledger("@wren-rows", undefined, undefined, "@wren-rows-from other")),
+    ).toEqual([
+      expect.stringContaining("@wren-rows-from other on mode: the field never holds that value"),
+    ]);
+    // A dim= that is no boolean field of the row.
+    expect<unknown[]>(wrong(ledger("@wren-rows dim=values"))).toEqual([
+      expect.stringContaining("dim=values is no boolean field of the row"),
+    ]);
+    // An editor with no spec; an editor id that is not one.
+    expect<unknown[]>(wrong(ledger("@wren-rows", "@wren-editor ledger-layout"))).toEqual([
+      expect.stringContaining("@wren-editor names the editor of a @wren-spec"),
+    ]);
+    expect<unknown[]>(
+      wrong(ledger("@wren-rows", "@wren-spec layout\n   * @wren-editor Ledger_Layout")),
+    ).toEqual([expect.stringContaining("takes an editor id")]);
+  });
 });
 
 describe("app services (apps/<id>/wren.ts)", () => {

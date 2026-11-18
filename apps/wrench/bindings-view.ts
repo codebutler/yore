@@ -9,6 +9,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { ReadSignal } from "../../sdk/std/signal.ts";
 import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import { trayKind } from "../../sdk/wren/runtime/tray-model.ts";
 import { formFormulaUnits, parseFormulaUnit } from "./formula-units.ts";
 
 export interface BindingRow {
@@ -20,7 +21,8 @@ export interface BindingRow {
   readonly twoWay: boolean;
 }
 
-/** Signal initial values are initialization, not bindings. Computeds and
+/** A tray item's expression rows (a Signal's Value) are initialization,
+ *  not bindings. Computeds and
  *  table expressions are included even when they have no source cord. */
 export function formBindingRows(formId: string, doc: FormDoc): BindingRow[] {
   return formFormulaUnits(formId, doc).flatMap((unit) => {
@@ -28,7 +30,8 @@ export function formBindingRows(formId: string, doc: FormDoc): BindingRow[] {
     if (!ref) throw new TypeError(`Invalid form formula unit: ${unit.id}`);
     const control = doc.controls.find((c) => c.id === ref.objectId);
     const component = doc.tray?.find((t) => t.id === ref.objectId);
-    if (component?.kind === "Signal") return [];
+    const row = component ? trayKind(component.kind)?.rows.find((r) => r.key === ref.key) : null;
+    if (row?.role === "expression") return [];
     return [
       {
         id: unit.id,

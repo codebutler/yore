@@ -386,7 +386,7 @@ class Widget is WidgetNode {
   // The widget's text: a string, or styled runs (`.text(["Saved ",
   // run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings
   // — alignment, line spacing, wrapping — stay on the widget.
-  text as String or Run or List(of String or Run)
+  text as String
 
   // The widget's text: a string, or styled runs (`.text(["Saved ",
   // run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings
@@ -465,7 +465,7 @@ class Widget is WidgetNode {
 
   // Sets the top offset (which places a positioned widget): pixels, or a
   // Length.
-  top as String or Num or Length
+  top as Num
 
   // Sets the top offset (which places a positioned widget): pixels, or a
   // Length.
@@ -473,7 +473,7 @@ class Widget is WidgetNode {
 
   // Sets the left offset (which places a positioned widget): pixels, or a
   // Length.
-  left as String or Num or Length
+  left as Num
 
   // Sets the left offset (which places a positioned widget): pixels, or a
   // Length.
@@ -539,7 +539,7 @@ class Widget is WidgetNode {
 
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
-  font as String or Font
+  font as Font
 
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
@@ -577,7 +577,7 @@ class Widget is WidgetNode {
 
   // The height of a line of text: a multiple of the text size (0 is
   // "normal"), a length, or a CSS value.
-  lineHeight as String or Num or Length
+  lineHeight as Num
 
   // The height of a line of text: a multiple of the text size (0 is
   // "normal"), a length, or a CSS value.
@@ -2308,7 +2308,7 @@ class Button is Widget {
   // bind its items' state, or fill it from its `onOpen`, and the open menu
   // shows the change. An icon-only tool button gets the renderer's corner
   // caret; a labeled one (a menubar's File, Help) draws no arrow.
-  menu as Menu
+  menu as Menu or Null
 
   // Pressing the button (click, Enter, Space or Down) opens this menu's
   // items, anchored under it; pressing it again closes it. The menu is live:
@@ -2983,7 +2983,7 @@ class Window is Widget {
   construct new(options as WindowOptions)
 
   // Sets the title in the window's titlebar (null: its name).
-  title as String or Null
+  title as String
 
   // Sets the title in the window's titlebar (null: its name).
   title=(value as String or Null)
@@ -3894,7 +3894,7 @@ class SplitView is Widget {
 
   // Puts the divider: the fixed pane's size in pixels, or in a ratio split
   // pane A's share of the width (0 to 1). Dragging the divider moves it too.
-  position as Num
+  position as Num or Null
 
   // Puts the divider: the fixed pane's size in pixels, or in a ratio split
   // pane A's share of the width (0 to 1). Dragging the divider moves it too.
@@ -4142,6 +4142,10 @@ class SelectEntry {
 
   // An icon shown after the label.
   trailingIcon as String or Null
+
+  // Shown dimmed: still picked like any other, but not what the list suggests
+  // (a binding source that does not fit its row).
+  muted as Bool or Null
 
   // A header's text (a row that cannot be picked).
   header as String or Null

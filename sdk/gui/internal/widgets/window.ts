@@ -2645,7 +2645,12 @@ export class Window extends WindowBody {
     return this.appearance({ iconImage: imageUrl ?? null });
   }
 
-  /** Shows these pixels as the window's icon (its taskbar button); null restores the app's. */
+  /**
+   * Shows these pixels as the window's icon (its taskbar button); null restores the app's.
+   *
+   * @wren-ts-only A window icon as raw pixels is for programs that produce pixels themselves
+   * (an emulator's guest windows); a Wren program names its icon with setIcon.
+   */
   setIconPixels(pixels: CanvasPixels | null): this {
     return this.appearance({ iconPixels: pixels });
   }

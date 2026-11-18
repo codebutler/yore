@@ -50,23 +50,29 @@ export const Widget = defineClass("Widget", {
       {
         wren: { get: "return this.getText()", set: "this.text(value)" },
         bind: "bindText",
+        reads: t.string,
         docs: '```wren\nimport "gui/toolkit" for Text\nimport "gui/styled-text" for Run\nimport "std/color" for Color\nvar status = Text.new("")\nstatus.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]\nSystem.print(status.text) //> Saved report.txt — 3 warnings\n```',
       },
     ),
     tooltip: prop(t.string, "Sets the text shown when the pointer rests on the widget.", {
       wren: { get: "return this.getTooltip()", set: "this.tooltip(value)" },
       bind: "bindTooltip",
+      reads: t.string,
     }),
     controlId: prop(
       t.string,
       "Gives the widget an id the desktop's own scripts and tests can find it by.",
-      { wren: { get: "return this.getControlId()", set: "this.controlId(value)" } },
+      {
+        wren: { get: "return this.getControlId()", set: "this.controlId(value)" },
+        reads: t.string,
+      },
     ),
     focusOnPress: prop(
       t.bool,
       "Sets whether a pointer press moves the keyboard focus to the widget (true, the default for a control). With false the press still activates it but the focus stays where it was, as a Mac's buttons take the focus only from the keyboard: a toolbar button acting on the focused editor, a calculator's keys, an on-screen keyboard. Tab still reaches it.",
       {
         wren: { get: "return this.isFocusOnPress()", set: "this.focusOnPress(value)" },
+        reads: t.bool,
         docs: '```wren\nimport "gui/toolkit" for Button\nvar seven = Button.new("7").focusOnPress(false)\nSystem.print(seven.focusOnPress) //> false\n```',
       },
     ),
@@ -76,6 +82,7 @@ export const Widget = defineClass("Widget", {
       {
         wren: { get: "return this.getEditOperations()", set: "this.editOperations(value)" },
         bind: "bindEditOperations",
+        reads: t.list(t.enum(["undo", "redo", "cut", "copy", "paste", "select-all"])),
         docs: '```wren\nimport "gui/toolkit" for Box\n// A drawing surface: a plain Box takes no focus, so it opts in to\n// being focused by a press; editOperations alone only routes.\nvar canvas = Box.new().takeFocusOnPress().editOperations(["copy", "select-all"])\ncanvas.onEditCommand {|e| System.print(e.operation) }\nSystem.print(canvas.getEditOperations().count) //> 2\n```',
       },
     ),
@@ -85,81 +92,103 @@ export const Widget = defineClass("Widget", {
       {
         wren: { get: "return this.getAriaLabel()", set: "this.ariaLabel(value)" },
         bind: "bindAriaLabel",
+        reads: t.string,
       },
     ),
     items: prop(
       t.enum(["start", "center", "end", "stretch", "baseline"]),
       'Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".',
-      { wren: { get: "return this.getItems()", set: "this.items(value)" } },
+      {
+        wren: { get: "return this.getItems()", set: "this.items(value)" },
+        reads: t.enum(["start", "center", "end", "stretch", "baseline"]),
+      },
     ),
     justify: prop(
       t.enum(["start", "center", "end", "between", "around"]),
       'Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".',
-      { wren: { get: "return this.getJustify()", set: "this.justify(value)" } },
+      {
+        wren: { get: "return this.getJustify()", set: "this.justify(value)" },
+        reads: t.enum(["start", "center", "end", "between", "around"]),
+      },
     ),
     top: prop(
       t.oneOf(t.string, t.num, t.value(Length)),
       "Sets the top offset (which places a positioned widget): pixels, or a Length.",
-      { wren: { get: "return this.getTop()", set: "this.top(value)" } },
+      { wren: { get: "return this.getTop()", set: "this.top(value)" }, reads: t.num },
     ),
     left: prop(
       t.oneOf(t.string, t.num, t.value(Length)),
       "Sets the left offset (which places a positioned widget): pixels, or a Length.",
-      { wren: { get: "return this.getLeft()", set: "this.left(value)" } },
+      { wren: { get: "return this.getLeft()", set: "this.left(value)" }, reads: t.num },
     ),
     width: prop(t.num, "Makes the width Fixed at this many pixels (keeping its min and max).", {
       wren: {
         get: 'Signal.live_(this, "width") {|fn| this.onResize(fn) }\nreturn this.getWidth()',
         set: "this.width(value)",
       },
+      reads: t.num,
     }),
     height: prop(t.num, "Makes the height Fixed at this many pixels (keeping its min and max).", {
       wren: {
         get: 'Signal.live_(this, "height") {|fn| this.onResize(fn) }\nreturn this.getHeight()',
         set: "this.height(value)",
       },
+      reads: t.num,
     }),
     gap: prop(t.num, "Sets the space between the children, in pixels.", {
       wren: { get: "return this.getGap()", set: "this.gap(value)" },
+      reads: t.num,
     }),
     padding: prop(t.num, "Sets the padding on all four sides, in pixels (the same as p).", {
       wren: { get: "return this.getPadding()", set: "this.padding(value)" },
+      reads: t.num,
     }),
     padX: prop(t.num, "Sets the padding on the left and right, in pixels.", {
       wren: { get: "return this.getPadX()", set: "this.padX(value)" },
+      reads: t.num,
     }),
     padY: prop(t.num, "Sets the padding on the top and bottom, in pixels.", {
       wren: { get: "return this.getPadY()", set: "this.padY(value)" },
+      reads: t.num,
     }),
     verticalAlignment: prop(
       t.enum(["top", "middle", "bottom"]),
       "Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.",
-      { wren: { get: "return this.getVerticalAlignment()", set: "this.verticalAlignment(value)" } },
+      {
+        wren: { get: "return this.getVerticalAlignment()", set: "this.verticalAlignment(value)" },
+        reads: t.enum(["top", "middle", "bottom"]),
+      },
     ),
     rounded: prop(t.num, "Rounds the widget's corners, by a radius in pixels.", {
       wren: { get: "return this.getRounded()", set: "this.rounded(value)" },
+      reads: t.num,
     }),
     opacity: prop(t.num, "Sets how opaque the widget is, from 0 (invisible) to 1.", {
       wren: { get: "return this.getOpacity()", set: "this.opacity(value)" },
       bind: "bindOpacity",
+      reads: t.num,
     }),
     font: prop(
       t.oneOf(t.string, t.value(Font)),
       "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
       {
         wren: { get: "return this.getFont()", set: "this.font(value)" },
+        reads: t.value(Font),
         docs: '```wren\nimport "gui/toolkit" for Text\nimport "std/font" for Font\nvar title = Text.new("Hi").font(Font.new("serif", 24).withBold(true))\nSystem.print(title.font) //> serif 24px bold\n```',
       },
     ),
     textAlign: prop(
       t.enum(["left", "center", "right", "justify"]),
       'Sets how the text lines up: "left", "center", "right" or "justify".',
-      { wren: { get: "return this.getTextAlign()", set: "this.textAlign(value)" } },
+      {
+        wren: { get: "return this.getTextAlign()", set: "this.textAlign(value)" },
+        reads: t.enum(["left", "center", "right", "justify"]),
+      },
     ),
     ellipsis: prop(
       t.bool,
       "Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again).",
-      { wren: { get: "return this.isEllipsis()", set: "this.ellipsis(value)" } },
+      { wren: { get: "return this.isEllipsis()", set: "this.ellipsis(value)" }, reads: t.bool },
     ),
     selected: prop(
       t.bool,
@@ -167,32 +196,45 @@ export const Widget = defineClass("Widget", {
       {
         wren: { get: "return this.isSelected()", set: "this.selected(value)" },
         bind: "bindSelected",
+        reads: t.bool,
       },
     ),
     pressed: prop(
       t.bool,
       "Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.",
-      { wren: { get: "return this.isPressed()", set: "this.pressed(value)" }, bind: "bindPressed" },
+      {
+        wren: { get: "return this.isPressed()", set: "this.pressed(value)" },
+        bind: "bindPressed",
+        reads: t.bool,
+      },
     ),
     lineHeight: prop(
       t.oneOf(t.string, t.num, t.value(Length)),
       'The height of a line of text: a multiple of the text size (0 is "normal"), a length, or a CSS value.',
-      { wren: { get: "return this.getLineHeight()", set: "this.lineHeight(value)" } },
+      { wren: { get: "return this.getLineHeight()", set: "this.lineHeight(value)" }, reads: t.num },
     ),
     nowrap: prop(
       t.bool,
       "Keeps the widget's text on one line. A widget that keeps its spaces and line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the text wraps again, with the whitespace mode it had before.",
-      { wren: { get: "return this.isNowrap()", set: "this.nowrap(value)" } },
+      { wren: { get: "return this.isNowrap()", set: "this.nowrap(value)" }, reads: t.bool },
     ),
     hidden: prop(
       t.bool,
       "Hides the widget (or shows it again, given false). A hidden widget takes no space.",
-      { wren: { get: "return this.isHidden()", set: "this.hidden(value)" }, bind: "bindHidden" },
+      {
+        wren: { get: "return this.isHidden()", set: "this.hidden(value)" },
+        bind: "bindHidden",
+        reads: t.bool,
+      },
     ),
     visible: prop(
       t.bool,
       "Shows the widget (or, given false, hides it: a hidden widget takes no space).",
-      { wren: { get: "return this.isVisible()", set: "this.visible(value)" }, bind: "bindVisible" },
+      {
+        wren: { get: "return this.isVisible()", set: "this.visible(value)" },
+        bind: "bindVisible",
+        reads: t.bool,
+      },
     ),
     background: prop(
       t.optional(t.value(Color)),
@@ -217,34 +259,40 @@ export const Widget = defineClass("Widget", {
       {
         wren: { get: "return this.isEnabled()", set: "this.enabled(value)" },
         bind: "bindEnabled",
+        reads: t.bool,
         docs: '```wren\nimport "gui/toolkit" for Button\nvar save = Button.new("Save").enabled(false)\nSystem.print(save.enabled) //> false\n```',
       },
     ),
     tag: prop(t.any, "Keeps a value of your own with the widget (the toolkit never reads it).", {
       wren: { get: "return this.getTag()", set: "this.tag(value)" },
+      reads: t.any,
     }),
     draggable: prop(
       t.bool,
       "Lets the user drag the widget: press it and move. DragStart says it has begun, the widgets that allow drops hear DragOver and Drop, and DragEnd says where it went.",
       {
         wren: { get: "return this.isDraggable()", set: "this.draggable(value)" },
+        reads: t.bool,
         docs: '```wren\nimport "gui/toolkit" for Text\nvar card = Text.new("Drag me").draggable(true).dragData("card 7")\nSystem.print([card.draggable, card.dragData]) //> [true, card 7]\n```',
       },
     ),
     dragData: prop(
       t.any,
       "Sets what a drag of the widget carries (any value; null: nothing but the widget itself, which a drop sees as e.dragSource). Set it before the drag, or in DragStart.",
-      { wren: { get: "return this.getDragData()", set: "this.dragData(value)" } },
+      { wren: { get: "return this.getDragData()", set: "this.dragData(value)" }, reads: t.any },
     ),
     allowDrop: prop(
       t.bool,
       "Lets things be dropped on the widget: dragged widgets and files from Filer, as its dropFilter says. It hears DragOver while a widget's drag is over it, and Drop when one lands.",
-      { wren: { get: "return this.isAllowDrop()", set: "this.allowDrop(value)" } },
+      { wren: { get: "return this.isAllowDrop()", set: "this.allowDrop(value)" }, reads: t.bool },
     ),
     dropFilter: prop(
       t.enum(["any", "widgets", "files"]),
       'Sets what the widget takes when it allows drops: "any", "widgets" (a dragged widget) or "files" (from Filer or the desktop).',
-      { wren: { get: "return this.getDropFilter()", set: "this.dropFilter(value)" } },
+      {
+        wren: { get: "return this.getDropFilter()", set: "this.dropFilter(value)" },
+        reads: t.enum(["any", "widgets", "files"]),
+      },
     ),
   },
   methods: {

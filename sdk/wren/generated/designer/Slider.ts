@@ -286,4 +286,5 @@ export const SliderDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  order: 110,
 };

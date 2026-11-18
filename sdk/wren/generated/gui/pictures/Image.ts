@@ -34,12 +34,16 @@ export const Image = defineClass("Image", {
     lazy: prop(
       t.bool,
       "Loads the picture only once it is near the view (or, given false, at once).",
-      { wren: { get: "return this.isLazy()", set: "this.lazy(value)" } },
+      { wren: { get: "return this.isLazy()", set: "this.lazy(value)" }, reads: t.bool },
     ),
     fit: prop(
       t.enum(["contain", "cover", "fill"]),
       'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
-      { wren: { get: "return this.getFit()", set: "this.fit(value)" }, bind: "bindFit" },
+      {
+        wren: { get: "return this.getFit()", set: "this.fit(value)" },
+        bind: "bindFit",
+        reads: t.enum(["contain", "cover", "fill"]),
+      },
     ),
   },
   methods: {

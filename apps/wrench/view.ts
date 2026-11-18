@@ -1,4 +1,4 @@
-import { propertyAt } from "../../sdk/std/record.ts";
+import { itemAt } from "../../sdk/std/array.ts";
 import { MeshView } from "../../sdk/gui/mesh.ts";
 // Wrench IDE body — the toolkit tree for ONE project window: a main toolbar
 // (Run, Project Preferences, Make App and a search field that is
@@ -88,7 +88,7 @@ import {
   ListView,
 } from "../../sdk/gui/toolkit.ts";
 import { recordView } from "./record-view.ts";
-import { storeEditorView } from "./store-editor.ts";
+
 import { onCleanup, root as reactiveRoot } from "../../sdk/std/signal.ts";
 import { DocumentLayout, type DocumentLayoutTab } from "../../sdk/gui/document-layout.ts";
 import type { ControlPacks, LibraryWatch } from "./library-watch.ts";
@@ -120,8 +120,6 @@ import {
   USER_CONTROL_MIN,
   controlById,
   isLocked,
-  newDataTableSpec,
-  staticTableRows,
   flowOfControl,
   slotNames,
   trayItemById,
@@ -129,9 +127,17 @@ import {
   type ControlSpec,
   type OutlineEntry,
 } from "../../sdk/wren/runtime/form-model.ts";
-import { TRAY_KINDS_ALL, trayKind } from "../../sdk/wren/runtime/tray-model.ts";
-import { buildBindingEditor } from "./binding-editor.ts";
-import { bindingSources } from "./binding-selector.ts";
+import {
+  TRAY_KINDS_ALL,
+  trayKind,
+  trayRowValue,
+  trayRowWith,
+  type TrayItemSpec,
+} from "../../sdk/wren/runtime/tray-model.ts";
+import { bindingMenuEntries, buildBindingEditor } from "./binding-editor.ts";
+import { bindingSources, type BindingContext } from "./binding-selector.ts";
+import { isCell, rowExpectation, type BindingExpectation } from "./binding-fit.ts";
+import { trayConnectMembers, trayFormulaRow, traySelectionMember } from "./tray-type.ts";
 import { buildBindingsPanel } from "./bindings-view.ts";
 import { bindingCycles, formulaUnitId } from "./formula-units.ts";
 import { printType } from "../../sdk/wren/language/types.ts";
@@ -153,9 +159,8 @@ import { groupResources } from "./snapshot-review.ts";
 import { createTestsView, testCommandItems } from "./tests-view.ts";
 import { alertDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { planMakeUserControl } from "./make-usercontrol.ts";
-import { editDataTable, tableForRecord } from "./data-table-editor.ts";
+import { specEditor, trayEditor, type SpecEditor } from "./designer-editors.ts";
 import { DOCK_PANELS_KEY, editDockLayout, panelIdsOf } from "./dock-layout-editor.ts";
-import { DataTable } from "../../sdk/gui/lists.ts";
 import {
   wrenchChords,
   wrenchKeyCommand,
@@ -253,11 +258,14 @@ import { commandTree, type CommandNode } from "../../sdk/wren/runtime/command-mo
 import type { PrintWhat } from "../../sdk/wren/runtime/print-model.ts";
 import { printJob } from "../../sdk/wren/runtime/print-view.ts";
 import { stateLooksOf, tabOrder, userControlIcon } from "../../sdk/wren/runtime/form-model.ts";
+import { specsOf, type DesignJson, type DesignSpec } from "../../sdk/wren/runtime/spec-model.ts";
 import {
   REPEATER_GHOST_ROWS,
+  REPEATER_ITEMS_KEY,
   REPEATER_ROWS_KEY,
   templateControls,
   templateExtent,
+  templateOf,
 } from "../../sdk/wren/runtime/repeater-model.ts";
 import { absoluteRect, hitItem } from "../../sdk/gui/design-surface-geom.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
@@ -286,9 +294,7 @@ import {
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { parseTypeText } from "../../sdk/wren/runtime/record-model.ts";
-import type { LangClass, LangMember, Type } from "../../sdk/wren/language/types.ts";
-import { itemAt } from "../../sdk/std/array.ts";
+import type { LangClass, LangMember } from "../../sdk/wren/language/types.ts";
 
 /** No preview has failed a row of this form. */
 const NO_PREVIEW_FAILURES: PreviewFailures = new Map();
@@ -1260,11 +1266,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const bound = store.bound.get().some((binding) => binding.key === baseKey);
       const items: Menu[] = [];
       if (!mobileRow && store.selected.get().length === 1)
-        items.push(
-          new Menu(bound ? "Edit Expression…" : "Set Expression…")
-            .icon("script")
-            .onClick(() => grid.editFormula(baseKey, undefined, true)),
-        );
+        for (const entry of bindingMenuEntries(bound))
+          items.push(
+            new Menu(entry.label)
+              .icon(entry.icon)
+              .onClick(() => grid.editFormula(baseKey, undefined, entry.preferCustom)),
+          );
       if (canOverrideOnMobile(spec) && !bound) {
         const enabled = store.hasMobileOverride(baseKey);
         items.push(
@@ -1329,6 +1336,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     readonly was: { readonly formula: string; readonly twoWay?: boolean } | null;
     /** The row can link a cell two ways. */
     readonly linkable: boolean;
+    /** What the row takes, so the picker offers what fits first. */
+    readonly expected?: BindingExpectation | null;
     /** Store the formula; the message to show when it is refused. */
     commit(formula: string, twoWay: boolean): string | null;
     unbind(): string | null;
@@ -1365,12 +1374,26 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         name = cls.superclass;
       }
     }
+    // What the row takes: a formula row's spec says (a list, a cell of the
+    // item its list row holds); any other row its declared type.
+    const props = types.get().has(control.type) ? types.get().type(control.type).props : [];
+    const listKey = props.find((p) => p.kind === "formula" && p.expects === "list")?.key;
+    const items =
+      listKey && listKey !== key && control.binds?.[listKey]
+        ? language.expressionType(formulaUnitId({ formId, objectId: control.id, key: listKey }))
+        : null;
+    const expected = rowExpectation(
+      props.find((p) => p.key === key),
+      rowType(types.get(), control, key),
+      items,
+    );
     openFormulaEditor({
       request,
       unit,
       title: `${control.name}.${spec.label}`,
       was,
       linkable,
+      expected,
       commit: (formula, twoWay) => store.bindFormula(key, formula, twoWay),
       unbind: () => store.unbind(key),
     });
@@ -1396,7 +1419,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     formulaPopover?.close();
     const { request, unit, was, linkable } = target;
     const draft = signal(request.typed === "=" ? "" : (request.typed ?? was?.formula ?? ""));
-    const twoWay = signal(was?.twoWay === true);
     const setDraft = (text: string) => {
       formulaDraft = { id: unit, source: text };
       draft.set(text);
@@ -1422,21 +1444,43 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         commit();
       });
     scratchLanguage(editor, unit);
+    const context: BindingContext = {
+      doc: store.doc.get(),
+      scope: language.completionScope(unit),
+      typeOf: (expression) => language.resolve(unit, expression, { line: 1, col: 1 })?.type ?? null,
+      expected: target.expected ?? null,
+      records: new Set(project.records.get().map((r) => r.name)),
+      link: linkable,
+    };
+    const sources = bindingSources(context);
+    // localStorage["yore.wrench.pickerDebug"]="1": what the binding picker
+    // was given and offers ([wrench-picker]).
+    if (storage.get("yore.wrench.pickerDebug") === "1") {
+      const self = context.scope.symbols.find((s) => s.name === "this");
+      console.debug("[wrench-picker]", unit, {
+        expected: context.expected,
+        self: self?.type ?? null,
+        selfMembers: (context.scope.types ?? []).find((t) => t.name === self?.type)?.members.length,
+        symbols: context.scope.symbols.length,
+        sources: sources.map((s) => `${s.expression}${s.fits ? "" : " (dim)"}`),
+      });
+    }
     const bindingEditor = buildBindingEditor({
       initial: draft.get(),
       preferCustom: request.preferCustom,
-      sources: bindingSources(store.doc.get(), language.completionScope(unit)),
+      sources,
+      context,
       customEditor: editor,
+      linkable,
+      // A new binding of a row that writes back starts linked.
+      twoWay: was ? was.twoWay === true : target.expected?.kind === "cell",
+      cell: computed(() => {
+        return isCell(typeOf.get() ?? null);
+      }),
       onFormula: setDraft,
       submit: () => {
         commit();
       },
-    });
-    const canLink = computed(() => {
-      const t = typeOf.get();
-      return (
-        bindingEditor.canWriteBack.get() && linkable && t?.kind === "class" && t.name === "Signal"
-      );
     });
     editor.onKeyStroke((k) => {
       if (k.kind === "down" && k.key === "Escape" && !k.composing) {
@@ -1452,7 +1496,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     };
     const commit = () => {
       if (!bindingEditor.ready.get()) return;
-      const refusal = target.commit(draft.get(), twoWay.get() && canLink.get());
+      const refusal = target.commit(draft.get(), bindingEditor.twoWay.get());
       if (refusal) {
         opts.onRejected(refusal);
         return;
@@ -1460,16 +1504,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       close();
     };
     const heading = new Text(target.title).weight("bold").ellipsis().minW(0);
-    const link = new Button()
-      .look("tool")
-      .icon("arrows-horizontal")
-      .tooltip("Two-way: the row writes back to the cell")
-      .ariaLabel("Two-way")
-      .bindPressed(computed(() => twoWay.get() && canLink.get()))
-      .bindEnabled(canLink)
-      .onClick(() => {
-        twoWay.set(!twoWay.get());
-      });
     const status = new Text()
       .size(12)
       .ellipsis()
@@ -1516,12 +1550,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .border(accent(0.55))
       .shadow(accent(0.2), 2, 2, 0)
       .background(bgWindow())
-      .children([
-        new Box().flexRow().items("center").gap(6).children([heading, new Spacer(), link]),
-        bindingEditor.root,
-        status,
-        buttons,
-      ]);
+      .children([heading, bindingEditor.root, status, buttons]);
     formulaPopover = openPopover(
       { anchor: request.bounds, content: body, matchWidth: false },
       environment(),
@@ -1531,30 +1560,82 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
     bindingEditor.focus();
   }
-  const selectedTable = computed(() => {
+  /** The selected control's structured design properties that a
+   *  registered designer editor edits (`@wren-spec` + `@wren-editor`): one
+   *  Properties button each, never chosen by the control's type. */
+  const specEditors = (): { spec: DesignSpec; editor: SpecEditor }[] => {
     const selected = store.selected.get();
-    return selected.length === 1 && selected[0]?.type === "DataTable" ? selected[0] : null;
+    const only = selected.length === 1 ? selected[0] : undefined;
+    if (!only) return [];
+    return specsOf(only.type).flatMap((spec) => {
+      const editor = specEditor(spec.editor);
+      return editor && only.specs?.[spec.key] !== undefined ? [{ spec, editor }] : [];
+    });
+  };
+  // Keys are text, so each() keeps a key's button across edits.
+  const specEditorKeys = computed(() => specEditors().map((e) => e.spec.key));
+  /** The spec whose editor lays it out from a Record's fields: Connect
+   *  Store… binds Items and Selected and lays the spec out at once. */
+  const storeSpec = computed(
+    () => specEditors().find((e) => e.editor.fromRecord)?.spec.key ?? null,
+  );
+  /** The selected tray item's editor, when its kind declares one. */
+  const selectedTrayEditor = computed(() => {
+    const id = store.selectedTray.get();
+    const item = id === null ? undefined : trayItemById(store.doc.get(), id);
+    return item ? trayEditor(trayKind(item.kind)?.editor) : null;
   });
-  const tableStore = computed(() => {
-    const table = selectedTable.get();
-    if (table?.table?.source !== "items") return null;
-    const source = (table.binds && propertyAt(table.binds, "items"))?.formula.trim();
-    return (
-      store.doc.get().tray?.find((item) => item.kind === "Store" && item.name === source) ?? null
-    );
+  /** The tray item the selected control's Items follow when its kind has an
+   *  editor (a Store's default data), for its Edit… button. */
+  const itemsStore = computed(() => {
+    if (storeSpec.get() === null) return null;
+    const source = store.selected.get()[0]?.binds?.[REPEATER_ITEMS_KEY]?.formula.trim();
+    const item = store.doc.get().tray?.find((t) => t.name === source);
+    const editor = item ? trayEditor(trayKind(item.kind)?.editor) : null;
+    return item && editor ? { item, editor } : null;
   });
-  const connectTableToStore = async () => {
-    const control = untrack(() => selectedTable.get());
-    if (!control) return;
-    const choices = (store.doc.get().tray ?? []).flatMap((item) => {
-      if (item.kind !== "Store") return [];
-      const record = project.records.get().find((entry) => entry.name === item.of);
-      return record?.fields.length ? [{ item, record }] : [];
+  /** The tray items a control's rows can connect to (Connect Store…): a
+   *  kind whose rows are a member (#items) of the Record its record row
+   *  names, with the cell that holds the picked one (a Store's
+   *  `selection`: the getter of its class that is a Signal of its type
+   *  argument, read from the language service's class model). */
+  const rowSources = (): { item: TrayItemSpec; record: string; selection: string | null }[] =>
+    (store.doc.get().tray ?? []).flatMap((item) => {
+      const kind = trayKind(item.kind);
+      const row = trayRowWith(kind, "record");
+      if (!kind?.items || !row) return [];
+      const selection = traySelectionMember(item, opts.library.get()?.classes ?? null);
+      return [{ item, record: String(trayRowValue(item, row.key) ?? ""), selection }];
+    });
+  const editSpec = (key: string) => {
+    const [control] = untrack(() => store.selected.get());
+    const entry = untrack(specEditors).find((e) => e.spec.key === key);
+    const value = control?.specs?.[key];
+    if (!control || !entry || value === undefined) return;
+    void entry.editor.edit(control.name, value, window).then((next: DesignJson | null) => {
+      if (next === null) return;
+      const refusal = store.setSpec(key, next);
+      if (refusal) opts.onRejected(refusal);
+    });
+  };
+  const connectToStore = async () => {
+    const key = untrack(() => storeSpec.get());
+    const [control] = untrack(() => store.selected.get());
+    const entry = untrack(specEditors).find((e) => e.spec.key === key);
+    const fromRecord = entry?.editor.fromRecord;
+    if (key === null || !control || !fromRecord) return;
+    const choices = rowSources().flatMap(({ item, record: name, selection }) => {
+      const record = project.records.get().find((entry) => entry.name === name);
+      return record?.fields.length ? [{ item, record, selection }] : [];
     });
     if (!choices.length) {
-      opts.onRejected("Add a Record with fields and a Store component first.");
+      opts.onRejected("Add a Record with fields and a component that keeps its records first.");
       return;
     }
+    // The dialog names what it offers: the kind's label when every choice
+    // is of one kind (a Store), else "Component".
+    const labels = new Set(choices.map(({ item }) => trayKind(item.kind)?.label ?? item.kind));
+    const noun = labels.size === 1 ? ([...labels][0] ?? "Component") : "Component";
     const firstChoice = choices[0];
     if (firstChoice === undefined) return;
     let chosen = firstChoice.item.id;
@@ -1567,21 +1648,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       )
       .value(chosen)
       .w(260)
-      .ariaLabel("Store")
+      .ariaLabel(noun)
       .onChange((value) => {
         chosen = value;
       });
     const dialog = customDialog({
-      title: `Connect ${control.name} to Store`,
+      title: `Connect ${control.name} to ${noun}`,
       body: new Box()
         .flexCol()
         .gap(8)
         .w(360)
         .children([
-          new Text("Store"),
+          new Text(noun),
           picker,
           new Text(
-            "Columns follow the Record fields. Items and Selected are bound to the Store.",
+            `${entry.spec.label} follow the Record fields. Items and Selected are bound to the ${noun}.`,
           ).size(12),
         ]),
       okLabel: "Connect",
@@ -1589,12 +1670,28 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
     if ((await dialog.result()) !== true) return;
     const choice = choices.find(({ item }) => item.id === chosen);
-    if (!choice || untrack(() => selectedTable.get())?.id !== control.id) return;
-    const previous = control.table ?? newDataTableSpec();
-    const preserve =
-      (control.binds && propertyAt(control.binds, "items"))?.formula.trim() === choice.item.name;
-    const table = tableForRecord(choice.record.fields, previous, preserve);
-    const refusal = store.connectTableToStore(table, choice.item.name);
+    // Selected links to the cell of the item's class that holds the picked
+    // row, read from the language library: until it has loaded (or for a
+    // class with none) the binding is refused, not half made.
+    if (choice && choice.selection === null) {
+      opts.onRejected(
+        opts.library.get()
+          ? `${choice.item.name} has no cell for the picked row to link Selected to.`
+          : "The Wren library is still loading: try Connect again in a moment.",
+      );
+      return;
+    }
+    const now = untrack(() => store.selected.get());
+    if (!choice || now.length !== 1 || now[0]?.id !== control.id) return;
+    const previous = now[0].specs?.[key];
+    if (previous === undefined) return;
+    const preserve = control.binds?.[REPEATER_ITEMS_KEY]?.formula.trim() === choice.item.name;
+    const refusal = store.connectToStore(
+      key,
+      fromRecord(choice.record.fields, previous, preserve),
+      choice.item.name,
+      choice.selection,
+    );
     if (refusal) opts.onRejected(refusal);
   };
   // Read-only while the program runs, like the designer and the code: inert
@@ -1608,49 +1705,46 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindOpacity(computed(() => (locked.get() ? 0.5 : 1)))
     .children([
       objectSelect,
-      new Button("Edit Default Data…")
+      // The selected tray item's editor, when its kind declares one
+      // (#trayEditor: a Store's Edit Default Data…).
+      new Button("")
         .flexNone()
         .marginX(6)
         .marginY(2)
-        .bindVisible(
-          computed(() => {
-            const id = store.selectedTray.get();
-            return id !== null && trayItemById(store.doc.get(), id)?.kind === "Store";
-          }),
-        )
+        .bindText(computed(() => selectedTrayEditor.get()?.label ?? ""))
+        .bindVisible(computed(() => selectedTrayEditor.get() !== null))
         .onClick(() => {
           const id = store.selectedTray.get();
-          if (id) project.openStoreData(project.activeForm.get(), id);
+          if (id) project.openTrayEditor(project.activeForm.get(), id);
         }),
-      new Button("Edit Columns and Rows…")
-        .marginX(6)
-        .flexNone()
-        .bindVisible(computed(() => selectedTable.get() !== null))
-        .onClick(() => {
-          const control = untrack(() => store.selected.get()).at(0);
-          if (!control || control.type !== "DataTable") return;
-          void editDataTable(control.name, control.table ?? newDataTableSpec(), window).then(
-            (table) => {
-              if (!table) return;
-              const refusal = store.setTable(table);
-              if (refusal) opts.onRejected(refusal);
-            },
-          );
-        }),
+      each(specEditorKeys, (key) =>
+        new Button(untrack(specEditors).find((e) => e.spec.key === key)?.editor.label ?? key)
+          .marginX(6)
+          .flexNone()
+          .onClick(() => {
+            editSpec(key);
+          }),
+      ).flexCol(),
       new Button("Connect Store…")
         .marginX(6)
         .flexNone()
-        .bindVisible(computed(() => selectedTable.get() !== null))
+        .bindVisible(computed(() => storeSpec.get() !== null))
         .onClick(() => {
-          void connectTableToStore();
+          void connectToStore();
         }),
-      new Button("Edit Store Data…")
+      new Button("")
         .marginX(6)
         .flexNone()
-        .bindVisible(computed(() => tableStore.get() !== null))
+        .bindText(
+          computed(() => {
+            const at = itemsStore.get();
+            return at?.editor.label ?? "";
+          }),
+        )
+        .bindVisible(computed(() => itemsStore.get() !== null))
         .onClick(() => {
-          const item = tableStore.get();
-          if (item) project.openStoreData(project.activeForm.get(), item.id);
+          const at = itemsStore.get();
+          if (at) project.openTrayEditor(project.activeForm.get(), at.item.id);
         }),
       grid,
     ]);
@@ -2082,8 +2176,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         showPreviewState(id, instance);
       });
     };
-    /** A Repeater's design-time rows, inside its widget (above). */
-    const ghostRows = (id: string, widget: Widget) => {
+    /** A list's design-time rows, inside its widget (above): the template's
+     *  rows, or with no template the list's own default rows (when its
+     *  widget declares one), as many as its Rows row says. */
+    const ghostRows = (id: string, instance: AnyControlInstance) => {
       let ghosts: Widget[] = [];
       effect(() => {
         const doc = visibleDoc.get();
@@ -2092,17 +2188,28 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         // A preview that lands redraws the rows (their templates' bound rows).
         previewed.get();
         untrack(() => {
-          for (const ghost of ghosts) ghost.dispose();
+          const templates = templateControls(doc.controls, control.id);
           const count = Math.max(
             1,
             Number(control.props[REPEATER_ROWS_KEY] ?? REPEATER_GHOST_ROWS),
           );
+          // A list with no template draws its own default rows (each item's
+          // text once it runs): sketched with placeholder labels.
+          if (!templates.length && templateOf(control.type)?.default !== undefined) {
+            for (const ghost of ghosts) ghost.dispose();
+            ghosts = [];
+            instance.designRows?.({
+              kind: "default",
+              labels: Array.from({ length: count }, (_, i) => `Item ${String(i + 1)}`),
+            });
+            return;
+          }
+          for (const ghost of ghosts) ghost.dispose();
           const extent = templateExtent(doc.controls, control);
           const across = control.props.direction === "row";
           const size = across
             ? { width: extent.width, height: control.height }
             : { width: control.width, height: extent.height };
-          const templates = templateControls(doc.controls, control.id);
           const row = () => new Box().relative().flexNone().w(size.width).h(size.height).clip();
           // The template's own slot: the surface draws the real controls over it.
           ghosts = [row()];
@@ -2121,7 +2228,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             }
             ghosts.push(ghost);
           }
-          widget.replaceChildren(ghosts);
+          instance.designRows?.({ kind: "template", rows: ghosts });
         });
       });
     };
@@ -2187,38 +2294,30 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             instance.set(key, value);
           stored = new Set(Object.keys(control.props));
           instance.setStates(stateLooksOf(control));
-          if (instance.widget instanceof DataTable) {
-            const spec = control.table ?? newDataTableSpec();
-            instance.widget.columns(
-              spec.columns.map(({ id, header, width, align, sortable }) => ({
-                id,
-                header,
-                width,
-                align,
-                sortable,
-              })),
-            );
-            instance.widget.data(
-              spec.source === "static"
-                ? staticTableRows(spec)
-                : Array.from({ length: 3 }, (_, index) => ({
-                    id: `preview${String(index)}`,
-                    cells: spec.columns.map((column) => (column.cell ? `= ${column.cell}` : "…")),
-                    muted: index > 0,
-                  })),
-            );
-          }
+          // Its structured design properties (a table's columns), and the
+          // rows its formulas sketch while Items is bound.
+          instance.designSpecs?.(control.specs, control.binds?.[REPEATER_ITEMS_KEY] !== undefined);
           if (placed)
             untrack(() => {
               registerSlots(control);
             });
         });
         showPreviewState(item.id, instance);
-        if (isSurface && instance.widget instanceof Canvas) {
+        // A UserControl's design picture paints into the control it names
+        // (`#previewCanvas`), which its class declares a program paints
+        // (`@wren-paint-surface event=…`).
+        if (isSurface && kind.design.paintSurface?.event !== undefined) {
           const own = untrack(() =>
             project.project.get().userControls.find((u) => u.id === formId),
           );
-          if (own && controlPreview(own, {})?.canvas === item.control.name) {
+          if (
+            own &&
+            controlPreview(
+              own,
+              {},
+              untrack(() => types.get()),
+            )?.canvas === item.control.name
+          ) {
             const image = new Box()
               .relative()
               .clip()
@@ -2240,6 +2339,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                   output.appendEntries({ kind: "error", text: message });
                   dock.show("output").activatePanel("output");
                 },
+                untrack(() => types.get()),
               );
               const stopScheme = effect(() => {
                 handle.colorScheme(designScheme.get());
@@ -2253,12 +2353,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         } else surface.itemContent(item.id, instance.widget);
         placed = true;
         registerSlots(item.control);
-        // A Repeater sketches its rows (F16 § 6.1): the template sits in the
-        // first row's slot (the surface draws the template controls there),
-        // and Rows − 1 faded, inert copies of it follow, so the layout is
-        // judged with several rows without a VM. Rebuilt on every change
+        // A template container sketches its rows (F16 § 6.1): the template
+        // sits in the first row's slot (the surface draws the template
+        // controls there), and Rows − 1 faded, inert copies of it follow, so
+        // the layout is judged with several rows without a VM. Rebuilt on every change
         // to the form (a template control moved, a Rows edit).
-        if (kind.repeats) ghostRows(item.id, instance.widget);
+        if (kind.repeats) ghostRows(item.id, instance);
       })
       .bindDesignItems(visibleItems)
       .onChange((change) => {
@@ -2877,7 +2977,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         return form.unbind(cord.key);
       }
       const name = trayItemById(form.doc.get(), cord.target.id)?.name ?? cord.target.id;
-      return form.setFormulaText(cord.target.id, "formula", "", `Clear ${name}'s formula`);
+      return form.setFormulaText(cord.target.id, cord.key, "", `Clear ${name}'s formula`);
     };
     function buildLabel(cord: CordSpec): Text {
       const onCycleNow = computed(() => onCycle.get().has(cord.unit));
@@ -2994,23 +3094,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (end.kind === "tray") {
         const t = trayItemById(form.doc.get(), end.id);
         if (!t) return [];
-        const of: Type = (t.type && parseTypeText(t.type)) || { kind: "any" };
-        if (t.kind === "Signal")
-          return [{ name: "", type: { kind: "class", name: "Signal", args: [of] } }];
-        if (t.kind === "Computed")
-          return [{ name: "", type: { kind: "class", name: "Computed", args: [of] } }];
-        if (t.kind === "Store") {
-          const item: Type = (t.of && parseTypeText(t.of)) || { kind: "any" };
-          const cls = (name: string, ...args: Type[]): Type =>
-            args.length ? { kind: "class", name, args } : { kind: "class", name };
-          return [
-            { name: "items", type: cls("Computed", cls("List", item)) },
-            { name: "count", type: cls("Num") },
-            { name: "selection", type: cls("Signal", item) },
-            { name: "state", type: cls("Computed", cls("String")) },
-            { name: "valid", type: cls("Computed", cls("Bool")) },
-          ];
-        }
+        // What its kind declares a connect drag offers (#connect): the item
+        // itself (a cell), or those members, typed by the language service's
+        // class model with the item's type argument (a Store(of Todo)'s
+        // selection is a Signal(of Todo or Null)); else its readable
+        // properties.
+        const offered = trayConnectMembers(t, opts.library.get()?.classes ?? null);
+        if (offered) return offered;
         return readable(t.kind);
       }
       const control = controlById(form.doc.get(), end.id);
@@ -3064,6 +3154,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             label: spec.label,
             kind: spec.kind,
             linkable: spec.kind === "formula" ? spec.linkable === true : linkable(spec.key),
+            ...(spec.kind === "formula" && spec.expects ? { expects: spec.expects } : {}),
             type: rowType(types.get(), control, spec.key),
           }),
         );
@@ -3076,11 +3167,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (!name) return [];
       const members = membersOf(source);
       if (target.kind === "tray") {
+        // A tray item takes a formula in its kind's formula row (a
+        // Computed's Formula).
         const t = trayItemById(form.doc.get(), target.id);
-        if (t?.kind !== "Computed" || (only && only !== "formula")) return [];
+        const row = trayFormulaRow(t);
+        if (!t || !row || (only && only !== row.key)) return [];
         return members.slice(0, CANDIDATE_CAP).map((m) => {
           const formula = m.name ? `${name}.${m.name}` : name;
-          return { key: "formula", label: `${t.name} ← ${formula}`, formula, twoWay: false };
+          return { key: row.key, label: `${t.name} ← ${formula}`, formula, twoWay: false };
         });
       }
       const control = controlById(form.doc.get(), target.id);
@@ -3254,12 +3348,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           refusal = form.bindFormula(c.key, c.formula, c.twoWay);
         } else {
           const name = trayItemById(form.doc.get(), target.id)?.name ?? "";
-          refusal = form.setFormulaText(
-            target.id,
-            "formula",
-            c.formula,
-            `Bind ${name} ← ${c.formula}`,
-          );
+          refusal = form.setFormulaText(target.id, c.key, c.formula, `Bind ${name} ← ${c.formula}`);
         }
         if (refusal) {
           opts.onRejected(refusal);
@@ -3274,8 +3363,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         picked = true;
         send({ kind: "dragEnd", recoil: false }, true);
         selectEnd(target);
-        const key =
-          rebind?.key ?? candidates.at(0)?.key ?? (target.kind === "tray" ? "formula" : "text");
+        // A tray item's formula row is its kind's (a Computed's Formula).
+        const trayRow =
+          target.kind === "tray" ? trayFormulaRow(trayItemById(form.doc.get(), target.id)) : null;
+        const key = rebind?.key ?? candidates[0]?.key ?? trayRow?.key ?? "text";
         if (!grid.editFormula(key, sourceName))
           setTimeout(() => grid.editFormula(key, sourceName), 0);
       };
@@ -3415,18 +3506,22 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const open = (id: string): void => {
       const item = trayItemById(form.doc.get(), id);
       if (!item) return;
-      if (item.kind === "Store") {
-        project.openStoreData(formId, id);
+      // Its kind's editor (a Store's default data), else its first event's
+      // handler, else its first expression or formula row (a Computed's
+      // Formula, a Signal's Value).
+      const kind = trayKind(item.kind);
+      if (trayEditor(kind?.editor)) {
+        project.openTrayEditor(formId, id);
         return;
       }
-      const kind = trayKind(item.kind);
       const event = kind?.events[0];
       if (event) {
         showHandler(formId, item.name, event.name);
         return;
       }
       form.selectObject(id);
-      const row = item.kind === "Computed" ? "formula" : "value";
+      const row = kind?.rows.find((r) => r.role === "formula" || r.role === "expression")?.key;
+      if (!row) return;
       form.propertyKey.set(row);
       grid.focusRow(row);
     };
@@ -3446,12 +3541,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         }),
       );
     };
-    const chipMenu = (id: string): Menu =>
-      new Menu().replaceItems([
-        ...(trayItemById(form.doc.get(), id)?.kind === "Store"
+    const chipMenu = (id: string): Menu => {
+      // Its kind's editor first, when it declares one (a Store's Edit
+      // Default Data…).
+      const editor = trayEditor(trayKind(trayItemById(form.doc.get(), id)?.kind ?? "")?.editor);
+      return new Menu().replaceItems([
+        ...(editor
           ? [
-              new Menu("Edit Default Data…").onClick(() => {
-                project.openStoreData(formId, id);
+              new Menu(editor.label).onClick(() => {
+                project.openTrayEditor(formId, id);
               }),
               new Menu().separator(),
             ]
@@ -3468,6 +3566,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           findUses(id);
         }),
       ]);
+    };
     const chip = (id: string): Widget => {
       const widget = chipWidget(id);
       chipWidgets?.set(id, widget);
@@ -3483,8 +3582,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const typeText = computed(() => {
         const t = item.get();
         if (!t) return "";
-        if (t.kind === "Signal" || t.kind === "Computed") return `${t.kind}(of ${t.type || "Any"})`;
-        return t.kind;
+        // A kind with a type row reads with what it holds: Signal(of Num).
+        const row = trayRowWith(trayKind(t.kind), "type");
+        if (!row) return t.kind;
+        return `${t.kind}(of ${String(trayRowValue(t, row.key) ?? "") || "Any"})`;
       });
       // A ring while a connect drag could land here (F16 § 8.4), brighter
       // under the pointer.
@@ -3766,6 +3867,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const unitName = (id: string) =>
     project.storeOf(id)?.formName.get() ??
     (moduleName(id).get() || testName(id).get() || recordName(id));
+  /** A tray editor tab's item, and the editor its kind declares. */
+  const trayTabItem = (tab: { readonly unit: string; readonly item?: string }) =>
+    project
+      .storeOf(tab.unit)
+      ?.doc.get()
+      .tray?.find((item) => item.id === tab.item);
+  const trayTabEditor = (tab: { readonly unit: string; readonly item?: string }) => {
+    const item = trayTabItem(tab);
+    return item ? trayEditor(trayKind(item.kind)?.editor) : null;
+  };
 
   function formSource(form: WrenchStore, id: string): CodeSource {
     return {
@@ -4457,12 +4568,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             tab.kind === "preferences"
               ? "Project Preferences"
               : tab.kind === "data"
-                ? `${unitName(tab.unit)}.${
-                    project
-                      .storeOf(tab.unit)
-                      ?.doc.get()
-                      .tray?.find((item) => item.id === tab.item)?.name ?? "Store"
-                  } [Default Data]`
+                ? `${unitName(tab.unit)}.${trayTabItem(tab)?.name ?? ""} [${
+                    trayTabEditor(tab)?.tab ?? ""
+                  }]`
                 : tab.kind === "record"
                   ? `${recordName(tab.unit)} [Record]`
                   : tab.kind === "decl"
@@ -4472,21 +4580,23 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                       : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
           ),
           icon:
-            tab.kind === "record" || tab.kind === "data"
-              ? "card-text"
-              : tab.kind === "design"
-                ? "window-frame"
-                : tab.kind === "preferences"
-                  ? "settings-cog"
-                  : tab.kind === "decl"
-                    ? "book"
-                    : tab.kind === "resource"
-                      ? "file-text"
-                      : testById(project.snapshot(), tab.unit)
-                        ? "check-double"
-                        : isModule
-                          ? "file-text"
-                          : "script",
+            tab.kind === "data"
+              ? (trayTabEditor(tab)?.icon ?? "card-text")
+              : tab.kind === "record"
+                ? "card-text"
+                : tab.kind === "design"
+                  ? "window-frame"
+                  : tab.kind === "preferences"
+                    ? "settings-cog"
+                    : tab.kind === "decl"
+                      ? "book"
+                      : tab.kind === "resource"
+                        ? "file-text"
+                        : testById(project.snapshot(), tab.unit)
+                          ? "check-double"
+                          : isModule
+                            ? "file-text"
+                            : "script",
           closable: true,
         };
         tabObjects.set(tab.id, { record, dispose });
@@ -4504,6 +4614,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const info = parseTabId(id);
         if (!info) throw new Error(`Cannot build invalid Wrench tab ${id}`);
         const form = project.storeOf(info.unit);
+        const trayEditor = info.kind === "data" ? trayTabEditor(info) : null;
         const pane: Widget =
           info.kind === "preferences"
             ? projectPropertiesBody(
@@ -4524,16 +4635,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 .minH(0)
                 .scrollY()
                 .bindInert(locked)
-            : info.kind === "data" && form
-              ? storeEditorView(
-                  project,
-                  form,
-                  (() => {
-                    if (info.item === undefined)
-                      throw new Error(`Data tab ${id} has no store item`);
-                    return info.item;
-                  })(),
-                )
+            : info.kind === "data"
+              ? form && trayEditor && info.item !== undefined
+                ? trayEditor.view(project, form, info.item)
+                : new Text("This component has no editor.").p(12)
               : info.kind === "record"
                 ? recordView(project, info.unit)
                 : info.kind === "design" && form

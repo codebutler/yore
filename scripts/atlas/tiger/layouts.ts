@@ -259,7 +259,7 @@ export const RELEASE_TYPES: Partial<Record<Vintage, readonly RecordType[]>> = {
 };
 
 /** "RT1", "RTC", or "NAM": how the dictionaries name a record type. */
-export function recordTypeLabel(type: RecordType): string {
+function recordTypeLabel(type: RecordType): string {
   return type === "NAM" ? "NAM" : `RT${type}`;
 }
 

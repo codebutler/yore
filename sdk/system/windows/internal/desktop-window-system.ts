@@ -748,6 +748,11 @@ export class DesktopWindowSystem {
     // file, and the file's watcher retires the window). The close happened,
     // so report it handled — never "refused", which tells a quitting app its
     // window is still open and leaves the app running with no window.
+    // Known gap: if `win` led a group, its other members are not torn down
+    // here (#prepareDetach needs the lead's live registration). That was so
+    // before too (the old path returned null, a refusal, and did nothing);
+    // no grouped document window retires itself from its close action today.
+    // Detaching the remaining members without the lead is out of scope.
     if (!this.#registrations.get(win)?.active) return { kind: "handled" };
     if (windowSystem(win).group() !== null && !windowSystem(win).isGroupLead()) {
       if (!authorization.current()) return null;

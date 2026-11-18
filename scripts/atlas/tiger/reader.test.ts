@@ -3,9 +3,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ctRecords } from "./fixture.ts";
 import { FAMILY, layoutFor, RELEASE_TYPES } from "./layouts.ts";
+import { DICTIONARY_YEARS } from "./dictionaries.ts";
 import {
+  BLANK_EXCEPTIONS,
+  lenientFields,
   readRecords,
   recordFileName,
+  requiredFields,
   TigerFormatError,
   type EntityName,
   type RecordType,
@@ -533,5 +537,90 @@ describe("layout families", () => {
     expect(layoutFor("C", 2000).length).toBe(112);
     expect(layoutFor("C", 2006).length).toBe(122);
     expect(layoutFor("NAM", 1992).length).toBe(80);
+  });
+});
+
+describe("blank fields the dictionaries forbid", () => {
+  test("no layout is more lenient than its dictionary unless listed with a reason", () => {
+    const unlisted: string[] = [];
+    for (const v of DICTIONARY_YEARS) {
+      for (const t of RELEASE_TYPES[v] ?? []) {
+        const required = requiredFields(t, v);
+        for (const field of lenientFields(t, v)) {
+          const listed = BLANK_EXCEPTIONS.some(
+            (e) => e.type === t && e.field === field && e.vintages.includes(v),
+          );
+          // Either enforced (a blank refuses the county) or listed.
+          if (!listed && !required.includes(field)) unlisted.push(`${String(v)} ${t} ${field}`);
+        }
+      }
+    }
+    expect(unlisted).toEqual([]);
+    // Every exception names a field its dictionary forbids blank, and says why.
+    for (const e of BLANK_EXCEPTIONS) {
+      expect(e.reason.length).toBeGreaterThan(20);
+      for (const v of e.vintages) expect(lenientFields(e.type, v)).toContain(e.field);
+    }
+    // What is enforced today: RT4's RTSQ and FEAT1 in every transcribed year;
+    // RT1 and RT7 CFCC from 2002.
+    expect(requiredFields("4", 1999)).toEqual(["RTSQ", "FEAT1"]);
+    expect(requiredFields("1", 1999)).toEqual([]);
+    for (const v of [2002, 2003, 2005] as const) {
+      expect(requiredFields("1", v)).toEqual(["CFCC"]);
+      expect(requiredFields("7", v)).toEqual(["CFCC"]);
+      expect(requiredFields("C", v)).toEqual([]);
+    }
+    // Releases with no transcribed dictionary keep their layout kinds' rules.
+    for (const v of [1992, 2000, 2006] as const) expect(requiredFields("4", v)).toEqual([]);
+  });
+
+  test("a blank in an enforced field refuses the county with its file and line", () => {
+    for (const v of DICTIONARY_YEARS) {
+      for (const t of RELEASE_TYPES[v] ?? []) {
+        const fields = requiredFields(t, v);
+        if (!fields.length) continue;
+        const line = ctRecords(v, t).split("\r\n")[0] as string;
+        const layout = layoutFor(t, v);
+        for (const key of fields) {
+          const fd = layout.fields[key];
+          if (!fd) throw new Error(key);
+          const blanked =
+            line.slice(0, fd.begin - 1) + " ".repeat(fd.end - fd.begin + 1) + line.slice(fd.end);
+          expect(() => readRecords(`${line}\r\n${blanked}\r\n`, t, v, "X")).toThrow(
+            `X:2: ${key} is blank, which the ${String(v)} dictionary does not allow`,
+          );
+        }
+      }
+    }
+  });
+
+  test("an RTC row Atlas would name from with a blank ENTITY or NAME is counted, never named", () => {
+    // A 2000 place row of Middlesex, its ENTITY then its NAME blanked.
+    const row = ctRecords(1999, "C")
+      .split("\r\n")
+      .find((l) => l[24] === "P" && l.slice(10, 14) === "2000");
+    if (!row) throw new Error("no 2000 place row");
+    const noEntity = `${row.slice(0, 24)} ${row.slice(25)}`;
+    const noName = row.slice(0, 52) + " ".repeat(60);
+    const [a, b] = readRecords(`${noEntity}\r\n${noName}\r\n`, "C", 1999, "X.RTC");
+    expect(a).toMatchObject({ kind: null, quirk: "RTC 2000 row not named from: blank ENTITY" });
+    expect(b).toMatchObject({
+      kind: null,
+      name: "",
+      quirk: "RTC 2000 row not named from: blank NAME",
+    });
+    // 2002 allows a blank NAME (BV Yes): never named from, but no quirk.
+    const r02 = ctRecords(2002, "C")
+      .split("\r\n")
+      .find((l) => l[24] === "P" && l.slice(10, 14) === "2000");
+    if (!r02) throw new Error("no 2002 place row");
+    const [c] = readRecords(`${r02.slice(0, 62)}${" ".repeat(60)}\r\n`, "C", 2002, "X.RTC");
+    expect(c).toMatchObject({ kind: null, name: "" });
+    expect(c?.quirk).toBeUndefined();
+    // An unread row's blank ENTITY is counted too.
+    const y99 = "C0800     1999                    9100".padEnd(112);
+    expect(readRecords(`${y99}\r\n`, "C", 1999, "X.RTC")[0]?.quirk).toBe(
+      "RTC 1999 row read for its year only: blank ENTITY, blank NAME",
+    );
   });
 });

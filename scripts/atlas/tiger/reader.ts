@@ -8,6 +8,7 @@
 // address numbers are trimmed raw text (address ranges may be "10-01", so they
 // are not parsed here).
 
+import { DICTIONARY_YEARS, dictionaryRecord, type DictionaryRecordType } from "./dictionaries.ts";
 import {
   FAMILY,
   type Field,
@@ -111,9 +112,11 @@ export interface RT7 {
  * Every record is returned so counts match the file; `kind` is null for the
  * entity types Atlas does not name (urban areas, tracts, school districts…).
  * `dataYear` is RTC's DATAYR (blank for current codes in 2006) and "" for NAM.
- * `quirk` says why an RTC row of a year Atlas does not name from would fail
- * its dictionary (blank NAME, codes that are not digits); such a row is read
- * for its year only, and counted (`CountyStats.quirks`), never dropped silently.
+ * `quirk` says why an RTC row breaks its dictionary: a row of a year Atlas
+ * does not name from with a blank ENTITY or NAME or codes that are not digits
+ * (read for its year only), or a row Atlas would name from with a blank
+ * ENTITY or NAME (never named from: `kind` null). Counted
+ * (`CountyStats.quirks`), never dropped silently.
  */
 export interface EntityName {
   kind: "place" | "cousub" | "county" | null;
@@ -293,15 +296,29 @@ function parseLine(
         return rec;
       }
       const county = s("COUNTY");
+      const name = s("NAME");
       const rec: EntityName = {
         kind: RTC_KINDS[entity] ?? null,
         entity,
         state: s("STATE"),
         code: s("FIPS"),
-        name: s("NAME"),
+        name,
         dataYear,
       };
       if (county !== "") rec.county = county;
+      // A row Atlas would name from, missing what naming needs: never named
+      // from (an entity is never called ""), and counted where the release's
+      // dictionary forbids the blank (BLANK_EXCEPTIONS).
+      const why: string[] = [];
+      if (entity === "") why.push("blank ENTITY");
+      if (name === "" && rec.kind !== null) {
+        rec.kind = null;
+        if (!rtcNameMayBeBlank(vintage)) why.push("blank NAME");
+      }
+      if (why.length) {
+        rec.kind = null;
+        rec.quirk = `RTC ${dataYear || "current"} row not named from: ${why.join(", ")}`;
+      }
       return rec;
     }
     case "NAM": {
@@ -331,12 +348,13 @@ export function rtcNameMayBeBlank(vintage: Vintage): boolean {
 }
 
 /**
- * Why an unread RTC row would fail its dictionary, or null: NAME blank where
- * the release forbids it, or STATE/COUNTY/FIPS holding bytes other than
- * digits and blanks.
+ * Why an unread RTC row would fail its dictionary, or null: a blank ENTITY,
+ * NAME blank where the release forbids it, or STATE/COUNTY/FIPS holding
+ * bytes other than digits and blanks.
  */
 function rtcQuirk(vintage: Vintage, dataYear: string, raw: Raw): string | null {
   const why: string[] = [];
+  if (raw("ENTITY").trim() === "") why.push("blank ENTITY");
   if (!rtcNameMayBeBlank(vintage) && raw("NAME").trim() === "") why.push("blank NAME");
   if (!/^[\d ]*$/.test(raw("STATE") + raw("COUNTY") + raw("FIPS"))) why.push("codes not digits");
   return why.length ? `RTC ${dataYear} row read for its year only: ${why.join(", ")}` : null;
@@ -351,6 +369,79 @@ function rtcQuirk(vintage: Vintage, dataYear: string, raw: Raw): string | null {
  */
 export function rtcYearUsed(dataYear: string): boolean {
   return dataYear === "2000" || dataYear === "";
+}
+
+/** A field the build reads that a release's dictionary prints as never
+ *  blank (BV "No") but that the reader handles other than by refusing the
+ *  county, with why. */
+export interface BlankException {
+  readonly vintages: readonly Vintage[];
+  readonly type: RecordType;
+  readonly field: string;
+  readonly reason: string;
+}
+
+/**
+ * Every place a release's layout reads a BV "No" field more leniently than
+ * its dictionary. Anything not listed is enforced: a blank refuses the
+ * county with its file and line (`requiredFields`). `reader.test.ts` fails
+ * when a layout is more lenient than its dictionary and not listed here.
+ */
+export const BLANK_EXCEPTIONS: readonly BlankException[] = [
+  {
+    vintages: [1999, 2002, 2003, 2005],
+    type: "C",
+    field: "ENTITY",
+    reason:
+      "an RTC row's entity type only says which rows Atlas names from; a blank one names nothing and is counted (CountyStats.quirks)",
+  },
+  {
+    vintages: [1999],
+    type: "C",
+    field: "NAME",
+    reason:
+      "CT 1999 TGR09001/09005/09011.RTC file DATAYR 1999 rows with a blank NAME; a blank NAME is never named from and is counted (CountyStats.quirks)",
+  },
+];
+
+/** The layout kinds that accept a blank field. */
+const ACCEPTS_BLANK = new Set(["int?", "coord?", "digits", "flag", "text", "raw"]);
+
+/**
+ * The fields of a release's record type that its layout would accept blank
+ * but its transcribed dictionary forbids (BV "No"), less BLANK_EXCEPTIONS:
+ * the reader refuses a blank in any of them. Empty for a release with no
+ * transcribed dictionary (1992, 2000, 2006: the layout kinds are the rule).
+ */
+export function lenientFields(type: RecordType, vintage: Vintage): string[] {
+  if (!(DICTIONARY_YEARS as readonly number[]).includes(vintage) || type === "NAM") return [];
+  const dict = dictionaryRecord(vintage, type as DictionaryRecordType);
+  const out: string[] = [];
+  for (const [key, fd] of Object.entries(layoutFor(type, vintage).fields)) {
+    if (!ACCEPTS_BLANK.has(fd.kind)) continue;
+    const d = dict.fields.find((x) => x.begin === fd.begin && x.end === fd.end);
+    if (!d) throw new Error(`the ${String(vintage)} dictionary has no field at ${key}'s columns`);
+    if (!d.blank) out.push(key);
+  }
+  return out;
+}
+
+const requiredCache = new Map<string, readonly string[]>();
+
+/** `lenientFields` less the listed exceptions: what a blank refuses. */
+export function requiredFields(type: RecordType, vintage: Vintage): readonly string[] {
+  const k = `${String(vintage)}:${type}`;
+  let r = requiredCache.get(k);
+  if (!r) {
+    r = lenientFields(type, vintage).filter(
+      (field) =>
+        !BLANK_EXCEPTIONS.some(
+          (e) => e.type === type && e.field === field && e.vintages.includes(vintage),
+        ),
+    );
+    requiredCache.set(k, r);
+  }
+  return r;
 }
 
 export function readRecords(text: string, type: "1", vintage: Vintage, file: string): RT1[];
@@ -378,6 +469,7 @@ export function readRecords(
   file: string,
 ): unknown[] {
   const layout = layoutFor(type, vintage);
+  const required = requiredFields(type, vintage);
   const lines = text.split("\n");
   // A file ends with its last line's CRLF, which leaves one empty piece.
   if (lines.at(-1) === "") lines.pop();
@@ -400,6 +492,9 @@ export function readRecords(
     if (layout.tag !== null && line[0] !== layout.tag) {
       reader.fail(`record type is "${String(line[0])}", expected "${layout.tag}"`);
     }
+    for (const key of required)
+      if (reader.raw(key).trim() === "")
+        reader.fail(`${key} is blank, which the ${String(vintage)} dictionary does not allow`);
     out.push(parseLine(type, vintage, line, reader.str, reader.num, reader.raw));
   }
   return out;

@@ -109,7 +109,9 @@ export interface CountyStats {
    * Records accepted though they break their dictionary, by reason (the
    * reader's `EntityName.quirk` and `RT7.quirk`): CT 1999's DATAYR 1999 RTC
    * rows with a blank NAME and 0xFF codes, read for their year only and never
-   * named from; CT 2002's RT7 row with a blank FILE and a +0/+0 point.
+   * named from; CT 2002's RT7 row with a blank FILE and a +0/+0 point; an RTC
+   * row Atlas would name from with a blank ENTITY, or a blank NAME where the
+   * release forbids one (reader.ts BLANK_EXCEPTIONS), never named from.
    */
   quirks: Record<string, number>;
 }

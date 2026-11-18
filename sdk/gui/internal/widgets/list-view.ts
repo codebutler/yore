@@ -32,7 +32,7 @@ import {
 } from "./repeater.ts";
 import { RepeaterRow } from "./repeater-row.ts";
 import { Text } from "./text.ts";
-import { type Widget, accentColor, foregroundColor } from "./widget.ts";
+import { type DesignRows, type Widget, accentColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 export type { IndexRange, ListVirtualOptions } from "./repeater.ts";
@@ -399,6 +399,17 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    */
   defaultRow(label: string): Widget {
     return defaultRowLabel(label);
+  }
+
+  /** A designer's template rows are a program's rows, drawn at the size
+   *  their window gives them as `onRowNeeded`'s are (the run's face); its
+   *  default rows, and none, at the list-box face. */
+  protected override designRowsChanged(rows: DesignRows | null): void {
+    if (rows?.kind === "template") {
+      this.#face("inherit");
+      this.#programFace = true;
+    } else this.#defaultFace();
+    super.designRowsChanged(rows);
   }
 
   /** The key of the item at `index`. */

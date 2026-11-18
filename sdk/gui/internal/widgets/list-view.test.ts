@@ -447,3 +447,16 @@ test("a designer's default rows are the list's own default rows, its template ro
   setWidgetDesignRows(list, null);
   expect(list.childNodes).toEqual([]);
 });
+
+test("a designer's template rows take the window's text size, as a program's rows do; its default rows the list-box face", () => {
+  const list = new ListView();
+  expect(list.state.paint.typography?.size).toBe(16);
+  setWidgetDesignRows(list, { kind: "template", rows: [new Text("slot")] });
+  expect(list.state.paint.typography?.size).toBe("inherit");
+  setWidgetDesignRows(list, { kind: "default", labels: ["Item 1"] });
+  expect(list.state.paint.typography?.size).toBe(16);
+  // A size the program set is its own: template rows leave it.
+  const sized = new ListView().size(20);
+  setWidgetDesignRows(sized, { kind: "template", rows: [new Text("slot")] });
+  expect(sized.state.paint.typography?.size).toBe(20);
+});

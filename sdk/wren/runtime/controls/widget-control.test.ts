@@ -847,6 +847,23 @@ test("a designer sketches rows in a list control through its instance, by declar
   list.dispose();
 });
 
+test("the designer draws a template list at the run's face: a replayed default row is not put", () => {
+  // Every stored row is replayed on each edit, defaults included. Font's
+  // default is the fresh list's 16px face; once the list's rows are a
+  // template it takes its window's size, as at run time, and the replayed
+  // default must not pin 16px back on it. A Font the user did set still is.
+  const kind = BUILTIN_CONTROLS.type("ListView");
+  const props = kind.propDefaults({}, "list1");
+  const list = kind.build("design", props);
+  const rows = requiredFixtureProperty(list, "designRows", "Missing test capability: designRows");
+  rows.designRows({ kind: "template", rows: [new Text("slot")] });
+  for (const [key, value] of Object.entries(props)) list.set(key, value);
+  expect(list.widget.state.paint.typography?.size).toBe("inherit");
+  list.set("font", "default 20px");
+  expect(list.widget.state.paint.typography?.size).toBe(20);
+  list.dispose();
+});
+
 describe("designer capabilities come from the declaration, not the widget's name", () => {
   /** A generated class's descriptor, by name. */
   const descOf = (name: string) =>

@@ -283,7 +283,11 @@ export function widgetControlType(
       const setter = (widget as unknown as Record<string, (v: unknown) => unknown>)[row.setter];
       defined(setter, "required setter").call(widget, live(kindOf.get(row.key) ?? "text", value));
     };
+    /** The rows put on this widget: a later value equal to a fresh
+     *  widget's own is then put too (it moves the widget back). */
+    const putKeys = new Set<string>();
     const put = (key: string, value: PropValue) => {
+      putKeys.add(key);
       const row = rows.get(key);
       // The designer always shows a control, and never drags or takes drops:
       // Visible, Draggable and AllowDrop are for run time.
@@ -306,7 +310,13 @@ export function widgetControlType(
       // widget reads now): a later look or glyph must not take it back.
       if (!row || row.derived || key in values || (mode === "design" && RUN_ONLY.has(key)))
         return false;
-      return read(row) === value;
+      if (read(row) === value) return true;
+      // A value at what a widget built from nothing reads, never put on this
+      // one, is left alone as the run's source leaves it out (sourceCalls):
+      // the widget may have moved off that default since by itself (a list
+      // whose rows are a template takes its window's text size), and the
+      // designer draws what the run draws.
+      return !putKeys.has(key) && freshWidget().values.get(key) === value;
     };
     // A stored value its setter refuses (a hand-edited file, an older save, a
     // mobile override) leaves that row at the widget's own value; the rest of

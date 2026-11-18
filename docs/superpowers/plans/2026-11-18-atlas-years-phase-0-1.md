@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - **One year control.** The Layers timeline is the only place a year is chosen, and the edition card is the only Atlas control that installs an edition. Add/Remove Programs is unchanged.
-- **Modern roads never draw under a year without its edition installed.** When the edition in effect is missing, stale or not published, the map shows no roads (`"none"`). It never falls back to the built-in or the user's edition. Detailed is not a year: Detailed when not installed still shows the built-in highways.
+- **Modern roads never draw under a year (controller ruling, supersedes the first draft).** The map shows the **latest installed, current and published edition whose year ≤ cursor** (`shownEdition`). It may be older than the edition in effect, and never newer. When there is none, the map shows no roads (`"none"`). It never falls back to the built-in highways or the user's edition under a year. An unpublished catalog edition never takes effect: the edition in effect skips rows whose package is unpublished. A stale disc is skipped, because mounting it would open Setup. When the map shows an older edition than the one in effect, the note reads `Planned on the <A> map — shown on the <B> map.`, and the card offers Install or Update for the edition in effect. Detailed is not a year: Detailed when not installed still shows the built-in highways.
 - **The edition in effect** is the latest catalog edition whose `year ≤ cursor`, whether installed or not. With none, the card reads `No road map before <first catalog year>`.
 - **Stored state** is `{ map: "base" | "detailed" | "year", year: <integer 1790–2025> }`. The pref is `yore.atlas.map`, holding JSON. The legacy `yore.atlas.edition` is read once as a fallback and never written.
 - **Trip files stay `version: 1`.** A written trip keeps `edition` (the edition in effect, or `"base"` when none is in effect) beside `map`, `year` and `mapEdition` (the `edition` this Atlas wrote). An older Atlas that rewrites only `edition` is detected by `edition !== mapEdition`, and then `edition` wins.
@@ -31,7 +31,7 @@
 
 ### Rulings this plan makes (for the owner to confirm)
 
-1. **Opening a trip whose edition is not installed shows no roads.** This supersedes the Trips plan's Review Focus 1, which fell back to the user's edition or the built-in map. The year stays the trip's. The note reads `Planned on the <year> map — that disc is not installed here.`, and stops still resolve on the built-in places. Cost: a shared 1992 trip on a fresh desktop opens on an empty map until 1992 is installed.
+1. **(Amended by the controller.) Opening a trip whose edition is not installed shows the latest installed edition at or before its year, and no roads only when there is none.** This supersedes the Trips plan's Review Focus 1, which fell back to the user's edition or the built-in map. The year stays the trip's. The note reads `Planned on the <year> map — that disc is not installed here.`, and stops still resolve on the built-in places. Cost: a shared 1992 trip on a fresh desktop opens on an empty map until 1992 is installed.
 2. **The road-less map (`"none"`)** draws land, water and state lines, with no roads, cities or towns. Find still searches the built-in places, because it is navigation. Directions never plan. Cost: a pre-1992 map is bare in phase 0, since there are no overlays until phase 2.
 3. **The axis is piecewise-linear.** One segment runs 1790–1980 with share **0.20**, not "about 25%". After it, one equal-share segment per gap between consecutive slot years (1980, every year with an edition or missing note, and 2025). Years with no slot (1993) are interpolated inside their gap, so they take no slot but stay reachable by keyboard and drag. Share 0.20 keeps the full planned catalog (33 slot years) at 6.35 px per slot on the 254 px track of the 290 px column. At 0.25 it would be 5.95 px.
 4. **Tick labels are separate marks** with `tone: "none"` at 1790, 1850, 1900, 1950, 1980, 1990, 2000, 2010 and 2020. Edition ticks carry no label. A renderer skips any label that would come within 4 px of the previously drawn one. The cursor year is printed above in heading type.
@@ -40,12 +40,12 @@
 7. **The route worker holds one disc edition at a time** (plus the built-in). When the shown edition changes, the previous one is released (`RouteClient.releaseEdition`). This applies everywhere, not only to Play.
 8. **No realignment note** is added to any edition until the Time project measures realignment. The spec's 2002–2006 note is [U]. The 1992 note is `Hawaii is drawn as filed and may sit a little off.`
 9. **Phase 0 shows only built and missing years.** 1999, 2002, 2003 and 2005 SE get no mark until Phase 1 adds their rows. They are not "missing". The reasons for 1995, 1997, 1998 and 2004 do not promise NHPN roads. The NHPN phase edits them.
-10. **Phase 1's catalog rows wait for publishing.** Once the rows land, a cursor on 2002–2005 has an unpublished edition in effect, which shows `Not published yet` and no roads where 2000 used to show. Task 17 adds the rows in the branch's last code commit. The PR is opened, but it merges only after the owner publishes those four discs, or the owner says to merge anyway.
+10. **Phase 1's catalog rows wait for publishing (amended).** An unpublished edition never takes effect, so a cursor on 2002–2005 keeps showing the 2000 Edition until those discs are published; their ticks are hollow and their card slot reads `Not published yet`. The PR can therefore merge before publishing.
 11. **The existing years keep their constructed archive paths** (`ARCHIVES` for 1992, 2000 and 2006), so their builds and manifests stay byte-identical. Only the new years use listing-derived paths.
 12. **`Atlas.edition()` (Wren) can now answer `"none"`.** No new Wren members are added in these phases.
 13. **The NAS mirror root is `/Volumes/mediaz/Data/GIS/tiger-sources`**, beside the existing `Data/GIS/TIGER2007FE` and `TIGER2009`. The spec names only the volume. The 1992/2000/2006 mirror stays in `~/Library/Caches/pc/tiger-sources`.
 14. **Trips gain a `mapEdition` key** so that an older Atlas's `edition` rewrite can be detected. `version` stays 1.
-15. **A stale installed disc shows no roads until updated**, with Update in the card, the same as the trip-open rule before this project (a stale disc would open the Setup wizard on mount).
+15. **(Amended.) A stale installed disc is skipped**: the map shows the latest current installed edition at or before the year, with Update in the card (a stale disc would open the Setup wizard on mount).
 16. **Every DOM slider gains a wrapper element** (`element` wrapper, `controlElement` input), so marks can be added later without re-realizing. Task 5 proves existing sliders are pixel-identical. Otherwise it falls back to `Timeline`.
 17. **The vintage workflow's `source` defaults to `uchicago`, and `year: all` means all seven years**, run one at a time.
 18. **One trip edit per settle, with a constant label.** A year change is labelled `Year`, not `Year → 1993`, so a held arrow key or a run of presses within `DOCUMENT_STEP_MS` merges into one Undo step. A map-kind change is labelled `Map`.
@@ -200,7 +200,7 @@ test("the derived lists keep their old values", () => {
   ```
 - `data-source.ts`: `getMapChoice(): MapChoice` reads `yore.atlas.map`, then falls back to `choiceFromEdition(readSetting("yore.atlas.edition"))`, then to `defaultChoice()`. `setMapChoice(c)` writes `yore.atlas.map` only. `loadEdition` stops persisting anything.
 - `trip-file.ts`: `Trip.edition` is replaced by `Trip.map: MapChoice`. `decodeTrip(value, defaults: { settings: TripSettings; map: MapChoice })`. If `parseChoice({map, year})` is valid and `value.mapEdition === value.edition`, the choice is used. Otherwise it is `choiceFromEdition(value.edition)` when that edition is known, and otherwise `defaults.map`. `encodeTrip` writes `map`, `year`, `edition = editionInEffect(map) ?? "base"` and `mapEdition` equal to that `edition`. `TRIP_VERSION` stays 1.
-- `trip-doc.ts`: the edit part `"edition"` becomes `"map"`, writing the keys `["map", "year", "edition", "mapEdition"]`, with labels from `choiceLabel`. `TripEnv.defaults()` returns `{ settings, map }`. The models gain `mapChoice: Signal<MapChoice>`. `editionNoteText(planned, shown)` returns `Planned on the <planned name> map — that disc is not installed here.` when `shown === NO_ROADS` and `planned` is a disc edition (ruling 1).
+- `trip-doc.ts`: the edit part `"edition"` becomes `"map"`, writing the keys `["map", "year", "edition", "mapEdition"]`, with labels from `choiceLabel`. `TripEnv.defaults()` returns `{ settings, map }`. The models gain `mapChoice: Signal<MapChoice>`. `editionNoteText(planned, shown)` returns `Planned on the <planned name> map — that disc is not installed here.` when `shown === NO_ROADS` and `planned` is a disc edition, `Planned on the <planned name> map — shown on the <shown name> map.` when `shown` is an older installed edition, and null when they're equal (ruling 1, amended).
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -209,7 +209,9 @@ test("the derived lists keep their old values", () => {
 expect(editionInEffect({ map: "year", year: 1993 })).toBe("atlas-1992");
 expect(editionInEffect({ map: "year", year: 1991 })).toBeNull();
 expect(editionInEffect({ map: "year", year: 2025 })).toBe("atlas-2006");
-expect(shownEdition({ map: "year", year: 2003 }, (id) => id === "atlas-1992")).toBe("none");
+expect(shownEdition({ map: "year", year: 2003 }, (id) => id === "atlas-1992")).toBe("atlas-1992");
+expect(shownEdition({ map: "year", year: 2003 }, () => false)).toBe("none");
+expect(shownEdition({ map: "year", year: 1991 }, () => true)).toBe("none");
 expect(shownEdition({ map: "detailed", year: 2006 }, () => false)).toBe("base");
 expect(choiceFromEdition("atlas-1992", 2006)).toEqual({ map: "year", year: 1992 });
 expect(choiceFromEdition("atlas-2049", 2006)).toEqual({ map: "base", year: 2006 });
@@ -260,6 +262,7 @@ expect(dataLimitsLine("atlas-1992", false, { map: "year", year: 1992 })).toBe("1
 test("releaseEdition posts a release, and a later plan re-sends the edition's data", ...);
 test("index and address on the road-less map ask the built-in edition", ...);
 // trip-open.test.ts (supersedes the Trips plan's fallback case)
+test("a 2006 trip on a desktop with only the 1992 disc shows 1992 with the note, unedited", ...);
 test("a 1992 trip on a desktop without the 1992 disc shows no roads, unedited", async () => {
   // env.installed: only "base" and "atlas-2006"; open { map: "year", year: 1992, edition: "atlas-1992", mapEdition: "atlas-1992" }
   // expect the engine asked to show "none", editionNote "Planned on the 1992 map — that disc is not installed here.", no document.set call

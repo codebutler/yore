@@ -45,7 +45,10 @@
 // After UCHICAGO_BREAKER_LIMIT (3) whole-file UChicago failures in a row
 // the rest of the run goes straight to Census, and says so once. Exit codes
 // (`mirrorExit`, uchicago.ts): 0 ok, 1 a recorded mismatch (STOP) or an
-// unmounted root, 3 samples left unchecked.
+// unmounted root, 3 samples left unchecked. A state whose listing is empty,
+// short, or names a county the release should not have
+// (`checkStateCounties`, expected-counties.ts) fails the run with 1 before
+// anything is fetched, naming the year, the state and the counties.
 //
 // --seed copies files from a build's `--cache` layout
 // (<cache>/<year>/<ss>/<ssccc>.zip, OtherFiles.zip) before fetching.

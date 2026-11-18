@@ -27,6 +27,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { checkStateCounties } from "./expected-counties.ts";
 import { fetchChecked, listCounties, parseCounties, retryUrl, withRetries } from "./retry.ts";
 import {
   ARCHIVES,
@@ -328,10 +329,24 @@ export function openArchive({ source, year, net, log }) {
     return m;
   }
 
-  /** Every county of a state (5-digit FIPS, sorted).
+  /** Every county of a state (5-digit FIPS, sorted). An empty or short
+   * state (or one with a county the release should not have) throws,
+   * naming the counties (`checkStateCounties`), whatever the source.
    * @param {string} st
    * @returns {Promise<string[]>} */
   async function counties(st) {
+    const found = await listedCounties(st);
+    checkStateCounties(year, st, found, countySourceName());
+    return found;
+  }
+  /** What a state's county list was read from, for the short-state error. */
+  function countySourceName() {
+    if (source.kind === "dir") return `the source mirror's manifest (${source.path})`;
+    return source.kind === "uchicago" ? "the UChicago listing" : "the Census listing";
+  }
+  /** @param {string} st
+   * @returns {Promise<string[]>} */
+  async function listedCounties(st) {
     if (source.kind === "dir") {
       if (!constructed) listedPaths.set(st, manifestCountyPaths(mirrorManifest(), st));
       return manifestCounties(mirrorManifest(), st);

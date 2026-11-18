@@ -236,6 +236,16 @@ builds read the mirror:
   Exit codes: 0 ok; 1 a recorded mismatch (every run, until a human looks)
   or an unmounted root; 3 samples Census never served (unchecked, not
   different).
+- **A short state fails.** Every state's county listing (UChicago, Census or
+  the manifest; the mirror and the build alike) must be exactly the
+  release's county set (`scripts/atlas/tiger/expected-counties.ts`: the
+  2002–2006 set, plus and minus each release's dated county changes, each
+  with its reason). An empty or short state, or an unexpected county, fails
+  the run naming the year, state and counties. A county whose archive is
+  simply missing from the sources is not a county change and is never added
+  there: 1999 Nebraska (31137–31185, listed in the release's counts31.txt
+  but on neither Census nor UChicago) fails national 1999 until it is ruled
+  on. File names match in any case (2002's AR/LA/OK/TX are `TGR<ssccc>.ZIP`).
 - **Reading it:** `build-tiger-edition.mjs --mirror <root>` (the same as
   `--source dir:<root>`) lists counties from the manifest and fails on a
   missing file or one whose bytes or sha256 differ. It refuses a year with a

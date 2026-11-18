@@ -282,3 +282,33 @@ export function batchTiles(
     want,
   );
 }
+
+/**
+ * A batch's lines (µdeg) as screen pieces, appended to `out`: each line is
+ * projected and cut where it leaves the screen grown by `mx`/`my` pixels, as
+ * map-canvas.ts's roadPieces cuts a road. Appends one piece at a time, so no
+ * call's argument count grows with the batch (a dense class is 10⁵+ pieces).
+ */
+export function appendBatchPieces(
+  b: LineBatch,
+  project: (lon: number, lat: number) => [number, number],
+  W: number,
+  H: number,
+  mx: number,
+  my: number,
+  out: number[][],
+): void {
+  for (let i = 0; i + 1 < b.starts.length; i++) {
+    const to = atIndex(b.starts, i + 1);
+    let piece: number[] | null = null;
+    for (let p = atIndex(b.starts, i); p < to; p++) {
+      const [x, y] = project(atIndex(b.coords, 2 * p) / 1e6, atIndex(b.coords, 2 * p + 1) / 1e6);
+      if (x < -mx || x > W + mx || y < -my || y > H + my) {
+        piece = null;
+        continue;
+      }
+      if (!piece) out.push((piece = []));
+      piece.push(x, y);
+    }
+  }
+}

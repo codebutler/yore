@@ -307,7 +307,7 @@ async function loadStreetDisc(
     { streets: files.streets, lines: files.lines, places: files.places, classes: files.classes },
     editionId,
     undefined,
-    storage.getBool("yore.atlas.streetDebug"),
+    { debug: storage.getBool("yore.atlas.streetDebug") },
   );
   return {
     bbox: land.bbox,

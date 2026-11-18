@@ -44,7 +44,10 @@ function fleet() {
     workers.push(w);
     return w;
   };
-  return { workers, spawn, live: () => workers.filter((w) => !w.terminated) };
+  // Warnings are captured, not printed: the failure paths expect them.
+  const warnings: string[] = [];
+  const options = { warn: (...a: unknown[]) => warnings.push(a.map(String).join(" ")) };
+  return { workers, spawn, warnings, options, live: () => workers.filter((w) => !w.terminated) };
 }
 
 // A plain lon/lat screen: 1 px = `deg` degrees, the screen's top-left at (lon0, lat0).
@@ -67,7 +70,7 @@ const roads = (seq: number, n = 2) => ({
 describe("StreetSource", () => {
   test("a stale seq is dropped", async () => {
     const f = fleet();
-    const src = await openStreetSource(files, "atlas-1992", f.spawn);
+    const src = await openStreetSource(files, "atlas-1992", f.spawn, f.options);
     let loads = 0;
     src.onLoad = () => loads++;
     const w = atIndex(f.workers, 0);
@@ -86,7 +89,7 @@ describe("StreetSource", () => {
 
   test("an answer after an edition switch (dispose) is ignored", async () => {
     const f = fleet();
-    const src = await openStreetSource(files, "atlas-1992", f.spawn);
+    const src = await openStreetSource(files, "atlas-1992", f.spawn, f.options);
     let loads = 0;
     src.onLoad = () => loads++;
     const w = atIndex(f.workers, 0);
@@ -105,7 +108,7 @@ describe("StreetSource", () => {
 
   test("worker death respawns, re-opens and re-posts the last view", async () => {
     const f = fleet();
-    const src = await openStreetSource(files, "atlas-1992", f.spawn);
+    const src = await openStreetSource(files, "atlas-1992", f.spawn, f.options);
     const w0 = atIndex(f.workers, 0);
     src.refresh(800, 600, screen(-73, 42, 0.001));
     const v0 = must(w0.views()[0]);
@@ -130,11 +133,15 @@ describe("StreetSource", () => {
     w1.emit({ type: "error", seq: v2.seq, message: "bad tile" });
     expect(w1.terminated).toBe(true);
     expect(must(atIndex(f.workers, 2).views()[0]).box).toEqual(must(v2.box));
+    expect(f.warnings).toEqual([
+      "[atlas-street] street worker failed: boom",
+      "[atlas-street] street worker failed: bad tile",
+    ]);
   });
 
   test("a failing view stops respawning after MAX_RESPAWNS, and a changed view tries again", async () => {
     const f = fleet();
-    const src = await openStreetSource(files, "atlas-1992", f.spawn);
+    const src = await openStreetSource(files, "atlas-1992", f.spawn, f.options);
     src.refresh(800, 600, screen(-73, 42, 0.001));
     for (let i = 0; i <= MAX_RESPAWNS; i++) atIndex(f.workers, f.workers.length - 1).die();
     expect(f.workers.length).toBe(MAX_RESPAWNS + 1);
@@ -142,6 +149,7 @@ describe("StreetSource", () => {
     src.refresh(800, 600, screen(-70, 42, 0.001));
     expect(f.live().length).toBe(1);
     expect(atIndex(f.workers, f.workers.length - 1).views().length).toBe(1);
+    expect(f.warnings.length).toBe(MAX_RESPAWNS + 1);
   });
 
   test("a first open that fails rejects", async () => {
@@ -161,7 +169,7 @@ describe("StreetSource", () => {
 
   test("refresh with an unchanged view posts nothing", async () => {
     const f = fleet();
-    const src = await openStreetSource(files, "atlas-1992", f.spawn);
+    const src = await openStreetSource(files, "atlas-1992", f.spawn, f.options);
     const w = atIndex(f.workers, 0);
     src.refresh(800, 600, screen(-73, 42, 0.001), 0.5);
     src.refresh(800, 600, screen(-73, 42, 0.001), 0.5);
@@ -181,7 +189,7 @@ describe("StreetSource", () => {
 
   test("the posted box is the screen grown by `margin` on every side", async () => {
     const f = fleet();
-    const src = await openStreetSource(files, "atlas-1992", f.spawn);
+    const src = await openStreetSource(files, "atlas-1992", f.spawn, f.options);
     const w = atIndex(f.workers, 0);
     const deg = 0.001;
     src.refresh(800, 600, screen(-73, 42, deg), 0.5);
@@ -214,9 +222,9 @@ describe("StreetSource", () => {
 
   test("ten dataset swaps (Play) leave exactly one live fake worker; dispose twice is a no-op", async () => {
     const f = fleet();
-    let shown = await openStreetSource(files, "atlas-1992", f.spawn);
+    let shown = await openStreetSource(files, "atlas-1992", f.spawn, f.options);
     for (let i = 0; i < 9; i++) {
-      const next = await openStreetSource(files, `atlas-${String(1993 + i)}`, f.spawn);
+      const next = await openStreetSource(files, `atlas-${String(1993 + i)}`, f.spawn, f.options);
       shown.dispose();
       shown = next;
     }

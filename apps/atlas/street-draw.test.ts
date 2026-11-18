@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { tigerFilesFromIso } from "../../scripts/atlas/tiger/iso-files.ts";
 import { atIndex } from "./must.ts";
-import { batchTiles, drawPlan, simplifyChain, toleranceMicro, zoomFor } from "./street-draw.ts";
+import {
+  appendBatchPieces,
+  batchTiles,
+  drawPlan,
+  simplifyChain,
+  toleranceMicro,
+  zoomFor,
+} from "./street-draw.ts";
 import { openStreetDrawer } from "./street-worker.ts";
 import { drawClass } from "./tiger/classes.ts";
 import { openStreetStore, type StreetStore, type TileGeometry } from "./tiger/streets.ts";
@@ -123,6 +130,43 @@ describe("street-draw", () => {
     for (const c of ["P", "S", "A", "L"]) expect(z10.get(c as "P")).toBe(count.get(c));
     const z11 = byClass(batchTiles(tiles, files.classes, 11, drawPlan(11).classes));
     expect(z11.get("O")).toBe(count.get("O"));
+  });
+
+  test("appendBatchPieces handles a class of 250k lines (no argument spread)", () => {
+    const n = 250_000;
+    const coords = new Int32Array(n * 4);
+    const starts = new Uint32Array(n + 1);
+    for (let i = 0; i < n; i++) {
+      coords.set([i, 0, i, 1], 4 * i);
+      starts[i + 1] = 2 * (i + 1);
+    }
+    // Every point on screen: x = µdeg of lon, y = µdeg of lat.
+    const project = (lon: number, lat: number): [number, number] => [(lon * 1e6) % 800, lat * 1e6];
+    const out: number[][] = [];
+    appendBatchPieces({ cls: "L", coords, starts }, project, 800, 600, 0, 0, out);
+    expect(out.length).toBe(n);
+    // A second batch appends after the first.
+    appendBatchPieces({ cls: "L", coords, starts }, project, 800, 600, 0, 0, out);
+    expect(out.length).toBe(2 * n);
+    // Off-screen points cut a line into pieces, and a line wholly off is dropped.
+    const cut: number[][] = [];
+    appendBatchPieces(
+      {
+        cls: "P",
+        coords: Int32Array.from([0, 0, 0, 5000, 0, 1, 9000, 9000]),
+        starts: Uint32Array.from([0, 3, 4]),
+      },
+      (lon, lat) => [lon * 1e6, lat * 1e6],
+      800,
+      600,
+      50,
+      50,
+      cut,
+    );
+    expect(cut).toEqual([
+      [0, 0],
+      [0, 1],
+    ]);
   });
 
   test("the worker's drawer answers a Hartford view from the store and from lines.bin", async () => {

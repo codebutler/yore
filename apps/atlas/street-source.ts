@@ -36,6 +36,12 @@ export interface StreetSourceFiles {
   classes: StreetClass[];
 }
 
+/** How a source is opened beyond its files: the debug log, and where warnings go (tests capture them). */
+export interface StreetSourceOptions {
+  debug?: boolean;
+  warn?: (...args: unknown[]) => void;
+}
+
 /** Failures in a row (no answer between) before the source stops respawning. */
 export const MAX_RESPAWNS = 3;
 /** The box snaps to this fraction of the screen. */
@@ -104,6 +110,7 @@ export class StreetSource {
   readonly #edition: string;
   readonly #spawn: () => StreetWorkerLike;
   readonly #debug: boolean;
+  readonly #warn: (...args: unknown[]) => void;
   #worker: StreetWorkerLike | null = null;
   #seq = 0;
   #answered = 0;
@@ -118,12 +125,17 @@ export class StreetSource {
     files: StreetSourceFiles,
     editionId: string,
     spawn: () => StreetWorkerLike,
-    debug = false,
+    options: StreetSourceOptions = {},
   ) {
     this.#files = files;
     this.#edition = editionId;
     this.#spawn = spawn;
-    this.#debug = debug;
+    this.#debug = options.debug ?? false;
+    this.#warn =
+      options.warn ??
+      ((...args) => {
+        console.warn(...args);
+      });
     this.signature = `${editionId}:0`;
   }
 
@@ -187,7 +199,7 @@ export class StreetSource {
       r.reject(new Error(`street worker: ${message}`));
       return;
     }
-    console.warn("[atlas-street] street worker failed:", message);
+    this.#warn("[atlas-street] street worker failed:", message);
     if (++this.#failures > MAX_RESPAWNS) {
       this.#stopped = true;
       return;
@@ -263,9 +275,9 @@ export async function openStreetSource(
   files: StreetSourceFiles,
   editionId: string,
   spawn: () => StreetWorkerLike = spawnStreetWorker,
-  debug = false,
+  options: StreetSourceOptions = {},
 ): Promise<StreetSource> {
-  const src = new StreetSource(files, editionId, spawn, debug);
+  const src = new StreetSource(files, editionId, spawn, options);
   await src.start();
   return src;
 }

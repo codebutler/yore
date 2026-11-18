@@ -76,6 +76,8 @@ import { hitStep, routeLine, stepBoxes, type StepBox } from "./route-hit.ts";
 import { DEFAULT_LAYERS, townRankLimit, type LayerValues } from "./layers.ts";
 import { FERRY_DASH } from "./map-inks.ts";
 import type { LineBatch } from "./tiger/lines.ts";
+import { appendBatchPieces } from "./street-draw.ts";
+import { createSourceOwner } from "./source-owner.ts";
 import { scaleBar, type ViewPlace } from "./views.ts";
 
 /** How far past the edges (a fraction of the size, each way) a build reaches,
@@ -414,10 +416,12 @@ export function mountAtlasEngine(
   let fitPending = false;
   let disposed = false;
   const isDisposed = (): boolean => disposed;
+  // Ends each dataset's streamed source when the map stops showing it.
+  const sources = createSourceOwner<TiledSource>();
   let cancelDraw: (() => void) | null = null;
   canvasEl.own(() => {
     disposed = true;
-    data?.tiled?.dispose?.();
+    sources.end();
     cancelDraw?.();
     cancelDraw = null;
     if (stuck) clearTimeout(stuck);
@@ -540,11 +544,10 @@ export function mountAtlasEngine(
 
   // Adopt a freshly-loaded dataset and wire tile streaming → redraw.
   function adoptData(ds: AtlasData): void {
-    const old = data;
     data = ds;
     // The engine owns its dataset's source: one no longer shown is ended
     // (a street disc's worker), unless the new dataset shows the same one.
-    if (old?.tiled && old.tiled !== ds.tiled) old.tiled.dispose?.();
+    sources.show(ds.tiled);
     // The towns "All" adds, once per dataset: those not already a city,
     // biggest rank first.
     const seen = new Set(ds.cities.map((c) => `${c.name}|${c.state ?? ""}`));
@@ -814,7 +817,7 @@ export function mountAtlasEngine(
         if (group.length && shown) strokeRoads(group, WMUL[c]);
         if (!batches || !shown) continue;
         const lines: number[][] = [];
-        for (const b of batches) if (b.cls === c) lines.push(...batchPieces(b, W, H));
+        for (const b of batches) if (b.cls === c) batchPieces(b, W, H, lines);
         if (lines.length) steps.push({ op: "line", lines, ink: "road", width: baseW * WMUL[c] });
       }
     } else {
@@ -980,25 +983,9 @@ export function mountAtlasEngine(
   }
 
   // A batch's lines (µdeg) as the pieces that are on (or near) the screen,
-  // as roadPieces cuts a road.
-  function batchPieces(b: LineBatch, W: number, H: number): number[][] {
-    const mx = W * margin + 50;
-    const my = H * margin + 50;
-    const pieces: number[][] = [];
-    for (let i = 0; i + 1 < b.starts.length; i++) {
-      const to = atIndex(b.starts, i + 1);
-      let piece: number[] | null = null;
-      for (let p = atIndex(b.starts, i); p < to; p++) {
-        const [x, y] = project(atIndex(b.coords, 2 * p) / 1e6, atIndex(b.coords, 2 * p + 1) / 1e6);
-        if (x < -mx || x > W + mx || y < -my || y > H + my) {
-          piece = null;
-          continue;
-        }
-        if (!piece) pieces.push((piece = []));
-        piece.push(x, y);
-      }
-    }
-    return pieces;
+  // appended to `out` (street-draw.ts appendBatchPieces), as roadPieces cuts a road.
+  function batchPieces(b: LineBatch, W: number, H: number, out: number[][]): void {
+    appendBatchPieces(b, project, W, H, W * margin + 50, H * margin + 50, out);
   }
 
   function drawCities(dataset: AtlasData): void {
@@ -1760,7 +1747,7 @@ export function mountAtlasEngine(
 
   /** Ends a loaded dataset's source that is never shown (its load was superseded). */
   function discard(ds: AtlasData): void {
-    if (ds.tiled && ds.tiled !== data?.tiled) ds.tiled.dispose?.();
+    sources.discard(ds.tiled);
   }
 
   /** Puts a dataset on the map where the view already is (no fit). */

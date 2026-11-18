@@ -327,13 +327,17 @@ export class MountedSliderInputCoordinator {
       "End",
     ].includes(input.key);
     if (!owned || input.composing) return null;
-    // A native peer executes keys itself, except Page keys under a declared
-    // page step: the range element has no page-size setting, so those run
-    // through the shared policy and the native default is suppressed.
-    const paged =
-      (input.key === "PageUp" || input.key === "PageDown") &&
-      hooks.target(id)?.controller.declaresPageStep() === true;
-    const native = hooks.keyExecutor() === "native-peer" && !paged;
+    // A native peer executes keys itself, except where the shared policy
+    // means something the range element cannot: Page keys under a declared
+    // page step or page-stop marks (it has no page-size setting), and every
+    // key under a declared scale (it steps in positions, not values). Those
+    // run through the shared policy and the native default is suppressed.
+    const controller = hooks.target(id)?.controller;
+    const policy =
+      controller?.ownsKeys() === true ||
+      ((input.key === "PageUp" || input.key === "PageDown") &&
+        controller?.pagesThroughPolicy() === true);
+    const native = hooks.keyExecutor() === "native-peer" && !policy;
     if (input.kind === "up") {
       const operation = this.endKey(id, input.key);
       if (operation !== undefined && native) {
@@ -402,7 +406,7 @@ export class MountedSliderInputCoordinator {
           shortcutConsumed,
         ),
       );
-      return paged ? { ...result, nativeDefault: "suppress" } : result;
+      return policy ? { ...result, nativeDefault: "suppress" } : result;
     } catch (error) {
       this.cancelKey(id, input.key, operation);
       try {

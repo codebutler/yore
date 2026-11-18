@@ -212,3 +212,61 @@ test("a vertical slider's keys mean the same as a horizontal one's", () => {
   expect(vertical).toEqual(["51", "52", "51", "50", "49", "59", "49", "39", "100", "0"]);
   expect(vertical).toEqual(run(false));
 });
+
+test("an invalid scale throws naming the gap", () => {
+  expect(() =>
+    new Slider(0, 0, 10).valueScale([
+      { from: 0, to: 4, share: 1 },
+      { from: 5, to: 10, share: 1 },
+    ]),
+  ).toThrow(/^Slider\.scale: .*contiguous/);
+  expect(() => new Slider(0, 0, 10).valueScale([{ from: 0, to: 9, share: 1 }])).toThrow(
+    /Slider\.scale: .*maximum/,
+  );
+  expect(new Slider(0, 0, 10).valueScale([]).getValueScale()).toEqual([]);
+});
+
+test("labels are refused on a vertical slider, either order", () => {
+  expect(() => new Slider(0).vertical().marks([{ value: 5, label: "5" }])).toThrow(/vertical/);
+  expect(() => new Slider(0).marks([{ value: 5, label: "5" }]).vertical()).toThrow(/vertical/);
+  expect(
+    new Slider(0)
+      .vertical()
+      .marks([{ value: 5 }])
+      .getMarks(),
+  ).toEqual([{ value: 5 }]);
+});
+
+test("marks and scale reach the renderer as control state", () => {
+  const renderer = new RecordingRenderer();
+  const scale = [
+    { from: 0, to: 20, share: 1 },
+    { from: 20, to: 100, share: 1 },
+  ];
+  const slider = new Slider(50).valueScale(scale).marks([{ value: 20, tone: "hollow" }]);
+  expect(widgetKernel(slider).state.control.marks).toEqual([{ value: 20, tone: "hollow" }]);
+  const mounted = widgetKernel(slider).mount(renderer, null);
+  try {
+    const snapshot = requiredFixtureValue(
+      renderer.mounts.at(-1),
+      "marks and scale reach the renderer requires renderer.mounts.at(-1)",
+    ).root;
+    expect(snapshot.state.control.scale).toEqual(scale);
+    expect(snapshot.state.control.marks).toEqual([{ value: 20, tone: "hollow" }]);
+    slider.marks([{ value: 40, label: "forty", pageStop: false }]);
+    mounted.flush();
+    const patches = requiredFixtureValue(
+      renderer.batches.at(-1),
+      "marks and scale reach the renderer requires renderer.batches.at(-1)",
+    );
+    expect(patches).toContainEqual(
+      objectContaining({
+        type: "control",
+        id: slider.id,
+        changes: objectContaining({ marks: [{ value: 40, label: "forty", pageStop: false }] }),
+      }),
+    );
+  } finally {
+    mounted.dispose();
+  }
+});

@@ -1,6 +1,7 @@
 import { requiredValue } from "./invariant.ts";
 import { requiredItem } from "../../std/array.ts";
 import { sliderState } from "./slider-model.ts";
+import { scaleValue } from "../../platform/renderer/slider-scale.ts";
 import type {
   SliderControlEffect,
   SliderProjectionValue,
@@ -102,26 +103,49 @@ export class MountedSliderController {
     return sliderState({ ...this.hooks.control(), value }).value;
   }
 
+  /** The value at a track fraction (a position along the thumb's travel),
+   *  through the slider's scale, snapped to its step. */
   valueForFraction(fraction: number): number {
-    const range = sliderState(this.hooks.control());
-    const finite = Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0;
-    const candidate = range.min * (1 - finite) + range.max * finite;
-    return sliderState({
-      ...this.hooks.control(),
-      value: String(candidate),
-    }).value;
+    const control = this.hooks.control();
+    const range = sliderState(control);
+    const candidate = scaleValue(fraction, range.min, range.max, control.scale ?? []);
+    return sliderState({ ...control, value: String(candidate) }).value;
   }
 
-  /** A page step the app declared (`Slider.pageStep`). A native range has
-   *  no such setting, so its Page keys run through this policy instead. */
-  declaresPageStep(): boolean {
-    const step = this.hooks.control().pageStep;
-    return step !== undefined && Number.isFinite(step) && step > 0;
+  /** Whether PageUp/PageDown run through this policy rather than a native
+   *  peer: a page step the app declared (`Slider.pageStep`; a native range
+   *  has no such setting), or marks to page between. */
+  pagesThroughPolicy(): boolean {
+    const control = this.hooks.control();
+    const step = control.pageStep;
+    return (
+      (step !== undefined && Number.isFinite(step) && step > 0) || pageStops(control).length > 0
+    );
+  }
+
+  /** Whether every slider key runs through this policy: a declared scale
+   *  makes a native peer's own stepping (which moves in positions, not
+   *  values) wrong. */
+  ownsKeys(): boolean {
+    return (this.hooks.control().scale?.length ?? 0) > 0;
   }
 
   valueForKey(key: string): number | null {
     const control = this.hooks.control();
     const range = sliderState(control);
+    const snap = (value: number) =>
+      sliderState({ ...control, value: String(Math.max(range.min, Math.min(range.max, value))) })
+        .value;
+    if ((key === "PageUp" || key === "PageDown") && pageStops(control).length > 0) {
+      // Step to the next page-stop mark strictly beyond the value, compared
+      // as the step-snapped value the mark would land on; none: no change.
+      const up = key === "PageUp";
+      const targets = pageStops(control)
+        .map(snap)
+        .filter((value) => (up ? value > range.value : value < range.value));
+      if (targets.length === 0) return range.value;
+      return up ? Math.min(...targets) : Math.max(...targets);
+    }
     const declared = control.pageStep;
     const page =
       declared !== undefined && Number.isFinite(declared) && declared > 0
@@ -142,8 +166,7 @@ export class MountedSliderController {
                   ? range.max
                   : null;
     if (candidate === null) return null;
-    const bounded = Math.max(range.min, Math.min(range.max, candidate));
-    return sliderState({ ...this.hooks.control(), value: String(bounded) }).value;
+    return snap(candidate);
   }
 
   receive(
@@ -487,6 +510,12 @@ export class MountedSliderController {
 }
 
 const numeric = (value: string): number => Number(value);
+
+/** The values of the marks PageUp/PageDown stop at. */
+const pageStops = (control: Readonly<ControlState>): number[] =>
+  (control.marks ?? [])
+    .filter((mark) => mark.pageStop !== false && Number.isFinite(mark.value))
+    .map((mark) => mark.value);
 
 const isStart = (input: SliderBehaviorInput): boolean =>
   input.type === "pointer-start" || input.type === "key-start" || input.type === "assistive-start";

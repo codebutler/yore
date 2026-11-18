@@ -215,3 +215,34 @@ test("a declared page step runs Page keys through shared policy even on a native
   input.key(1, page("up"), { type: "ignored" }, false, hooks);
   expect(prepared).toEqual([]);
 });
+
+test("page-stop marks run Page keys through shared policy on a native peer; a scale runs every key", () => {
+  const { input, hooks, control } = fixture();
+  hooks.keyExecutor = () => "native-peer";
+  const prepared: string[] = [];
+  hooks.prepareKey = (_id, _operation, key, phase) => void prepared.push(`${key}:${phase}`);
+  const key = (name: string, kind: "down" | "up") => ({ ...arrow(), key: name, code: name, kind });
+  control.marks = [{ value: 60 }, { value: 80, pageStop: false }, { value: 90 }];
+  const down = input.key(1, key("PageUp", "down"), { type: "ignored" }, false, hooks);
+  input.key(1, key("PageUp", "up"), { type: "ignored" }, false, hooks);
+  expect(down?.nativeDefault).toBe("suppress");
+  expect(control.value).toBe("60");
+  // An arrow is still the native peer's without a scale.
+  input.key(1, key("ArrowRight", "down"), { type: "ignored" }, false, hooks);
+  input.key(1, key("ArrowRight", "up"), { type: "ignored" }, false, hooks);
+  expect(prepared).toEqual(["ArrowRight:down", "ArrowRight:up"]);
+  expect(control.value).toBe("60");
+  prepared.length = 0;
+  control.scale = [
+    { from: 0, to: 50, share: 1 },
+    { from: 50, to: 100, share: 3 },
+  ];
+  const arrowDown = input.key(1, key("ArrowRight", "down"), { type: "ignored" }, false, hooks);
+  input.key(1, key("ArrowRight", "up"), { type: "ignored" }, false, hooks);
+  expect(arrowDown?.nativeDefault).toBe("suppress");
+  expect(control.value).toBe("61");
+  input.key(1, key("End", "down"), { type: "ignored" }, false, hooks);
+  input.key(1, key("End", "up"), { type: "ignored" }, false, hooks);
+  expect(control.value).toBe("100");
+  expect(prepared).toEqual([]);
+});

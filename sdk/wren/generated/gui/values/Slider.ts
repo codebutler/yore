@@ -4,6 +4,8 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { SliderInputEvent } from "./SliderInputEvent.ts";
+import { SliderMark } from "./SliderMark.ts";
+import { SliderSegment } from "./SliderSegment.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const Slider = defineClass("Slider", {
@@ -57,6 +59,33 @@ export const Slider = defineClass("Slider", {
       },
       bind: "bindValue",
     }),
+    marks: prop(
+      t.list(
+        t.record(
+          {
+            value: t.num,
+            tone: t.optional(t.enum(["solid", "hollow", "hatched", "none"])),
+            label: t.optional(t.string),
+            pageStop: t.optional(t.bool),
+          },
+          "SliderMark",
+        ),
+      ),
+      "Draws marks on the track at given values, each optionally labelled under it.",
+      {
+        wren: { get: "return this.getMarks()", set: "this.marks(value)" },
+        bind: "bindMarks",
+        docs: 'A mark\'s `tone` is "solid" (the default), "hollow", "hatched", or "none"\nfor a label with no mark. Labels that would crowd the one before them are\nskipped. PageUp/PageDown step to the next or previous mark whose `pageStop`\nis not false; arrow keys still move one step. A vertical slider takes\nmarks but not labels.\n\n```wren\nimport "gui/values" for Slider\nvar year = Slider.new(1992, 1980, 2010, 1)\nyear.marks([\n  {"value": 1990, "tone": "none", "label": "1990"},\n  {"value": 1992},\n  {"value": 2000, "tone": "hollow"},\n  {"value": 2006, "tone": "hatched", "pageStop": false}\n])\nSystem.print(year.marks.count) //> 4\n```',
+      },
+    ),
+    valueScale: prop(
+      t.list(t.record({ from: t.num, to: t.num, share: t.num }, "SliderSegment")),
+      "Maps values to the track piecewise: each segment's values take its share of the track.",
+      {
+        wren: { get: "return this.getValueScale()", set: "this.valueScale(value)" },
+        docs: 'The segments must start at the minimum, end at the maximum and follow on\nfrom each other (`to` of one is `from` of the next), each with `from`\nbelow `to` and a share above 0; shares count relative to their sum. An\nempty list is linear. Set min and max first. Keys still move by value:\nan arrow is one step wherever the thumb is.\n\n```wren\nimport "gui/values" for Slider\nvar year = Slider.new(1992, 1790, 2025, 1)\nyear.valueScale([\n  {"from": 1790, "to": 1980, "share": 1},\n  {"from": 1980, "to": 2025, "share": 4}\n])\nSystem.print(year.valueScale.count) //> 2\n```',
+      },
+    ),
   },
   methods: {
     vertical: method(
@@ -103,6 +132,71 @@ export const Slider = defineClass("Slider", {
       nowait: true,
     }),
     getValue: method({}, t.num, "The value the slider shows."),
+    marks: method(
+      {
+        marks: t.list(
+          t.record(
+            {
+              value: t.num,
+              tone: t.optional(t.enum(["solid", "hollow", "hatched", "none"])),
+              label: t.optional(t.string),
+              pageStop: t.optional(t.bool),
+            },
+            "SliderMark",
+          ),
+        ),
+      },
+      t.void,
+      "Draws marks on the track at given values, each optionally labelled under it.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: 'A mark\'s `tone` is "solid" (the default), "hollow", "hatched", or "none"\nfor a label with no mark. Labels that would crowd the one before them are\nskipped. PageUp/PageDown step to the next or previous mark whose `pageStop`\nis not false; arrow keys still move one step. A vertical slider takes\nmarks but not labels.\n\n```wren\nimport "gui/values" for Slider\nvar year = Slider.new(1992, 1980, 2010, 1)\nyear.marks([\n  {"value": 1990, "tone": "none", "label": "1990"},\n  {"value": 1992},\n  {"value": 2000, "tone": "hollow"},\n  {"value": 2006, "tone": "hatched", "pageStop": false}\n])\nSystem.print(year.marks.count) //> 4\n```',
+      },
+    ),
+    bindMarks: method(
+      {
+        signal: t.follows(
+          t.list(
+            t.record(
+              {
+                value: t.num,
+                tone: t.optional(t.enum(["solid", "hollow", "hatched", "none"])),
+                label: t.optional(t.string),
+                pageStop: t.optional(t.bool),
+              },
+              "SliderMark",
+            ),
+          ),
+        ),
+      },
+      t.void,
+      "Follows a signal with the slider's marks.",
+      {
+        wren: 'Signal.bind_(this, "marks", signal) {|v| this.marks(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
+    getMarks: method(
+      {},
+      t.list(t.value(SliderMark)),
+      "The marks drawn on the track (empty when there are none).",
+    ),
+    valueScale: method(
+      { segments: t.list(t.record({ from: t.num, to: t.num, share: t.num }, "SliderSegment")) },
+      t.void,
+      "Maps values to the track piecewise: each segment's values take its share of the track.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: 'The segments must start at the minimum, end at the maximum and follow on\nfrom each other (`to` of one is `from` of the next), each with `from`\nbelow `to` and a share above 0; shares count relative to their sum. An\nempty list is linear. Set min and max first. Keys still move by value:\nan arrow is one step wherever the thumb is.\n\n```wren\nimport "gui/values" for Slider\nvar year = Slider.new(1992, 1790, 2025, 1)\nyear.valueScale([\n  {"from": 1790, "to": 1980, "share": 1},\n  {"from": 1980, "to": 2025, "share": 4}\n])\nSystem.print(year.valueScale.count) //> 2\n```',
+      },
+    ),
+    getValueScale: method(
+      {},
+      t.list(t.value(SliderSegment)),
+      "The piecewise scale from values to the track (empty when linear).",
+    ),
     bindValue: method(
       { signal: t.follows(t.num) },
       t.void,

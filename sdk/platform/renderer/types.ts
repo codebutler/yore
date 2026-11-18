@@ -1076,6 +1076,33 @@ export interface TextSelection {
   readonly direction?: "forward" | "backward" | "none";
 }
 
+/** How a slider mark is drawn on the track: "solid" a filled bar, "hollow" an
+ *  outline, "hatched" a diagonally hatched box, "none" nothing (a label only). */
+export type SliderMarkTone = "solid" | "hollow" | "hatched" | "none";
+
+/** A mark on a slider's track at one value, optionally labelled under it. */
+export interface SliderMark {
+  /** The value the mark stands at. */
+  readonly value: number;
+  /** How it is drawn: "solid" (the default), "hollow", "hatched" or "none". */
+  readonly tone?: SliderMarkTone;
+  /** Text drawn under the track, centred on the mark. */
+  readonly label?: string;
+  /** Whether PageUp/PageDown stop at it (true when left out). */
+  readonly pageStop?: boolean;
+}
+
+/** One piece of a slider's piecewise scale: the values from `from` to `to`
+ *  take `share` of the track (shares are relative to their sum). */
+export interface SliderSegment {
+  /** The value the piece starts at. */
+  readonly from: number;
+  /** The value the piece ends at. */
+  readonly to: number;
+  /** How much of the track it takes, relative to the other pieces. */
+  readonly share: number;
+}
+
 export interface ControlState {
   readonly value?: string;
   readonly buttonType?: "button" | "submit" | "reset";
@@ -1112,6 +1139,14 @@ export interface ControlState {
    *  placement) reads this. There is no inverted flag: a top-is-min slider has
    *  no caller yet, and adding one means keys that follow the thumb. */
   readonly orientation?: "horizontal" | "vertical";
+  /** Slider only: marks drawn on the track (under the thumb), with optional
+   *  labels in a row under it. PageUp/PageDown step between the marks whose
+   *  `pageStop` is not false. Absent or empty: no marks. */
+  readonly marks?: readonly SliderMark[];
+  /** Slider only: a piecewise-linear scale mapping values to track positions
+   *  (`slider-scale.ts`). Absent or empty: linear. Validated by the widget;
+   *  geometry falls back to linear if it no longer matches min/max. */
+  readonly scale?: readonly SliderSegment[];
   readonly progress?: number | null;
   /** Who executes a plain Tab / Shift+Tab press while this control holds
    *  focus.

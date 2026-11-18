@@ -6,6 +6,8 @@ import { Progress } from "./Progress.ts";
 import { Slider } from "./Slider.ts";
 import { ColorPicker } from "./ColorPicker.ts";
 import { ColorPickerPanel } from "./ColorPickerPanel.ts";
+import { SliderMark } from "./SliderMark.ts";
+import { SliderSegment } from "./SliderSegment.ts";
 import { ColorChange } from "./ColorChange.ts";
 import { SliderInputEvent } from "./SliderInputEvent.ts";
 import { ColorPickerOpenEvent } from "./ColorPickerOpenEvent.ts";
@@ -14,12 +16,14 @@ export {
   Slider,
   ColorPicker,
   ColorPickerPanel,
+  SliderMark,
+  SliderSegment,
   ColorChange,
   SliderInputEvent,
   ColorPickerOpenEvent,
 };
 
-/** `import "gui/values" for Progress, Slider, ColorPicker, ColorPickerPanel, ColorChange, SliderInputEvent, ColorPickerOpenEvent` */
+/** `import "gui/values" for Progress, Slider, ColorPicker, ColorPickerPanel, SliderMark, SliderSegment, ColorChange, SliderInputEvent, ColorPickerOpenEvent` */
 export const MODULE = {
   path: "gui/values",
   file: "sdk/gui/values.ts",
@@ -28,6 +32,8 @@ export const MODULE = {
     Slider,
     ColorPicker,
     ColorPickerPanel,
+    SliderMark,
+    SliderSegment,
     ColorChange,
     SliderInputEvent,
     ColorPickerOpenEvent,

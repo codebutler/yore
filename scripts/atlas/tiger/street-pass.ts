@@ -64,7 +64,7 @@ import {
   type BucketSource,
   type MergeIssues,
 } from "./buckets.ts";
-import { assembleCounty } from "./county.ts";
+import { assembleCounty, type MergeResolution } from "./county.ts";
 import { ctFiles } from "./fixture.ts";
 import { buildGraphFrom, graphRoadKey } from "./graph-build.ts";
 import { finalPoints, planNudges, type NodeEnd } from "./quantize.ts";
@@ -102,6 +102,18 @@ export interface StreetPassStats {
   visitors: number;
   /** Interior points equal to another chain's end point (plan ruling 6). */
   interiorNodePoints: number;
+  /**
+   * The merge's record, as `BucketStats` keeps it: copies merged into another
+   * of the same TLID (counted per bucket, drawn-only copies included),
+   * P/A merges, disagreements resolved by kind and class disagreements by
+   * `classDisagreeQuirk` key (the build's quirks).
+   */
+  merge: {
+    duplicates: number;
+    provisionalMerged: number;
+    mergeResolved: Partial<Record<MergeResolution, number>>;
+    classDisagree: Record<string, number>;
+  };
   /** Chain id → TLID (`keepTlids`). */
   tlidOfChain?: Map<number, number>;
 }
@@ -138,6 +150,8 @@ interface Loaded {
   routable: BucketRecord[];
   layered: TopoChain[];
   drawn: BucketRecord[];
+  /** Copies merged into another of the same TLID. */
+  duplicates: number;
 }
 
 function newIssues(): MergeIssues {
@@ -156,11 +170,17 @@ function load(src: BucketSource, k: string, issues: MergeIssues): Loaded {
     issues,
   );
   const routed = new Set(routable.map((r) => r.chain.tlid));
-  const drawn = mergeCopies(
+  const drawnAll = mergeCopies(
     records.filter((r) => r.chain.cls === null),
     issues,
-  ).filter((r) => !routed.has(r.chain.tlid));
-  return { routable, drawn, layered: layerChains(routable.map((r) => topoOf(r.chain))) };
+  );
+  const drawn = drawnAll.filter((r) => !routed.has(r.chain.tlid));
+  return {
+    routable,
+    drawn,
+    layered: layerChains(routable.map((r) => topoOf(r.chain))),
+    duplicates: records.length - routable.length - drawnAll.length,
+  };
 }
 
 const endPoint = (pts: [number, number][], e: 0 | 1): [number, number] =>
@@ -360,8 +380,10 @@ export function runStreetBuckets(
   let drawnOnly = 0;
   let visitors = 0;
   let interiorNodePoints = 0;
+  let duplicates = 0;
   for (const [pos, k] of order2.entries()) {
-    const { routable, layered: raw, drawn } = load(src, k, issues);
+    const { routable, layered: raw, drawn, duplicates: dup } = load(src, k, issues);
+    duplicates += dup;
     const layered = raw.map((c) => {
       const s = seams.get(c.tlid);
       if (!s) return c;
@@ -507,6 +529,12 @@ export function runStreetBuckets(
     nudges,
     visitors,
     interiorNodePoints,
+    merge: {
+      duplicates,
+      provisionalMerged: issues.provisional.size,
+      mergeResolved: Object.fromEntries([...issues.resolved].map(([k, v]) => [k, v.size])),
+      classDisagree: Object.fromEntries([...issues.classes].map(([k, v]) => [k, v.size])),
+    },
     ...(tlidOfChain ? { tlidOfChain } : {}),
   };
 }

@@ -116,6 +116,19 @@ export interface PlacesFile {
   localities: Locality[];
   counties: Record<string, string>;
   zips: Record<string, string>;
+  /**
+   * A street-format disc's RT7 point landmarks (the pmtiles discs' "places"
+   * layer), drawn from `PLACE_MINZOOM`: degrees to 6 decimals, sorted by
+   * lon, lat, name. Absent on a pmtiles disc.
+   */
+  landmarks?: Landmark[];
+}
+
+/** One RT7 point landmark, degrees. */
+export interface Landmark {
+  name: string;
+  lon: number;
+  lat: number;
 }
 
 /** One row of find/highways.json.gz. `extent` is [west, south, east, north], degrees. */

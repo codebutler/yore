@@ -19,7 +19,8 @@ import {
 import type { TigerFiles } from "../../../apps/atlas/tiger-files.ts";
 import { haversineMeters } from "../../../apps/atlas/network.ts";
 import { interpolate, routeAliases } from "../../../apps/atlas/tiger/address.ts";
-import { addressShardReader, type AddressShard } from "../../../apps/atlas/tiger/format.ts";
+import { openAddressShard } from "../../../apps/atlas/tiger/address3.ts";
+import type { AddressShard } from "../../../apps/atlas/tiger/format.ts";
 import { openTigerSource, type TigerSource } from "../../../apps/atlas/tiger/plan.ts";
 import { assembleCounty } from "./county.ts";
 import { DISC_PATHS, TigerDiscBuild } from "./disc.ts";
@@ -36,14 +37,15 @@ interface Disc {
 
 async function open(files: TigerFiles): Promise<Disc> {
   const readers = new Map<string, Promise<AddressShard>>();
+  const src = await openTigerSource(files);
   return {
     files,
-    src: await openTigerSource(files),
+    src,
     shards: (st) => {
       const blob = files.address[st];
       if (!blob) return Promise.reject(new Error(`no shard for ${st}`));
       let r = readers.get(st);
-      if (!r) readers.set(st, (r = addressShardReader(blob)));
+      if (!r) readers.set(st, (r = openAddressShard(blob, (id) => src.homeTile(id))));
       return r;
     },
   };
@@ -53,6 +55,15 @@ async function open(files: TigerFiles): Promise<Disc> {
 function isoFiles(): Promise<TigerFiles> {
   return tigerFilesFromIso(
     new Uint8Array(readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct.iso"))),
+  );
+}
+
+/** The committed street-format CT 1992 ISO's files. */
+function streetIsoFiles(): Promise<TigerFiles> {
+  return tigerFilesFromIso(
+    new Uint8Array(
+      readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct-street.iso")),
+    ),
   );
 }
 
@@ -260,4 +271,43 @@ describe("address search on the CT discs", () => {
           ).toEqual(want);
       }
     }, 60_000);
+});
+
+// The same COW HILL-style cases on the street-format fixture: chain ids stand
+// for TLIDs, so the ids differ but the answers read the same.
+describe("address search on the street CT 1992 disc", () => {
+  let street: Disc;
+  beforeAll(async () => {
+    street = await open(await streetIsoFiles());
+  }, 120_000);
+  const ask = (q: string) => searchAddress(street.src, street.shards, "atlas-1992", q);
+
+  test("finds Cow Hill, with and without the type", async () => {
+    const hits = hitsOf(await ask("199 Cow Hill Road, Clinton, CT"));
+    expect(hits.map((h) => [h.label, h.detail])).toEqual([
+      ["199 Cow Hill Rd", "Clinton, CT 06413"],
+    ]);
+    expect(hitsOf(await ask("199 Cow Hill, Clinton")).map((h) => h.label)).toEqual([
+      "199 Cow Hill Rd",
+    ]);
+    const v1 = hitsOf(await find(1992, "199 Cow Hill Road, Clinton, CT"));
+    const h = requiredFixtureValue(hits[0], "hit");
+    const w = requiredFixtureValue(v1[0], "v1 hit");
+    expect(haversineMeters(h.lon, h.lat, w.lon, w.lat)).toBeLessThan(6);
+  }, 120_000);
+
+  test("one address is one row; alike rows name their block", async () => {
+    const hits = hitsOf(await ask("100 Route 81, Clinton"));
+    expect(hits.length).toBe(2);
+    for (const h of hits) expect(h.detail).toMatch(/ · nos\. \d+–\d+$/);
+  }, 120_000);
+
+  test("not found, bare, unsupported", async () => {
+    expect(await ask("99999 Cow Hill Road, Clinton, CT")).toEqual({ kind: "notFound", year: 1992 });
+    expect(await ask("123 Main St")).toEqual({ kind: "needLocality" });
+    expect(await ask("10-01 Cow Hill Road, Clinton, CT")).toEqual({
+      kind: "notFound",
+      year: 1992,
+    });
+  }, 120_000);
 });

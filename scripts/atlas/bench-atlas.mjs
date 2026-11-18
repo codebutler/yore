@@ -2,6 +2,7 @@
 //
 //   bun scripts/atlas/bench-atlas.mjs --url http://localhost:8801 [--session atlas-bench]
 //        [--out bench.json] [--only pan-sweep-base,zoom-sweep-base] [--detailed-fixture]
+//        [--fixture /test-fixtures/atlas-1992-ct-street.iso]
 //
 // Drives a real browser through agent-browser (it supplies the session and the
 // CDP endpoint; the steps themselves are raw CDP input, because
@@ -236,9 +237,14 @@ const SHAPE = `(() => {
 })()`;
 
 // ----------------------------------------------------------------- fixtures
+const FIXTURE_SET = arg("fixture", "") !== "";
+/** @type {Set<string>} */
+const replaced = new Set();
 /** @type {Partial<Record<string, string>>} */
 const FIXTURES = {
-  "atlas-1992": "/test-fixtures/atlas-1992-ct.iso",
+  // --fixture <path> swaps the 1992 TIGER disc (e.g. the street-format
+  // sibling, /test-fixtures/atlas-1992-ct-street.iso); a path the dev server serves.
+  "atlas-1992": arg("fixture", "/test-fixtures/atlas-1992-ct.iso"),
   "atlas-terrain": "/test-fixtures/atlas-terrain-sample.iso",
   "atlas-hydro": "/test-fixtures/atlas-hydro-sample.iso",
   "atlas-data": "/test-fixtures/atlas-data.iso",
@@ -248,9 +254,16 @@ const FIXTURES = {
  * @param {Cdp} cdp
  * @param {string} pkgId */
 async function ensureFixture(cdp, pkgId) {
+  // A --fixture disc replaces whatever this profile installed before, once a run.
+  const replace = pkgId === "atlas-1992" && FIXTURE_SET && !replaced.has(pkgId);
+  replaced.add(pkgId);
   return cdp.eval(`(async () => {
     const vfs = await import("/sdk/system/files.ts");
-    if (await vfs.stat("/Home/Library/Discs/${pkgId}.iso")) return "present";
+    const iso = "/Home/Library/Discs/${pkgId}.iso";
+    if (await vfs.stat(iso)) {
+      if (!${JSON.stringify(replace)}) return "present";
+      await vfs.remove(iso);
+    }
     const { installCore } = await import("/sdk/system/packages/internal/install.ts");
     const { verifyBytes, sha256Hex } = await import("/sdk/system/packages/internal/verify.ts");
     const { mountIso, ejectIso } = await import("/sdk/system/files/internal/iso-mount.ts");
@@ -700,6 +713,24 @@ const SCENARIOS = [
   { name: "route-open", run: routeOpen },
   { name: "pan-sweep-tiger-city", edition: "atlas-1992", needs: ["atlas-1992"], run: tigerCity },
   {
+    // The street disc's densest store view: Hartford at road zoom 10
+    // (street-draw.ts zoomFor: 256 · 2^10 px span 360° of longitude).
+    name: "pan-sweep-tiger-z10",
+    edition: "atlas-1992",
+    needs: ["atlas-1992"],
+    warm: async (cdp) => {
+      await cdp.eval(`(async () => {
+        const apps = await import("/sdk/system/apps.ts");
+        const c = (await apps.loadAppModule("atlas")).active().context;
+        const { worldX, worldY } = await import("/apps/atlas/store.ts");
+        const scale = (256 * 2 ** 10) / (360 * Math.cos((38 * Math.PI) / 180));
+        c.engine.restoreView({ cx: worldX(-72.685), cy: worldY(41.765), scale });
+      })()`);
+      await sleep(1500);
+    },
+    run: panSweep,
+  },
+  {
     name: "tiger-route",
     edition: "atlas-1992",
     needs: ["atlas-1992"],
@@ -930,6 +961,7 @@ await cdp.eval(`new Promise((res) => {
 })`);
 const env = {
   revisionUrl: BASE,
+  tigerFixture: FIXTURES["atlas-1992"],
   browserArgs: BROWSER_ARGS || null,
   atlasSize: ATLAS_SIZE || null,
   dark: DARK,

@@ -217,6 +217,12 @@ export const SliderDesign: DesignerControl = {
       sample: "SliderInputEvent",
     },
     {
+      name: "Change",
+      description:
+        "The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once).",
+      sample: "SliderChangeEvent",
+    },
+    {
       name: "DragStart",
       description:
         "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",

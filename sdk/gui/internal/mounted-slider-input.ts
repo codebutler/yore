@@ -30,6 +30,9 @@ export class MountedSliderInputCoordinator {
   #operations = 0;
   readonly #pointerFractions = new Map<number, { id: WidgetId; fraction: number; owner: object }>();
   readonly #keys = new Map<string, number>();
+  /** A held key's auto-repeat: one operation for every repeat, moving the
+   *  value live, settled once (one change) when the key is released. */
+  readonly #held = new Map<string, { operation: number; moved: boolean }>();
 
   begin(): number {
     return ++this.#operations;
@@ -79,6 +82,8 @@ export class MountedSliderInputCoordinator {
       if (pending.id === id) this.#pointerFractions.delete(operation);
     for (const route of this.#keys.keys())
       if (route.startsWith(`${String(id)}:`)) this.#keys.delete(route);
+    for (const route of this.#held.keys())
+      if (route.startsWith(`${String(id)}:`)) this.#held.delete(route);
   }
 
   cancelOperation(id: WidgetId, operation: number): void {
@@ -94,6 +99,11 @@ export class MountedSliderInputCoordinator {
 
   get pendingKeyCount(): number {
     return this.#keys.size;
+  }
+
+  /** Held keys whose repeats wait to be settled on release. */
+  get heldKeyCount(): number {
+    return this.#held.size;
   }
 
   receive(
@@ -332,13 +342,28 @@ export class MountedSliderInputCoordinator {
     // page step or page-stop marks (it has no page-size setting), and every
     // key under a declared scale (it steps in positions, not values). Those
     // run through the shared policy and the native default is suppressed.
+    //
+    // A held key's auto-repeat also runs through the shared policy, on every
+    // executor: each repeat moves the value live (input), and the hold is
+    // settled once, with one change, when the key is released — not one
+    // change per repeat (a held arrow on a year slider was ~33 undo steps).
+    // The first press settles on its own, as a tap does.
     const controller = hooks.target(id)?.controller;
+    const route = keyId(id, input.key);
+    const repeating = input.kind === "down" && input.repeat;
     const policy =
+      repeating ||
       controller?.ownsKeys() === true ||
       ((input.key === "PageUp" || input.key === "PageDown") &&
         controller?.pagesThroughPolicy() === true);
     const native = hooks.keyExecutor() === "native-peer" && !policy;
     if (input.kind === "up") {
+      const held = this.#held.get(route);
+      if (held !== undefined) {
+        this.#held.delete(route);
+        this.endKey(id, input.key);
+        return this.#settleHeld(id, held, response, shortcutConsumed, hooks);
+      }
       const operation = this.endKey(id, input.key);
       if (operation !== undefined && native) {
         try {
@@ -354,6 +379,10 @@ export class MountedSliderInputCoordinator {
       }
       return sliderResult(response, true, native ? "allow" : "suppress");
     }
+    const held = repeating ? this.#held.get(route) : undefined;
+    if (held !== undefined && controller?.hasOperation(held.operation) === true)
+      return this.#repeatHeld(id, input.key, held, response, shortcutConsumed, hooks);
+    if (held !== undefined) this.#held.delete(route);
     const operation = this.beginKey(id, input.key);
     try {
       const started = this.receive(
@@ -393,6 +422,13 @@ export class MountedSliderInputCoordinator {
         );
         delivered = mountedResult(next);
       }
+      if (repeating) {
+        // The first repeat of a hold: the operation stays open, settled on
+        // release (#settleHeld).
+        if (target.controller.hasOperation(operation))
+          this.#held.set(route, { operation, moved: candidate !== current });
+        return { ...delivered, nativeDefault: "suppress" };
+      }
       const committed = target.controller.normalizeObserved(target.value());
       const result = mountedResult(
         target.controller.receive(
@@ -418,9 +454,74 @@ export class MountedSliderInputCoordinator {
     }
   }
 
+  /** A later repeat of a held key: moves the value on the hold's operation. */
+  #repeatHeld(
+    id: WidgetId,
+    key: string,
+    held: { operation: number; moved: boolean },
+    response: WidgetEventResponse,
+    shortcutConsumed: boolean,
+    hooks: MountedSliderInputHooks,
+  ): SliderControlResult {
+    const target = hooks.target(id);
+    if (!target) return sliderResult(response, true, "suppress");
+    try {
+      const candidate = target.controller.valueForKey(key);
+      const current = target.controller.normalizeObserved(target.value());
+      if (candidate === null || candidate === current)
+        return sliderResult(response, true, "suppress");
+      held.moved = true;
+      const next = mountedResult(
+        target.controller.receive(
+          { type: "user-input", operation: held.operation, value: candidate },
+          response,
+          shortcutConsumed,
+        ),
+      );
+      return { ...next, nativeDefault: "suppress" };
+    } catch (error) {
+      this.#held.delete(keyId(id, key));
+      this.cancelKey(id, key, held.operation);
+      try {
+        target.controller.cancelOperation(held.operation);
+      } catch {
+        // Preserve the public or mechanical key failure.
+      }
+      throw error;
+    }
+  }
+
+  /** The held key was released: one change for the whole hold (none when
+   *  the repeats moved nothing). */
+  #settleHeld(
+    id: WidgetId,
+    held: { operation: number; moved: boolean },
+    response: WidgetEventResponse,
+    shortcutConsumed: boolean,
+    hooks: MountedSliderInputHooks,
+  ): SliderControlResult {
+    const target = hooks.target(id);
+    if (!target || !target.controller.hasOperation(held.operation))
+      return sliderResult(response, true, "suppress");
+    const result = mountedResult(
+      target.controller.receive(
+        {
+          type: "commit",
+          operation: held.operation,
+          value: target.controller.normalizeObserved(target.value()),
+          notification: held.moved ? "change" : "none",
+        },
+        response,
+        shortcutConsumed,
+      ),
+    );
+    return { ...result, nativeDefault: "suppress" };
+  }
+
   clear(): void {
     this.#pointerFractions.clear();
     this.#keys.clear();
+    this.#held.clear();
   }
 }
 

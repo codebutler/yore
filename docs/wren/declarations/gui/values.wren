@@ -227,8 +227,9 @@ class Slider is Widget {
   // The user moved the thumb: the new value.
   onInput(fn as Fn(SliderInputEvent))
 
-  // The user settled the thumb (let go of it, or pressed a key): the value.
-  // `onInput` reports every move on the way.
+  // The user settled the thumb: the value, once they let go of it, press a
+  // key, or release a held key (its repeats move the value live, through
+  // `onInput`, and settle once).
   onChange(fn as Fn(SliderChangeEvent))
 }
 
@@ -385,8 +386,9 @@ class SliderInputEvent(of T as Slider) {
 
 // What a Slider's Change event carries.
 class SliderChangeEvent(of T as Slider) {
-  // The user settled the thumb (let go of it, or pressed a key): the value.
-  // `onInput` reports every move on the way.
+  // The user settled the thumb: the value, once they let go of it, press a
+  // key, or release a held key (its repeats move the value live, through
+  // `onInput`, and settle once).
   value as Num
 
   // The object the event happened to: the one whose handler or block it is.

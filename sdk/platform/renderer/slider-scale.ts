@@ -254,6 +254,53 @@ export function sliderMarkBox(
   };
 }
 
+/** The track drawn as pieces, broken under each hatched mark: a missing
+ *  value is a gap in the track (with one dim diagonal in it), so it reads as
+ *  a break rather than a mark. Pieces shorter than 2 px are left out; with no
+ *  hatched marks the track is one piece. */
+export function sliderTrackPieces(
+  track: Rect,
+  band: Rect,
+  placed: readonly MarkGeometry[],
+  orientation: SliderOrientation,
+): Rect[] {
+  const vertical = orientation === "vertical";
+  const lo = vertical ? track.top : track.left;
+  const hi = vertical ? track.bottom : track.right;
+  const gaps = placed
+    .filter((mark) => mark.tone === "hatched")
+    .map((mark) => sliderMarkBox(band, mark, orientation))
+    .filter((box): box is Rect => box !== null)
+    .map((box) =>
+      vertical ? { start: box.top, end: box.bottom } : { start: box.left, end: box.right },
+    )
+    .sort((a, b) => a.start - b.start);
+  const pieces: Rect[] = [];
+  let from = lo;
+  const piece = (a: number, b: number): void => {
+    if (b - a < 2) return;
+    pieces.push(
+      vertical
+        ? { ...track, top: a, bottom: b, height: b - a }
+        : { ...track, left: a, right: b, width: b - a },
+    );
+  };
+  for (const { start, end } of gaps) {
+    if (end <= from) continue;
+    piece(from, Math.min(start, hi));
+    from = Math.max(from, end);
+    if (from >= hi) break;
+  }
+  piece(from, hi);
+  return pieces;
+}
+
+/** A hatched mark's one diagonal: bottom-left to top-right of its box, on
+ *  pixel centres (both renderers draw it from here). */
+export function sliderHatchLine(box: Rect): { x1: number; y1: number; x2: number; y2: number } {
+  return { x1: box.left + 0.5, y1: box.bottom - 0.5, x2: box.right - 0.5, y2: box.top + 0.5 };
+}
+
 /** Which labels to draw, greedily from the first: an item is kept when its
  *  left edge (`at - width / 2`) is at least `gap` past the right edge of the
  *  last kept one. False means skipped. */

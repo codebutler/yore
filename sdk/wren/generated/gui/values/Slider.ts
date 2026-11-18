@@ -221,7 +221,7 @@ export const Slider = defineClass("Slider", {
     Input: event({ e: t.value(SliderInputEvent) }, "The user moved the thumb: the new value."),
     Change: event(
       { e: t.value(SliderChangeEvent) },
-      "The user settled the thumb (let go of it, or pressed a key): the value. `onInput` reports every move on the way.",
+      "The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once).",
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

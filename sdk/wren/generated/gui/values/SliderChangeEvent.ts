@@ -13,7 +13,7 @@ export const SliderChangeEvent = defineValue("SliderChangeEvent", {
   fields: { value: t.num, source: t.typeParam("T", t.optional(t.handle(classRef("Slider")))) },
   fieldDocs: {
     value:
-      "The user settled the thumb (let go of it, or pressed a key): the value. `onInput` reports every move on the way.",
+      "The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once).",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

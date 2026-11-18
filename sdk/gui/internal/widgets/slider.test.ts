@@ -334,3 +334,60 @@ test("onChange reports a settled value as a number; value() reports none", () =>
   expect(settled).toEqual([2001]);
   mounted.dispose();
 });
+
+test("a held key moves the value live and settles once, on release", () => {
+  const renderer = new RecordingRenderer();
+  const slider = new Slider(1992, 1790, 2025, 1);
+  const settled: number[] = [];
+  const moved: number[] = [];
+  slider
+    .onChange((v) => {
+      settled.push(v);
+    })
+    .onInput((v) => {
+      moved.push(v);
+    });
+  const mounted = widgetKernel(slider).mount(renderer, null);
+  const inputs = requiredFixtureValue(
+    renderer.mounts.at(-1),
+    "a held key requires renderer.mounts.at(-1)",
+  ).inputs;
+  inputs.observeFocus({ id: slider.id, focused: true });
+  const key = (kind: "down" | "up", repeat: boolean, name = "ArrowRight") =>
+    inputs.key({
+      kind,
+      key: name,
+      code: name,
+      keyCode: 0,
+      location: 0,
+      repeat,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+  // The first press settles at once, like a tap.
+  key("down", false);
+  expect(settled).toEqual([1993]);
+  // Its repeats move the value live and settle nothing...
+  for (let i = 0; i < 5; i++) key("down", true);
+  expect(moved).toEqual([1993, 1994, 1995, 1996, 1997, 1998]);
+  expect(settled).toEqual([1993]);
+  // ...until the key is released: one change for the whole hold.
+  key("up", false);
+  expect(settled).toEqual([1993, 1998]);
+  expect(widgetKernel(slider).state.control.value).toBe("1998");
+  // A hold at the end of the range that moves nothing settles nothing.
+  key("down", false, "End");
+  key("up", false, "End");
+  key("down", false, "ArrowRight");
+  key("down", true, "ArrowRight");
+  key("down", true, "ArrowRight");
+  key("up", false, "ArrowRight");
+  expect(settled).toEqual([1993, 1998, 2025]);
+  mounted.dispose();
+});

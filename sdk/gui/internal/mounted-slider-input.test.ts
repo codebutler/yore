@@ -21,6 +21,7 @@ const fixture = () => {
   };
   let throwInput = false;
   let inputCallback = () => {};
+  const changes = { count: 0 };
   const control: { -readonly [K in keyof ControlState]: ControlState[K] } = {
     value: "50",
     min: 0,
@@ -47,7 +48,10 @@ const fixture = () => {
       if (throwInput) throw new Error("input failed");
       return { type: "ignored" };
     },
-    dispatchChange: () => ({ type: "ignored" }),
+    dispatchChange: () => {
+      changes.count++;
+      return { type: "ignored" };
+    },
     projectActive() {},
     releaseLogicalCapture() {},
     retire() {},
@@ -69,6 +73,7 @@ const fixture = () => {
     input,
     hooks,
     controller,
+    changes,
     control,
     setTarget: (value: MountedSliderController) => {
       targetController = value;
@@ -245,4 +250,31 @@ test("page-stop marks run Page keys through shared policy on a native peer; a sc
   input.key(1, key("End", "up"), { type: "ignored" }, false, hooks);
   expect(control.value).toBe("100");
   expect(prepared).toEqual([]);
+});
+
+test("a held key's repeats run through shared policy on a native peer and settle once on release", () => {
+  const { input, hooks, control, controller, changes } = fixture();
+  hooks.keyExecutor = () => "native-peer";
+  const prepared: string[] = [];
+  hooks.prepareKey = (_id, _operation, key, phase) => void prepared.push(`${key}:${phase}`);
+  const key = (kind: "down" | "up", repeat: boolean) => ({ ...arrow(), kind, repeat });
+  // The first press is the native peer's.
+  input.key(1, key("down", false), { type: "ignored" }, false, hooks);
+  expect(prepared).toEqual(["ArrowRight:down"]);
+  // Its repeats are the shared policy's: the value moves live, no change.
+  for (let i = 0; i < 4; i++) {
+    const r = input.key(1, key("down", true), { type: "ignored" }, false, hooks);
+    expect(r?.nativeDefault).toBe("suppress");
+  }
+  expect(control.value).toBe("54");
+  expect(changes.count).toBe(0);
+  expect(input.heldKeyCount).toBe(1);
+  // Release: one change, and no native key-up for the hold.
+  const up = input.key(1, key("up", false), { type: "ignored" }, false, hooks);
+  expect(up?.nativeDefault).toBe("suppress");
+  expect(changes.count).toBe(1);
+  expect(input.heldKeyCount).toBe(0);
+  expect(input.pendingKeyCount).toBe(0);
+  expect(controller.pendingRouteCount).toBe(0);
+  expect(prepared).toEqual(["ArrowRight:down"]);
 });

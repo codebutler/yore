@@ -5745,7 +5745,7 @@ A slider: the user drags its thumb (or uses the arrow keys) to pick a number in 
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with the slider's value.
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of Num))`. Links value both ways to a cell (a Signal): the cell drives it, and its Input writes the cell.
 - `onInput(_)` → `gui/values.Slider.onInput` — `onInput(fn as Fn(SliderInputEvent))`. The user moved the thumb: the new value.
-- `onChange(_)` → `gui/values.Slider.onChange` — `onChange(fn as Fn(SliderChangeEvent))`. The user settled the thumb (let go of it, or pressed a key): the value. `onInput` reports every move on the way.
+- `onChange(_)` → `gui/values.Slider.onChange` — `onChange(fn as Fn(SliderChangeEvent))`. The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once).
 
 ## ColorPicker (class is Button, import "gui/values")
 
@@ -5822,7 +5822,7 @@ What a Slider's Input event carries.
 
 What a Slider's Change event carries.
 
-- `value` — `value as Num`. The user settled the thumb (let go of it, or pressed a key): the value. `onInput` reports every move on the way.
+- `value` — `value as Num`. The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ColorPickerOpenEvent (value, import "gui/values")

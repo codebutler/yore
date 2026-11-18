@@ -12,10 +12,12 @@ import type { ControlState, Rect } from "../types.ts";
 import { sliderGeometry, type SliderOrientation } from "../slider-defaults.ts";
 import {
   placeSliderLabels,
+  sliderHatchLine,
   sliderMarkBox,
   sliderMarkGeometry,
   sliderMarksLabelled,
   sliderTrackBand,
+  sliderTrackPieces,
 } from "../slider-scale.ts";
 import {
   SLIDER_LABELLED_ATTRIBUTE,
@@ -48,22 +50,20 @@ function place(element: HTMLElement | SVGElement, rect: Rect): void {
   element.style.height = `${String(rect.height)}px`;
 }
 
-/** Two parallel "/" strokes across a hatched mark's box, at the pixel
- *  positions the Skia painter draws them. */
+/** A hatched mark: one dim diagonal across the gap it breaks in the track,
+ *  at the pixel positions the Skia painter draws it. */
 function hatch(width: number, height: number): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
   svg.setAttribute("viewBox", `0 0 ${String(width)} ${String(height)}`);
-  const half = Math.floor(width / 2);
-  for (const start of [0, half]) {
-    const line = document.createElementNS(SVG, "line");
-    line.setAttribute("x1", String(start + 0.5));
-    line.setAttribute("y1", String(height - 0.5));
-    line.setAttribute("x2", String(Math.min(width, start + half + 1) - 0.5));
-    line.setAttribute("y2", "0.5");
-    svg.append(line);
-  }
+  const { x1, y1, x2, y2 } = sliderHatchLine(box(0, 0, width, height));
+  const line = document.createElementNS(SVG, "line");
+  line.setAttribute("x1", String(x1));
+  line.setAttribute("y1", String(y1));
+  line.setAttribute("x2", String(x2));
+  line.setAttribute("y2", String(y2));
+  svg.append(line);
   return svg;
 }
 
@@ -85,12 +85,15 @@ function draw(wrapper: HTMLElement, layer: HTMLElement, state: MarksState): void
   const rect = box(0, 0, width, height);
   const range = { min, max };
   const { track } = sliderGeometry(rect, { ...range, value: min }, orientation, scale, marks);
-  const trackElement = document.createElement("span");
-  trackElement.setAttribute(SLIDER_TRACK_ATTRIBUTE, "");
-  place(trackElement, track);
-  layer.append(trackElement);
   const placed = sliderMarkGeometry(rect, range, scale, marks, orientation);
   const band = sliderTrackBand(rect, orientation === "horizontal" && sliderMarksLabelled(marks));
+  // The track, broken under each hatched mark.
+  for (const piece of sliderTrackPieces(track, band, placed, orientation)) {
+    const trackElement = document.createElement("span");
+    trackElement.setAttribute(SLIDER_TRACK_ATTRIBUTE, "");
+    place(trackElement, piece);
+    layer.append(trackElement);
+  }
   for (const mark of placed) {
     const markBox = sliderMarkBox(band, mark, orientation);
     if (!markBox) continue;

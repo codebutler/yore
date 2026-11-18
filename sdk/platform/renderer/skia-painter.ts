@@ -12,10 +12,12 @@ import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defau
 import { SLIDER_DEFAULTS, sliderGeometry, type SliderOrientation } from "./slider-defaults.ts";
 import {
   placeSliderLabels,
+  sliderHatchLine,
   sliderMarkBox,
   sliderMarkGeometry,
   sliderMarksLabelled,
   sliderTrackBand,
+  sliderTrackPieces,
 } from "./slider-scale.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
 import { motionEase } from "./motion-easing.ts";
@@ -661,7 +663,7 @@ export class SkiaPainter {
       : null;
   }
 
-  /** A slider's marks (solid bar, 1px outline, or two 1px diagonals) and,
+  /** A slider's marks (solid bar, 1px outline, or a gap's 1px diagonal) and,
    *  on a horizontal track, its labels centred under it in the UI face; a
    *  label crowding the one drawn before it is skipped. Geometry is
    *  `slider-scale.ts`'s, shared with the DOM renderer. */
@@ -706,16 +708,9 @@ export class SkiaPainter {
           paint.setColor(
             this.#color({ token: "foreground", opacity: SLIDER_DEFAULTS.hatchOpacity }, foreground),
           );
-          // Two parallel "/" strokes across the box.
-          const half = Math.floor(box.width / 2);
-          for (const start of [box.left, box.left + half])
-            canvas.drawLine(
-              start + 0.5,
-              box.bottom - 0.5,
-              Math.min(box.right, start + half + 1) - 0.5,
-              box.top + 0.5,
-              paint,
-            );
+          // One diagonal across the gap the mark breaks in the track.
+          const line = sliderHatchLine(box);
+          canvas.drawLine(line.x1, line.y1, line.x2, line.y2, paint);
         }
       }
       if (!labelled) return;
@@ -1806,20 +1801,35 @@ export class SkiaPainter {
             );
             paint.setAntiAlias(false);
             paint.setColor(this.#color({ token: "input" }, foreground));
-            canvas.drawRect(this.#rect(track), paint);
-            this.#border(
-              canvas,
-              track,
-              {
-                width: 1,
-                pattern: "solid",
-                color: {
-                  token: "accent",
-                  opacity: SLIDER_DEFAULTS.trackBorderOpacity,
+            // The track, broken under each hatched mark (one piece without).
+            const pieces =
+              marks.length > 0
+                ? sliderTrackPieces(
+                    track,
+                    sliderTrackBand(
+                      item.contentRect,
+                      orientation === "horizontal" && sliderMarksLabelled(marks),
+                    ),
+                    sliderMarkGeometry(item.contentRect, { min, max }, scale, marks, orientation),
+                    orientation,
+                  )
+                : [track];
+            for (const piece of pieces) {
+              canvas.drawRect(this.#rect(piece), paint);
+              this.#border(
+                canvas,
+                piece,
+                {
+                  width: 1,
+                  pattern: "solid",
+                  color: {
+                    token: "accent",
+                    opacity: SLIDER_DEFAULTS.trackBorderOpacity,
+                  },
                 },
-              },
-              foreground,
-            );
+                foreground,
+              );
+            }
             // Marks sit under the thumb.
             if (marks.length > 0)
               this.#paintSliderMarks(

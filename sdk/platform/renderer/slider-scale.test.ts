@@ -5,11 +5,15 @@ import {
   scaleFraction,
   scaleValue,
   sliderLabelRowHeight,
+  sliderHatchLine,
   sliderMarkBox,
   sliderMarkGeometry,
   sliderNativeDomain,
   sliderScaleProblem,
   SLIDER_NATIVE_POSITIONS,
+  sliderTrackBand,
+  sliderTrackPieces,
+  type MarkGeometry,
 } from "./slider-scale.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderIntrinsicSize } from "./slider-defaults.ts";
 import type { Rect } from "./types.ts";
@@ -215,3 +219,44 @@ describe("slider scale", () => {
     expect(placeSliderLabels(box, placed, "vertical", () => 6)).toEqual([]);
   });
 });
+
+test("a hatched mark breaks the track; solid and hollow marks do not", () => {
+  const rect = { left: 0, top: 0, width: 110, height: 18, right: 110, bottom: 18 };
+  const marks = [
+    { value: 20, tone: "solid" as const },
+    { value: 50, tone: "hatched" as const },
+    { value: 80, tone: "hollow" as const },
+  ];
+  const placed = sliderMarkGeometry(rect, { min: 0, max: 100 }, [], marks, "horizontal");
+  const band = sliderTrackBand(rect, false);
+  const track = { left: 0, top: 7, width: 110, height: 4, right: 110, bottom: 11 };
+  const pieces = sliderTrackPieces(track, band, placed, "horizontal");
+  const gap = sliderMarkBox(band, requiredHatched(placed), "horizontal");
+  expect(pieces).toHaveLength(2);
+  expect(pieces[0]?.right).toBe(gap?.left);
+  expect(pieces[1]?.left).toBe(gap?.right);
+  expect(pieces[1]?.right).toBe(110);
+  // No hatched mark: one piece, the whole track.
+  expect(
+    sliderTrackPieces(
+      track,
+      band,
+      placed.filter((m) => m.tone !== "hatched"),
+      "horizontal",
+    ),
+  ).toEqual([track]);
+  // The diagonal runs bottom-left to top-right on pixel centres.
+  if (gap)
+    expect(sliderHatchLine(gap)).toEqual({
+      x1: gap.left + 0.5,
+      y1: gap.bottom - 0.5,
+      x2: gap.right - 0.5,
+      y2: gap.top + 0.5,
+    });
+});
+
+function requiredHatched(placed: readonly MarkGeometry[]): MarkGeometry {
+  const mark = placed.find((m) => m.tone === "hatched");
+  if (!mark) throw new Error("no hatched mark");
+  return mark;
+}

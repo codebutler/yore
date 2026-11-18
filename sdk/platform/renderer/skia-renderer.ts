@@ -5638,24 +5638,36 @@ export class SkiaTree {
       const target = this.projectedRect(id, parent),
         viewport = this.scrollMetrics(parent);
       const offset = this.scrollOffsets.get(parent) ?? { left: 0, top: 0 };
+      // A reveal stops where the browser's does: its furthest scroll is in
+      // whole pixels (scrollHeight less clientHeight), so a row revealed at
+      // the end of a 150.8px client box over 242px lands at 91, not 91.2,
+      // as the DOM renderer and a windowed list's own reveal put it.
+      const furthest = (extent: number, size: number) =>
+        Math.max(0, Math.round(extent) - Math.round(size));
       this.scrollTo(
         parent,
-        offset.left +
-          scrollAlignmentDelta(
-            target.left,
-            target.right,
-            viewport.left,
-            viewport.left + viewport.width,
-            "nearest",
-          ),
-        offset.top +
-          scrollAlignmentDelta(
-            target.top,
-            target.bottom,
-            viewport.top,
-            viewport.top + viewport.height,
-            block,
-          ),
+        Math.min(
+          offset.left +
+            scrollAlignmentDelta(
+              target.left,
+              target.right,
+              viewport.left,
+              viewport.left + viewport.width,
+              "nearest",
+            ),
+          furthest(viewport.scrollWidth, viewport.width),
+        ),
+        Math.min(
+          offset.top +
+            scrollAlignmentDelta(
+              target.top,
+              target.bottom,
+              viewport.top,
+              viewport.top + viewport.height,
+              block,
+            ),
+          furthest(viewport.scrollHeight, viewport.height),
+        ),
       );
     }
   }

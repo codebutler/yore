@@ -3,8 +3,8 @@
 // streets.bin opened as a Blob (`openStreetStore`), every tile read through
 // `streetTileReader` and every graph edge's line through `stitchEdge`, so
 // tests and the oracle route on exactly what the app would. The budget is
-// the app's: `blockBytes` is the reader's `bytes(tx, ty)` (home chains ×
-// STREET_CHAIN_BYTES), never a block's compressed length.
+// the app's: `blockBytes` is the reader's `bytes(tx, ty)` (the tile's
+// geometry block × STREET_BLOCK_SCALE), never local.bin's measure.
 //
 // `streetRoutingFixture` is Middlesex County, CT built in memory through the
 // street pass (`memoryStreetDisc`); `decodeStreetRouting` serves any

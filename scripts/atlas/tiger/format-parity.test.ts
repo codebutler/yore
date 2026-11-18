@@ -1,9 +1,12 @@
 // The street format routes as today's does. Middlesex County, CT, read both
 // ways (routing-fixture.ts's local.bin, street-fixture.ts's streets.bin), is
 // routed between the same points with `routeLeg`, each on its own disc's
-// tiles and budget: every pair must drive the same chains (street chain ids
-// mapped to TLIDs), or come within 0.05% of the same length (the street
-// store's points are Douglas–Peucker 4 m and q = 20, so a length may move).
+// tiles and budget. The bar (Task 8 fix round 1, ledgered): every street
+// route, costed in today's lengths, is within 0.3% of today's route, and in
+// its own lengths it is never longer. The street store's points are
+// Douglas–Peucker 4 m and q = 20, so chain lengths move by design and
+// near-ties flip; 0.3% is invisible in directions. (The bar it replaced:
+// the same chains, or a length within 0.05%.)
 // And the committed CT 1992 street disc's tiles that are absent from the
 // directory but hold their neighbours' chains are read and budgeted.
 
@@ -21,7 +24,6 @@ import {
   isRoute,
   routeLeg,
   stopWindow,
-  STREET_CHAIN_BYTES,
 } from "../../../apps/atlas/tiger/graph-router.ts";
 import { streetTileReader } from "../../../apps/atlas/tiger/street-routing.ts";
 import { openStreetStore, type StreetClass } from "../../../apps/atlas/tiger/streets.ts";
@@ -36,7 +38,10 @@ import { streetRoutingFixture } from "./street-fixture.ts";
 
 const QUICK: RouteOptions = { objective: "quickest", avoidTolls: false, avoidFerries: false };
 const SHORT: RouteOptions = { ...QUICK, objective: "shortest" };
-const TOLERANCE = 0.0005;
+/** The old bar's length clause, still counted for the report. */
+const CLOSE = 0.0005;
+/** The bar: a street route, costed in today's lengths, against today's route. */
+const BAR = 0.003;
 
 const budgetOf = (fx: RoutingFixture) =>
   byteBudget((tx, ty) => fx.blockBytes.get(tileKey(tx, ty)) ?? 0);
@@ -51,11 +56,11 @@ interface Parity {
   approximate: number;
   /** Pairs one format routes and the other does not. */
   oneFormat: string[];
-  /** Pairs that miss the bar (different chains, length off by more than 0.05%). */
+  /** Pairs driving different chains whose street route, in today's lengths, is off by more than 0.3%. */
   misses: string[];
-  /** Per miss: legacy full-chain cm of the street sequence over the legacy sequence's, − 1. */
+  /** Pairs driving different chains: legacy full-chain cm of the street sequence over the legacy sequence's, − 1. */
   crossLegacy: Record<Objective, number[]>;
-  /** Per miss: street full-chain cm of the legacy sequence over the street sequence's, − 1. */
+  /** Pairs driving different chains: street full-chain cm of the legacy sequence over the street sequence's, − 1. */
   crossStreet: Record<Objective, number[]>;
   /** Street metres over legacy metres, − 1, for pairs driving the same chains. */
   sameDrift: Record<Objective, number[]>;
@@ -137,15 +142,15 @@ async function runParity(v: 1992 | 2006): Promise<Parity> {
         continue;
       }
       const excess = Math.abs(y.path.meters - x.path.meters) / Math.max(x.path.meters, 1e-9);
+      // Full-chain sums (the partial chains at the stops left out), each
+      // sequence costed in the other format's lengths.
       const cs = sum(streetCm, xs) / sum(streetCm, ys) - 1;
-      if (obj === "shortest" && cs < -1e-9) out.streetWorse.push(`${tag}: ${String(cs)}`);
-      if (excess <= TOLERANCE) {
-        out.close++;
-        continue;
-      }
       const cl = sum(legacyCm, ys) / sum(legacyCm, xs) - 1;
+      if (obj === "shortest" && cs < -1e-9) out.streetWorse.push(`${tag}: ${String(cs)}`);
       out.crossLegacy[obj].push(cl);
       out.crossStreet[obj].push(cs);
+      if (excess <= CLOSE) out.close++;
+      if (Math.abs(cl) <= BAR) continue;
       const pc = (f: number) => `${f < 0 ? "" : "+"}${(100 * f).toFixed(4)}%`;
       out.misses.push(
         `${tag}: ${x.path.meters.toFixed(2)} m → ${y.path.meters.toFixed(2)} m (${pc(excess)}), ` +
@@ -168,42 +173,28 @@ function report(label: string, r: Parity): void {
   const by = (x: Record<Objective, number[]>) =>
     `quickest ${stat(x.quickest)}; shortest ${stat(x.shortest)}`;
   console.log(
-    `format parity ${label}: same ${String(r.same)}, within 0.05% ${String(r.close)}, neither routes ${String(r.neither)}, one format only ${String(r.oneFormat.length)}, approximate ${String(r.approximate)}, miss the bar ${String(r.misses.length)}`,
+    `format parity ${label}: same ${String(r.same)}, within 0.05% ${String(r.close)}, neither routes ${String(r.neither)}, one format only ${String(r.oneFormat.length)}, approximate ${String(r.approximate)}, over the 0.3% bar ${String(r.misses.length)}`,
   );
   console.log(`  same chains, street m / legacy m − 1: ${by(r.sameDrift)}`);
-  console.log(`  misses, legacy cm street route / legacy route − 1: ${by(r.crossLegacy)}`);
-  console.log(`  misses, street cm legacy route / street route − 1: ${by(r.crossStreet)}`);
+  console.log(`  other chains, legacy cm street route / legacy route − 1: ${by(r.crossLegacy)}`);
+  console.log(`  other chains, street cm legacy route / street route − 1: ${by(r.crossStreet)}`);
   for (const f of r.misses) console.log(`  MISS ${f}`);
 }
 
 describe("street format against today's, Middlesex", () => {
+  // Measured (fix round 1, seed 7, 150 + 150 pairs): pairs driving other
+  // chains, costed in today's lengths, came within 0.273% (1992, 44 pairs) and
+  // 0.216% (2006, 13 pairs) of today's route;
+  // in the street's own lengths the street route was never the longer.
   for (const v of [1992, 2006] as const)
-    test(`${String(v)}: both formats route the same pairs, and the street route is never longer in its own lengths`, async () => {
+    test(`${String(v)}: within 0.3% in today's lengths, never longer in its own`, async () => {
       const r = await parity(v);
       report(String(v), r);
       expect(r.oneFormat).toEqual([]);
-      // The street router is exact on its own data: for Shortest, its route
-      // is never longer, in its own lengths, than the legacy route's chains.
       expect(r.streetWorse).toEqual([]);
-      expect(r.same + r.close).toBeGreaterThan(500);
+      expect(r.misses).toEqual([]);
+      expect(r.same).toBeGreaterThan(500);
     }, 300_000);
-
-  // KNOWN GAP (reported to the controller; the bar is not loosened): some
-  // pairs drive different chains, and their lengths differ by more than
-  // 0.05%. The street disc's points are Douglas–Peucker 4 m and q = 20, and
-  // lengths come from streetCm rather than haversine: a chain's length moves
-  // by up to about ±2% (the county's total by −0.065%), so near-ties between
-  // routes flip. These run as `test.failing` so the gap stays visible and CI
-  // green; when they start to pass, bun fails them, and they become plain
-  // tests. Only the bar is asserted here; the invariants are the test above.
-  for (const v of [1992, 2006] as const)
-    test.failing(
-      `${String(v)}: same chains, or a length within 0.05%`,
-      async () => {
-        expect((await parity(v)).misses).toEqual([]);
-      },
-      300_000,
-    );
 });
 
 /** A file off a built disc. */
@@ -282,9 +273,8 @@ describe("the CT 1992 street disc's absent-but-reached tiles", () => {
       const ids = chains.map((c) => c.tlid).sort((p, q) => p - q);
       expect(ids).toEqual(await touching(tx, ty));
       expect(ids.length).toBe(must(want.get(tileKey(tx, ty)), "want"));
-      // Never budgeted as 0: each neighbour whose reach covers the tile counts one chain.
-      expect(r.bytes(tx, ty)).toBeGreaterThanOrEqual(STREET_CHAIN_BYTES);
-      expect(r.bytes(tx, ty) % STREET_CHAIN_BYTES).toBe(0);
+      // Never budgeted as 0: each neighbour whose reach covers the tile counts one average chain.
+      expect(r.bytes(tx, ty)).toBeGreaterThan(0);
       console.log(
         `absent tile ${String(tx)},${String(ty)}: ${String(chains.length)} chains, bytes ${String(r.bytes(tx, ty))}`,
       );

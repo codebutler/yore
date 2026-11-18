@@ -33,7 +33,7 @@ describe("composite router oracle, Middlesex", () => {
     }, 240_000);
 
   // The same county through the street store: tiles from streets.bin, the
-  // budget its home chains × STREET_CHAIN_BYTES, the bar unchanged.
+  // budget its geometry blocks × STREET_BLOCK_SCALE, the bar unchanged.
   for (const v of [1992, 2006] as const)
     test(`oracle ${String(v)} street`, async () => {
       const t = await runOracle(await streetRoutingFixture(v), {

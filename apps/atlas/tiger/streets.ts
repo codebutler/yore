@@ -102,7 +102,19 @@ export interface TileGeometry {
   ends: Uint8Array;
 }
 
+/**
+ * One decoded names block: every tile of the bucket carries the same object
+ * while the store keeps the block decoded, so a reader can hang per-bucket
+ * work off it (a WeakMap) and let it go when the block leaves the cache.
+ */
+export interface NamesBucket {
+  /** The block, as errors name it ("streets.bin bucket bx,by names"). */
+  readonly key: string;
+}
+
 export interface TileNames {
+  /** The decoded block this tile's names came from (shared by the bucket's tiles). */
+  bucket: NamesBucket;
   primary: (Feature | null)[];
   alts: Feature[][];
   /** FIPS per chain, "" for none. */
@@ -458,6 +470,7 @@ function decodeBucketNames(
       `${what(0)}: names block holds ${String(count)} tiles, not ${String(tiles.length)}`,
     );
   const out: TileNames[] = [];
+  const shared: NamesBucket = { key: bucket };
   for (let t = 0; t < count; t++) {
     const w = what(t);
     const feat = (): Feature => {
@@ -470,7 +483,7 @@ function decodeBucketNames(
     const chains = atIndex(tiles, t).chains;
     if (n !== chains)
       throw new Error(`${w}: names hold ${String(n)} chains, the directory ${String(chains)}`);
-    const names: TileNames = { primary: [], alts: [], state: [] };
+    const names: TileNames = { bucket: shared, primary: [], alts: [], state: [] };
     for (let i = 0; i < n; i++) {
       const v = r.uvarint();
       const primary = v % 2 === 1 ? feat() : null;

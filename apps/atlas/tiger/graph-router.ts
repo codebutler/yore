@@ -702,13 +702,15 @@ export const ROUTE_TILE_BUDGET = 600;
 export const ROUTE_BYTE_BUDGET = 4_000_000;
 
 /**
- * What one routable chain of a street-format disc costs against the budget
- * and the tile cache (plan ruling 10): CT 1992's local.bin bytes per
- * routable chain, 7,056,082 / 188,333 = 37.5, rounded up. A street tile's
- * `bytes` is its home chains times this, so both formats spend the same
- * heap per budget.
+ * What a street-format disc's tile costs against the budget and the tile
+ * cache, per byte of its compressed geometry block (Task 8 fix round 1,
+ * replacing ruling 10's flat 38 per chain): CT 1992's local.bin blocks over
+ * its street geometry blocks, 7,046,134 / 1,101,342 = 6.398. A tile's cost
+ * follows its density as local.bin's did: a rural chain has more points and
+ * a bigger block. Wyoming 2006 then totals 34.2 MB against local.bin's
+ * 25.1 MB (a flat 38 per chain gave 13.7 MB).
  */
-export const STREET_CHAIN_BYTES = 38;
+export const STREET_BLOCK_SCALE = 6.4;
 
 /**
  * What visiting a tile costs on top of its bytes: an empty tile (the sea, a

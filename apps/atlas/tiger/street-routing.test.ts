@@ -11,7 +11,7 @@ import { streetRoutingFixture } from "../../../scripts/atlas/tiger/street-fixtur
 import { atIndex, must } from "../must.ts";
 import { chainId, hilbertIndex } from "./codec.ts";
 import { tileKey, TILE_DEG, tileOfMicro, type TigerGraph, type TileChain } from "./format.ts";
-import { STREET_CHAIN_BYTES } from "./graph-router.ts";
+import { STREET_BLOCK_SCALE } from "./graph-router.ts";
 import type { Feature } from "./names.ts";
 import { cellMicro, streetCm } from "./street-length.ts";
 import {
@@ -97,17 +97,18 @@ describe("street tiles against local.bin, Middlesex", () => {
         expect(line).toEqual(must(street.builtLines.get(e), "line"));
     }, 120_000);
 
-  test("bytes is chains × 38", async () => {
+  test("bytes is the geometry block × STREET_BLOCK_SCALE", async () => {
     const { store, blockBytes } = await streetRoutingFixture(1992);
-    expect(STREET_CHAIN_BYTES).toBe(38);
+    expect(STREET_BLOCK_SCALE).toBe(6.4);
     const r = streetTileReader(store);
     let present = 0;
     for (let k = 0; k < store.tiles; k++) {
       const e = store.entry(k);
       if (e.chains === 0) continue;
       present++;
-      expect(r.bytes(e.tx, e.ty)).toBe(e.chains * 38);
-      expect(blockBytes.get(tileKey(e.tx, e.ty))).toBe(e.chains * 38);
+      const want = Math.round(e.length * STREET_BLOCK_SCALE);
+      expect(r.bytes(e.tx, e.ty)).toBe(want);
+      expect(blockBytes.get(tileKey(e.tx, e.ty))).toBe(want);
     }
     expect(present).toBeGreaterThan(0);
   }, 120_000);
@@ -234,18 +235,22 @@ describe("streetTileReader on a hand-made store", () => {
     expect(a).toBe(must(b, "visitor"));
   });
 
-  test("bytes: home chains × 38; a tile with none counts the chains reaching in, never 0", async () => {
+  test("bytes: the block × the scale; a tile with none counts the chains reaching in, never 0", async () => {
     const { store } = await make();
     const r = streetTileReader(store);
-    expect(r.bytes(TX, TY)).toBe(3 * STREET_CHAIN_BYTES);
+    const home = store.entry(store.find(TX, TY));
+    expect(r.bytes(TX, TY)).toBe(Math.round(home.length * STREET_BLOCK_SCALE));
+    // One of the home tile's average chains.
+    const one = Math.round((home.length * STREET_BLOCK_SCALE) / home.chains);
+    expect(one).toBeGreaterThan(0);
     // Absent, reached through W's reach.
-    expect(r.bytes(TX + 1, TY)).toBe(STREET_CHAIN_BYTES);
+    expect(r.bytes(TX + 1, TY)).toBe(one);
     // Present with no chain: one visitor (W is absent).
-    expect(r.bytes(TX + 2, TY)).toBe(STREET_CHAIN_BYTES);
+    expect(r.bytes(TX + 2, TY)).toBe(one);
     // Absent, reached through S's reach (and SW's none).
-    expect(r.bytes(TX, TY + 1)).toBe(STREET_CHAIN_BYTES);
-    // Absent, W reaches east and S... none: (TX+1, TY+1) has SW = home (reach both).
-    expect(r.bytes(TX + 1, TY + 1)).toBe(STREET_CHAIN_BYTES);
+    expect(r.bytes(TX, TY + 1)).toBe(one);
+    // Absent, its SW (the home) reaches east and north.
+    expect(r.bytes(TX + 1, TY + 1)).toBe(one);
     expect(r.bytes(TX - 1, TY)).toBe(0);
     expect(r.bytes(TX + 5, TY)).toBe(0);
     expect(streetTileBytes(store, TX + 1, TY)).toBe(r.bytes(TX + 1, TY));

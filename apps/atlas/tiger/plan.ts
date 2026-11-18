@@ -16,7 +16,7 @@
 // from its member chains; a pmtiles disc reads local.bin and graph-geom.bin.
 //
 // The budget is compressed local.bin bytes (`ROUTE_BYTE_BUDGET`; a street
-// tile counts its home chains × `STREET_CHAIN_BYTES`): a leg
+// tile counts its geometry block × `STREET_BLOCK_SCALE`): a leg
 // whose ellipse would read more is routed by main roads and listed in
 // `approximateLegs`; a leg the rings could not join within it fails with
 // `failure.reason` "budget" and the miles searched, while a stop whose piece

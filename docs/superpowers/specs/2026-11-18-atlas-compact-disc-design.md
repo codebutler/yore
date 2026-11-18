@@ -424,8 +424,11 @@ directory of cells and an edge → (cell, index) map, delta-coded. Uses:
   - a flags byte (sides present, imputed per side, zip and place same as
     before, the two sides share a zip);
   - the variant id (dirp/type/dirs);
-  - per side: from, to − from (the second side's from as a delta from the
-    first's), and the zip and place/cousub ids when not the same as before.
+  - a range count per side, present only when a side has more than one
+    range (RT6);
+  - per range: from, to − from (each later range's from as a delta from the
+    one before), the imputed flag, and the zip and place/cousub ids when not
+    the same as before.
 - Small per-shard dictionaries for zip, place|cousub and variant.
 
 ## What changes

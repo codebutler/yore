@@ -210,7 +210,7 @@ export interface SourceManifest {
 /**
  * Why a year's mirror must not be built from, or null: a recorded Census
  * mismatch, or (for a year with UChicago files) no file Census has checked.
- * The disc build applies this to the listed years (Task 16).
+ * The disc build applies this to every mirror (`--source dir:`) build.
  */
 export function oracleRefusal(m: SourceManifest): string | null {
   const bad = m.oracle?.mismatched ?? [];

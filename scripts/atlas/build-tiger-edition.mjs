@@ -299,18 +299,18 @@ async function main() {
     "--out",
     fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${String(year)}.iso`, import.meta.url)),
   );
-  const work = resolve(arg("--work", "") || mkdtempSync(join(tmpdir(), `tiger-${String(year)}-`)));
-  /** @param {string} st */
-  const zipDir = (st) => (cache ? join(cache, String(year), st) : join(work, "zips", st));
   const archive = openArchive({ source, year, net, log: logp });
   // A mirror year whose Census oracle found a difference, or never checked
-  // any of its UChicago files, is not built from (Task 11's oracle record).
+  // any of its UChicago files, is not built from (the oracle record mirror.mjs keeps).
   const manifest = archive.manifest();
   const refusal = manifest && oracleRefusal(manifest);
   if (refusal) {
     console.error(`refusing to build: ${refusal}`);
     process.exit(1);
   }
+  const work = resolve(arg("--work", "") || mkdtempSync(join(tmpdir(), `tiger-${String(year)}-`)));
+  /** @param {string} st */
+  const zipDir = (st) => (cache ? join(cache, String(year), st) : join(work, "zips", st));
   const sourceName = source.kind === "dir" ? `dir:${source.path}` : source.kind;
   logp(
     `[${String(year)}] work ${work}; states ${states.join(",")}; source ${sourceName}; pool ${String(POOL)}, net ${String(NET)}`,

@@ -1793,7 +1793,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         docs: '```wren\nimport "gui/toolkit" for Box, Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Box.new().flow("column").each(names) {|n| Text.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
       });
     // A list with the on-request rows API (fluent `rowKeys(list)`,
-    // `spliceRowKeys(at, removed, list)` and `selectedKey(key)`, and the RowNeeded, RowReleased and SelectionChange
+    // `spliceRowKeys(at, removed, list, expected)` and `selectedKey(key)`, and the RowNeeded, RowReleased and SelectionChange
     // events) follows a list with `items(source) {|item, index| … }`, one
     // row per item kept by identity, and picks by item with `selectedItem`.
     // By the API's shape, never by a class name: a subclass inherits both.
@@ -3157,9 +3157,16 @@ function pushRowsMembers(ir: ClassBuilder, values?: string): void {
     selectedKey: "Signal.codePick_",
     selectedIndex: "Signal.codePickAt_",
   };
+  // Keys set in code (`rowKeys`, `spliceRowKeys`, `rowCount`, `entries`)
+  // replace the keys a list bound to Items sent: after the post, the VM's
+  // rows send their own whole on the next change of items instead of
+  // splicing keys the host no longer holds (std/signal's Rows_).
+  const setsKeys = new Set(["rowKeys", "spliceRowKeys", "rowCount", "entries"]);
   ir.methods = ir.methods.map((m) => {
+    if (!m.fluent || m.vm) return m;
+    if (setsKeys.has(m.name)) return { ...m, after: "Signal.keysSet_(this)" };
     const follow = follows[m.name];
-    if (!follow || !m.fluent || m.vm || m.params.length !== 1) return m;
+    if (!follow || m.params.length !== 1) return m;
     return {
       ...m,
       after: `${follow}(this, ${checkedInvariant(m.params[0], "required m.params[0]").name})`,

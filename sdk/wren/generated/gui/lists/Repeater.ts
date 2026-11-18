@@ -39,7 +39,7 @@ export const Repeater = defineClass("Repeater", {
     ),
     rowKeys: prop(
       t.list(t.oneOf(t.string, t.num)),
-      "Builds its rows as they come into view, one for each key (`rowCount` with a key per row): the program keys its items, and a row stands for its key, not its place. When the keys change, a row whose key is still there moves with it and is not asked for again; a row whose key left goes back to the program (`onRowReleased`). The pick follows its key, and clears when the key leaves. Each key appears once.",
+      "Builds its rows as they come into view, one for each key (`rowCount` with a key per row): the program keys its items, and a row stands for its key, not its place. When the keys change, a row whose key is still there moves with it and is not asked for again; a row whose key left goes back to the program (`onRowReleased`). The pick follows its key, and clears when the key leaves. Each key appears once. A list bound to Items (`items(source)`) owns its keys: keys given here replace them until the items next change, when the list sends its own again.",
       {
         wren: { get: "return this.getRowKeys()", set: "this.rowKeys(value)" },
         reads: t.list(t.oneOf(t.string, t.num)),
@@ -112,16 +112,18 @@ export const Repeater = defineClass("Repeater", {
       {
         fluent: true,
         nowait: true,
+        after: "Signal.keysSet_(this)",
         docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Row %(e.index)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowCount = 5000\nSystem.print(list.rowCount) //> 5000\n```',
       },
     ),
     rowKeys: method(
       { keys: t.list(t.oneOf(t.string, t.num)) },
       t.void,
-      "Builds its rows as they come into view, one for each key (`rowCount` with a key per row): the program keys its items, and a row stands for its key, not its place. When the keys change, a row whose key is still there moves with it and is not asked for again; a row whose key left goes back to the program (`onRowReleased`). The pick follows its key, and clears when the key leaves. Each key appears once.",
+      "Builds its rows as they come into view, one for each key (`rowCount` with a key per row): the program keys its items, and a row stands for its key, not its place. When the keys change, a row whose key is still there moves with it and is not asked for again; a row whose key left goes back to the program (`onRowReleased`). The pick follows its key, and clears when the key leaves. Each key appears once. A list bound to Items (`items(source)`) owns its keys: keys given here replace them until the items next change, when the list sends its own again.",
       {
         fluent: true,
         nowait: true,
+        after: "Signal.keysSet_(this)",
         docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Item %(e.key)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowKeys = ["ada", "grace"]\nlist.rowKeys = ["alan", "ada", "grace"]\nSystem.print(list.rowCount) //> 3\n```',
       },
     ),
@@ -131,13 +133,14 @@ export const Repeater = defineClass("Repeater", {
       "The key of each row, in order (a list with only a count: its indexes).",
     ),
     spliceRowKeys: method(
-      { at: t.num, removed: t.num, keys: t.list(t.oneOf(t.string, t.num)) },
+      { at: t.num, removed: t.num, keys: t.list(t.oneOf(t.string, t.num)), expected: t.num },
       t.void,
-      "Changes the keys of the rows on request in one place: the `removed` keys from `at` go and `keys` take their place, as `rowKeys` with the whole list would. A program whose items changed in one place (an append, a removal, an insert) sends only the keys that came or went, not every key. The rows must have keys already (`rowKeys`).",
+      "Changes the keys of the rows on request in one place: the `removed` keys from `at` go and `keys` take their place, as `rowKeys` with the whole list would. A program whose items changed in one place (an append, a removal, an insert) sends only the keys that came or went, not every key. The rows must have keys already (`rowKeys`), and `expected` is how many the caller last gave them: a list whose keys someone else changed since (another `rowKeys` or `rowCount`) refuses the splice rather than splicing keys it does not hold. A list bound to Items (`items(source)`) owns its keys and splices them itself.",
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Item %(e.key)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowKeys = ["ada", "grace"]\nlist.spliceRowKeys(1, 0, ["alan"])\nSystem.print(list.rowKeys) //> [ada, alan, grace]\n```',
+        after: "Signal.keysSet_(this)",
+        docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Item %(e.key)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowKeys = ["ada", "grace"]\nlist.spliceRowKeys(1, 0, ["alan"], 2)\nSystem.print(list.rowKeys) //> [ada, alan, grace]\n```',
       },
     ),
     getRowCount: method({}, t.num, "How many rows it has (built or not)."),

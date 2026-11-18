@@ -170,6 +170,19 @@ test("rows by key: a key given twice throws, a pending pick waits, a code pick i
   expect(changes).toEqual([]);
 });
 
+test("spliceRowKeys splices in one place, and refuses keys changed since the caller gave them", () => {
+  const { select } = keyedSelect({ a: "Ada", b: "Bo", c: "Cy", x: "Xi" });
+  select.rowKeys(["a", "c"]);
+  select.spliceRowKeys(1, 0, ["b"], 2);
+  expect(select.getRowKeys()).toEqual(["a", "b", "c"]);
+  // Someone else gave other keys: the caller's count (3) is out of step.
+  select.rowKeys(["x"]);
+  expect(() => select.spliceRowKeys(3, 0, ["d"], 3)).toThrow(
+    "Select.spliceRowKeys: the caller expected 3 rows, but the list has 1",
+  );
+  expect(select.getRowKeys()).toEqual(["x"]);
+});
+
 test("selectedIndex refuses a place the list does not have, as a Repeater's does", () => {
   // A place names a row that is there; a pick made before its row arrives
   // is selectedKey's. Wrench warns about a stored index this refuses.

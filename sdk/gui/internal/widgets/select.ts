@@ -232,7 +232,10 @@ export class Select extends Widget {
    * Fills the list with one row per key, as a ListView's rows on request:
    * the program fills each row it is asked for (`onRowNeeded`), the closed
    * list shows the picked key's row, and the pick follows its key and
-   * clears when the key leaves. Each key appears once.
+   * clears when the key leaves. Each key appears once. A list bound to
+   * Items (`items(source)`) owns its keys: keys given here (or entries)
+   * replace them until the items next change, when the list sends its own
+   * again.
    *
    * @example
    * ```wren
@@ -256,21 +259,29 @@ export class Select extends Widget {
   /**
    * Changes the keys in one place: the `removed` keys from `at` go and
    * `keys` take their place, as `rowKeys` with the whole list would. The
-   * list must have keys already (`rowKeys`).
+   * list must have keys already (`rowKeys`), and `expected` is how many
+   * the caller last gave it: a list whose keys someone else changed since
+   * (another `rowKeys`, or entries) refuses the splice rather than
+   * splicing keys it does not hold. A list bound to Items (`items(source)`)
+   * owns its keys and splices them itself.
    *
    * @example
    * ```wren
    * import "gui/lists" for Select
    * var size = Select.new()
    * size.rowKeys = ["s", "l"]
-   * size.spliceRowKeys(1, 0, ["m"])
+   * size.spliceRowKeys(1, 0, ["m"], 2)
    * System.print(size.rowKeys) //> [s, m, l]
    * ```
    */
-  spliceRowKeys(at: number, removed: number, keys: readonly RepeaterKey[]): this {
+  spliceRowKeys(at: number, removed: number, keys: readonly RepeaterKey[], expected: number): this {
     const old = this.#keys;
     if (!old)
       throw new Error("Select.spliceRowKeys: the list has no keys yet (give them with rowKeys).");
+    if (expected !== old.length)
+      throw new Error(
+        `Select.spliceRowKeys: the caller expected ${String(expected)} rows, but the list has ${String(old.length)} (its keys were changed since; give them whole with rowKeys).`,
+      );
     if (
       !Number.isInteger(at) ||
       !Number.isInteger(removed) ||

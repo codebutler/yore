@@ -406,7 +406,7 @@ test("spliceRowKeys changes the keys in one place as rowKeys with the whole list
   const rowB = needed[1].row;
   list.selectedKey("c");
   // An append: only the new key's row is asked for.
-  list.spliceRowKeys(3, 0, ["d"]);
+  list.spliceRowKeys(3, 0, ["d"], 3);
   expect(list.getRowKeys()).toEqual(["a", "b", "c", "d"]);
   expect(needed.map((n) => [n.key, n.index])).toEqual([
     ["a", 0],
@@ -415,31 +415,49 @@ test("spliceRowKeys changes the keys in one place as rowKeys with the whole list
     ["d", 3],
   ]);
   // An insert above: the rows after it move, and the pick follows its key.
-  list.spliceRowKeys(1, 0, ["x"]);
+  list.spliceRowKeys(1, 0, ["x"], 4);
   expect(list.getRowKeys()).toEqual(["a", "x", "b", "c", "d"]);
   expect(list.getRowWidgets()[2]).toBe(rowB);
   expect(list.getSelectedIndex()).toBe(3);
   expect(list.getSelectedKey()).toBe("c");
   // A removal gives its rows back; the picked key going clears the pick.
-  list.spliceRowKeys(2, 2, []);
+  list.spliceRowKeys(2, 2, [], 5);
   expect(list.getRowKeys()).toEqual(["a", "x", "d"]);
   expect(released.map((r) => r.key)).toEqual(["b", "c"]);
   expect(list.getSelectedKey()).toBe(null);
   // A key given twice, or a place the keys lack, is refused and changes nothing.
-  expect(() => list.spliceRowKeys(0, 0, ["d"])).toThrow(/given twice/);
-  expect(() => list.spliceRowKeys(2, 2, [])).toThrow(RangeError);
+  expect(() => list.spliceRowKeys(0, 0, ["d"], 3)).toThrow(
+    /Repeater\.spliceRowKeys: the key "d" is given twice/,
+  );
+  expect(() => list.spliceRowKeys(2, 2, [], 3)).toThrow(RangeError);
   // A key that goes and comes back in the same place is no duplicate.
-  list.spliceRowKeys(0, 1, ["a"]);
+  list.spliceRowKeys(0, 1, ["a"], 3);
   expect(list.getRowKeys()).toEqual(["a", "x", "d"]);
+  mounted.dispose();
+});
+
+test("spliceRowKeys refuses a list whose keys changed since the caller gave them", () => {
+  // The caller last gave three keys; someone else gave two since. A blind
+  // splice would put the new key in the wrong place (or past the end).
+  const { list } = keyedList();
+  const mounted = list.mount(new RecordingRenderer(), "keyed-splice-drift");
+  list.rowKeys(["a", "b", "c"]);
+  list.rowKeys(["x", "y"]);
+  expect(() => list.spliceRowKeys(3, 0, ["d"], 3)).toThrow(
+    "Repeater.spliceRowKeys: the caller expected 3 rows, but the list has 2",
+  );
+  expect(list.getRowKeys()).toEqual(["x", "y"]);
+  list.spliceRowKeys(2, 0, ["d"], 2);
+  expect(list.getRowKeys()).toEqual(["x", "y", "d"]);
   mounted.dispose();
 });
 
 test("spliceRowKeys needs keys to splice into", () => {
   const { list } = keyedList();
   const mounted = list.mount(new RecordingRenderer(), "keyed-splice-none");
-  expect(() => list.spliceRowKeys(0, 0, ["a"])).toThrow(/no keys yet/);
+  expect(() => list.spliceRowKeys(0, 0, ["a"], 0)).toThrow(/no keys yet/);
   list.rowCount(2);
-  expect(() => list.spliceRowKeys(0, 0, ["a"])).toThrow(/no keys yet/);
+  expect(() => list.spliceRowKeys(0, 0, ["a"], 2)).toThrow(/no keys yet/);
   mounted.dispose();
 });
 

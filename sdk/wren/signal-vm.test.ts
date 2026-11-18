@@ -319,7 +319,14 @@ class FakeList {
   rowsState_ { _rowsState }
   rowsState_=(value) { _rowsState = value }
   rows { _keys.map {|k| _rows[k] }.toList }
+  // As a generated list's rowKeys and spliceRowKeys are: the keys set,
+  // then Signal.keysSet_ (a list bound to items owns its keys).
   rowKeys(keys) {
+    setKeys_(keys)
+    Signal.keysSet_(this)
+    return this
+  }
+  setKeys_(keys) {
     for (i in 0..._keys.count) {
       var k = _keys[i]
       if (!keys.contains(k)) {
@@ -333,12 +340,15 @@ class FakeList {
       _picked = null
       for (f in _change) f.call(null)
     }
+  }
+  spliceRowKeys(at, removed, keys, expected) {
+    _splices = (_splices == null ? 0 : _splices) + 1
+    if (expected != _keys.count) Fiber.abort("expected %(expected) rows, the list has %(_keys.count)")
+    setKeys_(_keys[0...at] + keys + _keys[(at + removed)...(_keys.count)])
+    Signal.keysSet_(this)
     return this
   }
-  spliceRowKeys(at, removed, keys) {
-    var next = _keys[0...at] + keys + _keys[(at + removed)...(_keys.count)]
-    return rowKeys(next)
-  }
+  splices { _splices == null ? 0 : _splices }
   // Realizes every key's row (at once, or when the test says: a list that
   // builds its rows later, as the page does, outside the program's effects).
   deferred { _deferred = true }
@@ -407,6 +417,28 @@ System.print(before[1].gone)
 System.print([cells["c"].value, cells["a"].value])
 `),
   ).toBe("4\ntrue\nfalse\n[1, 3]\n4\ntrue\n[0, 1]\n");
+});
+
+test("keys the program gives a list bound to items go whole at the next change of items", async () => {
+  // The program's own rowKeys puts the widget's keys out of step with the
+  // items': the next change sends the items' keys whole, never a splice of
+  // keys the widget does not hold. Before and after, changes splice.
+  expect(
+    await run(`${FAKE_LIST}
+var items = Signal.new(["a", "b"])
+var list = FakeList.new("l9")
+Signal.rows_(list, items) {|item| Thing_.new("row " + item) }
+items.set(items.value + ["c"])
+System.print(list.splices)
+list.rowKeys(["x", "y", "z", "w"])
+items.set(items.value + ["d"])
+System.print(list.splices)
+System.print(list.rows.map {|r| r.kids.isEmpty ? "(none)" : r.kids[0].toString }.toList)
+items.set(items.value + ["e"])
+System.print(list.splices)
+System.print(list.rows.map {|r| r.kids.isEmpty ? "(none)" : r.kids[0].toString }.toList)
+`),
+  ).toBe("1\n1\n[row a, row b, row c, row d]\n2\n[row a, row b, row c, row d, row e]\n");
 });
 
 test("rows_ again on the same widget follows the new source once", async () => {

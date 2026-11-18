@@ -532,7 +532,7 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
         o.rowKeys([...a.keys]);
       },
       spliceRowKeys: (a, _c) => {
-        o.spliceRowKeys(a.at, a.removed, [...a.keys]);
+        o.spliceRowKeys(a.at, a.removed, [...a.keys], a.expected);
       },
       getRowKeys: (_a, _c) => {
         const r = o.getRowKeys();
@@ -715,7 +715,7 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
         return [...r];
       },
       spliceRowKeys: (a, _c) => {
-        o.spliceRowKeys(a.at, a.removed, [...a.keys]);
+        o.spliceRowKeys(a.at, a.removed, [...a.keys], a.expected);
       },
       getRowCount: (_a, _c) => o.getRowCount(),
       estimatedRowSize: (a, _c) => {

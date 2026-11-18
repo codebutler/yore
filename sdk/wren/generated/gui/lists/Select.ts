@@ -87,7 +87,7 @@ export const Select = defineClass("Select", {
     }),
     rowKeys: prop(
       t.list(t.oneOf(t.string, t.num)),
-      "Fills the list with one row per key, as a ListView's rows on request: the program fills each row it is asked for (`onRowNeeded`), the closed list shows the picked key's row, and the pick follows its key and clears when the key leaves. Each key appears once.",
+      "Fills the list with one row per key, as a ListView's rows on request: the program fills each row it is asked for (`onRowNeeded`), the closed list shows the picked key's row, and the pick follows its key and clears when the key leaves. Each key appears once. A list bound to Items (`items(source)`) owns its keys: keys given here (or entries) replace them until the items next change, when the list sends its own again.",
       {
         wren: { get: "return this.getRowKeys()", set: "this.rowKeys(value)" },
         reads: t.list(t.oneOf(t.string, t.num)),
@@ -164,7 +164,7 @@ export const Select = defineClass("Select", {
       },
       t.void,
       "Sets the entries the list offers: options (a value and its label) and headers.",
-      { fluent: true, nowait: true },
+      { fluent: true, nowait: true, after: "Signal.keysSet_(this)" },
     ),
     getEntries: method({}, t.list(t.value(SelectEntry)), "The entries the list offers."),
     bindEntries: method(
@@ -208,21 +208,23 @@ export const Select = defineClass("Select", {
     rowKeys: method(
       { keys: t.list(t.oneOf(t.string, t.num)) },
       t.void,
-      "Fills the list with one row per key, as a ListView's rows on request: the program fills each row it is asked for (`onRowNeeded`), the closed list shows the picked key's row, and the pick follows its key and clears when the key leaves. Each key appears once.",
+      "Fills the list with one row per key, as a ListView's rows on request: the program fills each row it is asked for (`onRowNeeded`), the closed list shows the picked key's row, and the pick follows its key and clears when the key leaves. Each key appears once. A list bound to Items (`items(source)`) owns its keys: keys given here (or entries) replace them until the items next change, when the list sends its own again.",
       {
         fluent: true,
         nowait: true,
+        after: "Signal.keysSet_(this)",
         docs: '```wren\nimport "gui/lists" for Select\nimport "gui/toolkit" for Text\nvar size = Select.new()\nsize.onRowNeeded {|e| e.row.child(Text.new("Size %(e.key)")) }\nsize.rowKeys = ["s", "m", "l"]\nSystem.print(size.rowKeys.count) //> 3\n```',
       },
     ),
     spliceRowKeys: method(
-      { at: t.num, removed: t.num, keys: t.list(t.oneOf(t.string, t.num)) },
+      { at: t.num, removed: t.num, keys: t.list(t.oneOf(t.string, t.num)), expected: t.num },
       t.void,
-      "Changes the keys in one place: the `removed` keys from `at` go and `keys` take their place, as `rowKeys` with the whole list would. The list must have keys already (`rowKeys`).",
+      "Changes the keys in one place: the `removed` keys from `at` go and `keys` take their place, as `rowKeys` with the whole list would. The list must have keys already (`rowKeys`), and `expected` is how many the caller last gave it: a list whose keys someone else changed since (another `rowKeys`, or entries) refuses the splice rather than splicing keys it does not hold. A list bound to Items (`items(source)`) owns its keys and splices them itself.",
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/lists" for Select\nvar size = Select.new()\nsize.rowKeys = ["s", "l"]\nsize.spliceRowKeys(1, 0, ["m"])\nSystem.print(size.rowKeys) //> [s, m, l]\n```',
+        after: "Signal.keysSet_(this)",
+        docs: '```wren\nimport "gui/lists" for Select\nvar size = Select.new()\nsize.rowKeys = ["s", "l"]\nsize.spliceRowKeys(1, 0, ["m"], 2)\nSystem.print(size.rowKeys) //> [s, m, l]\n```',
       },
     ),
     getRowKeys: method(

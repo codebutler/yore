@@ -1013,7 +1013,9 @@ export class Repeater extends Widget {
    * its key, not its place. When the keys change, a row whose key is still
    * there moves with it and is not asked for again; a row whose key left
    * goes back to the program (`onRowReleased`). The pick follows its key,
-   * and clears when the key leaves. Each key appears once.
+   * and clears when the key leaves. Each key appears once. A list bound to
+   * Items (`items(source)`) owns its keys: keys given here replace them
+   * until the items next change, when the list sends its own again.
    *
    * @example
    * ```wren
@@ -1058,7 +1060,11 @@ export class Repeater extends Widget {
    * keys from `at` go and `keys` take their place, as `rowKeys` with the
    * whole list would. A program whose items changed in one place (an
    * append, a removal, an insert) sends only the keys that came or went,
-   * not every key. The rows must have keys already (`rowKeys`).
+   * not every key. The rows must have keys already (`rowKeys`), and
+   * `expected` is how many the caller last gave them: a list whose keys
+   * someone else changed since (another `rowKeys` or `rowCount`) refuses
+   * the splice rather than splicing keys it does not hold. A list bound to
+   * Items (`items(source)`) owns its keys and splices them itself.
    *
    * @example
    * ```wren
@@ -1068,17 +1074,21 @@ export class Repeater extends Widget {
    * list.onRowNeeded {|e| e.row.child(Text.new("Item %(e.key)")) }
    * list.onRowReleased {|e| e.row.dispose() }
    * list.rowKeys = ["ada", "grace"]
-   * list.spliceRowKeys(1, 0, ["alan"])
+   * list.spliceRowKeys(1, 0, ["alan"], 2)
    * System.print(list.rowKeys) //> [ada, alan, grace]
    * ```
    */
-  spliceRowKeys(at: number, removed: number, keys: readonly RepeaterKey[]): this {
+  spliceRowKeys(at: number, removed: number, keys: readonly RepeaterKey[], expected: number): this {
     return untrack(() => {
       const started = performance.now();
       const old = this.#keys;
       if (!old || !this.#onRequest)
         throw new Error(
           "Repeater.spliceRowKeys: the rows have no keys yet (give them with rowKeys).",
+        );
+      if (expected !== old.length)
+        throw new Error(
+          `Repeater.spliceRowKeys: the caller expected ${String(expected)} rows, but the list has ${String(old.length)} (its keys were changed since; give them whole with rowKeys).`,
         );
       if (
         !Number.isInteger(at) ||
@@ -1095,7 +1105,7 @@ export class Repeater extends Widget {
       for (const key of keys) {
         const place = this.#keyIndex.get(key);
         if (coming.has(key) || (place !== undefined && (place < at || place >= at + removed)))
-          throw new Error(`Repeater.rowKeys: the key ${JSON.stringify(key)} is given twice`);
+          throw new Error(`Repeater.spliceRowKeys: the key ${JSON.stringify(key)} is given twice`);
         coming.add(key);
       }
       const next = [...old.slice(0, at), ...keys, ...old.slice(at + removed)];

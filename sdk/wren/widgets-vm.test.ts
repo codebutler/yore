@@ -1134,6 +1134,47 @@ System.print(list.items)
   });
 
 for (const thread of ["main", "worker"] as const)
+  test(`keys a program gives a Repeater bound to items go whole when the items next change (${thread})`, async () => {
+    // A list bound to Items owns its keys. The program's own rowKeys (here
+    // a different count, and then the same count) put the widget's keys out
+    // of step; the next change of items sends the items' keys whole rather
+    // than a splice the widget would refuse (or apply to the wrong keys).
+    await boot(thread);
+    const r = await run(`
+import "gui/lists" for Repeater
+import "gui/toolkit" for Text
+import "std/signal" for Signal
+var names = Signal.new(["Ada", "Grace"])
+var list = Repeater.new().items(names) {|name, index| Text.new(name) }
+Probe.keep(list)
+`);
+    expect(r.errors).toEqual([]);
+    const list = kept[0] as unknown as WidgetNode & {
+      getRowWidgets(): readonly WidgetNode[];
+      getRowKeys(): readonly (string | number)[];
+    };
+    const renderer = new RecordingRenderer();
+    const mounted = list.mount(renderer, "items-own-keys");
+    renderer.emit({ type: "resize", id: list.id, width: 320, height: 200 });
+    const texts = () => list.getRowWidgets().map(firstCellText);
+    await until(() => texts().join() === "Ada,Grace");
+    const drift = await run(`list.rowKeys = ["x", "y", "z"]\nnames.value = names.value + ["Hedy"]`);
+    expect(drift.errors).toEqual([]);
+    await until(() => texts().join() === "Ada,Grace,Hedy");
+    expect(texts()).toEqual(["Ada", "Grace", "Hedy"]);
+    expect(list.getRowKeys()).not.toContain("x");
+    const same = await run(`list.rowKeys = ["p", "q", "r"]\nnames.value = ["Alan"] + names.value`);
+    expect(same.errors).toEqual([]);
+    await until(() => texts().join() === "Alan,Ada,Grace,Hedy");
+    expect(texts()).toEqual(["Alan", "Ada", "Grace", "Hedy"]);
+    // In step again: the next change splices.
+    const appended = await run(`names.value = names.value + ["Linus"]`);
+    expect(appended.errors).toEqual([]);
+    await until(() => texts().join() === "Alan,Ada,Grace,Hedy,Linus");
+    mounted.dispose();
+  });
+
+for (const thread of ["main", "worker"] as const)
   test(`a ListView's items(source) shows the default row, or the block's, and picks by item (${thread})`, async () => {
     await boot(thread);
     const r = await run(`

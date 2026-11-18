@@ -979,16 +979,24 @@ property, released with the scope that made it), where TypeScript's
 `bindChecked` replace there); a class with a fluent
 `children(list)` gets `each(signal) {|item| … }` (keyed by identity,
 `replaceChildren` on the host, a removed row disposed); a class with the
-on-request rows API (fluent `rowKeys(list)` and `selectedKey(key)`, and the
-RowNeeded, RowReleased and SelectionChange events — found by the API's
-shape on any class, never by a name: Repeater and every subclass, and
-Select, a Widget that declares the API itself) gets
-`items(source) {|item, index| … }` (`Signal.rows_`: one
+on-request rows API (fluent `rowKeys(list)`, `spliceRowKeys(at, removed,
+list, expected)` and `selectedKey(key)`, and the RowNeeded, RowReleased and
+SelectionChange events — found by the API's shape on any class, never by a
+name: Repeater and every subclass, and Select, a Widget that declares the
+API itself) gets `items(source) {|item, index| … }` (`Signal.rows_`: one
 row per item, keyed by identity — two equal strings are two rows — built
 only while the list shows it, moved and never rebuilt when its item moves,
 its scope disposed when it is released; one key may have several rows live
 at once — a drop-down's face and its open list — each with its own scope;
-`Signal.rowIndex_` is the live index cell of the row being built) and `selectedItem` with `linkSelectedItem` /
+`Signal.rowIndex_` is the live index cell of the row being built; a change
+of items in one place sends only the keys that came or went with
+`spliceRowKeys`, whose `expected` is the count the list last sent, and the
+host refuses a splice whose count is not its own. A list bound to Items
+owns its keys: the program's own `rowKeys`, `spliceRowKeys`, `rowCount` or
+`entries` is followed by `Signal.keysSet_` (the generator's `after`, by the
+same shape rule), and the next change of items sends the keys whole
+instead of splicing ones the host no longer holds — a one-way post's
+refusal would reach the program as an error and never `Rows_`) and `selectedItem` with `linkSelectedItem` /
 `bindSelectedItem` (`Signal.pick_`: the pick by item, read back through
 `getSelectedKey()`, cleared — never moved to a neighbour — when its item
 leaves); a class's own member of an inherited member's name decides that

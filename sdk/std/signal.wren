@@ -403,6 +403,14 @@ class Signal(of T) {
     var rows = widget.rowsState_
     if (rows != null) rows.codePickedAt_(index)
   }
+  // Keys set in code (rowKeys, spliceRowKeys, rowCount, entries), after
+  // the host has them: a list that follows items owns its keys, so the
+  // next change of items sends them whole rather than splicing keys the
+  // host no longer holds.
+  static keysSet_(widget) {
+    var rows = widget.rowsState_
+    if (rows != null) rows.keysSet_()
+  }
   // The picked item linked two ways to a cell: the cell picks, a pick
   // writes the cell, and an item that leaves the list clears it.
   static pickLink_(widget, cell) {
@@ -857,14 +865,24 @@ class Rows_ {
     }
     if (_values) return
     // The widget has these keys but for one place: only the keys that came
-    // or went cross (a whole list is 5,000 keys to send and read again).
+    // or went cross (a whole list is 5,000 keys to send and read again),
+    // with the count the widget had from us, so it refuses a blind splice.
+    // Keys the program gave the widget itself since (keysSet_) clear
+    // _posted: they go whole instead. The widget's refusal is a one-way
+    // post's error, which the program would see and Rows_ never could, so
+    // drift is caught here, before the post, not by the widget.
     if (_posted && _delta != null) {
-      if (_delta[1] > 0 || _delta[2].count > 0) _widget.spliceRowKeys(_delta[0], _delta[1], _delta[2])
+      if (_delta[1] > 0 || _delta[2].count > 0) {
+        _widget.spliceRowKeys(_delta[0], _delta[1], _delta[2], _keys.count - _delta[2].count + _delta[1])
+      }
     } else {
       _widget.rowKeys(_keys)
-      _posted = true
     }
+    // After the post: its own keysSet_ cleared it.
+    _posted = true
   }
+  // The program set the widget's keys itself: ours are not the widget's.
+  keysSet_() { _posted = false }
   // Rows that are values (valueRows_): keyed and picked as follow_'s are,
   // but every row is a value made by render and handed to `put` whole.
   followValues_(source, render, put) {

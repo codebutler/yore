@@ -820,13 +820,17 @@ class Select is Widget {
   // Fills the list with one row per key, as a ListView's rows on request: the
   // program fills each row it is asked for (`onRowNeeded`), the closed list
   // shows the picked key's row, and the pick follows its key and clears when
-  // the key leaves. Each key appears once.
+  // the key leaves. Each key appears once. A list bound to Items
+  // (`items(source)`) owns its keys: keys given here (or entries) replace
+  // them until the items next change, when the list sends its own again.
   rowKeys as List(of String or Num)
 
   // Fills the list with one row per key, as a ListView's rows on request: the
   // program fills each row it is asked for (`onRowNeeded`), the closed list
   // shows the picked key's row, and the pick follows its key and clears when
-  // the key leaves. Each key appears once.
+  // the key leaves. Each key appears once. A list bound to Items
+  // (`items(source)`) owns its keys: keys given here (or entries) replace
+  // them until the items next change, when the list sends its own again.
   rowKeys=(value as List(of String or Num))
 
   // Picks the row with that key (null: none). A key no row has yet waits for
@@ -901,13 +905,19 @@ class Select is Widget {
   // Fills the list with one row per key, as a ListView's rows on request: the
   // program fills each row it is asked for (`onRowNeeded`), the closed list
   // shows the picked key's row, and the pick follows its key and clears when
-  // the key leaves. Each key appears once.
+  // the key leaves. Each key appears once. A list bound to Items
+  // (`items(source)`) owns its keys: keys given here (or entries) replace
+  // them until the items next change, when the list sends its own again.
   rowKeys(keys as List(of String or Num)) as Select
 
   // Changes the keys in one place: the `removed` keys from `at` go and `keys`
   // take their place, as `rowKeys` with the whole list would. The list must
-  // have keys already (`rowKeys`).
-  spliceRowKeys(at as Num, removed as Num, keys as List(of String or Num)) as Select
+  // have keys already (`rowKeys`), and `expected` is how many the caller last
+  // gave it: a list whose keys someone else changed since (another `rowKeys`,
+  // or entries) refuses the splice rather than splicing keys it does not
+  // hold. A list bound to Items (`items(source)`) owns its keys and splices
+  // them itself.
+  spliceRowKeys(at as Num, removed as Num, keys as List(of String or Num), expected as Num) as Select
 
   // The key of each row, in order (none while it is filled by entries).
   getRowKeys() as List(of String or Num)
@@ -1182,7 +1192,9 @@ class Repeater is Widget {
   // not its place. When the keys change, a row whose key is still there moves
   // with it and is not asked for again; a row whose key left goes back to the
   // program (`onRowReleased`). The pick follows its key, and clears when the
-  // key leaves. Each key appears once.
+  // key leaves. Each key appears once. A list bound to Items
+  // (`items(source)`) owns its keys: keys given here replace them until the
+  // items next change, when the list sends its own again.
   rowKeys as List(of String or Num)
 
   // Builds its rows as they come into view, one for each key (`rowCount` with
@@ -1190,7 +1202,9 @@ class Repeater is Widget {
   // not its place. When the keys change, a row whose key is still there moves
   // with it and is not asked for again; a row whose key left goes back to the
   // program (`onRowReleased`). The pick follows its key, and clears when the
-  // key leaves. Each key appears once.
+  // key leaves. Each key appears once. A list bound to Items
+  // (`items(source)`) owns its keys: keys given here replace them until the
+  // items next change, when the list sends its own again.
   rowKeys=(value as List(of String or Num))
 
   // The size of a row not yet shown, in pixels (a column's row height, a
@@ -1276,7 +1290,9 @@ class Repeater is Widget {
   // not its place. When the keys change, a row whose key is still there moves
   // with it and is not asked for again; a row whose key left goes back to the
   // program (`onRowReleased`). The pick follows its key, and clears when the
-  // key leaves. Each key appears once.
+  // key leaves. Each key appears once. A list bound to Items
+  // (`items(source)`) owns its keys: keys given here replace them until the
+  // items next change, when the list sends its own again.
   rowKeys(keys as List(of String or Num)) as Repeater
 
   // The key of each row, in order (a list with only a count: its indexes).
@@ -1286,8 +1302,12 @@ class Repeater is Widget {
   // from `at` go and `keys` take their place, as `rowKeys` with the whole
   // list would. A program whose items changed in one place (an append, a
   // removal, an insert) sends only the keys that came or went, not every key.
-  // The rows must have keys already (`rowKeys`).
-  spliceRowKeys(at as Num, removed as Num, keys as List(of String or Num)) as Repeater
+  // The rows must have keys already (`rowKeys`), and `expected` is how many
+  // the caller last gave them: a list whose keys someone else changed since
+  // (another `rowKeys` or `rowCount`) refuses the splice rather than splicing
+  // keys it does not hold. A list bound to Items (`items(source)`) owns its
+  // keys and splices them itself.
+  spliceRowKeys(at as Num, removed as Num, keys as List(of String or Num), expected as Num) as Repeater
 
   // How many rows it has (built or not).
   getRowCount() as Num

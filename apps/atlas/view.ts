@@ -6,6 +6,7 @@
 // (route-worker.ts, reached through route-client.ts). Each panel is built by
 // its module under panels/ from one AtlasContext (context.ts).
 
+import { must } from "./must.ts";
 import {
   Box,
   Command,
@@ -25,6 +26,8 @@ import {
   type Widget,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
+import { ShareStatus } from "../../sdk/gui/status.ts";
+import type { WindowDocument } from "../../sdk/gui/document.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -32,10 +35,28 @@ import { createAtlasState, formatCoords, formatScale } from "./store.ts";
 import { mountAtlasEngine } from "./map-canvas.ts";
 import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client.ts";
 import type { PlanResult } from "./route-plan.ts";
+import { shownRouteValue, windowScriptTarget, type AtlasScriptTarget } from "./script-service.ts";
+import type { AtlasRoute } from "./wren.ts";
 import { candidates, type SearchIndex } from "./search-index.ts";
-import { createStops, type TripStore } from "./stops.ts";
+import { createStops, loadTrip, type Stop, type StopSource, type TripStore } from "./stops.ts";
+import { tripId } from "./trip-file.ts";
+import { bindTrip, type TripBinding, type TripDoc } from "./trip-doc.ts";
+import { printTrip } from "./print.ts";
+import {
+  calendarDays,
+  DIRECTIONS_KIND,
+  directionsMail,
+  directionsMailBody,
+  stopNames,
+} from "./share-out.ts";
+import { routeLink } from "./links.ts";
+import type { Itinerary } from "./itinerary.ts";
+import { loadAppModule } from "../../sdk/system/apps.ts";
+import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
+import type { RouteOptions } from "./router.ts";
 import { describePlace } from "./nearest.ts";
-import { ROAD_SOURCES, discMeta, editionData } from "./data-source.ts";
+import { ROAD_SOURCES, discMeta, editionData, getActiveEditionId } from "./data-source.ts";
+import { batch, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
 import {
@@ -53,7 +74,7 @@ import { createVoice } from "../../sdk/system/speech.ts";
 import { createReader } from "./speak.ts";
 import { itineraryRows } from "./instructions.ts";
 import { buildDirectionsPanel, directionsMenu } from "./panels/directions.ts";
-import { createDirections, routingChanged } from "./directions-model.ts";
+import { createDirections, routingChanged, rowState } from "./directions-model.ts";
 import { now } from "../../sdk/std/time.ts";
 import { buildPinsPanel, pinsMenu } from "./panels/pins.ts";
 import { createViews } from "./views.ts";
@@ -115,12 +136,43 @@ const NEAREST_INTERVAL_MS = 100;
 export interface AtlasViewDeps {
   /** Starts the routing worker (a test gives a fake). */
   spawnRouteWorker?: () => WorkerLike;
+  /** The trip the window shows (a document kind's); none: an empty trip
+   *  kept in memory. */
+  document?: WindowDocument;
+  /** The editions installed at their current version when the trip opened
+   *  ("base" always is). */
+  installed?: ReadonlySet<string>;
 }
 
 export interface AtlasViewHandle {
   root: Window;
   context: AtlasContext;
+  /** Reports an edit still waiting on a lookup (before the window closes). */
+  flush(): void;
+  /** An `atlas:route` link: its stops as one "Route from Link" edit, then
+   *  Get Directions once the places are found. */
+  seedRoute(sources: readonly StopSource[]): boolean;
+  /** What a script's `import "atlas" for Atlas` acts on in this window. */
+  scriptTarget: AtlasScriptTarget;
+  /** The route this window shows, as `Atlas.shownRoute` publishes it. */
+  shownRoute: ReadSignal<AtlasRoute | null>;
   onQuit(): void;
+}
+
+/** A trip with no file (a headless view): edits stay in memory. */
+function memoryTrip(): TripDoc {
+  let value: JsonValue = {};
+  return {
+    get value() {
+      return value;
+    },
+    set(v) {
+      value = v;
+    },
+    onChange() {},
+    editable: true,
+    onShareChange() {},
+  };
 }
 
 function spawnRouteWorker(): WorkerLike {
@@ -154,7 +206,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   const state = createAtlasState();
 
   const stage = new Box().grow().minH(0).minW(0).relative().clip();
-  const engine = mountAtlasEngine(stage, state, window);
+  const engine = mountAtlasEngine(stage, state, window, { newId: tripId });
 
   // The routing worker plans routes and builds Find's index; the index comes
   // back once as plain data and every query is answered here, synchronously.
@@ -233,8 +285,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         indexFailed = true;
         console.warn("atlas: the Find index could not be built", err);
         // Rows waiting for it ask once more; after that they settle.
-        if (indexRetried) stops.indexUnavailable();
-        else if (stops.waitingForIndex()) ensureIndex();
+        if (indexRetried) {
+          stops.indexUnavailable();
+          indexGaveUp();
+        } else if (stops.waitingForIndex() || indexWaiters.length) ensureIndex();
       });
   };
   effect(() => {
@@ -266,11 +320,55 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   };
   // The worker has no pushpins; the page's are added to its index.
   const index = signal<SearchIndex | null>(null);
+  /** Scripts waiting for the shown edition's index (a cold Atlas has none yet). */
+  let indexWaiters: { resolve(idx: SearchIndex): void; reject(err: Error): void }[] = [];
+  const shownIndex = (): SearchIndex | null => {
+    const idx = untrack(() => index.get());
+    return idx && indexEdition === untrack(() => state.edition.get()) ? idx : null;
+  };
   effect(() => {
     const idx = workerIndex.get();
     const pins = state.pins.get();
     index.set(idx && { ...idx, pins: pins.slice() });
+    const ready = untrack(shownIndex);
+    if (ready && indexWaiters.length) {
+      const waiting = indexWaiters;
+      indexWaiters = [];
+      for (const w of waiting) w.resolve(ready);
+    }
   });
+  /** The shown edition's index once it is here (pins included). A waiter
+   *  whose caller ended (`signal`) leaves the list and rejects. */
+  const whenIndex = (signal?: AbortSignal): Promise<SearchIndex> => {
+    const ready = shownIndex();
+    if (ready) return Promise.resolve(ready);
+    if (signal?.aborted) return Promise.reject(new Error("the program ended"));
+    ensureIndex();
+    return new Promise((resolve, reject) => {
+      const waiter = {
+        resolve: (idx: SearchIndex) => {
+          signal?.removeEventListener("abort", ended);
+          resolve(idx);
+        },
+        reject: (err: Error) => {
+          signal?.removeEventListener("abort", ended);
+          reject(err);
+        },
+      };
+      function ended(): void {
+        indexWaiters = indexWaiters.filter((w) => w !== waiter);
+        reject(new Error("the program ended"));
+      }
+      signal?.addEventListener("abort", ended, { once: true });
+      indexWaiters.push(waiter);
+    });
+  };
+  /** The index could not be built (its retry failed too): scripts waiting hear why. */
+  const indexGaveUp = (): void => {
+    const waiting = indexWaiters;
+    indexWaiters = [];
+    for (const w of waiting) w.reject(new Error("the map's places could not be loaded"));
+  };
 
   const tripStore: TripStore = {
     get: () => getAppValue("atlas", "trip"),
@@ -281,6 +379,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   /** Matches a stop row's lookup sees (the index's own search is capped at 1000). */
   const STOP_LOOKUP_LIMIT = 1000;
   const stops = createStops({
+    newId: tripId,
+    edition: () => untrack(() => state.edition.get()),
     lookup: (q) => {
       const idx = untrack(() => index.get());
       // The shown edition's index is on its way: the row waits for it.
@@ -307,6 +407,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     },
   });
   const plan = signal<PlanResult | null>(null);
+  let tripRef: TripBinding | null = null;
   const directions = createDirections({
     stops,
     routeClient,
@@ -315,6 +416,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     edition: state.edition,
     now,
     debug: storage.getBool("yore.atlas.routeDebug"),
+    // The trip binding is made below; until then the trip is editable.
+    editable: () => (tripRef ? untrack(() => must(tripRef, "tripRef").editable.get()) : true),
   });
   onCleanup(() => {
     directions.dispose();
@@ -399,6 +502,91 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     .grow()
     .minW(0)
     .minH(0);
+  // The trip document: opening, Undo, Revert and a peer's change load the
+  // models; each user edit writes the trip as one step (trip-doc.ts).
+  const views = createViews({ newId: tripId });
+  const options: Signal<RouteOptions> = {
+    get: () => ({
+      objective: directions.objective.get(),
+      avoidTolls: directions.avoidTolls.get(),
+      avoidFerries: directions.avoidFerries.get(),
+    }),
+    set: (o) => {
+      batch(() => {
+        directions.objective.set(o.objective);
+        directions.avoidTolls.set(o.avoidTolls);
+        directions.avoidFerries.set(o.avoidFerries);
+      });
+    },
+  };
+  const installed = deps.installed ?? new Set(["base"]);
+  const tripDebug = storage.getBool("yore.atlas.tripDebug");
+  const trip: TripBinding = (tripRef = bindTrip(
+    deps.document ?? memoryTrip(),
+    {
+      stops,
+      views,
+      engine,
+      options,
+      settings: directions.trip,
+      edition: state.edition,
+    },
+    {
+      // What is on the map now is installed too (a disc Layers installed).
+      installed: (id) => installed.has(id) || id === untrack(() => state.edition.get()),
+      activeEdition: getActiveEditionId,
+      defaults: () => ({ settings: loadTrip(tripStore), edition: getActiveEditionId() }),
+      stopsApplied: () => {
+        showStopsRoute();
+      },
+      debug: tripDebug
+        ? (...a) => {
+            console.debug("[atlas-trip]", ...a);
+          }
+        : undefined,
+    },
+  ));
+  onCleanup(() => {
+    trip.dispose();
+  });
+  // A trip that opens with a route (two places or more) shows it again, and
+  // so does Undo, Redo, Revert or a peer's value that brings the stops back
+  // (trip-doc's stopsApplied, below): the directions start once the places
+  // are ready (a plan never writes). Any stops edit first hands the button
+  // back.
+  let disarmResume = (): void => {};
+  function showStopsRoute(): void {
+    disarmResume();
+    const rows = untrack(() => stops.stops.get());
+    if (rows.filter((r) => r.resolved).length < 2) {
+      directions.stopRoute();
+      // Places still being looked up (a peer's or Undo's stops, re-resolved
+      // on this map): the route is planned once they settle with two.
+      if (!rows.some((r) => rowState(r) === "pending")) return;
+    }
+    let unsubscribe = (): void => {};
+    const resume = effect(() => {
+      if (directions.request.get().kind !== "ready") return;
+      untrack(() => {
+        if (!directions.started.get()) directions.getDirections();
+      });
+      queueMicrotask(() => {
+        stopResume();
+      });
+    });
+    const stopResume = (): void => {
+      resume();
+      unsubscribe();
+    };
+    unsubscribe = stops.onEdit(() => {
+      stopResume();
+    });
+    disarmResume = stopResume;
+  }
+  if (untrack(() => stops.stops.get()).filter((r) => r.resolved).length >= 2) showStopsRoute();
+  onCleanup(() => {
+    disarmResume();
+  });
   const context: AtlasContext = {
     window,
     engine,
@@ -416,15 +604,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     layers,
     pins: state.pins,
     layerSupport: state.layerSupport,
-    views: createViews({
-      get: () => getAppValue("atlas", "views"),
-      set: (v) => {
-        setAppValue("atlas", "views", v);
-      },
-    }),
+    views,
     dock,
     findRequested: signal(0),
+    findQuery: signal(""),
     reader,
+    trip,
   };
   for (const p of PANELS)
     dock.panel({
@@ -457,9 +642,107 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   });
 
   // ── Commands ─────────────────────────────────────────────────────
-  // Three tools on the toolbar; Find is ⌘F and the palette. Atlas has no
-  // title list of its own.
+  // Three tools on the toolbar; Find is ⌘F and the palette. Print Trip… is
+  // first in the title list.
+  const tripTitle = (): string => {
+    const name = deps.document?.name;
+    return name ? name.replace(/\.trip$/i, "") : window.getTitle() || "Trip";
+  };
+  const hasSteps = computed(() => (plan.get()?.itinerary.steps.length ?? 0) > 0);
+  /** The link that plans this trip again: the stops as typed (places stay
+   *  queries), else as map points; a round trip ends back at the start.
+   *  Null with fewer than two resolved stops (or over the link's caps). */
+  const tripLinkFor = (it: Itinerary, rows: readonly Stop[]): string | null => {
+    const resolved = rows.filter((r) => r.resolved);
+    const back = <T>(xs: T[]): T[] =>
+      it.roundTrip && xs.length ? [...xs, must(xs[0], "xs[0]")] : xs;
+    const points = resolved.map(
+      (r): StopSource => ({
+        kind: "point",
+        lon: must(r.resolved, "r.resolved").lon,
+        lat: must(r.resolved, "r.resolved").lat,
+        label: must(r.resolved, "r.resolved").label,
+      }),
+    );
+    return routeLink(back(resolved.map((r) => r.source))) ?? routeLink(back(points));
+  };
+  /** The planned trip and its link, when both exist: what the Trip commands share. */
+  const shareable = computed(() => {
+    const it = plan.get()?.itinerary;
+    if (!it?.steps.length) return null;
+    const link = tripLinkFor(it, stops.stops.get());
+    return link ? { it, link } : null;
+  });
+  const canShare = computed(() => shareable.get() !== null);
+  /** Add to Calendar…: one Travel event per driving day, once confirmed. */
+  async function addToCalendar(): Promise<void> {
+    const trip = untrack(() => shareable.get());
+    if (!trip) return;
+    const { it, link } = trip;
+    const days = calendarDays(it, stopNames(it), must(it.steps[0], "it.steps[0]").clock, link);
+    const n = days.length;
+    const ok = await confirmDialog(
+      `Add ${String(n)} driving ${n === 1 ? "day" : "days"} to Calendar?`,
+      {
+        parent: window,
+        okLabel: "Add",
+      },
+    );
+    if (!ok) return;
+    let added = 0;
+    try {
+      const calendar = await loadAppModule("calendar");
+      if (!calendar.addEvent) {
+        await alertDialog("Calendar isn’t available, so the trip was not added.", {
+          parent: window,
+        });
+        return;
+      }
+      for (const day of days) {
+        await calendar.addEvent({ ...day, category: "travel" });
+        added++;
+      }
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      await alertDialog(
+        added
+          ? `Added ${String(added)} of ${String(n)} driving days to Calendar; the rest could not be added: ${why}`
+          : `The trip could not be added to Calendar: ${why}`,
+        { parent: window },
+      );
+    }
+  }
+  /** Mail Directions…: a new letter holding the directions and a route link. */
+  async function mailDirections(): Promise<void> {
+    const trip = untrack(() => shareable.get());
+    if (!trip) return;
+    const m = directionsMail(trip.it, stopNames(trip.it), trip.link);
+    const mail = await loadAppModule("mail");
+    await mail.openCompose?.({
+      subject: m.title,
+      body: directionsMailBody(m),
+      kind: DIRECTIONS_KIND,
+    });
+  }
   for (const command of [
+    new Command("atlas.print", "Print Trip…")
+      .icon("printer")
+      .group("Trip")
+      .shortcut("mod+p")
+      .bindEnabled(hasSteps)
+      .onRun(() => {
+        printTrip(context, tripTitle());
+      }),
+    new Command("atlas.add-to-calendar", "Add to Calendar…")
+      .icon("calendar")
+      .group("Trip")
+      .bindEnabled(canShare)
+      .onRun(() => void addToCalendar()),
+    new Command("atlas.mail-directions", "Mail Directions…")
+      .icon("mail")
+      .group("Trip")
+      .bindEnabled(canShare)
+      .onRun(() => void mailDirections()),
     // Plain + and - (= is + without Shift), as in Viewer; the browser's own
     // ⌘+/⌘- page zoom is left alone.
     new Command("atlas.zoom-in", "Zoom In")
@@ -495,7 +778,15 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       }),
   ])
     window.addCommand(command);
-  window.titleCommands([]);
+  // YoreLink… is the trip kind's own command (document.share): a window
+  // with no file (a peer's) has none, and the palette skips the id.
+  window.titleCommands([
+    "atlas.print",
+    "atlas.add-to-calendar",
+    "atlas.mail-directions",
+    "separator",
+    "document.share",
+  ]);
   window.toolbar(["atlas.zoom-in", "atlas.zoom-out", "atlas.fit-route"], { id: "main" });
 
   // ── Status bar ───────────────────────────────────────────────────
@@ -547,16 +838,48 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         .bindVisible(computed(() => state.message.get() !== "")),
     )
     .child(new Text().nowrap().bindText(computed(() => formatScale(state.scale.get()))))
-    .child(new Text().nowrap().bindText(editionText))
-    .child(dock.panelsButton());
+    .child(new Text().nowrap().bindText(editionText));
+  // The trip's YoreLink chip (shown while it is shared; a click opens the
+  // share sheet), before Panels▾.
+  if (deps.document) status.child(new ShareStatus().document(deps.document));
+  status.child(dock.panelsButton());
 
   window.fill().minH(0).children([dock, status]);
+
+  const scriptTarget = windowScriptTarget({
+    edition: () => untrack(() => state.edition.get()),
+    editable: () => untrack(() => trip.editable.get()),
+    index: whenIndex,
+    routeClient,
+    trip: () => untrack(() => directions.trip.get()),
+    now,
+    pins: () => untrack(() => state.pins.get()),
+    addPin: (lon, lat, label) => {
+      engine.addPin(lon, lat, label);
+    },
+    removePin: (id) => {
+      engine.removePin(id);
+    },
+  });
+  const shownRoute = computed(() => shownRouteValue(plan.get()));
 
   return {
     root: window,
     context,
+    scriptTarget,
+    shownRoute,
+    flush: () => {
+      trip.flush();
+    },
+    seedRoute: (sources) => {
+      if (!trip.seedRoute(sources)) return false;
+      showStopsRoute();
+      return true;
+    },
     onQuit: () => {
       quitting = true;
+      indexGaveUp();
+      trip.dispose();
       reader.dispose();
       voice?.dispose();
       voice = null;
@@ -568,10 +891,20 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
 
 export function buildAtlasView(window: Window, deps: AtlasViewDeps = {}): AtlasViewHandle {
   const view = mountView(window, (cx) => atlasView(cx, deps));
+  let quit = false;
   return {
     root: view.root,
     context: view.context,
+    flush: () => {
+      view.flush();
+    },
+    seedRoute: (sources) => view.seedRoute(sources),
+    scriptTarget: view.scriptTarget,
+    shownRoute: view.shownRoute,
+    // Once: the window's teardown and the app's quit may both ask.
     onQuit: () => {
+      if (quit) return;
+      quit = true;
       view.onQuit();
       view.dispose();
     },

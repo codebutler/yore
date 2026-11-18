@@ -1754,8 +1754,11 @@ leaves the browser's own default. Tasks' titlebar Print… row and Page's
   in a host of its own — a 0×0, clipped, inert box (`PrintHost`, internal) —
   so on screen nothing shows; when printed the host is an ancestor of the
   target, so the shared sheet un-clamps it and the content flows at page
-  width. The last content stays until the next print (the hold flag needs
-  it). Start a later page with `widget.pageBreakBefore()` (a layout
+  width. The content is disposed once the print ends (its painter workers
+  and canvas contexts too), or held until `yorePrint.release()` under the
+  hold flag; a renderer that cannot report the end (browser Skia's
+  `printWidget`) keeps it until the next print. Printed content paints in the
+  light colour scheme, worker-drawn canvases included. Start a later page with `widget.pageBreakBefore()` (a layout
   fragmentation hint, `break-before: page`; nothing changes on screen) — on a
   child in BLOCK flow, not a flex item. A monospace listing is
   `new Text(text).style("codeBlock").codeFont().preWrap()` (a `<pre>` that

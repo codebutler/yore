@@ -12,6 +12,7 @@
 // engine's internals. Routing is network.ts + router.ts.
 
 import { signal, type Signal } from "../../sdk/gui/toolkit.ts";
+import type { TripPin } from "./trip-file.ts";
 
 // Equirectangular projection: scale longitude by cos(midlat) so the lower-48
 // keeps roughly true proportions. World units are degrees; y points down.
@@ -67,7 +68,7 @@ export interface AtlasState {
   /** The road edition on the map (a `ROAD_SOURCES` id). */
   edition: Signal<string>;
   /** The pushpins on the map (read-only here; the engine owns them). */
-  pins: Signal<readonly { lon: number; lat: number; label: string }[]>;
+  pins: Signal<readonly TripPin[]>;
   /** Which road switches mean something on the edition on the map: its
    *  roads mark Interstates, and it carries ferry routes. */
   layerSupport: Signal<LayerSupport>;
@@ -84,7 +85,7 @@ export function createAtlasState(): AtlasState {
     pointer: signal<{ lon: number; lat: number } | null>(null),
     scale: signal(0),
     edition: signal("base"),
-    pins: signal<readonly { lon: number; lat: number; label: string }[]>([]),
+    pins: signal<readonly TripPin[]>([]),
     layerSupport: signal<LayerSupport>({ interstates: true, ferries: true }),
   };
 }

@@ -23,6 +23,7 @@ import type {
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
 import { windowDeparture } from "../../windows/internal/window-departures.ts";
 import { appsInCategory } from "./app-categories.ts";
+import { makeProgram, type Program } from "../../program/internal/program.ts";
 
 // Injected schedulers may use browser numeric ids or native timer handles.
 type RuntimeTimer = ReturnType<typeof setTimeout> | number;
@@ -68,6 +69,7 @@ export interface AppRuntimeOptions {
   readonly createFactoryContext: (
     scope: AppProcessScope,
     catalog: AppCatalogContext,
+    program: Program,
   ) => AppFactoryContext;
   readonly loadDevelopmentHost: () => Promise<AppRuntimeDevelopmentHost>;
 }
@@ -561,7 +563,23 @@ export function createAppRuntime({
           return projected;
         },
       });
-      const context = createFactoryContext(rec.scope, catalogContext);
+      // The app as a program, one per record: ending it quits this record
+      // only, never a successor launched after it. It is the factory's own
+      // TypeScript — the desktop's, so never asked to act as the user (a
+      // Wren VM the app runs makes a Program of its own).
+      const program = makeProgram({
+        title: rec.entry?.label ?? id,
+        path: "",
+        app: id,
+        trusted: true,
+        end: () => {
+          if (processes.get(id) !== rec) return;
+          void quitApp(id).catch((error: unknown) => {
+            console.error("[registry] Program.end quit failed:", id, error);
+          });
+        },
+      });
+      const context = createFactoryContext(rec.scope, catalogContext, program);
       // Quiescing records deliberately remain scope-current for an existing
       // instance's onQuit hook; that exception must never let a reentrant
       // context construction publish after runtime admission closed.

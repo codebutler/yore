@@ -81,6 +81,16 @@ export function formatMiles(miles: number): string {
   return `${Math.round(miles).toLocaleString("en-US")} mi`;
 }
 
+/** The edit a finished measured path is: "Measure 412 mi". */
+export function measurePathLabel(points: readonly LonLat[]): string {
+  return `Measure ${formatMiles(pathStats(points).total)}`;
+}
+
+/** The edit a drawn radius is: "Radius 50.0 mi". */
+export function radiusLabel(miles: number): string {
+  return `Radius ${formatMiles(miles)}`;
+}
+
 /** "087°": a bearing as three digits. */
 export function formatBearing(bearing: number): string {
   return `${String(bearing).padStart(3, "0")}°`;

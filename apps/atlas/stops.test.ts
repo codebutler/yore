@@ -1,5 +1,6 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
+import { effect, root } from "../../sdk/std/signal.ts";
 import type { AddressAnswer } from "./address-answer.ts";
 import {
   type Candidate,
@@ -9,6 +10,7 @@ import {
   ROW_CHOICES,
   saveTrip,
 } from "./stops.ts";
+import type { TripStop } from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 
 /** Distance matrix of points on a line. */
@@ -198,8 +200,199 @@ describe("stop list", () => {
       label: "B",
     });
     expect(m.points.get().length).toBe(2);
-    m.roundTrip.set(true);
+    m.setRoundTrip(true);
     expect(m.points.get().map((p) => p.label)).toEqual(["A", "B", "A"]);
+  });
+});
+
+describe("trips", () => {
+  const stored: TripStop[] = [
+    {
+      id: "a1",
+      source: { kind: "place", query: "Denver, CO" },
+      resolved: { lon: -105, lat: 39.7, label: "Denver, CO" },
+      resolvedOn: "atlas-1992",
+    },
+    { id: "b2", source: { kind: "place", query: "Nowhere" }, resolved: null, resolvedOn: null },
+    {
+      id: "c3",
+      source: { kind: "point", lon: -100, lat: 40, label: "Near Elm" },
+      resolved: { lon: -100, lat: 40, label: "Near Elm" },
+      resolvedOn: "base",
+    },
+  ];
+
+  test("load keeps stored places and resolves nothing", () => {
+    let lookups = 0;
+    const m = createStops({
+      lookup: () => {
+        lookups++;
+        return [];
+      },
+    });
+    const labels: string[] = [];
+    m.onEdit((l) => labels.push(l));
+    m.load(stored, true);
+    expect(lookups).toBe(0);
+    expect(labels).toEqual([]);
+    expect(ids(m)).toEqual(["a1", "b2", "c3"]);
+    expect(m.roundTrip.get()).toBe(true);
+    expect(m.points.get().map((p) => p.label)).toEqual(["Denver, CO", "Near Elm", "Denver, CO"]);
+    expect(m.snapshot()).toEqual(stored);
+  });
+
+  test("user operations report one labelled edit each", () => {
+    const m = createStops({ lookup: (q) => (q === "denver" ? [cand("Denver, CO")] : []) });
+    const labels: string[] = [];
+    m.onEdit((l) => labels.push(l));
+    const added = m.add();
+    expect(ids(m)[1]).toBe(added);
+    m.setSource(added, { kind: "place", query: "denver" });
+    m.move(added, 0);
+    m.reverse();
+    m.setRoundTrip(true);
+    m.remove(added);
+    expect(labels).toEqual([
+      "Add Stop",
+      "Change Stop B",
+      "Move Stop",
+      "Reverse Stops",
+      "Round Trip",
+      "Remove Stop",
+    ]);
+    // No-ops report nothing.
+    m.setRoundTrip(true);
+    m.move(requiredFixtureValue(ids(m)[0], "ids(m)[0]"), 0);
+    m.remove("nope");
+    // The same source again, and emptying an empty row when two are left.
+    const [first, second] = ids(m);
+    m.setSource(requiredFixtureValue(first, "first"), { kind: "place", query: "" });
+    m.remove(requiredFixtureValue(second, "second"));
+    expect(labels.length).toBe(6);
+    m.choose(requiredFixtureValue(ids(m)[0], "ids(m)[0]"), cand("Denver, CO"));
+    m.applyOrder([...ids(m)].reverse());
+    expect(labels.slice(6)).toEqual(["Change Stop A", "Optimize Stops"]);
+  });
+
+  test("re-resolving and the index landing report no edit", async () => {
+    let ready = false;
+    const m = createStops({
+      lookup: () => (ready ? [cand("Denver, CO")] : null),
+      lookupAddress: () => Promise.resolve<AddressAnswer>({ kind: "hits", hits: [] }),
+    });
+    m.load(stored, false);
+    const labels: string[] = [];
+    m.onEdit((l) => labels.push(l));
+    m.reresolve("atlas-2006");
+    ready = true;
+    m.indexLanded("atlas-2006");
+    m.indexUnavailable();
+    await Promise.resolve();
+    expect(labels).toEqual([]);
+    expect(requiredFixtureValue(m.stops.get()[0], "m.stops.get()[0]").resolved?.label).toBe(
+      "Denver, CO",
+    );
+    expect(requiredFixtureValue(m.snapshot()[0], "m.snapshot()[0]").resolvedOn).toBe("atlas-2006");
+  });
+
+  test("a user's pick records the edition shown", () => {
+    let shown = "atlas-1992";
+    const m = createStops({ lookup: () => [], edition: () => shown });
+    const [a, b] = ids(m);
+    m.setSource(requiredFixtureValue(a, "a"), { kind: "point", lon: 1, lat: 2, label: "x" });
+    shown = "base";
+    m.choose(requiredFixtureValue(b, "b"), cand("Denver, CO"));
+    expect(m.snapshot().map((s) => s.resolvedOn)).toEqual(["atlas-1992", "base"]);
+  });
+
+  test("a place missing on the shown edition stays in the snapshot", () => {
+    const m = createStops({ lookup: () => [] });
+    m.load(stored, false);
+    m.reresolve("atlas-2006");
+    expect(requiredFixtureValue(m.stops.get()[0], "m.stops.get()[0]").missingOn).toBe("2006");
+    expect(m.snapshot()[0]).toEqual(requiredFixtureValue(stored[0], "stored[0]"));
+  });
+
+  test("newId names new rows", () => {
+    let n = 0;
+    const m = createStops({ lookup: () => [], newId: () => `id${String(++n)}` });
+    expect(ids(m)).toEqual(["id1", "id2"]);
+    expect(m.add()).toBe("id3");
+    // The default counter counts on from loaded rows.
+    const d = createStops({ lookup: () => [] });
+    d.load(
+      ["stop-1", "stop-2", "stop-3"].map((id) => ({
+        id,
+        source: { kind: "place", query: "" },
+        resolved: null,
+        resolvedOn: null,
+      })),
+      false,
+    );
+    const fresh = d.add();
+    expect(["stop-1", "stop-2", "stop-3"]).not.toContain(fresh);
+    // A generator that repeats a loaded id is asked again.
+    const queue = ["n1", "n2", "a1", "n3"];
+    const r = createStops({ lookup: () => [], newId: () => queue.shift() ?? "zz" });
+    r.load(stored, false);
+    expect(r.add()).toBe("n3");
+  });
+
+  test("a generator that only repeats taken ids throws", () => {
+    expect(() => createStops({ lookup: () => [], newId: () => "same" })).toThrow();
+  });
+
+  test("Clear Route and add with a source are one edit each", () => {
+    const m = createStops({ lookup: () => [] });
+    const labels: string[] = [];
+    m.onEdit((l) => labels.push(l));
+    const id = m.add(1, { kind: "point", lon: 1, lat: 2, label: "Here" });
+    expect(requiredFixtureValue(m.stops.get()[1], "m.stops.get()[1]").resolved?.label).toBe("Here");
+    m.add();
+    m.setRoundTrip(true);
+    labels.length = 0;
+    m.clear();
+    expect(labels).toEqual(["Clear Route"]);
+    expect(m.stops.get().length).toBe(2);
+    expect(m.stops.get().every((s) => !s.resolved && s.source.kind === "place")).toBe(true);
+    expect(m.roundTrip.get()).toBe(false);
+    expect(ids(m)).not.toContain(id);
+    // Clearing a clear list changes nothing.
+    m.clear();
+    expect(labels).toEqual(["Clear Route"]);
+  });
+
+  test("the same source again keeps the held place and edits nothing", () => {
+    const m = createStops({ lookup: () => [] });
+    m.load(stored, false);
+    m.reresolve("atlas-2006");
+    const labels: string[] = [];
+    m.onEdit((l) => labels.push(l));
+    m.setSource("a1", { kind: "place", query: "Denver, CO" });
+    expect(labels).toEqual([]);
+    expect(m.snapshot()[0]).toEqual(requiredFixtureValue(stored[0], "stored[0]"));
+  });
+
+  test("load keeps a missing resolvedOn null", () => {
+    const m = createStops({ lookup: () => [] });
+    const row = { ...requiredFixtureValue(stored[0], "stored[0]"), resolvedOn: null };
+    m.load([row, requiredFixtureValue(stored[1], "stored[1]")], false);
+    expect(requiredFixtureValue(m.snapshot()[0], "m.snapshot()[0]").resolvedOn).toBeNull();
+  });
+
+  test("adding a row inside an effect does not subscribe it to the list", () => {
+    const m = createStops({ lookup: () => [] });
+    let runs = 0;
+    const dispose = root((d) => {
+      effect(() => {
+        runs++;
+        if (runs === 1) m.add();
+      });
+      return d;
+    });
+    m.add();
+    expect(runs).toBe(1);
+    dispose();
   });
 });
 
@@ -506,6 +699,86 @@ describe("addresses and edition switches", () => {
     expect(
       requiredFixtureValue(m.stops.get()[0], "expected m.stops.get()[0]").resolved?.label,
     ).toBe("Haddam, CT");
+  });
+
+  test("an address edit is reported once its lookup settles", async () => {
+    const a = answers();
+    const m = createStops({ lookup: () => [], lookupAddress: a.lookupAddress });
+    const labels: string[] = [];
+    const snaps: (TripStop[] | null)[] = [];
+    m.onEdit((l) => {
+      labels.push(l);
+      snaps.push(m.snapshot());
+    });
+    const [id] = ids(m);
+    m.setSource(requiredFixtureValue(id, "id"), { kind: "place", query: ADDR });
+    expect(labels).toEqual([]);
+    expect(m.pendingEdits()).toBe(true);
+    requiredFixtureValue(a.calls[0], "a.calls[0]").answer({ kind: "hits", hits: [cow] });
+    await settled();
+    expect(labels).toEqual(["Change Stop A"]);
+    expect(m.pendingEdits()).toBe(false);
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(snaps[0], "snaps[0]")[0],
+        'requiredFixtureValue(snaps[0], "snaps[0]")[0]',
+      ).resolved?.label,
+    ).toBe("199 Cow Hill Rd, Clinton, CT");
+  });
+
+  test("another edit, or flushPending, reports a waiting edit first, unresolved", async () => {
+    const a = answers();
+    const m = createStops({ lookup: () => [], lookupAddress: a.lookupAddress });
+    const labels: string[] = [];
+    const snaps: TripStop[][] = [];
+    m.onEdit((l) => {
+      labels.push(l);
+      snaps.push(m.snapshot());
+    });
+    const [first, second] = ids(m);
+    m.setSource(requiredFixtureValue(first, "first"), { kind: "place", query: ADDR });
+    m.setRoundTrip(true);
+    expect(labels).toEqual(["Change Stop A", "Round Trip"]);
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(snaps[0], "snaps[0]")[0],
+        'requiredFixtureValue(snaps[0], "snaps[0]")[0]',
+      ).resolved,
+    ).toBeNull();
+    // The answer arriving later reports nothing more.
+    requiredFixtureValue(a.calls[0], "a.calls[0]").answer({ kind: "hits", hits: [cow] });
+    await settled();
+    expect(labels.length).toBe(2);
+    m.setSource(requiredFixtureValue(second, "second"), {
+      kind: "place",
+      query: "9 Cow Hill Rd, Clinton, CT",
+    });
+    m.flushPending();
+    expect(labels).toEqual(["Change Stop A", "Round Trip", "Change Stop B"]);
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(snaps[2], "snaps[2]")[1],
+        'requiredFixtureValue(snaps[2], "snaps[2]")[1]',
+      ).resolved,
+    ).toBeNull();
+    requiredFixtureValue(a.calls[1], "a.calls[1]").answer({ kind: "hits", hits: [cow] });
+    await settled();
+    expect(labels.length).toBe(3);
+  });
+
+  test("a place typed while the index loads is reported when it lands", () => {
+    let ready = false;
+    const m = createStops({ lookup: () => (ready ? [cand("Denver, CO")] : null) });
+    const labels: string[] = [];
+    m.onEdit((l) => labels.push(l));
+    m.add(undefined, { kind: "place", query: "Denver" });
+    expect(labels).toEqual([]);
+    ready = true;
+    m.indexLanded("base");
+    expect(labels).toEqual(["Add Stop"]);
+    expect(requiredFixtureValue(m.snapshot()[1], "m.snapshot()[1]").resolved?.label).toBe(
+      "Denver, CO",
+    );
   });
 });
 

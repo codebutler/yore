@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
-import { isTigerEdition, tigerEditionYear, tigerMeta, TIGER_EDITIONS } from "./editions.ts";
+import {
+  isRoadEdition,
+  isTigerEdition,
+  ROAD_EDITIONS,
+  tigerEditionYear,
+  tigerMeta,
+  TIGER_EDITIONS,
+} from "./editions.ts";
+import { ROAD_SOURCES } from "./data-source.ts";
 import { TILE_DEG } from "./tiger/format.ts";
 
 describe("TIGER edition ids", () => {
@@ -49,4 +57,10 @@ describe("tigerMeta", () => {
     delete meta.tiger["tileDeg"];
     expect(() => tigerMeta(meta as JsonValue)).toThrow(/tiles are undefined°/);
   });
+});
+
+test("the road editions are the Layers panel's road rows", () => {
+  expect([...ROAD_EDITIONS].sort()).toEqual(ROAD_SOURCES.map((s) => s.id).sort());
+  expect(isRoadEdition("atlas-data")).toBe(true);
+  expect(isRoadEdition("atlas-hydro")).toBe(false);
 });

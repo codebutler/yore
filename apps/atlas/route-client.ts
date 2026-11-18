@@ -44,8 +44,10 @@ export function isSuperseded(r: object): r is Superseded {
 }
 
 export interface RouteClient {
-  /** Resolves Superseded when a newer plan was sent first. */
-  plan(req: PlanRequest): Promise<PlanResult | Superseded>;
+  /** Resolves Superseded when a newer plan in the same `lane` (default
+   *  "plan", the window's own) was sent first: a script's plans go in lanes
+   *  of their own, so neither cancels the other. */
+  plan(req: PlanRequest, lane?: string): Promise<PlanResult | Superseded>;
   /** A visiting order for the stops (first and last stay), as indexes into
    *  `stops`, timed on the roads plans on `edition` use. */
   optimize(
@@ -61,6 +63,10 @@ export interface RouteClient {
    *  worker. Resolves Superseded when a newer query in the same `lane`
    *  (default "find") was sent first. */
   address(edition: string, query: string, lane?: string): Promise<AddressAnswer | Superseded>;
+  /** Drops `lane`'s plan and address query (a script's, whose program
+   *  ended): each answers Superseded now, and the worker skips the plan if
+   *  it has not run it yet. */
+  cancel(lane: string): void;
   /** Reads an edition's roads again before its next plan (its disc changed). */
   forgetEdition(edition: string): void;
   /** Ends the worker; a later call spawns a new one. */
@@ -215,10 +221,14 @@ export function createRouteClient(
   }
 
   return {
-    plan(req) {
-      // Older plans are no longer wanted: answer them now.
-      supersede("plan");
-      return send<PlanResult | Superseded>({ type: "plan", req }, "plan", roadsFor(req.edition));
+    plan(req, lane = "plan") {
+      // Older plans in the lane are no longer wanted: answer them now.
+      supersede(lane);
+      return send<PlanResult | Superseded>(
+        { type: "plan", req, lane },
+        lane,
+        roadsFor(req.edition),
+      );
     },
     optimize(stops, edition = "base", avoid = NO_AVOID) {
       return send<number[]>({ type: "optimize", stops, edition, avoid }, null, roadsFor(edition));
@@ -234,6 +244,11 @@ export function createRouteClient(
         // Only a TIGER edition has addresses: Detailed's roads are not read for one.
         isTigerEdition(edition) ? roadsFor(edition) : null,
       );
+    },
+    cancel(lane) {
+      supersede(lane);
+      supersede(`address:${lane}`);
+      worker?.postMessage({ type: "cancel", lane });
     },
     forgetEdition(edition) {
       posted.delete(edition);

@@ -62,7 +62,10 @@ const DROPDOWN_TOP_PX = 30;
 /** The panel's ⋯ menu. */
 export function directionsMenu(ctx: AtlasContext): Menu {
   return new Menu().replaceItems([
-    new Menu("Trip Settings…").onClick(() => void openTripSettings(ctx)),
+    // A read-only trip (a peer before its host) is planned as it is.
+    new Menu("Trip Settings…")
+      .bindEnabled(ctx.trip.editable)
+      .onClick(() => void openTripSettings(ctx)),
     new Menu("Read Directions Aloud")
       .indicator("check")
       .bindChecked(ctx.reader.reading)
@@ -70,7 +73,7 @@ export function directionsMenu(ctx: AtlasContext): Menu {
       .onClick(() => {
         ctx.reader.toggle();
       }),
-    new Menu("Clear Route").onClick(() => {
+    new Menu("Clear Route").bindEnabled(ctx.trip.editable).onClick(() => {
       ctx.directions.clearRoute();
     }),
   ]);
@@ -84,6 +87,9 @@ function committedText(stop: Stop): string {
 
 export function buildDirectionsPanel(ctx: AtlasContext): Widget {
   const { stops, directions: d } = ctx;
+  /** Whether the user may edit the trip (a peer waits for its host). */
+  const editable = ctx.trip.editable;
+  const can = (): boolean => untrack(() => editable.get());
   const ids = computed(() => stops.stops.get().map((s) => s.id));
   /** A row added by Add Stop takes the caret. */
   const focusRequest = signal<string | null>(null);
@@ -95,6 +101,7 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
     .gap(2)
     .reorderable({ axis: "y" })
     .onItemReorder(({ item, target, after }) => {
+      if (!can()) return;
       const next = applyReorder(
         untrack(() => ids.get()),
         (x) => x,
@@ -112,20 +119,25 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
     .gap(4)
     .children([
       // A new stop goes before the destination, which keeps its red letter.
-      new Button("Add Stop").look("tool").onClick(() => {
-        focusRequest.set(stops.add());
-      }),
+      new Button("Add Stop")
+        .look("tool")
+        .bindEnabled(editable)
+        .onClick(() => {
+          if (can()) focusRequest.set(stops.add());
+        }),
       new Button("Reverse")
         .look("tool")
-        .bindEnabled(computed(() => stops.stops.get().length >= 2))
+        .bindEnabled(computed(() => editable.get() && stops.stops.get().length >= 2))
         .onClick(() => {
-          stops.reverse();
+          if (can()) stops.reverse();
         }),
       new Button("Optimize")
         .look("tool")
         .tooltip("Reorder the stops between the start and the end for the quickest trip")
-        .bindEnabled(d.canOptimize)
-        .onClick(() => void d.optimize()),
+        .bindEnabled(computed(() => editable.get() && d.canOptimize.get()))
+        .onClick(() => {
+          if (can()) void d.optimize();
+        }),
     ]);
 
   const route = new Box()
@@ -144,8 +156,11 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
           ])
             .grow()
             .bindValue(d.objective)
+            .bindEnabled(editable)
             .onChange((v) => {
+              if (!can() || v === untrack(() => d.objective.get())) return;
               d.objective.set(v);
+              ctx.trip.edited("Route Options", "options");
             }),
         ]),
       new Box()
@@ -155,25 +170,39 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
         .children([
           // Only where the routing roads mark toll roads (both Natural
           // Earth editions do; TIGER marks booths, not toll roads).
-          check("Avoid tolls", d.avoidTolls)
+          check("Avoid tolls", routeOption(ctx, d.avoidTolls))
             .w(130)
+            .bindEnabled(editable)
             .bindVisible(
               computed(() =>
                 hasTollData(routingEdition(ctx.edition.get(), ctx.editionRouting.get())),
               ),
             ),
-          check("Avoid ferries", d.avoidFerries)
+          check("Avoid ferries", routeOption(ctx, d.avoidFerries))
             .w(130)
+            .bindEnabled(editable)
             .bindVisible(
               computed(() =>
                 hasFerryData(routingEdition(ctx.edition.get(), ctx.editionRouting.get())),
               ),
             ),
-          check("Round trip", stops.roundTrip).w(130),
+          check("Round trip", {
+            get: () => stops.roundTrip.get(),
+            set: (on) => {
+              if (can()) stops.setRoundTrip(on);
+            },
+          })
+            .w(130)
+            .bindEnabled(editable),
         ]),
       new Text()
         .style("caption")
         .bindText(computed(() => dataLimitsLine(ctx.edition.get(), ctx.editionRouting.get()))),
+      // The trip was planned on a map this desktop does not have.
+      new Text()
+        .style("caption")
+        .bindText(computed(() => ctx.trip.editionNote.get() ?? ""))
+        .bindVisible(computed(() => ctx.trip.editionNote.get() !== null)),
     ]);
 
   const getDirections = new Button("Get Directions")
@@ -211,6 +240,18 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
     ]);
 }
 
+/** A route option's switch: a change is one "Route Options" edit. */
+function routeOption(ctx: AtlasContext, value: Signal<boolean>): Signal<boolean> {
+  return {
+    get: () => value.get(),
+    set: (on) => {
+      if (!untrack(() => ctx.trip.editable.get()) || on === untrack(() => value.get())) return;
+      value.set(on);
+      ctx.trip.edited("Route Options", "options");
+    },
+  };
+}
+
 function check(label: string, value: { get(): boolean; set(v: boolean): void }): Checkbox {
   return new Checkbox(label).bindChecked(value).onChange((on) => {
     value.set(on);
@@ -226,6 +267,8 @@ function stopRow(
   pending: Signal<ReadonlySet<string>>,
 ): Widget {
   const { stops } = ctx;
+  const editable = ctx.trip.editable;
+  const can = (): boolean => untrack(() => editable.get());
   const stop = computed(() => stops.stops.get().find((s) => s.id === id) ?? null);
   const index = computed(() => stops.stops.get().findIndex((s) => s.id === id));
   const count = computed(() => stops.stops.get().length);
@@ -265,7 +308,8 @@ function stopRow(
   });
   const choices = computed((): Candidate[] => {
     const s = stop.get();
-    return s && !editing.get() && state.get() === "choose" ? s.candidates : [];
+    // A read-only trip's ambiguous row waits for someone who may choose.
+    return s && editable.get() && !editing.get() && state.get() === "choose" ? s.candidates : [];
   });
   const typingOpen = computed(() => focused.get() && !dismissed.get() && typing.get().length > 0);
   const choicesOpen = computed(() => !dismissed.get() && choices.get().length > 0);
@@ -304,7 +348,7 @@ function stopRow(
 
   const pick = (c: Candidate): void => {
     dismissed.set(true);
-    stops.choose(id, c);
+    if (can()) stops.choose(id, c);
   };
   const commit = (): void => {
     if (!untrack(() => editing.get())) return;
@@ -312,8 +356,12 @@ function stopRow(
     const s = untrack(() => stop.get());
     editing.set(false);
     dismissed.set(false);
-    // Typed and put back: the row stays as it was.
+    // Typed and put back (or the trip turned read only): the row stays as it was.
     if (!s || value === committedText(s)) return;
+    if (!can()) {
+      text.set(committedText(s));
+      return;
+    }
     stops.setSource(id, { kind: "place", query: value });
   };
   const choose = (): void => {
@@ -326,6 +374,7 @@ function stopRow(
     .placeholder("City, address, pin or lat, lon")
     .grow()
     .minW(0)
+    .bindEnabled(editable)
     .bindValue(text)
     .onInput((v) => {
       text.set(v);
@@ -380,8 +429,9 @@ function stopRow(
     .icon("close")
     .tooltip("Remove stop")
     .noDrag()
+    .bindEnabled(editable)
     .onClick(() => {
-      stops.remove(id);
+      if (can()) stops.remove(id);
     });
 
   const noteText = computed(() => {

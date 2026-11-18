@@ -4,8 +4,10 @@ import {
   circlePoints,
   distanceMiles,
   formatMiles,
+  measurePathLabel,
   parseRadiusMiles,
   pathStats,
+  radiusLabel,
   readoutText,
 } from "./measure.ts";
 
@@ -54,5 +56,24 @@ describe("measure", () => {
     expect(parseRadiusMiles("0.05")).toBeNull();
     expect(parseRadiusMiles("3001")).toBeNull();
     expect(parseRadiusMiles("abc")).toBeNull();
+  });
+
+  test("measure labels", () => {
+    // Six degrees of longitude on the equator: 414.5 mi.
+    expect(
+      measurePathLabel([
+        [0, 0],
+        [3, 0],
+        [6, 0],
+      ]),
+    ).toBe(`Measure ${formatMiles(6 * 69.09)}`);
+    expect(
+      measurePathLabel([
+        [0, 0],
+        [0, 1],
+      ]),
+    ).toBe("Measure 69.1 mi");
+    expect(radiusLabel(50)).toBe("Radius 50.0 mi");
+    expect(radiusLabel(1234)).toBe("Radius 1,234 mi");
   });
 });

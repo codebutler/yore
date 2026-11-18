@@ -25,6 +25,8 @@ import type {
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
 import { noteWindowDeparture } from "../../windows/internal/window-departures.ts";
 import type { AppVfs } from "../../files/internal/vfs-instance.ts";
+import type { Program } from "../../program/internal/program.ts";
+import { app as programApp, title as programTitle } from "../../program.ts";
 import {
   createLazyWindowMountBridge,
   type ProcessOwnedWindowMounts,
@@ -112,7 +114,11 @@ function emptyDevelopmentHost(): AppRuntimeDevelopmentHost {
   };
 }
 
-function factoryContext(scope: AppProcessScope, catalog: AppCatalogContext): AppFactoryContext {
+function factoryContext(
+  scope: AppProcessScope,
+  catalog: AppCatalogContext,
+  program: Program,
+): AppFactoryContext {
   const windows: AppFactoryContext["windows"] = Object.freeze({
     mount: () => {
       return fixturePromise(() => {
@@ -128,6 +134,7 @@ function factoryContext(scope: AppProcessScope, catalog: AppCatalogContext): App
   });
   return Object.freeze({
     appId: scope.appId,
+    program,
     windows,
     vfs: unusedVfs,
     catalog,
@@ -161,6 +168,7 @@ function harness(
     createFactoryContext?: (
       scope: AppProcessScope,
       catalog: AppCatalogContext,
+      program: Program,
     ) => AppFactoryContext;
   } = {},
 ) {
@@ -268,15 +276,15 @@ describe("application runtime ownership", () => {
       ),
     };
     const a = harness(catalog, {
-      createFactoryContext: (scope, catalogContext) => {
+      createFactoryContext: (scope, catalogContext, program) => {
         scopeA = scope;
-        return factoryContext(scope, catalogContext);
+        return factoryContext(scope, catalogContext, program);
       },
     });
     const b = harness(catalog, {
-      createFactoryContext: (scope, catalogContext) => {
+      createFactoryContext: (scope, catalogContext, program) => {
         scopeB = scope;
-        return factoryContext(scope, catalogContext);
+        return factoryContext(scope, catalogContext, program);
       },
     });
     let teardownA = 0;
@@ -334,9 +342,9 @@ describe("application runtime ownership", () => {
     const owned = harness(
       { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
-        createFactoryContext: (scope, catalogContext) => {
+        createFactoryContext: (scope, catalogContext, program) => {
           scopes.push(scope);
-          return factoryContext(scope, catalogContext);
+          return factoryContext(scope, catalogContext, program);
         },
       },
     );
@@ -377,9 +385,9 @@ describe("application runtime ownership", () => {
         ),
       },
       {
-        createFactoryContext: (scope, catalogContext) => {
+        createFactoryContext: (scope, catalogContext, program) => {
           scopes.push(scope);
-          return factoryContext(scope, catalogContext);
+          return factoryContext(scope, catalogContext, program);
         },
       },
     );
@@ -413,9 +421,9 @@ describe("application runtime ownership", () => {
         ),
       },
       {
-        createFactoryContext: (scope, catalogContext) => {
+        createFactoryContext: (scope, catalogContext, program) => {
           scopes.push(scope);
-          return factoryContext(scope, catalogContext);
+          return factoryContext(scope, catalogContext, program);
         },
       },
     );
@@ -514,9 +522,9 @@ describe("application runtime ownership", () => {
         ),
       },
       {
-        createFactoryContext: (scope, catalogContext) => {
+        createFactoryContext: (scope, catalogContext, program) => {
           scopes.push(scope);
-          return factoryContext(scope, catalogContext);
+          return factoryContext(scope, catalogContext, program);
         },
         processChanged: () => {
           if (!replaceOnNotification) return;
@@ -555,9 +563,9 @@ describe("application runtime ownership", () => {
     const owned = harness(
       { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
-        createFactoryContext: (value, catalogContext) => {
+        createFactoryContext: (value, catalogContext, program) => {
           scope = value;
-          return factoryContext(value, catalogContext);
+          return factoryContext(value, catalogContext, program);
         },
         processChanged: () => {
           if (throwOnNotification) throw failure;
@@ -593,9 +601,9 @@ describe("application runtime ownership", () => {
     owned = harness(
       { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
-        createFactoryContext: (value, catalogContext) => {
+        createFactoryContext: (value, catalogContext, program) => {
           scope = value;
-          return factoryContext(value, catalogContext);
+          return factoryContext(value, catalogContext, program);
         },
         processChanged: () => {
           if (!replaceOnNotification) return;
@@ -628,9 +636,9 @@ describe("application runtime ownership", () => {
     const owned = harness(
       { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
-        createFactoryContext: (value, catalogContext) => {
+        createFactoryContext: (value, catalogContext, program) => {
           scope = value;
-          return factoryContext(value, catalogContext);
+          return factoryContext(value, catalogContext, program);
         },
       },
     );
@@ -657,9 +665,9 @@ describe("application runtime ownership", () => {
     const owned = harness(
       { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
-        createFactoryContext: (value, catalogContext) => {
+        createFactoryContext: (value, catalogContext, program) => {
           scope = value;
-          return factoryContext(value, catalogContext);
+          return factoryContext(value, catalogContext, program);
         },
       },
     );
@@ -697,9 +705,9 @@ describe("application runtime ownership", () => {
     const owned = harness(
       { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
-        createFactoryContext: (value, catalogContext) => {
+        createFactoryContext: (value, catalogContext, program) => {
           scope = value;
-          return factoryContext(value, catalogContext);
+          return factoryContext(value, catalogContext, program);
         },
       },
     );
@@ -728,9 +736,9 @@ describe("application runtime ownership", () => {
     const owned = harness(
       { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
-        createFactoryContext: (scope, catalogContext) => {
+        createFactoryContext: (scope, catalogContext, program) => {
           scopes.push(scope);
-          return factoryContext(scope, catalogContext);
+          return factoryContext(scope, catalogContext, program);
         },
       },
     );
@@ -762,11 +770,11 @@ describe("application runtime ownership", () => {
     const owned = harness(
       { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
-        createFactoryContext: (scope, catalogContext) => {
+        createFactoryContext: (scope, catalogContext, program) => {
           scopes.push(scope);
           scope.own(() => cleanups++);
           if (++attempts === 1) throw new Error("context failed");
-          return factoryContext(scope, catalogContext);
+          return factoryContext(scope, catalogContext, program);
         },
       },
     );
@@ -802,14 +810,14 @@ describe("application runtime ownership", () => {
       { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
         processChanged: () => notificationsBefore++,
-        createFactoryContext: (scope, catalogContext) => {
+        createFactoryContext: (scope, catalogContext, program) => {
           scopes.push(scope);
           // Reentrant legacy resource acquisition resolves the exact record
           // currently constructing its context rather than starting a second
           // context or attaching to a later same-id record.
           runtime.getProc(scope.appId).registerTeardown(() => cleanups++);
           if (++attempts === 1) runtime.killApp("probe");
-          return factoryContext(scope, catalogContext);
+          return factoryContext(scope, catalogContext, program);
         },
       },
     );
@@ -842,11 +850,11 @@ describe("application runtime ownership", () => {
     const owned = harness(
       { probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))) },
       {
-        createFactoryContext: (value, catalogContext) => {
+        createFactoryContext: (value, catalogContext, program) => {
           scope = value;
           scope.own(() => cleanup++);
           void runtime.dispose();
-          return factoryContext(scope, catalogContext);
+          return factoryContext(scope, catalogContext, program);
         },
       },
     );
@@ -1650,6 +1658,64 @@ function windowFixture(id: string, document: boolean) {
 }
 
 describe("development replacement ownership", () => {
+  test("a factory context carries one Program per process record", async () => {
+    const fixture = windowFixture("probe", false);
+    const programs: Program[] = [];
+    let scope!: AppProcessScope;
+    const instance = (): AppInstance => {
+      const made: AppInstance = {};
+      made.development = {
+        instance: made,
+        owns: (window) => window === fixture.semantic,
+        release: () => {},
+        adopt: async () => {},
+      };
+      return made;
+    };
+    const owned = harness(
+      {
+        probe: manifest(() =>
+          fixturePromise(() => ({
+            create: (context) => {
+              programs.push(context.program);
+              return instance();
+            },
+          })),
+        ),
+      },
+      {
+        createFactoryContext: (value, catalogContext, program) => {
+          scope = value;
+          return factoryContext(value, catalogContext, program);
+        },
+      },
+    );
+    await owned.runtime.loadAppModule("probe");
+    scope.ownWindow(fixture.semantic);
+    expect(
+      await owned.runtime.replaceAppModuleForDevelopment("probe", {
+        create: (context) => {
+          programs.push(context.program);
+          return instance();
+        },
+      }),
+    ).toBe(true);
+    // Two creates on one record: the same Program.
+    expect(programs).toHaveLength(2);
+    expect(programs[1]).toBe(programs[0]);
+    expect(programApp(programs[0])).toBe("probe");
+    expect(programTitle(programs[0])).toBe("Probe");
+
+    // A relaunched record gets a new one.
+    owned.runtime.killApp("probe");
+    await owned.runtime.loadAppModule("probe");
+    expect(programs).toHaveLength(3);
+    expect(programs[2]).not.toBe(programs[0]);
+    expect(programApp(programs[2])).toBe("probe");
+    await owned.runtime.dispose();
+    fixture.environment.dispose();
+  });
+
   test("in-place replacement reuses factory context and retains scope-owned windows", async () => {
     const fixture = windowFixture("probe", false);
     const contexts: AppFactoryContext[] = [];
@@ -1678,9 +1744,9 @@ describe("development replacement ownership", () => {
         ),
       },
       {
-        createFactoryContext: (value, catalogContext) => {
+        createFactoryContext: (value, catalogContext, program) => {
           scope = value;
-          return factoryContext(value, catalogContext);
+          return factoryContext(value, catalogContext, program);
         },
       },
     );
@@ -1761,9 +1827,9 @@ describe("development replacement ownership", () => {
         ),
       },
       {
-        createFactoryContext: (scope, catalogContext) => {
+        createFactoryContext: (scope, catalogContext, program) => {
           scopes.push(scope);
-          return factoryContext(scope, catalogContext);
+          return factoryContext(scope, catalogContext, program);
         },
       },
     );

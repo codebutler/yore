@@ -5,7 +5,7 @@
 // the Find index build are tens of ms to seconds of CPU, so none of it may
 // run on the page's thread (.claude/rules/workers.md).
 //
-// Protocol: { id, type: "plan", req } | { id, type: "optimize", stops } |
+// Protocol: { id, type: "plan", req, lane? } | { type: "cancel", lane } | { id, type: "optimize", stops } |
 // { id, type: "index" } | { id, type: "address", edition, query, lane, debug }
 // → { id, result, ms, buildMs?, trace?, addressTrace? } | { id, error };
 // and, unanswered, { type: "roads", edition, data }: an edition's
@@ -50,7 +50,7 @@ import {
 } from "./tiger/plan.ts";
 
 type Request =
-  | { id: number; type: "plan"; req: PlanRequest }
+  | { id: number; type: "plan"; req: PlanRequest; lane?: string }
   | {
       id: number;
       type: "optimize";
@@ -61,6 +61,9 @@ type Request =
   | { id: number; type: "index"; edition?: string }
   | { id: number; type: "address"; edition: string; query: string; lane: string; debug?: boolean }
   | { type: "roads"; edition: string; data: EditionData };
+
+/** What arrives: a request, or a script lane's cancel (its program ended). */
+type Message = Request | { type: "cancel"; lane: string };
 
 const scope = self as unknown as {
   onmessage: ((e: MessageEvent<Request>) => void) | null;
@@ -380,25 +383,48 @@ async function answer(m: Request): Promise<void> {
 
 // Messages that arrive while a request runs wait in the queue; drain it on a
 // macrotask so every plan queued behind the one that ran is seen together.
-let queue: Request[] = [];
+let queue: Message[] = [];
 let draining = false;
 let chain: Promise<void> = Promise.resolve();
+/** Script lanes with a plan waiting in `chain`, and those of them cancelled
+ *  (their program ended): a cancelled plan answers Superseded unrun. */
+const chainedLanes = new Set<string>();
+const cancelledLanes = new Set<string>();
 
 function drain(): void {
   draining = false;
-  const batch = queue;
+  const all = queue;
   queue = [];
-  const lastPlan = batch.reduce((n, m, i) => (m.type === "plan" ? i : n), -1);
+  // A cancel drops its lane's plan, whether it is in this batch or waiting.
+  const cancels = new Set(all.flatMap((m) => (m.type === "cancel" ? [m.lane] : [])));
+  for (const lane of cancels) if (chainedLanes.has(lane)) cancelledLanes.add(lane);
+  const batch = all.filter((m): m is Request => m.type !== "cancel");
+  // The newest plan of each lane (the window's, a script's) and the newest
+  // address query of each lane run; older ones answer Superseded.
+  const lastPlan = new Map<string, number>();
   const lastAddress = new Map<string, number>();
   batch.forEach((m, i) => {
+    if (m.type === "plan") lastPlan.set(m.lane ?? "plan", i);
     if (m.type === "address") lastAddress.set(m.lane, i);
   });
   batch.forEach((m, i) => {
     if (
-      (m.type === "plan" && i !== lastPlan) ||
+      (m.type === "plan" &&
+        (lastPlan.get(m.lane ?? "plan") !== i || (m.lane && cancels.has(m.lane)))) ||
       (m.type === "address" && lastAddress.get(m.lane) !== i)
     ) {
       scope.postMessage({ id: m.id, result: { superseded: true } });
+    } else if (m.type === "plan" && m.lane && m.lane !== "plan") {
+      const lane = m.lane;
+      chainedLanes.add(lane);
+      chain = chain.then(() => {
+        chainedLanes.delete(lane);
+        if (cancelledLanes.delete(lane)) {
+          scope.postMessage({ id: m.id, result: { superseded: true } });
+          return;
+        }
+        return answer(m);
+      });
     } else {
       chain = chain.then(() => answer(m));
     }

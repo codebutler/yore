@@ -214,7 +214,7 @@ describe("plan request", () => {
       lat: 2,
       label: "Q",
     });
-    stops.roundTrip.set(true);
+    stops.setRoundTrip(true);
     expect(stops.points.get()).toHaveLength(3);
     const r = buildPlanRequest({ ...base, roundTrip: true, rows: stops.stops.get() });
     if (r.kind !== "ready") throw new Error("not ready");
@@ -347,7 +347,7 @@ describe("choosing a suggestion", () => {
 
 describe("createDirections", () => {
   type Pending = { req: PlanRequest; resolve(r: PlanResult | Superseded): void };
-  function harness() {
+  function harness(extra: Partial<Parameters<typeof createDirections>[0]> = {}) {
     const sent: Pending[] = [];
     const timers: { fn: () => void; ms: number; live: boolean }[] = [];
     const optimizeOrder: number[][] = [];
@@ -379,6 +379,7 @@ describe("createDirections", () => {
         return t;
       },
       clearTimer: (h) => ((h as { live: boolean }).live = false),
+      ...extra,
     });
     const fire = (): void => {
       for (const t of timers.splice(0)) if (t.live) t.fn();
@@ -483,7 +484,10 @@ describe("createDirections", () => {
     h.point(requiredFixtureValue(b, "expected b").id, 2);
     h.point(h.stops.add(), 3);
     h.d.getDirections();
+    const labels: string[] = [];
+    h.stops.onEdit((l) => labels.push(l));
     h.d.clearRoute();
+    expect(labels).toEqual(["Clear Route"]);
     requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(9));
     await flush();
     expect(h.plan.get()).toBeNull();
@@ -563,6 +567,22 @@ describe("createDirections", () => {
     h.optimizeOrder.push([0, 1, 2, 3]);
     await h.d.optimize();
     expect(h.optimizeAvoid[1]).toEqual({ avoidTolls: false, avoidFerries: true });
+  });
+
+  test("Optimize's order is dropped when the trip turned read only meanwhile", async () => {
+    let editable = true;
+    const h = harness({ editable: () => editable });
+    const [a, b] = h.stops.stops.get();
+    h.point(requiredFixtureValue(a, "a").id, 0);
+    h.point(requiredFixtureValue(b, "b").id, 30);
+    h.point(h.stops.add(), 20);
+    h.point(h.stops.add(), 10);
+    const before = h.stops.stops.get();
+    h.optimizeOrder.push([0, 2, 1, 3]);
+    const run = h.d.optimize();
+    editable = false;
+    await run;
+    expect(h.stops.stops.get()).toBe(before);
   });
 
   test("setTrip saves and re-plans", () => {

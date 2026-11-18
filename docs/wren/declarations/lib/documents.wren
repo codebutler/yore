@@ -11,6 +11,7 @@ record DocumentKindSpec {
   exports as List(of String) or Null
   share as Bool or Null
   scheme as String or Null
+  coalesce as Bool or Null
 }
 
 record DocumentStartOptions {
@@ -43,10 +44,31 @@ class DocumentKind {
   // that failed.
   open(path as String) as Bool
 
+  // Makes a new draft and asks `onOpen` for a window for it — what the
+  // document chrome's New does, for a program's own "new document" action.
+  // False when the kind has ended or no window showed the draft; fails with
+  // the `onOpen` handler's error when that failed. Needs an `onOpen` handler.
+  // `opened`, when given, runs once with the draft's own event after its
+  // `onOpen` handler finished and a window showed it (never for another
+  // document, so a program can finish setting up the draft it made). Not
+  // called when no window showed it.
+  create() as Bool
+
+  // Makes a new draft and asks `onOpen` for a window for it — what the
+  // document chrome's New does, for a program's own "new document" action.
+  // False when the kind has ended or no window showed the draft; fails with
+  // the `onOpen` handler's error when that failed. Needs an `onOpen` handler.
+  // `opened`, when given, runs once with the draft's own event after its
+  // `onOpen` handler finished and a window showed it (never for another
+  // document, so a program can finish setting up the draft it made). Not
+  // called when no window showed it.
+  create(opened as Fn(DocumentOpen)) as Bool
+
   // Opens an invite someone sent (`<scheme>:join?…`) in a window of its own:
-  // a peer's copy, with no file, read only until the host is there. False
-  // when it could not; fails with the `onOpen` handler's error when that
-  // failed.
+  // a peer's copy, with no file, read only until the host is there. A session
+  // already showing in a window is brought forward instead (one whose session
+  // died is joined afresh in a new window). False when it could not; fails
+  // with the `onOpen` handler's error when that failed.
   join(invite as String) as Bool
 
   // The launch: opens the files the program was launched with (and the

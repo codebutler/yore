@@ -1,11 +1,10 @@
 // Saved views and the scale bar's length. A saved view is a name and where
 // the map was: the world coordinates at its centre and its scale, so going
-// to one restores the view exactly. They are saved under prefs
-// "atlas"/"views" through an injected store, so this module loads headless.
-// Pure apart from the signals.
+// to one restores the view exactly. The views belong to the trip: the model
+// is loaded from it and reports each user edit with a label. Pure apart from
+// the signals.
 
 import { signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
-import type { JsonValue } from "../../sdk/std/json-value.ts";
 
 /** Where the map was: world coordinates at the centre and px per degree. */
 export interface ViewPlace {
@@ -19,34 +18,15 @@ export interface SavedView extends ViewPlace {
   name: string;
 }
 
-/** Where saved views are kept (prefs "atlas"/"views" in the app). */
-export interface ViewStore {
-  get(): JsonValue | null;
-  set(value: JsonValue): void;
-}
-
-const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-
-/** The saved views; a damaged entry is dropped, not repaired. */
-export function loadViews(store: ViewStore): SavedView[] {
-  const raw = store.get();
-  if (!Array.isArray(raw)) return [];
-  const out: SavedView[] = [];
-  const seen = new Set<string>();
-  for (const item of raw) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-    const r = item as { readonly [key: string]: JsonValue };
-    const { id, name, cx, cy, scale } = r;
-    if (typeof id !== "string" || typeof name !== "string" || seen.has(id)) continue;
-    if (!finite(cx) || !finite(cy) || !finite(scale) || scale <= 0) continue;
-    seen.add(id);
-    out.push({ id, name, cx, cy, scale });
-  }
-  return out;
-}
-
 export interface ViewsModel {
   readonly views: ReadSignal<readonly SavedView[]>;
+  /** Replaces the views with a trip's (no edit is reported). */
+  load(views: readonly SavedView[]): void;
+  /** The views as a trip stores them. */
+  list(): SavedView[];
+  /** Hears each user edit's label ("Save View", "Rename View", "Delete
+   *  View"); returns the unsubscribe. */
+  onEdit(fn: (label: string) => void): () => void;
   /** Saves `place` as `name` (blank: "View N"); the new view's id. */
   save(name: string, place: ViewPlace): string;
   /** A blank name is refused (false). */
@@ -55,39 +35,71 @@ export interface ViewsModel {
   get(id: string): SavedView | undefined;
 }
 
-/** Saved views over a store; every change is written back. */
-export function createViews(store: ViewStore): ViewsModel {
-  let current: readonly SavedView[] = loadViews(store);
+export interface ViewsOptions {
+  /** Names a new view (default: a time-based id). */
+  newId?(): string;
+}
+
+/** Saved views in memory; the trip document stores them. */
+export function createViews(opts: ViewsOptions = {}): ViewsModel {
+  let current: readonly SavedView[] = [];
   const list: Signal<readonly SavedView[]> = signal(current);
+  const listeners = new Set<(label: string) => void>();
   let counter = 0;
   const freshId = (): string => {
     const taken = new Set(current.map((v) => v.id));
-    let id: string;
-    do id = `v${Date.now().toString(36)}${(counter++).toString(36)}`;
-    while (taken.has(id));
-    return id;
+    for (let tries = 0; tries < 100; tries++) {
+      const id = opts.newId
+        ? opts.newId()
+        : `v${Date.now().toString(36)}${(counter++).toString(36)}`;
+      if (!taken.has(id)) return id;
+    }
+    throw new Error("atlas: no free view id");
   };
-  const write = (next: readonly SavedView[]): void => {
+  const set = (next: readonly SavedView[]): void => {
     current = next;
     list.set(next);
-    store.set(next.map((v) => ({ ...v })));
+  };
+  const write = (next: readonly SavedView[], label: string): void => {
+    set(next);
+    for (const fn of listeners) fn(label);
   };
   return {
     views: list,
+    load(views) {
+      set(views.map((v) => ({ ...v })));
+    },
+    list: () => current.map((v) => ({ ...v })),
+    onEdit(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
     save(name, place) {
       const id = freshId();
       const label = name.trim() || `View ${String(current.length + 1)}`;
-      write([...current, { id, name: label, cx: place.cx, cy: place.cy, scale: place.scale }]);
+      write(
+        [...current, { id, name: label, cx: place.cx, cy: place.cy, scale: place.scale }],
+        "Save View",
+      );
       return id;
     },
     rename(id, name) {
       const label = name.trim();
-      if (!label || !current.some((v) => v.id === id)) return false;
-      write(current.map((v) => (v.id === id ? { ...v, name: label } : v)));
+      const view = current.find((v) => v.id === id);
+      if (!label || !view) return false;
+      if (view.name === label) return true;
+      write(
+        current.map((v) => (v.id === id ? { ...v, name: label } : v)),
+        "Rename View",
+      );
       return true;
     },
     remove(id) {
-      if (current.some((v) => v.id === id)) write(current.filter((v) => v.id !== id));
+      if (current.some((v) => v.id === id))
+        write(
+          current.filter((v) => v.id !== id),
+          "Delete View",
+        );
     },
     get: (id) => current.find((v) => v.id === id),
   };

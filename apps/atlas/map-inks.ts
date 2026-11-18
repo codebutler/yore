@@ -27,6 +27,10 @@ export const INKS: Readonly<Record<MapInk, Color>> = {
   plateBorder: Color.foreground.withOpacity(0.25),
   // Measuring (distance paths and radius circles).
   measure: Color.accent,
+  // Annotations: a drawn line in the accent, a highlighter in translucent
+  // amber (text is the foreground on the label plate, as other labels).
+  note: Color.accent,
+  highlighter: Color.warning.withOpacity(0.35),
 };
 
 /** A stop's colour by its place in the trip — the start green, the end

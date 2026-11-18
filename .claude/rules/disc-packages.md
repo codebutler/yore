@@ -119,7 +119,14 @@ offers "Shut Down & Remove" and quits the app via `quitApp` (#401).
   For a `channel: true` package (`omnia`, `omnia-images`) it overlays the LIVE
   `{version, image:{url,bytes,sha256}}` from `packages/<id>/latest.json` on R2
   (served no-cache) onto the static row; non-channel rows pass through. Fallback
-  chain: online → installed disc (offline) → static row (no pointer yet). The
+  chain: online → installed disc (offline) → static row (no pointer yet). With
+  nothing installed, only a real 404 for `latest.json` says what is published
+  (an empty seed is then `unpublished`, "Not published yet"); any other
+  failure — offline, a non-404 status, a malformed pointer — marks the row
+  `unreachable` ("Can't reach the package host"), and `PackageInfo.published`
+  is `null`. The Worker's `/packages` 404 carries `Access-Control-Allow-Origin`
+  so the page can read it; a Worker without that header makes every missing
+  pointer read as unreachable. The
   install seams (`ensureDisc`/`ensureApp`/`ensurePackageBlob`) and the Add/Remove
   panel resolve through it. This is the generic form of `linux-channel.js` (#297)
   — a republish is pure R2 writes (versioned `.iso` + overwrite `latest.json`),

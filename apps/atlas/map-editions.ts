@@ -49,3 +49,50 @@ export function choiceStep(
     return { kind: "install", edition: inEffect };
   return { kind: "show", edition: shownEdition(c, current, published) };
 }
+
+export interface ChoiceLoadSeams<T> {
+  /** Installs (Setup) or updates the edition, then loads it. */
+  install(id: string): Promise<T>;
+  /** Loads an installed edition, or "base" / NO_ROADS. */
+  load(id: string): Promise<T>;
+  /** Whether a failure is the user cancelling Setup. */
+  cancelled(err: unknown): boolean;
+}
+
+/** What loading a choice's step gave. A failure carries the map to put up in
+ *  its place, if any: a year whose disc cannot be read is road-less, never
+ *  the map shown before (it may be a newer edition's, or the built-in
+ *  highways). */
+export type ChoiceLoad<T> =
+  | { readonly kind: "shown"; readonly data: T }
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "failed"; readonly error: unknown; readonly fallback: T | null };
+
+/**
+ * Loads what `step` says for choice `c`, the map now showing `onMap`. On a
+ * failure (not a cancel) under a year, the road-less map is loaded in its
+ * place unless it is already up; Detailed and the built-in map keep what
+ * they have.
+ */
+export async function loadChoice<T>(
+  c: MapChoice,
+  step: ChoiceStep,
+  onMap: string,
+  seams: ChoiceLoadSeams<T>,
+): Promise<ChoiceLoad<T>> {
+  try {
+    const data =
+      step.kind === "install" ? await seams.install(step.edition) : await seams.load(step.edition);
+    return { kind: "shown", data };
+  } catch (error) {
+    if (seams.cancelled(error)) return { kind: "cancelled" };
+    let fallback: T | null = null;
+    if (c.map === "year" && onMap !== NO_ROADS)
+      try {
+        fallback = await seams.load(NO_ROADS);
+      } catch (e) {
+        console.warn("atlas: the road-less map failed to load", e);
+      }
+    return { kind: "failed", error, fallback };
+  }
+}

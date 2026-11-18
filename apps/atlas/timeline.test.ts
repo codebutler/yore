@@ -239,7 +239,7 @@ const kit = await init({
 const face = new Uint8Array(readFileSync(new URL("../../fonts/gf-22.woff2", import.meta.url)))
   .buffer;
 
-function drawnLabels(slots: readonly number[]): string[] {
+function drawnLabels(slots: readonly number[], width = LAYERS_TRACK_PX): string[] {
   const text = new SkiaText(kit, { ui: face });
   try {
     const marks = timelineMarks(() => false);
@@ -247,9 +247,9 @@ function drawnLabels(slots: readonly number[]): string[] {
     const rect = {
       left: 0,
       top: 0,
-      width: LAYERS_TRACK_PX,
+      width,
       height,
-      right: LAYERS_TRACK_PX,
+      right: width,
       bottom: height,
     };
     const placed = sliderMarkGeometry(
@@ -283,9 +283,21 @@ test("1980 is drawn on the Layers track (phase 0 and the full catalog)", () => {
   expect(drawnLabels(PLANNED_SLOTS)).toEqual(["1790", "1980", "2000", "2010", "2020"]);
 });
 
+test("at the default column's real width (266 px) 1980 is still drawn", () => {
+  // The panel's content is 274 px; the slider's own 4 px margins leave 266.
+  for (const slots of [timelineSlots(EDITIONS, MISSING_EDITIONS), PLANNED_SLOTS])
+    expect(drawnLabels(slots, 266)).toContain("1980");
+});
+
 test("a settle commits one labelled edit; input does not", () => {
   const commits: MapChoice[] = [];
-  const cursor = createYearCursor({ start: 1992, commit: (c) => commits.push(c) });
+  const cursor = createYearCursor({
+    start: 1992,
+    commit: (c) => {
+      commits.push(c);
+      return true;
+    },
+  });
   cursor.input(1993);
   cursor.input(1994);
   cursor.input(2000);
@@ -300,7 +312,13 @@ test("a settle commits one labelled edit; input does not", () => {
 
 test("a cursor reset from outside (Undo, a peer) is the new baseline", () => {
   const commits: MapChoice[] = [];
-  const cursor = createYearCursor({ start: 1992, commit: (c) => commits.push(c) });
+  const cursor = createYearCursor({
+    start: 1992,
+    commit: (c) => {
+      commits.push(c);
+      return true;
+    },
+  });
   cursor.settle(1993);
   // Undo puts the trip back on 1992: the cursor follows, and settling on
   // 1993 again is a new edit.
@@ -317,4 +335,22 @@ test("a cursor reset from outside (Undo, a peer) is the new baseline", () => {
   cursor.settle(1993);
   expect(commits).toHaveLength(2);
   expect(cursor.year.get()).toBe(1993);
+});
+
+test("a refused settle leaves the year uncommitted, so it can be settled again", () => {
+  const commits: MapChoice[] = [];
+  let editable = false;
+  const cursor = createYearCursor({
+    start: 1992,
+    commit: (c) => {
+      if (!editable) return false;
+      commits.push(c);
+      return true;
+    },
+  });
+  cursor.settle(2000);
+  expect(commits).toEqual([]);
+  editable = true;
+  cursor.settle(2000);
+  expect(commits).toEqual([{ map: "year", year: 2000 }]);
 });

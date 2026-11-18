@@ -45,7 +45,7 @@ import {
   readoutText,
   type LonLat,
 } from "./measure.ts";
-import { choiceStep, loadShownEdition } from "./map-editions.ts";
+import { choiceStep, loadChoice, loadShownEdition } from "./map-editions.ts";
 import { untrack } from "../../sdk/std/signal.ts";
 import { NO_ROADS } from "./catalog.ts";
 import type { MapChoice, PublishedLookup } from "./map-choice.ts";
@@ -1739,13 +1739,11 @@ export function mountAtlasEngine(
       const current = await currentEditions();
       if (superseded()) return false;
       const step = choiceStep(c, (id) => current.has(id), published, opts.install);
-      let ds: AtlasData;
       if (step.kind === "install") {
         // The edition in effect is not here (or is stale): the user asked
         // for it, so Setup installs or updates it.
         tdbg("install", step.edition);
         state.message.set(LOADING);
-        ds = (await loadEdition(step.edition)) as AtlasData;
       } else {
         tdbg("show", JSON.stringify(c), "shown", step.edition);
         if (step.edition === onMap) {
@@ -1753,9 +1751,24 @@ export function mountAtlasEngine(
           return true;
         }
         if (step.edition !== NO_ROADS) state.message.set(LOADING);
-        ds = (await loadInstalledEdition(step.edition)) as AtlasData;
       }
-      if (superseded()) return false;
+      const loaded = await loadChoice(c, step, onMap, {
+        install: async (id) => (await loadEdition(id)) as AtlasData,
+        load: async (id) => (await loadInstalledEdition(id)) as AtlasData,
+        cancelled: (err) => err instanceof CancelError,
+      });
+      if (isDisposed() || superseded()) return false;
+      if (loaded.kind === "cancelled") {
+        state.message.set("");
+        return false;
+      }
+      if (loaded.kind === "failed") {
+        console.warn("atlas: edition load failed", loaded.error);
+        if (loaded.fallback) adoptShown(loaded.fallback);
+        state.message.set("Could not load that edition.");
+        return false;
+      }
+      const ds = loaded.data;
       adoptShown(ds);
       const id = ds.edition || "base";
       const label = (ROAD_SOURCES as SourceRow[]).find((s) => s.id === id)?.label;
@@ -1763,22 +1776,7 @@ export function mountAtlasEngine(
       return true;
     } catch (err) {
       if (isDisposed() || superseded()) return false;
-      if (err instanceof CancelError) {
-        state.message.set("");
-        return false;
-      }
       console.warn("atlas: edition load failed", err);
-      // A year whose disc cannot be read is road-less, never the map shown
-      // before (it may be a newer edition's, or the built-in highways).
-      if (c.map === "year" && (data.edition || "base") !== NO_ROADS) {
-        try {
-          const none = (await loadInstalledEdition(NO_ROADS)) as AtlasData;
-          if (superseded()) return false;
-          adoptShown(none);
-        } catch (e) {
-          console.warn("atlas: the road-less map failed to load", e);
-        }
-      }
       state.message.set("Could not load that edition.");
       return false;
     }

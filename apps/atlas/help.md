@@ -327,7 +327,7 @@ pushpins), `READ_ONLY` (a trip shared with you read-only) and `CANCELLED`
 
 ## Layers
 
-- **Edition**: which map the roads come from. Pick **Built-in highways**,
+- **Edition**: which map the roads come from. Pick **Built-in** (the built-in highways),
   **Detailed** or **By year**.
   - **By year** shows the year in large type and a timeline from 1790 to
     2025 under it. Drag the cursor, or use the keys: Left and Right move one
@@ -335,17 +335,18 @@ pushpins), `READ_ONLY` (a trip shared with you read-only) and `CANCELLED`
     and End go to 1790 and 2025. The years before 1980 share a short stretch
     at the left, since no road map comes from them.
   - Each edition is a tick on the timeline: **solid** when its disc is
-    installed, **hollow** when it is not. A **hatched** tick is a year Atlas
-    does not have (see below).
+    installed, **hollow** when it is not. A **break** in the timeline, with
+    a faint slash in it, is a year Atlas does not have (see below).
   - The **card** under the timeline says what the year means: the edition
     in effect (the latest edition at or before the year), what it can do,
     its size, and a note. A year with no edition of its own says which
     edition stands in for it. The card's **Install** or **Update** button is
     the one place Atlas installs an edition.
-  - The map changes when you let go of the cursor (or press a key), not
-    while you drag. Each change is one step you can undo.
-  - In a trip someone shares with you, the year is the host's to change: the
-    Edition controls are greyed out.
+  - The map changes when you let go of the cursor (or press a key, or let
+    go of a held key), not while you drag. Each change is one step you can
+    undo.
+  - In a trip shared with you read-only, or before its host has been
+    reached, the Edition controls are greyed out.
 - **Overlays**: detailed terrain and US hydrography, installed with their
   **Install** buttons.
 - **Show**: switch map layers on and off. Each has a sample of its line, so

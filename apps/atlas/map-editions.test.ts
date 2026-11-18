@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { NO_ROADS } from "./catalog.ts";
 import { loadBase, loadEdition, loadInstalledEdition } from "./data-source.ts";
-import { choiceStep, loadShownEdition } from "./map-editions.ts";
+import { choiceStep, loadChoice, loadShownEdition } from "./map-editions.ts";
 
 /** Every catalog edition counts as published. */
 const ALL = (): boolean => true;
@@ -108,5 +108,81 @@ describe("showing a map choice", () => {
       kind: "install",
       edition: "atlas-data",
     });
+  });
+});
+
+describe("loading a choice (map-canvas showChoice)", () => {
+  class Cancel extends Error {}
+  const seams = (unreadable: string) => {
+    const loads: string[] = [];
+    return {
+      loads,
+      install: (id: string) => {
+        loads.push(`install ${id}`);
+        return Promise.reject(new Cancel());
+      },
+      load: (id: string) => {
+        loads.push(id);
+        return id === unreadable
+          ? Promise.reject(new Error("unreadable"))
+          : Promise.resolve({ edition: id });
+      },
+      cancelled: (err: unknown) => err instanceof Cancel,
+    };
+  };
+
+  test("a year whose disc cannot be read puts up the road-less map, never the map before it", async () => {
+    const s = seams("atlas-1992");
+    const r = await loadChoice(
+      { map: "year", year: 1993 },
+      { kind: "show", edition: "atlas-1992" },
+      "atlas-2006",
+      s,
+    );
+    expect(r.kind).toBe("failed");
+    expect(r.kind === "failed" && r.fallback).toEqual({ edition: NO_ROADS });
+    expect(s.loads).toEqual(["atlas-1992", NO_ROADS]);
+  });
+
+  test("already road-less, or not a year: nothing else is loaded", async () => {
+    const s = seams("atlas-1992");
+    const roadless = await loadChoice(
+      { map: "year", year: 1993 },
+      { kind: "show", edition: "atlas-1992" },
+      NO_ROADS,
+      s,
+    );
+    expect(roadless.kind === "failed" && roadless.fallback).toBeNull();
+    const detailed = seams("atlas-data");
+    const r = await loadChoice(
+      { map: "detailed", year: 2006 },
+      { kind: "show", edition: "atlas-data" },
+      "base",
+      detailed,
+    );
+    expect(r.kind === "failed" && r.fallback).toBeNull();
+    expect(detailed.loads).toEqual(["atlas-data"]);
+  });
+
+  test("a cancelled Setup keeps the map as it is", async () => {
+    const s = seams("");
+    const r = await loadChoice(
+      { map: "year", year: 2000 },
+      { kind: "install", edition: "atlas-2000" },
+      "atlas-1992",
+      s,
+    );
+    expect(r).toEqual({ kind: "cancelled" });
+    expect(s.loads).toEqual(["install atlas-2000"]);
+  });
+
+  test("a readable edition is shown", async () => {
+    const r = await loadChoice(
+      { map: "year", year: 1992 },
+      { kind: "show", edition: "atlas-1992" },
+      NO_ROADS,
+      seams(""),
+    );
+    expect(r).toEqual({ kind: "shown", data: { edition: "atlas-1992" } });
   });
 });

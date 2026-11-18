@@ -13,6 +13,7 @@ import {
   Frame,
   Segmented,
   Select,
+  Sizing,
   Slider,
   Text,
   foregroundColor,
@@ -187,7 +188,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
 
 /** The three maps the Edition section picks between. */
 const MAP_KINDS: readonly SegmentedOption<MapKind>[] = [
-  { value: "base", label: "Built-in highways" },
+  { value: "base", label: "Built-in" },
   { value: "detailed", label: "Detailed" },
   { value: "year", label: "By year" },
 ];
@@ -210,11 +211,11 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
 
   /** Puts a choice on the map: it is the trip's (one labelled edit) and the
    *  user's default; the map follows without installing anything. */
-  const commit = (next: MapChoice): void => {
+  const commit = (next: MapChoice): boolean => {
     const prev = untrack(() => ctx.mapChoice.get());
-    if (prev.map === next.map && prev.year === next.year) return;
+    if (prev.map === next.map && prev.year === next.year) return true;
     // A read-only trip keeps the map it was given (its controls are disabled).
-    if (!untrack(() => editable.get())) return;
+    if (!untrack(() => editable.get())) return false;
     ctx.mapChoice.set(next);
     setMapChoice(next);
     ctx.trip.edited(choiceLabel(prev, next), "map");
@@ -233,6 +234,7 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
       // The note follows what the map now shows (an older edition, or none).
       ctx.trip.mapShown();
     });
+    return true;
   };
 
   const cursor = createYearCursor({
@@ -281,9 +283,9 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
     // min and max are set by the constructor, before the scale (Slider).
     .valueScale(timelineScale(SLOTS))
     .ariaLabel("Year")
-    // The labels were measured on this width (timeline.test.ts).
-    .w(LAYERS_TRACK_PX)
-    .flexNone()
+    // Fills the panel; never narrower than the width its labels were
+    // measured on (timeline.test.ts).
+    .widthSizing(Sizing.fill({ min: LAYERS_TRACK_PX }))
     .bindMarks(marks)
     .bindValue(cursor.year)
     .bindVisible(byYear)

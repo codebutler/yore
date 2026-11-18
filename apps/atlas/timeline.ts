@@ -17,7 +17,11 @@ export const AXIS_MIN = 1790;
 export const AXIS_SPLIT = 1980;
 export const AXIS_MAX = 2025;
 export const PRE_SHARE = 0.2;
-/** The timeline's width on the Layers panel's 290 px column. */
+/** The timeline's narrowest width on the Layers panel. The slider fills the
+ *  panel's content — 274 px at the default 290 px column (8 px padding a
+ *  side), 266 px once the slider's own 4 px margins are taken — and never
+ *  goes below this, so the labels measured at it (1980 included,
+ *  timeline.test.ts) always fit. */
 export const LAYERS_TRACK_PX = 254;
 
 /** The years labelled under the track (tone "none" marks): only those the
@@ -229,7 +233,12 @@ export interface YearCursor {
   readonly year: ReadSignal<number>;
 }
 
-export function createYearCursor(opts: { start: number; commit(c: MapChoice): void }): YearCursor {
+export function createYearCursor(opts: {
+  start: number;
+  /** Writes the choice; false when it was refused (a read-only trip), so
+   *  the same year can be settled again later. */
+  commit(c: MapChoice): boolean;
+}): YearCursor {
   const year = signal(opts.start);
   let committed = opts.start;
   return {
@@ -239,8 +248,7 @@ export function createYearCursor(opts: { start: number; commit(c: MapChoice): vo
     settle: (y) => {
       year.set(y);
       if (y === committed) return;
-      committed = y;
-      opts.commit({ map: "year", year: y });
+      if (opts.commit({ map: "year", year: y })) committed = y;
     },
     reset: (y) => {
       committed = y;

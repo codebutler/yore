@@ -127,9 +127,10 @@ function failedBuild(edit: (county: string, name: string, bytes: Buffer) => Buff
 }
 
 test("a build that fails on a malformed record exits 1 and leaves no work directory", () => {
-  // The real failure: COUSUBR (columns 146–150) of 0xFF bytes in every RT1.
+  // COUSUBR (columns 146–150) partly 0xFF in every RT1 (all 0xFF is a
+  // counted quirk since the 1999 AK survey; partly is still malformed).
   const b = failedBuild((_c, name, bytes) =>
-    name.endsWith(".RT1.gz") ? bytes.fill(0xff, 145, 150) : bytes,
+    name.endsWith(".RT1.gz") ? bytes.fill(0xff, 145, 149) : bytes,
   );
   try {
     expect(b.stderr).toContain("COUSUBR is not numeric");
@@ -143,18 +144,20 @@ test("a build that fails on a malformed record exits 1 and leaves no work direct
 }, 60_000);
 
 test("a build whose boundary copies disagree fails in the routing stage with exit 1", () => {
-  // National 2002's failure: one county files a chain A21 that another
-  // files A41. Line 2 of the fixture's RT1 is an A41 (CFCC at columns 56–58).
+  // Like national 2002's failure (A21 vs A41, now resolved by keeping the
+  // more major class): one county files a chain A45 that another files A41,
+  // two sub-codes of one class, which nothing resolves. Line 2 of the
+  // fixture's RT1 is an A41 (CFCC at columns 56–58).
   const b = failedBuild((c, name, bytes) => {
     if (c !== "09003" || !name.endsWith(".RT1.gz")) return bytes;
     const line2 = bytes.indexOf(10) + 1;
     expect(bytes.subarray(line2 + 55, line2 + 58).toString()).toBe("A41");
-    bytes.write("A21", line2 + 55, "latin1");
+    bytes.write("A45", line2 + 55, "latin1");
     return bytes;
   });
   try {
     expect(b.stderr).toContain("copies disagree");
-    expect(b.stderr).toContain('duplicate copies differ in cfcc: "A41" vs "A21"');
+    expect(b.stderr).toContain('duplicate copies differ in cfcc: "A41" vs "A45"');
     expect(b.exitCode).toBe(1);
     expect(existsSync(b.work)).toBe(false);
   } finally {

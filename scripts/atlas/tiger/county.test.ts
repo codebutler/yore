@@ -4,6 +4,7 @@ import { chainRoute, type Feature } from "../../../apps/atlas/tiger/names.ts";
 import {
   assembleCounty,
   mergeDuplicate,
+  majorClassCode,
   RELEASE_RULES,
   rulesFor,
   sameClassCode,
@@ -354,6 +355,30 @@ describe("assembleCounty over Middlesex County, CT", () => {
     expect(() => mergeDuplicate(a, { ...structuredClone(a), cfcc: "P31" })).toThrow(
       /113891510.*cfcc/,
     );
+    // Different major classes of one letter: the more major class is kept
+    // (2002 DE/MD A21 vs A41), a known class beats A00 (2003 OH), each
+    // counted by its codes; without counties to count with, it throws.
+    expect(majorClassCode("A21", "A41")).toBe("A21");
+    expect(majorClassCode("A41", "A21")).toBe("A21");
+    expect(majorClassCode("A00", "A41")).toBe("A41");
+    expect(majorClassCode("A41", "A00")).toBe("A41");
+    expect(majorClassCode("A41", "A45")).toBeNull();
+    expect(majorClassCode("P21", "A41")).toBeNull();
+    expect(majorClassCode("A21", "B41")).toBeNull();
+    const counted: string[] = [];
+    const ctx = {
+      counties: ["10005", "24019"] as [string, string],
+      resolved: () => {},
+      classDisagree: (kept: string, dropped: string) => counted.push(`${kept}>${dropped}`),
+    };
+    const minor = { ...structuredClone(a), cfcc: "A41" };
+    const major = { ...structuredClone(a), cfcc: "A21" };
+    expect(mergeDuplicate(minor, major, ctx).cfcc).toBe("A21");
+    expect(mergeDuplicate(major, minor, ctx).cfcc).toBe("A21");
+    expect(counted).toEqual(["A21>A41", "A21>A41"]);
+    expect(() => mergeDuplicate(minor, major)).toThrow(/cfcc: "A41" vs "A21"/);
+    expect(() => mergeDuplicate(minor, { ...major, pts: [[0, 0]] }, ctx)).toThrow(/pts/);
+    expect(counted).toHaveLength(2);
     // Each county files its own alternate names: the copies' alts are unioned
     // and the class follows the merged names (a route name can raise an A0x).
     const extra = { dirp: "", name: "Other", type: "Rd", dirs: "" };

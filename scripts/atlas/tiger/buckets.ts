@@ -33,7 +33,9 @@ import { tileKey, tileOfMicro, type AddressEntry } from "../../../apps/atlas/tig
 import { streetParts } from "../../../apps/atlas/tiger/names.ts";
 import { layerChains, topoInput, type TopoChain } from "../../../apps/atlas/tiger/topology.ts";
 import {
+  classDisagreeQuirk,
   mergeDuplicate,
+  sameClassCode,
   type assembleCounty,
   type MergeContext,
   type MergeResolution,
@@ -244,6 +246,8 @@ export interface MergeIssues {
   resolved: Map<MergeResolution, Set<number>>;
   /** TLIDs (a chain spanning buckets is met in each). */
   provisional: Set<number>;
+  /** Class disagreements resolved (`classDisagreeQuirk` key): TLIDs. */
+  classes: Map<string, Set<number>>;
 }
 
 /**
@@ -277,6 +281,12 @@ function mergeCopies(records: BucketRecord[], issues?: MergeIssues): BucketRecor
             if (set) set.add(tlid);
             else issues.resolved.set(kind, new Set([tlid]));
           },
+          classDisagree: (kept, dropped) => {
+            const key = classDisagreeQuirk(kept, dropped);
+            const set = issues.classes.get(key);
+            if (set) set.add(tlid);
+            else issues.classes.set(key, new Set([tlid]));
+          },
         };
       chain = copies
         .slice(1)
@@ -288,7 +298,13 @@ function mergeCopies(records: BucketRecord[], issues?: MergeIssues): BucketRecor
       );
       chain = atIndex(copies, 0).chain;
     }
-    if (issues && new Set(copies.map((r) => r.chain.cfcc)).size > 1) issues.provisional.add(tlid);
+    // P/A only: a class disagreement is counted in `classes`.
+    if (
+      issues &&
+      new Set(copies.map((r) => r.chain.cfcc)).size > 1 &&
+      copies.every((r) => sameClassCode(r.chain.cfcc, atIndex(copies, 0).chain.cfcc))
+    )
+      issues.provisional.add(tlid);
     out.push({ county: atIndex(copies, 0).county, chain });
   }
   return out;
@@ -328,6 +344,8 @@ export interface BucketStats {
   provisionalMerged: number;
   /** Chains whose copies disagreed and were resolved (`mergeDuplicate`), by kind. */
   mergeResolved: Partial<Record<MergeResolution, number>>;
+  /** Chains whose copies' classes disagreed, by `classDisagreeQuirk` key (the build's quirks). */
+  classDisagree: Record<string, number>;
 }
 
 /** Bucket text (`CountyPass.buckets` lines), parsed. */
@@ -368,14 +386,21 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
   });
   let duplicates = 0;
   let chains = 0;
-  const issues: MergeIssues = { conflicts: new Set(), resolved: new Map(), provisional: new Set() };
+  const issues: MergeIssues = {
+    conflicts: new Set(),
+    resolved: new Map(),
+    provisional: new Set(),
+    classes: new Map(),
+  };
   const layer = (k: string, count: boolean): { merged: BucketRecord[]; layered: TopoChain[] } => {
     const records = src.read(k);
     // Pass 1 sees the same copies as pass 2: record its issues only once.
     // (Pass 1 still finishes, keeping a disagreeing chain's first copy.)
     const merged = mergeCopies(
       records,
-      count ? issues : { conflicts: new Set(), resolved: new Map(), provisional: new Set() },
+      count
+        ? issues
+        : { conflicts: new Set(), resolved: new Map(), provisional: new Set(), classes: new Map() },
     );
     if (count) {
       duplicates += records.length - merged.length;
@@ -443,5 +468,6 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
     spanning: seams.size,
     provisionalMerged: issues.provisional.size,
     mergeResolved: Object.fromEntries([...issues.resolved].map(([k, v]) => [k, v.size])),
+    classDisagree: Object.fromEntries([...issues.classes].map(([k, v]) => [k, v.size])),
   };
 }

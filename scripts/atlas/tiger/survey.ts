@@ -36,7 +36,13 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { member, sha256File } from "./archive.mjs";
-import { assembleCounty, reversed, sameClassCode, type TigerChain } from "./county.ts";
+import {
+  assembleCounty,
+  majorClassCode,
+  reversed,
+  sameClassCode,
+  type TigerChain,
+} from "./county.ts";
 import { checkStateCounties } from "./expected-counties.ts";
 import { RELEASE_TYPES } from "./layouts.ts";
 import {
@@ -314,7 +320,13 @@ export function compareCopies(a: TigerChain, bIn: TigerChain): CopyDifference[] 
       add("cfcc", "resolved", "P/A prefix only", `${a.cfcc} vs ${b.cfcc}`);
     else {
       const pair = [a.cfcc, b.cfcc].sort().join(" vs ");
-      add("cfcc", "fails", pair, `${a.cfcc} vs ${b.cfcc}`);
+      const major = majorClassCode(a.cfcc, b.cfcc);
+      add(
+        "cfcc",
+        major === null ? "fails" : "resolved",
+        major === null ? pair : `${pair}, ${major} kept`,
+        `${a.cfcc} vs ${b.cfcc}`,
+      );
     }
   }
   if (!same(a.pts, b.pts))

@@ -107,11 +107,14 @@ export interface CountyStats {
   nameConflicts: Record<string, number>;
   /**
    * Records accepted though they break their dictionary, by reason (the
-   * reader's `EntityName.quirk` and `RT7.quirk`): CT 1999's DATAYR 1999 RTC
+   * reader's `RT1.quirk`, `EntityName.quirk` and `RT7.quirk`): CT 1999's DATAYR 1999 RTC
    * rows with a blank NAME and 0xFF codes, read for their year only and never
    * named from; CT 2002's RT7 row with a blank FILE and a +0/+0 point; an RTC
    * row Atlas would name from with a blank ENTITY, or a blank NAME where the
-   * release forbids one (reader.ts BLANK_EXCEPTIONS), never named from.
+   * release forbids one (reader.ts BLANK_EXCEPTIONS), never named from;
+   * an RT1 side's all-0xFF COUSUB (`COUSUB_0XFF`) and an all-0xFF RTC FIPS
+   * (`RTC_FIPS_0XFF`). Boundary class disagreements join them in the build
+   * record (`classDisagreeQuirk`), counted by the bucket pass.
    */
   quirks: Record<string, number>;
 }
@@ -298,7 +301,7 @@ export function assembleCounty(
     undocumentedFlags: {},
     quirks: {},
   };
-  for (const r of [...names, ...rt7])
+  for (const r of [...rt1, ...names, ...rt7])
     if (r.quirk !== undefined) stats.quirks[r.quirk] = (stats.quirks[r.quirk] ?? 0) + 1;
   // South Carolina's secondary road numbers ("State Hwy S-10-123") are its own.
   const routeCtx = { sc: state === "45" };
@@ -606,6 +609,32 @@ export function sameClassCode(a: string, b: string): boolean {
   return kinds.has("A") && kinds.has("P") && a.slice(1) === b.slice(1);
 }
 
+/**
+ * The code kept when two copies' CFCCs name different major classes of one
+ * feature letter, or null when they do not: the more major class (the lower
+ * class digit: A2 primary beats A4 local), and any known class over class 0
+ * (A00, category unknown). Different letters (and P against A) and the same
+ * class digit with different sub-codes (A40 vs A41) are not resolved.
+ * (2002 DE/MD counties 10005/24019 file 19 chains A21 that the other files
+ * A41; 2003 OH 39011/39149 file TLID 36425459 A41 and A00.)
+ */
+export function majorClassCode(a: string, b: string): string | null {
+  const re = /^([A-Z])(\d)\d$/;
+  const ma = re.exec(a);
+  const mb = re.exec(b);
+  if (!ma || !mb || ma[1] !== mb[1] || ma[2] === mb[2]) return null;
+  const ca = Number(ma[2]);
+  const cb = Number(mb[2]);
+  if (ca === 0) return b;
+  if (cb === 0) return a;
+  return ca < cb ? a : b;
+}
+
+/** The quirk key `mergeDuplicate` counts a class disagreement under. */
+export function classDisagreeQuirk(kept: string, dropped: string): string {
+  return `boundary-class-disagree: kept ${kept}, dropped ${dropped}`;
+}
+
 /** Kinds of disagreement `mergeDuplicate` resolves when told the copies' counties. */
 export type MergeResolution = "nameCase" | "name" | "ranges" | "state";
 
@@ -616,6 +645,8 @@ export type MergeResolution = "nameCase" | "name" | "ranges" | "state";
 export interface MergeContext {
   counties: [string, string];
   resolved: (kind: MergeResolution) => void;
+  /** A class disagreement resolved by `majorClassCode`, by the codes kept and dropped. */
+  classDisagree: (kept: string, dropped: string) => void;
 }
 
 /**
@@ -636,7 +667,10 @@ export interface MergeContext {
  * - the side states: the copy that names its own county's state on a side
  *   wins both (NM and TX both file TLID 131254846; only NM's copy has a
  *   TX side at all), else a's.
- * Points and a different class still throw: they are not one chain.
+ * - CFCCs of different major classes of one feature letter: the more major
+ *   class is kept (`majorClassCode`), counted through `ctx.classDisagree`.
+ * Points, different letters and different sub-codes of one class still
+ * throw: they are not one chain.
  */
 export function mergeDuplicate(a: TigerChain, bIn: TigerChain, ctx?: MergeContext): TigerChain {
   // Two counties may file one chain in opposite directions (WY 2006 TLID
@@ -648,9 +682,17 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain, ctx?: MergeContex
     );
   };
   if (a.tlid !== b.tlid) fail("tlid", a.tlid, b.tlid);
-  if (!sameClassCode(a.cfcc, b.cfcc)) fail("cfcc", a.cfcc, b.cfcc);
+  let cfcc: string;
+  if (sameClassCode(a.cfcc, b.cfcc)) cfcc = a.cfcc.startsWith("P") ? b.cfcc : a.cfcc;
+  else {
+    const major = majorClassCode(a.cfcc, b.cfcc);
+    if (major === null || !ctx) return fail("cfcc", a.cfcc, b.cfcc);
+    cfcc = major;
+  }
   if (!same(a.pts, b.pts)) fail("pts", a.pts, b.pts);
-  const cfcc = a.cfcc.startsWith("P") ? b.cfcc : a.cfcc;
+  // Counted only once the copies are known to be one chain.
+  if (!sameClassCode(a.cfcc, b.cfcc))
+    must(ctx, "ctx").classDisagree(cfcc, cfcc === a.cfcc ? b.cfcc : a.cfcc);
   const fill = <T>(field: string, x: T, y: T, empty: (v: T) => boolean): T | undefined => {
     if (empty(x)) return y;
     if (empty(y) || same(x, y)) return x;

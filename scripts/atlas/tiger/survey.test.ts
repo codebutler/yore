@@ -39,9 +39,12 @@ describe("survey", () => {
       ],
     });
     expect(compareCopies(a, b).map((d) => d.kind)).toEqual([
-      "cfcc: A21 vs A41 [fails]",
+      "cfcc: A21 vs A41, A21 kept [resolved]",
       "pts: same point count, coordinates differ [fails]",
       "stateL: states differ [resolved]",
+    ]);
+    expect(compareCopies(chain({ cfcc: "A45" }), chain()).map((d) => d.kind)).toEqual([
+      "cfcc: A41 vs A45 [fails]",
     ]);
     expect(compareCopies(chain({ cfcc: "P41" }), chain()).map((d) => d.kind)).toEqual([
       "cfcc: P/A prefix only [resolved]",

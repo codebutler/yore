@@ -209,10 +209,28 @@ describe("bucketed routing build", () => {
     const stats = runBuckets(src([...twins, { county: "09001", chain: shout }]), OPTS, none);
     expect(stats.provisionalMerged).toBe(1);
     expect(stats.mergeResolved).toEqual({ nameCase: 1 });
-    // Two chains whose copies differ in class: one error naming both.
+    // Copies of different major classes keep the more major one, and a
+    // known class beats class 0 (unknown); each is counted by its codes.
+    const yc = y.chain.cfcc;
+    const zc = z.chain.cfcc;
+    expect(yc).toMatch(/^A[2-7]\d$/);
+    expect(zc).toMatch(/^A[1-7]\d$/);
+    const resolved = runBuckets(
+      src([...twins, copy(y, `A1${yc.slice(2)}`), copy(z, "A00")]),
+      OPTS,
+      none,
+    );
+    expect(resolved.classDisagree).toEqual({
+      [`boundary-class-disagree: kept A1${yc.slice(2)}, dropped ${yc}`]: 1,
+      [`boundary-class-disagree: kept ${zc}, dropped A00`]: 1,
+    });
+    expect(resolved.provisionalMerged).toBe(1);
+    // Two chains whose copies differ in sub-code of one class (or in feature
+    // letter): one error naming both.
+    const sub = (c: string): string => `${c.slice(0, 2)}${c[2] === "9" ? "8" : "9"}`;
     let message = "";
     try {
-      runBuckets(src([...twins, copy(y, "A99"), copy(z, "A99")]), OPTS, none);
+      runBuckets(src([...twins, copy(y, sub(yc)), copy(z, `B${zc.slice(1)}`)]), OPTS, none);
     } catch (e) {
       message = (e as Error).message;
     }

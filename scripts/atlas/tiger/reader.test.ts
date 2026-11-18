@@ -201,10 +201,11 @@ describe("TIGER/Line reader over Middlesex County, CT", () => {
         quirk: "RTC 1999 row read for its year only: blank NAME, codes not digits",
       },
     ]);
-    // A 2000 row (one Atlas names from) with 0xFF codes still fails.
-    expect(() => readRecords(`${ff.replace("1999", "2000")}\r\n`, "C", 1999, "X.RTC")).toThrow(
-      /FIPS is not numeric/,
-    );
+    // A 2000 row (one Atlas names from) whose FIPS is all 0xFF names nothing
+    // and is counted (1999 SD TGR46095.RTC lines 20–21).
+    expect(readRecords(`${ff.replace("1999", "2000")}\r\n`, "C", 1999, "X.RTC")).toMatchObject([
+      { kind: null, code: "", name: "", dataYear: "2000", quirk: "rtc-fips-0xff" },
+    ]);
     // Middlesex's own rows have none.
     expect(read(1999, "C").filter((r) => r.quirk !== undefined)).toEqual([]);
   });
@@ -413,14 +414,35 @@ describe("TIGER/Line reader over Middlesex County, CT", () => {
     const bad = rtc.slice(0, 10) + "1990" + "\xff".repeat(5) + rtc.slice(19);
     const [row] = readRecords(`${bad}\r\n`, "C", 2000, "X.RTC");
     expect(row).toMatchObject({ kind: null, dataYear: "1990", code: "" });
-    expect(() =>
+    // A 2000 row whose FIPS is all 0xFF names nothing and is counted; one
+    // only partly 0xFF still refuses the county.
+    expect(
       readRecords(
         `${rtc.slice(0, 10)}2000${"\xff".repeat(5)}${rtc.slice(19)}\r\n`,
         "C",
         2000,
         "X.RTC",
       ),
+    ).toMatchObject([{ kind: null, code: "", quirk: "rtc-fips-0xff" }]);
+    expect(() =>
+      readRecords(
+        `${rtc.slice(0, 10)}2000${"\xff".repeat(4)}1${rtc.slice(19)}\r\n`,
+        "C",
+        2000,
+        "X.RTC",
+      ),
     ).toThrow(/FIPS/);
+    // An RT1 side whose COUSUB is all 0xFF has no county subdivision and is
+    // counted (1999 AK TGR02185.RT1 lines 4796, 5258, 6495); partly 0xFF fails.
+    const rt1 = ctRecords(1999, "1").split("\r\n")[0] as string;
+    const cousubR = (v: string): string => rt1.slice(0, 145) + v + rt1.slice(150);
+    const [chain] = readRecords(`${cousubR("\xff".repeat(5))}\r\n`, "1", 1999, "X.RT1");
+    expect(chain).toMatchObject({ cousubR: "", quirk: "cousub-0xff" });
+    expect(chain?.cousubL).toBe(readRecords(`${rt1}\r\n`, "1", 1999, "X.RT1")[0]?.cousubL);
+    expect(readRecords(`${rt1}\r\n`, "1", 1999, "X.RT1")[0]?.quirk).toBeUndefined();
+    expect(() => readRecords(`${cousubR("\xff\xff\xff\xff1")}\r\n`, "1", 1999, "X.RT1")).toThrow(
+      /COUSUBR is not numeric/,
+    );
     // A one-character line holds no record (WI 1992's NAM opens with "c").
     const nam = ctRecords(1992, "NAM");
     expect(readRecords(`c\r\n${nam}`, "NAM", 1992, "X.NAM")).toEqual(

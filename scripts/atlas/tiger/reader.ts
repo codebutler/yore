@@ -66,7 +66,31 @@ export interface RT1 {
   /** Integer microdegrees [lon, lat], as filed. */
   from: [number, number];
   to: [number, number];
+  /**
+   * Why the record breaks its dictionary, when it does: a side's COUSUB
+   * filled with 0xFF bytes (`COUSUB_0XFF`). Counted in `CountyStats.quirks`.
+   */
+  quirk?: string;
 }
+
+/**
+ * An RT1 side's county subdivision code filed as 0xFF bytes in every
+ * column, beside a valid code on the other side: 1999 AK TGR02185.RT1
+ * lines 4796, 5258 and 6495 (F10 boundary chains). The side is read as
+ * having no county subdivision; a field only partly 0xFF still refuses the
+ * county. Applies to every release, since it fires only on 0xFF.
+ */
+export const COUSUB_0XFF = "cousub-0xff";
+
+/**
+ * An RTC row of a year Atlas names from whose FIPS is 0xFF bytes in every
+ * column: it cannot name anything, so it is read as naming nothing (`kind`
+ * null). 1999 SD TGR46095.RTC lines 20–21 (DATAYR 2000, ENTITY X, no NAME).
+ * Applies to every release, since it fires only on 0xFF.
+ */
+export const RTC_FIPS_0XFF = "rtc-fips-0xff";
+
+const all0xff = (v: string): boolean => /^\xff+$/.test(v);
 /** Shape points; the `+000000000+00000000` fill is dropped. */
 export interface RT2 {
   tlid: number;
@@ -212,7 +236,9 @@ function parseLine(
   switch (type) {
     case "1": {
       const side1 = s("SIDE1");
-      return {
+      const cousub = (side: "L" | "R"): string =>
+        all0xff(raw(`COUSUB${side}`)) ? "" : s(`COUSUB${side}`);
+      const rec: RT1 = {
         tlid: n("TLID"),
         side1: side1 === "1",
         dirp: s("FEDIRP"),
@@ -228,13 +254,15 @@ function parseLine(
         stateR: s("STATER"),
         countyL: s("COUNTYL"),
         countyR: s("COUNTYR"),
-        cousubL: s("COUSUBL"),
-        cousubR: s("COUSUBR"),
+        cousubL: cousub("L"),
+        cousubR: cousub("R"),
         placeL: s("PLACEL"),
         placeR: s("PLACER"),
         from: [n("FRLONG"), n("FRLAT")],
         to: [n("TOLONG"), n("TOLAT")],
-      } satisfies RT1;
+      };
+      if (all0xff(raw("COUSUBL")) || all0xff(raw("COUSUBR"))) rec.quirk = COUSUB_0XFF;
+      return rec;
     }
     case "2": {
       const pts: [number, number][] = [];
@@ -296,6 +324,16 @@ function parseLine(
         if (quirk !== null) rec.quirk = quirk;
         return rec;
       }
+      if (all0xff(raw("FIPS")))
+        return {
+          kind: null,
+          entity,
+          state: "",
+          code: "",
+          name: "",
+          dataYear,
+          quirk: RTC_FIPS_0XFF,
+        };
       const county = s("COUNTY");
       const name = s("NAME");
       const rec: EntityName = {

@@ -469,7 +469,11 @@ async function main() {
   const sha256 = clock.time("sha256", () => sha256File(out));
   // Accepted dictionary quirks (`CountyStats.quirks`), listed only when a
   // county had one, so the record of a release without them is unchanged.
-  const { quirks, ...totals } = build.totals;
+  const { quirks: countyQuirks, ...totals } = build.totals;
+  // Boundary copies whose classes disagreed (county.ts `majorClassCode`)
+  // are quirks too, though only the bucket pass can see them.
+  /** @type {Record<string, number>} */
+  const quirks = { ...countyQuirks, ...routing.buckets.classDisagree };
   // The known archive gaps this disc shipped with (expected-counties.ts),
   // by state, listed only when there is one, so other records are unchanged.
   /** @type {Record<string, string[]>} */

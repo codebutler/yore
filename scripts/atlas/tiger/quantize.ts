@@ -136,9 +136,11 @@ export function planNudges(ends: NodeEnd[]): {
 } {
   interface Node {
     key: string;
+    /** The `moves` keys this node answers to (two when a chain loops across layers). */
+    keys: string[];
     lon: number;
     lat: number;
-    layer: 0 | 1;
+    layers: (0 | 1)[];
     minTlid: number;
     cell: [number, number];
   }
@@ -151,24 +153,60 @@ export function planNudges(ends: NodeEnd[]): {
     } else
       nodes.set(key, {
         key,
+        keys: [key],
         lon: e.point[0],
         lat: e.point[1],
-        layer: e.layer,
+        layers: [e.layer],
         minTlid: e.tlid,
         cell: [quantCell(e.point[0]), quantCell(e.point[1])],
       });
   }
+  // A chain whose two ends are the SAME point on different layers is one
+  // node answering to both layers' keys: it moves as one, to one cell, so the
+  // chain stays a loop.
+  {
+    const first = new Map<number, Node[]>();
+    for (const e of ends) {
+      const n = nodes.get(nodeKey(e.point, e.layer));
+      if (!n) continue;
+      const list = first.get(e.tlid);
+      if (list) list.push(n);
+      else first.set(e.tlid, [n]);
+    }
+    for (const list of first.values()) {
+      list.sort((a, b) => a.key.localeCompare(b.key));
+      for (const a of list)
+        for (const b of list) {
+          if (a === b || a.lon !== b.lon || a.lat !== b.lat) continue;
+          const keep = a.key < b.key ? a : b;
+          const drop = keep === a ? b : a;
+          if (nodes.get(drop.key) === keep) continue;
+          keep.keys.push(...drop.keys);
+          keep.layers.push(...drop.layers);
+          keep.minTlid = Math.min(keep.minTlid, drop.minTlid);
+          for (const k of drop.keys) nodes.set(k, keep);
+        }
+    }
+    for (const n of new Set(nodes.values())) {
+      n.keys.sort((x, y) => x.localeCompare(y));
+      n.layers.sort((x, y) => x - y);
+    }
+  }
   const order = (a: Node, b: Node) =>
-    a.minTlid - b.minTlid || a.lon - b.lon || a.lat - b.lat || a.layer - b.layer;
+    a.minTlid - b.minTlid ||
+    a.lon - b.lon ||
+    a.lat - b.lat ||
+    (a.layers[0] ?? 0) - (b.layers[0] ?? 0);
   const cellKey = (layer: number, cx: number, cy: number) =>
     `${String(layer)}:${String(cx)},${String(cy)}`;
   const byCell = new Map<string, Node[]>();
-  for (const n of nodes.values()) {
-    const k = cellKey(n.layer, n.cell[0], n.cell[1]);
-    const list = byCell.get(k);
-    if (list) list.push(n);
-    else byCell.set(k, [n]);
-  }
+  for (const n of new Set(nodes.values()))
+    for (const layer of n.layers) {
+      const k = cellKey(layer, n.cell[0], n.cell[1]);
+      const list = byCell.get(k);
+      if (list) list.push(n);
+      else byCell.set(k, [n]);
+    }
   // Every cell holding a node of that layer is taken for the whole run (a
   // mover's old cell still holds the node that stays); destinations join it.
   // A destination may equal some other chain's interior cell: harmless.
@@ -180,8 +218,9 @@ export function planNudges(ends: NodeEnd[]): {
     movers.push(...list.slice(1));
   }
   movers.sort(order);
+  const moved = new Set<Node>();
   const moves = new Map<string, [number, number]>();
-  const cellOf = (n: Node): [number, number] => moves.get(n.key) ?? n.cell;
+  const cellOf = (n: Node): [number, number] => moves.get(n.keys[0] ?? n.key) ?? n.cell;
   const place = (n: Node, avoid: [number, number][]): void => {
     const from = cellOf(n);
     const tx = Math.floor(from[0] / CELLS_PER_TILE);
@@ -192,17 +231,17 @@ export function planNudges(ends: NodeEnd[]): {
       if (Math.floor(cx / CELLS_PER_TILE) !== tx || Math.floor(cy / CELLS_PER_TILE) !== ty)
         continue;
       if (avoid.some((a) => a[0] === cx && a[1] === cy)) continue;
-      const k = cellKey(n.layer, cx, cy);
-      if (occupied.has(k)) continue;
-      occupied.add(k);
-      moves.set(n.key, [cx, cy]);
+      if (n.layers.some((l) => occupied.has(cellKey(l, cx, cy)))) continue;
+      for (const l of n.layers) occupied.add(cellKey(l, cx, cy));
+      for (const k of n.keys) moves.set(k, [cx, cy]);
+      moved.add(n);
       return;
     }
     throw new Error(
-      `nudge: no free cell within 2 of node ${String(n.lon)},${String(n.lat)} layer ${String(n.layer)} in tile ${String(tx)},${String(ty)}`,
+      `nudge: no free cell within 2 of node ${String(n.lon)},${String(n.lat)} layer ${n.layers.join("+")} in tile ${String(tx)},${String(ty)}`,
     );
   };
-  for (const n of movers) place(n, []);
+  for (const n of new Set(movers)) place(n, []);
 
   // Phase 2: the two ends of one chain, distinct points, must not share a cell.
   const partners = new Map<string, Set<Node>>();
@@ -240,7 +279,7 @@ export function planNudges(ends: NodeEnd[]): {
     if (!others.some((c) => c[0] === mine[0] && c[1] === mine[1])) continue;
     place(n, others);
   }
-  return { moves, count: moves.size };
+  return { moves, count: moved.size };
 }
 
 /**

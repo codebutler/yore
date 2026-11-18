@@ -155,6 +155,25 @@ describe("planNudges", () => {
     expect(fin[0]).not.toEqual(fin[1] as [number, number]);
   });
 
+  test("a loop whose two ends are one point on two layers moves as one and stays a loop", () => {
+    const P: [number, number] = [1003, 1000];
+    const ends: NodeEnd[] = [
+      { point: [1000, 1000], layer: 0, tlid: 1 },
+      { point: P, layer: 0, tlid: 9 },
+      { point: P, layer: 1, tlid: 9 },
+    ];
+    const { moves } = planNudges(ends);
+    const a = moves.get(nk(P, 0));
+    expect(a).toBeDefined();
+    expect(moves.get(nk(P, 1))).toEqual(a);
+    const loop: [number, number][] = [P, [2000, 2000], P];
+    const fin = finalPoints(loop, [0, 1], moves);
+    expect(fin[0]).toEqual(fin[fin.length - 1] as [number, number]);
+    const rev = planNudges([...ends].reverse());
+    const byKey = (x: [string, unknown], y: [string, unknown]) => x[0].localeCompare(y[0]);
+    expect([...rev.moves].sort(byKey)).toEqual([...moves].sort(byKey));
+  });
+
   test("a node at the west/south tile edge cannot move W or S", () => {
     // Cell (0,0) of tile (0,0); E and N are taken, W and S leave the tile: goes NE.
     const ends: NodeEnd[] = [

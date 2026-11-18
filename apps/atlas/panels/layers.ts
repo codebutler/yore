@@ -109,12 +109,18 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     await ctx.engine.selectEdition(id);
     const after = untrack(() => ctx.edition.get());
     if (after !== id) return;
-    const next = choiceFromEdition(id, prev.year);
-    if (next.map === prev.map && next.year === prev.year) return;
     // A read-only trip keeps the map it was given (its radios are disabled).
     if (!untrack(() => ctx.trip.editable.get())) return;
-    ctx.mapChoice.set(next);
+    const next = choiceFromEdition(id, prev.year);
+    // The pick is the user's default either way.
     setMapChoice(next);
+    if (next.map === prev.map && next.year === prev.year) {
+      // The trip's own map, now here (its disc was just installed): the
+      // trip is unchanged, only its note follows the map.
+      ctx.trip.mapShown();
+      return;
+    }
+    ctx.mapChoice.set(next);
     ctx.trip.edited(choiceLabel(prev, next), "map");
   };
   const radios: { id: string; radio: Radio }[] = [];

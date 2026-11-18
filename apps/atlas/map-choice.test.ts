@@ -98,6 +98,11 @@ describe("map choice", () => {
     expect(statusText({ map: "base", year: 2006 }, "base")).toBe("Edition: Built-in");
     expect(statusText({ map: "detailed", year: 2006 }, "atlas-data")).toBe("Edition: Detailed");
     expect(statusText({ map: "year", year: 2003 }, "atlas-2000")).toBe("Edition: 2000 Edition");
+    // An older installed edition standing in for the year's own says so.
+    expect(statusText({ map: "year", year: 2003 }, "atlas-1992")).toBe("Edition: 1992 (for 2003)");
+    expect(statusText({ map: "detailed", year: 2006 }, "base")).toBe(
+      "Edition: Detailed (not installed)",
+    );
     expect(statusText({ map: "year", year: 2003 }, "none")).toBe(
       "Edition: 2000 Edition (not installed)",
     );

@@ -27,12 +27,12 @@ import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { hasDirectionsData } from "./layers.ts";
 import { tigerMeta, type TigerMeta } from "./editions.ts";
-import { ROAD_ROWS } from "./catalog.ts";
+import { NO_ROADS, ROAD_ROWS } from "./catalog.ts";
 import {
   choiceFromEdition,
   defaultChoice,
-  editionInEffect,
   parseChoice,
+  shownEdition,
   type MapChoice,
 } from "./map-choice.ts";
 import type { EditionData } from "./route-client.ts";
@@ -413,7 +413,12 @@ export function disableOverlay(id: string) {
  * The terrain overlay is attached if the user previously enabled it.
  */
 export async function loadActive() {
-  const id = editionInEffect(getMapChoice()) ?? "base";
+  // The amended rule: the latest installed, current edition at or before the
+  // year (a stale disc would open Setup on mount).
+  const current = await currentEditions();
+  const shown = shownEdition(getMapChoice(), (e) => current.has(e));
+  // TODO(Task 3): load the road-less map for NO_ROADS instead of base.
+  const id = shown === NO_ROADS ? "base" : shown;
   let ds;
   if (id !== "base" && (await editionInstalled(id))) {
     try {

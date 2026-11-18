@@ -104,6 +104,9 @@ export interface TripBinding {
    *  Settings, the map choice in `mapChoice`): writes its part of the trip
    *  as one step. */
   edited(label: string, part: "options" | "settings" | "map"): void;
+  /** The map now shows another edition while the trip's choice is unchanged
+   *  (its own disc was just installed): the note follows; nothing is written. */
+  mapShown(): void;
   /** Replaces the stops with a link's (round trip off) as ONE "Route from
    *  Link" edit, then looks the places up; false when the trip is read only.
    *  The window plans the route (a plan never writes). */
@@ -347,7 +350,8 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     if (JSON.stringify(untrack(() => models.mapChoice.get())) !== JSON.stringify(trip.map))
       models.mapChoice.set({ ...trip.map });
     const planned = plannedEdition();
-    // The road-less map is not drawn yet: until it is, a year with nothing
+    // TODO(Task 3): showTripMap draws NO_ROADS; drop this swap. The road-less
+    // map is not drawn yet: until it is, a year with nothing
     // installed at or before it shows the built-in map (and says so).
     const choice = shownEdition(trip.map, (id) => env.installed(id));
     const shown = choice === NO_ROADS ? "base" : choice;
@@ -448,6 +452,16 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         payStops();
       }
       write(label, part);
+    },
+    mapShown() {
+      if (disposed || untrack(() => refusal.get()) !== null) return;
+      ticket++;
+      editionNote.set(
+        editionNoteText(
+          plannedEdition(),
+          untrack(() => models.edition.get()),
+        ),
+      );
     },
     seedRoute(sources) {
       if (disposed || !canEdit()) return false;

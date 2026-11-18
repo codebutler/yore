@@ -129,7 +129,10 @@ export function statusText(c: MapChoice, shown: string): string {
   const inEffect = editionInEffect(c);
   if (inEffect === null) return `Edition: no road map (${String(c.year)})`;
   if (shown === NO_ROADS) return `Edition: ${editionLabel(inEffect)} (not installed)`;
-  // The map shows what it draws: the edition in effect, or an older one
-  // installed here (the edition card offers the newer one).
-  return `Edition: ${editionLabel(shown)}`;
+  if (shown === inEffect) return `Edition: ${editionLabel(shown)}`;
+  // An older edition installed here stands in for the year's own.
+  const year = editionById(shown)?.year;
+  return year === undefined
+    ? `Edition: ${editionLabel(shown)}`
+    : `Edition: ${String(year)} (for ${String(c.year)})`;
 }

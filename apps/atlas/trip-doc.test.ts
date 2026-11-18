@@ -25,13 +25,13 @@ import {
 } from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 import { choiceFromEdition } from "./map-choice.ts";
-
-/** The map choice an edition id stands for. */
-const on = (edition: string) => choiceFromEdition(edition, 2006);
 import type { RouteOptions } from "./router.ts";
 import { createViews } from "./views.ts";
 import { openDocumentFile } from "../../sdk/lib/documents/internal/value-document.ts";
 import type { ViewPlace } from "./views.ts";
+
+/** The map choice an edition id stands for. */
+const on = (edition: string) => choiceFromEdition(edition, 2006);
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -502,6 +502,20 @@ describe("bindTrip", () => {
       edition: "atlas-1992",
       mapEdition: "atlas-1992",
     });
+  });
+
+  test("installing the trip's own missing disc clears the note and writes nothing", async () => {
+    const { doc, sets } = fakeDoc(tripValue({ map: on("atlas-1992") }));
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base"]));
+    await settle();
+    expect(binding.editionNote.get()).toBe("Planned on the 1992 map — shown on the built-in map.");
+    // Layers installs 1992 and shows it; the choice is unchanged.
+    f.models.edition.set("atlas-1992");
+    binding.mapShown();
+    expect(binding.editionNote.get()).toBeNull();
+    expect(f.models.mapChoice.get()).toEqual({ map: "year", year: 1992 });
+    expect(sets.length).toBe(0);
   });
 
   test("a trip on a year shows the latest installed edition at or before it", async () => {

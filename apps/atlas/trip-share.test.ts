@@ -15,11 +15,11 @@ import { bindTrip, editionNoteText, type TripDoc, type TripModels } from "./trip
 import { emptyTrip, encodeTrip, type Trip, type TripPin } from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 import { choiceFromEdition } from "./map-choice.ts";
+import type { RouteOptions } from "./router.ts";
+import { createViews, type ViewPlace } from "./views.ts";
 
 /** The map choice an edition id stands for. */
 const on = (edition: string) => choiceFromEdition(edition, 2006);
-import type { RouteOptions } from "./router.ts";
-import { createViews, type ViewPlace } from "./views.ts";
 
 const settle = async () => {
   for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));

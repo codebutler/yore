@@ -61,11 +61,13 @@ export const NAMES_CACHE_BUCKETS = 8;
 /**
  * And at most this many (estimated) bytes of them. CT 1992's densest bucket
  * (-146,83, 45,382 chains) estimates 4.8 MB (its heap measured about 5.7 MB
- * with the store), so this holds about three such buckets, and eight
- * sparse ones (Wyoming's densest estimates 0.9 MB). With the geometry
- * cache's 24 MB (street-routing.ts) the two stay under ~40 MB.
+ * with the store), so this holds all eight of a dense city's buckets; a run
+ * of denser national buckets is cut short (Wyoming's densest estimates
+ * 0.9 MB). A 16 MB bound held three and slowed CT directions' p95 by 20 ms
+ * (stitch-timing, seed 2: buckets decoded again). With the geometry
+ * cache's 16 MB (street-routing.ts) the two stay under ~56 MB.
  */
-export const NAMES_CACHE_BYTES = 16_000_000;
+export const NAMES_CACHE_BYTES = 40_000_000;
 /** Most chains a tile may hold (chain ids pack the index in 16 bits). */
 export const MAX_TILE_CHAINS = 65_536;
 

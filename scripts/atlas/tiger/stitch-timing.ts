@@ -15,7 +15,10 @@
 // (ledgered, Task 8 fix round 2): the street disc's p95 total is at most
 // 1.1 × today's, OR at most today's + 10 ms (today's own p95 swings ~20 ms
 // between seeds at these sizes, so the absolute clause is the honest one).
-// Both are judged on unrounded milliseconds; exits 1 when both fail.
+// Both are judged on unrounded milliseconds; exits 1 when both fail. With
+// `--runs N` the whole experiment repeats on fresh sources N times and the
+// verdict is on each disc's median p95 (a single p95 of 200 plans moves
+// ±15 ms between identical runs on a shared machine).
 
 import { readFileSync } from "node:fs";
 import { haversineMeters } from "../../../apps/atlas/network.ts";
@@ -47,10 +50,12 @@ export function parseTimingArgs(argv: readonly string[]): {
   pmtiles: string;
   routes: number;
   seed: number;
+  runs: number;
 } {
   const pos: string[] = [];
   let routes = 40;
   let seed = 1;
+  let runs = 1;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const num = (): number => {
@@ -60,13 +65,14 @@ export function parseTimingArgs(argv: readonly string[]): {
     };
     if (a === "--routes") routes = num();
     else if (a === "--seed") seed = num();
+    else if (a === "--runs") runs = num();
     else if (a?.startsWith("--")) throw new Error(`unknown option ${a}`);
     else if (a !== undefined) pos.push(a);
   }
   const [street, pmtiles] = pos;
   if (street === undefined || pmtiles === undefined || pos.length > 2)
     throw new Error("give a street disc and a pmtiles disc");
-  return { street, pmtiles, routes, seed };
+  return { street, pmtiles, routes, seed, runs };
 }
 
 /** One plan's total ms and line-gathering ms, and its rows. */
@@ -169,75 +175,88 @@ if (import.meta.main) {
   } catch (err) {
     console.error((err as Error).message);
     console.error(
-      "usage: bun scripts/atlas/tiger/stitch-timing.ts <street.iso> <pmtiles.iso> [--routes 40] [--seed 1]",
+      "usage: bun scripts/atlas/tiger/stitch-timing.ts <street.iso> <pmtiles.iso> [--routes 40] [--seed 1] [--runs 1]",
     );
     process.exit(2);
   }
-  const street = await openTigerSource(
-    await tigerFilesFromIso(new Uint8Array(readFileSync(args.street))),
-  );
-  const legacy = await openTigerSource(
-    await tigerFilesFromIso(new Uint8Array(readFileSync(args.pmtiles))),
-  );
-  if (street.format !== "street" || legacy.format !== "pmtiles")
-    throw new Error("the first disc must be street-format, the second pmtiles");
-  const towns = street.places.localities;
-  const rand = rng(args.seed);
-  const trips: { lon: number; lat: number }[][] = [];
-  for (let k = 0; trips.length < args.routes; k++) {
-    if (k > 1_000_000) throw new Error("not enough towns 30 km apart");
-    const a = towns[Math.floor(rand() * towns.length)];
-    const b = towns[Math.floor(rand() * towns.length)];
-    if (!a || !b || haversineMeters(a.lon, a.lat, b.lon, b.lat) <= 30_000) continue;
-    trips.push([
-      { lon: a.lon, lat: a.lat },
-      { lon: b.lon, lat: b.lat },
-    ]);
-  }
-  const fresh = () => ({
-    total: [] as number[],
-    lines: [] as number[],
-    tiles: [] as number[],
-    bytes: [] as number[],
-    search: [] as number[],
-    edges: 0,
-    failed: 0,
-  });
-  const res = { street: fresh(), legacy: fresh() };
-  for (const [i, stops] of trips.entries()) {
-    // Alternate which disc goes first, so neither always meets a warm engine.
-    const order = i % 2 === 0 ? (["legacy", "street"] as const) : (["street", "legacy"] as const);
-    for (const which of order) {
-      const r = await timePlan(which === "street" ? street : legacy, stops);
-      const acc = res[which];
-      acc.total.push(r.total);
-      acc.lines.push(r.lines);
-      acc.tiles.push(r.tiles);
-      acc.bytes.push(r.bytes);
-      acc.search.push(r.search);
-      acc.edges += r.edges;
-      if (r.failed) acc.failed++;
+  const streetFiles = await tigerFilesFromIso(new Uint8Array(readFileSync(args.street)));
+  const legacyFiles = await tigerFilesFromIso(new Uint8Array(readFileSync(args.pmtiles)));
+  const p95s = { street: [] as number[], legacy: [] as number[] };
+  for (let run = 1; run <= args.runs; run++) {
+    // Each run opens both sources afresh: its caches start cold, as a new
+    // worker's would. The last run's garbage is collected first, so a later
+    // run does not pay for it.
+    Bun.gc(true);
+    const street = await openTigerSource(streetFiles);
+    const legacy = await openTigerSource(legacyFiles);
+    if (street.format !== "street" || legacy.format !== "pmtiles")
+      throw new Error("the first disc must be street-format, the second pmtiles");
+    const towns = street.places.localities;
+    const rand = rng(args.seed);
+    const trips: { lon: number; lat: number }[][] = [];
+    for (let k = 0; trips.length < args.routes; k++) {
+      if (k > 1_000_000) throw new Error("not enough towns 30 km apart");
+      const a = towns[Math.floor(rand() * towns.length)];
+      const b = towns[Math.floor(rand() * towns.length)];
+      if (!a || !b || haversineMeters(a.lon, a.lat, b.lon, b.lat) <= 30_000) continue;
+      trips.push([
+        { lon: a.lon, lat: a.lat },
+        { lon: b.lon, lat: b.lat },
+      ]);
     }
-  }
-  const label = `${String(street.year)} ${String(trips.length)} trips over 30 km, seed ${String(args.seed)}`;
-  for (const which of ["legacy", "street"] as const) {
-    const a = res[which];
+    const fresh = () => ({
+      total: [] as number[],
+      lines: [] as number[],
+      tiles: [] as number[],
+      bytes: [] as number[],
+      search: [] as number[],
+      edges: 0,
+      failed: 0,
+    });
+    const res = { street: fresh(), legacy: fresh() };
+    for (const [i, stops] of trips.entries()) {
+      // Alternate which disc goes first, so neither always meets a warm engine.
+      const order = i % 2 === 0 ? (["legacy", "street"] as const) : (["street", "legacy"] as const);
+      for (const which of order) {
+        const r = await timePlan(which === "street" ? street : legacy, stops);
+        const acc = res[which];
+        acc.total.push(r.total);
+        acc.lines.push(r.lines);
+        acc.tiles.push(r.tiles);
+        acc.bytes.push(r.bytes);
+        acc.search.push(r.search);
+        acc.edges += r.edges;
+        if (r.failed) acc.failed++;
+      }
+    }
+    const label = `${String(street.year)} ${String(trips.length)} trips over 30 km, seed ${String(args.seed)}`;
+    for (const which of ["legacy", "street"] as const) {
+      const a = res[which];
+      console.log(
+        `${which}: total p50 ${q(a.total, 0.5).toFixed(1)} ms p95 ${q(a.total, 0.95).toFixed(1)} ms; ` +
+          `lines p50 ${q(a.lines, 0.5).toFixed(1)} ms p95 ${q(a.lines, 0.95).toFixed(1)} ms; ` +
+          `tile reads p50 ${q(a.tiles, 0.5).toFixed(0)} ms p95 ${q(a.tiles, 0.95).toFixed(0)} ms; ` +
+          `search (planTiger trace) p50 ${q(a.search, 0.5).toFixed(0)} ms p95 ${q(a.search, 0.95).toFixed(0)} ms; ` +
+          `tile bytes() p50 ${q(a.bytes, 0.5).toFixed(1)} ms p95 ${q(a.bytes, 0.95).toFixed(1)} ms; ` +
+          `after the search, less lines p50 ${q(
+            a.total.map((t, i) => t - (a.search[i] ?? 0) - (a.lines[i] ?? 0)),
+            0.5,
+          ).toFixed(1)} ms ` +
+          `(${String(a.edges)} edge lines, ${String(a.failed)} plans failed)  [${label}]`,
+      );
+    }
+    const one = timingVerdict(q(res.street.total, 0.95), q(res.legacy.total, 0.95));
+    p95s.street.push(one.street);
+    p95s.legacy.push(one.legacy);
     console.log(
-      `${which}: total p50 ${q(a.total, 0.5).toFixed(1)} ms p95 ${q(a.total, 0.95).toFixed(1)} ms; ` +
-        `lines p50 ${q(a.lines, 0.5).toFixed(1)} ms p95 ${q(a.lines, 0.95).toFixed(1)} ms; ` +
-        `tile reads p50 ${q(a.tiles, 0.5).toFixed(0)} ms p95 ${q(a.tiles, 0.95).toFixed(0)} ms; ` +
-        `search (planTiger trace) p50 ${q(a.search, 0.5).toFixed(0)} ms p95 ${q(a.search, 0.95).toFixed(0)} ms; ` +
-        `tile bytes() p50 ${q(a.bytes, 0.5).toFixed(1)} ms p95 ${q(a.bytes, 0.95).toFixed(1)} ms; ` +
-        `after the search, less lines p50 ${q(
-          a.total.map((t, i) => t - (a.search[i] ?? 0) - (a.lines[i] ?? 0)),
-          0.5,
-        ).toFixed(1)} ms ` +
-        `(${String(a.edges)} edge lines, ${String(a.failed)} plans failed)  [${label}]`,
+      `run ${String(run)}: street p95 ${one.street.toFixed(3)} ms, legacy p95 ${one.legacy.toFixed(3)} ms, ` +
+        `ratio ${one.ratio.toFixed(4)}, difference ${one.delta >= 0 ? "+" : ""}${one.delta.toFixed(3)} ms`,
     );
   }
-  const v = timingVerdict(q(res.street.total, 0.95), q(res.legacy.total, 0.95));
+  // The verdict is on each disc's median p95 over the runs (one run: its own).
+  const v = timingVerdict(q(p95s.street, 0.5), q(p95s.legacy, 0.5));
   console.log(
-    `street p95 ${v.street.toFixed(3)} ms, legacy p95 ${v.legacy.toFixed(3)} ms: ` +
+    `${args.runs > 1 ? `median of ${String(args.runs)} runs: ` : ""}street p95 ${v.street.toFixed(3)} ms, legacy p95 ${v.legacy.toFixed(3)} ms: ` +
       `ratio ${v.ratio.toFixed(4)} (bar 1.1), difference ${v.delta >= 0 ? "+" : ""}${v.delta.toFixed(3)} ms (bar +10 ms)`,
   );
   if (!v.pass) {

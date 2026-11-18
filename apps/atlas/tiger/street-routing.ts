@@ -317,10 +317,10 @@ export const GEOMETRY_CACHE_TILES = 256;
 /**
  * …and by bytes of their typed arrays. CT 1992's densest tile decodes to
  * 49 KB (the mean is 8.9 KB; Wyoming's densest 43 KB, mean 2.1 KB), so 256
- * dense tiles are about 12.6 MB; 24 MB bounds denser national tiles. With
- * the names cache's 16 MB (streets.ts) the two stay under ~40 MB.
+ * dense tiles are about 12.6 MB and fit; 16 MB bounds denser national
+ * tiles. With the names cache's 40 MB (streets.ts) the two stay under ~56 MB.
  */
-export const GEOMETRY_CACHE_BYTES = 24_000_000;
+export const GEOMETRY_CACHE_BYTES = 16_000_000;
 
 /**
  * Home tiles' geometry, most recently used last (`size` of them, at most `bytes`): what

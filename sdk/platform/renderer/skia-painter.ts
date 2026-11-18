@@ -11,7 +11,7 @@ import type { SkiaRichText } from "./skia-rich-text.ts";
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, type SliderOrientation } from "./slider-defaults.ts";
 import {
-  placeLabels,
+  placeSliderLabels,
   sliderMarkBox,
   sliderMarkGeometry,
   sliderMarksLabelled,
@@ -720,31 +720,27 @@ export class SkiaPainter {
       }
       if (!labelled) return;
       const style: TypographyState = { family: "ui", size: SLIDER_DEFAULTS.labelSize };
-      const labels = placed.flatMap((mark) => {
-        if (!mark.label) return [];
-        const width = this.text.measure(mark.label, style).width;
-        const left = Math.max(rect.left, Math.min(rect.right - width, mark.at - width / 2));
-        return [{ text: mark.label, left, at: left + width / 2, width }];
-      });
-      const keep = placeLabels(labels, SLIDER_DEFAULTS.labelSpacing);
+      const labels = placeSliderLabels(
+        rect,
+        placed,
+        orientation,
+        (text) => this.text.measure(text, style).width,
+      );
       paint.setStyle(this.kit.PaintStyle.Fill);
       paint.setAntiAlias(true);
       paint.setColor(
         this.#color({ token: "foreground", opacity: SLIDER_DEFAULTS.markOpacity }, foreground),
       );
-      const top = band.bottom + SLIDER_DEFAULTS.labelGap;
-      labels.forEach((label, index) => {
-        if (keep[index])
-          this.text.draw(
-            canvas,
-            label.text,
-            style,
-            label.left,
-            top,
-            Math.ceil(label.width) + 1,
-            paint,
-          );
-      });
+      for (const label of labels)
+        this.text.draw(
+          canvas,
+          label.text,
+          style,
+          label.left,
+          label.top,
+          Math.ceil(label.width) + 1,
+          paint,
+        );
     } finally {
       paint.delete();
     }

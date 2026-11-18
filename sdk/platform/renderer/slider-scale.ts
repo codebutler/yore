@@ -40,20 +40,50 @@ export function sliderScaleProblem(
   return null;
 }
 
+interface ScalePart extends SliderSegment {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** Per scale (by identity): its parts with the track fraction each starts
+ *  and ends at, and the last range it was checked against. A scale is set
+ *  once and read on every paint, pointer move and key, so the parts are not
+ *  rebuilt each time. */
+const scaleParts = new WeakMap<
+  readonly SliderSegment[],
+  { parts: readonly ScalePart[]; min: number; max: number; valid: boolean }
+>();
+
 /** The scale's segments with the track fraction each starts and ends at, or
- *  null when the scale does not apply to [min, max] (empty, or no longer
- *  matching a range changed after it was set): callers then map linearly. The
- *  last boundary is exactly 1. */
-function boundaries(segments: readonly SliderSegment[], min: number, max: number) {
-  if (segments.length === 0 || sliderScaleProblem(segments, min, max) !== null) return null;
-  const total = segments.reduce((sum, segment) => sum + segment.share, 0);
-  let start = 0;
-  return segments.map((segment, index) => {
-    const end = index === segments.length - 1 ? 1 : start + segment.share / total;
-    const part = { ...segment, start, end };
-    start = end;
-    return part;
-  });
+ *  null when the scale does not apply to [min, max] (empty, or not matching
+ *  the range — the widget refuses that at the setter, but a renderer can see
+ *  the two arrive in separate updates): callers then map linearly. The last
+ *  boundary is exactly 1. */
+function boundaries(
+  segments: readonly SliderSegment[],
+  min: number,
+  max: number,
+): readonly ScalePart[] | null {
+  if (segments.length === 0) return null;
+  let cached = scaleParts.get(segments);
+  if (!cached) {
+    const total = segments.reduce((sum, segment) => sum + segment.share, 0);
+    let start = 0;
+    const parts = segments.map((segment, index) => {
+      const end = index === segments.length - 1 ? 1 : start + segment.share / total;
+      const part = { ...segment, start, end };
+      start = end;
+      return part;
+    });
+    cached = { parts, min: NaN, max: NaN, valid: false };
+    scaleParts.set(segments, cached);
+  }
+  if (cached.min !== min || cached.max !== max) {
+    cached.valid = sliderScaleProblem(segments, min, max) === null;
+    cached.min = min;
+    cached.max = max;
+  }
+  return cached.valid ? cached.parts : null;
 }
 
 const clamp01 = (value: number) => (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0);
@@ -238,4 +268,75 @@ export function placeLabels(
     lastRight = left + width;
     return true;
   });
+}
+
+/** A labelled mark's text placed under the track. */
+export interface PlacedSliderLabel {
+  readonly text: string;
+  /** The label's left edge and top, in the rect's coordinates. */
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+}
+
+/** The labels a horizontal slider draws under its track, in the marks'
+ *  order: each centred on its mark, clamped inside the control, and skipped
+ *  when it would come within `labelSpacing` of the one drawn before it.
+ *  `widthOf` measures a label in the label face (`labelSize`, the UI face);
+ *  each renderer measures with its own text engine. Empty for a vertical
+ *  slider or one without labels. */
+export function placeSliderLabels(
+  rect: Rect,
+  placed: readonly MarkGeometry[],
+  orientation: SliderOrientation,
+  widthOf: (text: string) => number,
+): PlacedSliderLabel[] {
+  if (orientation !== "horizontal") return [];
+  const labels = placed.flatMap((mark) => {
+    if (!mark.label) return [];
+    const width = widthOf(mark.label);
+    const left = Math.max(rect.left, Math.min(rect.right - width, mark.at - width / 2));
+    return [{ text: mark.label, left, at: left + width / 2, width }];
+  });
+  if (labels.length === 0) return [];
+  const keep = placeLabels(labels, SLIDER_DEFAULTS.labelSpacing);
+  const top = sliderTrackBand(rect, true).bottom + SLIDER_DEFAULTS.labelGap;
+  return labels.flatMap((label, index) =>
+    keep[index] ? [{ text: label.text, left: label.left, top, width: label.width }] : [],
+  );
+}
+
+/** How many positions a native control runs in under a piecewise scale. A
+ *  native range can only step linearly, so under a scale it runs in track
+ *  positions (0 to this, step 1) and the renderer converts at its edge. */
+export const SLIDER_NATIVE_POSITIONS = 1000;
+
+/** A native range's domain under a piecewise scale: the attributes it is
+ *  given and the conversions between values and its positions. Null when
+ *  the scale does not apply to [min, max] (empty, or not matching): the
+ *  native range then runs in values, as an unscaled slider always has. */
+export interface SliderNativeDomain {
+  readonly min: 0;
+  readonly max: typeof SLIDER_NATIVE_POSITIONS;
+  readonly step: 1;
+  /** The native position showing a value (rounded to a whole position). */
+  toNative(value: number): number;
+  /** The value at a native position, not snapped to the slider's step. */
+  fromNative(position: number): number;
+}
+
+export function sliderNativeDomain(
+  scale: readonly SliderSegment[] | undefined,
+  min: number,
+  max: number,
+): SliderNativeDomain | null {
+  if (!scale || !(max > min) || boundaries(scale, min, max) === null) return null;
+  return {
+    min: 0,
+    max: SLIDER_NATIVE_POSITIONS,
+    step: 1,
+    toNative: (value) =>
+      Math.round(scaleFraction(value, min, max, scale) * SLIDER_NATIVE_POSITIONS),
+    fromNative: (position) => scaleValue(position / SLIDER_NATIVE_POSITIONS, min, max, scale),
+  };
 }

@@ -83,7 +83,7 @@ export const Slider = defineClass("Slider", {
       "Maps values to the track piecewise: each segment's values take its share of the track.",
       {
         wren: { get: "return this.getValueScale()", set: "this.valueScale(value)" },
-        docs: 'The segments must start at the minimum, end at the maximum and follow on\nfrom each other (`to` of one is `from` of the next), each with `from`\nbelow `to` and a share above 0; shares count relative to their sum. An\nempty list is linear. Set min and max first. Keys still move by value:\nan arrow is one step wherever the thumb is.\n\n```wren\nimport "gui/values" for Slider\nvar year = Slider.new(1992, 1790, 2025, 1)\nyear.valueScale([\n  {"from": 1790, "to": 1980, "share": 1},\n  {"from": 1980, "to": 2025, "share": 4}\n])\nSystem.print(year.valueScale.count) //> 2\n```',
+        docs: 'The segments must start at the minimum, end at the maximum and follow on\nfrom each other (`to` of one is `from` of the next), each with `from`\nbelow `to` and a share above 0; shares count relative to their sum. An\nempty list is linear. Set min and max first; changing either while a\nscale is set throws unless the scale still fits, so clear it with an\nempty list first. Keys still move by value:\nan arrow is one step wherever the thumb is.\n\n```wren\nimport "gui/values" for Slider\nvar year = Slider.new(1992, 1790, 2025, 1)\nyear.valueScale([\n  {"from": 1790, "to": 1980, "share": 1},\n  {"from": 1980, "to": 2025, "share": 4}\n])\nSystem.print(year.valueScale.count) //> 2\n```',
       },
     ),
   },
@@ -189,7 +189,7 @@ export const Slider = defineClass("Slider", {
       {
         fluent: true,
         nowait: true,
-        docs: 'The segments must start at the minimum, end at the maximum and follow on\nfrom each other (`to` of one is `from` of the next), each with `from`\nbelow `to` and a share above 0; shares count relative to their sum. An\nempty list is linear. Set min and max first. Keys still move by value:\nan arrow is one step wherever the thumb is.\n\n```wren\nimport "gui/values" for Slider\nvar year = Slider.new(1992, 1790, 2025, 1)\nyear.valueScale([\n  {"from": 1790, "to": 1980, "share": 1},\n  {"from": 1980, "to": 2025, "share": 4}\n])\nSystem.print(year.valueScale.count) //> 2\n```',
+        docs: 'The segments must start at the minimum, end at the maximum and follow on\nfrom each other (`to` of one is `from` of the next), each with `from`\nbelow `to` and a share above 0; shares count relative to their sum. An\nempty list is linear. Set min and max first; changing either while a\nscale is set throws unless the scale still fits, so clear it with an\nempty list first. Keys still move by value:\nan arrow is one step wherever the thumb is.\n\n```wren\nimport "gui/values" for Slider\nvar year = Slider.new(1992, 1790, 2025, 1)\nyear.valueScale([\n  {"from": 1790, "to": 1980, "share": 1},\n  {"from": 1980, "to": 2025, "share": 4}\n])\nSystem.print(year.valueScale.count) //> 2\n```',
       },
     ),
     getValueScale: method(

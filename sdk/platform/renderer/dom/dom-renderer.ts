@@ -104,6 +104,9 @@ import { nextPointerPress } from "../pointer-press.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "./rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
 import { placeholderCss, progressCss } from "./recipe-css.ts";
+import { SLIDER_MARKS_ATTRIBUTE, SLIDER_WRAPPER_ATTRIBUTE } from "./native-controls-css.ts";
+import { projectSliderMarks, releaseSliderMarks } from "./slider-marks.ts";
+import { sliderNativeDomain, type SliderNativeDomain } from "../slider-scale.ts";
 import { richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
@@ -242,6 +245,10 @@ interface Attachment {
   };
   sliderIsolation?: { disabled: boolean; tabIndex: string | null };
   sliderIsolationApplied?: boolean;
+  /** Under a piecewise scale the native range runs in track positions
+   *  (`sliderNativeDomain`): the domain it was last given and the position
+   *  last written with the value it shows. Absent: the range runs in values. */
+  sliderNative?: { domain: SliderNativeDomain; position: string; value: string };
   nativeSliderOperations?: Map<
     number,
     {
@@ -721,6 +728,103 @@ function clearNativeSliderOperation(current: Attachment, operation: number): voi
   if (current.nativeSliderLastInput === operation) current.nativeSliderLastInput = undefined;
 }
 
+/** The value a native range shows, in the slider's units. Under a scale the
+ *  range holds a position: the one last written reads back as exactly the
+ *  value written (never through the lossy inverse), any other converts. */
+function observedSliderValue(current: Attachment, control: HTMLInputElement): string {
+  const native = current.sliderNative;
+  if (!native) return control.value;
+  if (control.value === native.position) return native.value;
+  return String(native.domain.fromNative(Number(control.value)));
+}
+
+/** Show a value on the native range, converting it to a position under a
+ *  scale. */
+function showNativeSliderValue(
+  current: Attachment,
+  control: HTMLInputElement,
+  value: string,
+): void {
+  const native = current.sliderNative;
+  if (!native) {
+    if (control.value !== value) control.value = value;
+    return;
+  }
+  const position = String(native.domain.toNative(Number(value)));
+  if (control.value !== position) control.value = position;
+  current.sliderNative = { ...native, position, value };
+}
+
+/** After an observation under a scale, put the thumb back on the position of
+ *  the value the toolkit holds: a drag between two values' positions leaves
+ *  the thumb on the snapped value, as a stepped native range would. */
+function snapNativeSlider(current: Attachment): void {
+  const native = current.sliderNative;
+  const control = nativeControl(current);
+  if (native && control instanceof HTMLInputElement && control.value !== native.position)
+    control.value = native.position;
+}
+
+/** Write a projection onto the native range: its limits and value in values,
+ *  or in track positions under a scale. ARIA always carries the values. */
+function writeNativeSlider(
+  current: Attachment,
+  control: HTMLInputElement,
+  projection: Readonly<{ value: string; min: number; max: number; step: number }>,
+): void {
+  const domain = sliderNativeDomain(current.controlState.scale, projection.min, projection.max);
+  const valueMin = String(projection.min);
+  const valueMax = String(projection.max);
+  const min = domain ? String(domain.min) : valueMin;
+  const max = domain ? String(domain.max) : valueMax;
+  const step = domain ? String(domain.step) : String(projection.step);
+  const value = domain ? String(domain.toNative(Number(projection.value))) : projection.value;
+  current.sliderNative = domain ? { domain, position: value, value: projection.value } : undefined;
+  // Native ranges sanitize each assignment: limits before the value.
+  if (control.min !== min) control.min = min;
+  if (control.max !== max) control.max = max;
+  if (control.step !== step) control.step = step;
+  if (control.value !== value) control.value = value;
+  if (control.getAttribute("aria-valuemin") !== valueMin)
+    control.setAttribute("aria-valuemin", valueMin);
+  if (control.getAttribute("aria-valuemax") !== valueMax)
+    control.setAttribute("aria-valuemax", valueMax);
+  if (control.getAttribute("aria-valuenow") !== projection.value)
+    control.setAttribute("aria-valuenow", projection.value);
+}
+
+/** Redraw a slider's marks and re-express its native range when its marks,
+ *  scale, range or orientation changed. */
+function projectSliderControl(
+  current: Attachment,
+  changes: Partial<ControlState>,
+  range: Readonly<{ min: number; max: number }> | null = current.sliderProjection?.accepted ?? null,
+): void {
+  if (
+    !("marks" in changes) &&
+    !("scale" in changes) &&
+    !("orientation" in changes) &&
+    !("min" in changes) &&
+    !("max" in changes)
+  )
+    return;
+  const layer = current.element.querySelector<HTMLElement>(`[${SLIDER_MARKS_ATTRIBUTE}]`);
+  // The range the native range was last given wins over control state that
+  // may not have caught up with it yet.
+  if (layer)
+    projectSliderMarks(
+      current.element,
+      layer,
+      range ? { ...current.controlState, min: range.min, max: range.max } : current.controlState,
+    );
+  // A scale arrives as control state, not a projection: re-express the
+  // accepted projection in the new domain.
+  const accepted = current.sliderProjection?.accepted;
+  const control = nativeControl(current);
+  if ("scale" in changes && accepted && control instanceof HTMLInputElement)
+    writeNativeSlider(current, control, accepted);
+}
+
 function applyNativeSliderResult(
   tree: DomTree,
   current: Attachment,
@@ -737,8 +841,7 @@ function applyNativeSliderResult(
     )
       continue;
     const control = nativeControl(current);
-    if (control instanceof HTMLInputElement && control.value !== effect.value)
-      control.value = effect.value;
+    if (control instanceof HTMLInputElement) showNativeSliderValue(current, control, effect.value);
   }
   if (!event) return;
   if (result.nativeDefault === "suppress") event.preventDefault();
@@ -761,10 +864,11 @@ function settleNativeSlider(
     type: "slider-native-change",
     id: current.id,
     operation,
-    observedValue: control.value,
+    observedValue: observedSliderValue(current, control),
     notification,
   });
   applyNativeSliderResult(tree, current, event, result);
+  snapNativeSlider(current);
 }
 
 function scheduleNativeSliderNone(
@@ -827,9 +931,10 @@ function nativeSliderInput(tree: DomTree, current: Attachment, event: Event): vo
       id: current.id,
       operation: pending.operation,
       cause: pending.cause,
-      observedValue: control.value,
+      observedValue: observedSliderValue(current, control),
     });
     applyNativeSliderResult(tree, current, event, result);
+    snapNativeSlider(current);
   } catch (error) {
     pending.phase = "failed";
     if (pending.cause !== "pointer") scheduleNativeSliderNone(tree, current, pending);
@@ -945,9 +1050,18 @@ function elementFor(
       return label;
     }
     case "slider": {
+      // A wrapper holding the native range (the control element) and the
+      // marks layer, so marks and labels never re-realize the slider. The
+      // wrapper takes the range's box (native-controls-css.ts); the layer is
+      // empty and draws nothing until the slider has marks.
+      const wrapper = document.createElement("span");
+      wrapper.setAttribute(SLIDER_WRAPPER_ATTRIBUTE, "");
       const input = document.createElement("input");
       input.type = "range";
-      return input;
+      const marks = document.createElement("span");
+      marks.setAttribute(SLIDER_MARKS_ATTRIBUTE, "");
+      wrapper.append(marks, input);
+      return wrapper;
     }
     case "progress":
       return document.createElement("progress");
@@ -1913,12 +2027,13 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
     // A vertical range is laid out natively (vertical writing mode), so
     // hit testing, keys and the focus ring follow the real axis. The base
     // sheet keys its transposed track/thumb rules off this private hook.
-    if ("orientation" in changes)
-      setAttribute(
-        element,
-        "data-yore-orientation",
-        changes.orientation === "vertical" ? "vertical" : undefined,
-      );
+    if ("orientation" in changes) {
+      const orientation = changes.orientation === "vertical" ? "vertical" : undefined;
+      setAttribute(element, "data-yore-orientation", orientation);
+      // The wrapper takes the range's box, transposed when vertical.
+      if (attachment.element !== element)
+        setAttribute(attachment.element, "data-yore-orientation", orientation);
+    }
   }
   if ("value" in changes) {
     const value = changes.value ?? "";
@@ -2289,6 +2404,7 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
       ...ordinary
     } = snapshot.state.control;
     applyControl(attachment, ordinary);
+    projectSliderControl(attachment, ordinary);
     if (!attachment.sliderIsolationApplied)
       isolateSlider(attachment, { disabled: true, tabIndex: true });
     else if (attachment.sliderIsolation)
@@ -2375,7 +2491,10 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     resolvedLayout: {},
     resolvedPaint: {},
     home: tree,
-    controlElement: compoundControl ? element.querySelector<HTMLInputElement>("input") : null,
+    controlElement:
+      compoundControl || snapshot.kind === "slider"
+        ? element.querySelector<HTMLInputElement>("input")
+        : null,
     contentElement: compoundControl ? element.querySelector<HTMLElement>("span") : null,
     contentRoot,
     windowFrame: snapshot.state.content.windowFrame
@@ -3055,6 +3174,7 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   attachment.nativeSliderPointers?.clear();
   attachment.nativeSliderKeyDefault = undefined;
   attachment.nativeSliderLastInput = undefined;
+  if (attachment.kind === "slider") releaseSliderMarks(attachment.element);
   attachment.titledFrameDisposer?.();
   attachment.edgeStrokesDisposer?.();
   attachment.insetBackground?.dispose();
@@ -4834,6 +4954,8 @@ export class DomWidgetRenderer
     if (!Number.isSafeInteger(revision) || revision <= ledger.issuedRevision)
       throw new Error("DOM Slider projection revision is stale");
     const previousRevision = ledger.acceptedRevision;
+    // Never accepted: the range still holds what realization gave it, in
+    // values (no projection has put it in positions yet).
     const previous = ledger.accepted ?? {
       id: value.id,
       value: control.value,
@@ -4857,17 +4979,10 @@ export class DomWidgetRenderer
         throw new Error("DOM Slider projection lifetime is stale");
     };
     const apply = (projection: SliderProjectionValue): void => {
-      const min = String(projection.min);
-      const max = String(projection.max);
-      const step = String(projection.step);
-      if (control.min !== min) control.min = min;
-      if (control.max !== max) control.max = max;
-      if (control.step !== step) control.step = step;
-      if (control.value !== projection.value) control.value = projection.value;
-      if (control.getAttribute("aria-valuemin") !== min) control.setAttribute("aria-valuemin", min);
-      if (control.getAttribute("aria-valuemax") !== max) control.setAttribute("aria-valuemax", max);
-      if (control.getAttribute("aria-valuenow") !== projection.value)
-        control.setAttribute("aria-valuenow", projection.value);
+      writeNativeSlider(current, control, projection);
+      // The range may have moved: marks follow it.
+      if (projection.min !== previous.min || projection.max !== previous.max)
+        projectSliderControl(current, { min: projection.min, max: projection.max }, projection);
     };
     return {
       commit: () => {
@@ -5195,6 +5310,7 @@ export class DomWidgetRenderer
           } else if (current.kind === "slider") {
             const { value: _value, min: _min, max: _max, step: _step, ...ordinary } = patch.changes;
             applyControl(current, ordinary);
+            projectSliderControl(current, patch.changes);
             if (current.sliderIsolation)
               isolateSlider(current, {
                 disabled: "enabled" in ordinary,
@@ -5809,9 +5925,10 @@ export function domRemoteDesktopPointer(sample: DesktopPointerSample): boolean {
             id: target.id,
             operation,
             cause: "pointer",
-            observedValue: control.value,
+            observedValue: observedSliderValue(target, control),
           }),
         );
+        snapNativeSlider(target);
       }
       if (sample.type === "up") {
         applyNativeSliderResult(
@@ -5822,7 +5939,7 @@ export function domRemoteDesktopPointer(sample: DesktopPointerSample): boolean {
             type: "slider-native-change",
             id: target.id,
             operation,
-            observedValue: control.value,
+            observedValue: observedSliderValue(target, control),
             notification: "change",
           }),
         );

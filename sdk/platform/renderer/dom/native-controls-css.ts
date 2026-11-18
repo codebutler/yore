@@ -7,19 +7,48 @@
 
 import { CHECK_CONTROL_DEFAULTS as C } from "../check-control-defaults.ts";
 import { ICON_ASSETS } from "../icon-assets.ts";
-import { SLIDER_DEFAULTS as S } from "../slider-defaults.ts";
+import { SLIDER_DEFAULTS as S, sliderIntrinsicSize } from "../slider-defaults.ts";
+import { domFontFamily } from "./dom-fonts.ts";
 import { cssColor as color } from "./css-color.ts";
 
 const accent = (opacity: number) => color({ token: "accent", opacity });
 const fg = (opacity: number) => color({ token: "foreground", opacity });
 const input = color({ token: "input" });
 const cursor = (name: string) => `var(--cursor-${name})`;
+const uiFont = domFontFamily("ui") ?? "sans-serif";
 const checkMask = `url(../../../../../${ICON_ASSETS[C.checkIcon]}) center/contain no-repeat`;
 // Centres the thumb on the track.
 const thumbOffset = (S.trackHeight - S.thumbHeight) / 2 - S.borderWidth;
 const box = `input[type="checkbox"], input[type="radio"]`;
 const range = `input[type="range"]`;
 const vertical = `${range}[data-yore-orientation="vertical"]`;
+
+/** Marks a Slider's wrapper: it holds the marks layer and the native range,
+ *  and takes the box the bare range used to have. */
+export const SLIDER_WRAPPER_ATTRIBUTE = "data-yore-slider";
+/** Marks the wrapper's marks layer (empty for a slider without marks). */
+export const SLIDER_MARKS_ATTRIBUTE = "data-yore-slider-marks";
+/** On a wrapper whose slider has marks: the layer draws the track (under
+ *  the marks), and the native range shows only its thumb. */
+export const SLIDER_MARKED_ATTRIBUTE = "data-yore-slider-marked";
+/** On a wrapper whose horizontal slider has labelled marks: it grows the
+ *  label row under the track. */
+export const SLIDER_LABELLED_ATTRIBUTE = "data-yore-slider-labelled";
+/** The track a marked slider's layer draws. */
+export const SLIDER_TRACK_ATTRIBUTE = "data-yore-slider-track";
+/** One mark in the layer; its value is the mark's tone. */
+export const SLIDER_MARK_ATTRIBUTE = "data-yore-slider-mark";
+/** One label in the layer. */
+export const SLIDER_LABEL_ATTRIBUTE = "data-yore-slider-label";
+/** A labelled slider's height: the track band and the label row, the same
+ *  intrinsic size the Skia renderer lays out. */
+export const SLIDER_LABELLED_HEIGHT = sliderIntrinsicSize("horizontal", [
+  { value: 0, label: "0" },
+]).height;
+const wrapper = `[${SLIDER_WRAPPER_ATTRIBUTE}]`;
+const wrapperVertical = `${wrapper}[data-yore-orientation="vertical"]`;
+const wrapped = `${wrapper} > ${range}`;
+const marksLayer = `${wrapper} > [${SLIDER_MARKS_ATTRIBUTE}]`;
 
 export const NATIVE_CONTROLS_CSS = `
 ${box} {
@@ -142,5 +171,77 @@ ${vertical}::-webkit-slider-thumb {
   height: ${String(S.thumbWidth)}px;
   margin-top: 0;
   margin-left: ${String(thumbOffset)}px;
+}
+/* A Slider widget's range sits in a wrapper that takes the bare range's box
+   (size, margin, line alignment); the range fills it as a flex item. The
+   range inherits the wrapper's specified width only so the wrapper's minimum
+   in a crowded row is what the bare range's was: its px width, or nothing
+   for a percentage (a range is compressible). Its used size is the flex
+   item's. */
+${wrapper} {
+  display: inline-flex;
+  position: relative;
+  box-sizing: border-box;
+  width: ${String(S.width)}px;
+  height: ${String(S.height)}px;
+  margin: 0 ${String(S.margin)}px;
+  vertical-align: middle;
+}
+${wrapperVertical} {
+  width: ${String(S.height)}px;
+  height: ${String(S.width)}px;
+  margin: ${String(S.margin)}px 0;
+}
+${wrapped} {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  width: inherit;
+  height: auto;
+  margin: 0;
+}
+${marksLayer} {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+${marksLayer}:empty { display: none; }
+${wrapper}:has(> ${range}:disabled) > [${SLIDER_MARKS_ATTRIBUTE}] { opacity: ${String(S.disabledOpacity)}; }
+/* Marked: the range paints above the layer and only its thumb shows; the
+   layer's track sits where the native one was (sliderGeometry). */
+${wrapper}[${SLIDER_MARKED_ATTRIBUTE}] > ${range} { position: relative; }
+${wrapper}[${SLIDER_MARKED_ATTRIBUTE}] > ${range}::-webkit-slider-runnable-track {
+  background: transparent;
+  border-color: transparent;
+}
+${wrapper}[${SLIDER_MARKED_ATTRIBUTE}] > ${range}::-moz-range-track {
+  background: transparent;
+  border-color: transparent;
+}
+${wrapper}[${SLIDER_LABELLED_ATTRIBUTE}] { height: ${String(SLIDER_LABELLED_HEIGHT)}px; }
+${wrapper}[${SLIDER_LABELLED_ATTRIBUTE}] > ${range} {
+  flex: 1 1 0;
+  align-self: flex-start;
+  height: ${String(S.height)}px;
+}
+${marksLayer} > * { position: absolute; box-sizing: border-box; }
+${marksLayer} > [${SLIDER_TRACK_ATTRIBUTE}] {
+  background: ${input};
+  border: ${String(S.borderWidth)}px solid ${accent(S.trackBorderOpacity)};
+}
+${marksLayer} > [${SLIDER_MARK_ATTRIBUTE}="solid"] { background: ${fg(S.markOpacity)}; }
+${marksLayer} > [${SLIDER_MARK_ATTRIBUTE}="hollow"] { border: 1px solid ${fg(S.hollowOpacity)}; }
+${marksLayer} > [${SLIDER_MARK_ATTRIBUTE}="hatched"] > svg {
+  display: block;
+  stroke: ${fg(S.hatchOpacity)};
+  stroke-width: 1px;
+  shape-rendering: crispEdges;
+}
+${marksLayer} > [${SLIDER_LABEL_ATTRIBUTE}] {
+  white-space: nowrap;
+  font-family: ${uiFont};
+  font-size: ${String(S.labelSize)}px;
+  line-height: ${String(Math.ceil(S.labelSize * 1.25))}px;
+  color: ${fg(S.markOpacity)};
 }
 `;

@@ -144,6 +144,16 @@ export class Slider extends Widget {
 
   override control(changes: Partial<ControlState>): this {
     const range = sliderState({ ...this.state.control, ...changes });
+    // A range change must keep the scale valid: a scale that no longer
+    // matches would quietly map linearly while the keys still follow it.
+    if ("min" in changes || "max" in changes) {
+      const scale = changes.scale ?? this.state.control.scale ?? [];
+      const problem = sliderScaleProblem(scale, range.min, range.max);
+      if (problem !== null)
+        throw new Error(
+          `Slider.valueScale: ${problem} (clear the scale before changing the range, then set it again)`,
+        );
+    }
     return super.control({ ...changes, ...range, value: String(range.value) }).semantics({
       valueNow: range.value,
       valueMin: range.min,
@@ -201,7 +211,9 @@ export class Slider extends Widget {
    * The segments must start at the minimum, end at the maximum and follow on
    * from each other (`to` of one is `from` of the next), each with `from`
    * below `to` and a share above 0; shares count relative to their sum. An
-   * empty list is linear. Set min and max first. Keys still move by value:
+   * empty list is linear. Set min and max first; changing either while a
+   * scale is set throws unless the scale still fits, so clear it with an
+   * empty list first. Keys still move by value:
    * an arrow is one step wherever the thumb is.
    *
    * @example

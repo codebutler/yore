@@ -1144,8 +1144,10 @@ export interface ControlState {
    *  `pageStop` is not false. Absent or empty: no marks. */
   readonly marks?: readonly SliderMark[];
   /** Slider only: a piecewise-linear scale mapping values to track positions
-   *  (`slider-scale.ts`). Absent or empty: linear. Validated by the widget;
-   *  geometry falls back to linear if it no longer matches min/max. */
+   *  (`slider-scale.ts`). Absent or empty: linear. Validated by the widget,
+   *  which also refuses a min/max change that would leave it unmatched;
+   *  geometry maps linearly while a renderer has seen only one of the two
+   *  updates. */
   readonly scale?: readonly SliderSegment[];
   readonly progress?: number | null;
   /** Who executes a plain Tab / Shift+Tab press while this control holds

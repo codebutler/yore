@@ -226,6 +226,28 @@ test("an invalid scale throws naming the gap", () => {
   expect(new Slider(0, 0, 10).valueScale([]).getValueScale()).toEqual([]);
 });
 
+test("a range change that leaves the scale unmatched throws at the setter and changes nothing", () => {
+  const slider = new Slider(5, 0, 10).valueScale([
+    { from: 0, to: 4, share: 1 },
+    { from: 4, to: 10, share: 1 },
+  ]);
+  expect(() => slider.max(20)).toThrow(/^Slider\.valueScale: .*maximum 20/);
+  expect(() => slider.min(-1)).toThrow(/^Slider\.valueScale: .*minimum -1/);
+  expect(slider.getMin()).toBe(0);
+  expect(slider.getMax()).toBe(10);
+  // A change the scale still fits, and the documented way to move the range.
+  expect(slider.max(10).getMax()).toBe(10);
+  slider
+    .valueScale([])
+    .max(20)
+    .valueScale([
+      { from: 0, to: 4, share: 1 },
+      { from: 4, to: 20, share: 1 },
+    ]);
+  expect(slider.getMax()).toBe(20);
+  expect(slider.getValueScale()).toHaveLength(2);
+});
+
 test("labels are refused on a vertical slider, either order", () => {
   expect(() => new Slider(0).vertical().marks([{ value: 5, label: "5" }])).toThrow(/vertical/);
   expect(() => new Slider(0).marks([{ value: 5, label: "5" }]).vertical()).toThrow(/vertical/);

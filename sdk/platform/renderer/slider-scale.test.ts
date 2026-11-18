@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
   placeLabels,
+  placeSliderLabels,
   scaleFraction,
   scaleValue,
   sliderLabelRowHeight,
   sliderMarkBox,
   sliderMarkGeometry,
+  sliderNativeDomain,
   sliderScaleProblem,
+  SLIDER_NATIVE_POSITIONS,
 } from "./slider-scale.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderIntrinsicSize } from "./slider-defaults.ts";
 import type { Rect } from "./types.ts";
@@ -152,5 +155,63 @@ describe("slider scale", () => {
       rect(8, 5, 5, 8),
     );
     expect(sliderMarkBox(band, { at: 10, tone: "none" }, "horizontal")).toBeNull();
+  });
+
+  test("a native range under a scale runs in positions, and every whole value survives the round trip", () => {
+    // Task 4's three segments, and the Atlas shape: 190 years in a 0.20
+    // share (about 1.05 positions a year) beside one segment per slot.
+    const atlas = [
+      { from: 1790, to: 1980, share: 0.2 },
+      ...[1980, 1990, 1992, 2000, 2006, 2010].map((from, index, all) => ({
+        from,
+        to: all[index + 1] ?? 2025,
+        share: 0.8 / all.length,
+      })),
+    ];
+    for (const scale of [S, atlas]) {
+      const domain = sliderNativeDomain(scale, 1790, 2025);
+      if (!domain) throw new Error("a valid scale has a native domain");
+      expect([domain.min, domain.max, domain.step]).toEqual([0, SLIDER_NATIVE_POSITIONS, 1]);
+      for (let year = 1790; year <= 2025; year++) {
+        const position = domain.toNative(year);
+        expect(Number.isInteger(position)).toBe(true);
+        // The step (1) snaps the read-back to the value written.
+        expect(Math.round(domain.fromNative(position))).toBe(year);
+      }
+      expect(domain.toNative(1790)).toBe(0);
+      expect(domain.toNative(2025)).toBe(SLIDER_NATIVE_POSITIONS);
+      expect(domain.fromNative(0)).toBe(1790);
+      expect(domain.fromNative(SLIDER_NATIVE_POSITIONS)).toBe(2025);
+    }
+    expect(sliderNativeDomain(S, 1792, 2025)).toBeNull();
+    expect(sliderNativeDomain([], 1790, 2025)).toBeNull();
+    expect(sliderNativeDomain(undefined, 1790, 2025)).toBeNull();
+  });
+
+  test("the scale's parts are built once per scale and rechecked when the range changes", () => {
+    const scale = [...S];
+    expect(scaleFraction(1980, 1790, 2025, scale)).toBeCloseTo(0.2);
+    // The same array against a range it no longer fits maps linearly…
+    expect(scaleFraction(1980, 1790, 2170, scale)).toBeCloseTo(190 / 380);
+    // …and fits again when the range comes back.
+    expect(scaleFraction(1980, 1790, 2025, scale)).toBeCloseTo(0.2);
+  });
+
+  test("labels are centred on their marks, clamped inside, thinned, and under the track", () => {
+    const box = rect(0, 0, 129, 34);
+    const placed = [
+      { at: 2, tone: "none" as const, label: "edge" },
+      { at: 40, tone: "none" as const, label: "a" },
+      { at: 44, tone: "none" as const, label: "b" },
+      { at: 128, tone: "solid" as const, label: "end" },
+    ];
+    const labels = placeSliderLabels(box, placed, "horizontal", (text) => text.length * 6);
+    expect(labels.map((label) => label.text)).toEqual(["edge", "a", "end"]);
+    expect(labels[0]?.left).toBe(0);
+    expect(labels[1]?.left).toBe(37);
+    expect(labels[2]?.left).toBe(129 - 18);
+    for (const label of labels)
+      expect(label.top).toBe(SLIDER_DEFAULTS.height + SLIDER_DEFAULTS.labelGap);
+    expect(placeSliderLabels(box, placed, "vertical", () => 6)).toEqual([]);
   });
 });

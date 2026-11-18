@@ -354,3 +354,24 @@ as filed and may sit a little off.
 
 Each disc downloads once and then works offline. Remove ones you don't want
 from Packages in Settings.
+
+## Years Atlas does not have
+
+Some years have no edition, because no faithful copy of that year's map can
+be had:
+
+**1990.** The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.
+
+**1994.** No copy of the 1994 edition can be downloaded today.
+
+**1995.** No copy of the 1995 edition can be downloaded today.
+
+**1997.** The only copy online was re-packaged and corrected by a third party, so it is not the map the Census Bureau published.
+
+**1998.** No copy of the 1998 edition can be downloaded today.
+
+**2004 (both editions).** Both 2004 editions survive only in a research archive that needs an account.
+
+**2005 First Edition.** The 2005 First Edition survives only in a research archive that needs an account.
+
+**Before 1980.** No street map of the country exists in a form Atlas can read.

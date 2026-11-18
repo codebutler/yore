@@ -4,14 +4,23 @@
 
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { TILE_DEG } from "./tiger/format.ts";
+import { BASE_MAPS, EDITIONS, editionById } from "./catalog.ts";
 
-/** The TIGER editions, by edition id. */
-export const TIGER_EDITIONS: readonly string[] = ["atlas-1992", "atlas-2000", "atlas-2006"];
+export * from "./catalog.ts";
+
+/** The TIGER editions, by edition id, ascending (the catalog's tiger-rt and
+ *  tiger-shp rows). */
+export const TIGER_EDITIONS: readonly string[] = EDITIONS.filter(
+  (e) => e.kind === "tiger-rt" || e.kind === "tiger-shp",
+).map((e) => e.id);
 
 /** Every road edition Atlas knows, by id: the built-in highways, Detailed
- *  and the TIGER editions (data-source.ts's road rows; a test keeps the two
- *  in step). */
-export const ROAD_EDITIONS: readonly string[] = ["base", "atlas-data", ...TIGER_EDITIONS];
+ *  and the catalog's editions, ascending (the Layers panel's road rows are
+ *  ROAD_ROWS from the same catalog). */
+export const ROAD_EDITIONS: readonly string[] = [
+  ...BASE_MAPS.map((b) => b.id),
+  ...EDITIONS.map((e) => e.id),
+];
 
 /** Whether an edition id names a road edition Atlas knows. */
 export function isRoadEdition(edition: string): boolean {
@@ -25,7 +34,7 @@ export function isTigerEdition(edition: string): boolean {
 
 /** A TIGER edition's year ("atlas-2006" → 2006), or null for any other edition. */
 export function tigerEditionYear(edition: string): number | null {
-  return isTigerEdition(edition) ? Number(edition.slice("atlas-".length)) : null;
+  return isTigerEdition(edition) ? (editionById(edition)?.year ?? null) : null;
 }
 
 /** meta.json's `tiger` member (scripts/atlas/tiger/disc.ts discMeta). */

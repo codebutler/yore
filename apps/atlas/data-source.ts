@@ -27,6 +27,7 @@ import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { hasDirectionsData } from "./layers.ts";
 import { tigerMeta, type TigerMeta } from "./editions.ts";
+import { ROAD_ROWS } from "./catalog.ts";
 import type { EditionData } from "./route-client.ts";
 import { parse } from "../../sdk/std/json.ts";
 import {
@@ -66,12 +67,20 @@ export { CancelError };
 //     order is coarse→fine, and per layer type the renderer lets the finest
 //     loaded provider win (see draw() in index.js). `region` is descriptive
 //     metadata (labels), not a filter — geometry bounds itself.
-export const LAYER_SOURCES = [
-  { id: "base", group: "roads", label: "Built-in highways", sub: "Natural Earth", builtin: true },
-  { id: "atlas-data", group: "roads", label: "Detailed", sub: "Natural Earth" },
-  { id: "atlas-2006", group: "roads", label: "2006 Edition", sub: "TIGER/Line" },
-  { id: "atlas-2000", group: "roads", label: "2000 Edition", sub: "TIGER/Line" },
-  { id: "atlas-1992", group: "roads", label: "1992 Edition", sub: "TIGER/Line" },
+/** One Layers row: a road source (`group: "roads"`) or an overlay. */
+export interface LayerSource {
+  id: string;
+  label: string;
+  sub: string;
+  group?: "roads";
+  builtin?: true;
+  overlay?: boolean;
+  region?: string;
+  provides?: string[];
+}
+export const LAYER_SOURCES: LayerSource[] = [
+  // The road rows come from the edition catalog (catalog.ts ROAD_ROWS).
+  ...ROAD_ROWS.map((r): LayerSource => ({ ...r, group: "roads" })),
   {
     id: "atlas-terrain",
     overlay: true,

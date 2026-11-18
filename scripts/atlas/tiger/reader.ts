@@ -14,6 +14,7 @@ import {
   type Layout,
   layoutFor,
   RT2_POINTS,
+  RT7_FILE,
   type RecordType,
   type Vintage,
 } from "./layouts.ts";
@@ -98,6 +99,12 @@ export interface RT7 {
   name: string;
   lon?: number;
   lat?: number;
+  /**
+   * Why the row breaks its dictionary, when it does: a blank FILE (BV "No"),
+   * as CT 2002 TGR09001.RT7 line 74 files it, with no name and a +0/+0 point
+   * that is dropped. Counted in `CountyStats.quirks`, never refused.
+   */
+  quirk?: string;
 }
 /**
  * A geographic entity's name from RTC (2000, 2006) or the 1992 NAM file.
@@ -190,7 +197,14 @@ function range(r: Row, side: "L" | "R"): RangeRaw {
   };
 }
 
-function parseLine(type: RecordType, s: Row, n: Num, raw: Raw): unknown {
+function parseLine(
+  type: RecordType,
+  vintage: Vintage,
+  line: string,
+  s: Row,
+  n: Num,
+  raw: Raw,
+): unknown {
   switch (type) {
     case "1": {
       const side1 = s("SIDE1");
@@ -256,8 +270,13 @@ function parseLine(type: RecordType, s: Row, n: Num, raw: Raw): unknown {
       const rec: RT7 = { land: n("LAND"), cfcc: s("CFCC"), name: s("LANAME") };
       const lon = n("LALONG");
       const lat = n("LALAT");
-      if (!Number.isNaN(lon)) rec.lon = lon;
-      if (!Number.isNaN(lat)) rec.lat = lat;
+      const blankFile = line.slice(RT7_FILE.begin - 1, RT7_FILE.end).trim() === "";
+      // A +0/+0 point on a row with no FILE is a placeholder, not a place.
+      const placeholder = blankFile && lon === 0 && lat === 0;
+      if (!placeholder && !Number.isNaN(lon)) rec.lon = lon;
+      if (!placeholder && !Number.isNaN(lat)) rec.lat = lat;
+      if (blankFile)
+        rec.quirk = `RT7 row with a blank FILE${placeholder ? " (+0/+0 point dropped)" : ""}`;
       return rec;
     }
     case "C": {
@@ -269,7 +288,7 @@ function parseLine(type: RecordType, s: Row, n: Num, raw: Raw): unknown {
       // DATAYR 1999 rows with a blank NAME (some with 0xFF codes).
       if (!rtcYearUsed(dataYear)) {
         const rec: EntityName = { kind: null, entity, state: "", code: "", name: "", dataYear };
-        const quirk = rtcQuirk(dataYear, raw);
+        const quirk = rtcQuirk(vintage, dataYear, raw);
         if (quirk !== null) rec.quirk = quirk;
         return rec;
       }
@@ -303,12 +322,22 @@ function parseLine(type: RecordType, s: Row, n: Num, raw: Raw): unknown {
 }
 
 /**
- * Why an unread RTC row would fail its dictionary, or null: NAME blank, or
- * STATE/COUNTY/FIPS holding bytes other than digits and blanks.
+ * Whether a release's dictionary lets RTC's NAME be blank (BV "Yes"):
+ * dictionaries/2002.json, 2003.json and 2005.json do; 1999's does not, and
+ * neither do the untranscribed releases, as the reader has always read them.
  */
-function rtcQuirk(dataYear: string, raw: Raw): string | null {
+export function rtcNameMayBeBlank(vintage: Vintage): boolean {
+  return vintage === 2002 || vintage === 2003 || vintage === 2005;
+}
+
+/**
+ * Why an unread RTC row would fail its dictionary, or null: NAME blank where
+ * the release forbids it, or STATE/COUNTY/FIPS holding bytes other than
+ * digits and blanks.
+ */
+function rtcQuirk(vintage: Vintage, dataYear: string, raw: Raw): string | null {
   const why: string[] = [];
-  if (raw("NAME").trim() === "") why.push("blank NAME");
+  if (!rtcNameMayBeBlank(vintage) && raw("NAME").trim() === "") why.push("blank NAME");
   if (!/^[\d ]*$/.test(raw("STATE") + raw("COUNTY") + raw("FIPS"))) why.push("codes not digits");
   return why.length ? `RTC ${dataYear} row read for its year only: ${why.join(", ")}` : null;
 }
@@ -316,7 +345,9 @@ function rtcQuirk(dataYear: string, raw: Raw): string | null {
 /**
  * Whether an RTC row's DATAYR is one Atlas names from: 2000's codes, or blank
  * (current, 2006). 1999's RT1 files 2000's (TENTATIVE) codes too: Middlesex's
- * Clinton CDP is 15420 in RT1 and under DATAYR 2000, 15595 under 1990.
+ * Clinton CDP is 15420 in RT1 and under DATAYR 2000, 15595 under 1990. So do
+ * 2002, 2003 and 2005's: across CT, every RT1 place and cousub code is named
+ * by a 2000 or blank row; their 200n, CQR0 and EC02 rows rename none.
  */
 export function rtcYearUsed(dataYear: string): boolean {
   return dataYear === "2000" || dataYear === "";
@@ -369,7 +400,7 @@ export function readRecords(
     if (layout.tag !== null && line[0] !== layout.tag) {
       reader.fail(`record type is "${String(line[0])}", expected "${layout.tag}"`);
     }
-    out.push(parseLine(type, reader.str, reader.num, reader.raw));
+    out.push(parseLine(type, vintage, line, reader.str, reader.num, reader.raw));
   }
   return out;
 }

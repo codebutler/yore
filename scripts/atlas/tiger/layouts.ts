@@ -162,6 +162,14 @@ const RT6: Layout = {
   },
 };
 
+/**
+ * RT7's FILE (the state and county code), which the reader does not keep
+ * but checks: BV "No" in every transcribed dictionary, filed blank once in CT
+ * (2002 TGR09001.RT7 line 74). Not a layout field, so the layouts stay as
+ * the families print them.
+ */
+export const RT7_FILE = { begin: 6, end: 10 } as const;
+
 const RT7: Layout = {
   length: 74,
   tag: "7",
@@ -239,6 +247,14 @@ export const RELEASE_TYPES: Partial<Record<Vintage, readonly RecordType[]>> = {
   // needs no override.
   1999: ["1", "2", "4", "5", "6", "7", "C"],
   2000: ["1", "2", "4", "5", "6", "7", "C"],
+  // dictionaries/2002.json, 2003.json and 2005.json print every field the
+  // reader uses at L02's (2006's) columns: RT5 56 characters with FEAT at
+  // 11–18, RTC 122 with NAME at 63. What fills RTC's 53–62 differs (2002:
+  // reserved RS-C1/RS-C2; 2003 and 2005: CSACNECTA, CBSANECTA, COMMREG,
+  // RS-C2), but the reader reads none of it, so none needs an override.
+  2002: ["1", "2", "4", "5", "6", "7", "C"],
+  2003: ["1", "2", "4", "5", "6", "7", "C"],
+  2005: ["1", "2", "4", "5", "6", "7", "C"],
   2006: ["1", "2", "4", "5", "6", "7", "C"],
 };
 

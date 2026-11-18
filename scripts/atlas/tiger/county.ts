@@ -107,8 +107,9 @@ export interface CountyStats {
   nameConflicts: Record<string, number>;
   /**
    * Records accepted though they break their dictionary, by reason (the
-   * reader's `EntityName.quirk`): CT 1999's DATAYR 1999 RTC rows with a blank
-   * NAME and 0xFF codes. Read for their year only, never named from.
+   * reader's `EntityName.quirk` and `RT7.quirk`): CT 1999's DATAYR 1999 RTC
+   * rows with a blank NAME and 0xFF codes, read for their year only and never
+   * named from; CT 2002's RT7 row with a blank FILE and a +0/+0 point.
    */
   quirks: Record<string, number>;
 }
@@ -157,12 +158,17 @@ export interface ReleaseRules {
  * codes (ruling 2 of the TIGER plan) and mean neither imputed nor excluded.
  * The 2000 doc (Census 2000 TIGER/Line, p. 3-22) lists blank, 0 (not
  * imputed) and 1 (imputed). The 2006 doc §3 adds 2, "exclude from
- * geocoding". 1999's (dictionaries/1999.json `imputeFlags`) are 2000's.
+ * geocoding". The transcribed releases' come from dictionaries/<year>.json
+ * `imputeFlags`: 1999's and 2002's are 2000's; 2003 and 2005 add 2, "Exclude
+ * from geocoding", as 2006 does.
  */
 export const RELEASE_RULES: Partial<Record<Vintage, ReleaseRules>> = {
   1992: { names: "NAM", imputeFlags: null, excludeFlag: null },
   1999: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
   2000: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
+  2002: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
+  2003: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
+  2005: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
   2006: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
 };
 
@@ -290,7 +296,7 @@ export function assembleCounty(
     undocumentedFlags: {},
     quirks: {},
   };
-  for (const r of names)
+  for (const r of [...names, ...rt7])
     if (r.quirk !== undefined) stats.quirks[r.quirk] = (stats.quirks[r.quirk] ?? 0) + 1;
   // South Carolina's secondary road numbers ("State Hwy S-10-123") are its own.
   const routeCtx = { sc: state === "45" };

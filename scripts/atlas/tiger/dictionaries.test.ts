@@ -17,7 +17,8 @@ import {
   lineErrors,
   type DictionaryRecordType,
 } from "./dictionaries.ts";
-import { layoutFor, RELEASE_TYPES } from "./layouts.ts";
+import { layoutFor, RELEASE_TYPES, RT7_FILE } from "./layouts.ts";
+import { rtcNameMayBeBlank } from "./reader.ts";
 
 const IMPUTE_FLAGS: Record<number, string[]> = {
   1999: [" ", "0", "1"],
@@ -112,25 +113,44 @@ describe("TIGER/Line dictionaries", () => {
     ]);
   });
 
-  // Reader field name → the dictionary's, where they differ. 1999 prints
-  // every name the reader uses (RT1's COUSUBL/PLACEL included), so none.
+  // Reader field name → the dictionary's, where they differ. 1999, 2002, 2003
+  // and 2005 print every name the reader uses (RT1's COUSUBL/PLACEL
+  // included), so none.
   const DICTIONARY_NAME: Record<string, string> = {};
 
-  test("every 1999 layout field is in the 1999 dictionary, same columns", () => {
-    const types = RELEASE_TYPES[1999];
-    expect(types).toEqual(["1", "2", "4", "5", "6", "7", "C"]);
-    for (const t of types ?? []) {
-      const L = layoutFor(t, 1999);
-      const D = dictionaryRecord(1999, t as DictionaryRecordType);
-      expect({ t, length: L.length }).toEqual({ t, length: D.length });
-      expect(L.tag).toBe(t);
-      for (const [name, f] of Object.entries(L.fields)) {
-        const d = D.fields.find((x) => x.name === (DICTIONARY_NAME[name] ?? name));
-        expect(d, `RT${t}.${name} is not in the dictionary`).toBeDefined();
-        expect({ t, name, cols: [d?.begin, d?.end] }).toEqual({ t, name, cols: [f.begin, f.end] });
+  for (const y of DICTIONARY_YEARS) {
+    test(`every ${String(y)} layout field is in the ${String(y)} dictionary, same columns`, () => {
+      const types = RELEASE_TYPES[y];
+      expect(types).toEqual(["1", "2", "4", "5", "6", "7", "C"]);
+      for (const t of types ?? []) {
+        const L = layoutFor(t, y);
+        const D = dictionaryRecord(y, t as DictionaryRecordType);
+        expect({ t, length: L.length }).toEqual({ t, length: D.length });
+        expect(L.tag).toBe(t);
+        for (const [name, f] of Object.entries(L.fields)) {
+          const d = D.fields.find((x) => x.name === (DICTIONARY_NAME[name] ?? name));
+          expect(d, `RT${t}.${name} is not in the dictionary`).toBeDefined();
+          expect({ t, name, cols: [d?.begin, d?.end] }).toEqual({
+            t,
+            name,
+            cols: [f.begin, f.end],
+          });
+        }
       }
-    }
-  });
+    });
+
+    test(`${String(y)}: RT7 FILE and the RTC NAME blank rule as the dictionary prints them`, () => {
+      const file = dictionaryRecord(y, "7").fields.find((x) => x.name === "FILE");
+      expect(file).toMatchObject({ begin: RT7_FILE.begin, end: RT7_FILE.end, blank: false });
+      const name = dictionaryRecord(y, "C").fields.find((x) => x.name === "NAME");
+      expect({ y, blank: name?.blank }).toEqual({ y, blank: rtcNameMayBeBlank(y) });
+      // The reader names RTC rows of ENTITY P, M and C (reader.ts RTC_KINDS).
+      const e = dictionary(y).rtcEntity;
+      expect([e["P"], e["M"]]).toEqual(["Place", "County Subdivision"]);
+      // 1999: "County or Equivalent Area"; 2002–2005: "… Statistically Equivalent Entity".
+      expect(e["C"]).toMatch(/^County or (Equivalent Area|Statistically Equivalent Entity)$/);
+    });
+  }
 
   for (const y of DICTIONARY_YEARS) {
     test(`${String(y)} Middlesex records fit the dictionary`, () => {

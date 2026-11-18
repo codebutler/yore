@@ -91,6 +91,25 @@ describe("effectiveClass", () => {
     expect(effectiveClass("P74", null)).toBeNull();
   });
 
+  test("every A code in the 2002, 2003 and 2005 dictionaries is known, and its P twin", () => {
+    // dictionaries/2002.json lists 1999's 46; 2003 adds A00, A19/A29/A39/A49,
+    // A66 and A67 (53); 2005 adds A75 (54) — all codes the 2006 docs list.
+    for (const [y, n] of [
+      [2002, 46],
+      [2003, 53],
+      [2005, 54],
+    ] as const) {
+      const codes = dictionary(y).cfccA;
+      expect({ y, n: codes.length }).toEqual({ y, n });
+      for (const c of codes) {
+        expect(() => effectiveClass(c, null)).not.toThrow();
+        expect(() => effectiveClass(`P${c.slice(1)}`, null)).not.toThrow();
+      }
+    }
+    expect(dictionary(2003).cfccA).toContain("A00");
+    expect(dictionary(2005).cfccA).toContain("A75");
+  });
+
   test("unknown throws", () => {
     for (const c of [
       "A09",

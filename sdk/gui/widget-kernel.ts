@@ -4001,10 +4001,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           },
           prepareProjection: (revision, value) =>
             this.renderer.prepareSliderProjection(this.#tree, revision, value),
-          dispatchInput: (value) =>
-            this.#dispatch({ type: "input", id, value: value.value }, false),
-          dispatchChange: (value) =>
-            this.#dispatch({ type: "change", id, value: value.value, checked: null }, false),
+          dispatchInput: (value, cause) =>
+            this.#dispatch({ type: "input", id, value: value.value, cause }, false),
+          dispatchChange: (value, cause) =>
+            this.#dispatch({ type: "change", id, value: value.value, checked: null, cause }, false),
           projectActive: (active) => {
             if (
               node._root === this &&

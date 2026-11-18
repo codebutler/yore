@@ -5,11 +5,17 @@ import type { NumericRange } from "./input.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
 import { Style } from "../style.ts";
-import type { ControlState, SliderMark, SliderSegment } from "../../../platform/renderer/types.ts";
+import type {
+  ControlState,
+  SliderCause,
+  SliderMark,
+  SliderSegment,
+} from "../../../platform/renderer/types.ts";
 import { sliderScaleProblem } from "../../../platform/renderer/slider-scale.ts";
 import { sliderState } from "../slider-model.ts";
 
 export type {
+  SliderCause,
   SliderMark,
   SliderMarkTone,
   SliderSegment,
@@ -244,20 +250,21 @@ export class Slider extends Widget {
   }
 
   /**
-   * The user moved the thumb: the new value.
+   * The user moved the thumb: the new value, and what moved it ("pointer"
+   * for a drag or a track click, "key" for a key or an assistive step).
    *
    * @wren-design
    */
-  onInput(handler: (value: number) => void): this {
+  onInput(handler: (value: number, cause: SliderCause) => void): this {
     return this.onInputEvent((event) => {
-      handler(Number(event.value));
+      handler(Number(event.value), event.cause ?? "program");
     });
   }
 
   /**
    * The user settled the thumb: the value, once they let go of it, press a
    * key, or release a held key (its repeats move the value live, through
-   * `onInput`, and settle once).
+   * `onInput`, and settle once), and what settled it ("pointer" or "key").
    *
    * @wren-design
    *
@@ -269,9 +276,9 @@ export class Slider extends Widget {
    * });
    * ```
    */
-  onChange(handler: (value: number) => void): this {
+  onChange(handler: (value: number, cause: SliderCause) => void): this {
     return this.onChangeEvent((event) => {
-      handler(Number(event.value));
+      handler(Number(event.value), event.cause ?? "program");
     });
   }
 }

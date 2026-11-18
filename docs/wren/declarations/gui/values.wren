@@ -224,12 +224,13 @@ class Slider is Widget {
   // Input writes the cell.
   linkValue(cell as Signal(of Num)) as Slider
 
-  // The user moved the thumb: the new value.
+  // The user moved the thumb: the new value, and what moved it ("pointer" for
+  // a drag or a track click, "key" for a key or an assistive step).
   onInput(fn as Fn(SliderInputEvent))
 
   // The user settled the thumb: the value, once they let go of it, press a
   // key, or release a held key (its repeats move the value live, through
-  // `onInput`, and settle once).
+  // `onInput`, and settle once), and what settled it ("pointer" or "key").
   onChange(fn as Fn(SliderChangeEvent))
 }
 
@@ -377,8 +378,13 @@ class ColorChange(of T as Widget) {
 
 // What a Slider's Input event carries.
 class SliderInputEvent(of T as Slider) {
-  // The user moved the thumb: the new value.
+  // The user moved the thumb: the new value, and what moved it ("pointer" for
+  // a drag or a track click, "key" for a key or an assistive step).
   value as Num
+
+  // The user moved the thumb: the new value, and what moved it ("pointer" for
+  // a drag or a track click, "key" for a key or an assistive step).
+  cause as "pointer" or "key" or "program"
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
@@ -388,8 +394,13 @@ class SliderInputEvent(of T as Slider) {
 class SliderChangeEvent(of T as Slider) {
   // The user settled the thumb: the value, once they let go of it, press a
   // key, or release a held key (its repeats move the value live, through
-  // `onInput`, and settle once).
+  // `onInput`, and settle once), and what settled it ("pointer" or "key").
   value as Num
+
+  // The user settled the thumb: the value, once they let go of it, press a
+  // key, or release a held key (its repeats move the value live, through
+  // `onInput`, and settle once), and what settled it ("pointer" or "key").
+  cause as "pointer" or "key" or "program"
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

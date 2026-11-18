@@ -68,12 +68,15 @@ class SliderHarness implements MountedSliderHooks {
       publish: () => this.events.push(`publish:${this.semantic.value}:${this.projected.value}`),
     };
   };
-  dispatchInput = (): WidgetEventResponse => {
+  causes: string[] = [];
+  dispatchInput = (_value: SliderProjectionValue, cause: string): WidgetEventResponse => {
+    this.causes.push(`input:${cause}`);
     this.events.push(`input:${this.semantic.value}:${this.projected.value}`);
     this.onInput?.();
     return { type: "ignored" };
   };
-  dispatchChange = (): WidgetEventResponse => {
+  dispatchChange = (_value: SliderProjectionValue, cause: string): WidgetEventResponse => {
+    this.causes.push(`change:${cause}`);
     this.events.push(
       `change:${this.semantic.value}:${this.projected.value}:${String(this.active)}`,
     );
@@ -105,6 +108,23 @@ const startShared = (controller: MountedSliderController) => {
 };
 
 describe("MountedSliderController", () => {
+  test("reports what moved the slider: the pointer or a key", () => {
+    const hooks = new SliderHarness();
+    const controller = new MountedSliderController(id, hooks);
+    startShared(controller);
+    controller.receive({ type: "user-input", operation: 1, value: 60 });
+    controller.receive({
+      type: "pointer-end",
+      operation: 1,
+      value: 60,
+      executor: "shared",
+      canceled: false,
+    });
+    controller.receive({ type: "key-start", operation: 2 });
+    controller.receive({ type: "commit", operation: 2, value: 61, notification: "change" });
+    expect(hooks.causes).toEqual(["input:pointer", "change:pointer", "change:key"]);
+  });
+
   test("commits semantic and projection before input and stores dirty first", () => {
     const hooks = new SliderHarness();
     const controller = new MountedSliderController(id, hooks);

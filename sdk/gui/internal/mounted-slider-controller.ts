@@ -6,7 +6,12 @@ import type {
   SliderControlEffect,
   SliderProjectionValue,
 } from "../../platform/renderer/slider-control-contract.ts";
-import type { ControlState, WidgetEventResponse, WidgetId } from "../../platform/renderer/types.ts";
+import type {
+  ControlState,
+  SliderCause,
+  WidgetEventResponse,
+  WidgetId,
+} from "../../platform/renderer/types.ts";
 import {
   initialSliderBehaviorState,
   transitionSlider,
@@ -39,8 +44,8 @@ export interface MountedSliderHooks {
     rollback(): void;
     publish(): void;
   };
-  dispatchInput(value: SliderProjectionValue): WidgetEventResponse;
-  dispatchChange(value: SliderProjectionValue): WidgetEventResponse;
+  dispatchInput(value: SliderProjectionValue, cause: SliderCause): WidgetEventResponse;
+  dispatchChange(value: SliderProjectionValue, cause: SliderCause): WidgetEventResponse;
   projectActive(active: boolean): void;
   /** Exceptional/lifecycle cleanup only. Normal ingress returns the same
    * mechanical release through SliderControlResult for adapter execution. */
@@ -65,6 +70,8 @@ export class MountedSliderController {
   #accepted: MountedSliderSnapshot;
   #admittedThrough = -1;
   readonly #routes = new Map<number, () => boolean>();
+  /** What started each operation (its publishes report it). */
+  readonly #causes = new Map<number, SliderCause>();
 
   constructor(
     readonly id: WidgetId,
@@ -186,7 +193,10 @@ export class MountedSliderController {
       this.#admittedThrough = operation;
       this.#supersede(input, operation);
     }
-    if (operation !== null && isStart(input)) this.#routes.set(operation, this.hooks.capture());
+    if (operation !== null && isStart(input)) {
+      this.#routes.set(operation, this.hooks.capture());
+      this.#causes.set(operation, input.type === "pointer-start" ? "pointer" : "key");
+    }
     const route = operation === null ? undefined : this.#routes.get(operation);
     if (route && (!route() || !this.hooks.current())) {
       this.#retireOperation(
@@ -255,8 +265,10 @@ export class MountedSliderController {
         };
       throw error;
     } finally {
-      if (operation !== null && !operationLive(this.#state, operation))
+      if (operation !== null && !operationLive(this.#state, operation)) {
         this.#routes.delete(operation);
+        this.#causes.delete(operation);
+      }
     }
     const nativeDefault =
       transitioned.nativeDefault === "suppress" || suppresses(finalResponse) ? "suppress" : "allow";
@@ -279,6 +291,7 @@ export class MountedSliderController {
         }
     } finally {
       this.#routes.clear();
+      this.#causes.clear();
       try {
         this.hooks.retire(error);
       } catch (failure) {
@@ -301,6 +314,7 @@ export class MountedSliderController {
         }
     } finally {
       this.#routes.clear();
+      this.#causes.clear();
     }
     if (failures.length) throw new AggregateError(failures, "Slider cancellation failed");
   }
@@ -363,9 +377,10 @@ export class MountedSliderController {
       this.#project(effect.value, effect.expectedAuthoredRevision);
       return { type: "ignored" };
     }
+    const cause = this.#causes.get(effect.operation) ?? "program";
     return effect.type === "publish-input"
-      ? this.hooks.dispatchInput(this.hooks.snapshot())
-      : this.hooks.dispatchChange(this.hooks.snapshot());
+      ? this.hooks.dispatchInput(this.hooks.snapshot(), cause)
+      : this.hooks.dispatchChange(this.hooks.snapshot(), cause);
   }
 
   #project(value: number, expectedAuthoredRevision: number): void {
@@ -444,6 +459,7 @@ export class MountedSliderController {
           }
     } finally {
       this.#routes.delete(operation);
+      this.#causes.delete(operation);
     }
     if (failures.length) throw new AggregateError(failures, "Slider retirement cleanup failed");
   }

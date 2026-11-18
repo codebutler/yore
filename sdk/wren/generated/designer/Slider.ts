@@ -213,13 +213,14 @@ export const SliderDesign: DesignerControl = {
   events: [
     {
       name: "Input",
-      description: "The user moved the thumb: the new value.",
+      description:
+        'The user moved the thumb: the new value, and what moved it ("pointer" for a drag or a track click, "key" for a key or an assistive step).',
       sample: "SliderInputEvent",
     },
     {
       name: "Change",
       description:
-        "The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once).",
+        'The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once), and what settled it ("pointer" or "key").',
       sample: "SliderChangeEvent",
     },
     {

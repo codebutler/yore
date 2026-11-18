@@ -1076,6 +1076,10 @@ export interface TextSelection {
   readonly direction?: "forward" | "backward" | "none";
 }
 
+/** What moved a slider: the pointer (a drag or a track click), a key (or an
+ *  assistive step), or the program. */
+export type SliderCause = "pointer" | "key" | "program";
+
 /** How a slider mark is drawn on the track: "solid" a filled bar, "hollow" an
  *  outline, "hatched" a diagonally hatched box, "none" nothing (a label only). */
 export type SliderMarkTone = "solid" | "hollow" | "hatched" | "none";
@@ -1661,7 +1665,13 @@ export type WidgetEvent =
       readonly clientY: number;
       readonly modifiers: EventModifiers;
     }
-  | { readonly type: "input"; readonly id: WidgetId; readonly value: string }
+  | {
+      readonly type: "input";
+      readonly id: WidgetId;
+      readonly value: string;
+      /** A slider's: what moved it (absent for other controls). */
+      readonly cause?: SliderCause;
+    }
   | {
       readonly type: "text-input";
       readonly id: WidgetId;
@@ -1672,6 +1682,8 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly value: string;
       readonly checked: boolean | null;
+      /** A slider's: what settled it (absent for other controls). */
+      readonly cause?: SliderCause;
     }
   | {
       /** The kind of event. */

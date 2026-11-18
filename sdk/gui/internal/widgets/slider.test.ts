@@ -297,10 +297,12 @@ test("onChange reports a settled value as a number; value() reports none", () =>
   const renderer = new RecordingRenderer();
   const slider = new Slider(1992, 1790, 2025, 1);
   const settled: number[] = [];
+  const causes: string[] = [];
   const moved: number[] = [];
   slider
-    .onChange((v) => {
+    .onChange((v, cause) => {
       settled.push(v);
+      causes.push(cause);
     })
     .onInput((v) => {
       moved.push(v);
@@ -332,6 +334,8 @@ test("onChange reports a settled value as a number; value() reports none", () =>
       consume() {},
     });
   expect(settled).toEqual([2001]);
+  // A key settled it (a drag reports "pointer").
+  expect(causes).toEqual(["key"]);
   mounted.dispose();
 });
 

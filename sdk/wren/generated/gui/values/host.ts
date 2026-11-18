@@ -90,13 +90,13 @@ export const membersSlider = (o: M.Slider): ClassImpl<typeof D.Slider> => {
     events: {
       ...base.events,
       Input: (fire) => {
-        o.onInput((p0) => {
-          fire({ e: { value: p0 } });
+        o.onInput((p0, p1) => {
+          fire({ e: { value: p0, cause: p1 } });
         });
       },
       Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { value: p0 } });
+        o.onChange((p0, p1) => {
+          fire({ e: { value: p0, cause: p1 } });
         });
       },
     },

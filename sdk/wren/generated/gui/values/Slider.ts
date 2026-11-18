@@ -218,10 +218,13 @@ export const Slider = defineClass("Slider", {
     ),
   },
   events: {
-    Input: event({ e: t.value(SliderInputEvent) }, "The user moved the thumb: the new value."),
+    Input: event(
+      { e: t.value(SliderInputEvent) },
+      'The user moved the thumb: the new value, and what moved it ("pointer" for a drag or a track click, "key" for a key or an assistive step).',
+    ),
     Change: event(
       { e: t.value(SliderChangeEvent) },
-      "The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once).",
+      'The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once), and what settled it ("pointer" or "key").',
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

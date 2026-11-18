@@ -10,10 +10,16 @@ export const SliderChangeEvent = defineValue("SliderChangeEvent", {
   description: "What a Slider's Change event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "Slider" }],
-  fields: { value: t.num, source: t.typeParam("T", t.optional(t.handle(classRef("Slider")))) },
+  fields: {
+    value: t.num,
+    cause: t.enum(["pointer", "key", "program"]),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Slider")))),
+  },
   fieldDocs: {
     value:
-      "The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once).",
+      'The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once), and what settled it ("pointer" or "key").',
+    cause:
+      'The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once), and what settled it ("pointer" or "key").',
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

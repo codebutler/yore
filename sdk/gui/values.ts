@@ -25,6 +25,7 @@
 export { Progress } from "./internal/widgets/progress.ts";
 export {
   Slider,
+  type SliderCause,
   type SliderMark,
   type SliderMarkTone,
   type SliderSegment,

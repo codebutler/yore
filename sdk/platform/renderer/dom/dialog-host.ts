@@ -9,6 +9,7 @@ import { Z_LAYERS } from "../../z-bands.ts";
 import {
   captureWindow,
   disposeWindowHost,
+  invalidateHostedDescendant,
   setWindowHostAlpha,
   setWindowHostBitmapFrozen,
   setWindowHostSkipped,
@@ -55,13 +56,41 @@ const MODAL_BACKDROP_STYLE = {
   opacity: "0",
   transition: `opacity ${String(MODAL_BACKDROP_FADE_MS)}ms ease-out`,
 } as const;
+// The dim has no CSS transition and never changes its opacity: it lives on
+// the desktop's hosted screen, whose composite (html-in-canvas) draws the
+// picture of the dim the browser last recorded. A CSS transition is never
+// seen, and an opacity change is not re-recorded either (measured: opacity 1
+// still drew the dim at its first, faded picture), so the dim was missing or
+// half-faded and flickered as unrelated repaints caught it. `fadeDim` steps
+// the background's own alpha instead, which re-records it, and damages the
+// screen each step.
 const SHEET_DIM_STYLE = {
   position: "absolute",
-  background: cssColor({ token: "foreground", opacity: SHEET_DIM_OPACITY }),
-  opacity: "0",
-  transition: `opacity ${String(SHEET_DIM_FADE_MS)}ms ease-out`,
+  background: cssColor({ token: "foreground", opacity: 0 }),
   pointerEvents: "auto",
 } as const;
+
+const dimLevels = new WeakMap<HTMLElement, number>();
+
+/** Fade `dim` to `to` (0 clear, 1 the full dim) over SHEET_DIM_FADE_MS,
+ *  ease-out, one step a frame. Returns a cancel. */
+function fadeDim(dim: HTMLElement, to: 0 | 1): () => void {
+  const from = dimLevels.get(dim) ?? 0;
+  const start = performance.now();
+  let frame = 0;
+  const step = (now: number) => {
+    const t = Math.min(1, (now - start) / SHEET_DIM_FADE_MS);
+    const level = from + (to - from) * (1 - (1 - t) * (1 - t));
+    dimLevels.set(dim, level);
+    dim.style.background = cssColor({ token: "foreground", opacity: SHEET_DIM_OPACITY * level });
+    invalidateHostedDescendant(dim);
+    if (t < 1) frame = requestAnimationFrame(step);
+  };
+  frame = requestAnimationFrame(step);
+  return () => {
+    cancelAnimationFrame(frame);
+  };
+}
 
 // `localStorage["yore.sheets.debug"] = "1"` → appear/dismiss genie decisions.
 let _sheetDbg: boolean | null = null;
@@ -369,7 +398,11 @@ export function attachSheet(
   acquireSheetBody(body);
   const down = () => options.onDismiss?.();
   dim.addEventListener("mousedown", down);
-  requestAnimationFrame(() => (dim.style.opacity = "1"));
+  let stopFade = fadeDim(dim, 1);
+  const fade = (to: 0 | 1) => {
+    stopFade();
+    stopFade = fadeDim(dim, to);
+  };
 
   const capturedSheetHost = windowHostOf(nativeFrame);
   const capturedParentHost = windowHostOf(nativeParent);
@@ -396,6 +429,7 @@ export function attachSheet(
   const finish = () => {
     if (finished) return;
     finished = true;
+    stopFade();
     releaseInputOwner();
     dim.removeEventListener("mousedown", down);
     releaseSheetBody(body);
@@ -497,7 +531,7 @@ export function attachSheet(
       return false;
     }
     dim.removeEventListener("mousedown", down);
-    dim.style.opacity = "0";
+    fade(0);
     // The dim fades over the slide's length whether or not the parent moves.
     const faded = new Promise<void>((resolve) => setTimeout(resolve, SHEET_SLIDE_MS));
     if (snapshot && motion && identitiesCurrent()) {
@@ -526,7 +560,7 @@ export function attachSheet(
     }
     tearingDown = false;
     restoreNativePresentation();
-    dim.style.opacity = "1";
+    fade(1);
     dim.addEventListener("mousedown", down);
     return false;
   };

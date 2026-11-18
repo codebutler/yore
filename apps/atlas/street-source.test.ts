@@ -6,7 +6,7 @@ import {
   type StreetSource,
   type StreetWorkerLike,
 } from "./street-source.ts";
-import { GEOMETRY_CACHE_TILES, SIMPLIFIED_CACHE_TILES } from "./street-worker.ts";
+import { DRAW_GEOMETRY_CACHE_TILES, DRAW_SIMPLIFIED_CACHE_TILES } from "./street-worker.ts";
 import type { LineBatch } from "./tiger/lines.ts";
 import { STREET_TILE_MICRO } from "./tiger/street-grid.ts";
 
@@ -243,8 +243,8 @@ describe("StreetSource", () => {
     const T = STREET_TILE_MICRO / 1e6;
     const across = Math.floor(be / T) - Math.floor(bw / T) + 2;
     const down = Math.floor(bn / T) - Math.floor(bs / T) + 2;
-    expect(across * down).toBeLessThanOrEqual(GEOMETRY_CACHE_TILES);
-    expect(across * down).toBeLessThanOrEqual(SIMPLIFIED_CACHE_TILES);
+    expect(across * down).toBeLessThanOrEqual(DRAW_GEOMETRY_CACHE_TILES);
+    expect(across * down).toBeLessThanOrEqual(DRAW_SIMPLIFIED_CACHE_TILES);
   });
 
   // Held answers: a pan posts a view every granule, but the map only takes

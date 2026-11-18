@@ -843,9 +843,9 @@ export function encodeAddressShard(entries: AddressEntry[], gzip: Gzip): Uint8Ar
 export interface AddressShard {
   lookup(core: string): Promise<AddressEntry[]>;
   /**
-   * Every street core the shard indexes, sorted. The v1 shard keeps them in
-   * its directory; the v3 shard (address3.ts) does not, and its `cores()`
-   * throws rather than answer from a partial list.
+   * Every street core the shard indexes, sorted. Both shards answer it: the
+   * v1 shard keeps them in its directory, the v3 shard (address3.ts) in a
+   * cores list section of its own.
    */
   cores(): string[];
 }

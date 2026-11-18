@@ -12,7 +12,8 @@ import type { StreetClass } from "./tiger/streets.ts";
  * lazily: the route worker slices them). `address` is keyed by state FIPS
  * code ("09"). `format` is the disc's: "pmtiles" routes on local.bin and
  * graph-geom.bin, "street" on streets.bin (its class table in `classes`),
- * graph.bin v3 and, for previews, lines.bin.
+ * graph.bin v3 and lines.bin (unused by routing until the progressive route
+ * preview lands).
  */
 export type TigerFiles =
   | {

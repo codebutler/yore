@@ -1,6 +1,8 @@
 // simplify.ts — Douglas–Peucker over integer-µdeg points, in local metres.
-// Shared by the street build (quantize.ts, 4 m) and lines.bin's two levels;
-// the street worker's on-the-fly simplification can use it too. Pure and
+// Shared by the street build (quantize.ts, 4 m) and lines.bin's two levels.
+// The street worker's on-the-fly simplification (street-draw.ts) is a
+// different routine on purpose: radial + DP in projected µdeg with reused
+// scratch buffers, for speed per frame. Do not merge the two. Pure and
 // headless.
 
 import { cosPoly } from "./street-length.ts";

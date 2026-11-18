@@ -23,7 +23,8 @@ import {
 import { assembleCounty, type TigerChain } from "./county.ts";
 import { ctFiles } from "./fixture.ts";
 import { planNudges, type NodeEnd } from "./quantize.ts";
-import { deflateRaw9, memoryStreetDisc, runStreetBuckets, type StreetSink } from "./street-pass.ts";
+import { memoryStreetDisc } from "./street-fixture.ts";
+import { deflateRaw9, runStreetBuckets, type StreetSink } from "./street-pass.ts";
 import { StreetsWriter } from "./streets-writer.ts";
 
 const blobOf = (b: Uint8Array): Blob => new Blob([b as BlobPart]);

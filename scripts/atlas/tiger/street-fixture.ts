@@ -7,14 +7,18 @@
 // `streetTileCost` of its geometry block and chains), never local.bin's.
 //
 // `streetRoutingFixture` is Middlesex County, CT built in memory through the
-// street pass (`memoryStreetDisc`); `decodeStreetRouting` serves any
+// street pass (`memoryStreetDisc`, also here: a test fixture, not the
+// builder's); `decodeStreetRouting` serves any
 // street disc's bytes (routing-fixture.ts's `routingFixtureFromIso`).
 
 import { deflateRawSync } from "node:zlib";
+import { atIndex } from "../../../apps/atlas/must.ts";
+import type { AddressPosting } from "../../../apps/atlas/tiger/address3.ts";
 import {
   tileKey,
   TILE_DEG,
   uniqueChains,
+  type TigerGraph,
   type TileChain,
 } from "../../../apps/atlas/tiger/format.ts";
 import { localNet } from "../../../apps/atlas/tiger/graph-router.ts";
@@ -24,15 +28,28 @@ import {
   stitchEdge,
   streetTileReader,
 } from "../../../apps/atlas/tiger/street-routing.ts";
+import { streetCm } from "../../../apps/atlas/tiger/street-length.ts";
 import {
+  encodeStreetsFile,
   openStreetStore,
   type StreetClass,
   type StreetStore,
 } from "../../../apps/atlas/tiger/streets.ts";
+import type { TopoChain } from "../../../apps/atlas/tiger/topology.ts";
+import { BUCKET_DEG, countyPass, memoryBuckets, type BucketOptions } from "./buckets.ts";
+import { assembleCounty } from "./county.ts";
 import { geomLines } from "./find.ts";
+import { ctFiles } from "./fixture.ts";
+import { buildGraphFrom, graphRoadKey } from "./graph-build.ts";
 import type { Vintage } from "./reader.ts";
 import type { RoutingFixture } from "./routing-fixture.ts";
-import { memoryStreetDisc } from "./street-pass.ts";
+import {
+  deflateRaw9,
+  runStreetBuckets,
+  streetClasses,
+  type StreetPassStats,
+} from "./street-pass.ts";
+import { nameBlockOrder } from "./streets-writer.ts";
 
 /**
  * A street disc's streets.bin and graph.bin v3 decoded as the worker reads
@@ -120,4 +137,87 @@ export function streetRoutingFixture(v: Vintage): Promise<StreetRoutingFixture> 
     memo.set(v, f);
   }
   return f;
+}
+
+const endPoint = (pts: [number, number][], e: 0 | 1): [number, number] =>
+  e === 0 ? atIndex(pts, 0) : atIndex(pts, pts.length - 1);
+
+/**
+ * Middlesex County, CT built in memory through the street pass (tests): the
+ * streets.bin bytes, the graph (`streetCm` lengths, members by chain id),
+ * the graph chains' final lines by chain id, the graph build's edge lines
+ * (`geom`), the postings by state, the
+ * class table and the pass's stats (`tlidOfChain` kept).
+ */
+export function memoryStreetDisc(
+  v: Vintage,
+  o: BucketOptions = { bucketDeg: BUCKET_DEG, tileDeg: TILE_DEG },
+): {
+  streets: Uint8Array;
+  graph: TigerGraph;
+  lines: Map<number, [number, number][]>;
+  /** The graph build's edge lines, graph-geom.bin encoded (`graph.geomOffset`). */
+  geom: Uint8Array;
+  postings: Map<string, AddressPosting[]>;
+  classes: StreetClass[];
+  stats: StreetPassStats;
+} {
+  const src = memoryBuckets([
+    countyPass(assembleCounty(ctFiles(v), v, "09", "007"), "09", "007", o),
+  ]);
+  const classes = new Map<string, number>();
+  const tiles: {
+    index: number;
+    tx: number;
+    ty: number;
+    block: Uint8Array;
+    chains: number;
+    reachE: number;
+    reachN: number;
+  }[] = [];
+  const names: { bx: number; by: number; block: Uint8Array }[] = [];
+  const graphChains: TopoChain[] = [];
+  const postings = new Map<string, AddressPosting[]>();
+  const visitors = new Map<number, number[]>();
+  const stats = runStreetBuckets(
+    src,
+    { ...o, classes, keepTlids: true },
+    {
+      tile: (index, tx, ty, block, chains, reachE, reachN) =>
+        tiles.push({ index, tx, ty, block, chains, reachE, reachN }),
+      names: (bx, by, block) => names.push({ bx, by, block }),
+      graphChain: (c) => graphChains.push(c),
+      posting: (st, p) => {
+        const list = postings.get(st);
+        if (list) list.push(p);
+        else postings.set(st, [p]);
+      },
+      visitor: (k, id) => {
+        const list = visitors.get(k);
+        if (list) list.push(id);
+        else visitors.set(k, [id]);
+      },
+    },
+  );
+  tiles.sort((a, b) => a.index - b.index);
+  const streets = encodeStreetsFile(tiles, nameBlockOrder(tiles, names), visitors, deflateRaw9);
+  graphChains.sort((a, b) => a.tlid - b.tlid);
+  const built = buildGraphFrom({
+    count: graphChains.length,
+    tlid: (i) => atIndex(graphChains, i).tlid,
+    end: (i, e) => endPoint(atIndex(graphChains, i).pts, e),
+    layer: (i, e) => atIndex(graphChains, i).ends[e],
+    roadKey: (i) => graphRoadKey(atIndex(graphChains, i)),
+    cm: (i) => streetCm(atIndex(graphChains, i).pts),
+    pts: (i) => atIndex(graphChains, i).pts,
+  });
+  return {
+    streets,
+    graph: { ...built.graph, memberReversed: built.memberReversed },
+    lines: new Map(graphChains.map((c) => [c.tlid, c.pts])),
+    geom: built.geom,
+    postings,
+    classes: streetClasses(classes),
+    stats,
+  };
 }

@@ -26,9 +26,8 @@
 // dataset; nothing else does. DOM-free.
 
 import type { LineBatch } from "./tiger/lines.ts";
-import type { StreetClass } from "./tiger/streets.ts";
 import { zoomFor } from "./street-draw.ts";
-import type { ViewStats } from "./street-worker.ts";
+import type { StreetFiles, ViewStats } from "./street-worker.ts";
 
 /** The slice of Worker the source uses. */
 export interface StreetWorkerLike {
@@ -36,13 +35,6 @@ export interface StreetWorkerLike {
   terminate(): void;
   set onmessage(fn: ((e: { data: unknown }) => void) | null);
   set onerror(fn: ((e: unknown) => void) | null);
-}
-
-export interface StreetSourceFiles {
-  streets: Blob;
-  lines: Blob;
-  places: Blob;
-  classes: StreetClass[];
 }
 
 /** How a source is opened beyond its files: the debug log, and where warnings go (tests capture them). */
@@ -123,7 +115,7 @@ export class StreetSource {
   readonly roads: never[] = [];
   cities: StreetCity[] = [];
   batches: readonly LineBatch[] = [];
-  readonly #files: StreetSourceFiles;
+  readonly #files: StreetFiles;
   readonly #edition: string;
   readonly #spawn: () => StreetWorkerLike;
   readonly #debug: boolean;
@@ -144,7 +136,7 @@ export class StreetSource {
   #ready: { resolve: () => void; reject: (e: Error) => void } | null = null;
 
   constructor(
-    files: StreetSourceFiles,
+    files: StreetFiles,
     editionId: string,
     spawn: () => StreetWorkerLike,
     options: StreetSourceOptions = {},
@@ -341,7 +333,7 @@ export class StreetSource {
 
 /** Opens a street disc's map source: spawns its worker and waits for it to open the files. */
 export async function openStreetSource(
-  files: StreetSourceFiles,
+  files: StreetFiles,
   editionId: string,
   spawn: () => StreetWorkerLike = spawnStreetWorker,
   options: StreetSourceOptions = {},

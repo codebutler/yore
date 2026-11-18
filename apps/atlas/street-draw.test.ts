@@ -4,15 +4,35 @@ import { tigerFilesFromIso } from "../../scripts/atlas/tiger/iso-files.ts";
 import { atIndex } from "./must.ts";
 import {
   appendBatchPieces,
-  batchTiles,
+  assembleBatches,
   drawPlan,
   simplifyChain,
+  simplifyTile,
   toleranceMicro,
   zoomFor,
 } from "./street-draw.ts";
 import { openStreetDrawer } from "./street-worker.ts";
 import { drawClass } from "./tiger/classes.ts";
-import { openStreetStore, type StreetStore, type TileGeometry } from "./tiger/streets.ts";
+import type { LineBatch } from "./tiger/lines.ts";
+import {
+  openStreetStore,
+  type StreetClass,
+  type StreetStore,
+  type TileGeometry,
+} from "./tiger/streets.ts";
+
+/** Store tiles → batches of `want`'s classes, each chain simplified for zoom z (no box: every chain). */
+function batchTiles(
+  tiles: TileGeometry[],
+  classes: readonly StreetClass[],
+  z: number,
+  want: readonly string[],
+): LineBatch[] {
+  return assembleBatches(
+    tiles.map((t) => simplifyTile(t, classes, z, want)),
+    want,
+  );
+}
 
 const ISO = new URL("../../test-fixtures/atlas-1992-ct-street.iso", import.meta.url);
 

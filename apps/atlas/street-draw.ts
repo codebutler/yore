@@ -270,19 +270,6 @@ export function assembleBatches(
   return out;
 }
 
-/** Store tiles → batches of `want`'s classes, each chain simplified for zoom z, classed by `drawClass`. */
-export function batchTiles(
-  tiles: TileGeometry[],
-  classes: readonly StreetClass[],
-  z: number,
-  want: readonly string[],
-): LineBatch[] {
-  return assembleBatches(
-    tiles.map((t) => simplifyTile(t, classes, z, want)),
-    want,
-  );
-}
-
 /**
  * A batch's lines (µdeg) as screen pieces, appended to `out`: each line is
  * projected and cut where it leaves the screen grown by `mx`/`my` pixels, as

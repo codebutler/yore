@@ -50,11 +50,11 @@ import {
 // 1920×1080 view at CT density and a 2560×1440 one in rural country; the
 // worker's worst case is 192 MB.
 /** Decoded tiles kept, and their bytes. */
-export const GEOMETRY_CACHE_TILES = 12_288;
-export const GEOMETRY_CACHE_BYTES = 96_000_000;
+export const DRAW_GEOMETRY_CACHE_TILES = 12_288;
+export const DRAW_GEOMETRY_CACHE_BYTES = 96_000_000;
 /** Simplified (tile, zoom) entries kept, and their bytes. */
-export const SIMPLIFIED_CACHE_TILES = 12_288;
-export const SIMPLIFIED_CACHE_BYTES = 96_000_000;
+export const DRAW_SIMPLIFIED_CACHE_TILES = 12_288;
+export const DRAW_SIMPLIFIED_CACHE_BYTES = 96_000_000;
 /** Missing tiles `coalesceRuns` may join a run across. */
 export const RUN_GAP_TILES = 8;
 
@@ -108,13 +108,13 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
   const places = JSON.parse(placesText) as PlacesFile;
   const landmarks = places.landmarks ?? [];
   const geometry = promiseLru<number, TileGeometry>({
-    count: GEOMETRY_CACHE_TILES,
-    bytes: GEOMETRY_CACHE_BYTES,
+    count: DRAW_GEOMETRY_CACHE_TILES,
+    bytes: DRAW_GEOMETRY_CACHE_BYTES,
     sizeOf: geometryBytes,
   });
   const simplified = promiseLru<string, SimplifiedTile>({
-    count: SIMPLIFIED_CACHE_TILES,
-    bytes: SIMPLIFIED_CACHE_BYTES,
+    count: DRAW_SIMPLIFIED_CACHE_TILES,
+    bytes: DRAW_SIMPLIFIED_CACHE_BYTES,
     sizeOf: simplifiedBytes,
   });
 

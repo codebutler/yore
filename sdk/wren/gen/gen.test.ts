@@ -967,6 +967,13 @@ export class Feed {
     void keys;
     return this;
   }
+  /** Changes the keys in one place. */
+  spliceRowKeys(at: number, removed: number, keys: readonly (string | number)[]): this {
+    void at;
+    void removed;
+    void keys;
+    return this;
+  }
   /** Picks the row with that key. */
   selectedKey(key: string | number | null): this {
     void key;

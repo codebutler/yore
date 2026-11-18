@@ -335,6 +335,10 @@ class FakeList {
     }
     return this
   }
+  spliceRowKeys(at, removed, keys) {
+    var next = _keys[0...at] + keys + _keys[(at + removed)...(_keys.count)]
+    return rowKeys(next)
+  }
   // Realizes every key's row (at once, or when the test says: a list that
   // builds its rows later, as the page does, outside the program's effects).
   deferred { _deferred = true }

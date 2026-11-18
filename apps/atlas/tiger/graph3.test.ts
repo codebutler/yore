@@ -10,7 +10,7 @@ import { buildGraph } from "../../../scripts/atlas/tiger/graph-build.ts";
 import { finalPoints, homeTile, planNudges } from "../../../scripts/atlas/tiger/quantize.ts";
 import { atIndex } from "../must.ts";
 import { chainId, hilbertIndex, writeStreetHeader } from "./codec.ts";
-import { encodeGraph, TILE_DEG, type GraphRoad, type TigerGraph } from "./format.ts";
+import { decodeLine, encodeGraph, TILE_DEG, type GraphRoad, type TigerGraph } from "./format.ts";
 import { canonicalGraph, decodeGraph3, encodeGraph3 } from "./graph3.ts";
 import { layerChains, topoInput, type TopoChain } from "./topology.ts";
 
@@ -29,7 +29,7 @@ async function rejects(p: Promise<unknown>, re: RegExp): Promise<void> {
 }
 
 /** Middlesex 1992's routable chains at their Task 2 points, each tlid a chain id. */
-function middlesex(): TigerGraph {
+function middlesex(): { g: TigerGraph; chains: TopoChain[]; geom: Uint8Array } {
   const chains = layerChains(
     assembleCounty(ctFiles(1992), 1992, "09", "007").chains.flatMap((x) =>
       x.cls === null ? [] : [topoInput({ ...x, cls: x.cls })],
@@ -57,10 +57,14 @@ function middlesex(): TigerGraph {
     return { ...c, pts: atIndex(fin, i), tlid: chainId(t, k) };
   });
   const built = buildGraph(ided);
-  return { ...built.graph, memberReversed: built.memberReversed };
+  return {
+    g: { ...built.graph, memberReversed: built.memberReversed },
+    chains: ided,
+    geom: built.geom,
+  };
 }
 
-const g = middlesex();
+const { g, chains, geom } = middlesex();
 
 describe("graph.bin v3", () => {
   test("a Middlesex 1992 graph round-trips to canonicalGraph", async () => {
@@ -71,6 +75,33 @@ describe("graph.bin v3", () => {
     expect(back).toEqual(canonicalGraph(g));
     expect(back.geomOffset.length).toBe(0);
     expect(Array.from(back.tlids)).toEqual(Array.from(g.tlids));
+  });
+
+  test("members stitched by id in their stored direction give each edge's line", async () => {
+    const back = await decodeGraph3(encodeGraph3(g, deflate));
+    const ptsOf = new Map(chains.map((c) => [c.tlid, c.pts]));
+    let loopEdges = 0;
+    let loopMembers = 0;
+    for (let e = 0; e < back.edgeA.length; e++) {
+      if (back.edgeA[e] === back.edgeB[e]) loopEdges++;
+      const line: [number, number][] = [];
+      for (let k = atIndex(back.tlidFirst, e); k < atIndex(back.tlidFirst, e + 1); k++) {
+        const pts = ptsOf.get(atIndex(back.tlids, k)) ?? [];
+        const a = atIndex(pts, 0);
+        const z = atIndex(pts, pts.length - 1);
+        if (a[0] === z[0] && a[1] === z[1]) loopMembers++;
+        const seq = atIndex(back.memberReversed ?? [], k) === 1 ? [...pts].reverse() : pts;
+        for (let i = line.length === 0 ? 0 : 1; i < seq.length; i++) line.push(atIndex(seq, i));
+      }
+      const want = decodeLine(
+        geom.subarray(atIndex(g.geomOffset, e), atIndex(g.geomOffset, e + 1)),
+      );
+      expect(line).toEqual(want);
+    }
+    // The fixture covers loops: Middlesex 1992 has two loop edges and a loop
+    // member chain, which stitch forward only by its stored bit.
+    expect(loopEdges).toBeGreaterThanOrEqual(1);
+    expect(loopMembers).toBeGreaterThanOrEqual(1);
   });
 
   test("the same graph with its nodes given in another order encodes to the same bytes", () => {

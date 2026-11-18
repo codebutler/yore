@@ -249,7 +249,12 @@ function parse(raw: Uint8Array, at: (where: string) => void): TigerGraph {
     edgeA[e] = a;
     edgeB[e] = b;
     edgeCm[e] = cm;
-    edgeRoad[e] = r.uvarint();
+    const road = r.uvarint();
+    // Every road takes more than one byte of the JSON: bound the index before
+    // a Uint32Array store could wrap it.
+    if (road >= roadBytes)
+      throw new Error(`names road ${String(road)} of at most ${String(roadBytes)}`);
+    edgeRoad[e] = road;
   }
   const tlidFirst = new Uint32Array(m + 1);
   const tlids = new Float64Array(t);

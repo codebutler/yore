@@ -105,13 +105,17 @@ export function encodeLines(
 ): Uint8Array {
   const F = LINES_FILE;
   const m = g.edgeA.length;
+  // Each edge's record goes straight into its cell's writer: only the
+  // encoded bytes are held, never every edge's full line.
   interface Cell {
     cx: number;
     cy: number;
-    edges: number[];
+    edges: number;
+    w: ByteWriter;
   }
   const cells = new Map<string, Cell>();
-  const lines: [number, number][][] = [];
+  const cellAt: Cell[] = [];
+  const indexOf = new Uint32Array(m);
   for (let e = 0; e < m; e++) {
     const pts = line(e);
     if (pts.length < 2) throw new Error(`${F}: edge ${String(e)} has ${String(pts.length)} points`);
@@ -132,38 +136,29 @@ export function encodeLines(
     const key = `${String(cx)},${String(cy)}`;
     let c = cells.get(key);
     if (!c) {
-      c = { cx, cy, edges: [] };
+      c = { cx, cy, edges: 0, w: new ByteWriter() };
       cells.set(key, c);
     }
-    c.edges.push(e);
-    lines.push(pts);
+    cellAt.push(c);
+    indexOf[e] = c.edges++;
+    const road = atIndex(g.roads, atIndex(g.edgeRoad, e));
+    c.w.u8(CLASSES.indexOf(drawClass(road.cls, "")));
+    for (const { meters, q } of LINE_LEVELS) {
+      const lp = levelPoints(pts, meters, q);
+      c.w.uvarint(lp.length);
+      let px = (cx * CELL_MICRO) / q;
+      let py = (cy * CELL_MICRO) / q;
+      for (const [x, y] of lp) {
+        c.w.svarint(x - px).svarint(y - py);
+        px = x;
+        py = y;
+      }
+    }
   }
   const sorted = [...cells.values()].sort((a, b) => a.cx - b.cx || a.cy - b.cy);
-
-  const blocks: Uint8Array[] = [];
-  const cellOf = new Int32Array(m);
-  const indexOf = new Uint32Array(m);
-  sorted.forEach((c, ci) => {
-    const w = new ByteWriter();
-    c.edges.forEach((e, i) => {
-      cellOf[e] = ci;
-      indexOf[e] = i;
-      const road = atIndex(g.roads, atIndex(g.edgeRoad, e));
-      w.u8(CLASSES.indexOf(drawClass(road.cls, "")));
-      for (const { meters, q } of LINE_LEVELS) {
-        const pts = levelPoints(atIndex(lines, e), meters, q);
-        w.uvarint(pts.length);
-        let px = (c.cx * CELL_MICRO) / q;
-        let py = (c.cy * CELL_MICRO) / q;
-        for (const [x, y] of pts) {
-          w.svarint(x - px).svarint(y - py);
-          px = x;
-          py = y;
-        }
-      }
-    });
-    blocks.push(deflate(w.finish()));
-  });
+  const rank = new Map(sorted.map((c, i) => [c, i]));
+  const cellOf = Int32Array.from(cellAt, (c) => rank.get(c) ?? -1);
+  const blocks = sorted.map((c) => deflate(c.w.finish()));
 
   const dir = new ByteWriter().uvarint(sorted.length);
   let off = LINES_HEADER_BYTES;
@@ -176,7 +171,7 @@ export function encodeLines(
       .svarint(c.cy - pcy)
       .uvarint(off)
       .uvarint(len)
-      .uvarint(c.edges.length);
+      .uvarint(c.edges);
     pcx = c.cx;
     pcy = c.cy;
     off += len;
@@ -344,6 +339,10 @@ export async function openLines(blob: Blob): Promise<LinesReader> {
     return out;
   });
   const mapRaw = await inflateNamed(await readRange(blob, mapOffset, mapLen, mapWhat), mapWhat);
+  // Every edge takes at least two bytes of the map: refuse a header count
+  // the map cannot hold before allocating for it.
+  if (2 * m > mapRaw.length)
+    throw new Error(`${mapWhat}: ${String(m)} edges in ${String(mapRaw.length)} bytes`);
   const cellOf = new Uint32Array(m);
   const indexOf = new Uint32Array(m);
   parseNamed(mapRaw, mapWhat, (r) => {

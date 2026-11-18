@@ -41,14 +41,17 @@ export class ByteWriter {
     return this;
   }
 
-  /** A signed integer, zigzag-coded (|n| < 2^52). */
+  /** A signed integer, zigzag-coded; |n| ≥ 2^52 throws. */
   svarint(n: number): this {
-    if (!Number.isSafeInteger(n))
-      throw new RangeError(`svarint: ${String(n)} is not a safe integer`);
+    if (!Number.isInteger(n) || Math.abs(n) >= 2 ** 52)
+      throw new RangeError(`svarint: ${String(n)} is not an integer with |n| < 2^52`);
     return this.uvarint(n >= 0 ? n * 2 : -n * 2 - 1);
   }
 
+  /** One byte, 0..255; anything else throws. */
   u8(n: number): this {
+    if (!Number.isInteger(n) || n < 0 || n > 255)
+      throw new RangeError(`u8: ${String(n)} is not 0..255`);
     this.#room(1);
     this.#buf[this.#len++] = n;
     return this;
@@ -94,6 +97,7 @@ export class ByteReader {
     for (;;) {
       const v = this.#next();
       n += (v % 128) * mul;
+      if (n > Number.MAX_SAFE_INTEGER) throw new Error(`${this.#what}: varint exceeds 2^53 - 1`);
       if (v < 128) return n;
       mul *= 128;
       if (mul > 2 ** 56) throw new Error(`${this.#what}: varint too long`);
@@ -109,7 +113,10 @@ export class ByteReader {
     return this.#next();
   }
 
+  /** The next n bytes as a VIEW of the underlying buffer (not a copy). */
   bytes(n: number): Uint8Array {
+    if (!Number.isInteger(n) || n < 0)
+      throw new RangeError(`${this.#what}: bad byte count ${String(n)}`);
     if (this.#p + n > this.#b.length) throw new Error(`${this.#what}: truncated`);
     const out = this.#b.subarray(this.#p, this.#p + n);
     this.#p += n;
@@ -120,6 +127,8 @@ export class ByteReader {
 /** The 12-byte v3 file header. */
 export function writeStreetHeader(magic: string, codec: number = CODEC_DEFLATE_RAW): Uint8Array {
   if (magic.length !== 4) throw new Error(`header: magic ${magic} is not 4 characters`);
+  if (!Number.isInteger(codec) || codec < 0 || codec > 255)
+    throw new RangeError(`header: codec ${String(codec)} is not 0..255`);
   const out = new Uint8Array(HEADER_BYTES);
   for (let i = 0; i < 4; i++) out[i] = magic.charCodeAt(i);
   new DataView(out.buffer).setUint32(4, STREET_FORMAT_VERSION, true);
@@ -138,6 +147,8 @@ export function readStreetHeader(head: Uint8Array, magic: string, what: string):
   const codec = atIndex(head, 8);
   if (codec !== CODEC_DEFLATE_RAW)
     throw new Error(`${what}: codec ${String(codec)} is not supported`);
+  for (let i = 9; i < HEADER_BYTES; i++)
+    if (atIndex(head, i) !== 0) throw new Error(`${what}: reserved header bytes are not zero`);
   return { codec };
 }
 
@@ -177,7 +188,12 @@ export function hilbertIndex(tx: number, ty: number): number {
   return d;
 }
 
-/** Interleave two 12-bit coordinates (x in the even bits) into a Morton key. */
+/**
+ * Interleave two 12-bit coordinates (x in the even bits) into a Morton key.
+ * Domain 0..4095, made for a tile's offset within its 0.5° bucket (10 tiles
+ * wide) and similar small grids; it takes no HILBERT_OFFSET, so a caller with
+ * whole-country tile coordinates must reduce them first.
+ */
 export function mortonKey(x: number, y: number): number {
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= 4096 || y >= 4096)
     throw new RangeError(`mortonKey: ${String(x)},${String(y)} is outside 0..4095`);
@@ -190,6 +206,8 @@ export const CHAIN_ID_STRIDE = 65536;
 
 /** A chain's id: its tile's index in directory order, then its index in the tile. */
 export function chainId(tileIndex: number, i: number): number {
+  if (!Number.isInteger(tileIndex) || tileIndex < 0)
+    throw new RangeError(`chainId: tile index ${String(tileIndex)} is not a non-negative integer`);
   if (!Number.isInteger(i) || i < 0 || i >= CHAIN_ID_STRIDE)
     throw new RangeError(
       `chainId: index ${String(i)} is outside 0..${String(CHAIN_ID_STRIDE - 1)}`,

@@ -39,7 +39,37 @@ describe("varints", () => {
   });
 });
 
+describe("hardening", () => {
+  test("writers and readers refuse out-of-range values", () => {
+    expect(() => new ByteWriter().u8(300)).toThrow("u8");
+    expect(() => new ByteWriter().u8(-1)).toThrow("u8");
+    expect(() => new ByteWriter().u8(1.5)).toThrow("u8");
+    expect(() => new ByteWriter().uvarint(2 ** 53)).toThrow();
+    expect(() => new ByteWriter().uvarint(-1)).toThrow();
+    expect(() => new ByteWriter().svarint(2 ** 52)).toThrow();
+    expect(() => new ByteWriter().svarint(-(2 ** 52))).toThrow();
+    expect(() => writeStreetHeader("ATS1", 256)).toThrow("codec");
+    const nine = new Uint8Array([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f]);
+    expect(() => new ByteReader(nine, "f").uvarint()).toThrow("f: varint exceeds");
+    const r = new ByteReader(new Uint8Array(4), "f");
+    expect(() => r.bytes(-1)).toThrow("f: bad byte count");
+    expect(() => r.bytes(1.5)).toThrow("f: bad byte count");
+    expect(() => chainId(-1, 0)).toThrow();
+    expect(() => chainId(1.5, 0)).toThrow();
+  });
+});
+
 describe("header", () => {
+  test("is exactly these 12 bytes", () => {
+    expect([...writeStreetHeader("ATS1")]).toEqual([
+      0x41, 0x54, 0x53, 0x31, 3, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+  });
+  test("refuses nonzero reserved bytes", () => {
+    const h = writeStreetHeader("ATS1");
+    h[10] = 1;
+    expect(() => readStreetHeader(h, "ATS1", "f")).toThrow("f: reserved header bytes are not zero");
+  });
   test("round-trips and is 12 bytes", () => {
     const h = writeStreetHeader("ATS1");
     expect(h.length).toBe(12);

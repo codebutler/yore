@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { chainCm, TILE_DEG } from "./format.ts";
-import { cellMicro, cosPoly, quantCell, streetCm } from "./street-length.ts";
+import { cellMicro, cosPoly, quantCell, streetCm, streetMeters } from "./street-length.ts";
 
 describe("cosPoly", () => {
   test("is within 1e-10 of Math.cos on 0..1.6, 1e-11 up to 72°N", () => {
@@ -8,6 +8,21 @@ describe("cosPoly", () => {
       expect(Math.abs(cosPoly(x) - Math.cos(x))).toBeLessThan(1e-10);
       if (x <= 1.26) expect(Math.abs(cosPoly(x) - Math.cos(x))).toBeLessThan(1e-11);
     }
+  });
+});
+
+describe("golden values", () => {
+  // Pinned exact doubles: a change of formula, or a Math.cos swap, fails here,
+  // and a second engine can be checked against them.
+  test("cosPoly and streetMeters are bit-stable", () => {
+    expect(cosPoly(0.7)).toBe(0.7648421872844883);
+    const pts: [number, number][] = [
+      [-71_000_000, 42_000_000],
+      [-70_999_000, 42_000_500],
+      [-70_998_200, 42_001_100],
+    ];
+    expect(streetMeters(pts)).toBe(193.51763782281978);
+    expect(streetCm(pts)).toBe(19352);
   });
 });
 

@@ -9,8 +9,17 @@ import { deflateRawSync } from "node:zlib";
 import { routingFixture } from "../../../scripts/atlas/tiger/routing-fixture.ts";
 import { streetRoutingFixture } from "../../../scripts/atlas/tiger/street-fixture.ts";
 import { atIndex, must } from "../must.ts";
-import { chainId, hilbertIndex } from "./codec.ts";
-import { tileKey, TILE_DEG, tileOfMicro, type TigerGraph, type TileChain } from "./format.ts";
+import { CHAIN_ID_STRIDE, chainId, HILBERT_OFFSET, hilbertIndex } from "./codec.ts";
+import { AddressShard3Builder, openAddressShard } from "./address3.ts";
+import {
+  tileKey,
+  TILE_DEG,
+  tileOfMicro,
+  type GraphRoad,
+  type TigerGraph,
+  type TileChain,
+} from "./format.ts";
+import { decodeGraph3, encodeGraph3 } from "./graph3.ts";
 import { STREET_BLOCK_COST, STREET_CHAIN_COST, streetTileCost } from "./graph-router.ts";
 import type { Feature } from "./names.ts";
 import { cellMicro, streetCm } from "./street-length.ts";
@@ -152,11 +161,36 @@ interface HandTile {
   reachN?: number;
 }
 
-/** The whole file; `visit` maps a tile to the TLIDs (homed elsewhere) that visit it. */
+/**
+ * `n` empty tiles that sort before every tile the tests use: the first `n`
+ * of the Hilbert curve's 512 × 512 corner square (the curve fills it with
+ * indices 0..262,143), far from bucket (-145, 83).
+ */
+function fillerTiles(n: number): HandTile[] {
+  if (n === 0) return [];
+  const cells: { tx: number; ty: number; h: number }[] = [];
+  for (let x = 0; x < 512; x++)
+    for (let y = 0; y < 512; y++) {
+      const tx = x - HILBERT_OFFSET;
+      const ty = y - HILBERT_OFFSET;
+      cells.push({ tx, ty, h: hilbertIndex(tx, ty) });
+    }
+  cells.sort((a, b) => a.h - b.h);
+  return cells.slice(0, n).map(({ tx, ty }) => ({ tx, ty, chains: [] }));
+}
+
+/**
+ * The whole file; `visit` maps a tile to the TLIDs (homed elsewhere) that
+ * visit it. `filler` empty tiles go first in the directory, so the tiles
+ * given sit at index `filler` on (past 65,535 their chain ids pass 2^32).
+ */
 async function handStore(
-  tiles: HandTile[],
+  given: HandTile[],
   visit: [number, number, number][] = [],
+  filler = 0,
 ): Promise<{ store: StreetStore; idOf: Map<number, number> }> {
+  const fill = fillerTiles(filler);
+  const tiles = [...fill, ...given];
   const order = [...tiles].sort((a, b) => hilbertIndex(a.tx, a.ty) - hilbertIndex(b.tx, b.ty));
   const ordered = order.map((t) => orderTileChains(t.chains, t.tx, t.ty));
   const idOf = new Map<number, number>();
@@ -168,17 +202,32 @@ async function handStore(
     const k = order.findIndex((t) => t.tx === tx && t.ty === ty);
     visitors.set(k, [...(visitors.get(k) ?? []), must(idOf.get(tlid), "visitor")]);
   }
+  const fillerSet = new Set(fill);
+  // One empty block serves every filler tile: an empty tile's bytes name no place.
+  const empty = fill[0] ? encodeTileGeometry(fill[0].tx, fill[0].ty, [], deflate) : null;
   const bytes = encodeStreetsFile(
     order.map((t, i) => ({
       tx: t.tx,
       ty: t.ty,
-      block: encodeTileGeometry(t.tx, t.ty, atIndex(ordered, i), deflate),
+      block:
+        fillerSet.has(t) && empty
+          ? empty
+          : encodeTileGeometry(t.tx, t.ty, atIndex(ordered, i), deflate),
       chains: t.chains.length,
       reachE: t.reachE ?? 0,
       reachN: t.reachN ?? 0,
     })),
-    // Every tile here is in one bucket (-145, 83).
-    [{ bx: -145, by: 83, block: encodeBucketNames(ordered, deflate) }],
+    // Every given tile is in one bucket (-145, 83); the fillers have no names block.
+    [
+      {
+        bx: -145,
+        by: 83,
+        block: encodeBucketNames(
+          ordered.filter((_, i) => !fillerSet.has(atIndex(order, i))),
+          deflate,
+        ),
+      },
+    ],
     visitors,
     deflate,
   );
@@ -474,4 +523,109 @@ describe("stitchEdge on a hand-made store", () => {
       /chain id/,
     );
   });
+});
+
+// A national disc has ~322k directory tiles, so its chain ids pass 2^32
+// (tile index × 65,536). These tests put the store's tiles past index
+// 65,535 and carry such ids through every column that holds one.
+describe("chain ids past 2^32", () => {
+  const FILLER = 65_600;
+  const a = at(TX, TY, 10, 10);
+  const b = at(TX, TY, 60, 10);
+  const c = at(TX, TY, 60, 80);
+  const one = chain(1, [a, at(TX, TY, 30, 5), b]);
+  const two = chain(2, [c, at(TX, TY, 70, 40), b]);
+  // Reaches three tiles east: a visitor of (TX+2, TY) and (TX+3, TY).
+  const long = chain(4, [at(TX, TY, 10, 2000), at(TX + 3, TY, 100, 2000)]);
+  let built: Promise<{ store: StreetStore; idOf: Map<number, number> }> | null = null;
+  const make = () =>
+    (built ??= handStore(
+      [
+        { tx: TX, ty: TY, chains: [one, two, long], reachE: 3 },
+        { tx: TX + 2, ty: TY, chains: [] },
+        { tx: TX + 3, ty: TY, chains: [] },
+      ],
+      [
+        [TX + 2, TY, 4],
+        [TX + 3, TY, 4],
+      ],
+      FILLER,
+    ));
+  const road: GraphRoad = {
+    cls: "A4",
+    identity: "N:MAIN ST",
+    name: "Main St",
+    lvl: "O",
+    state: "09",
+  };
+
+  test("the store's ids are past 2^32 and name their home tile", async () => {
+    const { store, idOf } = await make();
+    const home = store.find(TX, TY);
+    expect(home).toBeGreaterThanOrEqual(FILLER);
+    for (const t of [1, 2, 4]) {
+      const id = must(idOf.get(t), "id");
+      expect(id).toBeGreaterThan(2 ** 32);
+      expect(Math.floor(id / CHAIN_ID_STRIDE)).toBe(home);
+      expect(store.homeTile(id)).toEqual([TX, TY]);
+    }
+  }, 60_000);
+
+  test("visitors: the long chain is listed on the tiles it reaches and read from them", async () => {
+    const { store, idOf } = await make();
+    const L = must(idOf.get(4), "long");
+    for (const tx of [TX + 2, TX + 3]) expect(store.visitors(store.find(tx, TY))).toEqual([L]);
+    const r = streetTileReader(store);
+    for (const tx of [TX + 1, TX + 2, TX + 3])
+      expect((await r.tile(tx, TY)).map((x) => x.tlid)).toEqual([L]);
+    const ids = (await r.tile(TX, TY)).map((x) => x.tlid).sort(byNum);
+    expect(ids).toEqual([1, 2, 4].map((t) => must(idOf.get(t), "id")).sort(byNum));
+  }, 60_000);
+
+  test("graph.bin v3 members round-trip and stitch from the store", async () => {
+    const { store, idOf } = await make();
+    const g: TigerGraph = {
+      nodeLon: Int32Array.from([a[0], c[0]]),
+      nodeLat: Int32Array.from([a[1], c[1]]),
+      nodeLayer: new Uint8Array(2),
+      first: new Uint32Array(3),
+      adjEdge: new Uint32Array(0),
+      edgeA: Uint32Array.from([0]),
+      edgeB: Uint32Array.from([1]),
+      edgeCm: Uint32Array.from([1234]),
+      edgeRoad: Uint32Array.from([0]),
+      geomOffset: new Float64Array(0),
+      tlidFirst: Uint32Array.from([0, 2]),
+      tlids: Float64Array.from([must(idOf.get(1), "one"), must(idOf.get(2), "two")]),
+      memberReversed: Uint8Array.from([0, 1]),
+      roads: [road],
+    };
+    const back = await decodeGraph3(encodeGraph3(g, deflate));
+    expect([...back.tlids]).toEqual([...g.tlids]);
+    expect([...must(back.memberReversed, "reversed")]).toEqual([0, 1]);
+    const edge = back.nodeLon[atIndex(back.edgeA, 0)] === a[0] ? 0 : -1;
+    expect(edge).toBe(0);
+    const line = await stitchEdge(store, back, 0, geometryCache(store));
+    expect(line).toEqual([...one.pts, must(two.pts[1], "p"), must(two.pts[0], "p")]);
+  }, 60_000);
+
+  test("v3 address postings keep the id and place it by the store's home tile", async () => {
+    const { store, idOf } = await make();
+    const L = must(idOf.get(4), "long");
+    const builder = new AddressShard3Builder();
+    builder.add({
+      core: "MAIN",
+      dirp: "",
+      type: "ST",
+      dirs: "",
+      chainId: L,
+      L: [{ from: 1, to: 99, imputed: false, zip: "06417", place: "", cousub: "" }],
+      R: [],
+    });
+    const shard = await openAddressShard(new Blob([builder.finish(deflate) as BlobPart]), (id) =>
+      store.homeTile(id),
+    );
+    const hits = await shard.lookup("MAIN");
+    expect(hits.map((h) => [h.tlid, h.tile])).toEqual([[L, [TX, TY]]]);
+  }, 60_000);
 });

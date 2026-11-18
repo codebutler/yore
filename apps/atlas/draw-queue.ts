@@ -68,6 +68,39 @@ export function rebuildReason(
   return canReuse(trigger, built, view, W, H, signature) ? null : "margin";
 }
 
+/** What one draw does: move the last build by `offset`, or rebuild. */
+export type DrawPlan =
+  | { readonly kind: "reuse"; readonly offset: [number, number] }
+  | {
+      readonly kind: "rebuild";
+      readonly reason: RebuildReason;
+      /** The signature the rebuild draws: read again when a held answer was adopted. */
+      readonly signature: string;
+    };
+
+/**
+ * The engine's choice for one draw. A draw that may reuse the last build
+ * never touches a held answer (the street source holds answers while the
+ * shown one covers the screen); a draw that rebuilds anyway first lets the
+ * held answer in (`adoptHeld`), then reads the signature again, so the
+ * build records what it really draws and the next pan can reuse it.
+ */
+export function planDraw(
+  trigger: DrawTrigger,
+  built: BuiltView | null,
+  view: View,
+  W: number,
+  H: number,
+  signature: () => string,
+  adoptHeld?: () => boolean,
+): DrawPlan {
+  const before = signature();
+  const offset = canReuse(trigger, built, view, W, H, before);
+  if (offset) return { kind: "reuse", offset };
+  const reason = rebuildReason(trigger, built, view, W, H, before) ?? "trigger";
+  return { kind: "rebuild", reason, signature: adoptHeld?.() ? signature() : before };
+}
+
 /** Two waiting draws folded into one: anything but a pan wins, since a pan
  *  may reuse the last build and the other trigger means something changed. */
 export function mergeTriggers(waiting: DrawTrigger | null, next: DrawTrigger): DrawTrigger {

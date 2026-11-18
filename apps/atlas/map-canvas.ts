@@ -69,7 +69,7 @@ import { hitMarker, stopMarkers, type StopMarker } from "./map-marks.ts";
 import { createNearest, describePlace, type NearestPlace } from "./nearest.ts";
 import type { Hit } from "./search-index.ts";
 import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
-import { canReuse, createDrawQueue, rebuildReason, type BuiltView } from "./draw-queue.ts";
+import { createDrawQueue, planDraw, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { hitStep, routeLine, stepBoxes, type StepBox } from "./route-hit.ts";
@@ -679,20 +679,30 @@ export function mountAtlasEngine(
 
     span.mark("tiles");
 
-    let signature = contentSignature(d);
-    const offset = canReuse(trigger, built, view, W, H, signature);
-    if (offset) {
-      post({ seq: queue.posted(), offset }, asked);
+    // A rebuild first shows what a street source held back (draw-queue.ts
+    // `planDraw`), so the streamed signature is read before it may change.
+    const tiledBefore = d.tiled?.signature ?? "";
+    const tiled = d.tiled;
+    const plan = planDraw(
+      trigger,
+      built,
+      view,
+      W,
+      H,
+      () => contentSignature(d),
+      tiled?.adoptHeld ? () => tiled.adoptHeld?.() ?? false : undefined,
+    );
+    if (plan.kind === "reuse") {
+      post({ seq: queue.posted(), offset: plan.offset }, asked);
       span.mark("post");
       span.end({ vertices: 0, bytes: 16 });
       return;
     }
     // Why this draw rebuilds (`[atlas-perf]` and the perf record): "content"
     // says whether the streamed source's answer was the change.
-    let reason: string = rebuildReason(trigger, built, view, W, H, signature) ?? "trigger";
-    if (reason === "content" && builtTiled !== (d.tiled?.signature ?? "")) reason = "content:tiled";
-    // This draw rebuilds anyway: show what a street source held back.
-    if (d.tiled?.adoptHeld?.()) signature = contentSignature(d);
+    let reason: string = plan.reason;
+    if (reason === "content" && builtTiled !== tiledBefore) reason = "content:tiled";
+    const signature = plan.signature;
     margin = trigger === "pan" ? MARGIN : 0;
     built = { scale: view.scale, cx: view.cx, cy: view.cy, W, H, signature, margin };
     builtTiled = d.tiled?.signature ?? "";

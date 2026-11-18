@@ -4,9 +4,11 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { tigerMeta } from "../../../apps/atlas/editions.ts";
 import {
   encodeGraph,
   encodeTiles,
+  TILE_DEG,
   tileChains,
   type HighwayRow,
   type PlacesFile,
@@ -16,13 +18,15 @@ import { atIndex } from "../../../apps/atlas/must.ts";
 import { openAddressShard } from "../../../apps/atlas/tiger/address3.ts";
 import { decodeGraph3, encodeGraph3 } from "../../../apps/atlas/tiger/graph3.ts";
 import { LINE_LEVELS, openLines } from "../../../apps/atlas/tiger/lines.ts";
-import { openStreetStore } from "../../../apps/atlas/tiger/streets.ts";
+import { openStreetStore, type StreetClass } from "../../../apps/atlas/tiger/streets.ts";
+import type { JsonValue } from "../../../sdk/std/json-value.ts";
 import { countyPass, memoryBuckets, mergeRecords, topoOf } from "./buckets.ts";
 import { assembleCounty } from "./county.ts";
 import {
   BUCKET_GC_GROWTH,
   collectGarbage,
   collectGarbageIfGrown,
+  DISC_PATHS,
   discMeta,
   forEachLine,
   gzip,
@@ -32,7 +36,8 @@ import {
 import { ctFiles } from "./fixture.ts";
 import { sortLandmarks } from "./find.ts";
 import { buildGraph } from "./graph-build.ts";
-import { deflateRaw9, memoryStreetDisc } from "./street-pass.ts";
+import { memoryStreetDisc } from "./street-fixture.ts";
+import { deflateRaw9 } from "./street-pass.ts";
 
 const OPTS = { bucketDeg: 0.1, tileDeg: 0.05 };
 const root = mkdtempSync(join(tmpdir(), "tiger-disc-test-"));
@@ -400,4 +405,52 @@ test("forEachLine reads every line across chunk edges, multi-byte text included"
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// The builder's meta.json and the app's reader of it, joined without a
+// fixture rebuild: a key renamed on one side fails here, not on a disc.
+describe("discMeta → tigerMeta", () => {
+  const base = {
+    year: 1992 as const,
+    volumeLabel: "ATLAS 1992",
+    bbox: [-73.7, 40.9, -71.8, 42.1] as [number, number, number, number],
+    builtFrom: "test",
+    states: ["44", "09"],
+  };
+  const roundTrip = (meta: Record<string, unknown>) =>
+    tigerMeta(JSON.parse(JSON.stringify(meta)) as JsonValue);
+
+  test("a street disc's meta reads back as a street TigerMeta with its classes", () => {
+    const classes: StreetClass[] = [
+      ["A11", "A1"],
+      ["A41", "A4"],
+      ["F10", null],
+    ];
+    expect(roundTrip(discMeta({ ...base, format: "street", classes }))).toEqual({
+      format: "street",
+      year: 1992,
+      streets: DISC_PATHS.streets,
+      graph: DISC_PATHS.graph,
+      lines: DISC_PATHS.lines,
+      places: DISC_PATHS.places,
+      highways: DISC_PATHS.highways,
+      address: DISC_PATHS.address,
+      states: ["09", "44"],
+      classes,
+    });
+  });
+
+  test("a pmtiles disc's meta reads back as a pmtiles TigerMeta", () => {
+    expect(roundTrip(discMeta({ ...base, format: "pmtiles", tileDeg: TILE_DEG }))).toEqual({
+      format: "pmtiles",
+      year: 1992,
+      graph: DISC_PATHS.graph,
+      graphGeom: DISC_PATHS.graphGeom,
+      local: DISC_PATHS.local,
+      places: DISC_PATHS.places,
+      highways: DISC_PATHS.highways,
+      address: DISC_PATHS.address,
+      states: ["09", "44"],
+    });
+  });
 });

@@ -215,7 +215,7 @@ test("nothing published and nothing installed: the slot reads Not published yet,
   expect(shownEdition({ map: "year", year: 2002 }, () => false, discs.published)).toBe("none");
 });
 
-test("offline with nothing installed: never called unpublished, never written, no Install", async () => {
+test("offline with nothing installed: nothing takes effect, nothing written, no Install", async () => {
   const offline = (() => Promise.reject(new TypeError("Failed to fetch"))) as typeof fetch;
   const rows = await missingRows(offline);
   for (const r of rows) expect(r.published).toBeNull();
@@ -224,14 +224,38 @@ test("offline with nothing installed: never called unpublished, never written, n
     list: () => Promise.resolve(rows),
   });
   await discs.loaded;
-  // Shown as published (fail open): the 2002 slot is the 2002 Edition's
-  // card, which says the host cannot be reached rather than "not published".
+  expect(editionInEffect({ map: "year", year: 2002 }, discs.published)).toBeNull();
   expect(editionCard({ map: "year", year: 2002 }, (id) => discs.status(id))).toMatchObject({
-    heading: "2002 Edition — TIGER/Line 2002 (Census)",
-    cursor: null,
+    heading: "No road map before 1992",
+    cursor: "2002 Edition — can't reach the package host",
     action: null,
     unavailable: "Can't reach the package host",
   });
-  // Written closed: a trip never records an edition that may not be.
   expect(encodeMap({ map: "year", year: 2002 }, discs.publishedForWrite).edition).toBe("base");
+});
+
+test("today's host before the Worker deploy: the new years are skipped like unpublished ones", async () => {
+  // latest.json for 1992/2000/2006; the others' 404 has no CORS, so the
+  // browser sees a failed fetch.
+  const corsless = ((url: string) =>
+    /atlas-(1992|2000|2006)\//.test(url)
+      ? host(url)
+      : Promise.reject(new TypeError("Failed to fetch"))) as typeof fetch;
+  const rows = await missingRows(corsless);
+  const discs = createDiscStatuses({
+    ids: EDITIONS.map((e) => e.id),
+    list: () => Promise.resolve(rows),
+  });
+  await discs.loaded;
+  for (const id of NEW) expect(discs.published(id)).toBe(false);
+  expect(editionInEffect({ map: "year", year: 2002 }, discs.published)).toBe("atlas-2000");
+  expect(editionCard({ map: "year", year: 2002 }, (id) => discs.status(id))).toMatchObject({
+    heading: "2000 Edition — TIGER/Line 2000 (Census)",
+    cursor: "2002 Edition — can't reach the package host; showing the 2000 Edition",
+    action: "Install",
+    unavailable: null,
+  });
+  expect(encodeMap({ map: "year", year: 2002 }, discs.publishedForWrite).edition).toBe(
+    "atlas-2000",
+  );
 });

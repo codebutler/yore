@@ -187,7 +187,11 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
   const showing = spec ? `; showing the ${spec.label}` : "";
 
   let cursor: string | null = null;
-  if (exact && exactUnpublished) cursor = `${exact.label} — not published yet${showing}`;
+  // Why the year's own edition is skipped: its host says it is not
+  // published, or the host could not be read (`discPublished`).
+  const exactUnreachable = exactUnpublished && status(exact.id)?.published === null;
+  if (exact && exactUnpublished)
+    cursor = `${exact.label} — ${exactUnreachable ? "can't reach the package host" : "not published yet"}${showing}`;
   else if (!exact && missing) cursor = `${missing.label}. ${missing.reason}`;
   else if (!exact && spec) cursor = `${String(c.year)} — no edition that year${showing}`;
 
@@ -199,7 +203,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
       supports: null,
       size: null,
       action: null,
-      unavailable: exactUnpublished ? NOT_PUBLISHED : null,
+      unavailable: exactUnpublished ? (exactUnreachable ? UNREACHABLE : NOT_PUBLISHED) : null,
       note: exact && missing ? missing.reason : null,
       onMap: null,
     };

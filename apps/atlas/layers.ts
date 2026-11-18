@@ -181,16 +181,19 @@ export interface DiscStatus {
 }
 
 /**
- * Whether a disc counts as published for what is SHOWN: the catalog's own
- * `published`. Only a known "no" (the host said nothing is published) is
- * unpublished; a status not known yet (null), or a host that could not be
- * read (`published` null), counts as published, so nothing changes while the
- * catalog is read or offline. The one lookup the edition in effect and the
- * edition card share (map-choice.ts `PublishedLookup`); what is WRITTEN uses
+ * Whether a disc may take effect for what is SHOWN: the catalog says it is
+ * published (`published === true`), or a disc for it is installed here (any
+ * version). A row its host says is unpublished (false), and one whose host
+ * could not be read (null) with nothing installed, is skipped, so the
+ * edition before it takes effect. A status not known yet (null: the catalog
+ * is still being read) counts as published, so nothing changes while it is
+ * read. The one lookup the edition in effect and the edition card share
+ * (map-choice.ts `PublishedLookup`); what is WRITTEN uses
  * `discPublishedForWrite`.
  */
 export function discPublished(status: DiscStatus | null): boolean {
-  return !(status && status.published === false);
+  if (!status) return true;
+  return status.published === true || status.state === "current" || status.state === "stale";
 }
 
 /** Whether a disc counts as published for what is WRITTEN (a trip's

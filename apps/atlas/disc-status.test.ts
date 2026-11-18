@@ -63,7 +63,7 @@ test("published comes from the catalog, never from the size", async () => {
         row("atlas-1992", "missing", 0, true),
         // Unpublished whatever its seed's size.
         row("atlas-2000", "missing", 100, false),
-        // The host could not be read: shown as published, never written.
+        // The host could not be read, nothing installed: skipped, never written.
         row("atlas-2006", "missing", 0, null),
       ]),
   });
@@ -72,7 +72,7 @@ test("published comes from the catalog, never from the size", async () => {
   expect(discs.publishedForWrite("atlas-1992")).toBe(true);
   expect(discs.published("atlas-2000")).toBe(false);
   expect(discs.publishedForWrite("atlas-2000")).toBe(false);
-  expect(discs.published("atlas-2006")).toBe(true);
+  expect(discs.published("atlas-2006")).toBe(false);
   expect(discs.publishedForWrite("atlas-2006")).toBe(false);
   expect(encodeMap({ map: "year", year: 2010 }, discs.publishedForWrite).edition).toBe(
     "atlas-1992",

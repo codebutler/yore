@@ -149,32 +149,51 @@ test("unpublished editions never take effect: their years show the one before", 
   });
 });
 
-test("the published lookup: the catalog's own answer; unknown counts as published", () => {
+test("the published lookup: published or installed takes effect; unknown catalog counts", () => {
+  // The catalog not read yet: nothing changes while it is.
   expect(discPublished(null)).toBe(true);
-  expect(discPublished({ state: "unavailable", bytes: 0, published: true })).toBe(true);
-  expect(discPublished({ state: "missing", bytes: 0, published: false })).toBe(false);
+  // Published: shown, whatever its size.
   expect(discPublished({ state: "missing", bytes: 10, published: true })).toBe(true);
-  // The size never decides it: a published row of unknown size is published.
   expect(discPublished({ state: "missing", bytes: 0, published: true })).toBe(true);
+  expect(discPublished({ state: "unavailable", bytes: 0, published: true })).toBe(true);
+  // Unpublished: skipped, whatever its size.
+  expect(discPublished({ state: "missing", bytes: 0, published: false })).toBe(false);
   expect(discPublished({ state: "missing", bytes: 10, published: false })).toBe(false);
-  // The host could not be read: shown as published, never written.
-  expect(discPublished({ state: "missing", bytes: 0, published: null })).toBe(true);
+  // The host could not be read and nothing is installed: skipped.
+  expect(discPublished({ state: "missing", bytes: 0, published: null })).toBe(false);
+  // Installed (any version) takes effect even when the host cannot be read.
+  expect(discPublished({ state: "current", bytes: 0, published: null })).toBe(true);
+  expect(discPublished({ state: "stale", bytes: 0, published: null })).toBe(true);
+  // Writes: only a known yes.
   expect(discPublishedForWrite({ state: "missing", bytes: 0, published: null })).toBe(false);
   expect(discPublishedForWrite(null)).toBe(false);
   expect(discPublishedForWrite({ state: "current", bytes: 0, published: true })).toBe(true);
 });
 
-test("a host that cannot be reached: the card says so and offers no Install", () => {
-  const card = editionCard({ map: "year", year: 2000 }, () => ({
-    state: "missing",
-    bytes: 0,
-    published: null,
-  }));
-  expect(card).toMatchObject({
+test("a host that cannot be reached: the year is skipped and its line says why", () => {
+  // 1999 published, 2000 unreachable and not installed.
+  const st = (id: string): DiscStatus =>
+    id === "atlas-2000" ? { state: "missing", bytes: 0, published: null } : missingAll();
+  expect(editionCard({ map: "year", year: 2000 }, st)).toMatchObject({
+    heading: "1999 Edition — TIGER/Line 1999 (Census)",
+    cursor: "2000 Edition — can't reach the package host; showing the 1999 Edition",
+    action: "Install",
+    unavailable: null,
+  });
+  // Installed, the unreachable year is its own edition.
+  const installed = (id: string): DiscStatus =>
+    id === "atlas-2000" ? { state: "current", bytes: 1, published: null } : missingAll();
+  expect(editionCard({ map: "year", year: 2000 }, installed)).toMatchObject({
     heading: "2000 Edition — TIGER/Line 2000 (Census)",
     cursor: null,
+    size: "Installed",
+  });
+  // Nothing reachable at all: no edition, and the card says why.
+  const none = (): DiscStatus => ({ state: "missing", bytes: 0, published: null });
+  expect(editionCard({ map: "year", year: 2000 }, none)).toMatchObject({
+    heading: "No road map before 1992",
+    cursor: "2000 Edition — can't reach the package host",
     action: null,
-    size: null,
     unavailable: "Can't reach the package host",
   });
 });

@@ -2,12 +2,13 @@
 // 20 m / q 50, by 1° cell, read back by box or by edge.
 
 import { describe, expect, test } from "bun:test";
-import { deflateRawSync } from "node:zlib";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { assembleCounty } from "../../../scripts/atlas/tiger/county.ts";
 import { geomLines } from "../../../scripts/atlas/tiger/find.ts";
 import { ctFiles } from "../../../scripts/atlas/tiger/fixture.ts";
 import { buildGraph } from "../../../scripts/atlas/tiger/graph-build.ts";
 import { atIndex } from "../must.ts";
+import { ByteReader, ByteWriter } from "./codec.ts";
 import type { TigerClass } from "./classes.ts";
 import type { GraphRoad, TigerGraph } from "./format.ts";
 import { encodeLines, LINE_LEVELS, openLines, type LineBatch } from "./lines.ts";
@@ -240,5 +241,158 @@ describe("readers", () => {
     junk.fill(0xff, 48, 52);
     const reader = await openLines(blobOf(junk));
     await rejects(reader.edgeLine(0, 0), /^lines\.bin cell -73,41: /);
+  });
+});
+
+interface RawCell {
+  dcx: number;
+  dcy: number;
+  offset: number;
+  length: number;
+  edges: number;
+  box: [number, number, number, number];
+}
+
+/**
+ * Re-assemble a lines.bin with its directory and edge map rewritten (the
+ * layout lines.ts documents), the cell blocks kept, the header's offsets
+ * fixed up: for making the faults the encoder never writes.
+ */
+function rewrite(
+  bytes: Uint8Array,
+  edit: { cells?: (c: RawCell[]) => void; map?: (pairs: [number, number][]) => void },
+): Uint8Array {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const u64 = (at: number) => v.getUint32(at, true) + v.getUint32(at + 4, true) * 2 ** 32;
+  const dirOffset = u64(24);
+  const mapOffset = u64(36);
+  const dr = new ByteReader(
+    new Uint8Array(inflateRawSync(bytes.subarray(dirOffset, dirOffset + v.getUint32(32, true)))),
+    "dir",
+  );
+  const cells: RawCell[] = [];
+  for (let i = dr.uvarint(); i > 0; i--)
+    cells.push({
+      dcx: dr.svarint(),
+      dcy: dr.svarint(),
+      offset: dr.uvarint(),
+      length: dr.uvarint(),
+      edges: dr.uvarint(),
+      box: [dr.svarint(), dr.svarint(), dr.uvarint(), dr.uvarint()],
+    });
+  const mr = new ByteReader(
+    new Uint8Array(inflateRawSync(bytes.subarray(mapOffset, mapOffset + v.getUint32(44, true)))),
+    "map",
+  );
+  const pairs: [number, number][] = [];
+  let c = 0;
+  for (let e = 0; e < v.getUint32(12, true); e++) {
+    c += mr.svarint();
+    pairs.push([c, mr.uvarint()]);
+  }
+  edit.cells?.(cells);
+  edit.map?.(pairs);
+  const dw = new ByteWriter().uvarint(cells.length);
+  for (const x of cells)
+    dw.svarint(x.dcx)
+      .svarint(x.dcy)
+      .uvarint(x.offset)
+      .uvarint(x.length)
+      .uvarint(x.edges)
+      .svarint(x.box[0])
+      .svarint(x.box[1])
+      .uvarint(x.box[2])
+      .uvarint(x.box[3]);
+  const mw = new ByteWriter();
+  let pc = 0;
+  for (const [cell, i] of pairs) {
+    mw.svarint(cell - pc).uvarint(i);
+    pc = cell;
+  }
+  const dir = deflate(dw.finish());
+  const map = deflate(mw.finish());
+  const out = new Uint8Array(dirOffset + dir.length + map.length);
+  out.set(bytes.subarray(0, dirOffset));
+  out.set(dir, dirOffset);
+  out.set(map, dirOffset + dir.length);
+  const ov = new DataView(out.buffer);
+  ov.setUint32(32, dir.length, true);
+  ov.setUint32(36, dirOffset + dir.length, true);
+  ov.setUint32(40, 0, true);
+  ov.setUint32(44, map.length, true);
+  return out;
+}
+
+describe("exact boxes and strict layout (fix round 1)", () => {
+  test("a long edge filed in a cell outside the box is found where it crosses the box", async () => {
+    // Bounding-box centre -73.0°: filed in cell -73,41, two cells west of the box.
+    const long = graphOf([
+      [
+        "A1",
+        [
+          [-74_900_000, 41_500_000],
+          [-73_000_000, 41_520_000],
+          [-71_100_000, 41_500_000],
+        ],
+      ],
+      [
+        "A1",
+        [
+          [-71_500_000, 42_500_000],
+          [-71_400_000, 42_600_000],
+        ],
+      ],
+    ]);
+    const reader = await openLines(blobOf(encodeLines(long.g, long.line, deflate)));
+    const box: [number, number, number, number] = [
+      -71_600_000, 41_400_000, -71_400_000, 41_600_000,
+    ];
+    for (const level of [0, 1] as const) {
+      const got = await reader.inBox(box, level, ["P"]);
+      expect(got.map((b) => linesOf(b))).toEqual([[await reader.edgeLine(0, level)]]);
+    }
+    // The edge in the box's own cell, but north of the box, is left out.
+    expect(
+      (await reader.inBox([-71.6e6, 42.55e6, -71.45e6, 42.7e6], 0, ["P"])).map(
+        (b) => b.starts.length - 1,
+      ),
+    ).toEqual([1]);
+  });
+
+  test("a cell entry past the Blob's end throws naming the cell", async () => {
+    const bytes = rewrite(encodeLines(g, line, deflate), {
+      cells: (c) => {
+        atIndex(c, 0).length += 1_000_000;
+      },
+    });
+    await rejects(
+      openLines(blobOf(bytes)),
+      /^lines\.bin cell -73,41: block 48\.\.\d+ is past the end/,
+    );
+  });
+
+  test("edge counts that do not sum to the header's, and an edge map out of order, are refused", async () => {
+    const bytes = encodeLines(g, line, deflate);
+    const fewer = rewrite(bytes, {
+      cells: (c) => {
+        atIndex(c, 0).edges -= 1;
+      },
+    });
+    await rejects(
+      openLines(blobOf(fewer)),
+      /^lines\.bin directory: the cells hold 5 edges, the header 6$/,
+    );
+    // Swap edges 0 and 1 (both in the west cell): each names the other's slot.
+    const swapped = rewrite(bytes, {
+      map: (p) => {
+        const a = atIndex(p, 0)[1];
+        atIndex(p, 0)[1] = atIndex(p, 1)[1];
+        atIndex(p, 1)[1] = a;
+      },
+    });
+    await rejects(
+      openLines(blobOf(swapped)),
+      /^lines\.bin edge map: edge 0 is index 1 of lines\.bin cell -73,41, expected 0$/,
+    );
   });
 });

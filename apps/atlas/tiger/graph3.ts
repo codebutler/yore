@@ -88,9 +88,15 @@ export function canonicalGraph(g: TigerGraph): TigerGraph {
     }
   });
   const m = g.edgeA.length;
+  if (g.edgeB.length !== m) throw new Error(`${GRAPH3_FILE}: edgeA and edgeB differ in length`);
+  for (let e = 0; e < m; e++)
+    for (const v of [atIndex(g.edgeA, e), atIndex(g.edgeB, e)])
+      if (v >= n)
+        throw new Error(
+          `${GRAPH3_FILE}: edge ${String(e)} names node ${String(v)} of ${String(n)}`,
+        );
   const edgeA = Uint32Array.from(g.edgeA, (v) => atIndex(newId, v));
   const edgeB = Uint32Array.from(g.edgeB, (v) => atIndex(newId, v));
-  if (edgeB.length !== m) throw new Error(`${GRAPH3_FILE}: edgeA and edgeB differ in length`);
   const [first, adjEdge] = adjacency(n, edgeA, edgeB);
   return {
     nodeLon: Int32Array.from(order, (v) => atIndex(g.nodeLon, v)),
@@ -136,18 +142,27 @@ export function encodeGraph3(g: TigerGraph, deflate: Deflate): Uint8Array {
   for (let v = 0; v < n; v++) {
     const x = atIndex(c.nodeLon, v);
     const y = atIndex(c.nodeLat, v);
+    const layer = atIndex(c.nodeLayer, v);
+    // Refuse what decodeGraph3 refuses, so every file written reads back.
+    if (layer > 1) throw new Error(`${F}: node ${String(v)} layer ${String(layer)} is not 0 or 1`);
+    if (Math.abs(x) > 180e6 || Math.abs(y) > 90e6)
+      throw new Error(`${F}: node ${String(v)} at ${String(x)},${String(y)} is off the globe`);
     if (x % GRAPH3_NODE_Q !== 0 || y % GRAPH3_NODE_Q !== 0)
       throw new Error(
         `${F}: node ${String(v)} at ${String(x)},${String(y)} µdeg is not a multiple of ${String(GRAPH3_NODE_Q)} µdeg`,
       );
     w.svarint((x - px) / GRAPH3_NODE_Q)
       .svarint((y - py) / GRAPH3_NODE_Q)
-      .u8(atIndex(c.nodeLayer, v));
+      .u8(layer);
     px = x;
     py = y;
   }
   for (let e = 0; e < m; e++) {
     const a = atIndex(c.edgeA, e);
+    if (atIndex(c.edgeRoad, e) >= c.roads.length)
+      throw new Error(
+        `${F}: edge ${String(e)} names road ${String(c.edgeRoad[e])} of ${String(c.roads.length)}`,
+      );
     w.uvarint(a)
       .svarint(atIndex(c.edgeB, e) - a)
       .uvarint(atIndex(c.edgeCm, e))
@@ -158,6 +173,7 @@ export function encodeGraph3(g: TigerGraph, deflate: Deflate): Uint8Array {
     const from = atIndex(c.tlidFirst, e);
     const to = atIndex(c.tlidFirst, e + 1);
     if (to < from) throw new Error(`${F}: tlidFirst is not monotone at edge ${String(e)}`);
+    if (to === from) throw new Error(`${F}: edge ${String(e)} has no members`);
     w.uvarint(to - from);
     for (let k = from; k < to; k++) {
       const id = atIndex(c.tlids, k);
@@ -265,6 +281,8 @@ function parse(raw: Uint8Array, at: (where: string) => void): TigerGraph {
     at(`members of edge ${String(e)}`);
     tlidFirst[e] = k;
     const count = r.uvarint();
+    // Every graph edge is at least one chain.
+    if (count === 0) throw new Error("none");
     if (k + count > t) throw new Error(`${String(k + count)} members, more than ${String(t)}`);
     for (let j = 0; j < count; j++, k++) {
       const v = r.uvarint();

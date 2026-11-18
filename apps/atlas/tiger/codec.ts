@@ -159,6 +159,37 @@ export async function inflateRaw(src: Uint8Array | Blob): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
+/** `length` bytes of `blob` at `offset`; a range past its end throws naming `what` (Blob.slice would silently return short). */
+export async function readRange(
+  blob: Blob,
+  offset: number,
+  length: number,
+  what: string,
+): Promise<Uint8Array> {
+  if (offset < 0 || length < 0 || offset + length > blob.size)
+    throw new Error(
+      `${what}: bytes ${String(offset)}..${String(offset + length)} are past the end (${String(blob.size)} bytes)`,
+    );
+  return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
+}
+
+/** `inflateRaw`, its bare failures prefixed with `what`. */
+export async function inflateNamed(src: Uint8Array, what: string): Promise<Uint8Array> {
+  try {
+    return await inflateRaw(src);
+  } catch (e) {
+    throw new Error(`${what}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+  }
+}
+
+/** Whether tile (tx, ty) lies on `hilbertIndex`'s grid. */
+export function onHilbertGrid(tx: number, ty: number): boolean {
+  const n = 1 << HILBERT_ORDER;
+  const x = tx + HILBERT_OFFSET;
+  const y = ty + HILBERT_OFFSET;
+  return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < n && y < n;
+}
+
 /** Tile coordinates are offset by this before Hilbert indexing (west of 0 is negative). */
 export const HILBERT_OFFSET = 4096;
 export const HILBERT_ORDER = 13;

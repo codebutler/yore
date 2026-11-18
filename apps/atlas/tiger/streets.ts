@@ -37,7 +37,9 @@ import {
   ByteWriter,
   type Deflate,
   hilbertIndex,
-  inflateRaw,
+  onHilbertGrid,
+  inflateNamed,
+  readRange,
   mortonKey,
   readStreetHeader,
   splitChainId,
@@ -274,7 +276,12 @@ function decodeTileGeometry(
   what: string,
 ): TileGeometry {
   const r = new ByteReader(raw, what);
-  const col = (name: string): ByteReader => new ByteReader(r.bytes(r.uvarint()), `${what} ${name}`);
+  let ptsBytes = 0;
+  const col = (name: string): ByteReader => {
+    const b = r.bytes(r.uvarint());
+    if (name === "pts") ptsBytes = b.length;
+    return new ByteReader(b, `${what} ${name}`);
+  };
   const nodes = col("nodes");
   const refs = col("refs");
   const cls = col("class");
@@ -282,6 +289,14 @@ function decodeTileGeometry(
   const pts = col("pts");
   if (!r.done) throw new Error(`${what}: bytes after the columns`);
   const n = entry.chains;
+  if (n >= MAX_TILE_CHAINS) throw new Error(`${what}: ${String(n)} chains is over the limit`);
+  // An interior point takes at least two bytes of the pts column: refuse a
+  // count the column cannot hold before allocating for it (and before a
+  // Uint32Array store could wrap it).
+  const maxInterior = Math.floor(ptsBytes / 2);
+  // The class table is stored in a Uint8Array: an index past 255 must not wrap.
+  const classLimit = Math.min(classCount, 256);
+  let interior = 0;
   const classIdx = new Uint8Array(n);
   const ends = new Uint8Array(n);
   const counts = new Uint32Array(n);
@@ -289,11 +304,17 @@ function decodeTileGeometry(
   for (let i = 0; i < n; i++) {
     const v = cls.uvarint();
     const ci = Math.floor(v / 4);
-    if (ci >= classCount)
+    if (ci >= classLimit)
       throw new Error(`${what}: class index ${String(ci)} is past the class table`);
     classIdx[i] = ci;
     ends[i] = v % 4;
-    const k = npts.uvarint() + 2;
+    const inner = npts.uvarint();
+    interior += inner;
+    if (interior > maxInterior)
+      throw new Error(
+        `${what}: ${String(interior)} interior points do not fit the ${String(ptsBytes)}-byte pts column`,
+      );
+    const k = inner + 2;
     counts[i] = k;
     starts[i + 1] = atIndex(starts, i) + k;
   }
@@ -506,6 +527,8 @@ function decodeStreetDirectory(raw: Uint8Array): StreetDirEntry[] {
     const chains = r.uvarint();
     const rb = r.u8();
     const what = `${STREETS_FILE} ${tileName(tx, ty)}`;
+    if (chains >= MAX_TILE_CHAINS)
+      throw new Error(`${what}: ${String(chains)} chains is over the limit`);
     out.push({
       tx,
       ty,
@@ -529,7 +552,12 @@ export function encodeBucketTable(
   const w = new ByteWriter().uvarint(rows.length);
   let pbx = 0;
   let pby = 0;
+  const seen = new Set<string>();
   for (const b of rows) {
+    const key = `${String(b.bx)},${String(b.by)}`;
+    if (seen.has(key))
+      throw new Error(`${STREETS_FILE} bucket table: bucket ${key} is listed twice`);
+    seen.add(key);
     w.svarint(b.bx - pbx)
       .svarint(b.by - pby)
       .uvarint(b.length);
@@ -543,11 +571,16 @@ function decodeBucketTable(raw: Uint8Array): { bx: number; by: number; length: n
   const r = new ByteReader(raw, `${STREETS_FILE} bucket table`);
   const n = r.uvarint();
   const out: { bx: number; by: number; length: number }[] = [];
+  const seen = new Set<string>();
   let bx = 0;
   let by = 0;
   for (let i = 0; i < n; i++) {
     bx += r.svarint();
     by += r.svarint();
+    const key = `${String(bx)},${String(by)}`;
+    if (seen.has(key))
+      throw new Error(`${STREETS_FILE} bucket table: bucket ${key} is listed twice`);
+    seen.add(key);
     out.push({ bx, by, length: r.uvarint() });
   }
   if (!r.done) throw new Error(`${STREETS_FILE} bucket table: bytes after ${String(n)} rows`);
@@ -680,27 +713,6 @@ export function coalesceRuns(indices: number[], maxGapTiles: number): [number, n
   return out;
 }
 
-async function readRange(
-  blob: Blob,
-  offset: number,
-  length: number,
-  what: string,
-): Promise<Uint8Array> {
-  if (offset < 0 || length < 0 || offset + length > blob.size)
-    throw new Error(
-      `${what}: bytes ${String(offset)}..${String(offset + length)} are past the end (${String(blob.size)} bytes)`,
-    );
-  return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
-}
-
-async function inflateNamed(src: Uint8Array, what: string): Promise<Uint8Array> {
-  try {
-    return await inflateRaw(src);
-  } catch (e) {
-    throw new Error(`${what}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
-  }
-}
-
 /** Open a `streets.bin`: reads the header and the three sections once. */
 export async function openStreetStore(
   blob: Blob,
@@ -747,6 +759,31 @@ export async function openStreetStore(
     geomEnd = e.offset + e.length;
   });
 
+  // A chain id names its home tile and its index there: both must exist.
+  const chainHome = (id: number, what: string): StreetDirEntry => {
+    if (!Number.isSafeInteger(id) || id < 0)
+      throw new Error(`${what}: chain id ${String(id)} is not a chain id`);
+    const [t, i] = splitChainId(id);
+    const e = entries[t];
+    if (!e)
+      throw new Error(
+        `${what}: chain id ${String(id)} names tile ${String(t)} of ${String(entries.length)}`,
+      );
+    if (i >= e.chains)
+      throw new Error(
+        `${what}: chain id ${String(id)} names chain ${String(i)} of ${String(e.chains)} in ${tileName(e.tx, e.ty)}`,
+      );
+    return e;
+  };
+  for (const [k, ids] of visitorMap) {
+    const v = entries[k];
+    if (!v)
+      throw new Error(
+        `${F} visitors: tile index ${String(k)} is past ${String(entries.length)} tiles`,
+      );
+    for (const id of ids) chainHome(id, `${F} visitors of ${tileName(v.tx, v.ty)}`);
+  }
+
   // Names blocks: cumulative from the last geometry block's end.
   const bucketAt = new Map<string, { offset: number; length: number; tiles: number[] }>();
   let at = geomEnd;
@@ -791,12 +828,8 @@ export async function openStreetStore(
     classes,
     entry,
     find(tx, ty) {
-      let h: number;
-      try {
-        h = hilbertIndex(tx, ty);
-      } catch {
-        return -1;
-      }
+      if (!onHilbertGrid(tx, ty)) return -1;
+      const h = hilbertIndex(tx, ty);
       let lo = 0;
       let hi = entries.length - 1;
       while (lo <= hi) {
@@ -809,7 +842,7 @@ export async function openStreetStore(
       return -1;
     },
     homeTile(id) {
-      const e = entry(splitChainId(id)[0]);
+      const e = chainHome(id, F);
       return [e.tx, e.ty];
     },
     visitors(index) {

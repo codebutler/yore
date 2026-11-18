@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { atIndex } from "../must.ts";
-import { chainId, hilbertIndex, writeStreetHeader } from "./codec.ts";
+import { ByteWriter, chainId, hilbertIndex, writeStreetHeader } from "./codec.ts";
 import type { Feature } from "./names.ts";
 import { cellMicro } from "./street-length.ts";
 import {
@@ -379,5 +379,142 @@ describe("streets.bin", () => {
     expect(() =>
       encodeBucketNames([[chain(1, [p(1, 1), p(2, 2)], { primary: feat("A|B") })]], deflate),
     ).toThrow(/contains "\|"/);
+  });
+});
+
+/** A file from raw sections: one geometry block, then the directory, table and visitors given. */
+function assemble(
+  block: Uint8Array,
+  dir: Uint8Array,
+  table: Uint8Array,
+  vis: Uint8Array,
+): Uint8Array {
+  const head = new Uint8Array(52);
+  head.set(writeStreetHeader("ATS1"));
+  const v = new DataView(head.buffer);
+  v.setUint32(12, 50_000, true);
+  v.setUint32(16, 10, true);
+  v.setUint32(20, 20, true);
+  const dirOffset = 52 + block.length;
+  v.setUint32(24, dirOffset, true);
+  v.setUint32(32, dir.length, true);
+  v.setUint32(36, dirOffset + dir.length, true);
+  v.setUint32(44, table.length, true);
+  v.setUint32(48, vis.length, true);
+  return new Uint8Array([...head, ...block, ...dir, ...table, ...vis]);
+}
+
+/** A raw geometry block: the five columns, each given as its bytes. */
+function rawBlock(cols: ((w: ByteWriter) => void)[]): Uint8Array {
+  const out = new ByteWriter();
+  for (const fill of cols) {
+    const w = new ByteWriter();
+    fill(w);
+    const b = w.finish();
+    out.uvarint(b.length).bytes(b);
+  }
+  return deflate(out.finish());
+}
+
+/** A one-chain tile's directory (its block at 52), deflated, with `chains` as given. */
+function oneTileDir(blockLength: number, chains: number): Uint8Array {
+  const w = new ByteWriter().uvarint(1).svarint(TX).svarint(TY).uvarint(52).uvarint(blockLength);
+  return deflate(w.uvarint(chains).u8(0).finish());
+}
+
+describe("streets.bin hardening (Task 3 review)", () => {
+  test("a directory chain count over the limit is refused before allocating", async () => {
+    const block = rawBlock([() => {}, () => {}, () => {}, () => {}, () => {}]);
+    const bytes = assemble(
+      block,
+      oneTileDir(block.length, 70_000),
+      encodeBucketTable([], deflate),
+      encodeVisitors(new Map(), deflate),
+    );
+    await rejects(open(bytes), /streets\.bin tile -1450,830: 70000 chains is over the limit/);
+  });
+
+  test("an interior point count the pts column cannot hold is refused before allocating", async () => {
+    const block = rawBlock([
+      (w) => w.svarint(0).svarint(0).svarint(1).svarint(1),
+      (w) => w.uvarint(0).uvarint(0),
+      (w) => w.uvarint(0),
+      (w) => w.uvarint(2 ** 40),
+      (w) => w.svarint(1).svarint(1),
+    ]);
+    const bytes = assemble(
+      block,
+      oneTileDir(block.length, 1),
+      encodeBucketTable([], deflate),
+      encodeVisitors(new Map(), deflate),
+    );
+    const store = await open(bytes);
+    await rejects(store.geometry(0), /streets\.bin tile -1450,830: \d+ interior points do not fit/);
+  });
+
+  test("a class index past 255 is refused even when the table is longer", async () => {
+    const block = rawBlock([
+      (w) => w.svarint(0).svarint(0).svarint(1).svarint(1),
+      (w) => w.uvarint(0).uvarint(0),
+      (w) => w.uvarint(300 * 4),
+      (w) => w.uvarint(0),
+      () => {},
+    ]);
+    const bytes = assemble(
+      block,
+      oneTileDir(block.length, 1),
+      encodeBucketTable([], deflate),
+      encodeVisitors(new Map(), deflate),
+    );
+    const many: StreetClass[] = Array.from({ length: 400 }, (_, i) => [`X${String(i)}`, null]);
+    const store = await openStreetStore(new Blob([bytes as BlobPart]), many);
+    await rejects(store.geometry(0), /class index 300 is past the class table/);
+  });
+
+  test("a bucket listed twice is refused by the encoder and the reader", async () => {
+    const row = { bx: Math.floor(TX / 10), by: Math.floor(TY / 10), length: 0 };
+    expect(() => encodeBucketTable([row, row], deflate)).toThrow(/bucket -145,83 is listed twice/);
+    const table = deflate(
+      new ByteWriter()
+        .uvarint(2)
+        .svarint(row.bx)
+        .svarint(row.by)
+        .uvarint(0)
+        .svarint(0)
+        .svarint(0)
+        .uvarint(0)
+        .finish(),
+    );
+    const block = rawBlock([() => {}, () => {}, () => {}, () => {}, () => {}]);
+    const bytes = assemble(
+      block,
+      oneTileDir(block.length, 0),
+      table,
+      encodeVisitors(new Map(), deflate),
+    );
+    await rejects(open(bytes), /streets\.bin bucket table: bucket -145,83 is listed twice/);
+  });
+
+  test("visitor keys and chain ids are checked against the directory", async () => {
+    const tile = { tx: TX, ty: TY, chains: handTile() };
+    const pastTiles = buildFile([tile], new Map([[5, [chainId(0, 0)]]])).bytes;
+    await rejects(open(pastTiles), /streets\.bin visitors: tile index 5 is past 1 tiles/);
+    const pastChains = buildFile([tile], new Map([[0, [chainId(0, 9)]]])).bytes;
+    await rejects(
+      open(pastChains),
+      /streets\.bin visitors of tile -1450,830: chain id \d+ names chain 9 of 4/,
+    );
+    const store = await open(buildFile([tile]).bytes);
+    expect(() => store.homeTile(chainId(0, 9))).toThrow(/names chain 9 of 4/);
+    expect(() => store.homeTile(chainId(3, 0))).toThrow(/names tile 3 of 1/);
+    expect(store.homeTile(chainId(0, 3))).toEqual([TX, TY]);
+  });
+
+  test("find answers -1 off the Hilbert grid without hiding other errors", async () => {
+    const store = await open(buildFile([{ tx: TX, ty: TY, chains: handTile() }]).bytes);
+    expect(store.find(TX, TY)).toBe(0);
+    expect(store.find(1e6, 0)).toBe(-1);
+    expect(store.find(0.5, 0)).toBe(-1);
+    expect(store.find(TX + 1, TY)).toBe(-1);
   });
 });

@@ -9,7 +9,7 @@ import { ctFiles } from "../../../scripts/atlas/tiger/fixture.ts";
 import { buildGraph } from "../../../scripts/atlas/tiger/graph-build.ts";
 import { finalPoints, homeTile, planNudges } from "../../../scripts/atlas/tiger/quantize.ts";
 import { atIndex } from "../must.ts";
-import { chainId, hilbertIndex, writeStreetHeader } from "./codec.ts";
+import { ByteWriter, chainId, hilbertIndex, writeStreetHeader } from "./codec.ts";
 import { decodeLine, encodeGraph, TILE_DEG, type GraphRoad, type TigerGraph } from "./format.ts";
 import { canonicalGraph, decodeGraph3, encodeGraph3 } from "./graph3.ts";
 import { layerChains, topoInput, type TopoChain } from "./topology.ts";
@@ -169,6 +169,65 @@ describe("graph.bin v3", () => {
     const codec7 = bytes.slice();
     codec7.set(writeStreetHeader("ATG3", 7), 0);
     await rejects(decodeGraph3(codec7), /graph\.bin: codec 7 is not supported/);
+  });
+
+  test("a zero-member edge, and what the decoder refuses, are refused by the encoder too", async () => {
+    const road: GraphRoad = { cls: "A2", identity: "US1", name: "1", lvl: "US", state: "09" };
+    const base: TigerGraph = {
+      nodeLon: Int32Array.from([-72_500_010, -72_400_010]),
+      nodeLat: Int32Array.from([41_500_010, 41_500_010]),
+      nodeLayer: Uint8Array.from([0, 0]),
+      first: new Uint32Array(3),
+      adjEdge: new Uint32Array(0),
+      edgeA: Uint32Array.from([0]),
+      edgeB: Uint32Array.from([1]),
+      edgeCm: Uint32Array.from([100]),
+      edgeRoad: Uint32Array.from([0]),
+      geomOffset: new Float64Array(0),
+      tlidFirst: Uint32Array.from([0, 1]),
+      tlids: Float64Array.from([5]),
+      memberReversed: Uint8Array.from([0]),
+      roads: [road],
+    };
+    await decodeGraph3(encodeGraph3(base, deflate));
+    const none = {
+      ...base,
+      tlidFirst: Uint32Array.from([0, 0]),
+      tlids: new Float64Array(0),
+      memberReversed: new Uint8Array(0),
+    };
+    expect(() => encodeGraph3(none, deflate)).toThrow(/graph\.bin: edge 0 has no members/);
+    expect(() => encodeGraph3({ ...base, nodeLayer: Uint8Array.from([0, 2]) }, deflate)).toThrow(
+      /graph\.bin: node 1 layer 2 is not 0 or 1/,
+    );
+    expect(() => encodeGraph3({ ...base, edgeRoad: Uint32Array.from([1]) }, deflate)).toThrow(
+      /graph\.bin: edge 0 names road 1 of 1/,
+    );
+    expect(() => encodeGraph3({ ...base, edgeB: Uint32Array.from([2]) }, deflate)).toThrow(
+      /graph\.bin: edge 0 names node 2 of 2/,
+    );
+    // The decoder refuses a hand-written stream whose edge has no members.
+    const roads = new TextEncoder().encode(JSON.stringify([road]));
+    const raw = new ByteWriter()
+      .uvarint(2)
+      .uvarint(1)
+      .uvarint(0)
+      .uvarint(roads.length)
+      .svarint(-7_250_001)
+      .svarint(4_150_001)
+      .u8(0)
+      .svarint(10_000)
+      .svarint(0)
+      .u8(0)
+      .uvarint(0)
+      .svarint(1)
+      .uvarint(100)
+      .uvarint(0)
+      .uvarint(0)
+      .bytes(roads)
+      .finish();
+    const bytes = new Uint8Array([...writeStreetHeader("ATG3"), ...deflate(raw)]);
+    await rejects(decodeGraph3(bytes), /^graph\.bin members of edge 0: none$/);
   });
 
   test("corrupt and truncated streams throw naming the file and where", async () => {

@@ -13,14 +13,19 @@
 //   48  cell blocks, then the directory, then the edge map; each deflate-raw.
 // Directory: uvarint cells, then per cell svarint Δcx, svarint Δcy (1° cell
 //   indices, floor(µdeg / 1e6), from the previous cell, the first from 0),
-//   uvarint offset, uvarint length, uvarint edges. Cells are sorted (cx, cy).
+//   uvarint offset, uvarint length, uvarint edges, then the cell's extent:
+//   svarint west and south from the cell's south-west corner, uvarint width
+//   and height (µdeg). The extent covers every edge's full line and every
+//   stored point, so a box meets an edge's line only where it meets its
+//   cell's extent: `inBox` finds a long edge filed in a cell outside the box.
+//   Cells are sorted (cx, cy); blocks follow the header back to back.
 // Cell block, per edge in edge-index order: u8 draw class (P S A L O → 0..4),
 //   then per level: uvarint point count, then each point as svarint Δ in q
 //   units (the first from the cell's south-west corner). A point is the cell
 //   centre of floor(µdeg / q): decoded `cell × q + q / 2`. Both end points
 //   are kept, even when the line collapses into one q cell.
 // Edge map, per edge: svarint Δcell (from the previous edge's), uvarint
-//   index in its cell.
+//   index in its cell; a cell's edges appear in order 0, 1, 2, …
 //
 // The midpoint is the centre of the full line's bounding box. Headless: no
 // DOM, no node: imports; readers inflate with DecompressionStream.
@@ -30,7 +35,8 @@ import { drawClass } from "./classes.ts";
 import {
   ByteReader,
   ByteWriter,
-  inflateRaw,
+  inflateNamed,
+  readRange,
   readStreetHeader,
   writeStreetHeader,
   type Deflate,
@@ -59,7 +65,12 @@ export interface LineBatch {
 }
 
 export interface LinesReader {
-  /** Lines of `classes` in every cell meeting `box` ([west, south, east, north], µdeg), one batch per class in `classes` order (empty classes left out). */
+  /**
+   * Every line of `classes` whose stored points' bounding box meets `box`
+   * ([west, south, east, north], µdeg), whichever cell it is filed in; one
+   * batch per class in `classes` order (empty classes left out), lines in
+   * cell then edge order.
+   */
   inBox(
     box: [number, number, number, number],
     level: 0 | 1,
@@ -112,6 +123,8 @@ export function encodeLines(
     cy: number;
     edges: number;
     w: ByteWriter;
+    /** West, south, east, north, µdeg: every full line and stored point. */
+    box: [number, number, number, number];
   }
   const cells = new Map<string, Cell>();
   const cellAt: Cell[] = [];
@@ -136,12 +149,25 @@ export function encodeLines(
     const key = `${String(cx)},${String(cy)}`;
     let c = cells.get(key);
     if (!c) {
-      c = { cx, cy, edges: 0, w: new ByteWriter() };
+      c = { cx, cy, edges: 0, w: new ByteWriter(), box: [w, s, ea, n] };
       cells.set(key, c);
     }
     cellAt.push(c);
     indexOf[e] = c.edges++;
-    const road = atIndex(g.roads, atIndex(g.edgeRoad, e));
+    const box = c.box;
+    const grow = (x: number, y: number): void => {
+      box[0] = Math.min(box[0], x);
+      box[1] = Math.min(box[1], y);
+      box[2] = Math.max(box[2], x);
+      box[3] = Math.max(box[3], y);
+    };
+    grow(w, s);
+    grow(ea, n);
+    const road = g.roads[atIndex(g.edgeRoad, e)];
+    if (!road)
+      throw new Error(
+        `${F}: edge ${String(e)} names road ${String(g.edgeRoad[e])} of ${String(g.roads.length)}`,
+      );
     c.w.u8(CLASSES.indexOf(drawClass(road.cls, "")));
     for (const { meters, q } of LINE_LEVELS) {
       const lp = levelPoints(pts, meters, q);
@@ -149,6 +175,7 @@ export function encodeLines(
       let px = (cx * CELL_MICRO) / q;
       let py = (cy * CELL_MICRO) / q;
       for (const [x, y] of lp) {
+        grow(x * q + q / 2, y * q + q / 2);
         c.w.svarint(x - px).svarint(y - py);
         px = x;
         py = y;
@@ -171,7 +198,11 @@ export function encodeLines(
       .svarint(c.cy - pcy)
       .uvarint(off)
       .uvarint(len)
-      .uvarint(c.edges);
+      .uvarint(c.edges)
+      .svarint(c.box[0] - c.cx * CELL_MICRO)
+      .svarint(c.box[1] - c.cy * CELL_MICRO)
+      .uvarint(c.box[2] - c.box[0])
+      .uvarint(c.box[3] - c.box[1]);
     pcx = c.cx;
     pcy = c.cy;
     off += len;
@@ -207,27 +238,6 @@ export function encodeLines(
   return out;
 }
 
-async function readRange(
-  blob: Blob,
-  offset: number,
-  length: number,
-  what: string,
-): Promise<Uint8Array> {
-  if (offset + length > blob.size)
-    throw new Error(
-      `${what}: bytes ${String(offset)}..${String(offset + length)} are past the end (${String(blob.size)} bytes)`,
-    );
-  return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
-}
-
-async function inflateNamed(src: Uint8Array, what: string): Promise<Uint8Array> {
-  try {
-    return await inflateRaw(src);
-  } catch (e) {
-    throw new Error(`${what}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
-  }
-}
-
 /** Run `fn` over a ByteReader; any fault is rethrown prefixed with `what`. */
 function parseNamed<T>(raw: Uint8Array, what: string, fn: (r: ByteReader) => T): T {
   const r = new ByteReader(raw, what);
@@ -236,7 +246,8 @@ function parseNamed<T>(raw: Uint8Array, what: string, fn: (r: ByteReader) => T):
     out = fn(r);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    throw new Error(msg.startsWith(what) ? msg : `${what}: ${msg}`, { cause: e });
+    // A fault already naming the file (a cell, a section) keeps its own name.
+    throw new Error(msg.startsWith(LINES_FILE) ? msg : `${what}: ${msg}`, { cause: e });
   }
   if (!r.done) throw new Error(`${what}: trailing bytes`);
   return out;
@@ -248,12 +259,16 @@ interface DirCell {
   offset: number;
   length: number;
   edges: number;
+  /** West, south, east, north, µdeg. */
+  box: [number, number, number, number];
 }
 
 /** A decoded cell: per edge, its class index and each level's points (µdeg, interleaved). */
 interface DecodedCell {
   cls: Uint8Array;
   levels: [Int32Array[], Int32Array[]];
+  /** Per level, per edge: west, south, east, north of its stored points. */
+  boxes: [Int32Array, Int32Array];
 }
 
 const cellName = (c: DirCell): string => `${LINES_FILE} cell ${String(c.cx)},${String(c.cy)}`;
@@ -263,6 +278,10 @@ function decodeCell(raw: Uint8Array, c: DirCell): DecodedCell {
   return parseNamed(raw, what, (r) => {
     const cls = new Uint8Array(c.edges);
     const levels: [Int32Array[], Int32Array[]] = [[], []];
+    const boxes: [Int32Array, Int32Array] = [
+      new Int32Array(4 * c.edges),
+      new Int32Array(4 * c.edges),
+    ];
     for (let i = 0; i < c.edges; i++) {
       const k = r.u8();
       if (k >= CLASSES.length) throw new Error(`${what} edge ${String(i)}: class ${String(k)}`);
@@ -274,16 +293,29 @@ function decodeCell(raw: Uint8Array, c: DirCell): DecodedCell {
         const pts = new Int32Array(2 * count);
         let x = (c.cx * CELL_MICRO) / q;
         let y = (c.cy * CELL_MICRO) / q;
+        let bw = Infinity;
+        let bs = Infinity;
+        let be = -Infinity;
+        let bn = -Infinity;
         for (let p = 0; p < count; p++) {
           x += r.svarint();
           y += r.svarint();
-          pts[2 * p] = x * q + q / 2;
-          pts[2 * p + 1] = y * q + q / 2;
+          const mx = x * q + q / 2;
+          const my = y * q + q / 2;
+          if (mx < c.box[0] || mx > c.box[2] || my < c.box[1] || my > c.box[3])
+            throw new Error(`${what} edge ${String(i)}: a point lies outside the cell's extent`);
+          pts[2 * p] = mx;
+          pts[2 * p + 1] = my;
+          bw = Math.min(bw, mx);
+          bs = Math.min(bs, my);
+          be = Math.max(be, mx);
+          bn = Math.max(bn, my);
         }
         levels[level as 0 | 1].push(pts);
+        boxes[level as 0 | 1].set([bw, bs, be, bn], 4 * i);
       });
     }
-    return { cls, levels };
+    return { cls, levels, boxes };
   });
 }
 
@@ -318,17 +350,29 @@ export async function openLines(blob: Blob): Promise<LinesReader> {
     let cx = 0;
     let cy = 0;
     let end = LINES_HEADER_BYTES;
+    let edges = 0;
     for (let i = 0; i < count; i++) {
       cx += r.svarint();
       cy += r.svarint();
-      const c: DirCell = { cx, cy, offset: r.uvarint(), length: r.uvarint(), edges: r.uvarint() };
+      const offset = r.uvarint();
+      const length = r.uvarint();
+      const cellEdges = r.uvarint();
+      const bw = cx * CELL_MICRO + r.svarint();
+      const bs = cy * CELL_MICRO + r.svarint();
+      const box: [number, number, number, number] = [bw, bs, bw + r.uvarint(), bs + r.uvarint()];
+      const c: DirCell = { cx, cy, offset, length, edges: cellEdges, box };
       const what = cellName(c);
+      if (cellEdges === 0) throw new Error(`${what}: no edges`);
+      edges += cellEdges;
+      if (edges > m)
+        throw new Error(`${what}: the cells hold more than the header's ${String(m)} edges`);
       if (i > 0) {
         const p = atIndex(out, i - 1);
         if (cx < p.cx || (cx === p.cx && cy <= p.cy))
           throw new Error(`${what}: cells are not sorted`);
       }
       if (c.offset < end) throw new Error(`${what}: block overlaps the one before`);
+      if (c.offset > end) throw new Error(`${what}: block leaves a gap after the one before`);
       if (c.offset + c.length > dirOffset || c.offset + c.length > blob.size)
         throw new Error(
           `${what}: block ${String(c.offset)}..${String(c.offset + c.length)} is past the end (${String(Math.min(dirOffset, blob.size))} bytes)`,
@@ -336,8 +380,18 @@ export async function openLines(blob: Blob): Promise<LinesReader> {
       end = c.offset + c.length;
       out.push(c);
     }
+    if (edges !== m)
+      throw new Error(`${dirWhat}: the cells hold ${String(edges)} edges, the header ${String(m)}`);
+    if (end !== dirOffset)
+      throw new Error(
+        `${dirWhat}: the cell blocks end at ${String(end)}, not the directory offset ${String(dirOffset)}`,
+      );
     return out;
   });
+  if (mapOffset !== dirOffset + dirLen)
+    throw new Error(
+      `${mapWhat}: offset ${String(mapOffset)} does not follow the directory (${String(dirOffset + dirLen)})`,
+    );
   const mapRaw = await inflateNamed(await readRange(blob, mapOffset, mapLen, mapWhat), mapWhat);
   // Every edge takes at least two bytes of the map: refuse a header count
   // the map cannot hold before allocating for it.
@@ -346,6 +400,9 @@ export async function openLines(blob: Blob): Promise<LinesReader> {
   const cellOf = new Uint32Array(m);
   const indexOf = new Uint32Array(m);
   parseNamed(mapRaw, mapWhat, (r) => {
+    // A cell's edges are filed in edge order: the next edge of cell c is its
+    // index next[c]. With the counts summing to m, every slot is named once.
+    const next = new Uint32Array(dir.length);
     let c = 0;
     for (let e = 0; e < m; e++) {
       c += r.svarint();
@@ -353,6 +410,11 @@ export async function openLines(blob: Blob): Promise<LinesReader> {
       const cell = dir[c];
       if (!cell || i >= cell.edges)
         throw new Error(`${mapWhat}: edge ${String(e)} names cell ${String(c)} index ${String(i)}`);
+      if (i !== next[c])
+        throw new Error(
+          `${mapWhat}: edge ${String(e)} is index ${String(i)} of ${cellName(cell)}, expected ${String(next[c])}`,
+        );
+      next[c] = i + 1;
       cellOf[e] = c;
       indexOf[e] = i;
     }
@@ -371,7 +433,9 @@ export async function openLines(blob: Blob): Promise<LinesReader> {
     const p = readRange(blob, c.offset, c.length, cellName(c))
       .then((b) => inflateNamed(b, cellName(c)))
       .then((raw) => decodeCell(raw, c));
-    p.catch(() => cache.delete(ci));
+    p.catch(() => {
+      if (cache.get(ci) === p) cache.delete(ci);
+    });
     cache.set(ci, p);
     if (cache.size > CELL_CACHE) {
       const oldest = cache.keys().next().value;
@@ -386,9 +450,7 @@ export async function openLines(blob: Blob): Promise<LinesReader> {
       const want = new Set(classes);
       const hits: number[] = [];
       dir.forEach((c, ci) => {
-        const cw = c.cx * CELL_MICRO;
-        const cs = c.cy * CELL_MICRO;
-        if (cw <= e && cw + CELL_MICRO >= w && cs <= n && cs + CELL_MICRO >= s) hits.push(ci);
+        if (c.box[0] <= e && c.box[2] >= w && c.box[1] <= n && c.box[3] >= s) hits.push(ci);
       });
       const decoded = await Promise.all(hits.map(cell));
       const byClass = new Map<string, Int32Array[]>();
@@ -396,6 +458,9 @@ export async function openLines(blob: Blob): Promise<LinesReader> {
         d.levels[level].forEach((pts, i) => {
           const k = atIndex(CLASSES, atIndex(d.cls, i));
           if (!want.has(k)) return;
+          const b = d.boxes[level];
+          if (atIndex(b, 4 * i) > e || atIndex(b, 4 * i + 2) < w) return;
+          if (atIndex(b, 4 * i + 1) > n || atIndex(b, 4 * i + 3) < s) return;
           let list = byClass.get(k);
           if (!list) {
             list = [];

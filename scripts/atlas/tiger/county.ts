@@ -105,6 +105,12 @@ export interface CountyStats {
   unnamedCodes: Record<string, number>;
   /** A code filed under two names in the name records → counties that read it (the first name is kept). */
   nameConflicts: Record<string, number>;
+  /**
+   * Records accepted though they break their dictionary, by reason (the
+   * reader's `EntityName.quirk`): CT 1999's DATAYR 1999 RTC rows with a blank
+   * NAME and 0xFF codes. Read for their year only, never named from.
+   */
+  quirks: Record<string, number>;
 }
 
 const LSAD = [
@@ -151,10 +157,11 @@ export interface ReleaseRules {
  * codes (ruling 2 of the TIGER plan) and mean neither imputed nor excluded.
  * The 2000 doc (Census 2000 TIGER/Line, p. 3-22) lists blank, 0 (not
  * imputed) and 1 (imputed). The 2006 doc §3 adds 2, "exclude from
- * geocoding".
+ * geocoding". 1999's (dictionaries/1999.json `imputeFlags`) are 2000's.
  */
 export const RELEASE_RULES: Partial<Record<Vintage, ReleaseRules>> = {
   1992: { names: "NAM", imputeFlags: null, excludeFlag: null },
+  1999: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
   2000: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
   2006: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
 };
@@ -281,7 +288,10 @@ export function assembleCounty(
     unnamedCodes: {},
     nameConflicts: {},
     undocumentedFlags: {},
+    quirks: {},
   };
+  for (const r of names)
+    if (r.quirk !== undefined) stats.quirks[r.quirk] = (stats.quirks[r.quirk] ?? 0) + 1;
   // South Carolina's secondary road numbers ("State Hwy S-10-123") are its own.
   const routeCtx = { sc: state === "45" };
   const noteRouteLike = (f: Feature): void => {

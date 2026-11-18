@@ -410,6 +410,9 @@ async function main() {
   });
   const bytes = statSync(out).size;
   const sha256 = clock.time("sha256", () => sha256File(out));
+  // Accepted dictionary quirks (`CountyStats.quirks`), listed only when a
+  // county had one, so the record of a release without them is unchanged.
+  const { quirks, ...totals } = build.totals;
   const record = {
     year,
     bytes,
@@ -425,7 +428,8 @@ async function main() {
     },
     counts: sortKeys({
       counties: tasks.length,
-      ...build.totals,
+      ...totals,
+      ...(Object.keys(quirks).length ? { quirks } : {}),
       routableChains: routing.buckets.chains,
       duplicatesMerged: routing.buckets.duplicates,
       provisionalMerged: routing.buckets.provisionalMerged,

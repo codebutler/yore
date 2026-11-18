@@ -1,8 +1,9 @@
 // scripts/atlas/tiger/layouts.ts
 // TIGER/Line record layouts, as tables: each field is [begin, end] in 1-based
 // inclusive columns, exactly as the Census data dictionaries print them (1992
-// TIGER/Line Chapter 6; TIGER/Line 2000 and 2006 Second Edition Chapter 6),
-// checked against the Middlesex County, CT files under test-fixtures/tiger/.
+// TIGER/Line Chapter 6; TIGER/Line 2000 and 2006 Second Edition Chapter 6;
+// 1999 from dictionaries/1999.json, compared column by column in
+// dictionaries.test.ts), checked against the Middlesex County, CT files under test-fixtures/tiger/.
 // Record lengths exclude the CRLF that ends every line.
 //
 // Releases share layouts in FAMILIES (F92: 1992; L99: 1999 and 2000; L02:
@@ -233,6 +234,10 @@ const RELEASE_OVERRIDES: Partial<Record<Vintage, Partial<Record<RecordType, Layo
  */
 export const RELEASE_TYPES: Partial<Record<Vintage, readonly RecordType[]>> = {
   1992: ["1", "2", "4", "5", "6", "7", "NAM"],
+  // dictionaries/1999.json prints every field of these at L99's columns (RT5
+  // 52 characters with FILE, no VERSION; RTC 112 with NAME at 53), so 1999
+  // needs no override.
+  1999: ["1", "2", "4", "5", "6", "7", "C"],
   2000: ["1", "2", "4", "5", "6", "7", "C"],
   2006: ["1", "2", "4", "5", "6", "7", "C"],
 };

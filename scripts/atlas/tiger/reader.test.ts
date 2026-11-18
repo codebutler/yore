@@ -84,6 +84,122 @@ describe("TIGER/Line reader over Middlesex County, CT", () => {
     });
   });
 
+  test("Middlesex 1999 record counts per type", () => {
+    const want: Record<string, number> = {
+      "1": 20043,
+      "2": 13388,
+      "4": 2490,
+      "5": 3335,
+      "6": 1399,
+      "7": 254,
+      C: 215,
+    };
+    const got: Record<string, number> = {};
+    for (const t of Object.keys(want)) got[t] = read(1999, t as RecordType).length;
+    expect(got).toEqual(want);
+  });
+
+  test("Cow Hill Rd TLID 113891510 in 1999, field by field against the raw lines", () => {
+    // TGR09007.RT1, as filed (columns per dictionaries/1999.json):
+    const line =
+      "10800 113891510 A  Cow Hill                      Rd    A41        175        187        192        19411100641306413            1009090070071535015350                    6104  6104  202 201  -72553469+41317313 -72555679+41319220";
+    expect(ctRecords(1999, "1").split("\r\n")).toContain(line);
+    const [r] = readRecords(line, "1", 1999, "X.RT1");
+    expect(r).toEqual({
+      tlid: 113891510,
+      side1: false,
+      dirp: "",
+      name: "Cow Hill",
+      type: "Rd",
+      dirs: "",
+      cfcc: "A41",
+      left: { from: "175", to: "187", impFrom: "1", impTo: "1" },
+      right: { from: "192", to: "194", impFrom: "1", impTo: "0" },
+      zipL: "06413",
+      zipR: "06413",
+      stateL: "09",
+      stateR: "09",
+      countyL: "007",
+      countyR: "007",
+      cousubL: "15350",
+      cousubR: "15350",
+      placeL: "",
+      placeR: "",
+      from: [-72553469, 41317313],
+      to: [-72555679, 41319220],
+    });
+    expect(read(1999, "2").find((x) => x.tlid === 113891510 && x.seq === 1)?.pts).toEqual([
+      [-72553635, 41317699],
+      [-72555235, 41318999],
+    ]);
+    // RT6 adds the right side's second range: 210–212, flags "01".
+    const rt6 = readRecords(ctRecords(1999, "6"), "6", 1999, "RT6").find(
+      (x) => x.tlid === 113891510,
+    );
+    expect(rt6).toMatchObject({
+      seq: 1,
+      left: { from: "", to: "" },
+      right: { from: "210", to: "212", impFrom: "0", impTo: "1" },
+      zipR: "06413",
+    });
+    // RT5: FILE then FEAT at 7–14 (no VERSION), 52 characters.
+    expect(read(1999, "5").find((x) => x.feat === 1)).toMatchObject({ name: "Deep River" });
+    expect(
+      read(1999, "C").find(
+        (x) => x.kind === "place" && x.code === "47290" && x.dataYear === "2000",
+      ),
+    ).toMatchObject({ name: "Middletown", state: "09" });
+  });
+
+  test("strict reader failures, 1999", () => {
+    const line = ctRecords(1999, "1").split("\r\n")[0] as string;
+    expect(line.length).toBe(228);
+    expect(() => readRecords(`${line}\r\n${line.slice(0, 227)}\r\n`, "1", 1999, "X.RT1")).toThrow(
+      /X\.RT1:2: record is 227 characters, expected 228/,
+    );
+    const badTlid = `${line.slice(0, 5)}  A4X12345${line.slice(15)}`;
+    expect(() => readRecords(badTlid, "1", 1999, "X.RT1")).toThrow(/TLID is not numeric/);
+    const rtc = ctRecords(1999, "C").split("\r\n")[0] as string;
+    expect(rtc.length).toBe(112);
+    expect(() => readRecords(`${rtc.slice(0, 111)}\r\n`, "C", 1999, "X.RTC")).toThrow(
+      /expected 112/,
+    );
+  });
+
+  test("1999's unread RTC rows that break the dictionary are marked, not refused", () => {
+    // CT 1999 TGR09001.RTC lines 1 and 83 (and 09005, 09011): DATAYR 1999
+    // rows with a blank NAME, the second with 0xFF in FIPS and FIPSCC.
+    const blank = "C0800     1999          I         9100".padEnd(112);
+    const ff = "C080009   1999\xff\xff\xff\xff\xff\xff\xff   I         9100".padEnd(112);
+    const rows = readRecords(`${blank}\r\n${ff}\r\n`, "C", 1999, "X.RTC");
+    expect(rows).toEqual([
+      {
+        kind: null,
+        entity: "I",
+        state: "",
+        code: "",
+        name: "",
+        dataYear: "1999",
+        quirk: "RTC 1999 row read for its year only: blank NAME",
+      },
+      {
+        kind: null,
+        entity: "I",
+        state: "",
+        code: "",
+        name: "",
+        dataYear: "1999",
+        quirk: "RTC 1999 row read for its year only: blank NAME, codes not digits",
+      },
+    ]);
+    // A 2000 row (one Atlas names from) with 0xFF codes still fails.
+    expect(() => readRecords(`${ff.replace("1999", "2000")}\r\n`, "C", 1999, "X.RTC")).toThrow(
+      /FIPS is not numeric/,
+    );
+    // Middlesex's own rows have none.
+    expect(read(1999, "C").filter((r) => r.quirk !== undefined)).toEqual([]);
+  });
+
   test("RT2 first shape point", () => {
     for (const [vintage, first] of [
       [1992, [-72554100, 41317600]],
@@ -206,6 +322,9 @@ describe("TIGER/Line reader over Middlesex County, CT", () => {
     expect(recordFileName("NAM", 1992, "09", "007")).toBe("TGR92S09.NAM");
     expect(recordFileName("C", 2006, "09", "007")).toBe("TGR09007.RTC");
     expect(() => recordFileName("C", 1992, "09", "007")).toThrow();
+    expect(recordFileName("1", 1999, "09", "007")).toBe("TGR09007.RT1");
+    expect(recordFileName("C", 1999, "09", "007")).toBe("TGR09007.RTC");
+    expect(() => recordFileName("NAM", 1999, "09", "007")).toThrow(/no transcribed layout/);
   });
 });
 
@@ -224,7 +343,7 @@ describe("layout families", () => {
 
   test("a release with no transcribed layout throws on lookup", () => {
     expect(() => layoutFor("1", 2002)).toThrow(/no transcribed layout/);
-    for (const v of [1999, 2002, 2003, 2005] as const) {
+    for (const v of [2002, 2003, 2005] as const) {
       expect(RELEASE_TYPES[v]).toBeUndefined();
       expect(() => layoutFor("1", v)).toThrow(
         `TIGER/Line ${String(v)} has no transcribed layout for RT1`,
@@ -242,6 +361,9 @@ describe("layout families", () => {
     expect(RELEASE_TYPES[1992]).toEqual(["1", "2", "4", "5", "6", "7", "NAM"]);
     expect(RELEASE_TYPES[2000]).toEqual(["1", "2", "4", "5", "6", "7", "C"]);
     expect(RELEASE_TYPES[2006]).toEqual(["1", "2", "4", "5", "6", "7", "C"]);
+    expect(RELEASE_TYPES[1999]).toEqual(["1", "2", "4", "5", "6", "7", "C"]);
+    expect(layoutFor("5", 1999).length).toBe(52);
+    expect(layoutFor("C", 1999).length).toBe(112);
     expect(layoutFor("5", 1992).length).toBe(52);
     expect(layoutFor("5", 2000).length).toBe(52);
     expect(layoutFor("5", 2006).length).toBe(56);

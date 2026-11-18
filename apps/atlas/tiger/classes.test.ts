@@ -7,6 +7,7 @@ import {
   TIGER_MPH,
   UnknownCfccError,
 } from "./classes.ts";
+import { dictionary } from "../../../scripts/atlas/tiger/dictionaries.ts";
 
 describe("effectiveClass", () => {
   test("numbered ranges", () => {
@@ -76,6 +77,18 @@ describe("effectiveClass", () => {
     expect(effectiveClass("A67", null)).toBe("A6");
     expect(effectiveClass("A66", null)).toBeNull();
     expect(effectiveClass("A75", null)).toBeNull();
+  });
+
+  test("every A code in the 1999 dictionary is known, and its P twin", () => {
+    // dictionaries/1999.json lists A11–A18 … A41–A48, A51–A53, A60–A65,
+    // A70–A74; 1999 files provisional P codes too (Middlesex: P41, P74).
+    const codes = dictionary(1999).cfccA;
+    expect(codes.length).toBe(46);
+    for (const c of codes) {
+      expect(() => effectiveClass(c, null)).not.toThrow();
+      expect(() => effectiveClass(`P${c.slice(1)}`, null)).not.toThrow();
+    }
+    expect(effectiveClass("P74", null)).toBeNull();
   });
 
   test("unknown throws", () => {

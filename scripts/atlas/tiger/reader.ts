@@ -104,6 +104,9 @@ export interface RT7 {
  * Every record is returned so counts match the file; `kind` is null for the
  * entity types Atlas does not name (urban areas, tracts, school districts…).
  * `dataYear` is RTC's DATAYR (blank for current codes in 2006) and "" for NAM.
+ * `quirk` says why an RTC row of a year Atlas does not name from would fail
+ * its dictionary (blank NAME, codes that are not digits); such a row is read
+ * for its year only, and counted (`CountyStats.quirks`), never dropped silently.
  */
 export interface EntityName {
   kind: "place" | "cousub" | "county" | null;
@@ -114,6 +117,7 @@ export interface EntityName {
   code: string;
   name: string;
   dataYear: string;
+  quirk?: string;
 }
 
 const RTC_KINDS: Record<string, EntityName["kind"]> = { P: "place", M: "cousub", C: "county" };
@@ -124,6 +128,8 @@ const NAM_KINDS: Record<string, EntityName["kind"]> = {
 };
 
 type Row = (key: string) => string;
+/** A field's bytes as filed: untrimmed and not validated. */
+type Raw = (key: string) => string;
 type Num = (key: string) => number;
 
 class LineReader {
@@ -144,6 +150,7 @@ class LineReader {
   slice(fd: Field): string {
     return this.text.slice(fd.begin - 1, fd.end);
   }
+  raw: Raw = (key) => this.slice(this.field(key));
   /** Validated, trimmed text of a string-kind field. */
   str: Row = (key) => {
     const fd = this.field(key);
@@ -183,7 +190,7 @@ function range(r: Row, side: "L" | "R"): RangeRaw {
   };
 }
 
-function parseLine(type: RecordType, s: Row, n: Num): unknown {
+function parseLine(type: RecordType, s: Row, n: Num, raw: Raw): unknown {
   switch (type) {
     case "1": {
       const side1 = s("SIDE1");
@@ -258,9 +265,14 @@ function parseLine(type: RecordType, s: Row, n: Num): unknown {
       const dataYear = s("DATAYR");
       // A row for another census year is never named from (`rtcYearUsed`), so
       // only its year is read: NE 2000 TGR31161.RTC line 47, a 1990 row, has
-      // 0xFF bytes in its codes.
-      if (!rtcYearUsed(dataYear))
-        return { kind: null, entity, state: "", code: "", name: "", dataYear } satisfies EntityName;
+      // 0xFF bytes in its codes, and CT 1999 TGR09001/09005/09011.RTC file
+      // DATAYR 1999 rows with a blank NAME (some with 0xFF codes).
+      if (!rtcYearUsed(dataYear)) {
+        const rec: EntityName = { kind: null, entity, state: "", code: "", name: "", dataYear };
+        const quirk = rtcQuirk(dataYear, raw);
+        if (quirk !== null) rec.quirk = quirk;
+        return rec;
+      }
       const county = s("COUNTY");
       const rec: EntityName = {
         kind: RTC_KINDS[entity] ?? null,
@@ -290,7 +302,22 @@ function parseLine(type: RecordType, s: Row, n: Num): unknown {
   }
 }
 
-/** Whether an RTC row's DATAYR is one Atlas names from: 2000's codes, or blank (current, 2006). */
+/**
+ * Why an unread RTC row would fail its dictionary, or null: NAME blank, or
+ * STATE/COUNTY/FIPS holding bytes other than digits and blanks.
+ */
+function rtcQuirk(dataYear: string, raw: Raw): string | null {
+  const why: string[] = [];
+  if (raw("NAME").trim() === "") why.push("blank NAME");
+  if (!/^[\d ]*$/.test(raw("STATE") + raw("COUNTY") + raw("FIPS"))) why.push("codes not digits");
+  return why.length ? `RTC ${dataYear} row read for its year only: ${why.join(", ")}` : null;
+}
+
+/**
+ * Whether an RTC row's DATAYR is one Atlas names from: 2000's codes, or blank
+ * (current, 2006). 1999's RT1 files 2000's (TENTATIVE) codes too: Middlesex's
+ * Clinton CDP is 15420 in RT1 and under DATAYR 2000, 15595 under 1990.
+ */
 export function rtcYearUsed(dataYear: string): boolean {
   return dataYear === "2000" || dataYear === "";
 }
@@ -342,7 +369,7 @@ export function readRecords(
     if (layout.tag !== null && line[0] !== layout.tag) {
       reader.fail(`record type is "${String(line[0])}", expected "${layout.tag}"`);
     }
-    out.push(parseLine(type, reader.str, reader.num));
+    out.push(parseLine(type, reader.str, reader.num, reader.raw));
   }
   return out;
 }

@@ -17,6 +17,7 @@ import {
   lineErrors,
   type DictionaryRecordType,
 } from "./dictionaries.ts";
+import { layoutFor, RELEASE_TYPES } from "./layouts.ts";
 
 const IMPUTE_FLAGS: Record<number, string[]> = {
   1999: [" ", "0", "1"],
@@ -109,6 +110,26 @@ describe("TIGER/Line dictionaries", () => {
     expect(lineErrors(good.replace("       1", "1       "), "5", r)).toEqual([
       'FEAT "1       " is not type NR',
     ]);
+  });
+
+  // Reader field name → the dictionary's, where they differ. 1999 prints
+  // every name the reader uses (RT1's COUSUBL/PLACEL included), so none.
+  const DICTIONARY_NAME: Record<string, string> = {};
+
+  test("every 1999 layout field is in the 1999 dictionary, same columns", () => {
+    const types = RELEASE_TYPES[1999];
+    expect(types).toEqual(["1", "2", "4", "5", "6", "7", "C"]);
+    for (const t of types ?? []) {
+      const L = layoutFor(t, 1999);
+      const D = dictionaryRecord(1999, t as DictionaryRecordType);
+      expect({ t, length: L.length }).toEqual({ t, length: D.length });
+      expect(L.tag).toBe(t);
+      for (const [name, f] of Object.entries(L.fields)) {
+        const d = D.fields.find((x) => x.name === (DICTIONARY_NAME[name] ?? name));
+        expect(d, `RT${t}.${name} is not in the dictionary`).toBeDefined();
+        expect({ t, name, cols: [d?.begin, d?.end] }).toEqual({ t, name, cols: [f.begin, f.end] });
+      }
+    }
   });
 
   for (const y of DICTIONARY_YEARS) {

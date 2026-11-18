@@ -11,6 +11,7 @@ import {
   type TigerChain,
 } from "./county.ts";
 import { nad27ToNad83 } from "./datum.ts";
+import { dictionary } from "./dictionaries.ts";
 import { ctFiles, ctRecords } from "./fixture.ts";
 import { readRecords, type RT1, type Vintage } from "./reader.ts";
 
@@ -531,13 +532,20 @@ describe("assembleCounty over Middlesex County, CT", () => {
     expect(stripLsad("Middletown")).toBe("Middletown");
   });
 
-  test("release rules: the existing releases as before, none for the new years yet", () => {
+  test("release rules: the existing releases as before, 1999 from its dictionary", () => {
     expect(RELEASE_RULES).toEqual({
       1992: { names: "NAM", imputeFlags: null, excludeFlag: null },
+      1999: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
       2000: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
       2006: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
     });
-    for (const v of [1999, 2002, 2003, 2005] as const) {
+    // dictionaries/1999.json's impute flags are blank, 0 and 1, as 2000's.
+    expect(
+      Object.keys(dictionary(1999).imputeFlags)
+        .map((k) => k.trim())
+        .sort(),
+    ).toEqual([...(RELEASE_RULES[1999]?.imputeFlags ?? [])].sort());
+    for (const v of [2002, 2003, 2005] as const) {
       expect(() => rulesFor(v)).toThrow(`TIGER/Line ${String(v)} has no release rules`);
       expect(() => assembleCounty({ "1": "" }, v, "09", "007")).toThrow(/no release rules/);
     }
@@ -575,6 +583,73 @@ describe("assembleCounty over Middlesex County, CT", () => {
     const out = assembleCounty(f, 2006, "09", "007", { unknownCfcc });
     expect(unknownCfcc).toEqual({ A99: 2, A98: 1 });
     expect(out.chains.length).toBe(county(2006).chains.length - 3);
+  });
+
+  test("1999: chains, names and codes", () => {
+    const c = county(1999);
+    const byLetter: Record<string, number> = {};
+    for (const x of c.chains) {
+      const l = requiredFixtureValue(x.cfcc[0], "expected x.cfcc[0]");
+      byLetter[l] = (byLetter[l] ?? 0) + 1;
+    }
+    expect(byLetter).toEqual({ A: 15287, P: 3 });
+    expect(
+      c.chains
+        .filter((x) => x.cfcc.startsWith("P"))
+        .map((x) => x.cfcc)
+        .sort(),
+    ).toEqual(["P41", "P41", "P74"]);
+    expect(c.stats).toMatchObject({
+      chains: 20043,
+      roads: 15290,
+      routable: 13566,
+      skippedRanges: 67,
+      excludedSides: 0,
+      unnamedCodes: {},
+      nameConflicts: {},
+      undocumentedFlags: {},
+      quirks: {},
+    });
+    // RT1 files 2000's codes (Clinton CDP is 15420 under DATAYR 2000, 15595
+    // under 1990), so `rtcYearUsed` names every one of them.
+    expect(c.localities.find((l) => l.kind === "place" && l.code === "15420")?.name).toBe(
+      "Clinton",
+    );
+    expect(c.localities.length).toBe(30);
+    expect(c.counties["007"]).toBe("Middlesex");
+    expect(c.landmarks.length).toBe(254);
+    // Cow Hill: RT1's two sides, then RT6's second right range.
+    expect(chain(1999, 113891510).ranges).toEqual([
+      { side: "L", from: 175, to: 187, imputed: true, zip: "06413", place: "", cousub: "15350" },
+      { side: "R", from: 192, to: 194, imputed: true, zip: "06413", place: "", cousub: "15350" },
+      { side: "R", from: 210, to: 212, imputed: true, zip: "06413", place: "", cousub: "15350" },
+    ]);
+  });
+
+  test("1999: an RTC row that breaks the dictionary is counted, with its reason", () => {
+    // CT 1999 TGR09011.RTC line 84 (a DATAYR 1999 row, blank NAME, 0xFF codes).
+    const f = ctFiles(1999);
+    const ff = "C080009   1999\xff\xff\xff\xff\xff\xff\xff   I         9100".padEnd(112);
+    f.C = `${requiredFixtureValue(f.C, "expected f.C")}${ff}\r\n${ff}\r\n`;
+    const out = assembleCounty(f, 1999, "09", "007");
+    expect(out.stats.quirks).toEqual({
+      "RTC 1999 row read for its year only: blank NAME, codes not digits": 2,
+    });
+    expect(out.localities).toEqual(county(1999).localities);
+    expect(out.chains.length).toBe(county(1999).chains.length);
+  });
+
+  test("1999: an unknown CFCC throws, or is collected", () => {
+    const f = ctFiles(1999);
+    const lines = requiredFixtureValue(f["1"], 'expected f["1"]').split("\n");
+    const i = lines.findIndex((l) => l.slice(55, 56) === "A");
+    const l = requiredFixtureValue(lines[i], "expected lines[i]");
+    lines[i] = `${l.slice(0, 55)}A99${l.slice(58)}`;
+    f["1"] = lines.join("\n");
+    expect(() => assembleCounty(f, 1999, "09", "007")).toThrow(/unknown CFCC/);
+    const unknownCfcc: Record<string, number> = {};
+    assembleCounty(f, 1999, "09", "007", { unknownCfcc });
+    expect(unknownCfcc).toEqual({ A99: 1 });
   });
 
   test("dangling links throw", () => {

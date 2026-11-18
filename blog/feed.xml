@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-17T15:05:08Z</updated>
+  <updated>2026-11-17T21:15:18Z</updated>
+  <entry>
+    <title>Atlas keeps a trip</title>
+    <id>2026-11-17-atlas-keeps-a-trip</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-17-atlas-keeps-a-trip.md"/>
+    <published>2026-11-17T21:15:18Z</published>
+    <updated>2026-11-17T21:15:18Z</updated>
+    <category term="atlas"/>
+    <category term="documents"/>
+    <category term="yorelink"/>
+    <category term="printing"/>
+    <category term="wren"/>
+    <category term="security"/>
+    <category term="undo"/>
+    <summary>Every Atlas window became a .trip document: saved with the shared document chrome, printed as a strip-map booklet, shared live, mailed, linked and scripted from Wren. Twelve tasks, about seventy commits, and the reviews kept finding the same lesson — the hard part was never the feature, it was the one Undo step, the one window, and the one untrusted string.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-17-atlas-keeps-a-trip.md"/>
+  </entry>
   <entry>
     <title>Atlas reads the 1992 census</title>
     <id>2026-11-17-atlas-reads-the-1992-census</id>

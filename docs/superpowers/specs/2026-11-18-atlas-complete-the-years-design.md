@@ -1029,35 +1029,18 @@ the realigned years. Places is independent.
   accepted.
 - 1970 DIME, if a NARA inquiry finds one.
 
-## Open questions for the owner
+## Decisions on the open questions (2026-11-18)
 
-1. **DIME has street names and address ranges** (first-hand, Abilene,
-   above), contrary to the brief. Should the 1980 city maps get Find and
-   address search? This design assumes yes.
-2. **Drive the year moves onto the Layers timeline** (Play plus scrub),
-   replacing the Itinerary-header scrubber in the Atlas design. Confirm.
-3. **NHPN as gap-year editions** (1995, 1997, 1998, 2004), beyond its
-   in-scope use as the geometry for Interstate opening years. Yes or no?
-4. **The 2000 era as one edition** (`tiger2k`), with `rd_2ktiger`/`tgrcd108`
-   left out unless the diff shows real road change. Confirm.
-5. **Source order**: UChicago R2 first with Census as a sampled oracle, or
-   Census-first at a gentle rate?
-6. **Mirror location** for the shapefile years (an estimated 200–475 GB):
-   the NAS as `--mirror`? Or drop FACES and derive side localities from
-   place/cousub polygons, which roughly halves the size but turns an exact
-   join into a point-in-polygon test?
-7. **S1740 private roads**: routable as local roads, or not routable? They
-   may be gated.
-8. **R2 growth** to about 165–190 GB (about $3 a month [U]): acceptable, or
-   publish only a subset (census years plus the RT years) at first?
-9. **Pre-1980 national roads.** The brief puts NHPN under pre-1990
-   "national major roads". NHPN's non-Interstate roads carry no dates, so
-   this design draws only the Interstates by opening year before 1980.
-   1980–1991 has no national layer at all, apart from the 1980 city cores and
-   the 1992 edition from 1992. Showing NHPN-1995 arterials under an earlier
-   year, labelled "as of 1995", would fill the gap, but it would put roads
-   where they may not have been (US 66 is absent from NHPN 1995 [U]). This
-   design leaves them out. Confirm, or ask for the labelled layer.
-10. **The iso-builder trigger**: approve removing `scripts/lib/iso-builder.ts`
-   from the Omnia and Terrain push triggers if this project ever needs to
-   touch it.
+Owner's answers:
+- **Mirror location:** the NAS (`/Volumes/mediaz`, passed as `--mirror`). FACES is kept.
+- **R2:** publish a subset first: the census years (2000, 2010, 2020) and the fixed-width years (1999, 2002, 2003, 2005 SE). The other shapefile years follow later. Every publish still waits for the owner's go-ahead.
+- **iso-builder trigger:** approved. `scripts/lib/iso-builder.ts` comes out of the Omnia and Atlas Terrain push triggers in phase 0, so a shared ISO-tool change never republishes discs on merge.
+
+The controller's calls, in the owner's standing direction ("leave out unless easily downloadable"; licences are no concern):
+1. **1980 city maps get Find and address search** (DIME carries names and ranges). They get no directions.
+2. **Drive the year moves onto the Layers timeline.** The one-place rule forbids two year controls.
+3. **NHPN gap-year editions (1995, 1997, 1998, 2004): yes,** routable only if their topology measurement passes. Otherwise they are draw-only and labelled "major roads only".
+4. **The 2000 era is one edition** (`tiger2k`), unless the diff shows more than 1% road change.
+5. **Source order:** the UChicago R2 copy first, with Census as a sampled sha256 oracle at a gentle rate.
+7. **S1740 private roads** are drawn but not routable (they may be gated).
+9. **No undated NHPN arterials under earlier years.** Before 1980 only the Interstates by opening year are drawn.

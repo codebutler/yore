@@ -25,6 +25,17 @@ export function templateOf(type: string): DesignTemplate | null {
   return TEMPLATES.get(type) ?? null;
 }
 
+/** Whether a template control's rows run across (each row one template
+ *  wide, the list's height tall) rather than down: its template's `across`
+ *  row holds the value that says so (a Repeater's Direction "row"). */
+export function rowsRunAcross(control: {
+  readonly type: string;
+  readonly props?: Readonly<Record<string, unknown>>;
+}): boolean {
+  const across = templateOf(control.type)?.across;
+  return across !== undefined && control.props?.[across.key] === across.value;
+}
+
 /** Whether a control type's controls are a row template. */
 export function holdsTemplate(type: string): boolean {
   return TEMPLATES.has(type);

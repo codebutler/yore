@@ -11,7 +11,7 @@ import type { ControlSpecs } from "../spec-model.ts";
 import type { DesignRows } from "../../../gui/internal/widgets/widget.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { Widget } from "../../../gui/toolkit.ts";
-import type { DesignerControl } from "../../bindings/designer.ts";
+import type { DesignerControl, DesignTextFormat } from "../../bindings/designer.ts";
 import { lineage, type ClassDesc, type EventDesc } from "../../bindings/define.ts";
 import { designRows } from "../../bindings/model.ts";
 import type { StateLooks, StateName } from "../state-looks.ts";
@@ -33,8 +33,10 @@ interface PropSpecBase {
 
 /** One Properties-window row. */
 export type PropSpec = PropSpecBase &
+  /** `format`: what the text is (`DesignTextFormat`): an icon's name, a
+   *  grid's track shares. */
   (
-    | { readonly kind: "text" }
+    | { readonly kind: "text"; readonly format?: DesignTextFormat }
     | { readonly kind: "multiline" }
     | { readonly kind: "dockLayout" }
     | {

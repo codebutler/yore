@@ -1092,7 +1092,12 @@ export class Story extends Feed {}
       expect.stringContaining("default=defaultRow names no method"),
     ]);
     const { RepeaterDesign } = await import("../generated/designer/Repeater.ts");
-    expect(RepeaterDesign.template).toEqual({ items: "items", selected: "selectedItem" });
+    expect(RepeaterDesign.template).toEqual({
+      items: "items",
+      selected: "selectedItem",
+      across: { key: "direction", value: "row" },
+      picks: "rowsSelectable",
+    });
     // On a class without the rows API it is an error.
     expect<unknown[]>(
       problems({
@@ -1130,6 +1135,59 @@ export class Story extends Feed {}
     const generated = readFileSync(join(REPO, "sdk/wren/generated/gui/lists/ListView.ts"), "utf8");
     expect(generated).toContain("if (source is String) return super.items(source)");
     expect(generated).toContain("defaultRow(item.toString).bindText(Fn.new { item.toString })");
+  });
+  /** The feed with an enum setter and a boolean setter a template can name. */
+  const withRowSetters = (files: Record<string, string>) => ({
+    ...files,
+    "sdk/feed/internal/feed.ts": files["sdk/feed/internal/feed.ts"]
+      .replace(
+        "/** A list of rows on request. */",
+        '/** Which way the rows go. */\nexport type Flowing = "down" | "across";\n/** A list of rows on request. */',
+      )
+      .replace(
+        "  /** A row went back. */",
+        "  /** Which way the rows go. */\n  flowing(value: Flowing): this {\n    void value;\n    return this;\n  }\n  /** Whether a row may be picked. */\n  pickable(on = true): this {\n    void on;\n    return this;\n  }\n  /** A row went back. */",
+      ),
+  });
+
+  test("@wren-template names the rows that lay the rows across and let one be picked", async () => {
+    const tag = "\n   *\n   * @wren-template across=flowing:across picks=pickable";
+    const ir = readProgram(fixture(withRowSetters(feed(tag))), ["sdk/feed.ts"]);
+    const cls = requireFixture(
+      ir.modules[0].classes.find((c) => c.name === "Feed"),
+      "gen.test.ts: expected the Feed class",
+    );
+    expect(cls.template).toEqual({
+      across: { key: "flowing", value: "across" },
+      picks: "pickable",
+    });
+    expect<unknown[]>(problems(withRowSetters(feed(tag)))).toEqual([]);
+    // Each must name a setter of the right shape, and the value must be one it takes.
+    expect<unknown[]>(
+      problems(withRowSetters(feed("\n   *\n   * @wren-template across=flowing:sideways"))),
+    ).toEqual([
+      expect.stringContaining(
+        'across=flowing:sideways names no fluent setter of one enum that takes "sideways"',
+      ),
+    ]);
+    expect<unknown[]>(
+      problems(withRowSetters(feed("\n   *\n   * @wren-template picks=flowing"))),
+    ).toEqual([expect.stringContaining("picks=flowing names no fluent setter of one Bool")]);
+    // A word it does not know, a repeat, or across without its value fails.
+    for (const bad of ["across=flowing", "picks=pickable picks=pickable", "sideways=flowing"])
+      expect<unknown[]>(
+        problems(withRowSetters(feed(`\n   *\n   * @wren-template ${bad}`))),
+      ).toEqual([expect.stringContaining("@wren-template")]);
+    // A subclass's own @wren-template keeps the fields it does not give:
+    // the shipped ListView declares only its default row.
+    const { ListViewDesign } = await import("../generated/designer/ListView.ts");
+    expect(ListViewDesign.template).toEqual({
+      items: "items",
+      selected: "selectedItem",
+      default: "defaultRow",
+      across: { key: "direction", value: "row" },
+      picks: "rowsSelectable",
+    });
   });
 });
 

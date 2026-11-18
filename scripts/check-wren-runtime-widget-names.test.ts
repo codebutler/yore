@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
-import { findWidgetNames, isScanned, runtimeNames } from "./check-wren-runtime-widget-names.mjs";
+import {
+  findWidgetNames,
+  isScanned,
+  memberNames,
+  runtimeNames,
+} from "./check-wren-runtime-widget-names.mjs";
 
 const names = await runtimeNames();
+const members = await memberNames();
 const lines = (source: string) => findWidgetNames(source, names).map((hit) => hit.line);
 
 test("the names come from the generated catalogs", () => {
@@ -29,6 +35,31 @@ test("a branch, a table or a bridge naming a widget or tray kind is a hit", () =
   expect(lines(source)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
   for (const hit of findWidgetNames(source, names))
     expect(hit.message).toContain(".claude/rules/wren.md");
+});
+
+test("one widget's own member read off a control by name is a hit", () => {
+  // Rows only some widgets have; the base Widget's rows (font, gap) are everyone's.
+  for (const key of ["direction", "rowsSelectable", "flow", "gridColumns", "iconName"])
+    expect(members.has(key)).toBe(true);
+  for (const key of ["font", "gap", "padding", "enabled", "anchor", "name"])
+    expect(members.has(key)).toBe(false);
+  const hits = (source: string) =>
+    findWidgetNames(source, names, "x.ts", members).map((h) => h.line);
+  const source = [
+    'const across = repeater.props.direction === "row";', // 1
+    "const picks = spec.binds?.rowsSelectable !== undefined;", // 2
+    'const flow = props["flow"] ?? null;', // 3
+    'if (key === "gridRowSizes") check();', // 4
+    'if (spec.key !== "iconName") return;', // 5
+    "const gap = props.gap ?? 0;", // 6: a Widget row
+    "const value = props[template.picks];", // 7: the declaration's key
+    'const min = tag.get("min");', // 8: not a control's rows
+    "const d = flow.direction;", // 9: FlowProps's own field
+    'const look = { direction: "row" };', // 10: data
+  ].join("\n");
+  expect(hits(source)).toEqual([1, 2, 3, 4, 5]);
+  // Without the member names, only widget names are looked for.
+  expect(findWidgetNames(source, names)).toEqual([]);
 });
 
 test("a name held in a constant, an enum, a default or a prefix test is a hit", () => {

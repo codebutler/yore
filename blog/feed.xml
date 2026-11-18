@@ -5,7 +5,26 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-17T21:15:18Z</updated>
+  <updated>2026-11-18T05:30:00Z</updated>
+  <entry>
+    <title>The runtime that knew too many names</title>
+    <id>2026-11-18-one-list-engine-no-special-cases</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-18-one-list-engine-no-special-cases.md"/>
+    <published>2026-11-18T05:30:00Z</published>
+    <updated>2026-11-18T05:30:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wrench"/>
+    <category term="wren"/>
+    <category term="toolkit"/>
+    <category term="lists"/>
+    <category term="bindings"/>
+    <category term="refactor"/>
+    <category term="debugging"/>
+    <summary>A Telnet double-click bug became a question: why do Wrench apps use Repeater for lists when ListView exists? Answering it rebuilt ListView, Select and Repeater as one list engine and removed every widget- and tray-kind special case from the Wren runtime, replacing them with declarations on the widgets themselves.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2432" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-18-one-list-engine-no-special-cases.md"/>
+  </entry>
   <entry>
     <title>Atlas keeps a trip</title>
     <id>2026-11-17-atlas-keeps-a-trip</id>

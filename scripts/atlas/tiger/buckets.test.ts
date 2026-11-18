@@ -50,7 +50,8 @@ describe("bucketed routing build", () => {
     expect(pointBucket([-72_000_000, 42_000_000], 1)).toBe("-72,42");
     expect(bucketKeys([[-72_000_000, 41_500_000]], 1)).toEqual(["-72,41"]);
 
-    // The county pass files each routable chain in exactly those buckets.
+    // The county pass files each road chain, drawn-only ones included, in
+    // exactly those buckets.
     const p = pass2006();
     const seen = new Map<number, string[]>();
     for (const [k, text] of p.buckets)
@@ -58,12 +59,10 @@ describe("bucketed routing build", () => {
         const r = JSON.parse(line) as { chain: { tlid: number } };
         seen.set(r.chain.tlid, [...(seen.get(r.chain.tlid) ?? []), k]);
       }
-    const routable = assembleCounty(ctFiles(2006), 2006, "09", "007").chains.filter(
-      (c) => c.cls !== null,
-    );
-    expect(seen.size).toBe(routable.length);
+    const roads = assembleCounty(ctFiles(2006), 2006, "09", "007").chains;
+    expect(seen.size).toBe(roads.length);
     let spanning = 0;
-    for (const c of routable) {
+    for (const c of roads) {
       const keys = bucketKeys(c.pts, OPTS.bucketDeg);
       if (keys.length > 1) spanning++;
       expect(requiredFixtureValue(seen.get(c.tlid), "expected seen.get(c.tlid)").sort()).toEqual(

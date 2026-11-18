@@ -81,6 +81,12 @@ export interface TigerGraph {
   geomOffset: Float64Array;
   tlidFirst: Uint32Array;
   tlids: Float64Array;
+  /**
+   * Graph.bin v3 only: per member (parallel to `tlids`), 1 when the edge's
+   * A → B line runs along that chain from its end to its start. A loop
+   * chain's direction cannot be read from its end points, so it is stored.
+   */
+  memberReversed?: Uint8Array;
   roads: GraphRoad[];
 }
 
@@ -110,6 +116,19 @@ export interface PlacesFile {
   localities: Locality[];
   counties: Record<string, string>;
   zips: Record<string, string>;
+  /**
+   * A street-format disc's RT7 point landmarks (the pmtiles discs' "places"
+   * layer), drawn from `PLACE_MINZOOM`: degrees to 6 decimals, sorted by
+   * lon, lat, name. Absent on a pmtiles disc.
+   */
+  landmarks?: Landmark[];
+}
+
+/** One RT7 point landmark, degrees. */
+export interface Landmark {
+  name: string;
+  lon: number;
+  lat: number;
 }
 
 /** One row of find/highways.json.gz. `extent` is [west, south, east, north], degrees. */
@@ -220,7 +239,7 @@ export async function inflate(blob: Blob): Promise<string> {
 const GRAPH_HEADER = 32; // magic, version, nodes, edges, adjacency, tlids, roads bytes, 0
 
 /** Fixed key order, defined keys only: the roads' JSON is deterministic. */
-function roadJson(r: GraphRoad): GraphRoad {
+export function roadJson(r: GraphRoad): GraphRoad {
   return {
     cls: r.cls,
     identity: r.identity,
@@ -647,7 +666,8 @@ export interface TileReader {
   bytes(tx: number, ty: number): number;
 }
 
-const SHARED_ENDS: readonly [0 | 1, 0 | 1][] = [
+/** The four end-layer pairs, one frozen array each: every chain with the same ends shares one. */
+export const SHARED_ENDS: readonly [0 | 1, 0 | 1][] = [
   Object.freeze([0, 0]) as [0, 0],
   Object.freeze([0, 1]) as [0, 1],
   Object.freeze([1, 0]) as [1, 0],
@@ -727,7 +747,7 @@ export async function tileReader(blob: Blob): Promise<TileReader> {
 const ADDRESS_HEADER = 16; // magic, version, count, directory bytes
 
 /** Fixed key order: an entry's JSON is deterministic. */
-function entryJson(e: AddressEntry): AddressEntry {
+export function entryJson(e: AddressEntry): AddressEntry {
   return {
     core: e.core,
     dirp: e.dirp,
@@ -745,7 +765,7 @@ function entryJson(e: AddressEntry): AddressEntry {
   };
 }
 
-function cmp(a: string, b: string): number {
+export function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
@@ -822,6 +842,12 @@ export function encodeAddressShard(entries: AddressEntry[], gzip: Gzip): Uint8Ar
 
 export interface AddressShard {
   lookup(core: string): Promise<AddressEntry[]>;
+  /**
+   * Every street core the shard indexes, sorted. Both shards answer it: the
+   * v1 shard keeps them in its directory, the v3 shard (address3.ts) in a
+   * cores list section of its own.
+   */
+  cores(): string[];
 }
 
 /** Reads a shard's directory once; each core is one Blob slice. */
@@ -855,6 +881,7 @@ export async function addressShardReader(blob: Blob): Promise<AddressShard> {
   if (d !== dirBytes)
     throw new Error(`address shard: ${String(dirBytes - d)} bytes left in the directory`);
   return {
+    cores: () => [...cores],
     async lookup(core) {
       let lo = 0;
       let hi = count - 1;

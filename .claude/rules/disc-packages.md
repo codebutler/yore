@@ -301,34 +301,59 @@ builds read the mirror:
   too, but their workflows (`atlas-data-disc.yml`, `atlas-vintage-disc.yml`) are
   `workflow_dispatch` only — no merge to `main` republishes them. The vintage
   workflow also needs `publish=true` to upload (default `false` builds and
-  reports sizes only); it has no GDAL (our own TIGER reader), and the runner
-  builds tippecanoe from `felt/tippecanoe` source since it is not packaged for
-  the ARM64 noble lima runner — at the commit pinned in
-  `scripts/atlas/tippecanoe.ref` (`<version> <commit>`, today 2.79.0, the
-  version Homebrew installs locally). `build-tiger-edition.mjs` refuses any
-  other tippecanoe version unless given `--any-tippecanoe`, and records both
-  tools' versions in `<iso>.json` (`tools`): a TIGER disc's sha256 only
+  reports sizes only); it has no GDAL (our own TIGER reader). Its `format`
+  input is `street` (the default: no tippecanoe at all) or `pmtiles` (the
+  legacy layout); only a `pmtiles` run builds tippecanoe, from `felt/tippecanoe`
+  source since it is not packaged for the ARM64 noble lima runner — at the
+  commit pinned in `scripts/atlas/tippecanoe.ref` (`<version> <commit>`, today
+  2.79.0, the version Homebrew installs locally). With `--format pmtiles`,
+  `build-tiger-edition.mjs` refuses any other tippecanoe version unless given
+  `--any-tippecanoe`; it records the tools' versions in `<iso>.json` (`tools`):
+  a pmtiles disc's sha256 only
   repeats with the same tippecanoe (and xorriso). Bump the pin file to move
   every workflow and local build together. Publishing a
   rebuilt Atlas disc changes every user's install, so it needs Eric's explicit
   go-ahead at the time. Build locally (`bun scripts/build-atlas-data-iso.mjs
   --source <dir> --out test-fixtures/atlas-data.iso`) to test it first.
-- **TIGER disc layout** (`atlas-1992`/`2000`/`2006`, built by
-  `scripts/atlas/build-tiger-edition.mjs` — no GDAL; our own record reader in
-  `scripts/atlas/tiger/`, then `tippecanoe` and `xorriso`): `/meta.json` (gzip
-  JSON, `format: "pmtiles"`, `routing: 1`, `datum: "NAD83"`, and `tiger: {year,
-  tileDeg, graph, graphGeom, local, places, highways, address, states}` naming
-  the files below), `/roads.pmtiles` (drawing tiles), `/routing/graph.bin` +
-  `/routing/graph-geom.bin` (the long-distance graph), `/routing/local.bin`
-  (every routable chain by 0.05° tile), `/address/<ss>.bin` (one address shard
-  per state), `/places.json.gz` and `/find/highways.json.gz`. Formats are
-  `apps/atlas/tiger/format.ts`. A disc without `meta.routing` draws only. The
-  build runs in bounded memory (0.5° buckets on disk, `scripts/atlas/tiger/
-  buckets.ts`/`disc.ts`) and writes `<iso>.json` beside the ISO (size, sha256,
-  each part's bytes, stats totals, peak RSS). The committed CT fixture
-  (`test-fixtures/atlas-1992-ct.iso`) is a statewide build at `--max-zoom 12`.
+- **TIGER disc layouts** (`atlas-1992`/`2000`/`2006`, built by
+  `scripts/atlas/build-tiger-edition.mjs --format street|pmtiles` — no GDAL;
+  our own record reader in `scripts/atlas/tiger/`, then `xorriso`). The app
+  reads both, dispatching on `meta.json`'s top-level `format` (absent =
+  `pmtiles`); formats are `apps/atlas/tiger/format.ts` and its siblings.
+  - **`street` (the default, `docs/superpowers/specs/2026-11-18-atlas-compact-disc-design.md`)**
+    — the compact "CD-size" layout, no tippecanoe: `/meta.json` (gzip JSON,
+    `format: "street"`, `routing: 1`, `datum: "NAD83"`, `tiger: {year,
+    tileDeg, bucketDeg, q, streets, graph, lines, places, highways, address,
+    states, classes}`), `/streets.bin` (every road chain by 0.05° home tile,
+    names per 0.5° bucket; the map draws from it in a street worker and the
+    router reads its tiles), `/routing/graph.bin` v3 (`ATG3`),
+    `/routing/lines.bin` (the graph's lines at two levels, for z4–9),
+    `/address/<ss>.bin` v3 (`ATA3`), `/places.json.gz` (towns, counties,
+    ZIPs and the RT7 landmarks) and `/find/highways.json.gz`. Measured: the
+    CT 1992 street ISO is **3.9 MB** against 21.8 MB for the pmtiles one
+    (`test-fixtures/atlas-1992-ct-street.iso` / `atlas-1992-ct.iso`). The
+    target is a **650 MiB CD for every year**; the national builds that
+    decide it (and 2006's levers) are Phase 4 of the spec.
+  - **`pmtiles` (legacy)** — the layout every published disc has today, kept
+    byte-identical (its pins: `compare-pin` against
+    `test-fixtures/tiger/pins/atlas-1992-ct.json`) and still read, so
+    installed discs keep working until Phase 5 republishes each year:
+    `/meta.json` (`format: "pmtiles"`, `tiger: {year, tileDeg, graph,
+    graphGeom, local, places, highways, address, states}`), `/roads.pmtiles`
+    (tippecanoe drawing tiles), `/routing/graph.bin` +
+    `/routing/graph-geom.bin`, `/routing/local.bin` (every routable chain by
+    0.05° tile), `/address/<ss>.bin` (v1 shards), `/places.json.gz` and
+    `/find/highways.json.gz`. It needs the pinned tippecanoe.
+
+  A disc without `meta.routing` draws only. The build runs in bounded memory
+  (0.5° buckets on disk, `scripts/atlas/tiger/buckets.ts`/`disc.ts`/
+  `street-pass.ts`) and writes `<iso>.json` beside the ISO (size, sha256,
+  each part's bytes, stats totals, peak RSS). The committed CT fixtures are
+  statewide builds: `test-fixtures/atlas-1992-ct.iso` (pmtiles,
+  `--max-zoom 12`) and `test-fixtures/atlas-1992-ct-street.iso`.
 - **TIGER build memory (the lima runner's 4,500 MiB cap).** A national 2006
-  build fits: measured 2026-11-17 in `docker run --platform linux/arm64
+  **pmtiles** build fits (the street build has not run nationally yet; Phase 4
+  measures it, and the CA 2006 street build's county pass peaked at 2.94 GB): measured 2026-11-17 in `docker run --platform linux/arm64
   --memory=4500m --memory-swap=4500m` (Ubuntu noble + Bun 1.4.2 + the pinned
   tippecanoe, `ATLAS_POOL` default 6, from the source mirror; M1 Pro host)
   — exit 0 in 3,164 s, the cgroup's `anon` peak **3,639 MiB** (sampled every

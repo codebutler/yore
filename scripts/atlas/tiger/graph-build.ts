@@ -76,6 +76,7 @@ export interface GraphSource {
 export function buildGraph(chains: TopoChain[]): {
   graph: TigerGraph;
   geom: Uint8Array;
+  memberReversed: Uint8Array;
   stats: GraphBuildStats;
 } {
   const gc = chains.filter(inGraphChain);
@@ -93,9 +94,16 @@ export function buildGraph(chains: TopoChain[]): {
   });
 }
 
+/**
+ * `memberReversed` is beside the graph, not in it (graph.bin v2 has no room
+ * for it): per member, 1 when the walk took the chain from its end to its
+ * start. Graph.bin v3 stores it (`TigerGraph.memberReversed`), so a loop
+ * chain stitches in the walk's direction.
+ */
 export function buildGraphFrom(src: GraphSource): {
   graph: TigerGraph;
   geom: Uint8Array;
+  memberReversed: Uint8Array;
   stats: GraphBuildStats;
 } {
   const count = src.count;
@@ -148,6 +156,7 @@ export function buildGraphFrom(src: GraphSource): {
     a: number;
     b: number;
     members: number[]; // chain indices, in line order
+    reversed: number[]; // per member, 1 when walked end → start
     cm: number;
     road: string;
   }
@@ -161,12 +170,14 @@ export function buildGraphFrom(src: GraphSource): {
   const walk = (from: number, start: number): void => {
     let end = start;
     const members: number[] = [];
+    const reversed: number[] = [];
     const line: [number, number][] = [];
     let cm = 0;
     for (;;) {
       const c = end >> 1;
       used[c] = 1;
       members.push(c);
+      reversed.push(end & 1);
       const pts = src.pts(c);
       const seq = (end & 1) === 0 ? pts : pts.slice().reverse();
       for (let k = line.length === 0 ? 0 : 1; k < seq.length; k++) line.push(atIndex(seq, k));
@@ -174,7 +185,7 @@ export function buildGraphFrom(src: GraphSource): {
       const out = end ^ 1;
       const w = atIndex(nodeOfEnd, out);
       if (keep[w]) {
-        walks.push({ a: from, b: w, members, cm, road: atIndex(roadKeys, c) });
+        walks.push({ a: from, b: w, members, reversed, cm, road: atIndex(roadKeys, c) });
         lines.push(encodeLine(line));
         return;
       }
@@ -215,6 +226,7 @@ export function buildGraphFrom(src: GraphSource): {
   const geomOffset = new Float64Array(m + 1);
   const tlidFirst = new Uint32Array(m + 1);
   const tlidList: number[] = [];
+  const revList: number[] = [];
   let off = atIndex(lines, 0).length;
   walks.forEach((w, i) => {
     edgeA[i] = atIndex(newId, w.a);
@@ -231,6 +243,7 @@ export function buildGraphFrom(src: GraphSource): {
     edgeRoad[i] = r;
     tlidFirst[i] = tlidList.length;
     for (const c of w.members) tlidList.push(src.tlid(c));
+    revList.push(...w.reversed);
     geomOffset[i] = off;
     off += atIndex(lines, i + 1).length;
   });
@@ -283,6 +296,7 @@ export function buildGraphFrom(src: GraphSource): {
       roads,
     },
     geom,
+    memberReversed: Uint8Array.from(revList),
     stats: { chains: count, nodes: n, edges: m, contracted: total - n },
   };
 }

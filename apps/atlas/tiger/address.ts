@@ -403,6 +403,19 @@ export function interpolate(
   n: number,
   line: [number, number][],
 ): { lon: number; lat: number; approx: boolean } {
+  const at = interpolateOnLine(e, n, line);
+  return { lon: at.lon + at.offLon, lat: at.lat + at.offLat, approx: at.approx };
+}
+
+/**
+ * `interpolate`'s point on the road line itself (degrees), before the side
+ * offset, and the offset that `interpolate` then adds (`offLon`, `offLat`).
+ */
+export function interpolateOnLine(
+  e: AddressEntry,
+  n: number,
+  line: [number, number][],
+): { lon: number; lat: number; offLon: number; offLat: number; approx: boolean } {
   if (line.length === 0) throw new Error(`address: chain ${String(e.tlid)} has no line`);
   const t = e.from === e.to ? 0.5 : Math.min(1, Math.max(0, (n - e.from) / (e.to - e.from)));
   const pts = line.map(([x, y]) => [x / 1e6, y / 1e6] as const);
@@ -418,7 +431,14 @@ export function interpolate(
     seg.push(d);
     total += d;
   }
-  if (total === 0) return { lon: atIndex(pts, 0)[0], lat: atIndex(pts, 0)[1], approx: e.imputed };
+  if (total === 0)
+    return {
+      lon: atIndex(pts, 0)[0],
+      lat: atIndex(pts, 0)[1],
+      offLon: 0,
+      offLat: 0,
+      approx: e.imputed,
+    };
   const target = t * total;
   let i = 0;
   let walked = 0;
@@ -435,10 +455,10 @@ export function interpolate(
   const east = (bx - ax) * mPerDegLon;
   const north = (by - ay) * mPerDegLat;
   const len = Math.hypot(east, north);
-  if (len === 0) return { lon, lat, approx: e.imputed };
+  if (len === 0) return { lon, lat, offLon: 0, offLat: 0, approx: e.imputed };
   const sign = e.side === "L" ? 1 : -1;
   // Left of travel (east, north) is (−north, east).
   const offEast = ((-north / len) * ADDRESS_OFFSET_M * sign) / mPerDegLon;
   const offNorth = ((east / len) * ADDRESS_OFFSET_M * sign) / mPerDegLat;
-  return { lon: lon + offEast, lat: lat + offNorth, approx: e.imputed };
+  return { lon, lat, offLon: offEast, offLat: offNorth, approx: e.imputed };
 }

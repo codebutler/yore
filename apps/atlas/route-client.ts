@@ -19,7 +19,7 @@
 // still being read, has been posted, so the worker never holds it again
 // behind the release. The road-less map ("none") has no places or addresses
 // of its own: its index and address queries ask the built-in edition.
-import type { TigerFiles } from "./data-source.ts";
+import type { TigerFiles } from "./tiger-files.ts";
 import {
   NO_AVOID,
   type AvoidOptions,
@@ -209,7 +209,9 @@ export function createRouteClient(
               ? "none"
               : data.kind === "ne"
                 ? `${String(data.roads.size)} B`
-                : `TIGER ${String(data.files.year)}, local.bin ${String(data.files.local.size)} B`,
+                : data.files.format === "street"
+                  ? `TIGER ${String(data.files.year)}, streets.bin ${String(data.files.streets.size)} B`
+                  : `TIGER ${String(data.files.year)}, local.bin ${String(data.files.local.size)} B`,
             `${(performance.now() - t0).toFixed(0)} ms`,
           );
           if (worker === w)

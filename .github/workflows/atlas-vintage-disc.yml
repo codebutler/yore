@@ -11,12 +11,15 @@
 #      `sources` counts where each came from; with publish=true a sample of
 #      its UChicago files is checked against Census before any upload,
 #      scripts/atlas/tiger/build-oracle.mjs) or the Census archive itself —
-#      with our own reader (no GDAL), classify roads by CFCC, tile
-#      them into a streaming roads.pmtiles vector-tile archive with tippecanoe,
-#      and build the routing/address parts
-#      (scripts/atlas/build-tiger-edition.mjs --states all|<fips,fips>),
-#   2. pack data/atlas/_dist/atlas-<year>.iso (the PMTiles archive + a
-#      format:"pmtiles" meta.json — the app range-reads tiles per viewport),
+#      with our own reader (no GDAL), classify roads by CFCC, and build the
+#      disc's parts (scripts/atlas/build-tiger-edition.mjs --states
+#      all|<fips,fips> --format street|pmtiles),
+#   2. pack data/atlas/_dist/atlas-<year>.iso. With `format` street (the
+#      default) that is the compact layout — streets.bin, graph.bin v3,
+#      lines.bin and v3 address shards, no tippecanoe — aimed at a 650 MiB
+#      CD. With `format` pmtiles it is the legacy layout (a tippecanoe
+#      roads.pmtiles + a format:"pmtiles" meta.json) that installed discs
+#      still read until every year is republished,
 #   3. (only with publish=true) upload it to R2 at
 #      pc-packages/atlas-<year>/<version>.iso, and
 #   4. (only with publish=true) publish the channel pointer
@@ -26,16 +29,17 @@
 #
 # Heavy: "--states all" downloads ~3,200 county archives per year, so this is a
 # manual, long-running job (workflow_dispatch only). EVERY road class (CFCC A1–A4 + other)
-# is kept — tippecanoe's per-zoom feature-filter (-j on the road class) is the
-# level-of-detail lever (interstates nationwide, local streets only once you
-# zoom into a city).
+# is kept; both formats switch classes at the same zooms (apps/atlas/tiger/
+# draw-zoom.ts): interstates nationwide, local streets once you zoom into a city.
 #
-# Memory: the lima runner caps a job at 4,500 MiB. A national 2006 build fits
+# Memory: the lima runner caps a job at 4,500 MiB. A national 2006 pmtiles build fits
 # in a linux/arm64 container with that cap (2026-11-17: cgroup anon peak
 # 3,639 MiB, Bun 3,637 MB at the graph build, 3,164 s, no OOM); see
 # .claude/rules/disc-packages.md, "TIGER build memory". 1992 is unmeasured
 # there since the address shards began streaming, and so are 1999, 2002,
 # 2003 and 2005 SE: their memory in the 4,500 MiB container is unmeasured.
+# The street format has not yet been built nationally (Phase 4 of
+# docs/superpowers/specs/2026-11-18-atlas-compact-disc-design.md measures it).
 #
 # Secrets are needed only with publish=true: R2_ACCESS_KEY_ID and
 # R2_SECRET_ACCESS_KEY (the R2 S3 keys rclone uses) and CLOUDFLARE_ACCOUNT_ID.
@@ -59,6 +63,11 @@ on:
         type: choice
         options: ["uchicago", "census"]
         default: "uchicago"
+      format:
+        description: "Disc layout: street (compact, no tippecanoe) or pmtiles (the legacy layout, tippecanoe)"
+        type: choice
+        options: ["street", "pmtiles"]
+        default: "street"
       states:
         description: 'Which states to build: "all", or comma-separated FIPS codes (e.g. "09")'
         type: string
@@ -100,13 +109,19 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
 
-      # tippecanoe is NOT packaged for the ARM64 noble lima runner (no official
-      # deb/PPA — Mapbox/Felt ship it source-only), so build it from source.
       # xorriso/unzip come from apt; no GDAL — our own TIGER reader does it.
-      - name: Install xorriso + build tippecanoe (TIGER → PMTiles → ISO)
+      - name: Install xorriso
         run: |
           sudo apt-get update
-          sudo apt-get install -y xorriso unzip build-essential libsqlite3-dev zlib1g-dev git
+          sudo apt-get install -y xorriso unzip
+
+      # Only the pmtiles format draws with tippecanoe. It is NOT packaged for
+      # the ARM64 noble lima runner (no official deb/PPA — Mapbox/Felt ship it
+      # source-only), so build it from source.
+      - name: Build tippecanoe (pmtiles only)
+        if: inputs.format == 'pmtiles'
+        run: |
+          sudo apt-get install -y build-essential libsqlite3-dev zlib1g-dev git
           # The pinned tippecanoe (scripts/atlas/tippecanoe.ref: version + commit),
           # the same one local builds use, so a disc built here and on a Mac can
           # carry the same sha256.
@@ -134,9 +149,10 @@ jobs:
         env:
           STATES: ${{ inputs.states }}
           SOURCE: ${{ inputs.source }}
+          FORMAT: ${{ inputs.format }}
         run: |
           start=$(date +%s)
-          bun scripts/atlas/build-tiger-edition.mjs --year ${{ matrix.year }} --states "$STATES" --source "$SOURCE"
+          bun scripts/atlas/build-tiger-edition.mjs --year ${{ matrix.year }} --states "$STATES" --source "$SOURCE" --format "$FORMAT"
           echo "$(( $(date +%s) - start ))" > "$RUNNER_TEMP/build-seconds"
 
       # The whole <iso>.json is ~1 MB nationally (per-key tallies); the summary
@@ -145,10 +161,11 @@ jobs:
         env:
           STATES: ${{ inputs.states }}
           SOURCE: ${{ inputs.source }}
+          FORMAT: ${{ inputs.format }}
           PUBLISH: ${{ inputs.publish }}
           YEAR: ${{ matrix.year }}
         run: |
-          echo "### Atlas USA ${YEAR} disc built (states ${STATES}, source ${SOURCE}, publish=${PUBLISH})" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Atlas USA ${YEAR} disc built (states ${STATES}, source ${SOURCE}, format ${FORMAT}, publish=${PUBLISH})" >> "$GITHUB_STEP_SUMMARY"
           bun scripts/atlas/tiger/digest.ts "data/atlas/_dist/atlas-${YEAR}.iso.json" "$(cat "$RUNNER_TEMP/build-seconds")" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 

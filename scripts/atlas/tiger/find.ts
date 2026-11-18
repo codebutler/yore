@@ -1,6 +1,7 @@
 // scripts/atlas/tiger/find.ts
 // What a TIGER disc gives Find: places.json.gz (`PlacesFile`) and
-// find/highways.json.gz (`HighwayRow[]`).
+// find/highways.json.gz (`HighwayRow[]`); a street-format disc's
+// places.json.gz also carries the RT7 landmarks.
 //
 // A highway row is one numbered route in one state, from the graph edges
 // whose road shows that route (`GraphRoad.identity`, the route the chain is
@@ -16,6 +17,7 @@ import { VARIANTS, type RouteVariant } from "../../../apps/atlas/tiger/names.ts"
 import {
   decodeLine,
   type HighwayRow,
+  type Landmark,
   type Locality,
   type PlacesFile,
   type TigerGraph,
@@ -49,7 +51,20 @@ function parseIdentity(
 /** A route before its variants, Scenic last (names.ts `chainRoute`'s tiers). */
 const variantRank = (v: string): number => (v === "" ? 0 : v === "Scenic" ? 2 : 1);
 
-export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
+/** Graph edge e's line from a graph-geom.bin buffer (`decodeLine` of its slice): `highwayRows`'s `line` for a v2 graph. */
+export function geomLines(
+  graph: TigerGraph,
+  geom: Uint8Array,
+): (edge: number) => [number, number][] {
+  return (e) =>
+    decodeLine(geom.subarray(atIndex(graph.geomOffset, e), atIndex(graph.geomOffset, e + 1)));
+}
+
+/** One row per numbered route and state; `line(e)` is graph edge e's line, µdeg. */
+export function highwayRows(
+  graph: TigerGraph,
+  line: (edge: number) => [number, number][],
+): HighwayRow[] {
   interface Acc {
     row: HighwayRow;
     kind: string;
@@ -63,8 +78,6 @@ export function highwayRows(graph: TigerGraph, geom: Uint8Array): HighwayRow[] {
   // nearest its extent's centre (only that point is kept, never the lines).
   const rows = new Map<string, Acc>();
   const rowOf: (Acc | undefined)[] = [];
-  const line = (e: number): [number, number][] =>
-    decodeLine(geom.subarray(atIndex(graph.geomOffset, e), atIndex(graph.geomOffset, e + 1)));
   for (let e = 0; e < graph.edgeA.length; e++) {
     const road = atIndex(graph.roads, atIndex(graph.edgeRoad, e));
     const r = parseIdentity(road.identity);
@@ -157,6 +170,7 @@ export function placesFile(
   localities: Locality[],
   counties: Record<string, string>,
   zips: Record<string, string>,
+  landmarks?: Landmark[],
 ): PlacesFile {
   const loc = [...localities].sort(
     (a, b) =>
@@ -167,7 +181,28 @@ export function placesFile(
   );
   const sortObj = (o: Record<string, string>): Record<string, string> =>
     Object.fromEntries(Object.entries(o).sort((a, b) => cmp(a[0], b[0])));
-  return { localities: loc, counties: sortObj(counties), zips: sortObj(zips) };
+  const out: PlacesFile = { localities: loc, counties: sortObj(counties), zips: sortObj(zips) };
+  if (landmarks) out.landmarks = sortLandmarks(landmarks);
+  return out;
+}
+
+/**
+ * Landmarks as places.json.gz holds them: degrees rounded to 6 decimals,
+ * sorted by lon, lat, name, a point filed twice (one landmark in two
+ * counties' RT7) kept once.
+ */
+export function sortLandmarks(landmarks: Landmark[]): Landmark[] {
+  const deg = (v: number): number => Math.round(v * 1e6) / 1e6;
+  const out = landmarks
+    .map((l) => ({ name: l.name, lon: deg(l.lon), lat: deg(l.lat) }))
+    .sort((a, b) => a.lon - b.lon || a.lat - b.lat || cmp(a.name, b.name));
+  return out.filter(
+    (l, i) =>
+      i === 0 ||
+      l.lon !== atIndex(out, i - 1).lon ||
+      l.lat !== atIndex(out, i - 1).lat ||
+      l.name !== atIndex(out, i - 1).name,
+  );
 }
 
 function cmp(a: string, b: string): number {

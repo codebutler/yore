@@ -11,14 +11,19 @@
 // legs: the graph edges' lines are read, `materialize` makes one network,
 // and the itinerary is built on it with the stops' snaps.
 //
-// The budget is compressed local.bin bytes (`ROUTE_BYTE_BUDGET`): a leg
+// A street-format disc (`format: "street"`) reads its tiles from streets.bin
+// (street-routing.ts `streetTileReader`) and stitches each graph edge's line
+// from its member chains; a pmtiles disc reads local.bin and graph-geom.bin.
+//
+// The budget is compressed local.bin bytes (`ROUTE_BYTE_BUDGET`; a street
+// tile counts `streetTileCost` of its geometry block and chains): a leg
 // whose ellipse would read more is routed by main roads and listed in
 // `approximateLegs`; a leg the rings could not join within it fails with
 // `failure.reason` "budget" and the miles searched, while a stop whose piece
 // of the map reaches nothing else fails "unroutable".
 
 import { atIndex, must } from "../must.ts";
-import type { TigerFiles } from "../data-source.ts";
+import type { TigerFiles } from "../tiger-files.ts";
 import { buildItinerary, TIGER_SCALE, type City, type ItineraryContext } from "../itinerary.ts";
 import {
   EMPTY_ITINERARY,
@@ -61,6 +66,9 @@ import {
   type SearchStats,
   type StopWindow,
 } from "./graph-router.ts";
+import { decodeGraph3 } from "./graph3.ts";
+import { geometryCache, stitchEdge, streetTileReader } from "./street-routing.ts";
+import { openStreetStore } from "./streets.ts";
 
 /** Local tiles kept decoded, most recently used last. */
 export const TILE_CACHE = 64;
@@ -83,12 +91,16 @@ export interface SourceCounters {
 }
 
 export interface TigerSource {
+  /** The disc's format: "pmtiles" routes on local.bin, "street" on streets.bin. */
+  format: TigerFiles["format"];
   year: number;
   graph: TigerGraph;
-  /** local.bin, behind an LRU cache of `TILE_CACHE` decoded tiles. */
+  /** The local tiles (local.bin or the street store), behind an LRU cache of `TILE_CACHE` decoded tiles. */
   tiles: TileReader;
-  /** A graph edge's line, µdeg, A → B. */
+  /** A graph edge's line, µdeg, A → B (graph-geom.bin, or stitched from the street store). */
   line(edge: number): Promise<[number, number][]>;
+  /** A chain id's home tile on a street disc; throws on a pmtiles disc, whose chains are TLIDs. */
+  homeTile(id: number): [number, number];
   places: PlacesFile;
   highways: HighwayRow[];
   counters: SourceCounters;
@@ -168,7 +180,51 @@ function cachedTiles(
 }
 
 /** Opens a TIGER disc's files: the graph decoded, the rest read on demand. */
-export async function openTigerSource(files: TigerFiles): Promise<TigerSource> {
+export function openTigerSource(files: TigerFiles): Promise<TigerSource> {
+  return files.format === "street" ? openStreetSource(files) : openPmtilesSource(files);
+}
+
+/** A street-format disc: streets.bin's directory read, graph.bin v3 decoded. */
+async function openStreetSource(
+  files: Extract<TigerFiles, { format: "street" }>,
+): Promise<TigerSource> {
+  const t0 = performance.now();
+  const [graphBuf, store, placesText, highwaysText] = await Promise.all([
+    files.graph.arrayBuffer(),
+    openStreetStore(files.streets, files.classes),
+    inflate(files.places),
+    inflate(files.highways),
+  ]);
+  const t1 = performance.now();
+  const graph = await decodeGraph3(new Uint8Array(graphBuf));
+  const decodeMs = performance.now() - t1;
+  const counters: SourceCounters = { tilesRead: 0, bytesRead: 0 };
+  const geometry = geometryCache(store);
+  return {
+    format: "street",
+    year: files.year,
+    graph,
+    // One geometry cache: the search decodes home tiles through it, and
+    // stitching a route's lines then finds them there.
+    tiles: cachedTiles(
+      streetTileReader(store, undefined, undefined, geometry),
+      TILE_CACHE,
+      counters,
+    ),
+    line: (edge) => stitchEdge(store, graph, edge, geometry),
+    homeTile: (id) => store.homeTile(id),
+    places: JSON.parse(placesText) as PlacesFile,
+    highways: JSON.parse(highwaysText) as HighwayRow[],
+    counters,
+    openMs: performance.now() - t0,
+    decodeMs,
+  };
+}
+
+/** A pmtiles disc: local.bin and graph-geom.bin, graph.bin v2. */
+async function openPmtilesSource(
+  files: Extract<TigerFiles, { format: "pmtiles" }>,
+): Promise<TigerSource> {
   const t0 = performance.now();
   const [graphBuf, geomHead, reader, placesText, highwaysText] = await Promise.all([
     files.graph.arrayBuffer(),
@@ -184,9 +240,15 @@ export async function openTigerSource(files: TigerFiles): Promise<TigerSource> {
   const counters: SourceCounters = { tilesRead: 0, bytesRead: 0 };
   const geom = files.graphGeom;
   return {
+    format: "pmtiles",
     year: files.year,
     graph,
     tiles: cachedTiles(reader, TILE_CACHE, counters),
+    homeTile(id) {
+      throw new Error(
+        `TIGER ${String(files.year)}: chain ${String(id)} is a TLID on a pmtiles disc, which has no home tiles`,
+      );
+    },
     async line(edge) {
       const from = graph.geomOffset[edge];
       const to = graph.geomOffset[edge + 1];

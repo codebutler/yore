@@ -702,6 +702,28 @@ export const ROUTE_TILE_BUDGET = 600;
 export const ROUTE_BYTE_BUDGET = 4_000_000;
 
 /**
+ * A street-format disc's tile costs, against the budget and the tile cache,
+ * `STREET_BLOCK_COST` per byte of its compressed geometry block plus
+ * `STREET_CHAIN_COST` per chain homed in it (Task 8 fix round 2, replacing
+ * ruling 10's flat 38 per chain). The two constants solve
+ *   a × block + b × chains = local.bin blocks
+ * for two discs, so both total what today's budget charges them:
+ *   CT 1992:      1,101,342 B of blocks, 188,642 chains,  7,046,134 B of local.bin blocks
+ *   Wyoming 2006: 5,349,206 B of blocks, 359,808 chains, 25,080,581 B of local.bin blocks
+ * giving a = 3.5835 and b = 16.43, rounded to 3.58 and 16.4. A dense city
+ * tile (short chains, small block per chain) and a rural one (long chains,
+ * many points) are each charged as local.bin's copies of them were.
+ */
+export const STREET_BLOCK_COST = 3.58;
+/** See `STREET_BLOCK_COST`. */
+export const STREET_CHAIN_COST = 16.4;
+
+/** A street tile's cost from its geometry block's length and its home chain count. */
+export function streetTileCost(blockBytes: number, chains: number): number {
+  return chains > 0 ? Math.round(blockBytes * STREET_BLOCK_COST + chains * STREET_CHAIN_COST) : 0;
+}
+
+/**
  * What visiting a tile costs on top of its bytes: an empty tile (the sea, a
  * desert, past the disc's edge) is not free, or a ring search around a stop
  * that reaches nothing would grow forever. 256 bytes a tile bounds a search

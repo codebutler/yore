@@ -29,6 +29,8 @@ export interface DrawRecord {
   readonly mainMs: number;
   readonly vertices: number;
   readonly bytes: number;
+  /** Why a full build ran (draw-queue.ts rebuildReason); absent for an offset reuse. */
+  readonly reason?: string;
 }
 
 export interface PerfSummary {
@@ -44,7 +46,7 @@ export interface PerfSummary {
 export interface DrawSpan {
   /** Close the phase that just finished (time since the previous mark). */
   mark(phase: DrawPhase): void;
-  end(extra: { vertices: number; bytes: number }): void;
+  end(extra: { vertices: number; bytes: number; reason?: string }): void;
 }
 
 export interface PerfRecorder {

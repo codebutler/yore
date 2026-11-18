@@ -5,7 +5,7 @@
 import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { encodeLine, type GraphRoad, type TigerGraph } from "../../../apps/atlas/tiger/format.ts";
-import { highwayRows } from "./find.ts";
+import { geomLines, highwayRows } from "./find.ts";
 
 /** A graph of one edge per road, each a short west–east line, and its geometry blob. */
 function graphOf(roads: GraphRoad[]): { graph: TigerGraph; geom: Uint8Array } {
@@ -60,7 +60,7 @@ test("variant routes and SC secondary roads get rows of their own", () => {
     road("S17ALT", "17 Alt", "S"),
     road("SS-10-123", "S-10-123", "S"),
   ]);
-  expect(highwayRows(graph, geom).map((r) => r.label)).toEqual([
+  expect(highwayRows(graph, geomLines(graph, geom)).map((r) => r.label)).toEqual([
     "US 1",
     "US 1 Bus",
     "US 1 Byp",

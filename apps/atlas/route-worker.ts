@@ -41,7 +41,8 @@ import { optimizeOrder } from "./stops.ts";
 import { buildSearchIndex, type SearchIndex } from "./search-index.ts";
 import type { EditionData } from "./route-client.ts";
 import { searchAddress } from "./address-search.ts";
-import { addressShardReader, type AddressShard } from "./tiger/format.ts";
+import type { AddressShard } from "./tiger/format.ts";
+import { openAddressShard } from "./tiger/address3.ts";
 import {
   openTigerSource,
   planTiger,
@@ -219,10 +220,14 @@ function addressShard(edition: string, state: string): Promise<AddressShard> {
     const d = editionData.get(edition);
     const blob = d?.kind === "tiger" ? d.files.address[state] : undefined;
     if (!blob) return Promise.reject(new Error(`${edition}: no address shard for state ${state}`));
-    p = addressShardReader(blob).catch((err: unknown) => {
-      byState.delete(state);
-      throw err;
-    });
+    // A street disc's v3 shard names chains by id; the store says each one's
+    // home tile. A pmtiles disc's v1 shard is opened as before.
+    p = tigerSource(edition)
+      .then((src) => openAddressShard(blob, (id) => src.homeTile(id)))
+      .catch((err: unknown) => {
+        byState.delete(state);
+        throw err;
+      });
     byState.set(state, p);
   }
   return p;

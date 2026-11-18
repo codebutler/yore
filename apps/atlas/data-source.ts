@@ -23,10 +23,13 @@ import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
 import { readBlob, stat as vfsStat } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
+import { openStreetSource, type StreetSource } from "./street-source.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { hasDirectionsData } from "./layers.ts";
 import { tigerMeta, type TigerMeta } from "./editions.ts";
+import { tigerFilesOf, type TigerFiles } from "./tiger-files.ts";
 import { NO_ROADS, ROAD_ROWS } from "./catalog.ts";
 import {
   choiceFromEdition,
@@ -167,35 +170,9 @@ export async function discMeta(id: string): Promise<unknown> {
 /** Where a disc keeps its routing roads (scripts/build-atlas-data-iso.mjs). */
 const ROUTING_SHARD = "/roads/routing.json";
 
-/**
- * A TIGER edition's routing, place and address files, each a Blob off the
- * mounted disc (read lazily: the route worker slices them). `address` is
- * keyed by state FIPS code ("09").
- */
-export interface TigerFiles {
-  year: number;
-  graph: Blob;
-  graphGeom: Blob;
-  local: Blob;
-  places: Blob;
-  highways: Blob;
-  address: Record<string, Blob>;
-}
-
 /** A TIGER disc's files off its mount, as meta.json's `tiger` member names them. */
-async function tigerFilesAt(base: string, t: TigerMeta): Promise<TigerFiles> {
-  const at = (path: string) => readBlob(`${base}${path}`);
-  const address: Record<string, Blob> = {};
-  for (const st of t.states) address[st] = await at(t.address.replace("{ss}", st));
-  return {
-    year: t.year,
-    graph: await at(t.graph),
-    graphGeom: await at(t.graphGeom),
-    local: await at(t.local),
-    places: await at(t.places),
-    highways: await at(t.highways),
-    address,
-  };
+function tigerFilesAt(base: string, t: TigerMeta): Promise<TigerFiles> {
+  return tigerFilesOf(t, (path) => readBlob(`${base}${path}`));
 }
 
 /**
@@ -251,7 +228,7 @@ type AtlasDataset = {
   counties?: RingGeom[];
   secondaryRoads?: RoadGeom[];
   world?: WorldLayer;
-  tiled?: TiledSource;
+  tiled?: TiledSource | StreetSource;
   overlays?: OverlayRecord[];
 };
 
@@ -262,6 +239,7 @@ async function loadFromDisc(base: string, editionId: string): Promise<AtlasDatas
   // Vintage editions ship a PMTiles vector-tile archive instead of whole-array
   // JSON shards (the national street networks are far too dense to load whole).
   if (meta.format === "pmtiles") return loadTiledDisc(base, meta, editionId);
+  if (meta.format === "street") return loadStreetDisc(base, meta, editionId);
   const layers = layerFlags(meta.layers);
   const ds: AtlasDataset = {
     bbox: mapBounds(meta.bbox),
@@ -297,6 +275,41 @@ async function loadTiledDisc(
   return {
     // Fit the initial view to the base map's CONUS bbox — the tile archive's own
     // bbox spans the antimeridian (Alaska) and would zoom out to the whole globe.
+    bbox: land.bbox,
+    states: land.states,
+    lakes: land.lakes,
+    towns: land.towns,
+    roads: [],
+    cities: [],
+    tiled,
+    detailed: true,
+    source: "disc",
+    edition: editionId,
+  };
+}
+
+// Load a street-format TIGER edition (streets.bin + lines.bin): its roads
+// are drawn by a street worker (street-source.ts) that owns the disc's
+// Blobs; the land context is the base map's, as for a PMTiles edition.
+// `localStorage["yore.atlas.streetDebug"]="1"` logs each answer's reads
+// (`[atlas-street]`).
+async function loadStreetDisc(
+  base: string,
+  meta: Record<string, unknown>,
+  editionId: string,
+): Promise<AtlasDataset> {
+  const t = tigerMeta(meta as JsonValue);
+  if (!t || t.format !== "street") throw new Error(`atlas: ${editionId} has no street files`);
+  const files = await tigerFilesAt(base, t);
+  if (files.format !== "street") throw new Error(`atlas: ${editionId} has no street files`);
+  const land = await loadBase();
+  const tiled = await openStreetSource(
+    { streets: files.streets, lines: files.lines, places: files.places, classes: files.classes },
+    editionId,
+    undefined,
+    { debug: storage.getBool("yore.atlas.streetDebug") },
+  );
+  return {
     bbox: land.bbox,
     states: land.states,
     lakes: land.lakes,

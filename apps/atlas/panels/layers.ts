@@ -53,6 +53,7 @@ import {
   timelineSlots,
 } from "../timeline.ts";
 import { editionLine, type CityLabels, type DiscStatus } from "../layers.ts";
+import { createCursorGuard } from "../play.ts";
 
 interface SourceRow {
   id: string;
@@ -265,15 +266,6 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
   // when it stops, the cursor is back on its own year.
   const play = ctx.play;
   const cursorYear = computed(() => play.year.get() ?? cursor.year.get());
-  /** The user moved the thumb: Play stops first (its restore is superseded
-   *  by the user's settle), unless this is Play's own move echoing back. */
-  const userMoved = (y: number): boolean => {
-    if (!untrack(() => play.playing.get())) return true;
-    if (y === untrack(() => play.year.get())) return false;
-    play.stop("cursor");
-    return true;
-  };
-
   const yearLabel = new Text()
     .style("heading3")
     .tabularNums()
@@ -331,11 +323,16 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
     .bindVisible(byYear)
     .bindEnabled(editable)
     .onInput((y) => {
-      if (userMoved(y)) cursor.input(y);
+      if (guard.input(y)) cursor.input(y);
     })
     .onChange((y) => {
-      if (userMoved(y)) cursor.settle(y);
+      if (guard.settle(y)) cursor.settle(y);
     });
+  // The gesture that stops Play is consumed (play.ts): the thumb goes back
+  // to the trip's year, and nothing is committed.
+  const guard = createCursorGuard(play, () => {
+    slider.value(untrack(() => cursor.year.get()));
+  });
 
   // ── The card: what the cursor's year means ──
   const shown = computed((): MapChoice => {

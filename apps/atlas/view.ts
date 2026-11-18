@@ -722,8 +722,14 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     ]),
   );
   let playWatchArmed = false;
+  // By value: a fresh object with the same map and year is no change (and
+  // shows no map of its own, so Play must not skip its restore for it).
+  const choiceKey = computed(() => {
+    const c = mapChoice.get();
+    return `${c.map}:${String(c.year)}`;
+  });
   effect(() => {
-    mapChoice.get();
+    choiceKey.get();
     if (playWatchArmed)
       untrack(() => {
         playback.stop("choice");

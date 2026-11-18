@@ -214,3 +214,71 @@ export function createPlayback(deps: PlaybackDeps): Playback {
     },
   };
 }
+
+/** How long a swallowed gesture may pause before its next input counts as a
+ *  new gesture (a drag cancelled without a settle must not eat the next). */
+export const GESTURE_GAP_MS = 1000;
+
+export interface CursorGuard {
+  /** The thumb moved: true when the cursor should follow. */
+  input(year: number): boolean;
+  /** The thumb settled: true when the cursor should settle (commit). */
+  settle(year: number): boolean;
+}
+
+/**
+ * Sits between the timeline's slider and the cursor while Play may run. The
+ * user's gesture that stops Play is CONSUMED: Play stops (the map goes back
+ * to the trip's year), and that gesture's moves and settle reach neither the
+ * cursor nor the trip — so a drag or key that interrupts Play never commits
+ * the year Play was showing, or one next to it. `reset` puts the thumb back
+ * on the cursor's year. Play's own moves echoing back are ignored.
+ */
+export function createCursorGuard(
+  play: Pick<Playback, "playing" | "year" | "stop">,
+  reset: () => void,
+  opts: Pick<PlayerOptions, "setTimer" | "clearTimer"> = {},
+): CursorGuard {
+  const setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+  const clearTimer =
+    opts.clearTimer ??
+    ((h) => {
+      clearTimeout(h as ReturnType<typeof setTimeout>);
+    });
+  let swallowing = false;
+  let timer: unknown = null;
+  const arm = (): void => {
+    if (timer !== null) clearTimer(timer);
+    timer = setTimer(() => {
+      timer = null;
+      swallowing = false;
+    }, GESTURE_GAP_MS);
+  };
+  const end = (): void => {
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+    swallowing = false;
+    reset();
+  };
+  /** True when this report belongs to Play (its echo, or the stopping gesture). */
+  const consumed = (year: number, settled: boolean): boolean => {
+    if (swallowing) {
+      if (settled) end();
+      else arm();
+      return true;
+    }
+    if (!play.playing.get()) return false;
+    if (year === play.year.get()) return true;
+    play.stop("cursor");
+    if (settled) end();
+    else {
+      swallowing = true;
+      arm();
+    }
+    return true;
+  };
+  return {
+    input: (year) => !consumed(year, false),
+    settle: (year) => !consumed(year, true),
+  };
+}

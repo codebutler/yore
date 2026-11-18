@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { PLAY_BEAT_MS, createPlayback, createPlayer, playYears, playableYears } from "./play.ts";
+import {
+  GESTURE_GAP_MS,
+  PLAY_BEAT_MS,
+  createCursorGuard,
+  createPlayback,
+  createPlayer,
+  playYears,
+  playableYears,
+} from "./play.ts";
 
 const installed =
   (...ids: string[]) =>
@@ -167,11 +175,10 @@ test("a failed step still moves on", async () => {
 });
 
 /** A fake desktop around Playback: the cursor (the trip's year unless Play
- *  shows another), the map's shows and the trip's edits. */
+ *  shows another) and the map's shows. */
 function harness(steps: number[]) {
   const timers = fakeTimers();
   const shows: { year: number; install: boolean }[] = [];
-  const edits: string[] = [];
   const tripYear = 1992;
   let held: (() => void) | null = null;
   const playback = createPlayback({
@@ -195,7 +202,6 @@ function harness(steps: number[]) {
     playback,
     timers,
     shows,
-    edits,
     cursor,
     land: () => {
       held?.();
@@ -203,30 +209,94 @@ function harness(steps: number[]) {
   };
 }
 
-test("Play while the user acts: a cursor input mid-step stops it, restores once, writes nothing", async () => {
+test("Play while the user acts: a drag mid-step stops it, restores once, commits nothing", async () => {
   const h = harness([2006]);
+  const commits: number[] = [];
+  const cursorMoves: number[] = [];
+  let resets = 0;
+  const guard = createCursorGuard(
+    h.playback,
+    () => {
+      resets++;
+    },
+    { setTimer: h.timers.setTimer, clearTimer: h.timers.clearTimer },
+  );
+  // The slider as the panel wires it: the guard first, then the cursor.
+  const input = (y: number) => {
+    if (guard.input(y)) cursorMoves.push(y);
+  };
+  const settle = (y: number) => {
+    if (guard.settle(y)) commits.push(y);
+  };
   h.playback.start();
   await flush();
   expect(h.playback.playing.get()).toBe(true);
   expect(h.cursor()).toBe(2006);
-  // The user drags the cursor while 2006's route is still on its way.
-  h.playback.stop("cursor");
+  // Play's own move echoing back is not the user's.
+  input(2006);
+  expect(h.playback.playing.get()).toBe(true);
+  // The user drags while 2006's route is still on its way.
+  input(2007);
+  input(2010);
+  settle(2010);
   expect(h.playback.playing.get()).toBe(false);
   expect(h.cursor()).toBe(1992);
+  expect(resets).toBe(1);
   h.land();
   await flush();
   h.timers.fire();
   await flush();
-  // One step, one restore of the trip's year; nothing installed, nothing edited.
+  // One step, one restore of the trip's year; nothing installed, nothing
+  // moved or committed by the stopping gesture.
   expect(h.shows).toEqual([
     { year: 2006, install: false },
     { year: 1992, install: false },
   ]);
-  expect(h.shows.every((s) => !s.install)).toBe(true);
-  expect(h.edits).toEqual([]);
+  expect(cursorMoves).toEqual([]);
+  expect(commits).toEqual([]);
+  // The next gesture is the user's own.
+  input(2000);
+  settle(2000);
+  expect(cursorMoves).toEqual([2000]);
+  expect(commits).toEqual([2000]);
   // A second stop is a no-op.
   h.playback.stop("button");
   expect(h.shows).toHaveLength(2);
+});
+
+test("a key that stops Play is consumed whole (one press, one settle)", async () => {
+  const h = harness([2006]);
+  const commits: number[] = [];
+  const guard = createCursorGuard(h.playback, () => {}, {
+    setTimer: h.timers.setTimer,
+    clearTimer: h.timers.clearTimer,
+  });
+  h.playback.start();
+  await flush();
+  if (guard.settle(2007)) commits.push(2007);
+  expect(h.playback.playing.get()).toBe(false);
+  expect(commits).toEqual([]);
+  if (guard.settle(1993)) commits.push(1993);
+  expect(commits).toEqual([1993]);
+});
+
+test("a drag cancelled without a settle does not eat the next gesture", async () => {
+  const h = harness([2006]);
+  const moves: number[] = [];
+  const guard = createCursorGuard(h.playback, () => {}, {
+    setTimer: h.timers.setTimer,
+    clearTimer: h.timers.clearTimer,
+  });
+  h.playback.start();
+  await flush();
+  guard.input(2010);
+  expect(h.playback.playing.get()).toBe(false);
+  // No settle ever comes; after a pause, the next input is a new gesture.
+  const gap = [...h.timers.pending.values()].find((t) => t.ms === GESTURE_GAP_MS);
+  expect(gap).toBeDefined();
+  gap?.fn();
+  if (guard.input(1995)) moves.push(1995);
+  expect(moves).toEqual([1995]);
 });
 
 test("Play ends by itself: the cursor returns and the trip's year is shown again", async () => {

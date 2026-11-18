@@ -347,7 +347,8 @@
   Run: `bun test scripts/atlas/tiger/street-pass.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** `runStreetBuckets`, `StreetsWriter`, the `countyPass`/`runBuckets` drawn-only filing and the `GraphSpool` cm parameter.
 - [ ] **Step 4: Run the tests and see them pass**
-  Run: `bun test scripts/atlas/tiger/street-pass.test.ts scripts/atlas/tiger/buckets.test.ts scripts/atlas/tiger/disc.test.ts`. Expected: PASS. The legacy tests are byte-unchanged.
+  Run: `bun test scripts/atlas/tiger/street-pass.test.ts scripts/atlas/tiger/buckets.test.ts scripts/atlas/tiger/disc.test.ts`. Expected: PASS. The legacy outputs are byte-unchanged.
+  - `buckets.test.ts:158`/`:170` count bucket records. With drawn-only chains filed, a record count may rise. Update only a count that measures *records*, never one that measures tiles, graph or address output, and say so in the commit message.
 - [ ] **Step 5: Commit** the changed and new files by path: `feat(atlas): street bucket pass — one home per chain, chain ids, visitors`.
 
 ### Task 7: Disc writer, CLI, meta, fixture and pins (plus Phase 4 part report)
@@ -410,6 +411,7 @@
   - Copy each `.iso.json` to `test-fixtures/tiger/pins/atlas-$y-ct-street.json`. Copy the 1992 ISO and its JSON to `test-fixtures/atlas-1992-ct-street.iso(.json)`.
   - Rebuild 1992 once more; `bun scripts/atlas/tiger/compare-pin.ts <new>.iso.json test-fixtures/tiger/pins/atlas-1992-ct-street.json` must print `identical`.
   - Record each year's part sizes against the spec's CT column ("3.21 MB" 1992, "3.43 MB" 2006) in the commit message.
+  - **The legacy path is untouched:** `bun scripts/atlas/build-tiger-edition.mjs --year 1992 --states 09 --mirror … --format pmtiles --max-zoom 12` (pinned tippecanoe), then `compare-pin.ts` against `test-fixtures/tiger/pins/atlas-1992-ct.json` must print `identical`. If the pin was recorded at another zoom, match its `parts.pmtiles` to the z12 fixture's 6,139,190 bytes first.
 - [ ] **Step 6: Commit** the modified sources, the new scripts, the fixture ISO + JSON and the three pins by path: `feat(atlas): street-format disc build, CT fixture and pins`.
 
 ### Task 8: Routing on the street store
@@ -441,18 +443,20 @@
     - the visitors;
     - filtered by bbox, each chain once.
     `bytes(tx, ty)` is `entry.chains × STREET_CHAIN_BYTES`, or 0 when absent.
-  - `stitchEdge(store: StreetStore, g: TigerGraph, edge: number, chains: (index: number) => Promise<TileChain[]>): Promise<[number, number][]>`. It joins the members in order, reversing a member when `memberReversed` says so, with each junction point once. It throws if consecutive members do not meet.
+  - `stitchEdge(store: StreetStore, g: TigerGraph, edge: number, geometry: (index: number) => Promise<TileGeometry>): Promise<[number, number][]>`. It reads member points straight from the home tiles' geometry (no names, no `topoInput`), joins the members in order, reverses a member when `memberReversed` says so, and keeps each junction point once. It throws if consecutive members do not meet.
+  - `geometryCache(store: StreetStore, size = 256): (index: number) => Promise<TileGeometry>`: an LRU by home-tile index, owned by the source for stitching only. It is separate from `cachedTiles`, which is keyed by (tx, ty) results.
 - `openTigerSource` (street):
   - `graph = decodeGraph3`;
   - `tiles = cachedTiles(streetTileReader(store))`;
-  - `line(edge)` = `stitchEdge`, sharing that cache;
+  - `line(edge)` = `stitchEdge` over the source's own `geometryCache`;
   - `places`/`highways` as today.
 - Produces (`street-fixture.ts`): `streetRoutingFixture(v: Vintage): Promise<RoutingFixture & { tlidOf: Map<number, number> }>`. It takes `memoryStreetDisc(v)`, opens the bytes with `openStreetStore` over a Blob, and decodes every tile with `streetTileReader` and every edge with `stitchEdge`, exactly as the worker reads them.
+  - Its `blockBytes`, and the street branch of `routingFixtureFromIso`, are filled with `streetTileReader`'s `bytes(tx, ty)` (chains × `STREET_CHAIN_BYTES`), never compressed block lengths. The oracle's budget must be the app's.
 - `stitch-timing.ts <street.iso> <pmtiles.iso> [--routes 40] [--seed 1]` prints p50/p95 of `planTiger` total ms and of the line-gathering ms for both discs on the same long pairs.
 
 - [ ] **Step 1: Write the failing tests**
   - `street-routing.test.ts`:
-    - "`tile(tx, ty)` holds the same TLIDs (via `tlidOf`) as legacy local.bin's tile, for every Middlesex tile";
+    - "for every Middlesex tile, `tile(tx, ty)`'s TLIDs (via `tlidOf`) are a subset of legacy local.bin's tile, and every legacy chain missing from it has a final bbox that does not touch the tile (DP may drop the point that reached it)";
     - "every graph edge's stitched line equals the graph build's line";
     - "`bytes` is chains × 38".
   - `oracle.test.ts`: "oracle 1992 street" and "oracle 2006 street", with the same assertions as the legacy cases (`approximateIsMiss: true`; no mixed, misses or noRouteBudget).
@@ -526,11 +530,13 @@
     - it coalesces with `coalesceRuns(…, 8)`;
     - it keeps an LRU of 4,096 decoded `TileGeometry`s and of simplified batches per (tile, z).
 - Produces (`street-source.ts`): `class StreetSource`, which satisfies map-canvas's `TiledSource` (`refresh(W, H, unproject)`, `onLoad`, `signature`, `roads: []`, `cities`) plus `batches`, `dispose()`.
-  - `refresh` posts a view only when (box at 1/8-screen granularity, z) changed.
+  - `refresh(W, H, unproject, margin)` asks for the screen box grown by the engine's build margin. That is the same `margin` fraction `map-canvas.ts` builds past the edges so pans reuse paths: pass it in; the local `TiledSource` interface gains the optional fourth parameter. Without the margin, a mid-pan frame at z 10–12 shows blank bands.
+  - `refresh` posts a view only when (the grown box at 1/8-screen granularity, z) changed.
   - Answers older than the last posted `seq` are dropped.
   - `signature` is `` `${editionId}:${answeredSeq}` ``.
   - On worker `error`/`onerror` it terminates, respawns, re-opens and re-posts the last view.
   - `openStreetSource(files: { streets: Blob; lines: Blob; places: Blob; classes: StreetClass[] }, editionId: string, spawn?: () => WorkerLike): Promise<StreetSource>`, with `new Worker(new URL("./street-worker.ts", import.meta.url), { type: "module" })` as the default spawn.
+  - **Lifetime owner:** `map-canvas.ts` calls `dispose()` on the old dataset's `tiled` when it stops showing it. That covers `adoptData` replacing the dataset (an edition switch, each Play beat, Compare's swap) and the engine's own teardown on app quit. `dispose()` terminates the worker, and later calls are no-ops. This is the one owner: no other module disposes it.
 
 - [ ] **Step 1: Write the failing tests**
   - `street-draw.test.ts`:
@@ -542,7 +548,9 @@
     - "a stale seq is dropped";
     - "an answer after an edition switch (dispose) is ignored";
     - "worker death respawns, re-opens and re-posts the last view";
-    - "refresh with an unchanged view posts nothing".
+    - "refresh with an unchanged view posts nothing";
+    - "the posted box is the screen grown by `margin` on every side";
+    - "ten dataset swaps (Play) leave exactly one live fake worker; dispose twice is a no-op".
 - [ ] **Step 2: Run them and see them fail**
   Run: `bun test apps/atlas/street-draw.test.ts apps/atlas/street-source.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** the three modules, `loadStreetDisc` and the map-canvas batch branch.
@@ -563,11 +571,11 @@
 
 - [ ] **Step 1: Make a reference and a branch server**
   ```bash
-  git worktree add /tmp/pc-ref origin/main
-  (cd /tmp/pc-ref && python3 dev-server.py 8801)
+  git worktree add $TMPDIR/pc-ref origin/main
+  (cd $TMPDIR/pc-ref && python3 dev-server.py 8801)
   python3 dev-server.py 8802
   ```
-  Run each server in the background.
+  Run each server in the background. The dev servers and agent-browser may need an unsandboxed shell.
 - [ ] **Step 2: Shoot the reference and branch renders**
   - Reference: on 8801 with `test-fixtures/atlas-1992-ct.iso`.
   - Branch: on 8802 with `test-fixtures/atlas-1992-ct-street.iso`.
@@ -585,6 +593,9 @@
     - no gaps where chains cross tile or bucket edges;
     - lines still meet at junctions.
   - Differences limited to sub-pixel simplification at z 8–9 are acceptable (spec Risks). Anything else is a defect for its task.
+- [ ] **Step 3b: Check mid-pan frames and the old fixture**
+  - Mid-pan: at Hartford z 11 and z 12 on the street disc, start a CDP drag of 40% of the width, screenshot mid-drag, and check for blank bands at the leading edge.
+  - Old fixture, branch vs reference: render `test-fixtures/atlas-1992-ct.iso` on 8802 at the same views; `png-diff` against 8801 must report 0 differing pixels (DOM renderer).
 - [ ] **Step 4: Check Compare and Play**
   - Install the street 1992 fixture and the pmtiles 1992 fixture as two editions (rename one id in the eval).
   - Plan Middletown → Old Saybrook.
@@ -599,7 +610,7 @@
   - Expected: `yoreFrameClock.dump()` shows no stall ≥ 250 ms with `longestTask ≈ gap` (`.claude/rules/freeze-diagnosis.md`).
   - Record the environment line with the numbers.
 - [ ] **Step 6: Tidy up and commit**
-  - Close the sessions, stop both servers by PID, and run `git worktree remove /tmp/pc-ref`.
+  - Close the sessions, stop both servers by PID, and run `git worktree remove $TMPDIR/pc-ref`.
   - Commit the helper and the bench option by path: `test(atlas): street-disc visual parity and bench fixture option`.
   - Surface the before/after screenshots to Eric and attach them to the PR with `gh --attach`.
 

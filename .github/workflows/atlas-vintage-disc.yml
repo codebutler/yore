@@ -3,15 +3,19 @@
 #
 # Each year is a separate channel disc package (atlas-1992 / atlas-2000 /
 # atlas-2006). This job, per year:
-#   1. fetch + convert the legacy Census TIGER/Line data (per-county RT/F5x
-#      format) with GDAL's OGR "TIGER" driver, classify roads by CFCC, and tile
-#      them into a streaming roads.pmtiles vector-tile archive with tippecanoe
-#      (scripts/atlas/build-tiger-edition.mjs --states all),
+#   1. fetch + read the legacy Census TIGER/Line data (per-county RT/F5x
+#      format) with our own reader (no GDAL), classify roads by CFCC, tile
+#      them into a streaming roads.pmtiles vector-tile archive with tippecanoe,
+#      and build the routing/address parts
+#      (scripts/atlas/build-tiger-edition.mjs --states all|<fips,fips>),
 #   2. pack data/atlas/_dist/atlas-<year>.iso (the PMTiles archive + a
 #      format:"pmtiles" meta.json — the app range-reads tiles per viewport),
-#   3. upload it to R2 at pc-packages/atlas-<year>/<version>.iso, and
-#   4. publish the channel pointer pc-packages/atlas-<year>/latest.json — so the
-#      app resolves the live version/digest at runtime (no commit-back, #297).
+#   3. (only with publish=true) upload it to R2 at
+#      pc-packages/atlas-<year>/<version>.iso, and
+#   4. (only with publish=true) publish the channel pointer
+#      pc-packages/atlas-<year>/latest.json — so the app resolves the live
+#      version/digest at runtime (no commit-back, #297).
+# Publishing is OFF by default: a dispatch builds and reports sizes only.
 #
 # Heavy: "--states all" downloads ~3,200 county archives per year, so this is a
 # manual, long-running job (workflow_dispatch only). EVERY road class (CFCC A1–A4 + other)
@@ -19,7 +23,14 @@
 # level-of-detail lever (interstates nationwide, local streets only once you
 # zoom into a city).
 #
-# Required repo secrets: CLOUDFLARE_API_TOKEN (R2 read/write), CLOUDFLARE_ACCOUNT_ID.
+# Memory: the lima runner caps a job at 4,500 MiB. A national 2006 build fits
+# in a linux/arm64 container with that cap (2026-11-17: cgroup anon peak
+# 3,639 MiB, Bun 3,637 MB at the graph build, 3,164 s, no OOM); see
+# .claude/rules/disc-packages.md, "TIGER build memory". 1992 is unmeasured
+# there since the address shards began streaming.
+#
+# Secrets are needed only with publish=true: R2_ACCESS_KEY_ID and
+# R2_SECRET_ACCESS_KEY (the R2 S3 keys rclone uses) and CLOUDFLARE_ACCOUNT_ID.
 
 name: Rebuild Atlas vintage editions
 
@@ -35,12 +46,23 @@ on:
         type: choice
         options: ["1992", "2000", "2006", "all"]
         default: "all"
+      states:
+        description: 'Which states to build: "all", or comma-separated FIPS codes (e.g. "09")'
+        type: string
+        default: "all"
+      publish:
+        description: "Upload to R2 and flip the channel pointer (needs an explicit go-ahead)"
+        type: boolean
+        default: false
 
 concurrency: atlas-vintage-disc
 
 jobs:
   rebuild:
     runs-on: [self-hosted, linux, ARM64, lima]
+    # A national build downloads ~3,200 counties; the default 6 h job limit is
+    # too tight for that on a shared host.
+    timeout-minutes: 720
     strategy:
       fail-fast: false
       # Serialized: three years hitting the Census FTP at once trips its
@@ -48,46 +70,41 @@ jobs:
       # listing fetch to a timeout. One year at a time is slower but reliable.
       max-parallel: 1
       matrix:
-        year: ["1992", "2000", "2006"]
+        # The year choice builds the matrix, so unselected years never occupy
+        # a lima runner slot. (The matrix context is not available in a
+        # job-level `if:` — a workflow using it fails to load.)
+        year: ${{ fromJSON(inputs.year == 'all' && '["1992","2000","2006"]' || format('["{0}"]', inputs.year)) }}
     steps:
       - uses: actions/checkout@v4.2.2
-      # The choice input gates which year(s) run.
-      - name: Should this year run?
-        id: gate
-        run: |
-          if [ "${{ inputs.year }}" = "all" ] \
-             || [ "${{ inputs.year }}" = "${{ matrix.year }}" ]; then
-            echo "run=yes" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=no" >> "$GITHUB_OUTPUT"
-          fi
-      # wrangler (R2 upload) requires Node >=22; the runner's ambient node is
-      # v20, so pin it. See .claude/rules/ci-workflows.md.
+      # The pointer step runs `node -e`, and the runner's ambient node is v20, so
+      # pin 22. See .claude/rules/ci-workflows.md.
       - uses: actions/setup-node@v4
-        if: steps.gate.outputs.run == 'yes'
         with:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
-        if: steps.gate.outputs.run == 'yes'
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
-        if: steps.gate.outputs.run == 'yes'
 
-      # tippecanoe is NOT an apt package (no official deb/PPA — Mapbox/Felt ship
-      # it source-only), so build it from source. GDAL/xorriso/unzip come from apt.
-      - name: Install GDAL + xorriso + build tippecanoe (TIGER → GeoJSON → PMTiles → ISO)
-        if: steps.gate.outputs.run == 'yes'
+      # tippecanoe is NOT packaged for the ARM64 noble lima runner (no official
+      # deb/PPA — Mapbox/Felt ship it source-only), so build it from source.
+      # xorriso/unzip come from apt; no GDAL — our own TIGER reader does it.
+      - name: Install xorriso + build tippecanoe (TIGER → PMTiles → ISO)
         run: |
           sudo apt-get update
-          sudo apt-get install -y gdal-bin xorriso unzip build-essential libsqlite3-dev zlib1g-dev git
-          git clone --depth 1 https://github.com/felt/tippecanoe.git /tmp/tippecanoe
+          sudo apt-get install -y xorriso unzip build-essential libsqlite3-dev zlib1g-dev git
+          # The pinned tippecanoe (scripts/atlas/tippecanoe.ref: version + commit),
+          # the same one local builds use, so a disc built here and on a Mac can
+          # carry the same sha256.
+          read -r TIPPECANOE_VERSION TIPPECANOE_COMMIT < scripts/atlas/tippecanoe.ref
+          git clone --depth 1 --branch "$TIPPECANOE_VERSION" https://github.com/felt/tippecanoe.git /tmp/tippecanoe
+          test "$(git -C /tmp/tippecanoe rev-parse HEAD)" = "$TIPPECANOE_COMMIT"
           make -C /tmp/tippecanoe -j"$(nproc)"
           sudo make -C /tmp/tippecanoe install
           tippecanoe --version
 
       - name: Resolve channel version
-        if: steps.gate.outputs.run == 'yes'
+        if: inputs.publish
         id: params
         run: |
           channel_version() {
@@ -99,17 +116,21 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "publishing atlas-${{ matrix.year }} v$VERSION"
 
-      - name: Build national edition disc (heavy — ~3,200 counties)
-        if: steps.gate.outputs.run == 'yes'
-        run: bun scripts/atlas/build-tiger-edition.mjs --year ${{ matrix.year }} --states all
-
-      - name: Report digest
-        if: steps.gate.outputs.run == 'yes'
+      - name: Build edition disc (states=all is heavy — ~3,200 counties)
+        env:
+          STATES: ${{ inputs.states }}
         run: |
-          echo "### Atlas USA ${{ matrix.year }} disc built — v${{ steps.params.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
-          echo '```json' >> "$GITHUB_STEP_SUMMARY"
-          cat data/atlas/_dist/atlas-${{ matrix.year }}.iso.json >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          start=$(date +%s)
+          bun scripts/atlas/build-tiger-edition.mjs --year ${{ matrix.year }} --states "$STATES"
+          echo "$(( $(date +%s) - start ))" > "$RUNNER_TEMP/build-seconds"
+
+      # The whole <iso>.json is ~1 MB nationally (per-key tallies); the summary
+      # gets its key fields (scripts/atlas/tiger/digest.ts), the log the same.
+      - name: Report digest
+        run: |
+          echo "### Atlas USA ${{ matrix.year }} disc built (states ${{ inputs.states }}, publish=${{ inputs.publish }})" >> "$GITHUB_STEP_SUMMARY"
+          bun scripts/atlas/tiger/digest.ts data/atlas/_dist/atlas-${{ matrix.year }}.iso.json "$(cat "$RUNNER_TEMP/build-seconds")" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The national disc is multi-GB (1992 ≈ 2.2 GiB), which `wrangler r2 object
       # put` CANNOT upload — it has a hard 300 MiB single-file cap and does no
@@ -119,13 +140,13 @@ jobs:
       # dedicated pc-packages bucket). The apt rclone is too
       # old for R2 (501s), so install the upstream build.
       - name: Install rclone (S3 multipart → R2)
-        if: steps.gate.outputs.run == 'yes'
+        if: inputs.publish
         run: |
           curl -fsSL https://rclone.org/install.sh | sudo bash
           rclone version
 
       - name: Upload to R2 + publish channel pointer
-        if: steps.gate.outputs.run == 'yes'
+        if: inputs.publish
         env:
           RCLONE_CONFIG_R2_TYPE: s3
           RCLONE_CONFIG_R2_PROVIDER: Cloudflare
@@ -140,9 +161,11 @@ jobs:
           # (.iso → application/x-iso9660-image, .json → application/json), so we
           # don't set it on upload. --s3-no-check-bucket: the R2 token can't
           # HeadBucket; larger chunks cut the part count on the multi-GB .iso.
+          # --no-check-dest: a first publish of a new key 403s on rclone's HEAD
+          # (see .claude/rules/disc-packages.md).
           rclone copyto "data/atlas/_dist/atlas-${YEAR}.iso" \
             "r2:pc-packages/atlas-${YEAR}/${VERSION}.iso" \
-            --s3-no-check-bucket --s3-chunk-size 100M -v
+            --no-check-dest --s3-no-check-bucket --s3-chunk-size 100M -v
           curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/atlas-${YEAR}/${VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
           node -e '
             const fs = require("node:fs");
@@ -153,5 +176,5 @@ jobs:
           '
           rclone copyto "data/atlas/_dist/latest.json" \
             "r2:pc-packages/atlas-${YEAR}/latest.json" \
-            --s3-no-check-bucket -v
+            --no-check-dest --s3-no-check-bucket -v
           curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/atlas-${YEAR}/latest.json"

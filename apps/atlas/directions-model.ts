@@ -17,11 +17,13 @@ import {
   type ReadSignal,
   type Signal,
 } from "../../sdk/std/signal.ts";
+import { isTigerEdition, tigerEditionYear } from "./editions.ts";
 import type { Itinerary } from "./itinerary.ts";
 import { STOP_INKS } from "./map-inks.ts";
 import type { RouteClient } from "./route-client.ts";
 import type { PlanRequest, PlanResult } from "./route-plan.ts";
 import type { Objective, RouteOptions } from "./router.ts";
+import { looksLikeAddress } from "./tiger/address.ts";
 import { loadTrip, saveTrip, type Stop, type StopsModel, type TripStore } from "./stops.ts";
 import type { TripSettings } from "./trip.ts";
 
@@ -33,12 +35,18 @@ const TOLL_EDITIONS: readonly string[] = ["base", "atlas-data"];
 
 /**
  * The edition a route on `shown` is planned on (route-plan.ts editionFor):
- * Detailed's own roads unless its disc has none (`discRouting` false; null
- * is "not read yet"), the built-in highways for everything else — the TIGER
- * editions have no routing data yet.
+ * the shown edition's own roads (Detailed or a TIGER edition) unless its disc
+ * has none (`discRouting` false; null is "not read yet"), the built-in
+ * highways for everything else.
  */
 export function routingEdition(shown: string, discRouting: boolean | null): string {
-  return shown === "atlas-data" && discRouting !== false ? "atlas-data" : "base";
+  const own = shown === "atlas-data" || isTigerEdition(shown);
+  return own && discRouting !== false ? shown : "base";
+}
+
+/** Whether an edition's roads include ferries (Natural Earth's, and TIGER's A65). */
+export function hasFerryData(edition: string): boolean {
+  return edition === "base" || edition === "atlas-data" || isTigerEdition(edition);
 }
 
 /** Whether a re-read of the Detailed disc's routing marker means its roads
@@ -57,8 +65,12 @@ export function hasTollData(edition: string): boolean {
 /** The Directions panel's data-limits line: what the roads directions use
  *  cannot know, naming the edition they come from. */
 export function dataLimitsLine(shown: string, discRouting: boolean | null): string {
-  const year = /^atlas-(\d{4})$/.exec(shown)?.[1];
-  if (year) return `${year} map shown; directions use the built-in highways.`;
+  const year = tigerEditionYear(shown);
+  if (year !== null) {
+    return discRouting === false
+      ? `${String(year)} map shown; directions use the built-in highways.`
+      : `${String(year)} map: no one-way or turn data; times are estimates.`;
+  }
   if (shown === "atlas-data" && discRouting === false)
     return "Detailed map shown; directions use the built-in highways until the Detailed disc is updated.";
   return DATA_LIMITS_NE;
@@ -89,13 +101,34 @@ export function stopColor(index: number, count: number): Color {
 }
 
 /** What a row is: nothing typed, settled on a place, one of several places
- *  ("Choose a place"), or a name the map does not have. */
-export type RowState = "empty" | "resolved" | "choose" | "notFound";
+ *  ("Choose a place"), a name the map does not have, an address being
+ *  looked up, or a place it had that the edition now shown does not. */
+export type RowState = "empty" | "resolved" | "choose" | "notFound" | "pending" | "missing";
 
 export function rowState(stop: Stop): RowState {
+  if (stop.pending) return "pending";
+  if (stop.missingOn !== undefined) return "missing";
   if (stop.resolved) return "resolved";
   if (stop.source.kind === "place" && !stop.source.query.trim()) return "empty";
   return stop.candidates.length ? "choose" : "notFound";
+}
+
+/** The line under a row that needs the user (or is waiting), or null. */
+export function rowNote(stop: Stop): string | null {
+  switch (rowState(stop)) {
+    case "choose":
+      return "Choose a place";
+    case "notFound":
+      return stop.note ?? "Not found on the map";
+    case "pending":
+      return stop.source.kind === "place" && looksLikeAddress(stop.source.query.trim())
+        ? "Looking up the address…"
+        : "Loading places…";
+    case "missing":
+      return stop.note ?? `Not in the ${String(stop.missingOn)} map`;
+    default:
+      return null;
+  }
 }
 
 export interface RequestInput {
@@ -111,8 +144,12 @@ export interface RequestInput {
  * The request the rows make. `ready` carries the letters of the request's
  * stops in leg order (the start's again at the end of a round trip, which
  * the worker closes itself); `blocked` names the rows that must be fixed
- * first (ambiguous or not found); `waiting` is fewer than two places. Empty
- * rows are skipped: a stop just added and not yet filled stops nothing.
+ * first (ambiguous, not found, or an address still being looked up);
+ * `waiting` is fewer than two places. Empty rows are skipped: a stop just
+ * added and not yet filled stops nothing. A row missing on the edition shown
+ * ends the route at the stop before it (spec, "Editions and routing rules"):
+ * the rows after it are not asked about, a round trip is not closed, and it
+ * blocks only when fewer than two places come before it.
  */
 export type RequestPlan =
   | { kind: "ready"; req: PlanRequest; letters: string[] }
@@ -123,9 +160,11 @@ export function buildPlanRequest(input: RequestInput): RequestPlan {
   const blocked: string[] = [];
   const stops: PlanRequest["stops"] = [];
   const letters: string[] = [];
-  input.rows.forEach((row, i) => {
+  const cut = input.rows.findIndex((row) => rowState(row) === "missing");
+  const rows = cut < 0 ? input.rows : input.rows.slice(0, cut);
+  rows.forEach((row, i) => {
     const state = rowState(row);
-    if (state === "choose" || state === "notFound") blocked.push(row.id);
+    if (state === "choose" || state === "notFound" || state === "pending") blocked.push(row.id);
     else if (state === "resolved") {
       const r = must(row.resolved, "row.resolved");
       stops.push({ lon: r.lon, lat: r.lat, label: r.label });
@@ -133,8 +172,10 @@ export function buildPlanRequest(input: RequestInput): RequestPlan {
     }
   });
   if (blocked.length) return { kind: "blocked", rows: blocked };
-  if (stops.length < 2) return { kind: "waiting" };
-  if (input.roundTrip) letters.push(atIndex(letters, 0));
+  if (stops.length < 2)
+    return cut < 0 ? { kind: "waiting" } : { kind: "blocked", rows: [atIndex(input.rows, cut).id] };
+  const roundTrip = input.roundTrip && cut < 0;
+  if (roundTrip) letters.push(atIndex(letters, 0));
   return {
     kind: "ready",
     letters,
@@ -143,10 +184,25 @@ export function buildPlanRequest(input: RequestInput): RequestPlan {
       stops,
       options: { ...input.options },
       trip: { ...input.trip },
-      roundTrip: input.roundTrip,
+      roundTrip,
       departDate: input.departDate,
     },
   };
+}
+
+/** The message for a failed plan: "No route found within N mi" when the
+ *  search ran out of budget, else "No route between B and C". */
+export function failureText(res: PlanResult, letters: readonly string[]): string | null {
+  if (res.failedLeg === undefined) return null;
+  if (res.failure?.reason === "budget")
+    return `No route found within ${String(res.failure.miles)} mi`;
+  return failedLegText(res.failedLeg, letters);
+}
+
+/** The summary's dim line for a plan that has legs routed by main roads only. */
+export function approximateText(res: PlanResult | null, objective: Objective): string | null {
+  if (!res?.approximateLegs?.length) return null;
+  return `${objective === "shortest" ? "Shortest" : "Quickest"} by main roads (long trip)`;
 }
 
 /** "No route between B and C", from the plan's `failedLeg` and the request's letters. */
@@ -365,7 +421,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
         }
         busy.set(false);
         error.set(null);
-        failure.set(res.failedLeg === undefined ? null : failedLegText(res.failedLeg, r.letters));
+        failure.set(failureText(res, r.letters));
         deps.plan.set(res);
       },
       (err: unknown) => {
@@ -454,6 +510,10 @@ export function createDirections(deps: DirectionsDeps): Directions {
         order = await deps.routeClient.optimize(
           points,
           untrack(() => deps.edition.get()),
+          {
+            avoidTolls: untrack(() => avoidTolls.get()),
+            avoidFerries: untrack(() => avoidFerries.get()),
+          },
         );
       } catch (err) {
         error.set(err instanceof Error ? err.message : String(err));

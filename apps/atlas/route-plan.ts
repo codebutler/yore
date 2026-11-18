@@ -10,6 +10,7 @@ import {
   type ItineraryContext,
   type StateRing,
 } from "./itinerary.ts";
+import { TIGER_EDITIONS } from "./editions.ts";
 import type { Network } from "./network.ts";
 import { route, snap, type PathResult, type RouteOptions } from "./router.ts";
 import type { ResolvedStop, TripSettings } from "./trip.ts";
@@ -30,6 +31,19 @@ export interface PlanResult {
   itinerary: Itinerary;
   /** Index of the first leg with no route; `itinerary` covers the legs before it. */
   failedLeg?: number;
+  /**
+   * Why `failedLeg` has no route (TIGER editions): `unroutable` — a stop's
+   * piece of the map reaches nothing else, so no route exists; `budget` —
+   * none was found within `miles` of the stops ("No route found within N
+   * mi"). Absent on the Natural Earth editions, whose whole map is searched.
+   */
+  failure?: { reason: "unroutable" } | { reason: "budget"; miles: number };
+  /**
+   * Indexes of the legs routed by main roads only (TIGER editions: the exact
+   * search would read more of the disc than a leg may), for both objectives —
+   * shown as "Quickest/Shortest by main roads (long trip)". Absent when none.
+   */
+  approximateLegs?: number[];
   editionUsed: string;
 }
 
@@ -54,13 +68,14 @@ export const EMPTY_ITINERARY: Itinerary = {
   fuelCost: 0,
 };
 
-/** The editions with routing roads of their own (the Natural Earth ones). */
-export const ROUTING_EDITIONS: readonly string[] = ["base", "atlas-data"];
+/** The editions with routing roads of their own: Natural Earth's, and the
+ *  TIGER editions whose discs carry routing data (`meta.routing`). */
+export const ROUTING_EDITIONS: readonly string[] = ["base", "atlas-data", ...TIGER_EDITIONS];
 
 /**
- * The edition the worker actually routes on: Detailed when its disc's
- * routing roads are loaded (`loaded`), else the built-in highways. The TIGER
- * editions have no routing data yet, so they route on base too.
+ * The edition the worker actually routes on: an edition with roads of its
+ * own once they are loaded (`loaded`), else the built-in highways (a disc
+ * built before directions has none to send).
  */
 export function editionFor(requested: string, loaded: (edition: string) => boolean): string {
   return requested !== "base" && ROUTING_EDITIONS.includes(requested) && loaded(requested)
@@ -111,12 +126,25 @@ export function planRoute(
     : { itinerary, failedLeg, editionUsed };
 }
 
-/** Quickest driving seconds between every ordered pair of stops (`m[i * n + j]`); unreachable is Infinity. */
-export function timeMatrix(net: Network, stops: { lon: number; lat: number }[]): Float64Array {
+/** What Optimize avoids (the route options it times with; the objective is always Quickest). */
+export interface AvoidOptions {
+  avoidTolls: boolean;
+  avoidFerries: boolean;
+}
+
+export const NO_AVOID: AvoidOptions = { avoidTolls: false, avoidFerries: false };
+
+/** Quickest driving seconds between every ordered pair of stops (`m[i * n + j]`),
+ *  avoiding what the plan avoids; unreachable is Infinity. */
+export function timeMatrix(
+  net: Network,
+  stops: { lon: number; lat: number }[],
+  avoid: AvoidOptions = NO_AVOID,
+): Float64Array {
   const n = stops.length;
   const snaps = stops.map((s) => snap(net, s.lon, s.lat));
   const m = new Float64Array(n * n);
-  const o: RouteOptions = { objective: "quickest", avoidTolls: false, avoidFerries: false };
+  const o: RouteOptions = { objective: "quickest", ...avoid };
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++) {
       if (i === j) continue;

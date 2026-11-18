@@ -5,13 +5,19 @@
 // Cost model:
 // - Shortest weighs metres; Quickest weighs estimated seconds by the speed
 //   table (`speedMph`) plus `CHANGE_PENALTY_S` whenever the route changes from
-//   one named road to another (route kind + name, so I 80 → US 80 is a change).
+//   one named road to another (route kind + name, so I 80 → US 80 is a change;
+//   a TIGER road compares its `identity` instead, so CT 9 filed as "Chester
+//   Bowles Hwy" is still CT 9. Within a TIGER network only unnamed roads lack
+//   an identity, and they differ by kind + name from every named one, so the
+//   two keys never disagree). Speeds are TIGER's by class when a road has one.
 //   Connectors (`Edge.connector`) run at `CONNECTOR_MPH`, carry no name and
-//   never trigger the penalty themselves: the penalty is charged when the road
+//   never trigger the penalty themselves; TIGER ramps carry no name either: the penalty is charged when the road
 //   after them differs from the road before them.
 // - An edge's length is the length of its drawn line (`edgeGeometry`, node
 //   positions included), so every edge is at least as long as the
 //   great-circle distance between its ends and the heuristic is consistent.
+//   A TIGER road read from routing data uses its integer centimetres
+//   (`NetRoad.cm`) instead, the figure the composite router uses too.
 // - The search state is (node, last named road): Quickest needs it for the
 //   penalty. Shortest has one state per node.
 // - Stops are snaps: points on an edge's interior. The route starts and ends
@@ -23,12 +29,15 @@
 //   snapped to, so in practice the exception is tolls.
 // - Stops on different pieces of the network return null without searching.
 // - Heuristic: great-circle distance to the destination point (Shortest), or
-//   that ÷ the fastest speed in the table (Quickest).
+//   that ÷ the fastest speed in the table (Quickest; TIGER's table when the
+//   network's roads carry a class).
 
 import { atIndex, must } from "./must.ts";
+import { TIGER_MAX_MPH, TIGER_MPH } from "./tiger/classes.ts";
 import {
   edgeGeometry,
   haversineMeters,
+  isFerry,
   limitedAccess,
   type NetRoad,
   type Network,
@@ -104,12 +113,18 @@ export const CONNECTOR_MPH = 25;
 const MAX_MPH = 65;
 const MPS_PER_MPH = 1609.344 / 3600;
 
-function isFerry(r: NetRoad): boolean {
-  return r.lvl === "F" || r.type === "Ferry Route";
+/**
+ * Seconds to drive `meters` at `mph`. The one conversion: the TIGER composite
+ * router (tiger/graph-router.ts) times graph edges with it too, so a graph
+ * edge and its local copies cost the same.
+ */
+export function driveSeconds(meters: number, mph: number): number {
+  return meters / (mph * MPS_PER_MPH);
 }
 
-/** Estimated speed on a road (Global Constraints' table). */
+/** Estimated speed on a road (Global Constraints' table; TIGER's by class). */
 export function speedMph(r: NetRoad): number {
+  if (r.cls) return TIGER_MPH[r.cls];
   if (isFerry(r)) return 10;
   if (limitedAccess(r)) return 65;
   switch (r.type) {
@@ -130,9 +145,11 @@ interface Prep {
   len: Float64Array;
   /** Estimated seconds to drive the whole edge. */
   time: Float64Array;
-  /** Interned route (kind + name) per edge; -1 for a connector. */
+  /** Interned route (identity, else kind + name) per edge; -1 for a connector or ramp. */
   name: Int32Array;
   names: number;
+  /** The fastest speed on the network's table (the Quickest heuristic). */
+  maxMph: number;
   toll: Uint8Array;
   ferry: Uint8Array;
   /** Connected piece of the network per node (over all edges). */
@@ -172,29 +189,43 @@ function prep(net: Network): Prep {
   const ids = new Map<string, number>();
   for (let i = 0; i < m; i++) {
     const e = atIndex(net.edges, i);
-    const line = edgeGeometry(net, e);
-    let l = 0;
-    for (let k = 1; k < line.length; k++)
-      l += haversineMeters(
-        atIndex(line, k - 1)[0],
-        atIndex(line, k - 1)[1],
-        atIndex(line, k)[0],
-        atIndex(line, k)[1],
-      );
-    len[i] = l;
     const r = atIndex(net.roads, e.road);
+    let l = 0;
+    if (r.cm !== undefined && !e.connector) {
+      // A TIGER road with routing data: its integer centimetres (every TIGER
+      // edge covers its whole road).
+      l = r.cm / 100;
+    } else {
+      const line = edgeGeometry(net, e);
+      for (let k = 1; k < line.length; k++)
+        l += haversineMeters(
+          atIndex(line, k - 1)[0],
+          atIndex(line, k - 1)[1],
+          atIndex(line, k)[0],
+          atIndex(line, k)[1],
+        );
+    }
+    len[i] = l;
     if (e.connector) {
-      time[i] = l / (CONNECTOR_MPH * MPS_PER_MPH);
+      time[i] = driveSeconds(l, CONNECTOR_MPH);
       name[i] = -1;
       continue;
     }
-    time[i] = l / (speedMph(r) * MPS_PER_MPH);
-    const key = `${r.lvl}:${r.name}`;
+    time[i] = driveSeconds(l, speedMph(r));
+    toll[i] = r.toll ? 1 : 0;
+    ferry[i] = isFerry(r) ? 1 : 0;
+    // A ramp is transparent like a connector: I-95 → ramp → US 1 is one
+    // change, I-95 → ramp → I-95 none (ruling, TIGER Task 5).
+    if (r.ramp || r.cls === "ramp") {
+      name[i] = -1;
+      continue;
+    }
+    // One road under two names (a route's number, its local name) is one
+    // road: TIGER roads compare their identity, others kind + name.
+    const key = r.identity !== undefined ? `id:${r.identity}` : `${r.lvl}:${r.name}`;
     let id = ids.get(key);
     if (id === undefined) ids.set(key, (id = ids.size));
     name[i] = id;
-    toll[i] = r.toll ? 1 : 0;
-    ferry[i] = isFerry(r) ? 1 : 0;
   }
   const nodes = net.nodes.length / 2;
   const comp = Int32Array.from({ length: nodes }, (_, v) => v);
@@ -211,13 +242,15 @@ function prep(net: Network): Prep {
     if (a !== b) comp[a] = b;
   }
   for (let v = 0; v < nodes; v++) comp[v] = find(v);
-  const p: Prep = { len, time, name, names: ids.size, toll, ferry, comp };
+  const tiger = net.roads.some((r) => r.cls !== undefined);
+  const maxMph = tiger ? TIGER_MAX_MPH : MAX_MPH;
+  const p: Prep = { len, time, name, names: ids.size, maxMph, toll, ferry, comp };
   preps.set(net, p);
   return p;
 }
 
 /** The reverse of a directed edge (same road piece, other direction). */
-function reverseOf(net: Network, i: number): number {
+export function reverseOf(net: Network, i: number): number {
   const e = atIndex(net.edges, i);
   for (let j = atIndex(net.out, e.to); j < atIndex(net.out, e.to + 1); j++) {
     const f = atIndex(net.edges, j);
@@ -342,7 +375,11 @@ function buildGrid(net: Network, p: Prep): SegGrid {
   };
 }
 
-/** The linear-scan snap the grid replaced; kept as the oracle for tests. */
+/**
+ * The linear-scan snap the grid replaced: the same answer (the oracle for
+ * tests), without building a grid, for a network snapped once and dropped
+ * (a TIGER stop window).
+ */
 export function snapLinear(net: Network, lon: number, lat: number): Snap | null {
   const p = prep(net);
   const RAD = Math.PI / 180;
@@ -414,19 +451,28 @@ function snapResult(
   };
 }
 
-/** A min-heap of (key, state) pairs. */
-class Heap {
-  private keys: number[] = [];
-  private vals: number[] = [];
+/** A min-heap of (key, state) pairs (shared with tiger/graph-router.ts). */
+export class Heap {
+  // Typed and grown by doubling: a national search pushes millions of
+  // entries, and two number[]s of them were a large share of its JS heap.
+  private keys = new Float64Array(1024);
+  private vals = new Float64Array(1024);
+  private n = 0;
   get size(): number {
-    return this.keys.length;
+    return this.n;
   }
   push(key: number, val: number): void {
+    if (this.n === this.keys.length) {
+      const k = new Float64Array(this.n * 2);
+      k.set(this.keys);
+      this.keys = k;
+      const v = new Float64Array(this.n * 2);
+      v.set(this.vals);
+      this.vals = v;
+    }
     const ks = this.keys;
     const vs = this.vals;
-    let i = ks.length;
-    ks.push(key);
-    vs.push(val);
+    let i = this.n++;
     while (i > 0) {
       const p = (i - 1) >> 1;
       if (atIndex(ks, p) <= key) break;
@@ -442,9 +488,9 @@ class Heap {
     const ks = this.keys;
     const vs = this.vals;
     const top = atIndex(vs, 0);
-    const key = must(ks.pop(), "ks.pop()");
-    const val = must(vs.pop(), "vs.pop()");
-    const n = ks.length;
+    const n = --this.n;
+    const key = atIndex(ks, n);
+    const val = atIndex(vs, n);
     if (n > 0) {
       let i = 0;
       for (;;) {
@@ -468,7 +514,7 @@ class Heap {
 }
 
 /** Same undirected edge? Returns `b.t` in `a.edge`'s direction, else null. */
-function sameEdgeT(net: Network, a: Snap, b: Snap): number | null {
+export function sameEdgeT(net: Network, a: Snap, b: Snap): number | null {
   if (a.edge === b.edge) return b.t;
   const ea = atIndex(net.edges, a.edge);
   const eb = atIndex(net.edges, b.edge);
@@ -495,10 +541,13 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   const quick = o.objective === "quickest";
   const cost = quick ? p.time : p.len;
   const penalty = quick ? CHANGE_PENALTY_S : 0;
-  // Shortest has no penalty, so one state per node.
-  const K = quick ? p.names : 1;
-  const nameOf = (i: number): number => (quick ? atIndex(p.name, i) : 0);
-  const hScale = quick ? 1 / (MAX_MPH * MPS_PER_MPH) : 1;
+  // Shortest has no penalty, so one state per node. Quickest's last-road
+  // value `NONE` is "no named road yet" (a stop on a ramp): it never charges.
+  const NONE = p.names;
+  const K = quick ? p.names + 1 : 1;
+  const nameOf = (i: number): number =>
+    quick ? (atIndex(p.name, i) < 0 ? NONE : atIndex(p.name, i)) : 0;
+  const hScale = quick ? 1 / (p.maxMph * MPS_PER_MPH) : 1;
   const h = (v: number): number =>
     haversineMeters(atIndex(net.nodes, 2 * v), atIndex(net.nodes, 2 * v + 1), b.lon, b.lat) *
     hScale;
@@ -515,6 +564,7 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   const prevEdge = new Map<number, number>();
   let goalG = Infinity;
   let goalPrev = -2; // -2: straight along the shared edge
+  let goalEdge = -1; // the directed edge the route ends on
   const heap = new Heap();
 
   const tb = sameEdgeT(net, a, b);
@@ -532,8 +582,11 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
     heap.push(d + h(v), state);
   };
   const aCost = atIndex(cost, a.edge);
+  // The start state's edge says which way the route leaves the snap (on a
+  // loop chain both ends are one node: the cheaper way wins the state).
   relax(ea.to * K + aName, ea.to, (1 - a.t) * aCost, -1, a.edge);
-  relax(ea.from * K + aName, ea.from, a.t * aCost, -1, a.edge);
+  relax(ea.from * K + aName, ea.from, a.t * aCost, -1, reverseOf(net, a.edge));
+  const bRev = reverseOf(net, b.edge);
 
   while (heap.size > 0) {
     const f = heap.topKey();
@@ -547,13 +600,19 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
     const d = must(g.get(s), "g.get(s)");
     if (f > d + h(v) + 1e-9 * (1 + f)) continue; // stale entry
     if (d >= goalG) continue;
-    const pen = nm !== bName ? penalty : 0;
-    if (v === eb.from || v === eb.to) {
-      const part = v === eb.from ? b.t * bCost : (1 - b.t) * bCost;
+    const pen = nm !== bName && nm !== NONE && bName !== NONE ? penalty : 0;
+    // Arrive along b's edge at its `from` end, or against it at its `to`
+    // end (a loop chain's one node is both: each is tried).
+    for (const [end, part, edge] of [
+      [eb.from, b.t * bCost, b.edge],
+      [eb.to, (1 - b.t) * bCost, bRev],
+    ] as const) {
+      if (v !== end) continue;
       const total = d + part + pen;
       if (total < goalG) {
         goalG = total;
         goalPrev = s;
+        goalEdge = edge;
         heap.push(total, GOAL);
       }
     }
@@ -564,7 +623,7 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
       let next = nm;
       let c = atIndex(cost, i);
       if (quick && en >= 0) {
-        if (en !== nm) c += penalty;
+        if (en !== nm && nm !== NONE) c += penalty;
         next = en;
       }
       relax(e.to * K + next, e.to, d + c, s, i);
@@ -598,12 +657,10 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
   mid.reverse();
   // The start left toward ea.to (along a.edge) or ea.from (against it); the
   // end arrived at eb.from (along b.edge) or eb.to (against it).
-  const startNode = Math.floor(s / K);
-  const startEdge = startNode === ea.to ? a.edge : reverseOf(net, a.edge);
-  const startFrac = startNode === ea.to ? 1 - a.t : a.t;
-  const endNode = Math.floor(goalPrev / K);
-  const endEdge = endNode === eb.from ? b.edge : reverseOf(net, b.edge);
-  const endFrac = endNode === eb.from ? b.t : 1 - b.t;
+  const startEdge = must(prevEdge.get(s), "prevEdge.get(s)");
+  const startFrac = startEdge === a.edge ? 1 - a.t : a.t;
+  const endEdge = goalEdge;
+  const endFrac = endEdge === b.edge ? b.t : 1 - b.t;
 
   const edges = [startEdge, ...mid, endEdge];
   let meters = startFrac * atIndex(p.len, a.edge) + endFrac * atIndex(p.len, b.edge);
@@ -614,11 +671,12 @@ export function route(net: Network, a: Snap, b: Snap, o: RouteOptions): PathResu
     seconds += atIndex(p.time, i);
     const n = atIndex(p.name, i);
     if (n >= 0) {
-      if (n !== last) seconds += CHANGE_PENALTY_S;
+      if (last >= 0 && n !== last) seconds += CHANGE_PENALTY_S;
       last = n;
     }
   }
-  if (atIndex(p.name, b.edge) !== last) seconds += CHANGE_PENALTY_S;
+  const bn = atIndex(p.name, b.edge);
+  if (bn >= 0 && last >= 0 && bn !== last) seconds += CHANGE_PENALTY_S;
   return { edges, meters, seconds };
 }
 

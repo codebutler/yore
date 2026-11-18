@@ -6,6 +6,7 @@
 
 import { effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
+import { isTigerEdition } from "./editions.ts";
 
 /** How many city labels the map shows: the 97 major cities, those and the
  *  towns, or none. */
@@ -143,10 +144,9 @@ export function townRankLimit(scale: number): number {
 }
 
 /** The disc editions whose meta is asked whether it carries routing data:
- *  Detailed only. The TIGER editions have no routing data to update to, so
- *  they are never asked (no Layers badge; Directions names their year). */
+ *  Detailed and the three TIGER editions. */
 export function asksDirections(edition: string): boolean {
-  return edition === "atlas-data";
+  return edition === "atlas-data" || isTigerEdition(edition);
 }
 
 /** Whether a disc's meta.json says it carries routing data: `routing`, an

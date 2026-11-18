@@ -21,8 +21,10 @@ import {
   warningColor,
   dangerColor,
   windowColor,
+  openPopover,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
+import { mountedEnvironmentOf } from "../../../sdk/gui/environment.ts";
 import {
   computed,
   effect,
@@ -35,8 +37,11 @@ import {
 import type { AtlasContext } from "../context.ts";
 import {
   dataLimitsLine,
+  hasFerryData,
   hasTollData,
+  approximateText,
   routingEdition,
+  rowNote,
   rowState,
   stopColor,
   stopLetter,
@@ -149,7 +154,7 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
         .gap(2)
         .children([
           // Only where the routing roads mark toll roads (both Natural
-          // Earth editions do; TIGER has no toll attribute).
+          // Earth editions do; TIGER marks booths, not toll roads).
           check("Avoid tolls", d.avoidTolls)
             .w(130)
             .bindVisible(
@@ -157,7 +162,13 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
                 hasTollData(routingEdition(ctx.edition.get(), ctx.editionRouting.get())),
               ),
             ),
-          check("Avoid ferries", d.avoidFerries).w(130),
+          check("Avoid ferries", d.avoidFerries)
+            .w(130)
+            .bindVisible(
+              computed(() =>
+                hasFerryData(routingEdition(ctx.edition.get(), ctx.editionRouting.get())),
+              ),
+            ),
           check("Round trip", stops.roundTrip).w(130),
         ]),
       new Text()
@@ -312,7 +323,7 @@ function stopRow(
   };
 
   const field = new Input()
-    .placeholder("City, pin or lat, lon")
+    .placeholder("City, address, pin or lat, lon")
     .grow()
     .minW(0)
     .bindValue(text)
@@ -373,29 +384,27 @@ function stopRow(
       stops.remove(id);
     });
 
+  const noteText = computed(() => {
+    const s = stop.get();
+    return s ? rowNote(s) : null;
+  });
   const note = new Text("")
     .size(13)
-    .foreground(warningColor())
-    .bindText(
-      computed(() => (state.get() === "choose" ? "Choose a place" : "Not found on the map")),
-    )
-    .bindVisible(
-      computed(() => !editing.get() && (state.get() === "choose" || state.get() === "notFound")),
-    );
+    .bindText(computed(() => noteText.get() ?? ""))
+    .bindVisible(computed(() => !editing.get() && noteText.get() !== null));
+  // Waiting is dim; a row that needs the user is amber.
+  note.own(
+    effect(() => {
+      const waiting = state.get() === "pending";
+      untrack(() => note.foreground(waiting ? foregroundColor(0.6) : warningColor()));
+    }),
+  );
 
-  const typingList = placeList(typing, selected, pick);
   const choiceList = placeList(choices, selected, pick).bindVisible(choicesOpen);
-  const dropdown = new Box()
-    .absolute()
-    .top(DROPDOWN_TOP_PX)
-    .left(INDENT_PX)
-    .right(2)
-    .z(20)
-    .background(windowColor())
-    .child(typingList)
-    .bindVisible(typingOpen);
 
-  const amber = computed(() => state.get() === "choose" || state.get() === "notFound");
+  const amber = computed(
+    () => state.get() === "choose" || state.get() === "notFound" || state.get() === "missing",
+  );
   const line = new Box()
     .flexRow()
     .items("center")
@@ -418,17 +427,65 @@ function stopRow(
     .rounded(2)
     .relative()
     .reorderItem(id)
-    .children([
-      line,
-      new Box().flexCol().gap(2).padL(INDENT_PX).children([note, choiceList]),
-      dropdown,
-    ]);
+    .children([line, new Box().flexCol().gap(2).padL(INDENT_PX).children([note, choiceList])]);
   row.own(
     effect(() => {
       const on = amber.get();
       untrack(() => row.background(on ? warningColor(0.14) : null));
     }),
   );
+
+  // The typing list floats on the desktop's menu layer, hung under the
+  // field: drawn in the row it would sit under the rows and buttons that
+  // follow it in some renderers, and be clipped by the panel. One popover
+  // per opening; its rows follow the typed text.
+  let popup: ReturnType<typeof openPopover> | null = null;
+  const closePopup = (): void => {
+    const open = popup;
+    popup = null;
+    open?.close();
+  };
+  row.own(
+    effect(() => {
+      const open = typingOpen.get();
+      untrack(() => {
+        if (!open) {
+          closePopup();
+          return;
+        }
+        if (popup) return;
+        const environment = mountedEnvironmentOf(field);
+        if (!environment) return;
+        const at = row.measure();
+        const left = at.left + INDENT_PX;
+        const right = at.right - 2;
+        const handle = openPopover(
+          {
+            anchor: { left, right, top: at.top, bottom: at.top + DROPDOWN_TOP_PX },
+            // As wide as the field's column: a long name is cut short, not
+            // spread over the map.
+            content: new Box()
+              .w(right - left)
+              .background(windowColor())
+              .child(placeList(typing, selected, pick)),
+            placement: "bottom-start",
+            band: "menu",
+            // A press in the field keeps typing; Escape is the field's.
+            trigger: field,
+            dismissOnEscape: false,
+          },
+          environment,
+        );
+        popup = handle;
+        handle.onDismiss((reason) => {
+          if (popup !== handle) return;
+          popup = null;
+          if (reason !== "close") dismissed.set(true);
+        });
+      });
+    }),
+  );
+  row.own(closePopup);
   return row;
 }
 
@@ -487,6 +544,10 @@ function summaryBox(ctx: AtlasContext): Widget {
         return l ? pick(l) : "";
       }),
     );
+  const approx = new Text("")
+    .style("caption")
+    .bindText(computed(() => approximateText(ctx.plan.get(), d.objective.get()) ?? ""))
+    .bindVisible(computed(() => approximateText(ctx.plan.get(), d.objective.get()) !== null));
   const box = new Box()
     .flexCol()
     .gap(2)
@@ -495,7 +556,7 @@ function summaryBox(ctx: AtlasContext): Widget {
     .border(foregroundColor(0.25))
     .background(foregroundColor(0.04))
     .bindVisible(computed(() => lines.get() !== null))
-    .children([line((l) => l.totals, true), line((l) => l.arrival), line((l) => l.fuel)]);
+    .children([line((l) => l.totals, true), line((l) => l.arrival), line((l) => l.fuel), approx]);
   const message = new Text("")
     .size(13)
     .foreground(dangerColor())

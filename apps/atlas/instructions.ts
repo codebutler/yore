@@ -10,6 +10,8 @@
 //   bear/turn/sharp "Bear|Turn|Sharp left|right onto [shield] toward <X>"
 //   exit     "Take the exit onto [shield] toward <X>"
 //   merge    "Merge onto [shield] toward <X>"
+//   ferry    "Take the <Name> Ferry toward <X>" ("Take the ferry toward <X>"
+//            when the crossing has no ferry name of its own)
 //   state    "Enter **<State>**"
 //   stop     "Arrive **<label>** · stop"
 //   overnight "Day N ends near <X> — H h driven"
@@ -119,6 +121,11 @@ function parts(
       return onto("Take the exit", "onto");
     case "merge":
       return onto("Merge", "onto");
+    case "ferry": {
+      const out: Part[] = step.road?.name ? ["Take the ", step.road.name] : ["Take the ferry"];
+      if (step.toward) out.push(` toward ${step.toward}`);
+      return out;
+    }
     case "state":
       return ["Enter ", place(step.state ?? "a new state")];
     case "stop":

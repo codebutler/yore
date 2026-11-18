@@ -26,6 +26,8 @@ import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { hasDirectionsData } from "./layers.ts";
+import { tigerMeta, type TigerMeta } from "./editions.ts";
+import type { EditionData } from "./route-client.ts";
 import { parse } from "../../sdk/std/json.ts";
 import {
   ringGeometries,
@@ -122,16 +124,49 @@ export async function discMeta(id: string): Promise<unknown> {
 const ROUTING_SHARD = "/roads/routing.json";
 
 /**
- * An installed edition's routing roads, the gzipped shard as a Blob (the
- * route worker inflates and parses it), or null when its disc has none (a
- * disc built before directions: meta.json has no `routing`). Same rule as
- * discMeta: only for a disc that is installed and current.
+ * A TIGER edition's routing, place and address files, each a Blob off the
+ * mounted disc (read lazily: the route worker slices them). `address` is
+ * keyed by state FIPS code ("09").
  */
-export async function editionRoutingRoads(id: string): Promise<Blob | null> {
+export interface TigerFiles {
+  year: number;
+  graph: Blob;
+  graphGeom: Blob;
+  local: Blob;
+  places: Blob;
+  highways: Blob;
+  address: Record<string, Blob>;
+}
+
+/** A TIGER disc's files off its mount, as meta.json's `tiger` member names them. */
+async function tigerFilesAt(base: string, t: TigerMeta): Promise<TigerFiles> {
+  const at = (path: string) => readBlob(`${base}${path}`);
+  const address: Record<string, Blob> = {};
+  for (const st of t.states) address[st] = await at(t.address.replace("{ss}", st));
+  return {
+    year: t.year,
+    graph: await at(t.graph),
+    graphGeom: await at(t.graphGeom),
+    local: await at(t.local),
+    places: await at(t.places),
+    highways: await at(t.highways),
+    address,
+  };
+}
+
+/**
+ * What the route worker routes an edition on (route-client.ts EditionData),
+ * decided by the disc's own meta.json: a `tiger` member makes it a TIGER
+ * disc's files, else Detailed's routing roads; null when the disc has no
+ * routing data.
+ */
+export async function editionData(id: string): Promise<EditionData> {
   const base = await ensureDisc(id);
   const meta = await readShard(base, "/meta.json");
   if (!hasDirectionsData(meta)) return null;
-  return readBlob(`${base}${ROUTING_SHARD}`);
+  const t = tigerMeta(meta);
+  if (t) return { kind: "tiger", files: await tigerFilesAt(base, t) };
+  return { kind: "ne", roads: await readBlob(`${base}${ROUTING_SHARD}`) };
 }
 
 // meta.layers key → shard path on the disc.

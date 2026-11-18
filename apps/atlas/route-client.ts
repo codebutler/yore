@@ -2,16 +2,29 @@
 // async client with latest-wins plans. Pure and headless — the caller supplies
 // the worker, so tests drive a fake one.
 //
-// Protocol: request { id, type: "plan" | "optimize" | "index", … } → response { id, result } | { id, error }.
-// Before the first plan on an edition with roads of its own (Detailed), the
-// client sends { type: "roads", edition, roads } — the disc's routing shard as
-// a Blob (the worker gunzips and parses it), or null when the disc has none —
-// and the worker routes that edition on them from then on.
+// Protocol: request { id, type: "plan" | "optimize" | "index" | "address", … } → response { id, result } | { id, error }.
+// Before the first plan on an edition with roads of its own (Detailed, the
+// TIGER editions), the client sends { type: "roads", edition, data } once per
+// worker — an `EditionData`: Detailed's routing shard as a Blob (the worker
+// gunzips and parses it), a TIGER disc's files as Blobs (the worker reads
+// only the slices it needs), or null when the disc has none — and the worker
+// routes that edition on them from then on.
 // A plan is superseded the moment a newer plan is sent: its promise resolves
 // SUPERSEDED at once (the worker also skips plans queued behind a running one).
+// An address query is superseded the same way by a newer one in its `lane`
+// (Find has one, each stop field its own), never by a plan.
 // A worker error rejects everything in flight, terminates it and respawns on
 // the next call (.claude/rules/workers.md).
-import type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
+import type { TigerFiles } from "./data-source.ts";
+import {
+  NO_AVOID,
+  type AvoidOptions,
+  type PlanRequest,
+  type PlanResult,
+  type Superseded,
+} from "./route-plan.ts";
+import type { AddressAnswer } from "./address-answer.ts";
+import { isTigerEdition } from "./editions.ts";
 import type { SearchIndex } from "./search-index.ts";
 
 export type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
@@ -26,7 +39,7 @@ export interface WorkerLike {
 
 export const SUPERSEDED: Superseded = { superseded: true };
 
-export function isSuperseded(r: PlanResult | Superseded): r is Superseded {
+export function isSuperseded(r: object): r is Superseded {
   return "superseded" in r;
 }
 
@@ -35,39 +48,59 @@ export interface RouteClient {
   plan(req: PlanRequest): Promise<PlanResult | Superseded>;
   /** A visiting order for the stops (first and last stay), as indexes into
    *  `stops`, timed on the roads plans on `edition` use. */
-  optimize(stops: { lon: number; lat: number }[], edition?: string): Promise<number[]>;
+  optimize(
+    stops: { lon: number; lat: number }[],
+    edition?: string,
+    avoid?: AvoidOptions,
+  ): Promise<number[]>;
   /** Find's search index over an edition's places and highways (Detailed's
    *  own once its roads are sent; the built-in map's otherwise; no pins),
    *  built in the worker and sent as plain data. */
   index(edition?: string): Promise<SearchIndex>;
+  /** A street address looked up on `edition` (address-search.ts), in the
+   *  worker. Resolves Superseded when a newer query in the same `lane`
+   *  (default "find") was sent first. */
+  address(edition: string, query: string, lane?: string): Promise<AddressAnswer | Superseded>;
   /** Reads an edition's roads again before its next plan (its disc changed). */
   forgetEdition(edition: string): void;
   /** Ends the worker; a later call spawns a new one. */
   dispose(): void;
 }
 
-/** An edition's routing roads for the worker (a gzipped JSON Blob), or null
- *  when it has none; never asked for "base", whose roads the worker fetches. */
-export type EditionRoads = (edition: string) => Promise<Blob | null>;
+/** What an edition routes on: Detailed's routing roads (a gzipped JSON
+ *  Blob), a TIGER disc's files, or null when its disc has none. */
+export type EditionData = { kind: "ne"; roads: Blob } | { kind: "tiger"; files: TigerFiles } | null;
+
+/** An edition's data for the worker; never asked for "base", whose roads
+ *  the worker fetches. */
+export type EditionRoads = (edition: string) => Promise<EditionData>;
 
 interface Pending {
   resolve(v: never): void;
   reject(e: Error): void;
-  plan: boolean;
+  /** What a newer request supersedes it by: "plan", "address:<lane>", or null. */
+  lane: string | null;
 }
 
 /**
  * `debug` traces every handoff as `[atlas-route]` lines (the map passes
  * `localStorage["yore.atlas.routeDebug"]`): sends, replies with the worker's
- * own timing, supersessions, deaths.
+ * own timing, supersessions, deaths. `addressDebug`
+ * (`localStorage["yore.atlas.addressDebug"]`) logs each address query's
+ * parse, states, candidates and filters, traced in the worker, as
+ * `[atlas-address]` lines.
  */
 export function createRouteClient(
   spawn: () => WorkerLike,
   debug = false,
   editionRoads?: EditionRoads,
+  addressDebug = false,
 ): RouteClient {
   const dbg = (...a: unknown[]): void => {
     if (debug) console.debug("[atlas-route]", ...a);
+  };
+  const dbgAddress = (...a: unknown[]): void => {
+    if (addressDebug) console.debug("[atlas-address]", ...a);
   };
   let worker: WorkerLike | null = null;
   let nextId = 1;
@@ -94,6 +127,8 @@ export function createRouteClient(
         error?: string;
         ms?: number;
         buildMs?: number;
+        trace?: string;
+        addressTrace?: string[];
       };
       const p = pending.get(m.id);
       dbg(
@@ -103,6 +138,8 @@ export function createRouteClient(
         m.buildMs ? `(network ${m.buildMs.toFixed(0)} ms)` : "",
         p ? "" : "(dropped: superseded)",
       );
+      if (m.trace) dbg(m.trace);
+      for (const line of m.addressTrace ?? []) dbgAddress(line);
       if (!p) return; // already superseded
       pending.delete(m.id);
       if (m.error !== undefined) p.reject(new Error(m.error));
@@ -126,28 +163,45 @@ export function createRouteClient(
       const t0 = performance.now();
       p = editionRoads(edition)
         .catch((err: unknown) => {
-          dbg("roads unreadable", edition, err);
+          console.warn(
+            `atlas: ${edition}'s roads could not be read; routing on the built-in highways`,
+            err,
+          );
           return null;
         })
-        .then((roads) => {
+        .then((data) => {
           dbg(
             "roads",
             edition,
-            roads ? `${String(roads.size)} B` : "none",
+            !data
+              ? "none"
+              : data.kind === "ne"
+                ? `${String(data.roads.size)} B`
+                : `TIGER ${String(data.files.year)}, local.bin ${String(data.files.local.size)} B`,
             `${(performance.now() - t0).toFixed(0)} ms`,
           );
-          if (worker === w) w.postMessage({ type: "roads", edition, roads });
+          if (worker === w) w.postMessage({ type: "roads", edition, data });
         });
       posted.set(edition, p);
     }
     return p;
   }
 
-  function send<T>(message: object, plan: boolean, after?: Promise<void> | null): Promise<T> {
+  /** Answers every pending request in `lane` Superseded: a newer one replaces them. */
+  function supersede(lane: string): void {
+    for (const [id, p] of pending)
+      if (p.lane === lane) {
+        pending.delete(id);
+        dbg("superseded", id);
+        p.resolve(SUPERSEDED as never);
+      }
+  }
+
+  function send<T>(message: object, lane: string | null, after?: Promise<void> | null): Promise<T> {
     const w = ensure();
     const id = nextId++;
     return new Promise<T>((resolve, reject) => {
-      pending.set(id, { resolve: resolve as (v: never) => void, reject, plan });
+      pending.set(id, { resolve: resolve as (v: never) => void, reject, lane });
       dbg("send", id, (message as { type: string }).type, pending.size, "in flight");
       if (!after) {
         w.postMessage({ id, ...message });
@@ -163,19 +217,23 @@ export function createRouteClient(
   return {
     plan(req) {
       // Older plans are no longer wanted: answer them now.
-      for (const [id, p] of pending)
-        if (p.plan) {
-          pending.delete(id);
-          dbg("superseded", id);
-          p.resolve(SUPERSEDED as never);
-        }
-      return send<PlanResult | Superseded>({ type: "plan", req }, true, roadsFor(req.edition));
+      supersede("plan");
+      return send<PlanResult | Superseded>({ type: "plan", req }, "plan", roadsFor(req.edition));
     },
-    optimize(stops, edition = "base") {
-      return send<number[]>({ type: "optimize", stops, edition }, false, roadsFor(edition));
+    optimize(stops, edition = "base", avoid = NO_AVOID) {
+      return send<number[]>({ type: "optimize", stops, edition, avoid }, null, roadsFor(edition));
     },
     index(edition = "base") {
-      return send<SearchIndex>({ type: "index", edition }, false, roadsFor(edition));
+      return send<SearchIndex>({ type: "index", edition }, null, roadsFor(edition));
+    },
+    address(edition, query, lane = "find") {
+      supersede(`address:${lane}`);
+      return send<AddressAnswer | Superseded>(
+        { type: "address", edition, query, lane, debug: addressDebug },
+        `address:${lane}`,
+        // Only a TIGER edition has addresses: Detailed's roads are not read for one.
+        isTigerEdition(edition) ? roadsFor(edition) : null,
+      );
     },
     forgetEdition(edition) {
       posted.delete(edition);

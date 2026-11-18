@@ -9,6 +9,7 @@ import {
   listEventTopics,
   listDictionaries,
   validateArgs,
+  typeMatches,
   pascalCaseLabel,
   scriptClassFor,
   assertNoClassCollisions,
@@ -387,4 +388,44 @@ test("a made app whose class name is taken gets no class; a shipped collision st
       other: { label: "notes", verbs: { add: {} } },
     }),
   ).toThrow("collision");
+});
+
+test("typeMatches answers what validateArgs checks of one argument, without throwing", () => {
+  const specs = [
+    t.string,
+    t.num,
+    t.int,
+    t.bool,
+    t.optional(t.string),
+    t.oneOf(t.string, t.num),
+    t.list(t.oneOf(t.string, t.num)),
+    t.enum(["a", "b"]),
+    t.record({ name: t.string }),
+    t.text,
+    t.any,
+  ];
+  const values = [
+    null,
+    undefined,
+    "a",
+    "z",
+    1,
+    1.5,
+    true,
+    [],
+    [1, "x"],
+    [true],
+    { name: "Ada" },
+    {},
+  ];
+  for (const spec of specs)
+    for (const value of values) {
+      let passes = true;
+      try {
+        validateArgs({ args: { v: spec } }, { v: value });
+      } catch {
+        passes = false;
+      }
+      expect([spec, value, typeMatches(spec, value)]).toEqual([spec, value, passes]);
+    }
 });

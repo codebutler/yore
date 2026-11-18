@@ -234,9 +234,11 @@ builds read the mirror:
   missing file or one whose bytes or sha256 differ. It refuses a year with a
   recorded Census mismatch, or with UChicago files none of which Census has
   checked (`oracleRefusal`). `--source census` (the build's default) reads
-  the Census archive directly; `--source uchicago` reads the UChicago R2
-  copy directly, with no oracle and no fallback (the vintage workflow's
-  default, `source: uchicago`).
+  the Census archive directly; `--source uchicago` (the vintage workflow's
+  default, `source: uchicago`) reads the UChicago R2 copy first, with no
+  oracle: a file it fails comes from Census, then the Wayback Machine, with
+  the same breaker as the mirror, and `<iso>.json`'s `sources` counts where
+  each file came from.
 - **Planned follow-up:** the same layout in a private R2 bucket (not bound to
   the preview Worker — `pc-packages` is served publicly) so CI builds read a
   checked mirror.

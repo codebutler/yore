@@ -475,3 +475,30 @@ export async function fetchUchicagoFirst(
   }
   return fetchWithFallback(url, f);
 }
+
+/** Where each file of a UChicago-first run really came from. */
+export interface SourceTally {
+  uchicago: number;
+  census: number;
+  wayback: number;
+}
+
+/**
+ * `fetchUchicagoFirst` with one breaker for the run, counting each file by
+ * where it really came from (`tally`, recorded in a build's `<iso>.json`).
+ */
+export function uchicagoFirstFetcher(breaker = new UchicagoBreaker()): ((
+  ucUrl: string,
+  url: string,
+  f: UchicagoFirstFetch,
+) => ReturnType<typeof fetchUchicagoFirst>) & {
+  tally: SourceTally;
+} {
+  const tally: SourceTally = { uchicago: 0, census: 0, wayback: 0 };
+  const fetchOne = async (ucUrl: string, url: string, f: UchicagoFirstFetch) => {
+    const got = await fetchUchicagoFirst(ucUrl, url, f, breaker);
+    tally[got.source]++;
+    return got;
+  };
+  return Object.assign(fetchOne, { tally });
+}

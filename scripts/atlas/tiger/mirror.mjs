@@ -70,7 +70,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { curlTo, member, openArchive, run, semaphore, sha256File } from "./archive.mjs";
+import { POLITE, curlTo, member, openArchive, run, semaphore, sha256File } from "./archive.mjs";
 import { recordFileName } from "./reader.ts";
 import { retryUrl } from "./retry.ts";
 import {
@@ -90,19 +90,7 @@ import {
   parseManifest,
 } from "./sources.ts";
 import { ALL_STATES, stateName } from "./states.ts";
-import { UCHICAGO_FILES, USER_AGENT, censusOracle, mirrorExit } from "./uchicago.ts";
-
-const POLITE = [
-  "-fsSL",
-  "--max-time",
-  "300",
-  "--retry",
-  "8",
-  "--retry-delay",
-  "15",
-  "-A",
-  USER_AGENT,
-];
+import { UCHICAGO_FILES, censusOracle, mirrorExit } from "./uchicago.ts";
 
 export const DEFAULT_ROOT = join(homedir(), "Library", "Caches", "pc", "tiger-sources");
 

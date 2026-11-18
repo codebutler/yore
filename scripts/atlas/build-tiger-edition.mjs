@@ -37,9 +37,11 @@
 //   --source census|uchicago|dir:<path>
 //                    where the county archives come from: the Census archive
 //                    (the default), its UChicago R2 mirror (the vintage
-//                    workflow's default; read directly, no Census oracle and
-//                    no fallback: a file UChicago cannot serve fails the
-//                    build), or a local source mirror filled by
+//                    workflow's default; no Census oracle; a file UChicago
+//                    fails after its retries comes from Census, then the
+//                    Wayback Machine, and after 3 such failures in a row the
+//                    rest come from Census; `<iso>.json` counts them in
+//                    `sources`), or a local source mirror filled by
 //                    tiger/mirror.mjs (on this Mac
 //                    dir:~/Library/Caches/pc/tiger-sources for 1992/2000/2006
 //                    and the NAS for the other years), every file checked
@@ -94,6 +96,7 @@ import { fileURLToPath } from "node:url";
 import {
   member,
   openArchive,
+  openUchicagoFirst,
   run,
   semaphore,
   setStageClock,
@@ -299,7 +302,10 @@ async function main() {
     "--out",
     fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${String(year)}.iso`, import.meta.url)),
   );
-  const archive = openArchive({ source, year, net, log: logp });
+  // UChicago first: a file r2.dev cannot serve comes from Census, then the
+  // Wayback Machine, so one failure does not end a national build.
+  const ucFirst = source.kind === "uchicago" ? openUchicagoFirst({ year, net, log: logp }) : null;
+  const archive = ucFirst ?? openArchive({ source, year, net, log: logp });
   // A mirror year whose Census oracle found a difference, or never checked
   // any of its UChicago files, is not built from (the oracle record mirror.mjs keeps).
   const manifest = archive.manifest();
@@ -446,6 +452,8 @@ async function main() {
   const record = {
     year,
     source: source.kind,
+    // Per file, where a UChicago-first build's archives really came from.
+    ...(ucFirst ? { sources: ucFirst.tally } : {}),
     bytes,
     sha256,
     parts: {

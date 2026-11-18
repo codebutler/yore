@@ -158,8 +158,10 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   Input `year` is one of 1992, 1999, 2000, 2002, 2003, 2005, 2006 or `all`
   (all seven, one at a time: `max-parallel: 1`). Input `source` (default
   `uchicago`, or `census`) is passed to the build as `--source`: the UChicago
-  R2 copy of the Census archive is read directly (no Census oracle; a file it
-  cannot serve fails the build, so `census` is the way out). 1999–2005 memory
+  R2 copy of the Census archive is read first (no Census oracle); a file it
+  fails after its retries comes from Census, then the Wayback Machine, and
+  after 3 such failures in a row the rest of the run reads Census
+  (`<iso>.json`'s `sources` counts each). 1999–2005 memory
   in the 4,500 MiB container is unmeasured.
   Inputs `states` (default `all`) and `publish` (default `false`): without
   `publish`, the channel-version, rclone-install and R2-upload steps are

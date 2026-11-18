@@ -39,8 +39,22 @@ import {
   mirrorKey,
   parseManifest,
   stateDirs,
+  uchicagoFirstFetcher,
 } from "./sources.ts";
 import { UCHICAGO_FILES, USER_AGENT, fetchZip, listPrefix, parseHtmlListing } from "./uchicago.ts";
+
+/** curl to the Wayback Machine: patient, retrying its 429/503 answers. */
+export const POLITE = [
+  "-fsSL",
+  "--max-time",
+  "300",
+  "--retry",
+  "8",
+  "--retry-delay",
+  "15",
+  "-A",
+  USER_AGENT,
+];
 
 // Retry the throttle symptoms (timeouts, 5xx, 429, refused).
 const CURL = [
@@ -404,4 +418,54 @@ export function openArchive({ source, year, net, log }) {
   /** Whether `get` returns the source's own file (a directory), which must not be deleted. */
   const inPlace = source.kind === "dir";
   return { counties, path, get, inPlace, manifest: loadManifest };
+}
+
+/**
+ * A UChicago-first archive for a build (`--source uchicago`): counties and
+ * paths from the UChicago listing; each file from UChicago, and a file it
+ * fails after its retries from Census, then the Wayback Machine
+ * (`fetchUchicagoFirst`), with one breaker for the run. `tally` counts each
+ * file by where it really came from.
+ * @param {{year: SourceYear, net: ReturnType<typeof semaphore>, log: (line: string) => void}} opts
+ */
+export function openUchicagoFirst({ year, net, log }) {
+  const uc = openArchive({ source: { kind: "uchicago" }, year, net, log });
+  const census = openArchive({ source: { kind: "census" }, year, net, log });
+  const fetchOne = uchicagoFirstFetcher();
+  // archive.org: at most two requests at a time.
+  const wayback = semaphore(2);
+  /** @param {string} path
+   * @param {string} file
+   * @param {(got: string) => Promise<void>} check
+   * @returns {Promise<string>} */
+  async function get(path, file, check) {
+    await fetchOne(UCHICAGO_FILES + path, censusUrl(path), {
+      uchicago: () => uc.get(path, file, check).then(() => {}),
+      census: () => census.get(path, file, check).then(() => {}),
+      text: async (u) => (await wayback(() => run("wayback", "curl", [...POLITE, u]))).stdout,
+      file: async (u) => {
+        mkdirSync(dirname(file), { recursive: true });
+        await wayback(() => run("wayback", "curl", [...POLITE, "-o", file, u]));
+      },
+      valid: async () =>
+        existsSync(file) &&
+        (await check(file).then(
+          () => true,
+          () => false,
+        )),
+      drop: () => {
+        rmSync(file, { force: true });
+      },
+      log,
+    });
+    return file;
+  }
+  return {
+    counties: uc.counties,
+    path: uc.path,
+    get,
+    inPlace: false,
+    manifest: () => null,
+    tally: fetchOne.tally,
+  };
 }

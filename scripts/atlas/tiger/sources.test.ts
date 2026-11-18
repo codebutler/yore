@@ -34,6 +34,7 @@ import {
   sourceFromArgs,
   UCHICAGO_BREAKER_LIMIT,
   UchicagoBreaker,
+  uchicagoFirstFetcher,
   type ManifestFile,
 } from "./sources.ts";
 
@@ -442,5 +443,42 @@ describe("build sources (Task 16)", () => {
     expect(logs.filter((l) => /in a row/.test(l))).toEqual([
       "UChicago failed 2 files in a row; the rest of this run comes from Census",
     ]);
+  });
+});
+
+describe("UChicago-first builds count where each file came from", () => {
+  test("per-file tallies across UChicago, Census and Wayback, with the breaker", async () => {
+    const breaker = new UchicagoBreaker(2);
+    const fetchOne = uchicagoFirstFetcher(breaker);
+    const ucCalls: string[] = [];
+    // a, b: UChicago serves. c, d: UChicago fails (trips at d). e: Census fails, Wayback serves.
+    const plan: Record<string, { uc: boolean; census: boolean }> = {
+      a: { uc: true, census: true },
+      b: { uc: true, census: true },
+      c: { uc: false, census: true },
+      d: { uc: false, census: true },
+      e: { uc: false, census: false },
+    };
+    for (const [n, p] of Object.entries(plan)) {
+      let fromCensus = false;
+      await fetchOne(`https://uc/${n}`, `https://census/${n}`, {
+        uchicago: async () => {
+          await Promise.resolve();
+          ucCalls.push(n);
+          if (!p.uc) throw new Error("still throttled");
+        },
+        census: async () => {
+          await Promise.resolve();
+          if (!p.census) throw new Error("curl 22");
+          fromCensus = true;
+        },
+        text: () => Promise.resolve("20250101000000 10\n"),
+        file: () => Promise.resolve(),
+        valid: () => Promise.resolve(fromCensus || !p.census),
+        drop: () => {},
+      });
+    }
+    expect(ucCalls).toEqual(["a", "b", "c", "d"]); // e skipped UChicago: the breaker is open
+    expect(fetchOne.tally).toEqual({ uchicago: 2, census: 2, wayback: 1 });
   });
 });

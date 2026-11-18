@@ -65,7 +65,8 @@ function num(v: Json | undefined, what: string): number {
 const mb = (bytes: number): string => (bytes / MB).toFixed(2);
 
 /**
- * One line per part — its size against its bracket, marked `below`,
+ * One line per part — its measured size against the spec's estimated
+ * bracket (an extrapolation from three states, not a measured target), marked `below`,
  * `within` or `ABOVE` — then the ISO's size against `CD_BYTES` with the
  * margin (`fits` or `OVER`).
  */
@@ -94,7 +95,7 @@ export function bracketReport(record: Json): string[] {
     const v = bytes[k] / MB;
     const mark = v < lo ? "below" : v > hi ? "ABOVE" : "within";
     out.push(
-      `${k.padEnd(9)} ${mb(bytes[k]).padStart(9)} MB  bracket ${String(lo)}–${String(hi)} MB  ${mark}`,
+      `${k.padEnd(9)} ${mb(bytes[k]).padStart(9)} MB  spec est. ${String(lo)}–${String(hi)} MB  ${mark}`,
     );
   }
   const other = p("places") + p("highways");

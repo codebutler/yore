@@ -20,12 +20,24 @@
 // A posting is one (chain, name variant):
 //   uvarint chain id − previous posting's of this core group (0 at the first)
 //   u8 flags: 1 left present, 2 right present, 4 left has several ranges,
-//             8 right has several ranges (a count − 2 follows)
+//             8 right has several ranges (a count − 2 follows),
+//             16 every left range imputed, 32 every right range imputed,
+//             64 no range changes zip or place, 128 per-range flags (below)
 //   uvarint variant id
+//   then the counts − 2 of the sides with several ranges, left first
 //   per range, left side then right: svarint from − previous from (0 before the
-//   posting's first), svarint to − from (negative when to < from), u8 flags
-//   (1 imputed, 2 zip id follows, 4 place id follows; an id absent means the
-//   previous range's, 0 before the first), then the ids.
+//   posting's first), svarint to − from (negative when to < from), then
+//   - with flag 128 (a side whose ranges differ in imputed): u8 range flags
+//     (1 imputed, 2 zip id follows, 4 place id follows); flags 16, 32 and 64
+//     are then 0;
+//   - else, without flag 64: u8 change code (2 zip id follows, 4 place id
+//     follows), imputed coming from flags 16 and 32;
+//   - else nothing;
+//   then the ids that follow. A zip or place id not written is the previous
+//   range's, carried across the postings of a core group (0 at the group's
+//   first): most of a street's ranges share its zip and place.
+// Flags 16 and 32 are set only for a present side; 128 only with 16, 32 and
+// 64 clear. The decoder refuses any other combination.
 // Cores are sorted by `cmp`, so a core can span blocks; the directory then
 // repeats it and a lookup reads every block that may hold it. This module
 // loads headless.
@@ -241,35 +253,66 @@ export class AddressShard3Builder {
         tie(a, b),
     );
 
-    const encodePosting = (i: number, prevChain: number): Uint8Array => {
+    /** Zip and place carried across a core group's postings. */
+    interface Carry {
+      zip: number;
+      place: number;
+    }
+    const encodePosting = (i: number, prevChain: number, carry: Carry): Uint8Array => {
       const w = new ByteWriter();
       const nl = atIndex(pL, i);
       const nr = atIndex(pR, i);
+      const first = atIndex(pFirst, i);
+      // Per side: every range imputed (1), none (0) or mixed (-1).
+      const imputedOf = (from: number, n: number): number => {
+        if (n === 0) return 0;
+        let all = true;
+        let none = true;
+        for (let k = 0; k < n; k++) {
+          if (atIndex(rImputed, first + from + k) === 1) none = false;
+          else all = false;
+        }
+        return all ? 1 : none ? 0 : -1;
+      };
+      const impL = imputedOf(0, nl);
+      const impR = imputedOf(nl, nr);
+      const escape = impL < 0 || impR < 0;
+      let same = true;
+      for (let k = 0; k < nl + nr; k++) {
+        const r = first + k;
+        if (
+          atIndex(zips.rank, atIndex(rZip, r)) !== carry.zip ||
+          atIndex(places.rank, atIndex(rPlace, r)) !== carry.place
+        )
+          same = false;
+      }
       w.uvarint(atIndex(pChain, i) - prevChain);
-      w.u8((nl > 0 ? 1 : 0) | (nr > 0 ? 2 : 0) | (nl > 1 ? 4 : 0) | (nr > 1 ? 8 : 0));
+      w.u8(
+        (nl > 0 ? 1 : 0) |
+          (nr > 0 ? 2 : 0) |
+          (nl > 1 ? 4 : 0) |
+          (nr > 1 ? 8 : 0) |
+          (escape ? 128 : (impL === 1 ? 16 : 0) | (impR === 1 ? 32 : 0) | (same ? 64 : 0)),
+      );
       w.uvarint(atIndex(variants.rank, atIndex(pVariant, i)));
       if (nl > 1) w.uvarint(nl - 2);
       if (nr > 1) w.uvarint(nr - 2);
       let prevFrom = 0;
-      let prevZip = 0;
-      let prevPlace = 0;
       for (let k = 0; k < nl + nr; k++) {
-        const r = atIndex(pFirst, i) + k;
+        const r = first + k;
         const from = atIndex(rFrom, r);
         w.svarint(from - prevFrom);
         w.svarint(atIndex(rTo, r) - from);
+        prevFrom = from;
+        if (same && !escape) continue;
         const zip = atIndex(zips.rank, atIndex(rZip, r));
         const place = atIndex(places.rank, atIndex(rPlace, r));
-        w.u8(
-          (atIndex(rImputed, r) === 1 ? 1 : 0) |
-            (zip !== prevZip ? 2 : 0) |
-            (place !== prevPlace ? 4 : 0),
-        );
-        if (zip !== prevZip) w.uvarint(zip);
-        if (place !== prevPlace) w.uvarint(place);
-        prevFrom = from;
-        prevZip = zip;
-        prevPlace = place;
+        const code = (zip !== carry.zip ? 2 : 0) | (place !== carry.place ? 4 : 0);
+        w.u8(code | (escape && atIndex(rImputed, r) === 1 ? 1 : 0));
+        if (zip !== carry.zip) w.uvarint(zip);
+        if (place !== carry.place) w.uvarint(place);
+        carry.zip = zip;
+        carry.place = place;
       }
       return w.finish();
     };
@@ -279,6 +322,7 @@ export class AddressShard3Builder {
       core: string;
       chunks: Uint8Array[];
       prevChain: number;
+      carry: Carry;
     }
     const blocks: { first: string; bytes: Uint8Array }[] = [];
     let groups: Group[] = [];
@@ -305,10 +349,10 @@ export class AddressShard3Builder {
       const core = atIndex(coreIds.list, atIndex(pCore, i));
       let g = groups.at(-1);
       if (g?.core !== core) {
-        g = { core, chunks: [], prevChain: 0 };
+        g = { core, chunks: [], prevChain: 0, carry: { zip: 0, place: 0 } };
         groups.push(g);
       }
-      const bytes = encodePosting(i, g.prevChain);
+      const bytes = encodePosting(i, g.prevChain, g.carry);
       g.chunks.push(bytes);
       g.prevChain = atIndex(pChain, i);
       size += bytes.length;
@@ -496,17 +540,23 @@ function decodeBlock(
     const n = r.uvarint();
     if (n < 1 || n > inflated.length) throw new Error(`${what}: bad posting count ${String(n)}`);
     let chain = 0;
+    let zip = 0;
+    let place = 0;
     for (let i = 0; i < n; i++) {
       chain += r.uvarint();
       if (!Number.isSafeInteger(chain)) throw new Error(`${what}: chain id passes 2^53`);
       const flags = r.u8();
       if (
-        (flags & ~15) !== 0 ||
         (flags & 3) === 0 ||
         ((flags & 4) !== 0 && (flags & 1) === 0) ||
-        ((flags & 8) !== 0 && (flags & 2) === 0)
+        ((flags & 8) !== 0 && (flags & 2) === 0) ||
+        ((flags & 16) !== 0 && (flags & 1) === 0) ||
+        ((flags & 32) !== 0 && (flags & 2) === 0) ||
+        ((flags & 128) !== 0 && (flags & 112) !== 0)
       )
         throw new Error(`${what}: bad posting flags ${String(flags)}`);
+      const escape = (flags & 128) !== 0;
+      const same = (flags & 64) !== 0;
       const v = d.variants[r.uvarint()];
       if (!v) throw new Error(`${what}: variant id outside the dictionary`);
       const counts = [0, 0];
@@ -520,16 +570,20 @@ function decodeBlock(
           throw new Error(`${what}: bad range count ${String(counts[s])}`);
       }
       let prevFrom = 0;
-      let zip = 0;
-      let place = 0;
       for (const [s, side] of (["L", "R"] as const).entries()) {
+        const sideImputed = (flags & (s === 0 ? 16 : 32)) !== 0;
         for (let k = 0; k < (counts[s] ?? 0); k++) {
           const from = prevFrom + r.svarint();
           const to = from + r.svarint();
           if (from < 0 || to < 0 || !Number.isSafeInteger(from) || !Number.isSafeInteger(to))
             throw new Error(`${what}: range ${String(from)}-${String(to)} is not a house number`);
-          const rf = r.u8();
-          if ((rf & ~7) !== 0) throw new Error(`${what}: bad range flags ${String(rf)}`);
+          let rf = sideImputed ? 1 : 0;
+          if (!same) {
+            const code = r.u8();
+            if ((code & ~(escape ? 7 : 6)) !== 0)
+              throw new Error(`${what}: bad range flags ${String(code)}`);
+            rf |= code;
+          }
           if (rf & 2) zip = r.uvarint();
           if (rf & 4) place = r.uvarint();
           const z = d.zips[zip];

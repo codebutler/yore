@@ -144,6 +144,51 @@ describe("address shard v3", () => {
     expect((await shard.lookup("ZED")).length).toBe(1);
   });
 
+  test("imputed per side, mixed within a side, and zip/place carried across a street's postings round-trip", async () => {
+    const ps = [
+      // Every left range imputed, the right not.
+      posting({
+        chainId: 1,
+        L: [range({ imputed: true }), range({ from: 200, to: 298, imputed: true })],
+        R: [range({ from: 2, to: 98 })],
+      }),
+      // Only the right side, imputed.
+      posting({ chainId: 2, L: [], R: [range({ imputed: true })] }),
+      // A side whose ranges differ in imputed (per-range flags).
+      posting({
+        chainId: 3,
+        L: [range({ imputed: true }), range({ from: 300, to: 398, zip: "06480" })],
+        R: [range({ imputed: true, place: "11111", cousub: "7" })],
+      }),
+      // Same zip and place as the posting before it: carried, nothing written.
+      posting({ chainId: 4, L: [range({ place: "11111", cousub: "7" })] }),
+      // Back to the first zip and place, then a new street that starts again.
+      posting({ chainId: 5, R: [range()] }),
+      posting({ core: "OAK", chainId: 1, L: [range({ zip: "06480" })] }),
+      posting({ core: "OAK", chainId: 2, L: [range({ zip: "06480" })] }),
+    ];
+    const shard = await openAddressShard(blobOf(build(ps)), home);
+    for (const core of ["MAIN", "OAK"])
+      expect(await shard.lookup(core)).toEqual(
+        sortJson(ps.filter((p) => p.core === core).flatMap(expected)),
+      );
+  });
+
+  test("a street spread over blocks restarts its carried zip and place in each block", async () => {
+    const zips = ["06417", "06480", "06457"];
+    const ps = Array.from({ length: 4000 }, (_, i) =>
+      posting({
+        chainId: 1000 + i,
+        L: [range({ from: i, to: i + 1, zip: atIndex(zips, Math.floor(i / 700) % 3) })],
+        R: i % 5 === 0 ? [range({ imputed: true, place: String(i % 3) })] : [],
+      }),
+    );
+    const bytes = build(ps);
+    expect(new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true)).toBeGreaterThan(2);
+    const shard = await openAddressShard(blobOf(bytes), home);
+    expect(await shard.lookup("MAIN")).toEqual(sortJson(ps.flatMap(expected)));
+  });
+
   test("the same postings in any order give the same bytes", () => {
     const ps = [
       posting({ chainId: 5 }),
@@ -264,6 +309,55 @@ describe("address shard v3", () => {
       for (let i = bad.length - 6; i < bad.length; i++) bad[i] = atIndex(bad, i) ^ 0xff;
       const shard = await openAddressShard(blobOf(bad), home);
       await rejects(shard.lookup("OAK"), /address shard: OAK block/);
+    });
+
+    test("posting and range flags the encoder never writes are refused, naming the core", async () => {
+      // MAIN's zip is not dictionary entry 0 (ZED's is), so its one range
+      // writes a change code. The one block, inflated: groups 2, shared 0,
+      // suffix 4 "MAIN", count 1, chain 10, then the posting flags at byte 9;
+      // variant 0, from 1, to + 98 (two bytes), then the range code at byte 14.
+      const ps = [posting({ L: [range({ zip: "06480" })] }), posting({ core: "ZED" })];
+      const shardWith = async (at: number, value: number) => {
+        let calls = 0;
+        const b = new AddressShard3Builder();
+        for (const p of ps) b.add(p);
+        const bytes = b.finish((x) => {
+          if (calls++ === 0) {
+            const y = x.slice();
+            y[at] = value;
+            return deflate(y);
+          }
+          return deflate(x);
+        });
+        return openAddressShard(blobOf(bytes), home);
+      };
+      // Sanity: the bytes are where the comment says.
+      const inflated: Uint8Array[] = [];
+      const probe = new AddressShard3Builder();
+      for (const p of ps) probe.add(p);
+      probe.finish((x) => {
+        inflated.push(x);
+        return deflate(x);
+      });
+      const block = atIndex(inflated, 0);
+      expect(atIndex(block, 9)).toBe(1); // left present, a change follows
+      expect(atIndex(block, 14)).toBe(2); // zip id follows
+      for (const flags of [
+        1 | 32, // right imputed, no right side
+        2 | 16, // left imputed, no left side
+        1 | 128 | 64, // per-range flags with "nothing changes"
+        1 | 128 | 16, // per-range flags with a side's imputed bit
+        0, // no side
+      ])
+        await rejects(
+          (await shardWith(9, flags)).lookup("MAIN"),
+          /address shard: MAIN block 0: bad posting flags/,
+        );
+      // A range code with the imputed bit, outside per-range mode.
+      await rejects(
+        (await shardWith(14, 1 | 2)).lookup("MAIN"),
+        /address shard: MAIN block 0: bad range flags 3/,
+      );
     });
 
     test("a corrupt core list is refused at open, naming it", async () => {

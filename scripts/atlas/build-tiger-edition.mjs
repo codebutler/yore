@@ -163,7 +163,8 @@ function logp(msg) {
   if (progressFile) appendFileSync(progressFile, msg + "\n");
 }
 /** @param {number} n */
-const mb = (n) => `${String(Math.round(n / 1048576))} MB`;
+const mb = (n) =>
+  n < 1048576 ? `${String(Math.round(n / 1024))} KB` : `${String(Math.round(n / 1048576))} MB`;
 
 /**
  * The record types read from each county's zip: the release's types, less
@@ -293,8 +294,13 @@ async function main() {
   /** @param {string} k
    * @param {string} [d] */
   function arg(k, d) {
-    const i = argv.indexOf(k);
+    const i = flagAt(k);
     return i !== -1 && argv[i + 1] ? argv[i + 1] : d;
+  }
+  /** Where flag `k` is in argv (-1 when absent): `arg` reads its value from here.
+   * @param {string} k */
+  function flagAt(k) {
+    return argv.indexOf(k);
   }
   const year = Number(arg("--year"));
   const statesArg = arg("--states", "");
@@ -314,7 +320,7 @@ async function main() {
     process.exit(2);
   }
   const street = format === "street";
-  if (street && argv.includes("--max-zoom")) {
+  if (street && flagAt("--max-zoom") !== -1) {
     console.error("--max-zoom applies to --format pmtiles only: the street store has no zooms");
     process.exit(2);
   }

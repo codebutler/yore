@@ -31,7 +31,7 @@ test("a record over the CD flags the total; geometry outside its bracket is mark
   const within = bracketReport(record());
   expect(within).toHaveLength(7);
   for (const l of within.slice(0, 5)) expect(l).toMatch(/ within$/);
-  expect(within[0]).toMatch(/^geometry +430\.00 MB {2}bracket 400–450 MB {2}within$/);
+  expect(within[0]).toMatch(/^geometry +430\.00 MB {2}spec est\. 400–450 MB {2}within$/);
   expect(within[1]).toMatch(/^names +70\.00 MB/);
   expect(within[6]).toMatch(/OVER by 5\.00 MB$/);
 

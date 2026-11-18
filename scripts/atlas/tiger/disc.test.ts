@@ -30,6 +30,7 @@ import {
   type StreetResult,
 } from "./disc.ts";
 import { ctFiles } from "./fixture.ts";
+import { sortLandmarks } from "./find.ts";
 import { buildGraph } from "./graph-build.ts";
 import { deflateRaw9, memoryStreetDisc } from "./street-pass.ts";
 
@@ -330,8 +331,24 @@ describe("street disc build", () => {
           (p.lon === q.lon && (p.lat < q.lat || (p.lat === q.lat && p.name < q.name))),
       ).toBe(true);
     }
-    for (const l of lm) expect(Math.round(l.lon * 1e6) / 1e6).toBe(l.lon);
   }, 120_000);
+
+  test("sortLandmarks rounds to 6 decimals, sorts by lon, lat, name and keeps a point filed twice once", () => {
+    expect(
+      sortLandmarks([
+        { name: "B", lon: -72.1234567, lat: 41.5 },
+        { name: "A", lon: -72.1234567, lat: 41.5 },
+        { name: "A", lon: -72.12345671, lat: 41.5000001 }, // the same point at 6 decimals
+        { name: "C", lon: -72.2, lat: 41.4 },
+        { name: "C", lon: -72.2, lat: 41.3 },
+      ]),
+    ).toEqual([
+      { name: "C", lon: -72.2, lat: 41.3 },
+      { name: "C", lon: -72.2, lat: 41.4 },
+      { name: "A", lon: -72.123457, lat: 41.5 },
+      { name: "B", lon: -72.123457, lat: 41.5 },
+    ]);
+  });
 
   test("the pmtiles build's places.json.gz has no landmarks; both formats count the same address ranges", () => {
     const b = new TigerDiscBuild({ year: 2006, work: join(root, "wpm"), ...OPTS });

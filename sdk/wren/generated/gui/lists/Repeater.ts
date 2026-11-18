@@ -130,6 +130,16 @@ export const Repeater = defineClass("Repeater", {
       t.list(t.oneOf(t.string, t.num)),
       "The key of each row, in order (a list with only a count: its indexes).",
     ),
+    spliceRowKeys: method(
+      { at: t.num, removed: t.num, keys: t.list(t.oneOf(t.string, t.num)) },
+      t.void,
+      "Changes the keys of the rows on request in one place: the `removed` keys from `at` go and `keys` take their place, as `rowKeys` with the whole list would. A program whose items changed in one place (an append, a removal, an insert) sends only the keys that came or went, not every key. The rows must have keys already (`rowKeys`).",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Item %(e.key)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowKeys = ["ada", "grace"]\nlist.spliceRowKeys(1, 0, ["alan"])\nSystem.print(list.rowKeys) //> [ada, alan, grace]\n```',
+      },
+    ),
     getRowCount: method({}, t.num, "How many rows it has (built or not)."),
     estimatedRowSize: method(
       { size: t.num },

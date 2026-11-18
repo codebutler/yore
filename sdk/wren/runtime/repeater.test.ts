@@ -5,7 +5,8 @@ import { required as requireFixture } from "../../std/testing/required.ts";
 // row's handler gets the row's item, a linked row writes its cell, and the
 // rows go with the form.
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { Repeater } from "../../gui/internal/widgets/repeater.ts";
 import { readFileSync } from "node:fs";
 import {
   addForm,
@@ -322,6 +323,47 @@ describe("rows on request", () => {
     expect(line).not.toContain('overflow("hidden")');
     // Another container (the form's own Box) still clips what is placed in it.
     expect(source).toContain('overflow("hidden")');
+  });
+});
+
+describe("a change in one place sends only its keys", () => {
+  test("an append or a removal splices the widget's keys; the first fill sends them whole", async () => {
+    const whole = spyOn(Repeater.prototype, "rowKeys");
+    const splice = spyOn(Repeater.prototype, "spliceRowKeys");
+    const run = await startTestRun(todoForm());
+    try {
+      await run.vm.interpret(
+        'Forms.TodoForm.todos.set(["a", "b", "c"].map {|t| Todo.new(t) }.toList)',
+      );
+      await run.settled();
+      expect(run.vm.errors()).toEqual([]);
+      const wholeBefore = whole.mock.calls.length;
+      splice.mockClear();
+      // An append: one key crosses, not four.
+      await run.vm.interpret(
+        'Forms.TodoForm.todos.set(Forms.TodoForm.todos.value + [Todo.new("d")])',
+      );
+      await run.settled();
+      expect(whole.mock.calls.length).toBe(wholeBefore);
+      expect(splice.mock.calls.map((c) => [c[0], c[1], c[2].length])).toEqual([[3, 0, 1]]);
+      // A removal in the middle: two keys go at 1, none come.
+      await run.vm.interpret(
+        "Forms.TodoForm.todos.set([Forms.TodoForm.todos.value[0], Forms.TodoForm.todos.value[3]])",
+      );
+      await run.settled();
+      expect(splice.mock.calls.at(-1)?.slice(0, 2)).toEqual([1, 2]);
+      expect(run.rows("list").map((r) => run.get(r.doneBox, "text"))).toEqual(["a", "d"]);
+      // Nothing changed: nothing crosses.
+      const calls = splice.mock.calls.length + whole.mock.calls.length;
+      await run.vm.interpret("Forms.TodoForm.todos.set(Forms.TodoForm.todos.value[0..-1])");
+      await run.settled();
+      expect(splice.mock.calls.length + whole.mock.calls.length).toBe(calls);
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      whole.mockRestore();
+      splice.mockRestore();
+      await run.vm.dispose();
+    }
   });
 });
 

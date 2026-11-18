@@ -399,6 +399,50 @@ test("rowKeys moves a realized row to its new place instead of rebuilding it", (
   mounted.dispose();
 });
 
+test("spliceRowKeys changes the keys in one place as rowKeys with the whole list would", () => {
+  const { list, needed, released } = keyedList();
+  const mounted = list.mount(new RecordingRenderer(), "keyed-splice");
+  list.rowKeys(["a", "b", "c"]);
+  const rowB = needed[1].row;
+  list.selectedKey("c");
+  // An append: only the new key's row is asked for.
+  list.spliceRowKeys(3, 0, ["d"]);
+  expect(list.getRowKeys()).toEqual(["a", "b", "c", "d"]);
+  expect(needed.map((n) => [n.key, n.index])).toEqual([
+    ["a", 0],
+    ["b", 1],
+    ["c", 2],
+    ["d", 3],
+  ]);
+  // An insert above: the rows after it move, and the pick follows its key.
+  list.spliceRowKeys(1, 0, ["x"]);
+  expect(list.getRowKeys()).toEqual(["a", "x", "b", "c", "d"]);
+  expect(list.getRowWidgets()[2]).toBe(rowB);
+  expect(list.getSelectedIndex()).toBe(3);
+  expect(list.getSelectedKey()).toBe("c");
+  // A removal gives its rows back; the picked key going clears the pick.
+  list.spliceRowKeys(2, 2, []);
+  expect(list.getRowKeys()).toEqual(["a", "x", "d"]);
+  expect(released.map((r) => r.key)).toEqual(["b", "c"]);
+  expect(list.getSelectedKey()).toBe(null);
+  // A key given twice, or a place the keys lack, is refused and changes nothing.
+  expect(() => list.spliceRowKeys(0, 0, ["d"])).toThrow(/given twice/);
+  expect(() => list.spliceRowKeys(2, 2, [])).toThrow(RangeError);
+  // A key that goes and comes back in the same place is no duplicate.
+  list.spliceRowKeys(0, 1, ["a"]);
+  expect(list.getRowKeys()).toEqual(["a", "x", "d"]);
+  mounted.dispose();
+});
+
+test("spliceRowKeys needs keys to splice into", () => {
+  const { list } = keyedList();
+  const mounted = list.mount(new RecordingRenderer(), "keyed-splice-none");
+  expect(() => list.spliceRowKeys(0, 0, ["a"])).toThrow(/no keys yet/);
+  list.rowCount(2);
+  expect(() => list.spliceRowKeys(0, 0, ["a"])).toThrow(/no keys yet/);
+  mounted.dispose();
+});
+
 test("rowCount's rows carry their index as their key", () => {
   const { list, needed } = keyedList();
   const mounted = list.mount(new RecordingRenderer(), "unkeyed-key");

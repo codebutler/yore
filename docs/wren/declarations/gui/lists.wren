@@ -904,6 +904,11 @@ class Select is Widget {
   // the key leaves. Each key appears once.
   rowKeys(keys as List(of String or Num)) as Select
 
+  // Changes the keys in one place: the `removed` keys from `at` go and `keys`
+  // take their place, as `rowKeys` with the whole list would. The list must
+  // have keys already (`rowKeys`).
+  spliceRowKeys(at as Num, removed as Num, keys as List(of String or Num)) as Select
+
   // The key of each row, in order (none while it is filled by entries).
   getRowKeys() as List(of String or Num)
 
@@ -1276,6 +1281,13 @@ class Repeater is Widget {
 
   // The key of each row, in order (a list with only a count: its indexes).
   getRowKeys() as List(of String or Num)
+
+  // Changes the keys of the rows on request in one place: the `removed` keys
+  // from `at` go and `keys` take their place, as `rowKeys` with the whole
+  // list would. A program whose items changed in one place (an append, a
+  // removal, an insert) sends only the keys that came or went, not every key.
+  // The rows must have keys already (`rowKeys`).
+  spliceRowKeys(at as Num, removed as Num, keys as List(of String or Num)) as Repeater
 
   // How many rows it has (built or not).
   getRowCount() as Num

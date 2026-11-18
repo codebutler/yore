@@ -1031,7 +1031,18 @@ export class Repeater extends Widget {
     // A change, not a read: a caller building rows inside its own effect
     // must not come to depend on them.
     return untrack(() => {
+      const started = performance.now();
       this.#setRowsOnRequest([...keys], keys.length);
+      // localStorage["yore.repeater.keysDebug"]="1" times each change of keys
+      // (a program's list posts every key on each change of its items).
+      flagLog(
+        "yore.repeater.keysDebug",
+        "repeater-keys",
+        "count",
+        keys.length,
+        "ms",
+        Math.round((performance.now() - started) * 10) / 10,
+      );
       return this;
     });
   }
@@ -1042,10 +1053,88 @@ export class Repeater extends Widget {
     return Array.from({ length: this.#rowCount() }, (_, index) => index);
   }
 
-  /** Gives the rows on request their keys (null: keyed by index) and count. */
-  #setRowsOnRequest(keys: RepeaterKey[] | null, count: number): void {
+  /**
+   * Changes the keys of the rows on request in one place: the `removed`
+   * keys from `at` go and `keys` take their place, as `rowKeys` with the
+   * whole list would. A program whose items changed in one place (an
+   * append, a removal, an insert) sends only the keys that came or went,
+   * not every key. The rows must have keys already (`rowKeys`).
+   *
+   * @example
+   * ```wren
+   * import "gui/lists" for Repeater
+   * import "gui/toolkit" for Text
+   * var list = Repeater.new()
+   * list.onRowNeeded {|e| e.row.child(Text.new("Item %(e.key)")) }
+   * list.onRowReleased {|e| e.row.dispose() }
+   * list.rowKeys = ["ada", "grace"]
+   * list.spliceRowKeys(1, 0, ["alan"])
+   * System.print(list.rowKeys) //> [ada, alan, grace]
+   * ```
+   */
+  spliceRowKeys(at: number, removed: number, keys: readonly RepeaterKey[]): this {
+    return untrack(() => {
+      const started = performance.now();
+      const old = this.#keys;
+      if (!old || !this.#onRequest)
+        throw new Error(
+          "Repeater.spliceRowKeys: the rows have no keys yet (give them with rowKeys).",
+        );
+      if (
+        !Number.isInteger(at) ||
+        !Number.isInteger(removed) ||
+        at < 0 ||
+        removed < 0 ||
+        at + removed > old.length
+      )
+        throw new RangeError(
+          `Repeater.spliceRowKeys: no ${String(removed)} keys at ${String(at)} (the list has ${String(old.length)}).`,
+        );
+      // Checked before anything changes: a key given twice is the caller's bug.
+      const coming = new Set<RepeaterKey>();
+      for (const key of keys) {
+        const place = this.#keyIndex.get(key);
+        if (coming.has(key) || (place !== undefined && (place < at || place >= at + removed)))
+          throw new Error(`Repeater.rowKeys: the key ${JSON.stringify(key)} is given twice`);
+        coming.add(key);
+      }
+      const next = [...old.slice(0, at), ...keys, ...old.slice(at + removed)];
+      const index = new Map(this.#keyIndex);
+      for (let i = at; i < at + removed; i++)
+        index.delete(requiredValue(old[i], "required old[i]"));
+      // Only the places from `at` on change (none before it).
+      const end = removed === keys.length ? at + keys.length : next.length;
+      for (let i = at; i < end; i++) index.set(requiredValue(next[i], "required next[i]"), i);
+      this.#setRowsOnRequest(next, next.length, index, end > at + keys.length || removed > 0);
+      flagLog(
+        "yore.repeater.keysDebug",
+        "repeater-keys",
+        "splice at",
+        at,
+        "removed",
+        removed,
+        "added",
+        keys.length,
+        "count",
+        next.length,
+        "ms",
+        Math.round((performance.now() - started) * 10) / 10,
+      );
+      return this;
+    });
+  }
+
+  /** Gives the rows on request their keys (null: keyed by index) and count.
+   *  `index` is each key's place when the caller has it (spliceRowKeys);
+   *  `moved` false when no kept key changed its place (only added ones). */
+  #setRowsOnRequest(
+    keys: RepeaterKey[] | null,
+    count: number,
+    given?: Map<RepeaterKey, number>,
+    moved = true,
+  ): void {
     // Checked before anything changes: a key given twice is the caller's bug.
-    const index = keyPlaces(keys);
+    const index = given ?? keyPlaces(keys);
     const picked = this.#selectedLazyKey.get();
     // A pick waiting for its key leaves without a report: it was no row.
     const pickedShown =
@@ -1074,7 +1163,7 @@ export class Repeater extends Widget {
     const inFlow = this.inFlowRows(count);
     if (starting || inFlow !== this.#inFlow) this.#useLayout(inFlow);
     // Keyed rows move: their sizes go to their new places.
-    if (keys || wasKeyed) this.#rebuildMeasurements();
+    if ((keys || wasKeyed) && moved) this.#rebuildMeasurements();
     else this.#ensureMeasureCapacity();
     this.#sizeSpacer();
     this.#renderWindow();

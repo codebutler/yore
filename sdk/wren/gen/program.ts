@@ -1792,14 +1792,16 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
           "Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.",
         docs: '```wren\nimport "gui/toolkit" for Box, Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Box.new().flow("column").each(names) {|n| Text.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
       });
-    // A list with the on-request rows API (fluent `rowKeys(list)` and
-    // `selectedKey(key)`, and the RowNeeded, RowReleased and SelectionChange
+    // A list with the on-request rows API (fluent `rowKeys(list)`,
+    // `spliceRowKeys(at, removed, list)` and `selectedKey(key)`, and the RowNeeded, RowReleased and SelectionChange
     // events) follows a list with `items(source) {|item, index| … }`, one
     // row per item kept by identity, and picks by item with `selectedItem`.
     // By the API's shape, never by a class name: a subclass inherits both.
     const rowsApi =
       ir.kind === "handle" &&
-      ["rowKeys", "selectedKey"].every((n) => ir.methods.some((m) => m.name === n && m.fluent)) &&
+      ["rowKeys", "spliceRowKeys", "selectedKey"].every((n) =>
+        ir.methods.some((m) => m.name === n && m.fluent),
+      ) &&
       ["RowNeeded", "RowReleased", "SelectionChange"].every((n) =>
         ir.events.some((e) => e.name === n),
       );

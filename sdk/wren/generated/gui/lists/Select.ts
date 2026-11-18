@@ -215,6 +215,16 @@ export const Select = defineClass("Select", {
         docs: '```wren\nimport "gui/lists" for Select\nimport "gui/toolkit" for Text\nvar size = Select.new()\nsize.onRowNeeded {|e| e.row.child(Text.new("Size %(e.key)")) }\nsize.rowKeys = ["s", "m", "l"]\nSystem.print(size.rowKeys.count) //> 3\n```',
       },
     ),
+    spliceRowKeys: method(
+      { at: t.num, removed: t.num, keys: t.list(t.oneOf(t.string, t.num)) },
+      t.void,
+      "Changes the keys in one place: the `removed` keys from `at` go and `keys` take their place, as `rowKeys` with the whole list would. The list must have keys already (`rowKeys`).",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/lists" for Select\nvar size = Select.new()\nsize.rowKeys = ["s", "l"]\nsize.spliceRowKeys(1, 0, ["m"])\nSystem.print(size.rowKeys) //> [s, m, l]\n```',
+      },
+    ),
     getRowKeys: method(
       {},
       t.list(t.oneOf(t.string, t.num)),

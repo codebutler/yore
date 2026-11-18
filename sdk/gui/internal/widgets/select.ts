@@ -253,6 +253,37 @@ export class Select extends Widget {
     return this;
   }
 
+  /**
+   * Changes the keys in one place: the `removed` keys from `at` go and
+   * `keys` take their place, as `rowKeys` with the whole list would. The
+   * list must have keys already (`rowKeys`).
+   *
+   * @example
+   * ```wren
+   * import "gui/lists" for Select
+   * var size = Select.new()
+   * size.rowKeys = ["s", "l"]
+   * size.spliceRowKeys(1, 0, ["m"])
+   * System.print(size.rowKeys) //> [s, m, l]
+   * ```
+   */
+  spliceRowKeys(at: number, removed: number, keys: readonly RepeaterKey[]): this {
+    const old = this.#keys;
+    if (!old)
+      throw new Error("Select.spliceRowKeys: the list has no keys yet (give them with rowKeys).");
+    if (
+      !Number.isInteger(at) ||
+      !Number.isInteger(removed) ||
+      at < 0 ||
+      removed < 0 ||
+      at + removed > old.length
+    )
+      throw new RangeError(
+        `Select.spliceRowKeys: no ${String(removed)} keys at ${String(at)} (the list has ${String(old.length)}).`,
+      );
+    return this.rowKeys([...old.slice(0, at), ...keys, ...old.slice(at + removed)]);
+  }
+
   /** The key of each row, in order (none while it is filled by entries). */
   getRowKeys(): readonly RepeaterKey[] {
     return this.#keys ? [...this.#keys] : [];

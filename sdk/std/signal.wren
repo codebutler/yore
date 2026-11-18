@@ -656,6 +656,7 @@ class Rows_ {
   // anything else gets a new one. Linear in the two lists.
   key_(next) {
     if (splice_(next)) return
+    _delta = null
     var old = _items
     var count = old.count
     var oldKeys = _keys
@@ -713,6 +714,7 @@ class Rows_ {
     // Only one side may have a middle: an insertion or a removal.
     if (head + tail != least) return false
     var keys = _keys[0...head]
+    var added = []
     if (oc > nc) {
       for (i in head...(oc - tail)) unindex_(_keys[i], old[i])
     } else {
@@ -720,15 +722,21 @@ class Rows_ {
         var key = newKey_()
         index_(key, next[i], i)
         keys.add(key)
+        added.add(key)
       }
     }
+    // What changed, for the widget: the keys that went at `head`, and those
+    // that came (the rest kept their keys).
+    _delta = [head, oc > nc ? oc - nc : 0, added]
     var shift = nc - oc
     for (i in (oc - tail)...oc) {
       var key = _keys[i]
       if (shift != 0) _places[key] = i + shift
       keys.add(key)
     }
-    _items = next.toList
+    // A copy (the program may change its list in place), made natively:
+    // toList walks it in Wren (half a millisecond at 5,000 items).
+    _items = nc == 0 ? [] : next[0...nc]
     _keys = keys
     return true
   }
@@ -818,7 +826,9 @@ class Rows_ {
       for (key in _rows.keys.toList) {
         for (entry in _rows.remove(key)) entry[1].call()
       }
-      // Only the wired shell is kept (on the widget): the items go.
+      // Only the wired shell is kept (on the widget): the items go, and the
+      // next follow sends its keys whole.
+      _posted = false
       _items = []
       _keys = []
       _byKey = {}
@@ -845,7 +855,15 @@ class Rows_ {
       }
       _version.set(_version.value + 1)
     }
-    if (!_values) _widget.rowKeys(_keys)
+    if (_values) return
+    // The widget has these keys but for one place: only the keys that came
+    // or went cross (a whole list is 5,000 keys to send and read again).
+    if (_posted && _delta != null) {
+      if (_delta[1] > 0 || _delta[2].count > 0) _widget.spliceRowKeys(_delta[0], _delta[1], _delta[2])
+    } else {
+      _widget.rowKeys(_keys)
+      _posted = true
+    }
   }
   // Rows that are values (valueRows_): keyed and picked as follow_'s are,
   // but every row is a value made by render and handed to `put` whole.

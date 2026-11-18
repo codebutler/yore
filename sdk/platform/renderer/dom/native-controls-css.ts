@@ -180,8 +180,8 @@ ${vertical}::-webkit-slider-thumb {
    item's. */
 ${wrapper} {
   display: inline-flex;
-  position: relative;
   box-sizing: border-box;
+  cursor: ${cursor(S.cursor)};
   width: ${String(S.width)}px;
   height: ${String(S.height)}px;
   margin: 0 ${String(S.margin)}px;
@@ -199,10 +199,18 @@ ${wrapped} {
   width: inherit;
   height: auto;
   margin: 0;
+  /* The widget's cursor is written on the wrapper. */
+  cursor: inherit;
 }
+${wrapped}:disabled { cursor: ${cursor(S.disabledCursor)}; }
+/* The layer lies under the range as a flex item pulled back over by its own
+   width, so the wrapper needs no positioning of its own (a positioned
+   wrapper would take a widget's left/top offsets the bare range ignored). */
 ${marksLayer} {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 0 0 100%;
+  margin-right: -100%;
+  align-self: stretch;
   pointer-events: none;
 }
 ${marksLayer}:empty { display: none; }

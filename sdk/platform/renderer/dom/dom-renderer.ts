@@ -248,7 +248,9 @@ interface Attachment {
   /** Under a piecewise scale the native range runs in track positions
    *  (`sliderNativeDomain`): the domain it was last given and the position
    *  last written with the value it shows. Absent: the range runs in values. */
-  sliderNative?: { domain: SliderNativeDomain; position: string; value: string };
+  sliderNative?: { domain: SliderNativeDomain; position: string; value: string; step: number };
+  /** The range the native range was last given, so marks follow a change. */
+  sliderRange?: { min: number; max: number };
   nativeSliderOperations?: Map<
     number,
     {
@@ -730,12 +732,26 @@ function clearNativeSliderOperation(current: Attachment, operation: number): voi
 
 /** The value a native range shows, in the slider's units. Under a scale the
  *  range holds a position: the one last written reads back as exactly the
- *  value written (never through the lossy inverse), any other converts. */
-function observedSliderValue(current: Attachment, control: HTMLInputElement): string {
+ *  value written (never through the lossy inverse), any other converts. A
+ *  move that is not a drag (an assistive increment: one native step, which
+ *  is a sliver of a value on a wide segment) means at least one step of the
+ *  slider in that direction, or it would snap straight back. */
+function observedSliderValue(
+  current: Attachment,
+  control: HTMLInputElement,
+  cause: SliderInputCause = "pointer",
+): string {
   const native = current.sliderNative;
   if (!native) return control.value;
+  const position = Number(control.value);
   if (control.value === native.position) return native.value;
-  return String(native.domain.fromNative(Number(control.value)));
+  const value = native.domain.fromNative(position);
+  if (cause === "pointer") return String(value);
+  const accepted = Number(native.value);
+  const direction = Math.sign(position - Number(native.position));
+  if (direction > 0 && value < accepted + native.step) return String(accepted + native.step);
+  if (direction < 0 && value > accepted - native.step) return String(accepted - native.step);
+  return String(value);
 }
 
 /** Show a value on the native range, converting it to a position under a
@@ -779,7 +795,9 @@ function writeNativeSlider(
   const max = domain ? String(domain.max) : valueMax;
   const step = domain ? String(domain.step) : String(projection.step);
   const value = domain ? String(domain.toNative(Number(projection.value))) : projection.value;
-  current.sliderNative = domain ? { domain, position: value, value: projection.value } : undefined;
+  current.sliderNative = domain
+    ? { domain, position: value, value: projection.value, step: projection.step }
+    : undefined;
   // Native ranges sanitize each assignment: limits before the value.
   if (control.min !== min) control.min = min;
   if (control.max !== max) control.max = max;
@@ -791,6 +809,12 @@ function writeNativeSlider(
     control.setAttribute("aria-valuemax", valueMax);
   if (control.getAttribute("aria-valuenow") !== projection.value)
     control.setAttribute("aria-valuenow", projection.value);
+  // The range moved (a commit, or a rollback of one): marks follow it.
+  const drawn = current.sliderRange;
+  if (drawn?.min !== projection.min || drawn.max !== projection.max) {
+    current.sliderRange = { min: projection.min, max: projection.max };
+    projectSliderControl(current, { min: projection.min, max: projection.max }, projection);
+  }
 }
 
 /** Redraw a slider's marks and re-express its native range when its marks,
@@ -864,7 +888,7 @@ function settleNativeSlider(
     type: "slider-native-change",
     id: current.id,
     operation,
-    observedValue: observedSliderValue(current, control),
+    observedValue: observedSliderValue(current, control, pending.cause),
     notification,
   });
   applyNativeSliderResult(tree, current, event, result);
@@ -931,7 +955,7 @@ function nativeSliderInput(tree: DomTree, current: Attachment, event: Event): vo
       id: current.id,
       operation: pending.operation,
       cause: pending.cause,
-      observedValue: observedSliderValue(current, control),
+      observedValue: observedSliderValue(current, control, pending.cause),
     });
     applyNativeSliderResult(tree, current, event, result);
     snapNativeSlider(current);
@@ -1060,6 +1084,8 @@ function elementFor(
       input.type = "range";
       const marks = document.createElement("span");
       marks.setAttribute(SLIDER_MARKS_ATTRIBUTE, "");
+      // Decoration: the range itself announces the value.
+      marks.setAttribute("aria-hidden", "true");
       wrapper.append(marks, input);
       return wrapper;
     }
@@ -4980,9 +5006,6 @@ export class DomWidgetRenderer
     };
     const apply = (projection: SliderProjectionValue): void => {
       writeNativeSlider(current, control, projection);
-      // The range may have moved: marks follow it.
-      if (projection.min !== previous.min || projection.max !== previous.max)
-        projectSliderControl(current, { min: projection.min, max: projection.max }, projection);
     };
     return {
       commit: () => {

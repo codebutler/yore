@@ -13,6 +13,15 @@
 // view again; after MAX_RESPAWNS failures in a row with no answer it stops
 // until the next changed view.
 //
+// An answer is not shown the moment it arrives when the answer already shown
+// still covers the screen at the same zoom: it is held, so a pan does not
+// rebuild the map once per granule. A held answer is shown (adopted) when
+// the screen leaves the shown answer's box (`refresh`, inside the draw that
+// rebuilds), or when the engine rebuilds for another reason and the held
+// answer covers the screen (`adoptHeld`). `signature` changes only when an
+// answer is adopted. A held answer is dropped on dispose, on a worker
+// failure, and when a view at another zoom is posted.
+//
 // Lifetime: map-canvas.ts disposes the source when it stops showing its
 // dataset; nothing else does. DOM-free.
 
@@ -48,6 +57,7 @@ export const MAX_RESPAWNS = 3;
 const GRANULES = 8;
 
 type Unproject = (sx: number, sy: number) => [number, number];
+type Box = [number, number, number, number];
 
 interface StreetCity {
   lon: number;
@@ -69,8 +79,15 @@ type OutMessage =
 
 interface View {
   seq: number;
-  box: [number, number, number, number];
+  box: Box;
   z: number;
+}
+
+type RoadsMessage = Extract<OutMessage, { type: "roads" }>;
+
+/** Whether `box` holds all of `inner` ([w, s, e, n] in degrees). */
+function contains(box: Box, inner: Box): boolean {
+  return box[0] <= inner[0] && box[1] <= inner[1] && box[2] >= inner[2] && box[3] >= inner[3];
 }
 
 function spawnStreetWorker(): StreetWorkerLike {
@@ -116,6 +133,11 @@ export class StreetSource {
   #answered = 0;
   #key = "";
   #last: View | null = null;
+  // The view of the answer shown, an answer held back, and the screen (no
+  // margin) at the zoom of the last refresh.
+  #shown: View | null = null;
+  #held: { view: View; m: RoadsMessage } | null = null;
+  #screen: { box: Box; z: number } | null = null;
   #failures = 0;
   #stopped = false;
   #disposed = false;
@@ -175,17 +197,47 @@ export class StreetSource {
     }
     if (m.seq < this.#seq) return;
     this.#failures = 0;
+    const view = this.#last;
+    if (!view) return;
+    if (this.#debug && m.stats)
+      console.debug(
+        "[atlas-street]",
+        `seq ${String(m.seq)} z ${String(view.z)}`,
+        JSON.stringify(m.stats),
+      );
+    if (this.#covers(this.#shown)) {
+      // The map already has what the screen shows: keep this for the next rebuild.
+      this.#held = { view, m };
+      if (this.#debug) console.debug("[atlas-street]", `hold seq ${String(m.seq)}`);
+      return;
+    }
+    this.#adopt(view, m);
+    this.onLoad?.();
+  }
+
+  /** Whether `view`'s answer covers the screen of the last refresh at its zoom. */
+  #covers(view: View | null): boolean {
+    const screen = this.#screen;
+    return !!view && !!screen && view.z === screen.z && contains(view.box, screen.box);
+  }
+
+  #adopt(view: View, m: RoadsMessage): void {
+    this.#held = null;
+    this.#shown = view;
     this.#answered = m.seq;
     this.batches = m.batches;
     this.cities = m.landmarks.map((l) => ({ lon: l.lon, lat: l.lat, name: l.name, pop: 0 }));
     this.signature = `${this.#edition}:${String(m.seq)}`;
-    if (this.#debug && m.stats)
-      console.debug(
-        "[atlas-street]",
-        `seq ${String(m.seq)} z ${String(this.#last?.z ?? "?")}`,
-        JSON.stringify(m.stats),
-      );
-    this.onLoad?.();
+    if (this.#debug) console.debug("[atlas-street]", `show seq ${String(m.seq)}`);
+  }
+
+  /** Shows the held answer when it covers the screen: the engine calls this
+   *  when it rebuilds the map anyway. True when `signature` changed. */
+  adoptHeld(): boolean {
+    const held = this.#held;
+    if (this.#disposed || !held || !this.#covers(held.view)) return false;
+    this.#adopt(held.view, held.m);
+    return true;
   }
 
   #fail(message: string): void {
@@ -199,6 +251,7 @@ export class StreetSource {
       r.reject(new Error(`street worker: ${message}`));
       return;
     }
+    this.#held = null;
     this.#warn("[atlas-street] street worker failed:", message);
     if (++this.#failures > MAX_RESPAWNS) {
       this.#stopped = true;
@@ -208,8 +261,10 @@ export class StreetSource {
     if (this.#last) this.#post(this.#last.box, this.#last.z);
   }
 
-  #post(box: [number, number, number, number], z: number): void {
+  #post(box: Box, z: number): void {
     if (!this.#worker) return;
+    // An answer held for another zoom never shows: the new view's answer replaces it.
+    if (this.#held && this.#held.view.z !== z) this.#held = null;
     const view: View = { seq: ++this.#seq, box, z };
     this.#last = view;
     this.#worker.postMessage({ type: "view", seq: view.seq, box, z });
@@ -235,6 +290,19 @@ export class StreetSource {
     const e = Math.ceil(Math.max(...lons) / g);
     const s = Math.floor(Math.min(...lats) / g);
     const n = Math.ceil(Math.max(...lats) / g);
+    const sx = [unproject(0, 0), unproject(W, 0), unproject(0, H), unproject(W, H)];
+    this.#screen = {
+      box: [
+        Math.min(...sx.map((c) => c[0])),
+        Math.min(...sx.map((c) => c[1])),
+        Math.max(...sx.map((c) => c[0])),
+        Math.max(...sx.map((c) => c[1])),
+      ],
+      z,
+    };
+    // The screen left the shown answer: show the held one in this draw.
+    const held = this.#held;
+    if (held && held.view.z === z && !this.#covers(this.#shown)) this.#adopt(held.view, held.m);
     const key = `${String(z)}|${String(w)}|${String(s)}|${String(e)}|${String(n)}`;
     if (key === this.#key) return;
     this.#key = key;
@@ -257,6 +325,7 @@ export class StreetSource {
     if (this.#disposed) return;
     this.#disposed = true;
     this.onLoad = undefined;
+    this.#held = null;
     const w = this.#worker;
     this.#worker = null;
     if (w) {

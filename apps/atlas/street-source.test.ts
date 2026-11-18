@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { atIndex } from "./must.ts";
-import { MAX_RESPAWNS, openStreetSource, type StreetWorkerLike } from "./street-source.ts";
+import {
+  MAX_RESPAWNS,
+  openStreetSource,
+  type StreetSource,
+  type StreetWorkerLike,
+} from "./street-source.ts";
 import { GEOMETRY_CACHE_TILES, SIMPLIFIED_CACHE_TILES } from "./street-worker.ts";
 import type { LineBatch } from "./tiger/lines.ts";
 import { STREET_TILE_MICRO } from "./tiger/street-grid.ts";
@@ -240,6 +245,101 @@ describe("StreetSource", () => {
     const down = Math.floor(bn / T) - Math.floor(bs / T) + 2;
     expect(across * down).toBeLessThanOrEqual(GEOMETRY_CACHE_TILES);
     expect(across * down).toBeLessThanOrEqual(SIMPLIFIED_CACHE_TILES);
+  });
+
+  // Held answers: a pan posts a view every granule, but the map only takes
+  // a new answer when it must, so it does not rebuild once per granule.
+  // 1 px = 0.001°, 800 px wide, margin 0.5: a posted box reaches at least
+  // 400 px past each side of the screen, and at most one granule (~137 px) more.
+  const lonAt = (px: number) => -73 + px * 0.001;
+  const pan = (src: StreetSource, px: number) => {
+    src.refresh(800, 600, screen(lonAt(px), 42, 0.001), 0.5);
+  };
+  // Shows an answer at 0 px, then holds the one for a pan to 200 px.
+  const holdOne = (src: StreetSource, w: FakeWorker) => {
+    pan(src, 0);
+    w.emit(roads(must(w.views().at(-1)?.seq), 1));
+    pan(src, 200);
+    w.emit(roads(must(w.views().at(-1)?.seq), 2));
+  };
+
+  test("an answer arriving while the shown one still covers the screen is held", async () => {
+    const f = fleet();
+    const src = await openStreetSource(files, "atlas-1992", f.spawn, f.options);
+    let loads = 0;
+    src.onLoad = () => loads++;
+    const w = atIndex(f.workers, 0);
+    pan(src, 0);
+    const v1 = must(w.views()[0]?.seq);
+    w.emit(roads(v1, 1));
+    expect(loads).toBe(1);
+    pan(src, 200);
+    const v2 = must(w.views()[1]?.seq);
+    w.emit(roads(v2, 2));
+    // Held: no redraw, nothing shown changes.
+    expect(loads).toBe(1);
+    expect(src.signature).toBe(`atlas-1992:${String(v1)}`);
+    expect(atIndex(src.batches, 0).coords.length).toBe(2);
+    // The screen leaves the shown box: the refresh shows the held answer in
+    // the draw that asked (no extra redraw), then posts the new view.
+    pan(src, 600);
+    expect(src.signature).toBe(`atlas-1992:${String(v2)}`);
+    expect(atIndex(src.batches, 0).coords.length).toBe(4);
+    expect(loads).toBe(1);
+    expect(w.views().length).toBe(3);
+  });
+
+  test("adoptHeld shows a held answer only when it covers the screen", async () => {
+    const f = fleet();
+    const src = await openStreetSource(files, "atlas-1992", f.spawn, f.options);
+    const w = atIndex(f.workers, 0);
+    pan(src, 0);
+    const v1 = must(w.views()[0]?.seq);
+    w.emit(roads(v1, 1));
+    pan(src, 200);
+    const v2 = must(w.views()[1]?.seq);
+    w.emit(roads(v2, 2));
+    // Back west of where v2 was asked: v1 still covers, v2 does not.
+    pan(src, -380);
+    expect(src.adoptHeld()).toBe(false);
+    expect(src.signature).toBe(`atlas-1992:${String(v1)}`);
+    pan(src, 200);
+    expect(src.adoptHeld()).toBe(true);
+    expect(src.signature).toBe(`atlas-1992:${String(v2)}`);
+    expect(src.adoptHeld()).toBe(false);
+  });
+
+  test("a held answer is dropped by a view at another zoom, a worker failure and dispose", async () => {
+    const f = fleet();
+    const src = await openStreetSource(files, "atlas-1992", f.spawn, f.options);
+    let loads = 0;
+    src.onLoad = () => loads++;
+    const w = atIndex(f.workers, 0);
+    holdOne(src, w);
+    expect(loads).toBe(1);
+    // Zoomed out a level: the held answer is for the old zoom.
+    src.refresh(800, 600, screen(lonAt(200), 42, 0.002), 0.5);
+    expect(src.adoptHeld()).toBe(false);
+    const v3 = must(w.views().at(-1)?.seq);
+    w.emit(roads(v3, 3));
+    expect(loads).toBe(2);
+    expect(src.signature).toBe(`atlas-1992:${String(v3)}`);
+
+    const g = await openStreetSource(files, "atlas-1993", f.spawn, f.options);
+    const gw = must(f.workers.at(-1));
+    holdOne(g, gw);
+    const sig = g.signature;
+    gw.die();
+    expect(f.warnings.length).toBe(1);
+    expect(g.adoptHeld()).toBe(false);
+    expect(g.signature).toBe(sig);
+
+    const h = await openStreetSource(files, "atlas-1994", f.spawn, f.options);
+    holdOne(h, must(f.workers.at(-1)));
+    const hsig = h.signature;
+    h.dispose();
+    expect(h.adoptHeld()).toBe(false);
+    expect(h.signature).toBe(hsig);
   });
 
   test("ten dataset swaps (Play) leave exactly one live fake worker; dispose twice is a no-op", async () => {

@@ -1,6 +1,12 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
-import { canReuse, createDrawQueue, mergeTriggers, type BuiltView } from "./draw-queue.ts";
+import {
+  canReuse,
+  createDrawQueue,
+  mergeTriggers,
+  rebuildReason,
+  type BuiltView,
+} from "./draw-queue.ts";
 
 const built: BuiltView = { scale: 10, cx: 0, cy: 0, W: 800, H: 600, signature: "s", margin: 0.5 };
 
@@ -23,6 +29,19 @@ describe("canReuse", () => {
     expect(
       canReuse("pan", { ...built, margin: 0 }, { scale: 10, cx: -1, cy: 0 }, 800, 600, "s"),
     ).toBeNull();
+  });
+});
+
+describe("rebuildReason", () => {
+  test("names why canReuse refused, and is null when it reuses", () => {
+    const at = { scale: 10, cx: 0, cy: 0 };
+    expect(rebuildReason("pan", built, { scale: 10, cx: -5, cy: 2 }, 800, 600, "s")).toBeNull();
+    expect(rebuildReason("tile", built, at, 800, 600, "s")).toBe("trigger");
+    expect(rebuildReason("pan", null, at, 800, 600, "s")).toBe("first");
+    expect(rebuildReason("pan", built, { ...at, scale: 11 }, 800, 600, "s")).toBe("scale");
+    expect(rebuildReason("pan", built, at, 801, 600, "s")).toBe("size");
+    expect(rebuildReason("pan", built, at, 800, 600, "t")).toBe("content");
+    expect(rebuildReason("pan", built, { ...at, cx: -40 }, 800, 600, "s")).toBe("margin");
   });
 });
 

@@ -46,6 +46,28 @@ export function canReuse(
   return [dx, dy];
 }
 
+/** Why `canReuse` refused (for `[atlas-perf]`): a trigger other than a pan,
+ *  no build yet, a new scale or size, changed content, or a pan past the
+ *  margin. Null when the build may be reused. */
+export type RebuildReason = "trigger" | "first" | "scale" | "size" | "content" | "margin";
+
+/** The reason a draw must rebuild, or null when `canReuse` would reuse it. */
+export function rebuildReason(
+  trigger: DrawTrigger,
+  built: BuiltView | null,
+  view: View,
+  W: number,
+  H: number,
+  signature: string,
+): RebuildReason | null {
+  if (trigger !== "pan") return "trigger";
+  if (!built) return "first";
+  if (built.scale !== view.scale) return "scale";
+  if (built.W !== W || built.H !== H) return "size";
+  if (built.signature !== signature) return "content";
+  return canReuse(trigger, built, view, W, H, signature) ? null : "margin";
+}
+
 /** Two waiting draws folded into one: anything but a pan wins, since a pan
  *  may reuse the last build and the other trigger means something changed. */
 export function mergeTriggers(waiting: DrawTrigger | null, next: DrawTrigger): DrawTrigger {

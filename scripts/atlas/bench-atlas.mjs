@@ -83,6 +83,10 @@ const SHOT = arg("shot", "");
 const DPR = Number(arg("dpr", "0")) || 0;
 // --raw keeps every draw record and canvas frame in the JSON (for time series).
 const RAW = process.argv.includes("--raw");
+// --end-rebuild makes the end shot a full build of the settled view (a
+// "zoom" draw to the same place) instead of whatever the last pan reused,
+// so two revisions' end shots compare the same kind of frame.
+const END_REBUILD = process.argv.includes("--end-rebuild");
 const REPEAT = Math.max(1, Number(arg("repeat", "1")) || 1);
 
 // agent-browser must run from the repo (an unpinned global one starts a second daemon).
@@ -509,6 +513,20 @@ async function wheel(cdp, deltaY, count, gap = 120) {
   }
 }
 
+/** The street disc's densest store view: Hartford at road zoom 10
+ *  (street-draw.ts zoomFor: 256 · 2^10 px span 360° of longitude).
+ * @param {Cdp} cdp */
+async function warmTigerZ10(cdp) {
+  await cdp.eval(`(async () => {
+    const apps = await import("/sdk/system/apps.ts");
+    const c = (await apps.loadAppModule("atlas")).active().context;
+    const { worldX, worldY } = await import("/apps/atlas/store.ts");
+    const scale = (256 * 2 ** 10) / (360 * Math.cos((38 * Math.PI) / 180));
+    c.engine.restoreView({ cx: worldX(-72.685), cy: worldY(41.765), scale });
+  })()`);
+  await sleep(1500);
+}
+
 /** @param {Cdp} cdp */
 async function zoomSweep(cdp) {
   await wheel(cdp, -120, 12);
@@ -718,17 +736,18 @@ const SCENARIOS = [
     name: "pan-sweep-tiger-z10",
     edition: "atlas-1992",
     needs: ["atlas-1992"],
-    warm: async (cdp) => {
-      await cdp.eval(`(async () => {
-        const apps = await import("/sdk/system/apps.ts");
-        const c = (await apps.loadAppModule("atlas")).active().context;
-        const { worldX, worldY } = await import("/apps/atlas/store.ts");
-        const scale = (256 * 2 ** 10) / (360 * Math.cos((38 * Math.PI) / 180));
-        c.engine.restoreView({ cx: worldX(-72.685), cy: worldY(41.765), scale });
-      })()`);
-      await sleep(1500);
-    },
+    warm: warmTigerZ10,
     run: panSweep,
+    endShot: true,
+  },
+  {
+    // The same view, one drag that ends away from the start (an --shot pair).
+    name: "pan-offset-tiger-z10",
+    edition: "atlas-1992",
+    needs: ["atlas-1992"],
+    warm: warmTigerZ10,
+    run: panOffset,
+    endShot: true,
   },
   {
     name: "tiger-route",
@@ -875,6 +894,12 @@ async function runScenario(cdp, sc, paints, ctx) {
     await sleep(800);
     result = { ...(await collect(cdp, w0, paints, recorder)), ...extra };
     if (SHOT && sc.endShot) {
+      if (END_REBUILD)
+        await cdp.eval(`(async () => {
+          const apps = await import("/sdk/system/apps.ts");
+          const e = (await apps.loadAppModule("atlas")).active().context.engine;
+          e.restoreView(e.currentView());
+        })()`);
       await sleep(1500);
       const r = await atlasRect(cdp);
       const shot = /** @type {{data: string}} */ (

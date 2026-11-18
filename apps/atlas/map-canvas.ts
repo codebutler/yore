@@ -69,7 +69,7 @@ import { hitMarker, stopMarkers, type StopMarker } from "./map-marks.ts";
 import { createNearest, describePlace, type NearestPlace } from "./nearest.ts";
 import type { Hit } from "./search-index.ts";
 import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
-import { canReuse, createDrawQueue, type BuiltView } from "./draw-queue.ts";
+import { canReuse, createDrawQueue, rebuildReason, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { hitStep, routeLine, stepBoxes, type StepBox } from "./route-hit.ts";
@@ -144,6 +144,9 @@ interface TiledSource {
   batches?: readonly LineBatch[];
   /** Ends what the source holds (a street disc's worker); the engine calls it when it stops showing the dataset. */
   dispose?(): void;
+  /** Shows an answer the source held back (street-source.ts); the engine calls it before a
+   *  rebuild it makes anyway. True when `signature` changed. */
+  adoptHeld?(): boolean;
 }
 interface OverlaySrc {
   refresh(w: number, h: number, unproject: (sx: number, sy: number) => [number, number]): void;
@@ -625,6 +628,8 @@ export function mountAtlasEngine(
   // other build (zoom, resize, data) only the screen, since a zoom rebuilds
   // anyway and the first pan after it builds the margin.
   let margin = 0;
+  // The streamed source's signature the current build drew (perf reasons only).
+  let builtTiled = "";
   // Everything a build drew besides the view: the edition, the loaded
   // tiles of each source, the pins and the route. A change to any of them
   // means the built paths are stale, whatever the trigger says.
@@ -674,7 +679,7 @@ export function mountAtlasEngine(
 
     span.mark("tiles");
 
-    const signature = contentSignature(d);
+    let signature = contentSignature(d);
     const offset = canReuse(trigger, built, view, W, H, signature);
     if (offset) {
       post({ seq: queue.posted(), offset }, asked);
@@ -682,8 +687,15 @@ export function mountAtlasEngine(
       span.end({ vertices: 0, bytes: 16 });
       return;
     }
+    // Why this draw rebuilds (`[atlas-perf]` and the perf record): "content"
+    // says whether the streamed source's answer was the change.
+    let reason: string = rebuildReason(trigger, built, view, W, H, signature) ?? "trigger";
+    if (reason === "content" && builtTiled !== (d.tiled?.signature ?? "")) reason = "content:tiled";
+    // This draw rebuilds anyway: show what a street source held back.
+    if (d.tiled?.adoptHeld?.()) signature = contentSignature(d);
     margin = trigger === "pan" ? MARGIN : 0;
     built = { scale: view.scale, cx: view.cx, cy: view.cy, W, H, signature, margin };
+    builtTiled = d.tiled?.signature ?? "";
     composeSteps(d, (name) => {
       span.mark(name);
     });
@@ -695,11 +707,11 @@ export function mountAtlasEngine(
     post({ seq: queue.posted(), steps }, asked);
     span.mark("post");
     const extra = frameSize(steps);
-    span.end(extra);
+    span.end({ ...extra, reason });
     if (perfDebug) {
       const r = must(perf.records().at(-1), "perf.records().at(-1)");
       console.debug(
-        `[atlas-perf] ${r.trigger} main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${String(r.vertices)} vtx ${String(r.bytes)} B`,
+        `[atlas-perf] ${r.trigger} (${reason}) main ${r.mainMs.toFixed(1)}ms (tiles ${r.tiles.toFixed(1)} project ${r.project.toFixed(1)} steps ${r.steps.toFixed(1)} post ${r.post.toFixed(1)}) ${String(r.vertices)} vtx ${String(r.bytes)} B`,
       );
     }
   }

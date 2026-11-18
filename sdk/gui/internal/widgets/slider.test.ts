@@ -219,9 +219,9 @@ test("an invalid scale throws naming the gap", () => {
       { from: 0, to: 4, share: 1 },
       { from: 5, to: 10, share: 1 },
     ]),
-  ).toThrow(/^Slider\.scale: .*contiguous/);
+  ).toThrow(/^Slider\.valueScale: .*contiguous/);
   expect(() => new Slider(0, 0, 10).valueScale([{ from: 0, to: 9, share: 1 }])).toThrow(
-    /Slider\.scale: .*maximum/,
+    /Slider\.valueScale: .*maximum/,
   );
   expect(new Slider(0, 0, 10).valueScale([]).getValueScale()).toEqual([]);
 });

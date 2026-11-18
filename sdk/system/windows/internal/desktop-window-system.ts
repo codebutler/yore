@@ -743,6 +743,12 @@ export class DesktopWindowSystem {
       if (!authorization.current()) return null;
       if (result !== "continue-default") return { kind: "handled" };
     }
+    // The accepted close already took the window away: its registration
+    // ended while the close action ran (a document's close removes its draft
+    // file, and the file's watcher retires the window). The close happened,
+    // so report it handled — never "refused", which tells a quitting app its
+    // window is still open and leaves the app running with no window.
+    if (!this.#registrations.get(win)?.active) return { kind: "handled" };
     if (windowSystem(win).group() !== null && !windowSystem(win).isGroupLead()) {
       if (!authorization.current()) return null;
       this.hideMember(win);

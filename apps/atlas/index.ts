@@ -104,6 +104,11 @@ export function create(context: AppFactoryContext) {
     ids: [...ROAD_SOURCES, ...OVERLAY_SOURCES].map((s) => s.id),
     list: packages,
     meta: discMeta,
+    log: storage.getBool("yore.atlas.discDebug")
+      ? (...a) => {
+          console.debug("[atlas-discs]", ...a);
+        }
+      : undefined,
   });
   let importChecked = false;
   /** Each window's view by its document, so a draft's own opened callback finds its view. */

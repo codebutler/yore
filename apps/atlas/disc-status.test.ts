@@ -114,3 +114,18 @@ test("a catalog that never answers: whenLoaded gives way after its timeout, writ
   expect(discs.publishedForWrite("atlas-2000")).toBe(false);
   expect(discs.published("atlas-2000")).toBe(true);
 });
+
+test("a holder made after an install reads the new status", async () => {
+  // Each Atlas instance makes its own holder, which reads the catalog when
+  // made: a relaunch after an install sees the disc (the relaunch used to
+  // reuse the old instance when quitting a draft window looked refused).
+  let catalog: readonly CatalogRow[] = [row("atlas-1992", "missing", 0)];
+  const before = createDiscStatuses({ ids: IDS, list: () => Promise.resolve(catalog) });
+  await before.loaded;
+  expect(before.current("atlas-1992")).toBe(false);
+  catalog = [row("atlas-1992", "current")];
+  const after = createDiscStatuses({ ids: IDS, list: () => Promise.resolve(catalog) });
+  await after.loaded;
+  expect(after.current("atlas-1992")).toBe(true);
+  expect(after.published("atlas-1992")).toBe(true);
+});

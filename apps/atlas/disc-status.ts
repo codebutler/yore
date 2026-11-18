@@ -28,6 +28,9 @@ export interface DiscStatusSeams {
   meta?(id: string): Promise<unknown>;
   /** Told once when the catalog cannot be read. */
   warn?: (message: string, err: unknown) => void;
+  /** Debug trace (`yore.atlas.discDebug`, `[atlas-discs]`): each read, what
+   *  it found and whether it was kept. */
+  log?: (...a: unknown[]) => void;
 }
 
 export interface DiscStatuses {
@@ -69,12 +72,15 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
     markLoaded = resolve;
   });
 
+  const log = seams.log ?? (() => {});
   const read = async (): Promise<void> => {
     const mine = ++ticket;
+    log(`read ${String(mine)} start`);
     let rows: readonly CatalogRow[];
     try {
       rows = await seams.list();
     } catch (err) {
+      log(`read ${String(mine)} failed`, err);
       markLoaded();
       if (mine !== ticket) return;
       known = false;
@@ -87,6 +93,7 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
       return;
     }
     if (mine !== ticket) {
+      log(`read ${String(mine)} superseded by ${String(ticket)}`);
       markLoaded();
       return;
     }
@@ -95,6 +102,10 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
       if (ids.has(p.id))
         next.set(p.id, { state: p.state, bytes: p.bytes, unavailableReason: p.unavailableReason });
     known = true;
+    log(
+      `read ${String(mine)} kept`,
+      [...next].map(([id, st]) => `${id}:${st.state}:${String(st.bytes)}`).join(" "),
+    );
     statuses.set(next);
     markLoaded();
     if (!seams.meta) return;

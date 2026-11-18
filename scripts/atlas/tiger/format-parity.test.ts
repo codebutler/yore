@@ -304,4 +304,45 @@ describe("planTiger on the CT 1992 street disc", () => {
     // Each step's drawn path runs on the stitched lines.
     expect(a.itinerary.steps.reduce((n, s) => n + s.path.length, 0)).toBeGreaterThan(100);
   }, 60_000);
+
+  test("town to town, Middletown to Old Saybrook: every step's clock agrees across formats", async () => {
+    // Find's town centres. This route turns from Knowles Ave onto Vine St,
+    // SR 66 and SR 9, each with a 2-minute change penalty; the pmtiles disc
+    // once charged three of them to the row before the turn (float noise in
+    // the itinerary's metres, not the disc), so its Vine St, SR 66 and SR 9
+    // clocks read 2:00 late.
+    const req: PlanRequest = {
+      edition: "atlas-1992",
+      stops: [
+        { lon: -72.660329, lat: 41.5503345, label: "Middletown" },
+        { lon: -72.382879, lat: 41.294949, label: "Old Saybrook" },
+      ],
+      options: { objective: "quickest", avoidTolls: false, avoidFerries: false },
+      trip: DEFAULT_TRIP,
+      roundTrip: false,
+      departDate: 0,
+    };
+    const read = async (name: string) =>
+      openTigerSource(
+        await tigerFilesFromIso(
+          new Uint8Array(readFileSync(join(import.meta.dir, "../../../test-fixtures", name))),
+        ),
+      );
+    const a = await planTiger(
+      await read("atlas-1992-ct-street.iso"),
+      { states: [], cities: [] },
+      req,
+    );
+    const b = await planTiger(await read("atlas-1992-ct.iso"), { states: [], cities: [] }, req);
+    const steps = (r: typeof a) => r.itinerary.steps.map((s) => ({ kind: s.kind, road: s.road }));
+    expect(steps(a)).toEqual(steps(b));
+    expect(a.itinerary.steps.length).toBeGreaterThan(5);
+    // The street store's DP 4 m / q 20 lines move a step's time by well
+    // under a second here (0.2 s measured); 5 s allows for that and is far
+    // below the 120 s change penalty a misplaced turn would add.
+    for (const [k, s] of a.itinerary.steps.entries()) {
+      const t = atIndex(b.itinerary.steps, k);
+      expect(Math.abs(s.clock - t.clock) / 1000).toBeLessThan(5);
+    }
+  }, 60_000);
 });

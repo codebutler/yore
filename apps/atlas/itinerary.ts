@@ -694,6 +694,7 @@ export function buildItinerary(
     s0: number;
   }
   const placed: Placed[] = [];
+  const placedOf = new Map<PathPiece, Placed>();
   const legPieces: PathPiece[][] = [];
   const legStart: { m: number; s: number }[] = [];
   let m = 0;
@@ -706,7 +707,9 @@ export function buildItinerary(
     const pieces = pathPieces(net, a, b, atIndex(legs, i));
     legPieces.push(pieces);
     for (const p of pieces) {
-      placed.push({ piece: p, leg: i, m0: m, s0: s });
+      const pl = { piece: p, leg: i, m0: m, s0: s };
+      placed.push(pl);
+      placedOf.set(p, pl);
       m += p.meters;
       s += p.penalty + p.seconds;
     }
@@ -843,7 +846,11 @@ export function buildItinerary(
         else step.kind = "sharp";
         if (abs > VERB_DEGREES.continue) step.side = angle > 0 ? "right" : "left";
       }
-      rows.push({ step, secs: secsAt(at) });
+      // The turn's clock is the driving time where the stretch's first piece
+      // starts, read off that piece: `secsAt(at)` would compare `at` (summed
+      // per stretch) with the pieces' starts (summed per piece), and an ulp
+      // past one charged the next road's change penalty before the turn.
+      rows.push({ step, secs: must(placedOf.get(atIndex(st.pieces, 0)), "placed piece").s0 });
       at += legMeters;
       prevLine = path;
       prevLimited = limited;

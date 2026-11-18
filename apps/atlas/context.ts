@@ -36,7 +36,8 @@ export interface AtlasContext {
   index: Signal<SearchIndex | null>;
   /** Asks for the index again when its first request failed (once). */
   ensureIndex(): void;
-  /** The road edition on the map (a `ROAD_SOURCES` id). */
+  /** The road edition on the map: a `ROAD_SOURCES` id, or "none" for the
+   *  road-less map (a year with no installed edition at or before it). */
   edition: Signal<string>;
   /** The map the trip is planned on (built-in, Detailed or a year). */
   mapChoice: Signal<MapChoice>;

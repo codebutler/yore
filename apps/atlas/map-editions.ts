@@ -1,8 +1,11 @@
 // Which edition a trip may show without asking the user anything. A trip
 // that opens never installs a disc (the Setup wizard is the user's own
 // choice, from Layers): it is shown on an edition only when that edition's
-// disc is installed and current, or when it is the built-in map. Pure over
+// disc is installed and current, or when it is the built-in map or the
+// road-less one (NO_ROADS), which need no disc. Pure over
 // injected seams, so it loads headless.
+
+import { NO_ROADS } from "./catalog.ts";
 
 export interface ShowEditionSeams<T> {
   /** Whether the edition's disc is installed and current (a stale disc
@@ -18,6 +21,6 @@ export async function loadShownEdition<T>(
   id: string,
   seams: ShowEditionSeams<T>,
 ): Promise<T | null> {
-  if (id !== "base" && !(await seams.installed(id))) return null;
+  if (id !== "base" && id !== NO_ROADS && !(await seams.installed(id))) return null;
   return seams.load(id);
 }

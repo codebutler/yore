@@ -148,7 +148,7 @@ function fakeModels(start = "base", lookups = { count: 0 }, held?: (() => void)[
         calls.shown.push(id);
         // A test holding the map's switch releases each one itself.
         if (held) await new Promise<void>((r) => held.push(r));
-        return id === "base" || id === start;
+        return id === "base" || id === "none" || id === start;
       },
     },
     options: signal<RouteOptions>({
@@ -266,15 +266,15 @@ describe("a shared trip", () => {
         ],
       }),
     );
-    // Joining applied the host's trip on the peer's own map (base), which
-    // looked Hartford up again — and wrote nothing.
+    // Joining applied the host's trip on the peer's road-less map (it lacks
+    // 1992), which looked Hartford up again — and wrote nothing.
     expect(s.lookups.count).toBeGreaterThan(0);
     expect(
       requiredFixtureValue(
         s.peerModels.models.stops.snapshot()[0],
         "s.peerModels.models.stops.snapshot()[0]",
       ).resolvedOn,
-    ).toBe("base");
+    ).toBe("none");
     expect(s.r.stats.writes).toBe(s.hostWrites);
     // Nor once it may edit, until the user edits.
     s.peer.doc.verify(true);
@@ -304,11 +304,11 @@ describe("a shared trip", () => {
     expect(s.hostModels.calls.pins.map((p) => p.id)).toEqual(["p"]);
   });
 
-  test("an edition the peer lacks keeps its own map and notes it", async () => {
+  test("an edition the peer lacks shows no roads there and notes it", async () => {
     const s = await shared(tripValue({ map: on("atlas-1992") }));
-    expect(s.peerModels.models.edition.get()).toBe("base");
-    expect(s.peerModels.calls.shown.at(-1)).toBe("base");
-    expect(s.peerBinding.editionNote.get()).toBe(editionNoteText("atlas-1992", "base"));
+    expect(s.peerModels.models.edition.get()).toBe("none");
+    expect(s.peerModels.calls.shown.at(-1)).toBe("none");
+    expect(s.peerBinding.editionNote.get()).toBe(editionNoteText("atlas-1992", "none"));
     expect(s.peer.sets.length).toBe(0);
   });
 

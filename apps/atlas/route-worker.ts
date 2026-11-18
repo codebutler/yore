@@ -21,7 +21,10 @@
 // logs under `yore.atlas.routeDebug`. An address query (address-search.ts)
 // reads the edition's address shards here; queued ones of the same `lane`
 // are superseded by the newest like plans, and `addressTrace` carries its
-// `[atlas-address]` lines when `debug` is set.
+// `[atlas-address]` lines when `debug` is set. { type: "release", edition }
+// (unanswered) drops everything held for a disc edition the map no longer
+// shows (ruling 7); it runs in order on the request chain, so work sent on
+// that edition before it — a script lane's plan included — finishes first.
 import { buildNetwork, NE_BRIDGE_METERS, NE_JOIN_METERS, NE_LINK_METERS } from "./network.ts";
 import type { Network } from "./network.ts";
 import { routingRoads, type RoutingFile } from "./router.ts";
@@ -60,7 +63,8 @@ type Request =
     }
   | { id: number; type: "index"; edition?: string }
   | { id: number; type: "address"; edition: string; query: string; lane: string; debug?: boolean }
-  | { type: "roads"; edition: string; data: EditionData };
+  | { type: "roads"; edition: string; data: EditionData }
+  | { type: "release"; edition: string };
 
 /** What arrives: a request, or a script lane's cancel (its program ended). */
 type Message = Request | { type: "cancel"; lane: string };
@@ -268,8 +272,24 @@ async function onEdition<T>(
   }
 }
 
+/** Drops everything held for an edition ("base" is never released). */
+function release(edition: string): void {
+  if (edition === "base") return;
+  loaded.delete(edition);
+  editionData.delete(edition);
+  tigerSources.delete(edition);
+  indexes.delete(edition);
+  shardReaders.delete(edition);
+  buildMs.delete(edition);
+  editionFiles.delete(edition);
+}
+
 async function answer(m: Request): Promise<void> {
   try {
+    if (m.type === "release") {
+      release(m.edition);
+      return;
+    }
     if (m.type === "roads") {
       // New roads for an edition replace its old ones (an updated disc).
       loaded.delete(m.edition);
@@ -376,7 +396,7 @@ async function answer(m: Request): Promise<void> {
       scope.postMessage({ id: m.id, result: order, ms: performance.now() - t0, buildMs: ms });
     }
   } catch (err) {
-    if (m.type === "roads") return;
+    if (m.type === "roads" || m.type === "release") return;
     scope.postMessage({ id: m.id, error: err instanceof Error ? err.message : String(err) });
   }
 }

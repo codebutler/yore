@@ -26,6 +26,7 @@ import {
   loadEdition,
   loadInstalledEdition,
   editionCurrent,
+  currentEditions,
   ROAD_SOURCES,
   OVERLAY_SOURCES,
   overlayEnabled,
@@ -45,6 +46,8 @@ import {
   type LonLat,
 } from "./measure.ts";
 import { loadShownEdition } from "./map-editions.ts";
+import { NO_ROADS } from "./catalog.ts";
+import { editionInEffect, shownEdition, type MapChoice } from "./map-choice.ts";
 import {
   MAX_ANNOTATIONS,
   MAX_POINTS,
@@ -310,11 +313,17 @@ export interface AtlasEngine {
    *  rectangle for the view; a press or drag there moves the map. The
    *  returned function stops it. */
   mountOverview(canvas: Canvas): () => void;
-  /** Switches the road edition (installs its disc on first pick): the
-   *  user's own pick in Layers, remembered as their edition. */
-  selectEdition(id: string): Promise<void>;
+  /** Shows the map a choice means (map-choice.ts `shownEdition`): for a
+   *  year the latest installed, current edition at or before it, else the
+   *  road-less map ("none"). With `install` the edition in effect is
+   *  installed or updated first when it is not here (the Setup wizard);
+   *  without it nothing is installed. The view stays where it is. Sets the
+   *  `edition` signal to what is shown; false when cancelled, failed or
+   *  superseded by a later show. Remembers nothing. */
+  showChoice(c: MapChoice, opts: { install: boolean }): Promise<boolean>;
   /** Shows an edition only when its disc is installed and current (or it is
-   *  "base"), never installing and never remembering it; false otherwise. */
+   *  "base" or the road-less "none"), never installing and never
+   *  remembering it; false otherwise. */
   showEdition(id: string): Promise<boolean>;
   /** Turns a streamed overlay on or off (installs its disc on first pick). */
   toggleOverlay(id: string): Promise<void>;
@@ -1650,7 +1659,7 @@ export function mountAtlasEngine(
   // ---- editions (the optional disc "shelf") ---------------------------------
   // The Layers panel lists `ROAD_SOURCES` (mutually exclusive network
   // sources — the shared land/water base always stays underneath) and
-  // `OVERLAY_SOURCES`, and switches them through `selectEdition` /
+  // `OVERLAY_SOURCES`, and switches them through `showChoice` /
   // `toggleOverlay`.
 
   // Toggle a streamed overlay on/off by catalog id.
@@ -1691,32 +1700,67 @@ export function mountAtlasEngine(
     }
   }
 
-  async function selectEdition(id: string): Promise<void> {
-    if (isDisposed()) return;
-    if (id === (data?.edition || "base")) return;
+  /** Bumped by every show: only the latest one puts its map up. */
+  let showTicket = 0;
+  const timelineDebug = storage.getBool("yore.atlas.timelineDebug");
+  const tdbg = (...a: unknown[]): void => {
+    if (timelineDebug) console.debug("[atlas-timeline]", ...a);
+  };
+
+  /** Puts a dataset on the map where the view already is (no fit). */
+  function adoptShown(ds: AtlasData): void {
+    adoptData(ds);
+    routePath = null;
+    draw("other");
+    state.edition.set(ds.edition || "base");
+  }
+
+  async function showChoice(c: MapChoice, opts: { install: boolean }): Promise<boolean> {
+    const mine = ++showTicket;
+    await booted;
+    // No map at all (the boot load failed): nothing is shown.
+    if (quitting || !data) return false;
+    const onMap = data.edition || "base";
+    const superseded = (): boolean => mine !== showTicket || hasQuit();
+    const inEffect = editionInEffect(c);
     try {
-      state.message.set("Loading roads…");
-      const ds = await loadEdition(id);
-      if (isDisposed()) return;
-      adoptData(ds);
-      routePath = null;
-      fitView(ds);
-      draw("other");
-      state.edition.set(ds.edition || "base");
-      const label = (ROAD_SOURCES as SourceRow[]).find((s) => s.id === id)?.label || id;
-      state.message.set(`${label} loaded.`);
+      const current = await currentEditions();
+      if (superseded()) return false;
+      let ds: AtlasData | null = null;
+      if (opts.install && inEffect !== null && inEffect !== "base" && !current.has(inEffect)) {
+        // The edition in effect is not here (or is stale): the user asked
+        // for it, so Setup installs or updates it.
+        tdbg("install", inEffect);
+        state.message.set("Loading roads…");
+        ds = (await loadEdition(inEffect)) as AtlasData;
+        if (superseded()) return false;
+      } else {
+        const shown = shownEdition(c, (id) => current.has(id));
+        tdbg("show", JSON.stringify(c), "in effect", inEffect, "shown", shown);
+        if (shown === onMap) return true;
+        if (shown !== NO_ROADS) state.message.set("Loading roads…");
+        ds = (await loadInstalledEdition(shown)) as AtlasData;
+        if (superseded()) return false;
+      }
+      adoptShown(ds);
+      const id = ds.edition || "base";
+      const label = (ROAD_SOURCES as SourceRow[]).find((s) => s.id === id)?.label;
+      state.message.set(label ? `${label} loaded.` : "");
+      return true;
     } catch (err) {
-      if (isDisposed()) return;
+      if (isDisposed()) return false;
       if (err instanceof CancelError) {
         state.message.set("");
-        return;
+        return false;
       }
       console.warn("atlas: edition load failed", err);
       state.message.set("Could not load that edition.");
+      return false;
     }
   }
 
   async function showEdition(id: string): Promise<boolean> {
+    const mine = ++showTicket;
     await booted;
     // No map at all (the boot load failed): nothing is shown.
     if (quitting || !data) return false;
@@ -1726,12 +1770,9 @@ export function mountAtlasEngine(
         installed: editionCurrent,
         load: loadInstalledEdition,
       })) as AtlasData | null;
-      if (!ds || hasQuit()) return false;
-      adoptData(ds);
-      routePath = null;
+      if (!ds || hasQuit() || mine !== showTicket) return false;
       // No fit: the trip's own view is restored by whoever opened it.
-      draw("other");
-      state.edition.set(ds.edition || "base");
+      adoptShown(ds);
       return true;
     } catch (err) {
       console.warn("atlas: edition show failed", err);
@@ -2019,7 +2060,7 @@ export function mountAtlasEngine(
     removePin,
     clearPins,
     mountOverview,
-    selectEdition,
+    showChoice,
     showEdition,
     toggleOverlay,
     setLayers: (values: LayerValues) => {

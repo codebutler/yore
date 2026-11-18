@@ -17,7 +17,7 @@ Atlas, from a script: find places, plan routes, keep pushpins, and follow the ro
 - `static pins()` → `atlas.Atlas.pins` — `pins() as List(of AtlasPin)`. The trip's pushpins, in the order they were dropped.
 - `static addPin(_,_,_)` → `atlas.Atlas.addPin` — `addPin(lon as Num, lat as Num, label as String) as AtlasPin`. Drops a pushpin on the trip's map, as Drop Pushpin… does (one edit, undoable in the window). A trip shared with you read-only refuses it with `READ_ONLY: this trip is shared read-only`. The label is at most 1000 characters, the place a longitude and latitude on the globe, and a trip holds at most 5000 pushpins (`INVALID_ARGUMENT` otherwise).
 - `static removePin(_)` → `atlas.Atlas.removePin` — `removePin(id as String)`. Removes the pushpin with `id` from the trip (one edit, undoable in the window). An id the trip does not have aborts with `NOT_FOUND: <id>`; a read-only trip with `READ_ONLY`.
-- `static edition()` → `atlas.Atlas.edition` — `edition() as String`. The edition on the trip's map: "base" for the built-in map, "atlas-data" for Detailed, or a TIGER year's ("atlas-1992").
+- `static edition()` → `atlas.Atlas.edition` — `edition() as String`. The edition on the trip's map: "base" for the built-in map, "atlas-data" for Detailed, or a TIGER year's ("atlas-1992"). "none" when the map shows no roads (a year with no installed edition).
 - `static onShownRouteChange(_)` → `atlas.Atlas.onShownRouteChange` — `onShownRouteChange(fn as Fn(ShownRouteChangeEvent))`. Fires each time shownRoute changes, for as long as the program runs.
 
 ## AtlasPlace (value, import "atlas")

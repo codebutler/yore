@@ -197,7 +197,11 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
         ]),
       new Text()
         .style("caption")
-        .bindText(computed(() => dataLimitsLine(ctx.edition.get(), ctx.editionRouting.get()))),
+        .bindText(
+          computed(() =>
+            dataLimitsLine(ctx.edition.get(), ctx.editionRouting.get(), ctx.mapChoice.get()),
+          ),
+        ),
       // The trip was planned on a map this desktop does not have.
       new Text()
         .style("caption")
@@ -213,6 +217,8 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
       computed(() => {
         const r = d.request.get();
         if (r.kind === "ready") return true;
+        // The road-less map: nothing to plan on.
+        if (r.kind === "noRoads") return false;
         // Rows being typed in may settle into a plan when the press ends the typing.
         const rows = stops.stops.get();
         const counted = rows.filter((s) => s.resolved || pending.get().has(s.id)).length;

@@ -79,6 +79,8 @@ function fakeWindow(
     /** Addresses come back superseded (a newer query in the lane). */
     dropAddresses?: boolean;
     pins?: TripPin[];
+    /** The edition on the map (default "base"). */
+    edition?: string;
   } = {},
 ) {
   const sent: { req: PlanRequest; lane: string | undefined }[] = [];
@@ -97,7 +99,7 @@ function fakeWindow(
         )
       : Promise.resolve(value);
   const deps: WindowTargetDeps = {
-    edition: () => "base",
+    edition: () => opts.edition ?? "base",
     editable: () => editable,
     index: () => Promise.resolve({ ...index, pins: pins.slice() }),
     routeClient: {
@@ -315,6 +317,14 @@ describe("the Atlas Wren service", () => {
     const w = fakeWindow({ plan: { ...PLAN, failedLeg: 0 } });
     const err = await w.service.route(["Denver", "Cheyenne"]).catch((e: unknown) => e);
     expect(err).toMatchObject({ code: "NO_ROUTE", message: "No route between A and B" });
+  });
+
+  test("a route on the road-less map is NO_ROUTE, and nothing is planned", async () => {
+    const w = fakeWindow({ edition: "none" });
+    const err = await w.service.route(["Denver", "Cheyenne"]).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "NO_ROUTE", message: "the map shows no roads to plan on" });
+    expect(w.sent).toEqual([]);
+    expect(await w.service.edition()).toBe("none");
   });
 
   test("addPin on a read-only trip is refused", async () => {

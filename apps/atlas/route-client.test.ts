@@ -461,6 +461,54 @@ describe("route client: an edition's roads", () => {
     expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "roads", "plan"]);
   });
 
+  test("releaseEdition posts a release, and a later plan re-sends the edition's data", async () => {
+    const w = new FakeWorker();
+    let n = 0;
+    const c = createRouteClient(
+      () => w,
+      false,
+      () => {
+        n++;
+        return Promise.resolve(ne);
+      },
+    );
+    void c.plan(DETAILED);
+    await flush();
+    c.releaseEdition("atlas-data");
+    await flush();
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "release"]);
+    expect(w.sent[2]).toMatchObject({ type: "release", edition: "atlas-data" });
+    void c.plan(DETAILED);
+    await flush();
+    expect(n).toBe(2);
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "release", "roads", "plan"]);
+    // The built-in edition is never released, and with no worker nothing is sent.
+    c.releaseEdition("base");
+    c.releaseEdition("none");
+    expect(w.sent).toHaveLength(5);
+    const idle = new FakeWorker();
+    createRouteClient(() => idle).releaseEdition("atlas-1992");
+    expect(idle.sent).toHaveLength(0);
+  });
+
+  test("a release waits behind its edition's data still being read, and the plan on it", async () => {
+    const w = new FakeWorker();
+    let release: (b: EditionData) => void = () => {};
+    const c = createRouteClient(
+      () => w,
+      false,
+      () => new Promise<EditionData>((r) => (release = r)),
+    );
+    // A script lane's plan is waiting on the roads when the map moves on.
+    void c.plan(DETAILED, "script-1");
+    c.releaseEdition("atlas-data");
+    expect(w.sent).toHaveLength(0);
+    release(ne);
+    await flush();
+    // The plan still goes (and runs before the release, in the worker's order).
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "release"]);
+  });
+
   test("tiger edition data is sent once", async () => {
     const w = new FakeWorker();
     const files = {
@@ -587,6 +635,28 @@ describe("route client: an edition's roads", () => {
 });
 
 describe("route client: the Find index", () => {
+  test("index and address on the road-less map ask the built-in edition", async () => {
+    const w = new FakeWorker();
+    const asked: string[] = [];
+    const c = createRouteClient(
+      () => w,
+      false,
+      (e) => {
+        asked.push(e);
+        return Promise.resolve(null);
+      },
+    );
+    void c.index("none");
+    void c.address("none", "1 Main St, Hartford, CT");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.sent).toMatchObject([
+      { type: "index", edition: "base" },
+      { type: "address", edition: "base" },
+    ]);
+    // Nothing is read off a disc for it.
+    expect(asked).toEqual([]);
+  });
+
   test("index is a plain request the worker answers once; a plan does not supersede it", async () => {
     const w = new FakeWorker();
     const c = createRouteClient(() => w);

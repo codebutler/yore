@@ -55,8 +55,9 @@ import { loadAppModule } from "../../sdk/system/apps.ts";
 import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import type { RouteOptions } from "./router.ts";
 import { describePlace } from "./nearest.ts";
-import { ROAD_SOURCES, discMeta, editionData, getMapChoice } from "./data-source.ts";
-import type { MapChoice } from "./map-choice.ts";
+import { discMeta, editionData, getMapChoice } from "./data-source.ts";
+import { NO_ROADS } from "./catalog.ts";
+import { statusText, type MapChoice } from "./map-choice.ts";
 import { batch, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
@@ -292,12 +293,22 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         } else if (stops.waitingForIndex() || indexWaiters.length) ensureIndex();
       });
   };
+  const timelineDebug = storage.getBool("yore.atlas.timelineDebug");
+  /** The disc edition the worker was last asked about (released on a switch). */
+  let heldEdition: string | null = null;
   effect(() => {
     const edition = state.edition.get();
     untrack(() => {
+      // The worker holds one disc edition at a time (ruling 7): the one the
+      // map showed before goes.
+      if (heldEdition !== null && heldEdition !== edition) {
+        if (timelineDebug) console.debug("[atlas-timeline] release", heldEdition, "→", edition);
+        routeClient.releaseEdition(heldEdition);
+      }
+      heldEdition = edition === "base" || edition === NO_ROADS ? null : edition;
       // Read the disc's roads afresh on every switch to it: the plan the
       // switch runs must not use roads read off a disc since replaced.
-      if (edition !== "base") routeClient.forgetEdition(edition);
+      if (heldEdition !== null) routeClient.forgetEdition(edition);
       recheckEditionRouting();
       // A new edition's index gets its own retry.
       indexFailed = false;
@@ -823,13 +834,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   onCleanup(() => {
     if (nearestTimer) clearTimeout(nearestTimer);
   });
-  const editionText = computed(() => {
-    const id = state.edition.get();
-    const row = (ROAD_SOURCES as { id: string; label: string; builtin?: boolean }[]).find(
-      (s) => s.id === id,
-    );
-    return `Edition: ${row ? (row.builtin ? "Built-in" : row.label) : id}`;
-  });
+  // What the map shows for the trip's choice (map-choice.ts statusText).
+  const editionText = computed(() => statusText(mapChoice.get(), state.edition.get()));
 
   const status = new StatusBar()
     .gap(12)

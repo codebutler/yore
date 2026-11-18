@@ -322,7 +322,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     // then, even past a newer edition change that supersedes this one.
     if (stopsLoaded && !opening) owedStops = true;
     const mapChanged = has("map") || has("year") || has("edition") || has("mapEdition");
-    if (opening || mapChanged) showTripEdition(trip, restore);
+    if (opening || mapChanged) showTripMap(trip, restore);
     else {
       if (stopsLoaded) reresolveStale(untrack(() => models.edition.get()));
       payStops();
@@ -342,19 +342,16 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     stops.reresolve(onMap);
   };
 
-  /** Shows the trip's map: its edition in effect when that disc is here,
-   *  else the latest older one installed (never installing), then
-   *  re-resolves the stops planned on another. */
-  const showTripEdition = (trip: Trip, restore: Trip["view"]): void => {
+  /** Shows the trip's map (ruling 1, amended): its edition in effect when
+   *  that disc is here, else the latest older one installed, else no roads —
+   *  never the user's edition or the built-in highways under a year, and
+   *  never installing. Then re-resolves the stops planned on another. */
+  const showTripMap = (trip: Trip, restore: Trip["view"]): void => {
     tripMap = trip.map;
     if (JSON.stringify(untrack(() => models.mapChoice.get())) !== JSON.stringify(trip.map))
       models.mapChoice.set({ ...trip.map });
     const planned = plannedEdition();
-    // TODO(Task 3): showTripMap draws NO_ROADS; drop this swap. The road-less
-    // map is not drawn yet: until it is, a year with nothing
-    // installed at or before it shows the built-in map (and says so).
-    const choice = shownEdition(trip.map, (id) => env.installed(id));
-    const shown = choice === NO_ROADS ? "base" : choice;
+    const shown = shownEdition(trip.map, (id) => env.installed(id));
     const mine = ++ticket;
     void engine
       .showEdition(shown)

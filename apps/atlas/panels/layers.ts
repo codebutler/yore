@@ -106,12 +106,12 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
   // trip's map (one "Map" or "Year" edit) and their default.
   const pickEdition = async (id: string): Promise<void> => {
     const prev = untrack(() => ctx.mapChoice.get());
-    await ctx.engine.selectEdition(id);
-    const after = untrack(() => ctx.edition.get());
-    if (after !== id) return;
+    const next = choiceFromEdition(id, prev.year);
+    // The pick may install the edition in effect (Setup); false when it was
+    // cancelled, failed or superseded.
+    if (!(await ctx.engine.showChoice(next, { install: true }))) return;
     // A read-only trip keeps the map it was given (its radios are disabled).
     if (!untrack(() => ctx.trip.editable.get())) return;
-    const next = choiceFromEdition(id, prev.year);
     // The pick is the user's default either way.
     setMapChoice(next);
     if (next.map === prev.map && next.year === prev.year) {

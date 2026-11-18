@@ -14,7 +14,11 @@
 // An address query is superseded the same way by a newer one in its `lane`
 // (Find has one, each stop field its own), never by a plan.
 // A worker error rejects everything in flight, terminates it and respawns on
-// the next call (.claude/rules/workers.md).
+// the next call (.claude/rules/workers.md). `releaseEdition` posts
+// { type: "release", edition } (unanswered) once the edition's data, if it is
+// still being read, has been posted, so the worker never holds it again
+// behind the release. The road-less map ("none") has no places or addresses
+// of its own: its index and address queries ask the built-in edition.
 import type { TigerFiles } from "./data-source.ts";
 import {
   NO_AVOID,
@@ -24,6 +28,7 @@ import {
   type Superseded,
 } from "./route-plan.ts";
 import type { AddressAnswer } from "./address-answer.ts";
+import { NO_ROADS } from "./catalog.ts";
 import { isTigerEdition } from "./editions.ts";
 import type { SearchIndex } from "./search-index.ts";
 
@@ -69,6 +74,12 @@ export interface RouteClient {
   cancel(lane: string): void;
   /** Reads an edition's roads again before its next plan (its disc changed). */
   forgetEdition(edition: string): void;
+  /** Lets the worker drop everything it holds for a disc edition (its
+   *  network, opened disc, index, address shards): the map no longer shows
+   *  it (ruling 7: one disc edition at a time, plus the built-in). Work
+   *  already sent on it — a script lane's plan included — finishes first;
+   *  a later request on it sends its data again. "base" is never released. */
+  releaseEdition(edition: string): void;
   /** Ends the worker; a later call spawns a new one. */
   dispose(): void;
 }
@@ -162,7 +173,8 @@ export function createRouteClient(
 
   /** Posts an edition's roads once per worker; null when none are needed. */
   function roadsFor(edition: string): Promise<void> | null {
-    if (!editionRoads || edition === "base") return null;
+    // The road-less map has no roads to send (and nothing plans on it).
+    if (!editionRoads || edition === "base" || edition === NO_ROADS) return null;
     const w = ensure();
     let p = posted.get(edition);
     if (!p) {
@@ -234,15 +246,18 @@ export function createRouteClient(
       return send<number[]>({ type: "optimize", stops, edition, avoid }, null, roadsFor(edition));
     },
     index(edition = "base") {
-      return send<SearchIndex>({ type: "index", edition }, null, roadsFor(edition));
+      // Find on the road-less map searches the built-in places (ruling 2).
+      const on = edition === NO_ROADS ? "base" : edition;
+      return send<SearchIndex>({ type: "index", edition: on }, null, roadsFor(on));
     },
     address(edition, query, lane = "find") {
+      const on = edition === NO_ROADS ? "base" : edition;
       supersede(`address:${lane}`);
       return send<AddressAnswer | Superseded>(
-        { type: "address", edition, query, lane, debug: addressDebug },
+        { type: "address", edition: on, query, lane, debug: addressDebug },
         `address:${lane}`,
         // Only a TIGER edition has addresses: Detailed's roads are not read for one.
-        isTigerEdition(edition) ? roadsFor(edition) : null,
+        isTigerEdition(on) ? roadsFor(on) : null,
       );
     },
     cancel(lane) {
@@ -252,6 +267,27 @@ export function createRouteClient(
     },
     forgetEdition(edition) {
       posted.delete(edition);
+    },
+    releaseEdition(edition) {
+      if (edition === "base" || edition === NO_ROADS) return;
+      const sent = posted.get(edition);
+      posted.delete(edition);
+      // No worker: it holds nothing (a new one starts empty).
+      const w = worker;
+      if (!w) return;
+      const post = (): void => {
+        // A later request on the edition sent its data again meanwhile: keep it.
+        if (worker !== w || posted.has(edition)) {
+          dbg("release", edition, "skipped (sent again)");
+          return;
+        }
+        dbg("release", edition);
+        w.postMessage({ type: "release", edition });
+      };
+      // Behind its data still being read (and anything waiting on it), so the
+      // release is never overtaken by the data it releases.
+      if (sent) void sent.then(post);
+      else post();
     },
     dispose() {
       fail(new Error("atlas route client disposed"));

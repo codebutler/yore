@@ -408,19 +408,19 @@ export function disableOverlay(id: string) {
 
 /**
  * Load the dataset for the active edition on launch, WITHOUT triggering any
- * install: the remembered choice's edition if its disc is still installed (instant,
- * offline mount), else the base map. A corrupt/unreadable disc also falls back.
+ * install: the map the remembered choice shows (its latest installed, current
+ * edition at or before the year — instant, offline mount; the road-less map
+ * when there is none), else the base map. A corrupt/unreadable disc also falls back.
  * The terrain overlay is attached if the user previously enabled it.
  */
 export async function loadActive() {
   // The amended rule: the latest installed, current edition at or before the
-  // year (a stale disc would open Setup on mount).
+  // year (a stale disc would open Setup on mount), else no roads.
   const current = await currentEditions();
-  const shown = shownEdition(getMapChoice(), (e) => current.has(e));
-  // TODO(Task 3): load the road-less map for NO_ROADS instead of base.
-  const id = shown === NO_ROADS ? "base" : shown;
+  const id = shownEdition(getMapChoice(), (e) => current.has(e));
   let ds;
-  if (id !== "base" && (await editionInstalled(id))) {
+  if (id === NO_ROADS) ds = await loadRoadless();
+  else if (id !== "base" && (await editionInstalled(id))) {
     try {
       const base = await ensureDisc(id); // already installed → instant mount
       ds = await loadFromDisc(base, id);
@@ -431,6 +431,17 @@ export async function loadActive() {
     ds = await loadBase();
   }
   return attachOverlays(ds);
+}
+
+/**
+ * The road-less map (NO_ROADS, ruling 2): the built-in land, water and state
+ * lines with no roads, no cities and no towns — a year with no installed
+ * edition at or before it. Find still searches the built-in places (the
+ * route worker's index), but nothing is drawn to plan on.
+ */
+export async function loadRoadless(): Promise<AtlasDataset> {
+  const { secondaryRoads: _secondary, ...land } = await loadBase();
+  return { ...land, roads: [], cities: [], towns: [], edition: NO_ROADS };
 }
 
 /** Is an edition's disc installed at the catalog's current version? (A
@@ -463,18 +474,21 @@ export async function currentEditions(): Promise<Set<string>> {
  */
 export async function loadInstalledEdition(id: string) {
   if (id === "base") return attachOverlays(await loadBase());
+  if (id === NO_ROADS) return attachOverlays(await loadRoadless());
   const base = await ensureDisc(id);
   return attachOverlays(await loadFromDisc(base, id));
 }
 
 /**
- * Switch to an edition from the Layers panel: "base" loads the vendored map; any other
+ * Switch to an edition from the Layers panel: "base" loads the vendored map,
+ * NO_ROADS the road-less map; any other
  * id installs the disc on demand (Setup wizard) if needed, mounts it and loads it.
  * Remembers nothing (the caller saves the map choice). Rejects with CancelError
  * if the user cancels.
  */
 export async function loadEdition(id: string) {
   if (id === "base") return attachOverlays(await loadBase());
+  if (id === NO_ROADS) return attachOverlays(await loadRoadless());
   const base = await ensureDisc(id);
   return attachOverlays(await loadFromDisc(base, id));
 }

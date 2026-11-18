@@ -363,16 +363,23 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     const planned = plannedEdition();
     const shown = shownEdition(trip.map, (id) => env.installed(id));
     const mine = ++ticket;
-    void engine
-      .showEdition(shown)
-      .catch(() => false)
-      .then((ok) => {
+    /** The map that was put up: `shown`, or — a year whose disc cannot be
+     *  read — the road-less map, never the map shown before (the boot's,
+     *  possibly the built-in highways). Null when nothing was. */
+    const putUp = async (): Promise<string | null> => {
+      if (await engine.showEdition(shown).catch(() => false)) return shown;
+      if (trip.map.map !== "year" || shown === NO_ROADS || disposed || mine !== ticket) return null;
+      dbg("unreadable", shown, "→", NO_ROADS);
+      return (await engine.showEdition(NO_ROADS).catch(() => false)) ? NO_ROADS : null;
+    };
+    void putUp()
+      .then((up) => {
         // A newer show (or a map edit) took over: the trip is open either way.
         if (disposed || mine !== ticket) {
           markOpened();
           return;
         }
-        if (ok && untrack(() => models.edition.get()) !== shown) models.edition.set(shown);
+        if (up !== null && untrack(() => models.edition.get()) !== up) models.edition.set(up);
         const onMap = untrack(() => models.edition.get());
         editionNote.set(editionNoteText(planned, onMap));
         if (onMap !== planned) dbg("edition", planned, "→", onMap);

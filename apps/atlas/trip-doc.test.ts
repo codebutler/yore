@@ -531,6 +531,37 @@ describe("bindTrip", () => {
     expect(sets.length).toBe(0);
   });
 
+  test("a year trip whose disc cannot be read shows no roads, never the map before it", async () => {
+    const { doc, sets } = fakeDoc(tripValue({ map: on("atlas-1992") }));
+    // The window opened on the user's built-in map.
+    const f = fakeModels("base");
+    f.models.engine.showEdition = (id: string) => {
+      f.calls.shown.push(id);
+      return id === "atlas-1992" ? Promise.reject(new Error("unreadable")) : Promise.resolve(true);
+    };
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"]));
+    await settle();
+    expect(f.calls.shown).toEqual(["atlas-1992", "none"]);
+    expect(f.models.edition.get()).toBe("none");
+    expect(binding.editionNote.get()).toBe(
+      "Planned on the 1992 map — that disc is not installed here.",
+    );
+    expect(sets.length).toBe(0);
+  });
+
+  test("Detailed whose disc cannot be read keeps the map it has", async () => {
+    const { doc } = fakeDoc(tripValue({ map: on("atlas-data") }));
+    const f = fakeModels("base");
+    f.models.engine.showEdition = (id: string) => {
+      f.calls.shown.push(id);
+      return Promise.resolve(id !== "atlas-data");
+    };
+    bindTrip(doc, f.models, env(["base", "atlas-data"]));
+    await settle();
+    expect(f.calls.shown).toEqual(["atlas-data"]);
+    expect(f.models.edition.get()).toBe("base");
+  });
+
   test("opened settles only once the trip's own map is shown", async () => {
     const { doc } = fakeDoc(tripValue({ map: { map: "year", year: 1850 } }));
     const f = fakeModels();

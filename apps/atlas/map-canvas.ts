@@ -46,6 +46,7 @@ import {
   type LonLat,
 } from "./measure.ts";
 import { choiceStep, loadShownEdition } from "./map-editions.ts";
+import { untrack } from "../../sdk/std/signal.ts";
 import { NO_ROADS } from "./catalog.ts";
 import type { MapChoice } from "./map-choice.ts";
 import {
@@ -1715,6 +1716,13 @@ export function mountAtlasEngine(
     state.edition.set(ds.edition || "base");
   }
 
+  const LOADING = "Loading roads…";
+  /** The latest show clears a "Loading roads…" a superseded one left (a
+   *  superseded show never touches the message: the latest one owns it). */
+  function clearLoading(): void {
+    if (untrack(() => state.message.get()) === LOADING) state.message.set("");
+  }
+
   async function showChoice(c: MapChoice, opts: { install: boolean }): Promise<boolean> {
     const mine = ++showTicket;
     await booted;
@@ -1731,12 +1739,15 @@ export function mountAtlasEngine(
         // The edition in effect is not here (or is stale): the user asked
         // for it, so Setup installs or updates it.
         tdbg("install", step.edition);
-        state.message.set("Loading roads…");
+        state.message.set(LOADING);
         ds = (await loadEdition(step.edition)) as AtlasData;
       } else {
         tdbg("show", JSON.stringify(c), "shown", step.edition);
-        if (step.edition === onMap) return true;
-        if (step.edition !== NO_ROADS) state.message.set("Loading roads…");
+        if (step.edition === onMap) {
+          clearLoading();
+          return true;
+        }
+        if (step.edition !== NO_ROADS) state.message.set(LOADING);
         ds = (await loadInstalledEdition(step.edition)) as AtlasData;
       }
       if (superseded()) return false;
@@ -1746,7 +1757,7 @@ export function mountAtlasEngine(
       state.message.set(label ? `${label} loaded.` : "");
       return true;
     } catch (err) {
-      if (isDisposed()) return false;
+      if (isDisposed() || superseded()) return false;
       if (err instanceof CancelError) {
         state.message.set("");
         return false;
@@ -1762,18 +1773,25 @@ export function mountAtlasEngine(
     await booted;
     // No map at all (the boot load failed): nothing is shown.
     if (quitting || !data) return false;
-    if (id === (data.edition || "base")) return true;
+    const latest = (): boolean => mine === showTicket && !hasQuit();
+    if (id === (data.edition || "base")) {
+      clearLoading();
+      return true;
+    }
     try {
       const ds = (await loadShownEdition(id, {
         installed: editionCurrent,
         load: loadInstalledEdition,
       })) as AtlasData | null;
-      if (!ds || hasQuit() || mine !== showTicket) return false;
+      if (!latest()) return false;
+      clearLoading();
+      if (!ds) return false;
       // No fit: the trip's own view is restored by whoever opened it.
       adoptShown(ds);
       return true;
     } catch (err) {
       console.warn("atlas: edition show failed", err);
+      if (latest()) clearLoading();
       return false;
     }
   }

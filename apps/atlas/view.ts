@@ -294,21 +294,22 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       });
   };
   const timelineDebug = storage.getBool("yore.atlas.timelineDebug");
-  /** The disc edition the worker was last asked about (released on a switch). */
-  let heldEdition: string | null = null;
+  /** Every disc edition the map has shown: the worker may hold any of them
+   *  (a script's plan re-sends a released one), so each switch releases all
+   *  but the one shown — the client posts only for those it holds. */
+  const shownDiscs = new Set<string>();
   effect(() => {
     const edition = state.edition.get();
     untrack(() => {
-      // The worker holds one disc edition at a time (ruling 7): the one the
-      // map showed before goes.
-      if (heldEdition !== null && heldEdition !== edition) {
-        if (timelineDebug) console.debug("[atlas-timeline] release", heldEdition, "→", edition);
-        routeClient.releaseEdition(heldEdition);
-      }
-      heldEdition = edition === "base" || edition === NO_ROADS ? null : edition;
+      // The worker holds one disc edition at a time (ruling 7).
+      for (const other of shownDiscs)
+        if (other !== edition && routeClient.releaseEdition(other) && timelineDebug)
+          console.debug("[atlas-timeline] release", other, "→", edition);
+      const disc = edition !== "base" && edition !== NO_ROADS;
+      if (disc) shownDiscs.add(edition);
       // Read the disc's roads afresh on every switch to it: the plan the
       // switch runs must not use roads read off a disc since replaced.
-      if (heldEdition !== null) routeClient.forgetEdition(edition);
+      if (disc) routeClient.forgetEdition(edition);
       recheckEditionRouting();
       // A new edition's index gets its own retry.
       indexFailed = false;

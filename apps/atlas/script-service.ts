@@ -166,8 +166,13 @@ export function createAtlasService(target: () => Promise<AtlasScriptTarget>) {
       if (places.length < 2)
         throw new YoreError("a route needs two stops or more", "INVALID_ARGUMENT");
       const roundTrip = options?.roundTrip ?? false;
+      // Read once, after the stops: the map may have turned road-less while
+      // they were looked up, and the plan goes on exactly this edition.
+      const edition = t.edition();
+      if (edition === NO_ROADS)
+        throw new YoreError("the map shows no roads to plan on", "NO_ROUTE");
       const req: PlanRequest = {
-        edition: t.edition(),
+        edition,
         stops: places.map((p) => ({ lon: p.lon, lat: p.lat, label: p.label })),
         options: {
           objective: options?.objective ?? "quickest",

@@ -74,7 +74,7 @@ export interface BoundPreviewOptions {
 }
 
 /** The row kinds whose value is a scalar the designer paints as it is. A
- *  list row (a Repeater's Items, a Select's options) reads as a scalar but
+ *  list row (a Repeater's or a Select's Items) reads as a scalar but
  *  is not one; a preview carrying it would paint "" over the real rows. */
 const SCALAR_ROWS: ReadonlySet<string> = new Set([
   "text",

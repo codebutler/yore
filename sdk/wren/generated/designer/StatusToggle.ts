@@ -263,4 +263,5 @@ export const StatusToggleDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  placed: [["minW", 0], ["minH", 0], ["overflow", "hidden"], ["nowrap"]],
 };

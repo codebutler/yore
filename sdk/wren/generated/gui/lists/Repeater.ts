@@ -3,6 +3,8 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { IndexRange } from "./IndexRange.ts";
+import { RepeaterContentHeightChangeEvent } from "./RepeaterContentHeightChangeEvent.ts";
 import { RepeaterItemActivateEvent } from "./RepeaterItemActivateEvent.ts";
 import { RepeaterRowRequest } from "./RepeaterRowRequest.ts";
 import { RepeaterSelectionChangeEvent } from "./RepeaterSelectionChangeEvent.ts";
@@ -18,18 +20,39 @@ export const Repeater = defineClass("Repeater", {
   extends: Widget,
   constructors: { new: ctor({}, "Makes an empty list.", { host: true }) },
   props: {
+    selectedItem: prop(
+      t.optional(t.any),
+      "The item whose row is picked (null: none), of the rows `items` keeps; setting it picks the row holding that item.",
+      {
+        wren: { get: "return Signal.pick_(this)", set: "Signal.pick_(this, value)" },
+        bind: "bindSelectedItem",
+      },
+    ),
     rowCount: prop(
       t.num,
       "Builds its rows as they come into view: the list has `count` rows, and for each one it shows it hands the program an empty row to fill (`onRowNeeded`), which it gives back when the row leaves the view (`onRowReleased`). A long list costs only the rows on screen. A new count keeps the rows already shown below it; the program refills a row whose item changed. Picking, the keys and the empty note work as for any rows.",
       {
         wren: { get: "return this.getRowCount()", set: "this.rowCount(value)" },
+        reads: t.num,
         docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Row %(e.index)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowCount = 5000\nSystem.print(list.rowCount) //> 5000\n```',
+      },
+    ),
+    rowKeys: prop(
+      t.list(t.oneOf(t.string, t.num)),
+      "Builds its rows as they come into view, one for each key (`rowCount` with a key per row): the program keys its items, and a row stands for its key, not its place. When the keys change, a row whose key is still there moves with it and is not asked for again; a row whose key left goes back to the program (`onRowReleased`). The pick follows its key, and clears when the key leaves. Each key appears once. A list bound to Items (`items(source)`) owns its keys: keys given here replace them until the items next change, when the list sends its own again.",
+      {
+        wren: { get: "return this.getRowKeys()", set: "this.rowKeys(value)" },
+        reads: t.list(t.oneOf(t.string, t.num)),
+        docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Item %(e.key)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowKeys = ["ada", "grace"]\nlist.rowKeys = ["alan", "ada", "grace"]\nSystem.print(list.rowCount) //> 3\n```',
       },
     ),
     estimatedRowSize: prop(
       t.num,
       "The size of a row not yet shown, in pixels (a column's row height, a row's row width): rows shown are measured. 24 by default.",
-      { wren: { get: "return this.getEstimatedRowSize()", set: "this.estimatedRowSize(value)" } },
+      {
+        wren: { get: "return this.getEstimatedRowSize()", set: "this.estimatedRowSize(value)" },
+        reads: t.num,
+      },
     ),
     direction: prop(
       t.enum(["column", "row"]),
@@ -37,11 +60,13 @@ export const Repeater = defineClass("Repeater", {
       {
         wren: { get: "return this.getDirection()", set: "this.direction(value)" },
         bind: "bindDirection",
+        reads: t.enum(["column", "row"]),
       },
     ),
     empty: prop(t.string, "Sets the note shown while there are no rows.", {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
     rowsSelectable: prop(
       t.bool,
@@ -49,11 +74,12 @@ export const Repeater = defineClass("Repeater", {
       {
         wren: { get: "return this.isRowsSelectable()", set: "this.rowsSelectable(value)" },
         bind: "bindRowsSelectable",
+        reads: t.bool,
       },
     ),
     selectedIndex: prop(
       t.optional(t.num),
-      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With rows on request (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.",
+      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With keyed rows (`rowKeys`) the pick is the key at that index and follows it; with only a count (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again. A place the list does not have (past its rows, or any place before it has rows) is refused with an error; a pick made before its row arrives is `selectedKey`'s.",
       {
         wren: {
           get: 'Signal.live_(this, "selectedIndex") {|fn| this.onSelectionChange(fn) }\nreturn this.getSelectedIndex()',
@@ -62,8 +88,23 @@ export const Repeater = defineClass("Repeater", {
         bind: "bindSelectedIndex",
       },
     ),
+    selectedKey: prop(
+      t.optional(t.oneOf(t.string, t.num)),
+      "Picks the row with that key (`rowKeys`; null: none). The pick stays on the key when the rows move, and clears when the key leaves. A key no row has yet waits for it: the index is null until a row with that key arrives, and a change of keys without it clears it silently. A list with only a count, or rows of its own, keys each row by its index.",
+      { wren: { get: "return this.getSelectedKey()", set: "this.selectedKey(value)" } },
+    ),
   },
   methods: {
+    moveByKey: method(
+      {
+        sample: t.record(
+          { key: t.string, shift: t.bool, alt: t.bool, ctrl: t.bool, meta: t.bool },
+          "RepeaterKeySample",
+        ),
+      },
+      t.bool,
+      "Moves the pick as the list's own keys would — Up/Down/Home/End/PageUp/ PageDown (a page is the rows in view), or characters typed (the next row whose text starts with them) — and scrolls the row into view, as a pick made in code: it is not reported. For a list another control drives (a drop-down's open list follows the keys its button holds). A chord is not the list's. True when the key is the list's.",
+    ),
     rowCount: method(
       { count: t.num },
       t.void,
@@ -71,7 +112,35 @@ export const Repeater = defineClass("Repeater", {
       {
         fluent: true,
         nowait: true,
+        after: "Signal.keysSet_(this)",
         docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Row %(e.index)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowCount = 5000\nSystem.print(list.rowCount) //> 5000\n```',
+      },
+    ),
+    rowKeys: method(
+      { keys: t.list(t.oneOf(t.string, t.num)) },
+      t.void,
+      "Builds its rows as they come into view, one for each key (`rowCount` with a key per row): the program keys its items, and a row stands for its key, not its place. When the keys change, a row whose key is still there moves with it and is not asked for again; a row whose key left goes back to the program (`onRowReleased`). The pick follows its key, and clears when the key leaves. Each key appears once. A list bound to Items (`items(source)`) owns its keys: keys given here replace them until the items next change, when the list sends its own again.",
+      {
+        fluent: true,
+        nowait: true,
+        after: "Signal.keysSet_(this)",
+        docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Item %(e.key)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowKeys = ["ada", "grace"]\nlist.rowKeys = ["alan", "ada", "grace"]\nSystem.print(list.rowCount) //> 3\n```',
+      },
+    ),
+    getRowKeys: method(
+      {},
+      t.list(t.oneOf(t.string, t.num)),
+      "The key of each row, in order (a list with only a count: its indexes).",
+    ),
+    spliceRowKeys: method(
+      { at: t.num, removed: t.num, keys: t.list(t.oneOf(t.string, t.num)), expected: t.num },
+      t.void,
+      "Changes the keys of the rows on request in one place: the `removed` keys from `at` go and `keys` take their place, as `rowKeys` with the whole list would. A program whose items changed in one place (an append, a removal, an insert) sends only the keys that came or went, not every key. The rows must have keys already (`rowKeys`), and `expected` is how many the caller last gave them: a list whose keys someone else changed since (another `rowKeys` or `rowCount`) refuses the splice rather than splicing keys it does not hold. A list bound to Items (`items(source)`) owns its keys and splices them itself.",
+      {
+        fluent: true,
+        nowait: true,
+        after: "Signal.keysSet_(this)",
+        docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new()\nlist.onRowNeeded {|e| e.row.child(Text.new("Item %(e.key)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowKeys = ["ada", "grace"]\nlist.spliceRowKeys(1, 0, ["alan"], 2)\nSystem.print(list.rowKeys) //> [ada, alan, grace]\n```',
       },
     ),
     getRowCount: method({}, t.num, "How many rows it has (built or not)."),
@@ -82,6 +151,41 @@ export const Repeater = defineClass("Repeater", {
       { fluent: true, nowait: true },
     ),
     getEstimatedRowSize: method({}, t.num, "The size of a row not yet shown."),
+    virtual: method(
+      {
+        options: t.record(
+          { estimateSize: t.num, overscan: t.optional(t.num), measureRows: t.optional(t.bool) },
+          "ListVirtualOptions",
+        ),
+      },
+      t.void,
+      "Windows the rows: only the ones near the view exist. `estimateSize` is a row's size until it is shown; with `measureRows` each row shown is measured (rows of varying size), else every row is that size. `overscan` rows are kept ready beyond each edge of the view (8 by default).",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nvar list = Repeater.new().virtual({"estimateSize": 20})\nlist.onRowNeeded {|e| e.row.child(Text.new("Row %(e.index)")) }\nlist.onRowReleased {|e| e.row.dispose() }\nlist.rowCount = 1000\nSystem.print(list.estimatedRowSize) //> 20\n```',
+      },
+    ),
+    scrollToIndex: method(
+      { index: t.num },
+      t.bool,
+      "Scrolls so the row at `index` is at the top (as far as the rows go); true when the list moved.",
+    ),
+    revealIndex: method(
+      { index: t.num },
+      t.void,
+      "Scrolls the row at `index` into view by the nearest edge (no scroll when it is in view already), whether or not it is built now: a program's keyboard choice (a palette's arrow keys) follows it.",
+    ),
+    restoreTop: method(
+      { index: t.num, sizes: t.list(t.num) },
+      t.void,
+      "Puts the row at `index` under the top edge again, with the sizes the rows had (`sizes`, by index), after the list was built anew: a transcript that keeps its place. The row stays there while rows above it are measured, until the reader scrolls.",
+    ),
+    visibleRange: method(
+      {},
+      t.value(IndexRange),
+      "The rows that exist now (a windowed list; every row otherwise).",
+    ),
     direction: method(
       { value: t.enum(["column", "row"]) },
       t.void,
@@ -131,15 +235,26 @@ export const Repeater = defineClass("Repeater", {
     selectedIndex: method(
       { index: t.optional(t.num) },
       t.void,
-      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With rows on request (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again.",
-      { fluent: true, nowait: true },
+      "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With keyed rows (`rowKeys`) the pick is the key at that index and follows it; with only a count (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again. A place the list does not have (past its rows, or any place before it has rows) is refused with an error; a pick made before its row arrives is `selectedKey`'s.",
+      { fluent: true, nowait: true, after: "Signal.codePickAt_(this, index)" },
     ),
-    getRows: method(
+    getRowWidgets: method(
       {},
       t.list(t.handle(WidgetNode)),
-      "Its rows, in order: every one it holds, whether or not it is drawn now (a long list draws only the rows near the view). Rows on request (`rowCount`) are only the ones built now, near the view.",
+      "Its row widgets, in order: every one it holds, whether or not it is drawn now (a long list draws only the rows near the view). Rows on request (`rowCount`) are only the ones built now, near the view.",
     ),
     getSelectedIndex: method({}, t.optional(t.num), "The index of the picked row, or null."),
+    selectedKey: method(
+      { key: t.optional(t.oneOf(t.string, t.num)) },
+      t.void,
+      "Picks the row with that key (`rowKeys`; null: none). The pick stays on the key when the rows move, and clears when the key leaves. A key no row has yet waits for it: the index is null until a row with that key arrives, and a change of keys without it clears it silently. A list with only a count, or rows of its own, keys each row by its index.",
+      { fluent: true, nowait: true, after: "Signal.codePick_(this, key)" },
+    ),
+    getSelectedKey: method(
+      {},
+      t.optional(t.oneOf(t.string, t.num)),
+      "The key of the picked row (or of a pick waiting for its row), or null.",
+    ),
     bindSelectedIndex: method(
       { signal: t.follows(t.num) },
       t.void,
@@ -148,6 +263,32 @@ export const Repeater = defineClass("Repeater", {
         wren: 'Signal.bind_(this, "selectedIndex", signal) {|v| this.selectedIndex(v) }\nreturn this',
         fluent: true,
       },
+    ),
+    items: method(
+      {
+        source: t.follows(t.list(t.typeParam("T", t.any)), { orValue: true }),
+        render: t.fn({ item: t.typeParam("T", t.any), index: t.num }),
+      },
+      t.void,
+      "Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render makes an item's row, built only while the list shows it, and an item kept by identity keeps its row wherever it moves.",
+      {
+        wren: "return Signal.rows_(this, source, render)",
+        fluent: true,
+        typeParams: [{ name: "T" }],
+        docs: 'render gets the item and, when it takes two parameters, its place when the row was built: a row kept as items move is not built again, so that index is not kept up to date.\n\n```wren\nimport "gui/lists" for Repeater\nimport "gui/toolkit" for Text\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Repeater.new().items(names) {|name| Text.new(name) }\nnames.value = ["Hedy"] + names.value\n```',
+      },
+    ),
+    linkSelectedItem: method(
+      { cell: t.cell(t.any) },
+      t.void,
+      "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick (the user's, or one made in code with selectedIndex or selectedKey) writes the row's item, and an item that leaves the list clears the cell.",
+      { wren: "Signal.pickLink_(this, cell)\nreturn this", fluent: true },
+    ),
+    bindSelectedItem: method(
+      { source: t.follows(t.any) },
+      t.void,
+      "Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).",
+      { wren: "Signal.pickBind_(this, source)\nreturn this", fluent: true },
     ),
     linkSelectedIndex: method(
       { cell: t.cell(t.num) },
@@ -168,6 +309,10 @@ export const Repeater = defineClass("Repeater", {
       { e: t.value(RepeaterRowRequest) },
       "A row left the view (or the list): `e.row` is the program's again, to dispose with whatever it built for it.",
     ),
+    ContentHeightChange: event(
+      { e: t.value(RepeaterContentHeightChangeEvent) },
+      "The rows' total size changed (a windowed list): its height in a column, its width in a row.",
+    ),
     SelectionChange: event(
       { e: t.value(RepeaterSelectionChangeEvent) },
       "The user picked a row (a click, or a navigation key), or the picked row left: its index, or null.",
@@ -177,5 +322,6 @@ export const Repeater = defineClass("Repeater", {
       "The user activated a row: Enter on the picked row, or a double-click.",
     ),
   },
+  wren: "rowsState_ { _rowsState }\nrowsState_=(value) { _rowsState = value }",
   wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

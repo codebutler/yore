@@ -1043,7 +1043,7 @@ class PdfPages is Widget {
 
   // Fits the pages to the view: `"width"` (a page's width) or `"page"` (all
   // of a page). The scale follows the view's size.
-  fit as "width" or "page"
+  fit as "width" or "page" or Null
 
   // Fits the pages to the view: `"width"` (a page's width) or `"page"` (all
   // of a page). The scale follows the view's size.

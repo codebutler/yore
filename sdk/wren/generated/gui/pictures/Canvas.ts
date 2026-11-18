@@ -20,7 +20,7 @@ export const Canvas = defineClass("Canvas", {
     animate: prop(
       t.bool,
       "Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.",
-      { wren: { get: "return this.getAnimate()", set: "this.animate(value)" } },
+      { wren: { get: "return this.getAnimate()", set: "this.animate(value)" }, reads: t.bool },
     ),
   },
   methods: {

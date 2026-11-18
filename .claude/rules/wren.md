@@ -780,6 +780,34 @@ registers every class by its bare name (`Refs_.registerClass`,
 `ClassModules_`), so generation fails when two modules would generate classes
 of one name (`gui/styled-text`'s `Run` and a second `Run`). Rename one.
 
+## The runtime keeps no per-widget code
+
+The Wren runtime, the bindings generator and Wrench (`sdk/wren/runtime/`,
+`sdk/wren/gen/`, `sdk/wren/bindings/`, `apps/wrench/`) never branch on a
+widget or a tray kind. What one can do is DECLARED on it — `@wren-*` tags on
+the TypeScript class (below), `#tray…` attributes on a Wren library class —
+and the runtime reads the declarations. A new widget or kind that needs
+something new gets a new tag or attribute, never an `if`, a `case`, a table
+keyed by its name or a `Wrench<Name>_` bridge class.
+
+**Gate:** `scripts/check-wren-runtime-widget-names.mjs`, run by
+`bun run typecheck`, no ledger. Its names are every generated designer
+control and tray kind/class (`sdk/wren/generated/designer`,
+`sdk/wren/generated/tray`), not a list of its own. It flags a name used to
+decide or look up — compared, a `case`, a list/Set element, an index, an
+object key, `.has/.get/.startsWith/…("X")`, a literal type, a constant,
+enum value or parameter default holding one, `instanceof X`,
+`Wrench<Name>…_` — and, in the Wren the runtime emits, `is X` and `== "X"`.
+A name as a property value or call argument (`label: "Text"`, template seed
+data) is data and passes; comments and `*.test.ts` are skipped. A use that
+is not per-widget handling carries `// wren-name-ok: <why>` on its line or
+the line above (a Wren comment inside emitted Wren works too): std/signal's
+`Signal`/`Computed` read as the reactive core a binding follows, a reserved
+global, an event that shares a widget's name. A marker needs its reason and
+must cover a hit. Wrench asks whether a type is a cell through
+`apps/wrench/cell-type.ts` (`heldType`, `isCell`), the one marked place
+there, rather than comparing class names at each site.
+
 ## Bindings — generated from the TypeScript
 
 Every Wren class a script calls into on the host is **generated from the
@@ -1001,7 +1029,30 @@ property, released with the scope that made it), where TypeScript's
 `Widget.bind*` stacks a second effect (only `Command.bindEnabled`/
 `bindChecked` replace there); a class with a fluent
 `children(list)` gets `each(signal) {|item| … }` (keyed by identity,
-`replaceChildren` on the host, a removed row disposed); and a
+`replaceChildren` on the host, a removed row disposed); a class with the
+on-request rows API (fluent `rowKeys(list)`, `spliceRowKeys(at, removed,
+list, expected)` and `selectedKey(key)`, and the RowNeeded, RowReleased and
+SelectionChange events — found by the API's shape on any class, never by a
+name: Repeater and every subclass, and Select, a Widget that declares the
+API itself) gets `items(source) {|item, index| … }` (`Signal.rows_`: one
+row per item, keyed by identity — two equal strings are two rows — built
+only while the list shows it, moved and never rebuilt when its item moves,
+its scope disposed when it is released; one key may have several rows live
+at once — a drop-down's face and its open list — each with its own scope;
+`Signal.rowIndex_` is the live index cell of the row being built; a change
+of items in one place sends only the keys that came or went with
+`spliceRowKeys`, whose `expected` is the count the list last sent, and the
+host refuses a splice whose count is not its own. A list bound to Items
+owns its keys: the program's own `rowKeys`, `spliceRowKeys`, `rowCount` or
+`entries` is followed by `Signal.keysSet_` (the generator's `after`, by the
+same shape rule), and the next change of items sends the keys whole
+instead of splicing ones the host no longer holds — a one-way post's
+refusal would reach the program as an error and never `Rows_`) and `selectedItem` with `linkSelectedItem` /
+`bindSelectedItem` (`Signal.pick_`: the pick by item, read back through
+`getSelectedKey()`, cleared — never moved to a neighbour — when its item
+leaves); a class's own member of an inherited member's name decides that
+name in the descriptor types (`items(source, render)` over the widget's
+`items(value)`, which still answers its own wire); and a
 reader-backed property that an event of its class reports (`Slider.value`
 by `onInput`, `checked` by `onChange`) is LIVE — a computed that reads it
 subscribes to that event and runs again. Every host-fired block runs in its own
@@ -1023,17 +1074,22 @@ window of the calling program (its `Caller` window's app: Scribe passes its
 own window). With no environment and no shown owner there is no window host,
 and `show()` throws.
 
-**Not generated: `sdk/wren/gen/not-generated.ts`.** G1 generated every
-toolkit widget's whole public API. What the bindings still leave out of a
-service module is listed there, each entry (`Name`, `Class.member`, `*`
-globs) with its reason, in one of two categories: `AFTER_RELEASE` (work
-scheduled for later — Slide's authoring surfaces) and `TS_ONLY` (a member
-Wren cannot have by design: a handler whose answer is due while the browser
-event is still running, a live Yjs binding, transferred buffers). Help's API
-Reference shows the reason on the Wren page. An entry that matches nothing
-is a generation error, and `not-generated.test.ts` pins both lists, so adding
-an entry is a review question. The module form of `TS_ONLY` is a public
-module that is not a Wren service (`sdk/gui/canvas-surface.ts`,
+**Not generated: `@wren-ts-only` and `@wren-after-release`.** G1 generated
+every toolkit widget's whole public API. What the bindings still leave out
+of a service module says so on the declaration itself — a class, a member,
+a field of a value interface or a module export — with the reason, in one of
+two categories: `@wren-after-release <reason>` (work scheduled for later —
+Slide's authoring surfaces) and `@wren-ts-only <reason>` (a member Wren
+cannot have by design: a handler whose answer is due while the browser
+event is still running, a live Yjs binding, transferred buffers). There is
+no name list: the generator records each one on the IR (`ProgramIR.leftOut`:
+key, kind, reason, file), and Help's API Reference shows the reason on the
+Wren page from it (`scripts/help-reference.ts`). The reason is a sentence;
+a declaration is left out for one reason (the two tags, and `@wren-hidden`,
+contradict), and a member whose type reaches a left-out class must be left
+out too. `not-generated.test.ts` pins the tagged set with its reasons, so
+adding one is a review question. The module form of `@wren-ts-only` is a
+public module that is not a Wren service (`sdk/gui/canvas-surface.ts`,
 `sdk/gui/environment.ts`): what a Wren program gets another way.
 
 **Caller context.** A parameter, or a field of a top-level options
@@ -1082,9 +1138,49 @@ sees. An error with a string `.code` reads `CODE: message`.
 | `@wren-borrowed` | an `on<Stem>(handler)` hook | The event sample includes a value valid only during the current interpret, such as `Canvas.onPaint`'s `Painter`. If the event fires synchronously inside a host call, the bindings answer that call early with the block, before its frame can be flushed. Ordinary events fired inside a host call keep their deferred order. |
 | `@wren-hold key` | a key `on<Stem>(handler)` hook whose sample has `@wren-local preventDefault()` | The toolkit holds a replayable key default for its Wren block. The VM posts `__wren.answer` when the block prevents, returns or first waits. Tagged: `Widget.onKeyDown`, `TextControl.onKeys`, `Window.onKey`. |
 | `@wren-local [field.member]` | a value's no-argument method (an event sample's `preventDefault()`/`consume()`) | Answered in the VM: the call is recorded as `<name>Called_`; a held key also posts its answer immediately through `__wren.answer` (a worker VM cannot reply to an event synchronously). With `field.member` the VM body also calls that member of the value's field (`DragStartSample.preventDefault` is `@wren-local source.cancelDrag`: a block that calls it stops the drag itself). It leaves an interface a value. |
-| `@wren-control`, `@wren-category`, `@wren-container`, `@wren-slot`, `@wren-design`, `@wren-default` | widget class / member | Designer metadata on `sdk/gui` classes (G1, plan § 5.5). Every placeable public widget is a control whether tagged or not (G1.5); `@wren-control` carries its glyph and size, `@wren-category` its Toolbox group. `@wren-container` (placed) / `@wren-container flow row\|column` (a Row/Column: its rows lay children out) / `… own` (the widget lays them out itself: Toolbar, StatusBar). `@wren-slot <param> <name> [Label]` on a constructor's Widget parameter or a one-widget fluent setter (SplitView's `a`/`b`, ListDetail's `list`/`detail`, Artboard's `surface`): a named child container the designer fills with a fresh Box; a form control's `slot` names it (`ControlSpec.slot`, its container's first by default), and the instance answers `slot(name)` (G2). A KEYED slot, `@wren-slot <widgetParam> <keyParam>=<listRow> [Label]` on a method of a key and a widget (TabbedPane's `pane(value, widget)`, `@wren-slot widget value=tabLabels Page`), is one slot per value of that list row: `slotNames(spec)` reads them, and the instance makes each page the first time it is asked for. |
+| `@wren-control`, `@wren-category`, `@wren-container`, `@wren-slot`, `@wren-design`, `@wren-default` | widget class / member | Designer metadata on `sdk/gui` classes (G1, plan § 5.5). Every placeable public widget is a control whether tagged or not (G1.5); `@wren-control` carries its glyph and size (and `order=<n>`, its own Toolbox place, never inherited, unique), `@wren-category` its Toolbox group. `@wren-container` (placed) / `@wren-container flow row\|column` (a Row/Column: its rows lay children out) / `… own` (the widget lays them out itself: Toolbar, StatusBar). `@wren-slot <param> <name> [Label]` on a constructor's Widget parameter or a one-widget fluent setter (SplitView's `a`/`b`, ListDetail's `list`/`detail`, Artboard's `surface`): a named child container the designer fills with a fresh Box; a form control's `slot` names it (`ControlSpec.slot`, its container's first by default), and the instance answers `slot(name)` (G2). A KEYED slot, `@wren-slot <widgetParam> <keyParam>=<listRow> [Label]` on a method of a key and a widget (TabbedPane's `pane(value, widget)`, `@wren-slot widget value=tabLabels Page`), is one slot per value of that list row: `slotNames(spec)` reads them, and the instance makes each page the first time it is asked for. |
 | `@wren-tray` | class | A non-visual class Wrench shows in its **component tray**: dropped on a form, its public properties edited in Properties, its events handled as `name_Event` like a control's (F15/F16 build it; reverses M1's "no invisible form controls" for the tray only). |
+| `@wren-tray-dispose <member>` | a `@wren-tray` class (Timer: `cancel`) | The public instance method, taking nothing, that lets an item go when its form unloads. Written as the designer record's `trayDispose`, read as the tray kind's `dispose` (`sdk/wren/runtime/tray-model.ts`): the generated `trayDrop_()` hands `WrenchTray_.drop_` one list of `[id, Fn]` that calls it on each item, newest first (a Store before the Share it mirrors through). The kind's import is its record's `module` and class (`trayImports`), never a name the runtime knows. No `@wren-tray`, or a member the lineage does not have as an instance method of no arguments, is a generation error. Without it an item is simply let go with its form. **The unload gate:** from the start of a form's (or UserControl's) Unload until its items are disposed (`WrenchTray_.unloading_` … `drop_`), no tray item raises an event to it — a Timer due while a Store's unload save parks does not tick (`WrenchHost_.wireTray_` checks `WrenchTray_.live_`), whatever order the items go in. |
+| `@wren-ts-only <reason>`, `@wren-after-release <reason>` | class, member, field, module export | Leave a public declaration out of Wren, by design or until the work lands; see "Not generated" above. |
+| `@wren-template [default=<member>]` | the hook that asks for rows (`onRowNeeded`) of a class with the on-request rows API | A designer's row template fills the class's rows (Wrench's template controls). The generator writes `template: { items: "items", selected: "selectedItem" }` (plus `default`, the member whose rows show with no template) into the class's `generated/designer/<Widget>.ts`, found through the lineage so a subclass inherits it; Wrench derives the Items, Selected and Rows rows and `repeats` from that field alone, never from a type name. A subclass may declare its own on the hook it overrides (ListView's `onRowNeeded`). `default=<member>` names a method of the lineage taking an item's text and returning its row (ListView's `defaultRow(label)`): the class also gets `items(source)` with no block, each row `<member>(item.toString)`; when an ancestor has its own one-argument `items` (Widget's alignment), a String still goes there. A class that declares the rows API itself AND its own `default=` (Select) has both in one descriptor, which holds one member per name: it gets ONE `items(source, render)` whose block is optional (`vm: { kind: "items", default }`; no block renders the default row, and a String with no block is the alignment), where an inheriting class (ListView) gets a separate `itemsDefault` member. On a class whose lineage lacks the rows API, or a `default=` naming no such method, it is a generation error. |
+| `@wren-exclusive-group <setter>` | control class | The control is one of a set of exclusive options (Radio's `group`). A designer names each set through the fluent one-String `setter`: at run time one set per form and container (`wrench-<form>-<parent>`), in the designer a set of its own per control so placing one never turns another off. Written as `exclusiveGroup` in `generated/designer/<Widget>.ts`, found through the lineage so a subclass inherits it; a setter that is not a fluent method of one String is a generation error. |
+| `@wren-placed <call> …` | control class | The fluent calls a designer makes on the control when it sits in a fixed box on a form, in order: `name` (no arguments) or `name=arg[,arg…]`, a number when it reads as one (Button's `minW=0 minH=0 overflow=hidden nowrap`, TextArea's `minH=0 resizable=none`). Wrench applies them to the widgets it builds and a running form's Wren emits them. Written as `placed`, found through the lineage (a subclass's own list replaces its ancestor's: ColorPicker has Button's); a call naming no fluent method of that arity is a generation error. |
+| `@wren-design-outline <reader>` | control class | The reader whose falsy answer means the control shows nothing of itself (Box's `isBordered`, Image's `getFile`): Wrench's designer outlines it dashed so it can be found; a placed container (`@wren-container`) whose children sit where they were put also shows itself by anything it paints (a free Box with children or a background is not outlined), while one that lays them out (a row, column or grid) shows itself by its reader alone. A control without one is outlined when it paints nothing at all. Written as `designOutline`, inherited through the lineage; a name that is no reader is a generation error. |
+| `@wren-role container` | control class | The one plain container (Box): what the runtime makes whenever it needs a box that holds placed controls — a slot's box, the stand-in for a control no one provides, Wrap in Box, a UserControl's surface (its Visible/Enabled/Tag rows). Written as `role`, NOT inherited; the runtime finds it with `containerDesign()` (`sdk/wren/runtime/controls/catalog.ts`). Exactly one control must declare it, a placed `@wren-container` with no slots, or generation fails. |
+| `@wren-paint-surface [event=<Event> painter=<field> [update=<Event>]]` | control class (or a private ancestor that folds into it) | The control shows a picture. With `event=`, a program paints it: the event (Canvas's `Paint`) comes with a sample whose `painter` field is what it draws with, and `update=` names the event that starts each animated frame (its sample's `elapsed` and `now`). Bare, it paints itself (Shape, through the private `Drawn`). Written as `paintSurface`, inherited through the lineage; an event, painter field or frame event the class does not have is a generation error. Its widget answers the toolkit's paint-surface access (`definePaintSurface` / `paintSurfaceAccess`, `sdk/gui/internal/widgets/paint-surface.ts`: its picture at a size, its fixed backing, the preview operations), and the runtime reads both together through `sdk/wren/runtime/paint-surface.ts`: a UserControl's design-time `designPaint` preview (subscribing on the generated event's own wire), a test run's `paint`/`frame`/`formSnapshot`, and Wrench's designer. A test (`paint-surface.test.ts`) holds every declaring control's widget to the access and no other's. |
+| `@wren-rows [dim=<field>]` | a fluent setter of one List of records with an `id` field (DataTable's `data`), on a class with the keyed pick (fluent `selectedKey(key)`, `getSelectedKey()`, `onSelectionChange`) | The class's rows are VALUES it takes whole, not widgets built on request. The generator gives it `items(source) {\|item, index\| row }` (`vm: { kind: "items", values: <setter> }`: std/signal's `Signal.valueRows_`, which keys each item by identity with the same `Rows_` the on-request rows use, as a String, runs `render` for every item whenever the list or anything it read changes, and hands every row Map to the setter with its key as `id`) and `selectedItem`/`linkSelectedItem`/`bindSelectedItem` over the keyed pick, with the `after` route for picks made in code. `dim=` names a boolean field of the row that a designer sets on the copies it sketches after the first (DataTable's `muted`). Written as `rowValues: { items, selected, setter, dim? }` in `generated/designer/<Widget>.ts`, inherited through the lineage: Wrench derives the Items and Selected rows (no Rows ghost row, no `repeats`) from it, never from a type name. A setter of another shape, or a class without the keyed pick, is a generation error. |
+| `@wren-spec <key>` | a fluent method of one record parameter (DataTable's `design`) | A structured design property: a designer stores its value under `specs.<key>` of the control (`ControlSpec.specs`, `sdk/wren/runtime/spec-model.ts`), checked by the schema the generator reads from the record's TypeScript type (`DesignSchema`: text, numbers, booleans, enums, lists, maps, records), and the run hands it whole to the method. `@wren-default <json>` on the method is the new control's value; a default that does not fit the schema is a generation error. Inherited through the lineage. |
+| `@wren-editor <id>` | a `@wren-spec` method | The designer edits the spec with the editor registered under `<id>` (lowercase words joined by `-`) in `apps/wrench/designer-editors.ts` (`table-columns`), which gives its Properties button; an editor with `fromRecord` also gives Connect Store…. Never chosen by the widget's name. `@wren-editor` without `@wren-spec` is a generation error. |
+| `@wren-formula [<target>] [or=<field>]` | a String field of a `@wren-spec`'s record (DataTable's column `cell` and `sort`) | The field is a Wren formula a designer evaluates per item (`item`, `index`) of the control's rows: each is a formula unit (`spec:<key>:<entry>:<field>`, typed, renamed and checked like a bound row). With `target`, the results go, in list order, into that list field of the row the `@wren-rows` setter takes (`cells`); an empty formula falls back to the `or` field's, else "". A target that is no list field of that row, or a target on a class without `@wren-rows`, is a generation error. |
+| `@wren-rows-from <value>` | a top-level enum (or string-literal) field of a `@wren-spec`'s record (DataTable's `source`) | The control's rows come from its Items (`@wren-rows`) while the field holds `<value>`, and are the spec's own otherwise: the run emits the Items fill only then, and the designer sketches rows (blank where nothing is written) only then. Written as the spec's `rowsFrom: { field, value }`. Without it, Items bound (or a formula written) decides. A value the field never holds, two such fields, or no `@wren-rows` on the class is a generation error. |
+| (folding) | a private ancestor's class tags | **A private ancestor folds into its subclass, its class-level designer facts included.** A class under `internal/` (or `sdk/platform/`) is not generated; its members fold into the nearest generated subclass, and so do the class-level designer facts a subclass inherits — `@wren-exclusive-group`, `@wren-placed`, `@wren-design-outline`, `@wren-paint-surface` (`FOLDED_CLASS_FACTS`, `sdk/wren/gen/program.ts`) — each one the subclass does not declare itself, the nearest folded ancestor's. Own-only facts never fold: `@wren-role`, `@wren-control` (its `order=` included). A folded ancestor's tags are read once, however many subclasses fold it. |
 | `@wren-operator []` | a handle class's public instance method | Wren calls it as `object[index]` instead of by its TypeScript name: `/** The control named name. @wren-operator [] */ lookup(name: string): Widget` is `form["ok"]`. Canonical signature `[_]`, display `[name]`, typed head `[name as String] as Widget`; the host wire is `<module>.<Class>.[]` and the adapter still calls `o.lookup(a.name)`. Exactly one required index (no optional, defaulted, rest, hidden or context parameter) and a result (not void, not fluent). Refused anywhere else — a field, accessor, constructor, static, interface member, module function or value class — and with `@wren-name` (on the member; `@wren-name key name` still renames the index), `@wren-static`, `@wren-instance`, `@wren-nowait`, `@wren-local`, `@wren-hidden`, `@wren-reads`, `@wren-event`, `@wren-callback`, `@wren-slot`, `@wren-design` or `@wren-default`. One subscript per class; `[]=` and other operators are not generated. `@wren-name` takes identifiers only: it is no operator escape hatch. |
+
+**Tray kinds a Wren library class declares (`#tray`).** A Wren class
+cannot carry JSDoc, so a library module's class (std/signal's Signal and
+Computed, lib/store's Store, lib/share's Share) says it is a component-tray
+kind with Wren attributes, which the compiler drops. The bindings build
+reads them from every `STDLIB_MODULE_FILES` module's outline
+(`sdk/wren/gen/tray-kinds.ts`) and emits `sdk/wren/generated/tray/index.ts`
+(`WREN_TRAY_KINDS`, `WREN_ITEM_SOURCES`; `--check` keeps it current);
+`TRAY_KINDS_ALL` (`sdk/wren/runtime/tray-model.ts`) is those, then every
+`@wren-tray` TypeScript class. Nothing in `sdk/wren/runtime`, `gen`,
+`bindings` or `apps/wrench` names a kind: what an item does comes from these.
+An unknown `#tray…` attribute, an unknown key, a missing required key, a bad
+role or row kind, or a member the class does not have is a generation error
+naming the class.
+
+| Attribute | Meaning |
+|---|---|
+| `#tray(label = …, icon = …, description = …, make = …)` | The class is a kind (all four required). `make` is a static method taking one map: the item's rows (each as its role says), its other props and its `"name"` (`Signal.tray_(rows) { Signal.new(rows["value"]) }`). Validation that needs the kind's sense (a Store with no Record) lives there. |
+| `#trayRow(key = …, label = …, description = …, role = …, kind = …)` | A Properties row, in order. `kind` is the grid row (`text` default, `multiline`, `path`, `boolean`, `number`, `list`, `readonly`). `role`: `type` (type text — the item's type argument, never passed), `expression` (a Wren expression evaluated once at load; not a binding, no cycle edge), `formula` (passed as a `Fn`; a cord, a cycle edge, a connect-drag target), `record` (one of the project's Records: an enum of them in the grid, the item's type argument, passed as the class), `component` (another tray item by name), `invite` (empty: the program's launch invite, first form-owned item), `title` (empty: the owner's name). No role: a plain value. The rows `type`, `of`, `value`, `formula` are kept as the item's own file fields (`TRAY_FIELD_KEYS`), the rest under `props`. At most one `type`/`record` row. |
+| `#trayEvent(name = …, sample = …, description = …)` | An event, wired as `name_Event`; `sample` the class `e` is (absent: none). |
+| `#trayDispose = "member"` | `@wren-tray-dispose`'s twin: the instance method of no arguments that lets an item go at unload. |
+| `#trayEditor(id = …, data = …)` | Wrench's editor for an item, from the same registry as `@wren-editor` (`apps/wrench/designer-editors.ts`), and the prop it keeps its value in (a prop of its own, never a row's key; the kind's maker reads the same key from its rows map). `record-data` is a tab of rows of the item's `record` row's Record, kept as JSON in that prop: a Store declares `#trayEditor(id = "record-data", data = "initial")`. |
+| `#trayHistory = "getter"` | A form's first such item gives its window History, Undo and Redo, following that getter's timeline. |
+| `#trayCommand(id, label, icon, group, run, enabled)` | A form's first such item gives its window this command (Share's Share…): `run` a method of no arguments, `enabled` a getter it follows. |
+| `#connect` / `#connect(a, b)` | What a connect drag offers from an item: the item itself (a cell), or those getters, typed from the language service's class model with the item's type argument. |
+| `#items = "getter"` | (any class, tray kind or not) Its rows are this member: a Repeater's Items reads it (`WrenchItems_`), a list-shaped binding source (`binding-fit.ts`), a row source Connect Store… offers when its kind also has a `record` row (its `selection` is the getter that is a Signal of its type parameter). Imported with a kind from the same module (a Store's Query). |
 
 **Hand-written Wren that stays:** the bootstrap (`sdk/wren/stdlib/{json-parser,
 ensure,runtime}.wren`, in `STDLIB_FILES`: plumbing compiled into "main",
@@ -1162,14 +1258,16 @@ from it, so a Properties row cannot disagree with the setter's checks.
 window has metadata with no step: its `@wren-control` tag gives its
 designer facts — `icon=<a px- glyph, unique in the Toolbox when visible> size=WxH` (both
 required: the generator fails the build without them), `min=`, `rows=`,
-`omit=`, `event=` and optional `toolbox=hidden` for a specialized control that
+`omit=`, `event=`, `order=` and optional `toolbox=hidden` for a specialized control that
 existing forms may still load but the Toolbox does not offer for new placement.
 `@wren-category` gives its group (else "General"),
 `@wren-container` whether it holds others, and `@wren-design`/
 `@wren-default` its Properties and Events rows. The generic
 `widgetControlType` builds it from `generated/designer/<Widget>.ts`, found
-in the toolkit by name; `TOOLBOX_ORDER` (registry.ts) only orders the
-classic controls first, the rest follow by group and name. A widget that
+in the toolkit by name; `@wren-control order=<n>` (the class's own, never
+inherited, unique) puts the classic controls first in the Toolbox, and the
+rest follow by group and name (`toolboxDesigns` in
+`sdk/wren/runtime/controls/catalog.ts`; there is no hand-written order). A widget that
 must not be a control (system-owned) moves under `internal/`.
 `widget-control.test.ts` is the gate: every placeable generated widget has
 designer metadata, every visible one is in the Toolbox, and visible glyphs

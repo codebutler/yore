@@ -314,7 +314,12 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  /** Await direct tree admission and presentation. */
+  /**
+   * Await direct tree admission and presentation.
+   *
+   * @wren-ts-only An admitted document tree is a recursive worker data structure; Wren loads
+   * Page content through HTML until its value format can represent that tree.
+   */
   async loadTree(root: RichTextTreeNode): Promise<string> {
     const result = this.#result({ type: "load-tree", root });
     if (result.type !== "string-task") throw new Error("renderer returned no rich-text load");
@@ -328,7 +333,12 @@ export class RichTextEditor extends Widget {
     return result.value;
   }
 
-  /** Admit a remote tree; an explicit structural revision may replace equal HTML. */
+  /**
+   * Admit a remote tree; an explicit structural revision may replace equal HTML.
+   *
+   * @wren-ts-only A remote document tree is a recursive worker data structure; Wren receives
+   * Page collaboration through HTML until its value format can represent that tree.
+   */
   async receiveTree(
     root: RichTextTreeNode,
     options: { readonly adoptEquivalentStructure?: boolean } = {},
@@ -641,6 +651,13 @@ export class RichTextEditor extends Widget {
     });
   }
 
+  /**
+   * A paste is about to happen: the handler answers what to insert instead, or nothing for the
+   * default.
+   *
+   * @wren-ts-only The paste verdict must be answered while the browser's paste is still
+   * happening; a script's block runs on the program's own thread and answers too late.
+   */
   onPaste(
     handler:
       | ((sample: RichTextPasteSample) => RichTextPasteVerdict)
@@ -674,6 +691,12 @@ export class RichTextEditor extends Widget {
     });
   }
 
+  /**
+   * A link was clicked: true when the handler took it, false to let the editor follow it.
+   *
+   * @wren-ts-only Whether the click was handled must be answered before the editor follows the
+   * link; a script's block answers too late.
+   */
   onLinkClick(handler: (href: string) => boolean): this {
     return this.onRichTextLinkEvent((event) =>
       handler(event.href) ? { type: "consume" } : { type: "ignored" },
@@ -698,6 +721,12 @@ export class RichTextEditor extends Widget {
     });
   }
 
+  /**
+   * Whether a link the editor would otherwise refuse is allowed (true: keep it).
+   *
+   * @wren-ts-only The editor asks whether a link is allowed while it is still inserting it; a
+   * script's block answers too late.
+   */
   onCustomLinkPolicy(handler: (href: string) => boolean): this {
     return this.onRichTextUrlPolicyEvent((event) => ({
       type: "rich-text-url-policy",

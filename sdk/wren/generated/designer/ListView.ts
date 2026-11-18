@@ -17,7 +17,7 @@ export const ListViewDesign: DesignerControl = {
     width: 30,
     height: 24,
   },
-  container: null,
+  container: "place",
   flow: null,
   slots: [],
   rows: [
@@ -99,8 +99,8 @@ export const ListViewDesign: DesignerControl = {
     },
     {
       key: "empty",
-      label: "Empty",
-      description: "The text shown when there are no items.",
+      label: "Empty Text",
+      description: "Sets the note shown while there are no rows.",
       kind: "text",
       setter: "empty",
       reader: "getEmpty",
@@ -137,24 +137,6 @@ export const ListViewDesign: DesignerControl = {
       default: null,
     },
     {
-      key: "options",
-      label: "Options",
-      description: "Replaces the options (the selection is cleared).",
-      kind: "list",
-      setter: "options",
-      reader: "getOptions",
-      default: "",
-    },
-    {
-      key: "sorted",
-      label: "Sorted",
-      description: "Shows the options in alphabetical order.",
-      kind: "boolean",
-      setter: "sorted",
-      reader: "isSorted",
-      default: false,
-    },
-    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",
@@ -185,12 +167,12 @@ export const ListViewDesign: DesignerControl = {
   events: [
     {
       name: "Change",
-      description: "The user picked a row: its key (an options list's index).",
+      description: "The user picked a row: its key.",
       sample: "ListViewChangeEvent",
     },
     {
       name: "ItemDoubleClick",
-      description: "The user double-clicked a row: its key.",
+      description: "The user double-clicked a row, or pressed Enter on the picked one: its key.",
       sample: "ListViewItemDoubleClickEvent",
     },
     {
@@ -263,4 +245,10 @@ export const ListViewDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  template: {
+    items: "items",
+    selected: "selectedItem",
+    default: "defaultRow",
+  },
+  order: 100,
 };

@@ -181,7 +181,11 @@ export function listEventTopics(apps: AppsMap) {
 
 // ── Validation ──────────────────────────────────────────────────────────
 
-function typeMatches(spec: TypeSpec, value: unknown): boolean {
+/** Whether a value passes a type's wire check, without throwing: what
+ *  `validateArgs` checks of one argument. A caller that tries alternatives
+ *  (a oneOf's, per element of a long list) asks this, never a try/catch
+ *  around `validateArgs`, which builds an error for every miss. */
+export function typeMatches(spec: TypeSpec, value: unknown): boolean {
   // `text` (a Wren binding kind) takes any value as its text, null included.
   if (value == null) return !!spec.optional || spec.type === "any" || spec.type === "text";
   switch (spec.type) {

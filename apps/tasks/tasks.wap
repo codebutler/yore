@@ -94,14 +94,14 @@ forms:
             Done
           variant: pill-xs
       - id: c_tasklist
-        type: Repeater
+        type: ListView
         name: taskList
         parent: c_body
         width: 420
         height: 357
         tabIndex: 2
         handlers:
-          ItemActivate: taskActivated
+          ItemDoubleClick: taskActivated
         binds:
           empty: "TaskView.emptyText(filter.value)"
           items: shown
@@ -109,7 +109,7 @@ forms:
             formula: picked
             twoWay: true
         props:
-          rowsSelectable: true
+          bordered: false
           heightSizing: fill
           widthSizing: fill
       - id: c_taskrow
@@ -256,14 +256,14 @@ forms:
       import "gui/commands" for CommandRunEvent
       import "gui/toolkit" for CheckControlChangeEvent
       import "gui/bars" for SegmentedChangeEvent
-      import "gui/lists" for RepeaterItemActivateEvent
+      import "gui/lists" for ListView, ListViewItemDoubleClickEvent
       import "std/color" for Color
       import "std/signal" for Signal
       import "std/timers" for TimerTickEvent
       import "system/tray" for Tray
       import "system/awareness-publish" for Awareness
 
-      // The list is a Repeater over the shown Computed (the store's tasks,
+      // The list is a ListView over the shown Computed (the store's tasks,
       // filtered by the filter cell and sorted, as of the today cell): its
       // row is designed, and it builds only the rows in view, so thousands
       // of tasks stay quick. The status, the due summary, the empty note and
@@ -310,12 +310,12 @@ forms:
           var task = picked.value
           if (task != null) _store.delete(task["id"])
         }
-        // A task is replaced by its changed copy: the pick follows it.
+        // A ticked (or unticked) task leaves the list under every filter, so
+        // its pick lets go with it: the list never moves it to a neighbour.
         doneChanged(e as CheckControlChangeEvent, item as Task, index as Num) {
-          var held = isPicked_(item)
-          keepPick_(held, _store.setDone(item["id"], e.checked))
+          _store.setDone(item["id"], e.checked)
         }
-        taskActivated(e as RepeaterItemActivateEvent) {
+        taskActivated(e as ListViewItemDoubleClickEvent(of ListView)) {
           var task = picked.value
           if (task != null) edit_(task["id"])
         }
@@ -326,17 +326,6 @@ forms:
         clearDoneRun(e as CommandRunEvent) { _store.clearCompleted() }
         dayCheckTick(e as TimerTickEvent) { today.set(TaskDates.today) }
 
-        // Asked before the change: the old copy leaving the list lets go of
-        // the pick as the change lands.
-        isPicked_(task as Task) as Bool {
-          var current = picked.value
-          return current != null && Object.same(current, task)
-        }
-        // The pick moves to the changed copy while the list still shows it.
-        keepPick_(held as Bool, now as Task or Null) {
-          if (held && now != null && shown.value.any {|t as Task| Object.same(t, now) }) picked.set(now)
-        }
-
         edit_(id as String) {
           var task = _store.get(id)
           if (task == null) return
@@ -345,8 +334,12 @@ forms:
           var patch as TaskPatch = {}
           if (answer["title"] != task["text"]) patch["text"] = answer["title"]
           if (answer["due"] != task["due"]) patch["due"] = answer["due"]
-          var held = isPicked_(task)
-          if (patch.keys.count > 0) keepPick_(held, _store.update(id, patch))
+          if (patch.keys.count == 0) return
+          // The edited task is replaced by its changed copy, a new item, and
+          // the old one's pick let go: the copy is picked while the list
+          // shows it.
+          var copy = _store.update(id, patch)
+          if (copy != null && shown.value.contains(copy)) picked.set(copy)
         }
       }
   - id: f_add
@@ -1080,6 +1073,39 @@ tests:
           Expect.value(form["taskList"].rowCount).toEqual(2)
           form.select("filterTabs", "Done")
           Expect.value(form["taskList"].rowCount).toEqual(1)
+        }
+        it.should("let go of a ticked task's pick, never moving it to the next task") {
+          Fake.files.write("/Home/Library/Tasks/Milk", "{\"id\":\"a\",\"text\":\"Milk\",\"done\":false,\"createdAt\":1}")
+          Fake.files.write("/Home/Library/Tasks/Eggs", "{\"id\":\"b\",\"text\":\"Eggs\",\"done\":false,\"createdAt\":2}")
+          Fake.files.write("/Home/Library/Tasks/Bread", "{\"id\":\"c\",\"text\":\"Bread\",\"done\":false,\"createdAt\":3}")
+          var form = TestRun.open("TasksForm")
+          form.click("taskList")
+          form.press("ArrowDown")
+          form.press("ArrowDown")
+          Expect.value(form["taskList"].selectedIndex).toEqual(1)
+          Expect.value(form.command("removeTask").isEnabled()).toEqual(true)
+          // Ticking the picked task: it leaves the list, and so does the pick.
+          form.click("taskList[1].doneBox")
+          Expect.value(form["taskList"].rowCount).toEqual(2)
+          Expect.value(form["taskList"].selectedIndex).toEqual(null)
+          Expect.value(form.command("removeTask").isEnabled()).toEqual(false)
+        }
+        it.should("keep the pick on an edited task's changed copy") {
+          Fake.files.write("/Home/Library/Tasks/Milk", "{\"id\":\"a\",\"text\":\"Milk\",\"done\":false,\"createdAt\":1}")
+          Fake.files.write("/Home/Library/Tasks/Eggs", "{\"id\":\"b\",\"text\":\"Eggs\",\"done\":false,\"createdAt\":2}")
+          Fake.files.write("/Home/Library/Tasks/Bread", "{\"id\":\"c\",\"text\":\"Bread\",\"done\":false,\"createdAt\":3}")
+          var form = TestRun.open("TasksForm")
+          form.click("taskList")
+          form.press("ArrowDown")
+          form.press("ArrowDown")
+          Expect.value(form["taskList[1].taskText"].text).toEqual("Eggs")
+          // Double-clicking the picked task edits it in the Add Task dialog.
+          form.nextDialog("AddTask").type("titleInput", "A dozen eggs").click("confirmButton")
+          form.doubleClick("taskList")
+          Expect.value(form["taskList"].rowCount).toEqual(3)
+          Expect.value(form["taskList"].selectedIndex).toEqual(1)
+          Expect.value(form["taskList[1].taskText"].text).toEqual("A dozen eggs")
+          Expect.value(form.command("removeTask").isEnabled()).toEqual(true)
         }
         it.should("say what each filter shows when it is empty") {
           var form = TestRun.open("TasksForm")

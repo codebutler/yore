@@ -138,6 +138,21 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
           ),
         );
       },
+      design: (a, _c) => {
+        o.design(
+          ((r) => ({
+            ...compact(r),
+            columns: r.columns.map((x) => ((r) => ({ ...compact(r) }))(x)),
+          }))(a.spec),
+        );
+      },
+      selectedKey: (a, _c) => {
+        o.selectedKey(nul(a.key));
+      },
+      getSelectedKey: (_a, _c) => {
+        const r = o.getSelectedKey();
+        return nul(r);
+      },
       persist: (a, _c) => {
         o.persist(a.key);
       },
@@ -158,6 +173,11 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
     },
     events: {
       ...base.events,
+      SelectionChange: (fire) => {
+        o.onSelectionChange((p0) => {
+          fire({ e: { key: nul(p0) } });
+        });
+      },
       RowClick: (fire) => {
         o.onRowClick((p0) => {
           fire({ e: { id: p0.id, shift: p0.shift, ctrlOrMeta: p0.ctrlOrMeta } });
@@ -393,7 +413,7 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
 };
 export const wrapIconGrid = handleClass(D.IconGrid, M.IconGrid, membersIconGrid);
 export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => {
-  const base = membersWidget(o);
+  const base = membersRepeater(o);
   return {
     props: { ...base.props },
     methods: {
@@ -414,6 +434,10 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
       getRows: (_a, _c) => {
         const r = o.getRows();
         return r.map((x) => out_ListViewItem(x) as never);
+      },
+      defaultRow: (a, _c) => {
+        const r = o.defaultRow(a.label);
+        return wrapWidget.wrap(r);
       },
       keyAt: (a, _c) => {
         const r = o.keyAt(a.index);
@@ -437,82 +461,17 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
         o.bordered(a.value);
       },
       isBordered: (_a, _c) => o.isBordered(),
-      empty: (a, _c) => {
-        o.empty(a.text);
-      },
-      getEmpty: (_a, _c) => o.getEmpty(),
-      options: (a, _c) => {
-        o.options([...a.options]);
-      },
-      getOptions: (_a, _c) => {
-        const r = o.getOptions();
-        return [...r];
-      },
-      getOptionCount: (_a, _c) => o.getOptionCount(),
-      getOption: (a, _c) => o.getOption(a.index),
-      indexOfOption: (a, _c) => o.indexOfOption(a.option),
-      addOption: (a, _c) => {
-        o.addOption(a.option);
-      },
-      insertOption: (a, _c) => {
-        o.insertOption(a.index, a.option);
-      },
-      setOption: (a, _c) => {
-        o.setOption(a.index, a.option);
-      },
-      removeOptionAt: (a, _c) => {
-        o.removeOptionAt(a.index);
-      },
-      clearOptions: (_a, _c) => {
-        o.clearOptions();
-      },
-      sorted: (a, _c) => {
-        o.sorted(opt(a.value));
-      },
-      isSorted: (_a, _c) => o.isSorted(),
-      selectedIndex: (a, _c) => {
-        o.selectedIndex(nul(a.index));
-      },
-      getSelectedIndex: (_a, _c) => {
-        const r = o.getSelectedIndex();
-        return nul(r);
-      },
-      selectedOption: (a, _c) => {
-        o.selectedOption(nul(a.option));
-      },
-      getSelectedOption: (_a, _c) => {
-        const r = o.getSelectedOption();
-        return nul(r);
-      },
-      virtual: (a, _c) => {
-        o.virtual(((r) => ({ ...compact(r) }))(a.opts));
-      },
-      scrollToIndex: (a, _c) => o.scrollToIndex(a.index),
-      restoreTop: (a, _c) => {
-        o.restoreTop(a.index, [...a.heights]);
-      },
-      visibleRange: (_a, _c) => o.visibleRange(),
     },
     events: {
       ...base.events,
-      RowNeeded: (fire) => {
-        o.onRowNeeded((p0) => {
-          fire({ e: { key: p0.key, index: p0.index, row: wrapListViewRow.wrap(p0.row) } });
-        });
-      },
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({ e: { id: p0 } });
+          fire({ e: { value: p0 } });
         });
       },
       ItemDoubleClick: (fire) => {
         o.onItemDoubleClick((p0) => {
-          fire({ e: { id: p0 } });
-        });
-      },
-      ContentHeightChange: (fire) => {
-        o.onContentHeightChange((p0) => {
-          fire({ e: { height: p0 } });
+          fire({ e: { value: p0 } });
         });
       },
     },
@@ -520,7 +479,7 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
 };
 export const wrapListView = handleClass(D.ListView, M.ListView, membersListView);
 export const membersListViewRow = (o: M.ListViewRow): ClassImpl<typeof D.ListViewRow> => {
-  const base = membersWidget(o);
+  const base = membersRepeaterRow(o);
   return {
     props: { ...base.props },
     methods: {
@@ -569,35 +528,24 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
         o.value(a.value);
       },
       getValue: (_a, _c) => o.getValue(),
-      options: (a, _c) => {
-        o.options([...a.options]);
+      rowKeys: (a, _c) => {
+        o.rowKeys([...a.keys]);
       },
-      getOptions: (_a, _c) => {
-        const r = o.getOptions();
+      spliceRowKeys: (a, _c) => {
+        o.spliceRowKeys(a.at, a.removed, [...a.keys], a.expected);
+      },
+      getRowKeys: (_a, _c) => {
+        const r = o.getRowKeys();
         return [...r];
       },
-      getOptionCount: (_a, _c) => o.getOptionCount(),
-      getOption: (a, _c) => o.getOption(a.index),
-      indexOfOption: (a, _c) => o.indexOfOption(a.option),
-      addOption: (a, _c) => {
-        o.addOption(a.option);
+      getRowCount: (_a, _c) => o.getRowCount(),
+      selectedKey: (a, _c) => {
+        o.selectedKey(nul(a.key));
       },
-      insertOption: (a, _c) => {
-        o.insertOption(a.index, a.option);
+      getSelectedKey: (_a, _c) => {
+        const r = o.getSelectedKey();
+        return nul(r);
       },
-      setOption: (a, _c) => {
-        o.setOption(a.index, a.option);
-      },
-      removeOptionAt: (a, _c) => {
-        o.removeOptionAt(a.index);
-      },
-      clearOptions: (_a, _c) => {
-        o.clearOptions();
-      },
-      sorted: (a, _c) => {
-        o.sorted(opt(a.value));
-      },
-      isSorted: (_a, _c) => o.isSorted(),
       selectedIndex: (a, _c) => {
         o.selectedIndex(nul(a.index));
       },
@@ -605,12 +553,17 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
         const r = o.getSelectedIndex();
         return nul(r);
       },
-      selectedOption: (a, _c) => {
-        o.selectedOption(nul(a.option));
+      estimatedRowSize: (a, _c) => {
+        o.estimatedRowSize(a.size);
       },
-      getSelectedOption: (_a, _c) => {
-        const r = o.getSelectedOption();
-        return nul(r);
+      getEstimatedRowSize: (_a, _c) => o.getEstimatedRowSize(),
+      getRowWidgets: (_a, _c) => {
+        const r = o.getRowWidgets();
+        return r.map((x) => wrapWidgetNode.wrap(x));
+      },
+      defaultRow: (a, _c) => {
+        const r = o.defaultRow(a.label);
+        return wrapWidget.wrap(r);
       },
     },
     events: {
@@ -618,6 +571,21 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
       Change: (fire) => {
         o.onChange((p0) => {
           fire({ e: { value: p0 } });
+        });
+      },
+      RowNeeded: (fire) => {
+        o.onRowNeeded((p0) => {
+          fire({ e: { index: p0.index, key: p0.key, row: wrapRepeaterRow.wrap(p0.row) } });
+        });
+      },
+      RowReleased: (fire) => {
+        o.onRowReleased((p0) => {
+          fire({ e: { index: p0.index, key: p0.key, row: wrapRepeaterRow.wrap(p0.row) } });
+        });
+      },
+      SelectionChange: (fire) => {
+        o.onSelectionChange((p0) => {
+          fire({ e: { selectedIndex: nul(p0) } });
         });
       },
     },
@@ -735,14 +703,36 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
     props: { ...base.props },
     methods: {
       ...base.methods,
+      moveByKey: (a, _c) => o.moveByKey(compact(a.sample)),
       rowCount: (a, _c) => {
         o.rowCount(a.count);
+      },
+      rowKeys: (a, _c) => {
+        o.rowKeys([...a.keys]);
+      },
+      getRowKeys: (_a, _c) => {
+        const r = o.getRowKeys();
+        return [...r];
+      },
+      spliceRowKeys: (a, _c) => {
+        o.spliceRowKeys(a.at, a.removed, [...a.keys], a.expected);
       },
       getRowCount: (_a, _c) => o.getRowCount(),
       estimatedRowSize: (a, _c) => {
         o.estimatedRowSize(a.size);
       },
       getEstimatedRowSize: (_a, _c) => o.getEstimatedRowSize(),
+      virtual: (a, _c) => {
+        o.virtual(((r) => ({ ...compact(r) }))(a.options));
+      },
+      scrollToIndex: (a, _c) => o.scrollToIndex(a.index),
+      revealIndex: (a, _c) => {
+        o.revealIndex(a.index);
+      },
+      restoreTop: (a, _c) => {
+        o.restoreTop(a.index, [...a.sizes]);
+      },
+      visibleRange: (_a, _c) => o.visibleRange(),
       direction: (a, _c) => {
         o.direction(a.value);
       },
@@ -758,12 +748,19 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
       selectedIndex: (a, _c) => {
         o.selectedIndex(nul(a.index));
       },
-      getRows: (_a, _c) => {
-        const r = o.getRows();
+      getRowWidgets: (_a, _c) => {
+        const r = o.getRowWidgets();
         return r.map((x) => wrapWidgetNode.wrap(x));
       },
       getSelectedIndex: (_a, _c) => {
         const r = o.getSelectedIndex();
+        return nul(r);
+      },
+      selectedKey: (a, _c) => {
+        o.selectedKey(nul(a.key));
+      },
+      getSelectedKey: (_a, _c) => {
+        const r = o.getSelectedKey();
         return nul(r);
       },
     },
@@ -771,12 +768,17 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
       ...base.events,
       RowNeeded: (fire) => {
         o.onRowNeeded((p0) => {
-          fire({ e: { index: p0.index, row: wrapRepeaterRow.wrap(p0.row) } });
+          fire({ e: { index: p0.index, key: p0.key, row: wrapRepeaterRow.wrap(p0.row) } });
         });
       },
       RowReleased: (fire) => {
         o.onRowReleased((p0) => {
-          fire({ e: { index: p0.index, row: wrapRepeaterRow.wrap(p0.row) } });
+          fire({ e: { index: p0.index, key: p0.key, row: wrapRepeaterRow.wrap(p0.row) } });
+        });
+      },
+      ContentHeightChange: (fire) => {
+        o.onContentHeightChange((p0) => {
+          fire({ e: { height: p0 } });
         });
       },
       SelectionChange: (fire) => {

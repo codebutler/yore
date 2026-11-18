@@ -16,8 +16,9 @@ import { Widget } from "./widget.ts";
  * System.print(logo.fit) //> contain
  * ```
  *
- * @wren-control icon=image size=100x100 min=10x10 omit=KeyDown,KeyUp,Focus,Blur event=Click
+ * @wren-control icon=image size=100x100 min=10x10 omit=KeyDown,KeyUp,Focus,Blur event=Click order=120
  * @wren-category Pictures
+ * @wren-design-outline getFile
  */
 export class Image extends Widget {
   /** Makes an image from an address, with the text that describes it. */

@@ -144,6 +144,9 @@ export interface PropDesc<
    *  Computed or Fn binds it, so the setter also takes those (its typed
    *  head says so). */
   readonly bind?: string;
+  /** What reading the property gives back, when narrower than `type` (what
+   *  the setter takes): the reader's result. A read is typed by it. */
+  readonly reads?: WrenType;
 }
 
 export interface MethodDesc<
@@ -173,6 +176,11 @@ export interface MethodDesc<
    *  fiber does not park (a setter; a `@wren-nowait` member). A failure
    *  is reported asynchronously, by member name. */
   readonly nowait?: boolean;
+  /** A fluent host method's VM half: Wren statements run after the host
+   *  call (its parameters in scope), before the receiver is returned. For
+   *  state the VM keeps beside the host's that the call changes (a list's
+   *  pick made in code, which no event reports). */
+  readonly after?: string;
 }
 
 /** A constructor. Each entry is one arity: a constructor cannot delegate to
@@ -243,6 +251,7 @@ type PropOptions = {
   readonly internal?: boolean;
   readonly docs?: string;
   readonly bind?: string;
+  readonly reads?: WrenType;
 };
 
 type PropWhere<O> = O extends { readonly wren: VmProp }
@@ -268,6 +277,7 @@ export function prop<T extends WrenType, const O extends PropOptions = NoMembers
     ...(options?.internal ? { internal: true } : {}),
     ...(options?.docs ? { docs: options.docs } : {}),
     ...(options?.bind ? { bind: options.bind } : {}),
+    ...(options?.reads ? { reads: options.reads } : {}),
   };
 }
 
@@ -278,6 +288,7 @@ type MethodOptions = {
   readonly fluent?: boolean;
   readonly typeParams?: readonly TypeParamDesc[];
   readonly nowait?: boolean;
+  readonly after?: string;
 };
 
 export function method<
@@ -302,6 +313,7 @@ export function method<
     ...(options?.fluent ? { fluent: true } : {}),
     ...(options?.typeParams?.length ? { typeParams: options.typeParams } : {}),
     ...(options?.nowait ? { nowait: true } : {}),
+    ...(options?.after ? { after: options.after } : {}),
   };
 }
 
@@ -781,10 +793,14 @@ type AllProps<C, D extends number = 8> = [D] extends [never]
   : C extends ClassDesc & { readonly props: infer P }
     ? (Parent<C> extends ClassDesc ? AllProps<Parent<C>, Depth[D]> : NoMembers) & P
     : NoMembers;
+// A class's own member of an inherited member's name decides that name's
+// kind (a VM `items(source, render)` over a widget's host `items(value)`):
+// the inherited host member's implementation still serves its own wire,
+// through the superclass's members a subclass's spread.
 type AllMethods<C, D extends number = 8> = [D] extends [never]
   ? NoMembers
   : C extends ClassDesc & { readonly methods: infer M }
-    ? (Parent<C> extends ClassDesc ? AllMethods<Parent<C>, Depth[D]> : NoMembers) & M
+    ? (Parent<C> extends ClassDesc ? Omit<AllMethods<Parent<C>, Depth[D]>, keyof M> : NoMembers) & M
     : NoMembers;
 type AllEvents<C, D extends number = 8> = [D] extends [never]
   ? NoMembers

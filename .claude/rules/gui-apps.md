@@ -1140,9 +1140,20 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `inverted` flag yet — add one with a caller that needs top-is-min. Wrench's
   VSlider is the first vertical consumer),
   `Progress` (+ `.chunky()`),
-  `Select` (entries with values, or the classic options face —
-  `options`/`addOption`/`sorted`/`selectedIndex` — whose values are indexes;
-  it replaced ComboBox), `TextArea`, `Link`, `Image` (`lazy()` loads it near
+  `Select` (it replaced ComboBox; two ways to fill it, no options face:
+  `entries` — values with labels, headers and trailing icons, for
+  TypeScript callers, whose popup is `openMenu` — or rows by key like a
+  ListView's: `rowKeys`/`selectedKey`/`onRowNeeded`/`onRowReleased`/
+  `onSelectionChange`, so Wren's `items(source)`/`selectedItem` and Wrench's
+  Items/Selected rows and row template come by shape; its popup is then a
+  ListView in a menu-band Popover, framed by the menu's own `menuFrame()`,
+  whose keys the list engine moves by (`Repeater.moveByKey`: the shared
+  list policy and typing, not reported as a pick), and its closed face the
+  picked key's row. Every list whose rows may be picked (a selectable
+  Repeater, a ListView) finds a row by typing — the next row whose text
+  starts with what was typed, reset after a pause: a ListView's item
+  label, else the row's accessible name or first text of a row built now),
+  `TextArea`, `Link`, `Image` (`lazy()` loads it near
   the view; `pixelated()` keeps pixel art crisp), `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,
   `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (controls-less playback surfaces),
@@ -1373,10 +1384,10 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   (`sdk/gui/desktop.ts`: desktop icons, Filer's list and column rows). Filer's icon mode draws it — use it for any file grid instead of re-spelling the
   glyph-over-label recipe),
   `SearchField` (the toolbar/rail search input — atlas/filer; it keeps its
-  own text: `value`/`bindValue` + `onInput`), `ListView` (the one list of rows — a `ListViewItem` row by default (label,
-  glyph, dim detail, key hint, marked characters), a plain string through the
-  classic options face (`options`/`addOption`/`sorted`/`selectedIndex`, the
-  Wrench list box), or the program's own rows: `onRowNeeded(({ key, index,
+  own text: `value`/`bindValue` + `onInput`), `ListView` (the one list of rows — a Repeater with the ListViewItem row: a `ListViewItem` row by default (label,
+  glyph, dim detail, key hint, marked characters) — in Wren any items through
+  `items(source)`, each row the item's text (there is no string-options face:
+  Items is the one way to fill a list) — or the program's own rows: `onRowNeeded(({ key, index,
   row }) => …)` hands it a `ListViewRow` (`leading`/`trailing` slots, a
   `rule`) to fill for each row it shows — the toolkit's on-request idiom
   (`onPaneNeeded`, `onItemNeeded`), so a windowed list builds only the rows
@@ -1385,7 +1396,7 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   only when its item says something new (label, detail, key hint, marks,
   glyph, muted), so items rebuilt as new objects keep their rows;
   `picking(false)` for rows that are not choices; cards, terminal's remote
-  picker, Tasks, Beacon, Filer's columns; one Tab
+  picker, Beacon, Filer's columns, Wrench apps' lists (Telnet's Favorites); one Tab
   stop whose rows never take focus: a click focuses the list, and the same
   navigation keys as `Tree` move the selection through `onChange`; an item's
   `detail` is dim text at the row's right and `marks` bolds the label's

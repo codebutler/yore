@@ -26,6 +26,7 @@ export const Artboard = defineClass("Artboard", {
       {
         wren: { get: "return this.getSurfaceSize()", set: "this.surfaceSize(value)" },
         bind: "bindSurfaceSize",
+        reads: t.value(ArtboardSize),
       },
     ),
   },

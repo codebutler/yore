@@ -261,6 +261,16 @@ function bindingPropType(desc: ClassyDesc, name: string): WrenType | undefined {
     : undefined;
 }
 
+/** What reading a property gives back: its reader's result when that is
+ *  narrower than what the setter takes (`reads`), else its type. */
+function bindingReadType(desc: ClassyDesc, name: string): WrenType | undefined {
+  if (desc.kind !== "value" || !Object.hasOwn(desc.fields, name)) {
+    const prop = Object.hasOwn(desc.props, name) ? desc.props[name] : undefined;
+    if (prop?.reads) return prop.reads;
+  }
+  return bindingPropType(desc, name);
+}
+
 /** A binding type's own class, looking through `optional`/`default`. */
 function paramOf(name: string, type: WrenType | undefined): LangParam {
   if (!type) return { name };
@@ -351,7 +361,7 @@ export function bindingLangClass(
         ? bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
         : undefined;
     const returns: Type | undefined = both.has(name)
-      ? bindingReturn(bindingPropType(desc, name))
+      ? bindingReturn(bindingReadType(desc, name))
       : s.kind === "constructor"
         ? { kind: "class", name: desc.name }
         : // An operator (a generated subscript, `[name]`) gives what its
@@ -362,7 +372,7 @@ export function bindingLangClass(
             ? { kind: "class", name: desc.name }
             : bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
           : s.kind === "getter"
-            ? bindingReturn(bindingPropType(desc, name))
+            ? bindingReturn(bindingReadType(desc, name))
             : undefined;
     const description = s.description || docSummary(doc?.members.get(s.signature)?.body);
     return {

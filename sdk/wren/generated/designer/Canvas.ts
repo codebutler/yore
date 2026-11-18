@@ -237,4 +237,10 @@ export const CanvasDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  order: 10,
+  paintSurface: {
+    event: "Paint",
+    painter: "painter",
+    update: "Update",
+  },
 };

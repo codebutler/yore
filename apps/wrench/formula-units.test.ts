@@ -14,7 +14,7 @@ import {
   addControl,
   blankForm,
   setBind,
-  setDataTable,
+  setSpec,
   setCode,
   type FormDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
@@ -70,14 +70,14 @@ function serviceFor(p: ProjectDoc) {
 }
 
 describe("formula units", () => {
-  test("DataTable column formulas see a typed item and appear in Problems", () => {
+  test("a spec's formulas (a table's column cells) see a typed item and appear in Problems", () => {
     const p = project((doc) => {
       doc = addControl(doc, "DataTable", {
         rect: { x: 20, y: 80 },
         id: "c_table",
         name: "people",
       }).doc;
-      doc = setDataTable(doc, "c_table", {
+      doc = setSpec(doc, "c_table", "columns", {
         source: "items",
         columns: [
           {
@@ -108,7 +108,7 @@ describe("formula units", () => {
       };
     });
     const service = serviceFor(p);
-    const unit = "formula:f_1/c_table/column:name:cell";
+    const unit = "formula:f_1/c_table/spec:columns:name:cell";
     expect(formulaUnits(p).some((f) => f.id === unit)).toBe(true);
     expect(
       service

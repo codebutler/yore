@@ -9,7 +9,12 @@ export interface GlyphComposite {
   readonly img?: string;
   readonly avatarImg?: string;
   readonly fileImg?: string;
-  /** An icon given as pixels (a guest program's own window icon), drawn like `avatarImg`. */
+  /**
+   * An icon given as pixels (a guest program's own window icon), drawn like `avatarImg`.
+   *
+   * @wren-ts-only An icon given as raw pixels is for programs that produce pixels themselves
+   * (an emulator's guest windows); a Wren program names its glyph.
+   */
   readonly pixels?: CanvasPixels;
   readonly base?: GlyphIcon;
   readonly inside?: GlyphIcon;

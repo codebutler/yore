@@ -34,21 +34,27 @@ export const Slider = defineClass("Slider", {
     pageStep: prop(
       t.num,
       "How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.",
-      { wren: { get: "return this.getPageStep()", set: "this.pageStep(value)" } },
+      { wren: { get: "return this.getPageStep()", set: "this.pageStep(value)" }, reads: t.num },
     ),
     orientation: prop(
       t.enum(["horizontal", "vertical"]),
       'Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).',
-      { wren: { get: "return this.getOrientation()", set: "this.orientation(value)" } },
+      {
+        wren: { get: "return this.getOrientation()", set: "this.orientation(value)" },
+        reads: t.enum(["horizontal", "vertical"]),
+      },
     ),
     min: prop(t.num, "Sets the smallest value.", {
       wren: { get: "return this.getMin()", set: "this.min(value)" },
+      reads: t.num,
     }),
     max: prop(t.num, "Sets the largest value.", {
       wren: { get: "return this.getMax()", set: "this.max(value)" },
+      reads: t.num,
     }),
     step: prop(t.num, "Sets how far one arrow key moves the value.", {
       wren: { get: "return this.getStep()", set: "this.step(value)" },
+      reads: t.num,
     }),
     value: prop(t.num, "Moves the thumb to a value.", {
       wren: {
@@ -56,6 +62,7 @@ export const Slider = defineClass("Slider", {
         set: "this.value(value)",
       },
       bind: "bindValue",
+      reads: t.num,
     }),
   },
   methods: {

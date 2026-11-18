@@ -26,12 +26,14 @@ import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { WidgetId } from "../../widget-kernel.ts";
 import {
   CanvasPainting,
+  fixedBacking,
   provideFixedBacking,
   type CanvasPaintEvent,
   type CanvasUpdateEvent,
 } from "./canvas-painting.ts";
 import { spawnPainterWorker } from "../painter-workers.ts";
 import { painterWorkerOf, type PainterWorker } from "./painter-worker.ts";
+import { definePaintSurface } from "./paint-surface.ts";
 import { Widget } from "./widget.ts";
 
 export type { CanvasPaintEvent, CanvasUpdateEvent };
@@ -146,8 +148,9 @@ export function canvasPainting(canvas: Canvas): CanvasPainting {
  * clock.animate = true
  * ```
  *
- * @wren-control icon=paint-brush size=160x120 min=10x10 event=Paint
+ * @wren-control icon=paint-brush size=160x120 min=10x10 event=Paint order=10
  * @wren-category Pictures
+ * @wren-paint-surface event=Paint painter=painter update=Update
  */
 export class Canvas extends Widget {
   #width = 300;
@@ -165,6 +168,19 @@ export class Canvas extends Widget {
 
   static {
     paintingOf = (canvas) => canvas.#paintingOf();
+    // A paint surface (`@wren-paint-surface`): what its program last
+    // painted, at the backing it fixed.
+    definePaintSurface(Canvas, (canvas) => ({
+      picture: () => canvas.#paintingOf().shownPicture(),
+      backing: () => fixedBacking(canvas),
+      resized: (width, height) => {
+        canvas.#paintingOf().resized(width, height);
+      },
+      previewColorScheme: (mode) => {
+        canvas.#paintingOf().previewColorScheme(mode);
+      },
+      refresh: () => canvas.refresh(),
+    }));
     provideFixedBacking((canvas) =>
       canvas.#fixed && canvas.#mode !== "worker"
         ? { width: canvas.#width, height: canvas.#height }

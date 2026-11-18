@@ -8,12 +8,21 @@ import { required as requireFixture } from "../../../std/testing/required.ts";
 
 import { describe, expect, spyOn, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./registry.ts";
-import { designTypeOf } from "./widget-control.ts";
+import {
+  BUILTIN_DESIGNS,
+  CONTAINER_DESIGN,
+  containerDesign,
+  containerNames,
+  toolboxDesigns,
+} from "./catalog.ts";
+import { designTypeOf, widgetControlType } from "./widget-control.ts";
+import type { ClassDesc } from "../../bindings/define.ts";
 import { CONTROL_TYPES } from "./registry.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
-import { Color, Text, type Widget } from "../../../gui/toolkit.ts";
+import { Checkbox, Color, Spacer, Text, type Widget } from "../../../gui/toolkit.ts";
+import { DataTable } from "../../../gui/lists.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
 import { widgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
@@ -809,5 +818,324 @@ describe("state looks on a control's widget", () => {
     expect(control.widget.state.paint.previewState).toBeUndefined();
     expect(control.widget.state.paint.states?.selected).toBeDefined();
     control.dispose();
+  });
+});
+
+test("a designer sketches rows in a list control through its instance, by declared template only", () => {
+  for (const d of DESIGNER_CONTROLS) {
+    if (!BUILTIN_CONTROLS.has(d.widget)) continue;
+    const design = BUILTIN_CONTROLS.type(d.widget).build("design", {});
+    const run = BUILTIN_CONTROLS.type(d.widget).build("run", {});
+    expect(typeof design.designRows === "function").toBe(d.template !== undefined);
+    expect(run.designRows === undefined).toBe(true);
+    design.dispose();
+    run.dispose();
+  }
+  const list = BUILTIN_CONTROLS.type("ListView").build("design", {});
+  requiredFixtureProperty(list, "designRows", "Missing test capability: designRows").designRows({
+    kind: "default",
+    labels: ["Item 1", "Item 2"],
+  });
+  const texts: string[] = [];
+  const visit = (w: Widget) => {
+    if (typeof w.state.content.text === "string" && w.state.content.text)
+      texts.push(w.state.content.text);
+    for (const c of w.childNodes) visit(c as Widget);
+  };
+  visit(list.widget);
+  expect(texts).toEqual(["Item 1", "Item 2"]);
+  list.dispose();
+});
+
+test("the designer draws a template list at the run's face: a replayed default row is not put", () => {
+  // Every stored row is replayed on each edit, defaults included. Font's
+  // default is the fresh list's 16px face; once the list's rows are a
+  // template it takes its window's size, as at run time, and the replayed
+  // default must not pin 16px back on it. A Font the user did set still is.
+  const kind = BUILTIN_CONTROLS.type("ListView");
+  const props = kind.propDefaults({}, "list1");
+  const list = kind.build("design", props);
+  const rows = requiredFixtureProperty(list, "designRows", "Missing test capability: designRows");
+  rows.designRows({ kind: "template", rows: [new Text("slot")] });
+  for (const [key, value] of Object.entries(props)) list.set(key, value);
+  expect(list.widget.state.paint.typography?.size).toBe("inherit");
+  list.set("font", "default 20px");
+  expect(list.widget.state.paint.typography?.size).toBe(20);
+  list.dispose();
+});
+
+describe("designer capabilities come from the declaration, not the widget's name", () => {
+  /** A generated class's descriptor, by name. */
+  const descOf = (name: string) =>
+    GENERATED_MODULES.flatMap((m) => m.descriptors).find(
+      (d) => d.kind !== "topic" && d.name === name,
+    ) as ClassDesc;
+  const designOf = (name: string) =>
+    requireFixture(
+      DESIGNER_CONTROLS.find((d) => d.widget === name),
+      "widget-control.test.ts:853: expected DESIGNER_CONTROLS.find((d) => d.widget === name)",
+    );
+
+  test("a control that declares an exclusive group joins its form's set, and one of its own in the designer", () => {
+    /** A check control under another name, with a set of its own. */
+    class Choice extends Checkbox {
+      #set = "";
+      join(name: string): this {
+        this.#set = name;
+        return this;
+      }
+      joined(): string {
+        return this.#set;
+      }
+    }
+    const declared = { ...designOf("Checkbox"), widget: "Choice", exclusiveGroup: "join" };
+    const type = widgetControlType(declared, Choice, descOf("Checkbox"));
+    const run = type.build("run", {}, { group: "wrench-Form1-c_frame" });
+    expect((run.widget as Choice).joined()).toBe("wrench-Form1-c_frame");
+    const a = type.build("design", {});
+    const b = type.build("design", {});
+    expect((a.widget as Choice).joined()).toMatch(/^wrench-design-/);
+    expect((a.widget as Choice).joined()).not.toBe((b.widget as Choice).joined());
+    // Without the declaration it joins nothing.
+    const plain = widgetControlType(
+      { ...designOf("Checkbox"), widget: "Choice" },
+      Choice,
+      descOf("Checkbox"),
+    ).build("run", {}, { group: "x" });
+    expect((plain.widget as Choice).joined()).toBe("");
+    // The toolkit's Radio is grouped the same way, by its declaration.
+    const radio = BUILTIN_CONTROLS.type("Radio").build("run", {}, { group: "wrench-Form1-form" });
+    expect(radio.widget.state.control.group).toBe("wrench-Form1-form");
+    for (const c of [run, a, b, plain, radio]) c.dispose();
+  });
+
+  /** Empty space under another name, with a light of its own. */
+  class Lamp extends Spacer {
+    #lit = false;
+    light(on: boolean): this {
+      this.#lit = on;
+      return this;
+    }
+    isLit(): boolean {
+      return this.#lit;
+    }
+  }
+  const dashed = (w: Widget) => {
+    const outline = widgetKernel(w).state.paint.outline;
+    return typeof outline === "object" && outline.pattern === "dashed";
+  };
+
+  test("a control that declares placed calls gets them in its box, in the designer, at run time and in its Wren", () => {
+    const declared = {
+      ...designOf("Spacer"),
+      widget: "Lamp",
+      placed: [["minW", 0], ["overflow", "hidden"], ["nowrap"]] as const,
+    };
+    const type = widgetControlType(declared, Lamp, descOf("Spacer"));
+    for (const mode of ["design", "run"] as const) {
+      const c = type.build(mode, {});
+      const layout = widgetKernel(c.widget).state.layout;
+      expect(layout.minWidth).toEqual({ unit: "px", value: 0 });
+      expect(layout.overflowX).toBe("hidden");
+      c.dispose();
+    }
+    expect(
+      requiredFixtureProperty(
+        type,
+        "sourceCalls",
+        "Missing test capability: sourceCalls",
+      ).sourceCalls({}, { color: "C", font: "F" }),
+    ).toEqual([".minW(0)", '.overflow("hidden")', ".nowrap()"]);
+    // Without the declaration it gets none.
+    const plain = widgetControlType(
+      { ...designOf("Spacer"), widget: "Lamp" },
+      Lamp,
+      descOf("Spacer"),
+    );
+    expect(
+      requiredFixtureProperty(
+        plain,
+        "sourceCalls",
+        "Missing test capability: sourceCalls",
+      ).sourceCalls({}, { color: "C", font: "F" }),
+    ).toEqual([]);
+    // The toolkit's own are their declarations: a Button's dialog min-width is undone.
+    expect(
+      requiredFixtureProperty(
+        BUILTIN_CONTROLS.type("Button"),
+        "sourceCalls",
+        "Missing test capability: sourceCalls",
+      ).sourceCalls({}, { color: "C", font: "F" }),
+    ).toEqual<unknown>(
+      expect.arrayContaining([".minW(0)", ".minH(0)", '.overflow("hidden")', ".nowrap()"]),
+    );
+  });
+
+  test("a control that declares a design outline is outlined while its reader is falsy", () => {
+    const declared = { ...designOf("Spacer"), widget: "Lamp", designOutline: "isLit" };
+    const type = widgetControlType(declared, Lamp, descOf("Spacer"));
+    const dark = type.build("design", {});
+    expect(dashed(dark.widget)).toBe(true);
+    (dark.widget as Lamp).light(true);
+    dark.set("tag", "lit");
+    expect(dashed(dark.widget)).toBe(false);
+    // Never at run time.
+    const running = type.build("run", {});
+    expect(dashed(running.widget)).toBe(false);
+    for (const c of [dark, running]) c.dispose();
+  });
+
+  test("the toolkit's Box and Image are outlined by their declarations; other controls when they paint nothing", () => {
+    const outlined = (type: string, props: Record<string, PropValue>, child = false) => {
+      const c = BUILTIN_CONTROLS.type(type).build("design", props);
+      if (child) {
+        c.widget.child(new Text("inside"));
+        c.set("tag", "again");
+      }
+      const out = dashed(c.widget);
+      c.dispose();
+      return out;
+    };
+    // A Box that lays its children out shows itself only by its border,
+    // with children or a background or not.
+    for (const flow of ["row", "column", "grid"]) {
+      expect(outlined("Box", { flow })).toBe(true);
+      expect(outlined("Box", { flow }, true)).toBe(true);
+      expect(outlined("Box", { flow, background: "accent" })).toBe(true);
+      expect(outlined("Box", { flow, background: "accent" }, true)).toBe(true);
+      expect(outlined("Box", { flow, bordered: true })).toBe(false);
+      expect(outlined("Box", { flow, bordered: true }, true)).toBe(false);
+    }
+    // A Box whose children sit where they were placed also shows itself by
+    // anything it paints: its children, a background.
+    expect(outlined("Box", {})).toBe(true);
+    expect(outlined("Box", { bordered: true })).toBe(false);
+    expect(outlined("Box", { background: "accent" })).toBe(false);
+    expect(outlined("Box", {}, true)).toBe(false);
+    expect(outlined("Box", { background: "accent", bordered: true }, true)).toBe(false);
+    // An Image by its picture alone, a background or not.
+    expect(outlined("Image", {})).toBe(true);
+    expect(outlined("Image", { background: "accent" })).toBe(true);
+    expect(outlined("Image", { file: "/System/Pictures/x.png" })).toBe(false);
+    expect(outlined("Image", { file: "/System/Pictures/x.png", background: "accent" })).toBe(false);
+    // Anything else when it paints nothing at all.
+    expect(outlined("Spacer", {})).toBe(true);
+    expect(outlined("Text", { text: "Hello" })).toBe(false);
+  });
+
+  test("the plain container is the control that declares @wren-role container", () => {
+    const { role: _, ...plainBox } = designOf("Box");
+    const crate = { ...designOf("Frame"), widget: "Crate", role: "container" as const };
+    expect(containerDesign([plainBox, crate]).widget).toBe("Crate");
+    expect(() => containerDesign([plainBox])).toThrow(/@wren-role container/);
+    expect(CONTAINER_DESIGN.widget).toBe("Box");
+    // What the runtime makes as a plain container is that control's widget:
+    // a missing type's stand-in, a slot's box.
+    const missing = BUILTIN_CONTROLS.type("NoSuchControl").build("design", {});
+    expect(designTypeOf(missing.widget)).toBe(CONTAINER_DESIGN.widget);
+    const split = BUILTIN_CONTROLS.type("SplitView").build("design", {});
+    expect(
+      designTypeOf(
+        requireFixture(
+          requiredFixtureProperty(split, "slot", "Missing test capability: slot").slot("a"),
+          'widget-control.test.ts:999: expected split.slot!("a")',
+        ),
+      ),
+    ).toBe(CONTAINER_DESIGN.widget);
+    for (const c of [missing, split]) c.dispose();
+  });
+
+  test("the Toolbox lists controls by their declared order, then by group and name", () => {
+    const at = (widget: string, order?: number) => ({
+      ...designOf("Spacer"),
+      widget,
+      category: "Layout",
+      ...(order !== undefined ? { order } : {}),
+    });
+    expect(
+      toolboxDesigns([at("Zed"), at("Second", 20), at("Alpha"), at("First", 10)]).map(
+        (d) => d.widget,
+      ),
+    ).toEqual(["First", "Second", "Alpha", "Zed"]);
+    // The toolkit's classic controls come first, as they always have.
+    expect(BUILTIN_DESIGNS.slice(0, 17).map((d) => d.widget)).toEqual([
+      "Canvas",
+      "Text",
+      "Input",
+      "TextArea",
+      "Frame",
+      "Button",
+      "Checkbox",
+      "Radio",
+      "Select",
+      "ListView",
+      "Slider",
+      "Image",
+      "Progress",
+      "FolderList",
+      "FileList",
+      "Shape",
+      "Box",
+    ]);
+  });
+
+  test("the containers an error names are the controls marked @wren-container", () => {
+    const { order: _a, ...frame } = designOf("Frame");
+    const crate = { ...frame, widget: "Crate", order: 1 };
+    const pane = { ...designOf("SplitView"), widget: "Pane" };
+    const feed = { ...designOf("Repeater"), widget: "Feed" };
+    const lamp = { ...designOf("Spacer"), widget: "Lamp" };
+    const hidden = { ...frame, widget: "Shelf", toolbox: "hidden" as const };
+    const designs = [lamp, feed, pane, hidden, crate];
+    // Any container a control can be placed in (a row template is none).
+    expect(containerNames(designs)).toEqual(["Crate", "Pane"]);
+    // Only one that takes placed controls itself: no slots, no flow.
+    expect(containerNames(designs, { placedItself: true })).toEqual(["Crate"]);
+    // The toolkit's: Frame and Box first, by their Toolbox order.
+    expect(containerNames(DESIGNER_CONTROLS, { placedItself: true }).slice(0, 2)).toEqual([
+      "Frame",
+      "Box",
+    ]);
+    expect(containerNames(DESIGNER_CONTROLS)).not.toContain("ListView");
+  });
+
+  test("a control that declares specs and value rows gets them in the designer, not by its name", () => {
+    /** A table under another name. */
+    class Ledger extends DataTable {}
+    const declared = { ...designOf("DataTable"), widget: "Ledger" };
+    const type = widgetControlType(declared, Ledger, descOf("DataTable"));
+    const design = type.build("design", {});
+    const value = {
+      source: "static",
+      columns: [{ id: "who", header: "Who", cell: "", width: 80, align: "left", sortable: true }],
+      rows: [{ id: "ada", cells: { who: "Ada" } }],
+    };
+    // Its specs reach the widget: a static table's own rows show.
+    requiredFixtureProperty(
+      design,
+      "designSpecs",
+      "Missing test capability: designSpecs",
+    ).designSpecs({ columns: value }, false);
+    expect((design.widget as Ledger).visibleRowIds()).toEqual(["ada"]);
+    // Items bound: rows sketched from its formulas, the copies dimmed
+    // through the declared field.
+    const items = {
+      ...value,
+      source: "items",
+      columns: [{ ...value.columns[0], cell: "item.name" }],
+    };
+    requiredFixtureProperty(
+      design,
+      "designSpecs",
+      "Missing test capability: designSpecs",
+    ).designSpecs({ columns: items }, true);
+    expect((design.widget as Ledger).visibleRowIds()).toEqual(["sketch1", "sketch2", "sketch3"]);
+    const rows = design.widget.childNodes[0].childNodes[1].childNodes;
+    expect(rows.map((r) => (r as Widget).state.paint.opacity ?? 1)).toEqual([1, 0.55, 0.55]);
+    // Without the declarations it has none.
+    const { specs: _s, rowValues: _r, ...plain } = declared;
+    const bare = widgetControlType(plain, Ledger, descOf("DataTable")).build("design", {});
+    expect(bare.designSpecs === undefined).toBe(true);
+    for (const c of [design, bare]) c.dispose();
   });
 });

@@ -45,9 +45,9 @@ import {
   readoutText,
   type LonLat,
 } from "./measure.ts";
-import { loadShownEdition } from "./map-editions.ts";
+import { choiceStep, loadShownEdition } from "./map-editions.ts";
 import { NO_ROADS } from "./catalog.ts";
-import { editionInEffect, shownEdition, type MapChoice } from "./map-choice.ts";
+import type { MapChoice } from "./map-choice.ts";
 import {
   MAX_ANNOTATIONS,
   MAX_POINTS,
@@ -1722,26 +1722,24 @@ export function mountAtlasEngine(
     if (quitting || !data) return false;
     const onMap = data.edition || "base";
     const superseded = (): boolean => mine !== showTicket || hasQuit();
-    const inEffect = editionInEffect(c);
     try {
       const current = await currentEditions();
       if (superseded()) return false;
-      let ds: AtlasData | null = null;
-      if (opts.install && inEffect !== null && inEffect !== "base" && !current.has(inEffect)) {
+      const step = choiceStep(c, (id) => current.has(id), opts.install);
+      let ds: AtlasData;
+      if (step.kind === "install") {
         // The edition in effect is not here (or is stale): the user asked
         // for it, so Setup installs or updates it.
-        tdbg("install", inEffect);
+        tdbg("install", step.edition);
         state.message.set("Loading roads…");
-        ds = (await loadEdition(inEffect)) as AtlasData;
-        if (superseded()) return false;
+        ds = (await loadEdition(step.edition)) as AtlasData;
       } else {
-        const shown = shownEdition(c, (id) => current.has(id));
-        tdbg("show", JSON.stringify(c), "in effect", inEffect, "shown", shown);
-        if (shown === onMap) return true;
-        if (shown !== NO_ROADS) state.message.set("Loading roads…");
-        ds = (await loadInstalledEdition(shown)) as AtlasData;
-        if (superseded()) return false;
+        tdbg("show", JSON.stringify(c), "shown", step.edition);
+        if (step.edition === onMap) return true;
+        if (step.edition !== NO_ROADS) state.message.set("Loading roads…");
+        ds = (await loadInstalledEdition(step.edition)) as AtlasData;
       }
+      if (superseded()) return false;
       adoptShown(ds);
       const id = ds.edition || "base";
       const label = (ROAD_SOURCES as SourceRow[]).find((s) => s.id === id)?.label;

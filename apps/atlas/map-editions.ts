@@ -6,6 +6,7 @@
 // injected seams, so it loads headless.
 
 import { NO_ROADS } from "./catalog.ts";
+import { editionInEffect, shownEdition, type MapChoice } from "./map-choice.ts";
 
 export interface ShowEditionSeams<T> {
   /** Whether the edition's disc is installed and current (a stale disc
@@ -23,4 +24,22 @@ export async function loadShownEdition<T>(
 ): Promise<T | null> {
   if (id !== "base" && id !== NO_ROADS && !(await seams.installed(id))) return null;
   return seams.load(id);
+}
+
+/** What showing a choice does: install the edition in effect first (only
+ *  when the user asked, `install`, and only when it is not installed and
+ *  current), else show what map-choice.ts `shownEdition` says. */
+export type ChoiceStep =
+  | { readonly kind: "install"; readonly edition: string }
+  | { readonly kind: "show"; readonly edition: string };
+
+export function choiceStep(
+  c: MapChoice,
+  current: (id: string) => boolean,
+  install: boolean,
+): ChoiceStep {
+  const inEffect = editionInEffect(c);
+  if (install && inEffect !== null && inEffect !== "base" && !current(inEffect))
+    return { kind: "install", edition: inEffect };
+  return { kind: "show", edition: shownEdition(c, current) };
 }

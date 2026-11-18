@@ -531,6 +531,26 @@ describe("bindTrip", () => {
     expect(sets.length).toBe(0);
   });
 
+  test("opened settles only once the trip's own map is shown", async () => {
+    const { doc } = fakeDoc(tripValue({ map: { map: "year", year: 1850 } }));
+    const f = fakeModels();
+    let release: (ok: boolean) => void = () => {};
+    f.models.engine.showEdition = (id: string) => {
+      f.calls.shown.push(id);
+      return new Promise<boolean>((r) => (release = r));
+    };
+    const binding = bindTrip(doc, f.models, env(["base"]));
+    let settled = false;
+    void binding.opened.then(() => (settled = true));
+    await settle();
+    expect(f.calls.shown).toEqual(["none"]);
+    expect(settled).toBe(false);
+    release(true);
+    await settle();
+    expect(settled).toBe(true);
+    expect(f.models.edition.get()).toBe("none");
+  });
+
   test("a year before every edition shows no roads, with no note", async () => {
     const { doc, sets } = fakeDoc(tripValue({ map: { map: "year", year: 1850 } }));
     const f = fakeModels();

@@ -115,7 +115,7 @@ await page.evaluate(async () => {
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
-// Pick the edition's radio in the Layers panel — selectEdition emits "<label> loaded.".
+// Pick the edition's radio in the Layers panel — showChoice emits "<label> loaded.".
 await win.getByRole("radio", { name: LABEL, exact: true }).click({ timeout: 10000 });
 // The status message is a plain toolkit Span now; match its text in the window.
 await win.getByText(`${LABEL} loaded`).waitFor({ timeout: 20000 });

@@ -417,7 +417,11 @@ export async function loadActive() {
   // The amended rule: the latest installed, current edition at or before the
   // year (a stale disc would open Setup on mount), else no roads.
   const current = await currentEditions();
-  const id = shownEdition(getMapChoice(), (e) => current.has(e));
+  const choice = getMapChoice();
+  const id = shownEdition(choice, (e) => current.has(e));
+  // A year never falls back to the built-in highways: a disc that cannot be
+  // read leaves it road-less (Detailed falls back to the built-in map).
+  const fallback = () => (choice.map === "year" ? loadRoadless() : loadBase());
   let ds;
   if (id === NO_ROADS) ds = await loadRoadless();
   else if (id !== "base" && (await editionInstalled(id))) {
@@ -425,10 +429,10 @@ export async function loadActive() {
       const base = await ensureDisc(id); // already installed → instant mount
       ds = await loadFromDisc(base, id);
     } catch {
-      ds = await loadBase();
+      ds = await fallback();
     }
   } else {
-    ds = await loadBase();
+    ds = await (id === "base" ? loadBase() : fallback());
   }
   return attachOverlays(ds);
 }

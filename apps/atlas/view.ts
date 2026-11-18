@@ -598,7 +598,14 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     });
     disarmResume = stopResume;
   }
-  if (untrack(() => stops.stops.get()).filter((r) => r.resolved).length >= 2) showStopsRoute();
+  // Only once the trip's own map is shown: the map before it (the boot's)
+  // is not the trip's, and a road-less year must never plan on the built-in
+  // highways. Rows the trip's map looks up again are waited for.
+  const openedWithRoute = untrack(() => stops.stops.get()).filter((r) => r.resolved).length >= 2;
+  if (openedWithRoute)
+    void trip.opened.then(() => {
+      if (!quitting) showStopsRoute();
+    });
   onCleanup(() => {
     disarmResume();
   });

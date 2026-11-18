@@ -107,6 +107,11 @@ export interface TripBinding {
   /** The map now shows another edition while the trip's choice is unchanged
    *  (its own disc was just installed): the note follows; nothing is written. */
   mapShown(): void;
+  /** Settles once the map the trip opened on is shown (or its show gave
+   *  way to a newer one): the window starts the trip's route only then, so
+   *  no plan runs on the map shown before the trip's own (a road-less year
+   *  would otherwise plan once on the built-in highways). */
+  opened: Promise<void>;
   /** Replaces the stops with a link's (round trip off) as ONE "Route from
    *  Link" edit, then looks the places up; false when the trip is read only.
    *  The window plans the route (a plan never writes). */
@@ -213,6 +218,10 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
   const plannedEdition = (): string => editionInEffect(tripMap) ?? "base";
   let ticket = 0;
   let first = true;
+  let markOpened: () => void = () => {};
+  const opened = new Promise<void>((resolve) => {
+    markOpened = resolve;
+  });
   /** An incoming value replaced the stops and the window has not heard it
    *  yet (stopsApplied waits for the re-resolve). */
   let owedStops = false;
@@ -275,6 +284,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       console.warn("atlas: a trip value could not be applied", err);
       refusal.set(incomingRefusal(err));
       syncEditable();
+      if (first) markOpened();
       return;
     }
     const wasRefused = untrack(() => refusal.get()) !== null;
@@ -357,7 +367,11 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       .showEdition(shown)
       .catch(() => false)
       .then((ok) => {
-        if (disposed || mine !== ticket) return;
+        // A newer show (or a map edit) took over: the trip is open either way.
+        if (disposed || mine !== ticket) {
+          markOpened();
+          return;
+        }
         if (ok && untrack(() => models.edition.get()) !== shown) models.edition.set(shown);
         const onMap = untrack(() => models.edition.get());
         editionNote.set(editionNoteText(planned, onMap));
@@ -365,9 +379,11 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         if (restore) engine.restoreView(restore);
         reresolveStale(onMap);
         payStops();
+        markOpened();
       })
       .catch((error: unknown) => {
         console.warn("atlas: showing the trip's edition failed", error);
+        markOpened();
       });
   };
 
@@ -426,6 +442,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
 
   return {
     editable,
+    opened,
     editionNote: computed(() => refusal.get() ?? editionNote.get()),
     edited(label, part) {
       if (applying || disposed) return;

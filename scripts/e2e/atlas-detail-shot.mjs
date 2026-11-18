@@ -115,7 +115,7 @@ await page.waitForTimeout(900);
 
 // 3. Pick "Detailed" in the Layers panel — the genuine user flow: its radio
 //    mounts the installed disc and reloads the dataset
-//    (apps/atlas/map-canvas.ts selectEdition → "<label> loaded.").
+//    (apps/atlas/map-canvas.ts showChoice → "<label> loaded.").
 await win.getByRole("radio", { name: "Detailed", exact: true }).click({ timeout: 10000 });
 await win.getByText("Detailed loaded").waitFor({ timeout: 20000 });
 await page.waitForTimeout(400);

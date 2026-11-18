@@ -21,7 +21,12 @@
 // stops the year until a human looks; a Census that never answers leaves
 // the sample unchecked, which is never read as a difference.
 
-import { oracleSample, type ManifestFile, type SourceManifest } from "./sources.ts";
+import {
+  oracleSample,
+  type ManifestFile,
+  type OracleMismatch,
+  type SourceManifest,
+} from "./sources.ts";
 
 export const UCHICAGO_LIST = "https://datamirror.lib.uchicago.edu/api/files?prefix=tiger/";
 export const UCHICAGO_FILES = "https://pub-a835f667d17f4b6691fafec7e9ede33d.r2.dev/tiger/";
@@ -195,10 +200,15 @@ export interface OracleOptions {
 }
 
 export interface OracleResult {
-  /** The manifest with `censusChecked` set on every sample Census agreed with. */
+  /**
+   * The manifest with `censusChecked` set on every sample Census agreed
+   * with, and its `oracle` record: the count checked, every mismatch still
+   * standing (a file found agreeing since is dropped), whether samples were
+   * left unchecked, and today.
+   */
   manifest: SourceManifest;
-  /** The first sample Census disagreed with; the rest are not checked. */
-  differs: { path: string; uchicago: string; census: string } | null;
+  /** The first sample Census disagreed with this run; the rest are not checked. */
+  differs: OracleMismatch | null;
   /** Samples Census never served a ZIP for (unchecked, not different). */
   unchecked: string[];
   checked: number;
@@ -251,8 +261,22 @@ export async function censusOracle(m: SourceManifest, o: OracleOptions): Promise
     set.set(path, { ...f, censusChecked: o.today });
     o.log?.(`oracle: ${path} matches Census`);
   }
+  const files = m.files.map((f) => set.get(f.path) ?? f);
+  const mismatched = (m.oracle?.mismatched ?? []).filter(
+    (x) => !set.has(x.path) && x.path !== differs?.path,
+  );
+  if (differs) mismatched.push(differs);
   return {
-    manifest: { year: m.year, files: m.files.map((f) => set.get(f.path) ?? f) },
+    manifest: {
+      year: m.year,
+      files,
+      oracle: {
+        checked: files.filter((f) => f.censusChecked).length,
+        mismatched,
+        unchecked: unchecked.length > 0,
+        at: o.today,
+      },
+    },
     differs,
     unchecked,
     checked: set.size,
@@ -260,6 +284,6 @@ export async function censusOracle(m: SourceManifest, o: OracleOptions): Promise
 }
 
 /** The line a Census disagreement prints. */
-export function stopLine(year: number, d: NonNullable<OracleResult["differs"]>): string {
+export function stopLine(year: number, d: OracleMismatch): string {
   return `STOP: ${d.path} differs from Census (uchicago ${d.uchicago}, census ${d.census}); ${String(year)} is unchecked until a human looks.`;
 }

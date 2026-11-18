@@ -11,7 +11,9 @@ import {
   countyOf,
   isConstructedYear,
   isSourceYear,
+  fetchUchicagoFirst,
   manifestCountyPaths,
+  oracleRefusal,
   oracleSample,
   stateDirs,
   volumeOf,
@@ -297,5 +299,73 @@ describe("listed years (UChicago-first)", () => {
     expect(manifestCountyPaths(m, "09").get("09007")).toBe("TIGER2002/09_ct/tgr09007.zip");
     expect(() => manifestCounties(m, "25")).toThrow(/no counties/);
     expect(parseSource("uchicago")).toEqual({ kind: "uchicago" });
+  });
+
+  test("the oracle's record survives merges, is validated, and gates builds", () => {
+    const files = [ucFile("TIGER2002/09_ct/tgr09007.zip")];
+    const bare = mergeManifest(2002, null, files);
+    expect(oracleRefusal(bare)).toMatch(/no file has been checked against Census/);
+    const mismatch = {
+      path: "TIGER2002/09_ct/tgr09007.zip",
+      uchicago: sha("a"),
+      census: sha("c"),
+    };
+    const bad = {
+      ...bare,
+      oracle: { checked: 0, mismatched: [mismatch], unchecked: false, at: "2026-11-18" },
+    };
+    expect(oracleRefusal(bad)).toMatch(/tgr09007\.zip differ from Census/);
+    expect(mergeManifest(2002, bad, []).oracle).toEqual(bad.oracle);
+    expect(parseManifest(JSON.stringify(bad), 2002)).toEqual(bad);
+    expect(() =>
+      parseManifest(JSON.stringify({ ...bad, oracle: { ...bad.oracle, at: "now" } }), 2002),
+    ).toThrow(/oracle record/);
+    const good = mergeManifest(2002, null, [
+      { ...ucFile("TIGER2002/09_ct/tgr09007.zip"), censusChecked: "2026-11-18" },
+    ]);
+    expect(oracleRefusal(good)).toBeNull();
+    // Census-only years (no UChicago files) need no oracle.
+    expect(oracleRefusal(mergeManifest(2006, null, []))).toBeNull();
+    // A manifest that never met the oracle stays as it was written.
+    expect(Object.keys(bare)).toEqual(["year", "files"]);
+  });
+
+  test("UChicago first; a file it fails comes from Census, then Wayback", async () => {
+    const run = async (opts: { uc: boolean; census: boolean; wayback: boolean }) => {
+      const seen: string[] = [];
+      const got = await fetchUchicagoFirst("https://uc/x.zip", "https://census/x.zip", {
+        uchicago: async () => {
+          await Promise.resolve();
+          seen.push("uchicago");
+          if (!opts.uc) throw new Error("x.zip: not a ZIP (HTML challenge?)");
+        },
+        census: async () => {
+          await Promise.resolve();
+          seen.push("census");
+          if (!opts.census) throw new Error("curl 22");
+        },
+        text: () => Promise.resolve("20250101000000 10\n"),
+        file: async () => {
+          await Promise.resolve();
+          seen.push("wayback");
+        },
+        valid: () => Promise.resolve(opts.wayback || opts.census),
+        drop: () => {
+          seen.push("drop");
+        },
+      });
+      return { got, seen };
+    };
+    expect(await run({ uc: true, census: true, wayback: true })).toEqual({
+      got: { source: "uchicago", url: "https://uc/x.zip" },
+      seen: ["uchicago"],
+    });
+    expect(await run({ uc: false, census: true, wayback: false })).toEqual({
+      got: { source: "census", url: "https://census/x.zip" },
+      seen: ["uchicago", "drop", "census"],
+    });
+    const w = await run({ uc: false, census: false, wayback: true });
+    expect(w.got.source).toBe("wayback");
+    expect(w.seen).toEqual(["uchicago", "drop", "census", "drop", "wayback"]);
   });
 });

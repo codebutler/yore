@@ -32,11 +32,14 @@
 //
 // UChicago files are fetched at most 4 at a time; its 17-byte throttle body
 // is retried with backoff, and an HTML page where a ZIP belongs fails the
-// file (uchicago.ts). After a run that fetched anything from UChicago (or
-// with --oracle) the Census oracle fetches a sample of the year's UChicago
-// files from Census, one at a time, and compares sha256: a match sets the
-// entry's `censusChecked`; a difference prints STOP and exits 1, and the
-// year stays unchecked until a human looks; samples Census never served
+// file (uchicago.ts); a file UChicago fails after its retries comes from
+// Census (then the Wayback Machine), and the manifest records its real
+// source. After a run that fetched anything from UChicago (or with
+// --oracle) the Census oracle fetches a sample of the year's UChicago files
+// from Census, one at a time, and compares sha256: a match sets the entry's
+// `censusChecked`; a difference is recorded in the manifest's `oracle`
+// record and prints STOP, and every run exits 1 while a recorded mismatch
+// stands (the build refuses the year too); samples Census never served
 // leave the run exiting 3 (unchecked, not different).
 //
 // --seed copies files from a build's `--cache` layout
@@ -46,7 +49,7 @@
 // .claude/rules/disc-packages.md.)
 
 // A build-time CLI (curl / unzip shell-outs).
-/** @import {ManifestFile} from "./sources.ts" */
+/** @import {ManifestFile, UchicagoFirstFetch} from "./sources.ts" */
 import {
   copyFileSync,
   existsSync,
@@ -69,6 +72,7 @@ import {
   censusUrl,
   checkAgainst,
   checkMirrorRoot,
+  fetchUchicagoFirst,
   fetchWithFallback,
   isConstructedYear,
   isSourceYear,
@@ -121,7 +125,12 @@ async function main() {
   );
   // Before anything is written or fetched: an unmounted share leaves an
   // empty local /Volumes/<v> (or none), and a mirror written there is lost.
-  checkMirrorRoot(root, (p) => (existsSync(p) ? statSync(p).dev : null));
+  try {
+    checkMirrorRoot(root, (p) => (existsSync(p) ? statSync(p).dev : null));
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(1);
+  }
   const seed = arg("--seed", "");
   /** @param {string} m */
   const log = (m) => {
@@ -223,17 +232,13 @@ async function main() {
       const holdsNeed = async (z) => {
         if ((await member(z, f.need)) === undefined) throw new Error(`zip has no ${f.need}`);
       };
-      if (!existsSync(file) && from === "uchicago") {
-        // UChicago only: a file it fails (after its throttle retries) fails
-        // the run, loudly; nothing is recorded for it.
-        await uchicago.get(f.path, file, holdsNeed);
-        origin = { source: "uchicago", url: UCHICAGO_FILES + f.path };
-        fetched++;
-        fromUchicago++;
-      }
       if (!existsSync(file)) {
         const has = async () => existsSync(file) && (await member(file, f.need)) !== undefined;
-        origin = await fetchWithFallback(censusUrl(f.path), {
+        // UChicago first (with --from uchicago); a file it fails after its
+        // retries comes from Census, then the Wayback Machine.
+        /** @type {UchicagoFirstFetch} */
+        const chain = {
+          uchicago: () => uchicago.get(f.path, file, holdsNeed).then(() => {}),
           census: () => census.get(f.path, file, holdsNeed),
           text: async (u) => (await wayback(() => run("wayback", "curl", [...POLITE, u]))).stdout,
           file: async (u) => {
@@ -245,9 +250,14 @@ async function main() {
             rmSync(file, { force: true });
           },
           log,
-        });
+        };
+        origin =
+          from === "uchicago"
+            ? await fetchUchicagoFirst(UCHICAGO_FILES + f.path, censusUrl(f.path), chain)
+            : await fetchWithFallback(censusUrl(f.path), chain);
         fetched++;
         if (origin.source === "wayback") fromWayback++;
+        if (origin.source === "uchicago") fromUchicago++;
       }
       pending.push({
         path: f.path,
@@ -273,40 +283,44 @@ async function main() {
     `[${String(year)}] mirror ${root}/${String(year)}: ${String(verified)} verified, ${String(added)} added (${String(fetched)} fetched: ${String(fromUchicago)} from UChicago, ${String(fetched - fromUchicago - fromWayback)} from Census, ${String(fromWayback)} from the Wayback Machine); manifest lists ${String(manifest.files.length)} files`,
   );
 
-  if (fromUchicago === 0 && !argv.includes("--oracle")) return;
-  // The Census oracle: a sample of the UChicago files, fetched from Census
-  // one at a time into a scratch directory (never the mirror).
-  const scratch = mkdtempSync(join(tmpdir(), "tiger-oracle-"));
-  let result;
-  try {
-    result = await censusOracle(manifest, {
-      census: async (path, attempt) => {
-        const tmp = join(scratch, "sample.zip");
-        const got = await curlTo(retryUrl(censusUrl(path), attempt), tmp);
-        const sha256 = got.size ? sha256File(tmp) : "";
-        rmSync(tmp, { force: true });
-        return { ...got, sha256 };
-      },
-      today: new Date().toISOString().slice(0, 10),
-      log,
-    });
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
-  manifest = result.manifest;
-  save();
-  log(
-    `[${String(year)}] oracle: ${String(result.checked)} matched Census; ${String(result.unchecked.length)} unchecked`,
-  );
-  if (result.differs) {
-    console.error(stopLine(year, result.differs));
-    process.exit(1);
-  }
-  if (result.unchecked.length) {
-    console.error(
-      `UNCHECKED: Census served no ZIP for ${result.unchecked.join(", ")}; run again with --oracle later.`,
+  if (fromUchicago > 0 || argv.includes("--oracle")) {
+    // The Census oracle: a sample of the UChicago files, fetched from Census
+    // one at a time into a scratch directory (never the mirror). Its verdict
+    // is kept in the manifest (`oracle`).
+    const scratch = mkdtempSync(join(tmpdir(), "tiger-oracle-"));
+    let result;
+    try {
+      result = await censusOracle(manifest, {
+        census: async (path, attempt) => {
+          const tmp = join(scratch, "sample.zip");
+          const got = await curlTo(retryUrl(censusUrl(path), attempt), tmp);
+          const sha256 = got.size ? sha256File(tmp) : "";
+          rmSync(tmp, { force: true });
+          return { ...got, sha256 };
+        },
+        today: new Date().toISOString().slice(0, 10),
+        log,
+      });
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+    manifest = result.manifest;
+    save();
+    log(
+      `[${String(year)}] oracle: ${String(result.checked)} matched Census this run; ${String(manifest.oracle?.checked ?? 0)} checked in all; ${String(result.unchecked.length)} unchecked`,
     );
-    process.exit(3);
+    if (result.unchecked.length && !manifest.oracle?.mismatched.length) {
+      console.error(
+        `UNCHECKED: Census served no ZIP for ${result.unchecked.join(", ")}; run again with --oracle later.`,
+      );
+      process.exit(3);
+    }
+  }
+  // A recorded mismatch fails every run until a human resolves it.
+  const mismatched = manifest.oracle?.mismatched ?? [];
+  if (mismatched.length) {
+    for (const d of mismatched) console.error(stopLine(year, d));
+    process.exit(1);
   }
 }
 

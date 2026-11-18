@@ -179,9 +179,46 @@ export interface ManifestFile {
   censusChecked?: string;
 }
 
+/** A file the Census oracle found different from the UChicago copy. */
+export interface OracleMismatch {
+  path: string;
+  /** The mirror's (UChicago's) sha256. */
+  uchicago: string;
+  /** Census's sha256. */
+  census: string;
+}
+
+/** The Census oracle's standing verdict on a year, kept in its manifest. */
+export interface OracleRecord {
+  /** How many of the year's files carry `censusChecked`. */
+  checked: number;
+  /** Files Census disagreed with, until a run finds them agreeing. */
+  mismatched: OracleMismatch[];
+  /** Whether the last run left samples Census never served. */
+  unchecked: boolean;
+  /** When the oracle last ran (ISO date). */
+  at: string;
+}
+
 export interface SourceManifest {
   year: SourceYear;
   files: ManifestFile[];
+  /** Present once the Census oracle has run for the year. */
+  oracle?: OracleRecord;
+}
+
+/**
+ * Why a year's mirror must not be built from, or null: a recorded Census
+ * mismatch, or (for a year with UChicago files) no file Census has checked.
+ * The disc build applies this to the listed years (Task 16).
+ */
+export function oracleRefusal(m: SourceManifest): string | null {
+  const bad = m.oracle?.mismatched ?? [];
+  if (bad.length)
+    return `${String(m.year)}: ${bad.map((b) => b.path).join(", ")} differ from Census; unchecked until a human looks`;
+  if (m.files.some((f) => f.source === "uchicago") && !m.files.some((f) => f.censusChecked))
+    return `${String(m.year)}: no file has been checked against Census (run mirror.mjs --oracle)`;
+  return null;
 }
 
 /** `old` with `add`'s files in place of any of the same path, sorted by path. */
@@ -197,6 +234,7 @@ export function mergeManifest(
   return {
     year,
     files: [...byPath.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+    ...(old?.oracle ? { oracle: old.oracle } : {}),
   };
 }
 
@@ -205,6 +243,21 @@ export function parseManifest(text: string, year: SourceYear): SourceManifest {
   const m = JSON.parse(text) as SourceManifest;
   if (m.year !== year || !Array.isArray(m.files))
     throw new Error(`not a ${String(year)} TIGER source manifest`);
+  const o = m.oracle;
+  if (
+    o !== undefined &&
+    (typeof o.checked !== "number" ||
+      !Array.isArray(o.mismatched) ||
+      typeof o.unchecked !== "boolean" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(o.at) ||
+      o.mismatched.some(
+        (x) =>
+          typeof x.path !== "string" ||
+          !/^[0-9a-f]{64}$/.test(x.uchicago) ||
+          !/^[0-9a-f]{64}$/.test(x.census),
+      ))
+  )
+    throw new Error(`manifest oracle record ${JSON.stringify(o)} is malformed`);
   for (const f of m.files)
     if (
       typeof f.path !== "string" ||
@@ -344,4 +397,34 @@ export async function fetchWithFallback(
   throw new Error(
     `${url}: Census failed (${(censusError instanceof Error ? censusError.message : String(censusError)).slice(0, 200)}) and no Wayback capture of ${String(captures.length)} is valid`,
   );
+}
+
+export interface UchicagoFirstFetch extends FallbackFetch {
+  /** Fetches from the UChicago mirror into the file, with its own retries; throws when they run out. */
+  uchicago(): Promise<void>;
+}
+
+/**
+ * UChicago first; a file it fails (after its retries) comes from Census,
+ * then the Wayback Machine (`fetchWithFallback`), and says where it really
+ * came from.
+ */
+export async function fetchUchicagoFirst(
+  ucUrl: string,
+  url: string,
+  f: UchicagoFirstFetch,
+): Promise<
+  | { source: "uchicago" | "census"; url: string }
+  | { source: "wayback"; url: string; capture: string }
+> {
+  try {
+    await f.uchicago();
+    return { source: "uchicago", url: ucUrl };
+  } catch (e) {
+    f.drop();
+    f.log?.(
+      `${ucUrl}: UChicago failed (${(e instanceof Error ? e.message : String(e)).slice(0, 200)}); trying Census`,
+    );
+  }
+  return fetchWithFallback(url, f);
 }

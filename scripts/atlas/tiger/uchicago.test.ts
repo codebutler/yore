@@ -245,7 +245,19 @@ describe("the Census oracle", () => {
       },
       today: "2026-11-19",
     });
-    expect(again.manifest).toEqual(r.manifest);
+    expect(again.manifest.files).toEqual(r.manifest.files);
+    expect(r.manifest.oracle).toEqual({
+      checked: 2,
+      mismatched: [],
+      unchecked: false,
+      at: "2026-11-18",
+    });
+    expect(again.manifest.oracle).toEqual({
+      checked: 2,
+      mismatched: [],
+      unchecked: false,
+      at: "2026-11-19",
+    });
   });
 
   test("a sample that differs stops the year and leaves it unchecked", async () => {
@@ -265,7 +277,13 @@ describe("the Census oracle", () => {
       census: sha("c"),
     });
     expect(asked).toHaveLength(1);
-    expect(r.manifest).toEqual(m);
+    expect(r.manifest.files).toEqual(m.files);
+    expect(r.manifest.oracle).toEqual({
+      checked: 0,
+      mismatched: [r.differs ?? { path: "", uchicago: "", census: "" }],
+      unchecked: false,
+      at: "2026-11-18",
+    });
     expect(r.manifest.files.every((f) => f.source === "uchicago" && !f.censusChecked)).toBe(true);
     expect(stopLine(2002, r.differs ?? { path: "", uchicago: "", census: "" })).toBe(
       `STOP: TIGER2002/09_ct/tgr09007.zip differs from Census (uchicago ${sha("a")}, census ${sha("c")}); 2002 is unchecked until a human looks.`,
@@ -298,7 +316,39 @@ describe("the Census oracle", () => {
     });
     expect(never.differs).toBeNull();
     expect(never.unchecked).toEqual(["TIGER2002/09_ct/tgr09007.zip"]);
-    expect(never.manifest).toEqual(m);
+    expect(never.manifest.files).toEqual(m.files);
+    expect(never.manifest.oracle?.unchecked).toBe(true);
+    expect(never.manifest.oracle?.mismatched).toEqual([]);
     expect(waits.slice(2)).toEqual([30000, 60000, 120000, 240000]);
+  });
+
+  test("a recorded mismatch stands across runs until Census agrees", async () => {
+    const m = manifest([uc("TIGER2002/09_ct/tgr09001.zip"), uc("TIGER2002/09_ct/tgr09007.zip")]);
+    const first = await censusOracle(m, {
+      census: (path) => Promise.resolve(ok(path.endsWith("09007.zip") ? "c" : "a")),
+      today: "2026-11-18",
+    });
+    expect(first.manifest.oracle?.mismatched.map((x) => x.path)).toEqual([
+      "TIGER2002/09_ct/tgr09007.zip",
+    ]);
+    // A run that cannot reach Census keeps the mismatch on record.
+    const blocked = await censusOracle(first.manifest, {
+      census: () => Promise.resolve({ status: 403, size: 10, head: HTML, sha256: "" }),
+      today: "2026-11-19",
+      sleep: () => Promise.resolve(),
+    });
+    expect(blocked.manifest.oracle?.mismatched).toEqual(first.manifest.oracle?.mismatched);
+    // Once a human replaces the file and Census agrees, it is dropped.
+    const fixed = await censusOracle(blocked.manifest, {
+      census: () => Promise.resolve(ok("a")),
+      today: "2026-11-20",
+    });
+    expect(fixed.differs).toBeNull();
+    expect(fixed.manifest.oracle).toEqual({
+      checked: 2,
+      mismatched: [],
+      unchecked: false,
+      at: "2026-11-20",
+    });
   });
 });

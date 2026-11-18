@@ -511,11 +511,20 @@ export class MountedSliderController {
 
 const numeric = (value: string): number => Number(value);
 
-/** The values of the marks PageUp/PageDown stop at. */
-const pageStops = (control: Readonly<ControlState>): number[] =>
-  (control.marks ?? [])
-    .filter((mark) => mark.pageStop !== false && Number.isFinite(mark.value))
+/** The values of the marks PageUp/PageDown stop at: page-stop marks inside
+ *  [min, max] (one outside is not drawn, so it is no stop either). */
+const pageStops = (control: Readonly<ControlState>): number[] => {
+  const { min, max } = sliderState(control);
+  return (control.marks ?? [])
+    .filter(
+      (mark) =>
+        mark.pageStop !== false &&
+        Number.isFinite(mark.value) &&
+        mark.value >= min &&
+        mark.value <= max,
+    )
     .map((mark) => mark.value);
+};
 
 const isStart = (input: SliderBehaviorInput): boolean =>
   input.type === "pointer-start" || input.type === "key-start" || input.type === "assistive-start";

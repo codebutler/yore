@@ -1669,6 +1669,98 @@ test("a track press at a mark lands on the mark's value through the scale", () =
     host.renderer.pointer(host.tree, { type: "up", x: at, y });
     expect(slider.getValue()).toBe(90);
     expect(values).toEqual([90]);
+    // Real keys: an arrow moves one value unit, PageUp the next page-stop mark.
+    slider.marks([{ value: 90 }, { value: 95, pageStop: false }, { value: 97 }]).flush();
+    slider.focus();
+    expect(host.renderer.key(host.tree, "ArrowRight")).toBe(true);
+    expect(slider.getValue()).toBe(91);
+    expect(host.renderer.key(host.tree, "PageUp")).toBe(true);
+    expect(slider.getValue()).toBe(97);
+    expect(host.renderer.key(host.tree, "PageDown")).toBe(true);
+    expect(host.renderer.key(host.tree, "PageDown")).toBe(true);
+    expect(slider.getValue()).toBe(90);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("marks changed after mount re-lay out the label row and repaint", () => {
+  const ui = new Uint8Array(
+    readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+  );
+  const build = () => {
+    const root = new Box()
+      .flow("column")
+      .w(160)
+      .h(60)
+      .items("start")
+      .background(Color.rgb(255, 255, 255));
+    const slider = new Slider(0, 0, 100, 1);
+    root.children([slider]);
+    return { root, sliders: [slider] };
+  };
+  const host = fixture(build, 160, 60, { ui });
+  try {
+    const slider = requireFixture(host.sliders[0], "slider");
+    host.renderer.draw(host.tree);
+    expect(slider.rect().height).toBe(SLIDER_DEFAULTS.height);
+    const inkAt = (x: number, y: number) => {
+      const snapshot = host.surface.makeImageSnapshot();
+      try {
+        return Array.from(
+          requireFixture(
+            snapshot.readPixels(Math.floor(x), Math.floor(y), {
+              width: 1,
+              height: 1,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            }),
+            "pixel",
+          ),
+        ).join();
+      } finally {
+        snapshot.delete();
+      }
+    };
+    const white = "255,255,255,255";
+    const markTop = () => {
+      const rect = slider.rect();
+      const content: Rect = {
+        ...rect,
+        right: rect.left + rect.width,
+        bottom: rect.top + rect.height,
+      };
+      const [mark] = sliderMarkGeometry(
+        content,
+        { min: 0, max: 100 },
+        [],
+        slider.getMarks(),
+        "horizontal",
+      );
+      const box = sliderMarkBox(
+        sliderTrackBand(
+          content,
+          slider.getMarks().some((m) => m.label),
+        ),
+        requireFixture(mark, "mark"),
+        "horizontal",
+      );
+      return requireFixture(box, "mark box");
+    };
+    slider.marks([{ value: 60, label: "60" }]).flush();
+    host.renderer.draw(host.tree);
+    expect(slider.rect().height).toBe(SLIDER_DEFAULTS.height + sliderLabelRowHeight());
+    const labelled = markTop();
+    expect(inkAt(labelled.left + 1, labelled.top)).not.toBe(white);
+    slider.marks([{ value: 60 }]).flush();
+    host.renderer.draw(host.tree);
+    expect(slider.rect().height).toBe(SLIDER_DEFAULTS.height);
+    const plain = markTop();
+    expect(inkAt(plain.left + 1, plain.top)).not.toBe(white);
+    slider.marks([]).flush();
+    host.renderer.draw(host.tree);
+    expect(inkAt(plain.left + 1, plain.top)).toBe(white);
   } finally {
     host.dispose();
   }

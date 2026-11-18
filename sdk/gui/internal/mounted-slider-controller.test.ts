@@ -445,6 +445,11 @@ describe("MountedSliderController", () => {
     hooks.semantic = { id, value: "10", min: 0, max: 100, step: 10 };
     hooks.control = () => ({ ...control(), marks: [{ value: 14 }, { value: 36 }] });
     expect(controller.valueForKey("PageUp")).toBe(40);
+    // A mark outside the range is no stop.
+    hooks.control = () => ({ ...control(), marks: [{ value: -20 }, { value: 36 }] });
+    expect(controller.valueForKey("PageDown")).toBe(10);
+    hooks.control = () => ({ ...control(), marks: [{ value: -20 }] });
+    expect(controller.pagesThroughPolicy()).toBe(false);
     // No page-stop marks: the page step as before.
     hooks.control = () => ({ ...control(), marks: [{ value: 14, pageStop: false }] });
     expect(controller.pagesThroughPolicy()).toBe(false);

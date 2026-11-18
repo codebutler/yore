@@ -65,7 +65,7 @@ export interface AtlasState {
   pointer: Signal<{ lon: number; lat: number } | null>;
   /** The map's scale: CSS pixels per degree of latitude (0 before the first draw). */
   scale: Signal<number>;
-  /** The road edition on the map (a `ROAD_SOURCES` id). */
+  /** The road edition on the map: a `ROAD_SOURCES` id, or "none" (no roads). */
   edition: Signal<string>;
   /** The pushpins on the map (read-only here; the engine owns them). */
   pins: Signal<readonly TripPin[]>;

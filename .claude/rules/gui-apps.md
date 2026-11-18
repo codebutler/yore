@@ -1130,7 +1130,8 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `Sidebar` (yore-sidebar on a Signal; item spec takes a Widget label,
   `trailing` for a Badge, `disabled` placeholder rows, nullable value
   signal — beacon/surf/omnia's rails), `Slider` (`onInput` while it moves,
-  `onChangeEvent` once it settles; `.vertical()` / `.orientation(o)` stands it
+  `onChange` once it settles — a held key's repeats settle once, on
+  release; `.vertical()` / `.orientation(o)` stands it
   up with min at the BOTTOM — declared `ControlState.orientation` +
   `aria-orientation`, realized natively in both renderers (DOM: a vertical
   writing-mode range; Skia: transposed geometry), never by rotating a

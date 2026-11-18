@@ -7,6 +7,7 @@
 // window supplies only its map, roads and trip.
 
 import { must } from "./must.ts";
+import { NO_ROADS } from "./catalog.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import { candidates, search, type HitKind, type SearchIndex } from "./search-index.ts";
@@ -151,6 +152,10 @@ export function createAtlasService(target: () => Promise<AtlasScriptTarget>) {
         throw new YoreError(`a route has at most ${String(MAX_STOPS)} stops`, "INVALID_ARGUMENT");
       for (const stop of stops) capped(stop, "a stop");
       const t = await target();
+      // The road-less map has nothing to plan on (ruling 2), not even the
+      // built-in highways.
+      if (t.edition() === NO_ROADS)
+        throw new YoreError("the map shows no roads to plan on", "NO_ROUTE");
       const places: ResolvedStop[] = [];
       for (const stop of stops) {
         ended(signal);
@@ -161,8 +166,13 @@ export function createAtlasService(target: () => Promise<AtlasScriptTarget>) {
       if (places.length < 2)
         throw new YoreError("a route needs two stops or more", "INVALID_ARGUMENT");
       const roundTrip = options?.roundTrip ?? false;
+      // Read once, after the stops: the map may have turned road-less while
+      // they were looked up, and the plan goes on exactly this edition.
+      const edition = t.edition();
+      if (edition === NO_ROADS)
+        throw new YoreError("the map shows no roads to plan on", "NO_ROUTE");
       const req: PlanRequest = {
-        edition: t.edition(),
+        edition,
         stops: places.map((p) => ({ lon: p.lon, lat: p.lat, label: p.label })),
         options: {
           objective: options?.objective ?? "quickest",

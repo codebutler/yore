@@ -17,7 +17,7 @@ Atlas, from a script: find places, plan routes, keep pushpins, and follow the ro
 - `static pins()` → `atlas.Atlas.pins` — `pins() as List(of AtlasPin)`. The trip's pushpins, in the order they were dropped.
 - `static addPin(_,_,_)` → `atlas.Atlas.addPin` — `addPin(lon as Num, lat as Num, label as String) as AtlasPin`. Drops a pushpin on the trip's map, as Drop Pushpin… does (one edit, undoable in the window). A trip shared with you read-only refuses it with `READ_ONLY: this trip is shared read-only`. The label is at most 1000 characters, the place a longitude and latitude on the globe, and a trip holds at most 5000 pushpins (`INVALID_ARGUMENT` otherwise).
 - `static removePin(_)` → `atlas.Atlas.removePin` — `removePin(id as String)`. Removes the pushpin with `id` from the trip (one edit, undoable in the window). An id the trip does not have aborts with `NOT_FOUND: <id>`; a read-only trip with `READ_ONLY`.
-- `static edition()` → `atlas.Atlas.edition` — `edition() as String`. The edition on the trip's map: "base" for the built-in map, "atlas-data" for Detailed, or a TIGER year's ("atlas-1992").
+- `static edition()` → `atlas.Atlas.edition` — `edition() as String`. The edition on the trip's map: "base" for the built-in map, "atlas-data" for Detailed, or a TIGER year's ("atlas-1992"). "none" when the map shows no roads (a year with no installed edition).
 - `static onShownRouteChange(_)` → `atlas.Atlas.onShownRouteChange` — `onShownRouteChange(fn as Fn(ShownRouteChangeEvent))`. Fires each time shownRoute changes, for as long as the program runs.
 
 ## AtlasPlace (value, import "atlas")
@@ -5729,6 +5729,10 @@ A slider: the user drags its thumb (or uses the arrow keys) to pick a number in 
 - `step=(_)` (Wren) — `step=(value as Num)`. Sets how far one arrow key moves the value.
 - `value` (Wren) — `value as Num`. Moves the thumb to a value.
 - `value=(_)` (Wren) — `value=(value as Num or Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Moves the thumb to a value.
+- `marks` (Wren) — `marks as List(of SliderMark)`. Draws marks on the track at given values, each optionally labelled under it.
+- `marks=(_)` (Wren) — `marks=(value as List(of SliderMark) or Signal(of List(of SliderMark)) or Computed(of List(of SliderMark)) or (Fn() as List(of SliderMark)))`. Draws marks on the track at given values, each optionally labelled under it.
+- `valueScale` (Wren) — `valueScale as List(of SliderSegment)`. Maps values to the track piecewise: each segment's values take its share of the track.
+- `valueScale=(_)` (Wren) — `valueScale=(value as List(of SliderSegment))`. Maps values to the track piecewise: each segment's values take its share of the track.
 - `vertical()` → `gui/values.Slider.vertical` — `vertical()`. Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).
 - `vertical(_)` → `gui/values.Slider.vertical` — `vertical(on as Bool)`. Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).
 - `pageStep(_)` → `gui/values.Slider.pageStep` — `pageStep(step as Num)`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
@@ -5743,9 +5747,15 @@ A slider: the user drags its thumb (or uses the arrow keys) to pick a number in 
 - `getPageStep()` → `gui/values.Slider.getPageStep` — `getPageStep() as Num`. How far PageUp/PageDown move the value (a tenth of the range where none was set).
 - `value(_)` → `gui/values.Slider.value` — `value(value as Num)`. Moves the thumb to a value.
 - `getValue()` → `gui/values.Slider.getValue` — `getValue() as Num`. The value the slider shows.
+- `marks(_)` → `gui/values.Slider.marks` — `marks(marks as List(of SliderMark))`. Draws marks on the track at given values, each optionally labelled under it.
+- `bindMarks(_)` (Wren) — `bindMarks(signal as Signal(of List(of SliderMark)) or Computed(of List(of SliderMark)) or (Fn() as List(of SliderMark)))`. Follows a signal with the slider's marks.
+- `getMarks()` → `gui/values.Slider.getMarks` — `getMarks() as List(of SliderMark)`. The marks drawn on the track (empty when there are none).
+- `valueScale(_)` → `gui/values.Slider.valueScale` — `valueScale(segments as List(of SliderSegment))`. Maps values to the track piecewise: each segment's values take its share of the track.
+- `getValueScale()` → `gui/values.Slider.getValueScale` — `getValueScale() as List(of SliderSegment)`. The piecewise scale from values to the track (empty when linear).
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with the slider's value.
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of Num))`. Links value both ways to a cell (a Signal): the cell drives it, and its Input writes the cell.
-- `onInput(_)` → `gui/values.Slider.onInput` — `onInput(fn as Fn(SliderInputEvent))`. The user moved the thumb: the new value.
+- `onInput(_)` → `gui/values.Slider.onInput` — `onInput(fn as Fn(SliderInputEvent))`. The user moved the thumb: the new value, and what moved it ("pointer" for a drag or a track click, "key" for a key or an assistive step).
+- `onChange(_)` → `gui/values.Slider.onChange` — `onChange(fn as Fn(SliderChangeEvent))`. The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once), and what settled it ("pointer" or "key").
 
 ## ColorPicker (class is Button, import "gui/values")
 
@@ -5786,6 +5796,23 @@ The picker body: palette grid, theme row, recents, a hex field and the "Differen
 - `cancel()` → `gui/values.ColorPickerPanel.cancel` — `cancel()`. Abandon the gesture: report the opening value once, and only once.
 - `onChange(_)` → `gui/values.ColorPickerPanel.onChange` — `onChange(fn as Fn(ColorChange))`. A colour was previewed, committed or cancelled.
 
+## SliderMark (value, import "gui/values")
+
+A mark on a slider's track at one value, optionally labelled under it.
+
+- `value` — `value as Num`. The value the mark stands at.
+- `tone` — `tone as "solid" or "hollow" or "hatched" or "none" or Null`. How it is drawn: "solid" (the default), "hollow", "hatched" or "none".
+- `label` — `label as String or Null`. Text drawn under the track, centred on the mark.
+- `pageStop` — `pageStop as Bool or Null`. Whether PageUp/PageDown stop at it (true when left out).
+
+## SliderSegment (value, import "gui/values")
+
+One piece of a slider's piecewise scale: the values from `from` to `to` take `share` of the track (shares are relative to their sum).
+
+- `from` — `from as Num`. The value the piece starts at.
+- `to` — `to as Num`. The value the piece ends at.
+- `share` — `share as Num`. How much of the track it takes, relative to the other pieces.
+
 ## ColorChange (value, import "gui/values")
 
 One immutable colour report.
@@ -5798,7 +5825,16 @@ One immutable colour report.
 
 What a Slider's Input event carries.
 
-- `value` — `value as Num`. The user moved the thumb: the new value.
+- `value` — `value as Num`. The user moved the thumb: the new value, and what moved it ("pointer" for a drag or a track click, "key" for a key or an assistive step).
+- `cause` — `cause as "pointer" or "key" or "program"`. The user moved the thumb: the new value, and what moved it ("pointer" for a drag or a track click, "key" for a key or an assistive step).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SliderChangeEvent (value, import "gui/values")
+
+What a Slider's Change event carries.
+
+- `value` — `value as Num`. The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once), and what settled it ("pointer" or "key").
+- `cause` — `cause as "pointer" or "key" or "program"`. The user settled the thumb: the value, once they let go of it, press a key, or release a held key (its repeats move the value live, through `onInput`, and settle once), and what settled it ("pointer" or "key").
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ColorPickerOpenEvent (value, import "gui/values")

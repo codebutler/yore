@@ -5,7 +5,9 @@
 import type { DockLayout, Signal, Window } from "../../sdk/gui/toolkit.ts";
 import type { ReadSignal } from "../../sdk/std/signal.ts";
 import type { Directions } from "./directions-model.ts";
+import type { DiscStatuses } from "./disc-status.ts";
 import type { LayerVisibility } from "./layers.ts";
+import type { MapChoice } from "./map-choice.ts";
 import type { AtlasEngine } from "./map-canvas.ts";
 import type { RouteClient } from "./route-client.ts";
 import type { Reader } from "./speak.ts";
@@ -16,6 +18,7 @@ import type { StopsModel, TripStore } from "./stops.ts";
 import type { TripPin } from "./trip-file.ts";
 import type { TripBinding } from "./trip-doc.ts";
 import type { ViewsModel } from "./views.ts";
+import type { Playback } from "./play.ts";
 
 export interface AtlasContext {
   window: Window;
@@ -35,13 +38,20 @@ export interface AtlasContext {
   index: Signal<SearchIndex | null>;
   /** Asks for the index again when its first request failed (once). */
   ensureIndex(): void;
-  /** The road edition on the map (a `ROAD_SOURCES` id). */
+  /** The road edition on the map: a `ROAD_SOURCES` id, or "none" for the
+   *  road-less map (a year with no installed edition at or before it). */
   edition: Signal<string>;
+  /** The map the trip is planned on (built-in, Detailed or a year). Layers'
+   *  Edition section sets it when its timeline settles (one "Year" or "Map"
+   *  edit); its cursor follows it back after Undo, a peer or a trip opening. */
+  mapChoice: Signal<MapChoice>;
   /** Whether the Detailed disc on the map carries routing roads (meta.routing);
    *  null before it is read, and on every other edition. */
   editionRouting: ReadSignal<boolean | null>;
   /** Reads the shown disc's routing marker again (after an install or update). */
   recheckEditionRouting(): void;
+  /** The Atlas instance's disc statuses: installed, published, sizes. */
+  discs: DiscStatuses;
   /** Which map layers show (layers.ts), saved under prefs "atlas"/"layers". */
   layers: LayerVisibility;
   /** The pushpins on the map (the engine owns them). */
@@ -60,6 +70,11 @@ export interface AtlasContext {
   findQuery: Signal<string>;
   /** The window's trip document: `edited(label, part)` writes a user edit the
    *  models do not report themselves (route options, Trip Settings, the
-   *  edition); `editionNote` says when the map is not the trip's own. */
+   *  map choice); `editionNote` says when the map is not the trip's own. */
   trip: TripBinding;
+  /** Play on the timeline (play.ts): steps the map through the installed
+   *  years without writing to the trip; `year` is the one it shows. */
+  play: Playback;
+  /** Why Play cannot start now ("Get directions first"…), or null. */
+  playBlocked: ReadSignal<string | null>;
 }

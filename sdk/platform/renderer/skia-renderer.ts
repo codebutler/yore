@@ -9353,6 +9353,8 @@ export class SkiaWidgetRenderer
             value: Number(node.state.control.value),
           },
           node.state.control.orientation,
+          node.state.control.scale,
+          node.state.control.marks,
         );
         const point = this.#sliderPoint(tree, id, observation);
         if (
@@ -10053,6 +10055,8 @@ export class SkiaWidgetRenderer
         value: Number(control.value),
       },
       control.orientation,
+      control.scale,
+      control.marks,
     );
     return {
       fraction,

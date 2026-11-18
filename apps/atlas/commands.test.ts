@@ -5,6 +5,7 @@ import { Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { providePainterWorkers } from "../../sdk/gui/internal/painter-workers.ts";
 import { buildAtlasView } from "./view.ts";
+import { createDiscStatuses } from "./disc-status.ts";
 import { bookletContent } from "./print.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import type { WorkerLike } from "./route-client.ts";
@@ -43,7 +44,10 @@ function recordingWindow(renderer = new RecordingRenderer()): Window {
 }
 
 function build(renderer?: RecordingRenderer) {
-  return buildAtlasView(recordingWindow(renderer), { spawnRouteWorker: silentWorker });
+  return buildAtlasView(recordingWindow(renderer), {
+    spawnRouteWorker: silentWorker,
+    discs: createDiscStatuses({ ids: [], list: () => Promise.resolve([]) }),
+  });
 }
 
 test("the toolbar holds exactly Zoom In, Zoom Out and Fit Route; Print Trip… leads the title list", () => {

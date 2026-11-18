@@ -461,6 +461,101 @@ describe("route client: an edition's roads", () => {
     expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "roads", "plan"]);
   });
 
+  test("releaseEdition posts a release, and a later plan re-sends the edition's data", async () => {
+    const w = new FakeWorker();
+    let n = 0;
+    const c = createRouteClient(
+      () => w,
+      false,
+      () => {
+        n++;
+        return Promise.resolve(ne);
+      },
+    );
+    void c.plan(DETAILED);
+    await flush();
+    c.releaseEdition("atlas-data");
+    await flush();
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "release"]);
+    expect(w.sent[2]).toMatchObject({ type: "release", edition: "atlas-data" });
+    void c.plan(DETAILED);
+    await flush();
+    expect(n).toBe(2);
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "release", "roads", "plan"]);
+    // The built-in edition is never released, and with no worker nothing is sent.
+    c.releaseEdition("base");
+    c.releaseEdition("none");
+    expect(w.sent).toHaveLength(5);
+    const idle = new FakeWorker();
+    createRouteClient(() => idle).releaseEdition("atlas-1992");
+    expect(idle.sent).toHaveLength(0);
+  });
+
+  test("an edition re-sent after its release is released again; one never sent posts nothing", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(
+      () => w,
+      false,
+      () => Promise.resolve(ne),
+    );
+    void c.plan(DETAILED);
+    await flush();
+    expect(c.releaseEdition("atlas-data")).toBe(true);
+    await flush();
+    // A script's plan on it after the release sends it again…
+    void c.plan(DETAILED, "script-1");
+    await flush();
+    // …and the next switch lets it go once more.
+    expect(c.releaseEdition("atlas-data")).toBe(true);
+    await flush();
+    expect(w.sent.map((m) => m.type)).toEqual([
+      "roads",
+      "plan",
+      "release",
+      "roads",
+      "plan",
+      "release",
+    ]);
+    // Released already, or never sent: nothing to post.
+    expect(c.releaseEdition("atlas-data")).toBe(false);
+    expect(c.releaseEdition("atlas-2006")).toBe(false);
+    expect(w.sent).toHaveLength(6);
+  });
+
+  test("a year's disc that cannot be read is said so to the worker", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(
+      () => w,
+      false,
+      () => Promise.reject(new Error("bad disc")),
+    );
+    void c.plan({ ...REQ, edition: "atlas-1992" });
+    void c.plan(DETAILED, "other");
+    await flush();
+    expect(w.sent.filter((m) => m.type === "roads")).toEqual([
+      { type: "roads", edition: "atlas-1992", data: null, unreadable: true },
+      { type: "roads", edition: "atlas-data", data: null },
+    ] as never);
+  });
+
+  test("a release waits behind its edition's data still being read, and the plan on it", async () => {
+    const w = new FakeWorker();
+    let release: (b: EditionData) => void = () => {};
+    const c = createRouteClient(
+      () => w,
+      false,
+      () => new Promise<EditionData>((r) => (release = r)),
+    );
+    // A script lane's plan is waiting on the roads when the map moves on.
+    void c.plan(DETAILED, "script-1");
+    c.releaseEdition("atlas-data");
+    expect(w.sent).toHaveLength(0);
+    release(ne);
+    await flush();
+    // The plan still goes (and runs before the release, in the worker's order).
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "release"]);
+  });
+
   test("tiger edition data is sent once", async () => {
     const w = new FakeWorker();
     const files = {
@@ -587,6 +682,28 @@ describe("route client: an edition's roads", () => {
 });
 
 describe("route client: the Find index", () => {
+  test("index and address on the road-less map ask the built-in edition", async () => {
+    const w = new FakeWorker();
+    const asked: string[] = [];
+    const c = createRouteClient(
+      () => w,
+      false,
+      (e) => {
+        asked.push(e);
+        return Promise.resolve(null);
+      },
+    );
+    void c.index("none");
+    void c.address("none", "1 Main St, Hartford, CT");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.sent).toMatchObject([
+      { type: "index", edition: "base" },
+      { type: "address", edition: "base" },
+    ]);
+    // Nothing is read off a disc for it.
+    expect(asked).toEqual([]);
+  });
+
   test("index is a plain request the worker answers once; a plan does not supersede it", async () => {
     const w = new FakeWorker();
     const c = createRouteClient(() => w);
@@ -596,5 +713,43 @@ describe("route client: the Find index", () => {
     const index = { towns: [], highways: [], pins: [] };
     w.reply(requiredFixtureValue(w.sent[0], "expected w.sent[0]").id, index);
     expect(await idx).toEqual(index);
+  });
+});
+
+describe("route worker: a year's disc that cannot be read", () => {
+  test("a plan on it is refused, never routed on the built-in highways; a release forgets that", async () => {
+    const g = globalThis as unknown as {
+      onmessage: ((e: { data: unknown }) => void) | null;
+      postMessage: (m: unknown) => void;
+    };
+    const replies: { id: number; result?: unknown; error?: string }[] = [];
+    const saved = g.postMessage;
+    g.postMessage = (m) => void replies.push(m as (typeof replies)[number]);
+    try {
+      await import("./route-worker.ts");
+      const post = (data: unknown): void => g.onmessage?.({ data });
+      const wait = () => new Promise((r) => setTimeout(r, 5));
+      // The page could not read the 1992 disc: it says so with the roads.
+      post({ type: "roads", edition: "atlas-1992", data: null, unreadable: true });
+      post({ id: 1, type: "plan", req: { ...REQ, edition: "atlas-1992" } });
+      post({ id: 2, type: "optimize", stops: [], edition: "atlas-1992" });
+      await wait();
+      expect(replies).toEqual([
+        { id: 1, error: "the 1992 disc's roads could not be read" },
+        { id: 2, error: "the 1992 disc's roads could not be read" },
+      ]);
+      // Released (the map moved on), then sent again readable (a disc with
+      // no routing data, ruling 117): planned on the built-in highways.
+      post({ type: "release", edition: "atlas-1992" });
+      post({ type: "roads", edition: "atlas-1992", data: null });
+      post({ id: 3, type: "plan", req: { ...REQ, edition: "atlas-1992" } });
+      for (let i = 0; i < 400 && !replies.some((r) => r.id === 3); i++) await wait();
+      const third = replies.find((r) => r.id === 3);
+      expect(third?.error).toBeUndefined();
+      expect((third?.result as { editionUsed?: string } | undefined)?.editionUsed).toBe("base");
+    } finally {
+      g.postMessage = saved;
+      g.onmessage = null;
+    }
   });
 });

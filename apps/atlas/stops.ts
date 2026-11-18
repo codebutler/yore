@@ -178,7 +178,9 @@ const asResolved = (c: Candidate): ResolvedStop => ({ lon: c.lon, lat: c.lat, la
 /** Places a row offers to choose from, at most. */
 export const ROW_CHOICES = 8;
 
-/** An edition as "the … map" names it: its year, "built-in", "Detailed". */
+/** An edition as "the … map" names it: its year, "built-in" or "Detailed".
+ *  The map with no roads (NO_ROADS) looks places up in the built-in ones
+ *  (route-client.ts), so a place missing there is "not in the built-in map". */
 export function editionMapName(edition: string): string {
   const year = tigerEditionYear(edition);
   if (year !== null) return String(year);

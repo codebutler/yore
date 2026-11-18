@@ -26,6 +26,7 @@ import {
   loadEdition,
   loadInstalledEdition,
   editionCurrent,
+  currentEditions,
   ROAD_SOURCES,
   OVERLAY_SOURCES,
   overlayEnabled,
@@ -44,7 +45,10 @@ import {
   readoutText,
   type LonLat,
 } from "./measure.ts";
-import { loadShownEdition } from "./map-editions.ts";
+import { choiceStep, loadChoice, loadShownEdition } from "./map-editions.ts";
+import { untrack } from "../../sdk/std/signal.ts";
+import { NO_ROADS } from "./catalog.ts";
+import type { MapChoice, PublishedLookup } from "./map-choice.ts";
 import {
   MAX_ANNOTATIONS,
   MAX_POINTS,
@@ -310,11 +314,18 @@ export interface AtlasEngine {
    *  rectangle for the view; a press or drag there moves the map. The
    *  returned function stops it. */
   mountOverview(canvas: Canvas): () => void;
-  /** Switches the road edition (installs its disc on first pick): the
-   *  user's own pick in Layers, remembered as their edition. */
-  selectEdition(id: string): Promise<void>;
+  /** Shows the map a choice means (map-choice.ts `shownEdition`): for a
+   *  year the latest installed, current edition at or before it, else the
+   *  road-less map ("none"). With `install` the edition in effect is
+   *  installed or updated first when it is not here (the Setup wizard);
+   *  without it nothing is installed. The view stays where it is. Sets the
+   *  `edition` signal to what is shown; false when cancelled, failed (a
+   *  year whose disc cannot be read is then road-less) or superseded by a
+   *  later show. Remembers nothing. */
+  showChoice(c: MapChoice, opts: { install: boolean }): Promise<boolean>;
   /** Shows an edition only when its disc is installed and current (or it is
-   *  "base"), never installing and never remembering it; false otherwise. */
+   *  "base" or the road-less "none"), never installing and never
+   *  remembering it; false otherwise. */
   showEdition(id: string): Promise<boolean>;
   /** Turns a streamed overlay on or off (installs its disc on first pick). */
   toggleOverlay(id: string): Promise<void>;
@@ -331,15 +342,19 @@ export interface AtlasEngine {
 export interface EngineOptions {
   /** Names a new pushpin or measurement (default `tripId`). */
   newId?: () => string;
+  /** Which catalog editions are published (disc-status.ts `published`):
+   *  an unpublished one never takes effect or shows. */
+  published: PublishedLookup;
 }
 
 export function mountAtlasEngine(
   host: Box,
   state: AtlasState,
-  window?: Window,
-  options: EngineOptions = {},
+  window: Window | undefined,
+  options: EngineOptions,
 ): AtlasEngine {
   const newId = options.newId ?? tripId;
+  const published = options.published;
   const canvasEl = new Canvas().wFull().hFull().cursor("grab").ownsTouch().ariaLabel("Map");
   // The map takes the keyboard on a press: arrows pan, + and - zoom.
   canvasEl.takeFocusOnPress();
@@ -1650,7 +1665,7 @@ export function mountAtlasEngine(
   // ---- editions (the optional disc "shelf") ---------------------------------
   // The Layers panel lists `ROAD_SOURCES` (mutually exclusive network
   // sources — the shared land/water base always stays underneath) and
-  // `OVERLAY_SOURCES`, and switches them through `selectEdition` /
+  // `OVERLAY_SOURCES`, and switches them through `showChoice` /
   // `toggleOverlay`.
 
   // Toggle a streamed overlay on/off by catalog id.
@@ -1691,50 +1706,106 @@ export function mountAtlasEngine(
     }
   }
 
-  async function selectEdition(id: string): Promise<void> {
-    if (isDisposed()) return;
-    if (id === (data?.edition || "base")) return;
+  /** Bumped by every show: only the latest one puts its map up. */
+  let showTicket = 0;
+  const timelineDebug = storage.getBool("yore.atlas.timelineDebug");
+  const tdbg = (...a: unknown[]): void => {
+    if (timelineDebug) console.debug("[atlas-timeline]", ...a);
+  };
+
+  /** Puts a dataset on the map where the view already is (no fit). */
+  function adoptShown(ds: AtlasData): void {
+    adoptData(ds);
+    routePath = null;
+    draw("other");
+    state.edition.set(ds.edition || "base");
+  }
+
+  const LOADING = "Loading roads…";
+  /** The latest show clears a "Loading roads…" a superseded one left (a
+   *  superseded show never touches the message: the latest one owns it). */
+  function clearLoading(): void {
+    if (untrack(() => state.message.get()) === LOADING) state.message.set("");
+  }
+
+  async function showChoice(c: MapChoice, opts: { install: boolean }): Promise<boolean> {
+    const mine = ++showTicket;
+    await booted;
+    // No map at all (the boot load failed): nothing is shown.
+    if (quitting || !data) return false;
+    const onMap = data.edition || "base";
+    const superseded = (): boolean => mine !== showTicket || hasQuit();
     try {
-      state.message.set("Loading roads…");
-      const ds = await loadEdition(id);
-      if (isDisposed()) return;
-      adoptData(ds);
-      routePath = null;
-      fitView(ds);
-      draw("other");
-      state.edition.set(ds.edition || "base");
-      const label = (ROAD_SOURCES as SourceRow[]).find((s) => s.id === id)?.label || id;
-      state.message.set(`${label} loaded.`);
-    } catch (err) {
-      if (isDisposed()) return;
-      if (err instanceof CancelError) {
-        state.message.set("");
-        return;
+      const current = await currentEditions();
+      if (superseded()) return false;
+      const step = choiceStep(c, (id) => current.has(id), published, opts.install);
+      if (step.kind === "install") {
+        // The edition in effect is not here (or is stale): the user asked
+        // for it, so Setup installs or updates it.
+        tdbg("install", step.edition);
+        state.message.set(LOADING);
+      } else {
+        tdbg("show", JSON.stringify(c), "shown", step.edition);
+        if (step.edition === onMap) {
+          clearLoading();
+          return true;
+        }
+        if (step.edition !== NO_ROADS) state.message.set(LOADING);
       }
+      const loaded = await loadChoice(c, step, onMap, {
+        install: async (id) => (await loadEdition(id)) as AtlasData,
+        load: async (id) => (await loadInstalledEdition(id)) as AtlasData,
+        cancelled: (err) => err instanceof CancelError,
+      });
+      if (isDisposed() || superseded()) return false;
+      if (loaded.kind === "cancelled") {
+        state.message.set("");
+        return false;
+      }
+      if (loaded.kind === "failed") {
+        console.warn("atlas: edition load failed", loaded.error);
+        if (loaded.fallback) adoptShown(loaded.fallback);
+        state.message.set("Could not load that edition.");
+        return false;
+      }
+      const ds = loaded.data;
+      adoptShown(ds);
+      const id = ds.edition || "base";
+      const label = (ROAD_SOURCES as SourceRow[]).find((s) => s.id === id)?.label;
+      state.message.set(label ? `${label} loaded.` : "");
+      return true;
+    } catch (err) {
+      if (isDisposed() || superseded()) return false;
       console.warn("atlas: edition load failed", err);
       state.message.set("Could not load that edition.");
+      return false;
     }
   }
 
   async function showEdition(id: string): Promise<boolean> {
+    const mine = ++showTicket;
     await booted;
     // No map at all (the boot load failed): nothing is shown.
     if (quitting || !data) return false;
-    if (id === (data.edition || "base")) return true;
+    const latest = (): boolean => mine === showTicket && !hasQuit();
+    if (id === (data.edition || "base")) {
+      clearLoading();
+      return true;
+    }
     try {
       const ds = (await loadShownEdition(id, {
         installed: editionCurrent,
         load: loadInstalledEdition,
       })) as AtlasData | null;
-      if (!ds || hasQuit()) return false;
-      adoptData(ds);
-      routePath = null;
+      if (!latest()) return false;
+      clearLoading();
+      if (!ds) return false;
       // No fit: the trip's own view is restored by whoever opened it.
-      draw("other");
-      state.edition.set(ds.edition || "base");
+      adoptShown(ds);
       return true;
     } catch (err) {
       console.warn("atlas: edition show failed", err);
+      if (latest()) clearLoading();
       return false;
     }
   }
@@ -1919,7 +1990,7 @@ export function mountAtlasEngine(
   });
 
   // `showEdition` waits for the first map, so the boot's never wins over it.
-  const booted: Promise<void> = loadActive()
+  const booted: Promise<void> = loadActive(published)
     .then((d) => {
       if (isDisposed()) return;
       adoptData(d);
@@ -2019,7 +2090,7 @@ export function mountAtlasEngine(
     removePin,
     clearPins,
     mountOverview,
-    selectEdition,
+    showChoice,
     showEdition,
     toggleOverlay,
     setLayers: (values: LayerValues) => {

@@ -173,6 +173,20 @@ export interface DiscStatus {
   bytes: number;
   /** Undefined until the disc's meta has been read. */
   directions?: boolean;
+  /** Why this desktop cannot install it (state "unavailable"). */
+  unavailableReason?: string | null;
+}
+
+/**
+ * Whether a disc's package is published: an unpublished channel row reads
+ * state "missing" with 0 bytes (nothing to download yet). A status not known
+ * yet (null) counts as published, so nothing changes while the catalog is
+ * read; so does "unavailable" (published, just not installable here). The
+ * one lookup the edition in effect, the edition card and a trip's `edition`
+ * share (map-choice.ts `PublishedLookup`).
+ */
+export function discPublished(status: DiscStatus | null): boolean {
+  return !(status && status.state === "missing" && !(status.bytes > 0));
 }
 
 /** The line under an edition or overlay: its source, then its size or

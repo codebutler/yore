@@ -21,7 +21,9 @@ import { readBlob } from "../../sdk/system/files.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { parseSchemeUrl } from "../../sdk/system/urls.ts";
 import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
-import { currentEditions, getActiveEditionId } from "./data-source.ts";
+import { OVERLAY_SOURCES, ROAD_SOURCES, discMeta, getMapChoice } from "./data-source.ts";
+import { createDiscStatuses } from "./disc-status.ts";
+import { packages } from "../../sdk/system/packages.ts";
 import { loadTrip } from "./stops.ts";
 import { parseAtlasLink } from "./links.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -46,15 +48,16 @@ const tripDefaults = () => ({
       setAppValue("atlas", "trip", v);
     },
   }),
-  edition: getActiveEditionId(),
+  map: getMapChoice(),
 });
 
 export interface TripOpenDeps {
   mount(manifest: ToolkitWindowManifest): Promise<Window>;
   show(win: Window): void;
-  /** The editions installed at their current version now. */
-  installed(): Promise<ReadonlySet<string>>;
-  build(win: Window, document: WindowDocument, installed: ReadonlySet<string>): AtlasViewHandle;
+  /** Settles once the disc catalog has been read (or could not be), so a
+   *  window's trip never writes before it knows what is published. */
+  ready(): Promise<void>;
+  build(win: Window, document: WindowDocument): AtlasViewHandle;
   /** A window was made for a document (its draft-with-a-file state). */
   opened?(win: Window, view: AtlasViewHandle, document: WindowDocument): void | Promise<void>;
 }
@@ -67,7 +70,7 @@ export interface TripOpenDeps {
 export function tripOpener(deps: TripOpenDeps) {
   return async (e: { document: WindowDocument }): Promise<void> => {
     decodeTrip(e.document.value, tripDefaults());
-    const installed = await deps.installed();
+    await deps.ready();
     // Filled by setup, which runs inside mount.
     const built: { view: AtlasViewHandle | null } = { view: null };
     const win = await deps.mount({
@@ -83,7 +86,7 @@ export function tripOpener(deps: TripOpenDeps) {
       minWidth: 720,
       minHeight: 540,
       setup: (w) => {
-        built.view = deps.build(w, e.document, installed);
+        built.view = deps.build(w, e.document);
       },
     });
     deps.show(win);
@@ -95,6 +98,13 @@ export function create(context: AppFactoryContext) {
   const life = new AbortController();
   const trips = kind(context.program, TRIP_KIND, life.signal);
   const views = new Map<Window, AtlasViewHandle>();
+  // This Atlas's view of the disc catalog, shared by every window: Layers,
+  // the map, the trip binding, Directions and the status line.
+  const discs = createDiscStatuses({
+    ids: [...ROAD_SOURCES, ...OVERLAY_SOURCES].map((s) => s.id),
+    list: packages,
+    meta: discMeta,
+  });
   let importChecked = false;
   /** Each window's view by its document, so a draft's own opened callback finds its view. */
   const viewsByDocument = new WeakMap<WindowDocument, AtlasViewHandle>();
@@ -153,9 +163,9 @@ export function create(context: AppFactoryContext) {
     show: (w) => {
       context.windows.show(w);
     },
-    installed: currentEditions,
-    build: (win, document, installed) => {
-      const view = buildAtlasView(win, { document, installed });
+    ready: () => discs.whenLoaded(),
+    build: (win, document) => {
+      const view = buildAtlasView(win, { document, discs });
       views.set(win, view);
       viewsByDocument.set(document, view);
       // A stop still waiting on its lookup is written before the close saves.

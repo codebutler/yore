@@ -47,7 +47,8 @@ class Atlas {
   static removePin(id as String)
 
   // The edition on the trip's map: "base" for the built-in map, "atlas-data"
-  // for Detailed, or a TIGER year's ("atlas-1992").
+  // for Detailed, or a TIGER year's ("atlas-1992"). "none" when the map shows
+  // no roads (a year with no installed edition).
   static edition() as String
 
   // Fires each time shownRoute changes, for as long as the program runs.

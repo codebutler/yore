@@ -1,6 +1,7 @@
 /** @import {InstallerUI} from "../../sdk/system/packages/internal/install.ts" */
-// scripts/e2e/atlas-editions-shot.mjs — capture the Layers panel's edition
-// radios + a vintage edition rendering through the real Layers flow.
+// scripts/e2e/atlas-editions-shot.mjs — capture the Layers panel's Edition
+// section (map kind + year timeline) and a vintage edition rendering through
+// the real Layers flow.
 // node scripts/e2e/atlas-editions-shot.mjs http://localhost:8127 <outdir>
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
@@ -93,7 +94,7 @@ await page.evaluate(async (base) => {
 }, BASE);
 
 // Layers reads the package catalog when it opens, so relaunch Atlas: the
-// fixture installed behind its back then shows as installed (radio enabled).
+// fixture installed behind its back then shows as installed (a solid tick).
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   await reg.quitApp("atlas");
@@ -102,15 +103,18 @@ await page.evaluate(async () => {
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
-// 1. The Layers panel (open by default) lists the editions as radios.
-const radio = win.getByRole("radio", { name: "1992 Edition", exact: true });
-await radio.waitFor({ state: "visible", timeout: 10000 });
+// 1. The Layers panel (open by default): By year shows the year timeline.
+await win.getByRole("button", { name: "By year", exact: true }).click({ timeout: 10000 });
+const year = win.getByRole("slider", { name: "Year", exact: true });
+await year.waitFor({ state: "visible", timeout: 10000 });
 await page.waitForTimeout(200);
 await page.screenshot({ path: `${OUT}/atlas-layers-editions.png` });
 
-// 2. Pick "1992 Edition" → it mounts + renders. (click() waits for the radio
-// to be enabled, i.e. for Layers to see the disc as installed.)
-await radio.click();
+// 2. Home (1790: no roads), then PageUp to the first edition, 1992 → it
+// mounts + renders once the cursor settles.
+await year.press("Home");
+await win.getByText("No road map for 1790.").waitFor({ timeout: 20000 });
+await year.press("PageUp");
 await win.getByText("1992 Edition loaded").waitFor({ timeout: 20000 });
 await page.waitForTimeout(500);
 await win.screenshot({ path: `${OUT}/atlas-1992-edition.png` });

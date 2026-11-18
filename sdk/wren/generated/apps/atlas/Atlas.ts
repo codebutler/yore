@@ -51,7 +51,7 @@ export const Atlas = defineService("Atlas", {
       t.value(AtlasRoute),
       'Plans a route through `stops`, each written as you would type it in a Directions stop row ("Denver, CO", an address, a pushpin\'s label, "39.74, -104.99"). The trip in the window is left as it is.',
       {
-        docs: 'A stop that names no one place aborts with `NOT_FOUND: <stop>`, and a leg\nwith no road between its ends with `NO_ROUTE: No route between B and C`.\nA route takes at most 200 stops of at most 1000 characters each\n(`INVALID_ARGUMENT`). When the program ends, its plan is dropped.\n\n```wren\nimport "atlas" for Atlas\nvar trip = Atlas.route(["Denver, CO", "Cheyenne, WY"], {"objective": "shortest"})\nSystem.print(trip.steps[0].text) //> Depart Denver\nSystem.print(trip.minutes) //> 95\n```',
+        docs: 'A stop that names no one place aborts with `NOT_FOUND: <stop>`, and a leg\nwith no road between its ends with `NO_ROUTE: No route between B and C`.\nOn a map with no roads (`edition()` is "none") it aborts with\n`NO_ROUTE: the map shows no roads to plan on`. A route takes at most 200 stops of at most 1000 characters each\n(`INVALID_ARGUMENT`). When the program ends, its plan is dropped.\n\n```wren\nimport "atlas" for Atlas\nvar trip = Atlas.route(["Denver, CO", "Cheyenne, WY"], {"objective": "shortest"})\nSystem.print(trip.steps[0].text) //> Depart Denver\nSystem.print(trip.minutes) //> 95\n```',
       },
     ),
     pins: method(
@@ -79,7 +79,7 @@ export const Atlas = defineService("Atlas", {
     edition: method(
       {},
       t.string,
-      'The edition on the trip\'s map: "base" for the built-in map, "atlas-data" for Detailed, or a TIGER year\'s ("atlas-1992").',
+      'The edition on the trip\'s map: "base" for the built-in map, "atlas-data" for Detailed, or a TIGER year\'s ("atlas-1992"). "none" when the map shows no roads (a year with no installed edition).',
       { docs: '```wren\nimport "atlas" for Atlas\nSystem.print(Atlas.edition()) //> base\n```' },
     ),
     onShownRouteChange: method(

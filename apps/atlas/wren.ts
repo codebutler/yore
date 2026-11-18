@@ -133,7 +133,8 @@ export async function find(query: string, signal?: AbortSignal): Promise<AtlasPl
  *
  * A stop that names no one place aborts with `NOT_FOUND: <stop>`, and a leg
  * with no road between its ends with `NO_ROUTE: No route between B and C`.
- * A route takes at most 200 stops of at most 1000 characters each
+ * On a map with no roads (`edition()` is "none") it aborts with
+ * `NO_ROUTE: the map shows no roads to plan on`. A route takes at most 200 stops of at most 1000 characters each
  * (`INVALID_ARGUMENT`). When the program ends, its plan is dropped.
  *
  * @example
@@ -201,7 +202,8 @@ export async function removePin(id: string): Promise<void> {
 
 /**
  * The edition on the trip's map: "base" for the built-in map, "atlas-data"
- * for Detailed, or a TIGER year's ("atlas-1992").
+ * for Detailed, or a TIGER year's ("atlas-1992"). "none" when the map shows
+ * no roads (a year with no installed edition).
  *
  * @example
  * ```wren

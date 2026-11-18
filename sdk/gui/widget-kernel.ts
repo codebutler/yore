@@ -3523,6 +3523,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       } else if (node.kind === "slider") {
         const slider = this.#sliders.get(node.id)?.controller;
         if (slider) {
+          attempt(() => {
+            this.#settleSliderHolds(node.id);
+          });
           const operations = slider.liveOperations();
           attempt(() => {
             slider.suspend();
@@ -3998,10 +4001,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           },
           prepareProjection: (revision, value) =>
             this.renderer.prepareSliderProjection(this.#tree, revision, value),
-          dispatchInput: (value) =>
-            this.#dispatch({ type: "input", id, value: value.value }, false),
-          dispatchChange: (value) =>
-            this.#dispatch({ type: "change", id, value: value.value, checked: null }, false),
+          dispatchInput: (value, cause) =>
+            this.#dispatch({ type: "input", id, value: value.value, cause }, false),
+          dispatchChange: (value, cause) =>
+            this.#dispatch({ type: "change", id, value: value.value, checked: null, cause }, false),
           projectActive: (active) => {
             if (
               node._root === this &&
@@ -4052,6 +4055,16 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       shortcutConsumed,
       this.#sliderInputHooks(),
     );
+  }
+
+  /** A held slider key cut off (focus lost, disabled, hidden, suspended)
+   *  settles its moved value once, as its key-up would have. Every caller
+   *  must run it BEFORE the controller's suspend()/cancel()/cancelKeyboard():
+   *  it runs the app's onChange through the hold's live operation, and once
+   *  that operation is retired the settle is silently skipped. */
+  #settleSliderHolds(id: WidgetId): void {
+    if (this.#sliderInput.heldKeyCount === 0) return;
+    this.#sliderInput.settleHeldKeys(id, this.#sliderInputHooks());
   }
 
   #sliderInputHooks(): MountedSliderInputHooks {
@@ -4181,6 +4194,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       (area === "paint" && (changes as Partial<PaintState>).visibility === "hidden");
     if (!becameUnavailable) return;
     if (node.kind === "slider") {
+      this.#settleSliderHolds(node.id);
       this.#sliders.get(node.id)?.controller.cancel();
       this.#sliderInput.cancelControl(node.id);
       return;
@@ -4191,6 +4205,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       let current: WidgetNode | null = slider.node.parent;
       while (current && current !== node) current = current.parent;
       if (current !== node) continue;
+      this.#settleSliderHolds(id);
       slider.controller.cancel();
       this.#sliderInput.cancelControl(id);
     }
@@ -4582,6 +4597,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
               phase: "cancel",
             });
       }
+      // A held key cut off by the focus leaving settles first.
+      this.#settleSliderHolds(id);
       this.#sliders.get(id)?.controller.cancelKeyboard();
       this.#sliderInput.cancelControl(id);
     }

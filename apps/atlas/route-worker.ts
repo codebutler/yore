@@ -21,7 +21,10 @@
 // logs under `yore.atlas.routeDebug`. An address query (address-search.ts)
 // reads the edition's address shards here; queued ones of the same `lane`
 // are superseded by the newest like plans, and `addressTrace` carries its
-// `[atlas-address]` lines when `debug` is set.
+// `[atlas-address]` lines when `debug` is set. { type: "release", edition }
+// (unanswered) drops everything held for a disc edition the map no longer
+// shows (ruling 7); it runs in order on the request chain, so work sent on
+// that edition before it — a script lane's plan included — finishes first.
 import { buildNetwork, NE_BRIDGE_METERS, NE_JOIN_METERS, NE_LINK_METERS } from "./network.ts";
 import type { Network } from "./network.ts";
 import { routingRoads, type RoutingFile } from "./router.ts";
@@ -60,7 +63,8 @@ type Request =
     }
   | { id: number; type: "index"; edition?: string }
   | { id: number; type: "address"; edition: string; query: string; lane: string; debug?: boolean }
-  | { type: "roads"; edition: string; data: EditionData };
+  | { type: "roads"; edition: string; data: EditionData; unreadable?: boolean }
+  | { type: "release"; edition: string };
 
 /** What arrives: a request, or a script lane's cancel (its program ended). */
 type Message = Request | { type: "cancel"; lane: string };
@@ -93,6 +97,14 @@ const indexes = new Map<string, Promise<SearchIndex>>();
 const shardReaders = new Map<string, Map<string, Promise<AddressShard>>>();
 /** How long each edition's network build took, reported with its answers. */
 const buildMs = new Map<string, number>();
+/** Year editions whose disc could not be read (here, or by the page): a plan
+ *  or Optimize on one is refused, never routed on the built-in highways. */
+const unreadable = new Set<string>();
+
+/** The error a plan on an unreadable year's disc answers with. */
+function unreadableError(edition: string): Error {
+  return new Error(`the ${edition.replace(/^atlas-/, "")} disc's roads could not be read`);
+}
 
 function loadFiles(): Promise<Files> {
   return (files ||= (async () => {
@@ -268,8 +280,25 @@ async function onEdition<T>(
   }
 }
 
+/** Drops everything held for an edition ("base" is never released). */
+function release(edition: string): void {
+  if (edition === "base") return;
+  unreadable.delete(edition);
+  loaded.delete(edition);
+  editionData.delete(edition);
+  tigerSources.delete(edition);
+  indexes.delete(edition);
+  shardReaders.delete(edition);
+  buildMs.delete(edition);
+  editionFiles.delete(edition);
+}
+
 async function answer(m: Request): Promise<void> {
   try {
+    if (m.type === "release") {
+      release(m.edition);
+      return;
+    }
     if (m.type === "roads") {
       // New roads for an edition replace its old ones (an updated disc).
       loaded.delete(m.edition);
@@ -277,6 +306,8 @@ async function answer(m: Request): Promise<void> {
       indexes.delete(m.edition);
       tigerSources.delete(m.edition);
       shardReaders.delete(m.edition);
+      if (m.unreadable) unreadable.add(m.edition);
+      else unreadable.delete(m.edition);
       if (m.data) editionData.set(m.edition, m.data);
       else editionData.delete(m.edition);
       return;
@@ -317,54 +348,57 @@ async function answer(m: Request): Promise<void> {
       scope.postMessage({ id: m.id, result, ms: performance.now() - t0 });
       return;
     }
+    // A year's disc that cannot be read plans nothing: never the built-in
+    // highways under a year (the panel's data-limits line says why).
+    const requested = m.type === "plan" ? m.req.edition : (m.edition ?? "base");
+    if (unreadable.has(requested)) throw unreadableError(requested);
     const edition = editionOf(m);
     if (isTiger(edition)) {
-      // A TIGER disc that cannot be read routes on the built-in highways.
       const t0 = performance.now();
-      let src: TigerSource | null = null;
+      let src: TigerSource;
       try {
         src = await tigerSource(edition);
       } catch (err) {
         console.warn(`atlas route worker: ${edition} could not be read`, err);
         editionData.delete(edition);
         tigerSources.delete(edition);
+        unreadable.add(edition);
+        throw unreadableError(edition);
       }
-      if (src) {
-        const { us } = await loadFiles();
-        const buildMs = performance.now() - t0;
-        const t1 = performance.now();
-        if (m.type === "plan") {
-          const trace: TigerTrace = {
-            windows: 0,
-            tilesRead: 0,
-            bytesRead: 0,
-            searchMs: 0,
-            settled: 0,
-            legs: 0,
-            approximate: 0,
-            ellipseBytes: 0,
-          };
-          const result = await planTiger(src, { states: us.states, cities: [] }, m.req, {
-            trace,
-          });
-          scope.postMessage({
-            id: m.id,
-            result,
-            ms: performance.now() - t1,
-            buildMs,
-            trace: traceLine(src, trace),
-          });
-        } else {
-          const order = optimizeOrder(
-            await tigerTimeMatrix(src, m.stops, m.avoid ?? NO_AVOID),
-            m.stops.length,
-          );
-          scope.postMessage({ id: m.id, result: order, ms: performance.now() - t1, buildMs });
-        }
-        return;
+      const { us } = await loadFiles();
+      const buildMs = performance.now() - t0;
+      const t1 = performance.now();
+      if (m.type === "plan") {
+        const trace: TigerTrace = {
+          windows: 0,
+          tilesRead: 0,
+          bytesRead: 0,
+          searchMs: 0,
+          settled: 0,
+          legs: 0,
+          approximate: 0,
+          ellipseBytes: 0,
+        };
+        const result = await planTiger(src, { states: us.states, cities: [] }, m.req, {
+          trace,
+        });
+        scope.postMessage({
+          id: m.id,
+          result,
+          ms: performance.now() - t1,
+          buildMs,
+          trace: traceLine(src, trace),
+        });
+      } else {
+        const order = optimizeOrder(
+          await tigerTimeMatrix(src, m.stops, m.avoid ?? NO_AVOID),
+          m.stops.length,
+        );
+        scope.postMessage({ id: m.id, result: order, ms: performance.now() - t1, buildMs });
       }
+      return;
     }
-    // Unreadable edition roads: route on the built-in highways, and say so.
+    // Detailed's roads that cannot be read: route on the built-in highways, and say so.
     const [{ net, data }, used] = await onEdition(editionOf(m), load);
     const t0 = performance.now();
     const ms = buildMs.get(used);
@@ -376,7 +410,7 @@ async function answer(m: Request): Promise<void> {
       scope.postMessage({ id: m.id, result: order, ms: performance.now() - t0, buildMs: ms });
     }
   } catch (err) {
-    if (m.type === "roads") return;
+    if (m.type === "roads" || m.type === "release") return;
     scope.postMessage({ id: m.id, error: err instanceof Error ? err.message : String(err) });
   }
 }

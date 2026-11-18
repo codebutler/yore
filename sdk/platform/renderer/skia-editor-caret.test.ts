@@ -82,10 +82,12 @@ test("blank caret cells retain their width and exclude leading, including scroll
   }
 });
 
-test("a character typed while earlier input waits is typed when its turn comes, not lost", async () => {
+test("a character typed while earlier input waits is left to the host's text, which waits its turn", async () => {
   // A press still placing the caret while the text shapes holds the input
-  // queue; the key that follows is claimed at once (the browser never types
-  // it), so the editor types it in its place. A command chord does not type.
+  // queue. A character key that comes then is not claimed (claiming it
+  // suppressed the browser's text, and its turn as a key types nothing), so
+  // the host's text input follows and is typed in its place. A command
+  // chord is still claimed, and Alt+letter types nothing off a Mac.
   const text = new SkiaText(kit, { ui: face });
   const session = new TextEditingSession("ab");
   const editor = new SkiaEditorSurface(
@@ -96,6 +98,7 @@ test("a character typed while earlier input waits is typed when its turn comes, 
   );
   editor.style = { family: "ui", size: 16, lineHeight: 1.4 };
   editor.inset = { x: 0, y: 0 };
+  editor.keyboardPlatform = "other";
   editor.apply({ type: "select", anchor: 2, focus: 2 });
   let open!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -107,8 +110,10 @@ test("a character typed while earlier input waits is typed when its turn comes, 
     if (held) throw new EditorInputPending(gate);
   });
   const none = { shift: false, alt: false, ctrl: false, meta: false };
-  expect(editor.key("c", none).handled).toBe(true);
+  expect(editor.key("c", none).handled).toBe(false);
+  editor.apply({ type: "text", text: "c" });
   expect(editor.key("a", { ...none, ctrl: true }).handled).toBe(true);
+  expect(editor.key("q", { ...none, alt: true }).handled).toBe(true);
   expect(session.apply({ input: { type: "read" } }).document).toBe("ab");
   held = false;
   open();

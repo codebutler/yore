@@ -1,4 +1,5 @@
 import { EditingGeometryPending, hasLongEditorLine } from "./skia-editing-proxy.ts";
+import { flagLog } from "../perf-debug.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
 import { EditorInputPending, EditorInputQueue } from "./editor-input-queue.ts";
 import { EditingNavigationCancelled } from "./editing-contract.ts";
@@ -57,11 +58,17 @@ const INLINE_BREAKS = new Set(["\v", "\f", "\u2028", "\u2029"]);
  * selection, composition and undo. This object owns viewport and shaping. */
 
 const graphemes = new Intl.Segmenter();
-/** Whether a key, unclaimed, types its character: one character (a key
- *  name such as "Enter" is longer), with no Ctrl or Meta (a command chord).
- *  Alt may type one (Option on a Mac). */
-function typesText(key: string, modifiers: EventModifiers): boolean {
-  if (!key || modifiers.ctrl || modifiers.meta) return false;
+/** Whether a key types its character: one character (a key name such as
+ *  "Enter" is longer), with no Ctrl or Meta (a command chord), and Alt only
+ *  on a Mac (Option types a character there; elsewhere Alt+letter types
+ *  nothing). */
+function typesText(
+  key: string,
+  modifiers: EventModifiers,
+  platform: EditorKeyboardPlatform | undefined,
+): boolean {
+  if (!key || modifiers.ctrl || modifiers.meta || (modifiers.alt && platform !== "mac"))
+    return false;
   const first = graphemes.segment(key)[Symbol.iterator]().next();
   return !first.done && first.value.segment === key;
 }
@@ -516,9 +523,24 @@ export class SkiaEditorSurface {
   }
 
   key(key: string, modifiers: EventModifiers): EditingPresentation {
+    // A character key that comes while earlier input waits (a press still
+    // placing the caret while the text shapes) is left to the host: its text
+    // input follows and waits in the queue in its place. Claimed here, it
+    // was lost, since its turn as a key types nothing (the host's own text
+    // was suppressed by the claim).
+    if (!this.#replayingInput && this.#inputQueue.pending) {
+      const leave = typesText(key, modifiers, this.keyboardPlatform);
+      // localStorage["yore.codeEditor.inputDebug"]="1" (`[code-editor-input]`).
+      flagLog(
+        "yore.codeEditor.inputDebug",
+        "code-editor-input",
+        "waiting",
+        JSON.stringify(key),
+        leave ? "left to the host's text" : "queued",
+      );
+      if (leave) return { ...this.#applyNow({ type: "read" }), handled: false };
+    }
     let result = this.#applyNow({ type: "read" });
-    /** The key waits behind earlier input (set once the queue says so). */
-    let deferred = false;
     let prepared = false;
     let preparedRevision = -1;
     let cancelled = false;
@@ -554,14 +576,7 @@ export class SkiaEditorSurface {
       }
       if (isCancelled()) return;
       result = this.#keyReady(key, modifiers);
-      // A key that waited behind earlier input (a press still placing the
-      // caret while the text shapes) was claimed when it came, so the
-      // browser never typed it: a character the editor does not take as a
-      // command is typed here, in its place in the input, or it is lost.
-      if (deferred && !result.handled && typesText(key, modifiers))
-        result = this.apply({ type: "text", text: key });
     });
-    deferred = pending;
     return pending ? { ...result, handled: true } : result;
   }
 
